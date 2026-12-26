@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { load } from 'js-yaml';
 import sharp from 'sharp';
+import { isVisible } from '../src/data/schedule.mjs';
 
 /** Reject reused paths or decoded pixels, including covers assigned to another site subject. */
 export function assertUniqueIllustrations(covers, otherImages = []) {
@@ -35,11 +36,11 @@ export async function readJournalCovers(repository) {
     const source = readFileSync(join(blog, file), 'utf8');
     const frontmatter = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
     assert.ok(frontmatter, `${file}: parseable frontmatter required`);
-    const cover = load(frontmatter[1]).cover;
+    const { cover, draft, visibleFrom } = load(frontmatter[1]);
     assert.equal(typeof cover?.image, 'string', `${file}: local cover image required`);
     const path = resolve(blog, cover.image);
     assert.ok(path.startsWith(join(repository, 'src/assets') + '/'), `${file}: cover must remain a local source asset`);
-    covers.push({ slug: file.slice(0, -3), path, alt: cover.alt, digest: await imageDigest(path) });
+    covers.push({ slug: file.slice(0, -3), path, alt: cover.alt, hidden: draft === true || (visibleFrom !== undefined && !isVisible(visibleFrom)), digest: await imageDigest(path) });
   }
   return covers;
 }

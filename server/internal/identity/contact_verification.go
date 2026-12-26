@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/open-feature/go-sdk/openfeature"
 	"golang.org/x/oauth2"
 )
@@ -84,7 +85,7 @@ func (s *Foundation) confirmContact(ctx context.Context, original Principal, d c
 		Email    string `json:"email"`
 		Verified *bool  `json:"email_verified"`
 	}
-	if token.Claims(&claims) != nil || claims.Verified == nil || !*claims.Verified || claims.Email != d.Email {
+	if token.Claims(&claims) != nil || claims.Verified == nil || !*claims.Verified || !confirmsEmail(claims.Email, d.Email) {
 		return Principal{}, ErrDenied
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -153,8 +154,17 @@ func (b *browser) beginContactVerification(w http.ResponseWriter, r *http.Reques
 	b.sessions.SetDeadline(r.Context(), deadline)
 	configuration := b.oauth
 	configuration.Scopes = []string{oidcScope, "email"}
-	address := configuration.AuthCodeURL(a.State, oauth2.S256ChallengeOption(a.PKCEVerifier), oauth2.SetAuthURLParam("nonce", a.Nonce), oauth2.SetAuthURLParam("claims", `{"id_token":{"email":null,"email_verified":null}}`))
-	b.brokerHandoff(w, r, address)
+	options := []oauth2.AuthCodeOption{
+		oauth2.S256ChallengeOption(a.PKCEVerifier),
+		oauth2.SetAuthURLParam("nonce", a.Nonce),
+		oauth2.SetAuthURLParam("claims", `{"id_token":{"email":null,"email_verified":null}}`),
+	}
+	// Only the account this session belongs to can confirm the contact, so the
+	// broker does not ask the client how to sign in.
+	if connector := customeridentity.DexConnector(p.subject); connector != "" {
+		options = append(options, oauth2.SetAuthURLParam("connector_id", connector))
+	}
+	b.brokerHandoff(w, r, configuration.AuthCodeURL(a.State, options...))
 }
 
 // contactVerificationFailure offers recovery only through current client access.

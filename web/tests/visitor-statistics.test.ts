@@ -63,7 +63,7 @@ test("the privacy notice describes consent-based statistics exactly when they ru
 type FakeElement = { attributes: { name: string; value: string }[]; dataset: Record<string, string>; hidden: boolean;
   listeners: Record<string, (event: { preventDefault(): void }) => void>; addEventListener(type: string, listener: (event: { preventDefault(): void }) => void): void;
   setAttribute(name: string, value: string): void; focus(): void; querySelector(selector: string): FakeElement | null; querySelectorAll(selector: string): FakeElement[] };
-function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRemoval?: boolean; doNotTrack?: string } = {}, session = new Map<string, string>()) {
+function page(stored?: string, restrictions: { asks?: boolean; rejectReads?: boolean; rejectWrites?: boolean; rejectRemoval?: boolean; doNotTrack?: string } = {}, session = new Map<string, string>()) {
   const storage = new Map<string, string>(stored === undefined ? [] : [[consentStorageKey, stored]]);
   const element = (dataset: Record<string, string> = {}, attributes: Record<string, string> = {}): FakeElement => ({
     attributes: Object.entries(attributes).map(([name, value]) => ({ name, value })), dataset, hidden: true, listeners: {},
@@ -72,7 +72,9 @@ function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRem
   });
   const source = element({}, { defer: "", ...trackerAttributes });
   const yes = element({ statisticsChoice: "yes" }), no = element({ statisticsChoice: "no" });
-  const banner = element({ statisticsConsent: "banner" });
+  const banner = element({ statisticsConsent: "banner", ...(restrictions.asks === false ? {} : { statisticsAsk: "" }) });
+  const dismiss = element();
+  banner.querySelector = selector => selector === "[data-statistics-close]" ? dismiss : null;
   const settings = element();
   const started: FakeElement[] = [];
   let reloads = 0;
@@ -82,7 +84,11 @@ function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRem
     querySelector: (selector: string) => selector === "template[data-statistics-tracker]" ? { content: { querySelector: () => source } } : selected[selector]?.[0] ?? null,
     querySelectorAll: (selector: string) => selected[selector] ?? [],
   };
+  const scrolling = new Set<() => void>();
   const window = {
+    innerHeight: 800, scrollY: 0,
+    addEventListener: (_: string, listener: () => void) => scrolling.add(listener),
+    removeEventListener: (_: string, listener: () => void) => scrolling.delete(listener),
     navigator: { doNotTrack: restrictions.doNotTrack },
     sessionStorage: {
       getItem: (key: string) => session.get(key) ?? null,
@@ -90,7 +96,10 @@ function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRem
       removeItem: (key: string) => session.delete(key),
     },
     localStorage: {
-      getItem: (key: string) => storage.get(key) ?? null,
+      getItem(key: string) {
+        if (restrictions.rejectReads) throw new Error("Read refused");
+        return storage.get(key) ?? null;
+      },
       setItem(key: string, value: string) {
         if (restrictions.rejectWrites) throw new Error("Write refused");
         storage.set(key, value);
@@ -108,7 +117,8 @@ function page(stored?: string, restrictions: { rejectWrites?: boolean; rejectRem
   const answer = () => { const value = storage.get(consentStorageKey); return value === undefined ? undefined : JSON.parse(value); };
   const body = { url: "/" };
   const payload = () => window.devantlerStatisticsBeforeSend?.("event", body);
-  return { started, banner, answer, body, payload, reloads: () => reloads, yes: () => click(yes), no: () => click(no), reopen: () => click(settings) };
+  const scroll = (to = 800) => { window.scrollY = to; for (const listener of [...scrolling]) listener(); };
+  return { started, banner, scroll, answer, body, payload, reloads: () => reloads, yes: () => click(yes), no: () => click(no), answerElsewhere: (answer: string) => storage.set(consentStorageKey, JSON.stringify({ answer, answeredOn: today() })), close: () => click(dismiss), reopen: () => click(settings) };
 }
 const today = () => new Date().toISOString().slice(0, 10);
 const monthsAgo = (months: number) => { const date = new Date(); date.setUTCMonth(date.getUTCMonth() - months); return date.toISOString().slice(0, 10); };
@@ -117,9 +127,12 @@ const tracker = (node: FakeElement) => Object.fromEntries(node.attributes.map(({
 test("nothing loads before a yes, and a yes loads the reviewed tracker once", () => {
   const visit = page();
   assert.equal(visit.started.length, 0, "no tracker before an answer");
-  assert.equal(visit.banner.hidden, true, "there is no prompt on arrival");
-  visit.reopen();
-  assert.equal(visit.banner.hidden, false, "the question opens from the footer");
+  assert.equal(visit.payload(), false, "nothing can be sent before an answer");
+  assert.equal(visit.banner.hidden, true, "nothing covers the page on arrival");
+  visit.scroll(799);
+  assert.equal(visit.banner.hidden, true, "nor before one screen down");
+  visit.scroll();
+  assert.equal(visit.banner.hidden, false, "a visitor who has not answered is then asked");
   visit.yes();
   visit.yes();
   assert.equal(visit.started.length, 1, "a yes starts the tracker once");
@@ -141,6 +154,89 @@ test("a no loads nothing, now or on the next page", () => {
   const next = page(JSON.stringify(visit.answer()));
   assert.equal(next.started.length, 0);
   assert.equal(next.banner.hidden, true, "a no is not asked again on every page");
+});
+
+test("until asking is released the question opens only from the footer, and closing it answers nothing", () => {
+  const visit = page(undefined, { asks: false });
+  visit.scroll();
+  assert.equal(visit.banner.hidden, true, "scrolling asks nothing");
+  visit.reopen();
+  assert.equal(visit.banner.hidden, false);
+  visit.close();
+  assert.equal(visit.banner.hidden, true);
+  assert.equal(visit.answer(), undefined);
+  visit.reopen();
+  visit.yes();
+  assert.equal(visit.started.length, 1, "a yes from the footer still counts");
+});
+
+test("the privacy notice says that pages ask only once they do", () => {
+  for (const locale of ["en", "da"] as const) {
+    const { storage, storageWhenAsked } = visitorStatisticsNotice[locale];
+    const latent = legalPage("privacy", locale, true, true, true);
+    const asking = legalPage("privacy", locale, true, true, true, true);
+    assert.ok(paragraphs(latent).includes(storage) && !paragraphs(latent).includes(storageWhenAsked));
+    assert.ok(paragraphs(asking).includes(storageWhenAsked) && !paragraphs(asking).includes(storage));
+    assert.deepEqual(paragraphs(asking).filter(paragraph => paragraph !== storageWhenAsked), paragraphs(latent).filter(paragraph => paragraph !== storage), `${locale}: nothing else changes`);
+    assert.deepEqual(legalPage("privacy", locale, true, true, false, true), legalPage("privacy", locale, true, true, false), `${locale}: without statistics there is nothing to ask`);
+    assert.ok(storageWhenAsked.includes(consentStorageKey) && storageWhenAsked.includes(`${statisticsRetentionMonths}`));
+  }
+});
+
+test("closing the question counts as a no and is not asked again", () => {
+  const visit = page();
+  visit.scroll();
+  visit.close();
+  assert.equal(visit.started.length, 0);
+  assert.deepEqual(visit.answer(), { answer: "no", answeredOn: today() });
+  assert.equal(visit.banner.hidden, true);
+  visit.scroll(1600);
+  assert.equal(visit.banner.hidden, true, "the same page does not ask twice");
+  const next = page(JSON.stringify(visit.answer()));
+  next.scroll();
+  assert.equal(next.banner.hidden, true, "nor does the next page");
+});
+
+test("closing a question left open keeps an answer given in another tab", () => {
+  const visit = page();
+  visit.scroll();
+  visit.answerElsewhere("yes");
+  visit.close();
+  assert.equal(visit.answer().answer, "yes");
+  assert.equal(visit.banner.hidden, true);
+});
+
+test("an answer given from the footer first is not asked for again on the page", () => {
+  const visit = page(undefined, { rejectWrites: true });
+  visit.reopen();
+  visit.yes();
+  visit.scroll();
+  assert.equal(visit.banner.hidden, true);
+  assert.equal(visit.payload(), visit.body, "the yes still holds for this page");
+});
+
+test("closing the reopened settings keeps the earlier answer", () => {
+  for (const answer of ["yes", "no"]) {
+    const visit = page(JSON.stringify({ answer, answeredOn: today() }));
+    visit.scroll();
+    assert.equal(visit.banner.hidden, true, `${answer}: not asked again`);
+    visit.reopen();
+    assert.equal(visit.banner.hidden, false, "the question opens from the footer");
+    visit.close();
+    assert.equal(visit.banner.hidden, true);
+    assert.equal(visit.answer().answer, answer);
+    assert.equal(visit.reloads(), 0);
+  }
+});
+
+test("a visitor is not asked when the answer could not count or be remembered", () => {
+  for (const [reason, restrictions] of [["Do Not Track already answers", { doNotTrack: "1" }], ["blocked storage would repeat the question on every page", { rejectReads: true }],
+    ["so would storage that cannot be written", { rejectWrites: true }]] as const) {
+    const visit = page(undefined, restrictions);
+    visit.scroll();
+    assert.equal(visit.banner.hidden, true, reason);
+    assert.equal(visit.answer(), undefined);
+  }
 });
 
 test("withdrawing from the footer link stops a running tracker at once", () => {
@@ -215,12 +311,13 @@ test("a refusal remains effective when storage becomes writable again in the sam
   assert.equal(next.started.length, 1, "a fresh explicit consent can enable the tracker");
 });
 
-test("an expired, malformed or future answer starts no tracker and opens no prompt", () => {
+test("an expired, malformed or future answer starts no tracker and is asked for again", () => {
   for (const stored of [JSON.stringify({ answer: "yes", answeredOn: monthsAgo(statisticsRetentionMonths) }), JSON.stringify({ answer: "yes", answeredOn: "2999-01-01" }),
     JSON.stringify({ answer: "maybe", answeredOn: today() }), JSON.stringify({ answer: "yes" }), "yes", "{"]) {
     const visit = page(stored);
     assert.equal(visit.started.length, 0, `${stored}: no tracker`);
-    assert.equal(visit.banner.hidden, true, `${stored}: no prompt`);
+    visit.scroll();
+    assert.equal(visit.banner.hidden, false, `${stored}: asked again`);
   }
   const recent = page(JSON.stringify({ answer: "yes", answeredOn: monthsAgo(statisticsRetentionMonths - 1) }));
   assert.equal(recent.started.length, 1, "an answer within the period still counts");

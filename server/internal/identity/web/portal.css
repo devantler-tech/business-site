@@ -48,7 +48,8 @@
   color-scheme: dark;
 }
 
-.form-error {
+.form-error,
+.form-saved {
   border-left: 3px solid var(--accent);
   padding-left: 1rem;
 }
@@ -115,7 +116,17 @@
   color: var(--muted);
 }
 
+.email-suggestion {
+  margin: 0.35rem 0 0;
+}
+
+/* Empty until there is a suggestion; a screen reader needs the element to be there first. */
+.email-suggestion:empty {
+  margin: 0;
+}
+
 .request-form textarea,
+.unsent-texts textarea,
 .project-handoff-form textarea,
 .issue-report-form textarea {
   display: block;
@@ -652,6 +663,14 @@ button:hover,
   padding-inline: 0.9rem;
 }
 
+/* Leave the focus outline visible when returning from a checkout error. */
+.order-consent,
+.order-consent input,
+#portal-order,
+#checkout-project-title {
+  scroll-margin-block-start: 1.25rem;
+}
+
 .order-consent label {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -906,6 +925,10 @@ form.pace-plan-choice label {
   min-block-size: 6.5rem;
   max-block-size: 18rem;
   field-sizing: content;
+}
+
+.unsent-texts textarea + textarea {
+  margin-top: 0.75rem;
 }
 
 .offer-kind {
@@ -2891,6 +2914,10 @@ main:has(> .client-home) {
 }
 
 /* Project flow overrides follow the shared component styles. */
+
+#order-payment {
+  scroll-margin-block-start: 1.25rem;
+}
 
 .order-withdrawal > summary {
   inline-size: fit-content;

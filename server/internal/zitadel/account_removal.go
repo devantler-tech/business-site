@@ -129,12 +129,16 @@ func (r *AccountRemover) verifyAccountAbsence(ctx context.Context, id string, al
 }
 
 func (r *AccountRemover) exactHuman(account user, id string) bool {
+	return r.remover.exactHuman(account, id)
+}
+
+func (c *Client) exactHuman(account user, id string) bool {
 	switch account.State {
 	case "USER_STATE_ACTIVE", "USER_STATE_INACTIVE", "USER_STATE_LOCKED", "USER_STATE_INITIAL":
 	default:
 		return false
 	}
-	return account.ID == id && account.Details.Owner == r.remover.org && account.Human != nil && account.Machine == nil &&
+	return account.ID == id && account.Details.Owner == c.org && account.Human != nil && account.Machine == nil &&
 		!account.Details.CreatedAt.IsZero() && !account.Details.CreatedAt.After(time.Now())
 }
 
@@ -143,11 +147,15 @@ func (r *AccountRemover) hasNoProviderRoles(ctx context.Context, id string) bool
 		r.rolesAbsent(ctx, id, permissionService+"ListAdministrators", "inUserIdsFilter")
 }
 
-func (r *AccountRemover) rolesAbsent(ctx context.Context, id, path, filter string) bool {
-	query := map[string]any{
+func userRoleQuery(id, filter string) map[string]any {
+	return map[string]any{
 		"pagination": map[string]string{"limit": "2"},
 		"filters":    []any{map[string]any{filter: map[string][]string{"ids": {id}}}},
 	}
+}
+
+func (r *AccountRemover) rolesAbsent(ctx context.Context, id, path, filter string) bool {
+	query := userRoleQuery(id, filter)
 	var payload struct {
 		Pagination *struct {
 			Total uint64 `json:"totalResult,string"`

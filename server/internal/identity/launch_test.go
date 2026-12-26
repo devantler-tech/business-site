@@ -166,7 +166,7 @@ func TestLaunchDiscountGoneBeforeTheOrder(t *testing.T) {
 	f, _ := launchOrderForm(t, b, "en", "invoice")
 	fillLaunchPlaces(t, 50, 50)
 	path := "/portal/requests/" + proposalRequestID + "/orders"
-	if status, _, h := b.request("POST", path, f, b.site.URL); status != 303 || h.Get("Location") != "/portal/requests/"+proposalRequestID+"?lang=en&launch=ended" {
+	if status, _, h := b.request("POST", path, f, b.site.URL); status != 303 || h.Get("Location") != "/portal/requests/"+proposalRequestID+"?lang=en&launch=ended#portal-order" {
 		t.Fatalf("an order with a discount that ended was not sent back: %d %s", status, h.Get("Location"))
 	}
 	var orders int
@@ -281,4 +281,28 @@ func acceptanceInvoice(t *testing.T, b *browserFixture, fake *fakeNumina, cfg In
 		t.Fatal("acceptance invoice not created", err)
 	}
 	return fake.invoices
+}
+
+// TestLaunchDiscountOnTheReview shows the discounted price on the page where the
+// client accepts, as on the offer before it and the order after it.
+func TestLaunchDiscountOnTheReview(t *testing.T) {
+	b := acceptanceFixture(t)
+	billingFlags(t, b, true)
+	confirmationFixture(t, b)
+	review := func() string {
+		t.Helper()
+		status, body, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/proposal-review", acceptanceReviewForm(t, b), b.site.URL)
+		if status != 200 || !strings.Contains(body, "Confirm this proposal") {
+			t.Fatalf("review=%d", status)
+		}
+		return body
+	}
+	withLaunch(t, 50)
+	if body := review(); !strings.Contains(body, "One-time price with discount") || !strings.Contains(body, "2246 DKK") || !strings.Contains(body, "−749 DKK (25%)") {
+		t.Fatal("the review does not show the launch discount")
+	}
+	fillLaunchPlaces(t, 1, 50)
+	if body := review(); strings.Contains(body, "Launch discount") || !strings.Contains(body, "2995 DKK") {
+		t.Fatal("the review shows a discount that is no longer open")
+	}
 }

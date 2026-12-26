@@ -317,6 +317,14 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			return
 		}
 	}
+	// Emails about earlier orders are still retried when ordering is off, so the operator
+	// sees them then too. One order page shows its own emails.
+	if id == "" && !b.practice {
+		if page.FailingMail, err = b.foundation.readMailAttention(r.Context(), p); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if id == "" && !b.practice && !filterDeliveryReview {
 		if err := b.loadInboxDeliveryReviews(r, page.Requests); err != nil {
 			b.triageError(w, r, err)
@@ -348,11 +356,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		page.DeliveryRequired = deliveryWindowRequired
 		page.DeliveryShareReady = deliveryShareReady
 		page.UpdateTermsEnabled = updatesEnabled
+		page.HostingEndMissing = page.offersWithoutHostingEnd()
 		if version, ok := proposalNumber(q.Get("reissue"), 50); ok {
 			for i := range proposals {
 				draft := &proposals[i]
 				if draft.Version == version && ((deliveryWindowRequired && draft.MissingDeliveryWindow()) ||
-					(updatesEnabled && draft.MissingUpdateTerms()) || (sharingEnabled && (draft.InvalidAppointmentPrice() || page.NeedsSchedule(*draft)))) {
+					(updatesEnabled && draft.MissingUpdateTerms()) || (sharingEnabled && (draft.InvalidAppointmentPrice() || page.NeedsSchedule(*draft) || page.HostingEndMissing[version]))) {
 					page.Reissue = draft
 					break
 				}
@@ -596,6 +605,7 @@ type triagePageData struct {
 	triageListQuery
 	DeliveryReviewUnavailable bool
 	Payments                  []paymentAttention
+	FailingMail               []mailAttention // on the request list
 
 	Progress             projectProgressPage
 	PaceFunding          string
@@ -608,6 +618,7 @@ type triagePageData struct {
 	ProposalsEnabled     bool
 	Proposals            []projectProposal
 	Reissue              *projectProposal
+	HostingEndMissing    map[int]bool // by offer version, read before the agent view redacts the offer's text
 	DeliveryRequired     bool
 	DeliveryShareReady   bool
 	UpdateTermsEnabled   bool
