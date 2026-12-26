@@ -433,7 +433,17 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, err)
 		return
 	}
+	// The review names the same price as the offer and the order.
+	var launch *launchPlace
+	orderOpen := (invoiceOption || cardOption) && company != operatorWorkspace && b.foundation.orderIntakeReady(ctx)
+	if orderOpen {
+		if launch, err = b.foundation.readLaunchOffer(ctx, p, nil, &review.Proposal); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	// The company orders internally, so billing countries do not apply to it.
+	var offerVAT string
 	if company != operatorWorkspace && (review.Proposal.OneTimeMinor > 0 || review.Proposal.MonthlyMinor > 0) {
 		sale, hold := b.foundation.cardOffer(r.Context(), p)
 		assessment := hold == holdAssessment
@@ -441,6 +451,11 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 			cardHold = hold
 		}
 		invoiceOption = invoiceOption && !sale.Abroad() && !assessment
+		// The order page keeps the prices with VAT while the customer cannot order yet.
+		if !orderOpen || cardHold != "" {
+			sale = saleVAT{Treatment: vatDanish}
+		}
+		offerVAT = sale.offerNote(language(r), review.Proposal, launch)
 	}
 	cardCountryHold := cardHold != ""
 	cardOption = cardOption && !cardCountryHold
@@ -478,6 +493,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	page.ScheduleHold = proposalScheduleGate(client, review.Proposal) != nil
 	page.AcceptanceHeld = deliveryErr != nil || updatesErr != nil || page.ScheduleHold
 	page.Review, page.SharedProposal = &review, &review.Proposal
+	page.Launch, page.OfferVAT = launch, offerVAT
 	if !page.AcceptanceHeld && (invoiceOption || cardOption || cardCountryHold) {
 		page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
 		page.CardCountryHold, page.CardHold = cardCountryHold, cardHold

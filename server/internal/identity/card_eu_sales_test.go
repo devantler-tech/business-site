@@ -49,6 +49,15 @@ func euOrderFixture(t *testing.T) (*browserFixture, *fakeStripe, *fakeNumina, *f
 	return b, stripe, provider, register
 }
 
+func euOrderFixtureWithContacts(t *testing.T, contacts []numina.Contact) *browserFixture {
+	t.Helper()
+	b, _, provider, _ := euOrderFixture(t)
+	for _, contact := range contacts {
+		provider.contacts[contact.ID] = contact
+	}
+	return b
+}
+
 func euOrderForm(t *testing.T, b *browserFixture, lang string) (url.Values, string) {
 	t.Helper()
 	form, page := orderFormFields(t, b, lang)
@@ -74,6 +83,9 @@ func TestCardEUCompanyPaysWithoutVAT(t *testing.T) {
 		if !strings.Contains(page, want) {
 			t.Errorf("the order page lacks %q", want)
 		}
+	}
+	if strings.Contains(page, "All prices include VAT.") {
+		t.Error("prices without VAT are called VAT-inclusive")
 	}
 	if strings.Contains(page, `name="collection" value="invoice"`) || form.Get("vat") != "eu-reverse:DE:DE123456789" {
 		t.Fatalf("the order page offers an invoice or lost the treatment: %q", form.Get("vat"))
@@ -486,10 +498,7 @@ func TestCardEUOfferFollowsTheNuminaContact(t *testing.T) {
 		"number belongs to a stranger's contact":     {billing: germanCompany, contacts: []numina.Contact{other}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b, _, provider, _ := euOrderFixture(t)
-			for _, contact := range trial.contacts {
-				provider.contacts[contact.ID] = contact
-			}
+			b := euOrderFixtureWithContacts(t, trial.contacts)
 			if trial.linked {
 				fixtureExec(t, migrationDB(t), `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','own')`)
 			}
@@ -736,5 +745,42 @@ func TestCardEUCompanyNeedsTermsWithoutVAT(t *testing.T) {
 	assertNoOrderIntakeEffects(t, b)
 	if len(stripe.sessions()) != 0 || len(provider.contacts) > 1 {
 		t.Fatal("a refused order reached Stripe")
+	}
+}
+
+// A company reads on the offer that it orders without VAT, unless something still
+// keeps it from ordering: then the order page shows the prices with VAT.
+func TestCardEUOfferAnnouncesPricesWithoutVAT(t *testing.T) {
+	stranger := numina.Contact{ID: "other", Name: "Other", Email: "other@example.invalid", CountryCode: "DE", VATNumber: "123456789"}
+	for name, trial := range map[string]struct {
+		contacts []numina.Contact
+		want     string
+	}{
+		"can order":    {want: "Your company has a valid VAT number in another EU country, so the prices on the order page are without VAT."},
+		"cannot order": {contacts: []numina.Contact{stranger}, want: "All prices in this offer include VAT."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := euOrderFixtureWithContacts(t, trial.contacts)
+			mustSaveBilling(t, b, germanCompany)
+			operator := enroll(t, b.svc, b.f, "eu-offer-operator", "operator-workspace", "operator")
+			offer := projectProposal{Key: secret(), Expected: 1, Scope: "Fictional new scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: 375000, OneTimeTerms: "One iteration"}
+			if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, offer); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, visibilityDecision{Key: secret(), ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share"}, nil); err != nil {
+				t.Fatal(err)
+			}
+			path := "/portal/requests/" + proposalRequestID
+			page := mustPage(t, b, path+"?lang=en")
+			status, review, _ := b.request(http.MethodPost, path+"/proposal-review", workNativeForm(t, page, "proposal-review"), b.site.URL)
+			if status != http.StatusOK {
+				t.Fatalf("the review returned %d", status)
+			}
+			for step, body := range map[string]string{"offer": page, "accept page": review} {
+				if _, note, _ := strings.Cut(body, `<p id="offer-vat-note">`); !strings.Contains(strings.Split(note, "</p>")[0], trial.want) {
+					t.Errorf("the %s does not say %q", step, trial.want)
+				}
+			}
+		})
 	}
 }

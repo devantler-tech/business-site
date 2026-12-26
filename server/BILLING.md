@@ -257,7 +257,7 @@ with hosting. The portal applies exactly that rule and refuses to start with any
   shows the full price with the reason, so nobody is charged a price they did not see.
 - The Numina invoice line and the Stripe Checkout line carry the discounted unit price, and
   their description names the full price and the discount, for example
-  `… — normalpris 6000 DKK, lanceringsrabat 25 % −1500 DKK`. A unit price that already includes
+  `… — normalpris 6000 DKK, introduktionsrabat 25 % −1500 DKK`. A unit price that already includes
   the discount is valid on a Danish invoice. No Stripe coupon or negative Numina line is needed.
 - The order confirmation email names the discount, and the operator's page shows the place.
 

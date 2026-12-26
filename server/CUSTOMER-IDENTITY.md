@@ -278,7 +278,10 @@ first. A sign-in that authenticates without an invitation or membership is refus
 without an error page: the portal session and, with the upstream logout configured, the
 ZITADEL session end, and the browser returns to a fresh login. Every refusal looks the
 same. After three refusals within ten minutes the browser sees one static invitation-only
-page instead, so a lasting upstream session cannot cause a redirect loop. Sign-out ends
+page instead, so a lasting upstream session cannot cause a redirect loop. An attempt that expired or was interrupted says so and
+offers a new sign-in; it never mentions an invitation. A sign-in started from a project
+request returns to that request when the customer can read it in their current workspace,
+and to the home page otherwise. Only its opaque ID is kept, in the server-side session. Sign-out ends
 the portal session and the ZITADEL session, then lands on the public site. Upstream
 deactivation prevents new login but does not instantly revoke portal sessions;
 revoke portal membership/sessions for immediate denial and test each boundary.
@@ -327,6 +330,44 @@ larger inventories return 503
 instead of an incomplete list. JSON and audit-page responses are buffered, then checked against
 the original durable session and current operator membership after all rendering and SDK waits.
 Each displayed audit entry includes the actor's subject as well as their kind.
+
+### Delete sign-in accounts by hand
+
+The privacy notice promises that a sign-in account is deleted within 30 days after the
+customer's access has been closed for good, or after an unused invitation expires or is
+withdrawn. Until the portal's own account deletion is enabled, the operator does this by hand,
+once a week. The portal has no list of deadlines and sends no reminder.
+
+1. When an agreement has ended and the customer no longer needs the portal, close the workspace
+   or remove the customer from it. An ended agreement does not close access by itself, and a
+   workspace with active recurring billing cannot be closed. The 30 days start when you close it.
+2. Open Customers in the portal. Look through every page before you delete anything, because a
+   deletion moves the other customers between pages. Note the sign-in email of each account to
+   delete. When a customer has no name, the email is shown as the name.
+   - **Former customer:** open the customer. If no workspace is listed, note the account. Do not
+     wait for the "Account retention deadline": it is the last day, and it can already have
+     passed. If a workspace is listed with "No access", that access is suspended. Leave the
+     account, even if a deadline is shown.
+   - **No workspace:** no invitation is open. Note the account. A later invitation creates a new one.
+   - **Active** and **Invited:** leave the account.
+3. In the ZITADEL console, select the Customers organization and open Users. Find each noted
+   account, check that the email matches, and delete that user. Deactivating the user is not
+   enough. The administrator's organization owner role allows this.
+4. Reload Customers in the portal and search for each email. The account must be gone.
+
+If a customer asks for an earlier deletion, remove their access and delete the account the same
+day.
+
+For every deletion, and every time you close access, keep a private note of the user ID, the
+workspace and the date until the 30-day backups have expired. After the sign-in or portal
+database is restored from a backup, deleted accounts and closed access can return. Close the
+access again for each noted user and workspace, delete the accounts you had deleted, and then
+repeat the steps, before customers sign in again.
+
+Deleting a user does not delete ZITADEL's event history, which can hold the name, email address,
+IP address and browser details. ZITADEL v4.23.2 has no supported way to delete those events:
+`AuditLogRetention` only limits which events a query returns. The notice therefore says that the
+history is kept for as long as the service is used.
 
 The native invitation form at `/operator/invitations/new` posts to the same
 `invitations.create` API action. It accepts a first and last name, email and workspace;
