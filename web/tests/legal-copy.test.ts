@@ -337,13 +337,14 @@ void test('the terms name the offer end date, card permission, code rights, defe
     {
       locale: 'en',
       phrases: [
-        `ends on ${launchEnds.en} at the latest`,
-        'Invoices are only for customers in Denmark. Monthly payments through Stripe are by card only.',
+        `runs until and including ${launchEnds.en} at the latest`,
+        'Payment by invoice is only for customers in Denmark. Monthly payments through Stripe are by card only.',
         'you can withdraw your permission for future card payments at any time',
         'you get the rights I hold to the code and design made specifically for you',
         'You can complain about a defect for at least two years after delivery.',
         'The requirement to write within a reasonable time does not apply to you.',
-        'you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move.'
+        'you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move.',
+        'I delete your data from the platform, and the backup copies no later than 30 days after that.'
       ],
       gone: /Launch offer|launch price|\(købeloven\) may apply/
     },
@@ -351,12 +352,13 @@ void test('the terms name the offer end date, card permission, code rights, defe
       locale: 'da',
       phrases: [
         `dog senest til og med ${launchEnds.da}`,
-        'Faktura er kun for kunder i Danmark. Månedlige betalinger gennem Stripe sker kun med kort.',
+        'Betaling via faktura er kun for kunder i Danmark. Månedlige betalinger gennem Stripe sker kun med kort.',
         'kan du altid trække din tilladelse til fremtidige betalinger på kortet tilbage',
         'får du de rettigheder, jeg har, til den kode og det design, der er lavet specielt til dig',
         'Du kan klage over en mangel i mindst to år efter leveringen.',
         'Kravet om at skrive inden rimelig tid gælder ikke for dig.',
-        'kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen.'
+        'kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen.',
+        'sletter jeg dine data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
       ],
       gone: /kan købelovens mangelsregler finde anvendelse/
     }

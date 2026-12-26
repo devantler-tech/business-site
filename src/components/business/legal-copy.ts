@@ -361,14 +361,14 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
         title: 'Introductory offer',
         blocks: [
         `The first ${launchDiscount.limit} customers who order a project together with hosting get ${launchDiscount.percent}% off the project’s one-time price. Hosting is charged at the normal monthly price.`,
-        `The offer is for the first ${launchDiscount.limit} customers who choose hosting and ends on ${launchEnds.en} at the latest. After that, the normal one-time prices apply. Your proposal states whether the introductory price applies to you.`
+        `The offer is for the first ${launchDiscount.limit} customers who choose hosting and runs until and including ${launchEnds.en} at the latest. After that, the normal one-time prices apply. Your proposal states whether the introductory price applies to you.`
         ]
       },
       {
         title: 'Payment and delivery',
         blocks: [
-          'Your proposal states when to pay. You pay by invoice, or by card or MobilePay where the proposal offers it. Invoices are issued through Numina; card and MobilePay payments go through Stripe. Invoices are only for customers in Denmark. Monthly payments through Stripe are by card only.',
-          `If you pay for monthly services by card, you can withdraw your permission for future card payments at any time. Write to ${company.email}. This does not end the agreement, so we agree on another way to pay if you want to continue. You can also dispute a payment with your bank.`,
+          'Your proposal states when to pay. You pay by invoice, or by card or MobilePay where the proposal offers it. Invoices are issued through Numina; card and MobilePay payments go through Stripe. Payment by invoice is only for customers in Denmark. Monthly payments through Stripe are by card only.',
+          `If you pay for monthly services by card, you can withdraw your permission for future card payments at any time. Write to ${company.email}. This does not end the agreement, even if the portal shows the monthly payment as cancelled. We then agree on how you pay from now on if you want to continue. You can also dispute a payment with your bank.`,
           'Your proposal states the schedule. For a project order, the delivery window starts on the day you order. Work can begin once any required payment is confirmed. You can try the result before it goes live.',
           `When the agreed scope is delivered, I ask you to confirm that it works and to share feedback for the final polish. Your feedback covers the scope in your proposal. ${revisedOffer
           ? 'New wishes need a new agreement, or can be handled through Pace if you have chosen it.'
@@ -379,7 +379,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
       {
         title: 'Rights to your code and design',
         blocks: [
-          'Once the project is paid for, you get the rights I hold to the code and design made specifically for you. Open source keeps its own licence. You may use, change and move the parts I reuse across projects together with your project, at no extra cost.'
+          'Once the project is paid for, you get the rights I hold to the code and design made specifically for you. If you cancel, this applies to the work you have paid for. Open source keeps its own licence. You may use, change and move the parts I reuse across projects together with your project, at no extra cost.'
         ]
       },
       {
@@ -456,14 +456,14 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
       {
         title: 'Moving to another provider',
         blocks: [
-          'You can move your project to another provider. When your hosting ends, you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move. After that, I delete my copy.'
+          'You can move your project to another provider. When your hosting ends, you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move. After that, I delete your data from the platform, and the backup copies no later than 30 days after that.'
         ]
       },
       {
         title: 'Faults and complaints',
         blocks: [
         `If something delivered does not match what we agreed, write to ${company.email} within a reasonable time after you notice it. Then we will find a solution.`,
-          'If you are a private customer, the rules on defects in the Danish Sale of Goods Act (købeloven) apply. You can complain about a defect for at least two years after delivery. For hosting and other ongoing services, you can complain while the agreement runs and for two months after. The requirement to write within a reasonable time does not apply to you. As a rule, I must repair the defect or deliver again free of charge, within a reasonable time and without significant inconvenience to you. If I do not, or if the defect is serious, you can get a price reduction. You can also cancel the agreement, unless the defect is minor.',
+          'If you are a private customer, the rules on defects in the Danish Sale of Goods Act (købeloven) apply. You can complain about a defect for at least two years after delivery. For hosting and other ongoing services, you can complain while the agreement runs and for two months after. The requirement to write within a reasonable time does not apply to you. As a rule, I must repair the defect or deliver again free of charge, within a reasonable time and without significant inconvenience to you. If I do not, if the repair does not work, or if the defect is serious, you can get a price reduction. You can also cancel the agreement, unless the defect is minor. Your other statutory rights still apply.',
         'If we cannot agree, a private customer can complain to Nævnenes Hus, Toldboden 2, 8800 Viborg. If you live in another EU country, the European Consumer Centre in Denmark (Forbruger Europa) can help.',
         { links: [{ href: 'https://naevneneshus.dk/', label: 'Nævnenes Hus' }, { href: 'https://forbrugereuropa.dk/', label: 'Forbruger Europa' }] }
         ]
@@ -522,8 +522,8 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
       {
         title: 'Betaling og levering',
         blocks: [
-          'Dit tilbud oplyser, hvornår du skal betale. Du betaler via faktura eller med kort eller MobilePay, hvis tilbuddet giver mulighed for det. Fakturaer udstedes gennem Numina; betaling med kort og MobilePay sker gennem Stripe. Faktura er kun for kunder i Danmark. Månedlige betalinger gennem Stripe sker kun med kort.',
-          `Betaler du månedlige ydelser med kort, kan du altid trække din tilladelse til fremtidige betalinger på kortet tilbage. Skriv til ${company.email}. Det opsiger ikke aftalen, så vi aftaler en anden måde at betale på, hvis du vil fortsætte. Du kan også gøre indsigelse mod en betaling hos din bank.`,
+          'Dit tilbud oplyser, hvornår du skal betale. Du betaler via faktura eller med kort eller MobilePay, hvis tilbuddet giver mulighed for det. Fakturaer udstedes gennem Numina; betaling med kort og MobilePay sker gennem Stripe. Betaling via faktura er kun for kunder i Danmark. Månedlige betalinger gennem Stripe sker kun med kort.',
+          `Betaler du månedlige ydelser med kort, kan du altid trække din tilladelse til fremtidige betalinger på kortet tilbage. Skriv til ${company.email}. Det opsiger ikke aftalen, selv om portalen viser den månedlige betaling som opsagt. Vi aftaler så, hvordan du betaler fremover, hvis du vil fortsætte. Du kan også gøre indsigelse mod en betaling hos din bank.`,
           'Dit tilbud oplyser tidsplanen. Ved en projektbestilling regnes leveringsfristen fra den dag, du bestiller. Arbejdet kan begynde, når en eventuel påkrævet betaling er bekræftet. Du kan afprøve resultatet, før det går i luften.',
           `Når det aftalte omfang er leveret, beder jeg dig bekræfte, at det virker, og give feedback til den sidste finpudsning. Din feedback gælder det omfang, der står i dit tilbud. ${revisedOffer
           ? 'Nye ønsker kræver en ny aftale eller kan løses gennem Pace, hvis du har valgt det.'
@@ -534,7 +534,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
       {
         title: 'Rettigheder til din kode og dit design',
         blocks: [
-          'Når projektet er betalt, får du de rettigheder, jeg har, til den kode og det design, der er lavet specielt til dig. Open source følger sin egen licens. Dele, som jeg bruger i flere projekter, må du bruge, ændre og flytte sammen med dit projekt uden ekstra betaling.'
+          'Når projektet er betalt, får du de rettigheder, jeg har, til den kode og det design, der er lavet specielt til dig. Afbestiller du, gælder det for det arbejde, du har betalt for. Open source følger sin egen licens. Dele, som jeg bruger i flere projekter, må du bruge, ændre og flytte sammen med dit projekt uden ekstra betaling.'
         ]
       },
       {
@@ -611,14 +611,14 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
       {
         title: 'Flytning til en anden leverandør',
         blocks: [
-          'Du kan flytte dit projekt til en anden leverandør. Når din hosting ophører, kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen. Derefter sletter jeg det hos mig.'
+          'Du kan flytte dit projekt til en anden leverandør. Når din hosting ophører, kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen. Derefter sletter jeg dine data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
         ]
       },
       {
         title: 'Fejl og klager',
         blocks: [
         `Hvis det leverede ikke svarer til det aftalte, så skriv til ${company.email} inden rimelig tid efter, at du har opdaget det. Så finder vi en løsning.`,
-          'Er du privatkunde, gælder købelovens mangelsregler. Du kan klage over en mangel i mindst to år efter leveringen. For hosting og andre løbende ydelser kan du klage, så længe aftalen løber, og i to måneder efter. Kravet om at skrive inden rimelig tid gælder ikke for dig. Jeg skal som udgangspunkt rette manglen eller levere igen uden beregning, inden rimelig tid og uden væsentlig ulempe for dig. Sker det ikke, eller er manglen alvorlig, kan du få et afslag i prisen. Du kan også ophæve aftalen, medmindre manglen er uvæsentlig.',
+          'Er du privatkunde, gælder købelovens mangelsregler. Du kan klage over en mangel i mindst to år efter leveringen. For hosting og andre løbende ydelser kan du klage, så længe aftalen løber, og i to måneder efter. Kravet om at skrive inden rimelig tid gælder ikke for dig. Jeg skal som udgangspunkt rette manglen eller levere igen uden beregning, inden rimelig tid og uden væsentlig ulempe for dig. Sker det ikke, virker reparationen ikke, eller er manglen alvorlig, kan du få et afslag i prisen. Du kan også ophæve aftalen, medmindre manglen er uvæsentlig. Dine øvrige lovbestemte rettigheder gælder fortsat.',
         'Kan vi ikke blive enige, kan en privatkunde klage til Nævnenes Hus, Toldboden 2, 8800 Viborg. Bor du i et andet EU-land, kan Forbruger Europa hjælpe.',
         { links: [{ href: 'https://naevneneshus.dk/', label: 'Nævnenes Hus' }, { href: 'https://forbrugereuropa.dk/', label: 'Forbruger Europa' }] }
         ]
