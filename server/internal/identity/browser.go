@@ -1000,6 +1000,7 @@ type pageData struct {
 	UnsentTexts                                                                                                                      []string // what the visitor wrote in a form that was refused
 	IdentityHost                                                                                                                     string
 	InviteWorkspace                                                                                                                  string
+	InviteEmail                                                                                                                      []contactFieldError // what was wrong with the address of a refused invitation
 	Lang, Kind, Client, CSRF, Title, Intro, Action, Logout, Error, Unavailable, Back, Theme, System, Light, Dark, Operator, Boundary string
 	RequestsEnabled                                                                                                                  bool
 	AppointmentsEnabled, AppointmentsLimited                                                                                         bool
@@ -1137,6 +1138,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if kind == "operator-invitation-error" {
 		path = "/portal/operator/invitations/new"
+		if correction, wrong := emailCorrection("invite-email", submittedEmail(r.PostForm)); wrong {
+			d.InviteEmail = []contactFieldError{correction}
+		}
 		if workspaces := r.PostForm["workspace"]; len(workspaces) == 1 && validCustomerWorkspace(workspaces[0]) {
 			d.InviteWorkspace = workspaces[0]
 		}
