@@ -75,6 +75,9 @@ func TestCardEUCompanyPaysWithoutVAT(t *testing.T) {
 			t.Errorf("the order page lacks %q", want)
 		}
 	}
+	if strings.Contains(page, "All prices include VAT.") {
+		t.Error("prices without VAT are called VAT-inclusive")
+	}
 	if strings.Contains(page, `name="collection" value="invoice"`) || form.Get("vat") != "eu-reverse:DE:DE123456789" {
 		t.Fatalf("the order page offers an invoice or lost the treatment: %q", form.Get("vat"))
 	}
@@ -96,6 +99,10 @@ func TestCardEUCompanyPaysWithoutVAT(t *testing.T) {
 	}
 	if oneTime != 300000 || monthly != 10000 || treatment != "eu-reverse" || number != "DE123456789" || name != "Fictional GmbH" || reference != "WAPI-FIXTURE" {
 		t.Fatalf("the order records %d %d %s %s %s %s", oneTime, monthly, treatment, number, name, reference)
+	}
+	var confirmation string
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE order_id=$1 AND kind='order-confirmation'`, order).Scan(&confirmation); err != nil || strings.Contains(confirmation, " DKK including VAT") {
+		t.Fatalf("the reverse charge order confirmation claims VAT in its prices: %v", err)
 	}
 	sessions := stripe.sessions()
 	if len(sessions) != 2 || len(stripe.customers) != 1 || stripe.taxReads != 0 {
@@ -457,7 +464,7 @@ func TestCardEUCompanyRestartsAPayment(t *testing.T) {
 	// An open payment is held, not lost, while the number differs from the order's.
 	moved.Set("vat_number", "DE987654321")
 	mustSaveBilling(t, b, moved)
-	if page := receipt(t, b, "en"); strings.Contains(page, "checkout.stripe.invalid") || strings.Contains(page, "requires Denmark") || !strings.Contains(page, "complete and confirmed billing details") {
+	if page := receipt(t, b, "en"); strings.Contains(page, "checkout.stripe.invalid") || strings.Contains(page, "requires Denmark") || !strings.Contains(page, "requires your billing details to match the order") {
 		t.Error("the order page offers the payment or asks a German company for Denmark")
 	}
 }
@@ -589,7 +596,7 @@ func TestCardEUSwitchedOffStopsANewPayment(t *testing.T) {
 	restart := cardCheckoutRetryForm(t, receipt(t, b, "en"))
 	before, updates := len(stripe.sessions()), len(stripe.updates)
 	euFlags(t, b, false)
-	if page := receipt(t, b, "en"); strings.Contains(page, "Start card payment") || !strings.Contains(page, "You cannot order here right now.") {
+	if page := receipt(t, b, "en"); strings.Contains(page, "Start card payment") || !strings.Contains(page, "The payment link is not available right now.") {
 		t.Error("the receipt offers a payment that cannot start")
 	}
 	b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", restart, b.site.URL)

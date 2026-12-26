@@ -37,6 +37,7 @@ func TestStandaloneOrderCanProceedWithoutAProcessingAgreement(t *testing.T) {
 	b := proposalFixture(t)
 	form := serviceProposalForm(t, b, proposalServiceSoftware)
 	form.Set("monthly_dkk", "0")
+	dropFixtureProcessingSchedule(form)
 	form.Set("monthly_terms", "No recurring charge")
 	saveFixtureProposal(t, b, form)
 	billingFlags(t, b, true)

@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
+// cspell:words dertil ordrenummeret bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
 
 import (
 	"context"
@@ -61,6 +61,7 @@ type orderMail struct {
 	MonthlyStart, WithdrawUntil, WorkStartsFrom                          string
 	MonthlyBillingNotice                                                 string
 	VATNote                                                              string // explains a reverse charge order's prices
+	VATSuffix                                                            string // follows each amount: " inkl. moms", or nothing when VATNote says it
 	MonthlyAmountTerm, AddonMonthlyTerm, Phone                           string
 	Placed, Withdrawn, WithdrawalName                                    string
 	EarlyStart, CompanyTestCheckout                                      bool
@@ -81,7 +82,7 @@ var mailTemplates = template.Must(template.New("mail").Funcs(template.FuncMap{"p
 {{define "order-confirmation-da"}}Din ordre er bekræftet
 
 Ordre: {{.OrderID}}
-Afgivet: {{.Placed}} (UTC)
+Afgivet: {{.Placed}}
 
 Betaling og næste trin
 ----------------------
@@ -92,21 +93,23 @@ Betaling: {{if .CompanyTestCheckout}}Stripe i testmiljø. Der trækkes ingen pen
 {{end}}{{if or .CompanyTestCheckout (eq .Collection "card")}}Åbn ordren i portalen for at fortsætte med betalingen.
 {{end}}{{with .Portal}}Se ordren under "Dine projektforespørgsler":
 {{.}}
+{{end}}{{if ne .Collection "internal"}}
+Har projektet brug for logo, tekst eller billeder fra dig, så send det til ned@devantler.tech, og skriv ordrenummeret. Skriv også dertil, hvis du har spørgsmål.
 {{end}}
 
 Priser
 ------
 {{with .VATNote}}{{.}}
 
-{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK{{with $.Launch}}, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{.BaseOneTimeDKK}} DKK{{.VATSuffix}}{{with .OneTimeDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK{{with $.Launch}}, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (normalpris {{.ListDKK}} DKK, lanceringsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{.VATSuffix}}{{with .MonthlyDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
-{{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}
+{{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}{{$.VATSuffix}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
-{{end}}{{end}}{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden
-{{end}}{{with .Pace}}{{.Title "da"}}: {{.TotalDKK}} DKK om måneden, ud over beløbene ovenfor
+{{end}}{{end}}{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden{{.VATSuffix}}
+{{end}}{{with .Pace}}{{.Title "da"}}: {{.TotalDKK}} DKK om måneden{{$.VATSuffix}}, ud over beløbene ovenfor
   {{paceChoiceTerm "da" true}}
-  Samlet månedspris, når Pace er begyndt: {{$.MonthlyWithPaceDKK}} DKK
+  Samlet månedspris, når Pace er begyndt: {{$.MonthlyWithPaceDKK}} DKK{{$.VATSuffix}}
   Du bad om, at Pace begynder den dato, selv om fortrydelsesfristen ikke er udløbet. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at fortrydelsesretten ophører, når ydelsen er helt udført.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
@@ -156,7 +159,7 @@ Betingelser og standardfortrydelsesformular
 {{define "order-confirmation-en"}}Your order is confirmed
 
 Order: {{.OrderID}}
-Placed: {{.Placed}} (UTC)
+Placed: {{.Placed}}
 
 Payment and next steps
 ----------------------
@@ -167,21 +170,23 @@ Payment: {{if .CompanyTestCheckout}}Stripe Test mode. No money is charged.
 {{end}}{{if or .CompanyTestCheckout (eq .Collection "card")}}Open the order in the portal to continue to payment.
 {{end}}{{with .Portal}}View your order under "Your project requests":
 {{.}}
+{{end}}{{if ne .Collection "internal"}}
+If your project needs a logo, text or images from you, send them to ned@devantler.tech with the order number. Write there too if you have questions.
 {{end}}
 
 Prices
 ------
 {{with .VATNote}}{{.}}
 
-{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{.BaseOneTimeDKK}} DKK{{with .OneTimeDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK{{with $.Launch}}, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{with .MonthlyDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{.BaseOneTimeDKK}} DKK{{.VATSuffix}}{{with .OneTimeDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK{{with $.Launch}}, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% launch discount −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{.VATSuffix}}{{with .MonthlyDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
-{{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}
+{{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}{{$.VATSuffix}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
-{{end}}{{end}}{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month
-{{end}}{{with .Pace}}{{.Title "en"}}: {{.TotalDKK}} DKK a month, on top of the amounts above
+{{end}}{{end}}{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month{{.VATSuffix}}
+{{end}}{{with .Pace}}{{.Title "en"}}: {{.TotalDKK}} DKK a month{{$.VATSuffix}}, on top of the amounts above
   {{paceChoiceTerm "en" true}}
-  Monthly total once Pace has started: {{$.MonthlyWithPaceDKK}} DKK
+  Monthly total once Pace has started: {{$.MonthlyWithPaceDKK}} DKK{{$.VATSuffix}}
   You asked for Pace to start on that date even if the withdrawal period has not ended. You understand that you pay for the work done if you withdraw, and that the right to withdraw ends once the service is fully performed.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
@@ -228,7 +233,7 @@ Agreement terms and model withdrawal form
 -----------------------------------------
 {{.TermsText}}
 {{end}}
-{{define "withdrawal-receipt-da"}}Vi har modtaget din fortrydelse af ordre {{.OrderID}} den {{.Withdrawn}} (UTC).
+{{define "withdrawal-receipt-da"}}Vi har modtaget din fortrydelse af ordre {{.OrderID}} den {{.Withdrawn}}.
 {{if .WithdrawalName}}Navn: {{.WithdrawalName}}
 {{end}}
 {{if eq .Collection "internal"}}Aftalen er ophørt. 0 DKK at betale.{{else}}Aftalen er ophørt, og der kommer ingen nye betalinger. {{if .EarlyStart}}Du betaler for det arbejde, der er udført, indtil du fortrød, og du får resten af det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{else}}Du får det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{end}}{{end}}
@@ -236,7 +241,7 @@ Agreement terms and model withdrawal form
 Venlig hilsen
 Devantler Tech · CVR 46830385 · ned@devantler.tech
 {{end}}
-{{define "withdrawal-receipt-en"}}We have received your withdrawal from order {{.OrderID}} on {{.Withdrawn}} (UTC).
+{{define "withdrawal-receipt-en"}}We have received your withdrawal from order {{.OrderID}} on {{.Withdrawn}}.
 {{if .WithdrawalName}}Name: {{.WithdrawalName}}
 {{end}}
 {{if eq .Collection "internal"}}The agreement has ended. 0 DKK to pay.{{else}}The agreement has ended and nothing more is charged. {{if .EarlyStart}}You pay for the work done until you withdrew, and you get back the rest of what you have paid without undue delay and within 14 days, by the same payment method.{{else}}You get back what you have paid without undue delay and within 14 days, by the same payment method.{{end}}{{end}}
@@ -418,7 +423,7 @@ type orderMailState struct {
 	Kind        string
 	Delivered   *time.Time
 	Retrying    bool
-	Period      string // of a card invoice that is not yet sent
+	Period      string // of a card invoice that is not yet sent, or the day of a Pace change
 	Unconfirmed bool
 }
 
@@ -428,7 +433,16 @@ func readOrderMail(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
  FROM portal_mail_outbox o LEFT JOIN portal_mail_deliveries d ON d.outbox_id=o.id
  LEFT JOIN portal_order_mail_retries r ON r.outbox_id=o.id WHERE o.order_id=$1
  UNION ALL SELECT 'invoice',NULL,failed_attempts>0,period,state='unconfirmed'
- FROM portal_invoice_mails WHERE order_id=$1 AND state IN ('queued','unconfirmed') ORDER BY 1,4`, o.ID)
+ FROM portal_invoice_mails WHERE order_id=$1 AND state IN ('queued','unconfirmed')
+ UNION ALL SELECT 'pace-confirmation',d.delivered_at,r.pace_change_id IS NOT NULL AND d.delivered_at IS NULL,
+ to_char(p.accepted_at AT TIME ZONE 'Europe/Copenhagen','YYYY-MM-DD'),false
+ FROM portal_pace_agreements p LEFT JOIN portal_pace_mail_deliveries d ON d.change_id=p.id AND d.kind='confirmation'
+ LEFT JOIN portal_order_mail_retries r ON r.pace_change_id=p.id WHERE p.order_id=$1
+ UNION ALL SELECT 'pace-withdrawal',d.delivered_at,r.pace_withdrawal_id IS NOT NULL AND d.delivered_at IS NULL,
+ to_char(w.withdrawn_at AT TIME ZONE 'Europe/Copenhagen','YYYY-MM-DD'),false
+ FROM portal_pace_withdrawals w JOIN portal_pace_agreements p ON p.id=w.change_id
+ LEFT JOIN portal_pace_mail_deliveries d ON d.change_id=w.change_id AND d.kind='withdrawal'
+ LEFT JOIN portal_order_mail_retries r ON r.pace_withdrawal_id=w.id WHERE p.order_id=$1 ORDER BY 1,4`, o.ID)
 	if err != nil {
 		return errTriageStorage
 	}

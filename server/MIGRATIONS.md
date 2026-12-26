@@ -697,8 +697,9 @@ serving this release.
 The portal appends each report with an opaque receipt reference and an input
 fingerprint. The web role can insert and read reports. It cannot change or
 delete them. Signed-out problem reporting uses the default-off
-`PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
-gate. Apply v88 in the live and practice stores before serving this release.
+`PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have their
+own default-off `PORTAL_HOSTING_NOTICES_FLAG`. Apply v88 in the live and practice
+stores before serving this release.
 
 ## v89 tracks workspace invitation delivery
 
@@ -866,3 +867,10 @@ are Danish and existing profiles keep their details. The runtime's table privile
 do not change. Apply v110 to both stores before deploying the runtime. Once an EU
 order exists, recovery must use a release that understands its treatment: an older one
 would read the amounts as VAT-inclusive.
+
+## v111 records card money that pays for nothing
+
+The migration adds one append-only table with card payments that match no charge, and
+with the amounts Stripe has refunded or a dispute has taken back. The operator's page reads it to
+say what to return. Nothing is backfilled: earlier partial refunds and unmatched payments are not listed. Apply v111 to both
+stores before deploying the runtime.

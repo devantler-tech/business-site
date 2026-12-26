@@ -105,7 +105,7 @@ func TestOrderRecordsTheEarlyStartRequest(t *testing.T) {
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", orderRetry(t, b), b.site.URL); status != 409 {
 		t.Fatalf("a retry without the early-start request was admitted: %d", status)
 	}
-	if body := receipt(t, b, "en"); !strings.Contains(body, "You asked for work to begin within the withdrawal period") ||
+	if body := receipt(t, b, "en"); !strings.Contains(body, "you asked for work to begin right away, before the withdrawal period ends.") ||
 		!strings.Contains(body, "You pay for the work done until you withdraw") ||
 		!strings.Contains(body, "We refund the remaining amount "+withdrawalRefundTiming) {
 		t.Fatal("the receipt does not confirm the early-start request and explain the proportional refund")
@@ -266,12 +266,19 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	if body := receipt(t, b, "da"); !strings.Contains(body, "Fortrydelsesretten ophørte den") || strings.Contains(body, "Bekræft fortrydelse") {
 		t.Fatal("the receipt still offers the withdrawal")
 	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_order_completions SET completed_at='2027-07-05T22:30:00Z'`)
+	if body := receipt(t, b, "da"); !strings.Contains(body, "Fortrydelsesretten ophørte den 2027-07-06,") {
+		t.Error("the page does not name the Danish day on which the right of withdrawal ended")
+	}
 	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 409 {
 		t.Fatalf("a withdrawal after the work was finished was admitted: %d", status)
 	}
 	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_minor=9900`)
 	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 303 {
 		t.Fatalf("a withdrawal from hosting after the project was finished returned %d", status)
+	}
+	if body := operatorFixturePage(t, b); !strings.Contains(body, "completely finished on 2027-07-06") {
+		t.Error("the operator page names another day for the finished work than the customer page")
 	}
 }
 

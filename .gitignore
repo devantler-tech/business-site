@@ -8,11 +8,8 @@ dist/
 /runtime-svelte-default-dist/
 /runtime-svelte-production-template-dist/
 /server/coverage.out
-/server/coverage-core.out
-/server/coverage-work.out
-/server/test-inventory.jsonl
-/server/test-core.jsonl
-/server/test-work.jsonl
+/server/coverage-*.out
+/server/test-*.jsonl
 .playwright-mcp/
 /megalinter-reports/
 /web/.svelte-kit/

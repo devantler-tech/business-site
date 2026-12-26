@@ -1,7 +1,7 @@
 ---
 title: "What to Have Ready Before You Order a Website"
 date: 2027-01-05
-draft: true
+visibleFrom: "2027-01-05T07:00:00+01:00"
 authors:
   - devantler
 tags:
@@ -42,7 +42,7 @@ A fixed price is only useful when you know what is inside it. For a website from
 
 You supply the logo, the text and the images.
 
-The amounts are on the [services and prices section](/#services). That section is the single source for them, so this post does not repeat them.
+The amounts are on the [services and prices section](https://devantler.tech/#services). That section is the single source for them, so this post does not repeat them.
 
 ## What a fixed price leaves out
 
@@ -74,4 +74,4 @@ Neither choice is wrong. It is worth deciding early, because it changes what the
 
 Write down your five answers and send them. The first conversation is free and commits you to nothing.
 
-[Get in touch](/#contact)
+[Get in touch](https://devantler.tech/#contact)

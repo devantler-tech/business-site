@@ -368,6 +368,7 @@ production setting below uses the same maintained-provider JSON as the identity 
 |-------------------------------|------------------------------------|
 | `portal-contact-verification` | `PORTAL_CONTACT_VERIFICATION_FLAG` |
 | `portal-support`              | `PORTAL_SUPPORT_FLAG`              |
+| `portal-hosting-notices`      | `PORTAL_HOSTING_NOTICES_FLAG`      |
 | `portal-requests`             | `PORTAL_REQUESTS_FLAG`             |
 | `portal-request-cancellation` | `PORTAL_REQUEST_CANCELLATION_FLAG` |
 | `portal-triage`               | `PORTAL_TRIAGE_FLAG`               |
@@ -407,6 +408,9 @@ The update-terms setting requires update coverage before sharing, accepting or
 ordering a paid standalone software quote. A customer acknowledges statutory-only
 coverage at checkout. Keep the setting off until the wording is approved and
 outstanding quotes have been reissued. Existing order confirmations remain readable.
+The hosting-notices setting opens the public form for illegal content on a hosted site,
+its emails and the operator’s case list. Keep it off until the terms text is approved and
+these reports have a stated retention period: the purge deletes only problem reports.
 A supplied malformed, wrong-type or oversized setting refuses production startup.
 The existing confined settings projection accepts these same named inputs and
 refuses mixing them with inherited values. Staging still maps identity only, and the
@@ -621,8 +625,9 @@ core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|
 core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip "$core_exclusions" \
   | tee test-core.jsonl
-commerce_tests='^Test(Addon|Card|Checkout|ClientOrder|EarlyStart|MonthlyBilling|Order|Paid|Subscription|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
+commerce_tests='^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
 requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
@@ -642,20 +647,21 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs twelve complementary module-wide cohorts covering core,
-commerce, requests and appointments, work, private access, agreements and billing evidence, privacy retention,
+The ordinary suite runs fourteen complementary module-wide cohorts covering core,
+orders and Pace, payments, requests and appointments, work, work leases, private access, agreements and billing evidence, privacy retention,
 operator, contact and migration, preview, journeys and the identity broker.
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
 
 In CI, the identity job verifies core runtime behavior and the broker,
-including browser sessions and membership boundaries. The flows job uses three
+including browser sessions and membership boundaries. The flows job uses four
 independent runners with separate disposable databases and ten-minute budgets.
-Its flows runner verifies work, private access, agreements and privacy retention in separate processes.
-The operator runner verifies operator tests and contact and migration tests in separate
-processes. The preview runner gives orders and payments their own process and runs requests and
-appointments in a separate process alongside service and operator preview parity, portal
+Its flows runner verifies work, work leases and private access in separate processes.
+The billing runner verifies agreements with billing evidence, privacy retention and payments in separate
+processes. The operator runner verifies operator tests, and contact and migration tests, in separate
+processes. The preview runner runs orders with Pace in one process and requests and
+appointments in another, alongside service and operator preview parity, portal
 journeys, invitations and review delivery. The cohort
 verifier checks each runner's results against the complete compiled inventory. Packaging and
 both required checks depend on every runner succeeding.
@@ -695,11 +701,11 @@ pgx discards failed rollback connections before releasing them to the pool.
 These URLs are test-only examples, not production configuration. Tests require
 the exact fixture database and role names; missing configuration fails. They
 grant runtime table DML within the fixture, exercise the restricted role, and
-clear the thirty-six fixture identity/session/contact/request/proposal/visibility/consent/invoice/credit/membership-history/work-approval/order/billing/card/order-end/withdrawal/mail/launch/add-on/closure/add-on-end tables between tests. The migrator deletes rows in dependency order within the
+clear the thirty-seven fixture identity/session/contact/request/proposal/visibility/consent/invoice/credit/membership-history/work-approval/order/billing/card/order-end/withdrawal/mail/launch/add-on/closure/add-on-end tables between tests. The migrator deletes rows in dependency order within the
 same transaction as the grant reset, retaining real constraints and membership
 recording without rebuilding table files on every fixture. Database fixtures stay
 serial; this is not concurrent reset isolation. The reset control populates every
-relation first and requires all thirty-six to be empty afterward. Domain-only work
+relation first and requires all thirty-seven to be empty afterward. Domain-only work
 approval controls own their real database, TLS broker and feature provider but do
 not start an unused application server or session manager; browser journeys retain
 their separate complete HTTP fixtures. Never reuse a database

@@ -42,7 +42,7 @@ func TestServiceContractUpgradePreservesHistoricalPracticeReceipt(t *testing.T) 
 	}
 	proposal := projectProposal{Key: secret(), Scope: "Sample site", Deliverables: "Prototype",
 		Currency: "DKK", OneTimeMinor: 299500, MonthlyMinor: 9900,
-		OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting"}
+		OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting", Processing: fixtureProcessingSchedule}
 	if err := b.svc.persistProposal(ctx, operator, proposalRequestID, proposal); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -120,6 +120,40 @@ test('the final required check rejects absent or unsuccessful main publication',
     });
     assert.equal(execution.error, undefined);
     assert.equal(execution.status === 0, result === 'success', result);
+  }
+});
+
+test('the base image must carry its publisher signature before the first container build', async () => {
+  const yaml = await import('js-yaml');
+  const { steps } = yaml.load(readFileSync('.github/workflows/ci.yaml', 'utf8')).jobs['test-combined-runtime'];
+  const verify = steps.findIndex(step => step.run?.includes('cosign verify'));
+  const install = steps.findIndex(step => step.uses?.startsWith('sigstore/cosign-installer@'));
+  assert.ok(install >= 0 && install < verify, 'Cosign must be installed before the signature check.');
+  assert.ok(verify < steps.findIndex(step => step.run?.includes('docker build')), 'The check must run before any build.');
+  assert.equal(steps[verify].if, undefined);
+  assert.ok(!steps[verify]['continue-on-error']);
+
+  const digest = `sha256:${'a'.repeat(64)}`;
+  const fixture = mkdtempSync(path.join(tmpdir(), 'base-image-'));
+  try {
+    // Accepts only the publisher's identity on the expected digest, as the real registry check would.
+    writeFileSync(path.join(fixture, 'cosign'), `#!/usr/bin/env bash
+[[ "$*" == "verify --certificate-identity keyless@distroless.iam.gserviceaccount.com --certificate-oidc-issuer https://accounts.google.com gcr.io/distroless/static-debian13:nonroot@${digest}" ]]
+`, { mode: 0o755 });
+    const check = from => {
+      writeFileSync(path.join(fixture, 'Dockerfile'), `${from}\nWORKDIR /app\n`);
+      return spawnSync('bash', ['-e', '-o', 'pipefail', '-c', steps[verify].run], {
+        cwd: fixture, env: { PATH: `${fixture}:${process.env.PATH}` }, timeout: 5000, encoding: 'utf8',
+      }).status === 0;
+    };
+    const image = 'FROM gcr.io/distroless/static-debian13:nonroot';
+    assert.equal(check(`${image}@${digest}`), true);
+    assert.equal(check(`${image}@sha256:${'b'.repeat(64)}`), false, 'An unsigned digest must fail.');
+    assert.equal(check(image), false, 'A tag without a digest must fail.');
+    assert.equal(check(`FROM example.com/static-debian13:nonroot@${digest}`), false, 'Another publisher must fail.');
+    assert.equal(check(`${image}@${digest}\nFROM scratch`), false, 'A second base image must fail.');
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
   }
 });
 
@@ -252,8 +286,11 @@ function assertCI(w) {
   const publish = w.jobs['publish-container'];
   assert.ok(publish, 'Publication must be inside the successful CI chain, not a privileged workflow_run.');
   assert.deepEqual(publish.needs, publicationValidators);
-  assert.deepEqual(w.jobs.status.needs, [...publicationValidators, 'publish-container']);
-  assert.deepEqual(Object.keys(w.jobs).sort(), [...publicationValidators, 'publish-container', 'status'].sort());
+  // The whole-repository scan judges pull requests. A push to main publishes what they already checked.
+  const required = [...publicationValidators, 'lint-repository', 'publish-container'];
+  assert.deepEqual(w.jobs.status.needs, required);
+  assert.deepEqual(Object.keys(w.jobs).sort(), [...required, 'status'].sort());
+  assert.equal(w.jobs['lint-repository'].if, "github.event_name == 'pull_request'");
   assert.equal(publish.if.replace(/\s+/g, ' ').trim(), publicationCondition);
   assert.equal(publish.uses, undefined);
   assert.ok(Array.isArray(publish.steps), 'The main-only publisher must be a native CI job.');
@@ -279,6 +316,8 @@ test('CI must exercise and retain the actual container before distribution', asy
     w => { w.jobs['publish-container'].needs = ['test-combined-runtime']; },
     w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'publish-container'); },
     w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'audit-docs'); },
+    w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'lint-repository'); },
+    w => { w.jobs['lint-repository'].if = 'false'; },
     w => { w.jobs['publish-container'].needs = w.jobs['publish-container'].needs.filter(n => n !== 'audit-docs'); },
     w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace(`${acceptableValidation('audit-docs')} && `, ''); },
     w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace("needs.test-combined-runtime.result == 'success'", acceptableValidation('test-combined-runtime')); },

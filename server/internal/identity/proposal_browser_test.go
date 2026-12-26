@@ -45,7 +45,9 @@ func proposalFormFor(t *testing.T, b *browserFixture, id string) url.Values {
 	if status != 200 || len(csrf) != 2 || len(key) != 2 || len(version) != 2 {
 		t.Fatal("operator detail has no native proposal preparation form")
 	}
-	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "submission_key": {key[1]}, "expected_version": {version[1]}, "scope": {"A fictional first iteration"}, "deliverables": {"A website and accessible contact page"}, "currency": {"DKK"}, "one_time_dkk": {"2995"}, "monthly_dkk": {"99"}, "one_time_terms": {"One agreed iteration"}, "monthly_terms": {"Hosting and routine maintenance"}, "lang": {"en"}}
+	form := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "submission_key": {key[1]}, "expected_version": {version[1]}, "scope": {"A fictional first iteration"}, "deliverables": {"A website and accessible contact page"}, "currency": {"DKK"}, "one_time_dkk": {"2995"}, "monthly_dkk": {"99"}, "one_time_terms": {"One agreed iteration"}, "monthly_terms": {"Hosting and routine maintenance"}, "lang": {"en"}}
+	addFixtureProcessingSchedule(form)
+	return form
 }
 
 // Older portal versions allowed saving another private draft after an order.
@@ -219,6 +221,7 @@ func TestProposalOneTimeSoftwareDoesNotRequireMonthlyTerms(t *testing.T) {
 
 	draft.Set("service_kind", "software")
 	draft.Set("monthly_dkk", "0")
+	dropFixtureProcessingSchedule(draft)
 	for range 2 {
 		if status, _, _ := b.request("POST", path, draft, b.site.URL); status != 303 {
 			t.Fatalf("one-time quote without monthly terms returned %d, want 303", status)

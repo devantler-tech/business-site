@@ -205,6 +205,10 @@ func TestInternalOrderWithdrawalNeverOwesMoney(t *testing.T) {
 	if err := b.pool.QueryRow(t.Context(), "SELECT id FROM portal_orders WHERE request_id=$1", proposalRequestID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
+	var confirmation string
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE order_id=$1 AND kind='order-confirmation'`, id).Scan(&confirmation); err != nil || strings.Contains(confirmation, " DKK including VAT") {
+		t.Fatalf("the internal order confirmation claims VAT in its prices: %v", err)
+	}
 	form := url.Values{"lang": {"en"}, "csrf_token": {b.csrf("/portal/contact")}, "order": {id}}
 	for range 2 {
 		if status, _, _ := b.request(http.MethodPost, path+"/withdrawal", form, b.site.URL); status != http.StatusSeeOther {

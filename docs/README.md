@@ -101,7 +101,7 @@ Built-page checks verify the website example, its thumbnail, the readable full c
 localized visit action.
 
 Home puts plain-language quality and security highlights before prices and one compact public website example.
-Projects leads with up to six curated, maintained public tools, followed by the compact website example and hosting.
+Projects leads with selected work and hosting, followed by up to six curated, maintained public tools.
 Home states that optional hosting runs in the EU on Hetzner servers, scoped to where the project runs;
 domains, email, backups and other connected services can use other providers and locations.
 Earlier project references stay in a closed native disclosure outside the section index.
@@ -147,8 +147,8 @@ checkout. Svelte emits the sole public application. Run `scripts/build-journal-r
 before standalone frontend builds; `npm run build` prepares it automatically. The retained
 `/_astro/` image URLs are compatibility paths without an Astro compiler or runtime.
 
-Projects presents up to six curated, stars-ranked maintained tools, followed by one compact public
-website example and a hosting card that links to the hosting offer on Home. KSail's product introduction explains setup, deployment and operation rather
+Projects presents selected work first: one compact public website example, further examples and a hosting
+card that links to the hosting offer on Home. Up to six curated, stars-ranked maintained tools follow. KSail's product introduction explains setup, deployment and operation rather
 than leading with a dashboard. The real desktop cluster-overview capture is an optional link,
 with private details masked and the redaction disclosed in both languages. Historical English
 references and the data-space diagram appear in the closed “Earlier research” disclosure.
@@ -340,6 +340,24 @@ New posts and material updates to existing posts follow the same quality bar:
 - Verify follower-facing distribution: RSS inclusion, social/OG presentation, and a measurable CTA.
   Preview the result across mobile, tablet, and desktop, then run `npm run build` from the repository root before
   opening the draft PR.
+
+### Show a post from a set time
+
+Give the post `visibleFrom` next to its `date`, as quoted text with a time and an offset:
+
+```yaml
+date: 2027-01-05
+visibleFrom: "2027-01-05T07:00:00+01:00"
+```
+
+Merge and release it before then. The site hides it until that time and then shows it without
+a merge, a release or a restart, together with the lists, topics, feed and sitemap. The package
+holds one extra, fully checked build for every such time, and the server picks the right one for each
+request. A future `date` without `visibleFrom` stops the build, as does a time that can't be read or
+falls on another day. A `draft: true` post is never built. The post's text is public in this
+repository from the day it is pushed. Leave `visibleFrom` in place afterwards: a
+build made after the time simply includes the post. The front page's availability line follows `openForProjectsFrom` in `src/data/schedule.mjs`
+in the same way. To see a later version locally, build with `PUBLIC_SITE_AT` set to a time.
 
 Publication cadence is a prompt to review opportunities, never a reason to create filler. Record the
 intended reader outcome before publishing and revisit privacy-safe aggregate signals after the chosen

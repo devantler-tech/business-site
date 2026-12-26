@@ -420,7 +420,15 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		page.CanDecline = page.CanAccept
 		page.DeliveryMissing = requireDeliveryWindow && page.SharedProposal != nil && page.SharedProposal.MissingDeliveryWindow() && !receipt.Ordered
 		page.UpdateTermsHold = page.SharedProposal != nil && updateTermsBlocked(*page.SharedProposal) && !receipt.Ordered
-		if page.DeliveryMissing || page.UpdateTermsHold {
+		if page.CanAccept && page.SharedProposal != nil && page.SharedProposal.MissingProcessingSchedule() {
+			client, err := b.foundation.requestClient(ctx, p)
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+			page.ScheduleHold = proposalScheduleGate(client, *page.SharedProposal) != nil
+		}
+		if page.DeliveryMissing || page.UpdateTermsHold || page.ScheduleHold {
 			page.CanAccept = false
 		}
 		if billing || receipt.Ordered {
@@ -440,7 +448,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
 			}
 			cardPace := cardOption && page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
-			purchasesReady := b.foundation.pacePurchasesReady(ctx)
+			purchasesReady := terms != nil && page.Order.MonthlyMinor > 0 && !internalOption && !page.Order.VAT.Abroad() &&
+				b.foundation.pacePurchasesReady(ctx) && b.foundation.customerPaceCountryAllowed(ctx, p, page.Order.VAT)
 			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, purchasesReady, p)
 		}
 		if billing {
@@ -450,11 +459,22 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					b.triageError(w, r, err)
 					return
 				}
+				for _, c := range page.Checkouts {
+					if c.Open() && c.Purpose == r.URL.Query().Get("paid") {
+						page.PaymentReturned = c.Purpose
+						page.LanguageURL += "&paid=" + c.Purpose
+					}
+				}
 				payable := func(c orderCheckout) bool { return c.Open() || c.Replaceable() }
 				if slices.ContainsFunc(page.Checkouts, payable) && !b.foundation.customerCardCountryConfirmed(ctx, p, page.Order.VAT) {
-					page.CardCountryHold = true
-					if page.Order.VAT.Abroad() {
-						page.CardHold = "details"
+					// A customer who comes back from paying is told that, not that the same link is gone.
+					page.CardCountryHold = slices.ContainsFunc(page.Checkouts, func(c orderCheckout) bool {
+						return payable(c) && c.Purpose != page.PaymentReturned
+					})
+					if b.foundation.customerBillingMatches(ctx, p, page.Order.VAT) {
+						page.CardHold = "unconfirmed"
+					} else {
+						page.CardHold = "mismatch"
 					}
 					page.Checkouts = slices.DeleteFunc(page.Checkouts, payable)
 				}
@@ -507,10 +527,11 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				var hold string
 				sale, hold = b.foundation.cardOffer(ctx, p)
 				saleShown = true
-				if sale.Abroad() {
+				assessment := hold == holdAssessment
+				if sale.Abroad() || assessment {
 					page.InvoiceOption = false
 				}
-				if cardOption || sale.Abroad() {
+				if cardOption || sale.Abroad() || assessment {
 					page.CardOption, page.CardHold = cardOption && hold == "", hold
 					page.CardCountryHold = hold != ""
 				}
@@ -533,6 +554,16 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				if page.OrderAcceptance != "" && !page.EditingAddons {
 					checkout := checkoutContact{request: id, addons: page.OrderAddons}
 					page.ContactEditURL = b.visible("/portal/contact?" + checkout.contactQuery(page.Lang))
+					if !internalOption && page.OrderTerms != nil {
+						client, err := b.foundation.requestClient(ctx, p)
+						if err == nil {
+							page.MissingDetails, err = missingContactDetails(ctx, b.foundation.pool, client)
+						}
+						if err != nil {
+							b.triageError(w, r, err)
+							return
+						}
+					}
 				}
 			}
 		}
@@ -586,6 +617,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			if err != nil {
 				b.triageError(w, r, err)
 				return
+			}
+			if page.Order != nil && page.Order.Completed != nil {
+				// The work can stop in any state; the project is completed all the same.
+				page.Progress.Status = ""
 			}
 			if page.Progress.Handoff != nil || page.Progress.Status != "" {
 				page.Intro = ""
@@ -671,6 +706,8 @@ type requestPageData struct {
 	AcceptanceEnabled bool
 	DeliveryMissing   bool
 	UpdateTermsHold   bool
+	ScheduleHold      bool        // the shared hosting offer lacks its processing schedule
+	MissingDetails    contactGaps // what the customer must add before ordering
 	BillingEnabled    bool
 	InternalOption    bool
 	OrderIntakePaused bool
@@ -691,6 +728,7 @@ type requestPageData struct {
 	OrderTerms        *orderTermsCopy
 	OrderTermsHash    string
 	Checkouts         []orderCheckout
+	PaymentReturned   string // the payment the customer came back from; a hint for the text, never proof
 	CheckoutRestart   bool
 	Launch            *launchPlace  // the launch discount an order would get now
 	LaunchEnded       bool          // the last launch place went before the client's order
@@ -818,6 +856,8 @@ func (p requestPageData) receiptStage() requestStage {
 		return "feature-received"
 	case p.Order != nil && p.Order.Withdrawn != nil:
 		return "order-withdrawn"
+	case p.Order != nil && p.Order.Completed != nil:
+		return "order-completed"
 	case p.Order != nil:
 		return "order-recorded"
 	case slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }):
@@ -961,9 +1001,10 @@ func (b *browser) renderRequests(w http.ResponseWriter, r *http.Request, status 
 	_ = b.templates().ExecuteTemplate(w, "requests.html", b.requestPage(r, view, d, rows, problem))
 }
 
+// cspell:words fakturaland
 func (b *browser) requestPage(r *http.Request, view string, d projectRequest, rows []projectRequest, problem string) requestPageData {
 	page := requestPageData{pageData: b.data(r, "requests", "", nosurf.Token(r)), View: view, FormError: problem, Request: d, Requests: rows}
-	if view == "review" || view == "acceptance-conflict" || view == "decline-conflict" {
+	if view == "review" || view == "acceptance-conflict" || view == "decline-conflict" || view == "pace-country" {
 		other := "da"
 		if page.Lang == "da" {
 			other = "en"
@@ -979,6 +1020,12 @@ func (b *browser) requestPage(r *http.Request, view string, d projectRequest, ro
 	if page.Lang == "da" {
 		page.Title = "Dine projektforespørgsler"
 		page.Intro = "Fortæl os, hvad du gerne vil bygge. Det er gratis at sende en forespørgsel og starter ikke betalt arbejde."
+	}
+	if view == "pace-country" {
+		page.Title, page.Intro = "Your order has not changed", "You can only order Pace if your billing country is Denmark."
+		if page.Lang == "da" {
+			page.Title, page.Intro = "Din ordre er ikke ændret", "Du kan kun bestille Pace, når dit fakturaland er Danmark."
+		}
 	}
 	if view == "cancel" || view == "cancel-refused" {
 		page.Title, page.Intro = "Cancel this request?", "Read what it means before you confirm. Nothing is cancelled until then."

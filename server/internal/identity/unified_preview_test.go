@@ -80,7 +80,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 
 	b.invite(customerSubject, "fixture-customer", "client")
 	signIn(customerSubject)
-	if status, page, _ := b.request(http.MethodPost, "/preview", url.Values{"csrf_token": {b.csrf("/")}}, b.site.URL); status != http.StatusForbidden || !strings.Contains(page, "Sign-in could not be completed") {
+	if status, page, _ := b.request(http.MethodPost, "/preview", url.Values{"csrf_token": {b.csrf("/")}}, b.site.URL); status != http.StatusForbidden || !strings.Contains(page, "The form could not be processed") {
 		t.Fatalf("ordinary customer could enter preview, or was told about it: %d", status)
 	}
 	b.client.Jar, err = cookiejar.New(nil)
@@ -129,8 +129,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatalf("fictional proposal did not confirm: %d", status)
 	}
 	contact := workNativeForm(t, mustPage(t, b, "/contact"), "contact")
-	contact.Set("name", "Fictional Client")
-	contact.Set("email", "client@example.invalid")
+	setFictionalContact(contact)
 	if status, _, _ := b.request(http.MethodPost, "/contact", contact, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("fictional contact was not saved: %d", status)
 	}

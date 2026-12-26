@@ -807,6 +807,7 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
 
 func rewindEUSalesFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	fixtureExec(t, owner, `DROP TABLE public.portal_card_money; DELETE FROM portal_schema_version WHERE version=111;`)
 	fixtureExec(t, owner, `ALTER TABLE public.portal_card_checkouts DROP COLUMN customer_id;
  ALTER TABLE public.portal_orders DROP CONSTRAINT portal_order_vat, DROP COLUMN vat_treatment, DROP COLUMN vat_country,
   DROP COLUMN vat_number, DROP COLUMN vat_name, DROP COLUMN vat_checked_at, DROP COLUMN vat_check_reference;

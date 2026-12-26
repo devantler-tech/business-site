@@ -658,6 +658,7 @@ func TestOperatorInboxFindsOffersMissingDeliveryWindows(t *testing.T) {
 			draft := serviceProposalForm(t, b, trial.kind)
 			draft.Set("one_time_dkk", trial.setup)
 			draft.Set("monthly_dkk", "0")
+			dropFixtureProcessingSchedule(draft)
 			if trial.window != "" {
 				draft.Set("delivery_days", trial.window)
 			}

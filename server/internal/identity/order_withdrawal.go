@@ -125,16 +125,23 @@ func (o projectOrder) withdrawableAt(at time.Time) bool {
 // OwedDKK is a withdrawal's recorded amount owed for the work done.
 func (o projectOrder) OwedDKK() int64 { return *o.Owed / 100 }
 
+// OwesNothing reports that an order needs no payment after its withdrawal: no work was
+// asked for early, or the amount recorded for it is zero.
+func (o projectOrder) OwesNothing() bool { return o.EarlyStart == nil || o.Owed != nil && *o.Owed == 0 }
+
 // Refunds reports that what was paid exceeds the amount owed for the work done.
 func (o projectOrder) Refunds() bool { return o.Owed != nil && o.Paid != nil && *o.Paid > *o.Owed }
 
-// readWithdrawal adds the order's withdrawal, if any, to an order read in tx.
+// readWithdrawal adds the order's withdrawal, if any, to an order read in tx. What
+// was paid is what is still held, so a partial refund leaves the rest to return. A
+// disputed charge is left out: the bank decides about it.
 func readWithdrawal(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 	var at time.Time
-	err := tx.QueryRow(ctx, `SELECT w.withdrawn_at,(SELECT max(x.cancel_at) FROM portal_withdrawal_cancellations x WHERE x.order_id=w.order_id),
+	err := tx.QueryRow(ctx, `WITH `+returnedCardMoney+` SELECT w.withdrawn_at,(SELECT max(x.cancel_at) FROM portal_withdrawal_cancellations x WHERE x.order_id=w.order_id),
  (SELECT s.owed_minor FROM portal_withdrawal_settlements s WHERE s.order_id=w.order_id),
- (SELECT sum(c.gross_minor)::bigint FROM portal_order_charges c WHERE c.order_id=w.order_id AND c.state='settled'
-  AND NOT EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period))
+ (SELECT sum(c.gross_minor-coalesce(r.minor,0))::bigint FROM portal_order_charges c LEFT JOIN returned r ON r.reference=c.provider_ref
+  WHERE c.order_id=w.order_id AND c.state='settled'
+  AND NOT EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period AND (v.reason='disputed' OR r.minor IS NULL)))
  FROM portal_order_withdrawals w WHERE w.order_id=$1`, o.ID).Scan(&at, &o.WithdrawalEnd, &o.Owed, &o.Paid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
@@ -176,7 +183,7 @@ func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID
 		if err = tx.QueryRow(ctx, `SELECT client_id FROM portal_orders WHERE id=$1`, o.ID).Scan(&client); err != nil {
 			return errTriageStorage
 		}
-		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, orderMail{OrderID: o.ID, Withdrawn: at.UTC().Format("2006-01-02 15:04"), WithdrawalName: name, EarlyStart: o.EarlyStart != nil, Collection: o.Collection}); err != nil {
+		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, orderMail{OrderID: o.ID, Withdrawn: danishTime(at, mc.Lang), WithdrawalName: name, EarlyStart: o.EarlyStart != nil, Collection: o.Collection}); err != nil {
 			return err
 		}
 	}
@@ -194,6 +201,10 @@ func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID
 		// The withdrawal is recorded. The operator's page shows the
 		// unconfirmed end, to finish in the Stripe Dashboard.
 		log.Printf("portal: withdrawn card subscription end not confirmed")
+	}
+	if o.Collection == "card" {
+		// Last, so that a slow answer never delays the subscription's end.
+		s.closeWithdrawnCheckouts(ctx, o.ID)
 	}
 	return nil
 }

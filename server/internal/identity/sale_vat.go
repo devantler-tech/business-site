@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words navnet
+
 import (
 	"context"
 	"errors"
@@ -41,6 +43,7 @@ var (
 	errVATLimit       = errors.New("the yearly limit for private EU sales is reached")
 	errVATAmount      = errors.New("the price without VAT is not a whole amount")
 	errVATCountry     = errors.New("the billing country is not served")
+	errVATAssessment  = errors.New("the billing country needs an assessment first")
 	errVATChanged     = errors.New("the VAT treatment changed")
 )
 
@@ -86,6 +89,15 @@ func (v saleVAT) AmountVAT(lang string) string {
 		return "inkl. moms"
 	}
 	return "including VAT"
+}
+
+// mailSuffix follows each amount in the order confirmation. A reverse charge order
+// explains its prices once instead, and an internal order has nothing to pay.
+func (v saleVAT) mailSuffix(lang string, internal bool) string {
+	if internal || v.Reverse() {
+		return ""
+	}
+	return " " + v.AmountVAT(lang)
 }
 
 // split divides a charged amount into its net amount and VAT.
@@ -238,6 +250,10 @@ func (s *Foundation) saleFor(ctx context.Context, client string) (saleVAT, error
 	if err != nil {
 		return saleVAT{}, errTriageStorage
 	}
+	if country == countryOther {
+		// The offer covers Denmark and the EU. Anything else is assessed first.
+		return saleVAT{Treatment: vatDanish}, errVATAssessment
+	}
 	if !euCountry(country) {
 		return saleVAT{Treatment: vatDanish}, nil
 	}
@@ -308,7 +324,7 @@ func (v saleVAT) Key() string {
 // decided from.
 func (v saleVAT) matches(country, number string) bool {
 	if !v.Abroad() {
-		return !euCountry(country)
+		return !euCountry(country) && country != countryOther
 	}
 	return v.Country == country && v.Number == number
 }
@@ -355,14 +371,19 @@ func lockEUPrivateRoom(ctx context.Context, tx pgx.Tx, oneTime, monthly int64) e
 	return err
 }
 
+// holdAssessment is the hold that stops every way to pay, not only card.
+const holdAssessment = "assessment"
+
 // saleHold names why a customer cannot pay by card, for the order page.
 func saleHold(err error) string {
 	switch {
+	case errors.Is(err, errVATAssessment):
+		return holdAssessment
 	case errors.Is(err, errVATNumber):
 		return "vat-number"
 	case errors.Is(err, errVATUnavailable):
 		return "vat-unavailable"
-	case errors.Is(err, errVATLimit), errors.Is(err, errVATAmount):
+	case errors.Is(err, errVATLimit), errors.Is(err, errVATAmount), errors.Is(err, errVATCountry):
 		return "contact-us"
 	}
 	return "country"
@@ -542,5 +563,14 @@ func (v saleVAT) OperatorNote(lang string) string {
 	if v.Reference != "" {
 		note += " (" + v.Reference + ")"
 	}
-	return note + "."
+	// VIES confirms that a number is valid, not that it is this customer's.
+	switch {
+	case v.Name == "" && da:
+		return note + ". VIES oplyser ikke navnet. Få bekræftet, at nummeret er kundens, før arbejdet begynder."
+	case v.Name == "":
+		return note + ". VIES gives no name. Confirm that the number is the customer's before work starts."
+	case da:
+		return note + ". Kontrollér, at navnet er kundens virksomhed, før arbejdet begynder."
+	}
+	return note + ". Check that the name is the customer's company before work starts."
 }

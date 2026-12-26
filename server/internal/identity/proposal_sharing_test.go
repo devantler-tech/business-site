@@ -29,8 +29,8 @@ func sharingFixtureWithSchedule(t *testing.T, withSchedule bool) *browserFixture
 	b := proposalFixture(t)
 	sharingFlags(t, b, true, true, true, true, true)
 	form := proposalForm(t, b)
-	if withSchedule {
-		addFixtureProcessingSchedule(form)
+	if !withSchedule {
+		dropFixtureProcessingSchedule(form)
 	}
 	saveFixtureProposal(t, b, form)
 	return b
@@ -60,7 +60,7 @@ func TestSharingMissingWrongTypeAndFalseStayClosed(t *testing.T) {
 func TestSharingFinalVersionRetainsWithdrawalCapacity(t *testing.T) {
 	b := sharingFixture(t)
 	for version := 2; version <= 50; version++ {
-		if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms) VALUES($1,'private-client-key',$2,$3,$4,$5,'proposal-operator','Fictional bounded scope','Fictional deliverables','DKK',299500,9900,'One iteration','Hosting')`, proposalRequestID, version, version-1, secret(), b.f.issuer); err != nil {
+		if _, err := b.pool.Exec(b.f.ctx, `INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms) VALUES($1,'private-client-key',$2,$3,$4,$5,'proposal-operator','Fictional bounded scope','Fictional deliverables','DKK',299500,0,'One iteration','Hosting')`, proposalRequestID, version, version-1, secret(), b.f.issuer); err != nil {
 			t.Fatal(err)
 		}
 	}

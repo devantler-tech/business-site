@@ -50,6 +50,8 @@ Deployment's pod security and the HTTPRoute's hostname.
 The package uses two replicas (the validator permits two or three), a
 half-core/256 MiB limit and the real `/healthz` probe, plus an application-owned
 disruption budget allowing one unavailable Pod.
+On the portal host, `/statusz` answers `ok` or `not ok` for a check from outside. No probe
+may use it: the restart it would cause does not help when the database is away.
 These are provisional bounds, not load, availability, actual drain or recovery evidence.
 Only gateway ingress to the application port is opened. The only outbound rule
 allows HTTPS (TCP 443) to exactly `api.numina.app`, `api.stripe.com`, Stripe's invoice file hosts

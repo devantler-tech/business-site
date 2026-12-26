@@ -1,9 +1,12 @@
 package webapp
 
 import (
+	"compress/gzip"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -120,6 +123,84 @@ func TestPublicRoutesAndClosedPortal(t *testing.T) {
 				t.Fatalf("public miss headers=%v; want an uncached HTML page", w.Header())
 			}
 		})
+	}
+}
+
+// TestPublicDocumentCompression keeps one document identical for every visitor.
+func TestPublicDocumentCompression(t *testing.T) {
+	files := publicFixture()
+	page := strings.Repeat("<p>English public site</p>", 200)
+	files["index.html"] = &fstest.MapFile{Data: []byte(page)}
+	a, err := Load(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		method, accept, byteRange string
+		compressed                bool
+	}{
+		{"GET", "gzip, deflate, br", "", true}, {"GET", "br, GZIP;q=0.5", "", true}, {"HEAD", "gzip", "", true},
+		{"GET", "", "", false}, {"GET", "br", "", false}, {"GET", "gzip;q=0, br", "", false},
+		{"GET", "gzip;q=wrong", "", false}, {"GET", "gzip", "bytes=0-2", false},
+	} {
+		r := httptest.NewRequest(tc.method, "/", nil)
+		r.Header.Set("Accept-Encoding", tc.accept)
+		if tc.byteRange != "" {
+			r.Header.Set("Range", tc.byteRange)
+		}
+		w := httptest.NewRecorder()
+		a.Handler(nil).ServeHTTP(w, r)
+		if compressed := w.Header().Get("Content-Encoding") == "gzip"; compressed != tc.compressed {
+			t.Fatalf("%+v: headers=%v", tc, w.Header())
+		}
+		if w.Header().Get("Vary") != "Accept-Encoding" || w.Header().Get("Content-Type") != "text/html; charset=utf-8" ||
+			w.Header().Get("Cache-Control") != "public, max-age=0, must-revalidate, no-transform" {
+			t.Fatalf("%+v: headers=%v", tc, w.Header())
+		}
+		if tc.method == "HEAD" {
+			if w.Body.Len() != 0 {
+				t.Fatal("HEAD has body")
+			}
+			continue
+		}
+		if !tc.compressed {
+			if tc.byteRange == "" && w.Body.String() != page {
+				t.Fatalf("%+v: document changed", tc)
+			}
+			continue
+		}
+		if w.Header().Get("Content-Length") != strconv.Itoa(w.Body.Len()) || w.Body.Len() >= len(page)/4 {
+			t.Fatalf("%+v: compressed size=%d headers=%v", tc, w.Body.Len(), w.Header())
+		}
+		unzip, err := gzip.NewReader(w.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body, err := io.ReadAll(unzip); err != nil || string(body) != page {
+			t.Fatalf("%+v: document changed: %v", tc, err)
+		}
+	}
+}
+
+// TestHashedAssetsAreKept leaves every other file's caching to the proxy.
+func TestHashedAssetsAreKept(t *testing.T) {
+	files := publicFixture()
+	files["_app/immutable/assets/font.abc123.woff2"] = &fstest.MapFile{Data: []byte("font")}
+	files["_app/version.json"] = &fstest.MapFile{Data: []byte("{}")}
+	a, err := Load(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for route, want := range map[string]string{
+		"/_app/immutable/assets/font.abc123.woff2": "public, max-age=31536000, immutable",
+		"/_app/immutable/assets/missing.woff2":     "no-store, no-transform",
+		"/_app/version.json":                       "",
+	} {
+		w := httptest.NewRecorder()
+		a.Handler(nil).ServeHTTP(w, httptest.NewRequest("GET", route, nil))
+		if got := w.Header().Get("Cache-Control"); got != want {
+			t.Fatalf("%s: Cache-Control=%q; want %q", route, got, want)
+		}
 	}
 }
 

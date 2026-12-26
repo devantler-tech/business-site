@@ -68,6 +68,7 @@ var agentOpaqueTypes = map[reflect.Type]bool{
 // TestMachineViewClassifiesEveryPageText fails when a page model gains a text
 // field that is missing here, and when an entry no longer names one.
 var agentViewTexts = map[reflect.Type]map[string]agentText{
+	reflect.TypeFor[contactFieldError]():        {"Input": agentSafe, "EN": agentSafe, "DA": agentSafe},
 	reflect.TypeFor[customeridentity.Profile](): {"Name": agentName, "Email": agentEmail},
 	reflect.TypeFor[mail.Attachment]():          {"ContentType": agentSafe, "Name": agentSafe},
 	reflect.TypeFor[mail.Message](): {
@@ -182,11 +183,15 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[pageData](): {
 		"Action": agentSafe, "AppointmentDate": agentSafe, "AppointmentFirstDate": agentSafe,
 		"AppointmentLastDate": agentSafe, "AppointmentNextDay": agentSafe, "AppointmentPreviousDay": agentSafe,
-		"AppointmentRetryURL": agentSafe, "Back": agentSafe, "Boundary": agentSafe, "BrokerURL": agentSafe,
+		"AppointmentRetryURL": agentSafe, "Back": agentSafe, "Boundary": agentSafe, "BrokerURL": agentSafe, "SignInRequest": agentSafe,
 		"CSRF": agentSafe, "Client": agentName, "Dark": agentSafe, "Error": agentSafe, "IdentityHost": agentSafe,
 		"InboxReturnURL": agentSafe, "Intro": agentSafe, "InviteWorkspace": agentSafe, "Kind": agentSafe,
 		"Lang": agentSafe, "LanguageURL": agentSafe, "Light": agentSafe, "Logout": agentSafe, "Operator": agentSafe,
-		"RequestID": agentSafe, "System": agentSafe, "Theme": agentSafe, "Title": agentFreeText, "Unavailable": agentSafe,
+		"RequestID": agentSafe, "RetryURL": agentSafe, "System": agentSafe, "Theme": agentSafe, "Title": agentFreeText, "Unavailable": agentSafe, "UnsentTexts": agentFreeText,
+	},
+	reflect.TypeFor[mailAttention](): {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
+	reflect.TypeFor[paymentAttention](): {
+		"Collection": agentSafe, "Currency": agentSafe, "Kind": agentSafe, "Period": agentSafe, "Reference": agentIdentifier, "Request": agentSafe, "Title": agentFreeText,
 	},
 	reflect.TypeFor[pendingCustomerDeletion](): {"Subject": agentIdentifier},
 	reflect.TypeFor[pendingInvitation](): {
@@ -218,7 +223,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[requestCancellation](): {"Key": agentSafe, "Notice": agentSafe},
 	reflect.TypeFor[requestInputErrors]():  {"Brief": agentSafe, "Title": agentSafe},
 	reflect.TypeFor[requestPageData](): {
-		"CardHold": agentSafe, "ContactEditURL": agentSafe, "FormError": agentSafe, "HistoryNewer": agentSafe, "HistoryOlder": agentSafe, "RecordedStages": agentSafe, "OrderAcceptance": agentSafe,
+		"CardHold": agentSafe, "PaymentReturned": agentSafe, "ContactEditURL": agentSafe, "FormError": agentSafe, "HistoryNewer": agentSafe, "HistoryOlder": agentSafe, "RecordedStages": agentSafe, "OrderAcceptance": agentSafe,
 		"OrderTermsHash": agentSafe, "PaceAgreementID": agentSafe, "View": agentSafe, "WithdrawalName": agentName,
 	},
 	reflect.TypeFor[requestPreferences]():        {"Addons": agentSafe, "Hosting": agentSafe, "Pace": agentSafe},
@@ -230,7 +235,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Country": agentSafe, "Name": agentName, "Number": agentIdentifier, "Reference": agentIdentifier, "Treatment": agentSafe,
 	},
 	reflect.TypeFor[triagePageData](): {
-		"HostingPeriodID": agentSafe, "LanguageURL": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
+		"CustomerCountry": agentSafe, "HostingPeriodID": agentSafe, "LanguageURL": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
 		"ProposalKey": agentSafe, "SharingKey": agentSafe,
 	},
 	reflect.TypeFor[workApprovalInput](): {"Acceptance": agentSafe, "EvidenceHash": agentSafe, "Key": agentSafe, "Order": agentSafe},

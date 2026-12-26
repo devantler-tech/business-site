@@ -1,6 +1,6 @@
 # Build context is ONLY runtime-dist/package.<id>, never the source checkout.
-# Official keyless signature verified before adoption; includes system CA roots.
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:e2e927ec666bae08560abb3c55d0659eceabb657f56b6782ab500a9fc7f555e3
+# CI verifies the publisher's keyless signature on this digest; includes system CA roots.
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 WORKDIR /app
 COPY --chown=65532:65532 business-site build-receipt.json README.md MIGRATIONS.md /app/
 COPY --chown=65532:65532 public/ /app/public/

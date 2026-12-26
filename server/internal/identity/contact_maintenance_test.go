@@ -305,6 +305,13 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 				markup = strings.Replace(markup, start+prepare+"<", start+edit+"<", 1)
 			}
 		}
+		switch state {
+		case "history", "full", "hostile", "sharing", "withdrawal":
+			markup, err = checkTriageProcessingSchedule(markup, lang, maintenanceDraftKey(name, index))
+			if err != nil {
+				return err
+			}
+		}
 		markup, err = checkTriageOfferFollowUp(markup, lang, state == "sharing")
 		if err != nil {
 			return err
@@ -419,6 +426,37 @@ func checkTriageSavedDraftAction(markup, lang string) (string, error) {
 	original := `<a class="button" href="#offer-editor-title">` + edit + "</a>"
 	markup = strings.Replace(markup, actions+headingEnd, original+headingEnd, 1)
 	return strings.Replace(markup, target, "<article><h3>Version 1</h3>", 1), nil
+}
+
+// Verify the schedule of the fictional hosting offer in the offer history and the
+// editor, then restore the reference, whose offer predates the schedule.
+func checkTriageProcessingSchedule(markup, lang string, editable bool) (string, error) {
+	label := "Project processing schedule"
+	if lang == "da" {
+		label = "Projektets behandlingsbilag"
+	}
+	schedule := fixtureProcessingSchedule
+	history := `
+<details class="offer-terms">
+  <summary>` + label + `</summary>
+  <dl class="request-receipt">
+    <dt lang="en">English</dt>
+    <dd lang="en" class="request-brief">` + schedule.English + `</dd>
+    <dt lang="da">Dansk</dt>
+    <dd lang="da" class="request-brief">` + schedule.Danish + `</dd>
+  </dl>
+</details>`
+	inputs := 0
+	if editable {
+		inputs = 1
+	}
+	if strings.Count(markup, history) != 1 || strings.Count(markup, ">"+schedule.English+"</textarea>") != inputs ||
+		strings.Count(markup, ">"+schedule.Danish+"</textarea>") != inputs {
+		return "", errors.New("wrong processing schedule in the offer history or editor")
+	}
+	markup = strings.Replace(markup, history, "", 1)
+	markup = strings.Replace(markup, ">"+schedule.English+"</textarea>", "></textarea>", 1)
+	return strings.Replace(markup, ">"+schedule.Danish+"</textarea>", "></textarea>", 1), nil
 }
 
 // Verify the visible status and the withdraw button's presentation before the

@@ -187,14 +187,14 @@ func TestCardCountryIsRecheckedBeforeCreatingAReplacementCheckout(t *testing.T) 
 	b, stripe := cardOrderFixture(t, 375000, 0)
 	placeCardOrder(t, b)
 	b.svc.LinkBillingContactReader(fixtureBillingContact{country: "SE"})
-	if page := receipt(t, b, "en"); strings.Contains(page, "checkout.stripe.invalid") || !strings.Contains(page, "requires Denmark to be confirmed as your billing country") {
+	if page := receipt(t, b, "en"); strings.Contains(page, "checkout.stripe.invalid") || !strings.Contains(page, "The payment link is not available right now.") {
 		t.Fatal("the receipt exposed an open payment link after the country changed")
 	}
 	session := map[string]any{"id": "cs_test_1", "mode": "payment"}
 	if status := sendEvent(t, b, "evt_country_expiry", "checkout.session.expired", session, webhookSecret); status != http.StatusOK {
 		t.Fatalf("expiry of the existing session returned %d", status)
 	}
-	if page := receipt(t, b, "en"); strings.Contains(page, "Start card payment") || !strings.Contains(page, "requires Denmark to be confirmed as your billing country") {
+	if page := receipt(t, b, "en"); strings.Contains(page, "Start card payment") || !strings.Contains(page, "The payment link is not available right now.") {
 		t.Fatal("the receipt offered a restart during the billing country hold")
 	}
 	order := orderID(t, b)

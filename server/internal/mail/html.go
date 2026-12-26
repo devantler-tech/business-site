@@ -113,7 +113,7 @@ func wrapped(data []byte) []byte {
 // danishSubjects are the opening words of the portal's Danish subjects. They
 // only choose the language of the document and its button.
 var danishSubjects = map[string]bool{
-	"Ordrebekræftelse": true, "Kvittering": true, "Din": true, "Vi": true,
+	"Ordrebekræftelse": true, "Kvittering": true, "Din": true, "Dit": true, "Vi": true,
 	"Beslutning": true, "Begrundelse": true, "Bekræftelse": true,
 }
 

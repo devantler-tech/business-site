@@ -194,6 +194,9 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 					return errDeliverySharingUnavailable
 				}
 			}
+			if err := proposalScheduleGate(client, proposal); err != nil {
+				return err
+			}
 			ready, err = s.proposalUpdateTermsGate(ctx, proposal, ready)
 			if err != nil {
 				return err
@@ -298,6 +301,10 @@ func (b *browser) submitVisibility(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, errDeliverySharingUnavailable) {
 		b.renderDeliveryDraftError(w, r, http.StatusForbidden, "delivery-window-unavailable")
+		return
+	}
+	if errors.Is(err, errProcessingScheduleRequired) {
+		b.renderDeliveryDraftError(w, r, http.StatusConflict, "processing-schedule-share")
 		return
 	}
 	if errors.Is(err, errUpdateTermsRequired) {

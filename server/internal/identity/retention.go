@@ -62,6 +62,7 @@ var purgeRecords = []string{
 	`DELETE FROM portal_work_current WHERE client_id=$1`,
 	`DELETE FROM portal_work_revocations WHERE client_id=$1`,
 	`DELETE FROM portal_work_approvals WHERE client_id=$1`,
+	`DELETE FROM portal_card_money WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_charge_reversals WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_card_cancellations WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_order_ends WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,

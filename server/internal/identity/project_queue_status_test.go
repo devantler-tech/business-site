@@ -148,3 +148,25 @@ func TestOperatorQueueStatusShowsOnlyAnIssuedUnpaidInvoice(t *testing.T) {
 	}
 	check(false)
 }
+
+// TestOrderCompletedHidesTheWorkStatus covers work that was on hold when the project was completed.
+func TestOrderCompletedHidesTheWorkStatus(t *testing.T) {
+	b := projectHandoffFixture(t)
+	queue := &queueFixture{browserFixture: b, owner: migrationDB(t), operator: authenticateExistingMember(t, b, "handoff-operator")}
+	seedProjectHandoffReady(t, queue.owner)
+	queue.decide(t, "recorded", proposalRequestID, nil, "held", "legal", "Fictional private decision")
+	b.signOut()
+	b.as("consent-client")
+	b.finish(b.start())
+	path := "/portal/requests/" + proposalRequestID + "?lang=en"
+	if !strings.Contains(mustPage(t, b, path), "Work is on hold") {
+		t.Fatal("the fixture is not on hold")
+	}
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject)
+ SELECT id,'https://fixture.invalid','fixture-operator' FROM portal_orders WHERE request_id=$1`, proposalRequestID); err != nil {
+		t.Fatal(err)
+	}
+	if page := mustPage(t, b, path); !strings.Contains(page, "Project completed") || strings.Contains(page, "Work is on hold") {
+		t.Error("a completed project is also shown as on hold")
+	}
+}

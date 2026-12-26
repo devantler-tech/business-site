@@ -162,3 +162,21 @@ func TestCustomerRequestStatusFollowsTheCurrentRevision(t *testing.T) {
 		})
 	}
 }
+
+// TestOrderShowsACompletedProject covers the home page, the request list and the order page.
+func TestOrderShowsACompletedProject(t *testing.T) {
+	b, _, _ := danishOrderFixture(t)
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject)
+ SELECT id,'https://fixture.invalid','fixture-operator' FROM portal_orders`); err != nil {
+		t.Fatal(err)
+	}
+	for lang, label := range map[string]string{"en": "Project completed", "da": "Projekt afsluttet"} {
+		assertRequestListStage(t, b, lang, label)
+		for _, path := range []string{"/portal/", "/portal/requests/" + proposalRequestID} {
+			page := mustPage(t, b, path+"?lang="+lang)
+			if !strings.Contains(page, label) || strings.Contains(page, "Order recorded") || strings.Contains(page, "Bestilling registreret") {
+				t.Errorf("%s in %s does not say that the project is completed", path, lang)
+			}
+		}
+	}
+}

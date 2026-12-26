@@ -37,6 +37,9 @@ func TestLaunchStandaloneSoftwareQuoteRequiresUpdateTerms(t *testing.T) {
 					draft.Set("delivery_days", "21")
 					draft.Set("monthly_dkk", trial.monthly)
 					draft.Set("monthly_terms", trial.monthlyTerms)
+					if trial.monthly == "0" {
+						dropFixtureProcessingSchedule(draft)
+					}
 					saveFixtureProposal(t, b, draft)
 
 					path := "/portal/operator/requests/" + proposalRequestID + "/proposal-visibility"
@@ -89,6 +92,7 @@ func TestStandaloneSoftwareUpdateTermsReachOriginalAgreement(t *testing.T) {
 			quote.Set("service_kind", "software")
 			quote.Set("delivery_days", "21")
 			quote.Set("monthly_dkk", "0")
+			dropFixtureProcessingSchedule(quote)
 			quote.Set("monthly_terms", "")
 			quote.Set("update_kind", trial.kind)
 			quote.Set("update_scope", trial.scope)

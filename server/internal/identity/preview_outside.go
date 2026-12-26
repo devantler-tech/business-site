@@ -129,7 +129,7 @@ func (outsideMail) Send(context.Context, mail.Message) error { return errOutside
 type outsideStripe struct{}
 
 func (outsideStripe) CreateCheckout(_ context.Context, _ string, checkout stripe.Checkout) (stripe.Session, error) {
-	back, err := url.Parse(checkout.SuccessURL)
+	back, err := url.Parse(checkout.CancelURL)
 	if err != nil {
 		return stripe.Session{}, errOutside
 	}
@@ -140,6 +140,8 @@ func (outsideStripe) CreateCheckout(_ context.Context, _ string, checkout stripe
 	back.Path = root + strings.TrimPrefix(outsidePath, internalRoot)
 	return stripe.Session{ID: "cs_fictional_" + secret(), URL: back.String(), ExpiresAt: time.Now().Add(24 * time.Hour).Unix()}, nil
 }
+
+func (outsideStripe) ExpireCheckout(context.Context, string) error { return nil }
 
 func (outsideStripe) SaveReverseChargeCustomer(context.Context, string, string, stripe.ReverseChargeCustomer) (string, error) {
 	return "cus_fictional", nil

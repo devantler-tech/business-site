@@ -13,7 +13,12 @@ type offerFollowUp struct {
 
 func (p triagePageData) OfferFollowUp() *offerFollowUp {
 	if !p.SharingEnabled || len(p.Requests) != 1 || p.Requests[0].Closed != nil || p.Requests[0].Ordered ||
-		p.Visibility.Active > p.ExpectedVersion || slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }) {
+		p.Visibility.Active > p.ExpectedVersion {
+		return nil
+	}
+	// An accepted offer waits for the order, unless the customer cannot place it.
+	accepted := slices.IndexFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current })
+	if accepted >= 0 && !p.NeedsSchedule(p.Acceptances[accepted].Proposal) {
 		return nil
 	}
 	if p.Visibility.Active == 0 {
@@ -74,7 +79,7 @@ func (p triagePageData) draftFollowUp() *offerFollowUp {
 
 func (p triagePageData) offerTermsNeedUpdate(offer projectProposal) bool {
 	updateTermsConfigured := !offer.MissingUpdateTerms()
-	return offer.InvalidAppointmentPrice() ||
+	return offer.InvalidAppointmentPrice() || p.NeedsSchedule(offer) ||
 		(p.DeliveryRequired && offer.MissingDeliveryWindow()) ||
 		(!p.DeliveryShareReady && offer.Service.DeliveryDays > 0) ||
 		(offer.StandaloneSoftware() && p.UpdateTermsEnabled != updateTermsConfigured)

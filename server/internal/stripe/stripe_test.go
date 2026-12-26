@@ -206,3 +206,68 @@ func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
 		}
 	}
 }
+
+func TestExpireCheckoutClosesOnlyAnOpenSession(t *testing.T) {
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.Path)
+		switch r.URL.Path {
+		case "/v1/checkout/sessions/cs_test_open/expire":
+			_, _ = w.Write([]byte(`{"id":"cs_test_open","status":"expired"}`))
+		case "/v1/checkout/sessions/cs_test_other/expire":
+			_, _ = w.Write([]byte(`{"id":"cs_test_open","status":"expired"}`))
+		case "/v1/checkout/sessions/cs_test_still/expire":
+			_, _ = w.Write([]byte(`{"id":"cs_test_still","status":"open"}`))
+		default: // Stripe refuses a session that is already paid
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	c, err := New(server.URL, "rk_test_fixture", server.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ExpireCheckout(t.Context(), "cs_test_open"); err != nil || strings.Join(paths, ",") != "POST /v1/checkout/sessions/cs_test_open/expire" {
+		t.Fatalf("open session: %v, %v", err, paths)
+	}
+	for _, session := range []string{"cs_test_other", "cs_test_still", "cs_test_paid"} {
+		if c.ExpireCheckout(t.Context(), session) == nil {
+			t.Errorf("%s was reported closed", session)
+		}
+	}
+	requests := len(paths)
+	if c.ExpireCheckout(t.Context(), "../customers") == nil || len(paths) != requests {
+		t.Error("an invalid session reached Stripe")
+	}
+}
+
+// TestCancelAcceptsASubscriptionThatHasAlreadyEnded: Stripe refuses to change it, and
+// only its own record of the end counts as one.
+func TestCancelAcceptsASubscriptionThatHasAlreadyEnded(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method != http.MethodGet:
+			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Path == "/v1/subscriptions/sub_ended":
+			_, _ = w.Write([]byte(`{"id":"sub_ended","status":"canceled","ended_at":1800000000}`))
+		default:
+			_, _ = w.Write([]byte(`{"id":"sub_active","status":"active"}`))
+		}
+	}))
+	defer server.Close()
+	c, err := New(server.URL, "rk_test_fixture", server.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, cancel := range map[string]func(string) (time.Time, error){
+		"now":   func(id string) (time.Time, error) { return c.CancelSubscriptionNow(t.Context(), id) },
+		"later": func(id string) (time.Time, error) { return c.CancelSubscriptionAt(t.Context(), id, time.Now()) },
+	} {
+		if at, err := cancel("sub_ended"); err != nil || at.Unix() != 1800000000 {
+			t.Errorf("%s: an ended subscription gave %v, %v", name, at, err)
+		}
+		if _, err := cancel("sub_active"); err == nil {
+			t.Errorf("%s: a refused end of an active subscription was confirmed", name)
+		}
+	}
+}

@@ -32,7 +32,7 @@ export const load: PageServerLoad = ({ params }) => {
       launchNote: business.launchNote(locale),
     },
     pricingHref: `${home}#offer-web-app`,
-    demoHref: business.workshopCaseEnabled ? `${home}projects/#workshop-web-app` : null,
+    demoHref: business.workshopCaseEnabled ? `${home}projects/#workshop-demo` : null,
     inquiryHref: `${business.inquiryUrl}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(questions.join("\r\n\r\n"))}`,
   };
 };

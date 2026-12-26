@@ -683,7 +683,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					page := b.triagePage(r, []projectRequest{request}, request.ID, triageListQuery{})
 					var proposals []projectProposal
 					if view != "empty" {
-						proposals = []projectProposal{{Version: 1, Scope: "Fictional scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One iteration", MonthlyTerms: "Hosting and maintenance", Prepared: request.Submitted}}
+						proposals = []projectProposal{{Version: 1, Scope: "Fictional scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One iteration", MonthlyTerms: "Hosting and maintenance", Prepared: request.Submitted, Processing: fixtureProcessingSchedule}}
 					}
 					if view == "full" {
 						proposals[0].Version = 50
