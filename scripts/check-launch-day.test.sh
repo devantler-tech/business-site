@@ -29,14 +29,26 @@ check() {
 }
 
 pages
-check || { echo "FAIL: a complete launch is refused"; exit 1; }
+check || {
+  echo "FAIL: a complete launch is refused"
+  exit 1
+}
 for page in "$work/pages"/*; do
   pages
   echo "something else" >"$page"
-  if check; then echo "FAIL: passes although $(basename "$page") lacks the post"; exit 1; fi
+  if check; then
+    echo "FAIL: passes although $(basename "$page") lacks the post"
+    exit 1
+  fi
   rm -- "$page"
-  if check; then echo "FAIL: passes although $(basename "$page") is missing"; exit 1; fi
+  if check; then
+    echo "FAIL: passes although $(basename "$page") is missing"
+    exit 1
+  fi
 done
 pages
-if STATUS=301 check; then echo "FAIL: a redirect counts as live"; exit 1; fi
+if STATUS=301 check; then
+  echo "FAIL: a redirect counts as live"
+  exit 1
+fi
 echo "PASS: the launch check needs every page"
