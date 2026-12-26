@@ -93,8 +93,8 @@ func TestProcessingScheduleTemplatesRefuseDeletingOnlyTheBraces(t *testing.T) {
 			}
 		}
 	}
-	if instructions != 8 {
-		t.Fatalf("examined %d template instructions, want 8", instructions)
+	if instructions != 14 {
+		t.Fatalf("examined %d template instructions, want 14", instructions)
 	}
 }
 

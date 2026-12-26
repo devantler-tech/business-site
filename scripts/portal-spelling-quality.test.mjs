@@ -255,11 +255,11 @@ test('the glossary retains default checking and only three exact adversarial URL
       'behandler', 'behandlingsbilag', 'besked', 'besøgende', 'bookingappen', 'bookinger', 'brugerne',
       'brugerroller', 'bygning', 'certificeret', 'daglig', 'dataansvarlig', 'databasen', 'databehandler',
       'databeskyttelsesforordningens', 'domæne', 'foran', 'foranstaltninger', 'forbinder', 'frisør',
-      'globalt', 'hashet', 'hemmeligheder', 'hjælper', 'hoste', 'hvem', 'indtaster', 'irland', 'kontaktformularen', 'kopi',
-      'ligge', 'logfiler', 'loginoplysninger', 'loglageret', 'løber', 'mellem', 'navne', 'netværk', 'numre', 'offentliggør', 'ophør',
+      'globalt', 'hashet', 'hemmeligheder', 'henvisninger', 'hjælper', 'hoste', 'hvem', 'indtaster', 'irland', 'kontaktformularen', 'kopi', 'leverandører',
+      'ligge', 'logfiler', 'loginoplysninger', 'loglageret', 'løber', 'mellem', 'navne', 'netværk', 'numre', 'offentliggør', 'omtrentlig', 'ophør',
       'ophøret', 'ordrelinjer', 'personer', 'punkt', 'påmindelser', 'roteres', 'salonen', 'salonens', 'samt',
       'servere', 'serverne', 'servicen', 'servicens', 'sidens', 'sikkerhed', 'skriftlig', 'skriver', 'slettet',
-      'standardkontraktbestemmelser', 'systemerne', 'tekniske', 'tjeneste', 'totrinslogin', 'tyskland',
+      'standardkontraktbestemmelser', 'statistik', 'systemerne', 'tekniske', 'tjeneste', 'totrinslogin', 'tyskland', 'udgående', 'udlevering',
       'udleveret', 'underdatabehandlere', 'undtagen', 'vedligeholde', 'vegne', 'vokser', 'webappen', 'webservicen',
     ],
   }, {
@@ -278,6 +278,7 @@ test('processing schedule wording is scoped to the schedules and typos remain vi
   const triage = join(root, 'server/internal/identity/web/triage.html');
   for (const [text, file] of [
     ['Underdatabehandlere og standardkontraktbestemmelser', danish],
+    ['Henvisninger, omtrentlig placering og statistik', danish],
     ['Amazon Web Services EMEA SARL', english],
     ['Salon Klip og Krøller ApS, Eksempelvej 100, klipogkroller', sample],
     ['felter i krøllede parenteser; bilagene', triage],
@@ -287,6 +288,7 @@ test('processing schedule wording is scoped to the schedules and typos remain vi
   }
   for (const [word, file] of [
     ['underdatabehandlere', scopedFile], ['underdatabehandllere', danish], ['Klip', english],
+    ['henvisningger', danish], ['omtrentlig', scopedFile],
     ['SARL', scopedFile], ['krøllede', scopedFile], ['parentesser', triage],
   ]) {
     const result = check(word, file);
