@@ -2,10 +2,14 @@
 name: 🚀 Launch Day Check
 
 # Checks the live site right after the launch on 1 January 2027, tells search engines about the
-# changed home pages and records the result on #1495. Remove this file once it has run.
+# changed home pages and records the result on #1495. GitHub can start a schedule late or not at
+# all, so there are three times. A later run does nothing once a success is recorded.
+# Remove this file once it has run.
 "on":
   schedule:
     - cron: "12 8 1 1 *" # 09:12 in Copenhagen
+    - cron: "37 9 1 1 *" # 10:37 in Copenhagen
+    - cron: "22 11 1 1 *" # 12:22 in Copenhagen
   workflow_dispatch:
 
 permissions: {}
@@ -34,26 +38,39 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Look for a success that is already recorded
+        id: earlier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          recorded="$(bash scripts/launch-day-recorded.sh)"
+          echo "recorded=$recorded" >>"$GITHUB_OUTPUT"
       - name: Setup Node.js
+        if: ${{ steps.earlier.outputs.recorded == 'false' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Install dependencies
+        if: ${{ steps.earlier.outputs.recorded == 'false' }}
         run: npm ci --ignore-scripts
       - name: Wait for the post, then check the pages that name it
+        if: ${{ steps.earlier.outputs.recorded == 'false' }}
         run: bash scripts/check-launch-day.sh
       - name: Tell search engines about the Danish home page
+        id: search
+        if: ${{ steps.earlier.outputs.recorded == 'false' }}
         run: node scripts/submit-indexnow.mjs --submit https://devantler.tech/da/
       - name: Record the result
-        if: ${{ always() }}
+        if: ${{ always() && steps.earlier.outputs.recorded != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ job.status }}
+          RESULT: ${{ steps.search.outcome }} # the last check, so a skipped one is never a success
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           if [[ "$(TZ=Europe/Copenhagen date +%F)" != 2027-01-01 ]]; then exit 0; fi
           if [[ "$RESULT" == success ]]; then
-            text="The launch post is live, the home pages say so, and search engines have been told. Next: devantler-tech/.github#1260."
+            text="<!-- launch-day-check: success -->
+          The launch post is live, the home pages say so, and search engines have been told. Next: devantler-tech/.github#1260."
           else
             text="**The launch check failed.** Follow \"If something goes wrong\" in the launch checklist above. Merge nothing before the live site is right."
           fi
