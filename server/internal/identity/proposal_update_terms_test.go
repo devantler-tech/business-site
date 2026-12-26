@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words kalenderdage
+
 import (
 	"errors"
 	"net/http"
@@ -80,9 +82,11 @@ func TestStandaloneSoftwareUpdateTermsReachOriginalAgreement(t *testing.T) {
 		lang, kind, scope, days, summary string
 	}{
 		{"en", "included", "Security fixes for the integration", "28", "28 calendar days after delivery"},
+		{"da", "included", "Security fixes for the integration", "28", "28 kalenderdage efter levering"},
+		{"en", "statutory", "", "", "Statutory updates are covered"},
 		{"da", "statutory", "", "", "Lovpligtige opdateringer"},
 	} {
-		t.Run(trial.lang, func(t *testing.T) {
+		t.Run(trial.lang+"/"+trial.kind, func(t *testing.T) {
 			b := proposalFixture(t)
 			enableQuoteUpdateTermsFixture(t, b)
 			confirmationFixture(t, b)
@@ -135,22 +139,31 @@ func TestStandaloneSoftwareUpdateTermsReachOriginalAgreement(t *testing.T) {
 				if !strings.Contains(ackControl, " required") || strings.Contains(ackControl, " checked") {
 					t.Fatal("checkout did not show a separate unchecked acknowledgement")
 				}
-				if status, _, _ := b.request(http.MethodPost, path+"/orders", order, b.site.URL); status != http.StatusConflict {
-					t.Fatalf("unchecked order returned %d", status)
-				}
-				var orders, queued int
-				if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_orders),
-					(SELECT count(*) FROM portal_mail_outbox)`).Scan(&orders, &queued); err != nil || orders != 0 || queued != 0 {
-					t.Fatalf("unchecked acknowledgement created orders=%d queued=%d: %v", orders, queued, err)
-				}
-				order.Set("update_acknowledged", "yes")
 			} else {
 				if ackControl != "" {
 					t.Fatal("additional updates asked for the no-additional-updates acknowledgement")
 				}
 				order.Set("update_acknowledged", "yes")
-				if status, _, _ := b.request(http.MethodPost, path+"/orders", order, b.site.URL); status != http.StatusConflict {
-					t.Fatalf("unrelated acknowledgement returned %d", status)
+			}
+			status, refusal, _ := b.request(http.MethodPost, path+"/orders", order, b.site.URL)
+			if status != http.StatusConflict || !strings.Contains(refusal, refusalText[orderRefused][trial.lang]) {
+				t.Fatalf("wrong update confirmation outcome (%d)", status)
+			}
+			var orders, queued int
+			if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_orders),
+				(SELECT count(*) FROM portal_mail_outbox)`).Scan(&orders, &queued); err != nil || orders != 0 || queued != 0 {
+				t.Fatalf("refused acknowledgement created orders=%d queued=%d: %v", orders, queued, err)
+			}
+			link := checkoutContactLink(t, refusal, map[string]string{"en": "Open request", "da": "Åbn forespørgsel"}[trial.lang])
+			if trial.kind == "statutory" {
+				if link != path+"?lang="+trial.lang+"#update-acknowledged" {
+					t.Fatal("missing confirmation did not lead back to the checkbox")
+				}
+				order.Set("update_acknowledged", "yes")
+			} else {
+				reason := map[string]string{"en": "Check which updates are included", "da": "Se, hvilke opdateringer tilbuddet omfatter"}[trial.lang]
+				if link != path+"?lang="+trial.lang+"#checkout-project-title" || !strings.Contains(refusal, reason) {
+					t.Fatal("unexpected confirmation did not lead back to the offer details")
 				}
 				order.Del("update_acknowledged")
 			}

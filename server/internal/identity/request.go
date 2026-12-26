@@ -1014,6 +1014,10 @@ func (b *browser) requestRefusal(r *http.Request, page *requestPageData) {
 		selection.Del("lang")
 		choices = selection.Encode()
 		switch page.View {
+		case "update-terms-acknowledgement":
+			anchor = "#update-acknowledged"
+		case "update-terms-mismatch":
+			anchor = "#checkout-project-title"
 		case "terms-not-accepted":
 			anchor = "#terms-accepted"
 		case "project-start-required":

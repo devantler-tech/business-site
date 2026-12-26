@@ -347,6 +347,9 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		return projectOrder{}, err
 	}
 	if current.Proposal.Updates.StatutoryOnly() != updateAcknowledged {
+		if updateAcknowledged {
+			return projectOrder{}, errUnexpectedUpdateAck
+		}
 		return projectOrder{}, errUpdateTermsAck
 	}
 	terms, termsHash := s.termsForOrder(mc.Lang, !internal && current.Proposal.MonthlyMinor > 0, &current.Proposal)
@@ -793,6 +796,8 @@ func (b *browser) clientOrderResult(w http.ResponseWriter, r *http.Request, err 
 		b.renderUpdateTermsError(w, r, "update-terms-missing")
 	case errors.Is(err, errUpdateTermsAck):
 		b.renderUpdateTermsError(w, r, "update-terms-acknowledgement")
+	case errors.Is(err, errUnexpectedUpdateAck):
+		b.renderUpdateTermsError(w, r, "update-terms-mismatch")
 	case errors.Is(err, errTermsNotAccepted):
 		b.renderRequests(w, r, http.StatusConflict, "terms-not-accepted", projectRequest{ID: r.PathValue("id")}, nil, "")
 	case errors.Is(err, errProjectStartRequired):

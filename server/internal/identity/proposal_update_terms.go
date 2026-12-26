@@ -22,6 +22,7 @@ const (
 var (
 	errUpdateTermsRequired = errors.New("software update terms are required")
 	errUpdateTermsAck      = errors.New("software update terms must be acknowledged")
+	errUnexpectedUpdateAck = errors.New("the offer does not require an update acknowledgement")
 )
 
 // proposalUpdateTerms records the update coverage promised beyond statutory rights.

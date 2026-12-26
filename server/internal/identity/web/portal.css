@@ -652,6 +652,13 @@ button:hover,
   padding-inline: 0.9rem;
 }
 
+/* Leave the focus outline visible when returning from a checkout error. */
+.order-consent,
+.order-consent input,
+#checkout-project-title {
+  scroll-margin-block-start: 1.25rem;
+}
+
 .order-consent label {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

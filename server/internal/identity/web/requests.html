@@ -193,7 +193,7 @@
   {{range .OrderAddons}}<input type="hidden" name="addon" value="{{.Value}}">{{end}}
   {{template "order-payment-input" .}}
   {{if .OrderProposal.Updates.StatutoryOnly}}
-    <p><label for="update-acknowledged">
+    <p class="order-consent"><label for="update-acknowledged">
       <input id="update-acknowledged" type="checkbox" name="update_acknowledged" value="yes" required aria-describedby="order-update-coverage">
       {{if eq .Lang "da"}}Jeg forstår, at tilbuddet kun omfatter lovpligtige opdateringer. Mine lovbestemte rettigheder gælder fortsat.{{else}}I understand this quote includes statutory updates only. My statutory rights still apply.{{end}}
     </label></p>
@@ -250,12 +250,13 @@
 {{else if eq .View `cancel`}}{{template "request-cancellation" .}}
 {{else if eq .View `cancel-refused`}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen kan ikke annulleres her, fordi den er bestilt eller allerede afsluttet. Åbn den for at se, hvad du kan gøre.{{else}}This request can't be cancelled here, because it has been ordered or is already closed. Open it to see what you can do.{{end}}</p><a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
-{{else if eq .View "delivery-window-missing" "processing-schedule-missing" "update-terms-missing" "update-terms-acknowledgement" "terms-not-accepted" "project-start-required" "checkout-pace-start" "pace-change-terms" "pace-change-start"}}
+{{else if eq .View "delivery-window-missing" "processing-schedule-missing" "update-terms-missing" "update-terms-acknowledgement" "update-terms-mismatch" "terms-not-accepted" "project-start-required" "checkout-pace-start" "pace-change-terms" "pace-change-start"}}
 <p role="alert">
 {{- if eq .View "delivery-window-missing"}}{{template "delivery-window-order-notice" .}}
 {{- else if eq .View "processing-schedule-missing"}}{{template "processing-schedule-order-notice" .}}
 {{- else if eq .View "update-terms-missing"}}{{template "update-terms-order-notice" .}}
 {{- else if eq .View "update-terms-acknowledgement"}}{{if eq .Lang "da"}}Bekræft vilkårene for opdateringer, før du bestiller.{{else}}Acknowledge the update coverage before placing your order.{{end}}
+{{- else if eq .View "update-terms-mismatch"}}{{if eq .Lang "da"}}Bekræftelsen passer ikke til tilbuddet. Se, hvilke opdateringer tilbuddet omfatter.{{else}}The confirmation doesn’t match this offer. Check which updates are included.{{end}}
 {{- else if eq .View "terms-not-accepted" "pace-change-terms"}}{{if eq .Lang "da"}}Accepter aftalebetingelserne, før du bestiller.{{else}}Accept the agreement terms before placing your order.{{end}}
 {{- else if eq .View "checkout-pace-start"}}{{if eq .Lang "da"}}Bekræft, at Pace begynder den 1. i måneden efter, at projektet er markeret som færdigt.{{else}}Confirm that Pace starts on the first day of the month after the project is marked complete.{{end}}
 {{- else if eq .View "pace-change-start"}}{{if eq .Lang "da"}}Bekræft den viste startdato for Pace.{{else}}Confirm the start date shown for Pace.{{end}}

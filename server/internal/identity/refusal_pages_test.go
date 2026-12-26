@@ -164,7 +164,7 @@ func TestOrderRefusalExplainsHowToContinue(t *testing.T) {
 		{errProjectStartRequired, "Confirm that you want work to begin", "Bekræft, at du ønsker arbejdet", "#project-start"},
 		{errDeliveryWindowRequired, "with a delivery window", "med en leveringsfrist", ""},
 		{errUpdateTermsRequired, "confirm the update coverage", "afklare vilkårene for opdateringer", ""},
-		{errUpdateTermsAck, "Acknowledge the update coverage", "Bekræft vilkårene for opdateringer", ""},
+		{errUpdateTermsAck, "Acknowledge the update coverage", "Bekræft vilkårene for opdateringer", "#update-acknowledged"},
 	}
 	b := &browser{foundation: &Foundation{}}
 	path := "/portal/requests/" + proposalRequestID
