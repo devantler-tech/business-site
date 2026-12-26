@@ -107,4 +107,4 @@ export const visitorStatisticsNotice = {
       ],
     },
   },
-} as const satisfies Record<Locale, { storage: string; section: { title: string; blocks: readonly string[] } }>;
+} as const satisfies Record<Locale, { storage: string; storageWhenAsked: string; section: { title: string; blocks: readonly string[] } }>;
