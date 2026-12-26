@@ -302,7 +302,12 @@ var paceLeaseSchema = buildPaceLeaseSchema()
 var paceReviewSchema string
 
 //go:embed pace-releases.sql
-var paceReleasesSchema string
+var paceReleaseTables string
+
+// Keep the project, funding and open-work checks from the original candidate.
+// The claim, renewal and readiness paths all use this one selection rule.
+var paceReleasesSchema = paceReleaseTables + paceLeaseRoutine(paceQueueCandidateFactsSchema, "portal_pace_work_candidate",
+	"AND target.repository IS NOT NULL", "AND target.repository IS NOT NULL AND public.portal_pace_released_at(f.id,f.client_id) IS NOT NULL")
 
 //go:embed project-handoff-timing.sql
 var projectHandoffTimingSchema string

@@ -66,24 +66,6 @@ SELECT r.request_revision FROM public.portal_pace_releases r WHERE r.request_id=
 $$;
 REVOKE ALL ON FUNCTION public.portal_pace_read_revision(text) FROM PUBLIC;
 
--- The candidates, the claim, every renewal and the readiness report judge a feature
--- through this function, so each of them now needs the release as well.
-CREATE OR REPLACE FUNCTION public.portal_pace_work_candidate(feature text, workspace text, at_time timestamptz)
-RETURNS TABLE(repository text, payment_order text, tier text, period text, first_approval timestamptz)
-LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
-SELECT target.repository, funding.payment_order, funding.tier, funding.period,
-  (SELECT min(a.decided_at) FROM public.portal_work_approvals a
-    WHERE (a.request_id,a.client_id)=(project.request_id,project.client_id))
-FROM public.portal_requests f
-JOIN public.portal_orders project ON (project.id,project.client_id)=(f.project_order_id,f.client_id)
-CROSS JOIN LATERAL public.portal_pace_funding(f.id,f.client_id,at_time) funding
-CROSS JOIN LATERAL (SELECT public.portal_work_repository(project.request_id,project.client_id) AS repository) target
-WHERE (f.id,f.client_id)=(feature,workspace)
-  AND target.repository IS NOT NULL
-  AND public.portal_work_item_open('pace',f.id,f.client_id,NULL) IS TRUE
-  AND public.portal_pace_released_at(f.id,f.client_id) IS NOT NULL
-$$;
-
 -- What the one order needs to know about the pace that pays for a feature. It is
 -- volatile, so it reads after the candidates it is joined to and never from an older
 -- snapshot. The price is the pace's share of the month's bill. It is already without
@@ -91,7 +73,7 @@ $$;
 -- before the days of grace ended.
 CREATE FUNCTION public.portal_pace_work_facts(feature text, at_time timestamptz)
 RETURNS TABLE(tier text, price_minor bigint, net boolean, paid_since timestamptz, month text, worked bigint)
-LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+LANGUAGE sql VOLATILE STRICT SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 WITH RECURSIVE chosen AS (
   SELECT o.id,o.client_id,o.monthly_minor,o.vat_treatment,o.placed_at,o.monthly_from,o.internal_funding_workspace,funding.tier,funding.period,
     to_char(at_time AT TIME ZONE CASE WHEN o.collection='card' OR o.company_test_checkout THEN 'UTC' ELSE 'Europe/Copenhagen' END,'YYYY-MM') AS bill_month
@@ -152,11 +134,9 @@ SELECT public.portal_pace_released_at(f.id,f.client_id),
   public.portal_pace_hosting_clear(f.id,f.client_id)
 FROM public.portal_requests f
 LEFT JOIN LATERAL public.portal_pace_funding(f.id,f.client_id,clock_timestamp()) funding ON true
-WHERE f.id=feature AND f.project_order_id IS NOT NULL
-  AND EXISTS (
-    SELECT 1 FROM public.portal_memberships m
-    WHERE (m.incarnation,m.issuer,m.subject,m.role)=(actor_incarnation,actor_issuer,actor_subject,'operator') AND NOT m.revoked
-  )
+WHERE f.id=feature AND EXISTS (
+  SELECT 1 FROM public.portal_pace_review_state(feature,actor_issuer,actor_subject,actor_incarnation)
+)
 $$;
 REVOKE ALL ON FUNCTION public.portal_pace_release_state(text,text,text,uuid) FROM PUBLIC;
 
@@ -173,11 +153,12 @@ BEGIN
   IF current_setting('transaction_isolation')<>'read committed'
     OR NOT coalesce(release_key ~ '^[A-Z2-7]{26}$' AND read_revision>=0 AND seen>=0
       AND hosting='unchanged',false) THEN RETURN 'conflict'; END IF;
-  PERFORM 1 FROM public.portal_memberships m
-    WHERE (m.incarnation,m.issuer,m.subject,m.role)=(actor_incarnation,actor_issuer,actor_subject,'operator') AND NOT m.revoked FOR SHARE;
+  SELECT f.client_id INTO workspace FROM public.portal_memberships m
+  LEFT JOIN public.portal_requests f ON f.id=feature AND f.project_order_id IS NOT NULL
+  WHERE m.role='operator' AND NOT m.revoked AND m.issuer=actor_issuer
+    AND m.subject=actor_subject AND m.incarnation=actor_incarnation FOR SHARE OF m;
   IF NOT FOUND THEN RETURN 'denied'; END IF;
-  SELECT f.client_id INTO workspace FROM public.portal_requests f WHERE f.id=feature AND f.project_order_id IS NOT NULL;
-  IF NOT FOUND THEN RETURN 'missing'; END IF;
+  IF workspace IS NULL THEN RETURN 'missing'; END IF;
   PERFORM public.portal_lock_work_slot(feature,workspace,NULL,NULL);
   IF public.portal_request_text_revision(feature,workspace)<>read_revision
     OR NOT public.portal_pace_hosting_clear(feature,workspace) THEN RETURN 'conflict'; END IF;

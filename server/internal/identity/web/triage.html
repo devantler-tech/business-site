@@ -445,7 +445,7 @@
     <div>
       <a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}">{{.Title}}</a>
       <p class="operator-inbox-workspace">
-        {{with .ProjectTitle}}<span>Pace · {{.}}</span>{{end}}
+        {{- with .ProjectTitle}}<span>Pace · {{.}}</span>{{end}}
         {{if .Inbox.Workspace}}{{.Inbox.Workspace}}{{else if $.PracticeRequests}}{{if eq $.Lang `da`}}Kundevisning{{else}}Client Preview{{end}}{{else}}{{if eq $.Lang `da`}}Arbejdsområde uden navn{{else}}Unnamed workspace{{end}}{{end}}
         <span>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</span>
       </p>

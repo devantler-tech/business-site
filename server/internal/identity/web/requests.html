@@ -299,7 +299,7 @@
   {{range .Current}}<li>
     <a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
       <span><strong>{{.Title}}</strong>
-      {{with .ProjectTitle}}<span class="request-list-status">Pace · {{.}}</span>{{end}}
+      {{- with .ProjectTitle}}<span class="request-list-status">Pace · {{.}}</span>{{end}}
       {{with $.ListStage .}}<span class="request-list-status">{{.}}</span>{{end}}</span>
       {{template "request-submitted-date" .Submitted}}
     </a>

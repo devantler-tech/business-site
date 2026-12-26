@@ -344,9 +344,12 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
 			served = append(served, string(class))
 		}
 	}
+	// A join condition alone can run the billing reader for every fix and
+	// project before discarding the answer. Its STRICT argument skips those calls.
 	rows, err := tx.Query(ctx, `SELECT class,request_id,client_id,COALESCE(authorization_id,''),state,sent_at,approved_at,resumed_at,turn_ended_at,
  observed_at,queue_revision,issued_fence,p.tier,p.price_minor,p.net,p.paid_since,p.month,p.worked
- FROM public.portal_work_candidates($1) c LEFT JOIN LATERAL public.portal_pace_work_facts(c.request_id,c.observed_at) p ON c.class='pace'`, served)
+ FROM public.portal_work_candidates($1) c
+ LEFT JOIN LATERAL public.portal_pace_work_facts(CASE WHEN c.class='pace' THEN c.request_id END,c.observed_at) p ON true`, served)
 	if err != nil {
 		return nil, workReading{}, errTriageStorage
 	}
