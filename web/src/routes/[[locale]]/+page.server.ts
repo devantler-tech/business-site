@@ -8,6 +8,7 @@ import { addonsCopy, standardAddons } from '../../../../src/components/business/
 import { companyFacts } from '../../../../src/components/business/company-copy'
 import { publishedFaq, websiteFaq } from '../../../../src/components/business/faq-copy'
 import { integrationCopy } from '../../../../src/components/business/integration-copy'
+import { isVisible, openForProjectsFrom } from '../../../../src/data/schedule.mjs'
 import { webAppCopy } from '../../../../src/components/business/web-app-copy'
 
 export const load = (({ params }) => {
@@ -27,7 +28,7 @@ export const load = (({ params }) => {
       intro: t.intro,
       primary: t.primary,
       secondary: t.secondary,
-      availability: t.availability,
+      availability: isVisible(openForProjectsFrom) ? t.availabilityOpen : t.availability,
       developerRole: t.developerRole,
       developerNote: t.developerNote,
       profile: t.profile,
@@ -43,6 +44,7 @@ export const load = (({ params }) => {
       webAppOffer: business.webAppOfferEnabled ? webAppCopy[locale].homeLink : null,
       normalLabel: business.normalPriceLabel(locale),
       launchLabel: t.launchLabel,
+      launchAfter: t.launchAfter,
       launchNote: business.launchNote(locale),
       hostingExcluded: t.hostingExcluded,
       // Listed only once they can be ordered: the portal sells them (#21).

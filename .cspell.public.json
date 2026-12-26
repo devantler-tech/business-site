@@ -18,6 +18,10 @@
       "language": "en,en-GB,da-DK"
     },
     {
+      "filename": "web/tests/legal-copy.test.ts",
+      "words": ["mangelsregler"]
+    },
+    {
       "filename": ["src/components/business/**", "src/data/public-products.json"],
       "language": "en,en-GB,da-DK",
       "words": [
@@ -224,6 +228,7 @@
         "højere",
         "ical",
         "icloud",
+        "ignorefile",
         "individuelt",
         "ineffassign",
         "integrationsprojekt",
@@ -401,6 +406,7 @@
         "hostnames",
         "htmlhint",
         "ical",
+        "ignorefile",
         "invoicedata",
         "isready",
         "jmap",
@@ -578,7 +584,7 @@
     },
     {
       "filename": "web/tests/check-output.mjs",
-      "words": ["certif", "complian"]
+      "words": ["certif", "complian", "introduktionstilbuddet"]
     },
     {
       "filename": "src/content/docs/blog/how-my-agentic-engineer-turns-problems-into-proved-working-solutions.md",
@@ -594,6 +600,7 @@
         "ascoaching",
         "caldav",
         "deepmerge",
+        "djlint",
         "frontmatter",
         "ksail",
         "kustomization",

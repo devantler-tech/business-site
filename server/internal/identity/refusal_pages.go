@@ -74,6 +74,7 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 			path = r.URL.Path
 		}
 		title, danish = "Open the page again", "Åbn siden igen"
+		d.UnsentTexts = b.unsentTexts(r)
 	case pageRefused:
 		path = "/portal/"
 		title, danish = "The page could not be opened", "Siden kunne ikke åbnes"
@@ -90,6 +91,25 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 	}
 	d.RetryURL = b.visible(path) + "?lang=" + d.Lang
 	d.LanguageURL = b.visible(path) + "?lang=" + other
+}
+
+// customerTextFields are the customer form fields that take time to write.
+var customerTextFields = []string{"title", "brief", "reason", "details"}
+
+// unsentTexts returns what a customer wrote in a refused form. A sign-in lasts 30
+// minutes, and a form sent after that would otherwise lose the text. Only the
+// portal's own pages get it back, so another site cannot put words on this page.
+func (b *browser) unsentTexts(r *http.Request) []string {
+	if r.Header.Get("Origin") != b.origin || strings.HasPrefix(r.URL.Path, "/portal/operator/") {
+		return nil
+	}
+	var texts []string
+	for _, field := range customerTextFields {
+		if text := strings.TrimSpace(r.PostForm.Get(field)); text != "" {
+			texts = append(texts, text)
+		}
+	}
+	return texts
 }
 
 // missingPages shows a person a page where a handler answers with the plain-text
@@ -131,9 +151,6 @@ func (m *missingPages) WriteHeader(status int) {
 		// The form names the language, and may not have been read or limited yet.
 		r.Body = http.MaxBytesReader(m.ResponseWriter, r.Body, 8192)
 		_ = r.ParseForm()
-	}
-	if r.URL.Query().Get("lang") == "" && r.PostForm.Get("lang") == "" && strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "da") {
-		r = withLanguage(r, "da")
 	}
 	m.b.renderPortalPage(m.ResponseWriter, status, m.b.data(r, kind, "", ""))
 }

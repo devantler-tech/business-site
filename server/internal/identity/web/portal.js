@@ -44,6 +44,22 @@ for (const field of document.querySelectorAll('[data-character-limit]')) {
   check()
 }
 
+// cspell:words mailudbyder
+// Browsers explain letters such as "ø" before the @ in technical words, or not at all.
+// The server remains authoritative and gives the same answer.
+function emailLetterError (value, lang) {
+  if (!/[^ -~][^@]*@/.test(value)) return ''
+  return lang === 'da'
+    ? 'Vi kan ikke sende til en adresse med bogstaver som æ, ø eller å før @. Brug en anden adresse, eller bed din mailudbyder om en uden dem.'
+    : 'We can’t send email to an address with letters such as æ, ø or å before the @. Use another address, or ask your email provider for one without them.'
+}
+
+for (const field of document.querySelectorAll('input[type="email"]')) {
+  const check = () => field.setCustomValidity(emailLetterError(field.value, document.documentElement.lang))
+  field.addEventListener('input', check)
+  check()
+}
+
 document.querySelector('#request-corrections')?.focus()
 
 const requestOptions = document.querySelector('[data-request-options]')
