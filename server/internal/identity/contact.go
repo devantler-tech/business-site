@@ -325,7 +325,7 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, checkout.orderURL(language(r)), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/portal/contact?lang="+language(r), http.StatusSeeOther)
+	http.Redirect(w, r, "/portal/contact?lang="+language(r)+"&saved=1", http.StatusSeeOther)
 }
 
 type contactPageData struct {
@@ -338,6 +338,7 @@ type contactPageData struct {
 	CheckoutContactURL, CheckoutReturnURL                                    string
 	EUSales                                                                  bool // customers in other EU countries can order
 	EUCountries                                                              []euCountryName
+	Saved                                                                    bool // the customer has just saved this form
 }
 
 // contactPage constructs localized display data without introducing a wait.
@@ -345,6 +346,7 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 	page := contactPageData{pageData: b.data(r, "contact", "", nosurf.Token(r)), Contact: d, NameLabel: "Your name", EmailLabel: "Contact email", CompanyLabel: "Company (optional)", Save: "Save contact details", Pending: "This contact email is not verified. Saving it does not change your sign-in or authorize an order.", Workspace: "Back to your workspace"}
 	page.Title = "Your contact details"
 	page.Intro = "Keep your details together in your private client profile."
+	page.Saved = problem == "" && d.Revision > 0 && r.URL.Query().Get("saved") == "1"
 	page.VerificationEnabled = problem == "" && d.Revision > 0 && !d.EmailVerified && verification
 	page.Verify = "Confirm with your sign-in provider"
 	page.VerificationHelp = "Confirm your saved address if your sign-in provider has verified the same email. A different address stays unverified. This does not authorize an order."

@@ -153,7 +153,7 @@ func TestReturningCustomerReceivesWorkspaceInvitation(t *testing.T) {
 		strings.Contains(mail[0].Body, "New studio") || strings.Contains(mail[0].Body, "new-workspace") {
 		t.Fatal("the English invitation did not use the current display name and explain how to accept it")
 	}
-	entry := workspaceInvitationEntry(t, b.site.URL, mail[0].Body, "/portal/")
+	entry := workspaceInvitationEntry(t, b.site.URL, mail[0].Body, "/portal/?lang=en")
 	b.client.Jar = customerJar
 	status, page, _ := b.request(http.MethodGet, entry, nil, "")
 	if status != http.StatusOK || !strings.Contains(page, "Studio North") || !strings.Contains(page, "Accept invitation") {
