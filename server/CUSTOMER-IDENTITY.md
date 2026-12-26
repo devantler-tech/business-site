@@ -598,10 +598,14 @@ and each step that passed. A real Chrome browser then walks these steps:
 5. The customer opts out of review emails, signs out and signs in again. The choice is still there.
 6. Requests still opens after the sign-in proof has expired. When the session has ended, it asks the
    customer to sign in again, and then it opens.
-7. The operator removes the customer from the workspace. The customer is now a former customer
+7. The customer sends a request, and the operator prepares an offer and shares it. The customer
+   accepts it, and the recorded agreement shows the scope, the prices and the time of acceptance.
+8. The operator shares a new offer with another scope and other prices. The agreement still shows
+   what the customer accepted.
+9. The operator removes the customer from the workspace. The customer is now a former customer
    with 30 days until the account has to be deleted, and the password still works.
-8. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
-   refuses the old password.
+10. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
+    refuses the old password.
 
 These parts differ from production: payments, invoicing and the staff sign-in are left out, the
 emails end in a local inbox, and the project, client and accounts are created by the script instead
