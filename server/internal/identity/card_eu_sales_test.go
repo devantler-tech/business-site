@@ -767,9 +767,16 @@ func TestCardEUOfferAnnouncesPricesWithoutVAT(t *testing.T) {
 			if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, visibilityDecision{Key: secret(), ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share"}, nil); err != nil {
 				t.Fatal(err)
 			}
-			page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en")
-			if _, note, _ := strings.Cut(page, `<p id="offer-vat-note">`); !strings.Contains(strings.Split(note, "</p>")[0], trial.want) {
-				t.Fatalf("the offer does not say %q", trial.want)
+			path := "/portal/requests/" + proposalRequestID
+			page := mustPage(t, b, path+"?lang=en")
+			status, review, _ := b.request(http.MethodPost, path+"/proposal-review", workNativeForm(t, page, "proposal-review"), b.site.URL)
+			if status != http.StatusOK {
+				t.Fatalf("the review returned %d", status)
+			}
+			for step, body := range map[string]string{"offer": page, "accept page": review} {
+				if _, note, _ := strings.Cut(body, `<p id="offer-vat-note">`); !strings.Contains(strings.Split(note, "</p>")[0], trial.want) {
+					t.Errorf("the %s does not say %q", step, trial.want)
+				}
 			}
 		})
 	}
