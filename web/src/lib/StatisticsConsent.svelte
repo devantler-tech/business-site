@@ -1,6 +1,6 @@
 <script lang="ts">
   import { statisticsConsentCopy } from "../../../src/components/business/visitor-statistics";
-  // The footer opens the banner on request. The privacy notice shows the current choice.
+  // The banner asks a visitor who has not answered, and the footer opens it again. The privacy notice shows the current choice.
   let { locale, variant }: { locale: "en" | "da"; variant: "banner" | "settings" } = $props();
   let c = $derived(statisticsConsentCopy[locale]);
   let home = $derived(locale === "da" ? "/da/" : "/");
@@ -42,6 +42,8 @@
     border-top: 1px solid var(--line);
     box-shadow: 0 -8px 24px rgb(0 0 0 / 25%);
   }
+  /* Room to scroll the end of the page clear of the question. */
+  :global(body:has([data-statistics-consent="banner"]:not([hidden]))) { padding-bottom: 20rem; }
   .banner:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
   .banner h2 { font-size: 1.1rem; }
   .banner-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }

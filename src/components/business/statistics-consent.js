@@ -1,5 +1,6 @@
 // Visitor statistics only after an explicit yes (visitor-statistics.ts). This controller loads
-// nothing and sends nothing by itself. Before a yes the tracker element stays inert in its
+// nothing and sends nothing by itself. It asks a visitor who has not answered and has
+// scrolled one screen down; Yes, No and Close all end the question, and Close counts as a no. Before a yes the tracker element stays inert in its
 // <template>; after a yes it is copied into the page. A saved withdrawal reloads the page.
 // The tracker checks consent again before every send, including when a withdrawal cannot be saved.
 (() => {
@@ -77,18 +78,26 @@
     running = true
   }
 
+  // Ask only when the answer can be remembered and a yes would count.
+  const unanswered = () => {
+    try { window.localStorage.getItem(key) } catch { return false }
+    return !doNotTrack() && !tabRefused() && read() === null
+  }
+
+  let asking = false
   let opener = null
   const show = () => {
     const answer = currentAnswer()
     const statusKey = answer === 'yes' && doNotTrack() ? 'dnt' : answer ?? 'none'
     for (const panel of document.querySelectorAll('[data-statistics-consent]')) {
-      panel.hidden = panel.dataset.statisticsConsent === 'banner' && !opener
+      panel.hidden = panel.dataset.statisticsConsent === 'banner' && !opener && !asking
       for (const status of panel.querySelectorAll('[data-statistics-status]')) status.hidden = status.dataset.statisticsStatus !== statusKey
     }
   }
   const close = () => {
     const link = opener
     opener = null
+    asking = false
     show()
     link?.focus()
   }
@@ -97,6 +106,11 @@
     if (answer === 'yes') start()
     else if (running && saved) { window.location.reload(); return }
     close()
+  }
+
+  const dismiss = () => {
+    if (asking) choose('no')
+    else close()
   }
 
   // The tracker template is in the body, so start only once the page is parsed.
@@ -113,9 +127,9 @@
       button.addEventListener('click', () => choose(button.dataset.statisticsChoice === 'yes' ? 'yes' : 'no'))
     }
     const banner = document.querySelector('[data-statistics-consent="banner"]')
-    banner?.querySelector('[data-statistics-close]')?.addEventListener('click', close)
+    banner?.querySelector('[data-statistics-close]')?.addEventListener('click', dismiss)
     banner?.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') close()
+      if (event.key === 'Escape') dismiss()
     })
     for (const link of document.querySelectorAll('[data-statistics-settings]')) {
       // Without this controller, or on the privacy page itself, the link opens the privacy settings.
@@ -126,6 +140,18 @@
         show()
         banner.focus()
       })
+    }
+    // Ask one screen down, so the question never covers the contact button a visitor arrives at.
+    // Focus stays where it is, so a visitor who is reading or typing is not interrupted.
+    const ask = () => {
+      if (window.scrollY < window.innerHeight) return
+      window.removeEventListener('scroll', ask)
+      asking = unanswered()
+      show()
+    }
+    if (banner) {
+      window.addEventListener('scroll', ask, { passive: true })
+      ask()
     }
     show()
   }
