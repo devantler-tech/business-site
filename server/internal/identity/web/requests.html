@@ -244,6 +244,9 @@
 {{- if .Cancellable}}
 <p><a class="danger-link" href="{{root}}/requests/{{.Request.ID}}/cancellation?lang={{.Lang}}">{{if eq .Lang `da`}}Annuller forespørgslen{{else}}Cancel this request{{end}}</a></p>
 {{end}}
+{{else if eq .View "pace-country"}}
+<p><a class="button" href="{{root}}/contact?checkout={{.Request.ID}}&amp;lang={{.Lang}}">{{if eq .Lang "da"}}Kontrollér fakturaoplysninger{{else}}Check billing details{{end}}</a></p>
+<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til ordren{{else}}Back to your order{{end}}</a>
 {{else if eq .View `edit-conflict`}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Ændringerne blev ikke gemt. Åbn forespørgslen for at se dens aktuelle status.{{else}}Changes were not saved. Open your request to see its current status.{{end}}</p>
 <a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>

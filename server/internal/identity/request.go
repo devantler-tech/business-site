@@ -448,7 +448,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
 			}
 			cardPace := cardOption && page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
-			purchasesReady := b.foundation.pacePurchasesReady(ctx)
+			purchasesReady := terms != nil && page.Order.MonthlyMinor > 0 && !internalOption && !page.Order.VAT.Abroad() &&
+				b.foundation.pacePurchasesReady(ctx) && b.foundation.customerPaceCountryAllowed(ctx, p, page.Order.VAT)
 			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, purchasesReady, p)
 		}
 		if billing {
@@ -1000,9 +1001,10 @@ func (b *browser) renderRequests(w http.ResponseWriter, r *http.Request, status 
 	_ = b.templates().ExecuteTemplate(w, "requests.html", b.requestPage(r, view, d, rows, problem))
 }
 
+// cspell:words fakturaland
 func (b *browser) requestPage(r *http.Request, view string, d projectRequest, rows []projectRequest, problem string) requestPageData {
 	page := requestPageData{pageData: b.data(r, "requests", "", nosurf.Token(r)), View: view, FormError: problem, Request: d, Requests: rows}
-	if view == "review" || view == "acceptance-conflict" || view == "decline-conflict" {
+	if view == "review" || view == "acceptance-conflict" || view == "decline-conflict" || view == "pace-country" {
 		other := "da"
 		if page.Lang == "da" {
 			other = "en"
@@ -1018,6 +1020,12 @@ func (b *browser) requestPage(r *http.Request, view string, d projectRequest, ro
 	if page.Lang == "da" {
 		page.Title = "Dine projektforespørgsler"
 		page.Intro = "Fortæl os, hvad du gerne vil bygge. Det er gratis at sende en forespørgsel og starter ikke betalt arbejde."
+	}
+	if view == "pace-country" {
+		page.Title, page.Intro = "Your order has not changed", "You can only order Pace if your billing country is Denmark."
+		if page.Lang == "da" {
+			page.Title, page.Intro = "Din ordre er ikke ændret", "Du kan kun bestille Pace, når dit fakturaland er Danmark."
+		}
 	}
 	if view == "cancel" || view == "cancel-refused" {
 		page.Title, page.Intro = "Cancel this request?", "Read what it means before you confirm. Nothing is cancelled until then."
