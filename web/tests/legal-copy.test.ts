@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
 import { hostedProcessorLines } from '../../src/components/business/processors.ts'
+import { launchEnds } from '../../src/components/business/business-copy.ts'
+import { paceAvailability } from '../../src/components/business/addons.ts'
 
 const flat = (page: LegalPage): string => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
   typeof block === 'string' ? [block] : 'list' in block ? [...block.list] : block.links.map(link => link.label))])].join('\n')
@@ -44,12 +46,58 @@ void test('the privacy notice describes the available customer portal features',
     const text = portal.blocks.join('\n')
     assert.match(text, access)
     assert.match(text, features)
-    assert.match(text, /Amazon SES/)
+    assert.match(text, locale === 'da' ? /E-mails fra portalen og login-tjenesten sendes gennem Amazon Web Services \(Amazon SES\) i Frankfurt/ : /Emails from the portal and the sign-in service are sent through Amazon Web Services \(Amazon SES\) in Frankfurt/)
     assert.match(text, invoice)
     assert.match(text, invoiceData)
     assert.doesNotMatch(text, /Stripe|MobilePay/)
     assert.match(flat(notice), /Numina/)
     assert.match(flat(notice), /Stripe/)
+  }
+})
+
+void test('the privacy notice separates workspace records, the sign-in account and backups', () => {
+  const cases = [
+    {
+      locale: 'en',
+      title: 'The customer portal',
+      workspace: [/3 years after the last customer’s access to it ends/, /If no customer ever had access, the 3 years start when the workspace closes/, /no invitation is open and no subscription is running/, /actions in the portal’s administration is kept for 3 years from each action, except the log of support access/],
+      account: [/name, email address, IP address and browser details/, /within 30 days after your access to the portal has been closed for good/, /within 30 days after the invitation expires or is withdrawn, unless you have access to the portal or another open invitation\./, /A temporary suspension does not delete it/, /ask me to delete the account sooner/, /remains after the account is deleted/, /for as long as I use this sign-in service/],
+      backup: /Backups of the portal and sign-in databases .* kept for 30 days/,
+      promised: /your account and portal records/i
+    },
+    {
+      locale: 'da',
+      title: 'Kundeportalen',
+      workspace: [/i 3 år efter, at den sidste kundes adgang til det er ophørt/, /Hvis ingen kunde har haft adgang, regnes de 3 år fra det tidspunkt, hvor arbejdsområdet lukkes/, /hverken er en åben invitation eller et løbende abonnement/, /handlinger i portalens administration gemmes i 3 år fra hver handling, bortset fra loggen over supportadgang/],
+      account: [/dit navn, din e-mailadresse, din IP-adresse og oplysninger om din browser/, /inden for 30 dage efter, at din adgang til portalen er lukket permanent/, /inden for 30 dage efter, at invitationen er udløbet eller trukket tilbage, medmindre du har adgang til portalen eller en anden åben invitation\./, /ikke slettet ved en midlertidig spærring/, /bede mig om at slette kontoen tidligere/, /findes fortsat, efter at kontoen er slettet/, /så længe jeg bruger denne login-tjeneste/],
+      backup: /Sikkerhedskopier af portalens og logintjenesternes databaser .* i 30 dage/,
+      promised: /din konto og dine portaloplysninger/i
+    }
+  ] as const
+  for (const { locale, title, workspace, account, backup, promised } of cases) {
+    const portal = legalPage('privacy', locale, true).sections.find((section) => section.title === title)
+    assert.ok(portal, `${locale} portal privacy section missing`)
+    const blocks = portal.blocks.filter((block) => typeof block === 'string')
+    const paragraph = (patterns: readonly RegExp[]) => blocks.filter((block) => patterns.every((pattern) => pattern.test(block)))
+    assert.equal(paragraph(workspace).length, 1, `${locale} explain when workspace records are deleted`)
+    assert.equal(paragraph(account).length, 1, `${locale} explain that the sign-in account is separate`)
+    assert.equal(paragraph([backup]).length, 1, `${locale} state how long backups are kept`)
+    // The operator deletes accounts by hand within 30 days (server/CUSTOMER-IDENTITY.md) and the history cannot be deleted,
+    // so paragraphs about either may name only those two periods.
+    const periods = blocks.filter((text) => /sign-in (?:account|service also)|history|loginkonto|historik/i.test(text)).join('\n')
+    assert.deepEqual(
+      periods.match(/(?:\d+|\b(?:an?|one|two|three|four|five|six|twelve|ninety|en|et|to|tre|fire|fem|seks|tolv|halvfems))[ -](?:day|week|month|year|dag|uge|måned|år)\p{L}*/giu),
+      locale === 'en' ? ['30 days', '30 days'] : ['30 dage', '30 dage'],
+      `${locale} promise no other period for sign-in accounts and their history`
+    )
+    assert.doesNotMatch(blocks.join('\n'), promised)
+  }
+})
+
+void test('the rights section names the sign-in history only while the portal section is shown', () => {
+  for (const [locale, history] of [['en', /I cannot delete your part of the sign-in history/], ['da', /Jeg kan ikke slette din del af loginhistorikken/]] as const) {
+    assert.match(flat(legalPage('privacy', locale, true)), history)
+    assert.doesNotMatch(flat(legalPage('privacy', locale, false)), history)
   }
 })
 
@@ -153,7 +201,7 @@ void test('the revised offer changes the privacy notice only where hosting needs
       locale: 'en',
       customers: 'Customers',
       updated: 'Last updated 17 December 2026.',
-      portalUpdated: 'Last updated 23 December 2026.',
+      portalUpdated: 'Last updated 28 December 2026.',
       before: 'When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.',
       after: 'When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.',
       link: { href: '/processing-agreement/', label: 'Data processing agreement for hosting' },
@@ -171,7 +219,7 @@ void test('the revised offer changes the privacy notice only where hosting needs
       locale: 'da',
       customers: 'Kunder',
       updated: 'Senest opdateret 17. december 2026.',
-      portalUpdated: 'Senest opdateret 23. december 2026.',
+      portalUpdated: 'Senest opdateret 28. december 2026.',
       before: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       after: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       link: { href: '/da/processing-agreement/', label: 'Databehandleraftale for hosting' },
@@ -281,5 +329,46 @@ void test('the privacy notice describes Trustpilot as an external link', () => {
     const notice = flat(legalPage('privacy', locale, true))
     assert.match(notice, locale === 'da' ? /åbner Trustpilots hjemmeside/ : /opens Trustpilot’s website/)
     assert.doesNotMatch(notice, /Tillad Trustpilot|Allow Trustpilot|180 dage|180 days/)
+  }
+})
+
+void test('the terms name the offer end date, card permission, code rights, defects and moving in both languages', () => {
+  const cases = [
+    {
+      locale: 'en',
+      phrases: [
+        `runs until and including ${launchEnds.en} at the latest`,
+        'Payment by invoice is only for customers in Denmark. Monthly payments through Stripe are by card only.',
+        'you can withdraw your permission for future card payments at any time',
+        'you get the rights I hold to the code and design made specifically for you',
+        'You can complain about a defect for at least two years after delivery.',
+        'The requirement to write within a reasonable time does not apply to you.',
+        'you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move.',
+        'I delete the project’s content and data from the platform, and the backup copies no later than 30 days after that.'
+      ],
+      gone: /Launch offer|launch price|\(købeloven\) may apply/
+    },
+    {
+      locale: 'da',
+      phrases: [
+        `dog senest til og med ${launchEnds.da}`,
+        'Betaling via faktura er kun for kunder i Danmark. Månedlige betalinger gennem Stripe sker kun med kort.',
+        'kan du altid trække din tilladelse til fremtidige betalinger på kortet tilbage',
+        'får du de rettigheder, jeg har, til den kode og det design, der er lavet specielt til dig',
+        'Du kan klage over en mangel i mindst to år efter leveringen.',
+        'Kravet om at skrive inden rimelig tid gælder ikke for dig.',
+        'kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen.',
+        'sletter jeg projektets indhold og data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
+      ],
+      gone: /kan købelovens/
+    }
+  ] as const
+  for (const { locale, phrases, gone } of cases) {
+    for (const revised of [false, true]) {
+      const text = flat(legalPage('terms', locale, true, revised))
+      for (const phrase of phrases) assert.ok(text.includes(phrase), `${locale}, revised ${String(revised)}: ${phrase}`)
+      assert.doesNotMatch(text, gone)
+    }
+    assert.ok(flat(legalPage('terms', locale, true, true)).includes(paceAvailability[locale]), `${locale}: the Pace terms say who can order it`)
   }
 })

@@ -1,5 +1,5 @@
 import { publishedOffer } from './published-offer.ts'
-import { paceHostingCopy, pacePriceSummary } from './addons.ts'
+import { paceAvailability, paceHostingCopy, pacePriceSummary } from './addons.ts'
 import { customerScopeCopy } from './customer-scope.ts'
 import { companyCopy } from './company-copy.ts'
 export type Locale = 'en' | 'da'
@@ -21,6 +21,15 @@ export const vatInclusiveOffers = [
  * `percent` off its one-time price. Hosting stays at the normal monthly price. */
 export const launchDiscount = { percent: 25, limit: 50 } as const
 
+/** The last day of the launch offer, even when fewer than `limit` customers have ordered. */
+export const launchEnds = { en: '31 March 2027', da: '31. marts 2027' } as const
+
+/** The line by the prices about the right of withdrawal, and the section of the terms it links to. */
+export const withdrawalCopy = {
+  en: { text: 'Private customers have a 14-day right of withdrawal.', link: 'See how it works', section: 'Your right of withdrawal (private customers)' },
+  da: { text: 'Er du privatkunde, har du 14 dages fortrydelsesret.', link: 'Se, hvordan den virker', section: 'Din fortrydelsesret (privatkunder)' }
+} as const
+
 /** The one-time launch price; throws when it is not whole kroner. */
 export function launchSetupOf (setup: number): number {
   const price = (setup * (100 - launchDiscount.percent)) / 100
@@ -32,8 +41,8 @@ export function launchSetupOf (setup: number): number {
  * sentences, which the buyer answers repeat wherever they name the launch price. */
 export function launchAvailability (locale: Locale): string {
   return locale === 'da'
-    ? `Tilbuddet ophører, når den ${launchDiscount.limit}. kunde har bestilt, og derefter gælder de normale engangspriser. Dit skriftlige tilbud bekræfter, om der stadig er en plads til introduktionsprisen.`
-    : `The offer ends when the ${launchDiscount.limit}th customer has ordered, and the normal one-time prices apply after that. Your proposal confirms whether a launch place is still available.`
+    ? `Tilbuddet ophører, når den ${launchDiscount.limit}. kunde har bestilt, dog senest den ${launchEnds.da}, og derefter gælder de normale engangspriser. Dit skriftlige tilbud bekræfter, om der stadig er en plads til introduktionsprisen.`
+    : `The offer ends when the ${launchDiscount.limit}th customer has ordered, or after ${launchEnds.en} at the latest, and the normal one-time prices apply after that. Your proposal confirms whether the introductory price is still available.`
 }
 
 /** The whole-krone net amount inside a VAT-inclusive total; throws when it is not exact. */
@@ -121,15 +130,16 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       monthly: 'Optional hosting:',
       perMonth: '/ month',
       currency: 'DKK',
-      normalLabel: `Normal price after the first ${launchDiscount.limit} customers`,
-      regularPriceLabel: 'Normal price without the launch discount',
+      normalLabel: 'Normal price after the introductory offer',
+      regularPriceLabel: 'Normal price without the introductory discount',
       noHostingPriceNote: 'The normal one-time price applies to projects ordered without hosting.',
-      launchLabel: `Launch price: first ${launchDiscount.limit} customers who choose hosting`,
+      launchLabel: `Introductory price for the first ${launchDiscount.limit} customers who choose hosting, until ${launchEnds.en} at the latest`,
+      launchAfter: 'After that,',
       hostingExcluded: ', not included in the one-time price',
-      launchNote: `Launch offer: the first ${launchDiscount.limit} customers who order a project together with hosting get ${launchDiscount.percent}% off its one-time price. Hosting is charged at the normal monthly price. ${launchAvailability('en')}`,
+      launchNote: `Introductory offer: the first ${launchDiscount.limit} customers who order a project together with hosting get ${launchDiscount.percent}% off its one-time price. Hosting is charged at the normal monthly price. ${launchAvailability('en')}`,
       offerCopy: [
-        { title: 'A website', description: 'Make your business easy to find, understand and contact.', includes: ['Up to 5 straightforward pages', 'Mobile-friendly design', 'Your content, services and contact details', 'Basic search and sharing metadata'], boundary: 'You supply your logo, text and images. Your initial proposal sets the scope for copywriting, extra languages, booking and online payments.' },
-        { title: 'A web app', description: 'Build a tool around the way you work, from a focused first version to a larger application.', includes: ['A clearly defined first workflow', 'A focused browser-based interface', 'Agreed data inputs and outputs', 'Testing and a practical handover'], boundary: 'The fixed price covers an agreed first version. Your initial proposal sets the scope for workflows, permissions, payments, sensitive data and integrations.' },
+        { title: 'A website', description: 'Make your business easy to find, understand and contact.', includes: ['Up to 5 straightforward pages', 'Mobile-friendly design', 'Your content, services and contact details', 'Basic search and sharing metadata'], boundary: 'You supply your logo, text and images. Copywriting, extra languages, a contact form, booking and online payments are not included in the price. If you need any of them, your proposal states the price before you accept.' },
+        { title: 'A web app', description: 'Build a tool around the way you work, from a focused first version to a larger application.', includes: ['A clearly defined first workflow', 'A focused browser-based interface', 'Agreed data inputs and outputs', 'Testing and a practical handover'], boundary: 'The fixed price covers an agreed first version with one workflow. More workflows, complex permissions, payments, sensitive data and integrations are not included in the price. If you need any of them, your proposal states the price before you accept.' },
         { title: 'A web service', description: 'Connect a process or let two systems exchange useful information.', includes: ['One bounded automation or connection', 'Agreed inputs, outputs and limits', 'Basic operating documentation', 'Testing against the agreed use case'], boundary: 'Your initial proposal sets the scope of integrations and processing and describes charges for external subscriptions and APIs.' }
       ],
       otherRequest: {
@@ -143,7 +153,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       priceNote: 'Prices are fixed prices in DKK for the scope each offer describes. Domains, external tools and usage-based charges are additional unless included in your proposal. Hosted projects include routine maintenance in the agreed monthly price; capacity, backups and human support terms are specified in your proposal. Prices include 25% Danish VAT.',
       hostingTitle: 'Hosting that fits the project—not the other way around.',
       hostingLocation: 'Optional hosting runs in the EU, on Hetzner servers. This covers where your project runs; domains, email, backups and other connected services can use other providers and locations.',
-      hostingText: [paceHostingCopy.en.hosting, `${paceHostingCopy.en.pace} ${pacePriceSummary('en')}`, paceHostingCopy.en.priceApproval],
+      hostingText: [paceHostingCopy.en.hosting, `${paceHostingCopy.en.pace} ${paceAvailability.en} ${pacePriceSummary('en')}`, paceHostingCopy.en.priceApproval],
       fitTitle: 'A good fit for planned, manageable work.',
       fitText: 'Self-healing software and tailored agents help handle supported incidents. Problems needing human judgment are escalated; automatic recovery is not guaranteed for every incident. I am not personally available 24/7. Human support hours and response expectations are agreed for each project.',
       workTitle: 'A couple of things I’ve worked on',
@@ -223,15 +233,16 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       monthly: 'Valgfri hosting:',
       perMonth: '/ måned',
       currency: 'kr.',
-      normalLabel: `Normalpris efter de første ${launchDiscount.limit} kunder`,
+      normalLabel: 'Normalpris efter introduktionstilbuddet',
       regularPriceLabel: 'Normalpris uden introduktionsrabat',
       noHostingPriceNote: 'Bestiller du uden hosting, gælder den normale engangspris.',
-      launchLabel: `Introduktionspris: de første ${launchDiscount.limit} kunder, der vælger hosting`,
+      launchLabel: `Introduktionspris for de første ${launchDiscount.limit} kunder, der vælger hosting, dog senest til og med ${launchEnds.da}`,
+      launchAfter: 'Derefter',
       hostingExcluded: ', ikke inkluderet i engangsprisen',
       launchNote: `Introduktionstilbud: De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, får ${launchDiscount.percent} % rabat på projektets engangspris. Hosting koster den normale månedspris. ${launchAvailability('da')}`,
       offerCopy: [
-        { title: 'En hjemmeside', description: 'Gør det nemt at finde, forstå og kontakte din virksomhed.', includes: ['Op til 5 enkle sider', 'Mobilvenligt design', 'Dit indhold, dine ydelser og kontaktoplysninger', 'Grundlæggende metadata til søgning og deling'], boundary: 'Du leverer logo, tekst og billeder. Dit første tilbud beskriver omfanget af tekstforfatning, ekstra sprog, booking og onlinebetaling.' },
-        { title: 'En webapp', description: 'Byg et værktøj til din måde at arbejde på, fra en afgrænset første version til en større applikation.', includes: ['En klart afgrænset første arbejdsgang', 'En fokuseret brugerflade i browseren', 'Aftalte data ind og ud', 'Test og en praktisk overdragelse'], boundary: 'Den faste pris dækker en aftalt første version. Dit første tilbud beskriver omfanget af arbejdsgange, adgangsrettigheder, betaling, følsomme data og integrationer.' },
+        { title: 'En hjemmeside', description: 'Gør det nemt at finde, forstå og kontakte din virksomhed.', includes: ['Op til 5 enkle sider', 'Mobilvenligt design', 'Dit indhold, dine ydelser og kontaktoplysninger', 'Grundlæggende metadata til søgning og deling'], boundary: 'Du leverer logo, tekst og billeder. Tekstforfatning, ekstra sprog, kontaktformular, booking og onlinebetaling er ikke med i prisen. Har du brug for noget af det, står prisen i dit tilbud, før du siger ja.' },
+        { title: 'En webapp', description: 'Byg et værktøj til din måde at arbejde på, fra en afgrænset første version til en større applikation.', includes: ['En klart afgrænset første arbejdsgang', 'En fokuseret brugerflade i browseren', 'Aftalte data ind og ud', 'Test og en praktisk overdragelse'], boundary: 'Den faste pris dækker en aftalt første version med én arbejdsgang. Flere arbejdsgange, komplekse adgangsrettigheder, betaling, følsomme data og integrationer er ikke med i prisen. Har du brug for noget af det, står prisen i dit tilbud, før du siger ja.' },
         { title: 'En webservice', description: 'Forbind en proces, eller lad to systemer udveksle nyttig information.', includes: ['Én afgrænset automatisering eller forbindelse', 'Aftalte input, output og begrænsninger', 'Grundlæggende driftsdokumentation', 'Test af den aftalte anvendelse'], boundary: 'Dit første tilbud beskriver omfanget af integrationer og databehandling og oplyser udgifter til eksterne abonnementer og API’er.' }
       ],
       otherRequest: {
@@ -245,7 +256,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       priceNote: 'Priserne er faste priser i danske kroner for det omfang, hver ydelse beskriver. Domæner, eksterne værktøjer og forbrugsafhængige gebyrer kommer oveni, medmindre de er med i tilbuddet. Hostede projekter har løbende vedligeholdelse med i den aftalte månedspris; kapacitet, backup og menneskelig support beskrives i tilbuddet. Priserne er inkl. 25 % moms.',
       hostingTitle: 'Hosting, der passer til projektet—ikke omvendt.',
       hostingLocation: 'Den valgfrie hosting kører i EU på servere hos Hetzner. Det gælder, hvor dit projekt kører; domæner, e-mail, backup og andre tilknyttede tjenester kan bruge andre leverandører og placeringer.',
-      hostingText: [paceHostingCopy.da.hosting, `${paceHostingCopy.da.pace} ${pacePriceSummary('da')}`, paceHostingCopy.da.priceApproval],
+      hostingText: [paceHostingCopy.da.hosting, `${paceHostingCopy.da.pace} ${paceAvailability.da} ${pacePriceSummary('da')}`, paceHostingCopy.da.priceApproval],
       fitTitle: 'Til planlagt og overskueligt arbejde.',
       fitText: 'Selvhelende software og specialtilpassede agenter hjælper ved understøttede driftshændelser. Problemer, der kræver menneskelig vurdering, eskaleres; automatisk genopretning er ikke garanteret ved alle hændelser. Jeg er ikke personligt til rådighed døgnet rundt. Menneskelig support og forventninger til svartid aftales for hvert projekt.',
       workTitle: 'Et par ting, jeg har arbejdet på',

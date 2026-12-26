@@ -1,6 +1,6 @@
-import { launchDiscount, type Locale } from './business-copy.ts'
+import { launchDiscount, launchEnds, type Locale } from './business-copy.ts'
 import { visitorStatisticsNotice } from './visitor-statistics.ts'
-import { paceHostingCopy, pacePriceSummary } from './addons.ts'
+import { paceAvailability, paceHostingCopy, pacePriceSummary } from './addons.ts'
 import company from '../../data/company.json' with { type: 'json' }
 import { processingAgreement } from './processing-agreement.ts'
 import { aiServiceNames, hostedProcessorLines } from './processors.ts'
@@ -37,8 +37,9 @@ const revisedUpdated = {
   da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`
 } as const
 /** The terms' own date. MERGE STEP: the day the changed terms are published. */
-export const termsUpdated = { en: 'Last updated 23 December 2026.', da: 'Senest opdateret 23. december 2026.' } as const
-const portalUpdated = { en: 'Last updated 23 December 2026.', da: 'Senest opdateret 23. december 2026.' } as const
+export const termsUpdated = { en: 'Last updated 28 December 2026.', da: 'Senest opdateret 28. december 2026.' } as const
+/** The portal text's own date. MERGE STEP: the day the changed portal text is published. */
+const portalUpdated = { en: 'Last updated 28 December 2026.', da: 'Senest opdateret 28. december 2026.' } as const
 const statisticsUpdated = { en: 'Last updated 20 December 2026.', da: 'Senest opdateret 20. december 2026.' } as const
 /** The AI services in running text, named as in the processor list. */
 const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const
@@ -141,10 +142,12 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
               'For your portal account I keep your name, email address and sign-in details. If you save a contact profile, I keep the name and email address you enter and any company name you add. If you add billing details, I also keep your country, address and CVR or VAT number. If you give a VAT number from another EU country, the portal checks it with the European Commission’s VAT register (VIES), and I keep the answer with your order. I use this information to set up and secure your access and keep your contact details current for our work together. Your password is stored only in hashed form, and password sign-in requires two-step verification. The sign-in service logs each sign-in.',
               'If you send a project request or respond to a proposal, I keep what you send, the proposals I make and your responses. I use these records to discuss and prepare the work you request and record which proposals you accepted or declined.',
               'If you order by invoice in the portal, I use Numina to issue the invoice and track payment. If you order by card, I use Numina to keep your billing contact. Numina receives your contact name and email address, any company name, country, address and CVR or VAT number you provide, and for invoices also details such as the services, charges, due date and order reference. After each card payment, the portal emails you the invoice. In your contact details, you can switch these emails off or choose another address for them.',
-              'Sign-in runs on my own services, ZITADEL at accounts.devantler.tech and Dex at login.devantler.tech, on the same EU platform as the portal. Emails about signing in and portal access are sent through Amazon Web Services (Amazon SES) in Frankfurt.',
+              'Sign-in runs on my own services, ZITADEL at accounts.devantler.tech and Dex at login.devantler.tech, on the same EU platform as the portal. Emails from the portal and the sign-in service are sent through Amazon Web Services (Amazon SES) in Frankfurt.',
               'You can sign in with GitHub after linking it to your invited portal account. To set up the link, choose Link when asked and sign in to your existing portal account to confirm it.',
               'When you use GitHub sign-in, GitHub shares your user ID, username, public profile and email information with ZITADEL. ZITADEL uses this information to connect your accounts and sign you in. It keeps the link to your GitHub account. GitHub only receives information about your portal sign-in when you sign in through GitHub. To remove the link, use your account settings or contact me.',
-              'The legal basis is our agreement, and the steps you ask for before one (GDPR Article 6(1)(b)). Your account and portal records are kept while you are a customer, and for 3 years after your last portal access ends, the general Danish limitation period for claims. The portal then deletes the workspace records. You can ask me to delete eligible workspace records sooner. I keep records I still need for legal obligations or claims. Accounting records are kept for five years, as described above. Backups of the portal and sign-in databases are stored with Cloudflare and kept for 30 days.'
+              'The legal basis is our agreement, and the steps you ask for before one (GDPR Article 6(1)(b)). I keep the records in your workspace while you are a customer, and for 3 years after the last customer’s access to it ends, the general Danish limitation period for claims. If no customer ever had access, the 3 years start when the workspace closes. The portal then deletes the records, once no invitation is open and no subscription is running. A log of actions in the portal’s administration is kept for 3 years from each action, except the log of support access, which is described under Portal support below. You can ask me to delete eligible workspace records sooner. I keep records I still need for legal obligations or claims. Accounting records are kept for five years, as described above.',
+              'Your sign-in account is separate from the workspace. I delete it within 30 days after your access to the portal has been closed for good. A temporary suspension does not delete it. If you do not use an invitation, I delete the account that was created for it within 30 days after the invitation expires or is withdrawn, unless you have access to the portal or another open invitation. You can ask me to delete the account sooner. The sign-in service also keeps a history of sign-ins and account changes, which can include your name, email address, IP address and browser details. The service cannot delete parts of that history, so it remains after the account is deleted. It is kept for as long as I use this sign-in service.',
+              'Backups of the portal and sign-in databases are stored with Cloudflare and kept for 30 days.'
             ]
           }]
         : []),
@@ -178,7 +181,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
       {
         title: 'Your rights',
         blocks: [
-          'You can ask to see the personal data I hold about you, and to have it corrected or deleted. You can ask me to limit its use, object to its use, and receive the data you gave me in a structured, commonly used and machine-readable format. Write to me and I will answer within one month. Some data, such as accounting records, I must keep by law.',
+          `You can ask to see the personal data I hold about you, and to have it corrected or deleted. You can ask me to limit its use, object to its use, and receive the data you gave me in a structured, commonly used and machine-readable format. Write to me and I will answer within one month. Some data, such as accounting records, I must keep by law.${portal ? ' I cannot delete your part of the sign-in history, as described under The customer portal above.' : ''}`,
           'You do not have to give me personal data, but I need your contact details to answer you and to make an agreement. I make no automated decisions about you and do no profiling.',
           'You can complain to the Danish Data Protection Agency (Datatilsynet).',
           { links: [{ href: 'https://www.datatilsynet.dk/', label: 'Datatilsynet' }] }
@@ -269,10 +272,12 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
               'Til din portalkonto gemmer jeg dit navn, din e-mailadresse og dine loginoplysninger. Hvis du gemmer en kontaktprofil, gemmer jeg det navn og den e-mailadresse, du indtaster, og det virksomhedsnavn, du eventuelt tilføjer. Hvis du tilføjer fakturaoplysninger, gemmer jeg også dit land, din adresse og dit CVR- eller momsnummer. Hvis du angiver et momsnummer fra et andet EU-land, kontrollerer portalen det i EU-Kommissionens momsregister (VIES), og jeg gemmer svaret sammen med din ordre. Jeg bruger oplysningerne til at oprette og beskytte din adgang og holde dine kontaktoplysninger ajour under vores samarbejde. Din adgangskode gemmes kun i hashet form, og login med adgangskode kræver totrinsbekræftelse. Login-tjenesten registrerer hvert login.',
               'Hvis du sender en projektforespørgsel eller svarer på et tilbud, gemmer jeg det, du sender, de tilbud, jeg giver dig, og dine svar. Jeg bruger oplysningerne til at drøfte og forberede det arbejde, du beder om, og til at dokumentere, hvilke tilbud du har accepteret eller afslået.',
               'Bestiller du med faktura i portalen, bruger jeg Numina til at udstede fakturaen og følge betalingen. Bestiller du med kort, bruger jeg Numina til at gemme din fakturakontakt. Numina modtager navn og e-mailadresse fra dine kontaktoplysninger og det firmanavn, land, den adresse og det CVR- eller momsnummer, du eventuelt har angivet. Ved faktura modtager Numina også fakturaoplysninger som ydelser, beløb, betalingsfrist og ordrereference. Efter hver kortbetaling sender portalen dig fakturaen på e-mail. Under dine kontaktoplysninger kan du slå disse e-mails fra eller vælge en anden adresse til dem.',
-              'Login kører på mine egne tjenester, ZITADEL på accounts.devantler.tech og Dex på login.devantler.tech, på samme EU-platform som portalen. E-mails om login og adgang til portalen sendes gennem Amazon Web Services (Amazon SES) i Frankfurt.',
+              'Login kører på mine egne tjenester, ZITADEL på accounts.devantler.tech og Dex på login.devantler.tech, på samme EU-platform som portalen. E-mails fra portalen og login-tjenesten sendes gennem Amazon Web Services (Amazon SES) i Frankfurt.',
               'Du kan logge ind med GitHub, når din GitHub-konto er knyttet til den portalkonto, du er inviteret til. Vælg at tilknytte kontoen, når du bliver spurgt, og log ind på din eksisterende portalkonto for at bekræfte tilknytningen.',
               'Når du bruger GitHub til at logge ind, deler GitHub dit bruger-id, brugernavn, din offentlige profil og dine e-mailoplysninger med ZITADEL. ZITADEL bruger oplysningerne til at knytte kontiene sammen og logge dig ind. ZITADEL gemmer tilknytningen til din GitHub-konto. GitHub får kun oplysninger om dit login i portalen, når du logger ind via GitHub. Du kan fjerne tilknytningen i dine kontoindstillinger eller kontakte mig.',
-              'Behandlingsgrundlaget er vores aftale og de tiltag, du beder om, inden en aftale indgås (artikel 6, stk. 1, litra b). Din konto og dine portaloplysninger gemmes, mens du er kunde, og i 3 år efter, at din sidste adgang til portalen er ophørt, som er den almindelige forældelsesfrist for krav. Derefter sletter portalen oplysningerne i arbejdsområdet. Du kan bede mig om at slette oplysninger tidligere. Jeg beholder oplysninger, der stadig er nødvendige på grund af lovkrav eller retskrav. Regnskabsmateriale gemmes i fem år som beskrevet ovenfor. Sikkerhedskopier af portalens og logintjenesternes databaser opbevares hos Cloudflare i 30 dage.'
+              'Behandlingsgrundlaget er vores aftale og de tiltag, du beder om, inden en aftale indgås (artikel 6, stk. 1, litra b). Jeg gemmer oplysningerne i dit arbejdsområde, mens du er kunde, og i 3 år efter, at den sidste kundes adgang til det er ophørt, som er den almindelige forældelsesfrist for krav. Hvis ingen kunde har haft adgang, regnes de 3 år fra det tidspunkt, hvor arbejdsområdet lukkes. Derefter sletter portalen oplysningerne, når der hverken er en åben invitation eller et løbende abonnement. En log over handlinger i portalens administration gemmes i 3 år fra hver handling, bortset fra loggen over supportadgang, som er beskrevet under Support i kundeportalen nedenfor. Du kan bede mig om at slette oplysninger i arbejdsområdet tidligere, hvis de kan slettes. Jeg beholder oplysninger, der stadig er nødvendige på grund af lovkrav eller retskrav. Regnskabsmateriale gemmes i fem år som beskrevet ovenfor.',
+              'Din loginkonto er adskilt fra arbejdsområdet. Jeg sletter den inden for 30 dage efter, at din adgang til portalen er lukket permanent. Kontoen bliver ikke slettet ved en midlertidig spærring. Hvis du ikke bruger en invitation, sletter jeg den konto, der blev oprettet til invitationen, inden for 30 dage efter, at invitationen er udløbet eller trukket tilbage, medmindre du har adgang til portalen eller en anden åben invitation. Du kan bede mig om at slette kontoen tidligere. Login-tjenesten gemmer også en historik over login og ændringer af kontoen, som kan indeholde dit navn, din e-mailadresse, din IP-adresse og oplysninger om din browser. Tjenesten kan ikke slette dele af historikken, så den findes fortsat, efter at kontoen er slettet. Den gemmes, så længe jeg bruger denne login-tjeneste.',
+              'Sikkerhedskopier af portalens og logintjenesternes databaser opbevares hos Cloudflare i 30 dage.'
             ]
           }]
         : []),
@@ -306,7 +311,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
       {
         title: 'Dine rettigheder',
         blocks: [
-          'Du kan bede om at se de personoplysninger, jeg har om dig, og om at få dem rettet eller slettet. Du kan bede mig begrænse brugen, gøre indsigelse mod brugen og få de oplysninger, du selv har givet mig, i et struktureret, almindeligt anvendt og maskinlæsbart format. Skriv til mig, så svarer jeg inden for en måned. Nogle oplysninger, fx regnskabsmateriale, skal jeg gemme efter loven.',
+          `Du kan bede om at se de personoplysninger, jeg har om dig, og om at få dem rettet eller slettet. Du kan bede mig begrænse brugen, gøre indsigelse mod brugen og få de oplysninger, du selv har givet mig, i et struktureret, almindeligt anvendt og maskinlæsbart format. Skriv til mig, så svarer jeg inden for en måned. Nogle oplysninger, fx regnskabsmateriale, skal jeg gemme efter loven.${portal ? ' Jeg kan ikke slette din del af loginhistorikken, som beskrevet under Kundeportalen ovenfor.' : ''}`,
           'Du har ikke pligt til at give mig personoplysninger, men jeg skal bruge dine kontaktoplysninger for at kunne svare dig og indgå en aftale. Jeg træffer ingen automatiske afgørelser om dig og laver ingen profilering.',
           'Du kan klage til Datatilsynet.',
           { links: [{ href: 'https://www.datatilsynet.dk/', label: 'Datatilsynet' }] }
@@ -353,21 +358,28 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
         ]
       },
       {
-        title: 'Launch offer',
+        title: 'Introductory offer',
         blocks: [
         `The first ${launchDiscount.limit} customers who order a project together with hosting get ${launchDiscount.percent}% off the project’s one-time price. Hosting is charged at the normal monthly price.`,
-        `The offer ends when the ${launchDiscount.limit}th customer has ordered; after that, the normal one-time prices apply. Your proposal states whether the launch price applies to you.`
+        `The offer is for the first ${launchDiscount.limit} customers who choose hosting and runs until and including ${launchEnds.en} at the latest. After that, the normal one-time prices apply. Your proposal states whether the introductory price applies to you.`
         ]
       },
       {
         title: 'Payment and delivery',
         blocks: [
-          'Your proposal states when to pay. You pay by invoice, or by card or MobilePay where the proposal offers it. Invoices are issued through Numina; card and MobilePay payments go through Stripe.',
+          'Your proposal states when to pay. You pay by invoice, or by card or MobilePay where the proposal offers it. Invoices are issued through Numina; card and MobilePay payments go through Stripe. Payment by invoice is only for customers in Denmark. Monthly payments through Stripe are by card only.',
+          `If you pay for monthly services by card, you can withdraw your permission for future card payments at any time. Write to ${company.email}. This does not end the agreement, even if the portal shows the monthly payment as cancelled. We then agree on how you pay from now on if you want to continue. You can also dispute a payment with your bank.`,
           'Your proposal states the schedule. For a project order, the delivery window starts on the day you order. Work can begin once any required payment is confirmed. You can try the result before it goes live.',
           `When the agreed scope is delivered, I ask you to confirm that it works and to share feedback for the final polish. Your feedback covers the scope in your proposal. ${revisedOffer
           ? 'New wishes need a new agreement, or can be handled through Pace if you have chosen it.'
           : 'New wishes need a new agreement.'}`,
           'I mark the project complete when the agreed scope is delivered. If we disagree about whether it is, I decide when to mark it complete. If you buy as a business, that decision is final under our agreement. If you are a private customer, it does not settle whether I delivered what we agreed. You keep all your rights under the law, and you can complain or take the matter to court.'
+        ]
+      },
+      {
+        title: 'Rights to your code and design',
+        blocks: [
+          'Once the project is paid for, you get the rights I hold to the code and design made specifically for you. If you cancel, this applies to the work you have paid for. Open source keeps its own licence. You may use, change and move the parts I reuse across projects together with your project, at no extra cost.'
         ]
       },
       {
@@ -425,7 +437,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
                 paceHostingCopy.en.hosting,
                 paceHostingCopy.en.pace,
                 'Each pace includes a share of work each month in proportion to its price. A higher pace is served first, but a request that has waited seven days for its next turn goes ahead regardless of pace, as long as your pace’s share of work for the month is not used up. Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
-          `${pacePriceSummary('en')} You can request features for your existing project in the client portal.`,
+          `${pacePriceSummary('en')} ${paceAvailability.en} You can request features for your existing project in the client portal.`,
           'Hosting and Pace are each paid in advance for each calendar month. Hosting is paid from the 1st of the month after you order it and is free until then. Pace work starts in the first month you pay for Pace. You never pay for part of a month. Your order confirmation shows the prices and when each starts.',
           'You can order Pace with your project or later. Pace ordered with your project starts on the 1st of the month after the project is marked complete, and costs nothing until then. I email you the month when the project is complete. After that, you can order Pace or move between Slow, Medium and Fast Pace in the client portal. That starts on the 1st of the month after you order it, and the portal shows the month before you confirm. If you pay by card, Pace starts one month later when you order, or the project is marked complete, just before the 1st, and when the project is complete in the same month you ordered it. No month is charged twice, and nothing is prorated when you change tier.',
           'Before you order or change Pace, you expressly request in a separate checkbox that it starts on that date, even if the 14-day withdrawal period has not ended. If you withdraw after it has started, you pay only for the work done until you withdraw, and I refund the rest of what you have paid for it. To withdraw from Pace alone, choose “Withdraw from the Pace contract” on your project request in the client portal.',
@@ -442,9 +454,16 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
         ]
       },
       {
+        title: 'Moving to another provider',
+        blocks: [
+          'You can move your project to another provider. When your hosting ends, you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move. After that, I delete the project’s content and data from the platform, and the backup copies no later than 30 days after that.'
+        ]
+      },
+      {
         title: 'Faults and complaints',
         blocks: [
-        `If something delivered does not match what we agreed, write to ${company.email} within a reasonable time after you notice it. Then we will find a solution. If you are a private customer, the rules on defects in the Danish Sale of Goods Act (købeloven) may apply.`,
+        `If something delivered does not match what we agreed, write to ${company.email} within a reasonable time after you notice it. Then we will find a solution.`,
+          'If you are a private customer, the rules on defects in the Danish Sale of Goods Act (købeloven) apply. You can complain about a defect for at least two years after delivery. For hosting and other ongoing services, you can complain while the agreement runs and for two months after. The requirement to write within a reasonable time does not apply to you. As a rule, I must repair the defect or deliver again free of charge, within a reasonable time and without significant inconvenience to you. If I do not, if the repair does not work, or if the defect is serious, you can get a price reduction. You can also cancel the agreement, unless the defect is minor. Your other statutory rights still apply.',
         'If we cannot agree, a private customer can complain to Nævnenes Hus, Toldboden 2, 8800 Viborg. If you live in another EU country, the European Consumer Centre in Denmark (Forbruger Europa) can help.',
         { links: [{ href: 'https://naevneneshus.dk/', label: 'Nævnenes Hus' }, { href: 'https://forbrugereuropa.dk/', label: 'Forbruger Europa' }] }
         ]
@@ -497,18 +516,25 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
         title: 'Introduktionstilbud',
         blocks: [
         `De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, får ${launchDiscount.percent} % rabat på projektets engangspris. Hosting koster den normale månedspris.`,
-        `Tilbuddet ophører, når den ${launchDiscount.limit}. kunde har bestilt; derefter gælder de normale engangspriser. Dit tilbud oplyser, om introduktionsprisen gælder for dig.`
+        `Tilbuddet gælder de første ${launchDiscount.limit} kunder, der vælger hosting, dog senest til og med ${launchEnds.da}. Derefter gælder de normale engangspriser. Dit tilbud oplyser, om introduktionsprisen gælder for dig.`
         ]
       },
       {
         title: 'Betaling og levering',
         blocks: [
-          'Dit tilbud oplyser, hvornår du skal betale. Du betaler via faktura eller med kort eller MobilePay, hvis tilbuddet giver mulighed for det. Fakturaer udstedes gennem Numina; betaling med kort og MobilePay sker gennem Stripe.',
+          'Dit tilbud oplyser, hvornår du skal betale. Du betaler via faktura eller med kort eller MobilePay, hvis tilbuddet giver mulighed for det. Fakturaer udstedes gennem Numina; betaling med kort og MobilePay sker gennem Stripe. Betaling via faktura er kun for kunder i Danmark. Månedlige betalinger gennem Stripe sker kun med kort.',
+          `Betaler du månedlige ydelser med kort, kan du altid trække din tilladelse til fremtidige betalinger på kortet tilbage. Skriv til ${company.email}. Det opsiger ikke aftalen, selv om portalen viser den månedlige betaling som opsagt. Vi aftaler så, hvordan du betaler fremover, hvis du vil fortsætte. Du kan også gøre indsigelse mod en betaling hos din bank.`,
           'Dit tilbud oplyser tidsplanen. Ved en projektbestilling regnes leveringsfristen fra den dag, du bestiller. Arbejdet kan begynde, når en eventuel påkrævet betaling er bekræftet. Du kan afprøve resultatet, før det går i luften.',
           `Når det aftalte omfang er leveret, beder jeg dig bekræfte, at det virker, og give feedback til den sidste finpudsning. Din feedback gælder det omfang, der står i dit tilbud. ${revisedOffer
           ? 'Nye ønsker kræver en ny aftale eller kan løses gennem Pace, hvis du har valgt det.'
           : 'Nye ønsker kræver en ny aftale.'}`,
           'Jeg markerer projektet som færdigt, når det aftalte omfang er leveret. Er vi uenige om det, afgør jeg, hvornår det markeres som færdigt. Køber du som virksomhed, er den afgørelse endelig efter vores aftale. Er du privatkunde, afgør den ikke, om jeg har leveret det aftalte. Du beholder alle dine rettigheder efter loven, og du kan klage eller gå til domstolene.'
+        ]
+      },
+      {
+        title: 'Rettigheder til din kode og dit design',
+        blocks: [
+          'Når projektet er betalt, får du de rettigheder, jeg har, til den kode og det design, der er lavet specielt til dig. Afbestiller du, gælder det for det arbejde, du har betalt for. Open source følger sin egen licens. Dele, som jeg bruger i flere projekter, må du bruge, ændre og flytte sammen med dit projekt uden ekstra betaling.'
         ]
       },
       {
@@ -566,7 +592,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
                 paceHostingCopy.da.hosting,
                 paceHostingCopy.da.pace,
                 'Hvert tempo giver hver måned en andel af arbejdet i forhold til sin pris. Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage på sin næste tur, kommer foran uanset tempo, så længe dit tempos andel af arbejdet for måneden ikke er brugt op. Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
-          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
+          `${pacePriceSummary('da')} ${paceAvailability.da} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
           'Hosting og Pace betales hver for sig forud for hver kalendermåned. Hosting betales fra den 1. i måneden efter din bestilling og er gratis indtil da. Arbejdet i Pace begynder i den første måned, du betaler for Pace. Du betaler aldrig for en del af en måned. Din ordrebekræftelse viser priserne, og hvornår hver ydelse begynder.',
           'Du kan bestille Pace sammen med dit projekt eller senere. Pace, du bestiller sammen med projektet, begynder den 1. i måneden efter, at projektet er markeret som færdigt, og koster ikke noget indtil da. Jeg sender dig måneden på e-mail, når projektet er færdigt. Derefter kan du bestille Pace eller skifte mellem Slow, Medium og Fast Pace i kundeportalen. Det begynder den 1. i måneden efter din bestilling, og portalen viser måneden, før du bekræfter. Betaler du med kort, begynder Pace en måned senere, hvis du bestiller, eller projektet markeres som færdigt, lige før den 1., og hvis projektet er færdigt i samme måned, som du bestilte det. Ingen måned betales to gange, og intet beregnes forholdsmæssigt, når du skifter tempo.',
           'Før du bestiller eller skifter Pace, skal du i et særskilt afkrydsningsfelt anmode udtrykkeligt om, at det begynder den dato, selv om fortrydelsesfristen på 14 dage ikke er udløbet. Fortryder du, efter at det er begyndt, betaler du kun for det arbejde, der er udført, indtil du fortryder, og jeg tilbagebetaler resten af det, du har betalt for det. Vil du kun fortryde Pace, vælger du »Fortryd aftale om Pace« på din projektforespørgsel i kundeportalen.',
@@ -583,9 +609,16 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
         ]
       },
       {
+        title: 'Flytning til en anden leverandør',
+        blocks: [
+          'Du kan flytte dit projekt til en anden leverandør. Når din hosting ophører, kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen. Derefter sletter jeg projektets indhold og data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
+        ]
+      },
+      {
         title: 'Fejl og klager',
         blocks: [
-        `Hvis det leverede ikke svarer til det aftalte, så skriv til ${company.email} inden rimelig tid efter, at du har opdaget det. Så finder vi en løsning. Er du privatkunde, kan købelovens mangelsregler finde anvendelse.`,
+        `Hvis det leverede ikke svarer til det aftalte, så skriv til ${company.email} inden rimelig tid efter, at du har opdaget det. Så finder vi en løsning.`,
+          'Er du privatkunde, gælder købelovens mangelsregler. Du kan klage over en mangel i mindst to år efter leveringen. For hosting og andre løbende ydelser kan du klage, så længe aftalen løber, og i to måneder efter. Kravet om at skrive inden rimelig tid gælder ikke for dig. Jeg skal som udgangspunkt rette manglen eller levere igen uden beregning, inden rimelig tid og uden væsentlig ulempe for dig. Sker det ikke, virker reparationen ikke, eller er manglen alvorlig, kan du få et afslag i prisen. Du kan også ophæve aftalen, medmindre manglen er uvæsentlig. Dine øvrige lovbestemte rettigheder gælder fortsat.',
         'Kan vi ikke blive enige, kan en privatkunde klage til Nævnenes Hus, Toldboden 2, 8800 Viborg. Bor du i et andet EU-land, kan Forbruger Europa hjælpe.',
         { links: [{ href: 'https://naevneneshus.dk/', label: 'Nævnenes Hus' }, { href: 'https://forbrugereuropa.dk/', label: 'Forbruger Europa' }] }
         ]
