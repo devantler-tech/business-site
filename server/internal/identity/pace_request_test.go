@@ -151,7 +151,8 @@ func TestPaceRequestShowsNamedProjectsOnlyInTheirWorkspace(t *testing.T) {
 		if status != http.StatusOK || !strings.Contains(body, `name="project_order"`) || !strings.Contains(body, "Fictional proposal request</option>") {
 			t.Fatalf("the %s form did not offer the customer's named project", c.lang)
 		}
-		if !strings.Contains(body, "<h1>"+c.requestHeading+"</h1>") || strings.Contains(body, "<h1>"+c.quoteHeading+"</h1>") ||
+		if !strings.Contains(body, `<h1 id="request-heading" >`+c.requestHeading+"</h1>") || strings.Contains(body, "<h1>"+c.quoteHeading+"</h1>") ||
+			!strings.Contains(body, `method="post" aria-labelledby="request-heading"`) ||
 			!strings.Contains(body, `<p id="request-paths">`+c.guidance+`</p>`) ||
 			!strings.Contains(body, `name="project_order" aria-describedby="request-paths"`) {
 			t.Fatalf("the %s form did not distinguish a new project from a Pace request", c.lang)
@@ -159,6 +160,20 @@ func TestPaceRequestShowsNamedProjectsOnlyInTheirWorkspace(t *testing.T) {
 		if !strings.Contains(body, `<label for="request-title">`+c.titleLabel+`</label>`) ||
 			!strings.Contains(body, `<label for="request-brief">`+c.briefLabel+`</label>`) {
 			t.Fatalf("the %s form asked for a project name instead of a request title and brief", c.lang)
+		}
+		// With scripts off the description must reference the visible
+		// container, never the hidden text for Other requests directly.
+		const product = `id="request-product" name="product" required aria-describedby="request-product-hint`
+		if !strings.Contains(body, product+`"`) || !strings.Contains(body, `<div id="request-product-hint"><p id="request-assessment">`) {
+			t.Fatalf("the %s work type describes other requests even when their hint is hidden", c.lang)
+		}
+		form := requestForm(t, b)
+		form.Set("lang", c.lang)
+		form.Set("product", "")
+		status, body, _ = b.request(http.MethodPost, "/portal/requests", form, b.site.URL)
+		if status != http.StatusBadRequest || !strings.Contains(body, product+` request-product-error"`) ||
+			!strings.Contains(body, `id="request-product-error" href="#request-product"`) {
+			t.Fatalf("the %s work type lost its validation error", c.lang)
 		}
 	}
 	triageSignIn(t, b, "other-pace-client", "other-pace-workspace", "client")

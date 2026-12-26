@@ -1252,8 +1252,9 @@ main:has(.request-composer) {
   margin-block: 0.45rem 0;
 }
 
-/* Keep the hint for other requests tied to that choice without scripting. */
-.request-composer:has(#request-project) select:has(option[value="other"]:not(:checked)) + #request-assessment {
+/* A directly referenced hidden element still supplies a description.
+   Keep the reference visible and hide just its contents without scripting. */
+#request-product:has(option[value="other"]:not(:checked)) + #request-product-hint > p {
   display: none;
 }
 
