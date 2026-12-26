@@ -55,13 +55,15 @@ for (const [path, locale, title] of pages) {
     const services = html.match(/<section\b[^>]*id="services"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
     const priceClarityPreview = process.env.FEATURE_PROJECT_PRICE_CLARITY === "true";
     const regularPriceLabel = locale === "da" ? "Normalpris uden introduktionsrabat" : "Normal price without the introductory discount";
-    const currentPriceLabel = locale === "da" ? "Normalpris efter de første 50 kunder" : "Normal price after the first 50 customers";
+    const currentPriceLabel = locale === "da" ? "Normalpris efter introduktionstilbuddet" : "Normal price after the introductory offer";
     const noHostingPriceNote = locale === "da"
       ? "Bestiller du uden hosting, gælder den normale engangspris."
       : "The normal one-time price applies to projects ordered without hosting.";
     assert.equal(services.split(priceClarityPreview ? regularPriceLabel : currentPriceLabel).length - 1, 3,
       "each price card uses the regular-price label for the selected build");
     assert.doesNotMatch(services, /<(?:del|s)\b/, "no price is struck through: nobody has paid the normal price yet");
+    assert.equal(services.match(/data-launch-setup="\d+"[^>]*>\s*<span\b[\s\S]*?<strong\b[^>]*>[^<]+<\/strong>\s*<span class="launch-after/g)?.length, 3,
+      "a screen reader hears the introductory amount right after its label, before the price afterwards");
     assert.equal(services.split(locale === "da" ? "dog senest til og med 31. marts 2027" : "until 31 March 2027 at the latest").length - 1, 3,
       "each price card names the last day of the introductory price");
     assert.equal(services.includes(`<a href="${locale === "da" ? "/da" : ""}/terms/#withdrawal"`), process.env.FEATURE_COMPANY_IDENTITY === "true",
