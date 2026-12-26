@@ -591,9 +591,13 @@ and each step that passed. A real Chrome browser then walks these steps:
 1. The operator signs in with a second factor, creates a workspace and invites a customer.
 2. The customer opens the emailed invitation, chooses a password, adds a second factor and
    reaches the portal.
-3. The operator removes the customer from the workspace. The customer is now a former customer
+3. The customer saves a contact address that the sign-in provider doesn't know and asks the provider to
+   confirm it. It stays unconfirmed, and the page says what to do.
+4. The customer saves and confirms the address they sign in with. The portal shows it as confirmed,
+   and no email is sent.
+5. The operator removes the customer from the workspace. The customer is now a former customer
    with 30 days until the account has to be deleted, and the password still works.
-4. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
+6. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
    refuses the old password.
 
 These parts differ from production: payments, invoicing and the staff sign-in are left out, the
@@ -601,6 +605,10 @@ emails end in a local inbox, and the project, client and accounts are created by
 of the platform's setup job. The account is deleted through the sign-in service's own interface, not
 by pressing the button in its console. A setting that production fills in and the script doesn't know
 stops the check.
+
+Contact confirmation is switched off in production, so customers don't see it there yet. The check
+switches it on for its own portal, and the summary says so for as long as production leaves it out.
+The front door to the sign-in broker takes only the methods and paths that production's route takes.
 
 ### Local native acceptance — 23 October 2026
 
