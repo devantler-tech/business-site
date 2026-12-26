@@ -151,7 +151,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		return errTermsNotAccepted
 	}
 	if !ending && !earlyStart {
-		return errProjectStartRequired
+		return errPaceStartRequired
 	}
 	if !ready(ctx) {
 		return ErrDenied
@@ -233,6 +233,12 @@ func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
 func (b *browser) paceMutationResult(w http.ResponseWriter, r *http.Request, addon string, err error) {
 	query := url.Values{"lang": {language(r)}}
 	switch {
+	case errors.Is(err, errTermsNotAccepted):
+		b.renderRequests(w, r, http.StatusConflict, "pace-change-terms", projectRequest{ID: r.PathValue("id")}, nil, "")
+		return
+	case errors.Is(err, errPaceStartRequired):
+		b.renderRequests(w, r, http.StatusConflict, "pace-change-start", projectRequest{ID: r.PathValue("id")}, nil, "")
+		return
 	case errors.Is(err, errPaceReviewChanged):
 		query.Set("pace", addon)
 		query.Set("pace-review", "changed")

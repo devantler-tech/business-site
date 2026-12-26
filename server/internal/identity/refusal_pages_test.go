@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words sikkert fundet bestillingen
+// cspell:words sikkert fundet bestillingen leveringsfrist afklare opdateringer måneden færdigt viste startdato ændring
 
 import (
 	"context"
@@ -155,6 +155,154 @@ func TestOrderOutcomeThatIsNotKnown(t *testing.T) {
 	}
 }
 
+func TestOrderRefusalExplainsHowToContinue(t *testing.T) {
+	cases := []struct {
+		err            error
+		en, da, anchor string
+	}{
+		{errTermsNotAccepted, "Accept the agreement terms", "Accepter aftalebetingelserne", "#terms-accepted"},
+		{errProjectStartRequired, "Confirm that you want work to begin", "Bekræft, at du ønsker arbejdet", "#early-start"},
+		{errDeliveryWindowRequired, "with a delivery window", "med en leveringsfrist", ""},
+		{errUpdateTermsRequired, "confirm the update coverage", "afklare vilkårene for opdateringer", ""},
+		{errUpdateTermsAck, "Acknowledge the update coverage", "Bekræft vilkårene for opdateringer", "#update-acknowledged"},
+	}
+	b := &browser{foundation: &Foundation{}}
+	path := "/portal/requests/" + proposalRequestID
+	for _, tc := range cases {
+		for _, lang := range []string{"en", "da"} {
+			r := httptest.NewRequest(http.MethodPost, path+"/orders", nil)
+			r.SetPathValue("id", proposalRequestID)
+			r.PostForm = url.Values{"lang": {lang}}
+			w := httptest.NewRecorder()
+			b.orderResult(w, r, tc.err)
+			page := w.Body.String()
+			reason, link := tc.en, "Open request"
+			if lang == "da" {
+				reason, link = tc.da, "Åbn forespørgsel"
+			}
+			wantLink := `href="` + path + "?lang=" + lang + tc.anchor + `">` + link + "</a>"
+			if w.Code != http.StatusConflict || !strings.Contains(page, "<h1>"+refusalText[orderRefused][lang]+"</h1>") ||
+				!strings.Contains(page, reason) || !strings.Contains(page, wantLink) {
+				t.Errorf("%s: wrong outcome, reason or request link for %v", lang, tc.err)
+			}
+		}
+	}
+}
+
+func TestCheckoutPaceRefusalRestoresTheReview(t *testing.T) {
+	b := billingFixture(t)
+	for lang, reason := range map[string]string{"en": "Pace starts on the first day of the month after", "da": "Pace begynder den 1. i måneden efter"} {
+		path := invoicePacePath + "?lang=" + lang + "&pace=pace-medium&addon=statistics"
+		status, body, _ := b.request(http.MethodGet, path, nil, "")
+		form := checkoutFormFields(t, status, body, lang)
+		form.Set("collection", "invoice")
+		form["addon"] = []string{"pace-medium:1:1500", "statistics:1:75"}
+		form.Del("pace_early_start")
+		status, body, _ = b.request(http.MethodPost, invoicePacePath+"/orders", form, b.site.URL)
+		if status != http.StatusConflict || !strings.Contains(body, reason) || !strings.Contains(body, refusalText[orderRefused][lang]) {
+			t.Errorf("%s: wrong checkout Pace refusal (%d)", lang, status)
+		}
+		link := checkoutContactLink(t, body, map[string]string{"en": "Open request", "da": "Åbn forespørgsel"}[lang])
+		target, err := url.Parse(link)
+		if err != nil || target.Path != invoicePacePath || target.Fragment != "checkout-pace-early-start" || target.Query().Get("lang") != lang {
+			t.Errorf("%s: wrong checkout recovery target", lang)
+			continue
+		}
+		review := mustPage(t, b, target.RequestURI())
+		for _, field := range []string{`id="checkout-pace-early-start"`, `value="pace-medium:1:1500"`, `value="statistics:1:75"`} {
+			if !strings.Contains(review, field) {
+				t.Errorf("%s: restored checkout missing %s", lang, field)
+			}
+		}
+	}
+	noOrders(t, b)
+}
+
+func TestExistingOrderPaceRefusalReturnsToTheMissingConsent(t *testing.T) {
+	b, _ := invoicePaceFixture(t)
+	for lang, heading := range map[string]string{"en": "Your Pace change was not saved", "da": "Din ændring af Pace blev ikke gemt"} {
+		path := invoicePacePath + "?lang=" + lang + "&pace=pace-medium"
+		for field, anchor := range map[string]string{"terms_accepted": "pace-terms-accepted", "early_start": "pace-early-start"} {
+			review := mustPage(t, b, path)
+			_, fragment, _ := strings.Cut(review, `action="`+invoicePacePath+`/pace-change"`)
+			form := url.Values{"lang": {lang}, "confirmation": {"yes"}, "terms_accepted": {"yes"}, "early_start": {"yes"}}
+			for _, name := range []string{"csrf_token", "order", "pace", "pace_review"} {
+				form.Set(name, hostingFormField(t, fragment, name))
+			}
+			form.Del(field)
+			status, body, _ := b.request(http.MethodPost, invoicePacePath+"/pace-change", form, b.site.URL)
+			if status != http.StatusConflict || !strings.Contains(body, "<h1>"+heading+"</h1>") || strings.Contains(body, refusalText[orderRefused][lang]) {
+				t.Errorf("%s %s: wrong Pace change outcome (%d)", lang, field, status)
+			}
+			reason := map[string]string{"en": "start date shown", "da": "viste startdato"}[lang]
+			if field == "terms_accepted" {
+				reason = map[string]string{"en": "Accept the agreement terms", "da": "Accepter aftalebetingelserne"}[lang]
+			}
+			if !strings.Contains(body, reason) {
+				t.Errorf("%s: missing guidance for %s", lang, field)
+			}
+			link := checkoutContactLink(t, body, map[string]string{"en": "Open request", "da": "Åbn forespørgsel"}[lang])
+			if link != path+"#"+anchor || !strings.Contains(mustPage(t, b, path), `id="`+anchor+`"`) {
+				t.Errorf("%s %s: wrong recovery link", lang, field)
+			}
+		}
+	}
+	if count, _, _, _ := paceAgreements(t, b); count != 0 {
+		t.Fatal("a refused change created a Pace agreement")
+	}
+}
+
+func TestPaceStorageFailureDoesNotClaimRefusal(t *testing.T) {
+	for lang, refused := range map[string]string{"en": "Your Pace change was not saved", "da": "Din ændring af Pace blev ikke gemt"} {
+		b := &browser{foundation: &Foundation{}}
+		r := httptest.NewRequest(http.MethodPost, invoicePacePath+"/pace-change?lang="+lang, nil)
+		w := httptest.NewRecorder()
+		b.paceMutationResult(w, r, "pace-medium", errTriageStorage)
+		if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), refused) || strings.Contains(w.Body.String(), refusalText[orderRefused][lang]) {
+			t.Errorf("%s: uncertain Pace outcome treated as a refusal", lang)
+		}
+	}
+}
+
+func TestOfferReviewIsNotAnOrderAttempt(t *testing.T) {
+	b := &browser{foundation: &Foundation{}}
+	for _, lang := range []string{"en", "da"} {
+		for _, err := range []error{errDeliveryWindowRequired, errUpdateTermsRequired, errProcessingScheduleRequired} {
+			r := httptest.NewRequest(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-review?lang="+lang, nil)
+			r.SetPathValue("id", proposalRequestID)
+			w := httptest.NewRecorder()
+			b.acceptanceResult(w, r, err)
+			if w.Code != http.StatusConflict || strings.Contains(w.Body.String(), refusalText[orderRefused][lang]) {
+				t.Errorf("%s: review was treated as an order for %v", lang, err)
+			}
+		}
+	}
+}
+
+func TestMissingFormUsesTheSubmittedLanguage(t *testing.T) {
+	b, path := orderableFixture(t)
+	missing := "/portal/requests/" + strings.Repeat("Z", 26)
+	for lang, browserLang := range map[string]string{"en": "da-DK", "da": "en-GB"} {
+		for action, form := range map[string]url.Values{
+			"cancellation":    {"notice": {strings.Repeat("a", 64)}, "confirm": {"yes"}},
+			"feedback":        {"handoff_event": {"1"}, "outcome": {"problem"}, "details": {"Fictional feedback"}},
+			"withdrawal":      {"order": {proposalRequestID}},
+			"order-end":       {"order": {proposalRequestID}, "confirmation": {"yes"}, "billing_review": {strings.Repeat("a", 64)}},
+			"proposal-review": {},
+		} {
+			form.Set("lang", lang)
+			form.Set("csrf_token", b.csrf(path))
+			status, page := b.html(t, http.MethodPost, missing+"/"+action, form, browserLang)
+			if status != http.StatusNotFound || !strings.Contains(page, `<html lang="`+lang+`"`) ||
+				!strings.Contains(page, refusalText[formRefused][lang]) ||
+				!strings.Contains(page, `href="`+missing+`?lang=`+lang+`"`) {
+				t.Errorf("%s (%s): expected a localized missing-form page, got status %d", action, lang, status)
+			}
+		}
+	}
+	noOrders(t, b)
+}
+
 func TestOtherExpiredFormsAskToOpenThePageAgain(t *testing.T) {
 	b, path := orderableFixture(t)
 	for _, lang := range []string{"en", "da"} {
@@ -230,13 +378,25 @@ func TestMissingPageHasAWayBack(t *testing.T) {
 func TestMissingPageAtThePortalRoot(t *testing.T) {
 	b := newBrowserFixture(t)
 	b.atRoot()
-	status, page := b.html(t, http.MethodGet, "/no-such-page?lang=da", nil, "")
-	if status != http.StatusNotFound {
-		t.Fatal(status)
-	}
-	expectRefusal(t, "root", page, pageMissing, "da", "/")
-	if strings.Contains(page, `"/portal/`) {
-		t.Fatal("a root page links to an internal address")
+	address := &url.URL{Path: "/no-such-page", RawQuery: "lang=da&ref=example"}
+	for _, tc := range []struct{ lang, label, other string }{
+		{"da", "English", "en"},
+		{"en", "Dansk", "da"},
+	} {
+		status, page := b.html(t, http.MethodGet, address.RequestURI(), nil, tc.other)
+		if status != http.StatusNotFound {
+			t.Fatalf("missing page in %s returned %d", tc.lang, status)
+		}
+		expectRefusal(t, "root", page, pageMissing, tc.lang, "/")
+		if strings.Contains(page, `"/portal/`) {
+			t.Fatal("a root page links to an internal address")
+		}
+		// Changing language must not take a signed-out visitor to sign-in.
+		next, err := address.Parse(checkoutContactLink(t, page, tc.label))
+		if err != nil || next.String() != "/no-such-page?lang="+tc.other {
+			t.Fatalf("%s did not keep the visitor on the missing page", tc.label)
+		}
+		address = next
 	}
 }
 
