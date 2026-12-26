@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -54,7 +55,31 @@ type iCloudCalendarResource struct {
 }
 
 func (c *Client) iCloudSync(ctx context.Context, client *http.Client, collection, token string) (iCloudMultiStatus, error) {
-	return c.iCloudReport(ctx, client, collection, "0", iCloudSyncRequest{Token: token, Level: 1})
+	report, err := c.iCloudReport(ctx, client, collection, "0", iCloudSyncRequest{Token: token, Level: 1})
+	if err != nil {
+		return iCloudMultiStatus{}, err
+	}
+	report.Responses = slices.DeleteFunc(report.Responses, func(row iCloudDAVResponse) bool {
+		return c.describesCollection(row, collection)
+	})
+	return report, nil
+}
+
+// A provider may list the calendar itself beside its events. That row names no
+// event, with or without a version. One that reports anything else, such as a
+// truncated listing, is kept and refused.
+func (c *Client) describesCollection(row iCloudDAVResponse, collection string) bool {
+	if len(row.Hrefs) != 1 || len(row.Status) != 0 || len(row.Errors) != 0 || len(row.Props) == 0 {
+		return false
+	}
+	for _, properties := range row.Props {
+		if len(properties.Errors) != 0 || len(properties.Status) != 1 ||
+			(!davStatus(properties.Status[0], "200") && !davStatus(properties.Status[0], "404")) {
+			return false
+		}
+	}
+	address, err := c.iCloudAddress(row.Hrefs[0])
+	return err == nil && address.Path == collection
 }
 
 // A calendar listing uses only DAV metadata and an unfiltered sync token. A
@@ -150,13 +175,13 @@ func (c *Client) iCloudResource(row iCloudDAVResponse, collection string) (strin
 		return "", iCloudCalendarResource{}, freeBusyEntryStatusInvalid
 	}
 	properties := row.Props[0]
-	if len(properties.Status) != 1 || !davOK(properties.Status[0]) || len(properties.Errors) != 0 || len(properties.Props) != 1 {
+	if len(properties.Status) != 1 || !davStatus(properties.Status[0], "200") || len(properties.Errors) != 0 || len(properties.Props) != 1 {
 		return "", iCloudCalendarResource{}, freeBusyEntryStatusInvalid
 	}
 	resource := properties.Props[0]
-	href, ok := c.iCloudHref(row.Hrefs[0], collection)
-	if !ok {
-		return "", iCloudCalendarResource{}, freeBusyEntryAddressInvalid
+	href, err := c.iCloudHref(row.Hrefs[0], collection)
+	if err != nil {
+		return "", iCloudCalendarResource{}, err
 	}
 	if len(resource.ETags) != 1 || !strongEventTag.MatchString(resource.ETags[0]) {
 		return "", iCloudCalendarResource{}, freeBusyEntryVersionInvalid
@@ -164,28 +189,39 @@ func (c *Client) iCloudResource(row iCloudDAVResponse, collection string) (strin
 	return href, resource, nil
 }
 
-func davOK(status string) bool {
+func davStatus(status, code string) bool {
 	fields := strings.Fields(status)
-	return len(fields) >= 2 && (fields[0] == "HTTP/1.1" || fields[0] == "HTTP/2") && fields[1] == "200"
+	return len(fields) >= 2 && (fields[0] == "HTTP/1.1" || fields[0] == "HTTP/2") && fields[1] == code
 }
 
-func (c *Client) iCloudHref(value, collection string) (string, bool) {
+func (c *Client) iCloudAddress(value string) (*url.URL, error) {
 	address, err := url.Parse(value)
-	if err != nil || len(value) > 4096 || address.User != nil || address.Opaque != "" || strings.ContainsAny(value, "?#\\") {
-		return "", false
+	if err != nil || len(value) > 4096 || address.User != nil || address.Opaque != "" || strings.ContainsAny(value, "?#\\") ||
+		strings.Contains(strings.ToLower(value), "%2f") {
+		return nil, freeBusyEntryAddressInvalid
 	}
 	if address.Host != "" || address.Scheme != "" {
 		// iCloud can label a resource with its public root name even when
 		// the request is pinned to a partition. Only its path goes back.
-		if address.Scheme != "https" || (address.Host != c.origin.Host && address.Host != "caldav.icloud.com") {
-			return "", false
+		host := strings.TrimSuffix(address.Host, ":443")
+		if address.Scheme != "https" || (host != strings.TrimSuffix(c.origin.Host, ":443") && host != "caldav.icloud.com") {
+			return nil, freeBusyEntryHostInvalid
 		}
 	}
-	canonicalPath := (&url.URL{Path: address.Path}).EscapedPath()
+	return address, nil
+}
+
+func (c *Client) iCloudHref(value, collection string) (string, error) {
+	address, err := c.iCloudAddress(value)
+	if err != nil {
+		return "", err
+	}
 	name, child := strings.CutPrefix(address.Path, collection)
 	if !child || name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/%\\") ||
-		strings.ContainsFunc(name, unicode.IsControl) || !strings.EqualFold(address.EscapedPath(), canonicalPath) {
-		return "", false
+		strings.ContainsFunc(name, unicode.IsControl) {
+		return "", freeBusyEntryAddressInvalid
 	}
-	return canonicalPath, true
+	// iCloud lists "@" as "%40" but refuses that spelling in a request, so
+	// all spellings of one name are requested in the same way.
+	return (&url.URL{Path: address.Path}).EscapedPath(), nil
 }
