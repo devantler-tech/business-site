@@ -7,7 +7,7 @@
 // cspell:words mailpit MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Agent, request } from "node:https";
 import { tmpdir } from "node:os";
@@ -71,6 +71,12 @@ const images = {
   dex: imageOf(dex.image),
   database: `postgres:${database}`,
 };
+
+// The proof that the sign-in service gives is short, and the portal's session has to
+// outlast it. Production's proof lasts five minutes; half a minute shows the same.
+assert.equal(dex.config.expiry.idTokens, "5m", "production changed how long a sign-in proof lasts");
+const proof = 30;
+const sessionLength = 30 * 60 * 1000;
 
 const contactSetting = "PORTAL_CONTACT_VERIFICATION_FLAG";
 const contactAdded = !runtime["portal-settings"].includes(`${contactSetting}=`);
@@ -209,7 +215,7 @@ function start(name, image, options, command = []) {
 const sql = (statements) =>
   execFileSync(
     "docker",
-    ["exec", "-i", containers.database, "psql", "-X", "-q", "-U", "postgres", "-v", "ON_ERROR_STOP=1"],
+    ["exec", "-i", containers.database, "psql", "-X", "-q", "-A", "-t", "-U", "postgres", "-v", "ON_ERROR_STOP=1"],
     { input: statements, stdio: ["pipe", "pipe", "pipe"], timeout: 30000 },
   );
 
@@ -484,6 +490,7 @@ async function provision(token) {
 // --- The broker and the portal ------------------------------------------------
 
 async function startDex(client, password, portalSecret) {
+  const config = { ...dex.config, expiry: { ...dex.config.expiry, idTokens: `${proof}s` } };
   const files = {
     ...theme.data,
     ...Object.fromEntries(
@@ -512,7 +519,7 @@ async function startDex(client, password, portalSecret) {
         CUSTOMER_PORTAL_AGENT_CLIENT_SECRET: secret(),
         SSL_CERT_FILE: "/db-ca/ca.crt",
       }),
-      ...bind(input("dex.yaml", JSON.stringify(dex.config)), "/etc/dex/config.yaml"),
+      ...bind(input("dex.yaml", JSON.stringify(config)), "/etc/dex/config.yaml"),
       ...bind(path.join(work, "ca.crt"), "/db-ca/ca.crt"),
       ...bind(path.join(work, "theme"), "/srv/dex/web/themes/devantler-tech"),
     ],
@@ -729,6 +736,68 @@ async function contactAddress(page, customer) {
   step("The customer confirms the address they sign in with. The portal shows it as confirmed and sends no email.");
 }
 
+/** The portal's stored session behind this browser, or undefined when there is none. */
+async function storedSession(page) {
+  const cookies = await page.context().cookies(portal);
+  const token = cookies.find(({ name }) => name === "__Host-portal_session")?.value;
+  assert.ok(token, "the browser has no portal session");
+  const key = createHash("sha256").update(token).digest("base64url");
+  const where = `WHERE token='${key}'`;
+  const ends = sql(`\\connect portal\nSELECT round(extract(epoch FROM expiry)*1000) FROM portal_sessions ${where};\n`)
+    .toString()
+    .trim();
+  return ends === "" ? undefined : { ends: Number(ends), where };
+}
+
+async function reviewEmails(browser, page, customer) {
+  const answer = page.getByText("You have opted out of review emails.");
+  await page.goto(`${portal}/email-preferences?lang=en`);
+  assert.equal(await answer.isVisible(), false, "a new customer has already opted out");
+  await press(page, "Opt out of review emails");
+  assert.equal(await answer.isVisible(), true);
+  await page.goto(`${portal}/?lang=en`);
+  const { where } = await storedSession(page);
+  await page.locator("form[action*='/logout'] button[type=submit]").first().click();
+  await until(
+    "the sign-out",
+    () => sql(`\\connect portal\nSELECT count(*) FROM portal_sessions ${where};\n`).toString().trim() === "0",
+  );
+  await page.context().close();
+
+  const back = await visit(browser);
+  const from = Date.now();
+  await back.goto(`${portal}/sign-in?lang=en`);
+  await signIn(back, customer);
+  const to = Date.now();
+  await back.goto(`${portal}/email-preferences?lang=en`);
+  assert.equal(
+    await back.getByText("You have opted out of review emails.").isVisible(),
+    true,
+    "the choice was lost after signing out",
+  );
+  step("The customer opts out of review emails, signs out and signs in again. The choice is still there.");
+  return { page: back, from, to };
+}
+
+async function sessionEnds({ page, from, to }, customer) {
+  const requests = `${portal}/requests?lang=en`;
+  const { ends, where } = await storedSession(page);
+  assert.ok(ends >= from + sessionLength && ends <= to + sessionLength, "the session does not last 30 minutes");
+  while (Date.now() < to + (proof + 5) * 1000) await pause(500);
+  assert.equal((await page.goto(requests)).status(), 200, "Requests closed when the sign-in proof expired");
+  assert.equal((await storedSession(page)).ends, ends, "opening a page moved the end of the session");
+  step("Requests still opens after the sign-in proof has expired. The session ends 30 minutes after the sign-in.");
+
+  // Only the stored end moves, so the portal decides exactly as it does after 30 minutes.
+  sql(`\\connect portal\nUPDATE portal_sessions SET expiry=now() ${where};\n`);
+  assert.equal((await page.goto(requests)).status(), 403, "Requests opened after the session had ended");
+  assert.equal(await page.getByRole("heading", { name: "Sign in to continue" }).isVisible(), true);
+  await page.locator("a.button[href*='/sign-in']").click();
+  await signIn(page, customer);
+  assert.equal((await page.goto(requests)).status(), 200);
+  step("After the session has ended, Requests asks the customer to sign in again, and then it opens.");
+}
+
 async function closedAccount(browser, { api, customers, operator }) {
   const customer = { email: "clara.customer@example.com", name: "Clara Customer", password: secret() };
   const office = await visit(browser);
@@ -763,7 +832,9 @@ async function closedAccount(browser, { api, customers, operator }) {
   await signIn(home, customer);
   step("The customer opens the emailed invitation, chooses a password, adds a second factor and reaches the portal.");
   await contactAddress(home, customer);
-  await home.context().close();
+  const session = await reviewEmails(browser, home, customer);
+  await sessionEnds(session, customer);
+  await session.page.context().close();
 
   await (await until("the customer in the directory", () => findCustomer(office, customer.email))).click();
   assert.equal(await office.locator(".customer-account-details .operator-status").innerText(), "Active");
@@ -842,6 +913,8 @@ const summary = [
   ...(failure ? ["- ❌ The next step failed. The job log says why."] : []),
   "",
   ...(contactAdded ? ["Production has contact confirmation switched off. This check switched it on.", ""] : []),
+  `The sign-in proof lasted ${proof} seconds here, and lasts five minutes in production.`,
+  "",
   `Portal ${portalVersion}, sign-in service ${zitadel.image.tag.split("@")[0]},`,
   `broker ${dex.image.tag.split("@")[0]}, PostgreSQL ${database}.`,
 ];
