@@ -307,11 +307,9 @@ the dedicated `business-site-customer-retention` projection and restrict the
 check's network access to DNS, the database and the sign-in directory. The
 read-only volume at `/run/customer-retention` admits exactly three files.
 
-| File | Required content |
-| --- | --- |
-| `settings` | Only the seven fields below, from the approved deployment |
-| `ca.crt` | Database trust root for full TLS verification |
-| `reader-token` | Independent directory reader credential |
+- `settings` contains only the seven fields below, from the approved deployment.
+- `ca.crt` supplies the database trust root for full TLS verification.
+- `reader-token` supplies the independent directory reader credential.
 
 Use `PORTAL_DATABASE_URL` for a dedicated read-only login with
 `sslmode=verify-full` and `sslrootcert=/run/customer-retention/ca.crt`.
