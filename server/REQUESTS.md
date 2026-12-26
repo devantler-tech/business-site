@@ -119,8 +119,8 @@ revocation, operator denial, escaped text, native CSRF/origin rejection, malform
 and oversized forms, Danish character limits, safe draft recovery, flag closure,
 migration checksums and least-privilege startup. Separately, run
 `node --test scripts/portal-request-limits.test.mjs` from the repository root with
-Node 24. Required source CI runs these six actual served browser-script controls
-unconditionally; the Go database suite does not depend on Node.
+Node 24. Required source CI always tests the served script's character limits,
+project selection and required consent checks. The Go database suite runs without Node.
 Operator controls additionally exercise current role/expiry/revocation, all three
 independent gates, two-client aggregate review, inert detail, reconnect durability,
 bounded tied pagination, malformed cursors and actual denied database reads.
@@ -160,7 +160,7 @@ monthly in their current workspace. They can also choose a new project and use
 the quote flow. The form names the existing projects and the receipt names the
 project the customer selected.
 
-Open the project in **Your requests** and select **Add a feature** in its
+Open the project in **Your project requests** and select **Add a feature** in its
 **Pace queue**. The form selects that project and its type of work. Switching
 language keeps the selection. A link to an unavailable project cannot start
 a request for a new project. Each feature receipt links back to the project's
