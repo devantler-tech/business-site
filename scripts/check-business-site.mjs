@@ -125,7 +125,7 @@ for (const locale of ['en', 'da']) {
     assert.ok(text(other).includes(locale === 'da' ? 'Jeg vurderer hver opgave individuelt' : 'I assess each request individually'));
     assert.ok(text(other).includes(locale === 'da' ? 'omfang, tidsplan og pris' : 'scope, timing and price'));
     const markers = nodes.filter(node => hasClass(node, 'vat-marker'));
-    assert.equal(markers.length, 9, "every one-time, launch and monthly price carries its VAT marker");
+    assert.equal(markers.length, 12, "every one-time, launch, later and monthly price carries its VAT marker");
     assert.ok(markers.every(node => text(node).includes(locale === 'da' ? 'inkl. moms' : 'incl. VAT')));
     assert.ok(readerText(html).includes(locale === 'da' ? 'Priserne er inkl. 25 % moms.' : 'Prices include 25% Danish VAT.'));
     const contact = nodes.find(node => attr(node, 'id') === 'contact');

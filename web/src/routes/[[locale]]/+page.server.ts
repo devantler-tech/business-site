@@ -43,6 +43,7 @@ export const load = (({ params }) => {
       webAppOffer: business.webAppOfferEnabled ? webAppCopy[locale].homeLink : null,
       normalLabel: business.normalPriceLabel(locale),
       launchLabel: t.launchLabel,
+      launchAfter: t.launchAfter,
       launchNote: business.launchNote(locale),
       hostingExcluded: t.hostingExcluded,
       // Listed only once they can be ordered: the portal sells them (#21).
