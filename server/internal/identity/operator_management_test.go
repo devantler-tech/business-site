@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words hverken loginkontoen
+
 import (
 	"encoding/json"
 	"io"
@@ -8,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/devantler-tech/business-site/server/internal/webapp"
 )
 
 // TestOperatorManagementContract catches actions missing from the API or its
@@ -151,9 +155,17 @@ func TestOperatorManagementRejectsAmbiguousInput(t *testing.T) {
 func TestOperatorManagementPageUsesNativeActions(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
 	b.invite("pending-customer", "client-a", "client")
-	for lang, labels := range map[string]struct{ heading, searchLabel string }{
-		"en": {"Workspaces", "Find a workspace, customer or invitation"},
-		"da": {"Arbejdsområder", "Find et arbejdsområde, en kunde eller en invitation"},
+	for lang, labels := range map[string]struct{ heading, searchLabel, closing, removing string }{
+		"en": {
+			"Workspaces", "Find a workspace, customer or invitation",
+			"Delete the sign-in account within 30 days for anyone who has no other workspace or open invitation.",
+			"If they have no other workspace or open invitation, you must delete their sign-in account within 30 days.",
+		},
+		"da": {
+			"Arbejdsområder", "Find et arbejdsområde, en kunde eller en invitation",
+			"Slet loginkontoen inden for 30 dage for dem, der hverken er tilknyttet eller inviteret til andre arbejdsområder.",
+			"Er kunden hverken tilknyttet eller inviteret til andre arbejdsområder, skal du slette loginkontoen inden for 30 dage.",
+		},
 	} {
 		status, body, _ := b.request("GET", "/portal/operator/customers?lang="+lang, nil, "")
 		if status != http.StatusOK || !strings.Contains(body, labels.heading) || !strings.Contains(body, "client-a") {
@@ -175,6 +187,14 @@ func TestOperatorManagementPageUsesNativeActions(t *testing.T) {
 			if !strings.Contains(page, `method="post" action="`+operatorAPIRoot+action+`?lang=`+lang) || !csrfInput.MatchString(page) {
 				t.Fatalf("%s native action missing in %s", action, lang)
 			}
+		}
+		// The privacy notice promises this deletion, which the operator does by hand (server/CUSTOMER-IDENTITY.md).
+		var removal strings.Builder
+		if err := pages("/portal", "", webapp.ReleaseVersion{}).ExecuteTemplate(&removal, "customer-remove-explanation", lang); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(closePage, labels.closing) || !strings.Contains(removal.String(), labels.removing) {
+			t.Fatalf("closing access does not say when to delete the sign-in account in %s", lang)
 		}
 		if strings.Contains(body, "<details") || strings.Contains(detail, "<details") || strings.Contains(detail, "data-workspace-create") ||
 			!strings.Contains(detail, "&amp;workspace=client-a") {

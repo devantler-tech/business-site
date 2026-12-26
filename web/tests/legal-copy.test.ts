@@ -44,12 +44,58 @@ void test('the privacy notice describes the available customer portal features',
     const text = portal.blocks.join('\n')
     assert.match(text, access)
     assert.match(text, features)
-    assert.match(text, /Amazon SES/)
+    assert.match(text, locale === 'da' ? /E-mails fra portalen og login-tjenesten sendes gennem Amazon Web Services \(Amazon SES\) i Frankfurt/ : /Emails from the portal and the sign-in service are sent through Amazon Web Services \(Amazon SES\) in Frankfurt/)
     assert.match(text, invoice)
     assert.match(text, invoiceData)
     assert.doesNotMatch(text, /Stripe|MobilePay/)
     assert.match(flat(notice), /Numina/)
     assert.match(flat(notice), /Stripe/)
+  }
+})
+
+void test('the privacy notice separates workspace records, the sign-in account and backups', () => {
+  const cases = [
+    {
+      locale: 'en',
+      title: 'The customer portal',
+      workspace: [/3 years after the last customer’s access to it ends/, /If no customer ever had access, the 3 years start when the workspace closes/, /no invitation is open and no subscription is running/, /actions in the portal’s administration is kept for 3 years from each action, except the log of support access/],
+      account: [/name, email address, IP address and browser details/, /within 30 days after your access to the portal has been closed for good/, /within 30 days after the invitation expires or is withdrawn, unless you have access to the portal or another open invitation\./, /A temporary suspension does not delete it/, /ask me to delete the account sooner/, /remains after the account is deleted/, /for as long as I use this sign-in service/],
+      backup: /Backups of the portal and sign-in databases .* kept for 30 days/,
+      promised: /your account and portal records/i
+    },
+    {
+      locale: 'da',
+      title: 'Kundeportalen',
+      workspace: [/i 3 år efter, at den sidste kundes adgang til det er ophørt/, /Hvis ingen kunde har haft adgang, regnes de 3 år fra det tidspunkt, hvor arbejdsområdet lukkes/, /hverken er en åben invitation eller et løbende abonnement/, /handlinger i portalens administration gemmes i 3 år fra hver handling, bortset fra loggen over supportadgang/],
+      account: [/dit navn, din e-mailadresse, din IP-adresse og oplysninger om din browser/, /inden for 30 dage efter, at din adgang til portalen er lukket permanent/, /inden for 30 dage efter, at invitationen er udløbet eller trukket tilbage, medmindre du har adgang til portalen eller en anden åben invitation\./, /ikke slettet ved en midlertidig spærring/, /bede mig om at slette kontoen tidligere/, /findes fortsat, efter at kontoen er slettet/, /så længe jeg bruger denne login-tjeneste/],
+      backup: /Sikkerhedskopier af portalens og logintjenesternes databaser .* i 30 dage/,
+      promised: /din konto og dine portaloplysninger/i
+    }
+  ] as const
+  for (const { locale, title, workspace, account, backup, promised } of cases) {
+    const portal = legalPage('privacy', locale, true).sections.find((section) => section.title === title)
+    assert.ok(portal, `${locale} portal privacy section missing`)
+    const blocks = portal.blocks.filter((block) => typeof block === 'string')
+    const paragraph = (patterns: readonly RegExp[]) => blocks.filter((block) => patterns.every((pattern) => pattern.test(block)))
+    assert.equal(paragraph(workspace).length, 1, `${locale} explain when workspace records are deleted`)
+    assert.equal(paragraph(account).length, 1, `${locale} explain that the sign-in account is separate`)
+    assert.equal(paragraph([backup]).length, 1, `${locale} state how long backups are kept`)
+    // The operator deletes accounts by hand within 30 days (server/CUSTOMER-IDENTITY.md) and the history cannot be deleted,
+    // so paragraphs about either may name only those two periods.
+    const periods = blocks.filter((text) => /sign-in (?:account|service also)|history|loginkonto|historik/i.test(text)).join('\n')
+    assert.deepEqual(
+      periods.match(/(?:\d+|\b(?:an?|one|two|three|four|five|six|twelve|ninety|en|et|to|tre|fire|fem|seks|tolv|halvfems))[ -](?:day|week|month|year|dag|uge|måned|år)\p{L}*/giu),
+      locale === 'en' ? ['30 days', '30 days'] : ['30 dage', '30 dage'],
+      `${locale} promise no other period for sign-in accounts and their history`
+    )
+    assert.doesNotMatch(blocks.join('\n'), promised)
+  }
+})
+
+void test('the rights section names the sign-in history only while the portal section is shown', () => {
+  for (const [locale, history] of [['en', /I cannot delete your part of the sign-in history/], ['da', /Jeg kan ikke slette din del af loginhistorikken/]] as const) {
+    assert.match(flat(legalPage('privacy', locale, true)), history)
+    assert.doesNotMatch(flat(legalPage('privacy', locale, false)), history)
   }
 })
 
