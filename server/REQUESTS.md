@@ -160,6 +160,13 @@ monthly in their current workspace. They can also choose a new project and use
 the quote flow. The form names the existing projects and the receipt names the
 project the customer selected.
 
+Open the project in **Your requests** and select **Add a feature** in its
+**Pace queue**. The form selects that project and its type of work. Switching
+language keeps the selection. A link to an unavailable project cannot start
+a request for a new project. Each feature receipt links back to the project's
+open requests while the project still bills monthly. Finished and cancelled
+requests stay in request history.
+
 The portal saves the exact linked order with the request. The transaction
 rechecks the original session, client membership and project before committing.
 An identical retry returns the prior receipt, even if the order has ended.
@@ -175,6 +182,19 @@ feature. A feature request uses the existing cancellation and retention flows.
 Operator triage shows whether the workspace has a confirmed monthly Pace
 payment for the feature. Eligibility for work still requires the separate
 queue checks under [ADR 0032](../docs/adr/0032-client-work-queue.md).
+
+The operator reads each feature and releases it with one click before the queue can
+serve it. The button confirms that the work fits the current hosting price. When hosting
+would cost more, leave the feature unreleased. The customer needs to accept the higher
+total separately. A release approves neither price nor size. It covers the text the operator
+read, so it lapses when the customer edits the request, and when that operator's access
+ends. A worker who already has the feature sees only the released text and cannot renew.
+Another month, order or Pace, or a resumed legal or technical review, keeps the release.
+A recorded higher hosting price blocks release, renewal and a readiness report, even
+after a generic resume or an edit. Neither action records customer consent. The customer's
+other features do not wait for an unreleased one. The queue can serve features
+only while `portal-work-queue`, `portal-pace-work` and the proposal settings
+are on. A worker also needs a repository recorded for the selected project.
 
 ## Agent rules
 

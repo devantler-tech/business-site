@@ -35,13 +35,13 @@
 <select id="request-project" name="project_order" aria-describedby="request-paths{{if .InputErrors.Project}} request-project-error{{end}}" {{if $bad_project}} aria-invalid="true" {{end}} >
   <option value="">{{if eq $.Lang `da`}}Et nyt projekt{{else}}A new project{{end}}</option>
   {{range .ProjectOptions}}
-    {{if eq .Order $.Request.ProjectOrder}}<option value="{{.Order}}" selected>{{.Title}}</option>
-    {{else}}<option value="{{.Order}}">{{.Title}}</option>{{end}}
+    {{if eq .Order $.Request.ProjectOrder}}<option value="{{.Order}}" selected data-project-product="{{.Product}}">{{.Title}}</option>
+    {{else}}<option value="{{.Order}}" data-project-product="{{.Product}}">{{.Title}}</option>{{end}}
   {{end}}
 </select>
 {{end}}<div class="request-composer-fields"><div>
 <label for="request-product">{{if .ProjectOptions}}{{if eq .Lang `da`}}Opgavetype{{else}}Type of work{{end}}{{else if eq .Lang `da`}}Hvad vil du bygge?{{else}}What would you like to build?{{end}}</label>
-<select id="request-product" name="product" required aria-describedby="request-assessment{{if .InputErrors.Product}} request-product-error{{end}}" {{if $bad_product}} aria-invalid="true" {{end}} ><option value="website" {{if eq .Request.Product `website`}}selected{{end}}>{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}</option><option value="app" {{if eq .Request.Product `app`}}selected{{end}}>{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}</option><option value="service" {{if eq .Request.Product `service`}}selected{{end}}>{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}</option><option value="other" {{if eq .Request.Product `other`}}selected{{end}}>{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}</option></select>
+<select id="request-product" name="product" required aria-describedby="request-assessment{{if .InputErrors.Product}} request-product-error{{end}}" {{if $bad_product}} aria-invalid="true" {{end}} >{{if $chooseProject}}<option value="">{{if eq .Lang `da`}}Vælg opgavetype{{else}}Choose a type of work{{end}}</option>{{end}}<option value="website" {{if eq .Request.Product `website`}}selected{{end}}>{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}</option><option value="app" {{if eq .Request.Product `app`}}selected{{end}}>{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}</option><option value="service" {{if eq .Request.Product `service`}}selected{{end}}>{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}</option><option value="other" {{if eq .Request.Product `other`}}selected{{end}}>{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}</option></select>
 {{template "request-other-assessment" .}}
 </div><div>
 <label for="request-title">{{if $chooseProject}}{{if eq .Lang `da`}}Titel på forespørgslen{{else}}Request title{{end}}{{else if eq .Lang `da`}}Projektets navn{{else}}Project title{{end}}</label><input id="request-title" name="title" value="{{.Request.Title}}" maxlength="240" data-character-limit="120" required aria-describedby="title-limit{{if .InputErrors.Title}} request-title-error{{end}}" {{if $bad_title}} aria-invalid="true" {{end}} ><p id="title-limit" class="field-limit">{{if eq .Lang `da`}}En kort titel (højst 120 tegn).{{else}}A short title (up to 120 characters).{{end}}</p>
@@ -68,6 +68,23 @@
 <p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{if eq .Lang `da`}}Rediger forespørgsel{{else}}Edit request{{end}}</a></p>
 {{end -}}
 {{if .PaceAgreementID}}<p><a href="{{root}}/requests/{{.Request.ID}}/pace-change/{{.PaceAgreementID}}/agreement">{{if eq .Lang `da`}}Hent din seneste Pace-bekræftelse{{else}}Download your latest Pace confirmation{{end}}</a></p>{{end -}}
+{{if and .PaceProject .Request.Ordered}}
+<section id="pace-queue" aria-labelledby="pace-queue-title">
+  <div class="request-history-heading">
+    <h2 id="pace-queue-title">{{if eq .Lang `da`}}Pace-kø{{else}}Pace queue{{end}}</h2>
+    <a class="button" href="{{root}}/requests/new?lang={{.Lang}}&amp;project={{.Request.ID}}">{{if eq .Lang `da`}}Tilføj et ændringsønske{{else}}Add a feature{{end}}</a>
+  </div>
+  <p>{{if eq .Lang `da`}}Du kan have 10 åbne ændringsønsker på tværs af dine projekter. Vi gennemgår hvert ønske og arbejder på ét ad gangen, når du har et aktivt, betalt Pace-abonnement.{{else}}You can have 10 open feature requests across your projects. We review each request and work on one at a time with an active, paid Pace plan.{{end}}</p>
+  {{with .PaceRequests}}
+  <ul class="request-list client-request-history" role="list">
+    {{range .}}<li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
+      <strong>{{.Title}}</strong>
+      {{template "request-submitted-date" .Submitted}}
+    </a></li>{{end}}
+  </ul>
+  {{else}}<p>{{if eq .Lang `da`}}Der er ingen åbne ændringsønsker til dette projekt.{{else}}This project has no open feature requests.{{end}}</p>{{end}}
+</section>
+{{end -}}
 {{if $ordered}}
 {{template "order-confirmation-download" .}}
 {{if .BillingEnabled}}{{template "recorded-order-withdrawal" .}}{{end}}
@@ -130,6 +147,7 @@
 {{end}}{{end}}</section>{{if $declined}}</details>{{end}}{{end}}{{if $discloseRequest}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
 {{if not $ordered}}{{template "order-confirmation-download" .}}{{end -}}
 {{with .Request.ProjectTitle}}<p>{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}} <strong>{{.}}</strong></p>
+{{with $.PaceProject}}<p><a href="{{root}}/requests/{{.Request}}?lang={{$.Lang}}#pace-queue">{{if eq $.Lang `da`}}Se projektets Pace-kø{{else}}View this project’s Pace queue{{end}}</a></p>{{end}}
 {{end}}{{with .Request.Cancelled}}<p role="status">{{if eq $.Lang `da`}}Du annullerede forespørgslen den{{else}}You cancelled this request on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> (UTC). {{if eq $.Lang `da`}}Du skylder ikke noget for den.{{else}}You owe nothing for it.{{end}}</p>
 {{else -}}
 {{if and (not .Request.ProjectOrder) (not (or $lead $declined $tracking $offerReady)) -}}
@@ -280,6 +298,7 @@
   {{range .Current}}<li>
     <a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
       <span><strong>{{.Title}}</strong>
+      {{with .ProjectTitle}}<span class="request-list-status">Pace · {{.}}</span>{{end}}
       {{with $.ListStage .}}<span class="request-list-status">{{.}}</span>{{end}}</span>
       {{template "request-submitted-date" .Submitted}}
     </a>
@@ -290,7 +309,7 @@
 <details class="cancelled-requests"><summary>{{if eq $.Lang `da`}}Annullerede forespørgsler{{else}}Cancelled requests{{end}}{{if not $paged}} ({{len .}}){{end}}</summary>
   <ul class="request-list client-request-history" role="list">
     {{range .}}<li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
-      <strong>{{.Title}}</strong>
+      <span><strong>{{.Title}}</strong>{{with .ProjectTitle}}<span class="request-list-status">Pace · {{.}}</span>{{end}}</span>
       {{template "request-submitted-date" .Submitted}}
     </a></li>{{end}}
   </ul>

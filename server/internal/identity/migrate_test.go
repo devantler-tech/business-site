@@ -805,8 +805,46 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version=108;`)
 }
 
+func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	restoreFixtureFunction(t, owner, paceQueueCandidateFactsSchema, "public.portal_pace_work_candidate")
+	fixtureExec(t, owner, "DROP FUNCTION "+paceReleaseFunctions+`,public.portal_pace_released_at(text,text),public.portal_pace_hosting_clear(text,text),public.portal_request_text_revision(text,text);
+ DROP TABLE public.portal_pace_releases;
+ DELETE FROM portal_schema_version WHERE version=112;`)
+}
+
+func TestMigrationKeepsExistingFeaturesWaitingForReview(t *testing.T) {
+	q := newPaceQueueFixture(t)
+	ctx := t.Context()
+	order := q.paceCustomer(t, "existing-pace-customer", "slow", 50_000)
+	feature := q.feature(t, order, time.Now().Add(-time.Hour))
+	rewindPaceReleasesFixture(t, q.owner)
+	assertPaceQueueCandidate(t, q.browserFixture, feature, 1)
+	if CheckSchemaCurrent(ctx, q.pool) == nil || CheckRuntimeRole(ctx, q.pool) == nil {
+		t.Fatal("the new runtime accepted an installation without Pace releases")
+	}
+	if err := MigrateWithRuntimeRole(ctx, q.owner, "portal_runtime"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckSchemaCurrent(ctx, q.pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckRuntimeRole(ctx, q.pool); err != nil {
+		t.Fatal(err)
+	}
+	var kept bool
+	if err := q.pool.QueryRow(ctx, `SELECT project_order_id=$2 AND title='Fictional feature'
+ AND brief='Fictional brief' FROM portal_requests WHERE id=$1`, feature, order).Scan(&kept); err != nil || !kept {
+		t.Fatalf("the migration changed a customer's feature or its project: %v", err)
+	}
+	assertPaceQueueCandidate(t, q.browserFixture, feature, 0)
+	q.releaseFeature(t, "recorded", feature, 0)
+	assertPaceQueueCandidate(t, q.browserFixture, feature, 1)
+}
+
 func rewindEUSalesFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindPaceReleasesFixture(t, owner)
 	fixtureExec(t, owner, `DROP TABLE public.portal_card_money; DELETE FROM portal_schema_version WHERE version=111;`)
 	fixtureExec(t, owner, `ALTER TABLE public.portal_card_checkouts DROP COLUMN customer_id;
  ALTER TABLE public.portal_orders DROP CONSTRAINT portal_order_vat, DROP COLUMN vat_treatment, DROP COLUMN vat_country,

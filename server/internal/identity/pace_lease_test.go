@@ -9,9 +9,11 @@ import (
 
 func TestPaceLeaseKeepsItsFundedProjectAcrossRenewals(t *testing.T) {
 	b, feature, order := paidPaceFixture(t)
+	triageSignIn(t, b, "pace-lease-operator", "operator-workspace", "operator")
 	q := &queueFixture{
 		browserFixture: b,
 		owner:          migrationDB(t),
+		operator:       authenticateExistingMember(t, b, "pace-lease-operator"),
 		worker:         fixtureWorker(b, "fictional-pace-worker"),
 	}
 	ctx := t.Context()
@@ -44,6 +46,8 @@ func TestPaceLeaseKeepsItsFundedProjectAcrossRenewals(t *testing.T) {
 	claim(secret(), unfunded, "stale")
 	seedPaceSettlement(t, b, order, month, now.Add(-time.Hour), 59_900)
 	claim(secret(), unfunded, "stale")
+	claim(secret(), fixtureQueueRevision(ctx, t, b.pool), "stale")
+	q.releaseFeature(t, "recorded", feature, 0)
 	claimKey := secret()
 	claim(claimKey, fixtureQueueRevision(ctx, t, b.pool), "recorded")
 	claim(claimKey, fixtureQueueRevision(ctx, t, b.pool), "recorded")

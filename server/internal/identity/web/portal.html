@@ -227,7 +227,7 @@
     <ul class="request-list client-request-history" role="list">
       {{range . -}}
       <li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}{{if .ProjectProgress}}#project-progress{{end}}">
-        <span><strong>{{.Title}}</strong><span class="request-list-status">{{.Stage}}</span></span>
+        <span><strong>{{.Title}}</strong>{{with .ProjectTitle}}<span class="request-list-status">Pace · {{.}}</span>{{end}}<span class="request-list-status">{{.Stage}}</span></span>
       </a></li>
       {{end -}}
     </ul>

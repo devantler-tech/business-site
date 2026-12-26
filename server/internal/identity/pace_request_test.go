@@ -169,6 +169,123 @@ func TestPaceRequestShowsNamedProjectsOnlyInTheirWorkspace(t *testing.T) {
 	}
 }
 
+func TestPaceRequestProjectQueueRoundTrip(t *testing.T) {
+	b, firstOrder := paceRequestFixture(t)
+	customer := b.client
+	triageSignIn(t, b, "project-queue-operator", "operator-workspace", "operator")
+	operator := b.client
+	q := &queueFixture{browserFixture: b, owner: migrationDB(t),
+		operator: authenticateExistingMember(t, b, "project-queue-operator")}
+	second := secret()
+	q.project(t, second, "private-client-key", time.Now())
+	var secondOrder string
+	if err := q.pool.QueryRow(t.Context(), `SELECT id FROM portal_orders WHERE request_id=$1`, second).Scan(&secondOrder); err != nil {
+		t.Fatal(err)
+	}
+	b.client = customer
+	const base = "/portal/requests/"
+	for _, c := range []struct{ lang, project, order, product, heading, add, title, other string }{
+		{"en", proposalRequestID, firstOrder, "app", "Pace queue", "Add a feature", "Booking calendar", "Ny menu"},
+		{"da", second, secondOrder, "website", "Pace-kø", "Tilføj et ændringsønske", "Ny menu", "Booking calendar"},
+	} {
+		path := base + c.project + "?lang=" + c.lang
+		add := base + "new?lang=" + c.lang + "&project=" + c.project
+		page := mustPage(t, b, path)
+		if !strings.Contains(page, c.heading) || !strings.Contains(page, strings.ReplaceAll(add, "&", "&amp;")+`">`+c.add+`</a>`) {
+			t.Fatalf("the %s project lacks its own queue or add action", c.lang)
+		}
+		document := mustPage(t, b, add)
+		form := workNativeForm(t, document, "requests")
+		if form.Get("project_order") != c.order || form.Get("product") != c.product {
+			t.Fatalf("the %s form lost the selection (matched project %t, product %q)", c.lang, form.Get("project_order") == c.order, form.Get("product"))
+		}
+		if !strings.Contains(document, `value="`+c.order+`" selected data-project-product="`+c.product+`"`) {
+			t.Fatalf("the %s form omitted the suggested product", c.lang)
+		}
+		if !strings.Contains(document, "&amp;project="+c.project) {
+			t.Fatalf("the %s language link lost the project", c.lang)
+		}
+		values := url.Values{"title": {c.title}, "brief": {"Fictional request."}}
+		for _, field := range []string{"lang", "submission_key", "csrf_token", "project_order", "product"} {
+			values.Set(field, form.Get(field))
+		}
+		status, _, headers := b.request(http.MethodPost, "/portal/requests", values, b.site.URL)
+		if status != http.StatusSeeOther {
+			t.Fatalf("the %s request returned %d", c.lang, status)
+		}
+		receipt := headers.Get("Location")
+		if body := mustPage(t, b, receipt); !strings.Contains(body, path+"#pace-queue") {
+			t.Fatalf("the %s receipt lost its project link", c.lang)
+		}
+		for range 2 {
+			body := mustPage(t, b, path)
+			if !strings.Contains(body, c.title) || !strings.Contains(body, receipt) || strings.Contains(body, c.other) {
+				t.Fatalf("the %s queue lost or mixed feature requests on reload", c.lang)
+			}
+		}
+	}
+	page := mustPage(t, b, base+proposalRequestID+"?lang=en")
+	if strings.Contains(page, "Ny menu") || !strings.Contains(page, "Booking calendar") {
+		t.Fatal("the second project changed the first queue")
+	}
+	checkSameTitleHistory(t, b, firstOrder, secondOrder)
+	invalid := func(target string) {
+		t.Helper()
+		status, body, _ := b.request(http.MethodGet, base+"new?lang=en&project="+target, nil, "")
+		if status != http.StatusNotFound || strings.Contains(body, firstOrder) || strings.Contains(body, "submission_key") {
+			t.Fatalf("invalid project offered a form or disclosed an order: %d", status)
+		}
+	}
+	invalid("")
+	invalid("invalid")
+	invalid(proposalRequestID + "&project=" + second)
+	invalid(secret())
+	b.client = operator
+	if body := mustPage(t, b, "/portal/operator/requests?lang=en"); !strings.Contains(body, "Pace · Fictional proposal request") ||
+		!strings.Contains(body, "Pace · Site of private-client-key") {
+		t.Error("the operator inbox does not distinguish the two projects")
+	}
+	b.client = customer
+	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-requests"}, []any{true, true})
+	invalid(proposalRequestID)
+	if strings.Contains(mustPage(t, b, base+proposalRequestID+"?lang=en"), "pace-queue") {
+		t.Error("the project still offers the queue when Pace work is off")
+	}
+	enablePaceRequestFixture(t, b)
+	triageSignIn(t, b, "other-pace-client", "other-pace-workspace", "client")
+	invalid(proposalRequestID)
+	if status, body, _ := b.request(http.MethodGet, base+second+"?lang=da", nil, ""); status != http.StatusNotFound || strings.Contains(body, "Ny menu") {
+		t.Fatal("another workspace learned the project queue")
+	}
+}
+
+// A feature title need not be unique, even in the same workspace.
+func checkSameTitleHistory(t *testing.T, b *browserFixture, firstOrder, secondOrder string) {
+	t.Helper()
+	first, firstLink := submitPaceRequest(t, b, firstOrder)
+	second, secondLink := submitPaceRequest(t, b, secondOrder)
+	if first.Get("title") != second.Get("title") {
+		t.Fatal("expected identically named features")
+	}
+	queue := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en")
+	if _, later, found := strings.Cut(queue, "Booking calendar"); !found || !strings.Contains(later, firstLink) || strings.Contains(queue, secondLink) {
+		t.Fatal("the project did not list its own open requests oldest first")
+	}
+	for _, lang := range []string{"en", "da"} {
+		for _, path := range []string{"/portal/requests", "/portal/"} {
+			page := mustPage(t, b, path+"?lang="+lang)
+			for link, project := range map[string]string{firstLink: "Fictional proposal request", secondLink: "Site of private-client-key"} {
+				_, tail, found := strings.Cut(page, strings.Replace(link, "?lang=en", "?lang="+lang, 1)+`"`)
+				row, _, closed := strings.Cut(tail, "</a>")
+				if !found || !closed || !strings.Contains(row, first.Get("title")) || !strings.Contains(row, "Pace · "+project) ||
+					strings.Contains(row, firstOrder) || strings.Contains(row, secondOrder) {
+					t.Fatalf("the %s %s link did not identify its feature and project", lang, path)
+				}
+			}
+		}
+	}
+}
+
 func TestPaceRequestValidatesTheSelectedProject(t *testing.T) {
 	b, order := paceRequestFixture(t)
 	triageSignIn(t, b, "other-pace-client", "other-pace-workspace", "client")

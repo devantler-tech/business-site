@@ -109,7 +109,7 @@ func TestWorkFundingPaceCanComeFromAnotherProjectInTheSameWorkspace(t *testing.T
 }
 
 func TestWorkQueuePaceCandidateUsesItsLinkedProjectsRepository(t *testing.T) {
-	b, feature, _ := paidPaceFixture(t)
+	b, feature, projectOrder := paidPaceFixture(t)
 	triageSignIn(t, b, "pace-queue-operator", "operator-workspace", "operator")
 	q := &queueFixture{
 		browserFixture: b,
@@ -129,6 +129,11 @@ func TestWorkQueuePaceCandidateUsesItsLinkedProjectsRepository(t *testing.T) {
 	q.target(t, sponsoringProject, "devantler-tech/fictional-sponsoring-project")
 	assertPaceQueueCandidate(t, b, feature, 0)
 
+	q.releaseFeature(t, "recorded", feature, 0)
+	assertPaceQueueCandidate(t, b, feature, 0)
+	setEligibilityFlags(t, b, paceQueueFlags())
+	q.worker = fixtureWorker(b, "fictional-worker")
+	q.idle(t, "a released feature with only the sponsor's repository")
 	q.target(t, proposalRequestID, linkedRepository)
 	assertPaceQueueCandidate(t, b, feature, 1)
 	var repository, payment, tier, period string
@@ -139,17 +144,33 @@ func TestWorkQueuePaceCandidateUsesItsLinkedProjectsRepository(t *testing.T) {
 	if repository != linkedRepository || payment != sponsor || tier != "slow" || period != monthPeriod(currentMonth(now)) {
 		t.Fatalf("the queue changed the linked project or sponsor: %q, %q, %q, %q", repository, payment, tier, period)
 	}
-
-	fixtureExec(t, q.owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,reason,operator_issuer,operator_subject)
-	VALUES($1,$2,$3,'held','hosting-price','https://fixture.invalid','fixture-operator')`, feature, workspace, secret())
+	lease := q.claims(t, feature, "")
+	if lease.Repository != linkedRepository {
+		t.Fatal("the worker was sent to a different project")
+	}
+	q.decide(t, "recorded", feature, nil, "held", "hosting-price", nil)
 	assertPaceQueueCandidate(t, b, feature, 0)
-	fixtureExec(t, q.owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,operator_issuer,operator_subject)
-	VALUES($1,$2,$3,'resumed','https://fixture.invalid','fixture-operator')`, feature, workspace, secret())
-	assertPaceQueueCandidate(t, b, feature, 1)
+	q.decide(t, "recorded", feature, nil, "resumed", nil, nil)
+	assertPaceQueueCandidate(t, b, feature, 0)
+	q.releaseFeature(t, "conflict", feature, 0)
+	lease.Event = q.latest(t, feature, nil)
+	q.refuses(t, "a hosting price hold followed by a generic resume", workStopped, lease)
+	report := workRelease{Fence: lease.Fence, Event: lease.Event, Key: secret(), Outcome: "ready", Note: "Fictional review"}
+	if err := q.svc.releaseWork(t.Context(), q.worker, report, admitted); !errors.Is(err, workStopped) {
+		t.Fatalf("a readiness report bypassed a price hold: %v", err)
+	}
+	q.release(t, lease, "paused")
+	q.idle(t, "a generic resume without customer acceptance")
 
+	// Another feature keeps its original project and sponsor. A dispute
+	// must independently stop this one, even though its hosting price fits.
+	next := q.feature(t, projectOrder, now)
+	q.releaseFeature(t, "recorded", next, 0)
+	assertPaceQueueCandidate(t, b, next, 1)
+	q.release(t, q.claims(t, next, ""), "paused")
 	fixtureExec(t, q.owner, `INSERT INTO portal_charge_reversals(order_id,period,reason,reference)
 	VALUES($1,$2,'disputed','du_fixture_queue')`, sponsor, period)
-	assertPaceQueueCandidate(t, b, feature, 0)
+	assertPaceQueueCandidate(t, b, next, 0)
 }
 
 func assertPaceQueueCandidate(t *testing.T, b *browserFixture, feature string, want int) {

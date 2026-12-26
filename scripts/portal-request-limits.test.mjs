@@ -21,6 +21,49 @@ for (const [name, value, limit, lang, want] of [
   });
 }
 
+test('changing projects suggests their work type and preserves subsequent edits', () => {
+  const listeners = {};
+  const field = name => ({
+    value: '',
+    addEventListener: (type, listener) => { listeners[name + '.' + type] = listener; },
+    removeAttribute: () => {},
+  });
+  const product = field('product');
+  const project = field('project');
+  const hosting = field('hosting');
+  const pace = { closest: () => ({}) };
+  const form = {
+    elements: { product, project_order: project, request_hosting: hosting, request_pace: pace },
+    querySelector: () => ({}),
+  };
+  const options = { closest: () => form, querySelector: () => ({ querySelectorAll: () => [] }) };
+  const page = vm.createContext({
+    document: {
+      querySelector: selector => selector === '[data-request-options]' ? options : null,
+      querySelectorAll: () => [],
+      getElementById: () => null,
+    },
+    window: { addEventListener: (type, listener) => { listeners[type] = listener; } },
+  });
+  vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
+  for (const type of ['app', 'website']) {
+    project.value = 'fictional-' + type;
+    project.selectedOptions = [{ dataset: { projectProduct: type } }];
+    listeners['project.change']();
+    assert.equal(product.value, type);
+    assert.equal(options.hidden, true);
+    product.value = 'service';
+    listeners['product.change']();
+    listeners.pageshow();
+    assert.equal(product.value, 'service');
+  }
+  project.value = '';
+  project.selectedOptions = [{ dataset: {} }];
+  listeners['project.change']();
+  assert.equal(options.hidden, false);
+  assert.equal(product.value, 'service');
+});
+
 test('the order button stays disabled until every required consent is checked', () => {
   const listeners = {};
   const consents = [{ checked: false }, { checked: false }];

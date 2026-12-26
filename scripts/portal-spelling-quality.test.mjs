@@ -112,7 +112,10 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Betalingsmåder', 'derefter', 'færre', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig', 'bestille', 'fristen', 'kalenderdag', 'kalenderdage', 'Leveringsfrist', 'Leveringsfristen', 'regnes'],
   }, {
     filename: 'server/internal/identity/{pace_request_test.go,web/requests.html}',
-    words: ['ændringsønsker'],
+    words: ['arbejder', 'gennemgår', 'ændringsønske', 'ændringsønsker'],
+  }, {
+    filename: 'server/internal/identity/{pace_release_test.go,web/triage.html}',
+    words: ['dyrere', 'Frigiv', 'frigive', 'frigiver', 'Frigivet', 'hverken'],
   }, {
     filename: 'server/internal/identity/{portal_mail.go,proposal_delivery_test.go,web/portal.html,web/triage.html}',
     words: ['leveringsfrist'],

@@ -15,8 +15,8 @@ type homeOfferAction struct {
 }
 
 type homeRequestSummary struct {
-	ID, Title, Stage string
-	ProjectProgress  bool
+	ID, Title, Stage, ProjectTitle string
+	ProjectProgress                bool
 }
 
 func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, client, lang string) ([]homeRequestSummary, error) {
@@ -44,7 +44,10 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 	}
 	summaries := make([]homeRequestSummary, 0, len(recent))
 	for _, request := range recent {
-		summary := homeRequestSummary{ID: request.ID, Title: request.Title, Stage: stages[request.ID].forRevision(request.Revision).Label(lang)}
+		summary := homeRequestSummary{
+			ID: request.ID, Title: request.Title, ProjectTitle: request.ProjectTitle,
+			Stage: stages[request.ID].forRevision(request.Revision).Label(lang),
+		}
 		if stage := progress[request.ID]; stage != "" {
 			summary.Stage, summary.ProjectProgress = stage, true
 		}
