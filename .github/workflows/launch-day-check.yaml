@@ -19,13 +19,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check:
+  earlier:
     if: ${{ github.repository == 'devantler-tech/business-site' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
     permissions:
       contents: read
-      issues: write # records the result on the launch issue
+      issues: read # looks for a success that is already recorded
+    outputs:
+      recorded: ${{ steps.look.outputs.recorded }}
     steps:
       - name: Stop outside the launch day
         run: |
@@ -39,35 +41,44 @@ jobs:
         with:
           persist-credentials: false
       - name: Look for a success that is already recorded
-        id: earlier
+        id: look
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           recorded="$(bash scripts/launch-day-recorded.sh)"
           echo "recorded=$recorded" >>"$GITHUB_OUTPUT"
+
+  check:
+    needs: earlier
+    if: ${{ needs.earlier.outputs.recorded == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write # records the result on the launch issue
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Setup Node.js
-        if: ${{ steps.earlier.outputs.recorded == 'false' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Install dependencies
-        if: ${{ steps.earlier.outputs.recorded == 'false' }}
         run: npm ci --ignore-scripts
       - name: Wait for the post, then check the pages that name it
-        if: ${{ steps.earlier.outputs.recorded == 'false' }}
         run: bash scripts/check-launch-day.sh
       - name: Tell search engines about the Danish home page
         id: search
-        if: ${{ steps.earlier.outputs.recorded == 'false' }}
         run: node scripts/submit-indexnow.mjs --submit https://devantler.tech/da/
       - name: Record the result
-        if: ${{ always() && steps.earlier.outputs.recorded != 'true' }}
+        if: ${{ always() }}
         env:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ steps.search.outcome }} # the last check, so a skipped one is never a success
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [[ "$(TZ=Europe/Copenhagen date +%F)" != 2027-01-01 ]]; then exit 0; fi
           if [[ "$RESULT" == success ]]; then
             text="<!-- launch-day-check: success -->
           The launch post is live, the home pages say so, and search engines have been told. Next: devantler-tech/.github#1260."

@@ -31,8 +31,7 @@ expect false "[{\"id\":1,\"user\":{\"login\":\"somebody\"},\"body\":\"$marker\"}
 rm -- "$work/comments.json"
 if recorded >/dev/null; then echo "FAIL: unreadable comments are taken for an answer"; exit 1; fi
 
-# Every step that checks or sends stands down after a success, and success means the last one ran.
-[[ "$(grep -c "if: \${{ steps.earlier.outputs.recorded == 'false' }}" "$workflow")" == 4 ]] || { echo "FAIL: a step would run again after a success"; exit 1; }
-grep -Fq "always() && steps.earlier.outputs.recorded != 'true'" "$workflow" || { echo "FAIL: a later run would write again"; exit 1; }
+# The job that checks, sends and writes stands down after a success, and success means the last step ran.
+grep -Fq "if: \${{ needs.earlier.outputs.recorded == 'false' }}" "$workflow" || { echo "FAIL: a later run would check and write again"; exit 1; }
 grep -Fq "RESULT: \${{ steps.search.outcome }}" "$workflow" || { echo "FAIL: a skipped check could count as a success"; exit 1; }
 echo "PASS: a later launch day check stands down only after a recorded success"
