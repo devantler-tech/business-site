@@ -8,6 +8,7 @@ const privateFamily = /^Test(Private|Sharing)/;
 const agreementsFamily = /^Test(Proposal|Consent|Acceptance|Invoice|Credit)/;
 const retentionFamily = /^Test(Retention|RestoredCustomerRemoval)/;
 const previewFamily = /^Test(Service|OperatorCustomerView)/;
+const operatorInboxFamily = /^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)/;
 const operatorFamily = /^TestOperator/;
 const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
 const commerceFamily = /^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)/;
@@ -60,7 +61,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "payments", "requests-appointments", "work", "leases", "private", "agreements", "retention", "operator", "contact-migration", "preview", "journeys", "broker"];
+const families = ["core", "commerce", "payments", "requests-appointments", "work", "leases", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "preview", "journeys", "broker"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -80,6 +81,7 @@ function familyOf(test) {
   if (agreementsFamily.test(test)) return "agreements";
   if (retentionFamily.test(test)) return "retention";
   if (previewFamily.test(test)) return "preview";
+  if (operatorInboxFamily.test(test)) return "operator-inbox";
   if (operatorFamily.test(test)) return "operator";
   if (contactMigrationFamily.test(test)) return "contact-migration";
   if (commerceFamily.test(test)) return "commerce";
