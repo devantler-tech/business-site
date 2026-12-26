@@ -657,6 +657,47 @@ container sizing, deployment capacity or a head-to-head comparison with Keycloak
 Real database TLS, restricted production identities, delivery/recovery, deployed
 client/operator isolation and customer activation remain #302/#305 acceptance.
 
+## Check closed customer sign-ins
+
+The packaged command `--check-customer-retention-projection <file>` runs alone.
+It starts no listener, sends no mail and changes no account. No schedule is
+installed. Supply a confined portal settings projection with exactly
+`PORTAL_DATABASE_URL`, `PORTAL_OIDC_ISSUER`, `PORTAL_OPERATOR_SUBJECTS`,
+`PORTAL_ZITADEL_URL`, `PORTAL_ZITADEL_ORG_ID`, `PORTAL_ZITADEL_TOKEN_PROJECTION_FILE`
+and `PORTAL_RETENTION_CONTROL_ID`. Derive the issuer, operators and organization
+from the same deployment configuration as the portal. Use the existing verified
+database connection format and runtime login, an independent reader and the
+known customer organization machine used to demonstrate directory visibility.
+Never supply the removal writer or a migration login.
+
+The check reads all human accounts in creation order against one read-only
+portal snapshot. A membership in any workspace, including suspended access,
+or an open invitation protects the account. Staff and operators are excluded.
+The last day is 30 Copenhagen calendar days after permanent removal or,
+for an unused invitation, its end. Without a withdrawal timestamp, use seven
+days before expiry as a conservative starting point for attention. A later
+unused invitation cannot extend a former member's deadline.
+
+| Exit | Termination message | Meaning |
+| --- | --- | --- |
+| 0 | `customer-retention/v1 clear` | Complete check with nothing due now |
+| 2 | `customer-retention/v1 action` | Attention needed today, including unresolved requests or missing dates |
+| 1 | `customer-retention/v1 incomplete` | No reliable result. Retry the entire check |
+
+Complete checks write one JSON line with counts for `inspected`, `protected`,
+`upcoming`, `dueToday`, `overdue` and `undated`. The separate `pending` count
+includes unconfirmed requests even if the account is absent or already
+counted as protected. Optional `nextActionOn` is today's local date for
+attention or the earliest upcoming last day in YYYY-MM-DD format.
+
+The command writes only the fixed message to an existing empty
+`/dev/termination-log`. An observer must verify the expected job and attempt,
+completion, exit code and exact message together. Treat missing, stale,
+conflicting or incomplete evidence as unknown. Never infer status from logs.
+No result proves a deletion or authorizes one. Any future removal must
+independently recheck identity, access, history and holds under the existing
+transaction and preserve the removal guard, journal and restore checks.
+
 ## Customer account removal guard
 
 The packaged runtime accepts `--customer-grant-guard-projection` with an optional

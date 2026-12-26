@@ -1,0 +1,226 @@
+package identity
+
+import (
+	"context"
+	"net/url"
+	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// CustomerRetentionReader has no provisioning, removal or journal operations.
+type CustomerRetentionReader interface {
+	CheckRetentionVisibility(context.Context, string) error
+	RetentionPage(context.Context, uint64) ([]customeridentity.Account, uint64, error)
+	NoProviderRoles(context.Context, string) (bool, error)
+}
+
+// CustomerRetention exposes no targets. Pending also covers requests whose
+// original provider account has already disappeared.
+type CustomerRetention struct {
+	Inspected    int    `json:"inspected"`
+	Protected    int    `json:"protected"`
+	Upcoming     int    `json:"upcoming"`
+	DueToday     int    `json:"dueToday"`
+	Overdue      int    `json:"overdue"`
+	Undated      int    `json:"undated"`
+	Pending      int    `json:"pending"`
+	NextActionOn string `json:"nextActionOn,omitempty"`
+}
+
+func (r CustomerRetention) NeedsAction() bool {
+	return r.DueToday+r.Overdue+r.Undated+r.Pending > 0
+}
+
+func (r *CustomerRetention) record(today string, deadline *time.Time) {
+	day := today
+	if deadline == nil {
+		r.Undated++
+	} else {
+		last := retentionLastDay(*deadline)
+		switch {
+		case last < today:
+			r.Overdue++
+		case last == today:
+			r.DueToday++
+		default:
+			r.Upcoming++
+			day = last
+		}
+	}
+	if r.NextActionOn == "" || day < r.NextActionOn {
+		r.NextActionOn = day
+	}
+}
+
+// The directory is ordered by creation time. Overlap one account to detect a
+// shifted boundary. Reject cycles and duplicates anywhere, not just within a page.
+func walkCustomerAccounts(ctx context.Context, list func(context.Context, uint64) ([]customeridentity.Account, bool, error), visit func([]customeridentity.Account) error) error {
+	seen := map[string]bool{}
+	last := ""
+	for offset := uint64(0); ; {
+		if ctx.Err() != nil {
+			return ErrDenied
+		}
+		page, more, err := list(ctx, offset)
+		if err != nil || len(page) > customeridentity.AccountPageSize || more && len(page) < 2 {
+			return ErrDenied
+		}
+		unread := page
+		if last != "" {
+			if len(page) < 2 || page[0].ID != last {
+				return ErrDenied
+			}
+			unread = page[1:]
+		}
+		for _, account := range unread {
+			if account.ID == "" || seen[account.ID] {
+				return ErrDenied
+			}
+			seen[account.ID] = true
+		}
+		if len(unread) > 0 {
+			if err := visit(unread); err != nil {
+				return err
+			}
+		}
+		if !more {
+			return ctx.Err()
+		}
+		offset += uint64(len(page) - 1)
+		last = page[len(page)-1].ID
+	}
+}
+
+// CheckCustomerRetention takes one read-only portal snapshot. No result or
+// continuation token survives a failed read. A retry starts at page zero.
+func CheckCustomerRetention(ctx context.Context, pool *pgxpool.Pool, issuer string, operators []string, reader CustomerRetentionReader, control string) (CustomerRetention, error) {
+	var empty CustomerRetention
+	u, err := url.Parse(issuer)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.String() != issuer ||
+		pool == nil || reader == nil || control == "" || ctx.Err() != nil {
+		return empty, ErrDenied
+	}
+	f := New(pool, &Broker{issuer: issuer}, nil)
+	if f.LinkOperators(operators) != nil || reader.CheckRetentionVisibility(ctx, control) != nil {
+		return empty, ErrDenied
+	}
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return empty, ErrDenied
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var result CustomerRetention
+	var now time.Time
+	if CheckSchemaCurrent(ctx, tx) != nil || tx.QueryRow(ctx, `SELECT now(),count(*) FROM portal_customer_deletions WHERE issuer=$1 AND confirmed_at IS NULL`, issuer).Scan(&now, &result.Pending) != nil {
+		return empty, ErrDenied
+	}
+	today := now.In(copenhagen).Format(time.DateOnly)
+	if result.Pending > 0 {
+		result.NextActionOn = today
+	}
+	var expected uint64
+	list := func(ctx context.Context, offset uint64) ([]customeridentity.Account, bool, error) {
+		page, total, err := reader.RetentionPage(ctx, offset)
+		if offset == 0 {
+			expected = total
+		}
+		if err != nil || total != expected || total < offset || uint64(len(page)) != min(total-offset, customeridentity.AccountPageSize) {
+			return nil, false, ErrDenied
+		}
+		return page, total-offset > uint64(len(page)), nil
+	}
+	err = walkCustomerAccounts(ctx, list, func(page []customeridentity.Account) error {
+		result.Inspected += len(page)
+		return f.checkRetentionPage(ctx, tx, reader, page, today, &result)
+	})
+	if err != nil || uint64(result.Inspected) != expected || reader.CheckRetentionVisibility(ctx, control) != nil || ctx.Err() != nil || tx.Rollback(ctx) != nil {
+		return empty, ErrDenied
+	}
+	return result, nil
+}
+
+// Count Copenhagen calendar days from the original event, even across a
+// change of clocks. Stored closure deadlines use elapsed hours.
+func retentionLastDay(deadline time.Time) string {
+	return deadline.Add(-720*time.Hour).In(copenhagen).AddDate(0, 0, 30).Format(time.DateOnly)
+}
+
+// Keep the directory's retention facts independent of presentation. A
+// suspended membership still protects the sign-in. Invitations cannot extend
+// a former member's deadline. Withdrawal has no timestamp, so use the earliest
+// possible day, seven days before expiration, for attention only.
+const customerRetentionFactsSQL = `WITH former AS (
+ SELECT h.subject,count(c.membership_event)>0 AS closed,greatest(max(c.remove_by),max(h.recorded_at)+interval '720 hours') AS remove_by
+ FROM portal_membership_transitions h
+ LEFT JOIN portal_customer_account_closures c ON c.membership_event=h.incarnation
+ WHERE h.issuer=$1 AND h.subject=ANY($2::text[]) AND h.role='client' AND h.kind='delete' AND h.client_id NOT IN ($3,$4)
+ GROUP BY h.subject
+), ended AS (
+ SELECT i.subject,max(CASE WHEN i.revoked THEN i.expires_at-interval '168 hours' ELSE i.expires_at END)+interval '720 hours' AS remove_by
+ FROM portal_invitations i
+ WHERE i.issuer=$1 AND i.subject=ANY($2::text[]) AND (i.revoked OR i.expires_at<=now())
+ GROUP BY i.subject
+)
+ SELECT person.subject, h.subject IS NOT NULL AS former, CASE WHEN h.closed THEN h.remove_by END AS deadline,
+ NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=person.subject)
+ AND NOT EXISTS (SELECT 1 FROM portal_invitations o WHERE o.issuer=$1 AND o.subject=person.subject AND NOT o.revoked AND o.expires_at>now()) AS unused,
+ COALESCE(h.remove_by,e.remove_by) AS last_day
+ FROM unnest($2::text[]) AS person(subject)
+ LEFT JOIN former h ON h.subject=person.subject
+ LEFT JOIN ended e ON e.subject=person.subject`
+
+// Suppress requests already under way and histories that may involve staff.
+// A confirmed identity reappearing after restore invalidates the run.
+const retentionCandidatesSQL = `WITH inventory AS (` + customerRetentionFactsSQL + `)
+ SELECT a.subject, a.last_day, d.confirmed_at IS NOT NULL AS reappeared
+ FROM inventory a
+ LEFT JOIN portal_customer_deletions d ON d.issuer=$1 AND d.subject=a.subject
+ WHERE d.confirmed_at IS NOT NULL OR (a.unused AND d.subject IS NULL
+ AND NOT EXISTS (SELECT 1 FROM portal_membership_transitions h WHERE h.subject=a.subject AND (h.issuer<>$1 OR h.role<>'client' OR h.client_id IN ($3,$4)))
+ AND NOT EXISTS (SELECT 1 FROM portal_invitations i WHERE i.subject=a.subject AND (i.issuer<>$1 OR i.role<>'client' OR i.client_id IN ($3,$4)))
+ AND NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.subject=a.subject AND m.issuer<>$1))
+ ORDER BY a.subject`
+
+func (f *Foundation) checkRetentionPage(ctx context.Context, tx pgx.Tx, reader CustomerRetentionReader, page []customeridentity.Account, today string, result *CustomerRetention) error {
+	subjects := make([]string, 0, len(page))
+	for _, account := range page {
+		subject := customeridentity.DexSubject(account.ID, customeridentity.ZitadelConnectorID)
+		if f.isCustomerSignIn(subject) {
+			subjects = append(subjects, subject)
+		}
+	}
+	result.Protected += len(page)
+	if len(subjects) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(ctx, retentionCandidatesSQL, f.broker.issuer, subjects, operatorWorkspace, previewWorkspace)
+	if err != nil {
+		return ErrDenied
+	}
+	type candidate struct {
+		Subject    string
+		Deadline   *time.Time
+		Reappeared bool
+	}
+	records, err := pgx.CollectRows(rows, pgx.RowToStructByPos[candidate])
+	if err != nil {
+		return ErrDenied
+	}
+	for _, record := range records {
+		if record.Reappeared {
+			return ErrDenied
+		}
+		free, err := reader.NoProviderRoles(ctx, customerAccountID(record.Subject))
+		if err != nil {
+			return ErrDenied
+		}
+		if free {
+			result.Protected--
+			result.record(today, record.Deadline)
+		}
+	}
+	return nil
+}
