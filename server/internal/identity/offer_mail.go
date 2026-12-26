@@ -97,6 +97,9 @@ func (s *Foundation) sendOffer(ctx context.Context, conn *pgx.Conn, m Mailer, po
 	if err != nil {
 		return retryOfferMail(ctx, conn, item)
 	}
+	if !s.sharingReady(ctx) {
+		return nil // Switched off while the address was read. The email stays queued.
+	}
 	if to == "" {
 		return updateOfferMail(ctx, conn, item, `state='declined'`)
 	}

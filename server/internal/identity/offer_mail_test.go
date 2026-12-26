@@ -126,6 +126,32 @@ func TestOfferMailThatNoLongerHelpsIsNotSent(t *testing.T) {
 	}
 }
 
+// The portal can be switched off while the address is being read. The email then
+// waits in the queue and goes out once sharing is on again.
+func TestOfferMailWaitsWhenSharingIsSwitchedOffDuringTheLookup(t *testing.T) {
+	b, m := offerMailFixture(t)
+	shareFixtureOffer(t, b, "0", "1")
+	off, lookups := true, 0
+	linkReviewDispatchDirectory(t, b, func(_ context.Context, id string) (customeridentity.Account, error) {
+		lookups++
+		if off {
+			sharingFlags(t, b, true, true, true, true, false)
+		}
+		return customeridentity.Account{ID: id, Profile: customeridentity.Profile{Email: "sign-in@example.invalid", EmailVerified: true}}, nil
+	})
+	if sent := deliverFixtureMail(t, b, m); len(sent) != 0 || lookups != 1 {
+		t.Fatalf("%d emails were sent after %d lookups", len(sent), lookups)
+	}
+	if state := offerMailState(t, b); state != "queued" {
+		t.Fatalf("the email is %s", state)
+	}
+	off = false
+	sharingFlags(t, b, true, true, true, true, true)
+	if sent := deliverFixtureMail(t, b, m); len(sent) != 1 {
+		t.Fatalf("%d emails were sent once sharing was on again", len(sent))
+	}
+}
+
 func offerMailState(t *testing.T, b *browserFixture) string {
 	t.Helper()
 	var state string
