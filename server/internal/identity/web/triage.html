@@ -443,7 +443,9 @@
   </li>
   {{end}}
 </ul>
-{{else if .DeliveryReviewUnavailable}}<p>{{if eq .Lang `da`}}Du kan ikke gennemgå en levering lige nu.{{else}}Delivery review is currently unavailable.{{end}}</p>
+{{else if and .FilterUnavailable (eq .OfferFilter `missing-delivery-window`)}}
+<p class="form-error" role="status">{{if eq .Lang `da`}}Vi kan ikke vise tilbud uden leveringsfrist lige nu. Prøv igen senere.{{else}}We can’t check for missing delivery windows right now. Try again later.{{end}}</p>
+{{else if .FilterUnavailable}}<p>{{if eq .Lang `da`}}Du kan ikke gennemgå en levering lige nu.{{else}}Delivery review is currently unavailable.{{end}}</p>
 {{else if .OfferFilter}}<p>{{if eq .Lang `da`}}Ingen forespørgsler matcher de valgte filtre.{{else}}No project requests match these filters.{{end}}</p>
 {{else if .Search}}<p>{{if eq .Lang `da`}}Ingen forespørgsler matcher din søgning.{{else}}No project requests match this search.{{end}}</p>
 {{else if .PracticeRequests}}<p>{{if eq .Lang `da`}}Ingen forespørgsler endnu.{{else}}No practice requests yet.{{end}}</p>{{else}}<p>{{if eq .Lang `da`}}Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem.{{else}}No project requests yet. New requests appear here when an invited client submits one.{{end}}</p>{{end}}

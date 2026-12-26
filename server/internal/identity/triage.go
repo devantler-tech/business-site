@@ -19,9 +19,10 @@ import (
 
 const triagePageSize = 20
 const deliveryReviewFilter = "delivery-review"
+const missingDeliveryFilter = "missing-delivery-window"
 
 var errTriageStorage = errors.New("request inbox unavailable")
-var errDeliveryReviewUnavailable = errors.New("delivery review unavailable")
+var errInboxFilterUnavailable = errors.New("request inbox filter unavailable")
 
 type triageCursor struct {
 	Submitted time.Time
@@ -52,7 +53,7 @@ func (q triageListQuery) validate() (triageCursor, bool) {
 		return triageCursor{}, false
 	}
 	switch q.OfferFilter {
-	case "", "needs-offer", "waiting", "missing-delivery-window", deliveryReviewFilter:
+	case "", "needs-offer", "waiting", missingDeliveryFilter, deliveryReviewFilter:
 	default:
 		return triageCursor{}, false
 	}
@@ -228,11 +229,17 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if err != nil {
 		return nil, errTriageStorage
 	}
-	if sharing && !s.sharingReady(ctx) || acceptance && !s.acceptanceReady(ctx) {
-		return nil, ErrDenied
-	}
+	accessChanged := sharing && !s.sharingReady(ctx) || acceptance && !s.acceptanceReady(ctx)
 	if err = s.triageOperator(ctx, p); err != nil {
 		return nil, err
+	}
+	// The query hides offers when decisions are paused. That cannot prove
+	// every offer has a delivery window. Discard rows if access changed too.
+	if id == "" && filter.OfferFilter == missingDeliveryFilter && (!acceptance || accessChanged) {
+		return nil, errInboxFilterUnavailable
+	}
+	if accessChanged {
+		return nil, ErrDenied
 	}
 	for i := range result {
 		result[i].Inbox.SharingOpen = sharing
@@ -299,19 +306,20 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	} else {
 		rows, err = b.foundation.readTriage(r.Context(), p, id, cursor, filter)
 	}
-	deliveryReviewUnavailable := errors.Is(err, errDeliveryReviewUnavailable)
+	filterUnavailable := errors.Is(err, errInboxFilterUnavailable)
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
 		return
 	}
-	if err != nil && !deliveryReviewUnavailable {
+	if err != nil && !filterUnavailable {
 		b.triageError(w, r, err)
 		return
 	}
 	page := b.triagePage(r, rows, id, filter)
 	page.PracticeAvailable = b.foundation.clientPreview != nil
-	page.DeliveryReviewUnavailable = deliveryReviewUnavailable
-	if paymentsEnabled {
+	page.FilterUnavailable = filterUnavailable
+	// The offer read can outlast the billing check above.
+	if paymentsEnabled && !filterUnavailable {
 		if page.Payments, err = b.foundation.readPaymentAttention(r.Context(), p, id); err != nil {
 			b.triageError(w, r, err)
 			return
@@ -459,7 +467,7 @@ func (b *browser) readInboxDeliveryReviews(r *http.Request, cursor triageCursor,
 		if !s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", s.pool) {
 			return nil, ErrDenied
 		}
-		return nil, errDeliveryReviewUnavailable
+		return nil, errInboxFilterUnavailable
 	}
 	requests, err := s.readTriage(ctx, p, "", cursor, filter)
 	if err != nil {
@@ -594,8 +602,8 @@ func (q triageListQuery) url(path, lang string) string {
 type triagePageData struct {
 	pageData
 	triageListQuery
-	DeliveryReviewUnavailable bool
-	Payments                  []paymentAttention
+	FilterUnavailable bool
+	Payments          []paymentAttention
 
 	Progress             projectProgressPage
 	PaceFunding          string

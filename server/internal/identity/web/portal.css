@@ -2584,6 +2584,11 @@ main:has(> .client-home) {
   color: var(--muted);
 }
 
+/* WebKit ignores min-height on the native status menu. */
+.operator-request-field select {
+  height: max(44px, 2.75rem);
+}
+
 .operator-workspace-search > input[type="search"],
 .operator-workspace-form select {
   width: 100%;
