@@ -303,9 +303,10 @@ the statement of reasons. The last of these starts the year, and a newer decisio
 A report without a decision, or whose decision email or statement is unsent, blocked or
 unconfirmed, still needs somebody and is never deleted, however old it is. The portal cannot yet
 record that such a message was handled in another way; a new decision that is sent closes the case.
-A complaint does not hold a closed report by itself. Record a new decision when the complaint
-arrives and send it once the complaint is answered: until then the report stays. The audit log keeps the report's reference, never
-its text, for its own period.
+A complaint does not hold a closed report by itself. Recording a new decision starts the year again,
+and if that decision has a message to send, the report also stays until it is sent. A decision
+cannot be edited: if the answer to the complaint differs, record another one before sending.
+The audit log keeps the report's reference, never its text, for its own period.
 
 The job prints only how many former clients lost records and how many closed content reports went.
 Each of the two deletions runs even when the other fails. Any failure fails the job.
