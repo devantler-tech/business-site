@@ -102,29 +102,34 @@ func openMigrationPool(ctx context.Context, filename string, projected bool, app
 var ErrRetention = errors.New("portal retention purge failed")
 
 // PurgeRetention deletes the portal records of every former client whose
-// memberships all ended more than identity.RetentionYears ago. It runs as the
-// migration role, which owns the complete schema, and reports only how many
-// clients lost records. With projected, the connection file is a Kubernetes
-// Secret projection for this job's group, as for MigrateDatabase.
-func PurgeRetention(ctx context.Context, filename string, projected bool) (int, error) {
+// memberships all ended more than identity.RetentionYears ago, and every report
+// of illegal content whose case closed identity.HostingReportRetentionYears ago.
+// It runs as the migration role, which owns the complete schema, and reports only
+// how many clients lost records and how many reports went. Either deletion runs
+// when the other fails, and any failure fails the command. With projected, the
+// connection file is a Kubernetes Secret projection for this job's group, as for
+// MigrateDatabase.
+func PurgeRetention(ctx context.Context, filename string, projected bool) (clients, reports int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	if ctx.Err() != nil || !filepath.IsAbs(filename) {
-		return 0, ErrRetention
+		return 0, 0, ErrRetention
 	}
 	pool, _, err := openMigrationPool(ctx, filename, projected, "business-site-retention")
 	if err != nil {
-		return 0, ErrRetention
+		return 0, 0, ErrRetention
 	}
 	defer pool.Close()
 	if !migrationRoleAllowed(ctx, pool, true) {
-		return 0, ErrRetention
+		return 0, 0, ErrRetention
 	}
-	purged, err := identity.PurgeExpiredClients(ctx, pool, time.Now())
-	if err != nil {
-		return purged, ErrRetention
+	now := time.Now()
+	reports, reportErr := identity.PurgeClosedHostingReports(ctx, pool, now)
+	clients, clientErr := identity.PurgeExpiredClients(ctx, pool, now)
+	if reportErr != nil || clientErr != nil {
+		return clients, reports, ErrRetention
 	}
-	return purged, nil
+	return clients, reports, nil
 }
 
 // migrationRoleAllowed checks authority before DDL and a complete owned schema

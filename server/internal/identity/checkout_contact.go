@@ -7,8 +7,9 @@ import (
 )
 
 type checkoutContact struct {
-	request string
-	addons  []orderAddon
+	request  string
+	addons   []orderAddon
+	fromPace bool
 }
 
 func (c checkoutContact) selection(lang string) url.Values {
@@ -23,11 +24,19 @@ func (c checkoutContact) selection(lang string) url.Values {
 func (c checkoutContact) contactQuery(lang string) string {
 	query := c.selection(lang)
 	query.Set("checkout", c.request)
+	if c.fromPace {
+		query.Set("from", "pace")
+	}
 	return query.Encode()
 }
 
 func (c checkoutContact) orderURL(lang string) string {
-	return "/portal/requests/" + c.request + "?" + c.selection(lang).Encode() + "#order-summary"
+	target := "#order-summary"
+	if c.fromPace {
+		// The receipt keeps its billing section even when no new plan is available.
+		target = "#order-payment"
+	}
+	return "/portal/requests/" + c.request + "?" + c.selection(lang).Encode() + target
 }
 
 // resolveCheckoutContact accepts only a local request the current workspace
@@ -51,6 +60,9 @@ func (b *browser) resolveCheckoutContact(r *http.Request, p Principal) (checkout
 	rows, err := b.foundation.readRequests(r.Context(), p, id)
 	if err != nil || len(rows) != 1 {
 		return checkoutContact{}, false
+	}
+	if rows[0].Ordered && len(query["from"]) == 1 && query.Get("from") == "pace" {
+		return checkoutContact{request: id, fromPace: true}, true
 	}
 	// Contact carries catalogue choices. The request page decides whether each
 	// choice still applies to the current accepted offer, including its hosting.

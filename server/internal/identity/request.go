@@ -448,7 +448,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
 			}
 			cardPace := cardOption && page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
-			purchasesReady := b.foundation.pacePurchasesReady(ctx)
+			purchasesReady := terms != nil && page.Order.MonthlyMinor > 0 && !internalOption && !page.Order.VAT.Abroad() &&
+				b.foundation.pacePurchasesReady(ctx) && b.foundation.customerPaceCountryAllowed(ctx, p, page.Order.VAT)
 			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, purchasesReady, p)
 		}
 		if billing {
@@ -550,6 +551,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					}
 				}
 				page.CardCountryHold = page.CardHold != ""
+				page.localizeCheckout()
 				if page.OrderAcceptance != "" && !page.EditingAddons {
 					checkout := checkoutContact{request: id, addons: page.OrderAddons}
 					page.ContactEditURL = b.visible("/portal/contact?" + checkout.contactQuery(page.Lang))
@@ -762,8 +764,17 @@ func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
 			p.ReviewedAddons, _ = parseAddons(strings.Split(prior, ","), p.Request.Product, hosting)
 		}
 	}
+}
 
+// Build the language link after the billing country has filtered the choices.
+func (p *requestPageData) localizeCheckout() {
 	localized := url.Values{}
+	if p.VATChanged {
+		localized.Set("vat", "changed")
+	}
+	if p.OrderAcceptance != "" && p.LaunchEnded && p.Launch == nil {
+		localized.Set("launch", "ended")
+	}
 	for _, choice := range p.AddonChoices {
 		if choice.Selected {
 			localized.Add("addon", choice.ID)
@@ -776,6 +787,9 @@ func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
 	}
 	if len(localized) > 0 {
 		p.LanguageURL += "&" + localized.Encode()
+	}
+	if localized.Has("vat") || localized.Has("launch") {
+		p.LanguageURL += "#portal-order"
 	}
 }
 
@@ -995,14 +1009,58 @@ func (b *browser) writeRequestDocument(w http.ResponseWriter, r *http.Request, s
 }
 
 func (b *browser) renderRequests(w http.ResponseWriter, r *http.Request, status int, view string, d projectRequest, rows []projectRequest, problem string) {
+	page := b.requestPage(r, view, d, rows, problem)
+	if status == http.StatusConflict {
+		b.requestRefusal(r, &page)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_ = b.templates().ExecuteTemplate(w, "requests.html", b.requestPage(r, view, d, rows, problem))
+	_ = b.templates().ExecuteTemplate(w, "requests.html", page)
 }
 
+// requestRefusal links only to the selection, never back to a submitted
+// payment or consent. An offer review can use the same notices before ordering.
+func (b *browser) requestRefusal(r *http.Request, page *requestPageData) {
+	var choices, anchor string
+	if _, order := submittedOrder(r); order {
+		b.refusalPage(&page.pageData, r, orderRefused)
+		selection := submittedCheckout(r).selection(page.Lang)
+		selection.Del("lang")
+		choices = selection.Encode()
+		switch page.View {
+		case "update-terms-acknowledgement":
+			anchor = "#update-acknowledged"
+		case "update-terms-mismatch":
+			anchor = "#checkout-project-title"
+		case "terms-not-accepted":
+			anchor = "#terms-accepted"
+		case "project-start-required":
+			anchor = "#early-start"
+		case "checkout-pace-start":
+			anchor = "#checkout-pace-early-start"
+		}
+	} else if page.View == "pace-change-terms" || page.View == "pace-change-start" {
+		// The order already exists. Return to this plan's review on that order.
+		b.refusalPage(&page.pageData, r, paceChangeRefused)
+		choices = "pace=" + url.QueryEscape(r.PostForm.Get("pace"))
+		anchor = "#pace-early-start"
+		if page.View == "pace-change-terms" {
+			anchor = "#pace-terms-accepted"
+		}
+	} else {
+		return
+	}
+	if choices != "" {
+		page.RetryURL += "&" + choices
+		page.LanguageURL += "&" + choices
+	}
+	page.RetryURL += anchor
+}
+
+// cspell:words fakturaland
 func (b *browser) requestPage(r *http.Request, view string, d projectRequest, rows []projectRequest, problem string) requestPageData {
 	page := requestPageData{pageData: b.data(r, "requests", "", nosurf.Token(r)), View: view, FormError: problem, Request: d, Requests: rows}
-	if view == "review" || view == "acceptance-conflict" || view == "decline-conflict" {
+	if view == "review" || view == "acceptance-conflict" || view == "decline-conflict" || view == "pace-country" {
 		other := "da"
 		if page.Lang == "da" {
 			other = "en"
@@ -1018,6 +1076,12 @@ func (b *browser) requestPage(r *http.Request, view string, d projectRequest, ro
 	if page.Lang == "da" {
 		page.Title = "Dine projektforespørgsler"
 		page.Intro = "Fortæl os, hvad du gerne vil bygge. Det er gratis at sende en forespørgsel og starter ikke betalt arbejde."
+	}
+	if view == "pace-country" {
+		page.Title, page.Intro = "Your order has not changed", "You can only order Pace if your billing country is Denmark."
+		if page.Lang == "da" {
+			page.Title, page.Intro = "Din ordre er ikke ændret", "Du kan kun bestille Pace, når dit fakturaland er Danmark."
+		}
 	}
 	if view == "cancel" || view == "cancel-refused" {
 		page.Title, page.Intro = "Cancel this request?", "Read what it means before you confirm. Nothing is cancelled until then."
