@@ -758,6 +758,48 @@ func TestOperatorInboxMissingDeliveryCheckAvailability(t *testing.T) {
 	check(t, false, false)
 }
 
+func TestOperatorInboxSkipsPaymentsWhenDeliveryCheckPauses(t *testing.T) {
+	const path = "/portal/operator/requests?offer=missing-delivery-window&lang=en"
+	for _, gate := range []string{"sharing", "acceptance"} {
+		t.Run(gate, func(t *testing.T) {
+			b, _ := cardOrderFixture(t, 375000, 0)
+			placeCardOrder(t, b)
+			mustSend(t, b, "evt_wrong", "checkout.session.completed", paidSession(100, "dkk"))
+			triageSignIn(t, b, "mismatch-operator", "operator-workspace", "operator")
+			if !strings.Contains(mustPage(t, b, path), "cs_test_1") {
+				t.Fatal("expected a pending payment on the available inbox")
+			}
+
+			pause := installCompletedRead(t, b, operatorInboxNeedsSchedule)
+			resume := onceRelease(pause.release)
+			result, _ := startBrowserRequest(t, b, http.MethodGet, path, nil, "", resume)
+			select {
+			case <-pause.blocked:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the inbox did not reach the offer read")
+			}
+			setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing"),
+				[]any{true, true, true, true, gate != "sharing", gate != "acceptance", true, true})
+			resume()
+			select {
+			case got := <-result:
+				if got.status != http.StatusOK || !strings.Contains(got.body, "We can’t check for missing delivery windows right now.") {
+					t.Fatalf("expected the unavailable inbox, got status %d", got.status)
+				}
+				if strings.Contains(got.body, "payment-attention") || strings.Contains(got.body, "cs_test_1") || strings.Contains(got.body, proposalRequestID) {
+					t.Error("unavailable inbox included payment details")
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the unavailable inbox did not respond")
+			}
+			cardFlags(t, b, true)
+			if !strings.Contains(mustPage(t, b, path), "cs_test_1") {
+				t.Error("the pending payment did not return after recovery")
+			}
+		})
+	}
+}
+
 func TestOperatorInboxInvalidPageOffersNativeRecovery(t *testing.T) {
 	b := newBrowserFixture(t)
 	triageFlags(t, b, true, true, true)

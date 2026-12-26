@@ -318,7 +318,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	page := b.triagePage(r, rows, id, filter)
 	page.PracticeAvailable = b.foundation.clientPreview != nil
 	page.FilterUnavailable = filterUnavailable
-	if paymentsEnabled {
+	// The offer read can outlast the billing check above.
+	if paymentsEnabled && !filterUnavailable {
 		if page.Payments, err = b.foundation.readPaymentAttention(r.Context(), p, id); err != nil {
 			b.triageError(w, r, err)
 			return
