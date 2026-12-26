@@ -71,13 +71,18 @@ func (row *customerAccountRow) distinguishWorkspaceNames(lang string) {
 	}
 }
 
+// lastRetentionDay turns a deadline of 720 hours into 30 calendar days, so a clock
+// change in between never moves the last day.
+func lastRetentionDay(deadline time.Time) string {
+	return deadline.Add(-720*time.Hour).In(copenhagen).AddDate(0, 0, 30).Format(time.DateOnly)
+}
+
 func (row customerAccountRow) RetentionDate() string {
-	return row.Deadline.In(copenhagen).Format(time.DateOnly)
+	return lastRetentionDay(*row.Deadline)
 }
 
 func (row customerAccountRow) DeletionDate() string {
-	// Thirty calendar days, so a clock change in between never moves the last day.
-	return row.DeleteBy.Add(-720*time.Hour).In(copenhagen).AddDate(0, 0, 30).Format(time.DateOnly)
+	return lastRetentionDay(*row.DeleteBy)
 }
 
 // Overdue is true from the day after the last day.

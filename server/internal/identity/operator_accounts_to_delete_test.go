@@ -44,6 +44,8 @@ func TestCustomersPageListsTheSignInAccountsToDelete(t *testing.T) {
 		directory = append([]string{id}, directory...)
 		fixtureExec(t, b.pool, `INSERT INTO portal_memberships(issuer,subject,client_id,role) VALUES($1,$2,'client-a','client')`, b.f.issuer, subject(id))
 	}
+	// The last account of the first page is read twice, and must be listed once.
+	directory = slices.Insert(directory, customeridentity.AccountPageSize-1, "boundary")
 	var beforeRead func(offset uint64) error
 	if err := b.svc.LinkCustomerDirectory(&auditNameDirectory{search: func(_ context.Context, _ string, offset uint64) ([]customeridentity.Account, bool, error) {
 		if beforeRead != nil {
@@ -104,6 +106,7 @@ func TestCustomersPageListsTheSignInAccountsToDelete(t *testing.T) {
 	}
 	want := func(undated, overdue, last string) []string {
 		return []string{
+			"boundary: " + undated,
 			"unknown: " + undated,
 			"expired: " + overdue + " " + last + " " + date(now.Add(-10*day)),
 			"returned: " + last + " " + date(now.Add(20*day)),
@@ -131,7 +134,7 @@ func TestCustomersPageListsTheSignInAccountsToDelete(t *testing.T) {
 		t.Helper()
 		page := mustPage(t, b, customerAccountsPath+"?lang=en")
 		if !strings.Contains(page, "The list could not be loaded.") || strings.Contains(page, "No accounts to delete.") ||
-			len(accountsToDelete(t, page)) != 0 || !strings.Contains(page, `name="q"`) || !strings.Contains(page, "active-00") {
+			len(accountsToDelete(t, page)) != 0 || !strings.Contains(page, `name="q"`) || !strings.Contains(page, "active-24") {
 			t.Errorf("%s: the page did not keep only the customers and the search", reason)
 		}
 	}
@@ -154,7 +157,7 @@ func TestCustomersPageListsTheSignInAccountsToDelete(t *testing.T) {
 
 	// Once the sign-in service has deleted the accounts, nothing is left to do.
 	directory = slices.DeleteFunc(directory, func(id string) bool {
-		return slices.Contains([]string{"unknown", "closed", "expired", "withdrawn", "former", "returned"}, id)
+		return slices.Contains([]string{"boundary", "unknown", "closed", "expired", "withdrawn", "former", "returned"}, id)
 	})
 	empty := mustPage(t, b, customerAccountsPath+"?lang=en")
 	if got := accountsToDelete(t, empty); len(got) != 0 || !strings.Contains(empty, "No accounts to delete.") {
@@ -163,10 +166,15 @@ func TestCustomersPageListsTheSignInAccountsToDelete(t *testing.T) {
 }
 
 func TestLastDayToDeleteAnAccountIsThirtyCalendarDays(t *testing.T) {
-	// The clocks change on 28 March 2027, so these 720 hours end after midnight.
-	removed := time.Date(2027, time.February, 27, 23, 30, 0, 0, copenhagen)
-	deleteBy := removed.Add(720 * time.Hour)
-	if got := (customerAccountRow{DeleteBy: &deleteBy}).DeletionDate(); got != "2027-03-29" {
-		t.Errorf("last day: %s", got)
+	// The clocks change on 28 March and 31 October 2027.
+	for want, removed := range map[string]time.Time{
+		"2027-03-29": time.Date(2027, time.February, 27, 23, 30, 0, 0, copenhagen),
+		"2027-11-19": time.Date(2027, time.October, 20, 0, 30, 0, 0, copenhagen),
+	} {
+		deadline := removed.Add(720 * time.Hour)
+		row := customerAccountRow{DeleteBy: &deadline, Deadline: &deadline}
+		if row.DeletionDate() != want || row.RetentionDate() != want {
+			t.Errorf("last day: %s in the list, %s on the account page, want %s", row.DeletionDate(), row.RetentionDate(), want)
+		}
 	}
 }
