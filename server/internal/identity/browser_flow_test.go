@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words afbrudt
+
 import (
 	"context"
 	"crypto/sha256"
@@ -20,6 +22,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
 )
@@ -869,7 +872,7 @@ func TestBrowserErrorsPreserveChosenLanguage(t *testing.T) {
 	q.Set("state", "incorrect")
 	u.RawQuery = q.Encode()
 	s, body, _ := b.request("GET", u.RequestURI(), nil, "")
-	if s != 400 || !strings.Contains(body, `lang="da"`) || !strings.Contains(body, "Login kunne ikke gennemføres") {
+	if s != 400 || !strings.Contains(body, `lang="da"`) || !strings.Contains(body, "Login tog for lang tid eller blev afbrudt") {
 		t.Fatal("Danish sign-in failure switched language")
 	}
 }
@@ -902,4 +905,69 @@ func TestBrowserSignInKeepsSessionWhenLookupFails(t *testing.T) {
 	if status, _, _ = b.request("GET", "/portal/?lang=da", nil, ""); status != http.StatusOK {
 		t.Fatalf("a failed lookup cleared the member's session: %d", status)
 	}
+}
+
+// TestBrowserSignInReturnsToTheRequest: a link to a request, such as the one in an
+// offer email, survives signing in. Nothing else a link names becomes a destination.
+func TestBrowserSignInReturnsToTheRequest(t *testing.T) {
+	b := acceptanceFixture(t)
+	b.signOut()
+	path := "/portal/requests/" + proposalRequestID
+	status, body, _ := b.request("GET", path+"?lang=da", nil, "")
+	if status != http.StatusForbidden || !strings.Contains(body, `href="/portal/sign-in?lang=da&amp;request=`+proposalRequestID+`"`) {
+		t.Fatalf("the sign-in page does not lead back to the request: %d", status)
+	}
+	signIn := "/portal/sign-in?lang=da&request="
+	if status, _, h := b.request("GET", b.startAt(signIn+proposalRequestID), nil, ""); status != http.StatusSeeOther || h.Get("Location") != path+"?lang=da" {
+		t.Fatalf("sign-in ended at %q, %d", h.Get("Location"), status)
+	}
+	if status, _, h := b.request("GET", signIn+proposalRequestID, nil, ""); status != http.StatusSeeOther || h.Get("Location") != path+"?lang=da" {
+		t.Fatalf("a signed-in member ended at %q, %d", h.Get("Location"), status)
+	}
+	for _, other := range []string{"//attacker.example.invalid", "../operator", proposalRequestID + "/edit", "https://attacker.example.invalid"} {
+		if _, _, h := b.request("GET", signIn+url.QueryEscape(other), nil, ""); h.Get("Location") != "/portal/?lang=da" {
+			t.Fatalf("%q led to %q", other, h.Get("Location"))
+		}
+		b.signOut()
+		b.finish(b.startAt(signIn + url.QueryEscape(other)))
+	}
+}
+
+// TestBrowserSignInToAnUnreadableRequestGoesHome: a customer who still has to choose
+// a workspace, or whose current one does not hold the request, lands on the home
+// page, where they can go on, and not on a refusal.
+func TestBrowserSignInToAnUnreadableRequestGoesHome(t *testing.T) {
+	b := acceptanceFixture(t)
+	b.signOut()
+	signIn := "/portal/sign-in?lang=da&request=" + proposalRequestID
+	for name, workspaces := range map[string][]string{"two-invitations": {"first-workspace", "second-workspace"}, "other-workspace": {"third-workspace"}} {
+		subject := customeridentity.DexSubject(name, customeridentity.ZitadelConnectorID)
+		b.as(subject)
+		for _, workspace := range workspaces {
+			b.invite(subject, workspace, "client")
+		}
+		b.finish(b.startAt(signIn))
+		if status, _, _ := b.request("GET", "/portal/?lang=da", nil, ""); status != http.StatusOK {
+			t.Fatalf("%s: the home page answered %d", name, status)
+		}
+		b.signOut()
+	}
+}
+
+// TestBrowserInterruptedSignInSaysSo: an attempt that ran out is not a missing
+// invitation, and an invited customer must not be told that it is.
+func TestBrowserInterruptedSignInSaysSo(t *testing.T) {
+	b := newBrowserFixture(t)
+	b.finish(b.startInvited("client-a", "client-a", "client"))
+	b.signOut()
+	callback := b.start()
+	if _, err := b.pool.Exec(b.f.ctx, `DELETE FROM portal_login_attempts`); err != nil {
+		t.Fatal(err)
+	}
+	status, body, _ := b.request("GET", callback, nil, "")
+	if status != http.StatusBadRequest || !strings.Contains(body, "Login tog for lang tid eller blev afbrudt. Log ind igen.") ||
+		strings.Contains(body, "invitation") || !strings.Contains(body, `href="/portal/sign-in?lang=da"`) {
+		t.Fatalf("an interrupted sign-in is not explained: %d", status)
+	}
+	b.finish(b.start())
 }
