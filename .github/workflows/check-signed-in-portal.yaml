@@ -1,0 +1,66 @@
+---
+name: Check - Signed-In Portal
+# Walks the released portal as made-up people, together with the real sign-in broker
+# and sign-in service, in the versions and with the settings production uses. It runs
+# on a closed network, so it can never reach production. It gates nothing: start it
+# by hand when a change needs that evidence. See server/CUSTOMER-IDENTITY.md.
+"on":
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Portal version to check, for example 3.133.6 (empty means the latest release)
+        type: string
+        default: ""
+  pull_request:
+    paths:
+      - .github/workflows/check-signed-in-portal.yaml
+      - scripts/check-signed-in-portal.mjs
+
+concurrency:
+  group: "signed-in-portal-${{ github.ref }}"
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  check:
+    name: Walk the signed-in portal
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Checkout what production runs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: devantler-tech/platform
+          path: platform
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Install the browser driver
+        run: npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts playwright-core@1.66.1
+      - name: Authenticate only for registry reads
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Walk the portal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLATFORM: ${{ github.workspace }}/platform
+          PLAYWRIGHT: ${{ runner.temp }}/browser
+          VERSION: ${{ inputs.version }}
+        run: |
+          version="${VERSION:-$(gh release view --json tagName --jq .tagName)}"
+          node scripts/check-signed-in-portal.mjs "${version#v}"
