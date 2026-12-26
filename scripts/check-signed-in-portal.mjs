@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { request } from "node:https";
+import { Agent, request } from "node:https";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { load } from "js-yaml";
@@ -190,6 +190,7 @@ const sql = (statements) =>
   );
 
 let port;
+let front;
 
 /** One JSON call through the front door. Only this machine's loopback is dialled. */
 function call(method, url, { token, org, body } = {}) {
@@ -206,7 +207,7 @@ function call(method, url, { token, org, body } = {}) {
         method,
         path: pathname + search,
         headers,
-        ca: readFileSync(path.join(work, "ca.crt")),
+        agent: front,
         timeout: 15000,
       },
       (res) => {
@@ -247,6 +248,7 @@ async function startServices() {
     for (const id of Object.values(containers)) docker("rm", "--force", "--volumes", id);
   });
   certificates();
+  front = new Agent({ ca: readFileSync(path.join(work, "ca.crt")) });
 
   start(
     "database",
@@ -778,7 +780,8 @@ const summary = [
   `## Signed-in portal: ${failure ? "failed" : "passed"}`,
   "",
   ...passed.map((text) => `- ✅ ${text}`),
-  ...(failure ? [`- ❌ ${failure.message.split("\n")[0]}`] : []),
+  // The reason stays in the job log: an error can quote what a service answered.
+  ...(failure ? ["- ❌ The next step failed. The job log says why."] : []),
   "",
   `Portal ${portalVersion}, sign-in service ${zitadel.image.tag.split("@")[0]},`,
   `broker ${dex.image.tag.split("@")[0]}, PostgreSQL ${database}.`,
