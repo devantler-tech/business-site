@@ -333,24 +333,25 @@ Each displayed audit entry includes the actor's subject as well as their kind.
 The privacy notice promises that a sign-in account is deleted within 30 days after the
 customer's access has been closed for good, or after an unused invitation expires or is
 withdrawn. Until the portal's own account deletion is enabled, the operator does this by hand,
-once a week. The portal has no list of deadlines and sends no reminder.
+once a week. The Customers page lists the accounts to delete. The portal sends no reminder.
 
 1. When an agreement has ended and the customer no longer needs the portal, close the workspace
    or remove the customer from it. An ended agreement does not close access by itself, and a
    workspace with active recurring billing cannot be closed. The 30 days start when you close it.
-2. Open Customers in the portal. Look through every page before you delete anything, because a
-   deletion moves the other customers between pages. Note the sign-in email of each account to
-   delete. When a customer has no name, the email is shown as the name.
-   - **Former customer:** open the customer. If no workspace is listed, note the account. Do not
-     wait for the "Account retention deadline": it is the last day, and it can already have
-     passed. If a workspace is listed with "No access", that access is suspended. Leave the
-     account, even if a deadline is shown.
-   - **No workspace:** no invitation is open. Note the account. A later invitation creates a new one.
-   - **Active** and **Invited:** leave the account.
+2. Open Customers in the portal. "Sign-in accounts to delete" at the top covers every page, soonest
+   first. Note the sign-in email of each account. When a customer has no name, the email is shown as
+   the name.
+   - **Last day:** 30 days after the access was removed or an unused invitation expired. The portal
+     does not record when an invitation was withdrawn, so that day can be up to a week early, never
+     late. You can delete the account at once.
+   - **No date:** the portal has no record of when the access ended. Delete the account now. A later
+     invitation creates a new one.
+   - **Not on the list:** members, customers with an open invitation, and customers whose access is
+     only suspended. Leave those accounts.
 3. In the ZITADEL console, select the Customers organization and open Users. Find each noted
    account, check that the email matches, and delete that user. Deactivating the user is not
    enough. The administrator's organization owner role allows this.
-4. Reload Customers in the portal and search for each email. The account must be gone.
+4. Reload Customers in the portal. The accounts must be gone from the list.
 
 If a customer asks for an earlier deletion, remove their access and delete the account the same
 day.

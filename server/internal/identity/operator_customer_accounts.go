@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,8 @@ type customerAccountRow struct {
 	Workspaces                []customerAccountWorkspace
 	Status                    string
 	Deadline                  *time.Time
+	Delete                    bool       // nobody uses the account: no membership and no open invitation
+	DeleteBy                  *time.Time // its last day, or nil when the portal has no record of it
 }
 
 type customerAccountWorkspace struct {
@@ -72,6 +75,15 @@ func (row customerAccountRow) RetentionDate() string {
 	return row.Deadline.In(copenhagen).Format(time.DateOnly)
 }
 
+func (row customerAccountRow) DeletionDate() string {
+	return row.DeleteBy.In(copenhagen).Format(time.DateOnly)
+}
+
+// Overdue is true from the day after the last day.
+func (row customerAccountRow) Overdue() bool {
+	return row.DeleteBy != nil && row.DeletionDate() < time.Now().In(copenhagen).Format(time.DateOnly)
+}
+
 func (row customerAccountRow) StatusLabel(lang string) string {
 	var en, da string
 	switch row.Status {
@@ -93,6 +105,8 @@ func (row customerAccountRow) StatusLabel(lang string) string {
 type customerAccountsPage struct {
 	pageData
 	Accounts              []customerAccountRow
+	ToDelete              []customerAccountRow // on the first page only
+	ShowToDelete          bool
 	Account               *customerAccountRow
 	Query, Previous, Next string
 	BackURL, DeleteURL    string
@@ -203,6 +217,7 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 	data.BackURL = base + target.Encode()
 
 	var accounts []customeridentity.Account
+	var more bool
 	if subject != "" {
 		id := customerAccountID(subject)
 		if id == "" || !b.foundation.canInvite(subject, "client") {
@@ -218,11 +233,10 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 		if b.foundation.customerDeletion != nil {
 			data.PendingURL = base + url.Values{"lang": {data.Lang}, "view": {pendingDeletionsView}}.Encode()
 		}
-		accountsPage, more, err := b.foundation.customers.SearchAccounts(ctx, data.Query, (data.Page-1)*customeridentity.AccountPageSize)
+		accounts, more, err = b.foundation.customers.SearchAccounts(ctx, data.Query, (data.Page-1)*customeridentity.AccountPageSize)
 		if err != nil {
 			return err
 		}
-		accounts = accountsPage
 		if data.Page > 1 {
 			target.Set("page", strconv.FormatUint(data.Page-1, 10))
 			data.Previous = base + target.Encode()
@@ -293,9 +307,17 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 			target.Del("workspace")
 		}
 	} else {
-		for i := range data.Accounts {
-			target.Set("account", data.Accounts[i].Subject)
-			data.Accounts[i].URL = base + target.Encode()
+		if data.Query == "" && data.Page == 1 {
+			data.ShowToDelete = true
+			if data.ToDelete, err = b.accountsToDelete(ctx, rows, more, data.Lang); err != nil {
+				return err
+			}
+		}
+		for _, list := range [][]customerAccountRow{data.Accounts, data.ToDelete} {
+			for i := range list {
+				target.Set("account", list[i].Subject)
+				list[i].URL = base + target.Encode()
+			}
 		}
 		target.Del("account")
 	}
@@ -306,6 +328,44 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 	target.Set("lang", other)
 	data.LanguageURL = base + target.Encode()
 	return nil
+}
+
+// accountsToDelete lists every account that nobody uses, soonest last day first.
+// It reads the whole directory, so an account leaves the list only when the sign-in
+// service has deleted it. first is the directory's first page.
+func (b *browser) accountsToDelete(ctx context.Context, first []customerAccountRow, more bool, lang string) ([]customerAccountRow, error) {
+	var out []customerAccountRow
+	rows := first
+	for offset := uint64(customeridentity.AccountPageSize); ; offset += customeridentity.AccountPageSize {
+		for _, row := range rows {
+			if row.Delete {
+				out = append(out, row)
+			}
+		}
+		if !more {
+			break
+		}
+		accounts, next, err := b.foundation.customers.SearchAccounts(ctx, "", offset)
+		if err != nil {
+			return nil, err
+		}
+		more = next
+		if rows, err = b.customerAccountAccess(ctx, accounts, lang); err != nil {
+			return nil, err
+		}
+	}
+	slices.SortStableFunc(out, func(a, b customerAccountRow) int {
+		switch {
+		case a.DeleteBy == nil && b.DeleteBy == nil:
+			return 0
+		case a.DeleteBy == nil:
+			return -1
+		case b.DeleteBy == nil:
+			return 1
+		}
+		return a.DeleteBy.Compare(*b.DeleteBy)
+	})
+	return out, nil
 }
 
 func (b *browser) loadPendingCustomerDeletions(ctx context.Context, data *customerAccountsPage) error {
@@ -352,8 +412,15 @@ type customerWorkspaceAccess struct {
 	Subject, Workspace, WorkspaceName string
 	Invited, Revoked, Former          bool
 	Deadline, WorkspaceCreated        *time.Time
+	Delete                            bool
+	DeleteBy                          *time.Time
 }
 
+// An account is to be deleted when it has no membership at all, suspended ones
+// included, and no open invitation. Its last day is 30 days after its access was
+// removed or, if it never had access, after its last invitation ended. The portal
+// does not record when an invitation was withdrawn. It lasts at most 7 days, so
+// counting from 7 days before its expiry never gives a day that is too late.
 const customerAccountAccessSQL = `WITH access AS (
  SELECT subject,client_id,false AS invited,revoked FROM portal_memberships
  WHERE issuer=$1 AND subject=ANY($2::text[]) AND role='client' AND client_id NOT IN ($3,$4)
@@ -367,18 +434,27 @@ const customerAccountAccessSQL = `WITH access AS (
  SELECT a.*,COALESCE(w.display_name,a.client_id) AS name FROM access a
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=a.client_id WHERE w.closed_at IS NULL
 ), former AS (
- SELECT h.subject,max(c.remove_by) AS remove_by
+ SELECT h.subject,max(c.remove_by) AS remove_by,max(h.recorded_at)+interval '720 hours' AS removed_by
  FROM portal_membership_transitions h
  LEFT JOIN portal_customer_account_closures c ON c.membership_event=h.incarnation
  WHERE h.issuer=$1 AND h.subject=ANY($2::text[]) AND h.role='client' AND h.kind='delete' AND h.client_id NOT IN ($3,$4)
  GROUP BY h.subject
+), ended AS (
+ SELECT i.subject,max(CASE WHEN i.revoked THEN i.expires_at-interval '168 hours' ELSE i.expires_at END)+interval '720 hours' AS remove_by
+ FROM portal_invitations i
+ WHERE i.issuer=$1 AND i.subject=ANY($2::text[]) AND (i.revoked OR i.expires_at<=now())
+ GROUP BY i.subject
 )
  SELECT person.subject, COALESCE(a.client_id,''),COALESCE(a.name,''),
  COALESCE(a.invited,false),COALESCE(a.revoked,false),
- h.subject IS NOT NULL, h.remove_by, w.created_at
+ h.subject IS NOT NULL, h.remove_by, w.created_at,
+ NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=person.subject)
+ AND NOT EXISTS (SELECT 1 FROM portal_invitations o WHERE o.issuer=$1 AND o.subject=person.subject AND NOT o.revoked AND o.expires_at>now()),
+ COALESCE(h.remove_by,h.removed_by,e.remove_by)
  FROM unnest($2::text[]) AS person(subject)
  LEFT JOIN open_access a ON a.subject=person.subject
  LEFT JOIN former h ON h.subject=person.subject
+ LEFT JOIN ended e ON e.subject=person.subject
  LEFT JOIN portal_workspaces w ON w.id=a.client_id
  WHERE NOT EXISTS (SELECT 1 FROM portal_memberships op WHERE op.issuer=$1 AND op.subject=person.subject AND op.role='operator')
  ORDER BY a.name,a.client_id`
@@ -429,7 +505,7 @@ func accountRow(account customeridentity.Account, access []customerWorkspaceAcce
 			name = "Kunde uden navn"
 		}
 	}
-	row := customerAccountRow{Subject: access[0].Subject, Name: name, Email: email}
+	row := customerAccountRow{Subject: access[0].Subject, Name: name, Email: email, Delete: access[0].Delete, DeleteBy: access[0].DeleteBy}
 	var member, invited, revoked bool
 	for _, record := range access {
 		if record.Workspace == "" {

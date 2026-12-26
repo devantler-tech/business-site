@@ -6,6 +6,7 @@
     <div class="operator-actions"><a class="operator-secondary" href="{{root}}/operator/customer-accounts?lang={{.Lang}}">{{if eq .Lang "da"}}Prøv igen{{else}}Try again{{end}}</a></div>
   </section>
   {{else if .ShowPendingDeletions}}{{template "pending-customer-deletions" .}}{{else if .Account}}{{template "operator-customer-account" .}}{{else}}
+  {{if .ShowToDelete}}{{template "accounts-to-delete" .}}{{end}}
   <section class="operator-panel operator-workspace-directory">
     <form class="operator-workspace-search" role="search" method="get" action="{{root}}/operator/customer-accounts">
       <input type="hidden" name="lang" value="{{.Lang}}">
@@ -46,6 +47,30 @@
     {{end}}
   </section>
   {{end}}
+{{end}}
+
+{{define "accounts-to-delete"}}
+  <section class="operator-panel" aria-labelledby="accounts-to-delete">
+    <h2 id="accounts-to-delete">{{if eq .Lang "da"}}Loginkonti, der skal slettes{{else}}Sign-in accounts to delete{{end}}</h2>
+    {{if .ToDelete}}
+    <p>{{if eq .Lang "da"}}Ingen bruger disse konti længere. Slet hver konto i login-tjenesten senest på dens sidste dag. Den forsvinder fra listen, når den er slettet.{{else}}Nobody uses these accounts any more. Delete each one in the sign-in service by its last day. It leaves the list once it is deleted.{{end}}</p>
+    <ul class="operator-workspace-index" role="list">
+      {{range .ToDelete}}
+      <li>
+        <a class="operator-workspace-row" href="{{.URL}}">
+          {{template "operator-person" .}}
+          <span class="operator-workspace-counts">
+            {{if .Overdue}}<span class="operator-status">{{if eq $.Lang "da"}}Overskredet{{else}}Overdue{{end}}</span>{{end}}
+            {{if .DeleteBy}}<span>{{if eq $.Lang "da"}}Sidste dag{{else}}Last day{{end}} <time datetime="{{.DeletionDate}}">{{.DeletionDate}}</time></span>
+            {{else}}<span>{{if eq $.Lang "da"}}Ingen dato. Slet den nu.{{else}}No date. Delete it now.{{end}}</span>{{end}}
+          </span>
+          <span class="operator-workspace-chevron" aria-hidden="true">›</span>
+        </a>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}<p>{{if eq .Lang "da"}}Ingen konti skal slettes.{{else}}No accounts to delete.{{end}}</p>{{end}}
+  </section>
 {{end}}
 
 {{define "pending-deletions-label"}}{{if eq . "da"}}Ventende kontosletninger{{else}}Pending account deletions{{end}}{{end}}
