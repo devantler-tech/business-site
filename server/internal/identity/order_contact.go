@@ -31,17 +31,24 @@ func missingContactDetails(ctx context.Context, db queryRower, client string) (c
 	return g, nil
 }
 
-// returnToOrder says that the order was not placed and shows the order page again
-// with the add-ons the refused form carried. That page checks every choice itself.
-func (b *browser) returnToOrder(w http.ResponseWriter, r *http.Request) {
+// submittedCheckout carries only catalogue choices back to the review. The
+// request page checks availability and prices again, and asks for fresh consent.
+func submittedCheckout(r *http.Request) checkoutContact {
 	checkout := checkoutContact{request: r.PathValue("id")}
 	for _, value := range r.PostForm["addon"] {
 		id, rest, _ := strings.Cut(value, ":")
 		units, _, _ := strings.Cut(rest, ":")
-		if quantity, err := strconv.Atoi(units); err == nil {
+		offer, known := findAddon(id)
+		if quantity, err := strconv.Atoi(units); known && err == nil && quantity > 0 && quantity <= offer.units() {
 			checkout.addons = append(checkout.addons, orderAddon{ID: id, Quantity: quantity})
 		}
 	}
+	return checkout
+}
+
+// returnToOrder says that the order was not placed and shows the order page again.
+func (b *browser) returnToOrder(w http.ResponseWriter, r *http.Request) {
+	checkout := submittedCheckout(r)
 	page, _, _ := strings.Cut(checkout.orderURL(language(r)), "#")
 	http.Redirect(w, r, page+"&vat=changed", http.StatusSeeOther)
 }

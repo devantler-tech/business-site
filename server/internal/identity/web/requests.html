@@ -250,17 +250,19 @@
 {{else if eq .View `cancel`}}{{template "request-cancellation" .}}
 {{else if eq .View `cancel-refused`}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen kan ikke annulleres her, fordi den er bestilt eller allerede afsluttet. Åbn den for at se, hvad du kan gøre.{{else}}This request can't be cancelled here, because it has been ordered or is already closed. Open it to see what you can do.{{end}}</p><a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
-{{else if eq .View "delivery-window-missing" "processing-schedule-missing" "update-terms-missing" "update-terms-acknowledgement" "terms-not-accepted" "project-start-required"}}
+{{else if eq .View "delivery-window-missing" "processing-schedule-missing" "update-terms-missing" "update-terms-acknowledgement" "terms-not-accepted" "project-start-required" "checkout-pace-start" "pace-change-terms" "pace-change-start"}}
 <p role="alert">
 {{- if eq .View "delivery-window-missing"}}{{template "delivery-window-order-notice" .}}
 {{- else if eq .View "processing-schedule-missing"}}{{template "processing-schedule-order-notice" .}}
 {{- else if eq .View "update-terms-missing"}}{{template "update-terms-order-notice" .}}
 {{- else if eq .View "update-terms-acknowledgement"}}{{if eq .Lang "da"}}Bekræft vilkårene for opdateringer, før du bestiller.{{else}}Acknowledge the update coverage before placing your order.{{end}}
-{{- else if eq .View "terms-not-accepted"}}{{if eq .Lang "da"}}Accepter aftalebetingelserne, før du bestiller.{{else}}Accept the agreement terms before placing your order.{{end}}
+{{- else if eq .View "terms-not-accepted" "pace-change-terms"}}{{if eq .Lang "da"}}Accepter aftalebetingelserne, før du bestiller.{{else}}Accept the agreement terms before placing your order.{{end}}
+{{- else if eq .View "checkout-pace-start"}}{{if eq .Lang "da"}}Bekræft, at Pace begynder den 1. i måneden efter, at projektet er markeret som færdigt.{{else}}Confirm that Pace starts on the first day of the month after the project is marked complete.{{end}}
+{{- else if eq .View "pace-change-start"}}{{if eq .Lang "da"}}Bekræft den viste startdato for Pace.{{else}}Confirm the start date shown for Pace.{{end}}
 {{- else if eq .Lang "da"}}Bekræft, at du ønsker arbejdet påbegyndt med det samme, inden fortrydelsesfristens udløb, før du bestiller.
 {{- else}}Confirm that you want work to begin right away, before the withdrawal period ends.
 {{- end}}</p>
-<a class="button" href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}{{if eq .View `project-start-required`}}#project-start{{else if eq .View `terms-not-accepted`}}#terms-accepted{{end}}">{{if eq .Lang "da"}}Åbn forespørgsel{{else}}Open request{{end}}</a>
+<a class="button" href="{{if .RetryURL}}{{.RetryURL}}{{else}}{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}{{end}}">{{if eq .Lang "da"}}Åbn forespørgsel{{else}}Open request{{end}}</a>
 {{else if eq .View `acceptance-conflict`}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Accept blev ikke registreret. Tilbuddet kan være ændret, trukket tilbage eller allerede accepteret, eller gennemgangen kan være udløbet. Åbn din forespørgsel og gennemgå det aktuelle tilbud.{{else}}Acceptance was not recorded. The proposal may have changed, been withdrawn or already accepted, or the review may have expired. Open your request and review the current proposal.{{end}}</p><a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
 {{else if eq .View `decline-conflict`}}

@@ -996,13 +996,47 @@ func (b *browser) writeRequestDocument(w http.ResponseWriter, r *http.Request, s
 
 func (b *browser) renderRequests(w http.ResponseWriter, r *http.Request, status int, view string, d projectRequest, rows []projectRequest, problem string) {
 	page := b.requestPage(r, view, d, rows, problem)
-	// The same notices can appear during offer review, before any order attempt.
-	if _, order := submittedOrder(r); order && status == http.StatusConflict {
-		b.refusalPage(&page.pageData, r, orderRefused)
+	if status == http.StatusConflict {
+		b.requestRefusal(r, &page)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = b.templates().ExecuteTemplate(w, "requests.html", page)
+}
+
+// requestRefusal links only to the selection, never back to a submitted
+// payment or consent. An offer review can use the same notices before ordering.
+func (b *browser) requestRefusal(r *http.Request, page *requestPageData) {
+	var choices, anchor string
+	if _, order := submittedOrder(r); order {
+		b.refusalPage(&page.pageData, r, orderRefused)
+		selection := submittedCheckout(r).selection(page.Lang)
+		selection.Del("lang")
+		choices = selection.Encode()
+		switch page.View {
+		case "terms-not-accepted":
+			anchor = "#terms-accepted"
+		case "project-start-required":
+			anchor = "#project-start"
+		case "checkout-pace-start":
+			anchor = "#checkout-pace-early-start"
+		}
+	} else if page.View == "pace-change-terms" || page.View == "pace-change-start" {
+		// The order already exists. Return to this plan's review on that order.
+		b.refusalPage(&page.pageData, r, paceChangeRefused)
+		choices = "pace=" + url.QueryEscape(r.PostForm.Get("pace"))
+		anchor = "#pace-early-start"
+		if page.View == "pace-change-terms" {
+			anchor = "#pace-terms-accepted"
+		}
+	} else {
+		return
+	}
+	if choices != "" {
+		page.RetryURL += "&" + choices
+		page.LanguageURL += "&" + choices
+	}
+	page.RetryURL += anchor
 }
 
 func (b *browser) requestPage(r *http.Request, view string, d projectRequest, rows []projectRequest, problem string) requestPageData {

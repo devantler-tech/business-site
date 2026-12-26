@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words sikkert fundet bestillingen leveringsfrist afklare opdateringer
+// cspell:words sikkert fundet bestillingen leveringsfrist afklare opdateringer måneden færdigt viste startdato ændring
 
 import (
 	"context"
@@ -156,19 +156,20 @@ func TestOrderOutcomeThatIsNotKnown(t *testing.T) {
 }
 
 func TestOrderRefusalExplainsHowToContinue(t *testing.T) {
+	cases := []struct {
+		err            error
+		en, da, anchor string
+	}{
+		{errTermsNotAccepted, "Accept the agreement terms", "Accepter aftalebetingelserne", "#terms-accepted"},
+		{errProjectStartRequired, "Confirm that you want work to begin", "Bekræft, at du ønsker arbejdet", "#project-start"},
+		{errDeliveryWindowRequired, "with a delivery window", "med en leveringsfrist", ""},
+		{errUpdateTermsRequired, "confirm the update coverage", "afklare vilkårene for opdateringer", ""},
+		{errUpdateTermsAck, "Acknowledge the update coverage", "Bekræft vilkårene for opdateringer", ""},
+	}
 	b := &browser{foundation: &Foundation{}}
 	path := "/portal/requests/" + proposalRequestID
-	for _, lang := range []string{"en", "da"} {
-		for _, tc := range []struct {
-			err    error
-			en, da string
-		}{
-			{errTermsNotAccepted, "Accept the agreement terms", "Accepter aftalebetingelserne"},
-			{errProjectStartRequired, "Confirm that you want work to begin", "Bekræft, at du ønsker arbejdet"},
-			{errDeliveryWindowRequired, "with a delivery window", "med en leveringsfrist"},
-			{errUpdateTermsRequired, "confirm the update coverage", "afklare vilkårene for opdateringer"},
-			{errUpdateTermsAck, "Acknowledge the update coverage", "Bekræft vilkårene for opdateringer"},
-		} {
+	for _, tc := range cases {
+		for _, lang := range []string{"en", "da"} {
 			r := httptest.NewRequest(http.MethodPost, path+"/orders", nil)
 			r.SetPathValue("id", proposalRequestID)
 			r.PostForm = url.Values{"lang": {lang}}
@@ -179,12 +180,86 @@ func TestOrderRefusalExplainsHowToContinue(t *testing.T) {
 			if lang == "da" {
 				reason, link = tc.da, "Åbn forespørgsel"
 			}
-			anchor := map[error]string{errProjectStartRequired: "#project-start", errTermsNotAccepted: "#terms-accepted"}[tc.err]
-			wantLink := `href="` + path + "?lang=" + lang + anchor + `">` + link + "</a>"
+			wantLink := `href="` + path + "?lang=" + lang + tc.anchor + `">` + link + "</a>"
 			if w.Code != http.StatusConflict || !strings.Contains(page, "<h1>"+refusalText[orderRefused][lang]+"</h1>") ||
 				!strings.Contains(page, reason) || !strings.Contains(page, wantLink) {
 				t.Errorf("%s: wrong outcome, reason or request link for %v", lang, tc.err)
 			}
+		}
+	}
+}
+
+func TestCheckoutPaceRefusalRestoresTheReview(t *testing.T) {
+	b := billingFixture(t)
+	for lang, reason := range map[string]string{"en": "Pace starts on the first day of the month after", "da": "Pace begynder den 1. i måneden efter"} {
+		path := invoicePacePath + "?lang=" + lang + "&pace=pace-medium&addon=statistics"
+		status, body, _ := b.request(http.MethodGet, path, nil, "")
+		form := checkoutFormFields(t, status, body, lang)
+		form.Set("collection", "invoice")
+		form["addon"] = []string{"pace-medium:1:1500", "statistics:1:75"}
+		form.Del("pace_early_start")
+		status, body, _ = b.request(http.MethodPost, invoicePacePath+"/orders", form, b.site.URL)
+		if status != http.StatusConflict || !strings.Contains(body, reason) || !strings.Contains(body, refusalText[orderRefused][lang]) {
+			t.Errorf("%s: wrong checkout Pace refusal (%d)", lang, status)
+		}
+		link := checkoutContactLink(t, body, map[string]string{"en": "Open request", "da": "Åbn forespørgsel"}[lang])
+		target, err := url.Parse(link)
+		if err != nil || target.Path != invoicePacePath || target.Fragment != "checkout-pace-early-start" || target.Query().Get("lang") != lang {
+			t.Errorf("%s: wrong checkout recovery target", lang)
+			continue
+		}
+		review := mustPage(t, b, target.RequestURI())
+		for _, field := range []string{`id="checkout-pace-early-start"`, `value="pace-medium:1:1500"`, `value="statistics:1:75"`} {
+			if !strings.Contains(review, field) {
+				t.Errorf("%s: restored checkout missing %s", lang, field)
+			}
+		}
+	}
+	noOrders(t, b)
+}
+
+func TestExistingOrderPaceRefusalReturnsToTheMissingConsent(t *testing.T) {
+	b, _ := invoicePaceFixture(t)
+	for lang, heading := range map[string]string{"en": "Your Pace change was not saved", "da": "Din ændring af Pace blev ikke gemt"} {
+		path := invoicePacePath + "?lang=" + lang + "&pace=pace-medium"
+		for field, anchor := range map[string]string{"terms_accepted": "pace-terms-accepted", "early_start": "pace-early-start"} {
+			review := mustPage(t, b, path)
+			_, fragment, _ := strings.Cut(review, `action="`+invoicePacePath+`/pace-change"`)
+			form := url.Values{"lang": {lang}, "confirmation": {"yes"}, "terms_accepted": {"yes"}, "early_start": {"yes"}}
+			for _, name := range []string{"csrf_token", "order", "pace", "pace_review"} {
+				form.Set(name, hostingFormField(t, fragment, name))
+			}
+			form.Del(field)
+			status, body, _ := b.request(http.MethodPost, invoicePacePath+"/pace-change", form, b.site.URL)
+			if status != http.StatusConflict || !strings.Contains(body, "<h1>"+heading+"</h1>") || strings.Contains(body, refusalText[orderRefused][lang]) {
+				t.Errorf("%s %s: wrong Pace change outcome (%d)", lang, field, status)
+			}
+			reason := map[string]string{"en": "start date shown", "da": "viste startdato"}[lang]
+			if field == "terms_accepted" {
+				reason = map[string]string{"en": "Accept the agreement terms", "da": "Accepter aftalebetingelserne"}[lang]
+			}
+			if !strings.Contains(body, reason) {
+				t.Errorf("%s: missing guidance for %s", lang, field)
+			}
+			link := checkoutContactLink(t, body, map[string]string{"en": "Open request", "da": "Åbn forespørgsel"}[lang])
+			if link != path+"#"+anchor || !strings.Contains(mustPage(t, b, path), `id="`+anchor+`"`) {
+				t.Errorf("%s %s: wrong recovery link", lang, field)
+			}
+		}
+	}
+	if count, _, _, _ := paceAgreements(t, b); count != 0 {
+		t.Fatal("a refused change created a Pace agreement")
+	}
+}
+
+func TestPaceStorageFailureDoesNotClaimRefusal(t *testing.T) {
+	for lang, refused := range map[string]string{"en": "Your Pace change was not saved", "da": "Din ændring af Pace blev ikke gemt"} {
+		b := &browser{foundation: &Foundation{}}
+		r := httptest.NewRequest(http.MethodPost, invoicePacePath+"/pace-change?lang="+lang, nil)
+		w := httptest.NewRecorder()
+		b.paceMutationResult(w, r, "pace-medium", errTriageStorage)
+		if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), refused) || strings.Contains(w.Body.String(), refusalText[orderRefused][lang]) {
+			t.Errorf("%s: uncertain Pace outcome treated as a refusal", lang)
 		}
 	}
 }

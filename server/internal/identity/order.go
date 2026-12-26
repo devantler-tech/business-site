@@ -20,6 +20,7 @@ var copenhagen = mustLocation("Europe/Copenhagen")
 var errOrderIntakePaused = errors.New("new orders are paused")
 var (
 	errProjectStartRequired = errors.New("the customer must request the project start before ordering")
+	errPaceStartRequired    = errors.New("the customer must confirm when Pace starts")
 	errTermsNotAccepted     = errors.New("the customer must accept the agreement terms before ordering")
 )
 
@@ -426,7 +427,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		return projectOrder{}, errProposalConflict
 	}
 	if pace != nil && !mc.PaceEarlyStart {
-		return projectOrder{}, errProjectStartRequired
+		return projectOrder{}, errPaceStartRequired
 	}
 	// The order takes the client's launch place, if one is open, at the price
 	// the client was shown; if the last place went in between, the client
@@ -796,6 +797,8 @@ func (b *browser) clientOrderResult(w http.ResponseWriter, r *http.Request, err 
 		b.renderRequests(w, r, http.StatusConflict, "terms-not-accepted", projectRequest{ID: r.PathValue("id")}, nil, "")
 	case errors.Is(err, errProjectStartRequired):
 		b.renderRequests(w, r, http.StatusConflict, "project-start-required", projectRequest{ID: r.PathValue("id")}, nil, "")
+	case errors.Is(err, errPaceStartRequired):
+		b.renderRequests(w, r, http.StatusConflict, "checkout-pace-start", projectRequest{ID: r.PathValue("id")}, nil, "")
 	case errors.Is(err, errLaunchChanged):
 		// The receipt shows the order form again at the new price.
 		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&launch=ended", http.StatusSeeOther)

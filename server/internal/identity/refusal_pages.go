@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words fundet
+// cspell:words fundet ændring
 
 import (
 	"net/http"
@@ -9,7 +9,8 @@ import (
 
 const (
 	// orderRefused answers an attempt that was refused before it saved an order.
-	orderRefused = "order-refused"
+	orderRefused      = "order-refused"
+	paceChangeRefused = "pace-change-refused"
 	// orderUnconfirmed answers an order whose outcome the portal cannot know.
 	orderUnconfirmed = "order-unconfirmed"
 	// formRefused answers any other form that was refused, such as an expired one.
@@ -80,6 +81,8 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 	case pageMissing:
 		path = "/portal/"
 		title, danish = "Page not found", "Siden blev ikke fundet"
+	case paceChangeRefused:
+		title, danish = "Your Pace change was not saved", "Din ændring af Pace blev ikke gemt"
 	default:
 		return
 	}
