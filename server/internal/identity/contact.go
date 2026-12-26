@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/mail"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/jackc/pgx/v5"
 	"github.com/justinas/nosurf"
 )
@@ -44,14 +44,6 @@ func contactText(s string, limit int, required bool) bool {
 	return true
 }
 
-func contactEmail(email string) bool {
-	if !contactText(email, 254, true) || email != strings.TrimSpace(email) {
-		return false
-	}
-	address, err := mail.ParseAddress(email)
-	return err == nil && address.Address == email && address.Name == ""
-}
-
 // parseContact accepts only bounded, single-value contact fields and a valid
 // expected revision. Submitted record IDs and verification claims are rejected.
 func parseContact(r *http.Request) (contactData, error) {
@@ -70,7 +62,7 @@ func parseContact(r *http.Request) (contactData, error) {
 			return contactData{}, ErrDenied
 		}
 	}
-	d := contactData{Name: r.PostForm.Get("name"), Email: r.PostForm.Get("email"), Company: r.PostForm.Get("company")}
+	d := contactData{Name: r.PostForm.Get("name"), Email: submittedEmail(r.PostForm), Company: r.PostForm.Get("company")}
 	if !contactText(d.Name, 120, true) || !contactText(d.Company, 160, false) || !contactEmail(d.Email) {
 		return contactData{}, ErrDenied
 	}
@@ -248,10 +240,15 @@ func recoverContact(r *http.Request, current contactData) (contactData, bool) {
 		{"country", 5, &current.Billing.Country}, {"cvr", 16, &current.Billing.CVR}, {"vat_number", 20, &current.Billing.VATNumber}, {"street", 160, &current.Billing.Street},
 		{"zip", 16, &current.Billing.Zip}, {"city", 80, &current.Billing.City}, {"invoice_email", 254, &current.InvoiceEmail}} {
 		if values := r.PostForm[field.key]; len(values) == 1 && contactText(values[0], field.max, false) {
-			if *field.to != values[0] {
+			value := values[0]
+			if strings.HasSuffix(field.key, "email") {
+				// Chrome sends the ASCII name of a domain; show it as the customer wrote it.
+				value = mail.ReadableAddress(value)
+			}
+			if *field.to != value {
 				current.EmailVerified = false
 			}
-			*field.to = values[0]
+			*field.to = value
 		}
 	}
 	if choice := r.PostForm["invoice_emails"]; len(choice) == 1 && (choice[0] == "yes" || choice[0] == "no") {
@@ -304,7 +301,7 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case conflict:
 			b.renderContact(w, r, 409, recovered, "conflict", false, authority)
-		case errors.Is(err, errBillingDetails):
+		case errors.Is(err, errBillingDetails) || !contactEmail(submittedEmail(r.PostForm)):
 			b.renderContact(w, r, 400, recovered, "billing", false, authority)
 		default:
 			b.renderContact(w, r, 400, recovered, "invalid", false, authority)
@@ -358,6 +355,13 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 		page.FormError = "Your contact details were not saved. Correct this and save again:"
 		page.FieldErrors = contactFieldErrors(r.PostForm)
 	}
+	if problem == "" && d.Revision > 0 {
+		// The address was saved before the form refused it.
+		page.FieldErrors = savedEmailErrors(d)
+		if len(page.FieldErrors) > 0 {
+			page.FormError = "Email from us can’t reach you. Correct this and save:"
+		}
+	}
 	if problem == "conflict" {
 		page.FormError = "Your profile has changed since this form was opened. Reload your contact details before saving again."
 	}
@@ -383,6 +387,9 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 		}
 		if problem == "billing" {
 			page.FormError = "Dine kontaktoplysninger blev ikke gemt. Ret dette, og gem igen:"
+		}
+		if problem == "" && len(page.FieldErrors) > 0 {
+			page.FormError = "Vores e-mails kan ikke nå dig. Ret dette, og gem:"
 		}
 		if problem == "conflict" {
 			page.FormError = "Din profil er ændret, siden formularen blev åbnet. Genindlæs dine kontaktoplysninger, før du gemmer igen."

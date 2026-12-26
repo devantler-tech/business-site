@@ -626,7 +626,10 @@
 {{define "processing-schedule-order-notice"}}{{if eq .Lang `da`}}Devantler Tech skal gøre databehandleraftalen i tilbuddet færdig, før du kan bestille. Du får et opdateret tilbud her på siden.{{else}}Devantler Tech needs to finish the data processing agreement in this offer before you can order. The updated offer will appear on this page.{{end}} {{template "ask-about-offer" .}}{{end -}}
 {{define "missing-contact-details" -}}
 <div id="missing-contact-details" role="status">
-  <p>{{if and .MissingDetails.Contact .MissingDetails.Billing}}
+  <p>{{if .MissingDetails.Email}}
+    {{- if eq .Lang "da"}}Vores e-mails kan ikke nå den adresse, du har gemt. Ret den, før du bestiller, så du kan få din ordrebekræftelse.{{if .MissingDetails.Billing}} Udfyld også land og adresse til fakturaen.{{end}}
+    {{- else}}Email from us can’t reach the address you saved. Correct it before you order, so that you can get your order confirmation.{{if .MissingDetails.Billing}} Also add your country and address for the invoice.{{end}}{{end}}
+  {{- else if and .MissingDetails.Contact .MissingDetails.Billing}}
     {{- if eq .Lang "da"}}Udfyld navn, e-mail, land og adresse, før du kan bestille. Du får ordrebekræftelsen på e-mail, og adressen skal stå på fakturaen.
     {{- else}}Before you can order, add your name, email, country and address. You get the order confirmation by email, and the invoice needs your address.{{end}}
   {{- else if .MissingDetails.Contact}}
@@ -636,7 +639,7 @@
     {{- if eq .Lang "da"}}Udfyld land og adresse, før du kan bestille. De skal stå på fakturaen.
     {{- else}}Before you can order, add your country and address. The invoice needs them.{{end}}
   {{- end}} {{if eq .Lang "da"}}Bagefter kommer du tilbage hertil{{if .OrderAddons}} med dine tilvalg{{end}}.{{else}}You then return here{{if .OrderAddons}} with your add-ons{{end}}.{{end}}</p>
-  <a class="button" href="{{.ContactEditURL}}">{{if eq .Lang "da"}}Udfyld dine oplysninger{{else}}Add your details{{end}}</a>
+  <a class="button" href="{{.ContactEditURL}}">{{if eq .Lang "da"}}{{if .MissingDetails.Email}}Ret dine oplysninger{{else}}Udfyld dine oplysninger{{end}}{{else}}{{if .MissingDetails.Email}}Correct your details{{else}}Add your details{{end}}{{end}}</a>
 </div>
 {{- end -}}
 {{define "delivery-window-order-notice"}}{{if eq .Lang `da`}}Devantler Tech skal opdatere dette tilbud med en leveringsfrist, før du kan bestille.{{else}}Devantler Tech needs to update this quote with a delivery window before you can order.{{end}}{{end -}}

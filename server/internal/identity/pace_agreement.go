@@ -178,6 +178,9 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if (!ending && quote.Terms == nil) || quote.Selected == nil || quote.Fingerprint(order, lang) != fingerprint {
 		return errPaceReviewChanged
 	}
+	if !ending && recipient != "" && !contactEmail(recipient) {
+		return errContactDetailsRequired
+	}
 	subject, body := paceConfirmationMail(quote, o.VAT, lang, portal, request)
 	if (!ending && s.sender() == nil) || recipient == "" || portal == "" || utf8.RuneCountInString(body) > orderConfirmationMaxRunes {
 		return errOrderConfirmation
@@ -236,6 +239,10 @@ func (b *browser) paceMutationResult(w http.ResponseWriter, r *http.Request, add
 	case errors.Is(err, errPaceReviewChanged):
 		query.Set("pace", addon)
 		query.Set("pace-review", "changed")
+	case errors.Is(err, errContactDetailsRequired):
+		// The page says what to correct before the customer can buy Pace.
+		http.Redirect(w, r, "/portal/contact?lang="+language(r), http.StatusSeeOther)
+		return
 	case err == nil:
 	default:
 		b.clientOrderResult(w, r, err)
