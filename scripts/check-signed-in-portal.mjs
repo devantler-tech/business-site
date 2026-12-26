@@ -52,6 +52,7 @@ const zitadel = platform("customer-identity/helm-release-zitadel.yaml").spec.val
 const dex = platform("customer-identity/helm-release-dex.yaml").spec.values;
 const theme = platform("customer-identity/config-map-dex-theme.yaml");
 const database = platform("customer-identity/cluster.yaml").spec.imageName.match(/:(\d+\.\d+)-/)[1];
+const loginRoute = platform("customer-identity/http-route-dex.yaml").spec.rules;
 const runtime = platform("tenants/business-site/external-secret-runtime.yaml").spec.target.template.data;
 // Production's own addresses, which only exist inside the closed network here.
 const login = dex.config.issuer;
@@ -71,6 +72,9 @@ const images = {
   database: `postgres:${database}`,
 };
 
+const contactSetting = "PORTAL_CONTACT_VERIFICATION_FLAG";
+const contactAdded = !runtime["portal-settings"].includes(`${contactSetting}=`);
+
 /** Production's portal settings, without its payment and preview blocks. Anything
  * else that production fills in has to be listed here, or the check stops. */
 function portalSettings(values) {
@@ -89,6 +93,10 @@ function portalSettings(values) {
     }
     depth += opens - closes;
   }
+  // Production leaves this off, and the check has to be able to pass before it goes on.
+  if (contactAdded) {
+    lines.push(`${contactSetting}={"defaultVariant":"on","variants":[{"name":"on","value":true}]}`);
+  }
   const settings = `${lines.join("\n")}\n`;
   assert.equal(depth, 0, "production's portal settings have an unclosed block");
   assert.ok(!settings.includes("{{"), "production fills in a portal setting that this check does not know");
@@ -98,6 +106,22 @@ function portalSettings(values) {
 // --- The closed network -------------------------------------------------------
 
 const databaseHosts = ["customer-identity-db-rw.customer-identity.svc", "business-site-portal-db-rw.business-site.svc"];
+
+/** The front door to the broker, taking only the methods and paths that production's route takes. */
+function brokerRoute() {
+  const allowed = loginRoute
+    .flatMap((rule) => rule.matches)
+    .map(({ method, path: at = { type: "PathPrefix", value: "/" }, ...rest }, index) => {
+      assert.ok(
+        method && ["Exact", "PathPrefix"].includes(at.type) && Object.keys(rest).length === 0,
+        "production routes the sign-in broker in a way that this check does not know",
+      );
+      const prefix = at.value.replace(/\/$/, "");
+      const paths = at.type === "Exact" ? at.value : `${prefix} ${prefix}/*`.trim();
+      return `@m${index} {\n    method ${method}\n    path ${paths}\n  }\n  reverse_proxy @m${index} dex:5556\n`;
+    });
+  return `route {\n  ${allowed.join("  ")}  respond 404\n  }`;
+}
 
 /** One authority and one certificate for every name production uses. */
 function certificates() {
@@ -312,7 +336,7 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
     `{\n  auto_https off\n  admin off\n}\n${site(
       accounts,
       "reverse_proxy zitadel:8080",
-    )}${site(login, "reverse_proxy dex:5556")}${site(
+    )}${site(login, brokerRoute())}${site(
       portal,
       "reverse_proxy portal:8080",
     )}${site(inbox, "reverse_proxy mail:8025")}${site(staff, `respond \`${discovery}\``)}`,
@@ -595,11 +619,11 @@ const submit = (page) =>
   Promise.all([page.waitForLoadState("load"), page.locator("button[type=submit]").first().click()]);
 const shown = (page, selector) => page.locator(selector).first().isVisible();
 
-/** Answer the sign-in service's pages in whatever order it shows them, up to the portal. */
-async function signIn(page, person) {
+/** Answer the sign-in service's pages in whatever order it shows them, up to the portal page that has this form. */
+async function signIn(page, person, arrived = "form[action*='/logout']") {
   for (let step = 0; step < 15; step++) {
     await page.waitForLoadState("load");
-    if (page.url().startsWith(`${portal}/`) && (await shown(page, "form[action*='/logout']"))) return;
+    if (page.url().startsWith(`${portal}/`) && (await shown(page, arrived))) return;
     const alert = page.locator(".lgn-error").first();
     if (await alert.isVisible()) throw new Error(`the sign-in service says: ${(await alert.innerText()).trim()}`);
     if (await shown(page, "#loginName")) await page.fill("#loginName", person.email);
@@ -649,7 +673,7 @@ async function visit(browser) {
 }
 
 const press = (page, name) =>
-  Promise.all([page.waitForLoadState("load"), page.getByRole("button", { name, exact: true }).first().click()]);
+  Promise.all([page.waitForEvent("load"), page.getByRole("button", { name, exact: true }).first().click()]);
 
 /** The operator's own search under Customers. */
 async function findCustomer(page, email) {
@@ -671,6 +695,37 @@ const step = (text) => {
   passed.push(text);
   console.log(`ok - ${text}`);
 };
+
+/** Save an address in the portal, ask the sign-in provider to confirm it, and read what the page then says. */
+async function confirmContact(page, customer, email) {
+  await page.goto(`${portal}/contact?lang=en`);
+  await page.fill("#contact-name", customer.name);
+  await page.fill("#contact-email", email);
+  await press(page, "Save contact details");
+  const saved = page.locator("#contact-pending");
+  assert.match(await saved.innerText(), /^This contact email is not verified\./);
+  await press(page, "Confirm with your sign-in provider");
+  await signIn(page, customer, "form.contact-form");
+  const alert = page.locator(".form-error");
+  const problem = (await alert.isVisible()) ? await alert.innerText() : "";
+  await page.goto(`${portal}/contact?lang=en`);
+  assert.equal(await page.inputValue("#contact-email"), email);
+  return { problem, saved: await saved.innerText() };
+}
+
+async function contactAddress(page, customer) {
+  const emails = async () => (await call("GET", `${inbox}/api/v1/messages?limit=1`)).total;
+  const before = await emails();
+  const other = await confirmContact(page, customer, "another.address@example.com");
+  assert.match(other.problem, /could not be confirmed\. Reload your contact details and use the same sign-in account/);
+  assert.match(other.saved, /^This contact email is not verified\./);
+  step("A contact address that the sign-in provider does not know stays unconfirmed, and the page says what to do.");
+  const own = await confirmContact(page, customer, customer.email);
+  assert.equal(own.problem, "");
+  assert.match(own.saved, /^Confirmed by your sign-in provider\./);
+  assert.equal(await emails(), before, "confirming a contact address sent an email");
+  step("The customer confirms the address they sign in with. The portal shows it as confirmed and sends no email.");
+}
 
 async function closedAccount(browser, { api, customers, operator }) {
   const customer = { email: "clara.customer@example.com", name: "Clara Customer", password: secret() };
@@ -704,8 +759,9 @@ async function closedAccount(browser, { api, customers, operator }) {
   await submit(home);
   await home.goto(`${portal}/sign-in?lang=en`);
   await signIn(home, customer);
-  await home.context().close();
   step("The customer opens the emailed invitation, chooses a password, adds a second factor and reaches the portal.");
+  await contactAddress(home, customer);
+  await home.context().close();
 
   await (await until("the customer in the directory", () => findCustomer(office, customer.email))).click();
   assert.equal(await office.locator(".customer-account-details .operator-status").innerText(), "Active");
@@ -783,6 +839,7 @@ const summary = [
   // The reason stays in the job log: an error can quote what a service answered.
   ...(failure ? ["- ❌ The next step failed. The job log says why."] : []),
   "",
+  ...(contactAdded ? ["Production has contact confirmation switched off. This check switched it on.", ""] : []),
   `Portal ${portalVersion}, sign-in service ${zitadel.image.tag.split("@")[0]},`,
   `broker ${dex.image.tag.split("@")[0]}, PostgreSQL ${database}.`,
 ];
