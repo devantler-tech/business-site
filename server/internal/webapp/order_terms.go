@@ -57,13 +57,45 @@ func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
 	if err != nil {
 		return TermsSnapshot{}, err
 	}
-	// Orders copy the terms once at start, so terms may never change by the clock.
-	for _, site := range a.scheduled {
-		if later, err := orderTerms(site.files); err != nil || later != result {
-			return TermsSnapshot{}, ErrArtifact
-		}
+	if !a.sameTerms(result) {
+		return TermsSnapshot{}, ErrArtifact
 	}
 	return result, nil
+}
+
+// sameTerms reports whether every scheduled version has exactly these terms.
+// Orders copy the terms once at start, so terms may never change by the clock.
+func (a *Artifact) sameTerms(terms TermsSnapshot) bool {
+	for _, site := range a.scheduled {
+		// An unreadable page yields empty terms, which equal only empty terms.
+		if later, _ := orderTerms(site.files); later != terms {
+			return false
+		}
+	}
+	return true
+}
+
+// CheckScheduledTerms refuses a package whose terms, processing agreement, address
+// or phone change at a set moment. It runs while the package is built, because a
+// running server would otherwise only stop taking orders. The address is still a
+// placeholder then, so every version gets the same stand-in first.
+func (a *Artifact) CheckScheduledTerms() error {
+	if len(a.scheduled) == 0 {
+		return nil
+	}
+	checked := a
+	if a.HasCompanySlots() {
+		var err error
+		if checked, err = a.WithCompanyDisclosure("Address line 1\nAddress line 2"); err != nil {
+			return err
+		}
+	}
+	// A site without published terms takes no orders, and then no version may have them.
+	terms, _ := orderTerms(checked.files)
+	if !checked.sameTerms(terms) {
+		return ErrArtifact
+	}
+	return nil
 }
 
 // orderTerms reads the terms of one version of the site.

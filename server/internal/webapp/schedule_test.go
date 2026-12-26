@@ -222,3 +222,72 @@ func TestScheduledVersionsShowTheRelease(t *testing.T) {
 		t.Fatal("a scheduled home page without the release link was accepted")
 	}
 }
+
+func TestPackageCheckRefusesTermsThatChangeByTheClock(t *testing.T) {
+	const phone = `<a data-company-phone href="tel:+4512345678">+45 12 34 56 78</a></body>`
+	for _, tc := range []struct {
+		name, page, old, changed string
+	}{
+		{"terms", "terms/index.html", "Keep this complete agreement.", "Another agreement."},
+		{"Danish terms", "da/terms/index.html", "Gem hele denne aftale.", "En anden aftale."},
+		{"missing terms", "terms/index.html", `data-legal-page="terms"`, ""},
+		{"offer", "terms/index.html", `data-legal-page="terms"`, `data-legal-page="terms" data-offer-profile="pace"`},
+		{"address", "company/index.html", "<address data-company-address data-pagefind-ignore>", "<address data-company-address data-pagefind-ignore><span>Extra</span>"},
+		{"phone", "company/index.html", "</body>", phone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := orderTermsFixture()
+			// The scheduled page differs as real builds do: other file names, the same text.
+			ordinary := string(source[tc.page].Data)
+			source[firstMoment+tc.page] = &fstest.MapFile{Data: []byte("<!-- another build -->" + ordinary)}
+			a, err := Load(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = a.CheckScheduledTerms(); err != nil {
+				t.Fatalf("the same text was refused: %v", err)
+			}
+			if !strings.Contains(ordinary, tc.old) {
+				t.Fatalf("the fixture lacks %q", tc.old)
+			}
+			source[firstMoment+tc.page] = &fstest.MapFile{Data: []byte(strings.Replace(ordinary, tc.old, tc.changed, 1))}
+			if a, err = Load(source); err != nil {
+				t.Fatal(err)
+			}
+			if a.CheckScheduledTerms() == nil {
+				t.Fatal("a changed text was accepted")
+			}
+		})
+	}
+	// A site without terms takes no orders, so there is nothing to compare.
+	a, err := Load(scheduledFixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = a.CheckScheduledTerms(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPackageCheckComparesTheProcessingAgreement(t *testing.T) {
+	source := orderTermsFixture()
+	agreement := func(text string) *fstest.MapFile {
+		return &fstest.MapFile{Data: []byte(`<main data-processing-agreement="2026-12-01"><h1>Agreement</h1><p>` + text + `</p></main>`)}
+	}
+	source["processing-agreement/index.html"], source["da/processing-agreement/index.html"] = agreement("Same."), agreement("Samme.")
+	source[firstMoment+"processing-agreement/index.html"] = agreement("Same.")
+	a, err := Load(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = a.CheckScheduledTerms(); err != nil {
+		t.Fatal(err)
+	}
+	source[firstMoment+"processing-agreement/index.html"] = agreement("Different.")
+	if a, err = Load(source); err != nil {
+		t.Fatal(err)
+	}
+	if a.CheckScheduledTerms() == nil {
+		t.Fatal("a changed processing agreement was accepted")
+	}
+}
