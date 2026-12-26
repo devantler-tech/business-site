@@ -70,9 +70,9 @@
       <div class="offers">{#each t.offers as offer}<article class="offer" id={offer.id === "service" && t.integrationOffer ? "offer-service" : offer.id === "app" && t.webAppOffer ? "offer-web-app" : undefined} data-offer={offer.id} data-setup={offer.setup} data-monthly={offer.monthly}>
         <h3>{offer.title}</h3><p class="offer-description">{offer.description}</p>
         <div class="price"><span class="price-label">{t.starting}</span>
-          <!-- Each label comes first, so a screen reader hears "normal price …, launch price …"; CSS shows the amount above it. -->
+          <!-- Each label comes first, then its amount, then what it costs afterwards: the order a screen reader reads. CSS shows the amount on top. -->
           <div class="price-pair"><p class="normal-price"><span>{t.normalLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><b>{money(offer.setup)}</b></p>
-            <p class="launch-price" data-launch-setup={offer.launchSetup}><span>{t.launchLabel}. {t.launchAfter} {money(offer.setup)}{" "}{#if t.vatMarker}(<span class="vat-marker">{t.vatMarker}</span>){/if}</span><strong>{money(offer.launchSetup)}</strong></p></div></div>
+            <p class="launch-price" data-launch-setup={offer.launchSetup}><span>{t.launchLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><strong>{money(offer.launchSetup)}</strong><span class="launch-after">{t.launchAfter} {money(offer.setup)}{" "}{#if t.vatMarker}(<span class="vat-marker">{t.vatMarker}</span>){/if}</span></p></div></div>
         <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}</p>
         <ul>{#each offer.includes as item}<li>{item}</li>{/each}</ul>
         <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contactAbout} {lowerFirst(offer.title)}<span aria-hidden="true">↗</span></a>
@@ -209,6 +209,8 @@
   /* Normal and launch prices side by side at the same size; each label sits under its amount. */
   .price-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1.25rem; max-width: 32rem; margin-top: .35rem; }
   .normal-price, .launch-price { display: flex; flex-direction: column-reverse; justify-content: flex-end; margin: 0; }
+  .launch-price strong { order: 1; }
+  .launch-price .launch-after { order: -1; }
   .price-pair b, .price-pair strong { font-size: clamp(1.3rem, 5.6vw, 2rem); font-weight: 600; letter-spacing: -.05em; line-height: 1.2; white-space: nowrap; }
   .price-pair b { color: var(--price-normal); }
   .price-pair strong { color: var(--accent); }
