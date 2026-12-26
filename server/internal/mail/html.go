@@ -114,7 +114,7 @@ func wrapped(data []byte) []byte {
 // only choose the language of the document and its button.
 var danishSubjects = map[string]bool{
 	"Ordrebekræftelse": true, "Kvittering": true, "Din": true, "Dit": true, "Vi": true,
-	"Beslutning": true, "Begrundelse": true, "Bekræftelse": true,
+	"Beslutning": true, "Begrundelse": true, "Bekræftelse": true, "Ny": true, "Et": true, "En": true,
 }
 
 // Styles are inline, because some clients drop the style element. That element

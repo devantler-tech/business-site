@@ -552,6 +552,19 @@ is sent.
   refusal are tried again after one minute, later up to one hour. An unconfirmed attempt is never
   repeated, so accounting software does not get the same invoice twice. The operator's page shows it.
 
+### Emails to the operator
+
+With `PORTAL_OPERATOR_MAIL` set, the operator gets a short Danish email for each new request, accepted or
+declined offer, order and withdrawal. It says what happened and links to the request. It holds nothing
+from the customer, not even a name. Without the setting nothing is recorded or sent.
+
+- The mail worker finds the events itself (`portal_operator_mails`, migration v113). What the customer does
+  never waits for the email and cannot fail because of it.
+- One event gives one email. A definite failure is tried again after one minute, later up to one hour. An
+  uncertain attempt is never repeated.
+- Events older than seven days are not announced, so turning the emails on does not send the portal's history.
+  The request list stays the complete overview.
+
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
 terms and complete body have separate SHA256 references. The shared

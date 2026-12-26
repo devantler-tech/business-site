@@ -880,3 +880,10 @@ The migration adds a queue with one email per shared offer version, deleted toge
 offer, and records the language a request was written in. Offers that were shared
 earlier get no email. The runtime gets SELECT, INSERT and UPDATE on the queue. Apply v112 to both
 stores before deploying the runtime.
+
+## v113 emails the operator about customers' actions
+
+The migration adds a list with one row per event the operator is emailed about, deleted together with
+the request. Nothing is backfilled. The runtime gets SELECT, INSERT and UPDATE on the list. Apply v113
+to both stores before deploying the runtime. The runtime writes to the list only when
+`PORTAL_OPERATOR_MAIL` is set.
