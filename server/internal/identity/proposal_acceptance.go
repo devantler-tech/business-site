@@ -433,6 +433,14 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, err)
 		return
 	}
+	// The review names the same price as the offer and the order.
+	var launch *launchPlace
+	if (invoiceOption || cardOption) && company != operatorWorkspace && b.foundation.orderIntakeReady(ctx) {
+		if launch, err = b.foundation.readLaunchOffer(ctx, p, nil, &review.Proposal); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	// The company orders internally, so billing countries do not apply to it.
 	if company != operatorWorkspace && (review.Proposal.OneTimeMinor > 0 || review.Proposal.MonthlyMinor > 0) {
 		sale, hold := b.foundation.cardOffer(r.Context(), p)
@@ -478,6 +486,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	page.ScheduleHold = proposalScheduleGate(client, review.Proposal) != nil
 	page.AcceptanceHeld = deliveryErr != nil || updatesErr != nil || page.ScheduleHold
 	page.Review, page.SharedProposal = &review, &review.Proposal
+	page.Launch = launch
 	if !page.AcceptanceHeld && (invoiceOption || cardOption || cardCountryHold) {
 		page.BillingEnabled, page.InvoiceOption, page.CardOption = true, invoiceOption, cardOption
 		page.CardCountryHold, page.CardHold = cardCountryHold, cardHold
