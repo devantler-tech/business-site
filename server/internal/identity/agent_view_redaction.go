@@ -124,7 +124,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[customerWorkspaceChoice](): {"ID": agentSafe, "Name": agentName},
 	reflect.TypeFor[featureState]():            {"Pace": agentSafe},
 	reflect.TypeFor[homeOfferAction]():         {"ID": agentSafe, "Title": agentFreeText},
-	reflect.TypeFor[homeRequestSummary]():      {"ID": agentSafe, "Stage": agentSafe, "Title": agentFreeText},
+	reflect.TypeFor[homeRequestSummary]():      {"ID": agentSafe, "Stage": agentSafe, "Title": agentFreeText, "ProjectTitle": agentFreeText},
 	reflect.TypeFor[hostingCoverage]():         {"Scope": agentFreeText, "State": agentSafe},
 	reflect.TypeFor[hostingNoticeDecision](): {
 		"Basis": agentFreeText, "DeliveryStatus": agentSafe, "Facts": agentFreeText, "Measure": agentFreeText,
@@ -172,8 +172,9 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"ProcessingTitle": agentSafe,
 	},
 	reflect.TypeFor[paceChangeReview]():  {"Previous": agentSafe, "TermsHash": agentSafe},
-	reflect.TypeFor[paceProjectOption](): {"Order": agentSafe, "Title": agentFreeText},
+	reflect.TypeFor[paceProjectOption](): {"Order": agentSafe, "Request": agentSafe, "Product": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[paceReview]():        {"Key": agentSafe, "Kind": agentSafe, "Reason": agentFreeText},
+	reflect.TypeFor[paceRelease]():       {"Key": agentSafe},
 	reflect.TypeFor[paceUsageSummary](): {
 		"FundedTime": agentSafe, "Month": agentSafe, "Paid": agentSafe, "PerHour": agentSafe, "Worked": agentSafe,
 	},

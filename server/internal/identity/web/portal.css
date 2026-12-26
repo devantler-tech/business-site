@@ -457,7 +457,8 @@ select {
   max-inline-size: 26rem;
 }
 
-p + .pace-review-form {
+p + .pace-review-form,
+.pace-review-form + .pace-review-form {
   margin-block-start: 1rem;
 }
 
@@ -1249,6 +1250,12 @@ main:has(.request-composer) {
 .request-composer p {
   font-size: 0.9rem;
   margin-block: 0.45rem 0;
+}
+
+/* A directly referenced hidden element still supplies a description.
+   Keep the reference visible and hide just its contents without scripting. */
+:where(#request-product:has(option[value="other"]:not(:checked)) + #request-product-hint) > #request-assessment {
+  display: none;
 }
 
 .request-composer-options {

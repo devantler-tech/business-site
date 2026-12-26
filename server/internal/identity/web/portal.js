@@ -71,7 +71,14 @@ if (requestOptions) {
     }
     features.hidden = choices.every((choice) => choice.hidden)
   }
-  for (const field of [product, project, hosting]) field?.addEventListener('change', refreshOptions)
+  // Only a new selection supplies a default. Keep the customer's own choice
+  // on validation errors, browser history and later changes to other fields.
+  project?.addEventListener('change', () => {
+    const suggested = project.selectedOptions[0]?.dataset.projectProduct
+    if (suggested) product.value = suggested
+    refreshOptions()
+  })
+  for (const field of [product, hosting]) field.addEventListener('change', refreshOptions)
   window.addEventListener('pageshow', refreshOptions)
   refreshOptions()
 }

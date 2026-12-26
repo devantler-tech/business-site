@@ -44,6 +44,12 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 	}
 	cases := []privilegeCase{
 		{"restricted", "SET ROLE portal_runtime", true},
+		{"readable Pace releases", "GRANT SELECT ON portal_pace_releases TO portal_runtime; SET ROLE portal_runtime", false},
+		{"writable Pace releases", "GRANT INSERT ON portal_pace_releases TO portal_runtime; SET ROLE portal_runtime", false},
+		{"missing Pace release state", "REVOKE EXECUTE ON FUNCTION portal_pace_release_state(text,text,text,uuid) FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"public Pace release", "GRANT EXECUTE ON FUNCTION portal_release_pace_feature(text,text,text,uuid,bigint,integer,text,text) TO PUBLIC; SET ROLE portal_runtime", false},
+		{"delegated Pace facts", "GRANT EXECUTE ON FUNCTION portal_pace_work_facts(text,timestamptz) TO portal_runtime WITH GRANT OPTION; SET ROLE portal_runtime", false},
+		{"unconfined Pace text reader", "ALTER FUNCTION portal_pace_read_revision(text) SET search_path=public,pg_temp; SET ROLE portal_runtime", false},
 		{"missing hosting report INSERT", "REVOKE INSERT ON portal_issue_reports FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"editable hosting report", "GRANT UPDATE(reason) ON portal_issue_reports TO portal_runtime; SET ROLE portal_runtime", false},
 		{"deletable hosting report", "GRANT DELETE ON portal_issue_reports TO portal_runtime; SET ROLE portal_runtime", false},

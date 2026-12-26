@@ -414,9 +414,10 @@ preview only its own capabilities. Worker execution and unrecognized flags have 
 production mapping. `portal-work-queue` admits the calls of the client-work queue
 ([ADR 0032](../docs/adr/0032-client-work-queue.md)), which nothing makes yet. A project is
 served only while its own gates are open too, up to `portal-work-eligibility`, and an
-included fix only while `portal-included-tasks` and `portal-hosting-periods` are. A gate
-that cannot be read is closed. `portal-pace-work` and `portal-pace-unattended` are
-reserved for the queue; nothing reads them yet.
+included fix only while `portal-included-tasks` and `portal-hosting-periods` are. A Pace
+feature is served only while `portal-pace-work` and the proposal gates are open, and
+only after the operator released it. A gate that cannot be read is closed.
+`portal-pace-unattended` is reserved for the queue; nothing reads it yet.
 Current issuer/subject invitations and membership still authorize every private session;
 the profile grants no role, agreement, payment evidence or work authority.
 Before listening, the real command still verifies its restricted database login
@@ -667,7 +668,7 @@ existing 90-second budget. Source CI requires both, with no conditional or error
 step. Separately, use Node 24 from the
 repository root to run `node --test scripts/portal-request-limits.test.mjs` against
 the actual served browser asset. The required source CI job explicitly sets up
-Node 24 and runs all seven controls unconditionally; its runtime contract rejects
+Node 24 and runs every control unconditionally. Its runtime contract rejects
 a missing, conditional or error-tolerant browser check. Moving these controls to
 their own runtime does not make them optional.
 

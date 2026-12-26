@@ -235,9 +235,10 @@ func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) (
 }
 
 type requestSelection struct {
-	position requestHistoryPosition
-	limit    int
-	openOnly bool
+	position     requestHistoryPosition
+	limit        int
+	openOnly     bool
+	projectOrder string
 }
 
 func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string, selection requestSelection) ([]projectRequest, error) {
@@ -248,12 +249,15 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	if id != "" && !opaqueRequestID.MatchString(id) {
 		return nil, pgx.ErrNoRows
 	}
-	order := `AND ($6='' OR q.submitted_at<$7 OR (q.submitted_at=$7 AND q.id>$6))
- ORDER BY q.submitted_at DESC,q.id`
+	cursor := `AND ($6='' OR q.submitted_at<$7 OR (q.submitted_at=$7 AND q.id>$6))`
+	order := ` ORDER BY q.submitted_at DESC,q.id`
 	position := selection.position
-	if position.Newer {
-		order = `AND (q.submitted_at>$7 OR (q.submitted_at=$7 AND q.id<$6))
- ORDER BY q.submitted_at,q.id DESC`
+	if selection.projectOrder != "" {
+		// A project's open features fit on one page. Show the oldest first.
+		order = ` ORDER BY q.submitted_at,q.id`
+	} else if position.Newer {
+		cursor = `AND (q.submitted_at>$7 OR (q.submitted_at=$7 AND q.id<$6))`
+		order = ` ORDER BY q.submitted_at,q.id DESC`
 	}
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
@@ -264,8 +268,8 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
  LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
  WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked
  AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5)
- AND (NOT $8::boolean OR c.request_id IS NULL) `+order+` LIMIT $9`,
-		client, p.issuer, p.subject, id, p.membershipIncarnation, position.ID, position.Submitted, selection.openOnly, selection.limit)
+ AND (NOT $8::boolean OR c.request_id IS NULL) AND ($10='' OR q.project_order_id=$10) `+cursor+order+` LIMIT $9`,
+		client, p.issuer, p.subject, id, p.membershipIncarnation, position.ID, position.Submitted, selection.openOnly, selection.limit, selection.projectOrder)
 	if err != nil {
 		return nil, ErrDenied
 	}
@@ -626,8 +630,13 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 		}
 	}
+	if err = b.foundation.loadProjectQueue(ctx, p, client, &page); err != nil {
+		b.triageError(w, r, err)
+		return
+	}
 	var html bytes.Buffer
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
+		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
 		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")
@@ -696,6 +705,8 @@ type requestPageData struct {
 	HistoryOlder      string
 	RecordedStages    map[string]requestStage
 	ProjectOptions    []paceProjectOption
+	PaceProject       *paceProjectOption
+	PaceRequests      []projectRequest
 	SharedProposal    *projectProposal
 	Review            *proposalReview
 	Acceptances       []proposalAcceptance
@@ -850,7 +861,7 @@ func (p requestPageData) receiptStage() requestStage {
 	case p.Request.Cancelled() != nil:
 		return "request-cancelled"
 	case p.Request.FinishedFeature() != nil:
-		return "feature-finished"
+		return "request-closed"
 	case p.Request.ProjectOrder != "":
 		return "feature-received"
 	case p.Order != nil && p.Order.Withdrawn != nil:
@@ -876,6 +887,9 @@ func (p requestPageData) receiptStage() requestStage {
 
 func (p requestPageData) ListStage(d projectRequest) string {
 	stage := p.RecordedStages[d.ID].forRevision(d.Revision)
+	if stage == "" && d.ProjectOrder != "" && d.Closed == nil {
+		stage = "feature-received"
+	}
 	if stage == "" {
 		return ""
 	}
@@ -969,9 +983,18 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		return
 	}
 	if enabled {
-		page.ProjectOptions, err = b.foundation.readPaceProjectOptions(ctx, client)
+		page.ProjectOptions, err = b.foundation.readPaceProjectOptions(ctx, client, projectRequest{})
 		if err != nil {
 			b.render(w, r, 503, "unavailable", "", "")
+			return
+		}
+	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		// Match the link against this workspace's current options. Never
+		// silently turn an unavailable project into a request for an offer.
+		query, parseErr := url.ParseQuery(r.URL.RawQuery)
+		if parseErr != nil || !page.selectPaceProject(query) {
+			http.NotFound(w, r)
 			return
 		}
 	}

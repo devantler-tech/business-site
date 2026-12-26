@@ -20,7 +20,7 @@
       <form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/finished">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">
         <input type="hidden" name="lang" value="{{.Lang}}">
-        <button type="submit">{{if eq .Lang `da`}}Markér som færdig{{else}}Mark as finished{{end}}</button>
+        <button type="submit">{{if eq .Lang `da`}}Afslut forespørgsel{{else}}Close request{{end}}</button>
       </form>
       {{end}}
       {{- if and (not .Detail) (or .PracticeRequests .PracticeAvailable)}}
@@ -48,7 +48,7 @@
 <p role="status">{{if eq $.Lang `da`}}Annulleret af kunden den{{else}}Cancelled by the customer on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC. {{if eq $.Lang `da`}}Den kan ikke længere tilbydes eller bestilles.{{else}}It can no longer be quoted or ordered.{{end}}</p>
 {{- end}}
 {{- with .FinishedFeature}}
-<p>{{if eq $.Lang `da`}}Afsluttet den{{else}}Finished on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC</p>
+<p>{{if eq $.Lang `da`}}Afsluttet den{{else}}Closed on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC</p>
 {{- end}}
 <dl class="request-receipt request-detail-summary">
   <div>
@@ -90,6 +90,21 @@
     {{else if eq .Reason `hosting-price`}} · {{if eq $.Lang `da`}}Afventer kundens godkendelse af hostingprisen{{else}}Waiting for the customer to approve the hosting price{{end}}{{end}}
   </p>
   {{end}}
+  {{- with .Release.At}}
+  <p><strong>{{if eq $.Lang `da`}}Frigivet til arbejde{{else}}Released for work{{end}}</strong> <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC</p>
+  <p>{{if eq $.Lang `da`}}Hvis kunden ændrer forespørgslen, skal du læse og frigive den igen.{{else}}If the customer changes the request, you must read and release it again.{{end}}</p>
+  {{- end}}
+  {{- if .Release.CanRelease}}
+  <p id="pace-release-note">{{if eq $.Lang `da`}}Læs forespørgslen, før du frigiver den. Vent, hvis hosting bliver dyrere. Du godkender hverken pris eller omfang.{{else}}Read the request before you release it. Wait if hosting would cost more. You approve neither price nor size.{{end}}</p>
+  <form class="operator-form pace-review-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/pace-release">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="key" value="{{.Release.Key}}">
+    <input type="hidden" name="seen" value="{{.Revision}}">
+    <input type="hidden" name="text" value="{{.Release.Text}}">
+    <button type="submit" name="hosting" value="unchanged" aria-describedby="pace-release-note">{{if eq $.Lang `da`}}Frigiv til arbejde med den nuværende pris for hosting{{else}}Release for work at the current hosting price{{end}}</button>
+  </form>
+  {{- end}}
   {{if or .CanPause .CanResume}}
   <form class="operator-form pace-review-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/pace-review">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
@@ -430,6 +445,7 @@
     <div>
       <a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}">{{.Title}}</a>
       <p class="operator-inbox-workspace">
+        {{- with .ProjectTitle}}<span>Pace · {{.}}</span>{{end}}
         {{if .Inbox.Workspace}}{{.Inbox.Workspace}}{{else if $.PracticeRequests}}{{if eq $.Lang `da`}}Kundevisning{{else}}Client Preview{{end}}{{else}}{{if eq $.Lang `da`}}Arbejdsområde uden navn{{else}}Unnamed workspace{{end}}{{end}}
         <span>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</span>
       </p>
