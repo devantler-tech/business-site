@@ -2,7 +2,7 @@
   import CustomerScope from "#lib/CustomerScope.svelte";
   import Shell from "#lib/Shell.svelte";
   import { statisticsEvent, statisticsEvents, type StatisticsEvent } from "../../../../src/components/business/visitor-statistics";
-  import { linkedInUrl } from "../../../../src/components/business/business-copy";
+  import { linkedInUrl, withdrawalCopy } from "../../../../src/components/business/business-copy";
   import { portalCopy } from "../../../../src/components/business/portal-copy";
   import { homeStructuredData } from "../../../../src/components/business/structured-data";
   import coachingOriginal from "../../../../src/assets/ascoaching-homepage.jpg?url";
@@ -13,6 +13,7 @@
   let { data }: { data: ReturnType<typeof load> } = $props();
   let t = $derived(data.home);
   let portal = $derived(portalCopy[data.locale]);
+  let withdrawal = $derived(withdrawalCopy[data.locale]);
   // Click events for contact and sign-in links; no attributes while statistics are off.
   const track = (name: StatisticsEvent, details: Record<string, string> = {}) => statisticsEvent(data.statistics, name, details);
   let home = $derived(data.locale === "da" ? "/da/" : "/");
@@ -70,8 +71,8 @@
         <h3>{offer.title}</h3><p class="offer-description">{offer.description}</p>
         <div class="price"><span class="price-label">{t.starting}</span>
           <!-- Each label comes first, so a screen reader hears "normal price …, launch price …"; CSS shows the amount above it. -->
-          <div class="price-pair"><p class="normal-price"><span>{t.normalLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><del>{money(offer.setup)}</del></p>
-            <p class="launch-price" data-launch-setup={offer.launchSetup}><span>{t.launchLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><strong>{money(offer.launchSetup)}</strong></p></div></div>
+          <div class="price-pair"><p class="normal-price"><span>{t.normalLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><b>{money(offer.setup)}</b></p>
+            <p class="launch-price" data-launch-setup={offer.launchSetup}><span>{t.launchLabel}. {t.launchAfter} {money(offer.setup)}{" "}{#if t.vatMarker}(<span class="vat-marker">{t.vatMarker}</span>){/if}</span><strong>{money(offer.launchSetup)}</strong></p></div></div>
         <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}</p>
         <ul>{#each offer.includes as item}<li>{item}</li>{/each}</ul>
         <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contactAbout} {lowerFirst(offer.title)}<span aria-hidden="true">↗</span></a>
@@ -93,6 +94,7 @@
       </article></div>
       <p class="launch-note" data-launch-offer>{t.launchNote}</p>
       <p class="price-note">{t.priceNote}</p>
+      <p class="price-note" data-withdrawal>{withdrawal.text} <a href={`${home}terms/#withdrawal`}>{withdrawal.link}</a>.</p>
       {#if t.addons}<div class="addons" data-addons><h3>{t.addons.title}</h3><p>{t.addons.intro}</p><ul>{#each t.addons.items as addon}<li data-addon={addon.id} data-price={addon.price}><b>{addon.title}</b>: {data.locale === "en" ? `${t.currency} ` : ""}{format(addon.price)}{data.locale === "da" ? ` ${t.currency}` : ""}{addon.monthly ? ` ${t.addons.perMonth}` : ""}{addon.each ? ` ${t.addons.each}` : ""}<br><span>{addon.description}</span></li>{/each}</ul></div>{/if}
       <div class="scope-notes">
         <div>
@@ -206,8 +208,8 @@
   /* Normal and launch prices side by side at the same size; each label sits under its amount. */
   .price-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1.25rem; max-width: 32rem; margin-top: .35rem; }
   .normal-price, .launch-price { display: flex; flex-direction: column-reverse; justify-content: flex-end; margin: 0; }
-  .price-pair del, .price-pair strong { font-size: clamp(1.3rem, 5.6vw, 2rem); font-weight: 600; letter-spacing: -.05em; line-height: 1.2; white-space: nowrap; }
-  .price-pair del { color: var(--price-normal); text-decoration-thickness: 2px; }
+  .price-pair b, .price-pair strong { font-size: clamp(1.3rem, 5.6vw, 2rem); font-weight: 600; letter-spacing: -.05em; line-height: 1.2; white-space: nowrap; }
+  .price-pair b { color: var(--price-normal); }
   .price-pair strong { color: var(--accent); }
   .price-pair > p > span { font-size: .74rem; color: var(--muted); max-width: 14rem; }
   .price-pair .vat-marker { font-size: inherit; }
