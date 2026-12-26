@@ -12,9 +12,26 @@ REPOSITORY_OSV_SCANNER_CLI_EXECUTABLE: ["bash", "/github/workspace/scripts/scan-
 # A cold Grype scan can spend 30 seconds checking for a database update and
 # five minutes downloading it. Leave time to validate the database and scan.
 REPOSITORY_GRYPE_TIMEOUT_SECONDS: 420
+# app.html is only the frame around every page. Each page adds its own title, and a second
+# one here would replace it in the browser. djlint still checks the rest of the file.
+HTML_HTMLHINT_FILTER_REGEX_EXCLUDE: (^|/)web/src/app\.html$
 HTML_HTMLHINT_CONFIG_FILE: .htmlhintrc
 # The required workflow scans the server module from a nested workspace.
 HTML_HTMLHINT_RULES_PATH: /github/workspace
+# .checkov.baseline accepts eleven findings, each for one named job. Nine ask for an image that
+# Kustomize copies in from the web app; scripts/check-tenant-package.mjs requires the finished
+# jobs to run exactly that pinned image. Two ask for a network policy, which the platform
+# repository holds. Every other finding still fails the scan.
+REPOSITORY_CHECKOV_ARGUMENTS:
+  - "--baseline"
+  - "/github/workspace/.checkov.baseline"
+  - "--output-baseline-as-skipped"
+# Trivy reads neither file unless it is named.
+REPOSITORY_TRIVY_ARGUMENTS:
+  - "--ignorefile"
+  - "/github/workspace/.trivyignore.yaml"
+  - "--config-data"
+  - "/github/workspace/.trivy/data"
 SPELL_CSPELL_CONFIG_FILE: .cspell.public.json
 SPELL_CSPELL_RULES_PATH: /github/workspace
 SPELL_CSPELL_PRE_COMMANDS:
