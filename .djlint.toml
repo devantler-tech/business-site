@@ -1,0 +1,4 @@
+# app.html is only the frame around every page. The site adds the title, the description and
+# the language of each page when it is built.
+[per-file-ignores]
+'(^|/)web/src/app\.html$' = "H016,H030,H055"
