@@ -673,16 +673,19 @@ Never supply the removal writer or a migration login.
 The check reads all human accounts in creation order against one read-only
 portal snapshot. A membership in any workspace, including suspended access,
 or an open invitation protects the account. Staff and operators are excluded.
-The last day is 30 Copenhagen calendar days after permanent removal or,
-for an unused invitation, its end. Without a withdrawal timestamp, use seven
-days before expiry as a conservative starting point for attention. A later
-unused invitation cannot extend a former member's deadline.
+The last day is the Copenhagen date of the stored deadline, 720 hours after
+permanent removal. If the latest removal lacks a closure record, the check
+flags a missing date for attention today, even if an older closure has a
+deadline. For an unused invitation, count from its end. Without a
+withdrawal timestamp, use seven days before expiry as a conservative starting
+point for attention. A later unused invitation cannot extend a former member's
+deadline.
 
-| Exit | Termination message | Meaning |
-| --- | --- | --- |
-| 0 | `customer-retention/v1 clear` | Complete check with nothing due now |
-| 2 | `customer-retention/v1 action` | Attention needed today, including unresolved requests or missing dates |
-| 1 | `customer-retention/v1 incomplete` | No reliable result. Retry the entire check |
+| Exit | Termination message                | Meaning                                                                |
+|------|------------------------------------|------------------------------------------------------------------------|
+| 0    | `customer-retention/v1 clear`      | Complete check with nothing due now                                    |
+| 2    | `customer-retention/v1 action`     | Attention needed today, including unresolved requests or missing dates |
+| 1    | `customer-retention/v1 incomplete` | No reliable result. Retry the entire check                             |
 
 Complete checks write one JSON line with counts for `inspected`, `protected`,
 `upcoming`, `dueToday`, `overdue` and `undated`. The separate `pending` count

@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const retentionIssuer = "https://issuer.example.invalid"
+const retentionIssuer = customeridentity.PortalIssuer
 
 type retentionDirectory struct {
 	ids       []string
@@ -42,7 +42,7 @@ func (d *retentionDirectory) RetentionPage(_ context.Context, offset uint64) ([]
 	d.reads = append(d.reads, offset)
 	n := uint64(len(d.ids))
 	var page []customeridentity.Account
-	for _, id := range d.ids[offset:min(n, offset+customeridentity.AccountPageSize)] {
+	for _, id := range d.ids[offset:min(n, offset+customeridentity.AccountPageSize+1)] {
 		page = append(page, customeridentity.Account{ID: id, Profile: customeridentity.Profile{Name: "private", Email: "private@example.invalid"}})
 	}
 	if offset > 0 {
@@ -51,8 +51,10 @@ func (d *retentionDirectory) RetentionPage(_ context.Context, offset uint64) ([]
 			return nil, 0, errors.New("private diagnostic")
 		case "shift":
 			page[0].ID = "shift"
+		case "lookahead":
+			page[1].ID = "replacement"
 		case "cycle":
-			page[1].ID = d.ids[0]
+			page[2].ID = d.ids[0]
 		case "short":
 			page = page[:1]
 		case "changed total":
@@ -101,6 +103,16 @@ func TestRetentionCheckPortalSnapshot(t *testing.T) {
 		owner.Close()
 	}
 	closeAccount("closing", -29)
+	// A later removal without its closure cannot borrow the first deadline
+	// or become dated through an expired invitation.
+	closeAccount("unrecorded", -12)
+	member("unrecorded", "client-b", false)
+	fixtureExec(t, pool, `DELETE FROM portal_memberships WHERE subject=$1`, subject("unrecorded"))
+	invite("unrecorded", "client-b", -1, false)
+	closeAccount("tied", -12)
+	member("tied", "client-b", false)
+	fixtureExec(t, pool, `DELETE FROM portal_memberships WHERE subject=$1`, subject("tied"))
+	fixtureExec(t, migrationDB(t), `UPDATE portal_membership_transitions SET recorded_at=$2 WHERE subject=$1 AND client_id='client-b'`, subject("tied"), noon.AddDate(0, 0, -12))
 	closeAccount("former", -41)
 	invite("former", "client-b", -2, false)
 	closeAccount("back", -38)
@@ -111,6 +123,8 @@ func TestRetentionCheckPortalSnapshot(t *testing.T) {
 	invite("suspended", "client-b", -38, false)
 	invite("expired", "client-a", -30, false)
 	invite("withdrawn", "client-b", 2, true)
+	invite("demo-only", previewWorkspace, -40, false)
+	invite("internal-only", operatorWorkspace, -40, false)
 	member("elsewhere", "client-b", false)
 	invite("elsewhere", "client-a", -46, false)
 	fixtureExec(t, pool, `INSERT INTO portal_memberships(issuer,subject,client_id,role) VALUES($1,$2,$3,'operator'),($1,$4,$3,'operator')`, retentionIssuer, subject("operator"), operatorWorkspace, subject("past-operator"))
@@ -122,11 +136,14 @@ func TestRetentionCheckPortalSnapshot(t *testing.T) {
 		want CustomerRetention
 	}{
 		{"empty", nil, CustomerRetention{}},
+		{"fictional and internal access", []string{"demo-only", "internal-only"}, CustomerRetention{Inspected: 2, Protected: 2}},
 		{"approaching", []string{"withdrawn", "closing"}, CustomerRetention{Inspected: 2, Upcoming: 2, NextActionOn: day(1)}},
 		{"withdrawal bound", []string{"withdrawn"}, CustomerRetention{Inspected: 1, Upcoming: 1, NextActionOn: day(25)}},
 		{"last day", []string{"expired"}, CustomerRetention{Inspected: 1, DueToday: 1, NextActionOn: day(0)}},
 		{"expired reinvitation", []string{"former"}, CustomerRetention{Inspected: 1, Overdue: 1, NextActionOn: day(0)}},
 		{"unknown date", []string{"unknown"}, CustomerRetention{Inspected: 1, Undated: 1, NextActionOn: day(0)}},
+		{"missing latest closure", []string{"unrecorded"}, CustomerRetention{Inspected: 1, Undated: 1, NextActionOn: day(0)}},
+		{"ambiguous latest closure", []string{"tied"}, CustomerRetention{Inspected: 1, Undated: 1, NextActionOn: day(0)}},
 		{"protected", []string{"back", "invited-again", "suspended", "elsewhere", "configured", "operator", "past-operator", "staff"}, CustomerRetention{Inspected: 8, Protected: 8}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -145,6 +162,12 @@ func TestRetentionCheckPortalSnapshot(t *testing.T) {
 		ids = append(ids, fmt.Sprintf("private-%02d", n))
 	}
 	wanted := CustomerRetention{Inspected: 54, Protected: 8, Upcoming: 2, DueToday: 1, Overdue: 1, Undated: 42, NextActionOn: day(0)}
+	t.Run("replacement at unchanged total", func(t *testing.T) {
+		d := &retentionDirectory{ids: ids[:26], fault: "lookahead"}
+		if got, err := read(d); err != ErrDenied || got != (CustomerRetention{}) {
+			t.Fatal("the 26th identity changed without invalidating the scan")
+		}
+	})
 	for _, fault := range []string{"later failure", "short", "shift", "cycle", "changed total", "role", "last control"} {
 		t.Run(fault, func(t *testing.T) {
 			d := &retentionDirectory{ids: ids, fault: fault}
@@ -164,6 +187,12 @@ func TestRetentionCheckPortalSnapshot(t *testing.T) {
 		})
 	}
 	fixtureExec(t, pool, `INSERT INTO portal_customer_deletions(issuer,subject,provider_organization,provider_created_at) VALUES($1,$2,'test-org','2026-01-01T00:00:00Z')`, retentionIssuer, subject("former"))
+	for _, badIssuer := range []string{retentionIssuer + "/", "https://wrong.example.invalid"} {
+		d := &retentionDirectory{ids: []string{"former"}}
+		if got, err := CheckCustomerRetention(ctx, pool, badIssuer, operators, d, "control"); err != ErrDenied || got != (CustomerRetention{}) || d.controls != 0 {
+			t.Error("wrong issuer hid an outstanding request")
+		}
+	}
 	for _, ids := range [][]string{nil, {"former"}} {
 		got, err := read(&retentionDirectory{ids: ids})
 		if err != nil || !got.NeedsAction() || got.Pending != 1 || got.NextActionOn != day(0) || got.Overdue != 0 {
@@ -190,14 +219,14 @@ func TestRetentionCheckPortalSnapshot(t *testing.T) {
 
 func TestRetentionCheckCalendarDay(t *testing.T) {
 	for want, start := range map[string]time.Time{
-		"2027-03-29": time.Date(2027, time.February, 27, 23, 30, 0, 0, copenhagen),
-		"2027-11-19": time.Date(2027, time.October, 20, 0, 30, 0, 0, copenhagen),
+		"2027-03-30": time.Date(2027, time.February, 27, 23, 30, 0, 0, copenhagen),
+		"2027-11-18": time.Date(2027, time.October, 20, 0, 30, 0, 0, copenhagen),
 	} {
 		end := start.Add(720 * time.Hour)
 		var report CustomerRetention
 		report.record(want, &end)
 		if report.DueToday != 1 || report.NextActionOn != want || !report.NeedsAction() {
-			t.Fatal("clock change moved deadline")
+			t.Error("clock change moved deadline")
 		}
 	}
 }

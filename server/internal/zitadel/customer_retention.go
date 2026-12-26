@@ -2,7 +2,6 @@ package zitadel
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strconv"
 
@@ -36,9 +35,7 @@ func (c *Client) RetentionPage(ctx context.Context, offset uint64) ([]customerid
 			return nil, 0, ErrUnavailable
 		}
 		seen[u.ID] = true
-		if len(accounts) < customeridentity.AccountPageSize {
-			accounts = append(accounts, customeridentity.Account{ID: u.ID})
-		}
+		accounts = append(accounts, customeridentity.Account{ID: u.ID})
 	}
 	return accounts, *total, nil
 }
@@ -84,17 +81,33 @@ func (c *Client) NoProviderRoles(ctx context.Context, id string) (bool, error) {
 
 func (c *Client) rolesAbsent(ctx context.Context, id, path, filter string) (bool, error) {
 	query := userRoleQuery(id, filter)
+	type role struct {
+		User struct {
+			ID string `json:"id"`
+		} `json:"user"`
+	}
 	var payload struct {
 		Pagination *struct {
 			Total *uint64 `json:"totalResult,string"`
 		} `json:"pagination"`
-		Administrators []json.RawMessage `json:"administrators"`
-		Authorizations []json.RawMessage `json:"authorizations"`
+		Administrators []role `json:"administrators"`
+		Authorizations []role `json:"authorizations"`
 	}
 	status, err := c.call(ctx, http.MethodPost, path, query, &payload, nil)
-	if err != nil || status != http.StatusOK || payload.Pagination == nil || payload.Pagination.Total == nil ||
-		(*payload.Pagination.Total == 0 && len(payload.Administrators)+len(payload.Authorizations) != 0) {
+	if err != nil || status != http.StatusOK || payload.Pagination == nil || payload.Pagination.Total == nil {
 		return false, ErrUnavailable
 	}
-	return *payload.Pagination.Total == 0, nil
+	rows, other := payload.Authorizations, payload.Administrators
+	if path == permissionService+"ListAdministrators" {
+		rows, other = other, rows
+	}
+	if other != nil || uint64(len(rows)) != min(*payload.Pagination.Total, 2) {
+		return false, ErrUnavailable
+	}
+	for _, row := range rows {
+		if row.User.ID != id {
+			return false, ErrUnavailable
+		}
+	}
+	return len(rows) == 0, nil
 }

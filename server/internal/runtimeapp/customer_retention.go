@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/devantler-tech/business-site/server/internal/identity"
 	"github.com/devantler-tech/business-site/server/internal/zitadel"
 )
@@ -72,5 +73,5 @@ func retentionSettings(settings map[string]string) bool {
 			return false
 		}
 	}
-	return len(settings) == len(required)
+	return len(settings) == len(required) && settings["PORTAL_OIDC_ISSUER"] == customeridentity.PortalIssuer
 }

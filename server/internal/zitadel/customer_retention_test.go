@@ -17,6 +17,7 @@ func TestRetentionDirectoryEvidence(t *testing.T) {
 	const machine = `{"userId":"control","state":"USER_STATE_ACTIVE","details":{"resourceOwner":"customers"},"machine":{}}`
 	const human = `{"userId":"person","state":"USER_STATE_INACTIVE","details":{"creationDate":"2020-04-04T00:00:00Z","resourceOwner":"customers"},"human":{"profile":{"displayName":"private"},"email":{"email":"private@example.invalid"}}}`
 	var reply string
+	var adminReply string
 	var query struct {
 		Query struct {
 			Offset string
@@ -53,7 +54,11 @@ func TestRetentionDirectoryEvidence(t *testing.T) {
 		default:
 			t.Fatal("unexpected service operation")
 		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(reply))}, nil
+		body := reply
+		if adminReply != "" && req.URL.Path == permissionService+"ListAdministrators" {
+			body = adminReply
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})})
 	if err != nil {
 		t.Fatal(err)
@@ -87,10 +92,37 @@ func TestRetentionDirectoryEvidence(t *testing.T) {
 	if ok, err := client.NoProviderRoles(ctx, "person"); !ok || err != nil || len(paths) != 2 || paths[0] != authorizationService+"ListAuthorizations" || paths[1] != permissionService+"ListAdministrators" {
 		t.Fatal("incomplete role checks")
 	}
-	reply = `{"pagination":{"totalResult":"1"}}`
+	for _, reply = range []string{
+		`{"pagination":{"totalResult":"1"}}`,
+		`{"pagination":{"totalResult":"1"},"administrators":[{"user":{"id":"person"}}]}`,
+		`{"pagination":{"totalResult":"2"},"authorizations":[{"user":{"id":"person"}}]}`,
+		`{"pagination":{"totalResult":"1"},"authorizations":[{"user":{"id":"other"}}]}`,
+	} {
+		if ok, err := client.NoProviderRoles(ctx, "person"); ok || err != ErrUnavailable {
+			t.Error("malformed evidence hid a due account")
+		}
+	}
+	reply = `{"pagination":{"totalResult":"1"},"authorizations":[{"user":{"id":"person"}}]}`
 	if ok, err := client.NoProviderRoles(ctx, "person"); ok || err != nil {
 		t.Fatal("privileged account not protected")
 	}
+	reply = `{"pagination":{"totalResult":"0"}}`
+	for _, adminReply = range []string{
+		`{"pagination":{"totalResult":"1"}}`,
+		`{"pagination":{"totalResult":"1"},"authorizations":[{"user":{"id":"person"}}]}`,
+		`{"pagination":{"totalResult":"1"},"administrators":[{}]}`,
+		`{"pagination":{"totalResult":"3"},"administrators":[{"user":{"id":"person"}}]}`,
+		`{"pagination":{"totalResult":"2"},"administrators":[{"user":{"id":"person"}},{"user":{"id":"other"}}]}`,
+	} {
+		if ok, err := client.NoProviderRoles(ctx, "person"); ok || err != ErrUnavailable {
+			t.Fatal("uncertain administrator accepted")
+		}
+	}
+	adminReply = `{"pagination":{"totalResult":"3"},"administrators":[{"user":{"id":"person"}},{"user":{"id":"person"}}]}`
+	if ok, err := client.NoProviderRoles(ctx, "person"); ok || err != nil {
+		t.Fatal("complete administrator page refused")
+	}
+	adminReply = ""
 	for _, reply = range []string{`{}`, `{"pagination":{}}`, `{"pagination":{"totalResult":"0"},"authorizations":[{}]}`, `{"private":`} {
 		if ok, err := client.NoProviderRoles(ctx, "person"); ok || err != ErrUnavailable {
 			t.Fatal("uncertain privilege read accepted")

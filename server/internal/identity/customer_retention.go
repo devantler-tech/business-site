@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"net/url"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
@@ -30,6 +29,8 @@ type CustomerRetention struct {
 	NextActionOn string `json:"nextActionOn,omitempty"`
 }
 
+// NeedsAction reports deadlines due today or earlier and unresolved cases.
+// It never grants permission to remove an account.
 func (r CustomerRetention) NeedsAction() bool {
 	return r.DueToday+r.Overdue+r.Undated+r.Pending > 0
 }
@@ -98,8 +99,7 @@ func walkCustomerAccounts(ctx context.Context, list func(context.Context, uint64
 // continuation token survives a failed read. A retry starts at page zero.
 func CheckCustomerRetention(ctx context.Context, pool *pgxpool.Pool, issuer string, operators []string, reader CustomerRetentionReader, control string) (CustomerRetention, error) {
 	var empty CustomerRetention
-	u, err := url.Parse(issuer)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.String() != issuer ||
+	if issuer != customeridentity.PortalIssuer ||
 		pool == nil || reader == nil || control == "" || ctx.Err() != nil {
 		return empty, ErrDenied
 	}
@@ -122,15 +122,26 @@ func CheckCustomerRetention(ctx context.Context, pool *pgxpool.Pool, issuer stri
 		result.NextActionOn = today
 	}
 	var expected uint64
+	var lookahead string
 	list := func(ctx context.Context, offset uint64) ([]customeridentity.Account, bool, error) {
 		page, total, err := reader.RetentionPage(ctx, offset)
 		if offset == 0 {
 			expected = total
 		}
-		if err != nil || total != expected || total < offset || uint64(len(page)) != min(total-offset, customeridentity.AccountPageSize) {
+		const size = customeridentity.AccountPageSize
+		if err != nil || total != expected || total < offset || uint64(len(page)) != min(total-offset, size+1) {
 			return nil, false, ErrDenied
 		}
-		return page, total-offset > uint64(len(page)), nil
+		// The walker checks the last processed account at page[0]. The
+		// provider also showed the next account, which must be page[1].
+		if offset != 0 && (len(page) < 2 || page[1].ID != lookahead) {
+			return nil, false, ErrDenied
+		}
+		if len(page) > size {
+			lookahead = page[size].ID
+			return page[:size], true, nil
+		}
+		return page, false, nil
 	}
 	err = walkCustomerAccounts(ctx, list, func(page []customeridentity.Account) error {
 		result.Inspected += len(page)
@@ -142,40 +153,43 @@ func CheckCustomerRetention(ctx context.Context, pool *pgxpool.Pool, issuer stri
 	return result, nil
 }
 
-// Count Copenhagen calendar days from the original event, even across a
-// change of clocks. Stored closure deadlines use elapsed hours.
+// Read the stored instant exactly as the portal does, including across a
+// change of clocks. The deadline already includes the retention interval.
 func retentionLastDay(deadline time.Time) string {
-	return deadline.Add(-720*time.Hour).In(copenhagen).AddDate(0, 0, 30).Format(time.DateOnly)
+	return deadline.In(copenhagen).Format(time.DateOnly)
 }
 
 // Keep the directory's retention facts independent of presentation. A
 // suspended membership still protects the sign-in. Invitations cannot extend
 // a former member's deadline. Withdrawal has no timestamp, so use the earliest
-// possible day, seven days before expiration, for attention only.
-const customerRetentionFactsSQL = `WITH former AS (
- SELECT h.subject,count(c.membership_event)>0 AS closed,greatest(max(c.remove_by),max(h.recorded_at)+interval '720 hours') AS remove_by
- FROM portal_membership_transitions h
- LEFT JOIN portal_customer_account_closures c ON c.membership_event=h.incarnation
- WHERE h.issuer=$1 AND h.subject=ANY($2::text[]) AND h.role='client' AND h.kind='delete' AND h.client_id NOT IN ($3,$4)
- GROUP BY h.subject
-), ended AS (
+// possible day, seven days before expiration, for attention only. Select the
+// latest removal first. On a tie a missing closure wins over a dated one.
+const customerRetentionFactsSQL = `WITH ended AS (
  SELECT i.subject,max(CASE WHEN i.revoked THEN i.expires_at-interval '168 hours' ELSE i.expires_at END)+interval '720 hours' AS remove_by
  FROM portal_invitations i
  WHERE i.issuer=$1 AND i.subject=ANY($2::text[]) AND (i.revoked OR i.expires_at<=now())
  GROUP BY i.subject
 )
- SELECT person.subject, h.subject IS NOT NULL AS former, CASE WHEN h.closed THEN h.remove_by END AS deadline,
+ SELECT person.subject, h.recorded_at IS NOT NULL AS former, h.remove_by AS deadline,
  NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=person.subject)
  AND NOT EXISTS (SELECT 1 FROM portal_invitations o WHERE o.issuer=$1 AND o.subject=person.subject AND NOT o.revoked AND o.expires_at>now()) AS unused,
- COALESCE(h.remove_by,e.remove_by) AS last_day
+ COALESCE(h.remove_by,h.recorded_at+interval '720 hours',e.remove_by) AS last_day
  FROM unnest($2::text[]) AS person(subject)
- LEFT JOIN former h ON h.subject=person.subject
+ LEFT JOIN LATERAL (
+  SELECT t.recorded_at,c.remove_by
+  FROM portal_membership_transitions t
+  LEFT JOIN portal_customer_account_closures c ON c.membership_event=t.incarnation
+  WHERE t.issuer=$1 AND t.subject=person.subject AND t.role='client'
+   AND t.kind='delete' AND t.client_id NOT IN ($3,$4)
+  ORDER BY t.recorded_at DESC,c.remove_by NULLS FIRST LIMIT 1
+ ) h ON true
  LEFT JOIN ended e ON e.subject=person.subject`
 
 // Suppress requests already under way and histories that may involve staff.
-// A confirmed identity reappearing after restore invalidates the run.
+// A confirmed identity reappearing after restore invalidates the run. Only
+// the latest stored closure can clear a former member, never a display estimate.
 const retentionCandidatesSQL = `WITH inventory AS (` + customerRetentionFactsSQL + `)
- SELECT a.subject, a.last_day, d.confirmed_at IS NOT NULL AS reappeared
+ SELECT a.subject, CASE WHEN a.former THEN a.deadline ELSE a.last_day END, d.confirmed_at IS NOT NULL AS reappeared
  FROM inventory a
  LEFT JOIN portal_customer_deletions d ON d.issuer=$1 AND d.subject=a.subject
  WHERE d.confirmed_at IS NOT NULL OR (a.unused AND d.subject IS NULL
