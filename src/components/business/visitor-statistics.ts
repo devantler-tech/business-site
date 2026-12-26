@@ -77,7 +77,7 @@ export const statisticsConsentCopy = {
 /** The privacy notice's account of the statistics: a storage paragraph and a section of their own. */
 export const visitorStatisticsNotice = {
   en: {
-    storage: `When you scroll down a page, the website asks about extended visitor statistics until you answer, unless your browser sends Do Not Track. If you close the question without choosing, that counts as a no. Your browser saves the answer and its date under the name ${consentStorageKey} for ${statisticsRetentionMonths} months. If the browser cannot save a no, the open tab tries to remember that refusal until it can save the new answer. Your answer stays in your browser. The statistics set no cookies. If you say yes, the script reads Do Not Track and an opt-out setting named umami.disabled before counting a page.`,
+    storage: `When you scroll down a page, the website asks about extended visitor statistics until you answer, unless your browser sends Do Not Track. If you close the question without choosing, that counts as a no. Your browser saves the answer and its date under the name ${consentStorageKey} for ${statisticsRetentionMonths} months. If the browser cannot update the choice when you withdraw consent, the open tab tries to remember that refusal until it can save the new answer. Your answer stays in your browser. The statistics set no cookies. If you say yes, the script reads Do Not Track and an opt-out setting named umami.disabled before counting a page.`,
     section: {
       title: statisticsConsentCopy.en.title,
       blocks: [
@@ -90,7 +90,7 @@ export const visitorStatisticsNotice = {
     },
   },
   da: {
-    storage: `Når du ruller ned på en side, spørger hjemmesiden om udvidet besøgsstatistik, indtil du svarer, medmindre din browser sender Do Not Track. Lukker du spørgsmålet uden at vælge, tæller det som et nej. Din browser gemmer dit svar og datoen under navnet ${consentStorageKey} i ${statisticsRetentionMonths} måneder. Hvis browseren ikke kan gemme et nej, forsøger den åbne fane at huske dit fravalg, indtil svaret kan gemmes. Dit svar bliver i browseren. Statistikken sætter ingen cookies. Hvis du siger ja, læser scriptet Do Not Track og en fravalgsindstilling med navnet umami.disabled, før det tæller en side.`,
+    storage: `Når du ruller ned på en side, spørger hjemmesiden om udvidet besøgsstatistik, indtil du svarer, medmindre din browser sender Do Not Track. Lukker du spørgsmålet uden at vælge, tæller det som et nej. Din browser gemmer dit svar og datoen under navnet ${consentStorageKey} i ${statisticsRetentionMonths} måneder. Hvis browseren ikke kan gemme dit valg, når du trækker samtykket tilbage, forsøger den åbne fane at huske dit fravalg, indtil svaret kan gemmes. Dit svar bliver i browseren. Statistikken sætter ingen cookies. Hvis du siger ja, læser scriptet Do Not Track og en fravalgsindstilling med navnet umami.disabled, før det tæller en side.`,
     section: {
       title: statisticsConsentCopy.da.title,
       blocks: [

@@ -179,18 +179,13 @@ test("closing a question left open keeps an answer given in another tab", () => 
   assert.equal(visit.banner.hidden, true);
 });
 
-test("a no that cannot be saved is not asked again in the same tab", () => {
-  for (const end of ["no", "close"] as const) {
-    const session = new Map<string, string>();
-    const visit = page(undefined, { rejectWrites: true }, session);
-    visit.scroll();
-    visit[end]();
-    assert.equal(visit.answer(), undefined);
-    const next = page(undefined, { rejectWrites: true }, session);
-    next.scroll();
-    assert.equal(next.banner.hidden, true, `${end}: the next page does not ask`);
-    assert.equal(next.started.length, 0);
-  }
+test("an answer given from the footer first is not asked for again on the page", () => {
+  const visit = page(undefined, { rejectWrites: true });
+  visit.reopen();
+  visit.yes();
+  visit.scroll();
+  assert.equal(visit.banner.hidden, true);
+  assert.equal(visit.payload(), visit.body, "the yes still holds for this page");
 });
 
 test("closing the reopened settings keeps the earlier answer", () => {
@@ -208,10 +203,12 @@ test("closing the reopened settings keeps the earlier answer", () => {
 });
 
 test("a visitor is not asked when the answer could not count or be remembered", () => {
-  for (const [reason, restrictions] of [["Do Not Track already answers", { doNotTrack: "1" }], ["blocked storage would repeat the question on every page", { rejectReads: true }]] as const) {
+  for (const [reason, restrictions] of [["Do Not Track already answers", { doNotTrack: "1" }], ["blocked storage would repeat the question on every page", { rejectReads: true }],
+    ["so would storage that cannot be written", { rejectWrites: true }]] as const) {
     const visit = page(undefined, restrictions);
     visit.scroll();
     assert.equal(visit.banner.hidden, true, reason);
+    assert.equal(visit.answer(), undefined);
   }
 });
 

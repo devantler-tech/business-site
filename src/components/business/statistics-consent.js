@@ -1,12 +1,14 @@
 // Visitor statistics only after an explicit yes (visitor-statistics.ts). This controller loads
-// nothing and sends nothing by itself. It asks a visitor who has not answered and has
-// scrolled one screen down; Yes, No and Close all end the question, and Close counts as a no. Before a yes the tracker element stays inert in its
+// nothing and sends nothing by itself. It asks a visitor who has not answered and has scrolled
+// one screen down; Yes, No and Close all end the question, and Close counts as a no.
+// Before a yes the tracker element stays inert in its
 // <template>; after a yes it is copied into the page. A saved withdrawal reloads the page.
 // The tracker checks consent again before every send, including when a withdrawal cannot be saved.
 (() => {
   // Kept equal to consentStorageKey and statisticsRetentionMonths by a test.
   const key = 'devantler-statistics-consent'
   const tabKey = 'devantler-statistics-withdrawn'
+  const probeKey = `${key}-test`
   const months = 12
   const answers = ['yes', 'no']
 
@@ -52,11 +54,14 @@
     inPage = answer
     const saved = save({ answer, answeredOn: new Date().toISOString().slice(0, 10) })
     canRestoreYes = saved && answer === 'yes'
+    let cleared = saved
     if (!saved && answer === 'no') {
-      try { window.localStorage.removeItem(key) } catch { /* The tab still remembers the refusal below. */ }
+      try {
+        window.localStorage.removeItem(key)
+        cleared = true
+      } catch { /* Preserve the refusal across navigation in this tab when possible. */ }
     }
-    // A no that cannot be saved holds for this tab, so the next page neither counts nor asks again.
-    setTabRefusal(answer === 'no' && !saved)
+    setTabRefusal(answer === 'no' && !cleared)
     if (saved && !tabRefused()) inPage = null
     return saved
   }
@@ -75,10 +80,15 @@
     running = true
   }
 
-  // Ask only when storage can be read and a yes would count.
+  // Ask only when a yes would count and the answer can be saved; otherwise every page would ask.
   const unanswered = () => {
-    try { window.localStorage.getItem(key) } catch { return false }
-    return !doNotTrack() && !tabRefused() && read() === null
+    if (inPage !== null || doNotTrack() || tabRefused() || read() !== null) return false
+    try {
+      window.localStorage.getItem(key)
+      window.localStorage.setItem(probeKey, '')
+      window.localStorage.removeItem(probeKey)
+      return true
+    } catch { return false }
   }
 
   let asking = false
