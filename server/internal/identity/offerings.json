@@ -182,8 +182,8 @@
     "appliesTo": "setup",
     "requiresHosting": true,
     "text": {
-      "en": "Introductory offer: the first 50 customers who order a project together with hosting get 25% off its one-time price. Hosting is charged at the normal monthly price.",
-      "da": "Introduktionstilbud: De første 50 kunder, der bestiller et projekt sammen med hosting, får 25 % rabat på projektets engangspris. Hosting koster den normale månedspris."
+      "en": "Introductory offer: the first 50 customers who order a project together with hosting get 25% off its one-time price. Hosting is charged at the normal monthly price. The offer ends when the 50th customer has ordered, or after 31 March 2027 at the latest, and the normal one-time prices apply after that.",
+      "da": "Introduktionstilbud: De første 50 kunder, der bestiller et projekt sammen med hosting, får 25 % rabat på projektets engangspris. Hosting koster den normale månedspris. Tilbuddet ophører, når den 50. kunde har bestilt, dog senest den 31. marts 2027, og derefter gælder de normale engangspriser."
     }
   },
   "consultation": {

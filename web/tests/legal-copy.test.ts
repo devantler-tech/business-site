@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
 import { hostedProcessorLines } from '../../src/components/business/processors.ts'
 import { launchEnds } from '../../src/components/business/business-copy.ts'
+import { websiteFaq } from '../../src/components/business/faq-copy.ts'
+import { readFileSync } from 'node:fs'
 import { paceAvailability } from '../../src/components/business/addons.ts'
 
 const flat = (page: LegalPage): string => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
@@ -370,5 +372,14 @@ void test('the terms name the offer end date, card permission, code rights, defe
       assert.doesNotMatch(text, gone)
     }
     assert.ok(flat(legalPage('terms', locale, true, true)).includes(paceAvailability[locale]), `${locale}: the Pace terms say who can order it`)
+  }
+})
+
+void test('the order page and the questions about payment agree with the terms', () => {
+  const { launchDiscount } = JSON.parse(readFileSync(new URL('../../server/internal/identity/offerings.json', import.meta.url), 'utf8')) as { launchDiscount: { text: Record<'en' | 'da', string> } }
+  for (const locale of ['en', 'da'] as const) {
+    assert.ok(launchDiscount.text[locale].includes(launchEnds[locale]), `${locale}: the order page lacks the offer's last day`)
+    const payment = websiteFaq(locale).entries.find(entry => entry.id === 'project-payment')
+    assert.match(payment?.answer ?? '', locale === 'da' ? /Kunder i Danmark kan få en faktura/ : /Customers in Denmark can get an invoice/)
   }
 })
