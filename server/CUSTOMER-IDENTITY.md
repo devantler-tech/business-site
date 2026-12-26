@@ -659,16 +659,35 @@ client/operator isolation and customer activation remain #302/#305 acceptance.
 
 ## Check closed customer sign-ins
 
-The packaged command `--check-customer-retention-projection <file>` runs alone.
+Run the packaged command with
+`--check-customer-retention-projection /run/customer-retention/settings` alone.
 It starts no listener, sends no mail and changes no account. No schedule is
-installed. Supply a confined portal settings projection with exactly
+installed. Supply a confined settings projection with exactly
 `PORTAL_DATABASE_URL`, `PORTAL_OIDC_ISSUER`, `PORTAL_OPERATOR_SUBJECTS`,
 `PORTAL_ZITADEL_URL`, `PORTAL_ZITADEL_ORG_ID`, `PORTAL_ZITADEL_TOKEN_PROJECTION_FILE`
 and `PORTAL_RETENTION_CONTROL_ID`. Derive the issuer, operators and organization
-from the same deployment configuration as the portal. Use the existing verified
-database connection format and runtime login, an independent reader and the
-known customer organization machine used to demonstrate directory visibility.
-Never supply the removal writer or a migration login.
+from the same deployment configuration as the portal. Set the token path to
+`/run/customer-retention/reader-token`. Use the verified database URL format
+with `sslmode=verify-full` and `sslrootcert=/run/customer-retention/ca.crt`.
+The TLS parser needs private writable temporary storage for its CA snapshot.
+
+Use a dedicated database reader. Both database identities must match the
+configured login. The reader needs schema usage and unfiltered reads of the
+schema ledger, memberships, invitations, membership transitions, customer
+account closures and customer deletion records. Column grants can cover the
+fields the check uses. The command checks these reads even for an empty
+directory. It refuses role membership, administrative privileges, portal writes,
+unrelated application tables and row filters. Never supply the web login,
+migration login, removal writer or an operator credential.
+
+Before activation, verify the independent directory reader against known
+human accounts in the intended organization, including a suspended account.
+Check the full count and later pages. Verify positive administrator and
+authorization results against the expected users and a negative result for a
+user with neither role. Verify that other organizations are excluded and that
+denied reads return incomplete. Repeat after access or configuration changes.
+The machine control checks organization visibility at both ends of a run.
+It cannot establish complete human or role visibility on its own.
 
 The check reads all human accounts in creation order against one read-only
 portal snapshot. A membership in any workspace, including suspended access,

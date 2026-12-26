@@ -12,6 +12,7 @@ import (
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const retentionIssuer = customeridentity.PortalIssuer
@@ -64,13 +65,116 @@ func (d *retentionDirectory) RetentionPage(_ context.Context, offset uint64) ([]
 	return page, n, nil
 }
 
+// Use a distinct connection to the same disposable fixture. Never change
+// the web login's grants to make the check pass.
+func retentionFixtureReader(t *testing.T, pool *pgxpool.Pool) (*pgxpool.Pool, *pgx.Conn, string) {
+	t.Helper()
+	cfg := pool.Config()
+	if cfg.ConnConfig.Database != "portal_identity_test" || cfg.ConnConfig.User != "portal_runtime" {
+		t.Fatal("expected disposable portal fixture")
+	}
+	owner := cfg.ConnConfig.Copy()
+	owner.User = "portal_fixture_owner"
+	admin, err := pgx.ConnectConfig(t.Context(), owner)
+	if err != nil {
+		t.Fatal("fixture administrator unavailable")
+	}
+	t.Cleanup(func() { _ = admin.Close(context.Background()) })
+	cfg.ConnConfig.User = fmt.Sprintf("portal_reader_fixture_%d", time.Now().UnixNano())
+	name := pgx.Identifier{cfg.ConnConfig.User}.Sanitize()
+	if _, err := admin.Exec(t.Context(), "CREATE ROLE "+name+" LOGIN NOINHERIT PASSWORD 'fixture-only'"); err != nil {
+		t.Fatal("reader fixture unavailable")
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(context.Background(), "DROP OWNED BY "+name+"; DROP ROLE "+name); err != nil {
+			t.Error("reader fixture cleanup failed")
+		}
+	})
+	if _, err := admin.Exec(t.Context(), `GRANT SELECT ON portal_schema_version,portal_memberships,
+ portal_invitations,portal_membership_transitions,portal_customer_account_closures TO `+name+`;
+ GRANT SELECT(issuer,subject,confirmed_at) ON portal_customer_deletions TO `+name); err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+	cfg.ConnConfig.RuntimeParams["row_security"] = "off"
+	reader, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal("fixture reader unavailable")
+	}
+	t.Cleanup(reader.Close)
+	return reader, admin, name
+}
+
+func TestRetentionCheckDatabaseAccess(t *testing.T) {
+	pool := fixtureDB(t)
+	reader, admin, role := retentionFixtureReader(t, pool)
+	operators := []string{customeridentity.DexSubject("configured", customeridentity.ZitadelConnectorID)}
+	check := func(t *testing.T, db *pgxpool.Pool, valid bool) {
+		t.Helper()
+		d := &retentionDirectory{}
+		got, err := CheckCustomerRetention(t.Context(), db, retentionIssuer, operators, d, "control")
+		if valid && (err != nil || d.controls != 2) ||
+			!valid && (err != ErrDenied || got != (CustomerRetention{}) || d.controls != 0) {
+			t.Fatalf("unexpected database decision, valid=%v error=%v controls=%d", valid, err, d.controls)
+		}
+	}
+	check(t, reader, true)
+	check(t, pool, false)
+	if CheckRuntimeRole(t.Context(), reader) == nil {
+		t.Fatal("reader admitted as web login")
+	}
+	for _, tc := range []struct{ name, change, undo string }{
+		{"missing invitation read", "REVOKE SELECT ON portal_invitations FROM " + role, "GRANT SELECT ON portal_invitations TO " + role},
+		{"missing pending read", "REVOKE SELECT(confirmed_at) ON portal_customer_deletions FROM " + role, "GRANT SELECT(confirmed_at) ON portal_customer_deletions TO " + role},
+		{"column writer", "GRANT UPDATE(confirmed_at) ON portal_customer_deletions TO " + role, "REVOKE UPDATE(confirmed_at) ON portal_customer_deletions FROM " + role},
+		{"other writer", "GRANT INSERT ON portal_contacts TO " + role, "REVOKE INSERT ON portal_contacts FROM " + role},
+		{"other reader", "GRANT SELECT ON portal_contacts TO " + role, "REVOKE SELECT ON portal_contacts FROM " + role},
+		{"delegation", "GRANT SELECT ON portal_memberships TO " + role + " WITH GRANT OPTION", "REVOKE GRANT OPTION FOR SELECT ON portal_memberships FROM " + role},
+		{"assumable", "GRANT portal_runtime TO " + role, "REVOKE portal_runtime FROM " + role},
+		{"privileged", "ALTER ROLE " + role + " BYPASSRLS", "ALTER ROLE " + role + " NOBYPASSRLS"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			set := func(q string) {
+				if _, err := admin.Exec(t.Context(), q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			set(tc.change)
+			defer set(tc.undo)
+			check(t, reader, false)
+		})
+	}
+	t.Run("filtered or substituted reader", func(t *testing.T) {
+		ctx := t.Context()
+		tx, err := admin.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		login := reader.Config().ConnConfig.User
+		if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+role); err != nil || retentionReaderAllowed(ctx, tx, login) {
+			t.Fatal("administrator assuming the reader was not refused")
+		}
+		if _, err := tx.Exec(ctx, "SET LOCAL SESSION AUTHORIZATION "+role); err != nil ||
+			!retentionReaderAllowed(ctx, tx, login) || retentionReaderAllowed(ctx, tx, "other") {
+			t.Fatal("configured login did not match both identities")
+		}
+		if _, err := tx.Exec(ctx, "RESET SESSION AUTHORIZATION; ALTER TABLE portal_customer_deletions ENABLE ROW LEVEL SECURITY; SET LOCAL SESSION AUTHORIZATION "+role); err != nil ||
+			retentionReaderAllowed(ctx, tx, login) {
+			t.Fatal("could not rule out a filtered pending count")
+		}
+	})
+	check(t, reader, true)
+}
+
 func TestRetentionCheckPortalSnapshot(t *testing.T) {
 	pool := fixtureDB(t)
+	reader, _, _ := retentionFixtureReader(t, pool)
 	ctx := t.Context()
 	subject := func(id string) string { return customeridentity.DexSubject(id, customeridentity.ZitadelConnectorID) }
 	operators := []string{subject("configured")}
 	read := func(d *retentionDirectory) (CustomerRetention, error) {
-		return CheckCustomerRetention(ctx, pool, retentionIssuer, operators, d, "control")
+		return CheckCustomerRetention(ctx, reader, retentionIssuer, operators, d, "control")
 	}
 	var now time.Time
 	if err := pool.QueryRow(ctx, "SELECT now()").Scan(&now); err != nil {
@@ -189,7 +293,7 @@ func TestRetentionCheckPortalSnapshot(t *testing.T) {
 	fixtureExec(t, pool, `INSERT INTO portal_customer_deletions(issuer,subject,provider_organization,provider_created_at) VALUES($1,$2,'test-org','2026-01-01T00:00:00Z')`, retentionIssuer, subject("former"))
 	for _, badIssuer := range []string{retentionIssuer + "/", "https://wrong.example.invalid"} {
 		d := &retentionDirectory{ids: []string{"former"}}
-		if got, err := CheckCustomerRetention(ctx, pool, badIssuer, operators, d, "control"); err != ErrDenied || got != (CustomerRetention{}) || d.controls != 0 {
+		if got, err := CheckCustomerRetention(ctx, reader, badIssuer, operators, d, "control"); err != ErrDenied || got != (CustomerRetention{}) || d.controls != 0 {
 			t.Error("wrong issuer hid an outstanding request")
 		}
 	}
@@ -203,15 +307,15 @@ func TestRetentionCheckPortalSnapshot(t *testing.T) {
 	if got, err := read(&retentionDirectory{ids: []string{"former"}}); err != ErrDenied || got != (CustomerRetention{}) {
 		t.Fatal("confirmed removal reappeared")
 	}
-	if _, err := CheckCustomerRetention(ctx, pool, retentionIssuer, nil, &retentionDirectory{}, "control"); err != ErrDenied {
+	if _, err := CheckCustomerRetention(ctx, reader, retentionIssuer, nil, &retentionDirectory{}, "control"); err != ErrDenied {
 		t.Fatal("missing operator configuration accepted")
 	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := CheckCustomerRetention(canceled, pool, retentionIssuer, operators, &retentionDirectory{}, "control"); err != ErrDenied {
+	if _, err := CheckCustomerRetention(canceled, reader, retentionIssuer, operators, &retentionDirectory{}, "control"); err != ErrDenied {
 		t.Fatal("interruption accepted")
 	}
-	pool.Close()
+	reader.Close()
 	if got, err := read(&retentionDirectory{}); err != ErrDenied || got != (CustomerRetention{}) {
 		t.Fatal("database failure appeared to be a complete empty scan")
 	}

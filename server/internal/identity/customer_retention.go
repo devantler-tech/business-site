@@ -104,7 +104,7 @@ func CheckCustomerRetention(ctx context.Context, pool *pgxpool.Pool, issuer stri
 		return empty, ErrDenied
 	}
 	f := New(pool, &Broker{issuer: issuer}, nil)
-	if f.LinkOperators(operators) != nil || reader.CheckRetentionVisibility(ctx, control) != nil {
+	if f.LinkOperators(operators) != nil {
 		return empty, ErrDenied
 	}
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -114,7 +114,9 @@ func CheckCustomerRetention(ctx context.Context, pool *pgxpool.Pool, issuer stri
 	defer func() { _ = tx.Rollback(ctx) }()
 	var result CustomerRetention
 	var now time.Time
-	if CheckSchemaCurrent(ctx, tx) != nil || tx.QueryRow(ctx, `SELECT now(),count(*) FROM portal_customer_deletions WHERE issuer=$1 AND confirmed_at IS NULL`, issuer).Scan(&now, &result.Pending) != nil {
+	if !retentionReaderAllowed(ctx, tx, pool.Config().ConnConfig.User) || CheckSchemaCurrent(ctx, tx) != nil ||
+		tx.QueryRow(ctx, `SELECT now(),count(*) FROM portal_customer_deletions WHERE issuer=$1 AND confirmed_at IS NULL`, issuer).Scan(&now, &result.Pending) != nil ||
+		reader.CheckRetentionVisibility(ctx, control) != nil {
 		return empty, ErrDenied
 	}
 	today := now.In(copenhagen).Format(time.DateOnly)
