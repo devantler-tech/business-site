@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words overskredet
+
 import (
 	"context"
 	"fmt"
