@@ -20,7 +20,7 @@
       <form method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/finished">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">
         <input type="hidden" name="lang" value="{{.Lang}}">
-        <button type="submit">{{if eq .Lang `da`}}Markér som færdig{{else}}Mark as finished{{end}}</button>
+        <button type="submit">{{if eq .Lang `da`}}Afslut forespørgsel{{else}}Close request{{end}}</button>
       </form>
       {{end}}
       {{- if and (not .Detail) (or .PracticeRequests .PracticeAvailable)}}
@@ -48,7 +48,7 @@
 <p role="status">{{if eq $.Lang `da`}}Annulleret af kunden den{{else}}Cancelled by the customer on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC. {{if eq $.Lang `da`}}Den kan ikke længere tilbydes eller bestilles.{{else}}It can no longer be quoted or ordered.{{end}}</p>
 {{- end}}
 {{- with .FinishedFeature}}
-<p>{{if eq $.Lang `da`}}Afsluttet den{{else}}Finished on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC</p>
+<p>{{if eq $.Lang `da`}}Afsluttet den{{else}}Closed on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time> UTC</p>
 {{- end}}
 <dl class="request-receipt request-detail-summary">
   <div>

@@ -417,11 +417,11 @@ func TestPaceRequestCanBeMarkedFinishedFromOperatorTriage(t *testing.T) {
 	triageSignIn(t, b, "pace-finish-operator", "operator-workspace", "operator")
 	assertPaceIntakeOnly(t, b)
 	for _, localized := range []struct{ lang, action, quoteStatus string }{
-		{"en", "Mark as finished", "Not approved for work"}, {"da", "Markér som færdig", "Ikke godkendt til arbejde"},
+		{"en", "Close request", "Not approved for work"}, {"da", "Afslut forespørgsel", "Ikke godkendt til arbejde"},
 	} {
 		status, body, _ := b.request(http.MethodGet, operatorPath+"?lang="+localized.lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, `action="`+finishPath+`"`) || !strings.Contains(body, localized.action) {
-			t.Errorf("%s triage did not offer to finish this feature: %d", localized.lang, status)
+		if status != http.StatusOK || !strings.Contains(body, `action="`+finishPath+`"`) || !strings.Contains(body, `<button type="submit">`+localized.action+"</button>") {
+			t.Errorf("%s triage did not offer to close this feature request: %d", localized.lang, status)
 		}
 		if strings.Contains(body, localized.quoteStatus) {
 			t.Errorf("%s feature triage showed the approval status of a new project", localized.lang)
@@ -435,9 +435,12 @@ func TestPaceRequestCanBeMarkedFinishedFromOperatorTriage(t *testing.T) {
 	if status, _, _ := b.request(http.MethodPost, ordinaryFinish, form, b.site.URL); status != http.StatusForbidden {
 		t.Fatalf("finishing an ordinary request bypassed its billing gate: %d", status)
 	}
-	status, body, _ := b.request(http.MethodGet, operatorPath+"?lang=en", nil, "")
-	if status != http.StatusOK || strings.Contains(body, `action="`+finishPath+`"`) {
-		t.Fatalf("finished feature still offers the mutation: %d", status)
+	for lang, closed := range map[string]string{"en": "Closed on", "da": "Afsluttet den"} {
+		status, body, _ := b.request(http.MethodGet, operatorPath+"?lang="+lang, nil, "")
+		if status != http.StatusOK || strings.Contains(body, `action="`+finishPath+`"`) ||
+			!strings.Contains(body, "<p>"+closed+" <time ") {
+			t.Fatalf("%s triage did not replace the action with the closure date: %d", lang, status)
+		}
 	}
 	b.client = customer
 	for _, localized := range []struct{ lang, finished, received, date string }{
