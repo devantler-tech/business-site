@@ -165,6 +165,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 	}
 	secured := sm.LoadAndSave(routes)
 	gated := func(w http.ResponseWriter, r *http.Request, next http.Handler) {
+		w = b.withMissingPages(w, r)
 		if !s.ready(r.Context()) {
 			http.NotFound(w, r)
 			return
@@ -229,15 +230,20 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				limit = 48 * 1024
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
-			if _, order := submittedOrder(r); order {
-				// A refusal can come from any layer; each answers in the form's language.
-				_ = r.ParseForm()
-			}
 			if origin := r.Header.Get("Origin"); origin != "" && origin != b.origin {
 				// The page names the language that the form was sent in.
 				_ = r.ParseForm()
 				b.render(w, r, 403, "error", "", "")
 				return
+			}
+			// Session and CSRF middleware copy the request and consume its body.
+			// Keep the bounded form on the copy used by the missing-page handler too.
+			_, html := w.(*missingPages)
+			if _, order := submittedOrder(r); order || (html && r.Method == http.MethodPost) {
+				if err := r.ParseForm(); err != nil {
+					b.render(w, r, http.StatusBadRequest, "error", "", "")
+					return
+				}
 			}
 		}
 		// Bearer API calls authenticate independently of browser cookies. Only
@@ -268,7 +274,6 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		w.Header().Set("Referrer-Policy", "strict-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", csp)
-		w = b.withMissingPages(w, r)
 		if proposalDecisionRequest(r) {
 			decisions.ServeHTTP(w, r)
 			return
@@ -1000,6 +1005,7 @@ type pageData struct {
 	UnsentTexts                                                                                                                      []string // what the visitor wrote in a form that was refused
 	IdentityHost                                                                                                                     string
 	InviteWorkspace                                                                                                                  string
+	InviteEmail                                                                                                                      []contactFieldError // what was wrong with the address of a refused invitation
 	Lang, Kind, Client, CSRF, Title, Intro, Action, Logout, Error, Unavailable, Back, Theme, System, Light, Dark, Operator, Boundary string
 	RequestsEnabled                                                                                                                  bool
 	AppointmentsEnabled, AppointmentsLimited                                                                                         bool
@@ -1137,6 +1143,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if kind == "operator-invitation-error" {
 		path = "/portal/operator/invitations/new"
+		if correction, wrong := emailCorrection("invite-email", submittedEmail(r.PostForm)); wrong {
+			d.InviteEmail = []contactFieldError{correction}
+		}
 		if workspaces := r.PostForm["workspace"]; len(workspaces) == 1 && validCustomerWorkspace(workspaces[0]) {
 			d.InviteWorkspace = workspaces[0]
 		}

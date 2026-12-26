@@ -200,7 +200,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		return errTermsNotAccepted
 	}
 	if !ending && !earlyStart {
-		return errProjectStartRequired
+		return errPaceStartRequired
 	}
 	quote := quotePaceChange(o, product, now, []string{addon}, canPurchase, canOrder || waiting || o.latestPaceChange() != nil)
 	quote.Terms, quote.TermsHash = s.termsForPace(lang, o)
@@ -209,6 +209,9 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	}
 	if (!ending && quote.Terms == nil) || quote.Selected == nil || quote.Fingerprint(order, lang) != fingerprint {
 		return errPaceReviewChanged
+	}
+	if !ending && recipient != "" && !contactEmail(recipient) {
+		return errContactDetailsRequired
 	}
 	subject, body := paceConfirmationMail(quote, o.VAT, lang, portal, request)
 	if (!ending && s.sender() == nil) || recipient == "" || portal == "" || utf8.RuneCountInString(body) > orderConfirmationMaxRunes {
@@ -265,9 +268,19 @@ func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
 func (b *browser) paceMutationResult(w http.ResponseWriter, r *http.Request, addon string, err error) {
 	query := url.Values{"lang": {language(r)}}
 	switch {
+	case errors.Is(err, errTermsNotAccepted):
+		b.renderRequests(w, r, http.StatusConflict, "pace-change-terms", projectRequest{ID: r.PathValue("id")}, nil, "")
+		return
+	case errors.Is(err, errPaceStartRequired):
+		b.renderRequests(w, r, http.StatusConflict, "pace-change-start", projectRequest{ID: r.PathValue("id")}, nil, "")
+		return
 	case errors.Is(err, errPaceReviewChanged):
 		query.Set("pace", addon)
 		query.Set("pace-review", "changed")
+	case errors.Is(err, errContactDetailsRequired):
+		// The page says what to correct before the customer can buy Pace.
+		http.Redirect(w, r, "/portal/contact?lang="+language(r), http.StatusSeeOther)
+		return
 	case errors.Is(err, errVATChanged):
 		b.renderRequests(w, r, http.StatusConflict, "pace-country", projectRequest{ID: r.PathValue("id")}, nil, "")
 		return

@@ -116,6 +116,15 @@
   color: var(--muted);
 }
 
+.email-suggestion {
+  margin: 0.35rem 0 0;
+}
+
+/* Empty until there is a suggestion; a screen reader needs the element to be there first. */
+.email-suggestion:empty {
+  margin: 0;
+}
+
 .request-form textarea,
 .unsent-texts textarea,
 .project-handoff-form textarea,
@@ -652,6 +661,14 @@ button:hover,
   max-width: 34rem;
   min-height: 3rem;
   padding-inline: 0.9rem;
+}
+
+/* Leave the focus outline visible when returning from a checkout error. */
+.order-consent,
+.order-consent input,
+#portal-order,
+#checkout-project-title {
+  scroll-margin-block-start: 1.25rem;
 }
 
 .order-consent label {
