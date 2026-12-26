@@ -621,9 +621,10 @@ const shown = (page, selector) => page.locator(selector).first().isVisible();
 
 /** Answer the sign-in service's pages in whatever order it shows them, up to the portal page that has this form. */
 async function signIn(page, person, arrived = "form[action*='/logout']") {
+  const inPortal = () => page.url().startsWith(`${portal}/`);
   for (let step = 0; step < 15; step++) {
     await page.waitForLoadState("load");
-    if (page.url().startsWith(`${portal}/`) && (await shown(page, arrived))) return;
+    if (inPortal() && (await shown(page, arrived))) return;
     const alert = page.locator(".lgn-error").first();
     if (await alert.isVisible()) throw new Error(`the sign-in service says: ${(await alert.innerText()).trim()}`);
     if (await shown(page, "#loginName")) await page.fill("#loginName", person.email);
@@ -634,7 +635,8 @@ async function signIn(page, person, arrived = "form[action*='/logout']") {
     } else if (await shown(page, "input[name=provider][value='0'], label[for^='0']")) {
       await page.locator("input[name=provider][value='0']").check({ force: true });
     } else if (await shown(page, "#code")) await page.fill("#code", await code(person));
-    else if (!(await shown(page, "button[type=submit]"))) {
+    else if (!(await shown(page, "button[type=submit]")) || inPortal()) {
+      // Also when the portal has just come back: its own buttons are not part of the sign-in.
       await pause(500);
       continue;
     }
