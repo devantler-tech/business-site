@@ -85,6 +85,9 @@ example when its case is available. The production-template package enables the 
 company identity enabled. The homepage web-app card links to the page, and the workshop case links
 to the card. The production-template package enables the offer.
 
+`FEATURE_STATISTICS_QUESTION=true` lets pages ask about visitor statistics after one screen of
+scrolling, when company identity and `FEATURE_VISITOR_STATISTICS` are enabled. No package enables it yet.
+
 `FEATURE_INDEXNOW=true` publishes the public ownership file that search engines read before they accept
 an [IndexNow](https://www.indexnow.org/documentation) update notice. The production-template package
 publishes it; other packages do not. Publishing the file sends nothing. After an approved page has
