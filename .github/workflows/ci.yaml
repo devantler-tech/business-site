@@ -979,8 +979,17 @@ jobs:
             -a "devantler.run-attempt=$RUN_ATTEMPT"
             -a "devantler.workflow-sha=$WORKFLOW_SHA"
           )
+          # The registry can list a new signature or attestation a moment late, so look again before failing.
+          verify_when_listed() {
+            local delay
+            for delay in 2 5 10 20; do
+              if "$@"; then return; fi
+              sleep "$delay"
+            done
+            "$@"
+          }
           cosign sign --yes "${annotations[@]}" "$PUBLISHED_IMAGE"
-          cosign verify --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "${annotations[@]}" "$PUBLISHED_IMAGE" > runtime-dist/container-publication/signature.json
+          verify_when_listed cosign verify --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "${annotations[@]}" "$PUBLISHED_IMAGE" > runtime-dist/container-publication/signature.json
           jq -n --arg identity "$WORKFLOW_IDENTITY" --arg sha "$SOURCE_SHA" \
             --arg ci "$CI_RUN_ID" --arg attempt "$CI_RUN_ATTEMPT" --arg run "$RUN_ID" --arg digest "$public_digest" '{
               builder: {id: $identity},
@@ -1003,7 +1012,7 @@ jobs:
               materials: [{uri: "git+https://github.com/devantler-tech/business-site", digest: {sha1: $sha}}]
             }' > runtime-dist/container-publication/provenance.json
           cosign attest --yes --type slsaprovenance --predicate runtime-dist/container-publication/provenance.json "$PUBLISHED_IMAGE"
-          cosign verify-attestation --type slsaprovenance --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$PUBLISHED_IMAGE" > runtime-dist/container-publication/attestation.json
+          verify_when_listed cosign verify-attestation --type slsaprovenance --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$PUBLISHED_IMAGE" > runtime-dist/container-publication/attestation.json
           # Check the signed statement's actual subject and source, not only that
           # some statement exists under this publisher's identity.
           jq -es --arg sha "$SOURCE_SHA" --arg digest "${digest#sha256:}" '[.[] | .payload | @base64d | fromjson | select(.predicateType == "https://slsa.dev/provenance/v0.2" and .predicate.invocation.configSource.digest.sha1 == $sha and any(.subject[]; .digest.sha256 == $digest))] | length > 0' runtime-dist/container-publication/attestation.json
