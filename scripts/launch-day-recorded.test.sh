@@ -18,20 +18,35 @@ expect() {
   local got
   printf '%s' "$2" >"$work/comments.json"
   got="$(recorded)"
-  [[ "$got" == "$1" ]] || { echo "FAIL: $3: got $got, want $1"; exit 1; }
+  [[ "$got" == "$1" ]] || {
+    echo "FAIL: $3: got $got, want $1"
+    exit 1
+  }
 }
 workflow=.github/workflows/launch-day-check.yaml
 marker="$(sed -n 's/.*text="\(<!-- launch-day-check: success -->\).*/\1/p' "$workflow")"
-[[ -n "$marker" ]] || { echo "FAIL: the workflow records no success marker"; exit 1; }
+[[ -n "$marker" ]] || {
+  echo "FAIL: the workflow records no success marker"
+  exit 1
+}
 
 expect false '[]' "no comments"
 expect true "[{\"id\":1,\"user\":{\"login\":\"github-actions[bot]\"},\"body\":\"text $marker text\"}]" "an earlier success"
 expect false '[{"id":1,"user":{"login":"github-actions[bot]"},"body":"The launch check failed."}]' "an earlier failure"
 expect false "[{\"id\":1,\"user\":{\"login\":\"somebody\"},\"body\":\"$marker\"}]" "a marker from somebody else"
 rm -- "$work/comments.json"
-if recorded >/dev/null; then echo "FAIL: unreadable comments are taken for an answer"; exit 1; fi
+if recorded >/dev/null; then
+  echo "FAIL: unreadable comments are taken for an answer"
+  exit 1
+fi
 
 # The job that checks, sends and writes stands down after a success, and success means the last step ran.
-grep -Fq "if: \${{ needs.earlier.outputs.recorded == 'false' }}" "$workflow" || { echo "FAIL: a later run would check and write again"; exit 1; }
-grep -Fq "RESULT: \${{ steps.search.outcome }}" "$workflow" || { echo "FAIL: a skipped check could count as a success"; exit 1; }
+grep -Fq "if: \${{ needs.earlier.outputs.recorded == 'false' }}" "$workflow" || {
+  echo "FAIL: a later run would check and write again"
+  exit 1
+}
+grep -Fq "RESULT: \${{ steps.search.outcome }}" "$workflow" || {
+  echo "FAIL: a skipped check could count as a success"
+  exit 1
+}
 echo "PASS: a later launch day check stands down only after a recorded success"
