@@ -1,0 +1,7 @@
+---
+# Kubernetes ignores the health check in a Dockerfile. It runs its own checks on the web app.
+misconfigurations:
+  - id: DS-0026
+    paths:
+      - Dockerfile
+    statement: Kubernetes checks the container's health, not Docker.
