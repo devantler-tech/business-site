@@ -410,6 +410,9 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		if page.SharedProposal != nil && page.SharedProposal.RequestRevision != receipt.Revision {
 			page.SharedProposal = nil
 		}
+		if offer := page.SharedProposal; offer != nil && (offer.OneTimeMinor > 0 || offer.MonthlyMinor > 0) {
+			page.OfferVAT = saleVAT{Treatment: vatDanish}.offerNote(page.Lang, *offer, nil)
+		}
 	}
 	if acceptance {
 		page.AcceptanceEnabled = true
@@ -536,6 +539,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					page.CardOption, page.CardHold = cardOption && hold == "", hold
 					page.CardCountryHold = hold != ""
 				}
+			}
+			if internalOption {
+				page.OfferVAT = ""
+			} else if saleShown && page.SharedProposal != nil && page.CardHold == "" {
+				// The order page keeps the prices with VAT while the customer cannot order yet.
+				page.OfferVAT = sale.offerNote(page.Lang, *page.SharedProposal, page.Launch)
 			}
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
 			page.OrderTerms, page.OrderTermsHash = b.foundation.termsForOrder(language(r), hostedOrder, proposal)
@@ -720,6 +729,7 @@ type requestPageData struct {
 	CardCountryHold   bool
 	CardHold          string       // why the customer cannot pay by card: see cardOffer and saleHold
 	VAT               saleVAT      // how the order would be taxed
+	OfferVAT          string       // says whether the prices of the shared offer include VAT
 	VATChanged        bool         // the prices or VAT changed after the customer saw them
 	PricedAddons      []orderAddon // OrderAddons at the prices the order would have
 	Order             *projectOrder
