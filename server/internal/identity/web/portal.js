@@ -62,7 +62,7 @@ const misspelledMailDomains = {
   'hotmail.com': ['hotmial.com', 'hotmal.com', 'hotmai.com', 'hotnail.com', 'hotmail.con'],
   'outlook.com': ['outlok.com', 'outloook.com', 'outllook.com', 'outlook.con'],
   'icloud.com': ['iclod.com', 'icoud.com', 'iclould.com', 'icloud.con', 'icloud.dk'],
-  'yahoo.com': ['yaho.com', 'yahooo.com', 'yahoo.con'],
+  'yahoo.com': ['yaho.com', 'yahooo.com', 'yahoo.con']
 }
 
 function emailSuggestion (value, lang) {
