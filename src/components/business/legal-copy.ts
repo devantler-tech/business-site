@@ -1,6 +1,6 @@
-import { launchDiscount, type Locale } from './business-copy.ts'
+import { launchDiscount, launchEnds, type Locale } from './business-copy.ts'
 import { visitorStatisticsNotice } from './visitor-statistics.ts'
-import { paceHostingCopy, pacePriceSummary } from './addons.ts'
+import { paceAvailability, paceHostingCopy, pacePriceSummary } from './addons.ts'
 import company from '../../data/company.json' with { type: 'json' }
 import { processingAgreement } from './processing-agreement.ts'
 import { aiServiceNames, hostedProcessorLines } from './processors.ts'
@@ -37,7 +37,7 @@ const revisedUpdated = {
   da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`
 } as const
 /** The terms' own date. MERGE STEP: the day the changed terms are published. */
-export const termsUpdated = { en: 'Last updated 23 December 2026.', da: 'Senest opdateret 23. december 2026.' } as const
+export const termsUpdated = { en: 'Last updated 28 December 2026.', da: 'Senest opdateret 28. december 2026.' } as const
 /** The portal text's own date. MERGE STEP: the day the changed portal text is published. */
 const portalUpdated = { en: 'Last updated 28 December 2026.', da: 'Senest opdateret 28. december 2026.' } as const
 const statisticsUpdated = { en: 'Last updated 20 December 2026.', da: 'Senest opdateret 20. december 2026.' } as const
@@ -358,21 +358,28 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
         ]
       },
       {
-        title: 'Launch offer',
+        title: 'Introductory offer',
         blocks: [
         `The first ${launchDiscount.limit} customers who order a project together with hosting get ${launchDiscount.percent}% off the project’s one-time price. Hosting is charged at the normal monthly price.`,
-        `The offer ends when the ${launchDiscount.limit}th customer has ordered; after that, the normal one-time prices apply. Your proposal states whether the launch price applies to you.`
+        `The offer is for the first ${launchDiscount.limit} customers who choose hosting and runs until and including ${launchEnds.en} at the latest. After that, the normal one-time prices apply. Your proposal states whether the introductory price applies to you.`
         ]
       },
       {
         title: 'Payment and delivery',
         blocks: [
-          'Your proposal states when to pay. You pay by invoice, or by card or MobilePay where the proposal offers it. Invoices are issued through Numina; card and MobilePay payments go through Stripe.',
+          'Your proposal states when to pay. You pay by invoice, or by card or MobilePay where the proposal offers it. Invoices are issued through Numina; card and MobilePay payments go through Stripe. Payment by invoice is only for customers in Denmark. Monthly payments through Stripe are by card only.',
+          `If you pay for monthly services by card, you can withdraw your permission for future card payments at any time. Write to ${company.email}. This does not end the agreement, even if the portal shows the monthly payment as cancelled. We then agree on how you pay from now on if you want to continue. You can also dispute a payment with your bank.`,
           'Your proposal states the schedule. For a project order, the delivery window starts on the day you order. Work can begin once any required payment is confirmed. You can try the result before it goes live.',
           `When the agreed scope is delivered, I ask you to confirm that it works and to share feedback for the final polish. Your feedback covers the scope in your proposal. ${revisedOffer
           ? 'New wishes need a new agreement, or can be handled through Pace if you have chosen it.'
           : 'New wishes need a new agreement.'}`,
           'I mark the project complete when the agreed scope is delivered. If we disagree about whether it is, I decide when to mark it complete. If you buy as a business, that decision is final under our agreement. If you are a private customer, it does not settle whether I delivered what we agreed. You keep all your rights under the law, and you can complain or take the matter to court.'
+        ]
+      },
+      {
+        title: 'Rights to your code and design',
+        blocks: [
+          'Once the project is paid for, you get the rights I hold to the code and design made specifically for you. If you cancel, this applies to the work you have paid for. Open source keeps its own licence. You may use, change and move the parts I reuse across projects together with your project, at no extra cost.'
         ]
       },
       {
@@ -430,7 +437,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
                 paceHostingCopy.en.hosting,
                 paceHostingCopy.en.pace,
                 'Each pace includes a share of work each month in proportion to its price. A higher pace is served first, but a request that has waited seven days for its next turn goes ahead regardless of pace, as long as your pace’s share of work for the month is not used up. Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
-          `${pacePriceSummary('en')} You can request features for your existing project in the client portal.`,
+          `${pacePriceSummary('en')} ${paceAvailability.en} You can request features for your existing project in the client portal.`,
           'Hosting and Pace are each paid in advance for each calendar month. Hosting is paid from the 1st of the month after you order it and is free until then. Pace work starts in the first month you pay for Pace. You never pay for part of a month. Your order confirmation shows the prices and when each starts.',
           'You can order Pace with your project or later. Pace ordered with your project starts on the 1st of the month after the project is marked complete, and costs nothing until then. I email you the month when the project is complete. After that, you can order Pace or move between Slow, Medium and Fast Pace in the client portal. That starts on the 1st of the month after you order it, and the portal shows the month before you confirm. If you pay by card, Pace starts one month later when you order, or the project is marked complete, just before the 1st, and when the project is complete in the same month you ordered it. No month is charged twice, and nothing is prorated when you change tier.',
           'Before you order or change Pace, you expressly request in a separate checkbox that it starts on that date, even if the 14-day withdrawal period has not ended. If you withdraw after it has started, you pay only for the work done until you withdraw, and I refund the rest of what you have paid for it. To withdraw from Pace alone, choose “Withdraw from the Pace contract” on your project request in the client portal.',
@@ -447,9 +454,16 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
         ]
       },
       {
+        title: 'Moving to another provider',
+        blocks: [
+          'You can move your project to another provider. When your hosting ends, you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move. After that, I delete the project’s content and data from the platform, and the backup copies no later than 30 days after that.'
+        ]
+      },
+      {
         title: 'Faults and complaints',
         blocks: [
-        `If something delivered does not match what we agreed, write to ${company.email} within a reasonable time after you notice it. Then we will find a solution. If you are a private customer, the rules on defects in the Danish Sale of Goods Act (købeloven) may apply.`,
+        `If something delivered does not match what we agreed, write to ${company.email} within a reasonable time after you notice it. Then we will find a solution.`,
+          'If you are a private customer, the rules on defects in the Danish Sale of Goods Act (købeloven) apply. You can complain about a defect for at least two years after delivery. For hosting and other ongoing services, you can complain while the agreement runs and for two months after. The requirement to write within a reasonable time does not apply to you. As a rule, I must repair the defect or deliver again free of charge, within a reasonable time and without significant inconvenience to you. If I do not, if the repair does not work, or if the defect is serious, you can get a price reduction. You can also cancel the agreement, unless the defect is minor. Your other statutory rights still apply.',
         'If we cannot agree, a private customer can complain to Nævnenes Hus, Toldboden 2, 8800 Viborg. If you live in another EU country, the European Consumer Centre in Denmark (Forbruger Europa) can help.',
         { links: [{ href: 'https://naevneneshus.dk/', label: 'Nævnenes Hus' }, { href: 'https://forbrugereuropa.dk/', label: 'Forbruger Europa' }] }
         ]
@@ -502,18 +516,25 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
         title: 'Introduktionstilbud',
         blocks: [
         `De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, får ${launchDiscount.percent} % rabat på projektets engangspris. Hosting koster den normale månedspris.`,
-        `Tilbuddet ophører, når den ${launchDiscount.limit}. kunde har bestilt; derefter gælder de normale engangspriser. Dit tilbud oplyser, om introduktionsprisen gælder for dig.`
+        `Tilbuddet gælder de første ${launchDiscount.limit} kunder, der vælger hosting, dog senest til og med ${launchEnds.da}. Derefter gælder de normale engangspriser. Dit tilbud oplyser, om introduktionsprisen gælder for dig.`
         ]
       },
       {
         title: 'Betaling og levering',
         blocks: [
-          'Dit tilbud oplyser, hvornår du skal betale. Du betaler via faktura eller med kort eller MobilePay, hvis tilbuddet giver mulighed for det. Fakturaer udstedes gennem Numina; betaling med kort og MobilePay sker gennem Stripe.',
+          'Dit tilbud oplyser, hvornår du skal betale. Du betaler via faktura eller med kort eller MobilePay, hvis tilbuddet giver mulighed for det. Fakturaer udstedes gennem Numina; betaling med kort og MobilePay sker gennem Stripe. Betaling via faktura er kun for kunder i Danmark. Månedlige betalinger gennem Stripe sker kun med kort.',
+          `Betaler du månedlige ydelser med kort, kan du altid trække din tilladelse til fremtidige betalinger på kortet tilbage. Skriv til ${company.email}. Det opsiger ikke aftalen, selv om portalen viser den månedlige betaling som opsagt. Vi aftaler så, hvordan du betaler fremover, hvis du vil fortsætte. Du kan også gøre indsigelse mod en betaling hos din bank.`,
           'Dit tilbud oplyser tidsplanen. Ved en projektbestilling regnes leveringsfristen fra den dag, du bestiller. Arbejdet kan begynde, når en eventuel påkrævet betaling er bekræftet. Du kan afprøve resultatet, før det går i luften.',
           `Når det aftalte omfang er leveret, beder jeg dig bekræfte, at det virker, og give feedback til den sidste finpudsning. Din feedback gælder det omfang, der står i dit tilbud. ${revisedOffer
           ? 'Nye ønsker kræver en ny aftale eller kan løses gennem Pace, hvis du har valgt det.'
           : 'Nye ønsker kræver en ny aftale.'}`,
           'Jeg markerer projektet som færdigt, når det aftalte omfang er leveret. Er vi uenige om det, afgør jeg, hvornår det markeres som færdigt. Køber du som virksomhed, er den afgørelse endelig efter vores aftale. Er du privatkunde, afgør den ikke, om jeg har leveret det aftalte. Du beholder alle dine rettigheder efter loven, og du kan klage eller gå til domstolene.'
+        ]
+      },
+      {
+        title: 'Rettigheder til din kode og dit design',
+        blocks: [
+          'Når projektet er betalt, får du de rettigheder, jeg har, til den kode og det design, der er lavet specielt til dig. Afbestiller du, gælder det for det arbejde, du har betalt for. Open source følger sin egen licens. Dele, som jeg bruger i flere projekter, må du bruge, ændre og flytte sammen med dit projekt uden ekstra betaling.'
         ]
       },
       {
@@ -571,7 +592,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
                 paceHostingCopy.da.hosting,
                 paceHostingCopy.da.pace,
                 'Hvert tempo giver hver måned en andel af arbejdet i forhold til sin pris. Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage på sin næste tur, kommer foran uanset tempo, så længe dit tempos andel af arbejdet for måneden ikke er brugt op. Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
-          `${pacePriceSummary('da')} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
+          `${pacePriceSummary('da')} ${paceAvailability.da} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
           'Hosting og Pace betales hver for sig forud for hver kalendermåned. Hosting betales fra den 1. i måneden efter din bestilling og er gratis indtil da. Arbejdet i Pace begynder i den første måned, du betaler for Pace. Du betaler aldrig for en del af en måned. Din ordrebekræftelse viser priserne, og hvornår hver ydelse begynder.',
           'Du kan bestille Pace sammen med dit projekt eller senere. Pace, du bestiller sammen med projektet, begynder den 1. i måneden efter, at projektet er markeret som færdigt, og koster ikke noget indtil da. Jeg sender dig måneden på e-mail, når projektet er færdigt. Derefter kan du bestille Pace eller skifte mellem Slow, Medium og Fast Pace i kundeportalen. Det begynder den 1. i måneden efter din bestilling, og portalen viser måneden, før du bekræfter. Betaler du med kort, begynder Pace en måned senere, hvis du bestiller, eller projektet markeres som færdigt, lige før den 1., og hvis projektet er færdigt i samme måned, som du bestilte det. Ingen måned betales to gange, og intet beregnes forholdsmæssigt, når du skifter tempo.',
           'Før du bestiller eller skifter Pace, skal du i et særskilt afkrydsningsfelt anmode udtrykkeligt om, at det begynder den dato, selv om fortrydelsesfristen på 14 dage ikke er udløbet. Fortryder du, efter at det er begyndt, betaler du kun for det arbejde, der er udført, indtil du fortryder, og jeg tilbagebetaler resten af det, du har betalt for det. Vil du kun fortryde Pace, vælger du »Fortryd aftale om Pace« på din projektforespørgsel i kundeportalen.',
@@ -588,9 +609,16 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
         ]
       },
       {
+        title: 'Flytning til en anden leverandør',
+        blocks: [
+          'Du kan flytte dit projekt til en anden leverandør. Når din hosting ophører, kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen. Derefter sletter jeg projektets indhold og data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
+        ]
+      },
+      {
         title: 'Fejl og klager',
         blocks: [
-        `Hvis det leverede ikke svarer til det aftalte, så skriv til ${company.email} inden rimelig tid efter, at du har opdaget det. Så finder vi en løsning. Er du privatkunde, kan købelovens mangelsregler finde anvendelse.`,
+        `Hvis det leverede ikke svarer til det aftalte, så skriv til ${company.email} inden rimelig tid efter, at du har opdaget det. Så finder vi en løsning.`,
+          'Er du privatkunde, gælder købelovens mangelsregler. Du kan klage over en mangel i mindst to år efter leveringen. For hosting og andre løbende ydelser kan du klage, så længe aftalen løber, og i to måneder efter. Kravet om at skrive inden rimelig tid gælder ikke for dig. Jeg skal som udgangspunkt rette manglen eller levere igen uden beregning, inden rimelig tid og uden væsentlig ulempe for dig. Sker det ikke, virker reparationen ikke, eller er manglen alvorlig, kan du få et afslag i prisen. Du kan også ophæve aftalen, medmindre manglen er uvæsentlig. Dine øvrige lovbestemte rettigheder gælder fortsat.',
         'Kan vi ikke blive enige, kan en privatkunde klage til Nævnenes Hus, Toldboden 2, 8800 Viborg. Bor du i et andet EU-land, kan Forbruger Europa hjælpe.',
         { links: [{ href: 'https://naevneneshus.dk/', label: 'Nævnenes Hus' }, { href: 'https://forbrugereuropa.dk/', label: 'Forbruger Europa' }] }
         ]
