@@ -49,6 +49,15 @@ func euOrderFixture(t *testing.T) (*browserFixture, *fakeStripe, *fakeNumina, *f
 	return b, stripe, provider, register
 }
 
+func euOrderFixtureWithContacts(t *testing.T, contacts []numina.Contact) *browserFixture {
+	t.Helper()
+	b, _, provider, _ := euOrderFixture(t)
+	for _, contact := range contacts {
+		provider.contacts[contact.ID] = contact
+	}
+	return b
+}
+
 func euOrderForm(t *testing.T, b *browserFixture, lang string) (url.Values, string) {
 	t.Helper()
 	form, page := orderFormFields(t, b, lang)
@@ -489,10 +498,7 @@ func TestCardEUOfferFollowsTheNuminaContact(t *testing.T) {
 		"number belongs to a stranger's contact":     {billing: germanCompany, contacts: []numina.Contact{other}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b, _, provider, _ := euOrderFixture(t)
-			for _, contact := range trial.contacts {
-				provider.contacts[contact.ID] = contact
-			}
+			b := euOrderFixtureWithContacts(t, trial.contacts)
 			if trial.linked {
 				fixtureExec(t, migrationDB(t), `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','own')`)
 			}
@@ -754,10 +760,7 @@ func TestCardEUOfferAnnouncesPricesWithoutVAT(t *testing.T) {
 		"cannot order": {contacts: []numina.Contact{stranger}, want: "All prices in this offer include VAT."},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b, _, provider, _ := euOrderFixture(t)
-			for _, contact := range trial.contacts {
-				provider.contacts[contact.ID] = contact
-			}
+			b := euOrderFixtureWithContacts(t, trial.contacts)
 			mustSaveBilling(t, b, germanCompany)
 			operator := enroll(t, b.svc, b.f, "eu-offer-operator", "operator-workspace", "operator")
 			offer := projectProposal{Key: secret(), Expected: 1, Scope: "Fictional new scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: 375000, OneTimeTerms: "One iteration"}
