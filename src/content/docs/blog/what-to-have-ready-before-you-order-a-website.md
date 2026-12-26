@@ -50,7 +50,7 @@ Some things are not part of the standard website, and it is better to know that 
 
 - **Writing the text for you.** If you want the copy written, that is agreed in the proposal.
 - **Extra languages.** Each extra language has its own price, and you supply the translated text.
-- **Booking and online payment.** Both are possible, and both cost extra. Your proposal says what is included.
+- **A contact form, booking and online payment.** All three are possible, and all three cost extra. If you need any of them, your proposal states the price before you accept.
 - **Your domain and external tools.** A domain name, an email service or a paid booking system is billed by its provider. These are extra unless your proposal includes them.
 
 None of this is hidden. Your proposal lists the scope, the schedule and one price, in writing, before any work starts.
