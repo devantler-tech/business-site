@@ -18,6 +18,10 @@
       "language": "en,en-GB,da-DK"
     },
     {
+      "filename": "web/tests/legal-copy.test.ts",
+      "words": ["mangelsregler"]
+    },
+    {
       "filename": ["src/components/business/**", "src/data/public-products.json"],
       "language": "en,en-GB,da-DK",
       "words": [
