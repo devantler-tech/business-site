@@ -23,16 +23,21 @@ test('a scheduled post is left out until its exact moment', () => {
   withPosts({ old: post('Old', '2026-01-01'), later: post('Later', '2100-01-01', `visibleFrom: ${moment}\n`) }, folder => {
     const titles = (at?: number): string[] => readJournal(folder, at).map(item => item.title)
     const from = Date.parse('2100-01-01T08:00:00Z')
-    assert.deepEqual(titles(), ['Old'], 'an ordinary build never shows it')
+    assert.deepEqual(titles(), ['Old'], 'a build made before its moment never shows it')
     assert.deepEqual(titles(from - 1), ['Old'])
     assert.deepEqual(titles(from), ['Later', 'Old'])
-    assert.deepEqual(scheduledMoments(folder), [new Date(openForProjectsFrom), new Date(from)].map(date => date.toISOString().replace('.000Z', 'Z')))
+    const open = Date.parse(openForProjectsFrom)
+    const moments = (...times: number[]): string[] => times.map(time => new Date(time).toISOString().replace('.000Z', 'Z'))
+    assert.deepEqual(scheduledMoments(folder, open - 1), moments(open, from))
+    assert.deepEqual(scheduledMoments(folder, open), moments(from), 'a moment that has come is part of the ordinary site')
+    assert.deepEqual(scheduledMoments(folder, from), [])
   })
 })
 
-test('an ordinary build leaves out a scheduled post even after its moment, so the server alone decides', () => {
+test('a build made after the moment includes the post without any tidying up', () => {
   withPosts({ old: post('Old', '2026-01-01'), later: post('Later', '2026-01-02', 'visibleFrom: "2026-01-02T09:00:00+01:00"\n') }, folder => {
-    assert.deepEqual(readJournal(folder, siteMoment(undefined)).map(item => item.title), ['Old'])
+    assert.deepEqual(readJournal(folder, Date.parse('2026-01-02T08:00:00Z')).map(item => item.title), ['Later', 'Old'])
+    assert.ok(Math.abs(siteMoment(undefined) - Date.now()) < 1000, 'an ordinary build shows the site as it is now')
   })
 })
 

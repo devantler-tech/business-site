@@ -85,10 +85,10 @@ function authoredPosts(directory = defaultDirectory) {
   return posts;
 }
 
-/** Every moment the public site changes by itself, oldest first and each only once. */
-export function scheduledMoments(directory = defaultDirectory) {
+/** Every moment after this one at which the public site changes by itself, oldest first and each only once. */
+export function scheduledMoments(directory = defaultDirectory, at = siteMoment()) {
   const moments = [openForProjectsFrom, ...authoredPosts(directory).flatMap(({ from }) => from ?? [])];
-  return [...new Set(moments.map(value => Date.parse(value)))].sort((a, b) => a - b).map(value => new Date(value).toISOString().replace(".000Z", "Z"));
+  return [...new Set(moments.map(value => Date.parse(value)).filter(value => value > at))].sort((a, b) => a - b).map(value => new Date(value).toISOString().replace(".000Z", "Z"));
 }
 
 /** Build-only projection of the actual authored collection, never an independent post inventory.

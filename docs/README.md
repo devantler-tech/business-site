@@ -355,8 +355,8 @@ a merge, a release or a restart, together with the lists, topics, feed and sitem
 holds one extra, fully checked build for every such time, and the server picks the right one for each
 request. A future `date` without `visibleFrom` stops the build, as does a time that can't be read or
 falls on another day. A `draft: true` post is never built. The post's text is public in this
-repository from the day it is pushed. Remove `visibleFrom` in the next change after the time has
-passed. The front page's availability line follows `openForProjectsFrom` in `src/data/schedule.mjs`
+repository from the day it is pushed. Leave `visibleFrom` in place afterwards: a
+build made after the time simply includes the post. The front page's availability line follows `openForProjectsFrom` in `src/data/schedule.mjs`
 in the same way. To see a later version locally, build with `PUBLIC_SITE_AT` set to a time.
 
 Publication cadence is a prompt to review opportunities, never a reason to create filler. Record the

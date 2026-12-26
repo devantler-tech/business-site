@@ -14,11 +14,11 @@ export function parseMoment(value, name) {
   return Date.parse(String(value));
 }
 
-/** The moment this build shows the site at. An ordinary build shows nothing scheduled, whatever the clock says:
- * the packager builds each scheduled version on its own and the server chooses between them.
+/** The moment this build shows the site at, which is now unless it is set. The packager sets it once
+ * for the ordinary site and once for every later version, and the server chooses between them.
  * @param {string|undefined} value @returns {number} */
 export function siteMoment(value = process.env.PUBLIC_SITE_AT) {
-  return value === undefined || value === "" ? Number.NEGATIVE_INFINITY : parseMoment(value, "PUBLIC_SITE_AT");
+  return value === undefined || value === "" ? Date.now() : parseMoment(value, "PUBLIC_SITE_AT");
 }
 
 /** @param {string} from @param {number} at */
