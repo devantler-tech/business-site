@@ -50,13 +50,28 @@ func (d ProcessingAgreement) Valid() bool {
 // filling the model form with its already-confined trader disclosure. It never
 // fetches a mutable website or exposes private partial content on failure (#654).
 func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
-	var result TermsSnapshot
 	if a == nil {
-		return result, ErrArtifact
+		return TermsSnapshot{}, ErrArtifact
 	}
+	result, err := orderTerms(a.files)
+	if err != nil {
+		return TermsSnapshot{}, err
+	}
+	// Orders copy the terms once at start, so terms may never change by the clock.
+	for _, site := range a.scheduled {
+		if later, err := orderTerms(site.files); err != nil || later != result {
+			return TermsSnapshot{}, ErrArtifact
+		}
+	}
+	return result, nil
+}
+
+// orderTerms reads the terms of one version of the site.
+func orderTerms(files map[string][]byte) (TermsSnapshot, error) {
+	var result TermsSnapshot
 	var businessPhone string
 	for i, prefix := range []string{"", "da/"} {
-		page, err := agreementPage(a.files[prefix+"terms/index.html"])
+		page, err := agreementPage(files[prefix+"terms/index.html"])
 		if err != nil {
 			return TermsSnapshot{}, ErrArtifact
 		}
@@ -69,7 +84,7 @@ func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
 			return TermsSnapshot{}, ErrArtifact
 		}
 		result.PaceOffer = pace
-		company, err := agreementPage(a.files[prefix+"company/index.html"])
+		company, err := agreementPage(files[prefix+"company/index.html"])
 		if err != nil {
 			return TermsSnapshot{}, ErrArtifact
 		}
@@ -98,16 +113,16 @@ func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
 			return TermsSnapshot{}, ErrArtifact
 		}
 	}
-	result.ProcessingAgreement = a.processingAgreement()
+	result.ProcessingAgreement = processingAgreement(files)
 	result.Phone = businessPhone
 	return result, nil
 }
 
 // Incomplete hosting terms leave standalone checkout available.
-func (a *Artifact) processingAgreement() ProcessingAgreement {
+func processingAgreement(files map[string][]byte) ProcessingAgreement {
 	var agreement ProcessingAgreement
 	for i, path := range []string{"processing-agreement/index.html", "da/processing-agreement/index.html"} {
-		page, err := agreementPage(a.files[path])
+		page, err := agreementPage(files[path])
 		if err != nil {
 			return ProcessingAgreement{}
 		}

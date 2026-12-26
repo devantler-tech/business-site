@@ -43,9 +43,11 @@ func (a *Artifact) WithReleaseVersion(version ReleaseVersion) (*Artifact, error)
 	if version == (ReleaseVersion{}) {
 		return a, nil
 	}
-	for _, name := range []string{"index.html", "da/index.html"} {
-		if bytes.Count(a.files[name], []byte(releaseMarker)) != 1 {
-			return nil, ErrArtifact
+	for _, files := range a.versions() {
+		for _, name := range []string{"index.html", "da/index.html"} {
+			if bytes.Count(files[name], []byte(releaseMarker)) != 1 {
+				return nil, ErrArtifact
+			}
 		}
 	}
 	result := *a

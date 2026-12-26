@@ -2,6 +2,10 @@ declare module 'virtual:journal' {
   const posts: Array<import('../../src/data/journal.mjs').JournalPost>
   export default posts
 }
+declare module 'virtual:journal-covers' {
+  const covers: Record<string, import('vite-imagetools').Picture>
+  export default covers
+}
 declare module 'virtual:business-sharing' {
   const image: string | null
   export default image

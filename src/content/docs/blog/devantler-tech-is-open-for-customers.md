@@ -1,7 +1,7 @@
 ---
 title: "Devantler Tech Is Open for Customers"
 date: 2027-01-01
-draft: true
+visibleFrom: "2027-01-01T09:00:00+01:00"
 authors:
   - devantler
 tags:

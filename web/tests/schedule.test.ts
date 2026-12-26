@@ -1,0 +1,63 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { readJournal, scheduledMoments } from '../../src/data/journal.mjs'
+import { isVisible, openForProjectsFrom, parseMoment, siteMoment } from '../../src/data/schedule.mjs'
+
+const post = (title: string, date: string, extra = ''): string => `---\ntitle: ${title}\ndate: ${date}\nexcerpt: A summary.\ndescription: A description.\nauthors: [devantler]\ntags: [Kubernetes]\ncover:\n  image: ../../../assets/editorial/journal-welcome.webp\n  alt: Illustration of a workshop\n${extra}---\n\nBody.\n`
+const moment = '"2100-01-01T09:00:00+01:00"'
+
+/** Run a check against a folder with these posts. */
+function withPosts (posts: Record<string, string>, check: (folder: URL) => void): void {
+  const dir = mkdtempSync(join(tmpdir(), 'journal-schedule-'))
+  try {
+    for (const [name, source] of Object.entries(posts)) writeFileSync(join(dir, `${name}.md`), source)
+    check(pathToFileURL(`${dir}/`))
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+test('a scheduled post is left out until its exact moment', () => {
+  withPosts({ old: post('Old', '2026-01-01'), later: post('Later', '2100-01-01', `visibleFrom: ${moment}\n`) }, folder => {
+    const titles = (at?: number): string[] => readJournal(folder, at).map(item => item.title)
+    const from = Date.parse('2100-01-01T08:00:00Z')
+    assert.deepEqual(titles(), ['Old'], 'an ordinary build never shows it')
+    assert.deepEqual(titles(from - 1), ['Old'])
+    assert.deepEqual(titles(from), ['Later', 'Old'])
+    assert.deepEqual(scheduledMoments(folder), [new Date(openForProjectsFrom), new Date(from)].map(date => date.toISOString().replace('.000Z', 'Z')))
+  })
+})
+
+test('an ordinary build leaves out a scheduled post even after its moment, so the server alone decides', () => {
+  withPosts({ old: post('Old', '2026-01-01'), later: post('Later', '2026-01-02', 'visibleFrom: "2026-01-02T09:00:00+01:00"\n') }, folder => {
+    assert.deepEqual(readJournal(folder, siteMoment(undefined)).map(item => item.title), ['Old'])
+  })
+})
+
+for (const [name, date, extra] of [
+  ['a future date without a time', '2100-01-01', ''],
+  ['an unquoted time', '2100-01-01', 'visibleFrom: 2100-01-01T09:00:00+01:00\n'],
+  ['an empty time', '2100-01-01', 'visibleFrom:\n'],
+  ['a time without an offset', '2100-01-01', 'visibleFrom: "2100-01-01T09:00:00"\n'],
+  ['a day without a time', '2100-01-01', 'visibleFrom: "2100-01-01"\n'],
+  ['words', '2100-01-01', 'visibleFrom: "New Year"\n'],
+  ['another day than the publication date', '2100-01-01', 'visibleFrom: "2099-01-01T09:00:00+01:00"\n']
+]) {
+  test(`the build stops at ${name}`, () => {
+    withPosts({ old: post('Old', '2026-01-01'), later: post('Later', date, extra) }, folder => {
+      assert.throws(() => readJournal(folder), /visibleFrom/)
+      assert.throws(() => scheduledMoments(folder), /visibleFrom/)
+    })
+  })
+}
+
+test('a moment must be a real date with its own offset', () => {
+  assert.equal(parseMoment('2027-01-05T07:00:00+01:00', 'x'), Date.UTC(2027, 0, 5, 6))
+  assert.equal(parseMoment('2028-02-29T00:00:00Z', 'x'), Date.UTC(2028, 1, 29))
+  for (const value of ['2027-02-29T09:00:00Z', '2027-13-01T09:00:00Z', '2027-00-01T09:00:00Z', '2027-01-00T09:00:00Z', '2027-01-01T24:00:00Z', '2027-01-01T09:00:00+0100', undefined, 5]) assert.throws(() => parseMoment(value, 'x'), /x must be/)
+  assert.throws(() => siteMoment('soon'), /PUBLIC_SITE_AT/)
+  assert.equal(isVisible(openForProjectsFrom, Date.parse('2027-01-01T07:59:59Z')), false)
+  assert.equal(isVisible(openForProjectsFrom, Date.parse('2027-01-01T08:00:00Z')), true)
+})
