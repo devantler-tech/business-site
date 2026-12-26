@@ -50,6 +50,9 @@ func (s *Foundation) endOrderAddon(ctx context.Context, p Principal, id, orderID
 VALUES($1,$2,$3,$4,$5,$6)`, o.ID, addonID, last, p.issuer, p.subject, review.statement()); err != nil {
 		return errTriageStorage
 	}
+	if err = (endingMail{order: o, addon: addon, last: last, byClient: true}).queue(ctx, tx, confirmation.lang); err != nil {
+		return err
+	}
 	if o.Collection == "card" {
 		// Locking the order's monthly Checkouts orders this against a Checkout
 		// completing: either its subscription is visible once this commits, or

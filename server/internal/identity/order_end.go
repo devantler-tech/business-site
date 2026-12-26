@@ -277,9 +277,16 @@ func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, i
 		if !confirmation.matches(o.ID, review) {
 			return errBillingEndChanged
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject,client_confirmation)
-VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p.issuer, p.subject, review.statement()); err != nil {
+		tag, err := tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject,client_confirmation)
+VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p.issuer, p.subject, review.statement())
+		if err != nil {
 			return errTriageStorage
+		}
+		// Stripe may have ended it meanwhile and told the customer.
+		if tag.RowsAffected() == 1 {
+			if err = (endingMail{order: o, last: last, byClient: true}).queue(ctx, tx, confirmation.lang); err != nil {
+				return err
+			}
 		}
 	}
 	if err = s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil {
@@ -343,7 +350,8 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 		// Earlier months may already be invoiced or charged.
 		return errProposalConflict
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject) VALUES($1,$2,'operator',$3,$4) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p.issuer, p.subject); err != nil {
+	tag, err := tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject) VALUES($1,$2,'operator',$3,$4) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p.issuer, p.subject)
+	if err != nil {
 		return errTriageStorage
 	}
 	var recorded time.Time
@@ -352,6 +360,11 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 	}
 	if !recorded.Equal(last) {
 		return errProposalConflict
+	}
+	if tag.RowsAffected() == 1 {
+		if err = (endingMail{order: o, last: last}).queue(ctx, tx, ""); err != nil {
+			return err
+		}
 	}
 	if err = commitProposalWrite(ctx, p, tx, ready); err != nil {
 		return err

@@ -873,3 +873,9 @@ The migration adds one append-only table with card payments that match no charge
 with the amounts Stripe has refunded or a dispute has taken back. The operator's page reads it to
 say what to return. Nothing is backfilled: earlier partial refunds and unmatched payments are not listed. Apply v111 to both
 stores before deploying the runtime.
+
+## v112 lets the portal tell a customer that a service ends
+
+The migration only admits three more kinds of email in the outbox: one for the end of all
+monthly billing, one for each add-on and one for a card payment that Stripe stopped. Earlier ends get no email afterwards. Apply v112 to
+both stores before deploying the runtime.
