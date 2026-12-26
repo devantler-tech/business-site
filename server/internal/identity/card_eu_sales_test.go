@@ -70,7 +70,7 @@ func TestCardEUCompanyPaysWithoutVAT(t *testing.T) {
 	b, stripe, provider, register := euOrderFixture(t)
 	mustSaveBilling(t, b, germanCompany)
 	form, page := euOrderForm(t, b, "en")
-	for _, want := range []string{"3000 DKK", "100 DKK", "Reverse charge", "DE123456789", `name="collection" value="card"`} {
+	for _, want := range []string{"3000 DKK", "100 DKK", "Reverse charge", "DE123456789", `name="collection" value="card"`, "so the prices on the order page are without VAT."} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the order page lacks %q", want)
 		}

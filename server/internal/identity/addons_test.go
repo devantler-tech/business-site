@@ -190,7 +190,7 @@ func TestAddonsCardPaymentAndLaunchDiscount(t *testing.T) {
 	for _, s := range fake.sessions() {
 		switch s.Get("mode") {
 		case "payment":
-			if s.Get("line_items[0][price_data][unit_amount]") != "450000" || !strings.Contains(s.Get("line_items[0][price_data][product_data][name]"), "25% launch discount") ||
+			if s.Get("line_items[0][price_data][unit_amount]") != "450000" || !strings.Contains(s.Get("line_items[0][price_data][product_data][name]"), "25% introductory discount") ||
 				s.Get("line_items[1][price_data][unit_amount]") != "100000" || s.Get("line_items[1][price_data][product_data][name]") != "Search engine setup" || s.Has("line_items[2][quantity]") {
 				t.Fatalf("one-time lines: %v", s)
 			}

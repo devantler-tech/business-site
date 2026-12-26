@@ -536,6 +536,9 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					page.CardCountryHold = hold != ""
 				}
 			}
+			if !internalOption && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
+				page.OfferVAT = sale.offerNote(page.Lang, *proposal)
+			}
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
 			page.OrderTerms, page.OrderTermsHash = b.foundation.termsForOrder(language(r), hostedOrder, proposal)
 			page.ProcessingAgreementMissing = hostedOrder && intakeOpen && page.OrderTerms == nil
@@ -718,6 +721,7 @@ type requestPageData struct {
 	CardCountryHold   bool
 	CardHold          string       // why the customer cannot pay by card: see cardOffer and saleHold
 	VAT               saleVAT      // how the order would be taxed
+	OfferVAT          string       // says whether the prices of an offer that is not ordered yet include VAT
 	VATChanged        bool         // the prices or VAT changed after the customer saw them
 	PricedAddons      []orderAddon // OrderAddons at the prices the order would have
 	Order             *projectOrder

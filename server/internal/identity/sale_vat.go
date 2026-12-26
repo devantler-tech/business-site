@@ -78,6 +78,22 @@ func (v saleVAT) Note(lang string) string {
 	return fmt.Sprintf("These prices exclude VAT. Reverse charge: your company (VAT number %s) accounts for the VAT in its own country.", v.Number)
 }
 
+// offerNote says what the prices of an offer include. An offer is always written
+// with VAT. A company that pays without it learns here that the order page shows
+// lower prices, unless the offer has no whole prices without VAT to order at.
+func (v saleVAT) offerNote(lang string, offer projectProposal) string {
+	_, orderable := offer.withoutVAT()
+	switch {
+	case v.Reverse() && orderable && lang == "da":
+		return "Priserne i tilbuddet er inkl. dansk moms. Din virksomhed har et gyldigt momsnummer i et andet EU-land, så på bestillingssiden er priserne uden moms."
+	case v.Reverse() && orderable:
+		return "The prices in this offer include Danish VAT. Your company has a valid VAT number in another EU country, so the prices on the order page are without VAT."
+	case lang == "da":
+		return "Alle priser i tilbuddet er inkl. moms."
+	}
+	return "All prices in this offer include VAT."
+}
+
 // AmountVAT says what an amount includes, for a sentence about it.
 func (v saleVAT) AmountVAT(lang string) string {
 	switch {

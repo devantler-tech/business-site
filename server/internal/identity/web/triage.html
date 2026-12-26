@@ -657,7 +657,7 @@
 {{define "offer-catalogue-change"}}{{if .}}<small class="field-limit offer-catalogue-change">{{.}}</small>{{end}}{{end -}}
 
 {{define "operator-order-summary"}}
-{{/* cspell:words ordrereference ordredato tilbudsversion engangspris månedspris lanceringsrabat */}}
+{{/* cspell:words ordrereference ordredato tilbudsversion engangspris månedspris introduktionsrabat */}}
 {{with .Order}}
 <dl class="operator-order-summary">
   {{if not .Placed.IsZero}}
@@ -678,7 +678,7 @@
   {{end}}
 </dl>
 {{with .Launch}}
-<p>{{if eq $.Lang `da`}}Lanceringsrabat på {{.DiscountDKK}} DKK. Pris før rabat {{.ListDKK}} DKK, plads {{.Place}}.{{else}}Launch discount of {{.DiscountDKK}} DKK. Price before discount {{.ListDKK}} DKK, place {{.Place}}.{{end}}</p>
+<p>{{if eq $.Lang `da`}}Introduktionsrabat på {{.DiscountDKK}} DKK. Pris før rabat {{.ListDKK}} DKK, plads {{.Place}}.{{else}}Introductory discount of {{.DiscountDKK}} DKK. Price before discount {{.ListDKK}} DKK, place {{.Place}}.{{end}}</p>
 {{end}}
 {{with .PendingPace}}
 <p>{{if eq $.Lang `da`}}Kunden har bestilt {{.Title $.Lang}} til {{.TotalDKK}} DKK om måneden. Pace begynder og betales fra den 1. i måneden efter, at du markerer projektet som færdigt.{{else}}The client ordered {{.Title $.Lang}} at {{.TotalDKK}} DKK a month. It starts, and is paid for, from the 1st of the month after you mark the project complete.{{end}}</p>
