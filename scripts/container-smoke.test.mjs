@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { request } from "node:http";
 import path from "node:path";
 import test from "node:test";
+import { hiddenPages, visibleFile } from "./site-versions.mjs";
 import { containerDisclosureFixture, containerGroupDisclosureFixture } from "./runtime-disclosure-fixture.mjs";
 
 const [image, root] = process.argv.slice(2);
@@ -258,13 +259,17 @@ test("actual image receipt, restricted runtime, visitor bytes and private/traver
     for (const route of ["/", "/da/", "/projects/", "/da/projects/", "/blog/"]) {
       const response = await get(port, route);
       assert.equal(response.status, 200, route);
-      assert.equal(response.body, readFileSync(path.join(directory, "public", route, "index.html"), "utf8"), route);
+      assert.equal(response.body, readFileSync(visibleFile(path.join(directory, "public"), path.join(route, "index.html")), "utf8"), route);
       assert.equal(response.headers["x-content-type-options"], "nosniff");
       assert.equal(response.headers["cache-control"], "public, max-age=0, must-revalidate, no-transform", route);
       const head = await get(port, route, "HEAD");
       assert.equal(head.status, 200);
       assert.equal(head.headers["cache-control"], response.headers["cache-control"], route);
       assert.equal(head.body, "");
+    }
+    for (const route of [...hiddenPages(path.join(directory, "public")), "/.scheduled/"]) {
+      const response = await get(port, route);
+      assert.equal(response.status, 404, `${route} is not visible yet`);
     }
     if (receipt.PublicProfile === "production-template") {
       await verifyCompanyPages(port, (body) => assert.match(body, /46830385/));

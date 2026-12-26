@@ -166,7 +166,7 @@ func TestLaunchDiscountGoneBeforeTheOrder(t *testing.T) {
 	f, _ := launchOrderForm(t, b, "en", "invoice")
 	fillLaunchPlaces(t, 50, 50)
 	path := "/portal/requests/" + proposalRequestID + "/orders"
-	if status, _, h := b.request("POST", path, f, b.site.URL); status != 303 || h.Get("Location") != "/portal/requests/"+proposalRequestID+"?lang=en&launch=ended" {
+	if status, _, h := b.request("POST", path, f, b.site.URL); status != 303 || h.Get("Location") != "/portal/requests/"+proposalRequestID+"?lang=en&launch=ended#portal-order" {
 		t.Fatalf("an order with a discount that ended was not sent back: %d %s", status, h.Get("Location"))
 	}
 	var orders int
