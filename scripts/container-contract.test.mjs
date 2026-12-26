@@ -286,8 +286,11 @@ function assertCI(w) {
   const publish = w.jobs['publish-container'];
   assert.ok(publish, 'Publication must be inside the successful CI chain, not a privileged workflow_run.');
   assert.deepEqual(publish.needs, publicationValidators);
-  assert.deepEqual(w.jobs.status.needs, [...publicationValidators, 'publish-container']);
-  assert.deepEqual(Object.keys(w.jobs).sort(), [...publicationValidators, 'publish-container', 'status'].sort());
+  // The whole-repository scan judges pull requests. A push to main publishes what they already checked.
+  const required = [...publicationValidators, 'lint-repository', 'publish-container'];
+  assert.deepEqual(w.jobs.status.needs, required);
+  assert.deepEqual(Object.keys(w.jobs).sort(), [...required, 'status'].sort());
+  assert.equal(w.jobs['lint-repository'].if, "github.event_name == 'pull_request'");
   assert.equal(publish.if.replace(/\s+/g, ' ').trim(), publicationCondition);
   assert.equal(publish.uses, undefined);
   assert.ok(Array.isArray(publish.steps), 'The main-only publisher must be a native CI job.');
@@ -313,6 +316,8 @@ test('CI must exercise and retain the actual container before distribution', asy
     w => { w.jobs['publish-container'].needs = ['test-combined-runtime']; },
     w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'publish-container'); },
     w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'audit-docs'); },
+    w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'lint-repository'); },
+    w => { w.jobs['lint-repository'].if = 'false'; },
     w => { w.jobs['publish-container'].needs = w.jobs['publish-container'].needs.filter(n => n !== 'audit-docs'); },
     w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace(`${acceptableValidation('audit-docs')} && `, ''); },
     w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace("needs.test-combined-runtime.result == 'success'", acceptableValidation('test-combined-runtime')); },
