@@ -68,7 +68,9 @@ func (b *browser) saveHostingNoticeStatement(ctx context.Context, operator Princ
 		return errOperatorInput
 	}
 	msg := recipient.statement(id, lang, d)
-	if (reporterEmail != "" && strings.Contains(strings.ToLower(msg.Body), strings.ToLower(reporterEmail))) ||
+	// Our own contact line may be the address a report was filed with.
+	written := strings.TrimSuffix(msg.Body, mailContact(lang)+"\n")
+	if (reporterEmail != "" && strings.Contains(strings.ToLower(written), strings.ToLower(reporterEmail))) ||
 		recipient.statementFingerprint(lang, msg) != fingerprint {
 		return errOperatorInput
 	}
