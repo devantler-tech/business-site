@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
+// cspell:words dertil ordrenummeret bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
 
 import (
 	"context"
@@ -93,6 +93,8 @@ Betaling: {{if .CompanyTestCheckout}}Stripe i testmiljø. Der trækkes ingen pen
 {{end}}{{if or .CompanyTestCheckout (eq .Collection "card")}}Åbn ordren i portalen for at fortsætte med betalingen.
 {{end}}{{with .Portal}}Se ordren under "Dine projektforespørgsler":
 {{.}}
+{{end}}{{if ne .Collection "internal"}}
+Har projektet brug for logo, tekst eller billeder fra dig, så send det til ned@devantler.tech, og skriv ordrenummeret. Skriv også dertil, hvis du har spørgsmål.
 {{end}}
 
 Priser
@@ -168,6 +170,8 @@ Payment: {{if .CompanyTestCheckout}}Stripe Test mode. No money is charged.
 {{end}}{{if or .CompanyTestCheckout (eq .Collection "card")}}Open the order in the portal to continue to payment.
 {{end}}{{with .Portal}}View your order under "Your project requests":
 {{.}}
+{{end}}{{if ne .Collection "internal"}}
+If your project needs a logo, text or images from you, send them to ned@devantler.tech with the order number. Write there too if you have questions.
 {{end}}
 
 Prices
