@@ -50,5 +50,5 @@ func submittedCheckout(r *http.Request) checkoutContact {
 func (b *browser) returnToOrder(w http.ResponseWriter, r *http.Request, notice string) {
 	checkout := submittedCheckout(r)
 	page, _, _ := strings.Cut(checkout.orderURL(language(r)), "#")
-	http.Redirect(w, r, page+"&"+notice, http.StatusSeeOther)
+	http.Redirect(w, r, page+"&"+notice+"#portal-order", http.StatusSeeOther)
 }

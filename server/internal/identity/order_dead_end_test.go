@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words behandlingsbilag databehandleraftalen oplysninger tilbuddet
+// cspell:words behandlingsbilag databehandleraftalen oplysninger tilbuddet tabindex
 
 import (
 	"html"
@@ -60,7 +60,7 @@ func TestPriceChangeKeepsEligibleCheckoutChoices(t *testing.T) {
 
 				status, _, headers := b.request(http.MethodPost, path+"/orders", stale, b.site.URL)
 				back, err := url.Parse(headers.Get("Location"))
-				if status != http.StatusSeeOther || err != nil || back.IsAbs() || back.Host != "" || back.Path != path {
+				if status != http.StatusSeeOther || err != nil || back.IsAbs() || back.Host != "" || back.Path != path || back.Fragment != "portal-order" {
 					t.Fatalf("the stale order did not return to its review (%d)", status)
 				}
 				want := url.Values{"lang": {lang}, trial.change: {trial.value}, "addon": {"language", "pace-medium", "statistics"},
@@ -74,6 +74,9 @@ func TestPriceChangeKeepsEligibleCheckoutChoices(t *testing.T) {
 				reason := map[string]string{"en": trial.en, "da": trial.da}
 				checkRepricedOrder(t, page, lang, reason[lang], launch)
 				link := checkoutContactLink(t, page, map[string]string{"da": "Dansk", "en": "English"}[other])
+				if !strings.HasSuffix(link, "#portal-order") {
+					t.Error("the language switch lost the order review destination")
+				}
 				if !launch && strings.Contains(link, "pace-medium") {
 					t.Error("the language switch restored a plan no longer offered")
 				}
@@ -92,6 +95,9 @@ func checkRepricedOrder(t *testing.T, page, lang, reason string, keepPace bool) 
 	form := workNativeForm(t, page, "orders")
 	if form.Get("lang") != lang || !strings.Contains(page, reason) {
 		t.Errorf("%s: missing explanation for the new price", lang)
+	}
+	if !strings.Contains(page, `<h2 id="portal-order" tabindex="-1">`) {
+		t.Error("the order review heading must receive focus before the price change notice")
 	}
 	addons := []string{"language:2:1500", "statistics:1:75"}
 	if keepPace {

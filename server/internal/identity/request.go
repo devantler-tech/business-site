@@ -787,6 +787,9 @@ func (p *requestPageData) localizeCheckout() {
 	if len(localized) > 0 {
 		p.LanguageURL += "&" + localized.Encode()
 	}
+	if localized.Has("vat") || localized.Has("launch") {
+		p.LanguageURL += "#portal-order"
+	}
 }
 
 type checkoutAddonGroups struct {

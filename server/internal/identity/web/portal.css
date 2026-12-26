@@ -655,6 +655,7 @@ button:hover,
 /* Leave the focus outline visible when returning from a checkout error. */
 .order-consent,
 .order-consent input,
+#portal-order,
 #checkout-project-title {
   scroll-margin-block-start: 1.25rem;
 }
