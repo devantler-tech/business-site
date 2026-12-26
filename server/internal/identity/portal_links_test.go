@@ -432,6 +432,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 						Previous: index + "&page=1", Next: index + "&page=3"}
 					if view == "list" {
 						page.Accounts = []customerAccountRow{account}
+						page.ToDelete, page.ShowToDelete = page.Accounts, true
 					} else {
 						page.Account = &account
 						page.Title = account.Name
