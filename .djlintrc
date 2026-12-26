@@ -1,5 +1,0 @@
-{
-  "per-file-ignores": {
-    "(^|/)web/src/app\\.html$": "H016,H030,H055"
-  }
-}

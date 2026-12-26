@@ -1,5 +1,5 @@
 ---
-# Kubernetes ignores HEALTHCHECK. The web app has its own readiness and liveness checks.
+# Kubernetes ignores the health check in a Dockerfile. It runs its own checks on the web app.
 misconfigurations:
   - id: DS-0026
     paths:
