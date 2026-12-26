@@ -378,13 +378,25 @@ func TestMissingPageHasAWayBack(t *testing.T) {
 func TestMissingPageAtThePortalRoot(t *testing.T) {
 	b := newBrowserFixture(t)
 	b.atRoot()
-	status, page := b.html(t, http.MethodGet, "/no-such-page?lang=da", nil, "")
-	if status != http.StatusNotFound {
-		t.Fatal(status)
-	}
-	expectRefusal(t, "root", page, pageMissing, "da", "/")
-	if strings.Contains(page, `"/portal/`) {
-		t.Fatal("a root page links to an internal address")
+	address := &url.URL{Path: "/no-such-page", RawQuery: "lang=da&ref=example"}
+	for _, tc := range []struct{ lang, label, other string }{
+		{"da", "English", "en"},
+		{"en", "Dansk", "da"},
+	} {
+		status, page := b.html(t, http.MethodGet, address.RequestURI(), nil, tc.other)
+		if status != http.StatusNotFound {
+			t.Fatalf("missing page in %s returned %d", tc.lang, status)
+		}
+		expectRefusal(t, "root", page, pageMissing, tc.lang, "/")
+		if strings.Contains(page, `"/portal/`) {
+			t.Fatal("a root page links to an internal address")
+		}
+		// Changing language must not take a signed-out visitor to sign-in.
+		next, err := address.Parse(checkoutContactLink(t, page, tc.label))
+		if err != nil || next.String() != "/no-such-page?lang="+tc.other {
+			t.Fatalf("%s did not keep the visitor on the missing page", tc.label)
+		}
+		address = next
 	}
 }
 

@@ -92,6 +92,11 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 		d.Title, other = danish, "en"
 	}
 	d.RetryURL = b.visible(path) + "?lang=" + d.Lang
+	if kind == pageMissing {
+		// Stay on the missing page without copying the unknown address into the HTML.
+		d.LanguageURL = "?lang=" + other
+		return
+	}
 	d.LanguageURL = b.visible(path) + "?lang=" + other
 }
 
