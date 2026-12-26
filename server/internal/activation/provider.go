@@ -31,6 +31,7 @@ var productionFlags = map[string]string{
 	"portal-request-cancellation":       "PORTAL_REQUEST_CANCELLATION_FLAG",
 	"portal-project-progress":           "PORTAL_PROJECT_PROGRESS_FLAG",
 	"portal-issue-reports":              "PORTAL_ISSUE_REPORTS_FLAG",
+	"portal-hosting-notices":            "PORTAL_HOSTING_NOTICES_FLAG",
 	"portal-review-preferences":         "PORTAL_REVIEW_PREFERENCES_FLAG",
 	"portal-review-invitations":         "PORTAL_REVIEW_INVITATIONS_FLAG",
 	"portal-review-invitation-dispatch": "PORTAL_REVIEW_INVITATION_DISPATCH_FLAG",
