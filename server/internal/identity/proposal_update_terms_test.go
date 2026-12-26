@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words kalenderdage
+// cspell:words kalenderdage tabindex
 
 import (
 	"errors"
@@ -164,6 +164,9 @@ func TestStandaloneSoftwareUpdateTermsReachOriginalAgreement(t *testing.T) {
 				reason := map[string]string{"en": "Check which updates are included", "da": "Se, hvilke opdateringer tilbuddet omfatter"}[trial.lang]
 				if link != path+"?lang="+trial.lang+"#checkout-project-title" || !strings.Contains(refusal, reason) {
 					t.Fatal("unexpected confirmation did not lead back to the offer details")
+				}
+				if !strings.Contains(checkout, `id="checkout-project-title" tabindex="-1"`) {
+					t.Fatal("the offer details must accept focus from the recovery link without an extra tab stop")
 				}
 				order.Del("update_acknowledged")
 			}

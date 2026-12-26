@@ -161,7 +161,7 @@ func TestOrderRefusalExplainsHowToContinue(t *testing.T) {
 		en, da, anchor string
 	}{
 		{errTermsNotAccepted, "Accept the agreement terms", "Accepter aftalebetingelserne", "#terms-accepted"},
-		{errProjectStartRequired, "Confirm that you want work to begin", "Bekræft, at du ønsker arbejdet", "#project-start"},
+		{errProjectStartRequired, "Confirm that you want work to begin", "Bekræft, at du ønsker arbejdet", "#early-start"},
 		{errDeliveryWindowRequired, "with a delivery window", "med en leveringsfrist", ""},
 		{errUpdateTermsRequired, "confirm the update coverage", "afklare vilkårene for opdateringer", ""},
 		{errUpdateTermsAck, "Acknowledge the update coverage", "Bekræft vilkårene for opdateringer", "#update-acknowledged"},

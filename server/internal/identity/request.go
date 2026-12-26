@@ -1021,7 +1021,7 @@ func (b *browser) requestRefusal(r *http.Request, page *requestPageData) {
 		case "terms-not-accepted":
 			anchor = "#terms-accepted"
 		case "project-start-required":
-			anchor = "#project-start"
+			anchor = "#early-start"
 		case "checkout-pace-start":
 			anchor = "#checkout-pace-early-start"
 		}
