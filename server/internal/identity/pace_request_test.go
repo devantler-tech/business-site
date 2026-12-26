@@ -171,6 +171,7 @@ func TestPaceRequestShowsNamedProjectsOnlyInTheirWorkspace(t *testing.T) {
 
 func TestPaceRequestProjectQueueRoundTrip(t *testing.T) {
 	b, firstOrder := paceRequestFixture(t)
+	assertPaceIntakeOnly(t, b)
 	customer := b.client
 	triageSignIn(t, b, "project-queue-operator", "operator-workspace", "operator")
 	operator := b.client
@@ -184,9 +185,9 @@ func TestPaceRequestProjectQueueRoundTrip(t *testing.T) {
 	}
 	b.client = customer
 	const base = "/portal/requests/"
-	for _, c := range []struct{ lang, project, order, product, heading, add, title, other string }{
-		{"en", proposalRequestID, firstOrder, "app", "Pace queue", "Add a feature", "Booking calendar", "Ny menu"},
-		{"da", second, secondOrder, "website", "Pace-kø", "Tilføj et ændringsønske", "Ny menu", "Booking calendar"},
+	for _, c := range []struct{ lang, project, order, product, heading, add, title, other, received string }{
+		{"en", proposalRequestID, firstOrder, "app", "Pace queue", "Add a feature", "Booking calendar", "Ny menu", "Feature request received"},
+		{"da", second, secondOrder, "website", "Pace-kø", "Tilføj et ændringsønske", "Ny menu", "Booking calendar", "Ændringsønske modtaget"},
 	} {
 		path := base + c.project + "?lang=" + c.lang
 		add := base + "new?lang=" + c.lang + "&project=" + c.project
@@ -214,12 +215,12 @@ func TestPaceRequestProjectQueueRoundTrip(t *testing.T) {
 			t.Fatalf("the %s request returned %d", c.lang, status)
 		}
 		receipt := headers.Get("Location")
-		if body := mustPage(t, b, receipt); !strings.Contains(body, path+"#pace-queue") {
+		if body := mustPage(t, b, receipt); !strings.Contains(body, path+"#pace-queue") || !strings.Contains(body, c.received) {
 			t.Fatalf("the %s receipt lost its project link", c.lang)
 		}
 		for range 2 {
 			body := mustPage(t, b, path)
-			if !strings.Contains(body, c.title) || !strings.Contains(body, receipt) || strings.Contains(body, c.other) {
+			if !strings.Contains(body, c.title) || !strings.Contains(body, receipt) || !strings.Contains(body, c.received) || strings.Contains(body, c.other) {
 				t.Fatalf("the %s queue lost or mixed feature requests on reload", c.lang)
 			}
 		}
@@ -256,6 +257,14 @@ func TestPaceRequestProjectQueueRoundTrip(t *testing.T) {
 	invalid(proposalRequestID)
 	if status, body, _ := b.request(http.MethodGet, base+second+"?lang=da", nil, ""); status != http.StatusNotFound || strings.Contains(body, "Ny menu") {
 		t.Fatal("another workspace learned the project queue")
+	}
+}
+
+func assertPaceIntakeOnly(t *testing.T, b *browserFixture) {
+	t.Helper()
+	ctx := t.Context()
+	if !b.svc.paceReviewReady(ctx) || b.svc.projectProgressReady(ctx) || b.svc.workQueueReady(ctx) {
+		t.Fatal("expected project intake and review without project progress or worker access")
 	}
 }
 
@@ -383,7 +392,7 @@ func TestPaceRequestCanBeMarkedFinishedFromOperatorTriage(t *testing.T) {
 	}, b.site.URL); status != http.StatusForbidden {
 		t.Fatalf("the customer could submit the operator action: %d", status)
 	}
-	// Recording delivery still works when paid order paths are off.
+	// Recording a closure still works when paid order paths are off.
 	names := append(acceptanceFlagNames(), "portal-pace-work", "portal-invoice-billing", "portal-card-billing")
 	values := make([]any, len(names))
 	for i := range values {
@@ -391,6 +400,7 @@ func TestPaceRequestCanBeMarkedFinishedFromOperatorTriage(t *testing.T) {
 	}
 	setFixturePortalFlags(t, b, names, values)
 	triageSignIn(t, b, "pace-finish-operator", "operator-workspace", "operator")
+	assertPaceIntakeOnly(t, b)
 	for _, localized := range []struct{ lang, action, quoteStatus string }{
 		{"en", "Mark as finished", "Not approved for work"}, {"da", "Markér som færdig", "Ikke godkendt til arbejde"},
 	} {
@@ -416,22 +426,29 @@ func TestPaceRequestCanBeMarkedFinishedFromOperatorTriage(t *testing.T) {
 	}
 	b.client = customer
 	for _, localized := range []struct{ lang, finished, received, date string }{
-		{"en", "Feature request finished", "Feature request received", "Finished (UTC)"},
-		{"da", "Ændringsønske afsluttet", "Ændringsønske modtaget", "Afsluttet (UTC)"},
+		{"en", "Request closed", "Feature request received", "Closed (UTC)"},
+		{"da", "Forespørgsel afsluttet", "Ændringsønske modtaget", "Afsluttet (UTC)"},
 	} {
+		project := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang="+localized.lang)
+		if !strings.Contains(project, `id="pace-queue"`) || strings.Contains(project, receipt.Path) || strings.Contains(project, request.Get("title")) {
+			t.Errorf("the %s project queue retained a closed feature", localized.lang)
+		}
+		if home := mustPage(t, b, "/portal/?lang="+localized.lang); strings.Contains(home, receipt.Path) || strings.Contains(home, request.Get("title")) {
+			t.Errorf("the %s home page still lists a closed request as open", localized.lang)
+		}
 		for _, path := range []string{receipt.Path, "/portal/requests"} {
 			status, body, _ := b.request(http.MethodGet, path+"?lang="+localized.lang, nil, "")
 			if status != http.StatusOK || !strings.Contains(body, localized.finished) || strings.Contains(body, localized.received) {
-				t.Errorf("%s %s did not show the finished feature: %d", localized.lang, path, status)
+				t.Errorf("%s %s did not show the closed request: %d", localized.lang, path, status)
 			}
 			if path == receipt.Path && (!strings.Contains(body, "<h1>"+request.Get("title")+"</h1>") || !strings.Contains(body, "<dt>"+localized.date+"</dt>")) {
-				t.Errorf("%s receipt did not lead with the feature and show its completion date", localized.lang)
+				t.Errorf("%s receipt did not lead with the feature and show its closure date", localized.lang)
 			}
 		}
 	}
 	triageSignIn(t, b, "other-pace-customer", "other-pace-workspace", "client")
 	if status, body, _ := b.request(http.MethodGet, receipt.Path+"?lang=en", nil, ""); status != http.StatusNotFound ||
-		strings.Contains(body, "Feature request finished") {
+		strings.Contains(body, "Request closed") {
 		t.Fatalf("another workspace learned the feature status: %d", status)
 	}
 }
@@ -480,10 +497,17 @@ func checkPreviewPaceRequest(t *testing.T, b *browserFixture, demo *pgxpool.Pool
 	if err := demo.QueryRow(t.Context(), `SELECT id FROM portal_orders WHERE request_id=$1`, project).Scan(&order); err != nil {
 		t.Fatal("read the fictional order", err)
 	}
-	page := mustPage(t, b, "/requests/new?lang=en")
-	if !strings.Contains(page, `name="project_order"`) || !strings.Contains(page, `value="`+order+`"`) {
-		t.Fatal("the customer view did not offer its existing project")
+	for _, lang := range []string{"en", "da"} {
+		page := mustPage(t, b, "/requests/"+project+"?lang="+lang)
+		if !strings.Contains(page, `href="/requests/new?lang=`+lang+`&amp;project=`+project+`"`) {
+			t.Fatal("the customer view did not offer the project's own queue")
+		}
+		add := mustPage(t, b, "/requests/new?lang="+lang+"&project="+project)
+		if preselected := workNativeForm(t, add, "requests"); preselected.Get("project_order") != order || preselected.Get("product") != "website" {
+			t.Fatalf("the %s customer view did not preselect the project and its product", lang)
+		}
 	}
+	page := mustPage(t, b, "/requests/new?lang=en")
 	form := workNativeForm(t, page, "requests")
 	form.Set("project_order", order)
 	form.Del("request_addon") // The existing-project choice disables these checkboxes in the browser.

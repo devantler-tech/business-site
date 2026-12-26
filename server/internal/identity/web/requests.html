@@ -78,7 +78,8 @@
   {{with .PaceRequests}}
   <ul class="request-list client-request-history" role="list">
     {{range .}}<li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
-      <strong>{{.Title}}</strong>
+      <span><strong>{{.Title}}</strong>
+      <span class="request-list-status">{{$.ListStage .}}</span></span>
       {{template "request-submitted-date" .Submitted}}
     </a></li>{{end}}
   </ul>
@@ -155,7 +156,7 @@
 {{end -}}
 {{end -}}
 <dl class="request-receipt">{{if not (or $tracking $featureReceipt $editableReceipt)}}<dt>{{if eq .Lang `da`}}Projekt{{else}}Project{{end}}</dt><dd>{{.Request.Title}}</dd>{{end}}<dt>{{if eq .Lang `da`}}Type{{else}}Offering{{end}}</dt><dd>{{if eq .Request.Product `website`}}{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Request.Product `app`}}{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Request.Product `other`}}{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd><dt>{{if eq .Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt><dd class="request-brief">{{.Request.Brief}}</dd><dt>{{if eq .Lang `da`}}Modtaget{{else}}Received{{end}}</dt><dd>{{template "request-submitted-time" .Request.Submitted}}</dd>
-{{- with .Request.FinishedFeature}}<dt>{{if eq $.Lang `da`}}Afsluttet (UTC){{else}}Finished (UTC){{end}}</dt><dd><time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time></dd>{{end}}</dl>
+{{- with .Request.FinishedFeature}}<dt>{{if eq $.Lang `da`}}Afsluttet (UTC){{else}}Closed (UTC){{end}}</dt><dd><time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{.UTC.Format `2006-01-02 15:04`}}</time></dd>{{end}}</dl>
 {{with .Request.Preferences.Labels .Lang}}<p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end -}}
 {{if $discloseRequest}}</details>{{end -}}
 {{if and .OrderIntakePaused (not $declined)}}<p role="status">{{if eq .Lang `da`}}Bestilling er sat på pause.{{else}}New orders are paused.{{end}}</p>{{end -}}

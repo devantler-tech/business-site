@@ -861,7 +861,7 @@ func (p requestPageData) receiptStage() requestStage {
 	case p.Request.Cancelled() != nil:
 		return "request-cancelled"
 	case p.Request.FinishedFeature() != nil:
-		return "feature-finished"
+		return "request-closed"
 	case p.Request.ProjectOrder != "":
 		return "feature-received"
 	case p.Order != nil && p.Order.Withdrawn != nil:
@@ -887,6 +887,9 @@ func (p requestPageData) receiptStage() requestStage {
 
 func (p requestPageData) ListStage(d projectRequest) string {
 	stage := p.RecordedStages[d.ID].forRevision(d.Revision)
+	if stage == "" && d.ProjectOrder != "" && d.Closed == nil {
+		stage = "feature-received"
+	}
 	if stage == "" {
 		return ""
 	}

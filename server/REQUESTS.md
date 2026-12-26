@@ -177,6 +177,9 @@ Feature requests and existing receipts remain visible in the workspace.
 A workspace can have ten open feature requests across its projects. A finished
 or cancelled feature frees a place for the next one. Accepted submissions keep
 their receipts when every place is taken.
+The project queue lists open features oldest first. A receipt confirms submission
+and links back to the project. When an operator closes the request, its receipt
+and history say that it is closed. A closure alone does not verify delivery.
 Operator triage shows the linked project and leaves out quote drafting for that
 feature. A feature request uses the existing cancellation and retention flows.
 Operator triage shows whether the workspace has a confirmed monthly Pace
