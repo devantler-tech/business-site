@@ -258,8 +258,15 @@ into a restricted role is refused. It fixes its SQL schema, caps its pool/timeou
 and performs no DDL. Dependency configuration alone does not
 turn on the OpenFeature gate; real federation/ingress/activation remain parent work.
 This sign-in transport does not change the separate migration credential reader.
-`/healthz` is public-runtime liveness only. SIGTERM drains requests for up to ten
-seconds; request/header/idle limits are explicit. Serve behind an eventual verified
+`/healthz` checks the public runtime only. On SIGTERM it returns 503 immediately.
+The site keeps answering visits for six seconds, covering one five-second
+readiness interval and one second of margin. Pod deletion signals endpoint
+withdrawal independently of probe failures. The overlap gives the gateway time
+to stop selecting the replica, but does not confirm that routing has converged.
+The listener then closes. Active requests share the original ten seconds from
+cancellation. A request accepted near the end of withdrawal has about four
+seconds left, even if its own timeout is longer. Process cancellation still
+closes private capability checks. Serve behind an eventual verified
 TLS gateway before any production identity activation. No forwarded-header trust
 or plain-HTTP cookie exception is added.
 

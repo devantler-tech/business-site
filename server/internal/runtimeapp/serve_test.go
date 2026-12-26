@@ -29,7 +29,7 @@ func TestServerServesDuringReadinessNotification(t *testing.T) {
 			if err != nil {
 				t.Error("notified server did not stop cleanly", err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(shutdownBudget + time.Second):
 			t.Error("notified server did not join")
 		}
 	}()
@@ -74,7 +74,7 @@ func TestServerStopsDuringBlockedReadinessNotification(t *testing.T) {
 				if err != nil {
 					t.Error("notified server cleanup failed", err)
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(shutdownBudget + time.Second):
 				t.Error("notified server cleanup did not join")
 			}
 		}
@@ -96,7 +96,7 @@ func TestServerStopsDuringBlockedReadinessNotification(t *testing.T) {
 		if err != nil {
 			t.Fatal("notified server did not stop cleanly", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(shutdownBudget + time.Second):
 		t.Fatal("blocked readiness notification prevented cancellation")
 	}
 	assertListenerClosed(t, listener)

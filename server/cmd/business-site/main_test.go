@@ -17,6 +17,9 @@ import (
 
 type writeFunc func([]byte) (int, error)
 
+// The public server has ten seconds in total for withdrawal and active work.
+const stopTimeout = 11 * time.Second
+
 func (f writeFunc) Write(data []byte) (int, error) { return f(data) }
 
 func publicArtifactDir(t *testing.T) string {
@@ -101,7 +104,7 @@ func TestPackagedPublicRuntimeStartsAndCancels(t *testing.T) {
 		if err != nil {
 			t.Fatal("verified public runtime did not stop cleanly")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(stopTimeout):
 		t.Fatal("runtime did not stop after an actual public request")
 	}
 	if announcements.Load() != 1 {
@@ -148,7 +151,7 @@ func recordedListener(listen *string) func(string, string) (net.Listener, error)
 }
 
 // startRuntime runs the runtime in a worker. join cancels it and reports a
-// worker that does not stop within five seconds.
+// worker that outlives the shutdown budget.
 func startRuntime(t *testing.T, args []string, output io.Writer, listenTCP func(string, string) (net.Listener, error)) (context.CancelFunc, <-chan error, func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -159,7 +162,7 @@ func startRuntime(t *testing.T, args []string, output io.Writer, listenTCP func(
 		done <- runWithListen(ctx, args, output, listenTCP)
 	}()
 	return cancel, done, func() {
-		if err := cancelAndJoinRuntime(cancel, stopped, 5*time.Second); err != nil {
+		if err := cancelAndJoinRuntime(cancel, stopped, stopTimeout); err != nil {
 			t.Error("runtime fixture cleanup did not join its worker")
 		}
 	}
@@ -291,7 +294,7 @@ func TestTwoHostRuntimeRedirectsAcrossHosts(t *testing.T) {
 		if err != nil {
 			t.Fatal("two-host runtime did not stop cleanly")
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(stopTimeout):
 		t.Fatal("two-host runtime did not stop")
 	}
 }
