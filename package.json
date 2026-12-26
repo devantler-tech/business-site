@@ -38,6 +38,7 @@
     "htmlhint": "1.9.2",
     "js-yaml": "^5.6.0",
     "parse5": "8.1.1",
+    "playwright-core": "1.66.1",
     "secretlint": "14.1.0"
   },
   "overrides": {

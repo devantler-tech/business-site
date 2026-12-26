@@ -571,6 +571,34 @@ PostgreSQL, portal and any gateway/mail fixture at idle and during login. Report
 versions, platform, duration and failures. Summed process RSS double-counts some
 shared pages; it is not unique physical RAM or a production container limit.
 
+### Check the signed-in portal
+
+The [Check - Signed-In Portal](../.github/workflows/check-signed-in-portal.yaml) workflow walks a
+released portal as made-up people, so nobody has to sign in to production to get that evidence.
+Start it by hand, and name a portal version or leave the field empty for the latest release:
+
+```sh
+gh workflow run check-signed-in-portal.yaml --repo devantler-tech/business-site -f version=3.133.6
+```
+
+It starts the portal, the sign-in broker and the sign-in service on a closed Docker network, and
+reads their versions and settings from the platform repository. The run's summary names the versions
+and each step that passed. A real Chrome browser then walks these steps:
+
+1. The operator signs in with a second factor, creates a workspace and invites a customer.
+2. The customer opens the emailed invitation, chooses a password, adds a second factor and
+   reaches the portal.
+3. The operator removes the customer from the workspace. The customer is now a former customer
+   with 30 days until the account has to be deleted, and the password still works.
+4. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
+   refuses the old password.
+
+These parts differ from production: payments, invoicing and the staff sign-in are left out, the
+emails end in a local inbox, and the project, client and accounts are created by the script instead
+of the platform's setup job. The account is deleted through the sign-in service's own interface, not
+by pressing the button in its console. A setting that production fills in and the script doesn't know
+stops the check.
+
 ### Local native acceptance — 23 October 2026
 
 A disposable arm64 macOS fixture used the checksum-verified ZITADEL 4.20.0 native

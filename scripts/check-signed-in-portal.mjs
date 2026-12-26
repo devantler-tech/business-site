@@ -1,0 +1,788 @@
+// Walk the real portal, sign-in broker and sign-in service as made-up people, on
+// a private Docker network with no way out. No person signs in, and production is
+// never contacted. See "Check the signed-in portal" in server/CUSTOMER-IDENTITY.md.
+//
+// Usage: PLATFORM=<platform checkout> node scripts/check-signed-in-portal.mjs <portal version>
+// cspell:words addext axllent Acreateserial configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
+// cspell:words mailpit MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:https";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { load } from "js-yaml";
+import { chromium } from "playwright-core";
+import { readYaml } from "./repository-checks.mjs";
+import { containerGroupDisclosureFixture } from "./runtime-disclosure-fixture.mjs";
+
+const caddyImage = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0";
+const mailImage = "axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721";
+
+const work = mkdtempSync(path.join(tmpdir(), "signed-in-portal-"));
+const run = `signed-in-portal-${randomUUID().slice(0, 8)}`;
+const cleanup = [() => rmSync(work, { recursive: true, force: true })];
+const containers = {};
+const secret = () => `Aa1!${randomBytes(24).toString("hex")}`;
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const docker = (...args) =>
+  execFileSync("docker", args, { encoding: "utf8", timeout: 240000, maxBuffer: 16 * 1024 * 1024 }).trim();
+
+/** Retry until check returns something, because each service starts in its own time. */
+async function until(what, check, seconds = 60) {
+  let last;
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await pause(1000)) {
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch (error) {
+      last = error;
+    }
+  }
+  throw new Error(`${what} did not happen within ${seconds} seconds`, { cause: last });
+}
+
+// --- What production runs -----------------------------------------------------
+
+const platform = (file) => load(readFileSync(path.join(process.env.PLATFORM, "k8s/bases/apps", file), "utf8"));
+const imageOf = ({ repository, tag }) => `${repository}@${tag.split("@")[1]}`;
+const zitadel = platform("customer-identity/helm-release-zitadel.yaml").spec.values;
+const dex = platform("customer-identity/helm-release-dex.yaml").spec.values;
+const theme = platform("customer-identity/config-map-dex-theme.yaml");
+const database = platform("customer-identity/cluster.yaml").spec.imageName.match(/:(\d+\.\d+)-/)[1];
+const runtime = platform("tenants/business-site/external-secret-runtime.yaml").spec.target.template.data;
+// Production's own addresses, which only exist inside the closed network here.
+const login = dex.config.issuer;
+const [accounts, staff] = ["customer-zitadel", "platform"].map(
+  (id) => dex.config.connectors.find((connector) => connector.id === id).config.issuer,
+);
+const portal = new URL(dex.config.staticClients.find((client) => client.id === "business-portal").redirectURIs[0])
+  .origin;
+const inbox = "https://inbox.example.invalid";
+const mailService = zitadel.zitadel.configmapConfig.DefaultInstance.SMTPConfiguration.SMTP.Host.split(":");
+const portalVersion = process.argv[2];
+assert.match(portalVersion ?? "", /^\d+\.\d+\.\d+$/, "name one released portal version");
+const images = {
+  portal: `ghcr.io/devantler-tech/business-site:${portalVersion}`,
+  zitadel: imageOf(zitadel.image),
+  dex: imageOf(dex.image),
+  database: `postgres:${database}`,
+};
+
+/** Production's portal settings, without its payment and preview blocks. Anything
+ * else that production fills in has to be listed here, or the check stops. */
+function portalSettings(values) {
+  let depth = 0;
+  const lines = [];
+  for (const line of runtime["portal-settings"].split("\n")) {
+    const opens = line.match(/\{\{-? *if /g)?.length ?? 0;
+    const closes = line.match(/\{\{-? *end/g)?.length ?? 0;
+    if (depth === 0 && opens === 0 && /^PORTAL_/.test(line) && !line.startsWith("PORTAL_CLIENT_PREVIEW_")) {
+      const name = line.slice(0, line.indexOf("="));
+      lines.push(
+        name in values
+          ? `${name}=${values[name]}`
+          : line.replace("{{ .portal_web_password | urlquery }}", values.password),
+      );
+    }
+    depth += opens - closes;
+  }
+  const settings = `${lines.join("\n")}\n`;
+  assert.equal(depth, 0, "production's portal settings have an unclosed block");
+  assert.ok(!settings.includes("{{"), "production fills in a portal setting that this check does not know");
+  return settings;
+}
+
+// --- The closed network -------------------------------------------------------
+
+const databaseHosts = ["customer-identity-db-rw.customer-identity.svc", "business-site-portal-db-rw.business-site.svc"];
+
+/** One authority and one certificate for every name production uses. */
+function certificates() {
+  const names = [accounts, login, portal, staff, inbox].map((url) => new URL(url).hostname);
+  names.push(mailService[0], ...databaseHosts);
+  writeFileSync(path.join(work, "names"), `subjectAltName=${names.map((name) => `DNS:${name}`).join(",")}\n`);
+  const openssl = (...args) => execFileSync("openssl", args, { cwd: work, stdio: "pipe" });
+  openssl(
+    "req",
+    "-x509",
+    "-newkey",
+    "rsa:2048",
+    "-nodes",
+    "-days",
+    "2",
+    "-subj",
+    "/CN=signed-in portal check",
+    "-addext",
+    "keyUsage=critical,keyCertSign",
+    "-keyout",
+    "ca.key",
+    "-out",
+    "ca.crt",
+  );
+  openssl(
+    "req",
+    "-new",
+    "-newkey",
+    "rsa:2048",
+    "-nodes",
+    "-subj",
+    "/CN=signed-in portal check server",
+    "-keyout",
+    "tls.key",
+    "-out",
+    "tls.csr",
+  );
+  openssl(
+    "x509",
+    "-req",
+    "-in",
+    "tls.csr",
+    "-CA",
+    "ca.crt",
+    "-CAkey",
+    "ca.key",
+    "-CAcreateserial",
+    "-days",
+    "2",
+    "-extfile",
+    "names",
+    "-out",
+    "tls.crt",
+  );
+  for (const file of ["ca.crt", "tls.crt", "tls.key"]) chmodSync(path.join(work, file), 0o644);
+}
+
+/** Write one input file, readable by the container users production runs as. */
+function input(name, content) {
+  const file = path.join(work, name);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, content);
+  chmodSync(file, 0o644);
+  return file;
+}
+
+const bind = (source, target) => ["--mount", `type=bind,source=${source},target=${target},readonly`];
+const environment = (values) => Object.entries(values).flatMap(([name, value]) => ["--env", `${name}=${value}`]);
+
+function start(name, image, options, command = []) {
+  containers[name] = docker(
+    "run",
+    "--detach",
+    "--name",
+    `${run}-${name}`,
+    "--network",
+    run,
+    ...options,
+    image,
+    ...command,
+  );
+  return containers[name];
+}
+
+const sql = (statements) =>
+  execFileSync(
+    "docker",
+    ["exec", "-i", containers.database, "psql", "-X", "-q", "-U", "postgres", "-v", "ON_ERROR_STOP=1"],
+    { input: statements, stdio: ["pipe", "pipe", "pipe"], timeout: 30000 },
+  );
+
+let port;
+
+/** One JSON call through the front door. Only this machine's loopback is dialled. */
+function call(method, url, { token, org, body } = {}) {
+  const { hostname, pathname, search } = new URL(url);
+  const headers = { Host: hostname, "Content-Type": "application/json", "Connect-Protocol-Version": "1" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (org) headers["x-zitadel-orgid"] = org;
+  return new Promise((resolve, reject) => {
+    const req = request(
+      {
+        host: "127.0.0.1",
+        port,
+        servername: hostname,
+        method,
+        path: pathname + search,
+        headers,
+        ca: readFileSync(path.join(work, "ca.crt")),
+        timeout: 15000,
+      },
+      (res) => {
+        let text = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          text += chunk;
+        });
+        res.on("end", () => {
+          if (res.statusCode < 200 || res.statusCode > 299) {
+            reject(
+              Object.assign(new Error(`${method} ${hostname}${pathname}: ${res.statusCode} ${text.slice(0, 300)}`), {
+                status: res.statusCode,
+              }),
+            );
+          } else resolve(text.startsWith("{") ? JSON.parse(text) : text);
+        });
+      },
+    );
+    req.on("error", reject);
+    req.on("timeout", () => req.destroy(new Error(`${method} ${hostname}${pathname} timed out`)));
+    req.end(body === undefined ? undefined : JSON.stringify(body));
+  });
+}
+
+async function startServices() {
+  const passwords = {
+    zitadel: secret(),
+    dex: secret(),
+    migrator: randomBytes(24).toString("hex"),
+    web: randomBytes(24).toString("hex"),
+  };
+  // Internal: nothing on this network can reach the internet, so production's own
+  // host names can be used without any risk of reaching production.
+  docker("network", "create", "--internal", run);
+  cleanup.unshift(() => docker("network", "rm", run));
+  cleanup.unshift(() => {
+    for (const id of Object.values(containers)) docker("rm", "--force", "--volumes", id);
+  });
+  certificates();
+
+  start(
+    "database",
+    images.database,
+    [
+      ...databaseHosts.flatMap((host) => ["--network-alias", host]),
+      ...environment({ POSTGRES_PASSWORD: secret() }),
+      ...bind(path.join(work, "tls.crt"), "/tls.crt"),
+      ...bind(path.join(work, "tls.key"), "/tls.key"),
+      "--entrypoint",
+      "/bin/sh",
+    ],
+    [
+      "-ec",
+      `install -o postgres -m 0600 /tls.key /tmp/tls.key
+exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tls.crt -c ssl_key_file=/tmp/tls.key`,
+    ],
+  );
+  await until("the database start", () =>
+    docker("exec", containers.database, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"),
+  );
+  sql(`CREATE ROLE zitadel LOGIN PASSWORD '${passwords.zitadel}';
+CREATE DATABASE zitadel OWNER zitadel;
+CREATE ROLE customer_dex LOGIN PASSWORD '${passwords.dex}';
+CREATE DATABASE customer_dex OWNER customer_dex;
+CREATE ROLE portal_migrator LOGIN PASSWORD '${passwords.migrator}';
+CREATE ROLE portal_web LOGIN NOINHERIT PASSWORD '${passwords.web}';
+CREATE DATABASE portal OWNER portal_migrator;
+\\connect portal
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+`);
+
+  // The local inbox answers under the mail service's own name, port and TLS, and takes any login.
+  start("mail", mailImage, [
+    "--network-alias",
+    "mail",
+    "--network-alias",
+    mailService[0],
+    ...bind(path.join(work, "tls.crt"), "/tls.crt"),
+    ...bind(path.join(work, "tls.key"), "/tls.key"),
+    ...environment({
+      MP_SMTP_BIND_ADDR: `0.0.0.0:${mailService[1]}`,
+      MP_SMTP_TLS_CERT: "/tls.crt",
+      MP_SMTP_TLS_KEY: "/tls.key",
+      MP_SMTP_AUTH_ACCEPT_ANY: "true",
+    }),
+  ]);
+  // The staff sign-in only has to be discoverable, or the broker refuses to start.
+  const discovery = JSON.stringify({
+    issuer: staff,
+    authorization_endpoint: `${staff}/auth`,
+    token_endpoint: `${staff}/token`,
+    jwks_uri: `${staff}/keys`,
+    response_types_supported: ["code"],
+    subject_types_supported: ["public"],
+    id_token_signing_alg_values_supported: ["RS256"],
+  });
+  const site = (url, rule) => `${url} {\n  tls /tls.crt /tls.key\n  ${rule}\n}\n`;
+  const caddyfile = input(
+    "Caddyfile",
+    `{\n  auto_https off\n  admin off\n}\n${site(
+      accounts,
+      "reverse_proxy zitadel:8080",
+    )}${site(login, "reverse_proxy dex:5556")}${site(
+      portal,
+      "reverse_proxy portal:8080",
+    )}${site(inbox, "reverse_proxy mail:8025")}${site(staff, `respond \`${discovery}\``)}`,
+  );
+  // Only the front door also gets a loopback port, for this script and its browser.
+  containers.door = docker(
+    "create",
+    "--name",
+    `${run}-door`,
+    "--publish",
+    "127.0.0.1::443",
+    ...bind(caddyfile, "/etc/caddy/Caddyfile"),
+    ...bind(path.join(work, "tls.crt"), "/tls.crt"),
+    ...bind(path.join(work, "tls.key"), "/tls.key"),
+    caddyImage,
+  );
+  docker(
+    "network",
+    "connect",
+    ...[accounts, login, portal, staff].flatMap((url) => ["--alias", new URL(url).hostname]),
+    run,
+    containers.door,
+  );
+  docker("start", containers.door);
+  port = JSON.parse(docker("inspect", containers.door))[0].NetworkSettings.Ports["443/tcp"][0].HostPort;
+  return passwords;
+}
+
+// --- The sign-in service, set up like production ------------------------------
+
+async function startZitadel(password) {
+  const config = structuredClone(zitadel.zitadel.configmapConfig);
+  // The only differences from production: this script's own administrator, and no system user.
+  delete config.SystemAPIUsers;
+  config.FirstInstance.PatPath = "/out/token";
+  config.FirstInstance.Org.Machine = {
+    Machine: { Username: "check", Name: "check" },
+    Pat: { ExpirationDate: new Date(Date.now() + 86400000).toISOString() },
+  };
+  const file = input("zitadel/config.yaml", JSON.stringify(config));
+  const out = path.join(work, "out");
+  mkdirSync(out);
+  chmodSync(out, 0o777);
+  const options = [
+    `--user=${zitadel.securityContext.runAsUser}:${zitadel.securityContext.runAsGroup}`,
+    "--read-only",
+    "--cap-drop=ALL",
+    ...environment({
+      ZITADEL_MASTERKEY: randomBytes(16).toString("hex"),
+      ZITADEL_DATABASE_POSTGRES_USER_PASSWORD: password,
+      ZITADEL_DATABASE_POSTGRES_USER_SSL_ROOTCERT: "/db-ca/ca.crt",
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: secret(),
+      ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_SMTP_PLAINAUTH_USER: "check",
+      ZITADEL_DEFAULTINSTANCE_SMTPCONFIGURATION_SMTP_PLAINAUTH_PASSWORD: "check",
+      SSL_CERT_FILE: "/db-ca/ca.crt",
+    }),
+    ...bind(file, "/config/config.yaml"),
+    ...bind(path.join(work, "ca.crt"), "/db-ca/ca.crt"),
+    "--mount",
+    `type=bind,source=${out},target=/out`,
+  ];
+  docker(
+    "run",
+    "--rm",
+    "--network",
+    run,
+    ...options,
+    images.zitadel,
+    "init",
+    "zitadel",
+    "--config",
+    "/config/config.yaml",
+  );
+  start(
+    "zitadel",
+    images.zitadel,
+    ["--network-alias", "zitadel", ...options],
+    [
+      "start-from-setup",
+      "--config",
+      "/config/config.yaml",
+      "--steps",
+      "/config/config.yaml",
+      "--masterkeyFromEnv",
+      "--tlsMode",
+      "external",
+    ],
+  );
+  await until("the sign-in service start", () => call("GET", `${accounts}/debug/ready`), 180);
+  return execFileSync("docker", ["cp", `${containers.zitadel}:/out/token`, "-"])
+    .toString("utf8", 512)
+    .replace(/\0.*$/s, "")
+    .trim();
+}
+
+/** The organization, broker client, portal account and operator that production's setup job keeps. */
+async function provision(token) {
+  const api = (method, route, body, org) => call(method, accounts + route, { token, org, body });
+  const { org: home } = await until("the first organization", () => api("GET", "/admin/v1/orgs/default"));
+  const { organizationId: customers } = await api("POST", "/v2/organizations", { name: "Customers" });
+  const { projectId } = await api("POST", "/zitadel.project.v2.ProjectService/CreateProject", {
+    organizationId: home.id,
+    name: "Customer sign-in",
+  });
+  const app = await api("POST", "/zitadel.application.v2.ApplicationService/CreateApplication", {
+    projectId,
+    name: "Customer Dex",
+    oidcConfiguration: {
+      redirectUris: [`${login}/callback`],
+      responseTypes: ["OIDC_RESPONSE_TYPE_CODE"],
+      grantTypes: ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE"],
+      applicationType: "OIDC_APP_TYPE_WEB",
+      authMethodType: "OIDC_AUTH_METHOD_TYPE_BASIC",
+      version: "OIDC_VERSION_1_0",
+      postLogoutRedirectUris: [`${portal}/signed-out`, "https://devantler.tech/"],
+      loginVersion: { loginV1: {} },
+    },
+  });
+  const { userId: machine } = await api(
+    "POST",
+    "/management/v1/users/machine",
+    { userName: "business-portal", name: "business-portal" },
+    customers,
+  );
+  await until("the portal account", () =>
+    api("POST", "/management/v1/orgs/me/members", { userId: machine, roles: ["ORG_USER_MANAGER"] }, customers),
+  );
+  const { token: directory } = await api(
+    "POST",
+    `/management/v1/users/${machine}/pats`,
+    { expirationDate: new Date(Date.now() + 86400000).toISOString() },
+    customers,
+  );
+  const operator = { email: "operator@example.com", password: secret() };
+  const { userId } = await api("POST", "/v2/users/human", {
+    username: operator.email,
+    organization: { orgId: home.id },
+    profile: { givenName: "Olivia", familyName: "Operator" },
+    email: { email: operator.email, isVerified: true },
+    password: { password: operator.password, changeRequired: false },
+  });
+  return { api, customers, client: app.oidcConfiguration, directory, operator: { ...operator, userId } };
+}
+
+// --- The broker and the portal ------------------------------------------------
+
+async function startDex(client, password, portalSecret) {
+  const files = {
+    ...theme.data,
+    ...Object.fromEntries(
+      Object.entries(theme.binaryData).map(([name, value]) => [name, Buffer.from(value, "base64")]),
+    ),
+  };
+  for (const [name, content] of Object.entries(files)) input(`theme/${name}`, content);
+  start(
+    "dex",
+    images.dex,
+    [
+      "--network-alias",
+      "dex",
+      "--read-only",
+      "--tmpfs",
+      "/tmp",
+      "--cap-drop=ALL",
+      "--user=65534:65534",
+      ...environment({
+        DEX_CONTINUE_ON_CONNECTOR_FAILURE: "false",
+        CUSTOMER_DEX_DB_PASSWORD: password,
+        CUSTOMER_ZITADEL_CLIENT_ID: client.clientId,
+        CUSTOMER_ZITADEL_CLIENT_SECRET: client.clientSecret,
+        CUSTOMER_PORTAL_CLIENT_SECRET: portalSecret,
+        PLATFORM_DEX_CLIENT_SECRET: secret(),
+        CUSTOMER_PORTAL_AGENT_CLIENT_SECRET: secret(),
+        SSL_CERT_FILE: "/db-ca/ca.crt",
+      }),
+      ...bind(input("dex.yaml", JSON.stringify(dex.config)), "/etc/dex/config.yaml"),
+      ...bind(path.join(work, "ca.crt"), "/db-ca/ca.crt"),
+      ...bind(path.join(work, "theme"), "/srv/dex/web/themes/devantler-tech"),
+    ],
+    ["dex", "serve", "/etc/dex/config.yaml"],
+  );
+  await until("the broker start", () => call("GET", `${login}/.well-known/openid-configuration`));
+}
+
+/** Mount one projection the way Kubernetes does; the portal refuses anything looser. */
+function projection(target, files) {
+  const fixture = containerGroupDisclosureFixture(images.portal, docker, 0, 65532, 0o440, files);
+  cleanup.push(() => fixture.close());
+  return [fixture.mount[0], fixture.mount[1].replace("target=/projection", `target=${target}`)];
+}
+
+/** The broker's name for one account, as customeridentity.DexSubject builds it. */
+function subject(userId) {
+  const field = (number, value) => Buffer.concat([Buffer.from([(number << 3) | 2, value.length]), Buffer.from(value)]);
+  return Buffer.concat([field(1, userId), field(2, "customer-zitadel")]).toString("base64url");
+}
+
+async function startPortal({ client, customers, directory, operator }, passwords, portalSecret) {
+  const ca = readFileSync(path.join(work, "ca.crt"), "utf8");
+  const migration = new URL(`postgres://portal_migrator:${passwords.migrator}@${databaseHosts[1]}:5432/portal`);
+  migration.search = "sslmode=verify-full&sslrootcert=/run/portal-migration/ca.crt";
+  const limits = [
+    "--read-only",
+    "--cap-drop=ALL",
+    "--security-opt=no-new-privileges",
+    "--user=65532:65532",
+    "--tmpfs",
+    "/tmp:uid=65532,gid=65532,mode=0700",
+  ];
+  docker(
+    "run",
+    "--rm",
+    "--network",
+    run,
+    ...limits,
+    ...projection("/run/portal-migration", {
+      "database-url": migration.href,
+      "ca.crt": ca,
+    }),
+    images.portal,
+    "--migrate",
+    "--migration-database-projection",
+    "/run/portal-migration/database-url",
+    "--runtime-role",
+    "portal_web",
+  );
+  const { args } = readYaml("deploy/base/webapp.yaml").spec;
+  start(
+    "portal",
+    images.portal,
+    [
+      "--network-alias",
+      "portal",
+      ...limits,
+      ...environment({ SSL_CERT_FILE: "/run/webapp-inputs/portal-database-ca" }),
+      ...projection("/run/webapp-inputs", {
+        "portal-settings": portalSettings({
+          password: passwords.web,
+          PORTAL_OPERATOR_SUBJECTS: subject(operator.userId),
+          PORTAL_UPSTREAM_CLIENT_ID: client.clientId,
+          PORTAL_ZITADEL_ORG_ID: customers,
+        }),
+        "portal-client-secret": portalSecret,
+        "portal-zitadel-token": directory,
+        "portal-database-ca": ca,
+        "portal-stalwart-booking": "{}",
+        "smtp-username": "check",
+        "smtp-password": "check",
+        "portal-company-stripe-key": "",
+        "portal-company-stripe-webhook-secret": "",
+        "numina-api-key": "",
+        "stripe-api-key": "",
+        "stripe-webhook-secret": "",
+      }),
+    ],
+    args,
+  );
+  await until("the portal start", () => call("GET", `${portal}/healthz`));
+}
+
+// --- People and their browsers ------------------------------------------------
+
+/** The current authenticator code (RFC 6238); one code is never used twice. */
+async function code(person) {
+  const step = () => Math.floor(Date.now() / 30000);
+  while (step() <= (person.step ?? 0)) await pause(500);
+  person.step = step();
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bits = [...person.authenticator]
+    .map((letter) => alphabet.indexOf(letter).toString(2).padStart(5, "0"))
+    .join("");
+  const key = Buffer.from(bits.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(person.step));
+  const digest = createHmac("sha1", key).update(counter).digest();
+  return String((digest.readUInt32BE(digest[19] & 15) & 0x7fffffff) % 1000000).padStart(6, "0");
+}
+
+const submit = (page) =>
+  Promise.all([page.waitForLoadState("load"), page.locator("button[type=submit]").first().click()]);
+const shown = (page, selector) => page.locator(selector).first().isVisible();
+
+/** Answer the sign-in service's pages in whatever order it shows them, up to the portal. */
+async function signIn(page, person) {
+  for (let step = 0; step < 15; step++) {
+    await page.waitForLoadState("load");
+    if (page.url().startsWith(`${portal}/`) && (await shown(page, "form[action*='/logout']"))) return;
+    const alert = page.locator(".lgn-error").first();
+    if (await alert.isVisible()) throw new Error(`the sign-in service says: ${(await alert.innerText()).trim()}`);
+    if (await shown(page, "#loginName")) await page.fill("#loginName", person.email);
+    else if (await shown(page, "#password")) await page.fill("#password", person.password);
+    else if (await shown(page, "#secret")) {
+      person.authenticator = (await page.locator("#secret").innerText()).trim();
+      await page.fill("#code", await code(person));
+    } else if (await shown(page, "input[name=provider][value='0'], label[for^='0']")) {
+      await page.locator("input[name=provider][value='0']").check({ force: true });
+    } else if (await shown(page, "#code")) await page.fill("#code", await code(person));
+    else if (!(await shown(page, "button[type=submit]"))) {
+      await pause(500);
+      continue;
+    }
+    await submit(page);
+  }
+  throw new Error("the sign-in did not reach the portal");
+}
+
+/** Whether the sign-in service still takes this person's password, in a fresh browser. */
+async function passwordTaken(browser, person) {
+  const page = await visit(browser);
+  await page.goto(`${portal}/sign-in?lang=en`);
+  await page.fill("#loginName", person.email);
+  await submit(page);
+  await page.fill("#password", person.password);
+  await submit(page);
+  // It either asks for the second factor or refuses in its own words; anything else is a broken page.
+  const answer = await until(
+    "a clear answer from the sign-in service",
+    async () => {
+      if (await shown(page, "#code")) return "taken";
+      return (await page.getByText("Username or Password is invalid").isVisible()) && "refused";
+    },
+    20,
+  );
+  await page.context().close();
+  return answer === "taken";
+}
+
+let lastPage;
+async function visit(browser) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: "en-GB" });
+  context.setDefaultTimeout(20000);
+  lastPage = await context.newPage();
+  return lastPage;
+}
+
+const press = (page, name) =>
+  Promise.all([page.waitForLoadState("load"), page.getByRole("button", { name, exact: true }).first().click()]);
+
+/** The operator's own search under Customers. */
+async function findCustomer(page, email) {
+  await page.goto(`${portal}/operator/customer-accounts?lang=en&q=${encodeURIComponent(email)}`);
+  const row = page.locator("a.operator-workspace-row", { hasText: email });
+  if ((await row.count()) === 1) return row;
+  assert.equal(
+    await page.getByText("No customers match your search.").isVisible(),
+    true,
+    "the customer search gave no clear answer",
+  );
+  return undefined;
+}
+
+// --- The walk -----------------------------------------------------------------
+
+const passed = [];
+const step = (text) => {
+  passed.push(text);
+  console.log(`ok - ${text}`);
+};
+
+async function closedAccount(browser, { api, customers, operator }) {
+  const customer = { email: "clara.customer@example.com", name: "Clara Customer", password: secret() };
+  const office = await visit(browser);
+  await office.goto(`${portal}/sign-in?lang=en`);
+  await signIn(office, operator);
+  await office.goto(`${portal}/operator/customers?lang=en&view=new`);
+  await office.locator("form[action*='/operator/api/workspaces'] input[name=display_name]").last().fill("Clara's shop");
+  await office.locator("form[action*='/operator/api/workspaces'] button[type=submit]").last().click();
+  await office.goto(`${portal}/operator/invitations/new?lang=en`);
+  await office.selectOption("#invite-workspace", { label: "Clara's shop" });
+  await office.fill("#invite-name", customer.name);
+  await office.fill("#invite-email", customer.email);
+  await press(office, "Invite customer");
+  step("The operator signs in with a second factor, creates a workspace and invites a customer.");
+
+  const mail = await until("the invitation email", async () => {
+    const { messages } = await call(
+      "GET",
+      `${inbox}/api/v1/search?query=${encodeURIComponent(`to:${customer.email}`)}`,
+    );
+    return messages.length > 0 && call("GET", `${inbox}/api/v1/message/${messages[0].ID}`);
+  });
+  const links = [...mail.HTML.replaceAll("&amp;", "&").matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+  const invitation = links.find((link) => link.startsWith(`${accounts}/ui/login/user/init`));
+  assert.ok(invitation, "the invitation email has no link to choose a password");
+  const home = await visit(browser);
+  await home.goto(invitation);
+  await home.fill("#password", customer.password);
+  await home.fill("#passwordconfirm", customer.password);
+  await submit(home);
+  await home.goto(`${portal}/sign-in?lang=en`);
+  await signIn(home, customer);
+  await home.context().close();
+  step("The customer opens the emailed invitation, chooses a password, adds a second factor and reaches the portal.");
+
+  await (await until("the customer in the directory", () => findCustomer(office, customer.email))).click();
+  assert.equal(await office.locator(".customer-account-details .operator-status").innerText(), "Active");
+  await office.locator("a.operator-danger-link[href*='view=remove']").click();
+  await office.locator("form[action*='/operator/api/members/remove'] button[type=submit]").click();
+  await (await until("the former customer in the directory", () => findCustomer(office, customer.email))).click();
+  assert.equal(await office.locator(".customer-account-details .operator-status").innerText(), "Former customer");
+  const deadline = await office.locator(".customer-account-details time").getAttribute("datetime");
+  const days = Math.round((Date.parse(deadline) - Date.now()) / 86400000);
+  assert.ok(days >= 29 && days <= 31, `the account is kept until ${deadline}`);
+  assert.equal(await passwordTaken(browser, customer), true, "the password must still work before the deletion");
+  step(
+    "Removed from the workspace, the customer is a former customer with 30 days left. The password still works.",
+  );
+
+  const { result } = await api("POST", "/v2/users", { queries: [{ emailQuery: { emailAddress: customer.email } }] });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].details.resourceOwner, customers);
+  await api("DELETE", `/v2/users/${result[0].userId}`);
+  await until(
+    "the deletion in the operator's search",
+    async () => (await findCustomer(office, customer.email)) === undefined,
+    30,
+  );
+  assert.equal(await passwordTaken(browser, customer), false, "the password of a deleted account was accepted");
+  step("After the sign-in account is deleted, the portal no longer finds the email and the old password is refused.");
+}
+
+async function main() {
+  const passwords = await startServices();
+  const portalSecret = secret();
+  const setup = await provision(await startZitadel(passwords.zitadel));
+  await startDex(setup.client, passwords.dex, portalSecret);
+  await startPortal(setup, passwords, portalSecret);
+  // Every name leads to the front door, so the browser cannot reach production either.
+  const browser = await chromium.launch({
+    channel: "chrome",
+    args: [`--host-resolver-rules=MAP *.devantler.tech 127.0.0.1:${port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
+  });
+  cleanup.unshift(() => browser.close());
+  await closedAccount(browser, setup);
+}
+
+let failure;
+try {
+  await main();
+} catch (error) {
+  failure = error;
+  console.error(error);
+  for (const [name, id] of Object.entries(containers)) {
+    try {
+      console.error(
+        `--- ${name}\n${execFileSync("sh", ["-c", `docker logs --tail 25 ${id} 2>&1`], { encoding: "utf8" })}`,
+      );
+    } catch {
+      /* the container never started */
+    }
+  }
+  if (lastPage && !lastPage.isClosed()) {
+    console.error(`--- page ${lastPage.url()}\n${(await lastPage.content().catch(() => "")).slice(0, 6000)}`);
+  }
+}
+for (const undo of cleanup) {
+  try {
+    await undo();
+  } catch (error) {
+    console.error(`cleanup: ${error.message}`);
+    failure ??= error;
+  }
+}
+const summary = [
+  `## Signed-in portal: ${failure ? "failed" : "passed"}`,
+  "",
+  ...passed.map((text) => `- ✅ ${text}`),
+  ...(failure ? [`- ❌ ${failure.message.split("\n")[0]}`] : []),
+  "",
+  `Portal ${portalVersion}, sign-in service ${zitadel.image.tag.split("@")[0]},`,
+  `broker ${dex.image.tag.split("@")[0]}, PostgreSQL ${database}.`,
+];
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join("\n")}\n`);
+console.log(summary.join("\n"));
+process.exitCode = failure ? 1 : 0;
