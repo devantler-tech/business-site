@@ -23,6 +23,8 @@ type retentionDirectory struct {
 	controls  int
 	fault     string
 	roleReads []string
+	// during changes the portal after its snapshot, before the first page.
+	during func()
 }
 
 func (d *retentionDirectory) CheckRetentionVisibility(_ context.Context, control string) error {
@@ -40,6 +42,9 @@ func (d *retentionDirectory) NoProviderRoles(_ context.Context, id string) (bool
 	return id != "staff", nil
 }
 func (d *retentionDirectory) RetentionPage(_ context.Context, offset uint64) ([]customeridentity.Account, uint64, error) {
+	if offset == 0 && d.during != nil {
+		d.during()
+	}
 	d.reads = append(d.reads, offset)
 	n := uint64(len(d.ids))
 	var page []customeridentity.Account
@@ -79,7 +84,11 @@ func retentionFixtureReader(t *testing.T, pool *pgxpool.Pool) (*pgxpool.Pool, *p
 	if err != nil {
 		t.Fatal("fixture administrator unavailable")
 	}
-	t.Cleanup(func() { _ = admin.Close(context.Background()) })
+	t.Cleanup(func() {
+		if err := admin.Close(context.Background()); err != nil {
+			t.Error("fixture administrator cleanup failed")
+		}
+	})
 	cfg.ConnConfig.User = fmt.Sprintf("portal_reader_fixture_%d", time.Now().UnixNano())
 	name := pgx.Identifier{cfg.ConnConfig.User}.Sanitize()
 	if _, err := admin.Exec(t.Context(), "CREATE ROLE "+name+" LOGIN NOINHERIT PASSWORD 'fixture-only'"); err != nil {
@@ -110,6 +119,14 @@ func retentionFixtureReader(t *testing.T, pool *pgxpool.Pool) (*pgxpool.Pool, *p
 	}
 	t.Cleanup(reader.Close)
 	return reader, admin, name
+}
+
+// rollbackFixture fails the test when its changes could outlive it.
+func rollbackFixture(t *testing.T, tx pgx.Tx) {
+	t.Helper()
+	if err := tx.Rollback(context.Background()); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+		t.Error("fixture rollback failed")
+	}
 }
 
 func TestRetentionCheckDatabaseAccess(t *testing.T) {
@@ -159,7 +176,7 @@ func TestRetentionCheckDatabaseAccess(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = tx.Rollback(ctx) }()
+		defer rollbackFixture(t, tx)
 		login := reader.Config().ConnConfig.User
 		if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+role); err != nil || retentionReaderAllowed(ctx, tx, login) {
 			t.Fatal("administrator assuming the reader was not refused")
@@ -183,7 +200,7 @@ func TestRetentionCheckStatisticsViews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
+	defer rollbackFixture(t, tx)
 	exec := func(sql string) {
 		t.Helper()
 		if _, err := tx.Exec(ctx, sql); err != nil {
@@ -367,6 +384,55 @@ func TestRetentionCheckPortalSnapshot(t *testing.T) {
 	reader.Close()
 	if got, err := read(&retentionDirectory{}); err != ErrDenied || got != (CustomerRetention{}) {
 		t.Fatal("database failure appeared to be a complete empty scan")
+	}
+}
+
+// The directory is read after the portal snapshot. A removal in between can
+// take its account out of every page, so only a new check may report it.
+func TestRetentionCheckConcurrentRemoval(t *testing.T) {
+	pool := fixtureDB(t)
+	reader, _, _ := retentionFixtureReader(t, pool)
+	ctx := t.Context()
+	operators := []string{customeridentity.DexSubject("configured", customeridentity.ZitadelConnectorID)}
+	read := func(d *retentionDirectory) (CustomerRetention, error) {
+		return CheckCustomerRetention(ctx, reader, retentionIssuer, operators, d, "control")
+	}
+	request := func(issuer, id string) {
+		fixtureExec(t, pool, `INSERT INTO portal_customer_deletions(issuer,subject,provider_organization,provider_created_at) VALUES($1,$2,'test-org','2026-01-01T00:00:00Z')`,
+			issuer, customeridentity.DexSubject(id, customeridentity.ZitadelConnectorID))
+	}
+	confirm := func(id string) {
+		fixtureExec(t, pool, `UPDATE portal_customer_deletions SET confirmed_at=clock_timestamp() WHERE issuer=$1 AND subject=$2`,
+			retentionIssuer, customeridentity.DexSubject(id, customeridentity.ZitadelConnectorID))
+	}
+	// Each step starts from the state the one before it left behind.
+	for _, tc := range []struct {
+		name    string
+		during  func()
+		pending int
+	}{
+		{"requested, removed and not confirmed", func() { request(retentionIssuer, "first") }, 1},
+		{"confirmed", func() { confirm("first") }, 0},
+		{"requested and confirmed", func() { request(retentionIssuer, "second"); confirm("second") }, 0},
+		{"requested again", func() { request(retentionIssuer, "third") }, 1},
+		{"one confirmed and another requested", func() { confirm("third"); request(retentionIssuer, "fourth") }, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			changed := false
+			d := &retentionDirectory{during: func() { tc.during(); changed = true }}
+			if got, err := read(d); err != ErrDenied || got != (CustomerRetention{}) || !changed {
+				t.Fatalf("a removal during the check was missed: %+v error=%v changed=%v", got, err, changed)
+			}
+			got, err := read(&retentionDirectory{})
+			if err != nil || got.Pending != tc.pending || got.NeedsAction() != (tc.pending > 0) {
+				t.Fatalf("a new check reported %+v error=%v, want pending=%d", got, err, tc.pending)
+			}
+		})
+	}
+	// Another issuer's requests say nothing about this directory.
+	got, err := read(&retentionDirectory{during: func() { request("https://other.example.invalid", "fifth") }})
+	if err != nil || got.Pending != 1 {
+		t.Fatalf("an unrelated request stopped the check: %+v error=%v", got, err)
 	}
 }
 

@@ -701,8 +701,11 @@ The machine control checks organization visibility at both ends of a run.
 It cannot establish complete human or role visibility on its own.
 
 The check reads all human accounts in creation order against one read-only
-portal snapshot. A membership in any workspace, including suspended access,
-or an open invitation protects the account. Staff and operators are excluded.
+portal snapshot. It reads the removal requests again after the directory. If one
+was added or confirmed in between, the check is incomplete, because the
+directory may no longer show that account. A membership in any workspace,
+including suspended access, or an open invitation protects the account. Staff
+and operators are excluded.
 The last day is the Copenhagen date of the stored deadline, 720 hours after
 permanent removal. If the latest removal lacks a closure record, the check
 flags a missing date for attention today, even if an older closure has a

@@ -95,8 +95,22 @@ func walkCustomerAccounts(ctx context.Context, list func(context.Context, uint64
 	}
 }
 
-// CheckCustomerRetention takes one read-only portal snapshot. No result or
-// continuation token survives a failed read. A retry starts at page zero.
+// removalRequests identifies the state of all removal requests. The portal only
+// adds requests and confirms them, never deletes or reopens one, so both counts
+// are equal only when nothing changed.
+type removalRequests struct{ total, pending int }
+
+func readRemovalRequests(ctx context.Context, db queryRower, issuer string) (time.Time, removalRequests, error) {
+	var now time.Time
+	var requests removalRequests
+	err := db.QueryRow(ctx, `SELECT now(),count(*),count(*) FILTER (WHERE confirmed_at IS NULL) FROM portal_customer_deletions WHERE issuer=$1`, issuer).
+		Scan(&now, &requests.total, &requests.pending)
+	return now, requests, err
+}
+
+// CheckCustomerRetention takes one read-only portal snapshot and gives
+// no result if a removal request changed while it read the directory. No result
+// or continuation token survives a failed read. A retry starts at page zero.
 func CheckCustomerRetention(ctx context.Context, pool *pgxpool.Pool, issuer string, operators []string, reader CustomerRetentionReader, control string) (CustomerRetention, error) {
 	var empty CustomerRetention
 	if issuer != customeridentity.PortalIssuer ||
@@ -113,12 +127,14 @@ func CheckCustomerRetention(ctx context.Context, pool *pgxpool.Pool, issuer stri
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var result CustomerRetention
-	var now time.Time
-	if !retentionReaderAllowed(ctx, tx, pool.Config().ConnConfig.User) || CheckSchemaCurrent(ctx, tx) != nil ||
-		tx.QueryRow(ctx, `SELECT now(),count(*) FROM portal_customer_deletions WHERE issuer=$1 AND confirmed_at IS NULL`, issuer).Scan(&now, &result.Pending) != nil ||
-		reader.CheckRetentionVisibility(ctx, control) != nil {
+	if !retentionReaderAllowed(ctx, tx, pool.Config().ConnConfig.User) || CheckSchemaCurrent(ctx, tx) != nil {
 		return empty, ErrDenied
 	}
+	now, before, err := readRemovalRequests(ctx, tx, issuer)
+	if err != nil || reader.CheckRetentionVisibility(ctx, control) != nil {
+		return empty, ErrDenied
+	}
+	result.Pending = before.pending
 	today := now.In(copenhagen).Format(time.DateOnly)
 	if result.Pending > 0 {
 		result.NextActionOn = today
@@ -150,6 +166,13 @@ func CheckCustomerRetention(ctx context.Context, pool *pgxpool.Pool, issuer stri
 		return f.checkRetentionPage(ctx, tx, reader, page, today, &result)
 	})
 	if err != nil || uint64(result.Inspected) != expected || reader.CheckRetentionVisibility(ctx, control) != nil || ctx.Err() != nil || tx.Rollback(ctx) != nil {
+		return empty, ErrDenied
+	}
+	// The directory isn't part of the snapshot. A removal requested or
+	// confirmed since then can hide its account from every page, so read the
+	// requests again outside the snapshot and refuse a result that mixes both.
+	_, after, err := readRemovalRequests(ctx, pool, issuer)
+	if err != nil || after != before || ctx.Err() != nil {
 		return empty, ErrDenied
 	}
 	return result, nil
