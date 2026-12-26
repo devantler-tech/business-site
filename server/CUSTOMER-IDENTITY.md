@@ -661,8 +661,8 @@ client/operator isolation and customer activation remain #302/#305 acceptance.
 
 Run the packaged command with
 `--check-customer-retention-projection /run/customer-retention/settings` alone.
-It starts no listener, sends no mail and changes no account. No schedule is
-installed. Supply a confined settings projection with exactly
+It starts no schedule or listener, sends no mail and changes no account.
+Supply a confined settings projection with exactly
 `PORTAL_DATABASE_URL`, `PORTAL_OIDC_ISSUER`, `PORTAL_OPERATOR_SUBJECTS`,
 `PORTAL_ZITADEL_URL`, `PORTAL_ZITADEL_ORG_ID`, `PORTAL_ZITADEL_TOKEN_PROJECTION_FILE`
 and `PORTAL_RETENTION_CONTROL_ID`. Derive the issuer, operators and organization
@@ -672,13 +672,24 @@ with `sslmode=verify-full` and `sslrootcert=/run/customer-retention/ca.crt`.
 The TLS parser needs private writable temporary storage for its CA snapshot.
 
 Use a dedicated database reader. Both database identities must match the
-configured login. The reader needs schema usage and unfiltered reads of the
-schema ledger, memberships, invitations, membership transitions, customer
-account closures and customer deletion records. Column grants can cover the
-fields the check uses. The command checks these reads even for an empty
-directory. It refuses role membership, administrative privileges, portal writes,
-unrelated application tables and row filters. Never supply the web login,
-migration login, removal writer or an operator credential.
+configured login. Require schema usage and column-level SELECT only on
+these six inputs. The command verifies the exact columns in
+[`retentionReaderAllowed`](internal/identity/customer_retention_role.go)
+even for an empty directory.
+
+- Read the schema version and checksum.
+- Read the issuer and subject on memberships and deletion records. Also
+  read the confirmation time on deletion records.
+- Read the issuer, subject, role and client on invitations and membership
+  transitions. Include expiry and revocation on invitations and the kind,
+  incarnation and recording time on transitions.
+- Read the membership event and removal deadline on closures.
+
+Whole-table reads, extra columns, row filters, role membership, administrative
+privileges, portal writes and unrelated application reads prevent a complete
+check. The two built-in statistics views from `pg_stat_statements` may retain
+their original public read permissions. Never supply the web login, migration
+login, removal writer or an operator credential.
 
 Before activation, verify the independent directory reader against known
 human accounts in the intended organization, including a suspended account.

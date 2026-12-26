@@ -90,10 +90,17 @@ func retentionFixtureReader(t *testing.T, pool *pgxpool.Pool) (*pgxpool.Pool, *p
 			t.Error("reader fixture cleanup failed")
 		}
 	})
-	if _, err := admin.Exec(t.Context(), `GRANT SELECT ON portal_schema_version,portal_memberships,
- portal_invitations,portal_membership_transitions,portal_customer_account_closures TO `+name+`;
- GRANT SELECT(issuer,subject,confirmed_at) ON portal_customer_deletions TO `+name); err != nil {
-		t.Fatal(err)
+	for _, read := range []string{
+		"(version,checksum) ON portal_schema_version",
+		"(issuer,subject,confirmed_at) ON portal_customer_deletions",
+		"(issuer,subject) ON portal_memberships",
+		"(issuer,subject,role,client_id,expires_at,revoked) ON portal_invitations",
+		"(issuer,subject,role,client_id,kind,incarnation,recorded_at) ON portal_membership_transitions",
+		"(membership_event,remove_by) ON portal_customer_account_closures",
+	} {
+		if _, err := admin.Exec(t.Context(), "GRANT SELECT"+read+" TO "+name); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
 	cfg.ConnConfig.RuntimeParams["row_security"] = "off"
@@ -124,12 +131,14 @@ func TestRetentionCheckDatabaseAccess(t *testing.T) {
 		t.Fatal("reader admitted as web login")
 	}
 	for _, tc := range []struct{ name, change, undo string }{
-		{"missing invitation read", "REVOKE SELECT ON portal_invitations FROM " + role, "GRANT SELECT ON portal_invitations TO " + role},
+		{"missing invitation read", "REVOKE SELECT(revoked) ON portal_invitations FROM " + role, "GRANT SELECT(revoked) ON portal_invitations TO " + role},
+		{"excess invitation read", "GRANT SELECT(token_digest) ON portal_invitations TO " + role, "REVOKE SELECT(token_digest) ON portal_invitations FROM " + role},
+		{"whole table", "GRANT SELECT ON portal_schema_version TO " + role, "REVOKE SELECT ON portal_schema_version FROM " + role + "; GRANT SELECT(version,checksum) ON portal_schema_version TO " + role},
 		{"missing pending read", "REVOKE SELECT(confirmed_at) ON portal_customer_deletions FROM " + role, "GRANT SELECT(confirmed_at) ON portal_customer_deletions TO " + role},
 		{"column writer", "GRANT UPDATE(confirmed_at) ON portal_customer_deletions TO " + role, "REVOKE UPDATE(confirmed_at) ON portal_customer_deletions FROM " + role},
 		{"other writer", "GRANT INSERT ON portal_contacts TO " + role, "REVOKE INSERT ON portal_contacts FROM " + role},
 		{"other reader", "GRANT SELECT ON portal_contacts TO " + role, "REVOKE SELECT ON portal_contacts FROM " + role},
-		{"delegation", "GRANT SELECT ON portal_memberships TO " + role + " WITH GRANT OPTION", "REVOKE GRANT OPTION FOR SELECT ON portal_memberships FROM " + role},
+		{"delegation", "GRANT SELECT(subject) ON portal_memberships TO " + role + " WITH GRANT OPTION", "REVOKE GRANT OPTION FOR SELECT(subject) ON portal_memberships FROM " + role},
 		{"assumable", "GRANT portal_runtime TO " + role, "REVOKE portal_runtime FROM " + role},
 		{"privileged", "ALTER ROLE " + role + " BYPASSRLS", "ALTER ROLE " + role + " NOBYPASSRLS"},
 	} {
@@ -165,6 +174,46 @@ func TestRetentionCheckDatabaseAccess(t *testing.T) {
 		}
 	})
 	check(t, reader, true)
+}
+
+func TestRetentionCheckStatisticsViews(t *testing.T) {
+	reader, admin, role := retentionFixtureReader(t, fixtureDB(t))
+	ctx := t.Context()
+	tx, err := admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want bool) {
+		t.Helper()
+		exec("SET LOCAL SESSION AUTHORIZATION " + role)
+		if retentionReaderAllowed(ctx, tx, reader.Config().ConnConfig.User) != want {
+			t.Fatalf("unexpected statistics view decision, want allowed=%v", want)
+		}
+		exec("RESET SESSION AUTHORIZATION")
+	}
+	// No statistics query or preload is needed. The real extension supplies
+	// both views and their original PUBLIC read grants in this transaction.
+	exec("CREATE EXTENSION IF NOT EXISTS pg_stat_statements WITH SCHEMA public")
+	check(true)
+	for _, view := range []string{"pg_stat_statements", "pg_stat_statements_info"} {
+		exec("SAVEPOINT genuine")
+		exec("ALTER EXTENSION pg_stat_statements DROP VIEW public." + view)
+		check(false)
+		exec("ROLLBACK TO genuine")
+		exec("GRANT UPDATE ON public." + view + " TO " + role)
+		check(false)
+		exec("ROLLBACK TO genuine")
+		exec("RELEASE genuine")
+	}
+	exec("CREATE SCHEMA imitation; CREATE VIEW imitation.pg_stat_statements AS SELECT 1 AS calls; GRANT SELECT ON imitation.pg_stat_statements TO PUBLIC")
+	check(false)
 }
 
 func TestRetentionCheckPortalSnapshot(t *testing.T) {
