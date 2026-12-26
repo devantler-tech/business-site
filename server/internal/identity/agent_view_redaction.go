@@ -187,7 +187,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"CSRF": agentSafe, "Client": agentName, "Dark": agentSafe, "Error": agentSafe, "IdentityHost": agentSafe,
 		"InboxReturnURL": agentSafe, "Intro": agentSafe, "InviteWorkspace": agentSafe, "Kind": agentSafe,
 		"Lang": agentSafe, "LanguageURL": agentSafe, "Light": agentSafe, "Logout": agentSafe, "Operator": agentSafe,
-		"RequestID": agentSafe, "RetryURL": agentSafe, "System": agentSafe, "Theme": agentSafe, "Title": agentFreeText, "Unavailable": agentSafe,
+		"RequestID": agentSafe, "RetryURL": agentSafe, "System": agentSafe, "Theme": agentSafe, "Title": agentFreeText, "Unavailable": agentSafe, "UnsentTexts": agentFreeText,
 	},
 	reflect.TypeFor[paymentAttention](): {
 		"Collection": agentSafe, "Currency": agentSafe, "Kind": agentSafe, "Period": agentSafe, "Reference": agentIdentifier, "Request": agentSafe, "Title": agentFreeText,

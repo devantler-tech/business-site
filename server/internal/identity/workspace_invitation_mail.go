@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"cmp"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -127,10 +128,7 @@ func (notice workspaceInvitationNotice) message(token []byte, workspaceName stri
 	// Stored notices carry a sign-in URL. The portal entry can reuse a valid customer session.
 	entry := notice.signIn
 	if root, ok := strings.CutSuffix(entry, "/sign-in"); ok {
-		entry = root + "/"
-		if notice.lang == "da" {
-			entry += "?lang=da"
-		}
+		entry = root + "/?lang=" + cmp.Or(notice.lang, "en")
 	}
 	return mail.Message{ID: "workspace-invitation-" + hex.EncodeToString(token), To: notice.recipient,
 		Subject: subject, Body: body + "\n\n" + entry + "\n\n" + mailContact(notice.lang) + "\n"}
