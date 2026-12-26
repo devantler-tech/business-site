@@ -34,7 +34,7 @@ The second is what happens afterwards. Someone has to keep the thing running, up
 - **A web app.** A tool built around the way you work, starting with one clearly defined workflow.
 - **A web service.** One bounded automation, or a connection that lets two systems exchange information.
 
-Each project starts with a written proposal: the scope, the schedule and one fixed price. New wishes outside that scope get their own fixed-price proposal. When you order a project with hosting, you can also choose Pace, a monthly add-on for developing new features. There are no hourly rates.
+Each project starts with a written proposal: the scope, the schedule and one fixed price. New wishes outside that scope get their own fixed-price proposal. When you order a project with hosting, you can also choose Pace, a monthly add-on for developing new features. For now, only customers in Denmark can order Pace. There are no hourly rates.
 
 The prices are on the [services and prices section](/#services). That section is the single source for them, so this post does not repeat the amounts.
 
@@ -44,11 +44,11 @@ You can take the finished project and run it wherever you like.
 
 If you would rather not, I host it for a fixed monthly price. Your project then runs on servers in the EU, and hosting includes bug fixes, security updates and routine maintenance. Domains, external tools and usage-based charges are extra unless your proposal includes them.
 
-## The launch offer
+## The introductory price
 
 Early customers who order a project together with hosting get a discount on the project's one-time price. Hosting itself is charged at the normal monthly price.
 
-The offer has a fixed number of places. The [services and prices section](/#services) shows the discount, the launch prices next to the normal ones, and how many customers the offer covers. Your proposal confirms whether a place is still available.
+The offer has a fixed number of places and ends on 31 March 2027 at the latest. The [services and prices section](/#services) shows the introductory prices next to the normal ones, and how many customers the offer covers. Your proposal confirms whether the introductory price is still available.
 
 ## How a project runs
 
