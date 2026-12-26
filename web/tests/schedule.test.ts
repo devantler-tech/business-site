@@ -26,6 +26,7 @@ test('a scheduled post is left out until its exact moment', () => {
     assert.deepEqual(titles(), ['Old'], 'a build made before its moment never shows it')
     assert.deepEqual(titles(from - 1), ['Old'])
     assert.deepEqual(titles(from), ['Later', 'Old'])
+    assert.deepEqual(readJournal(folder, from).map(item => item.date), ['2100-01-01T08:00:00.000Z', '2026-01-01T00:00:00.000Z'], 'the feed and search data give the moment the post appears')
     const open = Date.parse(openForProjectsFrom)
     const moments = (...times: number[]): string[] => times.map(time => new Date(time).toISOString().replace('.000Z', 'Z'))
     assert.deepEqual(scheduledMoments(folder, open - 1), moments(open, from))

@@ -73,7 +73,7 @@ function authoredPosts(directory = defaultDirectory) {
       requiredText(cover.alt, `${id} cover alt`);
       const from = visibleFrom(data, id);
       posts.push({ from, post: {
-        title, description, href: `https://devantler.tech/blog/${id}/`, date: data.date.toISOString(),
+        title, description, href: `https://devantler.tech/blog/${id}/`, date: (from === undefined ? data.date : new Date(from)).toISOString(),
         dateLabel: new Intl.DateTimeFormat("en", { year:"numeric", month:"short", day:"numeric", timeZone:"UTC" }).format(data.date),
         excerpt: markdownToHtml(excerpt, { features: { frontmatter:false, gfm:true } }).html,
         authors, tags: data.tags.map(label => ({ label, href: `https://devantler.tech/blog/tags/${slug(label)}/` })),
