@@ -50,3 +50,57 @@ test('the order button stays disabled until every required consent is checked', 
   listeners.pageshow();
   assert.equal(button.disabled, true, 'a restored page is checked again');
 });
+
+// The page with one email field. The script puts its suggestion after the field.
+function emailDocument (lang, field) {
+  field.after = (hint) => { field.hint = hint; };
+  return {
+    documentElement: { lang },
+    querySelector: () => null,
+    querySelectorAll: (selector) => selector === 'input[type="email"]' ? [field] : [],
+    createElement: () => ({ textContent: '', attributes: {}, setAttribute (name, value) { this.attributes[name] = value; } }),
+  };
+}
+
+// cspell:words adresse blåbærgård bogstaver brug kontakt sende søren
+for (const [lang, want] of [['en', /^We can’t send email .* Use another address/], ['da', /^Vi kan ikke sende .* Brug en anden adresse/]]) {
+  test(`an address with letters before the @ is explained while it is typed (${lang})`, () => {
+    let typed;
+    const field = { value: '', message: null, setCustomValidity (text) { this.message = text; }, addEventListener: (type, listener) => { if (type === 'input') typed = listener; } };
+    const document = emailDocument(lang, field);
+    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), vm.createContext({ document }));
+    assert.equal(field.message, '');
+    for (const value of ['ned@example.com', 'kontakt@blåbærgård.example', 'ø', 'ned']) {
+      field.value = value;
+      typed();
+      assert.equal(field.message, '', value);
+    }
+    for (const value of ['søren@example.com', 'søren@blåbærgård.example']) {
+      field.value = value;
+      typed();
+      assert.match(field.message, want, value);
+    }
+  });
+}
+
+// cspell:words gmai gmial hotmai hotmial icloud iclould mente
+for (const [lang, question] of [['en', 'Did you mean'], ['da', 'Mente du']]) {
+  test(`a common misspelling gets a suggestion that does not block saving (${lang})`, () => {
+    let typed;
+    const field = { value: 'anna@gmial.com', message: null, setCustomValidity (text) { this.message = text; }, addEventListener: (type, listener) => { if (type === 'input') typed = listener; } };
+    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), vm.createContext({ document: emailDocument(lang, field) }));
+    assert.equal(field.hint.textContent, `${question} anna@gmail.com?`, 'a saved address is checked too');
+    assert.equal(field.hint.attributes.role, 'status', 'screen readers hear the suggestion');
+    for (const [value, meant] of [['Anna.B@Hotmial.com', 'Anna.B@hotmail.com'], [' anna@iclould.com ', 'anna@icloud.com']]) {
+      field.value = value;
+      typed();
+      assert.equal(field.hint.textContent, `${question} ${meant}?`, value);
+      assert.equal(field.message, '', 'the customer can keep the address');
+    }
+    for (const value of ['', 'anna', 'anna@', 'anna@gmai', 'anna@gmail.com', 'anna@hotmail.dk', 'anna@outlook.dk', 'anna@live.dk', 'anna@example.com', 'anna@constructor']) {
+      field.value = value;
+      typed();
+      assert.equal(field.hint.textContent, '', value);
+    }
+  });
+}

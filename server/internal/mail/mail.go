@@ -67,14 +67,17 @@ func (s *Sender) Send(ctx context.Context, m Message) error {
 }
 
 func (s *Sender) submit(ctx context.Context, m Message, content []byte) error {
-	to, err := mail.ParseAddress(m.To)
-	if err != nil || to.Name != "" || m.ID == "" || strings.ContainsAny(m.ID+m.Subject, "\r\n<>") || m.Subject == "" || m.Body == "" {
+	to, err := DeliveryAddress(m.To)
+	if errors.Is(err, ErrAddressLetters) {
+		return err
+	}
+	if err != nil || m.ID == "" || strings.ContainsAny(m.ID+m.Subject, "\r\n<>") || m.Subject == "" || m.Body == "" {
 		return errors.New("mail: invalid message")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if s.ses != nil {
-		return s.ses.send(ctx, s.from.String(), to.Address, s.format(to.Address, m, content))
+		return s.ses.send(ctx, s.from.String(), to, s.format(to, m, content))
 	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", s.addr)
@@ -104,14 +107,14 @@ func (s *Sender) submit(ctx context.Context, m Message, content []byte) error {
 	if err = c.Mail(s.from.Address); err != nil {
 		return errors.New("mail: sender refused")
 	}
-	if err = c.Rcpt(to.Address); err != nil {
+	if err = c.Rcpt(to); err != nil {
 		return errors.New("mail: recipient refused")
 	}
 	w, err := c.Data()
 	if err != nil {
 		return errors.New("mail: message refused")
 	}
-	if _, err = w.Write(s.format(to.Address, m, content)); err != nil {
+	if _, err = w.Write(s.format(to, m, content)); err != nil {
 		return errors.New("mail: message not sent")
 	}
 	if err = w.Close(); err != nil {

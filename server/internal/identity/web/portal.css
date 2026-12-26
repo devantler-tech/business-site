@@ -115,6 +115,15 @@
   color: var(--muted);
 }
 
+.email-suggestion {
+  margin: 0.35rem 0 0;
+}
+
+/* Empty until there is a suggestion; a screen reader needs the element to be there first. */
+.email-suggestion:empty {
+  margin: 0;
+}
+
 .request-form textarea,
 .project-handoff-form textarea,
 .issue-report-form textarea {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/jackc/pgx/v5"
 	"github.com/justinas/nosurf"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -44,6 +45,20 @@ type issueReportForm struct {
 
 type issueReportFieldErrors struct {
 	Reason, Location, Email bool
+}
+
+// EmailErrors says how to correct the reply address. A hosting notice can leave it out
+// only when it reports child sexual abuse.
+func (p issueReportPage) EmailErrors() []contactFieldError {
+	email := p.Form.Email
+	if email == "" {
+		email = "?" // The typed text could not be shown again.
+	}
+	if !p.IsProblem && p.Form.Category != "child-safety" {
+		correction, _ := emailCorrection("hosting-notice-email", email)
+		return []contactFieldError{correction}
+	}
+	return optionalEmailErrors("issue-report-email", email)
 }
 
 type issueReportPage struct {
@@ -169,7 +184,7 @@ func readIssueReportForm(r *http.Request, kind reportKind) (issueReportForm, boo
 	location := strings.TrimSpace(data.Get("location"))
 	reason := strings.TrimSpace(data.Get("reason"))
 	name := strings.TrimSpace(data.Get("reporter_name"))
-	email := strings.TrimSpace(data.Get("reporter_email"))
+	email := mail.ReadableAddress(strings.TrimSpace(data.Get("reporter_email")))
 	locationLimit := 2048
 	if kind == problemReport {
 		locationLimit = 160
@@ -195,7 +210,10 @@ func readIssueReportForm(r *http.Request, kind reportKind) (issueReportForm, boo
 		invalid.Reason || form.Name != name || invalid.Email {
 		if kind == problemReport {
 			form.Invalid = invalid
-			if invalid.Email && contactText(email, 254, true) {
+		}
+		if invalid.Email {
+			form.Invalid.Email = true
+			if contactText(email, 254, true) {
 				form.Email = email
 			}
 		}
