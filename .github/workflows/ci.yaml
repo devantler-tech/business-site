@@ -533,14 +533,18 @@ jobs:
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
-        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
+        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(CustomerView|Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
+      - name: Test operator requests and offers
+        if: matrix.cohort == 'operator'
+        shell: bash
+        run: go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl
       - name: Test contact and migration flows
         if: matrix.cohort == 'operator'
         shell: bash
         run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
       - name: Verify every operator, contact and migration test ran exactly once
         if: matrix.cohort == 'operator'
-        run: node ../scripts/identity-cohorts.mjs operator contact-migration
+        run: node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration
       - name: Test orders and Pace
         if: matrix.cohort == 'preview'
         shell: bash
