@@ -6,8 +6,6 @@ GO_GOLANGCI_LINT_CLI_EXECUTABLE: ["bash", "/github/workspace/scripts/lint-server
 GO_REVIVE_CLI_EXECUTABLE: ["bash", "/github/workspace/scripts/lint-server-go.sh", "revive"]
 GO_REVIVE_ARGUMENTS: ["./..."]
 GO_REVIVE_CLI_LINT_MODE: list_of_files
-# Needs the installed packages; the adapter installs them in a copy.
-TYPESCRIPT_STANDARD_CLI_EXECUTABLE: ["node", "/github/workspace/scripts/lint-typescript.mjs"]
 # The bundled OSV binary's Go 1.26 analyzer cannot load the Go 1.27 module.
 # Rebuild the same scanner with this module's selected compiler; keep all targets.
 REPOSITORY_OSV_SCANNER_CLI_EXECUTABLE: ["bash", "/github/workspace/scripts/scan-go-source.sh"]

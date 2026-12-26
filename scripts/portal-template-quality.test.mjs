@@ -64,7 +64,6 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
     GO_REVIVE_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/lint-server-go.sh', 'revive'],
     GO_REVIVE_ARGUMENTS: ['./...'],
     GO_REVIVE_CLI_LINT_MODE: 'list_of_files',
-    TYPESCRIPT_STANDARD_CLI_EXECUTABLE: ['node', '/github/workspace/scripts/lint-typescript.mjs'],
     REPOSITORY_OSV_SCANNER_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/scan-go-source.sh'],
     REPOSITORY_GRYPE_TIMEOUT_SECONDS: 420,
     HTML_HTMLHINT_FILTER_REGEX_EXCLUDE: '(^|/)web/src/app\\.html$',
