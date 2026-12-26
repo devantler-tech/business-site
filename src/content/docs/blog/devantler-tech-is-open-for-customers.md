@@ -65,6 +65,10 @@ Devantler Tech is a one-person company. That means direct contact and short deci
 
 Projects under these terms can start from this month, so there are no results from them to show yet. The [selected work](/#work) on the home page is earlier work: a public website and developer tools with public source code that I maintain.
 
+## If you build software yourself
+
+You can use the tools I work with, without becoming a customer. [KSail](https://ksail.devantler.tech/start/quickstart/) sets up and runs Kubernetes clusters from one tool. Use it yourself, or let your AI assistant use it through the [MCP server](https://ksail.devantler.tech/integrations/mcp/). The other tools are on the [projects page](/projects/), and each one states its own licence.
+
 ## Next step
 
 Tell me what you need. The first conversation is free and commits you to nothing.
