@@ -2,6 +2,7 @@ package identity
 
 import (
 	"errors"
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -44,64 +45,114 @@ func checkStalePaceForm(t *testing.T, b *browserFixture, lang string, fields url
 		t.Errorf("%s stale form returned %d without the billing refusal", lang, status)
 		return
 	}
-	if checkoutContactLink(t, body, link) != "/portal/contact?checkout="+proposalRequestID+"&lang="+lang ||
+	if checkoutContactLink(t, body, link) != "/portal/contact?checkout="+proposalRequestID+"&from=pace&lang="+lang ||
 		strings.Contains(body, "/pace-change?") || strings.Contains(body, "#pace-terms-accepted") || strings.Contains(body, "#pace-early-start") {
 		t.Errorf("%s refusal lost the request or links to an unavailable action", lang)
 	}
 }
 
-func TestPacePurchaseRechecksBillingCountry(t *testing.T) {
+func TestPaceBillingCorrectionReturnsToTheExistingOrder(t *testing.T) {
+	b, _, _, _ := openCardPaceFixture(t)
+	fields := paceInvoiceForm(t, b, "pace-slow")
+	mustSaveBilling(t, b, outsideEUOnly)
+	status, refusal, _ := b.request(http.MethodPost, invoicePacePath+"/pace-change", fields, b.site.URL)
+	if status != http.StatusConflict {
+		t.Fatal("expected a stale Pace review", status)
+	}
+	contact := checkoutContactLink(t, refusal, "Check billing details")
+	en := mustPage(t, b, contact)
+	da := checkoutContactLink(t, en, "Dansk")
+	page := mustPage(t, b, da)
+	back := checkoutContactLink(t, page, "Tilbage til forespørgslen")
+	if back != invoicePacePath+"?lang=da#order-payment" || !strings.Contains(page, `action="`+html.EscapeString(da)+`"`) {
+		t.Fatal("switching language lost the link to the current order")
+	}
+	form := workNativeForm(t, page, `contact\?[^"]+`)
+	form.Set("email", "client@example.invalid")
+	form.Set("country", "DK")
+	form.Set("street", "Example Street 1")
+	form.Set("zip", "1234")
+	form.Set("city", "Example City")
+	// A CVR number without a company name is invalid. The correction must
+	// keep the link to the same order, including after switching languages.
+	form.Set("cvr", "12345678")
+	status, invalid, _ := b.request(http.MethodPost, da, form, b.site.URL)
+	if status != http.StatusBadRequest || checkoutContactLink(t, invalid, "Tilbage til forespørgslen") != back {
+		t.Fatal("invalid billing details lost the return path", status)
+	}
+	form = workNativeForm(t, invalid, `contact\?[^"]+`)
+	form.Set("email", "client@example.invalid")
+	form.Set("cvr", "")
+	status, _, headers := b.request(http.MethodPost, da, form, b.site.URL)
+	if status != http.StatusSeeOther || headers.Get("Location") != back {
+		t.Fatal("billing correction did not return to the same order", status)
+	}
+	order := mustPage(t, b, back)
+	if !strings.Contains(order, `id="order-payment"`) || !strings.Contains(order, `id="pace-plan"`) || strings.Contains(order, `name="pace_review"`) {
+		t.Fatal("the customer must be able to choose a fresh plan from the order")
+	}
+	checkPacePurchaseRows(t, b, fields.Get("order"), 0)
+}
+
+func forEachPaceMove(t *testing.T, run func(*testing.T, string, string)) {
+	t.Helper()
 	for _, path := range []string{"invoice", "card"} {
 		for _, country := range []string{"DE", countryOther} {
 			t.Run(path+"/"+country, func(t *testing.T) {
-				var b *browserFixture
-				pace := "pace-medium"
-				if path == "invoice" {
-					b, _ = invoicePaceFixture(t)
-					linkFixtureBillingContact(t, b, "private-client-key")
-				} else {
-					b, _, _, _ = openCardPaceFixture(t)
-					pace = "pace-slow"
-				}
-				// Both forms were opened while the order and address agreed.
-				forms := map[string]url.Values{}
-				for _, lang := range []string{"da", "en"} {
-					page := mustPage(t, b, invoicePacePath+"?lang="+lang+"&pace="+pace)
-					forms[lang] = workNativeForm(t, page, "pace-change")
-				}
-				movePaceCustomer(t, b, country)
-				check := func(t *testing.T) {
-					t.Helper()
-					for lang, fields := range forms {
-						page := mustPage(t, b, invoicePacePath+"?lang="+lang+"&pace="+pace)
-						if strings.Contains(page, `id="pace-plan"`) || strings.Contains(page, `name="pace_review"`) {
-							t.Errorf("%s still offers a new Pace plan", lang)
-						}
-						for _, field := range []string{"terms_accepted", "early_start"} {
-							if fields.Get(field) != "yes" {
-								t.Fatalf("missing fixture consent %s", field)
-							}
-							fields.Del(field)
-							checkStalePaceForm(t, b, lang, fields)
-							fields.Set(field, "yes")
-						}
-						checkStalePaceForm(t, b, lang, fields)
-					}
-				}
-				t.Run("moved", check)
-				mustSaveBilling(t, b, url.Values{"country": {""}, "cvr": {""}, "street": {""}, "zip": {""}, "city": {""}})
-				t.Run("cleared", check)
-				checkPacePurchaseRows(t, b, forms["en"].Get("order"), 0)
-				mustSaveBilling(t, b, nil)
-				submitPaceChange(t, b, paceInvoiceForm(t, b, pace))
-				// Replaying a recorded purchase after another move needs no new consent.
-				movePaceCustomer(t, b, countryOther)
-				forms["en"].Del("early_start")
-				forms["en"].Del("terms_accepted")
-				submitPaceChange(t, b, forms["en"])
+				run(t, path, country)
 			})
 		}
 	}
+}
+
+func TestPacePurchaseRechecksBillingCountry(t *testing.T) {
+	forEachPaceMove(t, func(t *testing.T, path, country string) {
+		var b *browserFixture
+		pace := "pace-medium"
+		if path == "invoice" {
+			b, _ = invoicePaceFixture(t)
+			linkFixtureBillingContact(t, b, "private-client-key")
+		} else {
+			b, _, _, _ = openCardPaceFixture(t)
+			pace = "pace-slow"
+		}
+		// Both forms were opened while the order and address agreed.
+		forms := map[string]url.Values{}
+		for _, lang := range []string{"da", "en"} {
+			page := mustPage(t, b, invoicePacePath+"?lang="+lang+"&pace="+pace)
+			forms[lang] = workNativeForm(t, page, "pace-change")
+		}
+		movePaceCustomer(t, b, country)
+		check := func(t *testing.T) {
+			t.Helper()
+			for lang, fields := range forms {
+				page := mustPage(t, b, invoicePacePath+"?lang="+lang+"&pace="+pace)
+				if strings.Contains(page, `id="pace-plan"`) || strings.Contains(page, `name="pace_review"`) {
+					t.Errorf("%s still offers a new Pace plan", lang)
+				}
+				for _, field := range []string{"terms_accepted", "early_start"} {
+					if fields.Get(field) != "yes" {
+						t.Fatalf("missing fixture consent %s", field)
+					}
+					fields.Del(field)
+					checkStalePaceForm(t, b, lang, fields)
+					fields.Set(field, "yes")
+				}
+				checkStalePaceForm(t, b, lang, fields)
+			}
+		}
+		t.Run("moved", check)
+		mustSaveBilling(t, b, url.Values{"country": {""}, "cvr": {""}, "street": {""}, "zip": {""}, "city": {""}})
+		t.Run("cleared", check)
+		checkPacePurchaseRows(t, b, forms["en"].Get("order"), 0)
+		mustSaveBilling(t, b, nil)
+		submitPaceChange(t, b, paceInvoiceForm(t, b, pace))
+		// Replaying a recorded purchase after another move needs no new consent.
+		movePaceCustomer(t, b, countryOther)
+		forms["en"].Del("early_start")
+		forms["en"].Del("terms_accepted")
+		submitPaceChange(t, b, forms["en"])
+	})
 }
 
 func checkPacePurchaseRows(t *testing.T, b *browserFixture, order string, want int) {
@@ -157,32 +208,28 @@ func TestPacePurchaseWithNoSavedCountry(t *testing.T) {
 }
 
 func TestPaceEndingAfterBillingCountryChange(t *testing.T) {
-	for _, path := range []string{"invoice", "card"} {
-		for _, country := range []string{"DE", countryOther} {
-			t.Run(path+"/"+country, func(t *testing.T) {
-				var b *browserFixture
-				if path == "invoice" {
-					b, _ = invoicePaceFixture(t)
-				} else {
-					var clock *time.Time
-					var renewal time.Time
-					var order string
-					b, _, clock, renewal, order = startedCardPaceFixture(t)
-					payFixtureMonth(t, b, clock, order, renewal, 62500)
-				}
-				movePaceCustomer(t, b, country)
-				for _, lang := range []string{"en", "da"} {
-					page := mustPage(t, b, invoicePacePath+"?lang="+lang)
-					if !strings.Contains(page, "pace=pace-none#pace-review") || strings.Contains(page, `id="pace-plan"`) {
-						t.Errorf("%s should offer only the option to end Pace", lang)
-					}
-				}
-				submitPaceChange(t, b, paceInvoiceForm(t, b, endPaceID))
-				var ends int
-				if err := b.pool.QueryRow(t.Context(), "SELECT count(*) FROM portal_pace_agreements WHERE addon_id=$1", endPaceID).Scan(&ends); err != nil || ends != 1 {
-					t.Errorf("end agreements=%d, %v", ends, err)
-				}
-			})
+	forEachPaceMove(t, func(t *testing.T, path, country string) {
+		var b *browserFixture
+		if path == "invoice" {
+			b, _ = invoicePaceFixture(t)
+		} else {
+			var clock *time.Time
+			var renewal time.Time
+			var order string
+			b, _, clock, renewal, order = startedCardPaceFixture(t)
+			payFixtureMonth(t, b, clock, order, renewal, 62500)
 		}
-	}
+		movePaceCustomer(t, b, country)
+		for _, lang := range []string{"en", "da"} {
+			page := mustPage(t, b, invoicePacePath+"?lang="+lang)
+			if !strings.Contains(page, "pace=pace-none#pace-review") || strings.Contains(page, `id="pace-plan"`) {
+				t.Errorf("%s should offer only the option to end Pace", lang)
+			}
+		}
+		submitPaceChange(t, b, paceInvoiceForm(t, b, endPaceID))
+		var ends int
+		if err := b.pool.QueryRow(t.Context(), "SELECT count(*) FROM portal_pace_agreements WHERE addon_id=$1", endPaceID).Scan(&ends); err != nil || ends != 1 {
+			t.Errorf("end agreements=%d, %v", ends, err)
+		}
+	})
 }

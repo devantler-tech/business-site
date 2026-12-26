@@ -245,7 +245,7 @@
 <p><a class="danger-link" href="{{root}}/requests/{{.Request.ID}}/cancellation?lang={{.Lang}}">{{if eq .Lang `da`}}Annuller forespørgslen{{else}}Cancel this request{{end}}</a></p>
 {{end}}
 {{else if eq .View "pace-country"}}
-<p><a class="button" href="{{root}}/contact?checkout={{.Request.ID}}&amp;lang={{.Lang}}">{{if eq .Lang "da"}}Kontrollér fakturaoplysninger{{else}}Check billing details{{end}}</a></p>
+<p><a class="button" href="{{root}}/contact?checkout={{.Request.ID}}&amp;from=pace&amp;lang={{.Lang}}">{{if eq .Lang "da"}}Kontrollér fakturaoplysninger{{else}}Check billing details{{end}}</a></p>
 <a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til ordren{{else}}Back to your order{{end}}</a>
 {{else if eq .View `edit-conflict`}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Ændringerne blev ikke gemt. Åbn forespørgslen for at se dens aktuelle status.{{else}}Changes were not saved. Open your request to see its current status.{{end}}</p>
@@ -311,7 +311,7 @@
 {{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>{{end -}}
 {{end -}}
 {{define "recorded-order" -}}
-<section class="portal-order project-panel recorded-order" aria-labelledby="order-payment"><h2 id="order-payment">{{if .Order.Withdrawn}}{{if eq .Lang `da`}}Tidligere betalinger{{else}}Payment history{{end}}{{else if eq .Order.Collection `internal`}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
+<section class="portal-order project-panel recorded-order" aria-labelledby="order-payment"><h2 tabindex="-1" id="order-payment">{{if .Order.Withdrawn}}{{if eq .Lang `da`}}Tidligere betalinger{{else}}Payment history{{end}}{{else if eq .Order.Collection `internal`}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
 {{template "checkout-country-notice" .}}
 {{with .Order}}
 {{$showCardCheckouts := and (eq .Collection `card`) $.CardOption (not .Withdrawn)}}
