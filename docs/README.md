@@ -260,9 +260,17 @@ With statistics enabled, every business-layout page loads one local controller,
 `src/components/business/statistics-consent.js`, which sends nothing itself. The reviewed tracker
 element (`src/components/business/visitor-statistics.ts`: devantler.tech only, Do Not Track honoured,
 no query strings or fragments) waits inert in a `<template data-statistics-tracker>`; the controller
-copies it into the page only after a yes. The footer opens the settings panel with equal Yes and
-No buttons, and the privacy notice includes the same choices. The only value this controller stores
-is `devantler-statistics-consent` in `localStorage`: the answer and its date, expiring after 12 months.
+copies it into the page only after a yes. The footer opens a panel with equal Yes and No buttons,
+and the privacy notice includes the same choices.
+
+The default-off `FEATURE_STATISTICS_QUESTION` also asks a visitor who has not answered, one screen
+down so that the panel never covers the first contact button; closing it then counts as a no. It is
+not shown when the browser sends Do Not Track or storage is blocked. The same flag switches the
+privacy notice to the text that describes this. No profile in `scripts/package-runtime.sh` enables
+it yet; the change that does also updates the privacy notice's date.
+
+The only value this controller stores is `devantler-statistics-consent` in `localStorage`: the answer
+and its date, expiring after 12 months.
 The tracker rechecks consent before each event. Saving a withdrawal reloads the page when the
 tracker was running. If the browser rejects the save, the controller stops sending on the current
 page and tries to clear the old answer. If that also fails, the tab can remember the refusal until
@@ -273,8 +281,8 @@ it can replace the old answer. Contact and sign-in links carry the click events 
 and only in a released build; it also inspects template content. `web/tests/check-statistics-output.mjs`
 and the `statistics` modes of `scripts/check-svelte-company.sh` check the built pages both ways.
 `web/tests/visitor-statistics.test.ts` runs the controller against a minimal page, and
-`web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium: no
-automatic prompt or tracker request before a yes, a yes loads the tracker, and a no and a withdrawal
+`web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium with
+the question released: asking after one screen, no tracker request before a yes, a yes loads the tracker, and a no and a withdrawal
 stop it. The settings panel opens and closes by keyboard and its answers look the same. That check needs Playwright, which the site does not
 install: set `PLAYWRIGHT_MODULE` (and `PLAYWRIGHT_CHROMIUM` if its own browser is missing).
 
