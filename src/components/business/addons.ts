@@ -94,8 +94,8 @@ export const standardAddons: readonly AddOn[] = [
     price: 3000,
     offerings: ['website', 'app'],
     text: {
-      en: { title: 'Online payments', description: "Card and MobilePay payments through Stripe. Stripe's own fees come on top." },
-      da: { title: 'Onlinebetaling', description: 'Betaling med kort og MobilePay via Stripe. Stripes egne gebyrer kommer oveni.' }
+      en: { title: 'Online payments', description: "Card and Vipps payments through Stripe. Stripe's own fees come on top." },
+      da: { title: 'Onlinebetaling', description: 'Betaling med kort og Vipps via Stripe. Stripes egne gebyrer kommer oveni.' }
     }
   },
   {

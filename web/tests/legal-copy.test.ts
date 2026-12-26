@@ -47,7 +47,7 @@ void test('the privacy notice describes the available customer portal features',
     assert.match(text, /Amazon SES/)
     assert.match(text, invoice)
     assert.match(text, invoiceData)
-    assert.doesNotMatch(text, /Stripe|MobilePay/)
+    assert.doesNotMatch(text, /Stripe|MobilePay|Vipps/)
     assert.match(flat(notice), /Numina/)
     assert.match(flat(notice), /Stripe/)
   }
@@ -152,8 +152,8 @@ void test('the revised offer changes the privacy notice only where hosting needs
     {
       locale: 'en',
       customers: 'Customers',
-      updated: 'Last updated 17 December 2026.',
-      portalUpdated: 'Last updated 23 December 2026.',
+      updated: 'Last updated 12 January 2027.',
+      portalUpdated: 'Last updated 12 January 2027.',
       before: 'When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.',
       after: 'When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.',
       link: { href: '/processing-agreement/', label: 'Data processing agreement for hosting' },
@@ -170,8 +170,8 @@ void test('the revised offer changes the privacy notice only where hosting needs
     {
       locale: 'da',
       customers: 'Kunder',
-      updated: 'Senest opdateret 17. december 2026.',
-      portalUpdated: 'Senest opdateret 23. december 2026.',
+      updated: 'Senest opdateret 12. januar 2027.',
+      portalUpdated: 'Senest opdateret 12. januar 2027.',
       before: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       after: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       link: { href: '/da/processing-agreement/', label: 'Databehandleraftale for hosting' },
