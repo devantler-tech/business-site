@@ -52,14 +52,11 @@
     inPage = answer
     const saved = save({ answer, answeredOn: new Date().toISOString().slice(0, 10) })
     canRestoreYes = saved && answer === 'yes'
-    let cleared = saved
     if (!saved && answer === 'no') {
-      try {
-        window.localStorage.removeItem(key)
-        cleared = true
-      } catch { /* Preserve the refusal across navigation in this tab when possible. */ }
+      try { window.localStorage.removeItem(key) } catch { /* The tab still remembers the refusal below. */ }
     }
-    setTabRefusal(answer === 'no' && !cleared)
+    // A no that cannot be saved holds for this tab, so the next page neither counts nor asks again.
+    setTabRefusal(answer === 'no' && !saved)
     if (saved && !tabRefused()) inPage = null
     return saved
   }
@@ -78,7 +75,7 @@
     running = true
   }
 
-  // Ask only when the answer can be remembered and a yes would count.
+  // Ask only when storage can be read and a yes would count.
   const unanswered = () => {
     try { window.localStorage.getItem(key) } catch { return false }
     return !doNotTrack() && !tabRefused() && read() === null
@@ -108,8 +105,9 @@
     close()
   }
 
+  // An answer given in another tab since the question appeared stays as it is.
   const dismiss = () => {
-    if (asking) choose('no')
+    if (asking && unanswered()) choose('no')
     else close()
   }
 

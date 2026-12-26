@@ -118,7 +118,7 @@ function page(stored?: string, restrictions: { rejectReads?: boolean; rejectWrit
   const body = { url: "/" };
   const payload = () => window.devantlerStatisticsBeforeSend?.("event", body);
   const scroll = (to = 800) => { window.scrollY = to; for (const listener of [...scrolling]) listener(); };
-  return { started, banner, scroll, answer, body, payload, reloads: () => reloads, yes: () => click(yes), no: () => click(no), close: () => click(dismiss), reopen: () => click(settings) };
+  return { started, banner, scroll, answer, body, payload, reloads: () => reloads, yes: () => click(yes), no: () => click(no), answerElsewhere: (answer: string) => storage.set(consentStorageKey, JSON.stringify({ answer, answeredOn: today() })), close: () => click(dismiss), reopen: () => click(settings) };
 }
 const today = () => new Date().toISOString().slice(0, 10);
 const monthsAgo = (months: number) => { const date = new Date(); date.setUTCMonth(date.getUTCMonth() - months); return date.toISOString().slice(0, 10); };
@@ -168,6 +168,29 @@ test("closing the question counts as a no and is not asked again", () => {
   const next = page(JSON.stringify(visit.answer()));
   next.scroll();
   assert.equal(next.banner.hidden, true, "nor does the next page");
+});
+
+test("closing a question left open keeps an answer given in another tab", () => {
+  const visit = page();
+  visit.scroll();
+  visit.answerElsewhere("yes");
+  visit.close();
+  assert.equal(visit.answer().answer, "yes");
+  assert.equal(visit.banner.hidden, true);
+});
+
+test("a no that cannot be saved is not asked again in the same tab", () => {
+  for (const end of ["no", "close"] as const) {
+    const session = new Map<string, string>();
+    const visit = page(undefined, { rejectWrites: true }, session);
+    visit.scroll();
+    visit[end]();
+    assert.equal(visit.answer(), undefined);
+    const next = page(undefined, { rejectWrites: true }, session);
+    next.scroll();
+    assert.equal(next.banner.hidden, true, `${end}: the next page does not ask`);
+    assert.equal(next.started.length, 0);
+  }
 });
 
 test("closing the reopened settings keeps the earlier answer", () => {

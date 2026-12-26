@@ -268,8 +268,7 @@ value this controller stores is `devantler-statistics-consent` in `localStorage`
 its date, expiring after 12 months.
 The tracker rechecks consent before each event. Saving a withdrawal reloads the page when the
 tracker was running. If the browser rejects the save, the controller stops sending on the current
-page and tries to clear the old answer. If that also fails, the tab can remember the refusal until
-it can replace the old answer. Contact and sign-in links carry the click events named in
+page, tries to clear the old answer and remembers the refusal for the tab until it can be saved. Contact and sign-in links carry the click events named in
 `visitor-statistics.ts`; they are plain links, and the tracker sends their events only after a yes.
 
 `scripts/visitor-privacy.mjs` admits exactly that tracker, only inside its template, and those events,
