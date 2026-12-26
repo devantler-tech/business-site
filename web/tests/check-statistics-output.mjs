@@ -11,6 +11,8 @@ import { consentController, outputRoot as root } from "./site-output-fixture.mjs
 // settings from the footer and tags each way to start a conversation or sign in. Unreleased, none
 // of it reaches any page. check-statistics-consent-browser.mjs checks the behaviour in a browser.
 const released = statisticsReleased();
+// Whether a page also asks a visitor who has not answered, released separately.
+const asks = released && process.env.FEATURE_STATISTICS_QUESTION === "true";
 
 /** @typedef {{nodeName?: string, tagName?: string, value?: string, attrs?: {name: string, value: string}[], childNodes?: OutputNode[], content?: OutputNode}} OutputNode */
 /** Every node, template content included. @param {OutputNode} node @returns {OutputNode[]} */
@@ -74,6 +76,7 @@ for (const name of await pages(root)) {
   const privacy = /^(?:da\/)?privacy\/index\.html$/.test(name);
   assert.deepEqual(panels.map(panel => attr(panel, "data-statistics-consent")), [privacy ? "settings" : "banner"], `${name}: one way to answer`);
   assertEqualAnswers(panels[0], locale, name);
+  assert.equal(attr(panels[0], "data-statistics-ask") !== undefined, asks && !privacy, `${name}: the page asks by itself only once that is released`);
   if (privacy) {
     const section = nodes.find(node => node.tagName === "section" && attr(node, "id") === "statistics");
     assert.ok(section && all(section).includes(panels[0]), `${name}: the settings sit in the statistics section`);
@@ -108,8 +111,9 @@ for (const [locale, path] of /** @type {const} */ ([["en", "privacy/index.html"]
   }
   const body = text(parse(html)).replace(/\s+/g, " ");
   const notice = visitorStatisticsNotice[locale];
-  for (const paragraph of [notice.storage, ...notice.section.blocks]) {
-    assert.equal(body.includes(paragraph), released, `${locale} privacy notice describes the statistics exactly when they run`);
+  for (const [paragraph, expected] of /** @type {const} */ ([[notice.storage, released && !asks], [notice.storageWhenAsked, asks],
+    ...notice.section.blocks.map(block => /** @type {const} */ ([block, released]))])) {
+    assert.equal(body.includes(paragraph), expected, `${locale} privacy notice describes the statistics exactly when they run`);
   }
 }
 console.log(`Visitor statistics output: ${released ? "released behind consent" : "unreleased"} across ${business} business pages`);

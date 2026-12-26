@@ -1,6 +1,7 @@
 // Visitor statistics only after an explicit yes (visitor-statistics.ts). This controller loads
-// nothing and sends nothing by itself. It asks a visitor who has not answered and has scrolled
-// one screen down; Yes, No and Close all end the question, and Close counts as a no.
+// nothing and sends nothing by itself. The footer opens the question. Only when the page allows it
+// (data-statistics-ask, FEATURE_STATISTICS_QUESTION) does it also ask a visitor who has not answered
+// and has scrolled one screen down; Yes, No and Close all end that question, and Close counts as a no.
 // Before a yes the tracker element stays inert in its
 // <template>; after a yes it is copied into the page. A saved withdrawal reloads the page.
 // The tracker checks consent again before every send, including when a withdrawal cannot be saved.
@@ -157,7 +158,7 @@
       asking = unanswered()
       show()
     }
-    if (banner) {
+    if (banner?.dataset.statisticsAsk !== undefined) {
       window.addEventListener('scroll', ask, { passive: true })
       ask()
     }

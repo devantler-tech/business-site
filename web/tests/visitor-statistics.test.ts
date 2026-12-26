@@ -63,7 +63,7 @@ test("the privacy notice describes consent-based statistics exactly when they ru
 type FakeElement = { attributes: { name: string; value: string }[]; dataset: Record<string, string>; hidden: boolean;
   listeners: Record<string, (event: { preventDefault(): void }) => void>; addEventListener(type: string, listener: (event: { preventDefault(): void }) => void): void;
   setAttribute(name: string, value: string): void; focus(): void; querySelector(selector: string): FakeElement | null; querySelectorAll(selector: string): FakeElement[] };
-function page(stored?: string, restrictions: { rejectReads?: boolean; rejectWrites?: boolean; rejectRemoval?: boolean; doNotTrack?: string } = {}, session = new Map<string, string>()) {
+function page(stored?: string, restrictions: { asks?: boolean; rejectReads?: boolean; rejectWrites?: boolean; rejectRemoval?: boolean; doNotTrack?: string } = {}, session = new Map<string, string>()) {
   const storage = new Map<string, string>(stored === undefined ? [] : [[consentStorageKey, stored]]);
   const element = (dataset: Record<string, string> = {}, attributes: Record<string, string> = {}): FakeElement => ({
     attributes: Object.entries(attributes).map(([name, value]) => ({ name, value })), dataset, hidden: true, listeners: {},
@@ -72,7 +72,7 @@ function page(stored?: string, restrictions: { rejectReads?: boolean; rejectWrit
   });
   const source = element({}, { defer: "", ...trackerAttributes });
   const yes = element({ statisticsChoice: "yes" }), no = element({ statisticsChoice: "no" });
-  const banner = element({ statisticsConsent: "banner" });
+  const banner = element({ statisticsConsent: "banner", ...(restrictions.asks === false ? {} : { statisticsAsk: "" }) });
   const dismiss = element();
   banner.querySelector = selector => selector === "[data-statistics-close]" ? dismiss : null;
   const settings = element();
@@ -154,6 +154,33 @@ test("a no loads nothing, now or on the next page", () => {
   const next = page(JSON.stringify(visit.answer()));
   assert.equal(next.started.length, 0);
   assert.equal(next.banner.hidden, true, "a no is not asked again on every page");
+});
+
+test("until asking is released the question opens only from the footer, and closing it answers nothing", () => {
+  const visit = page(undefined, { asks: false });
+  visit.scroll();
+  assert.equal(visit.banner.hidden, true, "scrolling asks nothing");
+  visit.reopen();
+  assert.equal(visit.banner.hidden, false);
+  visit.close();
+  assert.equal(visit.banner.hidden, true);
+  assert.equal(visit.answer(), undefined);
+  visit.reopen();
+  visit.yes();
+  assert.equal(visit.started.length, 1, "a yes from the footer still counts");
+});
+
+test("the privacy notice says that pages ask only once they do", () => {
+  for (const locale of ["en", "da"] as const) {
+    const { storage, storageWhenAsked } = visitorStatisticsNotice[locale];
+    const latent = legalPage("privacy", locale, true, true, true);
+    const asking = legalPage("privacy", locale, true, true, true, true);
+    assert.ok(paragraphs(latent).includes(storage) && !paragraphs(latent).includes(storageWhenAsked));
+    assert.ok(paragraphs(asking).includes(storageWhenAsked) && !paragraphs(asking).includes(storage));
+    assert.deepEqual(paragraphs(asking).filter(paragraph => paragraph !== storageWhenAsked), paragraphs(latent).filter(paragraph => paragraph !== storage), `${locale}: nothing else changes`);
+    assert.deepEqual(legalPage("privacy", locale, true, true, false, true), legalPage("privacy", locale, true, true, false), `${locale}: without statistics there is nothing to ask`);
+    assert.ok(storageWhenAsked.includes(consentStorageKey) && storageWhenAsked.includes(`${statisticsRetentionMonths}`));
+  }
 });
 
 test("closing the question counts as a no and is not asked again", () => {

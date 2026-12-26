@@ -57,7 +57,7 @@ export function traderLine (locale: Locale, facts: { cvr: string, owner: string,
 // The hosted-project text goes out with the processing agreement and the revised
 // offer (#912, #891): it renders only with FEATURE_OFFER_COPY (default off).
 // Visitor statistics text likewise renders only with FEATURE_VISITOR_STATISTICS (default off).
-const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<Locale, LegalPage> => ({
+const privacy = (portal: boolean, hosting: boolean, statistics = false, question = false): Record<Locale, LegalPage> => ({
   en: {
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
@@ -78,7 +78,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
           'The review link opens Trustpilot’s website. Trustpilot’s privacy and cookie policies apply there.',
           { links: [{ href: 'https://legal.trustpilot.com/for-everyone/end-user-privacy-terms', label: 'Trustpilot’s privacy policy' }, { href: 'https://corporate.trustpilot.com/legal/for-everyone/cookie-policy/may-2025', label: 'Trustpilot’s cookie policy' }] },
           'If you choose an appearance (System, Light or Dark), your browser saves that choice on your device so the next page uses it. The choice is never sent to me. You can remove it by clearing this site’s data in your browser.',
-          ...(statistics ? [visitorStatisticsNotice.en.storage] : []),
+          ...(statistics ? [question ? visitorStatisticsNotice.en.storageWhenAsked : visitorStatisticsNotice.en.storage] : []),
           ...(portal ? ['The customer portal and its sign-in pages use their own cookies only to keep you signed in and to protect forms against forgery. The portal’s session cookie can remain after you close your browser, but expires within 30 minutes or sooner if your sign-in expires. Signing out ends the portal session immediately. Its form-protection cookie expires after 30 minutes. The sign-in service at accounts.devantler.tech sets a browser identifier that ties your sign-in sessions to this browser, kept for one year, and a form-protection cookie that expires after 12 hours. None of these cookies is used for anything else.'] : [])
         ]
       },
@@ -206,7 +206,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false): Record<
           'Anmeldelseslinket åbner Trustpilots hjemmeside. Der gælder Trustpilots privatlivs- og cookiepolitik.',
           { links: [{ href: 'https://legal.trustpilot.com/for-everyone/end-user-privacy-terms', label: 'Trustpilots privatlivspolitik' }, { href: 'https://dk.corporate.trustpilot.com/legal/for-everyone/cookie-policy/may-2025', label: 'Trustpilots cookiepolitik' }] },
           'Hvis du vælger et udseende (System, Lys eller Mørk), gemmer din browser valget på din enhed, så næste side bruger det. Valget sendes aldrig til mig. Du kan fjerne det ved at slette hjemmesidens data i din browser.',
-          ...(statistics ? [visitorStatisticsNotice.da.storage] : []),
+          ...(statistics ? [question ? visitorStatisticsNotice.da.storageWhenAsked : visitorStatisticsNotice.da.storage] : []),
           ...(portal ? ['Kundeportalen og dens login-sider bruger kun deres egne cookies til at holde dig logget ind og til at beskytte formularer mod forfalskning. Portalens sessionscookie kan blive gemt, efter at du har lukket browseren, men udløber senest efter 30 minutter eller tidligere, hvis dit login udløber. Når du logger ud, afsluttes portalsessionen straks. Cookien til formularbeskyttelse udløber efter 30 minutter. Login-tjenesten på accounts.devantler.tech sætter et browser-id, der knytter dine login-sessioner til denne browser og gemmes i et år, og en formularbeskyttelse, der udløber efter 12 timer. Ingen af disse cookies bruges til andet.'] : [])
         ]
       },
@@ -604,9 +604,9 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
 export type LegalKind = 'privacy' | 'terms' | 'processing-agreement'
 
 /** Use the same release setting for the public offer, its terms and the processing agreement for hosting. */
-export function legalPage (kind: LegalKind, locale: Locale, portal: boolean, revisedOffer = false, statistics = false): LegalPage {
+export function legalPage (kind: LegalKind, locale: Locale, portal: boolean, revisedOffer = false, statistics = false, question = false): LegalPage {
   if (kind === 'processing-agreement') return processingAgreement[locale]
-  if (kind === 'privacy') return privacy(portal, revisedOffer, statistics)[locale]
+  if (kind === 'privacy') return privacy(portal, revisedOffer, statistics, question)[locale]
   const copy = terms(revisedOffer)[locale]
   return revisedOffer ? { ...copy, offerProfile: 'pace' } : copy
 }

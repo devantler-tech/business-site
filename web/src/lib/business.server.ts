@@ -1,4 +1,4 @@
-import { FEATURE_BOOKKEEPER_CASE_STUDY, FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_INTEGRATION_OFFER_PAGE, FEATURE_OFFER_COPY, FEATURE_PROJECT_PRICE_CLARITY, FEATURE_VISITOR_STATISTICS, FEATURE_WEB_APP_OFFER_PAGE, FEATURE_WORKSHOP_CASE_STUDY } from '$app/env/private'
+import { FEATURE_BOOKKEEPER_CASE_STUDY, FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_INTEGRATION_OFFER_PAGE, FEATURE_OFFER_COPY, FEATURE_PROJECT_PRICE_CLARITY, FEATURE_STATISTICS_QUESTION, FEATURE_VISITOR_STATISTICS, FEATURE_WEB_APP_OFFER_PAGE, FEATURE_WORKSHOP_CASE_STUDY } from '$app/env/private'
 import { companyFacts } from '../../../src/components/business/company-copy'
 import {
   createBusinessCopy,
@@ -17,6 +17,7 @@ export const business = {
   coachingCaseEnabled: FEATURE_COACHING_CASE_STUDY && FEATURE_COMPANY_IDENTITY,
   // Statistics run only beside the privacy notice that describes them, which follows company identity.
   statisticsEnabled: FEATURE_VISITOR_STATISTICS && FEATURE_COMPANY_IDENTITY,
+  statisticsQuestion: FEATURE_STATISTICS_QUESTION && FEATURE_VISITOR_STATISTICS && FEATURE_COMPANY_IDENTITY,
   bookkeeperCaseEnabled: FEATURE_BOOKKEEPER_CASE_STUDY && FEATURE_COMPANY_IDENTITY,
   workshopCaseEnabled: FEATURE_WORKSHOP_CASE_STUDY && FEATURE_COMPANY_IDENTITY,
   integrationOfferEnabled: FEATURE_INTEGRATION_OFFER_PAGE && FEATURE_COMPANY_IDENTITY,
@@ -38,6 +39,7 @@ interface BusinessFrame {
   identity: { cvr: typeof company.cvr, email: string } | null
   inquiryUrl: string
   statistics: boolean
+  statisticsQuestion: boolean
   footer: { identity: string, note: string, registration: string, about: string, projects: string, contact: string }
 }
 
@@ -47,6 +49,7 @@ export function businessFrame (locale: 'en' | 'da'): BusinessFrame {
     identity: FEATURE_COMPANY_IDENTITY ? { cvr: company.cvr, email: company.email } : null,
     inquiryUrl: business.inquiryUrl,
     statistics: business.statisticsEnabled,
+    statisticsQuestion: business.statisticsQuestion,
     footer: {
       identity: t.footerIdentity,
       note: t.footer,

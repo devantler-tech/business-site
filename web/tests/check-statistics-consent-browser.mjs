@@ -11,11 +11,11 @@ import { outputRoot } from "./site-output-fixture.mjs";
 // The consent behaviour of a built statistics page, in a real browser. Every request to the
 // statistics host is recorded and answered locally; nothing leaves this machine.
 //
-//   FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true npm --prefix web run build
-//   FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true \
+//   FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true FEATURE_STATISTICS_QUESTION=true npm --prefix web run build
+//   FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true FEATURE_STATISTICS_QUESTION=true \
 //     PLAYWRIGHT_MODULE=<playwright package> [PLAYWRIGHT_CHROMIUM=<chromium executable>] \
 //     node web/tests/check-statistics-consent-browser.mjs
-assert.ok(statisticsReleased(), "run against a statistics build: FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true");
+assert.ok(statisticsReleased() && process.env.FEATURE_STATISTICS_QUESTION === "true", "run against a statistics build that asks: FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true FEATURE_STATISTICS_QUESTION=true");
 // Playwright is not a dependency of the site, so its API is untyped here.
 /** @type {{ chromium: any }} */
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || "playwright");
