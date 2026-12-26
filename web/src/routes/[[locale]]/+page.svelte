@@ -2,7 +2,7 @@
   import CustomerScope from "#lib/CustomerScope.svelte";
   import Shell from "#lib/Shell.svelte";
   import { statisticsEvent, statisticsEvents, type StatisticsEvent } from "../../../../src/components/business/visitor-statistics";
-  import { linkedInUrl, withdrawalCopy } from "../../../../src/components/business/business-copy";
+  import { withdrawalCopy, linkedInUrl } from "../../../../src/components/business/business-copy";
   import { portalCopy } from "../../../../src/components/business/portal-copy";
   import { homeStructuredData } from "../../../../src/components/business/structured-data";
   import coachingOriginal from "../../../../src/assets/ascoaching-homepage.jpg?url";
@@ -94,7 +94,8 @@
       </article></div>
       <p class="launch-note" data-launch-offer>{t.launchNote}</p>
       <p class="price-note">{t.priceNote}</p>
-      <p class="price-note" data-withdrawal>{withdrawal.text} <a href={`${home}terms/#withdrawal`}>{withdrawal.link}</a>.</p>
+      <!-- The terms page only exists in a build with company details. -->
+      {#if data.companyEnabled}<p class="price-note" data-withdrawal>{withdrawal.text} <a href={`${home}terms/#withdrawal`}>{withdrawal.link}</a>.</p>{/if}
       {#if t.addons}<div class="addons" data-addons><h3>{t.addons.title}</h3><p>{t.addons.intro}</p><ul>{#each t.addons.items as addon}<li data-addon={addon.id} data-price={addon.price}><b>{addon.title}</b>: {data.locale === "en" ? `${t.currency} ` : ""}{format(addon.price)}{data.locale === "da" ? ` ${t.currency}` : ""}{addon.monthly ? ` ${t.addons.perMonth}` : ""}{addon.each ? ` ${t.addons.each}` : ""}<br><span>{addon.description}</span></li>{/each}</ul></div>{/if}
       <div class="scope-notes">
         <div>

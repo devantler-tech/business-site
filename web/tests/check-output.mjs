@@ -64,7 +64,8 @@ for (const [path, locale, title] of pages) {
     assert.doesNotMatch(services, /<(?:del|s)\b/, "no price is struck through: nobody has paid the normal price yet");
     assert.equal(services.split(locale === "da" ? "dog senest til og med 31. marts 2027" : "until 31 March 2027 at the latest").length - 1, 3,
       "each price card names the last day of the introductory price");
-    assert.match(services, new RegExp(`<a href="${locale === "da" ? "/da" : ""}/terms/#withdrawal"`), "the prices link to the right of withdrawal");
+    assert.equal(services.includes(`<a href="${locale === "da" ? "/da" : ""}/terms/#withdrawal"`), process.env.FEATURE_COMPANY_IDENTITY === "true",
+      "the prices link to the right of withdrawal when the terms page exists");
     assert.equal(services.includes(noHostingPriceNote), priceClarityPreview,
       "the price without hosting is explained only when the clarification is enabled");
     const integrationPath = locale === "da" ? "/da/integrations/" : "/integrations/";

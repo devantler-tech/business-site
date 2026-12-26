@@ -41,7 +41,7 @@ export function launchSetupOf (setup: number): number {
  * sentences, which the buyer answers repeat wherever they name the launch price. */
 export function launchAvailability (locale: Locale): string {
   return locale === 'da'
-    ? `Tilbuddet ophører, når den ${launchDiscount.limit}. kunde har bestilt, dog senest efter ${launchEnds.da}, og derefter gælder de normale engangspriser. Dit skriftlige tilbud bekræfter, om der stadig er en plads til introduktionsprisen.`
+    ? `Tilbuddet ophører, når den ${launchDiscount.limit}. kunde har bestilt, dog senest den ${launchEnds.da}, og derefter gælder de normale engangspriser. Dit skriftlige tilbud bekræfter, om der stadig er en plads til introduktionsprisen.`
     : `The offer ends when the ${launchDiscount.limit}th customer has ordered, or after ${launchEnds.en} at the latest, and the normal one-time prices apply after that. Your proposal confirms whether the introductory price is still available.`
 }
 
