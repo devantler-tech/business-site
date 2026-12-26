@@ -273,7 +273,7 @@ forward fix is unavailable, use the separately authorized backup and restore pro
 `cronjob-portal-retention.yaml` runs the retention purge
 ([server/README.md](../server/README.md#retention-purge-job)) every day at 03:17 Copenhagen
 time. It deletes the portal records of former clients 3 years after their last membership ended,
-as the privacy notice states:
+as the privacy notice states, and reports of illegal content 1 year after their case closed:
 
 - **Image and input.** Same as the migration Job. `prod/kustomization.yaml` copies the WebApp's
   pinned image into it, and it reads the platform's `business-site-portal-db-migration` Secret
@@ -282,9 +282,10 @@ as the privacy notice states:
 - **Network.** Its pods carry the migration Job's `app.kubernetes.io/name:
   business-site-portal-migration` label, with `app.kubernetes.io/component: retention-purge`.
   The platform's migration policy is therefore its only path to the database.
-- **Runs.** `concurrencyPolicy: Forbid`, no retries and a 300-second deadline. A failed run
-  deletes nothing; a later run tries again. Flux does not wait on a CronJob, so a failed run
-  never makes the tenant unhealthy. Each run logs only how many former clients lost records.
+- **Runs.** `concurrencyPolicy: Forbid`, no retries and a 300-second deadline. What a failed run
+  did not delete, a later run tries again. Flux does not wait on a CronJob, so a failed run never
+  makes the tenant unhealthy: the platform's scheduled-job alert has to watch this job. Each run
+  logs only how many former clients lost records and how many closed content reports went.
 - **Before the migration.** While a new release's migration Job has not finished, the purge's
   schema ownership check refuses to run, so it never deletes against an older schema.
 

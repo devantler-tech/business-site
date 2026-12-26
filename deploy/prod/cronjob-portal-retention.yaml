@@ -3,8 +3,8 @@
 # job"), with the release's own image: kustomization.yaml copies the WebApp's
 # pinned image into it. It reads the migration Job's Secret as the migration
 # role, and its pods carry the migration Job's label, so the platform's migration
-# network policy is the only path to the database. A failed run deletes nothing
-# and the next day's run tries again.
+# network policy is the only path to the database. The next day's run tries again
+# what a failed run did not delete.
 apiVersion: batch/v1
 kind: CronJob
 metadata:

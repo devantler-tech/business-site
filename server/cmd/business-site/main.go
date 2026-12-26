@@ -361,11 +361,14 @@ func purgeRetention(ctx context.Context, seen map[string]int, retention bool, mi
 	if !clearPostgresEnvironment() {
 		return runtimeapp.ErrRetention
 	}
-	purged, err := runtimeapp.PurgeRetention(ctx, input, projected)
+	clients, reports, err := runtimeapp.PurgeRetention(ctx, input, projected)
 	if err != nil {
+		if clients+reports > 0 {
+			_, _ = fmt.Fprintf(output, "portal retention purge incomplete: %d former clients, %d closed content reports\n", clients, reports)
+		}
 		return err
 	}
-	_, err = fmt.Fprintf(output, "portal retention purge completed: %d former clients\n", purged)
+	_, err = fmt.Fprintf(output, "portal retention purge completed: %d former clients, %d closed content reports\n", clients, reports)
 	return err
 }
 
