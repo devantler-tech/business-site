@@ -144,14 +144,16 @@ func TestSharedProposalShowsTheAgreedDiscount(t *testing.T) {
 func TestOfferNoteAnnouncesPricesWithoutVAT(t *testing.T) {
 	company := saleVAT{Treatment: vatEUReverse, Country: "DE", Number: "DE123456789"}
 	whole, uneven := projectProposal{OneTimeMinor: 375000}, projectProposal{OneTimeMinor: 299900}
+	discounted := projectProposal{OneTimeMinor: 299500}
+	wholeDiscount, unevenDiscount := &launchPlace{ListMinor: 600000, DiscountMinor: 150000}, &launchPlace{ListMinor: 299500, DiscountMinor: 74900}
 	for lang, want := range map[string]string{"da": "på bestillingssiden er priserne uden moms", "en": "the prices on the order page are without VAT"} {
-		if !strings.Contains(company.offerNote(lang, whole), want) {
+		if !strings.Contains(company.offerNote(lang, whole, nil), want) || !strings.Contains(company.offerNote(lang, whole, wholeDiscount), want) {
 			t.Errorf("the %s offer does not announce the price without VAT", lang)
 		}
-		if strings.Contains(company.offerNote(lang, uneven), want) {
+		if strings.Contains(company.offerNote(lang, uneven, nil), want) || strings.Contains(company.offerNote(lang, discounted, unevenDiscount), want) {
 			t.Errorf("the %s offer promises a price without VAT that cannot be ordered", lang)
 		}
-		if strings.Contains(saleVAT{Treatment: vatEUPrivate, Country: "DE"}.offerNote(lang, whole), want) {
+		if strings.Contains(saleVAT{Treatment: vatEUPrivate, Country: "DE"}.offerNote(lang, whole, nil), want) {
 			t.Errorf("the %s offer promises a private customer a price without VAT", lang)
 		}
 	}

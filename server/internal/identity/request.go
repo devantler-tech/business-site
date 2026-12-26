@@ -537,7 +537,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				}
 			}
 			if !internalOption && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0) {
-				page.OfferVAT = sale.offerNote(page.Lang, *proposal)
+				page.OfferVAT = sale.offerNote(page.Lang, *proposal, page.Launch)
 			}
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
 			page.OrderTerms, page.OrderTermsHash = b.foundation.termsForOrder(language(r), hostedOrder, proposal)

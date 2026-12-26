@@ -81,8 +81,10 @@ func (v saleVAT) Note(lang string) string {
 // offerNote says what the prices of an offer include. An offer is always written
 // with VAT. A company that pays without it learns here that the order page shows
 // lower prices, unless the offer has no whole prices without VAT to order at.
-func (v saleVAT) offerNote(lang string, offer projectProposal) string {
-	_, orderable := offer.withoutVAT()
+func (v saleVAT) offerNote(lang string, offer projectProposal, launch *launchPlace) string {
+	_, wholeOffer := offer.withoutVAT()
+	_, wholeDiscount := launch.withoutVAT()
+	orderable := wholeOffer && wholeDiscount
 	switch {
 	case v.Reverse() && orderable && lang == "da":
 		return "Priserne i tilbuddet er inkl. dansk moms. Din virksomhed har et gyldigt momsnummer i et andet EU-land, så på bestillingssiden er priserne uden moms."
