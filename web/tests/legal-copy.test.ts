@@ -343,10 +343,14 @@ void test('the terms name the offer end date, card permission, code rights, defe
         'you get the rights I hold to the code and design made specifically for you',
         'You can complain about a defect for at least two years after delivery.',
         'The requirement to write within a reasonable time does not apply to you.',
+        'if I do not do that, if it is clear that I will not, if the defect is still there after I have tried, or if the defect is serious.',
+        'If the defect is minor, you can only cancel if I have made no attempt to repair it or deliver again within a reasonable time.',
+        'For hosting and other ongoing services, it covers the period with the defect. If you cancel a one-off delivery, such as a website, you get back what you paid for it.',
+        'you get back what you paid for the period with the defect and for the time that was left.',
         'you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move.',
         'I delete the project’s content and data from the platform, and the backup copies no later than 30 days after that.'
       ],
-      gone: /Launch offer|launch price|\(købeloven\) may apply/
+      gone: /Launch offer|launch price|\(købeloven\) may apply|unless the defect is minor/
     },
     {
       locale: 'da',
@@ -357,10 +361,14 @@ void test('the terms name the offer end date, card permission, code rights, defe
         'får du de rettigheder, jeg har, til den kode og det design, der er lavet specielt til dig',
         'Du kan klage over en mangel i mindst to år efter leveringen.',
         'Kravet om at skrive inden rimelig tid gælder ikke for dig.',
+        'hvis jeg ikke gør det, hvis det er tydeligt, at jeg ikke vil gøre det, hvis manglen stadig er der, efter at jeg har forsøgt, eller hvis manglen er alvorlig.',
+        'Er manglen uvæsentlig, kan du kun ophæve aftalen, hvis jeg ikke har forsøgt at rette den eller levere igen inden rimelig tid.',
+        'For hosting og andre løbende ydelser gælder afslaget for den periode, hvor manglen var der. Ophæver du aftalen om en enkelt levering, for eksempel en hjemmeside, får du det tilbage, du har betalt for den.',
+        'får du det tilbage, du har betalt for perioden med manglen og for den tid, der var tilbage.',
         'kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen.',
         'sletter jeg projektets indhold og data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
       ],
-      gone: /kan købelovens/
+      gone: /kan købelovens|medmindre manglen er uvæsentlig/
     }
   ] as const
   for (const { locale, phrases, gone } of cases) {
