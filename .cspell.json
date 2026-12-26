@@ -769,6 +769,7 @@
     "pronargs",
     "proowner",
     "prorettype",
+    "prorows",
     "prosecdef",
     "provolatile",
     "prosrc",

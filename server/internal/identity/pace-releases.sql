@@ -66,6 +66,11 @@ SELECT r.request_revision FROM public.portal_pace_releases r WHERE r.request_id=
 $$;
 REVOKE ALL ON FUNCTION public.portal_pace_read_revision(text) FROM PUBLIC;
 
+-- A unique order and at most one amendment produce at most one price.
+-- The default estimate of 1,000 rows makes PostgreSQL compile a large plan
+-- for each feature instead of reading the queue within the claim deadline.
+ALTER FUNCTION public.portal_pace_pricing(text,text,timestamptz) ROWS 1;
+
 -- What the one order needs to know about the pace that pays for a feature. It is
 -- volatile, so it reads after the candidates it is joined to and never from an older
 -- snapshot. The price is the pace's share of the month's bill. It is already without

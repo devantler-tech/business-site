@@ -67,6 +67,20 @@ func newPaceQueueFixture(t *testing.T) *queueFixture {
 	return &queueFixture{b, migrationDB(t), operator, fixtureWorker(b, "fictional-pace-worker")}
 }
 
+// A busy queue must still select an included fix when a full workspace
+// of paid features is also eligible.
+func TestWorkLeasePaceSharesTheBoundedQueueWithFixes(t *testing.T) {
+	q, maintenance, fix := newFixQueueFixture(t)
+	setEligibilityFlags(t, q.browserFixture, paceQueueFlags())
+	manyFixes(t, q, maintenance.period, workListed-paceRequestLimit-1)
+	order := q.paceCustomer(t, "mixed-queue-workspace", "fast", 300_000)
+	for i := range paceRequestLimit {
+		feature := q.feature(t, order, time.Now().Add(-time.Duration(i+1)*time.Hour))
+		q.releaseFeature(t, "recorded", feature, 0)
+	}
+	q.claims(t, proposalRequestID, fix)
+}
+
 // Competing customers go through the call that a worker uses.
 func TestWorkLeaseServesReleasedPaceFeaturesInOrder(t *testing.T) {
 	q := newPaceQueueFixture(t)

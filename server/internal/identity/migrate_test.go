@@ -808,6 +808,7 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
 func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	restoreFixtureFunction(t, owner, paceQueueCandidateFactsSchema, "public.portal_pace_work_candidate")
+	fixtureExec(t, owner, "ALTER FUNCTION "+pacePricingFunction+" ROWS 1000")
 	fixtureExec(t, owner, "DROP FUNCTION "+paceReleaseFunctions+`,public.portal_pace_released_at(text,text),public.portal_pace_hosting_clear(text,text),public.portal_request_text_revision(text,text);
  DROP TABLE public.portal_pace_releases;
  DELETE FROM portal_schema_version WHERE version=112;`)
@@ -818,7 +819,20 @@ func TestMigrationKeepsExistingFeaturesWaitingForReview(t *testing.T) {
 	ctx := t.Context()
 	order := q.paceCustomer(t, "existing-pace-customer", "slow", 50_000)
 	feature := q.feature(t, order, time.Now().Add(-time.Hour))
+	// Only the row estimate changes. Preserve the existing function, its
+	// implementation and the restricted runtime's permission to use it.
+	pricing := func(want int) string {
+		t.Helper()
+		var definition string
+		if err := q.pool.QueryRow(ctx, `SELECT oid::text || prosrc FROM pg_proc
+ WHERE oid=$1::regprocedure AND prorows=$2 AND has_function_privilege(current_user,oid,'EXECUTE')`,
+			pacePricingFunction, want).Scan(&definition); err != nil {
+			t.Fatalf("expected a pricing estimate of %d rows: %v", want, err)
+		}
+		return definition
+	}
 	rewindPaceReleasesFixture(t, q.owner)
+	original := pricing(1000)
 	assertPaceQueueCandidate(t, q.browserFixture, feature, 1)
 	if CheckSchemaCurrent(ctx, q.pool) == nil || CheckRuntimeRole(ctx, q.pool) == nil {
 		t.Fatal("the new runtime accepted an installation without Pace releases")
@@ -831,6 +845,9 @@ func TestMigrationKeepsExistingFeaturesWaitingForReview(t *testing.T) {
 	}
 	if err := CheckRuntimeRole(ctx, q.pool); err != nil {
 		t.Fatal(err)
+	}
+	if pricing(1) != original {
+		t.Fatal("the queue migration changed the pricing calculation")
 	}
 	var kept bool
 	if err := q.pool.QueryRow(ctx, `SELECT project_order_id=$2 AND title='Fictional feature'

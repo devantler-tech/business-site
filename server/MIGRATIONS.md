@@ -881,6 +881,7 @@ The table belongs to the migration role, and the runtime reaches it only through
 new functions. The candidate function for Pace now also requires a release for the
 current text by someone who is still an operator. Each release records the text revision,
 work event and the operator's assessment that hosting costs stay the same. A recorded
-higher hosting price still blocks work after a generic resume. Features sent before the
-migration keep their projects and wait for review. Apply v112 to both stores before
-deploying the runtime.
+higher hosting price still blocks work after a generic resume. The query planner can
+expect one price per order and month. The pricing calculation and grants stay the same.
+Features sent before the migration keep their projects and wait for review. Apply
+v112 to both stores before deploying the runtime.
