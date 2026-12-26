@@ -22,7 +22,7 @@ const hardenedContainer = { allowPrivilegeEscalation: false, runAsNonRoot: true,
 export function validateTenantPackage(input) {
   assert.ok(typeof input === "string" && Buffer.byteLength(input) <= 262144, "input size");
   const docs = yaml.loadAll(input);
-  assert.equal(docs.length, 11, "resource count");
+  assert.equal(docs.length, 12, "resource count");
   const named = (kind, name) => docs.find((d) => d?.kind === kind && d?.metadata?.name === name);
   const app = named("WebApp", "business-site");
   const network = named("CiliumNetworkPolicy", "business-site");
@@ -200,6 +200,57 @@ export function validateTenantPackage(input) {
                 name: "purge",
                 args: ["--retention-purge", "--migration-database-projection", "/run/portal-migration/database-url"],
               }],
+            },
+          },
+        },
+      },
+    },
+  });
+  // Keep the sign-in check independent of both the serving and purge identities.
+  const monitor = "business-site-customer-retention";
+  assert.deepEqual(named("CronJob", monitor), {
+    apiVersion: "batch/v1",
+    kind: "CronJob",
+    metadata: { name: monitor, namespace: "business-site" },
+    spec: {
+      suspend: true,
+      schedule: "17 5 * * *",
+      timeZone: "Europe/Copenhagen",
+      concurrencyPolicy: "Forbid",
+      startingDeadlineSeconds: 300,
+      successfulJobsHistoryLimit: 3,
+      failedJobsHistoryLimit: 3,
+      jobTemplate: {
+        spec: {
+          backoffLimit: 0,
+          activeDeadlineSeconds: 300,
+          template: {
+            metadata: { labels: { "app.kubernetes.io/name": monitor } },
+            spec: {
+              ...hardenedPod,
+              serviceAccountName: "default",
+              containers: [{
+                name: "check",
+                image: spec.image,
+                imagePullPolicy: "Always",
+                args: ["--check-customer-retention-projection", "/run/customer-retention/settings"],
+                terminationMessagePath: "/dev/termination-log",
+                terminationMessagePolicy: "File",
+                resources: { requests: { cpu: "10m", memory: "32Mi" }, limits: { cpu: "500m", memory: "128Mi" } },
+                securityContext: hardenedContainer,
+                volumeMounts: [
+                  { name: "reader", mountPath: "/run/customer-retention", readOnly: true },
+                  { name: "tmp", mountPath: "/tmp" },
+                ],
+              }],
+              volumes: [{
+                name: "reader",
+                secret: {
+                  secretName: monitor,
+                  defaultMode: 0o400,
+                  items: ["settings", "ca.crt", "reader-token"].map((key) => ({ key, path: key })),
+                },
+              }, { name: "tmp", emptyDir: { medium: "Memory", sizeLimit: "1Mi" } }],
             },
           },
         },
