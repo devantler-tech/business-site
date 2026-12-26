@@ -795,8 +795,8 @@ jobs:
     with:
       flavor: cupcake
       validate-workflow-queues: true
-      # This one can't read our TypeScript settings yet (#1786). Every other linter must be
-      # clean. Remove it when its findings are gone; the check gives a notice when they are.
+      # This one still has old findings (#1405). Every other linter must be clean. Remove
+      # it when its findings are gone; the check gives a notice when they are.
       linters-with-open-findings: TYPESCRIPT_STANDARD
 
   # Required checks report every validator and the signed-image publication.
