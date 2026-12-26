@@ -794,7 +794,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@181ae5684e801d78e7fc8b711d5c4f071ae00e1b # devantler-tech/.github#1404
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@2ba0511185299381907475ab926034324e0248ef # v28.1.0
     with:
       flavor: cupcake
       validate-workflow-queues: true
