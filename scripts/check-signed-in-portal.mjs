@@ -798,6 +798,77 @@ async function sessionEnds({ page, from, to }, customer) {
   step("After the session has ended, Requests asks the customer to sign in again, and then it opens.");
 }
 
+/** The operator saves the next version of an offer and shares it with the customer. */
+async function shareOffer(office, request, version, { scope, deliverables, oneTime, monthly }) {
+  await office.goto(`${portal}/operator/requests/${request}?lang=en`);
+  // The terms start folded, and hosting needs a description of the data processing in both languages.
+  await office.locator("form.offer-editor details").evaluateAll((all) => {
+    for (const details of all) details.open = true;
+  });
+  await office.selectOption("#proposal-service-kind", "software");
+  for (const [field, value] of Object.entries({
+    "#scope": scope,
+    "#deliverables": deliverables,
+    "#one-time": oneTime,
+    "#monthly": monthly,
+    "#proposal-delivery-days": 21,
+    "#one-time-terms": "Paid once.",
+    "#monthly-terms": "Paid every month.",
+    "#processing-schedule-en": "Made-up data only.",
+    "#processing-schedule-da": "Kun opdigtede data.",
+  })) {
+    await office.fill(field, String(value));
+  }
+  await press(office, "Save private draft");
+  await press(office, `Share version ${version} for review`);
+}
+
+async function acceptedTerms(office, page) {
+  await page.goto(`${portal}/requests/new?lang=en`);
+  await page.selectOption("#request-product", "website");
+  await page.fill("#request-title", "Clara's new website");
+  await page.fill("#request-brief", "A website that shows the opening hours.");
+  await press(page, "Send request");
+  const request = new URL(page.url()).pathname.match(/\/requests\/([A-Z2-7]{26})$/)?.[1];
+  assert.ok(request, `sending a request led to ${page.url()}`);
+  const agreed = { scope: "Five pages.", deliverables: "The opening hours.", oneTime: 23456, monthly: 678 };
+  await shareOffer(office, request, 1, agreed);
+
+  await page.goto(`${portal}/requests/${request}?lang=en`);
+  await press(page, "Review before accepting");
+  await page.check("#confirm-proposal");
+  const from = Math.floor(Date.now() / 1000) * 1000;
+  await press(page, "Confirm this proposal");
+  const to = Date.now();
+
+  /** The one recorded agreement has to show exactly what the customer accepted, and when. */
+  const recorded = async (state) => {
+    await page.goto(`${portal}/requests/${request}?lang=en`);
+    const agreement = page.getByRole("region", { name: "Recorded acceptance", exact: true });
+    assert.equal(await agreement.count(), 1, "the page does not show one recorded agreement");
+    const text = await agreement.innerText();
+    for (const part of [
+      "Version 1",
+      state,
+      agreed.scope,
+      agreed.deliverables,
+      `${agreed.oneTime} DKK`,
+      `${agreed.monthly} DKK`,
+    ]) {
+      assert.ok(text.includes(part), `the recorded agreement does not show "${part}":\n${text}`);
+    }
+    const at = Date.parse(await agreement.locator("time").getAttribute("datetime"));
+    assert.ok(at >= from && at <= to, "the recorded agreement has another date than the acceptance");
+  };
+  await recorded("This is the currently shared proposal.");
+  step("The customer accepts the operator's offer. The recorded agreement shows its scope, prices and date.");
+
+  const next = { scope: "Nine pages.", deliverables: "A web shop.", oneTime: 34567, monthly: 789 };
+  await shareOffer(office, request, 2, next);
+  await recorded("this acceptance does not cover new scope.");
+  step("After the operator shares a new offer, the agreement still shows what the customer accepted, and when.");
+}
+
 async function closedAccount(browser, { api, customers, operator }) {
   const customer = { email: "clara.customer@example.com", name: "Clara Customer", password: secret() };
   const office = await visit(browser);
@@ -834,6 +905,7 @@ async function closedAccount(browser, { api, customers, operator }) {
   await contactAddress(home, customer);
   const session = await reviewEmails(browser, home, customer);
   await sessionEnds(session, customer);
+  await acceptedTerms(office, session.page);
   await session.page.context().close();
 
   await (await until("the customer in the directory", () => findCustomer(office, customer.email))).click();
