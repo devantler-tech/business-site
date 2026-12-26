@@ -70,7 +70,7 @@ func TestCardEUCompanyPaysWithoutVAT(t *testing.T) {
 	b, stripe, provider, register := euOrderFixture(t)
 	mustSaveBilling(t, b, germanCompany)
 	form, page := euOrderForm(t, b, "en")
-	for _, want := range []string{"3000 DKK", "100 DKK", "Reverse charge", "DE123456789", `name="collection" value="card"`, "so the prices on the order page are without VAT."} {
+	for _, want := range []string{"3000 DKK", "100 DKK", "Reverse charge", "DE123456789", `name="collection" value="card"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the order page lacks %q", want)
 		}
@@ -739,5 +739,38 @@ func TestCardEUCompanyNeedsTermsWithoutVAT(t *testing.T) {
 	assertNoOrderIntakeEffects(t, b)
 	if len(stripe.sessions()) != 0 || len(provider.contacts) > 1 {
 		t.Fatal("a refused order reached Stripe")
+	}
+}
+
+// A company reads on the offer that it orders without VAT, unless something still
+// keeps it from ordering: then the order page shows the prices with VAT.
+func TestCardEUOfferAnnouncesPricesWithoutVAT(t *testing.T) {
+	stranger := numina.Contact{ID: "other", Name: "Other", Email: "other@example.invalid", CountryCode: "DE", VATNumber: "123456789"}
+	for name, trial := range map[string]struct {
+		contacts []numina.Contact
+		want     string
+	}{
+		"can order":    {want: "Your company has a valid VAT number in another EU country, so the prices on the order page are without VAT."},
+		"cannot order": {contacts: []numina.Contact{stranger}, want: "All prices in this offer include VAT."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _, provider, _ := euOrderFixture(t)
+			for _, contact := range trial.contacts {
+				provider.contacts[contact.ID] = contact
+			}
+			mustSaveBilling(t, b, germanCompany)
+			operator := enroll(t, b.svc, b.f, "eu-offer-operator", "operator-workspace", "operator")
+			offer := projectProposal{Key: secret(), Expected: 1, Scope: "Fictional new scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: 375000, OneTimeTerms: "One iteration"}
+			if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, offer); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, visibilityDecision{Key: secret(), ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share"}, nil); err != nil {
+				t.Fatal(err)
+			}
+			page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en")
+			if _, note, _ := strings.Cut(page, `<p id="offer-vat-note">`); !strings.Contains(strings.Split(note, "</p>")[0], trial.want) {
+				t.Fatalf("the offer does not say %q", trial.want)
+			}
+		})
 	}
 }
