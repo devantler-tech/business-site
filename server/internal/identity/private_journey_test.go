@@ -159,7 +159,7 @@ func privateContactJourney(f *browserFixture, actors []journeyActor) journeyRun 
 		form := contactForm(token, strconv.FormatInt(revision, 10), a.name, a.email, "")
 		form.Set("lang", a.lang)
 		_, headers := request("save", "POST", "/portal/contact", form, 303)
-		if headers.Get("Location") != "/portal/contact?lang="+a.lang {
+		if headers.Get("Location") != "/portal/contact?lang="+a.lang+"&saved=1" {
 			f.t.Fatal("journey save left its local contact route")
 		}
 		body, _ = request("reload", "GET", "/portal/contact?lang="+a.lang, nil, 200)
