@@ -9,8 +9,8 @@ const revised = process.env.FEATURE_OFFER_COPY === 'true';
 // and unset builds keep the previous one. These visitor-visible alternatives keep a
 // build from mixing the two (#41). Retire this check with FEATURE_OFFER_COPY (#18).
 const cases = [
-  ['', 'There are no hourly rates: work beyond the agreed scope gets its own fixed-price quote before it starts.', 'Hosted projects include routine maintenance in the agreed monthly price;'],
-  ['da', 'Der er ingen timepriser: Arbejde ud over det aftalte omfang får sit eget fastpristilbud, før det begynder.', 'Hostede projekter har løbende vedligeholdelse med i den aftalte månedspris;'],
+  ['', 'There are no hourly rates: work beyond the agreed scope gets its own fixed-price quote before it starts.', 'Hosted projects include backups and routine maintenance in the agreed monthly price;'],
+  ['da', 'Der er ingen timepriser: Arbejde ud over det aftalte omfang får sit eget fastpristilbud, før det begynder.', 'Hostede projekter har backup og løbende vedligeholdelse med i den aftalte månedspris;'],
   ['about', 'Planned work, not an emergency service', 'Included maintenance, agreed development'],
   ['da/about', 'Planlagt arbejde, ikke akut beredskab', 'Inkluderet vedligeholdelse, aftalt udvikling'],
 ];
