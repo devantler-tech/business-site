@@ -2892,6 +2892,10 @@ main:has(> .client-home) {
 
 /* Project flow overrides follow the shared component styles. */
 
+#order-payment {
+  scroll-margin-block-start: 1.25rem;
+}
+
 .order-withdrawal > summary {
   inline-size: fit-content;
   padding-inline: 0.75rem;
