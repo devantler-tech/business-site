@@ -203,6 +203,9 @@ func TestWorkFundingPaceForAnInternalOrder(t *testing.T) {
  VALUES($1,'pace-slow','2026-03-01','https://fixture.invalid','internal-test-client')`, order)
 	assertPaceFunding(t, b, request, "devantler-tech", renewal.Add(-time.Second), "slow", "2026-03")
 	assertPaceFunding(t, b, request, "devantler-tech", renewal, "", "")
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject)
+ VALUES($1,'2026-03-01','client','https://fixture.invalid','internal-test-client')`, order)
+	assertProjectRenewal(t, b, "devantler-tech", order, renewal)
 }
 
 func assertInternalPaceCannotFundAPaidProject(t *testing.T, b *browserFixture, at time.Time) {
@@ -278,6 +281,23 @@ func assertPaceFunding(t *testing.T, b *browserFixture, request, workspace strin
 	}
 }
 
+// Exercise the condition shared by the picker, request intake and operator
+// controls. Bind the transaction clock so the test can straddle the renewal.
+func assertProjectRenewal(t *testing.T, b *browserFixture, client, order string, renewal time.Time) {
+	t.Helper()
+	condition := strings.Replace(billsMonthly, "now()", "$3::timestamptz", 1)
+	for _, at := range []time.Time{renewal.Add(-time.Microsecond), renewal} {
+		var active bool
+		if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS (
+ SELECT 1 FROM portal_orders o WHERE o.id=$2 AND `+condition+`)`, client, order, at).Scan(&active); err != nil {
+			t.Fatal(err)
+		}
+		if active != at.Before(renewal) {
+			t.Errorf("monthly project active=%v at %s, renewal %s", active, at, renewal)
+		}
+	}
+}
+
 func TestWorkFundingPaceEndsAtThePaymentMethodsRenewal(t *testing.T) {
 	renewal := time.Date(2026, time.April, 1, 0, 0, 0, 0, time.UTC)
 	for _, collection := range []string{"card", "invoice"} {
@@ -291,8 +311,10 @@ func TestWorkFundingPaceEndsAtThePaymentMethodsRenewal(t *testing.T) {
 			assertPaceFunding(t, b, request, "private-client-key", renewal.Add(-3*time.Hour), "slow", "2026-03")
 			beforeUTC := renewal.Add(-30 * time.Minute)
 			if collection == "card" {
+				assertProjectRenewal(t, b, "private-client-key", order, renewal)
 				assertPaceFunding(t, b, request, "private-client-key", beforeUTC, "slow", "2026-03")
 			} else {
+				assertProjectRenewal(t, b, "private-client-key", order, time.Date(2026, time.April, 1, 0, 0, 0, 0, copenhagen))
 				assertPaceFunding(t, b, request, "private-client-key", beforeUTC, "", "")
 			}
 			assertPaceFunding(t, b, request, "private-client-key", renewal, "", "")

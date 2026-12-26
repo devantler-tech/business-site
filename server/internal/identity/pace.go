@@ -126,9 +126,12 @@ const monthlyOrderBeforeEnd = `o.client_id=$1 AND o.monthly_minor>0
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
  AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<`
 
+// Company test checkouts renew with Stripe even though their collection is internal.
+const renewsInUTC = `o.collection='card' OR o.company_test_checkout`
+
 // billsMonthly evaluates hosting against the current month of its payment method.
 const billsMonthly = monthlyOrderBeforeEnd +
-	`date_trunc('month',now() AT TIME ZONE (CASE WHEN o.collection='card' THEN 'UTC' ELSE 'Europe/Copenhagen' END))::date)`
+	`date_trunc('month',now() AT TIME ZONE (CASE WHEN ` + renewsInUTC + ` THEN 'UTC' ELSE 'Europe/Copenhagen' END))::date)`
 
 // featureState is how the operator's page shows a client's feature requests:
 // the client's pace and whether this request is finished.
@@ -143,12 +146,11 @@ var paces = []string{"fast", "medium", "slow"}
 
 // clientPace is the client's pace at now: the first served among the monthly
 // add-ons of their orders that still bill, or empty without one. An ended
-// add-on counts through its last billed month, a UTC month for a card order
-// (billingMonth).
+// add-on counts through its last billed month on the same clock as hosting.
 func clientPace(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, client string, now time.Time) (string, error) {
-	const month = `CASE WHEN o.collection='card' OR o.company_test_checkout THEN $2::date ELSE $3::date END`
+	const month = `CASE WHEN ` + renewsInUTC + ` THEN $2::date ELSE $3::date END`
 	rows, err := q.Query(ctx, `SELECT pricing.addon_id FROM portal_orders o
  CROSS JOIN LATERAL public.portal_pace_pricing(o.id,to_char(`+month+`,'YYYY-MM'),$4) pricing
  WHERE pricing.addon_id IS NOT NULL AND `+monthlyOrderBeforeEnd+month+`)`, client, billingMonth("card", now), billingMonth("invoice", now), now)
