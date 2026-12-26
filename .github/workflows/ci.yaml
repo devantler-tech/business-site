@@ -126,6 +126,8 @@ jobs:
           node --test scripts/vat-activation.test.mjs scripts/fresh-publication.test.mjs
           node --test scripts/public-tools.test.mjs scripts/public-products.test.mjs scripts/submit-indexnow.test.mjs
           bash scripts/journal-history.test.sh
+          bash scripts/check-launch-day.test.sh
+          bash scripts/launch-day-recorded.test.sh
       - name: Build
         working-directory: .
         env:
