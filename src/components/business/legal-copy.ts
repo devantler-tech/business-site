@@ -456,7 +456,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
       {
         title: 'Moving to another provider',
         blocks: [
-          'You can move your project to another provider. When your hosting ends, you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move. After that, I delete your data from the platform, and the backup copies no later than 30 days after that.'
+          'You can move your project to another provider. When your hosting ends, you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move. After that, I delete the project’s content and data from the platform, and the backup copies no later than 30 days after that.'
         ]
       },
       {
@@ -611,7 +611,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
       {
         title: 'Flytning til en anden leverandør',
         blocks: [
-          'Du kan flytte dit projekt til en anden leverandør. Når din hosting ophører, kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen. Derefter sletter jeg dine data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
+          'Du kan flytte dit projekt til en anden leverandør. Når din hosting ophører, kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen. Derefter sletter jeg projektets indhold og data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
         ]
       },
       {

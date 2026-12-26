@@ -344,7 +344,7 @@ void test('the terms name the offer end date, card permission, code rights, defe
         'You can complain about a defect for at least two years after delivery.',
         'The requirement to write within a reasonable time does not apply to you.',
         'you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move.',
-        'I delete your data from the platform, and the backup copies no later than 30 days after that.'
+        'I delete the project’s content and data from the platform, and the backup copies no later than 30 days after that.'
       ],
       gone: /Launch offer|launch price|\(købeloven\) may apply/
     },
@@ -358,7 +358,7 @@ void test('the terms name the offer end date, card permission, code rights, defe
         'Du kan klage over en mangel i mindst to år efter leveringen.',
         'Kravet om at skrive inden rimelig tid gælder ikke for dig.',
         'kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen.',
-        'sletter jeg dine data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
+        'sletter jeg projektets indhold og data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
       ],
       gone: /kan købelovens/
     }
