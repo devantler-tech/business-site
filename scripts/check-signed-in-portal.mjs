@@ -2,8 +2,7 @@
 // a private Docker network with no way out. No person signs in, and production is
 // never contacted. See "Check the signed-in portal" in server/CUSTOMER-IDENTITY.md.
 //
-// Usage: PLATFORM=<platform checkout> PLAYWRIGHT=<playwright-core directory> \
-//          node scripts/check-signed-in-portal.mjs <portal version>
+// Usage: PLATFORM=<platform checkout> node scripts/check-signed-in-portal.mjs <portal version>
 // cspell:words addext axllent Acreateserial configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
 // cspell:words mailpit MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
 import assert from "node:assert/strict";
@@ -11,10 +10,10 @@ import { execFileSync } from "node:child_process";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:https";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { load } from "js-yaml";
+import { chromium } from "playwright-core";
 import { readYaml } from "./repository-checks.mjs";
 import { containerGroupDisclosureFixture } from "./runtime-disclosure-fixture.mjs";
 
@@ -739,7 +738,6 @@ async function main() {
   const setup = await provision(await startZitadel(passwords.zitadel));
   await startDex(setup.client, passwords.dex, portalSecret);
   await startPortal(setup, passwords, portalSecret);
-  const { chromium } = createRequire(path.join(process.env.PLAYWRIGHT, "/"))("playwright-core");
   // Every name leads to the front door, so the browser cannot reach production either.
   const browser = await chromium.launch({
     channel: "chrome",

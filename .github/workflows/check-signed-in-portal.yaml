@@ -45,10 +45,8 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - name: Install dependencies
+      - name: Install dependencies, with the browser driver
         run: npm ci --ignore-scripts
-      - name: Install the browser driver
-        run: npm install --prefix "$RUNNER_TEMP/browser" --no-save --ignore-scripts playwright-core@1.66.1
       - name: Authenticate only for registry reads
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -59,7 +57,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PLATFORM: ${{ github.workspace }}/platform
-          PLAYWRIGHT: ${{ runner.temp }}/browser
           VERSION: ${{ inputs.version }}
         run: |
           version="${VERSION:-$(gh release view --json tagName --jq .tagName)}"
