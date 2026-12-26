@@ -62,6 +62,11 @@ hand in SVG on 2026-12-16 (Claude Code, #1462), in the series palette, and rende
 `sharp`. It contains no generated imagery, text or logos. An image-tool cover in the series style
 may replace it.
 
+`editorial/journal-open-for-customers.webp` was generated with the built-in image tool on
+2026-12-20 using `editorial/workflows.webp` as the workshop style reference. The artwork is an
+opaque 1440×810 WebP. The open door, green tag, order sheet and pencil fit inside the 1200×630
+sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-open-for-customerswebp)
+
 ## `ascoaching-homepage.jpg`
 
 Real desktop screenshot of the public [AS Coaching og Vaner homepage](https://ascoachingogvaner.dk/),

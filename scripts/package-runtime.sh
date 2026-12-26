@@ -42,6 +42,10 @@ cleanup_inputs() {
 }
 trap cleanup_inputs EXIT
 build_env=(env -u FEATURE_PREVIEW_BANNER -u FEATURE_OFFER_COPY -u FEATURE_COMPANY_IDENTITY -u COMPANY_POSTAL_ADDRESS -u PUBLIC_STARS_SNAPSHOT -u PUBLIC_CONTENT_PROFILE)
+# One fixed time for the whole package, so a scheduled post is either in the ordinary site
+# or in a later version, also when its moment passes while this script runs.
+site_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+build_env+=("PUBLIC_SITE_AT=$site_at")
 build_env+=("PUBLIC_CONTENT_PROFILE=$profile" "FEATURE_COMPANY_IDENTITY=false" "COMPANY_POSTAL_ADDRESS=" "FEATURE_PREVIEW_BANNER=false" "FEATURE_OFFER_COPY=false" "FEATURE_PORTAL_PRIVACY=false" "FEATURE_ADDONS=false" "FEATURE_COACHING_CASE_STUDY=false")
 build_env+=("FEATURE_PROJECT_PRICE_CLARITY=false" "FEATURE_PROJECT_INQUIRY=false" "FEATURE_VISITOR_STATISTICS=false")
 build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=false")
@@ -66,13 +70,22 @@ if [[ "$profile" == production-template ]]; then
 fi
 "${build_env[@]}" npm run build
 bash scripts/check-portal-artifacts.sh dist
+package="$(mktemp -d "$output/package.XXXXXX")"
+mkdir -p "$package/public" "$package/notices"
+cp -R dist/. "$package/public/"
+# One more complete, checked build for every later moment the site changes by itself.
+# The server shows that version from then on, without a new release.
+moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
+while IFS= read -r moment; do
+  [[ -n "$moment" ]] || continue
+  "${build_env[@]}" "PUBLIC_SITE_AT=$moment" npm run build </dev/null
+  bash scripts/check-portal-artifacts.sh dist
+  node scripts/scheduled-site.mjs add dist "$package/public" "$moment"
+done <<<"$moments"
 if [[ "$mode" == --release && -n "$(git status --porcelain --untracked-files=normal)" ]]; then
   printf '%s\n' 'The public build changed release source; investigate before packaging.' >&2
   exit 1
 fi
-package="$(mktemp -d "$output/package.XXXXXX")"
-mkdir -p "$package/public" "$package/notices"
-cp -R dist/. "$package/public/"
 digest="$(cd server && go run ./cmd/business-site --check-public --public "../$package/public")"
 [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || {
   printf '%s\n' 'Public artifact validation did not return a digest.' >&2
