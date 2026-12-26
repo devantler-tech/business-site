@@ -595,9 +595,12 @@ and each step that passed. A real Chrome browser then walks these steps:
    confirm it. It stays unconfirmed, and the page says what to do.
 4. The customer saves and confirms the address they sign in with. The portal shows it as confirmed,
    and no email is sent.
-5. The operator removes the customer from the workspace. The customer is now a former customer
+5. The customer opts out of review emails, signs out and signs in again. The choice is still there.
+6. Requests still opens after the sign-in proof has expired. When the session has ended, it asks the
+   customer to sign in again, and then it opens.
+7. The operator removes the customer from the workspace. The customer is now a former customer
    with 30 days until the account has to be deleted, and the password still works.
-6. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
+8. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
    refuses the old password.
 
 These parts differ from production: payments, invoicing and the staff sign-in are left out, the
@@ -608,6 +611,9 @@ stops the check.
 
 Contact confirmation is switched off in production, so customers don't see it there yet. The check
 switches it on for its own portal, and the summary says so for as long as production leaves it out.
+Production's sign-in proof lasts five minutes. The check uses 30 seconds, and stops if production's
+five minutes ever change. It reads from the portal's database that the session ends 30 minutes after
+the sign-in, and then moves that end to now instead of waiting.
 The front door to the sign-in broker takes only the methods and paths that production's route takes.
 
 ### Local native acceptance — 23 October 2026
