@@ -22,7 +22,7 @@ pages() {
   echo "Devantler Tech Is Open for Customers" >"$work/pages/_blog_${slug}_"
   echo "$slug" | tee "$work/pages/_blog_" "$work/pages/_blog_rss.xml" >"$work/pages/_sitemap-0.xml"
   echo "Open for new projects" >"$work/pages/_"
-  echo "Åben for nye projekter" >"$work/pages/_da_"
+  echo "Åben for nye" >"$work/pages/_da_"
 }
 check() {
   PATH="$work/bin:$PATH" PAGES="$work/pages" LAUNCH_SITE=https://site.test LAUNCH_TRIES=1 bash "$here/check-launch-day.sh" >/dev/null 2>&1

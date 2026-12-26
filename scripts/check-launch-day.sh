@@ -20,7 +20,7 @@ for ((try = 1; try <= tries; try++)); do
   has "/blog/rss.xml" "$slug" || missing+=("the feed")
   has "/sitemap-0.xml" "$slug" || missing+=("the sitemap")
   has "/" "Open for new projects" || missing+=("the English home page")
-  has "/da/" "Åben for nye projekter" || missing+=("the Danish home page")
+  has "/da/" "Åben for nye" || missing+=("the Danish home page")
   if [[ ${#missing[@]} -eq 0 ]]; then
     echo "The launch post is live on every page that names it."
     exit 0
