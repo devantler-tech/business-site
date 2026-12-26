@@ -338,14 +338,16 @@ once a week. The Customers page lists the accounts to delete. The portal sends n
 1. When an agreement has ended and the customer no longer needs the portal, close the workspace
    or remove the customer from it. An ended agreement does not close access by itself, and a
    workspace with active recurring billing cannot be closed. The 30 days start when you close it.
-2. Open Customers in the portal. "Sign-in accounts to delete" at the top covers every page, soonest
-   first. Note the sign-in email of each account. When a customer has no name, the email is shown as
+2. Open Customers in the portal. "Sign-in accounts to delete" at the top covers every page. Accounts
+   without a date come first, then the soonest last day. If the list cannot be loaded, reload the
+   page. Note the sign-in email of each account. When a customer has no name, the email is shown as
    the name.
    - **Last day:** 30 days after the access was removed or an unused invitation expired. The portal
      does not record when an invitation was withdrawn, so that day can be up to a week early, never
-     late. You can delete the account at once.
-   - **No date:** the portal has no record of when the access ended. Delete the account now. A later
-     invitation creates a new one.
+     late. You can delete the account at once. If a former customer was invited again and never
+     signed in, the day still counts from the removal, so it can already have passed.
+   - **No date:** the portal has no record of when the access ended. Delete the account now, unless
+     you are inviting that person at this moment. A later invitation creates a new one.
    - **Not on the list:** members, customers with an open invitation, and customers whose access is
      only suspended. Leave those accounts.
 3. In the ZITADEL console, select the Customers organization and open Users. Find each noted

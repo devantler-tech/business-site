@@ -76,7 +76,8 @@ func (row customerAccountRow) RetentionDate() string {
 }
 
 func (row customerAccountRow) DeletionDate() string {
-	return row.DeleteBy.In(copenhagen).Format(time.DateOnly)
+	// Thirty calendar days, so a clock change in between never moves the last day.
+	return row.DeleteBy.Add(-720*time.Hour).In(copenhagen).AddDate(0, 0, 30).Format(time.DateOnly)
 }
 
 // Overdue is true from the day after the last day.
@@ -107,6 +108,7 @@ type customerAccountsPage struct {
 	Accounts              []customerAccountRow
 	ToDelete              []customerAccountRow // on the first page only
 	ShowToDelete          bool
+	ToDeleteUnavailable   bool // the whole directory could not be read, so no list is shown
 	Account               *customerAccountRow
 	Query, Previous, Next string
 	BackURL, DeleteURL    string
@@ -309,9 +311,8 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 	} else {
 		if data.Query == "" && data.Page == 1 {
 			data.ShowToDelete = true
-			if data.ToDelete, err = b.accountsToDelete(ctx, rows, more, data.Lang); err != nil {
-				return err
-			}
+			data.ToDelete, err = b.accountsToDelete(ctx, accounts, rows, more, data.Lang)
+			data.ToDeleteUnavailable = err != nil
 		}
 		for _, list := range [][]customerAccountRow{data.Accounts, data.ToDelete} {
 			for i := range list {
@@ -330,13 +331,17 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 	return nil
 }
 
-// accountsToDelete lists every account that nobody uses, soonest last day first.
+// accountsToDelete lists every account that nobody uses: first those without a
+// recorded last day, then the soonest last day.
 // It reads the whole directory, so an account leaves the list only when the sign-in
-// service has deleted it. first is the directory's first page.
-func (b *browser) accountsToDelete(ctx context.Context, first []customerAccountRow, more bool, lang string) ([]customerAccountRow, error) {
+// service has deleted it. accounts and rows are the directory's first page. Each later
+// page starts with the last account already read: when it does not, the directory changed
+// in between and an account could be missing, so the read fails instead.
+func (b *browser) accountsToDelete(ctx context.Context, accounts []customeridentity.Account, rows []customerAccountRow, more bool, lang string) ([]customerAccountRow, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	var out []customerAccountRow
-	rows := first
-	for offset := uint64(customeridentity.AccountPageSize); ; offset += customeridentity.AccountPageSize {
+	for offset := uint64(0); ; {
 		for _, row := range rows {
 			if row.Delete {
 				out = append(out, row)
@@ -345,12 +350,19 @@ func (b *browser) accountsToDelete(ctx context.Context, first []customerAccountR
 		if !more {
 			break
 		}
-		accounts, next, err := b.foundation.customers.SearchAccounts(ctx, "", offset)
-		if err != nil {
+		if len(accounts) < 2 {
+			return nil, errOperatorPageUnavailable
+		}
+		offset += uint64(len(accounts) - 1)
+		last := accounts[len(accounts)-1].ID
+		var err error
+		if accounts, more, err = b.foundation.customers.SearchAccounts(ctx, "", offset); err != nil {
 			return nil, err
 		}
-		more = next
-		if rows, err = b.customerAccountAccess(ctx, accounts, lang); err != nil {
+		if len(accounts) == 0 || accounts[0].ID != last {
+			return nil, errOperatorPageUnavailable
+		}
+		if rows, err = b.customerAccountAccess(ctx, accounts[1:], lang); err != nil {
 			return nil, err
 		}
 	}
