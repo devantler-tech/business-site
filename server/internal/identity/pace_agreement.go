@@ -120,6 +120,27 @@ func (s *Foundation) pacePurchasesReady(ctx context.Context) bool {
 	return err == nil && enabled && ctx.Err() == nil
 }
 
+// Only an original contact can prove that a blank country was never cleared.
+// Every contact edit increments the revision, even when the address is removed.
+const paceBillingColumns = `c.billing_country,c.vat_number,
+ c.revision=1 AND EXISTS (SELECT 1 FROM portal_numina_contacts n WHERE n.client_id=c.client_id)`
+
+func (v saleVAT) allowsPace(country, number string, originalLinked bool) bool {
+	return !v.Abroad() && v.matches(country, number) && (country == countryDenmark || country == "" && originalLinked)
+}
+
+func (s *Foundation) customerPaceCountryAllowed(ctx context.Context, p Principal, sale saleVAT) bool {
+	client, err := s.requestClient(ctx, p)
+	if err != nil {
+		return false
+	}
+	var country, number string
+	var originalLinked bool
+	err = s.pool.QueryRow(ctx, `SELECT `+paceBillingColumns+` FROM portal_contacts c WHERE c.client_id=$1`, client).
+		Scan(&country, &number, &originalLinked)
+	return err == nil && sale.allowsPace(country, number, originalLinked)
+}
+
 func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string, termsAccepted, earlyStart bool) error {
 	tx, o, err := s.orderWrite(ctx, p, request, order, s.beginClientProposalWrite, false)
 	if err != nil {
@@ -146,13 +167,6 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		}
 	}
 	ending := addon == endPaceID
-	// After the replay above: a recorded change keeps its own consent.
-	if !ending && !termsAccepted {
-		return errTermsNotAccepted
-	}
-	if !ending && !earlyStart {
-		return errProjectStartRequired
-	}
 	if !ready(ctx) {
 		return ErrDenied
 	}
@@ -165,10 +179,28 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if o.End != nil || o.Withdrawn != nil || !waiting && !o.paceChangeableAt(now) || !ending && o.Completed == nil {
 		return errProposalConflict
 	}
-	var product, recipient string
-	if err = tx.QueryRow(ctx, `SELECT r.product,coalesce((SELECT nullif(c.email,'') FROM portal_contacts c
- WHERE c.client_id=r.client_id FOR SHARE),'') FROM portal_requests r WHERE r.id=$1`, request).Scan(&product, &recipient); err != nil {
+	// Keep the address used for this new agreement stable until commit. Ending
+	// Pace and replaying a recorded decision do not require a Danish address.
+	var product, recipient, country, number string
+	var originalLinked bool
+	err = tx.QueryRow(ctx, `SELECT r.product,c.email,`+paceBillingColumns+`
+ FROM portal_requests r JOIN portal_contacts c ON c.client_id=r.client_id
+ WHERE r.id=$1 FOR SHARE OF c`, request).Scan(&product, &recipient, &country, &number, &originalLinked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errOrderConfirmation
+	}
+	if err != nil {
 		return errTriageStorage
+	}
+	// Only direct the customer to a consent field if the review is available.
+	if !ending && !o.VAT.allowsPace(country, number, originalLinked) {
+		return errVATChanged
+	}
+	if !ending && !termsAccepted {
+		return errTermsNotAccepted
+	}
+	if !ending && !earlyStart {
+		return errProjectStartRequired
 	}
 	quote := quotePaceChange(o, product, now, []string{addon}, canPurchase, canOrder || waiting || o.latestPaceChange() != nil)
 	quote.Terms, quote.TermsHash = s.termsForPace(lang, o)
@@ -236,6 +268,9 @@ func (b *browser) paceMutationResult(w http.ResponseWriter, r *http.Request, add
 	case errors.Is(err, errPaceReviewChanged):
 		query.Set("pace", addon)
 		query.Set("pace-review", "changed")
+	case errors.Is(err, errVATChanged):
+		b.renderRequests(w, r, http.StatusConflict, "pace-country", projectRequest{ID: r.PathValue("id")}, nil, "")
+		return
 	case err == nil:
 	default:
 		b.clientOrderResult(w, r, err)
