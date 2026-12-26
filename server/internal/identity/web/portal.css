@@ -1252,6 +1252,11 @@ main:has(.request-composer) {
   margin-block: 0.45rem 0;
 }
 
+/* Keep the hint for other requests tied to that choice without scripting. */
+.request-composer:has(#request-project) select:has(option[value="other"]:not(:checked)) + #request-assessment {
+  display: none;
+}
+
 .request-composer-options {
   padding: clamp(1rem, 3vw, 1.65rem);
   border: 1px solid var(--line);

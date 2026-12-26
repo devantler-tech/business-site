@@ -186,13 +186,13 @@ func TestPaceRequestProjectQueueRoundTrip(t *testing.T) {
 	b.client = customer
 	const base = "/portal/requests/"
 	for _, c := range []struct{ lang, project, order, product, heading, add, title, other, received string }{
-		{"en", proposalRequestID, firstOrder, "app", "Pace queue", "Add a feature", "Booking calendar", "Ny menu", "Feature request received"},
-		{"da", second, secondOrder, "website", "Pace-kø", "Tilføj et ændringsønske", "Ny menu", "Booking calendar", "Ændringsønske modtaget"},
+		{"en", proposalRequestID, firstOrder, "app", "Pace queue · Fictional proposal request", "Add a feature", "Booking calendar", "Ny menu", "Feature request received"},
+		{"da", second, secondOrder, "website", "Pace-kø · Site of private-client-key", "Tilføj et ændringsønske", "Ny menu", "Booking calendar", "Ændringsønske modtaget"},
 	} {
 		path := base + c.project + "?lang=" + c.lang
 		add := base + "new?lang=" + c.lang + "&project=" + c.project
 		page := mustPage(t, b, path)
-		if !strings.Contains(page, c.heading) || !strings.Contains(page, strings.ReplaceAll(add, "&", "&amp;")+`">`+c.add+`</a>`) {
+		if !strings.Contains(page, `<h2 id="pace-queue-title">`+c.heading+`</h2>`) || !strings.Contains(page, strings.ReplaceAll(add, "&", "&amp;")+`">`+c.add+`</a>`) {
 			t.Fatalf("the %s project lacks its own queue or add action", c.lang)
 		}
 		document := mustPage(t, b, add)

@@ -71,7 +71,7 @@
 {{if and .PaceProject .Request.Ordered}}
 <section id="pace-queue" aria-labelledby="pace-queue-title">
   <div class="request-history-heading">
-    <h2 id="pace-queue-title">{{if eq .Lang `da`}}Pace-kø{{else}}Pace queue{{end}}</h2>
+    <h2 id="pace-queue-title">{{if eq .Lang `da`}}Pace-kø{{else}}Pace queue{{end}} · {{.PaceProject.Title}}</h2>
     <a class="button" href="{{root}}/requests/new?lang={{.Lang}}&amp;project={{.Request.ID}}">{{if eq .Lang `da`}}Tilføj et ændringsønske{{else}}Add a feature{{end}}</a>
   </div>
   <p>{{if eq .Lang `da`}}Du kan have 10 åbne ændringsønsker på tværs af dine projekter. Vi gennemgår hvert ønske og arbejder på ét ad gangen, når du har et aktivt, betalt Pace-abonnement.{{else}}You can have 10 open feature requests across your projects. We review each request and work on one at a time with an active, paid Pace plan.{{end}}</p>
