@@ -54,10 +54,42 @@ function emailLetterError (value, lang) {
     : 'We can’t send email to an address with letters such as æ, ø or å before the @. Use another address, or ask your email provider for one without them.'
 }
 
+// cspell:words gamil gmai gmaill gmal gmial gnail hotmai hotmal hotmial hotnail iclod iclould icoud mente outllook outlok outloook yaho yahooo
+// Only misspellings that belong to no mail service people use here. An exact list
+// never questions a correct address that merely looks unusual.
+const misspelledMailDomains = {
+  'gmail.com': ['gmial.com', 'gmal.com', 'gmai.com', 'gamil.com', 'gnail.com', 'gmaill.com', 'gmail.con', 'gmail.cm', 'gmail.dk'],
+  'hotmail.com': ['hotmial.com', 'hotmal.com', 'hotmai.com', 'hotnail.com', 'hotmail.con'],
+  'outlook.com': ['outlok.com', 'outloook.com', 'outllook.com', 'outlook.con'],
+  'icloud.com': ['iclod.com', 'icoud.com', 'iclould.com', 'icloud.con', 'icloud.dk'],
+  'yahoo.com': ['yaho.com', 'yahooo.com', 'yahoo.con'],
+}
+
+function emailSuggestion (value, lang) {
+  const [, name, domain] = /^([^@]+)@([^@]+)$/.exec(value.trim()) ?? []
+  if (!domain) return ''
+  const meant = Object.keys(misspelledMailDomains).find((correct) => misspelledMailDomains[correct].includes(domain.toLowerCase()))
+  if (!meant) return ''
+  return lang === 'da' ? `Mente du ${name}@${meant}?` : `Did you mean ${name}@${meant}?`
+}
+
 for (const field of document.querySelectorAll('input[type="email"]')) {
   const check = () => field.setCustomValidity(emailLetterError(field.value, document.documentElement.lang))
-  field.addEventListener('input', check)
+  // A suggestion only: it never stops the customer from saving the address.
+  const hint = document.createElement('p')
+  hint.className = 'email-suggestion'
+  hint.setAttribute('role', 'status')
+  field.after(hint)
+  const suggest = () => {
+    const text = emailSuggestion(field.value, document.documentElement.lang)
+    if (hint.textContent !== text) hint.textContent = text
+  }
+  field.addEventListener('input', () => {
+    check()
+    suggest()
+  })
   check()
+  suggest()
 }
 
 document.querySelector('#request-corrections')?.focus()
