@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words bestillingssiden
+
 import (
 	"strings"
 	"testing"

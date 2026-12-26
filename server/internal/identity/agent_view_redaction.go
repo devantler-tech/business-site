@@ -224,7 +224,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[requestInputErrors]():  {"Brief": agentSafe, "Title": agentSafe},
 	reflect.TypeFor[requestPageData](): {
 		"CardHold": agentSafe, "PaymentReturned": agentSafe, "ContactEditURL": agentSafe, "FormError": agentSafe, "HistoryNewer": agentSafe, "HistoryOlder": agentSafe, "RecordedStages": agentSafe, "OrderAcceptance": agentSafe,
-		"OrderTermsHash": agentSafe, "PaceAgreementID": agentSafe, "View": agentSafe, "WithdrawalName": agentName,
+		"OfferVAT": agentSafe, "OrderTermsHash": agentSafe, "PaceAgreementID": agentSafe, "View": agentSafe, "WithdrawalName": agentName,
 	},
 	reflect.TypeFor[requestPreferences]():        {"Addons": agentSafe, "Hosting": agentSafe, "Pace": agentSafe},
 	reflect.TypeFor[staleWorkspaceInvitations](): {"Name": agentName, "Workspace": agentSafe},

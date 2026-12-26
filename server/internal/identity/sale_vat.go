@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words navnet
+// cspell:words bestillingssiden navnet
 
 import (
 	"context"
