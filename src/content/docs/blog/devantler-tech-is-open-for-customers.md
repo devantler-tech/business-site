@@ -36,7 +36,7 @@ The second is what happens afterwards. Someone has to keep the thing running, up
 
 Each project starts with a written proposal: the scope, the schedule and one fixed price. New wishes outside that scope get their own fixed-price proposal. When you order a project with hosting, you can also choose Pace, a monthly add-on for developing new features. For now, only customers in Denmark can order Pace. There are no hourly rates.
 
-The prices are on the [services and prices section](/#services). That section is the single source for them, so this post does not repeat the amounts.
+The prices are on the [services and prices section](https://devantler.tech/#services). That section is the single source for them, so this post does not repeat the amounts.
 
 ## Hosting is optional
 
@@ -48,7 +48,7 @@ If you would rather not, I host it for a fixed monthly price. Your project then 
 
 Early customers who order a project together with hosting get a discount on the project's one-time price. Hosting itself is charged at the normal monthly price.
 
-The offer has a fixed number of places and ends on 31 March 2027 at the latest. The [services and prices section](/#services) shows the introductory prices next to the normal ones, and how many customers the offer covers. Your proposal confirms whether the introductory price is still available.
+The offer has a fixed number of places and ends on 31 March 2027 at the latest. The [services and prices section](https://devantler.tech/#services) shows the introductory prices next to the normal ones, and how many customers the offer covers. Your proposal confirms whether the introductory price is still available.
 
 ## How a project runs
 
@@ -63,14 +63,14 @@ You work directly with me from the first conversation to the handover.
 
 Devantler Tech is a one-person company. That means direct contact and short decisions. It also means I take a limited number of projects at a time, and I turn down work I cannot do well.
 
-Projects under these terms can start from this month, so there are no results from them to show yet. The [selected work](/#work) on the home page is earlier work: a public website and developer tools with public source code that I maintain.
+Projects under these terms can start from this month, so there are no results from them to show yet. The [selected work](https://devantler.tech/#work) on the home page is earlier work: a public website and developer tools with public source code that I maintain.
 
 ## If you build software yourself
 
-You can use the tools I work with, without becoming a customer. [KSail](https://ksail.devantler.tech/start/quickstart/) sets up and runs Kubernetes clusters from one tool. Use it yourself, or let your AI assistant use it through the [MCP server](https://ksail.devantler.tech/integrations/mcp/). The other tools are on the [projects page](/projects/), and each one states its own licence.
+You can use the tools I work with, without becoming a customer. [KSail](https://ksail.devantler.tech/start/quickstart/) sets up and runs Kubernetes clusters from one tool. Use it yourself, or let your AI assistant use it through the [MCP server](https://ksail.devantler.tech/integrations/mcp/). The other tools are on the [projects page](https://devantler.tech/projects/), and each one states its own licence.
 
 ## Next step
 
 Tell me what you need. The first conversation is free and commits you to nothing.
 
-[Get in touch](/#contact)
+[Get in touch](https://devantler.tech/#contact)
