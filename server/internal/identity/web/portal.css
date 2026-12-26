@@ -1254,7 +1254,7 @@ main:has(.request-composer) {
 
 /* A directly referenced hidden element still supplies a description.
    Keep the reference visible and hide just its contents without scripting. */
-#request-product:has(option[value="other"]:not(:checked)) + #request-product-hint > p {
+:where(#request-product:has(option[value="other"]:not(:checked)) + #request-product-hint) > #request-assessment {
   display: none;
 }
 
