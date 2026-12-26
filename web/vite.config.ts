@@ -4,6 +4,7 @@ import adapter from '@sveltejs/adapter-static'
 import { enhancedImages } from '@sveltejs/enhanced-img'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { capturePublicArtifact } from '../scripts/public-build.mjs'
 import { frontendEntries, checkUnseenRoutes } from './src/public-routes.ts'
 import { readJournal, journalArchives } from '../src/data/journal.mjs'
@@ -38,13 +39,19 @@ export default defineConfig(({ mode }) => ({
           response.end(Buffer.from(asset.source, 'base64'))
         })
       },
-      resolveId (id) { if (['virtual:journal', 'virtual:journal-archives', 'virtual:journal-reading', 'virtual:journal-feed', 'virtual:business-sharing', 'virtual:public-discovery'].includes(id)) return `\0${id}` },
+      resolveId (id) { if (['virtual:journal', 'virtual:journal-archives', 'virtual:journal-covers', 'virtual:journal-reading', 'virtual:journal-feed', 'virtual:business-sharing', 'virtual:public-discovery'].includes(id)) return `\0${id}` },
       load (id) {
         if (id === '\0virtual:business-sharing') return `export default ${JSON.stringify(readPublicDiscoveryReference().sharingImage)};`
         if (id === '\0virtual:public-discovery') return `export default ${JSON.stringify(readPublicDiscoveryReference().assets)};`
         if (id === '\0virtual:journal-feed') {
           const reference = readJournalFeedReference() as { xml: string, assets: unknown } | null
           return `export default ${JSON.stringify(reference === null ? null : { xml: reference.xml, assets: reference.assets })};`
+        }
+        if (id === '\0virtual:journal-covers') {
+          // Only covers of posts in this build: a scheduled post's cover must not be published early.
+          const covers = [...new Set(readJournal().map(post => post.cover))]
+          const file = (name: string): string => fileURLToPath(new URL(`../src/assets/editorial/${name}`, import.meta.url))
+          return `${covers.map((name, i) => `import cover${i} from ${JSON.stringify(`${file(name)}?enhanced&w=480;800;1200`)};`).join('\n')}\nexport default {${covers.map((name, i) => `${JSON.stringify(name)}: cover${i}`).join(', ')}};`
         }
         if (id === '\0virtual:journal-reading') {
           return `export default ${JSON.stringify(readReadingReference().readings)};`

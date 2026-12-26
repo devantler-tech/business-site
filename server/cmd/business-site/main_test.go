@@ -323,3 +323,26 @@ func TestInvalidHostArgumentsNeverListen(t *testing.T) {
 		t.Fatal("invalid host arguments opened a listener")
 	}
 }
+
+// TestCheckCommandRefusesTermsThatChangeAtASetTime covers the check the packager runs before it builds the binary.
+func TestCheckCommandRefusesTermsThatChangeAtASetTime(t *testing.T) {
+	dir := publicArtifactDir(t)
+	company := `<address data-company-address><span>Example Road 1</span><span>1234 Exampletown</span></address>`
+	for name, page := range map[string]string{
+		"terms/index.html":      `<main data-legal-page="terms"><p>To: [postal address on the company information page]</p></main>`,
+		"da/terms/index.html":   `<main data-legal-page="terms"><p>Til: [postadressen under virksomhedsoplysninger]</p></main>`,
+		"company/index.html":    company,
+		"da/company/index.html": company,
+	} {
+		file := filepath.Join(dir, ".scheduled", "20270101T080000Z", name)
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(page), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := run(context.Background(), []string{"--check-public", "--public", dir}, io.Discard); err == nil || !strings.Contains(err.Error(), "scheduled version") {
+		t.Fatalf("terms that appear at a set time were accepted: %v", err)
+	}
+}

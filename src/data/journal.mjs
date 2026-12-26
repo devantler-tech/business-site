@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { parseFrontmatter } from "./frontmatter.mjs";
 import { markdownToHtml } from "satteri";
 import { slug } from "github-slugger";
+import { openForProjectsFrom, parseMoment, siteMoment } from "./schedule.mjs";
 import { journalConfig } from "../components/business/journal-config.js";
 
 const defaultDirectory = new URL("../content/docs/blog/", import.meta.url);
@@ -13,9 +14,22 @@ const requiredText = (value, name) => {
   return value;
 };
 
-/** Build-only projection of the actual authored collection, never an independent post inventory. */
-export function readJournal(directory = defaultDirectory) {
-  /** @type {JournalPost[]} */
+/** When a post may first be seen, or undefined for a post without a schedule. A publication date in
+ * the future without a time stops the build, so a forgotten time never shows a post early.
+ * @param {Record<string, any>} data @param {string} id @returns {string|undefined} */
+export function visibleFrom(data, id) {
+  if (data.visibleFrom === undefined) {
+    if (data.date.getTime() > Date.now()) throw new Error(`Journal ${id}: a future date needs visibleFrom or draft: true`);
+    return undefined;
+  }
+  parseMoment(data.visibleFrom, `Journal ${id}: visibleFrom`);
+  if (!data.visibleFrom.startsWith(data.date.toISOString().slice(0, 10))) throw new Error(`Journal ${id}: visibleFrom must fall on the publication date`);
+  return data.visibleFrom;
+}
+
+/** Read and check every authored post except drafts, including the ones nobody may see yet. */
+function authoredPosts(directory = defaultDirectory) {
+  /** @type {{post:JournalPost, from:string|undefined}[]} */
   const posts = [];
   /** @param {URL} folder */
   function visit(folder, prefix = "") {
@@ -57,16 +71,30 @@ export function readJournal(directory = defaultDirectory) {
       if (!coverFile.href.startsWith(new URL("../assets/editorial/", import.meta.url).href)) throw new Error(`Journal ${id}: cover escapes editorial assets`);
       if (!lstatSync(coverFile).isFile() || lstatSync(coverFile).isSymbolicLink()) throw new Error(`Journal ${id}: regular cover asset required`);
       requiredText(cover.alt, `${id} cover alt`);
-      posts.push({
+      const from = visibleFrom(data, id);
+      posts.push({ from, post: {
         title, description, href: `https://devantler.tech/blog/${id}/`, date: data.date.toISOString(),
         dateLabel: new Intl.DateTimeFormat("en", { year:"numeric", month:"short", day:"numeric", timeZone:"UTC" }).format(data.date),
         excerpt: markdownToHtml(excerpt, { features: { frontmatter:false, gfm:true } }).html,
         authors, tags: data.tags.map(label => ({ label, href: `https://devantler.tech/blog/tags/${slug(label)}/` })),
         cover: fileURLToPath(coverFile).split("/").at(-1) ?? "",
-      });
+      } });
     }
   }
   visit(directory);
+  return posts;
+}
+
+/** Every moment after this one at which the public site changes by itself, oldest first and each only once. */
+export function scheduledMoments(directory = defaultDirectory, at = siteMoment()) {
+  const moments = [openForProjectsFrom, ...authoredPosts(directory).flatMap(({ from }) => from ?? [])];
+  return [...new Set(moments.map(value => Date.parse(value)).filter(value => value > at))].sort((a, b) => a - b).map(value => new Date(value).toISOString().replace(".000Z", "Z"));
+}
+
+/** Build-only projection of the actual authored collection, never an independent post inventory.
+ * Leaves out the posts that nobody may see yet at the given moment. */
+export function readJournal(directory = defaultDirectory, at = siteMoment()) {
+  const posts = authoredPosts(directory).filter(({ from }) => from === undefined || Date.parse(from) <= at).map(({ post }) => post);
   if (!posts.length) throw new Error("Journal eligible post inventory must not be empty");
   return posts.sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.title.localeCompare(b.title));
 }

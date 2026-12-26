@@ -341,6 +341,24 @@ New posts and material updates to existing posts follow the same quality bar:
   Preview the result across mobile, tablet, and desktop, then run `npm run build` from the repository root before
   opening the draft PR.
 
+### Show a post from a set time
+
+Give the post `visibleFrom` next to its `date`, as quoted text with a time and an offset:
+
+```yaml
+date: 2027-01-05
+visibleFrom: "2027-01-05T07:00:00+01:00"
+```
+
+Merge and release it before then. The site hides it until that time and then shows it without
+a merge, a release or a restart, together with the lists, topics, feed and sitemap. The package
+holds one extra, fully checked build for every such time, and the server picks the right one for each
+request. A future `date` without `visibleFrom` stops the build, as does a time that can't be read or
+falls on another day. A `draft: true` post is never built. The post's text is public in this
+repository from the day it is pushed. Leave `visibleFrom` in place afterwards: a
+build made after the time simply includes the post. The front page's availability line follows `openForProjectsFrom` in `src/data/schedule.mjs`
+in the same way. To see a later version locally, build with `PUBLIC_SITE_AT` set to a time.
+
 Publication cadence is a prompt to review opportunities, never a reason to create filler. Record the
 intended reader outcome before publishing and revisit privacy-safe aggregate signals after the chosen
 measurement window to improve, redistribute, update, or retire the content.

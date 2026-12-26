@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"html"
+	"io"
 	"sort"
 	"strings"
 	"unicode"
@@ -62,10 +63,12 @@ func companySlots(data []byte) bool {
 
 // HasCompanySlots refuses unfinished address templates under the ordinary profile.
 func (a *Artifact) HasCompanySlots() bool {
-	for _, data := range a.files {
-		for _, slot := range addressSlots {
-			if bytes.Contains(data, []byte(slot)) {
-				return true
+	for _, files := range a.versions() {
+		for _, data := range files {
+			for _, slot := range addressSlots {
+				if bytes.Contains(data, []byte(slot)) {
+					return true
+				}
 			}
 		}
 	}
@@ -99,10 +102,29 @@ func (a *Artifact) WithCompanyDisclosure(input string) (*Artifact, error) {
 			}
 		}
 	}
-	result := &Artifact{files: make(map[string][]byte, len(a.files))}
-	names := make([]string, 0, len(a.files))
+	hash := sha256.New()
+	files, err := discloseCompany(a.files, lines, hash)
+	if err != nil {
+		return nil, err
+	}
+	result := &Artifact{files: files, now: a.now}
+	for _, site := range a.scheduled {
+		_, _ = fmt.Fprintf(hash, "scheduled\x00%d\x00", site.from.Unix())
+		if files, err = discloseCompany(site.files, lines, hash); err != nil {
+			return nil, err
+		}
+		result.scheduled = append(result.scheduled, scheduledSite{from: site.from, files: files})
+	}
+	result.digest = hex.EncodeToString(hash.Sum(nil))
+	return result, nil
+}
+
+// discloseCompany fills one version of the site and adds its exact bytes to the digest.
+func discloseCompany(files map[string][]byte, lines []string, digest io.Writer) (map[string][]byte, error) {
+	result := make(map[string][]byte, len(files))
+	names := make([]string, 0, len(files))
 	var total int64
-	for name, data := range a.files {
+	for name, data := range files {
 		company := name == "company/index.html" || name == "da/company/index.html"
 		if company {
 			if !companySlots(data) {
@@ -121,19 +143,18 @@ func (a *Artifact) WithCompanyDisclosure(input string) (*Artifact, error) {
 		if total > maxArtifactBytes {
 			return nil, ErrArtifact
 		}
-		result.files[name] = data
+		result[name] = data
 		names = append(names, name)
 	}
-	if len(result.files["company/index.html"]) == 0 || len(result.files["da/company/index.html"]) == 0 {
+	if len(result["company/index.html"]) == 0 || len(result["da/company/index.html"]) == 0 {
 		return nil, ErrArtifact
 	}
 	sort.Strings(names)
-	hash := sha256.New()
 	for _, name := range names {
-		data := result.files[name]
-		_, _ = fmt.Fprintf(hash, "%s\x00%d\x00", name, len(data))
-		hash.Write(data)
+		data := result[name]
+		// The digest is a hash, which consumes every write without an error.
+		_, _ = fmt.Fprintf(digest, "%s\x00%d\x00", name, len(data))
+		_, _ = digest.Write(data)
 	}
-	result.digest = hex.EncodeToString(hash.Sum(nil))
 	return result, nil
 }
