@@ -550,6 +550,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					}
 				}
 				page.CardCountryHold = page.CardHold != ""
+				page.localizeCheckout()
 				if page.OrderAcceptance != "" && !page.EditingAddons {
 					checkout := checkoutContact{request: id, addons: page.OrderAddons}
 					page.ContactEditURL = b.visible("/portal/contact?" + checkout.contactQuery(page.Lang))
@@ -762,8 +763,17 @@ func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
 			p.ReviewedAddons, _ = parseAddons(strings.Split(prior, ","), p.Request.Product, hosting)
 		}
 	}
+}
 
+// Build the language link after the billing country has filtered the choices.
+func (p *requestPageData) localizeCheckout() {
 	localized := url.Values{}
+	if p.VATChanged {
+		localized.Set("vat", "changed")
+	}
+	if p.OrderAcceptance != "" && p.LaunchEnded && p.Launch == nil {
+		localized.Set("launch", "ended")
+	}
 	for _, choice := range p.AddonChoices {
 		if choice.Selected {
 			localized.Add("addon", choice.ID)

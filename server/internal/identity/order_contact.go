@@ -46,9 +46,9 @@ func submittedCheckout(r *http.Request) checkoutContact {
 	return checkout
 }
 
-// returnToOrder says that the order was not placed and shows the order page again.
-func (b *browser) returnToOrder(w http.ResponseWriter, r *http.Request) {
+// Return to the explanation above the order summary, with fresh prices.
+func (b *browser) returnToOrder(w http.ResponseWriter, r *http.Request, notice string) {
 	checkout := submittedCheckout(r)
 	page, _, _ := strings.Cut(checkout.orderURL(language(r)), "#")
-	http.Redirect(w, r, page+"&vat=changed", http.StatusSeeOther)
+	http.Redirect(w, r, page+"&"+notice, http.StatusSeeOther)
 }
