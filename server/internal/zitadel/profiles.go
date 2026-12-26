@@ -71,8 +71,18 @@ func (c *Client) Account(ctx context.Context, id string) (customeridentity.Accou
 }
 
 // SearchAccounts lets the identity provider search and page its own directory.
-// Validate every returned identity before making any profile available.
 func (c *Client) SearchAccounts(ctx context.Context, nameOrEmail string, offset uint64) ([]customeridentity.Account, bool, error) {
+	return c.accounts(ctx, nameOrEmail, "USER_FIELD_NAME_DISPLAY_NAME", offset)
+}
+
+// ListAccounts pages the whole directory, oldest account first. A changed name
+// moves nobody, and a new account comes last, so only a deletion shifts a page.
+func (c *Client) ListAccounts(ctx context.Context, offset uint64) ([]customeridentity.Account, bool, error) {
+	return c.accounts(ctx, "", "USER_FIELD_NAME_CREATION_DATE", offset)
+}
+
+// accounts validates every returned identity before making any profile available.
+func (c *Client) accounts(ctx context.Context, nameOrEmail, order string, offset uint64) ([]customeridentity.Account, bool, error) {
 	const limit = customeridentity.AccountPageSize + 1
 	queries := []any{
 		map[string]any{"organizationIdQuery": map[string]string{"organizationId": c.org}},
@@ -88,7 +98,7 @@ func (c *Client) SearchAccounts(ctx context.Context, nameOrEmail string, offset 
 	}
 	query := map[string]any{
 		"query":         map[string]any{"offset": strconv.FormatUint(offset, 10), "limit": limit, "asc": true},
-		"sortingColumn": "USER_FIELD_NAME_DISPLAY_NAME",
+		"sortingColumn": order,
 		"queries":       queries,
 	}
 	var found struct {

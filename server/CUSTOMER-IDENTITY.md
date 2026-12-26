@@ -353,7 +353,8 @@ once a week. The Customers page lists the accounts to delete. The portal sends n
 3. In the ZITADEL console, select the Customers organization and open Users. Find each noted
    account, check that the email matches, and delete that user. Deactivating the user is not
    enough. The administrator's organization owner role allows this.
-4. Reload Customers in the portal. The accounts must be gone from the list.
+4. Reload Customers in the portal and search for each email you noted. The account must be gone. An
+   empty list is not enough: a new invitation also takes an account off it.
 
 If a customer asks for an earlier deletion, remove their access and delete the account the same
 day.

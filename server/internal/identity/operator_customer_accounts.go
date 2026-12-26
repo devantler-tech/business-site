@@ -316,7 +316,7 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 	} else {
 		if data.Query == "" && data.Page == 1 {
 			data.ShowToDelete = true
-			data.ToDelete, err = b.accountsToDelete(ctx, accounts, rows, more, data.Lang)
+			data.ToDelete, err = b.accountsToDelete(ctx, data.Lang)
 			data.ToDeleteUnavailable = err != nil
 		}
 		for _, list := range [][]customerAccountRow{data.Accounts, data.ToDelete} {
@@ -338,37 +338,43 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 
 // accountsToDelete lists every account that nobody uses: first those without a
 // recorded last day, then the soonest last day.
-// It reads the whole directory, so an account leaves the list only when the sign-in
-// service has deleted it. accounts and rows are the directory's first page. Each later
-// page starts with the last account already read: when it does not, the directory changed
-// in between and an account could be missing, so the read fails instead.
-func (b *browser) accountsToDelete(ctx context.Context, accounts []customeridentity.Account, rows []customerAccountRow, more bool, lang string) ([]customerAccountRow, error) {
+// It reads the whole directory in the order the accounts were created, so only a
+// deletion moves the others. Each later page starts with the last account already read:
+// when it does not, one was deleted in between and another could be missing, so the read
+// fails instead.
+func (b *browser) accountsToDelete(ctx context.Context, lang string) ([]customerAccountRow, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var out []customerAccountRow
-	for offset := uint64(0); ; {
+	last, offset := "", uint64(0)
+	for more := true; more; {
+		var accounts []customeridentity.Account
+		var err error
+		if accounts, more, err = b.foundation.customers.ListAccounts(ctx, offset); err != nil {
+			return nil, err
+		}
+		unread := accounts
+		if last != "" {
+			if len(accounts) == 0 || accounts[0].ID != last {
+				return nil, errOperatorPageUnavailable
+			}
+			unread = accounts[1:]
+		}
+		if more && len(accounts) < 2 {
+			return nil, errOperatorPageUnavailable
+		}
+		rows, err := b.customerAccountAccess(ctx, unread, lang)
+		if err != nil {
+			return nil, err
+		}
 		for _, row := range rows {
 			if row.Delete {
 				out = append(out, row)
 			}
 		}
-		if !more {
-			break
-		}
-		if len(accounts) < 2 {
-			return nil, errOperatorPageUnavailable
-		}
-		offset += uint64(len(accounts) - 1)
-		last := accounts[len(accounts)-1].ID
-		var err error
-		if accounts, more, err = b.foundation.customers.SearchAccounts(ctx, "", offset); err != nil {
-			return nil, err
-		}
-		if len(accounts) == 0 || accounts[0].ID != last {
-			return nil, errOperatorPageUnavailable
-		}
-		if rows, err = b.customerAccountAccess(ctx, accounts[1:], lang); err != nil {
-			return nil, err
+		if more {
+			offset += uint64(len(accounts) - 1)
+			last = accounts[len(accounts)-1].ID
 		}
 	}
 	slices.SortStableFunc(out, func(a, b customerAccountRow) int {
@@ -435,7 +441,7 @@ type customerWorkspaceAccess struct {
 
 // An account is to be deleted when it has no membership at all, suspended ones
 // included, and no open invitation. Its last day is 30 days after its access was
-// removed or, if it never had access, after its last invitation ended. The portal
+// last removed or, if it never had access, after its last invitation ended. The portal
 // does not record when an invitation was withdrawn. It lasts at most 7 days, so
 // counting from 7 days before its expiry never gives a day that is too late.
 const customerAccountAccessSQL = `WITH access AS (
@@ -451,7 +457,7 @@ const customerAccountAccessSQL = `WITH access AS (
  SELECT a.*,COALESCE(w.display_name,a.client_id) AS name FROM access a
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=a.client_id WHERE w.closed_at IS NULL
 ), former AS (
- SELECT h.subject,max(c.remove_by) AS remove_by,max(h.recorded_at)+interval '720 hours' AS removed_by
+ SELECT h.subject,count(c.membership_event)>0 AS closed,greatest(max(c.remove_by),max(h.recorded_at)+interval '720 hours') AS remove_by
  FROM portal_membership_transitions h
  LEFT JOIN portal_customer_account_closures c ON c.membership_event=h.incarnation
  WHERE h.issuer=$1 AND h.subject=ANY($2::text[]) AND h.role='client' AND h.kind='delete' AND h.client_id NOT IN ($3,$4)
@@ -464,10 +470,10 @@ const customerAccountAccessSQL = `WITH access AS (
 )
  SELECT person.subject, COALESCE(a.client_id,''),COALESCE(a.name,''),
  COALESCE(a.invited,false),COALESCE(a.revoked,false),
- h.subject IS NOT NULL, h.remove_by, w.created_at,
+ h.subject IS NOT NULL, CASE WHEN h.closed THEN h.remove_by END, w.created_at,
  NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=person.subject)
  AND NOT EXISTS (SELECT 1 FROM portal_invitations o WHERE o.issuer=$1 AND o.subject=person.subject AND NOT o.revoked AND o.expires_at>now()),
- COALESCE(h.remove_by,h.removed_by,e.remove_by)
+ COALESCE(h.remove_by,e.remove_by)
  FROM unnest($2::text[]) AS person(subject)
  LEFT JOIN open_access a ON a.subject=person.subject
  LEFT JOIN former h ON h.subject=person.subject
