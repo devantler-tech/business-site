@@ -293,8 +293,24 @@ client again, so a redemption during the purge keeps the client. It deletes bill
 proposals, requests, contacts, invitations and memberships, and the whole history of each of
 the client's memberships, one chain of events from its creation across renames and moves, whose
 last change is also 3 years old. A chain stays while it names another client that still has
-records (so that client can still be found) or while a remaining work approval cites it. It
-prints only how many former clients lost records.
+records (so that client can still be found) or while a remaining work approval cites it.
+
+The same job deletes a report of illegal content, with its decisions and message records,
+`identity.HostingReportRetentionYears` (1) year after its case closed, so that a complaint about
+the decision can be answered until then. A case is closed once its newest decision is recorded,
+the reporter who left an email address has been sent it, and a restricted customer has been sent
+the statement of reasons. The last of these starts the year, and a newer decision starts it again.
+A report without a decision, or whose decision email or statement is unsent, blocked or
+unconfirmed, still needs somebody and is never deleted, however old it is. The portal cannot yet
+record that such a message was handled in another way; a new decision that is sent closes the case.
+A complaint does not hold a closed report by itself. Recording a new decision starts the year again,
+and if that decision has a message to send, the report also stays until it is sent. A decision
+cannot be edited: if the answer to the complaint differs, record another one before sending.
+The audit log keeps the report's reference, never its text, for its own period.
+
+The job prints only how many former clients lost records and how many closed content reports went.
+Each of the two deletions runs even when the other fails. Any failure fails the job.
+
 Invoices and other accounting records live in Numina and Stripe for 5 years, and backups age
 out after 30 days. A daily CronJob in the package (`deploy/`) is to run it beside the portal
 migration Job, on the same image and migration credential, with `concurrencyPolicy: Forbid`.
