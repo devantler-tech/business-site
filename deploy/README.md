@@ -12,7 +12,8 @@ The whole directory is published as one artifact and split into Kustomize overla
   only includes `prod/`.
 - `base/` holds the shared WebApp. The publisher pins its image in `base/webapp.yaml`.
 - `prod/` holds the production routes, network policy, disruption budget, secret
-  synchronization, both database migration Jobs and the retention CronJob.
+  synchronization, both database migration Jobs, the portal purge and the paused
+  customer sign-in deadline check.
 - [`bookkeeper/`](bookkeeper/README.md) holds the separate voucher collector, with an
   independently published image and a suspended schedule.
 - `practice/` renders only the isolated practice database migration Job. It uses
@@ -287,6 +288,51 @@ as the privacy notice states:
   never makes the tenant unhealthy. Each run logs only how many former clients lost records.
 - **Before the migration.** While a new release's migration Job has not finished, the purge's
   schema ownership check refuses to run, so it never deletes against an older schema.
+
+## Customer sign-in deadlines
+
+`business-site-customer-retention` is suspended. It creates no Jobs and needs no
+inputs to install. The separate three-year purge keeps its own schedule and role.
+The deployment overlay copies the WebApp image into the check, replacing the
+source baseline when the publisher pins a release.
+
+The proposed daily run is at 05:17 Copenhagen time. It allows five minutes to
+start and five minutes to finish, without overlaps or retries. Keep the last
+three successes and three failures available for observation. The single
+`check` container uses the default service account without a mounted token and a
+read-only root. A private 1 MiB memory volume at `/tmp` holds the temporary CA copy.
+
+Before activation, the Platform owner must separately approve and supply
+the dedicated `business-site-customer-retention` projection and restrict the
+check's network access to DNS, the database and the sign-in directory. The
+read-only volume at `/run/customer-retention` admits exactly three files.
+
+| File | Required content |
+| --- | --- |
+| `settings` | Only the seven fields below, from the approved deployment |
+| `ca.crt` | Database trust root for full TLS verification |
+| `reader-token` | Independent directory reader credential |
+
+Use `PORTAL_DATABASE_URL` for a dedicated read-only login with
+`sslmode=verify-full` and `sslrootcert=/run/customer-retention/ca.crt`.
+Set `PORTAL_ZITADEL_TOKEN_PROJECTION_FILE` to `/run/customer-retention/reader-token`.
+The other fields are `PORTAL_OIDC_ISSUER`, `PORTAL_OPERATOR_SUBJECTS`,
+`PORTAL_ZITADEL_URL`, `PORTAL_ZITADEL_ORG_ID` and `PORTAL_RETENTION_CONTROL_ID`.
+Never reuse the web, migration or account removal credentials.
+
+Keep the schedule paused until the signed release contains the check, the
+independent reader works with the restricted database login and directory,
+and the observer verifies the paired publication. Starting it requires a
+separate reviewed change. Schedule that change outside the five minutes after
+a nominal run to avoid a catch-up. Verify a natural firing against the current
+release before relying on its result.
+
+Only a matching exit code and termination file can prove the result. Exit 0
+with `customer-retention/v1 clear` means nothing needs attention. Exit 2 with
+`customer-retention/v1 action` requires review. Treat every other result,
+including absent, stale or incomplete evidence, as unknown. Keep reports
+private. No result authorizes account removal. To stop future runs, restore
+the suspension through a reviewed release. An existing run may finish.
 
 ## Portal billing inputs
 
