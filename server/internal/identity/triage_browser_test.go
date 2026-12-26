@@ -758,43 +758,97 @@ func TestOperatorInboxMissingDeliveryCheckAvailability(t *testing.T) {
 	check(t, false, false)
 }
 
+func inboxWithPaymentMismatch(t *testing.T) *browserFixture {
+	t.Helper()
+	b, _ := cardOrderFixture(t, 375000, 0)
+	placeCardOrder(t, b)
+	mustSend(t, b, "evt_wrong", "checkout.session.completed", paidSession(100, "dkk"))
+	triageSignIn(t, b, "mismatch-operator", "operator-workspace", "operator")
+	return b
+}
+
+func pauseInboxRead(t *testing.T, b *browserFixture, path, query string, change func()) string {
+	t.Helper()
+	pause := installCompletedRead(t, b, query)
+	resume := onceRelease(pause.release)
+	result, _ := startBrowserRequest(t, b, http.MethodGet, path, nil, "", resume)
+	select {
+	case <-pause.blocked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the inbox did not reach the selected read")
+	}
+	change()
+	resume()
+	select {
+	case got := <-result:
+		if got.status != http.StatusOK {
+			t.Fatalf("expected the inbox, got status %d", got.status)
+		}
+		return got.body
+	case <-time.After(5 * time.Second):
+		t.Fatal("the inbox did not respond")
+		return ""
+	}
+}
+
+func TestOperatorInboxKeepsPaymentsWhenDeliveryReviewPauses(t *testing.T) {
+	b := inboxWithPaymentMismatch(t)
+	const path = "/portal/operator/requests?offer=delivery-review&lang="
+	for _, locale := range []struct{ lang, paused string }{
+		{"en", "Delivery review is currently unavailable."},
+		{"da", "Du kan ikke gennemgå en levering lige nu."},
+	} {
+		page := mustPage(t, b, path+locale.lang)
+		if !strings.Contains(page, locale.paused) || !strings.Contains(page, "cs_test_1") {
+			t.Errorf("%s: expected both the delivery review warning and the pending payment", locale.lang)
+		}
+	}
+	paused := pauseInboxRead(t, b, path+"en", paymentAttentionRows, func() { billingFlags(t, b, false) })
+	for _, page := range []string{paused, mustPage(t, b, path+"en")} {
+		if !strings.Contains(page, "Delivery review is currently unavailable.") ||
+			strings.Contains(page, "cs_test_1") || strings.Contains(page, "payment-attention") {
+			t.Error("expected only the delivery review warning after billing paused")
+		}
+	}
+}
+
 func TestOperatorInboxSkipsPaymentsWhenDeliveryCheckPauses(t *testing.T) {
 	const path = "/portal/operator/requests?offer=missing-delivery-window&lang=en"
-	for _, gate := range []string{"sharing", "acceptance"} {
-		t.Run(gate, func(t *testing.T) {
-			b, _ := cardOrderFixture(t, 375000, 0)
-			placeCardOrder(t, b)
-			mustSend(t, b, "evt_wrong", "checkout.session.completed", paidSession(100, "dkk"))
-			triageSignIn(t, b, "mismatch-operator", "operator-workspace", "operator")
-			if !strings.Contains(mustPage(t, b, path), "cs_test_1") {
-				t.Fatal("expected a pending payment on the available inbox")
+	for _, trial := range []struct{ phase, query, gate string }{
+		{"offers", operatorInboxNeedsSchedule, "sharing"},
+		{"offers", operatorInboxNeedsSchedule, "acceptance"},
+		{"payments", paymentAttentionRows, "sharing"},
+		{"payments", paymentAttentionRows, "acceptance"},
+	} {
+		t.Run(trial.phase+"/"+trial.gate, func(t *testing.T) {
+			b := inboxWithPaymentMismatch(t)
+			owner := migrationDB(t)
+			for range triagePageSize + 1 {
+				seedSharedOffer(t, owner, "private-client-key", time.Now(), time.Hour)
+			}
+			page := mustPage(t, b, path)
+			if !strings.Contains(page, "cs_test_1") || !strings.Contains(page, `rel="next"`) ||
+				strings.Count(page, `class="operator-inbox-title"`) != triagePageSize {
+				t.Fatal("expected a pending payment and multiple pages of matching offers")
 			}
 
-			pause := installCompletedRead(t, b, operatorInboxNeedsSchedule)
-			resume := onceRelease(pause.release)
-			result, _ := startBrowserRequest(t, b, http.MethodGet, path, nil, "", resume)
-			select {
-			case <-pause.blocked:
-			case <-time.After(5 * time.Second):
-				t.Fatal("the inbox did not reach the offer read")
+			paused := pauseInboxRead(t, b, path, trial.query, func() {
+				setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing"),
+					[]any{true, true, true, true, trial.gate != "sharing", trial.gate != "acceptance", true, true})
+			})
+			if !strings.Contains(paused, "We can’t check for missing delivery windows right now.") {
+				t.Error("missing delivery check did not report the pause")
 			}
-			setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing"),
-				[]any{true, true, true, true, gate != "sharing", gate != "acceptance", true, true})
-			resume()
-			select {
-			case got := <-result:
-				if got.status != http.StatusOK || !strings.Contains(got.body, "We can’t check for missing delivery windows right now.") {
-					t.Fatalf("expected the unavailable inbox, got status %d", got.status)
-				}
-				if strings.Contains(got.body, "payment-attention") || strings.Contains(got.body, "cs_test_1") || strings.Contains(got.body, proposalRequestID) {
-					t.Error("unavailable inbox included payment details")
-				}
-			case <-time.After(5 * time.Second):
-				t.Fatal("the unavailable inbox did not respond")
+			if strings.Contains(paused, `class="operator-inbox-title"`) || strings.Contains(paused, `rel="next"`) ||
+				strings.Contains(paused, "/portal/operator/requests/") {
+				t.Error("unavailable inbox included offers or request links")
+			}
+			if strings.Contains(paused, "payment-attention") || strings.Contains(paused, "cs_test_1") || strings.Contains(paused, proposalRequestID) {
+				t.Error("unavailable inbox included payment details")
 			}
 			cardFlags(t, b, true)
-			if !strings.Contains(mustPage(t, b, path), "cs_test_1") {
-				t.Error("the pending payment did not return after recovery")
+			if page := mustPage(t, b, path); !strings.Contains(page, "cs_test_1") || !strings.Contains(page, `rel="next"`) {
+				t.Error("payments or matching offers did not return after recovery")
 			}
 		})
 	}

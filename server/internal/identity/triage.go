@@ -315,16 +315,34 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		b.triageError(w, r, err)
 		return
 	}
-	page := b.triagePage(r, rows, id, filter)
-	page.PracticeAvailable = b.foundation.clientPreview != nil
-	page.FilterUnavailable = filterUnavailable
-	// The offer read can outlast the billing check above.
-	if paymentsEnabled && !filterUnavailable {
-		if page.Payments, err = b.foundation.readPaymentAttention(r.Context(), p, id); err != nil {
+	// A paused handoff review does not by itself suspend payment follow-up.
+	var payments []paymentAttention
+	if paymentsEnabled && (!filterUnavailable || filterDeliveryReview) {
+		payments, err = b.foundation.readPaymentAttention(r.Context(), p, id)
+		if err != nil {
 			b.triageError(w, r, err)
 			return
 		}
+		checkWindows := id == "" && filter.OfferFilter == missingDeliveryFilter
+		if checkWindows || filterUnavailable {
+			if !b.foundation.portalOrdersReady(r.Context()) {
+				payments = nil
+			}
+			// Sharing or acceptance can close during the payment read. Discard
+			// the entire result before building request links and pagination.
+			if checkWindows && !b.foundation.acceptanceReady(r.Context()) {
+				rows, payments, filterUnavailable = nil, nil, true
+			}
+			if err := b.foundation.triageOperator(r.Context(), p); err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 	}
+	page := b.triagePage(r, rows, id, filter)
+	page.PracticeAvailable = b.foundation.clientPreview != nil
+	page.FilterUnavailable = filterUnavailable
+	page.Payments = payments
 	if id == "" && !b.practice && !filterDeliveryReview {
 		if err := b.loadInboxDeliveryReviews(r, page.Requests); err != nil {
 			b.triageError(w, r, err)

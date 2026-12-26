@@ -79,8 +79,10 @@ filter for offers to prepare, offers awaiting a customer decision, shared offers
 missing a delivery window or deliveries ready for operator review. The missing
 delivery window filter includes current paid software offers awaiting a decision
 or an order. When the portal cannot verify both sharing and acceptance, this
-filter reports that the check is unavailable. An empty result means the check
-ran and found no matching offers. Search and status filters apply before pagination.
+filter reports that the check is unavailable and hides offers, pagination and
+payment tasks. An empty result means the check ran and found no matching offers.
+Search and status filters apply before pagination. Pausing project progress
+alone leaves payment tasks visible to authorized operators during delivery review.
 Delivery review uses the current handoff candidate and drops a delivery after
 the operator confirms it. Reopened requests return to offer preparation. A private draft
 leaves the shared offer awaiting the customer's decision.
