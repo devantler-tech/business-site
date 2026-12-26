@@ -169,6 +169,11 @@ func TestOperatorSeesEmailThatDoesNotArrive(t *testing.T) {
 	}
 	mustTellOperator(t, b, map[string]string{"en": "</a>: order confirmation</li>", "da": "</a>: ordrebekræftelse</li>"})
 	mustTellOperator(t, b, map[string]string{"en": "Email that does not arrive", "da": "E-mails, der ikke når frem"})
+	billingFlags(t, b, false)
+	if strings.Contains(operatorInbox(t, b, "en"), "mail-attention") {
+		t.Error("the line is shown while ordering is switched off")
+	}
+	billingFlags(t, b, true)
 	makeOrderConfirmationRetryDue(t)
 	deliverFixtureMail(t, b, &fakeMailer{})
 	if strings.Contains(operatorInbox(t, b, "en"), "mail-attention") {

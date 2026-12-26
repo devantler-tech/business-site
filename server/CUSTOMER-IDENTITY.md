@@ -278,7 +278,10 @@ first. A sign-in that authenticates without an invitation or membership is refus
 without an error page: the portal session and, with the upstream logout configured, the
 ZITADEL session end, and the browser returns to a fresh login. Every refusal looks the
 same. After three refusals within ten minutes the browser sees one static invitation-only
-page instead, so a lasting upstream session cannot cause a redirect loop. Sign-out ends
+page instead, so a lasting upstream session cannot cause a redirect loop. An attempt that expired or was interrupted says so and
+offers a new sign-in; it never mentions an invitation. A sign-in started from a project
+request returns to that request when the customer can read it in their current workspace,
+and to the home page otherwise. Only its opaque ID is kept, in the server-side session. Sign-out ends
 the portal session and the ZITADEL session, then lands on the public site. Upstream
 deactivation prevents new login but does not instantly revoke portal sessions;
 revoke portal membership/sessions for immediate denial and test each boundary.
@@ -570,6 +573,52 @@ include it in resource/security accounting. Measure ZITADEL including login, Dex
 PostgreSQL, portal and any gateway/mail fixture at idle and during login. Report
 versions, platform, duration and failures. Summed process RSS double-counts some
 shared pages; it is not unique physical RAM or a production container limit.
+
+### Check the signed-in portal
+
+The [Check - Signed-In Portal](../.github/workflows/check-signed-in-portal.yaml) workflow walks a
+released portal as made-up people, so nobody has to sign in to production to get that evidence.
+Start it by hand, and name a portal version or leave the field empty for the latest release:
+
+```sh
+gh workflow run check-signed-in-portal.yaml --repo devantler-tech/business-site -f version=3.133.6
+```
+
+It starts the portal, the sign-in broker and the sign-in service on a closed Docker network, and
+reads their versions and settings from the platform repository. The run's summary names the versions
+and each step that passed. A real Chrome browser then walks these steps:
+
+1. The operator signs in with a second factor, creates a workspace and invites a customer.
+2. The customer opens the emailed invitation, chooses a password, adds a second factor and
+   reaches the portal.
+3. The customer saves a contact address that the sign-in provider doesn't know and asks the provider to
+   confirm it. It stays unconfirmed, and the page says what to do.
+4. The customer saves and confirms the address they sign in with. The portal shows it as confirmed,
+   and no email is sent.
+5. The customer opts out of review emails, signs out and signs in again. The choice is still there.
+6. Requests still opens after the sign-in proof has expired. When the session has ended, it asks the
+   customer to sign in again, and then it opens.
+7. The customer sends a request, and the operator prepares an offer and shares it. The customer
+   accepts it, and the recorded agreement shows the scope, the prices and the time of acceptance.
+8. The operator shares a new offer with another scope and other prices. The agreement still shows
+   what the customer accepted.
+9. The operator removes the customer from the workspace. The customer is now a former customer
+   with 30 days until the account has to be deleted, and the password still works.
+10. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
+    refuses the old password.
+
+These parts differ from production: payments, invoicing and the staff sign-in are left out, the
+emails end in a local inbox, and the project, client and accounts are created by the script instead
+of the platform's setup job. The account is deleted through the sign-in service's own interface, not
+by pressing the button in its console. A setting that production fills in and the script doesn't know
+stops the check.
+
+Contact confirmation is switched off in production, so customers don't see it there yet. The check
+switches it on for its own portal, and the summary says so for as long as production leaves it out.
+Production's sign-in proof lasts five minutes. The check uses 30 seconds, and stops if production's
+five minutes ever change. It reads from the portal's database that the session ends 30 minutes after
+the sign-in, and then moves that end to now instead of waiting.
+The front door to the sign-in broker takes only the methods and paths that production's route takes.
 
 ### Local native acceptance — 23 October 2026
 

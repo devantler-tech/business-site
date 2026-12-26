@@ -91,7 +91,7 @@ func (o hostingNoticeOutcome) message() mail.Message {
 	return mail.Message{
 		ID: "hosting-outcome-" + o.reportID + "-" + strconv.Itoa(o.revision),
 		To: o.recipient, Subject: subject,
-		Body: outcome + "\n\n" + reference + ": " + o.reportID + "\n\n" + redress + "\n" + o.redress + "\n",
+		Body: outcome + "\n\n" + reference + ": " + o.reportID + "\n\n" + redress + "\n" + o.redress + "\n\n" + mailContact(o.locale) + "\n",
 	}
 }
 

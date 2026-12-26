@@ -120,12 +120,14 @@ jobs:
         run: bash scripts/check-svelte-frontend.sh
       - name: Verify native content and publication refusals
         run: |
-          node --test scripts/public-build.test.mjs scripts/public-build-contract.test.mjs scripts/package-profile-contract.test.mjs
+          node --test scripts/public-build.test.mjs scripts/public-build-contract.test.mjs scripts/package-profile-contract.test.mjs scripts/scheduled-site.test.mjs
           node --test scripts/theme.test.mjs scripts/visitor-privacy.test.mjs scripts/journal-navigation.test.mjs
           node --test scripts/customer-scope-rollout.test.mjs scripts/vat-prices-retirement.test.mjs scripts/proposal-offerings.test.mjs
           node --test scripts/vat-activation.test.mjs scripts/fresh-publication.test.mjs
           node --test scripts/public-tools.test.mjs scripts/public-products.test.mjs scripts/submit-indexnow.test.mjs
           bash scripts/journal-history.test.sh
+          bash scripts/check-launch-day.test.sh
+          bash scripts/launch-day-recorded.test.sh
       - name: Build
         working-directory: .
         env:
@@ -576,7 +578,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: devantler-tech/platform
-          ref: 78b675a429ccc509be1374ec5fcd0615c870a2cf # Platform #8444
+          ref: f07f7445823cfc80f31188b709ec0f0e54cab52b # Platform #8708
           path: .tenant-policy-source
           persist-credentials: false
       - name: Setup Go for the Platform WebApp compiler
@@ -598,10 +600,7 @@ jobs:
             [.[] | select(.kind == "WebApp")]
             | if length == 1 then .[0] else error("expected exactly one production WebApp") end
           ' > "$work/application.json"
-          # The pinned Platform script downloads its schemas once and stops at the first
-          # refusal. Remove this when the pin includes Platform #8515, which retries itself.
-          printf '%s\n' 'retry = 5' 'retry-all-errors' 'retry-delay = 10' > "$work/.curlrc"
-          CURL_HOME="$work" bash .tenant-policy-source/scripts/tests/test-webapp-compiler.sh \
+          bash .tenant-policy-source/scripts/tests/test-webapp-compiler.sh \
             --render-admission-children "$work/application.json" "$work/children.json"
           printf 'directory=%s\n' "$work" >> "$GITHUB_OUTPUT"
       - name: Setup Go for the Platform admission checker
@@ -788,6 +787,20 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  lint-repository:
+    name: Lint the whole repository
+    # The merge queue only takes pull requests that already passed this scan.
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@2ba0511185299381907475ab926034324e0248ef # v28.1.0
+    with:
+      flavor: cupcake
+      validate-workflow-queues: true
+      # This one still has old findings (#1405). Every other linter must be clean. Remove
+      # it when its findings are gone; the check gives a notice when they are.
+      linters-with-open-findings: TYPESCRIPT_STANDARD
+
   # Required checks report every validator and the signed-image publication.
   status:
     name: CI - Required Checks
@@ -808,6 +821,7 @@ jobs:
       - test-portal-quality
       - test-tenant-admission
       - test-combined-runtime
+      - lint-repository
       - publish-container
     steps:
       - name: Check job results
@@ -827,6 +841,7 @@ jobs:
             ${{ needs.test-portal-quality.result }}
             ${{ needs.test-tenant-admission.result }}
             ${{ needs.test-combined-runtime.result }}
+            ${{ needs.lint-repository.result }}
             ${{ needs.publish-container.result }}
       - name: Require actual main-push container publication
         if: >-
@@ -966,8 +981,17 @@ jobs:
             -a "devantler.run-attempt=$RUN_ATTEMPT"
             -a "devantler.workflow-sha=$WORKFLOW_SHA"
           )
+          # The registry can list a new signature or attestation a moment late, so look again before failing.
+          verify_when_listed() {
+            local delay
+            for delay in 2 5 10 20; do
+              if "$@"; then return; fi
+              sleep "$delay"
+            done
+            "$@"
+          }
           cosign sign --yes "${annotations[@]}" "$PUBLISHED_IMAGE"
-          cosign verify --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "${annotations[@]}" "$PUBLISHED_IMAGE" > runtime-dist/container-publication/signature.json
+          verify_when_listed cosign verify --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "${annotations[@]}" "$PUBLISHED_IMAGE" > runtime-dist/container-publication/signature.json
           jq -n --arg identity "$WORKFLOW_IDENTITY" --arg sha "$SOURCE_SHA" \
             --arg ci "$CI_RUN_ID" --arg attempt "$CI_RUN_ATTEMPT" --arg run "$RUN_ID" --arg digest "$public_digest" '{
               builder: {id: $identity},
@@ -990,7 +1014,7 @@ jobs:
               materials: [{uri: "git+https://github.com/devantler-tech/business-site", digest: {sha1: $sha}}]
             }' > runtime-dist/container-publication/provenance.json
           cosign attest --yes --type slsaprovenance --predicate runtime-dist/container-publication/provenance.json "$PUBLISHED_IMAGE"
-          cosign verify-attestation --type slsaprovenance --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$PUBLISHED_IMAGE" > runtime-dist/container-publication/attestation.json
+          verify_when_listed cosign verify-attestation --type slsaprovenance --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$PUBLISHED_IMAGE" > runtime-dist/container-publication/attestation.json
           # Check the signed statement's actual subject and source, not only that
           # some statement exists under this publisher's identity.
           jq -es --arg sha "$SOURCE_SHA" --arg digest "${digest#sha256:}" '[.[] | .payload | @base64d | fromjson | select(.predicateType == "https://slsa.dev/provenance/v0.2" and .predicate.invocation.configSource.digest.sha1 == $sha and any(.subject[]; .digest.sha256 == $digest))] | length > 0' runtime-dist/container-publication/attestation.json
