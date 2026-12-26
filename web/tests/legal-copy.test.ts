@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
 import { hostedProcessorLines } from '../../src/components/business/processors.ts'
+import { launchEnds } from '../../src/components/business/business-copy.ts'
+import { paceAvailability } from '../../src/components/business/addons.ts'
 
 const flat = (page: LegalPage): string => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
   typeof block === 'string' ? [block] : 'list' in block ? [...block.list] : block.links.map(link => link.label))])].join('\n')
@@ -327,5 +329,46 @@ void test('the privacy notice describes Trustpilot as an external link', () => {
     const notice = flat(legalPage('privacy', locale, true))
     assert.match(notice, locale === 'da' ? /åbner Trustpilots hjemmeside/ : /opens Trustpilot’s website/)
     assert.doesNotMatch(notice, /Tillad Trustpilot|Allow Trustpilot|180 dage|180 days/)
+  }
+})
+
+void test('the terms name the offer end date, card permission, code rights, defects and moving in both languages', () => {
+  const cases = [
+    {
+      locale: 'en',
+      phrases: [
+        `runs until and including ${launchEnds.en} at the latest`,
+        'Payment by invoice is only for customers in Denmark. Monthly payments through Stripe are by card only.',
+        'you can withdraw your permission for future card payments at any time',
+        'you get the rights I hold to the code and design made specifically for you',
+        'You can complain about a defect for at least two years after delivery.',
+        'The requirement to write within a reasonable time does not apply to you.',
+        'you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move.',
+        'I delete the project’s content and data from the platform, and the backup copies no later than 30 days after that.'
+      ],
+      gone: /Launch offer|launch price|\(købeloven\) may apply/
+    },
+    {
+      locale: 'da',
+      phrases: [
+        `dog senest til og med ${launchEnds.da}`,
+        'Betaling via faktura er kun for kunder i Danmark. Månedlige betalinger gennem Stripe sker kun med kort.',
+        'kan du altid trække din tilladelse til fremtidige betalinger på kortet tilbage',
+        'får du de rettigheder, jeg har, til den kode og det design, der er lavet specielt til dig',
+        'Du kan klage over en mangel i mindst to år efter leveringen.',
+        'Kravet om at skrive inden rimelig tid gælder ikke for dig.',
+        'kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen.',
+        'sletter jeg projektets indhold og data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
+      ],
+      gone: /kan købelovens/
+    }
+  ] as const
+  for (const { locale, phrases, gone } of cases) {
+    for (const revised of [false, true]) {
+      const text = flat(legalPage('terms', locale, true, revised))
+      for (const phrase of phrases) assert.ok(text.includes(phrase), `${locale}, revised ${String(revised)}: ${phrase}`)
+      assert.doesNotMatch(text, gone)
+    }
+    assert.ok(flat(legalPage('terms', locale, true, true)).includes(paceAvailability[locale]), `${locale}: the Pace terms say who can order it`)
   }
 })
