@@ -360,7 +360,7 @@ void test('the terms name the offer end date, card permission, code rights, defe
         'kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen.',
         'sletter jeg dine data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
       ],
-      gone: /kan købelovens mangelsregler finde anvendelse/
+      gone: /kan købelovens/
     }
   ] as const
   for (const { locale, phrases, gone } of cases) {
