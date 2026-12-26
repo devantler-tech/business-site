@@ -348,11 +348,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		page.DeliveryRequired = deliveryWindowRequired
 		page.DeliveryShareReady = deliveryShareReady
 		page.UpdateTermsEnabled = updatesEnabled
+		page.HostingEndMissing = page.offersWithoutHostingEnd()
 		if version, ok := proposalNumber(q.Get("reissue"), 50); ok {
 			for i := range proposals {
 				draft := &proposals[i]
 				if draft.Version == version && ((deliveryWindowRequired && draft.MissingDeliveryWindow()) ||
-					(updatesEnabled && draft.MissingUpdateTerms()) || (sharingEnabled && (draft.InvalidAppointmentPrice() || page.NeedsSchedule(*draft)))) {
+					(updatesEnabled && draft.MissingUpdateTerms()) || (sharingEnabled && (draft.InvalidAppointmentPrice() || page.NeedsSchedule(*draft) || page.HostingEndMissing[version]))) {
 					page.Reissue = draft
 					break
 				}
@@ -608,6 +609,7 @@ type triagePageData struct {
 	ProposalsEnabled     bool
 	Proposals            []projectProposal
 	Reissue              *projectProposal
+	HostingEndMissing    map[int]bool // by offer version, read before the agent view redacts the offer's text
 	DeliveryRequired     bool
 	DeliveryShareReady   bool
 	UpdateTermsEnabled   bool
