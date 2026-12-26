@@ -300,8 +300,11 @@ The same job deletes a report of illegal content, with its decisions and message
 the decision can be answered until then. A case is closed once its newest decision is recorded,
 the reporter who left an email address has been sent it, and a restricted customer has been sent
 the statement of reasons. The last of these starts the year, and a newer decision starts it again.
-A report without a decision, or with a message that is unsent, blocked or unconfirmed, still needs
-somebody and is never deleted, however old it is. The audit log keeps the report's reference, never
+A report without a decision, or whose decision email or statement is unsent, blocked or
+unconfirmed, still needs somebody and is never deleted, however old it is. The portal cannot yet
+record that such a message was handled in another way; a new decision that is sent closes the case.
+A complaint does not hold a closed report by itself. Record a new decision when the complaint
+arrives and send it once the complaint is answered: until then the report stays. The audit log keeps the report's reference, never
 its text, for its own period.
 
 The job prints only how many former clients lost records and how many closed content reports went.

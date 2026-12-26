@@ -30,13 +30,18 @@ func addHostingRetentionCase(t *testing.T, db *pgxpool.Pool, due time.Time, c ho
 		fixtureExec(t, db, `INSERT INTO portal_hosting_notice_decisions(report_id,revision,outcome,facts,basis,measure,redress,recorded_at)
  VALUES($1,$2,$3,'Fictional facts','Fictional ground','Fictional measure','Fictional redress',$4)`, id, revision, outcome, at)
 	}
+	post := func(state string, at time.Time) {
+		fixtureExec(t, db, `INSERT INTO portal_hosting_notice_statements(report_id,revision,workspace_id,contact_revision,recipient_sha256,locale,subject,body,attempt_count,state,state_changed_at)
+ VALUES($1,$2,'fixture-workspace',1,decode(repeat('00',32),'hex'),'en','Fictional statement','Fictional message',1,$3,$4)`, id, revision, state, at)
+	}
 	tell := func(state string, at time.Time) {
 		fixtureExec(t, db, `INSERT INTO portal_hosting_notice_outcomes(report_id,revision,attempt_count,state,state_changed_at)
  VALUES($1,$2,1,$3,$4)`, id, revision, state, at)
 	}
 	if c.earlier {
-		decide("no-restriction", received)
+		decide("restriction", received)
 		tell("sent", received)
+		post("sent", received)
 		revision++
 	}
 	if c.outcome != "" {
@@ -46,9 +51,7 @@ func addHostingRetentionCase(t *testing.T, db *pgxpool.Pool, due time.Time, c ho
 		tell(c.message, due.Add(c.messaged))
 	}
 	if c.letter != "" {
-		fixtureExec(t, db, `INSERT INTO portal_hosting_notice_statements(report_id,revision,workspace_id,contact_revision,recipient_sha256,locale,subject,body,attempt_count,state,state_changed_at)
- VALUES($1,$2,'fixture-workspace',1,decode(repeat('00',32),'hex'),'en','Fictional statement','Fictional message',1,$3,$4)`,
-			id, revision, c.letter, due.Add(c.posted))
+		post(c.letter, due.Add(c.posted))
 	}
 	return id
 }
@@ -86,6 +89,10 @@ func TestRetentionDeletesHostingReportsOneYearAfterTheCaseClosed(t *testing.T) {
 		{name: "customer's statement blocked", outcome: "restriction", decided: old, letter: "blocked", posted: old},
 		{name: "customer's statement unconfirmed", outcome: "restriction", decided: old, letter: "unconfirmed", posted: old},
 		{name: "customer told but not the reporter", email: email, outcome: "restriction", decided: old, letter: "sent", posted: old},
+		{name: "both told one year ago", email: email, outcome: "restriction", decided: old, message: "sent", messaged: old, letter: "sent", deleted: true},
+		{name: "both told, the reporter one day too late", email: email, outcome: "restriction", decided: old, message: "sent", messaged: day, letter: "sent", posted: old},
+		{name: "both told, the customer one day too late", email: email, outcome: "restriction", decided: old, message: "sent", messaged: old, letter: "sent", posted: day},
+		{name: "new restriction not sent to the customer", outcome: "restriction", decided: old, earlier: true},
 		{name: "new decision one day too young", outcome: "no-restriction", decided: day, earlier: true},
 		{name: "new decision not sent", email: email, outcome: "no-restriction", decided: old, earlier: true},
 		{name: "new decision closed one year ago", outcome: "no-restriction", earlier: true, deleted: true},
