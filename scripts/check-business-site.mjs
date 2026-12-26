@@ -115,7 +115,7 @@ for (const locale of ['en', 'da']) {
       assert.ok(offer && attr(offer, 'data-setup') === setup && attr(offer, 'data-monthly') === monthly);
     }
     const availability = nodes.find(node => hasClass(node, 'availability'));
-    assert.equal(text(availability).trim(), locale === 'da' ? 'Tager imod bestillinger nu – arbejdet starter i januar 2027' : 'Booking projects now – work starts January 2027');
+    assert.equal(text(availability).trim(), locale === 'da' ? 'Åben for nye projekter' : 'Open for new projects');
     const other = nodes.find(node => attr(node, 'data-offer') === 'other');
     assert.ok(other, 'Visitors can enquire about other requests');
     assert.equal(attr(other, 'data-setup'), undefined, 'Case-by-case work has no invented starting price');
@@ -165,7 +165,8 @@ for (const locale of ['en', 'da']) {
 for (const path of [...journalPaths(), ...readingPaths()]) navigation(all(parse(pageAt(path))), 'en');
 const covers = await readJournalCovers(resolve(fileURLToPath(new URL('..', import.meta.url))));
 const paths = new Set(), pixels = new Set();
-for (const {slug,path:sourcePath} of covers) {
+// A draft's cover is checked as a source asset, but no page is built for it.
+for (const {slug,path:sourcePath} of covers.filter(cover => !cover.draft)) {
   const nodes = all(parse(pageAt(`/blog/${slug}/`)));
   const figure = nodes.find(node => node.tagName === 'figure' && hasClass(node, 'sl-blog-cover'));
   const image = figure && all(figure).find(node => node.tagName === 'img');
