@@ -98,7 +98,9 @@ export async function buildContent() {
       write(css,rendered.css);
       body = `<link rel="stylesheet" href="${css}">`+body;
     }
-    const updated = committedContentDate(sourcePath);
+    // A scheduled post is written before it is published, so its first date is the publication date.
+    const committed = committedContentDate(sourcePath);
+    const updated = committed < post.date ? post.date : committed;
     write(`${path}index.html`,`<!doctype html><html lang="en"><head>${social(post,structured,preview)}</head><body><div class="sl-markdown-content">${body}</div><time datetime="${updated}">${dateLabel(updated)}</time></body></html>`);
   }
   const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:fh="http://purl.org/syndication/history/1.0"><channel><title>Devantler Tech | ${e(journalConfig.title)}</title><description>${e(journalDescription)}</description><link>https://devantler.tech/</link><language>en</language><fh:complete/><atom:link rel="self" href="https://devantler.tech/blog/rss.xml"/>`+

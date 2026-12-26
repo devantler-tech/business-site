@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBusinessCopy, formatDkk, launchAvailability, launchDiscount, launchSetupOf, searchCopy, vatInclusiveOffers } from "../../src/components/business/business-copy.ts";
+import { createBusinessCopy, formatDkk, launchAvailability, launchDiscount, launchEnds, launchSetupOf, searchCopy, vatInclusiveOffers, withdrawalCopy } from "../../src/components/business/business-copy.ts";
 import { publishedFaq, websiteFaq } from "../../src/components/business/faq-copy.ts";
 import { legalPage } from "../../src/components/business/legal-copy.ts";
 import { publishedOffer } from "../../src/components/business/published-offer.ts";
@@ -147,7 +147,7 @@ test("website answers follow the offer data and the revised terms", () => {
     for (const amount of [website.setup, website.monthly, website.setup + year, launchSetupOf(website.setup), launchSetupOf(website.setup) + year]) assert.ok(answer("first-year").includes(formatDkk(locale, amount)), `${locale}: ${amount}`);
     assert.ok(answer("first-year").includes(`${formatDkk(locale, launchSetupOf(website.setup) + year)}${locale === "da" ? "" : "."} ${launchAvailability(locale)}`), `${locale}: the caveat follows the launch price`);
     assert.ok(answer("without-hosting").includes(formatDkk(locale, website.setup)));
-    assert.match(answer("without-hosting"), locale === "da" ? /Introduktionsprisen gælder kun sammen med hosting/ : /The launch price only applies together with hosting/);
+    assert.match(answer("without-hosting"), locale === "da" ? /Introduktionsprisen gælder kun sammen med hosting/ : /The introductory price only applies together with hosting/);
     // No delivery time is promised (#903).
     for (const { question, answer: text } of entries) assert.doesNotMatch(question + text, /How long|Hvor lang tid|\b(?:weeks|uger)\b/i);
   }
@@ -157,7 +157,8 @@ test("the launch price is never named without its availability caveat", () => {
   for (const locale of locales) {
     const caveat = launchAvailability(locale);
     assert.match(caveat, new RegExp(`${launchDiscount.limit}`), `${locale}: the caveat names the order that ends the offer`);
-    assert.match(caveat, locale === "da" ? /Dit skriftlige tilbud bekræfter, om der stadig er en plads/ : /Your proposal confirms whether a launch place is still available/);
+    assert.ok(caveat.includes(launchEnds[locale]), `${locale}: the caveat names the last day`);
+    assert.match(caveat, locale === "da" ? /Dit skriftlige tilbud bekræfter, om der stadig er en plads/ : /Your proposal confirms whether the introductory price is still available/);
     // The same sentences close the launch note on the price cards, in every release.
     for (const offer of [false, true]) for (const identity of [false, true]) {
       assert.ok(createBusinessCopy(identity, offer)[locale].launchNote.endsWith(` ${caveat}`), `${locale}: the launch note ends with the caveat`);
@@ -274,5 +275,12 @@ test("structured data uses only types and properties schema.org defines for them
     };
     visit(data["@graph"], "@graph");
     assert.ok(checked > 20, `${locale}: the whole graph was checked`);
+  }
+});
+
+test("the right of withdrawal by the prices links to a section the terms have", () => {
+  for (const locale of ["en", "da"] as const) {
+    const { sections } = legalPage("terms", locale, true, true);
+    assert.equal(sections.filter(section => section.title === withdrawalCopy[locale].section).length, 1, locale);
   }
 });

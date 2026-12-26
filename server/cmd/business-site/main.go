@@ -197,6 +197,9 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 		if err != nil {
 			return err
 		}
+		if err := artifact.CheckScheduledTerms(); err != nil {
+			return errors.New("the terms must be the same in every scheduled version")
+		}
 		_, err = fmt.Fprintln(output, artifact.Digest())
 		return err
 	}
