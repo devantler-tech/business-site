@@ -43,9 +43,9 @@ func (s requestStage) Label(lang string) string {
 	case "proposal-accepted":
 		en, da = "Proposal accepted", "Tilbud accepteret"
 	case "proposal-declined":
-		en, da = "Offer declined", "Tilbud afvist"
+		en, da = "Proposal declined", "Tilbud afvist"
 	case "proposal-withdrawn":
-		en, da = "Offer withdrawn", "Tilbud trukket tilbage"
+		en, da = "Proposal withdrawn", "Tilbud trukket tilbage"
 	case "proposal-ready":
 		en, da = "Proposal ready for review", "Tilbud klar til gennemgang"
 	default:

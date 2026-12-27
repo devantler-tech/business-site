@@ -815,7 +815,7 @@ func TestCardEUOfferAnnouncesPricesWithoutVAT(t *testing.T) {
 		want     string
 	}{
 		"can order":    {want: "Your company has a valid VAT number in another EU country, so the prices on the order page are without VAT."},
-		"cannot order": {contacts: []numina.Contact{stranger}, want: "All prices in this offer include VAT."},
+		"cannot order": {contacts: []numina.Contact{stranger}, want: "All prices in this proposal include VAT."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := euOrderFixtureWithContacts(t, trial.contacts)

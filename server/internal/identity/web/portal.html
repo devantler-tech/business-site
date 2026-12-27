@@ -180,7 +180,7 @@
 {{else if eq .Kind `order-refused`}}
 {{/* cspell:words afgivet bestilt gennemgå været bestillingen fortsætte Ellers bestille bedt opstod teknisk sikkert tvivl ændring Adressen forkert måske midlertidig lidt tabt */}}
 <p role="alert">{{if eq .Lang `da`}}Siden kan have været åben for længe, eller noget kan være ændret, siden du åbnede den.{{else}}The page may have been open too long, or something may have changed since you opened it.{{end}}</p>
-<p>{{if eq .Lang `da`}}Åbn forespørgslen først. Har du allerede bestilt, kan du se bestillingen der og fortsætte derfra. Ellers kan du gennemgå tilbuddet og bestille. Log ind, hvis du bliver bedt om det. Kontakt Devantler Tech, hvis det sker igen.{{else}}Open the request first. If you have already ordered, you can see the order there and continue from it. If not, review the offer and place your order. Sign in if you are asked to. Contact Devantler Tech if it happens again.{{end}}</p>
+<p>{{if eq .Lang `da`}}Åbn forespørgslen først. Har du allerede bestilt, kan du se bestillingen der og fortsætte derfra. Ellers kan du gennemgå tilbuddet og bestille. Log ind, hvis du bliver bedt om det. Kontakt Devantler Tech, hvis det sker igen.{{else}}Open the request first. If you have already ordered, you can see the order there and continue from it. If not, review the proposal and place your order. Sign in if you are asked to. Contact Devantler Tech if it happens again.{{end}}</p>
 <a class="button" href="{{.RetryURL}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
 {{else if eq .Kind `order-unconfirmed`}}
 <p role="alert">{{if eq .Lang `da`}}Der opstod en teknisk fejl. Det er ikke sikkert, om din bestilling blev afgivet.{{else}}Something went wrong. It is not certain whether your order was placed.{{end}}</p>
@@ -221,7 +221,7 @@
   {{with .NextOffer -}}
   <ul class="workspace-actions" role="list" aria-label="{{if eq $.Lang `da`}}Næste handling{{else}}Next action{{end}}">
     <li class="workspace-primary-action"><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
-      <strong>{{if eq $.Lang `da`}}Gennemgå dit tilbud{{else}}Review your offer{{end}}</strong>
+      <strong>{{if eq $.Lang `da`}}Gennemgå dit tilbud{{else}}Review your proposal{{end}}</strong>
       <span>{{.Title}}</span>
     </a></li>
   </ul>

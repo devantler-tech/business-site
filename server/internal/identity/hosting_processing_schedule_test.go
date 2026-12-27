@@ -32,7 +32,7 @@ func TestNewHostedOrderRequiresItsProjectSchedule(t *testing.T) {
 	path := "/portal/requests/" + proposalRequestID
 	status, body, _ := b.request(http.MethodGet, path, nil, "")
 	if status != http.StatusOK || strings.Contains(body, `id="order-boundary"`) ||
-		!strings.Contains(body, "Devantler Tech needs to finish the data processing agreement in this offer before you can order.") {
+		!strings.Contains(body, "Devantler Tech needs to finish the data processing agreement in this proposal before you can order.") {
 		t.Errorf("hosted project without its schedule showed an unexpected checkout state: %d", status)
 	}
 	_, legacyTerms := b.svc.termsFor("en", true)
