@@ -49,7 +49,7 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, lang := range []string{"da", "en"} {
-		portal := "https://portal.devantler.tech/sign-in?lang=" + lang
+		portal := "https://portal.devantler.tech/sign-in?lang=" + lang + "&request=" + proposalRequestID
 		order := orderMail{
 			OrderID: reference, Placed: danishTime(time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC), lang), Collection: "card", CardPaymentMethods: "Visa/Mastercard, MobilePay",
 			BaseOneTimeDKK: 6000, OneTimeDKK: 6000, BaseMonthlyDKK: 300, MonthlyDKK: 300, MonthlyStart: "2027-01-01", VATSuffix: saleVAT{Treatment: vatDanish}.mailSuffix(lang, false),
