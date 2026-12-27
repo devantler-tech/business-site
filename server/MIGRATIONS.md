@@ -881,3 +881,15 @@ The migration adds a queue with one email per shared offer version, deleted toge
 offer, and records the language a request was written in. Offers that were shared
 earlier get no email. The runtime gets SELECT, INSERT and UPDATE on the queue. Apply v112 to both
 stores before deploying the runtime.
+
+## v113 holds each Pace feature until the operator releases it
+
+The migration adds an append-only table with one row per release of a feature request.
+The table belongs to the migration role, and the runtime reaches it only through four
+new functions. The candidate function for Pace now also requires a release for the
+current text by someone who is still an operator. Each release records the text revision,
+work event and the operator's assessment that hosting costs stay the same. A recorded
+higher hosting price still blocks work after a generic resume. The query planner can
+expect one price per order and month. The pricing calculation and grants stay the same.
+Features sent before the migration keep their projects and wait for review. Apply
+v113 to both stores before deploying the runtime.
