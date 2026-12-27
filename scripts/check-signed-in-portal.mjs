@@ -4,7 +4,7 @@
 //
 // Usage: PLATFORM=<platform checkout> node scripts/check-signed-in-portal.mjs <portal version>
 // cspell:words addext axllent Acreateserial configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
-// cspell:words mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
+// cspell:words forespørgsel portalen tilbud accepteret bestilling mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
@@ -888,6 +888,19 @@ async function shareOffer(office, request, version, { scope, deliverables, oneTi
   await press(office, `Share version ${version} for review`);
 }
 
+/** Wait for one email. The portal sends the emails in its queue once a minute. */
+async function emailed(to, subject) {
+  const query = encodeURIComponent(`to:${to} subject:"${subject}"`);
+  return until(
+    `the email "${subject}"`,
+    async () => {
+      const { messages } = await call("GET", `${inbox}/api/v1/search?query=${query}`);
+      return messages.length > 0 && call("GET", `${inbox}/api/v1/message/${messages[0].ID}`);
+    },
+    120,
+  );
+}
+
 /** The customer accepts the offer that is shared now. */
 async function acceptOffer(page, request) {
   await page.goto(`${portal}/requests/${request}?lang=en`);
@@ -945,6 +958,9 @@ async function acceptedTerms(office, page) {
 
 /** The customer orders the shared offer by invoice. */
 async function placesOrder(page, customer, request) {
+  const offer = await emailed(customer.email, "Your proposal has been updated");
+  const shown = `${portal}/requests/${request}?lang=en`;
+  assert.ok(offer.Text.includes(shown), "the email about the new offer does not lead to it");
   await acceptOffer(page, request);
   // The invoice needs an address, so the order waits for it.
   const order = page.getByRole("button", { name: "Order with obligation to pay", exact: true });
@@ -967,13 +983,17 @@ async function placesOrder(page, customer, request) {
   const number = (await page.locator(".recorded-order code").first().innerText()).trim();
   assert.match(number, /^\S{10,}$/, "the order page shows no order number");
 
-  const query = encodeURIComponent(`to:${customer.email} subject:"Order confirmation"`);
-  const mail = await until("the order confirmation", async () => {
-    const { messages } = await call("GET", `${inbox}/api/v1/search?query=${query}`);
-    return messages.length > 0 && call("GET", `${inbox}/api/v1/message/${messages[0].ID}`);
-  });
+  const mail = await emailed(customer.email, "Order confirmation");
   assert.ok(mail.Text.includes(number), "the order confirmation does not name the order");
   step("The customer adds an address and orders by invoice. The confirmation arrives by email with the order number.");
+
+  const operator = runtime["portal-settings"].match(/^PORTAL_OPERATOR_MAIL=(\S+)$/m)[1];
+  for (const subject of ["Ny forespørgsel i portalen", "Et tilbud er accepteret", "Ny bestilling i portalen"]) {
+    const { Text: text } = await emailed(operator, subject);
+    assert.ok(text.includes(`${portal}/operator/requests/${request}?lang=da`), `"${subject}" does not lead to the request`);
+    assert.doesNotMatch(text, /clara|opening hours/i, `"${subject}" shows something from the customer`);
+  }
+  step("The operator gets an email about the request, the accepted offer and the order, with nothing from the customer.");
 }
 
 /** The terms say that customers can follow their project in the portal. */
