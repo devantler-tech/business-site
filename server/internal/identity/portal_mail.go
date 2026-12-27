@@ -57,6 +57,7 @@ type mailContext struct {
 type orderMail struct {
 	CardPaymentMethods                                                   string
 	OrderID, Scope, Deliverables, OneTimeTerms, MonthlyTerms, Collection string
+	Request                                                              string // the request the order belongs to; the link opens it
 	OneTimeDKK, MonthlyDKK                                               int64
 	MonthlyStart, WithdrawUntil, WorkStartsFrom                          string
 	MonthlyBillingNotice                                                 string
@@ -91,7 +92,7 @@ Betaling: {{if .CompanyTestCheckout}}Stripe i testmiljø. Der trækkes ingen pen
 {{else if eq .Collection "card"}}{{.CardPaymentMethods}}
 {{else}}faktura. Betalingsvejledningen følger med fakturaen.
 {{end}}{{if or .CompanyTestCheckout (eq .Collection "card")}}Åbn ordren i portalen for at fortsætte med betalingen.
-{{end}}{{with .Portal}}Se ordren under "Dine projektforespørgsler":
+{{end}}{{with .Portal}}Se ordren her:
 {{.}}
 {{end}}{{if ne .Collection "internal"}}
 Har projektet brug for logo, tekst eller billeder fra dig, så send det til ned@devantler.tech, og skriv ordrenummeret. Skriv også dertil, hvis du har spørgsmål.
@@ -168,7 +169,7 @@ Payment: {{if .CompanyTestCheckout}}Stripe Test mode. No money is charged.
 {{else if eq .Collection "card"}}{{.CardPaymentMethods}}
 {{else}}invoice. Payment instructions come with the invoice.
 {{end}}{{if or .CompanyTestCheckout (eq .Collection "card")}}Open the order in the portal to continue to payment.
-{{end}}{{with .Portal}}View your order under "Your project requests":
+{{end}}{{with .Portal}}View your order here:
 {{.}}
 {{end}}{{if ne .Collection "internal"}}
 If your project needs a logo, text or images from you, send them to ned@devantler.tech with the order number. Write there too if you have questions.
@@ -267,7 +268,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 		lang = "da"
 	}
 	if strings.HasPrefix(mc.Portal, "https://") {
-		data.Portal = mc.Portal + "/sign-in?lang=" + lang
+		data.Portal = mc.Portal + "/sign-in?lang=" + lang + "&request=" + data.Request
 	}
 	if strings.HasPrefix(s.site, "https://") {
 		data.Terms = s.site + map[string]string{"da": "/da/terms/", "en": "/terms/"}[lang]
