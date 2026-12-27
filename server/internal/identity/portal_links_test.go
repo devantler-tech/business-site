@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 54, "issue-report.html": 12, "sign-up.html": 14} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 56, "issue-report.html": 12, "sign-up.html": 14} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -536,8 +536,14 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					return nil, err
 				}
 			}
-			for _, view := range []string{"workspace", "close", "remove", "closed", "cleanup", "cleanup-confirm", "purge-confirm", "new", "support", "pace-usage"} {
+			for _, view := range []string{"workspace", "close", "remove", "closed", "cleanup", "cleanup-confirm", "purge-confirm", "new", "support", "pace-usage", startProjectView} {
 				err := add(customerWorkspacePath, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					if view == startProjectView {
+						query := r.URL.Query()
+						query.Set("workspace", "fictional-workspace")
+						query.Set("view", view)
+						r.URL.RawQuery = query.Encode()
+					}
 					if view == "pace-usage" {
 						query := r.URL.Query()
 						query.Set("workspace", "fictional-workspace")
@@ -551,7 +557,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					detail := workspaceView{ID: "fictional-workspace", Name: "Fictional workspace", Manageable: true, Members: []workspaceMember{member}}
 					closed := closedCustomerWorkspace{ID: detail.ID, Name: detail.Name, PurgeState: "eligible", At: request.Submitted, RetentionStart: request.Submitted}
 					d.Title, d.Intro = detail.Name, ""
-					data := managementPage{pageData: d, View: view, Detail: &detail, SelectedMember: &member, SupportAvailable: true, SupportMembers: true,
+					data := managementPage{pageData: d, View: view, Detail: &detail, SelectedMember: &member, SupportAvailable: true, SupportMembers: true, ProjectsEnabled: true, ProjectKey: strings.Repeat("A", 26),
 						Invitations: []pendingInvitation{{Subject: "fictional-invitation", Workspace: detail.ID, Expires: request.Submitted, Person: customeridentity.Profile{Name: "Robin Example", Email: "robin@example.test"}}},
 						Closed:      []closedCustomerWorkspace{closed},
 						Purge:       &closed,
@@ -984,7 +990,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 				continue
 			}
 			switch values[0] {
-			case "pace-usage":
+			case "pace-usage", startProjectView:
 				if pattern == "GET "+customerWorkspacePath && validCustomerWorkspace(query.Get("workspace")) {
 					continue
 				}

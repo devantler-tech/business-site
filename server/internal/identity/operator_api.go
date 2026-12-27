@@ -189,6 +189,8 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 		enabled = b.foundation.proposalsReady
 	case agentProjectFeedbackRead:
 		enabled = b.foundation.projectProgressReady
+	case startProjectAction:
+		enabled = b.foundation.requestsReady
 	case hostingNoticeViewAction, hostingDecisionAction, hostingOutcomeAction, hostingStatementAction:
 		enabled = b.foundation.hostingNoticesReady
 	case issueReportViewAction:
@@ -219,7 +221,7 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 				status, outcome = http.StatusServiceUnavailable, "failed"
 			case errors.Is(err, errOperatorInput), errors.Is(err, errInvitationAccess):
 				status, outcome = http.StatusBadRequest, "refused"
-			case errors.Is(err, errWorkspaceStillBills):
+			case errors.Is(err, errWorkspaceStillBills), errors.Is(err, errRequestInProgress), errors.Is(err, errRequestConflict):
 				status, outcome = http.StatusConflict, "refused"
 			case err == errOperatorPageUnavailable && bound.kind == "operator" && !bound.mutating:
 				// A read-only native error page still needs the audit and authority checks.
@@ -272,13 +274,19 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 			case http.StatusOK:
 				http.Redirect(w, r, b.operatorFormReturn(r, route.action, result), http.StatusSeeOther)
 			case http.StatusConflict:
-				b.render(w, r, status, "operator-workspace-billing-error", "", "")
+				kind := "operator-workspace-billing-error"
+				if route.action == startProjectAction {
+					kind = "operator-project-exists-error"
+				}
+				b.render(w, r, status, kind, "", "")
 			case http.StatusBadRequest:
 				switch route.action {
 				case "invitations.create":
 					b.render(w, r, status, "operator-invitation-error", "", "")
 				case "workspaces.purge":
 					b.render(w, r, status, "operator-workspace-purge-error", "", "")
+				case startProjectAction:
+					b.render(w, r, status, "operator-project-error", "", "")
 				case linkBillingContactAction:
 					b.render(w, r, status, "operator-billing-contact-error", "", "")
 				default:
@@ -300,6 +308,9 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 			problem = "invalid or conflicting action"
 		case http.StatusConflict:
 			problem = "end active billing before deleting this workspace"
+			if route.action == startProjectAction {
+				problem = "the project exists or another one is in progress"
+			}
 		default:
 			problem = "unavailable"
 		}
@@ -315,6 +326,11 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 func (b *browser) operatorFormReturn(r *http.Request, action string, result []byte) string {
 	query := url.Values{"lang": {language(r)}}
 	switch {
+	case action == startProjectAction:
+		var project struct{ ID string }
+		if json.Unmarshal(result, &project) == nil && opaqueRequestID.MatchString(project.ID) {
+			return b.visible("/portal/operator/requests/"+project.ID) + "?" + query.Encode()
+		}
 	case action == deleteCustomerAccountAction:
 		if r.PostForm.Get("confirm") == "RETRY" {
 			query.Set("view", pendingDeletionsView)

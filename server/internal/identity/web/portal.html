@@ -30,7 +30,7 @@
 {{else}}
 <p>{{if eq .Lang "da"}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>
 {{end}}
-{{if .PastAppointments}}{{/* cspell:words aflyste */}}
+{{if .PastAppointments}}{{/* cspell:words aflyste åbent enten findes */}}
 <details class="appointment-history">
   <summary>{{if eq .Lang "da"}}Tidligere og aflyste aftaler{{else}}Past and cancelled appointments{{end}}</summary>
   <ol class="request-list" role="list">
@@ -124,6 +124,8 @@
 {{else if eq .Kind `operator-workspace-billing-error`}}<p role="alert">{{if eq .Lang `da`}}Afslut den løbende fakturering, før du sletter arbejdsområdet.{{else}}End active billing before deleting this workspace.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Kunder og arbejdsområder{{else}}Customers and workspaces{{end}}</a>
 {{else if eq .Kind `operator-workspace-purge-error`}}<p role="alert">{{if eq .Lang `da`}}Sletningen blev ikke gennemført. Gå tilbage til listen, og kontrollér arbejdsområdets status og navn.{{else}}Deletion did not go through. Return to the list and check the workspace’s status and name.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang `da`}}Tilbage til lukkede arbejdsområder{{else}}Back to closed workspaces{{end}}</a>
 {{else if eq .Kind `operator-billing-contact-error`}}<p role="alert">{{if eq .Lang `da`}}Kontakten kunne ikke tilknyttes. Kontrollér, at arbejdsområdets kontaktmail matcher præcis én ledig kontakt i Numina.{{else}}The contact could not be linked. Check that the workspace contact email matches exactly one available contact in Numina.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til arbejdsområder{{else}}Back to workspaces{{end}}</a>
+{{else if eq .Kind `operator-project-error`}}<p role="alert">{{if eq .Lang `da`}}Projektet blev ikke oprettet. Gå tilbage, og kontrollér type, navn og beskrivelse. Andre opgaver kan ikke have hosting, og arbejdsområdet skal være åbent.{{else}}The project was not created. Go back and check the type, title and description. Other requests cannot have hosting, and the workspace must be open.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til arbejdsområder{{else}}Back to workspaces{{end}}</a>
+{{else if eq .Kind `operator-project-exists-error`}}<p role="alert">{{if eq .Lang `da`}}Projektet blev ikke oprettet. Enten findes det allerede, eller også har kunden et andet projekt, der ikke er leveret endnu.{{else}}The project was not created. Either it already exists, or the customer has another project that has not been delivered yet.{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Se forespørgsler{{else}}View requests{{end}}</a>
 {{else if eq .Kind `operator-invitation-error`}}
 <p role="alert">{{if .InviteEmail}}{{range .InviteEmail}}{{.Text $.Lang}}{{end}}{{else if .InviteWorkspace}}{{if eq .Lang `da`}}Kontrollér kundens fulde navn og e-mail til login, og se, om kunden allerede har adgang til dette arbejdsområde.{{else}}Check the customer’s full name and sign-in email, and whether the customer already has access to this workspace.{{end}}{{else if eq .Lang `da`}}Vælg et aktivt arbejdsområde, og kontrollér kundens fulde navn og e-mail til login.{{else}}Choose an active workspace and check the customer’s full name and sign-in email.{{end}}</p>
 <div class="operator-actions">

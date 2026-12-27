@@ -62,7 +62,7 @@
     <dd>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd>
   </div>
   <div>
-    <dt>{{if eq $.Lang `da`}}Modtaget{{else}}Received{{end}}</dt>
+    <dt>{{if .StartedByOperator}}{{if eq $.Lang `da`}}Oprettet af Devantler Tech{{else}}Created by Devantler Tech{{end}}{{else if eq $.Lang `da`}}Modtaget{{else}}Received{{end}}</dt>
     <dd>{{template "request-submitted-time" .Submitted}}</dd>
   </div>
   {{- with $.OfferFollowUp}}
