@@ -1,5 +1,7 @@
 package zitadel
 
+// cspell:words loginname
+
 import (
 	"context"
 	"net/http"

@@ -1,5 +1,7 @@
 package zitadel
 
+// cspell:words loginname
+
 import (
 	"encoding/json"
 	"errors"
