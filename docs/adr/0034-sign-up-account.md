@@ -20,8 +20,8 @@ email, minutes after the first one.
   first sign-in accepts the invitation, like for every customer.
 - **The state is what exists, not a list of steps.** Every press finds the account by its address and makes only
   what is missing. A lock for each address makes two presses wait for each other.
-- **An account gets a workspace this way once.** An account that belongs to a workspace, has been invited to
-  one or did so earlier only gets the sign-in link.
+- **An account gets a workspace this way once.** An account that ever had access to a workspace, or
+  is invited to one, only gets the sign-in link.
 - **The sign-in service chooses the account's ID.** An ID made from the request would make retries simpler, but
   our own check refuses chosen IDs, because an old ID could bring back a deleted customer's access.
 
