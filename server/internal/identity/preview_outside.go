@@ -1,6 +1,8 @@
 package identity
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -214,4 +216,34 @@ func (s *Foundation) vatChecker() *vatChecks {
 		return nil
 	}
 	return &vatChecks{api: outsideVAT{}, known: map[string]vatAnswer{}}
+}
+
+// outsideProjectCode packs a fictional project, so the view reads no repository.
+type outsideProjectCode struct{}
+
+func (outsideProjectCode) Export(context.Context, string) ([]byte, string, error) {
+	var archive bytes.Buffer
+	pack := zip.NewWriter(&archive)
+	file, err := pack.Create("README.md")
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := file.Write([]byte("# Example project\n")); err != nil {
+		return nil, "", err
+	}
+	if err := pack.Close(); err != nil {
+		return nil, "", err
+	}
+	return archive.Bytes(), strings.Repeat("0", 40), nil
+}
+
+// projectCode is the portal's export of a project's code, or nil without one.
+func (s *Foundation) projectCode() ProjectCode {
+	if !s.isCustomerView() {
+		return s.code
+	}
+	if s.previewAuthority.projectCode() == nil {
+		return nil
+	}
+	return outsideProjectCode{}
 }

@@ -744,6 +744,17 @@
     {{end}}
   </div>
   {{end}}
+  {{if .CodeOffered}}{{/* cspell:words hent koden færdige filer kun bruges hos zip */}}
+  <div id="project-code">
+    <h3>{{if eq .Lang `da`}}Hent koden{{else}}Download the code{{end}}</h3>
+    <p id="project-code-help">{{if eq .Lang `da`}}Du får den færdige kode til dit projekt i en zip-fil. Filer, der kun bruges til hosting hos os, er ikke med.{{else}}You get the finished code for your project in a zip file. Files that are only used for hosting with us are left out.{{end}}</p>
+    <form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/code">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <button type="submit" aria-describedby="project-code-help">{{if eq .Lang `da`}}Hent zip-fil{{else}}Download zip file{{end}}</button>
+    </form>
+  </div>
+  {{end}}
 </section>{{end -}}
 
 {{define "recorded-project-feedback" -}}
