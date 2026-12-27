@@ -1,3 +1,5 @@
+// cspell:words hente
+
 package identity
 
 import (
