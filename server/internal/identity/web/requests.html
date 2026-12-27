@@ -138,14 +138,14 @@
 {{if .Review}}<div class="project-offer-decisions">
 {{end}}{{if and .Review (not .AcceptanceHeld)}}<form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-acceptance"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="context_key" value="{{.Review.Key}}"><p id="consent-boundary">{{if eq .Lang `da`}}Tjek omfang, priser og vilkår. Hvis tilbuddet ændres, skal du gennemgå den nye version.{{else}}Check the scope, prices and terms. If the offer changes, you’ll need to review the new version.{{end}}</p><label for="confirm-proposal"><input id="confirm-proposal" type="checkbox" name="confirm" value="yes" required aria-describedby="consent-boundary">{{if eq .Lang `da`}}Jeg accepterer denne version af tilbuddet{{else}}I accept this version of the proposal{{end}}</label><button type="submit">{{if eq .Lang `da`}}Bekræft dette tilbud{{else}}Confirm this proposal{{end}}</button></form>
 {{else if and (not $offerReady) (not .Review) (or .CanAccept .CanDecline)}}{{template "review-current-offer" .}}{{end}}
-{{if and .Review .CanDecline}}<form class="offer-decline" method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-decline">
+{{if and .Review .CanDecline}}<details class="offer-decline"><summary>{{if eq .Lang `da`}}Afvis tilbud{{else}}Decline offer{{end}}</summary><form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-decline">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}">
 <input type="hidden" name="lang" value="{{.Lang}}">
 <input type="hidden" name="context_key" value="{{.Review.Key}}">
 <input type="hidden" name="confirm" value="yes">
-<button type="submit" class="operator-secondary" aria-describedby="offer-decline-note">{{if eq .Lang `da`}}Afvis tilbud{{else}}Decline offer{{end}}</button>
-<p id="offer-decline-note">{{if eq .Lang `da`}}Du kan redigere din forespørgsel igen, hvis du afviser dit første tilbud.{{else}}Declining reopens editing if you haven’t accepted an offer.{{end}}</p>
-</form>{{end -}}
+<p id="offer-decline-note">{{if eq .Lang `da`}}Vil du have noget ændret, så skriv til <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>, før du afviser. Du kan redigere din forespørgsel igen, hvis du afviser dit første tilbud.{{else}}If you want something changed, write to <a href="mailto:ned@devantler.tech">ned@devantler.tech</a> before you decline. Declining reopens editing if you haven’t accepted an offer.{{end}}</p>
+<button type="submit" class="operator-secondary" aria-describedby="offer-decline-note">{{if eq .Lang `da`}}Ja, afvis tilbuddet{{else}}Yes, decline this offer{{end}}</button>
+</form></details>{{end -}}
 {{if .Review}}</div>
 {{end}}{{end}}</section>{{if $declined}}</details>{{end}}{{end}}{{if $discloseRequest}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
 {{if not $ordered}}{{template "order-confirmation-download" .}}{{end -}}
