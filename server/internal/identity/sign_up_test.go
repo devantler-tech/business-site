@@ -1,11 +1,12 @@
 package identity
 
-// cspell:words fornavn efternavn
+// cspell:words fornavn efternavn fyldt
 
 import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -277,5 +278,37 @@ func TestSignUpsAreDeletedAfterADay(t *testing.T) {
 			t.Errorf("%s: the wrong requests are left", name)
 		}
 		fixtureExec(t, migrator, `DELETE FROM portal_sign_up_requests`)
+	}
+}
+
+func TestSignUpSaysWhoCanHaveAnAccount(t *testing.T) {
+	b := signUpFixture(t, noAccounts)
+	for lang, who := range map[string]string{"en": "18 or older", "da": "fyldt 18 år"} {
+		status, page, _ := b.request(http.MethodGet, signUpPath+"?lang="+lang, nil, "")
+		if status != http.StatusOK || !strings.Contains(page, who) || !strings.Contains(page, "privacy/") || !strings.Contains(page, "terms/") {
+			t.Errorf("%s: the page does not say who can have an account, or link the texts: %d", lang, status)
+		}
+		// Nobody has to agree to marketing or state an age, and no box is ticked beforehand.
+		if strings.Contains(page, "checkbox") || strings.Contains(page, `type="date"`) || strings.Contains(page, `type="number"`) {
+			t.Errorf("%s: the form asks for more than it needs", lang)
+		}
+	}
+}
+
+func TestRefusedSignInFollowsSignUp(t *testing.T) {
+	b := signUpFixture(t, noAccounts)
+	portal := &browser{foundation: b.svc}
+	for _, open := range []bool{true, false} {
+		setFixturePortalFlags(t, b, []string{"portal-identity", "portal-sign-up"}, []any{true, open})
+		for lang, only := range map[string]string{"en": "invitation-only", "da": "kræver en invitation"} {
+			for _, kind := range []string{"error", "no-access"} {
+				r := httptest.NewRequest(http.MethodGet, "/portal/sign-in?lang="+lang, nil)
+				w := httptest.NewRecorder()
+				portal.render(w, r, http.StatusForbidden, kind, "", "token")
+				if page := w.Body.String(); strings.Contains(page, only) == open || !strings.Contains(page, "Devantler Tech") {
+					t.Errorf("%s %s with sign-up open=%t: the page names the wrong way in", lang, kind, open)
+				}
+			}
+		}
 	}
 }

@@ -1,9 +1,12 @@
+// cspell:words fyldt handler vegne virksomhed konto oprette ved selv slettes
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
 import { hostedProcessorLines } from '../../src/components/business/processors.ts'
 import { launchEnds } from '../../src/components/business/business-copy.ts'
 import { paceAvailability } from '../../src/components/business/addons.ts'
+import { homePortalCopy } from '../../src/components/business/portal-copy.ts'
 
 const flat = (page: LegalPage): string => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
   typeof block === 'string' ? [block] : 'list' in block ? [...block.list] : block.links.map(link => link.label))])].join('\n')
@@ -367,5 +370,41 @@ void test('the terms name the offer end date, card permission, code rights, defe
       assert.doesNotMatch(text, gone)
     }
     assert.ok(flat(legalPage('terms', locale, true, true)).includes(paceAvailability[locale]), `${locale}: the Pace terms say who can order it`)
+  }
+})
+
+void test('the texts about accounts that visitors create themselves appear only when sign-up is open', () => {
+  const portalServer = (file: string): string => readFileSync(new URL(`../../server/internal/identity/${file}`, import.meta.url), 'utf8')
+  const kept = /signUpCurrent = `asked_at>clock_timestamp\(\)-interval '(\d+) hours'`/.exec(portalServer('sign_up.go'))?.[1]
+  assert.ok(kept !== undefined, 'the portal names how long it keeps a request')
+  const cases = {
+    en: { invited: /is by invitation\.|your invited portal account/, period: `deleted after ${kept} hours`, who: 'if you are 18 or older, or if you act for a company', own: /creating an account yourself or by invitation/ },
+    da: { invited: /devantler\.tech efter invitation\.|du er inviteret til/, period: `slettes efter ${kept} timer`, who: 'hvis du er fyldt 18 år, eller hvis du handler på vegne af en virksomhed', own: /ved selv at oprette en konto eller efter invitation/ }
+  } as const
+  for (const locale of ['en', 'da'] as const) {
+    const { invited, period, who, own } = cases[locale]
+    const closed = flat(legalPage('privacy', locale, true, true, true, true))
+    assert.match(closed, invited)
+    assert.doesNotMatch(closed, own)
+    assert.ok(!closed.includes(who))
+    const open = flat(legalPage('privacy', locale, true, true, true, true, true))
+    assert.doesNotMatch(open, invited)
+    assert.match(open, own)
+    assert.ok(open.includes(period), `${locale} the notice and the portal agree on how long a request is kept`)
+    assert.ok(open.includes(who))
+    assert.ok(portalServer('web/sign-up.html').includes(who), `${locale} the portal says the same about who can have an account`)
+    assert.equal(flat(legalPage('privacy', locale, false, true, true, true, true)), flat(legalPage('privacy', locale, false, true, true, true)), 'nothing without the portal')
+    assert.deepEqual(legalPage('terms', locale, true, true, true, true, true), legalPage('terms', locale, true, true, true, true))
+  }
+})
+
+void test('the home page offers an account of your own only when sign-up is open', () => {
+  for (const locale of ['en', 'da'] as const) {
+    const closed = homePortalCopy(locale, false); const open = homePortalCopy(locale, true)
+    assert.equal(closed.signUp, undefined)
+    assert.match(closed.contactFirst, /invitation/)
+    assert.equal(open.signUp?.href, `https://portal.devantler.tech/sign-up?lang=${locale}`)
+    assert.doesNotMatch(open.contactFirst + open.instructions, /invit/i)
+    assert.equal(open.href, closed.href)
   }
 })

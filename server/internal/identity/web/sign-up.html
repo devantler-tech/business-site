@@ -1,5 +1,5 @@
 <!doctype html>
-{{/* cspell:words mappe handelsbetingelserne lidt linket skrev lykkedes igennem uønsket hjælper bekræftet vælg vælge adgangskode bagefter totrinslogin allerede glemt */}}
+{{/* cspell:words fyldt mappe handelsbetingelserne lidt linket skrev lykkedes igennem uønsket hjælper bekræftet vælg vælge adgangskode bagefter totrinslogin allerede glemt */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1">
@@ -7,6 +7,7 @@
     <h1>{{.Title}}</h1>
     {{if eq .State ""}}
       <p>{{if eq .Lang "da"}}Skriv dit navn og din e-mailadresse. Så sender vi et link, der bekræfter, at adressen er din.{{else}}Enter your name and email address. We’ll send you a link that confirms the address is yours.{{end}}</p>
+      <p>{{if eq .Lang "da"}}Du kan få en konto, hvis du er fyldt 18 år, eller hvis du handler på vegne af en virksomhed.{{else}}You can have an account if you are 18 or older, or if you act for a company.{{end}}</p>
     {{else if eq .State "asked"}}
       <p>{{if eq .Lang "da"}}Vi har sendt en e-mail til den adresse, du skrev. Åbn linket i den inden for 24 timer.{{else}}We’ve sent an email to the address you entered. Open the link in it within 24 hours.{{end}}</p>
       <p>{{if eq .Lang "da"}}Kommer den ikke inden for et par minutter, så se i din mappe med uønsket mail, eller prøv igen.{{else}}If it doesn’t arrive within a few minutes, check your spam folder or try again.{{end}}</p>
