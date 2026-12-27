@@ -344,6 +344,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		}
 	}
 	page := b.triagePage(r, rows, id, filter)
+	page.SignUpOpen = signUpOpen
 	page.PracticeAvailable = b.foundation.clientPreview != nil
 	page.FilterUnavailable = filterUnavailable
 	page.Payments = payments
@@ -567,7 +568,7 @@ func (b *browser) loadInboxDeliveryReviews(r *http.Request, requests []projectRe
 // triagePage builds presentation only, after showTriage's current authority and
 // bounded data reads. The link contract uses the same cursor/language builder.
 func (b *browser) triagePage(r *http.Request, rows []projectRequest, id string, filter triageListQuery) triagePageData {
-	page := triagePageData{pageData: b.data(r, "triage", "", ""), Requests: rows, Detail: id != "", triageListQuery: filter, SignUpOpen: signUpOpen}
+	page := triagePageData{pageData: b.data(r, "triage", "", ""), Requests: rows, Detail: id != "", triageListQuery: filter}
 	page.Title = "Project request inbox"
 	page.Intro = "Oldest requests first."
 	page.Boundary = "Not approved for work"
