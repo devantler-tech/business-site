@@ -611,7 +611,7 @@ Customers never see it. An email that nobody can match to a customer stays in th
 
 ### What a project waits for
 
-A status tells the customer what to do (`portal_project_progress_notes`, migration v125):
+A status tells the customer what to do (`portal_project_progress_notes`, migration v126):
 
 - *Waiting for your input* needs a message about what is missing.
 - *Ready for review* needs an https link to what is ready, and can have a message.
@@ -652,6 +652,9 @@ way. Without the setting nothing is recorded or sent.
   comes an hour after the last one at the earliest, with everything reported since.
 - Customers who open a workspace themselves share one email as well (migration v121): it says how many they are and
   how many requests they sent before their first order. The next one comes an hour later at the earliest.
+- A customer who answers that a delivery has a problem, or that they have a question, gives one email (migration
+  v125). An answer that it works gives none. The request list marks the request and can show only these, until the
+  operator chooses *Mark the answer as dealt with* on the request (`portal_feedback_follow_ups`).
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The

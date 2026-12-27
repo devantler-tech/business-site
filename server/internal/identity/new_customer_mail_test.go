@@ -63,7 +63,8 @@ func TestNewCustomersShareOneEmailAnHour(t *testing.T) {
 			t.Errorf("the emails do not say %q once", want)
 		}
 	}
-	if text := strings.ToLower(all); strings.Contains(text, "fictional") || strings.Contains(text, "ada") {
+	// A request's own ID is in capitals, so it can hold "ADA" by chance.
+	if strings.Contains(strings.ToLower(all), "fictional") || strings.Contains(all, "Ada") || strings.Contains(all, "ada") {
 		t.Error("an email contains something from a customer")
 	}
 }

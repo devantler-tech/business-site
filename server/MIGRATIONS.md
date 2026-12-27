@@ -967,8 +967,15 @@ review or is delivered. A row goes with its request and holds no address and not
 backfilled, so earlier changes get no email. The runtime gets SELECT, INSERT and UPDATE on the queue. Apply v124 to
 both stores before deploying the runtime.
 
-## v125 tells the customer what their project waits for
+## v125 follows up when a customer is not happy with a delivery
+
+The migration gives the list from v115 room for a customer's answer to a delivery, and adds a table that says when
+the operator dealt with one. A row holds nothing from the answer and goes with it. Nothing is backfilled, but answers
+from the last seven days are announced. The runtime may read and add rows, never change them. Apply v125 to both
+stores before deploying the runtime.
+
+## v126 tells the customer what their project waits for
 
 The migration adds a table with the message and the link that belong to a shared status. A correction adds a row, and
 the newest one is shown. The rows go with their status and its request. Nothing is backfilled, so earlier statuses look
-as before. The runtime may read and add rows, never change them. Apply v125 to both stores before deploying the runtime.
+as before. The runtime may read and add rows, never change them. Apply v126 to both stores before deploying the runtime.
