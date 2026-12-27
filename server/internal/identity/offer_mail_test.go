@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words klar opdateret
+// cspell:words besked klar opdateret
 
 import (
 	"context"
@@ -186,6 +186,30 @@ func TestOfferMailRetriesOnlyADefiniteFailure(t *testing.T) {
 		t.Fatalf("an uncertain email is %s after %d attempts", state, lost.attempts)
 	}
 	assertOfferMailPage(t, b, "It is uncertain whether the email reached the customer.")
+}
+
+// TestOperatorSeesAnOfferEmailThatKeepsFailing: the request list says so after the
+// third attempt, until the email is sent.
+func TestOperatorSeesAnOfferEmailThatKeepsFailing(t *testing.T) {
+	b, m := offerMailFixture(t)
+	owner := migrationDB(t)
+	shareFixtureOffer(t, b, "0", "1")
+	m.fail = true
+	for attempt := 1; attempt <= 3; attempt++ {
+		if strings.Contains(operatorInbox(t, b, "en"), "mail-attention") {
+			t.Fatalf("the operator is told before attempt %d", attempt)
+		}
+		if err := b.svc.SendQueuedMail(t.Context()); err == nil {
+			t.Fatal("a refused email was not reported")
+		}
+		fixtureExec(t, owner, `UPDATE portal_offer_mails SET retry_at=clock_timestamp()-interval '1 second'`)
+	}
+	mustTellOperator(t, b, map[string]string{"en": "</a>: email about the offer</li>", "da": "</a>: besked om tilbuddet</li>"})
+	m.fail = false
+	deliverFixtureMail(t, b, m)
+	if strings.Contains(operatorInbox(t, b, "en"), "mail-attention") {
+		t.Error("the line stays after the email was sent")
+	}
 }
 
 func TestOfferMailReachesAnotherMemberWhenOneAccountIsGone(t *testing.T) {

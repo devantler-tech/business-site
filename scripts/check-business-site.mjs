@@ -11,7 +11,7 @@ import { assertVisitorPrivacy, statisticsReleased } from './visitor-privacy.mjs'
 import { readerText } from './reader-text.mjs';
 import { publicEntries } from '../web/public-selection.ts';
 import { journalPaths } from '../src/data/journal.mjs';
-import { isVisible, openForProjectsFrom } from '../src/data/schedule.mjs';
+import { isVisible, launchOffered, openForProjectsFrom } from '../src/data/schedule.mjs';
 import { readingPaths } from '../src/data/journal-reading.mjs';
 
 const [directory, ...extraArguments] = process.argv.slice(2);
@@ -128,7 +128,7 @@ for (const locale of ['en', 'da']) {
     assert.ok(text(other).includes(locale === 'da' ? 'Jeg vurderer hver opgave individuelt' : 'I assess each request individually'));
     assert.ok(text(other).includes(locale === 'da' ? 'omfang, tidsplan og pris' : 'scope, timing and price'));
     const markers = nodes.filter(node => hasClass(node, 'vat-marker'));
-    assert.equal(markers.length, 12, "every one-time, launch, later and monthly price carries its VAT marker");
+    assert.equal(markers.length, launchOffered() ? 12 : 6, "every one-time, launch, later and monthly price carries its VAT marker");
     assert.ok(markers.every(node => text(node).includes(locale === 'da' ? 'inkl. moms' : 'incl. VAT')));
     assert.ok(readerText(html).includes(locale === 'da' ? 'Priserne er inkl. 25 % moms.' : 'Prices include 25% Danish VAT.'));
     const contact = nodes.find(node => attr(node, 'id') === 'contact');
