@@ -65,7 +65,7 @@ export const cv: Cv = {
     url: 'https://www.linkedin.com/in/nikolai-emil-damm-14a786150/'
   },
   profile:
-    'I am a Senior Platform, AI and DevEx Engineer based in Denmark with an MSc in Software Engineering. I build open-source developer tools, operate Kubernetes platforms, and care deeply about making engineers more effective. My focus is on CNCF technologies, GitOps, and reducing friction in the software delivery lifecycle.',
+    'I am a Senior Platform, AI and DevEx Engineer based in Denmark with an MSc in Software Engineering. I build developer tools with public source code, operate Kubernetes platforms, and care deeply about making engineers more effective. My focus is on CNCF technologies, GitOps, and reducing friction in the software delivery lifecycle.',
 
   experience: [
     {

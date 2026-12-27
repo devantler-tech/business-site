@@ -64,6 +64,10 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 			"hosting-statement": hostingNoticeRecipient{Workspace: "Fictional Workspace", Email: "x@example.invalid"}.statement(reference, lang,
 				hostingNoticeDecision{Revision: 1, Measure: "Page removed.", Facts: "Fictional facts.", Basis: "Fictional term.", Redress: "Reply to this decision."}),
 		}
+		offer := offerMail{Request: reference, Lang: lang, Event: 1}
+		messages["offer"] = offer.message("https://portal.devantler.tech", "x@example.invalid")
+		offer.Updated = true
+		messages["offer-update"] = offer.message("https://portal.devantler.tech", "x@example.invalid")
 		invoice := invoiceMail{Order: reference, Period: "2027-02", Request: reference, GrossMinor: 30000, Danish: lang == "da", Treatment: vatDanish}
 		messages["invoice"] = invoiceMessage(invoice, "DT-0001", "x@example.invalid", "https://portal.devantler.tech", []byte("%PDF-1.4"))
 		slow, _ := findAddon("pace-slow")
@@ -107,7 +111,7 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 			if label := map[string]string{"da": "Open the portal", "en": "Åbn portalen"}[lang]; strings.Contains(designed, label) {
 				t.Errorf("%s-%s: the button is in the other language", name, lang)
 			}
-			if !strings.HasPrefix(name, "hosting-") && !strings.Contains(text, "ned@devantler.tech") {
+			if !strings.Contains(text, "ned@devantler.tech") {
 				t.Errorf("%s-%s: does not say where to write", name, lang)
 			}
 			if previews != "" {

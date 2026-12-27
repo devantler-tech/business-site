@@ -1,0 +1,6 @@
+---
+# Trivy trusts only the Azure, AWS and Google registries by default. Our images come from
+# GitHub's registry, so name that one instead. An image from anywhere else fails the scan.
+ksv0125:
+  trusted_registries:
+    - ghcr.io

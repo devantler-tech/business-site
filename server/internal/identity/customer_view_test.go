@@ -467,10 +467,10 @@ func (v *customerViews) launchEnds() {
 	v.t.Helper()
 	path := "/requests/" + v.requests["website"] + "?lang=en"
 	v.open(path)
-	offered := strings.Contains(v.page[0], "Launch discount")
+	offered := strings.Contains(v.page[0], "Introductory discount")
 	fillLaunchPlaces(v.t, 1, 50)
 	v.open(path)
-	if !offered || strings.Contains(v.page[0], "Launch discount") {
+	if !offered || strings.Contains(v.page[0], "Introductory discount") {
 		v.t.Error("the launch offer did not end when its places were gone")
 	}
 	if _, err := migrationDB(v.t).Exec(v.t.Context(), `DELETE FROM portal_launch_places`); err != nil {

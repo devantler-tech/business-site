@@ -257,7 +257,7 @@ with hosting. The portal applies exactly that rule and refuses to start with any
   shows the full price with the reason, so nobody is charged a price they did not see.
 - The Numina invoice line and the Stripe Checkout line carry the discounted unit price, and
   their description names the full price and the discount, for example
-  `… — normalpris 6000 DKK, lanceringsrabat 25 % −1500 DKK`. A unit price that already includes
+  `… — normalpris 6000 DKK, introduktionsrabat 25 % −1500 DKK`. A unit price that already includes
   the discount is valid on a Danish invoice. No Stripe coupon or negative Numina line is needed.
 - The order confirmation email names the discount, and the operator's page shows the place.
 
@@ -756,8 +756,13 @@ order (`portal_orders.vat_treatment`, migration v110):
   order's country, and for a company with its VAT number.
 - **The form** carries the treatment the customer saw. If it changed since, nothing is ordered and the
   page shows the new prices.
-- Appointments, invoices and buying Pace stay for customers in Denmark. Ending Pace
-  works for everyone.
+- Appointments, invoices and buying Pace stay for customers in Denmark. For Pace on an
+  existing order, the project page and the purchase both check the current billing country
+  against the order. A linked billing contact can cover a missing country on an older
+  Danish order only while the original contact is at revision one. After any edit, a
+  blank country could mean a customer cleared a previous address. The customer must
+  then save Denmark as the billing country before buying a new plan.
+  Customers can still end Pace or retry a decision already recorded.
 
 A sale to an EU company is reported each month in *EU-salg uden moms*, as a service (rubrik B), with
 Numina's VAT code `UEUY`. The bookkeeping of card payments does this, not the portal.

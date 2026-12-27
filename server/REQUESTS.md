@@ -119,8 +119,8 @@ revocation, operator denial, escaped text, native CSRF/origin rejection, malform
 and oversized forms, Danish character limits, safe draft recovery, flag closure,
 migration checksums and least-privilege startup. Separately, run
 `node --test scripts/portal-request-limits.test.mjs` from the repository root with
-Node 24. Required source CI runs these six actual served browser-script controls
-unconditionally; the Go database suite does not depend on Node.
+Node 24. Required source CI always tests the served script's character limits,
+project selection and required consent checks. The Go database suite runs without Node.
 Operator controls additionally exercise current role/expiry/revocation, all three
 independent gates, two-client aggregate review, inert detail, reconnect durability,
 bounded tied pagination, malformed cursors and actual denied database reads.
@@ -160,6 +160,13 @@ monthly in their current workspace. They can also choose a new project and use
 the quote flow. The form names the existing projects and the receipt names the
 project the customer selected.
 
+Open the project in **Your project requests** and select **Add a feature** in its
+**Pace queue**. The form selects that project and its type of work. Switching
+language keeps the selection. A link to an unavailable project cannot start
+a request for a new project. Each feature receipt links back to the project's
+open requests while the project still bills monthly. Finished and cancelled
+requests stay in request history.
+
 The portal saves the exact linked order with the request. The transaction
 rechecks the original session, client membership and project before committing.
 An identical retry returns the prior receipt, even if the order has ended.
@@ -170,11 +177,27 @@ Feature requests and existing receipts remain visible in the workspace.
 A workspace can have ten open feature requests across its projects. A finished
 or cancelled feature frees a place for the next one. Accepted submissions keep
 their receipts when every place is taken.
+The project queue lists open features oldest first. A receipt confirms submission
+and links back to the project. When an operator closes the request, its receipt
+and history say that it is closed. A closure alone does not verify delivery.
 Operator triage shows the linked project and leaves out quote drafting for that
 feature. A feature request uses the existing cancellation and retention flows.
 Operator triage shows whether the workspace has a confirmed monthly Pace
 payment for the feature. Eligibility for work still requires the separate
 queue checks under [ADR 0032](../docs/adr/0032-client-work-queue.md).
+
+The operator reads each feature and releases it with one click before the queue can
+serve it. The button confirms that the work fits the current hosting price. When hosting
+would cost more, leave the feature unreleased. The customer needs to accept the higher
+total separately. A release approves neither price nor size. It covers the text the operator
+read, so it lapses when the customer edits the request, and when that operator's access
+ends. A worker who already has the feature sees only the released text and cannot renew.
+Another month, order or Pace, or a resumed legal or technical review, keeps the release.
+A recorded higher hosting price blocks release, renewal and a readiness report, even
+after a generic resume or an edit. Neither action records customer consent. The customer's
+other features do not wait for an unreleased one. The queue can serve features
+only while `portal-work-queue`, `portal-pace-work` and the proposal settings
+are on. A worker also needs a repository recorded for the selected project.
 
 ## Agent rules
 

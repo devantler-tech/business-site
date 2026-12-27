@@ -62,7 +62,8 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	migrate := options.Bool("migrate", false, "run one bounded schema migration job without serving HTTP")
 	migrationFile := options.String("migration-database-file", "", "private verified-TLS migration connection file")
 	migrationProjection := options.String("migration-database-projection", "", "migration connection file in a Kubernetes Secret projection for the non-root job group")
-	retention := options.Bool("retention-purge", false, "delete former clients' portal records after their retention period, without serving HTTP")
+	retention := options.Bool("retention-purge", false, "delete former clients' portal records and closed content reports after their retention periods, without serving HTTP")
+	retentionCheck := options.String(retentionCheckOption, "", "check customer sign-in deadlines using only a confined read projection")
 	companyWorkspaceGrant := options.Bool(companyWorkspaceGrantOption, false, "approve internal orders for the company workspace as the migration owner")
 	publicHost := options.String("public-host", "", "public site host; with --portal-host, each host redirects the other's pages")
 	portalHost := options.String("portal-host", "", "portal host; / opens the portal there")
@@ -87,6 +88,13 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 			name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 			seen[name]++
 		}
+	}
+	if seen[retentionCheckOption] != 0 {
+		if seen[retentionCheckOption] != 1 || len(seen) != 1 || !validPackageIdentity() || ctx.Err() != nil || !clearPostgresEnvironment() {
+			return runtimeapp.ErrCustomerRetention
+		}
+		report, err := runtimeapp.CheckCustomerRetention(ctx, *retentionCheck)
+		return finishRetentionCheck("/dev/termination-log", writeRetentionCheck(output, report, err))
 	}
 	if handled, err := runProviderCheck(ctx, seen, providerChecks, output); handled {
 		return err
@@ -196,6 +204,9 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 		artifact, err := loadPublic(*public)
 		if err != nil {
 			return err
+		}
+		if err := artifact.CheckScheduledTerms(); err != nil {
+			return errors.New("the terms must be the same in every scheduled version")
 		}
 		_, err = fmt.Fprintln(output, artifact.Digest())
 		return err
@@ -315,6 +326,9 @@ func main() {
 	err := run(ctx, os.Args[1:], os.Stdout)
 	// Release signal registration on both outcomes before os.Exit, which skips defers.
 	cancel()
+	if errors.Is(err, errRetentionAction) {
+		os.Exit(2)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -361,11 +375,14 @@ func purgeRetention(ctx context.Context, seen map[string]int, retention bool, mi
 	if !clearPostgresEnvironment() {
 		return runtimeapp.ErrRetention
 	}
-	purged, err := runtimeapp.PurgeRetention(ctx, input, projected)
+	clients, reports, err := runtimeapp.PurgeRetention(ctx, input, projected)
 	if err != nil {
+		if clients+reports > 0 {
+			_, _ = fmt.Fprintf(output, "portal retention purge incomplete: %d former clients, %d closed content reports\n", clients, reports)
+		}
 		return err
 	}
-	_, err = fmt.Fprintf(output, "portal retention purge completed: %d former clients\n", purged)
+	_, err = fmt.Fprintf(output, "portal retention purge completed: %d former clients, %d closed content reports\n", clients, reports)
 	return err
 }
 

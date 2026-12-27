@@ -11,6 +11,7 @@ import { assertVisitorPrivacy, statisticsReleased } from './visitor-privacy.mjs'
 import { readerText } from './reader-text.mjs';
 import { publicEntries } from '../web/public-selection.ts';
 import { journalPaths } from '../src/data/journal.mjs';
+import { isVisible, openForProjectsFrom } from '../src/data/schedule.mjs';
 import { readingPaths } from '../src/data/journal-reading.mjs';
 
 const [directory, ...extraArguments] = process.argv.slice(2);
@@ -115,7 +116,9 @@ for (const locale of ['en', 'da']) {
       assert.ok(offer && attr(offer, 'data-setup') === setup && attr(offer, 'data-monthly') === monthly);
     }
     const availability = nodes.find(node => hasClass(node, 'availability'));
-    assert.equal(text(availability).trim(), locale === 'da' ? 'Tager imod bestillinger nu – arbejdet starter i januar 2027' : 'Booking projects now – work starts January 2027');
+    assert.equal(text(availability).trim(), isVisible(openForProjectsFrom)
+      ? locale === 'da' ? 'Åben for nye projekter' : 'Open for new projects'
+      : locale === 'da' ? 'Tager imod bestillinger nu – arbejdet starter i januar 2027' : 'Booking projects now – work starts January 2027');
     const other = nodes.find(node => attr(node, 'data-offer') === 'other');
     assert.ok(other, 'Visitors can enquire about other requests');
     assert.equal(attr(other, 'data-setup'), undefined, 'Case-by-case work has no invented starting price');
@@ -125,7 +128,7 @@ for (const locale of ['en', 'da']) {
     assert.ok(text(other).includes(locale === 'da' ? 'Jeg vurderer hver opgave individuelt' : 'I assess each request individually'));
     assert.ok(text(other).includes(locale === 'da' ? 'omfang, tidsplan og pris' : 'scope, timing and price'));
     const markers = nodes.filter(node => hasClass(node, 'vat-marker'));
-    assert.equal(markers.length, 9, "every one-time, launch and monthly price carries its VAT marker");
+    assert.equal(markers.length, 12, "every one-time, launch, later and monthly price carries its VAT marker");
     assert.ok(markers.every(node => text(node).includes(locale === 'da' ? 'inkl. moms' : 'incl. VAT')));
     assert.ok(readerText(html).includes(locale === 'da' ? 'Priserne er inkl. 25 % moms.' : 'Prices include 25% Danish VAT.'));
     const contact = nodes.find(node => attr(node, 'id') === 'contact');
@@ -165,7 +168,8 @@ for (const locale of ['en', 'da']) {
 for (const path of [...journalPaths(), ...readingPaths()]) navigation(all(parse(pageAt(path))), 'en');
 const covers = await readJournalCovers(resolve(fileURLToPath(new URL('..', import.meta.url))));
 const paths = new Set(), pixels = new Set();
-for (const {slug,path:sourcePath} of covers) {
+// The cover of a draft or a scheduled post is checked as a source asset, but no page is built for it yet.
+for (const {slug,path:sourcePath} of covers.filter(cover => !cover.hidden)) {
   const nodes = all(parse(pageAt(`/blog/${slug}/`)));
   const figure = nodes.find(node => node.tagName === 'figure' && hasClass(node, 'sl-blog-cover'));
   const image = figure && all(figure).find(node => node.tagName === 'img');
