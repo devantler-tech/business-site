@@ -27,6 +27,8 @@ type weeklyLine struct {
 const (
 	weeklyCustomer = `client_id NOT IN (SELECT workspace_id FROM portal_internal_funding_workspaces)`
 	weeklyOrders   = `(SELECT * FROM portal_orders WHERE collection<>'internal' AND ` + weeklyCustomer + `) o`
+	// A payment that paid for nothing was never counted as paid, and may be in another currency.
+	weeklyFunded = `NOT EXISTS (SELECT 1 FROM portal_card_money u WHERE u.reference=m.reference AND u.kind='unfunded')`
 )
 
 // weeklyEvents are totals of what happened in a week: when, and how much of it.
@@ -44,14 +46,13 @@ var weeklyEvents = []struct{ name, events string }{
  LEFT JOIN portal_project_handoffs h ON (h.request_id,h.client_id)=(o.request_id,o.client_id) AND h.outcome='complete'
  LEFT JOIN portal_order_completions c ON c.order_id=o.id`},
 	{"paid-dkk", `SELECT c.settled_at,c.gross_minor FROM portal_order_charges c JOIN ` + weeklyOrders + ` ON o.id=c.order_id WHERE c.state='settled'`},
-	// Each refund row holds the total refunded of its payment so far, so only a rise above
-	// what was recorded before counts: a total that arrives late moves no money between
-	// weeks. A payment that paid for nothing was never counted as paid.
+	// Each refund row holds the total refunded of its payment so far. Only a rise above what
+	// was recorded before counts, so a total that arrives late moves no money between weeks.
 	{"card-refunded-dkk", `SELECT m.recorded_at,greatest(m.amount_minor-coalesce(max(m.amount_minor) OVER (PARTITION BY m.reference
   ORDER BY m.recorded_at,m.amount_minor ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0),0)
  FROM portal_card_money m JOIN ` + weeklyOrders + ` ON o.id=m.order_id
- WHERE m.kind='returned' AND NOT EXISTS (SELECT 1 FROM portal_card_money u WHERE u.reference=m.reference AND u.kind='unfunded')`},
-	{"card-lost-dkk", `SELECT m.recorded_at,m.amount_minor FROM portal_card_money m JOIN ` + weeklyOrders + ` ON o.id=m.order_id WHERE m.kind='lost'`},
+ WHERE m.kind='returned' AND ` + weeklyFunded},
+	{"card-lost-dkk", `SELECT m.recorded_at,m.amount_minor FROM portal_card_money m JOIN ` + weeklyOrders + ` ON o.id=m.order_id WHERE m.kind='lost' AND ` + weeklyFunded},
 }
 
 const weeklyEventTotals = `SELECT coalesce(sum(n) FILTER (WHERE at>=$2 AND at<$3),0)::bigint,coalesce(sum(n) FILTER (WHERE at>=$1 AND at<$2),0)::bigint

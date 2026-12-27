@@ -101,9 +101,11 @@ func (s weeklySeed) week(client, collection string) {
 	s.money(order, "cs_"+order, "returned", 9000, weeklyDay(11))
 	s.money(order, "in_"+order, "disputed", 700, weeklyDay(8))
 	s.money(order, "in_"+order, "lost", 700, weeklyDay(9))
-	// A payment that paid for nothing went back: neither paid nor refunded.
+	// Payments that paid for nothing: neither paid nor refunded nor lost.
 	s.money(order, "in_unfunded"+order, "unfunded", 5000, weeklyDay(8))
 	s.money(order, "in_unfunded"+order, "returned", 5000, weeklyDay(9))
+	s.money(order, "in_unfundedlost"+order, "unfunded", 9000, weeklyDay(8))
+	s.money(order, "in_unfundedlost"+order, "lost", 9000, weeklyDay(9))
 
 	withdrawn := s.order(client, collection, 9900, weeklyDay(4))
 	s.exec(`INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject,withdrawn_at) VALUES($1,'i','s',$2)`, withdrawn, weeklyDay(10))
