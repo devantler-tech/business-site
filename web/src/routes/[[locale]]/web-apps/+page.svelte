@@ -21,10 +21,10 @@
       <h3>{price.starting}</h3>
       <dl>
         <div><dt>{price.normalLabel}, {price.vatMarker}</dt><dd>{price.normal}</dd></div>
-        <div><dt>{price.launchLabel}, {price.vatMarker}</dt><dd>{price.launch}</dd></div>
+        {#if price.launchOffered}<div><dt>{price.launchLabel}, {price.vatMarker}</dt><dd>{price.launch}</dd></div>{/if}
       </dl>
       <p>{price.hostingLabel} <b>{price.hosting}</b> {price.vatMarker}{price.hostingExcluded}</p>
-      <p class="note">{price.launchNote}</p>
+      {#if price.launchOffered}<p class="note">{price.launchNote}</p>{/if}
       <h3>{data.offer.scopeTitle}</h3>
       <ul>{#each data.includes as item}<li>{item}</li>{/each}</ul>
       <p>{data.boundary}</p>

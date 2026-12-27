@@ -1,7 +1,10 @@
+// cspell:words introduktions
 import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
+import { readerText } from "../../scripts/reader-text.mjs";
+import { launchOffered } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 
 /** @param {import("parse5").DefaultTreeAdapterTypes.Element} element @param {string} name */
@@ -59,16 +62,21 @@ for (const [path, locale, title] of pages) {
     const noHostingPriceNote = locale === "da"
       ? "Bestiller du uden hosting, gælder den normale engangspris."
       : "The normal one-time price applies to projects ordered without hosting.";
-    assert.equal(services.split(priceClarityPreview ? regularPriceLabel : currentPriceLabel).length - 1, 3,
+    const offered = launchOffered();
+    const fixedPriceLabel = locale === "da" ? "Fast pris" : "Fixed price";
+    assert.equal(services.split(new RegExp(`>${!offered ? fixedPriceLabel : priceClarityPreview ? regularPriceLabel : currentPriceLabel}\\b`)).length - 1, 3,
       "each price card uses the regular-price label for the selected build");
     assert.doesNotMatch(services, /<(?:del|s)\b/, "no price is struck through: nobody has paid the normal price yet");
-    assert.equal(services.match(/data-launch-setup="\d+"[^>]*>\s*<span\b[\s\S]*?<strong\b[^>]*>[^<]+<\/strong>\s*<span class="launch-after/g)?.length, 3,
+    assert.equal(services.match(/data-launch-setup="\d+"[^>]*>\s*<span\b[\s\S]*?<strong\b[^>]*>[^<]+<\/strong>\s*<span class="launch-after/g)?.length ?? 0, offered ? 3 : 0,
       "a screen reader hears the introductory amount right after its label, before the price afterwards");
-    assert.equal(services.split(locale === "da" ? "dog senest til og med 31. marts 2027" : "until 31 March 2027 at the latest").length - 1, 3,
+    assert.equal(services.split(locale === "da" ? "dog senest til og med 31. marts 2027" : "until 31 March 2027 at the latest").length - 1, offered ? 3 : 0,
       "each price card names the last day of the introductory price");
+    if (!offered) for (const shown of [readerText(html), ...[...html.matchAll(/\bcontent="([^"]*)"/g)].map(match => match[1])]) {
+      assert.doesNotMatch(shown, /introductory (?:price|offer|discount)|introduktions(?:pris|rabat|tilbud)/i, "Home no longer mentions the ended offer");
+    }
     assert.equal(services.includes(`<a href="${locale === "da" ? "/da" : ""}/terms/#withdrawal"`), process.env.FEATURE_COMPANY_IDENTITY === "true",
       "the prices link to the right of withdrawal when the terms page exists");
-    assert.equal(services.includes(noHostingPriceNote), priceClarityPreview,
+    assert.equal(services.includes(noHostingPriceNote), priceClarityPreview && offered,
       "the price without hosting is explained only when the clarification is enabled");
     const integrationPath = locale === "da" ? "/da/integrations/" : "/integrations/";
     assert.equal(services.includes(`href="${integrationPath}"`), integrationOffer, "Home links to the localized integration offer only when enabled");
@@ -164,15 +172,16 @@ for (const locale of ["en", "da"]) {
   // The amounts must be the ones on the homepage card a buyer compares them with.
   const homePage = await readOutputPage(`${home.slice(1)}index.html`, true, "missing homepage");
   const card = homePage?.match(/<article\b[^>]*data-offer="app"[^>]*>[\s\S]*?<\/article>/)?.[0] ?? "";
-  const amounts = [/data-setup="(\d+)"/, /data-launch-setup="(\d+)"/, /data-monthly="(\d+)"/].map(pattern => Number(card.match(pattern)?.[1]));
-  assert.ok(amounts.every(amount => amount > 0), "the homepage card states all three amounts");
+  const offered = launchOffered();
+  const amounts = [/data-setup="(\d+)"/, ...(offered ? [/data-launch-setup="(\d+)"/] : []), /data-monthly="(\d+)"/].map(pattern => Number(card.match(pattern)?.[1]));
+  assert.ok(amounts.every(amount => amount > 0), "the homepage card states every amount");
   const pricing = html.match(/<section\b[^>]*data-web-app-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
   for (const amount of amounts) {
     const grouped = new Intl.NumberFormat(locale === "da" ? "da-DK" : "en-GB").format(amount);
     assert.ok(pricing.includes(locale === "da" ? `${grouped} kr.` : `DKK ${grouped}`), `the page shows the homepage amount ${grouped}`);
   }
-  assert.match(pricing, locale === "da" ? /de første 50 kunder, der vælger hosting/ : /first 50 customers who choose hosting/, "launch eligibility sits with the price");
-  assert.equal(pricing.split(locale === "da" ? "inkl. moms" : "incl. VAT").length - 1, 3, "every amount carries its VAT marker");
+  assert.equal((locale === "da" ? /de første 50 kunder, der vælger hosting/ : /first 50 customers who choose hosting/).test(pricing), offered, "launch eligibility sits with the price while the offer runs");
+  assert.equal(pricing.split(locale === "da" ? "inkl. moms" : "incl. VAT").length - 1, amounts.length, "every amount carries its VAT marker");
 
   const inquiry = offerInquiry(html);
   assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Forespørgsel om webapp til fast pris" : "Fixed-price web app enquiry");
@@ -238,12 +247,12 @@ function checkHomeStructuredData(html, locale, script) {
   assert.ok(!visible.some(([question]) => /How long does a project take|Hvor lang tid tager et projekt/.test(question)), "no project-duration question until the January wording changes (#1495)");
   assert.deepEqual(faq.mainEntity.map((/** @type {any} */ item) => [item.name, item.acceptedAnswer.text]), visible, "structured answers match the visible answers");
   if (revised) {
-    assert.ok(faq.mainEntity[0].acceptedAnswer.text.includes(locale === "da" ? "8.100 kr." : "DKK 8,100"), "the first year is the launch price and 12 months of hosting");
+    assert.equal(faq.mainEntity[0].acceptedAnswer.text.includes(locale === "da" ? "8.100 kr." : "DKK 8,100"), launchOffered(), "the first year also names the launch price and 12 months of hosting while the offer runs");
     return;
   }
-  assert.ok(faq.mainEntity[0].acceptedAnswer.text.includes(locale === "da"
+  assert.equal(faq.mainEntity[0].acceptedAnswer.text.includes(locale === "da"
     ? "betaler 4.500 kr. inkl. moms som projektets engangspris. Hosting koster derudover den normale månedspris."
-    : "pay DKK 4,500 incl. VAT as the one-time project price. Hosting is charged on top at the normal monthly price."), "the launch price is the one-time project price, with hosting on top");
+    : "pay DKK 4,500 incl. VAT as the one-time project price. Hosting is charged on top at the normal monthly price."), launchOffered(), "the launch price is the one-time project price, with hosting on top");
 }
 
 /** The error documents are standalone files, not pages the app renders. */
