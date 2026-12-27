@@ -446,6 +446,9 @@
       {{$missingDelivery := "Missing delivery window"}}{{if eq .Lang `da`}}{{$missingDelivery = "Mangler leveringsfrist"}}{{end}}{{if eq .OfferFilter `missing-delivery-window`}}<option value="missing-delivery-window" selected>{{$missingDelivery}}</option>{{else}}<option value="missing-delivery-window">{{$missingDelivery}}</option>{{end}}
       {{- if not .PracticeRequests}}
       {{$deliveryReview := "Delivery ready for review"}}{{if eq .Lang `da`}}{{$deliveryReview = "Levering klar til gennemgang"}}{{end}}{{if eq .OfferFilter `delivery-review`}}<option value="delivery-review" selected>{{$deliveryReview}}</option>{{else}}<option value="delivery-review">{{$deliveryReview}}</option>{{end}}
+      {{- if or .SignUpOpen (eq .OfferFilter `new-customer`)}}
+      {{$newCustomer := "New customers without an order"}}{{if eq .Lang `da`}}{{$newCustomer = "Nye kunder uden en ordre"}}{{end}}{{if eq .OfferFilter `new-customer`}}<option value="new-customer" selected>{{$newCustomer}}</option>{{else}}<option value="new-customer">{{$newCustomer}}</option>{{end}}
+      {{- end}}
       {{- end}}
     </select>
   </div>
@@ -465,6 +468,7 @@
       <p class="operator-inbox-workspace">
         {{- with .ProjectTitle}}<span>Pace · {{.}}</span>{{end}}
         {{if .Inbox.Workspace}}{{.Inbox.Workspace}}{{else if $.PracticeRequests}}{{if eq $.Lang `da`}}Kundevisning{{else}}Client Preview{{end}}{{else}}{{if eq $.Lang `da`}}Arbejdsområde uden navn{{else}}Unnamed workspace{{end}}{{end}}
+        {{if .Inbox.NewCustomer}}<span>{{if eq $.Lang `da`}}Ny kunde{{else}}New customer{{end}}</span>{{end}}
         <span>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</span>
       </p>
     </div>

@@ -121,3 +121,30 @@ func TestNewCustomersRequestStartsNoWork(t *testing.T) {
 	q.release(t, q.claims(t, proposalRequestID, ""), "ready")
 	q.idle(t, "a new customer's request")
 }
+
+func TestOperatorFindsRequestsFromNewCustomers(t *testing.T) {
+	b := signUpFixture(t, noAccounts)
+	const inbox = "/portal/operator/requests?lang=en"
+	flags := func(signUp bool) {
+		setFixturePortalFlags(t, b, []string{"portal-identity", "portal-requests", "portal-triage", "portal-sign-up"}, []any{true, true, true, signUp})
+	}
+	flags(true)
+	seedTriageRequest(t, b, thirdFixtureRequest, "From a new customer", otherSent)
+	fixtureExec(t, b.pool, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
+ VALUES($1,'invited-workspace',$1,'app','From an invited customer','Fictional brief',$2)`, otherFixtureRequest, otherSent)
+	markSignedUp(t, "private-client-key")
+	triageSignIn(t, b, "inbox-operator", "operator-workspace", "operator")
+	page := mustPage(t, b, inbox)
+	if strings.Count(page, "<span>New customer</span>") != 1 || !strings.Contains(page, "From an invited customer") {
+		t.Error("the inbox doesn't mark exactly the new customer's request")
+	}
+	page = mustPage(t, b, inbox+"&offer=new-customer")
+	if !strings.Contains(page, "From a new customer") || strings.Contains(page, "From an invited customer") {
+		t.Error("the filter doesn't show exactly the new customer's request")
+	}
+	// Nobody needs the choice before sign-up opens.
+	flags(false)
+	if strings.Contains(mustPage(t, b, inbox), "new-customer") {
+		t.Error("the filter is shown while sign-up is off")
+	}
+}
