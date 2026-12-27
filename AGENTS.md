@@ -123,6 +123,25 @@ preflight; a source merge is not publication. Visitors see a change only after a
 (`release-runtime.yaml`, then `publish-runtime.yaml`) and the platform's rollout of it. GitHub
 Pages publication is retired; see docs/adr/0003-source-owned-publication.md.
 
+**Release what you merge.** A change that visitors, customers or the operator notice is finished when
+it is live. A release of reviewed work needs no approval, and one release may carry several changes.
+Any agent can do this from GitHub:
+
+1. Check that no release is running, and that the `CI` push run of the newest commit on `main` succeeded.
+2. Run `gh workflow run release-runtime.yaml --ref main -f mode=dry-run`. Go on only when its log says
+   "The next release version is …". A green run alone is not enough: without a new `feat` or `fix` there
+   is nothing to release.
+3. Start the release for that commit: `-f mode=release -f expected_source=<full commit>`.
+   `publish-runtime.yaml` then starts by itself. Production takes the new version and migrates its
+   database by itself.
+4. Look at the changed pages on the live site. After a change to the portal, also run
+   `gh workflow run check-signed-in-portal.yaml --ref main -f version=<version>`. It walks the released
+   portal with made-up people and never touches production.
+5. Write the version on the issue.
+
+If a release breaks something, correct it on `main` and release again. Content with a fixed date keeps
+that date in every release. [What to do when a release gets stuck](docs/README.md#when-a-release-gets-stuck).
+
 ## Content boundaries
 
 Read `docs/README.md` before editing public content. Public page routes live in `web/src/routes/`.

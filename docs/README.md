@@ -10,7 +10,21 @@ The devantler-tech platform serves devantler.tech from this repository's signed 
 CI builds its production image from each `main` revision, and a runtime release
 (`release-runtime.yaml`, then `publish-runtime.yaml`) hands that image to the platform.
 GitHub Pages publication is retired; former publishers remain only at historical immutable
-Git revisions. The runtime keeps the private portal off.
+Git revisions. The same runtime serves the customer portal.
+
+## When a release gets stuck
+
+[How to release](../AGENTS.md#maintenance) is part of the agent instructions.
+
+- **The site doesn't change within 15 minutes of a good release:** look at its `publish-runtime.yaml` run.
+  Rerun it if it failed. If it succeeded, the delivery to the platform is stuck. Look there, and don't
+  release again.
+- **A portal test job is cancelled at its time limit and no test failed:** GitHub was slow. Rerun the
+  failed jobs and change no code (#1705).
+- **The database migration fails:** follow
+  [the recovery steps](../deploy/README.md#recovery-after-an-additive-migration).
+- **A change has to go away again:** revert it, and title both the commit and the pull request
+  `revert: …`. Git's own title, `Revert "…"`, makes no release. Leave a released migration in place.
 
 ## Develop
 
