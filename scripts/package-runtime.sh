@@ -76,8 +76,12 @@ package="$(mktemp -d "$output/package.XXXXXX")"
 mkdir -p "$package/public" "$package/notices"
 cp -R dist/. "$package/public/"
 # One more complete, checked build for every later moment the site changes by itself.
-# The server shows that version from then on, without a new release.
-moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
+# The server shows that version from then on, without a new release. Only the production
+# profile is ever published, so the default one stays as it is now and saves the builds.
+moments=""
+if [[ "$profile" == production-template ]]; then
+  moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
+fi
 while IFS= read -r moment; do
   [[ -n "$moment" ]] || continue
   "${build_env[@]}" "PUBLIC_SITE_AT=$moment" npm run build </dev/null
@@ -88,7 +92,8 @@ if [[ "$mode" == --release && -n "$(git status --porcelain --untracked-files=nor
   printf '%s\n' 'The public build changed release source; investigate before packaging.' >&2
   exit 1
 fi
-digest="$(cd server && go run ./cmd/business-site --check-public --public "../$package/public")"
+# The same build settings as the package below, so the server is compiled only once.
+digest="$(cd server && CGO_ENABLED=0 go run -trimpath ./cmd/business-site --check-public --public "../$package/public")"
 [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || {
   printf '%s\n' 'Public artifact validation did not return a digest.' >&2
   exit 1

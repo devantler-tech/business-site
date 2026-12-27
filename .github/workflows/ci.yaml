@@ -668,7 +668,10 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
+          # A cache of its own, so it keeps the release build of the server.
+          cache-dependency-path: |
+            server/go.sum
+            scripts/package-runtime.sh
       - name: Setup Node.js for combined package
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
