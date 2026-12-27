@@ -144,7 +144,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Location": agentFreeText, "Name": agentName, "Reason": agentFreeText, "ReceiptStatus": agentSafe,
 	},
 	reflect.TypeFor[managementPage](): {
-		"BillingContactEmail": agentEmail, "ContactEmail": agentEmail, "Today": agentSafe, "ClosedBackURL": agentSafe, "InvitationCounts": agentSafe, "ClosedNext": agentSafe,
+		"BillingContactEmail": agentEmail, "ContactEmail": agentEmail, "InvoiceEmail": agentEmail, "Today": agentSafe, "ClosedBackURL": agentSafe, "InvitationCounts": agentSafe, "ClosedNext": agentSafe,
 		"ClosedPrevious": agentSafe, "InviteName": agentName, "ProjectKey": agentSafe, "Query": agentFreeText, "View": agentSafe,
 	},
 	reflect.TypeFor[monthlyDeliveryStage](): {"Label": agentSafe, "Typical": agentSafe},

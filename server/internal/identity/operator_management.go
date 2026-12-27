@@ -62,6 +62,7 @@ type managementPage struct {
 	BillingContactEmail      string
 
 	ContactEmail   string
+	InvoiceEmail   string // where invoices go, when that is another address
 	ReturnedEmails []returnedEmail
 	Today          string
 }

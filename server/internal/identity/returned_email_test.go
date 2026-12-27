@@ -71,6 +71,8 @@ func TestTheOperatorRecordsAReturnedEmailUntilItIsHandled(t *testing.T) {
 	expectText(t, mustPage(t, b, returnedEmailWorkspace), handled, "2026-01-15")
 	expectText(t, operatorInbox(t, b, "en"), "Returned emails", "Offer, <time", "workspace=private-client-key#returned-emails")
 	expectText(t, operatorInbox(t, b, "da"), "E-mails, der kom retur", "Tilbud, <time")
+	fixtureExec(t, migrationDB(t), `UPDATE portal_contacts SET invoice_email='invoices@example.invalid' WHERE client_id='private-client-key'`)
+	expectText(t, mustPage(t, b, returnedEmailWorkspace), "or an invoice to <strong>invoices@example.invalid</strong> come back?")
 	other := strings.Replace(returnedEmailWorkspace, "private-client-key", "other-client-key", 1)
 	if page := mustPage(t, b, other); strings.Contains(page, handled) || !strings.Contains(page, "other@example.invalid") {
 		t.Fatal("another customer's page shows the returned email")

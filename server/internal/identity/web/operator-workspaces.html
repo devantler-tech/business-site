@@ -326,7 +326,7 @@
     {{end}}
   </ul>
   {{end}}
-  <p class="operator-help">{{if eq .Lang "da"}}Kom en e-mail til <strong>{{.ContactEmail}}</strong> retur? Notér det her, og bed kunden om at rette adressen. Så forsvinder beskeden af sig selv. Kan du ikke se, hvem den var til, så lad den ligge i indbakken.{{else}}Did an email to <strong>{{.ContactEmail}}</strong> come back? Record it here and ask the customer to correct the address. The notice then goes away by itself. If you can’t tell who it was for, leave it in the mailbox.{{end}}</p>
+  <p class="operator-help">{{if eq .Lang "da"}}Kom en e-mail til <strong>{{.ContactEmail}}</strong> {{if .InvoiceEmail}}eller en faktura til <strong>{{.InvoiceEmail}}</strong> {{end}}retur? Notér det her, og bed kunden om at rette den adresse, e-mailen blev sendt til. Så forsvinder beskeden af sig selv. Kan du ikke se, hvem den var til, så lad den ligge i indbakken.{{else}}Did an email to <strong>{{.ContactEmail}}</strong>{{if .InvoiceEmail}} or an invoice to <strong>{{.InvoiceEmail}}</strong>{{end}} come back? Record it here and ask the customer to correct the address it was sent to. The notice then goes away by itself. If you can’t tell who it was for, leave it in the mailbox.{{end}}</p>
   <form class="operator-form" method="post" action="{{root}}/operator/customers/returned-email?lang={{.Lang}}&amp;focus=workspace">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{$workspace}}">

@@ -563,7 +563,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 						Purge:        &closed,
 						Stale:        []staleWorkspaceInvitations{{Workspace: detail.ID, Name: detail.Name, Count: 1}},
 						PaceUsage:    paceUsageSummary{Month: "2026-03", Worked: "20 min"},
-						ContactEmail: "ada@example.test", Today: "2026-03-02",
+						ContactEmail: "ada@example.test", InvoiceEmail: "invoices@example.test", Today: "2026-03-02",
 						ReturnedEmails: []returnedEmail{{Workspace: detail.ID, Name: detail.Name, Kind: "offer", On: request.Submitted}},
 					}
 					if view == "closed" || view == "purge-confirm" {
