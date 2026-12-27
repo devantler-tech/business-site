@@ -213,15 +213,7 @@ func TestOperatorSeesAProjectEmailThatKeepsFailing(t *testing.T) {
 	owner := migrationDB(t)
 	shareProgress(t, b, progressAwaitInput)
 	m.fail = true
-	for attempt := 1; attempt <= 3; attempt++ {
-		if strings.Contains(operatorInbox(t, b, "en"), "mail-attention") {
-			t.Fatalf("the operator is told before attempt %d", attempt)
-		}
-		if err := b.svc.SendQueuedMail(t.Context()); err == nil {
-			t.Fatal("a refused email was not reported")
-		}
-		fixtureExec(t, owner, `UPDATE portal_progress_mails SET retry_at=clock_timestamp()-interval '1 second'`)
-	}
+	refuseMailThreeTimes(t, b, "portal_progress_mails")
 	assertProgressMailPage(t, b, "The email to the customer could not be sent. The portal will try again.")
 	mustTellOperator(t, b, map[string]string{"en": "</a>: email about the project</li>", "da": "</a>: besked om projektet</li>"})
 	wantMailFault(t, b, `UPDATE portal_progress_mails SET queued_at=clock_timestamp()-$1::interval`, map[string]int{"4 minutes": 200, "6 minutes": 503, "25 hours": 200})

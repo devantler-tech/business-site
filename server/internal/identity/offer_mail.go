@@ -46,29 +46,13 @@ func (s *Foundation) offerMailQueue() requestMailQueue {
 // sendOfferMail emails each customer whose offer was shared. A customer without a
 // known language gets Danish.
 func (s *Foundation) sendOfferMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
-	portal, queue := s.portal.Load(), s.offerMailQueue()
-	if portal == nil || !queue.ready(ctx) {
-		return nil
-	}
-	if err := queue.declineOutdated(ctx, conn); err != nil {
-		return err
-	}
-	rows, err := conn.Query(ctx, `SELECT q.request_id,r.client_id,coalesce(r.language,'da'),q.event,
+	return sendRequestMails[offerMail](ctx, s, conn, m, s.offerMailQueue(), offerMailBatch, `SELECT q.request_id,r.client_id,coalesce(r.language,'da'),q.event,
  EXISTS (SELECT 1 FROM portal_proposal_visibility v WHERE v.request_id=q.request_id AND v.event<q.event AND v.action='share')
- FROM portal_offer_mails q JOIN portal_requests r ON r.id=q.request_id
- WHERE q.state='queued' AND q.retry_at<=statement_timestamp()
- ORDER BY q.retry_at,q.request_id,q.event LIMIT $1`, offerMailBatch)
-	if err != nil {
-		return errTriageStorage
-	}
-	queued, err := pgx.CollectRows(rows, pgx.RowToStructByPos[offerMail])
-	if err != nil {
-		return errTriageStorage
-	}
-	return sendEachMail(ctx, queued, queue.ready, func(item offerMail) error {
-		return s.sendRequestMail(ctx, conn, m, queue, requestMail{Request: item.Request, Client: item.Client, Event: int64(item.Event)},
-			func(to string) mail.Message { return item.message(*portal, to) })
-	})
+ FROM portal_offer_mails q JOIN portal_requests r ON r.id=q.request_id`)
+}
+
+func (item offerMail) mail() requestMail {
+	return requestMail{Request: item.Request, Client: item.Client, Event: int64(item.Event)}
 }
 
 // sendEachMail sends every queued email and joins the failures. It stops early when

@@ -188,13 +188,11 @@ func TestOfferMailRetriesOnlyADefiniteFailure(t *testing.T) {
 	assertOfferMailPage(t, b, "It is uncertain whether the email reached the customer.")
 }
 
-// TestOperatorSeesAnOfferEmailThatKeepsFailing: the request list says so after the
-// third attempt, until the email is sent.
-func TestOperatorSeesAnOfferEmailThatKeepsFailing(t *testing.T) {
-	b, m := offerMailFixture(t)
+// refuseMailThreeTimes tries the email in table three times. The operator is not told
+// before the third attempt has failed.
+func refuseMailThreeTimes(t *testing.T, b *browserFixture, table string) {
+	t.Helper()
 	owner := migrationDB(t)
-	shareFixtureOffer(t, b, "0", "1")
-	m.fail = true
 	for attempt := 1; attempt <= 3; attempt++ {
 		if strings.Contains(operatorInbox(t, b, "en"), "mail-attention") {
 			t.Fatalf("the operator is told before attempt %d", attempt)
@@ -202,8 +200,17 @@ func TestOperatorSeesAnOfferEmailThatKeepsFailing(t *testing.T) {
 		if err := b.svc.SendQueuedMail(t.Context()); err == nil {
 			t.Fatal("a refused email was not reported")
 		}
-		fixtureExec(t, owner, `UPDATE portal_offer_mails SET retry_at=clock_timestamp()-interval '1 second'`)
+		fixtureExec(t, owner, `UPDATE `+table+` SET retry_at=clock_timestamp()-interval '1 second'`)
 	}
+}
+
+// TestOperatorSeesAnOfferEmailThatKeepsFailing: the request list says so after the
+// third attempt, until the email is sent.
+func TestOperatorSeesAnOfferEmailThatKeepsFailing(t *testing.T) {
+	b, m := offerMailFixture(t)
+	shareFixtureOffer(t, b, "0", "1")
+	m.fail = true
+	refuseMailThreeTimes(t, b, "portal_offer_mails")
 	mustTellOperator(t, b, map[string]string{"en": "</a>: email about the offer</li>", "da": "</a>: besked om tilbuddet</li>"})
 	m.fail = false
 	deliverFixtureMail(t, b, m)

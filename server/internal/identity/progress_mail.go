@@ -74,28 +74,12 @@ func (s *Foundation) progressMailQueue() requestMailQueue {
 // sendProgressMail emails each customer whose project needs them. A customer without a
 // known language gets Danish.
 func (s *Foundation) sendProgressMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
-	portal, queue := s.portal.Load(), s.progressMailQueue()
-	if portal == nil || !queue.ready(ctx) {
-		return nil
-	}
-	if err := queue.declineOutdated(ctx, conn); err != nil {
-		return err
-	}
-	rows, err := conn.Query(ctx, `SELECT q.request_id,r.client_id,coalesce(r.language,'da'),q.kind,q.event
- FROM portal_progress_mails q JOIN portal_requests r ON r.id=q.request_id
- WHERE q.state='queued' AND q.retry_at<=statement_timestamp()
- ORDER BY q.retry_at,q.request_id,q.event LIMIT $1`, progressMailBatch)
-	if err != nil {
-		return errTriageStorage
-	}
-	queued, err := pgx.CollectRows(rows, pgx.RowToStructByPos[progressMail])
-	if err != nil {
-		return errTriageStorage
-	}
-	return sendEachMail(ctx, queued, queue.ready, func(item progressMail) error {
-		return s.sendRequestMail(ctx, conn, m, queue, requestMail{Request: item.Request, Client: item.Client, Event: item.Event},
-			func(to string) mail.Message { return item.message(*portal, to) })
-	})
+	return sendRequestMails[progressMail](ctx, s, conn, m, s.progressMailQueue(), progressMailBatch, `SELECT q.request_id,r.client_id,coalesce(r.language,'da'),q.kind,q.event
+ FROM portal_progress_mails q JOIN portal_requests r ON r.id=q.request_id`)
+}
+
+func (item progressMail) mail() requestMail {
+	return requestMail{Request: item.Request, Client: item.Client, Event: item.Event}
 }
 
 func (item progressMail) message(portal, to string) mail.Message {

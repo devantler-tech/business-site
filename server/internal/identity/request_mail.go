@@ -42,6 +42,38 @@ func (queue requestMailQueue) declineOutdated(ctx context.Context, conn *pgx.Con
 	return nil
 }
 
+// queuedRequestMail is a queued email that knows its own text.
+type queuedRequestMail interface {
+	mail() requestMail
+	message(portal, to string) mail.Message
+}
+
+// sendRequestMails sends the emails of one queue that are due, at most batch of them.
+// query reads them, with q as the queue's row and r as its request.
+func sendRequestMails[T queuedRequestMail](ctx context.Context, s *Foundation, conn *pgx.Conn, m Mailer, queue requestMailQueue, batch int, query string) error {
+	portal := s.portal.Load()
+	if portal == nil || !queue.ready(ctx) {
+		return nil
+	}
+	if err := queue.declineOutdated(ctx, conn); err != nil {
+		return err
+	}
+	rows, err := conn.Query(ctx, query+`
+ WHERE q.state='queued' AND q.retry_at<=statement_timestamp()
+ ORDER BY q.retry_at,q.request_id,q.event LIMIT $1`, batch)
+	if err != nil {
+		return errTriageStorage
+	}
+	queued, err := pgx.CollectRows(rows, pgx.RowToStructByPos[T])
+	if err != nil {
+		return errTriageStorage
+	}
+	return sendEachMail(ctx, queued, queue.ready, func(item T) error {
+		return s.sendRequestMail(ctx, conn, m, queue, item.mail(),
+			func(to string) mail.Message { return item.message(*portal, to) })
+	})
+}
+
 // sendRequestMail sends one email. The attempt is recorded before it is made, and only
 // a definite failure returns it to the queue.
 func (s *Foundation) sendRequestMail(ctx context.Context, conn *pgx.Conn, m Mailer, queue requestMailQueue, item requestMail, message func(to string) mail.Message) error {

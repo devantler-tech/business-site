@@ -5,11 +5,11 @@
 CREATE TABLE public.portal_progress_mails (
   request_id text NOT NULL REFERENCES public.portal_requests(id) ON DELETE CASCADE,
   event bigint NOT NULL CHECK (event>=0),
-  kind text NOT NULL CHECK (kind IN ('awaiting-input','ready-for-review','complete','partial')),
-  state text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued','unconfirmed','sent','declined')),
-  failed_attempts smallint NOT NULL DEFAULT 0 CHECK (failed_attempts BETWEEN 0 AND 4),
   queued_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   retry_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  failed_attempts smallint NOT NULL DEFAULT 0 CHECK (failed_attempts BETWEEN 0 AND 4),
+  kind text NOT NULL CHECK (kind IN ('awaiting-input','ready-for-review','complete','partial')),
+  state text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued','unconfirmed','sent','declined')),
   PRIMARY KEY (request_id,event),
   CHECK ((event=0)=(kind IN ('complete','partial')))
 );
