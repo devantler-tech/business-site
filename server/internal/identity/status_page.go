@@ -33,6 +33,20 @@ const overdueOrderMail = `SELECT EXISTS (SELECT 1 FROM (
  WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=w.change_id AND d.kind='withdrawal')
  ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours')`
 
+// overdueCustomerMail reports whether another email a customer waits for keeps
+// failing: a paid invoice or an offer that was refused and has waited between
+// 5 minutes and 24 hours, or an invitation given up within the last 24 hours. An
+// email that was never tried is left out, because its feature may be switched off.
+const overdueCustomerMail = `SELECT EXISTS (SELECT 1 FROM (
+ SELECT c.settled_at AS queued_at FROM portal_invoice_mails i JOIN portal_order_charges c ON c.order_id=i.order_id AND c.period=i.period
+ WHERE i.state='queued' AND i.failed_attempts>0
+ UNION ALL
+ SELECT q.queued_at FROM portal_offer_mails q WHERE q.state='queued' AND q.failed_attempts>0
+ ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours')
+ OR EXISTS (SELECT 1 ` + pendingWorkspaceInvitationMail + `
+ AND NOT n.submission_unconfirmed AND n.attempt_count>=3 + n.operator_retry::int
+ AND n.last_attempt_at>statement_timestamp()-interval '24 hours')`
+
 // statusPage tells an outside check whether the portal works for customers. It
 // reads nothing from the request and gives no reason to the visitor.
 type statusPage struct {
@@ -57,12 +71,14 @@ func (s *Foundation) StatusPage(next http.Handler) http.Handler {
 }
 
 func (s *Foundation) customerFault(ctx context.Context) string {
-	var overdue bool
-	switch err := s.pool.QueryRow(ctx, overdueOrderMail).Scan(&overdue); {
-	case err != nil:
-		return "database"
-	case overdue:
-		return "order-mail"
+	for _, mail := range []struct{ word, overdue string }{{"order-mail", overdueOrderMail}, {"customer-mail", overdueCustomerMail}} {
+		var overdue bool
+		if err := s.pool.QueryRow(ctx, mail.overdue).Scan(&overdue); err != nil {
+			return "database"
+		}
+		if overdue {
+			return mail.word
+		}
 	}
 	return ""
 }
