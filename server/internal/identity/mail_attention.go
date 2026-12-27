@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// mailAttention is an email about an offer or an order that keeps failing, for example because the
+// mailAttention is an email about an offer, an order or a project that keeps failing, for example because the
 // customer's address cannot receive it. The portal goes on trying.
 type mailAttention struct {
 	Request, Title, Kind string
@@ -26,6 +26,7 @@ const mailAttentionRows = `WITH failing AS (
 ), listed AS (
  SELECT o.request_id,o.placed_at AS since,f.kind FROM failing f JOIN portal_orders o ON o.id=f.order_id
  UNION ALL SELECT request_id,queued_at,'offer' FROM portal_offer_mails WHERE state='queued' AND failed_attempts>=3
+ UNION ALL SELECT request_id,queued_at,'progress' FROM portal_progress_mails WHERE state='queued' AND failed_attempts>=3
 )
 SELECT l.request_id,` + requestCurrentTitle + `,l.kind
  FROM listed l JOIN portal_requests q ON q.id=l.request_id` + requestLatestRevision + `

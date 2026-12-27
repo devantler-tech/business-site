@@ -69,6 +69,9 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 		messages["offer"] = offer.message("https://portal.devantler.tech", "x@example.invalid")
 		offer.Updated = true
 		messages["offer-update"] = offer.message("https://portal.devantler.tech", "x@example.invalid")
+		for kind := range progressMailTexts {
+			messages["progress-"+kind] = progressMail{Request: reference, Lang: lang, Kind: kind}.message("https://portal.devantler.tech", "x@example.invalid")
+		}
 		if lang == "da" { // The operator's emails are only in Danish.
 			for kind := range operatorMailTexts {
 				messages["operator-"+kind] = operatorMail{Kind: kind, Request: reference}.message("https://portal.devantler.tech", "x@example.invalid")
