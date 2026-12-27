@@ -20,6 +20,7 @@ import (
 const triagePageSize = 20
 const deliveryReviewFilter = "delivery-review"
 const missingDeliveryFilter = "missing-delivery-window"
+const newCustomerFilter = "new-customer"
 
 var errTriageStorage = errors.New("request inbox unavailable")
 var errInboxFilterUnavailable = errors.New("request inbox filter unavailable")
@@ -53,7 +54,7 @@ func (q triageListQuery) validate() (triageCursor, bool) {
 		return triageCursor{}, false
 	}
 	switch q.OfferFilter {
-	case "", "needs-offer", "waiting", missingDeliveryFilter, deliveryReviewFilter:
+	case "", "needs-offer", "waiting", missingDeliveryFilter, deliveryReviewFilter, newCustomerFilter:
 	default:
 		return triageCursor{}, false
 	}
@@ -129,6 +130,7 @@ type operatorInboxStatus struct {
 	ReviewDelivery bool
 	Internal       bool // the company's own workspace
 	NeedsSchedule  bool // the shared hosting offer cannot be ordered yet
+	NewCustomer    bool // opened the workspace without an invitation and has no order yet
 }
 
 func (s operatorInboxStatus) Label(lang string) string {
@@ -192,7 +194,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,
  CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
- inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,COALESCE(q.language,'')
+ inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,`+newCustomer("q.client_id")+`,COALESCE(q.language,'')
  FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$9")+`
  LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
  LEFT JOIN portal_workspaces company ON $3='' AND company.id=q.client_id AND company.id=$13
@@ -210,6 +212,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
  AND ($3<>'' OR $12='' OR
   ($12='needs-offer' AND $9 AND inbox.stage IN ('request-received','proposal-declined','proposal-withdrawn')) OR
   ($12='waiting' AND $10 AND inbox.stage='proposal-ready') OR
+  ($12='new-customer' AND `+newCustomer("q.client_id")+`) OR
   ($12='missing-delivery-window' AND $10 AND inbox.stage IN ('proposal-ready','proposal-accepted')
    AND EXISTS(SELECT 1 FROM portal_proposals p
     WHERE (p.request_id,p.client_id,p.version)=(q.id,q.client_id,v.proposal_version)
@@ -295,6 +298,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	billingEnabled := !b.practice && acceptanceEnabled && b.foundation.portalOrdersReady(r.Context())
 	// The request list has no offer gates of its own.
 	paymentsEnabled := billingEnabled || id == "" && !b.practice && b.foundation.portalOrdersReady(r.Context())
+	signUpOpen := !b.practice && id == "" && b.foundation.signUpReady(r.Context())
 	workEnabled := !b.practice && id != "" && b.foundation.workApprovalGate(r.Context())
 	includedEnabled := !b.practice && id != "" && b.foundation.includedTasksReady(r.Context())
 	hostingEnabled := !b.practice && id != "" && b.foundation.hostingCoverageReady(r.Context())
@@ -340,6 +344,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		}
 	}
 	page := b.triagePage(r, rows, id, filter)
+	page.SignUpOpen = signUpOpen
 	page.PracticeAvailable = b.foundation.clientPreview != nil
 	page.FilterUnavailable = filterUnavailable
 	page.Payments = payments
@@ -630,6 +635,7 @@ type triagePageData struct {
 	pageData
 	triageListQuery
 	FilterUnavailable bool
+	SignUpOpen        bool
 	Payments          []paymentAttention
 	FailingMail       []mailAttention // on the request list
 

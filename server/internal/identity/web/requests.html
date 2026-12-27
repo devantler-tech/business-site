@@ -30,6 +30,8 @@
 {{if eq .FormError `project-unavailable`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Projektet kan ikke modtage nye ønsker. Vælg et andet projekt, eller send en forespørgsel om et nyt projekt.{{else}}This project cannot receive new feature requests. Choose another project or send a request for a new one.{{end}}</p>
 {{end}}{{if eq .FormError `feature-limit` -}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Du kan have 10 åbne ændringsønsker ad gangen. Send et nyt, når der er færre end 10.{{else}}You can have 10 open feature requests at a time. Send a new one when there are fewer than 10 open.{{end}}</p>
+{{end}}{{if eq .FormError `new-customer-limit` -}}
+<p role="alert" class="form-error">{{if eq .Lang `da`}}Du kan have 3 åbne forespørgsler ad gangen, indtil du har bestilt noget. Du kan sende en ny, når en af dem er lukket.{{else}}You can have 3 open requests at a time until your first order. You can send a new one when one of them is closed.{{end}}</p>
 {{end}}{{if $picker -}}
 <label for="request-project">{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}}</label>
 <select id="request-project" name="project_order" aria-describedby="request-paths{{if .InputErrors.Project}} request-project-error{{end}}" {{if $bad_project}} aria-invalid="true" {{end}} >

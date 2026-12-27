@@ -939,3 +939,9 @@ The migration adds one column to the table of requests. It says that the operato
 customer, and every existing request keeps the default: written by the customer. The runtime may already add
 rows there, and can't change the mark later. A feature for an existing project can't have it. Nothing is
 backfilled. Apply v120 to both stores before deploying the runtime.
+
+## v121 emails the operator about new customers
+
+The migration gives the list from v115 room for the customers who open a workspace themselves. A row names
+the workspace or a request, and goes with it. Nothing is backfilled, and the grants are unchanged. Apply v121
+to both stores before deploying the runtime. No such row is made while `PORTAL_SIGN_UP_FLAG` has never been on.
