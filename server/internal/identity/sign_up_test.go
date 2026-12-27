@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +22,9 @@ const signUpAddress = "ada@example.test"
 func signUpFixture(t *testing.T, search func() ([]customeridentity.Account, bool, error)) *browserFixture {
 	t.Helper()
 	b := newBrowserFixture(t)
+	wait := signUpMinimumTime
+	signUpMinimumTime = 0
+	t.Cleanup(func() { signUpMinimumTime = wait })
 	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-sign-up"}, []any{true, true})
 	mailFixture(t, b)
 	if err := b.svc.LinkCustomerDirectory(&auditNameDirectory{search: func(context.Context, string, uint64) ([]customeridentity.Account, bool, error) {
@@ -35,10 +37,10 @@ func signUpFixture(t *testing.T, search func() ([]customeridentity.Account, bool
 
 func noAccounts() ([]customeridentity.Account, bool, error) { return nil, false, nil }
 
-// signUpValues is the form as somebody sends it a minute after opening it.
+// signUpValues opens the form and fills it in.
 func signUpValues(b *browserFixture, lang, email string) url.Values {
 	return url.Values{"csrf_token": {b.csrf(signUpPath + "?lang=" + lang)}, "lang": {lang}, "first_name": {"Ada"}, "last_name": {"Example"},
-		"email": {email}, "website": {""}, "opened": {strconv.FormatInt(time.Now().Add(-time.Minute).Unix(), 10)}}
+		"email": {email}, "website": {""}}
 }
 
 func askForAccount(t *testing.T, b *browserFixture, lang, email string) string {
@@ -97,12 +99,11 @@ func TestSignUpNamesTheFieldsToCorrect(t *testing.T) {
 		"da": {"Skriv dit fornavn", "Skriv dit efternavn"},
 	} {
 		form := signUpValues(b, lang, "ada@")
-		opened := form.Get("opened")
 		form.Set("first_name", " ")
 		form.Set("last_name", strings.Repeat("x", 101))
 		status, page, _ := b.request(http.MethodPost, signUpPath, form, b.site.URL)
 		if status != http.StatusBadRequest || strings.Count(page, `aria-invalid="true"`) != 3 || !strings.Contains(page, want[0]) ||
-			!strings.Contains(page, want[1]) || !strings.Contains(page, `value="ada@"`) || hostingFormField(t, page, "opened") != opened {
+			!strings.Contains(page, want[1]) || !strings.Contains(page, `value="ada@"`) {
 			t.Errorf("%s: the page does not say what to correct: %d", lang, status)
 		}
 	}
@@ -113,18 +114,21 @@ func TestSignUpNamesTheFieldsToCorrect(t *testing.T) {
 
 func TestSignUpRefusesProgramsAndFloods(t *testing.T) {
 	b := signUpFixture(t, noAccounts)
-	for name, change := range map[string][2]string{
-		"trap":    {"website", "https://spam.example.invalid"},
-		"at once": {"opened", strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)},
-		"no time": {"opened", ""},
-	} {
-		form := signUpValues(b, "en", signUpAddress)
-		form.Set(change[0], change[1])
-		if status, page, _ := b.request(http.MethodPost, signUpPath, form, b.site.URL); status != http.StatusBadRequest || !strings.Contains(page, "The form was not sent") {
-			t.Errorf("%s: %d", name, status)
-		}
+	refused := func(form url.Values) bool {
+		status, page, _ := b.request(http.MethodPost, signUpPath, form, b.site.URL)
+		return status == http.StatusBadRequest && strings.Contains(page, "The form was not sent") && strings.Contains(page, signUpAddress)
 	}
 	form := signUpValues(b, "en", signUpAddress)
+	form.Set("website", "https://spam.example.invalid")
+	if !refused(form) {
+		t.Error("the hidden field was accepted")
+	}
+	form.Set("website", "")
+	signUpMinimumTime = time.Minute
+	if !refused(form) {
+		t.Error("the form was accepted at once")
+	}
+	signUpMinimumTime = 0
 	if status, _, _ := b.request(http.MethodPost, signUpPath, form, "https://other.example.invalid"); status != http.StatusForbidden {
 		t.Errorf("another site could send the form: %d", status)
 	}

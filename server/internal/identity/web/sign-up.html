@@ -1,4 +1,5 @@
 <!doctype html>
+{{/* cspell:words mappe handelsbetingelserne lidt linket skrev lykkedes igennem uønsket hjælper */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1">
@@ -32,27 +33,26 @@
     <form class="operator-form" method="post" action="{{root}}/sign-up">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="lang" value="{{.Lang}}">
-      <input type="hidden" name="opened" value="{{.Form.Opened}}">
       <div>
-        <label for="sign-up-first-name">{{if eq .Lang "da"}}Fornavn{{else}}First name{{end}}</label>
+        {{$first_error := .Form.Wrong `sign-up-first-name`}}<label for="sign-up-first-name">{{if eq .Lang "da"}}Fornavn{{else}}First name{{end}}</label>
         <input id="sign-up-first-name" type="text" name="first_name" autocomplete="given-name" value="{{.Form.FirstName}}" maxlength="100"
-          {{if .Form.Wrong "sign-up-first-name"}} aria-invalid="true" aria-describedby="sign-up-errors" {{end}} required>
+          {{if $first_error}} aria-invalid="true" aria-describedby="sign-up-errors" {{end}} required>
       </div>
       <div>
-        <label for="sign-up-last-name">{{if eq .Lang "da"}}Efternavn{{else}}Last name{{end}}</label>
+        {{$last_error := .Form.Wrong `sign-up-last-name`}}<label for="sign-up-last-name">{{if eq .Lang "da"}}Efternavn{{else}}Last name{{end}}</label>
         <input id="sign-up-last-name" type="text" name="last_name" autocomplete="family-name" value="{{.Form.LastName}}" maxlength="100"
-          {{if .Form.Wrong "sign-up-last-name"}} aria-invalid="true" aria-describedby="sign-up-errors" {{end}} required>
+          {{if $last_error}} aria-invalid="true" aria-describedby="sign-up-errors" {{end}} required>
       </div>
       <div>
-        <label for="sign-up-email">{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</label>
+        {{$email_error := .Form.Wrong `sign-up-email`}}<label for="sign-up-email">{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</label>
         <input id="sign-up-email" type="email" name="email" autocomplete="email" value="{{.Form.Email}}" maxlength="254"
-          {{if .Form.Wrong "sign-up-email"}} aria-invalid="true" aria-describedby="sign-up-errors" {{end}} required>
+          {{if $email_error}} aria-invalid="true" aria-describedby="sign-up-errors" {{end}} required>
       </div>
       <div class="sign-up-trap" aria-hidden="true">
         <label for="sign-up-website">{{if eq .Lang "da"}}Lad dette felt være tomt{{else}}Leave this field empty{{end}}</label>
         <input id="sign-up-website" type="text" name="website" autocomplete="off" tabindex="-1">
       </div>
-      <p>{{if eq .Lang "da"}}Vi bruger oplysningerne til at oprette din konto. Bekræfter du ikke adressen, sletter vi dem efter 24 timer. Læs <a href="{{public .Lang}}terms/">handelsbetingelserne</a> og <a href="{{public .Lang}}privacy/">privatlivspolitikken</a>.{{else}}We use these details to create your account. If you don’t confirm the address, we delete them after 24 hours. Read the <a href="{{public .Lang}}terms/">terms</a> and the <a href="{{public .Lang}}privacy/">privacy notice</a>.{{end}}</p>
+      <p>{{if eq .Lang "da"}}Vi bruger oplysningerne til at oprette din konto. Bekræfter du ikke adressen, sletter vi dem efter 24 timer. Læs <a href="{{public .Lang}}terms/">handelsbetingelserne</a> og om <a href="{{public .Lang}}privacy/">privatliv og cookies</a>.{{else}}We use these details to create your account. If you don’t confirm the address, we delete them after 24 hours. Read the <a href="{{public .Lang}}terms/">terms</a> and the <a href="{{public .Lang}}privacy/">privacy notice</a>.{{end}}</p>
       <button type="submit">Send link</button>
     </form>
     {{else if eq .State "confirm"}}

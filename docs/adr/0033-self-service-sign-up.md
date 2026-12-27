@@ -28,7 +28,7 @@ covers everything until the address is confirmed.
 - **No name in the emails.** Anybody can type any name and address, so the text must not carry
   a stranger's words.
 - **Limits:** 3 requests for one address and 50 for everybody in 24 hours.
-- **Against programs:** a hidden field and a minimum time of three seconds. No outside service.
+- **Against programs:** a hidden field and a minimum time of three seconds, measured in the visitor's session. No outside service.
 
 ## The limit for one network is left out
 

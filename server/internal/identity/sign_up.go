@@ -1,13 +1,11 @@
 package identity
 
-// cspell:words bekræftes konto kundeportal bekræft timer
+// cspell:words bekræftes konto kundeportal bekræft timer linket
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -24,10 +22,13 @@ const (
 	// is what stops a flood (ADR 0033).
 	signUpsPerAddress = 3
 	signUpsInAll      = 50
-	// signUpMinimumTime is less than anybody needs to fill in the form.
-	signUpMinimumTime = 3 * time.Second
 	signUpMailBatch   = 20
+	// signUpOpened names when this browser opened the form, kept in its session.
+	signUpOpened = "sign_up_opened"
 )
+
+// signUpMinimumTime is less than anybody needs to fill in the form.
+var signUpMinimumTime = 3 * time.Second
 
 // signUpCurrent is the time a request counts, can be confirmed and is kept.
 const signUpCurrent = `asked_at>clock_timestamp()-interval '24 hours'`
@@ -39,7 +40,6 @@ var errSignUpLimit = errors.New("the limit of account requests is reached")
 
 type signUpForm struct {
 	FirstName, LastName, Email, Lang string
-	Opened                           int64 // when the form was shown, in Unix seconds
 	Errors                           []contactFieldError
 }
 
@@ -72,22 +72,34 @@ func (s *Foundation) signUpReady(ctx context.Context) bool {
 }
 
 func (b *browser) signUp(w http.ResponseWriter, r *http.Request) {
-	b.renderSignUp(w, r, http.StatusOK, signUpPage{Form: signUpForm{Opened: time.Now().Unix()}})
+	b.signUpEarly(r.Context())
+	b.renderSignUp(w, r, http.StatusOK, signUpPage{})
+}
+
+// signUpEarly reports whether this browser opened the form too recently to have filled
+// it in. The session holds the time, so a program can't make one up.
+func (b *browser) signUpEarly(ctx context.Context) bool {
+	if !b.sessions.Exists(ctx, signUpOpened) {
+		b.sessions.Put(ctx, signUpOpened, time.Now().UnixMilli())
+	}
+	return time.Since(time.UnixMilli(b.sessions.GetInt64(ctx, signUpOpened))) < signUpMinimumTime
 }
 
 func (b *browser) submitSignUp(w http.ResponseWriter, r *http.Request) {
-	form, robot, ok := readSignUpForm(r)
+	early := b.signUpEarly(r.Context())
+	form, trapped, ok := readSignUpForm(r)
 	if !ok {
 		b.renderSignUp(w, r, http.StatusBadRequest, signUpPage{Form: form})
 		return
 	}
-	if robot {
+	if early || trapped {
 		// Autofill can do this to a person too, so the page says what to do.
 		b.renderSignUp(w, r, http.StatusBadRequest, signUpPage{Form: form, Problem: "early"})
 		return
 	}
 	switch err := b.foundation.storeSignUp(r.Context(), form); {
 	case err == nil:
+		b.sessions.Remove(r.Context(), signUpOpened) // The next request takes its own time.
 		// The same page for every address: the email tells its owner the rest.
 		b.renderSignUp(w, r, http.StatusOK, signUpPage{State: "asked"})
 	case errors.Is(err, ErrDenied):
@@ -99,16 +111,15 @@ func (b *browser) submitSignUp(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// readSignUpForm returns what was typed, whether it looks like a program sent it, and
-// whether the fields can be used.
-func readSignUpForm(r *http.Request) (form signUpForm, robot, ok bool) {
-	form = signUpForm{Opened: time.Now().Unix()}
+// readSignUpForm returns what was typed, whether the field that nobody sees was filled
+// in, and whether the fields can be used.
+func readSignUpForm(r *http.Request) (form signUpForm, trapped, ok bool) {
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") || r.ParseForm() != nil {
 		return form, false, false
 	}
 	for name, values := range r.PostForm {
 		switch name {
-		case "csrf_token", "lang", "first_name", "last_name", "email", "opened", "website":
+		case "csrf_token", "lang", "first_name", "last_name", "email", "website":
 		default:
 			return form, false, false
 		}
@@ -117,11 +128,6 @@ func readSignUpForm(r *http.Request) (form signUpForm, robot, ok bool) {
 		}
 	}
 	data := r.PostForm
-	// Someone who corrects a mistake has already spent the time.
-	opened, err := strconv.ParseInt(data.Get("opened"), 10, 64)
-	if err == nil && opened < form.Opened {
-		form.Opened = opened
-	}
 	form.Lang = language(r)
 	for _, field := range []struct {
 		input, value string
@@ -150,8 +156,7 @@ func readSignUpForm(r *http.Request) (form signUpForm, robot, ok bool) {
 	if len(form.Errors) > 0 {
 		return form, false, false
 	}
-	early := err != nil || time.Since(time.Unix(opened, 0)) < signUpMinimumTime
-	return form, early || data.Get("website") != "", true
+	return form, data.Get("website") != "", true
 }
 
 // storeSignUp keeps the request for the mail worker. It never looks the address up, so
@@ -254,14 +259,7 @@ func (b *browser) renderSignUp(w http.ResponseWriter, r *http.Request, status in
 	if page.Code != "" {
 		page.LanguageURL = b.visible(signUpConfirmPath) + "?lang=" + other + "&code=" + page.Code
 	}
-	var out bytes.Buffer
-	if err := b.templates().ExecuteTemplate(&out, "sign-up.html", page); err != nil {
-		http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	_, _ = w.Write(out.Bytes())
+	b.writePage(w, status, "sign-up.html", page)
 }
 
 // signUpMail is one email to the address in a request. Code is empty for someone who
@@ -303,6 +301,9 @@ func (s *Foundation) sendSignUpMail(ctx context.Context, conn *pgx.Conn, m Maile
 			if err := recordMailOutcome(ctx, conn, `UPDATE portal_sign_up_requests SET code_digest=$2 WHERE id=$1`, item.ID, digest(item.Code)); err != nil {
 				return err
 			}
+		}
+		if !s.signUpReady(ctx) {
+			return nil // It was switched off during the lookup.
 		}
 		if err = sendOperatorMessage(ctx, m, item.message(*portal), update); errors.Is(err, errOperatorMailRetry) {
 			return errSignUpMailRetry
