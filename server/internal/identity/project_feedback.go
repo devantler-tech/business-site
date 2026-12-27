@@ -39,6 +39,7 @@ type projectFeedback struct {
 	Answer  projectFeedbackAnswer
 	Details string
 	At      time.Time
+	Handled *time.Time // the operator has dealt with a problem or a question
 }
 
 func (f projectFeedback) Date(lang string) string {
