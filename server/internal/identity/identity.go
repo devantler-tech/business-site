@@ -158,7 +158,9 @@ type Foundation struct {
 	previewStoreCheck               func(context.Context) error
 	previewStoreVerified            atomic.Bool
 	// customers is the optional organization-scoped provider for operator actions.
-	customers               CustomerDirectory
+	customers CustomerDirectory
+	// code is the optional export of a delivered project's code.
+	code                    ProjectCode
 	customerDeletion        CustomerAccountDeletion
 	customerDeletionJournal CustomerAccountDeletionJournal
 	// agents is immutable policy and a distinct verifier, installed at startup.

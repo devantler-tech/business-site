@@ -611,7 +611,7 @@ Customers never see it. An email that nobody can match to a customer stays in th
 
 ### What a project waits for
 
-A status tells the customer what to do (`portal_project_progress_notes`, migration v126):
+A status tells the customer what to do (`portal_project_progress_notes`, migration v127):
 
 - *Waiting for your input* needs a message about what is missing.
 - *Ready for review* needs an https link to what is ready, and can have a message.

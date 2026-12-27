@@ -515,8 +515,8 @@ over a fictional store with its own database and web role.
 - **Switches** are the portal's. A capability is on or off in both at once.
 - **What leaves the portal** has a stand-in (`preview_outside.go`): an order is stored
   in the fictional database and confirmed to nobody, a payment link leads to the view's
-  own page, and no worker, provider, mail or launch place is touched. The launch places
-  that are left are read from the portal.
+  own page, a project's code is an example, and no worker, provider, mail or launch
+  place is touched. The launch places that are left are read from the portal.
 - **The frame** above the page is all that tells the view apart.
 
 `TestOperatorCustomerViewIsTheCustomersPortal` shows every customer page and action to a
