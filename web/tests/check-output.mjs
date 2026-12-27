@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
+import { readerText } from "../../scripts/reader-text.mjs";
 import { launchOffered } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 
@@ -69,7 +70,9 @@ for (const [path, locale, title] of pages) {
       "a screen reader hears the introductory amount right after its label, before the price afterwards");
     assert.equal(services.split(locale === "da" ? "dog senest til og med 31. marts 2027" : "until 31 March 2027 at the latest").length - 1, offered ? 3 : 0,
       "each price card names the last day of the introductory price");
-    if (!offered) assert.doesNotMatch(html.replaceAll(/<script\b[\s\S]*?<\/script>/g, ""), /introductory|introduktions(?:pris|rabat|tilbud)/i, "Home no longer mentions the ended offer");
+    if (!offered) for (const shown of [readerText(html), ...[...html.matchAll(/\bcontent="([^"]*)"/g)].map(match => match[1])]) {
+      assert.doesNotMatch(shown, /introductory|introduktions(?:pris|rabat|tilbud)/i, "Home no longer mentions the ended offer");
+    }
     assert.equal(services.includes(`<a href="${locale === "da" ? "/da" : ""}/terms/#withdrawal"`), process.env.FEATURE_COMPANY_IDENTITY === "true",
       "the prices link to the right of withdrawal when the terms page exists");
     assert.equal(services.includes(noHostingPriceNote), priceClarityPreview && offered,
