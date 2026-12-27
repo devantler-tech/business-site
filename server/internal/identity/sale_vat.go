@@ -89,11 +89,11 @@ func (v saleVAT) offerNote(lang string, offer projectProposal, launch *launchPla
 	case v.Reverse() && orderable && lang == "da":
 		return "Priserne i tilbuddet er inkl. dansk moms. Din virksomhed har et gyldigt momsnummer i et andet EU-land, så på bestillingssiden er priserne uden moms."
 	case v.Reverse() && orderable:
-		return "The prices in this offer include Danish VAT. Your company has a valid VAT number in another EU country, so the prices on the order page are without VAT."
+		return "The prices in this proposal include Danish VAT. Your company has a valid VAT number in another EU country, so the prices on the order page are without VAT."
 	case lang == "da":
 		return "Alle priser i tilbuddet er inkl. moms."
 	}
-	return "All prices in this offer include VAT."
+	return "All prices in this proposal include VAT."
 }
 
 // AmountVAT says what an amount includes, for a sentence about it.

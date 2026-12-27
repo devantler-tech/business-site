@@ -45,7 +45,7 @@ var orderFactsWordings = map[string]orderFactsWording{
 		mailEndHere: `on the request for this order under "Your project requests"`, mailEndAddon: `on its own on the request for this order under "Your project requests"`,
 		delivery: "21 calendar days after the order is placed", includedUpdates: "Additional updates for 28 calendar days after delivery: Security fixes for the fictional app",
 		statutory:  "Statutory updates are covered. This quote includes no additional updates.",
-		stepsTitle: "How ordering works", correction: "ask for a revised offer to change the scope or price",
+		stepsTitle: "How ordering works", correction: "ask for a revised proposal to change the scope or price",
 		languages: "You can order in Danish or English.", kept: "Your agreement is kept in the portal",
 		methods: "Accepted payment methods: Invoice (bank transfer)", cardMethod: "Card or MobilePay through Stripe", area: "customers in Denmark and the rest of the EU",
 		fixNone:     `you can correct mistakes: <a href="/portal/contact?lang=en">edit your contact details</a>, or ask`,

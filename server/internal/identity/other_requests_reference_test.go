@@ -66,7 +66,7 @@ const ordinaryRequestFormExpectation = `<main id="main"><div class="intro" data-
 func ordinaryRequestExpectation(lang, selected string, invalid bool) string {
 	words := []string{
 		"@LANG@", "en", "@TITLE@", "Your project requests",
-		"@HEADING@", "Request an offer", "@INTRO@", "Tell us about your project. You can decide when you receive an offer.",
+		"@HEADING@", "Request a proposal", "@INTRO@", "Tell us about your project. You can decide when you receive a proposal.",
 		"@DETAILS@", "Your project", "@OFFER@", "Hosting and add-ons (optional)", "@LOCATION@", "Location",
 		"@HELP@", "Help me decide", "@MANAGED@", "Managed hosting", "@STANDALONE@", "No hosting", "@LATER@", "Decide later",
 		"@PACE_HINT@", "Optional capacity for ongoing development with managed hosting. Pace starts, and costs money, only from the 1st of the month after the project is complete.", "@ADDONS@", "Common add-ons",
@@ -203,7 +203,7 @@ func ordinaryRequestReferences() []string {
 	result[3] = "5e4e04c2af50a258d5ac2ccea201eed26bf4d30a893ee46623e83aaabc0fe3f1"
 	result[7] = "70bb9e326afb373e93fe9bb6c51974d6abf2363d17b476095626d72fe0d6ba13"
 	result[11] = "84f3f594737777036a8d6f03dbc7ce783374bb37f03e5ae29ebd1b30e52c97fd"
-	result[15] = "f4c2d4f818f346343fe91d57def3f842aa303eda846f40e53a517dc59307494a"
+	result[15] = "fccb22a95aa5c9689a0bfdae757b5492a0d22c30a43d656c316c475e64e6f3a6"
 	result[22] = "1fd9fe9a876f73e607941b306f12b34513250c640e536043509e33fada4f9965"
 	result[26] = "3f3927e2b7bc9f78fcc60f7bcd8d57532526d0b970099aa347d0605123fb24fd"
 	result[30] = "9d63764ab004190d803134e85807355fcfc7d4678f5f8b13b048b7e59dec4fb1"

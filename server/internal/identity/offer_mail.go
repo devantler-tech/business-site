@@ -166,9 +166,9 @@ func (s *Foundation) offerRecipient(ctx context.Context, conn *pgx.Conn, client 
 }
 
 func (item offerMail) message(portal, to string) mail.Message {
-	subject, body := "Your offer is ready", "Your offer from Devantler Tech is ready. Sign in to the portal to read it and answer."
+	subject, body := "Your proposal is ready", "Your proposal from Devantler Tech is ready. Sign in to the portal to read it and answer."
 	if item.Updated {
-		subject, body = "Your offer has been updated", "There is a new version of your offer from Devantler Tech. Sign in to the portal to read it and answer."
+		subject, body = "Your proposal has been updated", "There is a new version of your proposal from Devantler Tech. Sign in to the portal to read it and answer."
 	}
 	if item.Lang == "da" {
 		subject, body = "Dit tilbud er klar", "Dit tilbud fra Devantler Tech er klar. Log ind i portalen for at læse det og svare."

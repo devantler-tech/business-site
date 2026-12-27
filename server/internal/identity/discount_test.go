@@ -132,7 +132,7 @@ func TestSharedProposalShowsTheAgreedDiscount(t *testing.T) {
 			t.Errorf("the shared %s offer lacks %q", lang, want)
 		}
 	}
-	for lang, want := range map[string]string{"da": "Alle priser i tilbuddet er inkl. moms.", "en": "All prices in this offer include VAT."} {
+	for lang, want := range map[string]string{"da": "Alle priser i tilbuddet er inkl. moms.", "en": "All prices in this proposal include VAT."} {
 		if !strings.Contains(receipt(t, b, lang), `<p id="offer-vat-note">`+want+`</p>`) {
 			t.Errorf("the shared %s offer does not say that its prices include VAT", lang)
 		}
