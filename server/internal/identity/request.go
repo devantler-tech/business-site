@@ -634,6 +634,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 		page.OriginalAgreement = agreement != ""
+		if agreement == "" {
+			if page.OtherBuyer, err = b.foundation.agreementHeldByAnother(ctx, p, client, id); err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 		page.PaceAgreementID, _, err = b.foundation.readCustomerPaceAgreement(ctx, p, client, id, "")
 		if err != nil {
 			b.triageError(w, r, err)
@@ -758,6 +764,8 @@ type requestPageData struct {
 	Order             *projectOrder
 	WithdrawalName    string
 	OriginalAgreement bool
+	// OtherBuyer explains to the other members why there is no link.
+	OtherBuyer        bool
 	PaceAgreementID   string
 	OrderAcceptance   string
 	OrderProposal     *projectProposal

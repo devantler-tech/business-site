@@ -43,6 +43,19 @@ func (s *Foundation) readCustomerOrderAgreement(ctx context.Context, p Principal
 	return body, nil
 }
 
+// agreementHeldByAnother reports a confirmation that another member of the
+// workspace ordered and can download. It reveals neither who nor what it says.
+func (s *Foundation) agreementHeldByAnother(ctx context.Context, p Principal, client, request string) (bool, error) {
+	var held bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_orders o JOIN portal_mail_outbox m ON m.order_id=o.id AND m.kind='order-confirmation'
+ WHERE o.request_id=$1 AND o.client_id=$2 AND (o.client_issuer,o.client_subject) <> ($3,$4))`,
+		request, client, p.issuer, p.subject).Scan(&held)
+	if err != nil {
+		return false, errTriageStorage
+	}
+	return held, nil
+}
+
 func (b *browser) downloadOrderAgreement(w http.ResponseWriter, r *http.Request) {
 	b.downloadCustomerAgreement(w, r, "devantler-tech-order-confirmation.txt", func(ctx context.Context, p Principal, client string) (string, error) {
 		return b.foundation.readCustomerOrderAgreement(ctx, p, client, r.PathValue("id"))

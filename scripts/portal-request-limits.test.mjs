@@ -94,6 +94,23 @@ test('a button stays disabled until every required consent is checked', () => {
   assert.equal(button.disabled, true, 'a restored page is checked again');
 });
 
+// Going back to the answer of a form makes the browser ask to send the form again.
+for (const [path, want] of [
+  ['/portal/requests/ABC/proposal-review', '/portal/requests/ABC?lang=da'],
+  ['/portal/requests/ABC', undefined],
+  ['/portal/requests/ABC/proposal-acceptance', undefined],
+]) {
+  test(`the back button ${want ? 'opens the request instead of' : 'is left alone on'} ${path}`, () => {
+    let address;
+    const page = vm.createContext({
+      document: { documentElement: { lang: 'da' }, location: { pathname: path }, querySelector: () => null, querySelectorAll: () => [] },
+      window: { history: { replaceState: (state, title, url) => { address = url; } } },
+    });
+    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
+    assert.equal(address, want);
+  });
+}
+
 // The page with one email field. The script puts its suggestion after the field.
 function emailDocument (lang, field) {
   field.after = (hint) => { field.hint = hint; };

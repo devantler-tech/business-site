@@ -330,7 +330,8 @@
 {{end}}
 </section>{{if and (ne .View `list`) (not $guided)}}<a class="back" href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Dine forespørgsler{{else}}Your requests{{end}}</a>{{end}}<br><a class="back" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dit arbejdsområde{{else}}Back to your workspace{{end}}</a></main>{{template "portal-footer" .}}
 {{define "order-confirmation-download" -}}
-{{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>{{end -}}
+{{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>
+{{else if .OtherBuyer}}<p>{{if eq .Lang `da`}}Kun den, der bestilte, kan hente ordrebekræftelsen.{{else}}Only the person who ordered can download the order confirmation.{{end}}</p>{{end -}}
 {{end -}}
 {{define "order-material" -}}{{/* cspell:words ordrenummeret */}}
 {{with .Order}}{{if not (or .Withdrawn .Completed (eq .Collection `internal`))}}<p>{{if eq $.Lang `da`}}Har projektet brug for logo, tekst eller billeder fra dig? Send det til <a href="mailto:ned@devantler.tech?subject=Ordre%20{{.ID}}">ned@devantler.tech</a>, og skriv ordrenummeret.{{else}}Does your project need a logo, text or images from you? Send them to <a href="mailto:ned@devantler.tech?subject=Order%20{{.ID}}">ned@devantler.tech</a> with the order number.{{end}}</p>{{end}}{{end -}}
