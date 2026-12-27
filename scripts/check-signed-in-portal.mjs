@@ -673,14 +673,17 @@ async function passwordTaken(browser, person) {
   return answer === "taken";
 }
 
-/** Type this person's password in a fresh browser, and return what the sign-in service then shows. */
+/** Try to sign in with this password in a fresh browser, and return what the sign-in service then shows. */
 async function tryPassword(browser, person, password) {
   const page = await visit(browser);
   await page.goto(`${portal}/sign-in?lang=en`);
   await page.fill("#loginName", person.email);
   await submit(page);
-  await page.fill("#password", password);
-  await submit(page);
+  // A locked account is refused before the password is asked for.
+  if (await shown(page, "#password")) {
+    await page.fill("#password", password);
+    await submit(page);
+  }
   const text = await page.locator("body").innerText();
   await page.context().close();
   return text;
