@@ -390,7 +390,8 @@ measurement window to improve, redistribute, update, or retire the content.
 For a substantive publication or refresh, keep one experiment issue open with the audience, evidence,
 hypothesis, success proxy, measurement window, and follow-up date. Close its delivery child when the
 post merges; close the experiment only after recording the measured outcome and resulting decision.
-Keep this lane single-flight—maintain or measure the current post before starting another.
+A post that is still being measured never stops the next one. Publish at most one a week, so that each
+can be measured by itself.
 
 ## Public product catalogue
 
