@@ -1,0 +1,185 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+const (
+	codeCustomerPath = "/portal/requests/" + proposalRequestID
+	codeRevision     = "0123456789abcdef0123456789abcdef01234567"
+	codeOffer        = `id="project-code"`
+	codeTokenPath    = "/portal/?lang=en"
+)
+
+// fakeProjectCode answers every export with the same archive.
+type fakeProjectCode struct {
+	exports []string
+	during  func() // runs while the code is being packed
+	err     error
+}
+
+func (f *fakeProjectCode) Export(_ context.Context, repository string) ([]byte, string, error) {
+	f.exports = append(f.exports, repository)
+	if f.during != nil {
+		f.during()
+	}
+	return []byte("fictional zip"), codeRevision, f.err
+}
+
+func setCodeFlags(t *testing.T, b *browserFixture, on bool) {
+	t.Helper()
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress", "portal-project-code"),
+		[]any{true, true, true, true, true, true, true, true, on})
+}
+
+// projectCodeFixture has a project with a recorded repository and a signed-in customer.
+func projectCodeFixture(t *testing.T, delivered bool) (*browserFixture, *fakeProjectCode) {
+	t.Helper()
+	b := billingFixture(t)
+	code := &fakeProjectCode{}
+	if err := b.svc.LinkProjectCode(code); err != nil {
+		t.Fatal(err)
+	}
+	placeInvoiceOrder(t, b)
+	customer := b.client
+	b.client = triageSignIn(t, b, "code-operator", "operator-workspace", "operator")
+	setCodeFlags(t, b, true)
+	seedProjectHandoffReady(t, migrationDB(t))
+	if delivered {
+		confirmProjectHandoff(t, b, "/portal/operator/requests/"+proposalRequestID)
+	}
+	b.client = customer
+	return b, code
+}
+
+func requestCode(t *testing.T, b *browserFixture, token string) (int, string, http.Header) {
+	t.Helper()
+	form := url.Values{"csrf_token": {token}, "lang": {"en"}}
+	return b.request(http.MethodPost, codeCustomerPath+"/code", form, b.site.URL)
+}
+
+func codeDownloads(t *testing.T) int {
+	t.Helper()
+	var count int
+	if err := migrationDB(t).QueryRow(t.Context(), `SELECT count(*) FROM portal_code_downloads`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+func TestCustomerDownloadsTheCodeOfADeliveredProject(t *testing.T) {
+	b, code := projectCodeFixture(t, true)
+	form := workNativeForm(t, mustPage(t, b, codeCustomerPath+"?lang=en"), "code")
+	if page := mustPage(t, b, codeCustomerPath+"?lang=da"); !strings.Contains(page, "Hent koden") {
+		t.Error("the Danish page does not offer the code")
+	}
+	status, body, header := b.request(http.MethodPost, codeCustomerPath+"/code", form, b.site.URL)
+	if status != http.StatusOK || body != "fictional zip" || header.Get("Content-Type") != "application/zip" ||
+		header.Get("Content-Disposition") != `attachment; filename="fictional-project.zip"` {
+		t.Fatalf("the download returned %d %v", status, header)
+	}
+	if len(code.exports) != 1 || code.exports[0] != "devantler-tech/fictional-project" {
+		t.Errorf("exported %v", code.exports)
+	}
+	var recorded bool
+	if err := migrationDB(t).QueryRow(t.Context(), `SELECT count(*)=1 AND bool_and(request_id=$1 AND client_id='private-client-key'
+ AND repository='devantler-tech/fictional-project' AND revision=$2 AND client_subject<>'') FROM portal_code_downloads`,
+		proposalRequestID, codeRevision).Scan(&recorded); err != nil || !recorded {
+		t.Errorf("the download was not recorded: %v", err)
+	}
+	form.Set("repository", "devantler-tech/another-project")
+	if status, _, _ := b.request(http.MethodPost, codeCustomerPath+"/code", form, b.site.URL); status != http.StatusBadRequest {
+		t.Errorf("an unknown field returned %d", status)
+	}
+	if status, _, _ := b.request(http.MethodGet, codeCustomerPath+"/code", nil, ""); status == http.StatusOK {
+		t.Error("the code can be reached with a link")
+	}
+	if count := codeDownloads(t); count != 1 || len(code.exports) != 1 {
+		t.Errorf("%d downloads and %d exports after the refused requests", count, len(code.exports))
+	}
+}
+
+func TestCodeIsOfferedOnlyToTheProjectsCustomer(t *testing.T) {
+	for name, change := range map[string]func(*testing.T, *browserFixture){
+		"switched off": func(t *testing.T, b *browserFixture) { setCodeFlags(t, b, false) },
+		"another customer": func(t *testing.T, b *browserFixture) {
+			triageSignIn(t, b, "other-customer", "other-workspace", "client")
+		},
+		"signed out": func(_ *testing.T, b *browserFixture) { b.signOut() },
+		"a removed member": func(t *testing.T, _ *browserFixture) {
+			fixtureExec(t, migrationDB(t), `UPDATE portal_memberships SET revoked=true WHERE client_id='private-client-key'`)
+		},
+		"a repository without a project": func(t *testing.T, _ *browserFixture) {
+			fixtureExec(t, migrationDB(t), `DELETE FROM portal_work_targets`)
+		},
+		"a repository that two workspaces share": func(t *testing.T, _ *browserFixture) {
+			owner := migrationDB(t)
+			fixtureExec(t, owner, `INSERT INTO portal_workspaces(id) VALUES('other-workspace') ON CONFLICT DO NOTHING`)
+			fixtureExec(t, owner, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
+ VALUES($1,'other-workspace',$1,'website','Other site','Fictional request',clock_timestamp())`, otherFixtureRequest)
+			fixtureExec(t, owner, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
+ VALUES($1,'other-workspace','devantler-tech/fictional-project','fixture','operator')`, otherFixtureRequest)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, code := projectCodeFixture(t, true)
+			token := b.csrf(codeTokenPath)
+			change(t, b)
+			if name == "another customer" {
+				token = b.csrf(codeTokenPath)
+			}
+			if _, page, _ := b.request(http.MethodGet, codeCustomerPath+"?lang=en", nil, ""); strings.Contains(page, codeOffer) {
+				t.Error("the page offers the code")
+			}
+			if status, body, _ := requestCode(t, b, token); status == http.StatusOK || strings.Contains(body, "fictional zip") {
+				t.Errorf("the download returned %d", status)
+			}
+			if len(code.exports) != 0 || codeDownloads(t) != 0 {
+				t.Error("the refused download reached the code")
+			}
+		})
+	}
+	t.Run("before the delivery", func(t *testing.T) {
+		b, code := projectCodeFixture(t, false)
+		token := b.csrf(codeTokenPath)
+		if strings.Contains(mustPage(t, b, codeCustomerPath+"?lang=en"), codeOffer) {
+			t.Error("the page offers unfinished work")
+		}
+		if status, _, _ := requestCode(t, b, token); status != http.StatusNotFound || len(code.exports) != 0 {
+			t.Errorf("the download returned %d", status)
+		}
+	})
+}
+
+func TestCodeIsNotSentWhenAccessEndsOrTheExportFails(t *testing.T) {
+	b, code := projectCodeFixture(t, true)
+	token := b.csrf(codeTokenPath)
+	code.err = errors.New("fictional outage")
+	status, body, _ := requestCode(t, b, token)
+	if status != http.StatusServiceUnavailable || !strings.Contains(body, "The code could not be downloaded") || strings.Contains(body, "fictional") {
+		t.Errorf("a failed export returned %d", status)
+	}
+	code.err = nil
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_code_downloads(request_id,client_id,client_issuer,client_subject,repository,revision,downloaded_at)
+ SELECT $1,'private-client-key','fixture','customer','devantler-tech/fictional-project',$2,clock_timestamp()-interval '1 hour' FROM generate_series(1,10)`,
+		proposalRequestID, codeRevision)
+	if status, body, _ := requestCode(t, b, token); status != http.StatusTooManyRequests || !strings.Contains(body, "Try again tomorrow") {
+		t.Errorf("the eleventh download returned %d", status)
+	}
+	fixtureExec(t, owner, `UPDATE portal_code_downloads SET downloaded_at=clock_timestamp()-interval '25 hours'`)
+	code.during = func() {
+		fixtureExec(t, owner, `UPDATE portal_memberships SET revoked=true WHERE client_id='private-client-key'`)
+	}
+	if status, body, _ := requestCode(t, b, token); status == http.StatusOK || strings.Contains(body, "fictional zip") {
+		t.Errorf("a member removed during the export got %d", status)
+	}
+	if count := codeDownloads(t); count != 10 {
+		t.Errorf("%d downloads are recorded", count)
+	}
+}

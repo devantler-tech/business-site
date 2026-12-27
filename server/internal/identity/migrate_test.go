@@ -810,12 +810,12 @@ func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
 	restoreFixtureFunction(t, owner, paceQueueCandidateFactsSchema, "public.portal_pace_work_candidate")
 	fixtureExec(t, owner, "ALTER FUNCTION "+pacePricingFunction+" ROWS 1000")
 	fixtureExec(t, owner, "DROP FUNCTION "+paceReleaseFunctions+`,public.portal_pace_released_at(text,text),public.portal_pace_hosting_clear(text,text),public.portal_request_text_revision(text,text);
- DROP TABLE public.portal_feedback_follow_ups; DROP TABLE public.portal_progress_mails; DROP TABLE public.portal_hosting_notice_follow_ups; DROP TABLE public.portal_returned_emails;
+ DROP FUNCTION public.portal_project_code(text,text,text,text,uuid); DROP TABLE public.portal_code_downloads; DROP TABLE public.portal_feedback_follow_ups; DROP TABLE public.portal_progress_mails; DROP TABLE public.portal_hosting_notice_follow_ups; DROP TABLE public.portal_returned_emails;
  DROP TABLE public.portal_pace_releases; DROP TABLE public.portal_operator_mails; DROP TABLE public.portal_sign_up_requests;
  ALTER TABLE public.portal_card_checkouts DROP COLUMN subscription_ended_at;
  ALTER TABLE public.portal_requests DROP COLUMN started_by_operator;
  ALTER TABLE public.portal_workspace_settings DROP COLUMN signed_up_at;
- DELETE FROM portal_schema_version WHERE version IN (113,114,115,116,117,118,119,120,121,122,123,124,125);`)
+ DELETE FROM portal_schema_version WHERE version IN (113,114,115,116,117,118,119,120,121,122,123,124,125,126);`)
 }
 
 func TestMigrationKeepsExistingFeaturesWaitingForReview(t *testing.T) {

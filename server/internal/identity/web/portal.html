@@ -146,6 +146,9 @@
 {{else if eq .Kind `project-progress-conflict`}}
 <p role="alert">{{if eq .Lang `da`}}Åbn forespørgslen for at se projektets aktuelle status.{{else}}Open the request to see the current project status.{{end}}</p>
 <a class="button" href="{{root}}/operator/requests/{{.RequestID}}?lang={{.Lang}}#project-progress">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
+{{else if or (eq .Kind `project-code-unavailable`) (eq .Kind `project-code-limit`)}}{{/* cspell:words koden hentet mange gange døgn morgen bliver ved */}}
+<p role="alert">{{if eq .Kind `project-code-limit`}}{{if eq .Lang `da`}}Koden er hentet mange gange det seneste døgn. Prøv igen i morgen.{{else}}The code was downloaded many times in the last 24 hours. Try again tomorrow.{{end}}{{else}}{{if eq .Lang `da`}}Prøv igen om lidt. Skriv til <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>, hvis det bliver ved.{{else}}Try again in a moment. If it keeps happening, write to <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.{{end}}{{end}}</p>
+<a class="button" href="{{root}}/requests/{{.RequestID}}?lang={{.Lang}}#project-progress">{{if eq .Lang `da`}}Tilbage til projektet{{else}}Back to the project{{end}}</a>
 {{else if eq .Kind `project-feedback-conflict`}}
 <a class="button" href="{{root}}/requests/{{.RequestID}}?lang={{.Lang}}#project-feedback">{{if eq .Lang `da`}}Se feedback{{else}}View feedback{{end}}</a>
 {{else if eq .Kind `project-feedback-invalid`}}

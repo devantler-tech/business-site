@@ -515,6 +515,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "GET /portal/requests/new", b.newRequest)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}", b.requestReceipt)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/feedback", b.submitProjectFeedback)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/code", b.downloadProjectCode)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/edit", b.editRequest)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/edit", b.submitRequestRevision)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/agreement", b.downloadOrderAgreement)
@@ -1162,6 +1163,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if kind == "hosting-period-error" {
 		path = "/portal/operator/requests/" + r.PathValue("id")
+	}
+	if kind == "project-code-unavailable" || kind == "project-code-limit" {
+		path = "/portal/requests/" + r.PathValue("id")
 	}
 	if kind == "operator-action-error" || kind == "operator-workspace-billing-error" || kind == "operator-workspace-purge-error" ||
 		kind == "operator-billing-contact-error" || kind == "operator-project-error" || kind == "operator-project-exists-error" || kind == "operator-support" {

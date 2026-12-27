@@ -671,6 +671,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				// The work can stop in any state; the project is completed all the same.
 				page.Progress.Status = ""
 			}
+			if page.Progress.Handoff != nil {
+				if page.CodeOffered, err = b.foundation.projectCodeOffered(ctx, p, client, id); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+			}
 			if page.Progress.Handoff != nil || page.Progress.Status != "" {
 				page.Intro = ""
 			}
@@ -683,7 +689,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	var html bytes.Buffer
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
-		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) ||
+		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return
@@ -748,6 +754,7 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 type requestPageData struct {
 	pageData
 	Progress          projectProgressPage
+	CodeOffered       bool // the customer can download the project's code
 	View, FormError   string
 	InputErrors       requestInputErrors
 	Request           projectRequest

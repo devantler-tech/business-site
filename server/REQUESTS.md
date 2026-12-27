@@ -156,6 +156,27 @@ leaves the customer's list and stays readable under cancelled requests, the oper
 who cancelled it, and it no longer counts as the one request in progress. Retention is
 unchanged. An ordered request is withdrawn from or ended instead ([BILLING.md](BILLING.md)).
 
+## Download the code of a delivered project
+
+With `portal-project-code` on (`PORTAL_PROJECT_CODE_FLAG`), a customer can download the finished code of a
+project from its page once the operator recorded the delivery (`POST /portal/requests/{id}/code`, migration
+v126). No agent takes part.
+
+- **What is in it:** the files on the default branch of the project's repository, in one folder. The top folders
+  `.github`, `.claude` and `deploy` are left out: they only work on our platform. The same revision gives the
+  same files. An archive over 64 MiB is refused.
+- **Who gets it:** a current member of the project's workspace, as the answer to their own form. There is no link
+  that can be copied or forwarded. The portal checks the session and the membership again after the export and
+  records the download before it sends anything. A project's code can be downloaded ten times in 24 hours.
+- **Which repository:** the one the operator recorded for the project. A repository that two workspaces share is
+  never offered.
+- **The token:** `PORTAL_PROJECT_CODE_TOKEN_PROJECTION_FILE` is the absolute path of a projected file with a GitHub
+  token. Give it read access to the contents of customers' project repositories only. Every export reads the file
+  again, so a short-lived token works. Without the setting the page offers nothing.
+
+Keep it off until the terms say who owns what. Unfinished work and downloads after a cancellation are not covered
+yet (business-site#901).
+
 ## Features for an existing project
 
 The default-off `portal-pace-work` setting adds a project choice to the same
