@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { withdrawalCopy } from "../../../src/components/business/business-copy";
   import Shell from "./Shell.svelte";
   import StatisticsConsent from "./StatisticsConsent.svelte";
   import type { LegalKind, LegalPage } from "../../../src/components/business/legal-copy";
@@ -14,7 +15,7 @@
     {#each copy.sections as section}
       <!-- The statistics section carries the settings that change or withdraw the answer. -->
       {@const statisticsSection = statistics && section.title === visitorStatisticsNotice[locale].section.title}
-      <section id={statisticsSection ? "statistics" : undefined}>
+      <section id={statisticsSection ? "statistics" : section.title === withdrawalCopy[locale].section ? "withdrawal" : undefined}>
         <h2>{section.title}</h2>
         {#each section.blocks as block}
           {#if typeof block === "string"}<p>{block}</p>

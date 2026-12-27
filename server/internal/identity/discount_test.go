@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words bestillingssiden
+
 import (
 	"strings"
 	"testing"
@@ -30,8 +32,8 @@ func TestAgreedDiscountLines(t *testing.T) {
 	}{
 		{"da", nil, "Website — normalpris 6000 DKK, rabat −2000 DKK"},
 		{"en", nil, "Website — list price 6000 DKK, discount −2000 DKK"},
-		{"da", launch, "Website — normalpris 6000 DKK, rabat −2000 DKK, lanceringsrabat 25 % −1000 DKK"},
-		{"en", launch, "Website — list price 6000 DKK, discount −2000 DKK, 25% launch discount −1000 DKK"},
+		{"da", launch, "Website — normalpris 6000 DKK, rabat −2000 DKK, introduktionsrabat 25 % −1000 DKK"},
+		{"en", launch, "Website — list price 6000 DKK, discount −2000 DKK, 25% introductory discount −1000 DKK"},
 	} {
 		if got := discountLine("Website", c.lang, agreed, c.launch); got != c.want {
 			t.Errorf("line=%q, want %q", got, c.want)
@@ -105,18 +107,18 @@ func TestInvoiceAgreedDiscountStaysApartFromTheLaunchDiscount(t *testing.T) {
 	withLaunch(t, 50)
 	fake, cfg := newFakeNumina(t)
 	f, body := launchOrderForm(t, b, "da", "invoice")
-	if !strings.Contains(body, "Normalpris 4000 DKK, rabat −1005 DKK") || !strings.Contains(body, "Lanceringsrabat</dt><dd>−749 DKK (25 %)") || !strings.Contains(body, "Normalpris 129 DKK, rabat −30 DKK") {
+	if !strings.Contains(body, "Normalpris 4000 DKK, rabat −1005 DKK") || !strings.Contains(body, "Introduktionsrabat</dt><dd>−749 DKK (25 %)") || !strings.Contains(body, "Normalpris 129 DKK, rabat −30 DKK") {
 		t.Fatal("the order form does not show each discount")
 	}
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
 		t.Fatalf("order=%d", status)
 	}
 	var mail string
-	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2246 DKK inkl. moms (normalpris 4000 DKK, rabat −1005 DKK, lanceringsrabat 25 % −749 DKK)") {
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2246 DKK inkl. moms (normalpris 4000 DKK, rabat −1005 DKK, introduktionsrabat 25 % −749 DKK)") {
 		t.Fatal("the order confirmation does not name each discount", err)
 	}
 	for _, inv := range acceptanceInvoice(t, b, fake, cfg) {
-		if len(inv.Items) != 1 || inv.Items[0].UnitPrice != "1796.80" || !strings.HasSuffix(inv.Items[0].Description, " — normalpris 4000 DKK, rabat −1005 DKK, lanceringsrabat 25 % −749 DKK") {
+		if len(inv.Items) != 1 || inv.Items[0].UnitPrice != "1796.80" || !strings.HasSuffix(inv.Items[0].Description, " — normalpris 4000 DKK, rabat −1005 DKK, introduktionsrabat 25 % −749 DKK") {
 			t.Fatalf("invoice line: %+v", inv.Items)
 		}
 	}
@@ -128,6 +130,31 @@ func TestSharedProposalShowsTheAgreedDiscount(t *testing.T) {
 	for lang, want := range map[string]string{"da": "Normalpris 4000 DKK, rabat −1005 DKK", "en": "Normal price 4000 DKK, discount −1005 DKK"} {
 		if !strings.Contains(receipt(t, b, lang), `<dd class="offer-price-note">`+want+`</dd>`) {
 			t.Errorf("the shared %s offer lacks %q", lang, want)
+		}
+	}
+	for lang, want := range map[string]string{"da": "Alle priser i tilbuddet er inkl. moms.", "en": "All prices in this offer include VAT."} {
+		if !strings.Contains(receipt(t, b, lang), `<p id="offer-vat-note">`+want+`</p>`) {
+			t.Errorf("the shared %s offer does not say that its prices include VAT", lang)
+		}
+	}
+}
+
+// TestOfferNoteAnnouncesPricesWithoutVAT keeps the offer from promising an EU
+// company an order page that cannot show whole prices without VAT.
+func TestOfferNoteAnnouncesPricesWithoutVAT(t *testing.T) {
+	company := saleVAT{Treatment: vatEUReverse, Country: "DE", Number: "DE123456789"}
+	whole, uneven := projectProposal{OneTimeMinor: 375000}, projectProposal{OneTimeMinor: 299900}
+	discounted := projectProposal{OneTimeMinor: 299500}
+	wholeDiscount, unevenDiscount := &launchPlace{ListMinor: 600000, DiscountMinor: 150000}, &launchPlace{ListMinor: 299500, DiscountMinor: 74900}
+	for lang, want := range map[string]string{"da": "på bestillingssiden er priserne uden moms", "en": "the prices on the order page are without VAT"} {
+		if !strings.Contains(company.offerNote(lang, whole, nil), want) || !strings.Contains(company.offerNote(lang, whole, wholeDiscount), want) {
+			t.Errorf("the %s offer does not announce the price without VAT", lang)
+		}
+		if strings.Contains(company.offerNote(lang, uneven, nil), want) || strings.Contains(company.offerNote(lang, discounted, unevenDiscount), want) {
+			t.Errorf("the %s offer promises a price without VAT that cannot be ordered", lang)
+		}
+		if strings.Contains(saleVAT{Treatment: vatEUPrivate, Country: "DE"}.offerNote(lang, whole, nil), want) {
+			t.Errorf("the %s offer promises a private customer a price without VAT", lang)
 		}
 	}
 }

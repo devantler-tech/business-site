@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -43,17 +44,60 @@ func lockPaceProject(ctx context.Context, tx pgx.Tx, client, order string) error
 }
 
 type paceProjectOption struct {
-	Order, Title string
+	Order, Request, Product, Title string
 }
 
-func (s *Foundation) readPaceProjectOptions(ctx context.Context, client string) ([]paceProjectOption, error) {
-	rows, err := s.pool.Query(ctx, `SELECT o.id,`+requestCurrentTitle+` AS title FROM portal_orders o
+// The composer lists every available project. On a receipt, look up only
+// that project or the project to which the feature belongs.
+func (s *Foundation) readPaceProjectOptions(ctx context.Context, client string, receipt projectRequest) ([]paceProjectOption, error) {
+	var project string
+	if receipt.Ordered {
+		project = receipt.ID
+	}
+	rows, err := s.pool.Query(ctx, `SELECT o.id,q.id,`+requestCurrentHeading+` AS title FROM portal_orders o
  JOIN portal_requests q ON (q.id,q.client_id)=(o.request_id,o.client_id)`+requestLatestRevision+`
- WHERE `+billsMonthly+` ORDER BY title,o.id`, client)
+ WHERE `+billsMonthly+` AND ($2='' OR q.id=$2) AND ($3='' OR o.id=$3)
+ ORDER BY title,o.id`, client, project, receipt.ProjectOrder)
 	if err != nil {
 		return nil, errTriageStorage
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[paceProjectOption])
+}
+
+func (s *Foundation) loadProjectQueue(ctx context.Context, p Principal, client string, page *requestPageData) error {
+	project := page.Request
+	if (!project.Ordered && project.ProjectOrder == "") || !s.paceWorkEnabled(ctx) {
+		return nil
+	}
+	options, err := s.readPaceProjectOptions(ctx, client, project)
+	if err != nil || len(options) == 0 {
+		return err
+	}
+	page.PaceProject = &options[0]
+	if project.Ordered {
+		page.PaceRequests, err = s.readRequestRows(ctx, p, "", requestSelection{
+			projectOrder: page.PaceProject.Order, openOnly: true, limit: paceRequestLimit,
+		})
+	}
+	return err
+}
+
+func (page *requestPageData) selectPaceProject(query url.Values) bool {
+	ids, supplied := query["project"]
+	if !supplied {
+		return true
+	}
+	if len(ids) != 1 || !opaqueRequestID.MatchString(ids[0]) {
+		return false
+	}
+	for _, project := range page.ProjectOptions {
+		if project.Request == ids[0] {
+			page.Request.ProjectOrder, page.Request.Product = project.Order, project.Product
+			page.LanguageURL += "&project=" + url.QueryEscape(project.Request)
+			return true
+		}
+	}
+	return false
 }
 
 // loadPaceTriage checks the original operator session after reading funding
@@ -74,7 +118,7 @@ func (b *browser) loadPaceTriage(r *http.Request, request projectRequest, page *
 		}
 		funding = source
 		if p.membershipIncarnation != "" && s.proposalsReady(ctx) {
-			review, err = s.readPaceReview(ctx, p, request.ID)
+			review, err = s.readPaceReview(ctx, p, request.ID, request.Revision)
 			if err != nil {
 				return err
 			}
