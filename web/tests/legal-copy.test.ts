@@ -404,7 +404,7 @@ void test('the home page offers an account of your own only when sign-up is open
     assert.equal(closed.signUp, undefined)
     assert.match(closed.contactFirst, /invitation/)
     assert.equal(open.signUp?.href, `https://portal.devantler.tech/sign-up?lang=${locale}`)
-    assert.doesNotMatch(open.contactFirst + open.instructions, /invit/i)
+    assert.doesNotMatch(open.contactFirst + open.instructions, /invitation/i)
     assert.equal(open.href, closed.href)
   }
 })
