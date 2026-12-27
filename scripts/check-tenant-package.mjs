@@ -221,7 +221,6 @@ export function validateTenantPackage(input) {
     kind: "CronJob",
     metadata: { name: monitor, namespace: "business-site" },
     spec: {
-      suspend: true,
       schedule: "17 5 * * *",
       timeZone: "Europe/Copenhagen",
       concurrencyPolicy: "Forbid",
