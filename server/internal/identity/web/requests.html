@@ -595,7 +595,7 @@
   {{template "order-steps" .}}
 </details>
 {{end -}}
-{{define "accepted-payment-methods"}}{{if or .InvoiceOption .CardOption}}<p id="accepted-payment-methods">{{if eq .Lang `da`}}Betalingsmåder:{{else}}Accepted payment methods:{{end}} {{if .InvoiceOption}}{{template "order-invoice-method" .}}{{if .CardOption}}; {{end}}{{end}}{{if .CardOption}}{{template "order-card-method" .}}{{end}}.</p>
+{{define "accepted-payment-methods"}}{{if or .InvoiceOption .CardOption}}<p id="accepted-payment-methods">{{if eq .Lang `da`}}Betalingsmåder:{{else}}Accepted payment methods:{{end}} {{if and .InvoiceOption (eq .CardHold `details`)}}{{template "order-card-method" .}}. {{if eq .Lang `da`}}Kunder i Danmark kan også betale med faktura (bankoverførsel){{else}}Customers in Denmark can also pay by invoice (bank transfer){{end}}{{else}}{{if .InvoiceOption}}{{template "order-invoice-method" .}}{{if .CardOption}}; {{end}}{{end}}{{if .CardOption}}{{template "order-card-method" .}}{{end}}{{end}}.</p>
 {{if .InvoiceOption}}{{template "ean-invoice-guidance" .}}{{end}}{{end}}{{end -}}
 {{define "order-steps-title"}}{{if eq .Lang `da`}}Sådan bestiller du{{else}}How ordering works{{end}}{{end -}}
 {{define "order-steps"}}
