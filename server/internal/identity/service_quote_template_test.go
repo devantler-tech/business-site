@@ -306,9 +306,13 @@ func TestServiceQuoteTemplateLegacyNeverInfersAppointment(t *testing.T) {
 			client := serviceQuoteClientPage(lang)
 			client.SharedProposal = &proposal
 			for name, data := range map[string]any{"triage.html": operator, "requests.html": client} {
+				price := "6000 DKK"
+				if name == "requests.html" {
+					price = dkk(lang, 6000)
+				}
 				doc, body := serviceQuoteRender(t, name, data)
 				text := serviceQuoteText(doc)
-				if !strings.Contains(text, proposal.Scope) || !strings.Contains(text, proposal.Deliverables) || !strings.Contains(text, proposal.OneTimeTerms) || !strings.Contains(text, "6000 DKK") {
+				if !strings.Contains(text, proposal.Scope) || !strings.Contains(text, proposal.Deliverables) || !strings.Contains(text, proposal.OneTimeTerms) || !strings.Contains(text, price) {
 					t.Fatalf("%s lost existing legacy quote content", name)
 				}
 				if strings.Contains(body, proposal.Service.AppointmentTermsSHA256) || strings.Contains(text, proposal.Service.AppointmentTermsEN) || strings.Contains(text, proposal.Service.AppointmentTermsDA) || strings.Contains(text, "45 minutes") || strings.Contains(text, "45 minutter") {

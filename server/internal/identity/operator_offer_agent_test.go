@@ -399,7 +399,7 @@ func acceptRevisedOffer(t *testing.T, b *browserFixture, path string, firstRevie
 		_, receipt, found := strings.Cut(page, trial.heading+" — Version 2</h2>")
 		receipt, _, _ = strings.Cut(receipt, "</section>")
 		if !found || !strings.Contains(receipt, trial.window) || !strings.Contains(receipt, "Customer self-service rescheduling") ||
-			!strings.Contains(receipt, "17500 DKK") || !strings.Contains(receipt, "950 DKK") || strings.Contains(receipt, "16000 DKK") {
+			!strings.Contains(receipt, dkk(trial.lang, 17500)) || !strings.Contains(receipt, "950 DKK") || strings.Contains(receipt, dkk(trial.lang, 16000)) {
 			t.Fatalf("the %s receipt did not show the exact revised agreement", trial.lang)
 		}
 	}

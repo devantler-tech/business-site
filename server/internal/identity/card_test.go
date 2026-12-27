@@ -427,7 +427,7 @@ func TestPrivateCardOneOffIsFundedOnlyBySignedEvents(t *testing.T) {
 	if err := b.pool.QueryRow(b.f.ctx, `SELECT state,provider_ref,(SELECT count(*) FROM portal_order_charges) FROM portal_order_charges WHERE period='acceptance'`).Scan(&state, &reference, &count); err != nil || state != "settled" || reference != "cs_test_1" || count != 1 {
 		t.Fatal("verified payment did not settle exactly one charge", err)
 	}
-	if body := receipt(t, b, "en"); !strings.Contains(body, "Accepted proposal: 2995 DKK — paid") || strings.Contains(body, "checkout.stripe.invalid") || strings.Contains(body, "Start card payment") {
+	if body := receipt(t, b, "en"); !strings.Contains(body, "Accepted proposal: 2,995 DKK — paid") || strings.Contains(body, "checkout.stripe.invalid") || strings.Contains(body, "Start card payment") {
 		t.Fatal("paid card order still offers payment")
 	}
 	// The card path never produces a Numina invoice for the same order.

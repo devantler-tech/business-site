@@ -244,6 +244,40 @@ void test('the public problem reporting notice covers optional contact and separ
   }
 })
 
+void test('the terms and the privacy notice say how to report illegal content on a hosted site', () => {
+  const cases = [
+    {
+      locale: 'en',
+      terms: 'Illegal content on sites I host',
+      contact: 'If you find illegal content on a site I host, you can report it on the reporting page. Authorities and users can also write to ned@devantler.tech in Danish or English.',
+      decision: 'I assess every report myself and tell you what I decide. If the content is illegal, I can remove it or block access to it. The customer behind the site gets the reasons and can reply to them. If I suspect a crime that threatens someone’s life or safety, I notify the police.',
+      privacy: 'When you report illegal content',
+      retention: /^I keep reports of illegal content for one year after the case is closed, so that I can answer a complaint\. Then I delete them\./,
+      basis: /Article 6\(1\)\(c\) and Article 16 of the EU Digital Services Act/
+    },
+    {
+      locale: 'da',
+      terms: 'Ulovligt indhold på sider, jeg hoster',
+      contact: 'Finder du ulovligt indhold på en side, jeg hoster, kan du anmelde det på anmeldelsessiden. Myndigheder og brugere kan også skrive til ned@devantler.tech på dansk eller engelsk.',
+      decision: 'Jeg vurderer selv hver anmeldelse og giver dig besked om afgørelsen. Er indholdet ulovligt, kan jeg fjerne det eller lukke for adgangen til det. Kunden bag siden får en begrundelse og kan svare på den. Er der mistanke om en forbrydelse, der truer nogens liv eller sikkerhed, giver jeg politiet besked.',
+      privacy: 'Når du anmelder ulovligt indhold',
+      retention: /^Anmeldelser af ulovligt indhold gemmer jeg i ét år efter, at sagen er afsluttet, så jeg kan svare på en klage\. Derefter sletter jeg dem\./,
+      basis: /artikel 6, stk\. 1, litra c, og artikel 16 i EU’s forordning om digitale tjenester/
+    }
+  ] as const
+  for (const { locale, terms, contact, decision, privacy, retention, basis } of cases) {
+    const rules = legalPage('terms', locale, true, true).sections.find(section => section.title === terms)
+    assert.ok(rules)
+    assert.equal(rules.blocks[0], contact)
+    assert.deepEqual(rules.blocks[1], { links: [{ href: `https://portal.devantler.tech/hosting/report?lang=${locale}`, label: locale === 'da' ? 'Indberet ulovligt indhold' : 'Report illegal content' }] })
+    assert.equal(rules.blocks[2], decision)
+    const notice = legalPage('privacy', locale, true, true).sections.find(section => section.title === privacy)
+    assert.ok(notice)
+    assert.match(String(notice.blocks[0]), basis)
+    assert.match(String(notice.blocks[1]), retention)
+  }
+})
+
 void test('the terms describe the portal agreement and follow-up in both languages', () => {
   const cases = [
     {

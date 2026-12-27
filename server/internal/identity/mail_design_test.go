@@ -155,8 +155,8 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 func TestDesignedOrderConfirmationShowsTheAgreedDiscount(t *testing.T) {
 	send := designedMail(t)
 	for lang, rows := range map[string][]string{
-		"da": {"Engangspris:|%d DKK inkl. moms (normalpris 6000 DKK, rabat −%d DKK)", "Månedspris:|200 DKK inkl. moms (normalpris 300 DKK, rabat −100 DKK) forud den 1. i hver måned fra 2027-01-01"},
-		"en": {"One-time price:|%d DKK including VAT (list price 6000 DKK, discount −%d DKK)", "Monthly price:|200 DKK including VAT (list price 300 DKK, discount −100 DKK) in advance on the 1st of each month from 2027-01-01"},
+		"da": {"Engangspris:|%s inkl. moms (normalpris 6.000 DKK, rabat −%s)", "Månedspris:|200 DKK inkl. moms (normalpris 300 DKK, rabat −100 DKK) forud den 1. i hver måned fra 2027-01-01"},
+		"en": {"One-time price:|%s including VAT (list price 6,000 DKK, discount −%s)", "Monthly price:|200 DKK including VAT (list price 300 DKK, discount −100 DKK) in advance on the 1st of each month from 2027-01-01"},
 	} {
 		for _, oneTime := range []int64{0, 4500} {
 			var body strings.Builder
@@ -169,7 +169,7 @@ func TestDesignedOrderConfirmationShowsTheAgreedDiscount(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, designed := send(mail.Message{ID: "discount", To: "x@example.invalid", Subject: mailSubjects["order-confirmation-"+lang], Body: body.String()})
-			for _, want := range []string{fmt.Sprintf(rows[0], oneTime, 6000-oneTime), rows[1]} {
+			for _, want := range []string{fmt.Sprintf(rows[0], dkk(lang, oneTime), dkk(lang, 6000-oneTime)), rows[1]} {
 				label, value, _ := strings.Cut(want, "|")
 				if _, row, found := strings.Cut(designed, ">"+label+"</td>"); !found || !strings.Contains(strings.SplitN(row, "</tr>", 2)[0], ">"+value) {
 					t.Errorf("%s: the designed view lacks the row %s %s", lang, label, value)

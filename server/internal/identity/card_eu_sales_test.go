@@ -80,7 +80,7 @@ func TestCardEUCompanyPaysWithoutVAT(t *testing.T) {
 	b, stripe, provider, register := euOrderFixture(t)
 	mustSaveBilling(t, b, germanCompany)
 	form, page := euOrderForm(t, b, "en")
-	for _, want := range []string{"3000 DKK", "100 DKK", "Reverse charge", "DE123456789", `name="collection" value="card"`} {
+	for _, want := range []string{"3,000 DKK", "100 DKK", "Reverse charge", "DE123456789", `name="collection" value="card"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the order page lacks %q", want)
 		}
@@ -153,7 +153,7 @@ func TestCardEUPrivateCustomerPaysDanishVAT(t *testing.T) {
 	b, stripe, _, register := euOrderFixture(t)
 	mustSaveBilling(t, b, germanPrivate)
 	form, page := euOrderForm(t, b, "en")
-	if !strings.Contains(page, "3750 DKK") || form.Get("vat") != "eu-private:DE" {
+	if !strings.Contains(page, "3,750 DKK") || form.Get("vat") != "eu-private:DE" {
 		t.Fatalf("a private customer's order page is wrong: %q", form.Get("vat"))
 	}
 	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {

@@ -266,9 +266,9 @@ func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 	}
 	sharingFlags(t, b, true, true, true, true, true)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
-	assertClientProposal(t, b, "15200 DKK", suggestion)
-	assertClientProposal(t, b, "850 DKK", "15000 DKK")
-	assertClientProposal(t, b, "15200 DKK", "16500 DKK")
+	assertClientProposal(t, b, "15,200 DKK", suggestion)
+	assertClientProposal(t, b, "850 DKK", "15,000 DKK")
+	assertClientProposal(t, b, "15,200 DKK", "16,500 DKK")
 }
 
 func TestProposalEditsKeepTheOriginalCataloguePrices(t *testing.T) {
