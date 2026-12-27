@@ -1,5 +1,5 @@
 <!doctype html>
-{{/* cspell:words mappe handelsbetingelserne lidt linket skrev lykkedes igennem uønsket hjælper */}}
+{{/* cspell:words mappe handelsbetingelserne lidt linket skrev lykkedes igennem uønsket hjælper bekræftet vælg vælge adgangskode bagefter totrinslogin allerede glemt */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1">
@@ -10,8 +10,10 @@
     {{else if eq .State "asked"}}
       <p>{{if eq .Lang "da"}}Vi har sendt en e-mail til den adresse, du skrev. Åbn linket i den inden for 24 timer.{{else}}We’ve sent an email to the address you entered. Open the link in it within 24 hours.{{end}}</p>
       <p>{{if eq .Lang "da"}}Kommer den ikke inden for et par minutter, så se i din mappe med uønsket mail, eller prøv igen.{{else}}If it doesn’t arrive within a few minutes, check your spam folder or try again.{{end}}</p>
-    {{else if eq .State "confirmed"}}
-      <p>{{if eq .Lang "da"}}Tak. Vi skriver til dig om din konto.{{else}}Thank you. We’ll email you about your account.{{end}}</p>
+    {{else if eq .State "ready"}}
+      <p>{{if eq .Lang "da"}}Din e-mailadresse er bekræftet, og din konto er oprettet. Vælg en adgangskode, og log ind bagefter. Første gang sætter du også totrinslogin op.{{else}}Your email address is confirmed and your account is ready. Choose a password, then sign in. The first time, you also set up two-step sign-in.{{end}}</p>
+    {{else if eq .State "known"}}
+      <p>{{if eq .Lang "da"}}Log ind med din e-mailadresse. Har du glemt din adgangskode, kan du vælge en ny, når du logger ind.{{else}}Sign in with your email address. If you’ve forgotten your password, you can choose a new one when you sign in.{{end}}</p>
     {{else if eq .State "expired"}}
       <p>{{if eq .Lang "da"}}Et link virker i 24 timer, og kun det nyeste kan bruges. Du kan bede om et nyt.{{else}}A link works for 24 hours, and only the newest one can be used. You can ask for a new one.{{end}}</p>
     {{end}}
@@ -62,7 +64,14 @@
       <input type="hidden" name="code" value="{{.Code}}">
       <button type="submit">{{if eq .Lang "da"}}Bekræft{{else}}Confirm{{end}}</button>
     </form>
-    {{else if ne .State "confirmed"}}
+    {{else if eq .State "ready"}}
+    <div class="operator-actions">
+      <a class="button" href="{{.Password}}">{{if eq .Lang "da"}}Vælg adgangskode{{else}}Choose password{{end}}</a>
+      <a class="operator-secondary" href="{{root}}/sign-in?lang={{.Lang}}">{{if eq .Lang "da"}}Log ind{{else}}Sign in{{end}}</a>
+    </div>
+    {{else if eq .State "known"}}
+    <p><a class="button" href="{{root}}/sign-in?lang={{.Lang}}">{{if eq .Lang "da"}}Log ind{{else}}Sign in{{end}}</a></p>
+    {{else}}
     <p><a href="{{root}}/sign-up?lang={{.Lang}}">{{if eq .Lang "da"}}Bed om et nyt link{{else}}Ask for a new link{{end}}</a></p>
     {{end}}
   </section>

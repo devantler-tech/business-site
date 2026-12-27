@@ -506,8 +506,18 @@ scoped production service account still require their own live verification.
 `PORTAL_SIGN_UP_FLAG` opens `/portal/sign-up`, where a visitor asks for an account with a name and an
 email address. It is off by default, and only the maintainer switches it on. It also needs the customer
 directory and a mail sender. The visitor gets a link that proves the address. An address that already has
-an account gets the sign-in link instead, and the page gives the same answer to both. Confirming doesn't create
-an account yet. [ADR 0033](../docs/adr/0033-self-service-sign-up.md) explains the limits.
+an account gets the sign-in link instead, and the page gives the same answer to both. [ADR 0033](../docs/adr/0033-self-service-sign-up.md)
+explains the limits.
+
+Confirming opens one account and one empty workspace, and shows a link where the customer chooses a
+password. ZITADEL sends no email of its own. Someone whose account already belongs to a workspace, or did
+once, gets no other workspace and is asked to sign in. When a step fails, the customer presses the button
+again within 24 hours and the rest is done. `portal_workspace_settings.signed_up_at` holds when a
+customer opened the workspace, and is empty for the ones we invited.
+[ADR 0034](../docs/adr/0034-sign-up-account.md) explains why.
+
+ZITADEL sends a new customer on to its own default page after the password. Set the Customers organization's
+default redirect to the portal before the switch is turned on.
 
 ## Invite a customer
 
