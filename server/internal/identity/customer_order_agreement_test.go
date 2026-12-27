@@ -33,12 +33,12 @@ func TestCustomerOrderAgreementKeepsFrozenTermsAvailableToTheBuyer(t *testing.T)
 		t.Fatal(err)
 	}
 	billingFlags(t, b, false)
-	for _, trial := range []struct{ lang, label string }{
-		{"en", "Download your order confirmation"},
-		{"da", "Hent din ordrebekræftelse"},
+	for _, trial := range []struct{ lang, label, note string }{
+		{"en", "Download your order confirmation", "Only the person who ordered"},
+		{"da", "Hent din ordrebekræftelse", "Kun den, der bestilte"},
 	} {
 		status, receipt, _ := b.request("GET", requestPath+"?lang="+trial.lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(receipt, trial.label) {
+		if status != http.StatusOK || !strings.Contains(receipt, trial.label) || strings.Contains(receipt, trial.note) {
 			t.Errorf("%s receipt lost the agreement after ordering was disabled: %d", trial.lang, status)
 		}
 	}
@@ -61,9 +61,14 @@ func TestCustomerOrderAgreementKeepsFrozenTermsAvailableToTheBuyer(t *testing.T)
 		if status != http.StatusNotFound || body == original {
 			t.Errorf("a different customer could read the agreement: %d", status)
 		}
-		_, receipt, _ := b.request("GET", requestPath+"?lang=en", nil, "")
-		if strings.Contains(receipt, "Download your order confirmation") {
-			t.Error("a different customer received the agreement link")
+		for lang, note := range map[string]string{"en": "Only the person who ordered can download the order confirmation.", "da": "Kun den, der bestilte, kan hente ordrebekræftelsen."} {
+			_, receipt, _ := b.request("GET", requestPath+"?lang="+lang, nil, "")
+			if strings.Contains(receipt, requestPath+"/agreement") {
+				t.Errorf("%s: a different customer received the agreement link", lang)
+			}
+			if member := trial.workspace == "private-client-key"; strings.Contains(receipt, note) != member {
+				t.Errorf("%s: explanation shown=%t in workspace %s", lang, !member, trial.workspace)
+			}
 		}
 	}
 }

@@ -634,6 +634,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 		page.OriginalAgreement = agreement != ""
+		if agreement == "" {
+			if page.AgreementHeldByAnother, err = b.foundation.agreementHeldByAnother(ctx, p, client, id); err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 		page.PaceAgreementID, _, err = b.foundation.readCustomerPaceAgreement(ctx, p, client, id, "")
 		if err != nil {
 			b.triageError(w, r, err)
@@ -758,28 +764,30 @@ type requestPageData struct {
 	Order             *projectOrder
 	WithdrawalName    string
 	OriginalAgreement bool
-	PaceAgreementID   string
-	OrderAcceptance   string
-	OrderProposal     *projectProposal
-	OrderTerms        *orderTermsCopy
-	OrderTermsHash    string
-	Checkouts         []orderCheckout
-	PaymentReturned   string // the payment the customer came back from; a hint for the text, never proof
-	CheckoutRestart   bool
-	Launch            *launchPlace  // the launch discount an order would get now
-	LaunchEnded       bool          // the last launch place went, or the offer ended, before the client's order
-	AddonChoices      []addonChoice // the add-ons the client can choose, with the current choice
-	OrderAddons       []orderAddon  // the chosen add-ons the order form carries
-	ReviewedAddons    []orderAddon  // the last total reviewed before opening the editor
-	AddonsInvalid     bool          // the client's add-on choice is not possible; no order form
-	EditingAddons     bool          // show the add-on editor without the order action
-	ContactEditURL    string
-	BillingEndReviews []billingEndReview
-	BillingEndChanged bool
-	PaceChange        *paceChangeReview
-	Hosting           *clientHosting
-	Cancellable       bool // nothing recorded here stands in the way of a cancellation
-	Cancellation      requestCancellation
+	// AgreementHeldByAnother explains to the other members why there is no link.
+	AgreementHeldByAnother bool
+	PaceAgreementID        string
+	OrderAcceptance        string
+	OrderProposal          *projectProposal
+	OrderTerms             *orderTermsCopy
+	OrderTermsHash         string
+	Checkouts              []orderCheckout
+	PaymentReturned        string // the payment the customer came back from; a hint for the text, never proof
+	CheckoutRestart        bool
+	Launch                 *launchPlace  // the launch discount an order would get now
+	LaunchEnded            bool          // the last launch place went, or the offer ended, before the client's order
+	AddonChoices           []addonChoice // the add-ons the client can choose, with the current choice
+	OrderAddons            []orderAddon  // the chosen add-ons the order form carries
+	ReviewedAddons         []orderAddon  // the last total reviewed before opening the editor
+	AddonsInvalid          bool          // the client's add-on choice is not possible; no order form
+	EditingAddons          bool          // show the add-on editor without the order action
+	ContactEditURL         string
+	BillingEndReviews      []billingEndReview
+	BillingEndChanged      bool
+	PaceChange             *paceChangeReview
+	Hosting                *clientHosting
+	Cancellable            bool // nothing recorded here stands in the way of a cancellation
+	Cancellation           requestCancellation
 
 	ProcessingAgreementMissing bool
 }
