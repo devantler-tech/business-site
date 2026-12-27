@@ -245,7 +245,7 @@ func TestPrivateCardRefundsAndDisputesStopFunding(t *testing.T) {
 	if reversals != month+":disputed:du_1,acceptance:refunded:ch_1" && reversals != "acceptance:refunded:ch_1,"+month+":disputed:du_1" {
 		t.Fatalf("reversals differ: %s", reversals)
 	}
-	for lang, want := range map[string][]string{"en": {"3750 DKK — refunded", "125 DKK — disputed"}, "da": {"3750 DKK — refunderet", "125 DKK — bestridt"}} {
+	for lang, want := range map[string][]string{"en": {"3,750 DKK — refunded", "125 DKK — disputed"}, "da": {"3.750 DKK — refunderet", "125 DKK — bestridt"}} {
 		body := receipt(t, b, lang)
 		for _, w := range want {
 			if !strings.Contains(body, w) {

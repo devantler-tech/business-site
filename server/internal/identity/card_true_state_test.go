@@ -326,7 +326,7 @@ func TestOrderPageSeparatesTheOrderDateFromTheWithdrawalDeadline(t *testing.T) {
 		if only := map[string]string{"da": "Du skal ikke betale den, men kun beløbet for det udførte arbejde.", "en": "Do not pay it, only the amount for the work done."}[lang]; !strings.Contains(page, only) {
 			t.Errorf("%s: the customer is not told which amount to pay", lang)
 		}
-		if strings.Contains(page, w[5]) || !strings.Contains(page, strings.SplitN(w[4], ".", 2)[0]) || !strings.Contains(page, "1000 DKK") {
+		if strings.Contains(page, w[5]) || !strings.Contains(page, strings.SplitN(w[4], ".", 2)[0]) || !strings.Contains(page, dkk(lang, 1000)) {
 			t.Errorf("%s: the amount is still being settled after it was recorded", lang)
 		}
 	}

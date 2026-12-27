@@ -67,7 +67,7 @@ func TestAddonEndOnTheInvoicePath(t *testing.T) {
 	if later := periodMonthly(317400, addons, next); later != 309900 {
 		t.Fatalf("next month charges %d, want 3174 DKK less 75 DKK", later)
 	}
-	for lang, want := range map[string]string{"en": "<dt>Monthly amount from " + next + "</dt><dd>3099 DKK</dd>", "da": "<dt>Månedsbeløb fra " + next + "</dt><dd>3099 DKK</dd>"} {
+	for lang, want := range map[string]string{"en": "<dt>Monthly amount from " + next + "</dt><dd>3,099 DKK</dd>", "da": "<dt>Månedsbeløb fra " + next + "</dt><dd>3.099 DKK</dd>"} {
 		if page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang="+lang); strings.Count(page, want) != 1 {
 			t.Errorf("%s: the order page does not show the amount from next month", lang)
 		}

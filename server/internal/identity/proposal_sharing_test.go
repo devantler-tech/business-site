@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -166,11 +167,17 @@ func TestSharingV7MigrationPreservesExistingDraftsAndAllChecksums(t *testing.T) 
 	}
 }
 
+// assertClientProposal checks what the customer sees in both languages. Write an amount
+// the English way, "15,200 DKK": the Danish page is checked for "15.200 DKK".
 func assertClientProposal(t *testing.T, b *browserFixture, visible, hidden string) {
 	t.Helper()
 	operator := b.client
 	triageSignIn(t, b, "review-client-"+secret(), "private-client-key", "client")
+	thousands := regexp.MustCompile(`(\d),(\d{3} DKK)`)
 	for _, lang := range []string{"en", "da"} {
+		if lang == "da" {
+			visible, hidden = thousands.ReplaceAllString(visible, "$1.$2"), thousands.ReplaceAllString(hidden, "$1.$2")
+		}
 		status, body, header := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang="+lang, nil, "")
 		if status != 200 || (visible != "" && !strings.Contains(body, visible)) || (hidden != "" && strings.Contains(body, hidden)) || header.Get("Cache-Control") != "no-store" {
 			t.Fatalf("%s client visibility status=%d", lang, status)

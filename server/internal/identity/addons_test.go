@@ -90,7 +90,7 @@ func TestAddonsOrderAndInvoice(t *testing.T) {
 			prices[serviceQuoteText(label)] = serviceQuoteText(value)
 		}
 	}
-	if prices["Extra language × 2"] != "3000 DKK" || prices["Total"] != "7495 DKK once and 174 DKK a month" {
+	if prices["Extra language × 2"] != "3,000 DKK" || prices["Total"] != "7,495 DKK once and 174 DKK a month" {
 		t.Fatal("the chosen add-on and exact total must appear before the payment button")
 	}
 	f, _ := orderFormFields(t, b, "en")
@@ -145,8 +145,8 @@ func TestAddonsOrderAndInvoice(t *testing.T) {
 		t.Fatalf("order=%d/%d add-ons=%d %v", oneTime, monthly, addons, err)
 	}
 	var mail string
-	if err := b.pool.QueryRow(b.f.ctx, `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "One-time price: 2995 DKK") || !strings.Contains(mail, "Add-on: Extra language × 2: 3000 DKK once") ||
-		!strings.Contains(mail, "Add-on: Visitor statistics: 75 DKK a month") || !strings.Contains(mail, "Total: 7495 DKK once and 174 DKK a month") {
+	if err := b.pool.QueryRow(b.f.ctx, `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "One-time price: 2,995 DKK") || !strings.Contains(mail, "Add-on: Extra language × 2: 3,000 DKK once") ||
+		!strings.Contains(mail, "Add-on: Visitor statistics: 75 DKK a month") || !strings.Contains(mail, "Total: 7,495 DKK once and 174 DKK a month") {
 		t.Fatalf("the order confirmation does not list the add-ons: %v", err)
 	}
 	for _, inv := range acceptanceInvoice(t, b, fake, cfg) {
@@ -281,7 +281,7 @@ func TestCheckoutReviewsAddonChangesBeforeOrdering(t *testing.T) {
 
 			selected := url.Values{"addon": {"language"}, "units-language": {"2"}}
 			body := page(selected)
-			if strings.Contains(body, editor) || !strings.Contains(body, tt.change) || !strings.Contains(body, "5995 DKK") ||
+			if strings.Contains(body, editor) || !strings.Contains(body, tt.change) || !strings.Contains(body, dkk(tt.lang, 5995)) ||
 				!strings.Contains(body, `name="addon" value="language:2:1500"`) || !strings.Contains(body, pay) {
 				t.Error("the reviewed total and the order do not agree on the selected add-on")
 			}
@@ -328,7 +328,7 @@ func TestCheckoutReviewsAddonChangesBeforeOrdering(t *testing.T) {
 
 			revised := url.Values{"addon": {"language"}, "units-language": {"1"}}
 			body = page(revised)
-			if strings.Contains(body, editor) || !strings.Contains(body, "4495 DKK") || !strings.Contains(body, pay) {
+			if strings.Contains(body, editor) || !strings.Contains(body, dkk(tt.lang, 4495)) || !strings.Contains(body, pay) {
 				t.Error("the new total is not shown before the order button")
 			}
 			chosen := regexp.MustCompile(`name="addon" value="(language:[0-9]+:[0-9]+)"`).FindStringSubmatch(body)

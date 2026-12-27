@@ -113,21 +113,21 @@ func requestFeatureReference(lang string) string {
 	var markup strings.Builder
 	for _, offer := range []struct {
 		id, products, en, da string
-		price                int
+		price                string
 	}{
-		{"language", "website app", "Extra language", "Ekstra sprog", 1500},
-		{"contact-form", "website app", "Contact form", "Kontaktformular", 1500},
-		{"payments", "website app", "Online payments", "Onlinebetaling", 3000},
-		{"news", "website", "News section", "Nyhedssektion", 2500},
-		{"accounts", "app", "User accounts and sign-in", "Brugerkonti og login", 4000},
-		{"migration", "website", "Content move", "Flytning af indhold", 1500},
-		{"seo", "website app", "Search engine setup", "Opsætning til søgemaskiner", 1000},
+		{"language", "website app", "Extra language", "Ekstra sprog", "1,500"},
+		{"contact-form", "website app", "Contact form", "Kontaktformular", "1,500"},
+		{"payments", "website app", "Online payments", "Onlinebetaling", "3,000"},
+		{"news", "website", "News section", "Nyhedssektion", "2,500"},
+		{"accounts", "app", "User accounts and sign-in", "Brugerkonti og login", "4,000"},
+		{"migration", "website", "Content move", "Flytning af indhold", "1,500"},
+		{"seo", "website app", "Search engine setup", "Opsætning til søgemaskiner", "1,000"},
 	} {
-		title := offer.en
+		title, price := offer.en, offer.price
 		if lang == "da" {
-			title = offer.da
+			title, price = offer.da, strings.Replace(offer.price, ",", ".", 1)
 		}
-		fmt.Fprintf(&markup, "<label data-request-products=%q><input type=\"checkbox\" name=\"request_addon\" value=%q><span>%s</span><span class=\"request-feature-price\">%d DKK</span></label>\n", offer.products, offer.id, title, offer.price)
+		fmt.Fprintf(&markup, "<label data-request-products=%q><input type=\"checkbox\" name=\"request_addon\" value=%q><span>%s</span><span class=\"request-feature-price\">%s DKK</span></label>\n", offer.products, offer.id, title, price)
 	}
 	return markup.String()
 }
@@ -143,7 +143,7 @@ const ordinaryAcceptedReceipt = `<main id="main"><div class="intro"><h1>Fictiona
 <p>@NOTICE@</p><p>@RECORDED@ (UTC): <time datetime="2026-10-01T12:00:00Z">2026-10-01 12:00</time></p><dl class="request-receipt">
   <dt>@SCOPE@</dt><dd class="request-brief">Fictional scope</dd>
   <dt>@DELIVERABLES@</dt><dd class="request-brief">Fictional deliverables</dd>
-  <dt>@ONCE@</dt><dd>2995 DKK</dd><dd class="request-brief">One iteration</dd><dt>@MONTHLY@</dt><dd>99 DKK</dd><dd class="request-brief">Hosting</dd></dl></section><details class="offer-original-request"><summary>@ORIGINAL@</summary>
+  <dt>@ONCE@</dt><dd>@PRICE@</dd><dd class="request-brief">One iteration</dd><dt>@MONTHLY@</dt><dd>99 DKK</dd><dd class="request-brief">Hosting</dd></dl></section><details class="offer-original-request"><summary>@ORIGINAL@</summary>
 <dl class="request-receipt"><dt>@PROJECT@</dt><dd>Fictional request</dd><dt>@OFFERING@</dt><dd>@SERVICE@</dd><dt>@BRIEF@</dt><dd class="request-brief">Synthetic link-validation content</dd><dt>@RECEIVED@ (UTC)</dt><dd><time datetime="2026-10-01T12:00:00Z">2026-10-01 12:00</time></dd></dl>
 </details>
 
@@ -155,7 +155,7 @@ func ordinaryAcceptedReceiptExpectation(lang string) string {
 		"@LANG@", "en", "@TITLE@", "Your project requests", "@RECEIPT@", "Recorded acceptance",
 		"@ACCEPTED@", "Acceptance recorded", "@NOTICE@", "This is the currently shared proposal. This receipt does not approve work or payment.",
 		"@RECORDED@", "Recorded", "@SCOPE@", "Scope", "@DELIVERABLES@", "Deliverables",
-		"@ONCE@", "One-time price", "@MONTHLY@", "Monthly price", "@ORIGINAL@", "Your original request",
+		"@ONCE@", "One-time price", "@PRICE@", "2,995 DKK", "@MONTHLY@", "Monthly price", "@ORIGINAL@", "Your original request",
 		"@PROJECT@", "Project", "@OFFERING@", "Offering", "@SERVICE@", "Service or integration", "@BRIEF@", "Brief",
 		"@RECEIVED@", "Received", "@REQUESTS@", "Your requests", "@BACK@", "Back to your workspace",
 	}
@@ -164,7 +164,7 @@ func ordinaryAcceptedReceiptExpectation(lang string) string {
 			"@LANG@", "da", "@TITLE@", "Dine projektforespørgsler", "@RECEIPT@", "Registreret accept",
 			"@ACCEPTED@", "Accept registreret", "@NOTICE@", "Dette er det aktuelt delte tilbud. Arbejde og betaling er ikke godkendt af denne kvittering.",
 			"@RECORDED@", "Registreret", "@SCOPE@", "Omfang", "@DELIVERABLES@", "Leverancer",
-			"@ONCE@", "Engangspris", "@MONTHLY@", "Månedspris", "@ORIGINAL@", "Din oprindelige forespørgsel",
+			"@ONCE@", "Engangspris", "@PRICE@", "2.995 DKK", "@MONTHLY@", "Månedspris", "@ORIGINAL@", "Din oprindelige forespørgsel",
 			"@PROJECT@", "Projekt", "@OFFERING@", "Type", "@SERVICE@", "Service eller integration", "@BRIEF@", "Forespørgsel",
 			"@RECEIVED@", "Modtaget", "@REQUESTS@", "Dine forespørgsler", "@BACK@", "Tilbage til dit arbejdsområde",
 		}
