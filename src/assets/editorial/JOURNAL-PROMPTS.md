@@ -182,6 +182,14 @@ cards. Full opaque background. No people, words, letters, numbers, logos, badges
 watermark, gradients or neon glow.
 Subject: A modest dark-green workshop test fixture holding a completed modular workpiece beside a caliper and two distinct blank before-and-after sketch sheets. A single green indicator on the test fixture suggests measured verification of a concrete result. Focus on checking that delivered work really works, no workflow card chain, circular automation rail or exaggerated guarantee.
 
+## journal-kyverno-replacements.webp
+
+Generated on 2026-12-27 using the built-in image tool and `workflows.webp` as a style-only reference.
+Shared workshop style above, with wide framing and dark breathing room. A worn brass house key and
+its freshly cut, brighter copy lie parallel on textured off-white workshop paper. One notch is
+slightly different. A small, open, unbranded padlock sits separately to the right, with a green
+pencil stub at the edge. No cards, writing, logos, or people.
+
 ## Targeted Kind-cover correction
 
 Use case: precise-object-edit. Remove ONLY both helm/wheel emblems from this workshop cluster illustration:
