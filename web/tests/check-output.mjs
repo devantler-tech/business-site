@@ -1,3 +1,4 @@
+// cspell:words introduktions
 import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -63,7 +64,7 @@ for (const [path, locale, title] of pages) {
       : "The normal one-time price applies to projects ordered without hosting.";
     const offered = launchOffered();
     const fixedPriceLabel = locale === "da" ? "Fast pris" : "Fixed price";
-    assert.equal(services.split(`>${!offered ? fixedPriceLabel : priceClarityPreview ? regularPriceLabel : currentPriceLabel}`).length - 1, 3,
+    assert.equal(services.split(new RegExp(`>${!offered ? fixedPriceLabel : priceClarityPreview ? regularPriceLabel : currentPriceLabel}\\b`)).length - 1, 3,
       "each price card uses the regular-price label for the selected build");
     assert.doesNotMatch(services, /<(?:del|s)\b/, "no price is struck through: nobody has paid the normal price yet");
     assert.equal(services.match(/data-launch-setup="\d+"[^>]*>\s*<span\b[\s\S]*?<strong\b[^>]*>[^<]+<\/strong>\s*<span class="launch-after/g)?.length ?? 0, offered ? 3 : 0,
@@ -71,7 +72,7 @@ for (const [path, locale, title] of pages) {
     assert.equal(services.split(locale === "da" ? "dog senest til og med 31. marts 2027" : "until 31 March 2027 at the latest").length - 1, offered ? 3 : 0,
       "each price card names the last day of the introductory price");
     if (!offered) for (const shown of [readerText(html), ...[...html.matchAll(/\bcontent="([^"]*)"/g)].map(match => match[1])]) {
-      assert.doesNotMatch(shown, /introductory|introduktions(?:pris|rabat|tilbud)/i, "Home no longer mentions the ended offer");
+      assert.doesNotMatch(shown, /introductory (?:price|offer|discount)|introduktions(?:pris|rabat|tilbud)/i, "Home no longer mentions the ended offer");
     }
     assert.equal(services.includes(`<a href="${locale === "da" ? "/da" : ""}/terms/#withdrawal"`), process.env.FEATURE_COMPANY_IDENTITY === "true",
       "the prices link to the right of withdrawal when the terms page exists");

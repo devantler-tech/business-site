@@ -1,3 +1,5 @@
+// cspell:words introduktions
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBusinessCopy, formatDkk, launchAvailability, launchDiscount, launchEnds, launchSetupOf, searchCopy, vatInclusiveOffers, withdrawalCopy } from "../../src/components/business/business-copy.ts";

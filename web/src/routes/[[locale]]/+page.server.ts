@@ -49,7 +49,7 @@ export const load = (({ params }) => {
       launchNote: business.launchNote(locale),
       hostingExcluded: t.hostingExcluded,
       // Listed only once they can be ordered: the portal sells them (#21).
-      addons: !FEATURE_ADDONS ? undefined : { ...addonsCopy[locale], items: standardAddons.map((a) => ({ id: a.id, price: a.price, monthly: a.kind === 'monthly', each: (a.max ?? 1) > 1, ...a.text[locale] })) },
+      addons: !FEATURE_ADDONS ? undefined : { ...addonsCopy[locale], intro: addonsCopy[locale].intro(business.launchOffered), items: standardAddons.map((a) => ({ id: a.id, price: a.price, monthly: a.kind === 'monthly', each: (a.max ?? 1) > 1, ...a.text[locale] })) },
       otherRequest: t.otherRequest,
       vatMarker: business.vatMarker(locale),
       priceNote: t.priceNote,
