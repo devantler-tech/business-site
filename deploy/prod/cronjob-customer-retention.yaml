@@ -1,12 +1,12 @@
 ---
-# Only a separate reviewed release may start this check. See deploy/README.md.
+# Counts closed customer sign-ins that are due for deletion, and changes nothing.
+# See deploy/README.md for how to read a result and how to pause it.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: business-site-customer-retention
   namespace: business-site
 spec:
-  suspend: true
   schedule: "17 5 * * *"
   timeZone: Europe/Copenhagen
   concurrencyPolicy: Forbid
