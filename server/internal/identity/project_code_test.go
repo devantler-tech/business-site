@@ -116,6 +116,9 @@ func TestCodeIsOfferedOnlyToTheProjectsCustomer(t *testing.T) {
 		"a removed member": func(t *testing.T, _ *browserFixture) {
 			fixtureExec(t, migrationDB(t), `UPDATE portal_memberships SET revoked=true WHERE client_id='private-client-key'`)
 		},
+		"a partial delivery": func(t *testing.T, _ *browserFixture) {
+			fixtureExec(t, migrationDB(t), `UPDATE portal_project_handoffs SET outcome='partial'`)
+		},
 		"a repository without a project": func(t *testing.T, _ *browserFixture) {
 			fixtureExec(t, migrationDB(t), `DELETE FROM portal_work_targets`)
 		},

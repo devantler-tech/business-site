@@ -1,7 +1,5 @@
 package runtimeapp
 
-// cspell:words projectcode
-
 import (
 	"os"
 

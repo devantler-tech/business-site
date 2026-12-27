@@ -159,7 +159,7 @@ unchanged. An ordered request is withdrawn from or ended instead ([BILLING.md](B
 ## Download the code of a delivered project
 
 With `portal-project-code` on (`PORTAL_PROJECT_CODE_FLAG`), a customer can download the finished code of a
-project from its page once the operator recorded the delivery (`POST /portal/requests/{id}/code`, migration
+project from its page once the operator recorded the complete delivery (`POST /portal/requests/{id}/code`, migration
 v126). No agent takes part.
 
 - **What is in it:** the files on the default branch of the project's repository, in one folder. The top folders

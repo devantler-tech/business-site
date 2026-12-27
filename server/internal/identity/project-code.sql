@@ -8,7 +8,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
     SELECT target.repository
     FROM public.portal_project_handoffs h
     CROSS JOIN LATERAL (SELECT public.portal_work_repository(project,workspace) AS repository) target
-    WHERE (h.request_id,h.client_id) = (project,workspace)
+    WHERE (h.request_id,h.client_id) = (project,workspace) AND h.outcome = 'complete'
       AND target.repository IS NOT NULL
       AND EXISTS (
           SELECT 1 FROM public.portal_memberships m

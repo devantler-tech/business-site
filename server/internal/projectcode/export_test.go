@@ -1,6 +1,6 @@
 package projectcode
 
-// cspell:words projectcode zipball
+// cspell:words zipball
 
 import (
 	"archive/zip"

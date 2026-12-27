@@ -1,7 +1,7 @@
 // Package projectcode packs the finished code of a customer's project as a zip.
 package projectcode
 
-// cspell:words projectcode zipball
+// cspell:words zipball
 
 import (
 	"archive/zip"
