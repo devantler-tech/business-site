@@ -67,6 +67,7 @@ if [[ "$profile" == production-template ]]; then
   build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=true")
   build_env+=("FEATURE_WORKSHOP_CASE_STUDY=true")
   build_env+=("FEATURE_VISITOR_STATISTICS=true")
+  build_env+=("FEATURE_STATISTICS_QUESTION=true")
 fi
 "${build_env[@]}" npm run build
 bash scripts/check-portal-artifacts.sh dist
