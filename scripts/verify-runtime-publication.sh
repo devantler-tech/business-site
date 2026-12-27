@@ -122,7 +122,8 @@ readonly manifest_members=(
   bookkeeper/credentials/kustomization.yaml bookkeeper/credentials/credentials.yaml
   prod/kustomization.yaml prod/http-route-public.yaml prod/http-route-portal.yaml
   prod/network-policy.yaml prod/disruption-budget.yaml prod/secret-store.yaml
-  prod/job-portal-migration.yaml prod/cronjob-portal-retention.yaml prod/cronjob-customer-retention.yaml
+  prod/job-portal-migration.yaml prod/cronjob-portal-retention.yaml
+  prod/cronjob-weekly-numbers.yaml prod/cronjob-customer-retention.yaml
   practice/kustomization.yaml
   practice-job/kustomization.yaml practice-job/job-preview-migration.yaml
 )

@@ -226,7 +226,36 @@ func TestWeeklyNumbersSplitDaysAndRefunds(t *testing.T) {
 		order := s.order("fictional-client", "card", 0, weeklyDay(1))
 		s.money(order, "cs_twice", "returned", 40000, weeklyDay(2))
 		s.money(order, "cs_twice", "returned", 100000, weeklyDay(6))
-		wantWeek(t, readWeek(t, s.tx), map[string]string{"requests": "4 2", "card-refunded-dkk": "600.00 400.00"})
+		s.money(order, "cs_late", "returned", 10000, weeklyDay(6))
+		s.money(order, "cs_late", "returned", 3000, weeklyDay(7))
+		s.money(order, "cs_late", "returned", 4000, weeklyDay(12)) // older totals that arrive late, in the week and after it
+		wantWeek(t, readWeek(t, s.tx), map[string]string{"requests": "4 2", "card-refunded-dkk": "700.00 400.00"})
+	})
+}
+
+// TestWeeklyNumbersCountADeliveryOnce verifies deliveries and finishes work in either
+// order. The first of the two is the delivery, and part of the work is none.
+func TestWeeklyNumbersCountADeliveryOnce(t *testing.T) {
+	weeklyTrial(t, func(s weeklySeed) {
+		for i, order := range []struct {
+			outcome            string
+			verified, finished int
+		}{
+			{"complete", 5, 12}, // the week, although the work was marked finished later
+			{"complete", 5, 6},  // the week, once
+			{"complete", 5, 0},  // the week, without the other mark
+			{"complete", 5, 1},  // the week before
+			{"partial", 1, 6},   // the week, when the rest was finished
+			{"partial", 5, 0},   // not delivered
+		} {
+			id := s.order("fictional-client", "card", 0, weeklyDay(1))
+			s.exec(`INSERT INTO portal_project_handoffs(request_id,client_id,finished_event,outcome,verified_at)
+ SELECT request_id,client_id,$2::bigint,$3,$4 FROM portal_orders WHERE id=$1`, id, i+1, order.outcome, weeklyDay(order.verified))
+			if order.finished > 0 {
+				s.exec(`INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject,completed_at) VALUES($1,'i','s',$2)`, id, weeklyDay(order.finished))
+			}
+		}
+		wantWeek(t, readWeek(t, s.tx), map[string]string{"orders-delivered": "4 1"})
 	})
 }
 

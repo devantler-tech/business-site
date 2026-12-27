@@ -69,12 +69,16 @@ test("rendered package arguments fail closed without the required disclosure", (
 });
 
 // A missing Secret exercises the argument parser before any database access.
-test("the image accepts both migration jobs and the retention job arguments", () => {
+test("the image accepts the arguments of both migration jobs and the daily jobs", () => {
   const docs = yaml.loadAll(rendered);
   const migrations = docs.filter((d) => d?.kind === "Job")
     .map((job) => [job.spec.template.spec.containers[0].args, "portal schema migration failed\n"]);
-  const cron = docs.find((d) => d?.kind === "CronJob" && d.metadata.name === "business-site-portal-retention").spec.jobTemplate.spec.template.spec.containers[0].args;
-  for (const [args, failure] of [...migrations, [cron, "portal retention purge failed\n"]]) {
+  const daily = (name) => docs.find((d) => d?.kind === "CronJob" && d.metadata.name === name).spec.jobTemplate.spec.template.spec.containers[0].args;
+  for (const [args, failure] of [
+    ...migrations,
+    [daily("business-site-portal-retention"), "portal retention purge failed\n"],
+    [daily("business-site-weekly-numbers"), "weekly-numbers/v1 unknown\nweekly business numbers failed\n"],
+  ]) {
     const result = expectRuntimeRefusal(args);
     assert.equal(result.stdout + result.stderr, failure, args.join(" "));
   }

@@ -38,11 +38,17 @@ var weeklyEvents = []struct{ name, events string }{
 	{"offers-accepted", `SELECT recorded_at,1 FROM portal_proposal_acceptances WHERE ` + weeklyCustomer},
 	{"orders", `SELECT o.placed_at,1 FROM ` + weeklyOrders},
 	{"orders-withdrawn", `SELECT w.withdrawn_at,1 FROM portal_order_withdrawals w JOIN ` + weeklyOrders + ` ON o.id=w.order_id`},
-	{"orders-delivered", `SELECT c.completed_at,1 FROM portal_order_completions c JOIN ` + weeklyOrders + ` ON o.id=c.order_id`},
+	// An operator verifies a delivery or marks the agreed work finished, often both. The
+	// earlier of the two counts, and part of the work is not a delivery.
+	{"orders-delivered", `SELECT least(h.verified_at,c.completed_at),1 FROM ` + weeklyOrders + `
+ LEFT JOIN portal_project_handoffs h ON (h.request_id,h.client_id)=(o.request_id,o.client_id) AND h.outcome='complete'
+ LEFT JOIN portal_order_completions c ON c.order_id=o.id`},
 	{"paid-dkk", `SELECT c.settled_at,c.gross_minor FROM portal_order_charges c JOIN ` + weeklyOrders + ` ON o.id=c.order_id WHERE c.state='settled'`},
-	// Each refund row holds the total refunded of its payment so far, so only the rise
-	// counts. A payment that paid for nothing was never counted as paid.
-	{"card-refunded-dkk", `SELECT m.recorded_at,m.amount_minor-lag(m.amount_minor,1,0::bigint) OVER (PARTITION BY m.reference ORDER BY m.amount_minor)
+	// Each refund row holds the total refunded of its payment so far, so only a rise above
+	// what was recorded before counts: a total that arrives late moves no money between
+	// weeks. A payment that paid for nothing was never counted as paid.
+	{"card-refunded-dkk", `SELECT m.recorded_at,greatest(m.amount_minor-coalesce(max(m.amount_minor) OVER (PARTITION BY m.reference
+  ORDER BY m.recorded_at,m.amount_minor ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING),0),0)
  FROM portal_card_money m JOIN ` + weeklyOrders + ` ON o.id=m.order_id
  WHERE m.kind='returned' AND NOT EXISTS (SELECT 1 FROM portal_card_money u WHERE u.reference=m.reference AND u.kind='unfunded')`},
 	{"card-lost-dkk", `SELECT m.recorded_at,m.amount_minor FROM portal_card_money m JOIN ` + weeklyOrders + ` ON o.id=m.order_id WHERE m.kind='lost'`},

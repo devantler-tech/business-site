@@ -340,6 +340,8 @@ kubectl -n business-site get pods -l app.kubernetes.io/component=weekly-numbers 
 
 - **What is counted.** Our own workspace and its test payments are left out. `pace-requests` are
   wishes for a project that already exists. An offer shared again after a change counts again.
+  An order is delivered when its full delivery is verified or its work is marked finished,
+  whichever comes first.
 - **Hosting and Pace.** `running` is the number at the end of the week. An ending counts on the
   day it was decided, although the customer pays to the end of the month. Something that starts
   and stops within the same week appears in neither `started` nor `ended`.
