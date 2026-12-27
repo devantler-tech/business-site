@@ -183,9 +183,19 @@
     <input type="hidden" name="lang" value="{{.Lang}}">
     <label for="directory-query">{{if eq .Lang "da"}}Find et arbejdsområde, en kunde eller en invitation{{else}}Find a workspace, customer or invitation{{end}}</label>
     <input id="directory-query" name="q" type="search" value="{{.Query}}" maxlength="100">
+    {{if or .HasSignedUp .Origin}}
+    <div class="operator-request-field">
+      <label for="directory-origin">{{if eq .Lang "da"}}Oprettet af{{else}}Opened by{{end}}</label>
+      <select id="directory-origin" name="origin">
+        <option value="">{{if eq .Lang "da"}}Alle{{else}}Anyone{{end}}</option>
+        <option value="signed-up"{{if eq .Origin "signed-up"}} selected{{end}}>{{if eq .Lang "da"}}Kunden selv{{else}}The customer{{end}}</option>
+        <option value="invited"{{if eq .Origin "invited"}} selected{{end}}>Devantler Tech</option>
+      </select>
+    </div>
+    {{end}}
     <div class="operator-actions">
       <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
-      {{if .Query}}<a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang "da"}}Ryd søgning{{else}}Clear search{{end}}</a>{{end}}
+      {{if or .Query .Origin}}<a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang "da"}}Ryd søgning{{else}}Clear search{{end}}</a>{{end}}
     </div>
   </form>
   {{if .Workspaces}}
@@ -195,6 +205,7 @@
       <a class="operator-workspace-row" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{.ID}}">
         <strong>{{.Name}}</strong>
         <span class="operator-workspace-counts">
+          {{if .SignedUpAt}}<span>{{if eq $.Lang "da"}}Oprettet af kunden{{else}}Opened by the customer{{end}} <time datetime="{{.SignedUpDate}}">{{.SignedUpDate}}</time></span>{{end}}
           <span>{{len .Members}} {{if eq (len .Members) 1}}{{if eq $.Lang "da"}}medlem{{else}}member{{end}}{{else}}{{if eq $.Lang "da"}}medlemmer{{else}}members{{end}}{{end}}</span>
           {{$count := index $.InvitationCounts .ID}}{{if $count}}<span class="operator-status">{{$count}} {{if eq $.Lang "da"}}afventer{{else}}pending{{end}}</span>{{end}}
         </span>
@@ -203,7 +214,7 @@
     </li>
     {{end}}
   </ul>
-  {{else if .Query}}<p>{{if eq .Lang "da"}}Ingen arbejdsområder matcher din søgning.{{else}}No workspaces match your search.{{end}}</p>
+  {{else if or .Query .Origin}}<p>{{if eq .Lang "da"}}Ingen arbejdsområder matcher din søgning.{{else}}No workspaces match your search.{{end}}</p>
   {{else}}<p>{{if eq .Lang "da"}}Opret dit første arbejdsområde for at invitere en kunde.{{else}}Create your first workspace to invite a customer.{{end}}</p>{{end}}
 </section>
 <dialog id="create-workspace-dialog" class="operator-panel operator-workspace-dialog" aria-labelledby="create-workspace-heading">
@@ -244,6 +255,11 @@
     {{end}}
   </div>
 </div>
+{{if .Detail.SignedUpAt}}
+<p class="operator-help">{{if eq .Lang "da"}}Kunden oprettede selv arbejdsområdet{{else}}The customer opened this workspace without an invitation on{{end}} <time datetime="{{.Detail.SignedUpDate}}">{{.Detail.SignedUpDate}}</time>.</p>
+{{else if and .Detail.Manageable .Detail.CreatedAt}}
+<p class="operator-help">{{if eq .Lang "da"}}Vi oprettede arbejdsområdet{{else}}We created this workspace on{{end}} <time datetime="{{.Detail.CreatedDate}}">{{.Detail.CreatedDate}}</time>.</p>
+{{end}}
 <section class="operator-panel operator-workspace-directory" aria-labelledby="manage-members">
   <div class="operator-panel-heading">
     <h2 id="manage-members">{{if .Detail.Manageable}}{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}{{else}}{{if eq .Lang "da"}}Medlemmer{{else}}Members{{end}}{{end}}</h2>
