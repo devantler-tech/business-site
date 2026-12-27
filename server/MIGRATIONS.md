@@ -966,3 +966,10 @@ The migration adds a queue with one row per email about a project that waits for
 review or is delivered. A row goes with its request and holds no address and nothing from the project. Nothing is
 backfilled, so earlier changes get no email. The runtime gets SELECT, INSERT and UPDATE on the queue. Apply v124 to
 both stores before deploying the runtime.
+
+## v125 follows up when a customer is not happy with a delivery
+
+The migration gives the list from v115 room for a customer's answer to a delivery, and adds a table that says when
+the operator dealt with one. A row holds nothing from the answer and goes with it. Nothing is backfilled, but answers
+from the last seven days are announced. The runtime may read and add rows, never change them. Apply v125 to both
+stores before deploying the runtime.
