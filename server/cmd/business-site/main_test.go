@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/runtimeapp"
 )
 
 type writeFunc func([]byte) (int, error)
@@ -47,9 +49,13 @@ func configuredPublicArtifact(t *testing.T) string {
 	return dir
 }
 
-// runWithListen runs the command with a chosen listener. It stops at once, so the tests don't wait.
+// run and runWithListen run the command until ctx ends, without the wait after the stop signal.
+func run(ctx context.Context, args []string, output io.Writer) error {
+	return runWithListen(ctx, args, output, net.Listen)
+}
+
 func runWithListen(ctx context.Context, args []string, output io.Writer, listenTCP func(string, string) (net.Listener, error)) error {
-	return runUntilStopped(ctx, args, output, listenTCP, 0)
+	return runCommand(ctx, ctx, args, output, listenTCP)
 }
 
 // TestRuntimeAnswersVisitsShortlyAfterTheStopSignal covers a visit sent to a version that is being replaced.
@@ -62,9 +68,11 @@ func TestRuntimeAnswersVisitsShortlyAfterTheStopSignal(t *testing.T) {
 	}
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
+	serving, stopServing := runtimeapp.StopLater(t.Context(), ctx, time.Second)
+	defer stopServing()
 	done := make(chan error, 1)
 	go func() {
-		done <- runUntilStopped(ctx, []string{"--public", dir}, io.Discard, func(string, string) (net.Listener, error) { return listener, nil }, time.Second)
+		done <- runCommand(ctx, serving, []string{"--public", dir}, io.Discard, func(string, string) (net.Listener, error) { return listener, nil })
 	}()
 	visit := func(when string) {
 		t.Helper()

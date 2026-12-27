@@ -186,7 +186,7 @@ func assertListenerClosed(t *testing.T, listener net.Listener) {
 func TestServerAnswersNewVisitsShortlyAfterTheStopSignal(t *testing.T) {
 	listener := newServerListener(t)
 	signal, stop := context.WithCancel(t.Context())
-	ctx, cancel := StopLater(signal, time.Second)
+	ctx, cancel := StopLater(t.Context(), signal, time.Second)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- Serve(ctx, listener, http.NotFoundHandler()) }()
@@ -209,4 +209,19 @@ func TestServerAnswersNewVisitsShortlyAfterTheStopSignal(t *testing.T) {
 		t.Fatal("server did not stop after the wait")
 	}
 	assertListenerClosed(t, listener)
+}
+
+// TestStopLaterEndsAtOnceOnAnInterrupt keeps Ctrl+C from waiting.
+func TestStopLaterEndsAtOnceOnAnInterrupt(t *testing.T) {
+	interrupted, interrupt := context.WithCancel(t.Context())
+	signal, stop := context.WithCancel(interrupted)
+	defer stop()
+	later, cancel := StopLater(interrupted, signal, time.Hour)
+	defer cancel()
+	interrupt()
+	select {
+	case <-later.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("an interrupt waited like a stop signal")
+	}
 }
