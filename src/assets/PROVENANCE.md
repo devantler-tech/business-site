@@ -62,6 +62,12 @@ hand in SVG on 2026-12-16 (Claude Code, #1462), in the series palette, and rende
 `sharp`. It contains no generated imagery, text or logos. An image-tool cover in the series style
 may replace it.
 
+`editorial/journal-kyverno-replacements.webp` was generated with the built-in image tool on
+2026-12-27 using `editorial/workflows.webp` as a style-only reference. It is an illustration of
+two keys and an open padlock, not a photograph or technical diagram. The selected image was
+inspected and encoded as an opaque 1440×810 WebP; the prompt is in
+[editorial/JOURNAL-PROMPTS.md](editorial/JOURNAL-PROMPTS.md#journal-kyverno-replacementswebp).
+
 ## `ascoaching-homepage.jpg`
 
 Real desktop screenshot of the public [AS Coaching og Vaner homepage](https://ascoachingogvaner.dk/),
