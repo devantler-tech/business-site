@@ -385,6 +385,7 @@ money/deletion grants are refused at startup and at dispatch, even if policy is 
 A machine dedicated to drafting offers has the `offers.draft.read` grant and an
 `offer_requests` array of one to twenty distinct request IDs. It can read the brief, selected
 choices and starting catalogue offer at `GET /portal/operator/api/offer-drafts/{id}`.
+`language` is the language the customer wrote in, and the starting offer uses it.
 The optional `startingOffer.catalogueOptions` list shows the published VAT-inclusive unit
 prices for eligible requested options. The customer selects the options separately at
 checkout. The same policy lets the machine read the API description. Neither an unassigned
@@ -591,16 +592,34 @@ and each step that passed. A real Chrome browser then walks these steps:
 1. The operator signs in with a second factor, creates a workspace and invites a customer.
 2. The customer opens the emailed invitation, chooses a password, adds a second factor and
    reaches the portal.
-3. The operator removes the customer from the workspace. The customer is now a former customer
+3. The customer saves a contact address that the sign-in provider doesn't know and asks the provider to
+   confirm it. It stays unconfirmed, and the page says what to do.
+4. The customer saves and confirms the address they sign in with. The portal shows it as confirmed,
+   and no email is sent.
+5. The customer opts out of review emails, signs out and signs in again. The choice is still there.
+6. Requests still opens after the sign-in proof has expired. When the session has ended, it asks the
+   customer to sign in again, and then it opens.
+7. The customer sends a request, and the operator prepares an offer and shares it. The customer
+   accepts it, and the recorded agreement shows the scope, the prices and the time of acceptance.
+8. The operator shares a new offer with another scope and other prices. The agreement still shows
+   what the customer accepted.
+9. The operator removes the customer from the workspace. The customer is now a former customer
    with 30 days until the account has to be deleted, and the password still works.
-4. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
-   refuses the old password.
+10. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
+    refuses the old password.
 
 These parts differ from production: payments, invoicing and the staff sign-in are left out, the
 emails end in a local inbox, and the project, client and accounts are created by the script instead
 of the platform's setup job. The account is deleted through the sign-in service's own interface, not
 by pressing the button in its console. A setting that production fills in and the script doesn't know
 stops the check.
+
+Contact confirmation is switched off in production, so customers don't see it there yet. The check
+switches it on for its own portal, and the summary says so for as long as production leaves it out.
+Production's sign-in proof lasts five minutes. The check uses 30 seconds, and stops if production's
+five minutes ever change. It reads from the portal's database that the session ends 30 minutes after
+the sign-in, and then moves that end to now instead of waiting.
+The front door to the sign-in broker takes only the methods and paths that production's route takes.
 
 ### Local native acceptance — 23 October 2026
 
@@ -656,6 +675,83 @@ These short observations are not peak/load measurements, unique physical memory,
 container sizing, deployment capacity or a head-to-head comparison with Keycloak.
 Real database TLS, restricted production identities, delivery/recovery, deployed
 client/operator isolation and customer activation remain #302/#305 acceptance.
+
+## Check closed customer sign-ins
+
+Run the packaged command with
+`--check-customer-retention-projection /run/customer-retention/settings` alone.
+It starts no schedule or listener, sends no mail and changes no account.
+Supply a confined settings projection with exactly
+`PORTAL_DATABASE_URL`, `PORTAL_OIDC_ISSUER`, `PORTAL_OPERATOR_SUBJECTS`,
+`PORTAL_ZITADEL_URL`, `PORTAL_ZITADEL_ORG_ID`, `PORTAL_ZITADEL_TOKEN_PROJECTION_FILE`
+and `PORTAL_RETENTION_CONTROL_ID`. Derive the issuer, operators and organization
+from the same deployment configuration as the portal. Set the token path to
+`/run/customer-retention/reader-token`. Use the verified database URL format
+with `sslmode=verify-full` and `sslrootcert=/run/customer-retention/ca.crt`.
+The TLS parser needs private writable temporary storage for its CA snapshot.
+
+Use a dedicated database reader. Both database identities must match the
+configured login. Require schema usage and column-level SELECT only on
+these six inputs. The command verifies the exact columns in
+[`retentionReaderAllowed`](internal/identity/customer_retention_role.go)
+even for an empty directory.
+
+- Read the schema version and checksum.
+- Read the issuer and subject on memberships and deletion records. Also
+  read the confirmation time on deletion records.
+- Read the issuer, subject, role and client on invitations and membership
+  transitions. Include expiry and revocation on invitations and the kind,
+  incarnation and recording time on transitions.
+- Read the membership event and removal deadline on closures.
+
+Whole-table reads, extra columns, row filters, role membership, administrative
+privileges, portal writes and unrelated application reads prevent a complete
+check. The two built-in statistics views from `pg_stat_statements` may retain
+their original public read permissions. Never supply the web login, migration
+login, removal writer or an operator credential.
+
+Before activation, verify the independent directory reader against known
+human accounts in the intended organization, including a suspended account.
+Check the full count and later pages. Verify positive administrator and
+authorization results against the expected users and a negative result for a
+user with neither role. Verify that other organizations are excluded and that
+denied reads return incomplete. Repeat after access or configuration changes.
+The machine control checks organization visibility at both ends of a run.
+It cannot establish complete human or role visibility on its own.
+
+The check reads all human accounts in creation order against one read-only
+portal snapshot. It reads the removal requests again after the directory. If one
+was added or confirmed in between, the check is incomplete, because the
+directory may no longer show that account. A membership in any workspace,
+including suspended access, or an open invitation protects the account. Staff
+and operators are excluded.
+The last day is the Copenhagen date of the stored deadline, 720 hours after
+permanent removal. If the latest removal lacks a closure record, the check
+flags a missing date for attention today, even if an older closure has a
+deadline. For an unused invitation, count from its end. Without a
+withdrawal timestamp, use seven days before expiry as a conservative starting
+point for attention. A later unused invitation cannot extend a former member's
+deadline.
+
+| Exit | Termination message                | Meaning                                                                |
+|------|------------------------------------|------------------------------------------------------------------------|
+| 0    | `customer-retention/v1 clear`      | Complete check with nothing due now                                    |
+| 2    | `customer-retention/v1 action`     | Attention needed today, including unresolved requests or missing dates |
+| 1    | `customer-retention/v1 incomplete` | No reliable result. Retry the entire check                             |
+
+Complete checks write one JSON line with counts for `inspected`, `protected`,
+`upcoming`, `dueToday`, `overdue` and `undated`. The separate `pending` count
+includes unconfirmed requests even if the account is absent or already
+counted as protected. Optional `nextActionOn` is today's local date for
+attention or the earliest upcoming last day in YYYY-MM-DD format.
+
+The command writes only the fixed message to an existing empty
+`/dev/termination-log`. An observer must verify the expected job and attempt,
+completion, exit code and exact message together. Treat missing, stale,
+conflicting or incomplete evidence as unknown. Never infer status from logs.
+No result proves a deletion or authorizes one. Any future removal must
+independently recheck identity, access, history and holds under the existing
+transaction and preserve the removal guard, journal and restore checks.
 
 ## Customer account removal guard
 

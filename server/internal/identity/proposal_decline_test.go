@@ -29,6 +29,27 @@ func TestCustomerCanDeclineOfferHeldForTerms(t *testing.T) {
 	}
 }
 
+// Declining takes two steps, so one wrong click never rejects an offer (#1715).
+func TestCustomerIsAskedBeforeDecliningAnOffer(t *testing.T) {
+	b := acceptanceFixture(t)
+	request := "/portal/requests/" + proposalRequestID
+	for lang, want := range map[string][2]string{
+		"da": {"Afvis tilbud", "Ja, afvis tilbuddet"},
+		"en": {"Decline offer", "Yes, decline this offer"},
+	} {
+		review := workNativeForm(t, mustPage(t, b, request+"?lang="+lang), "proposal-review")
+		status, body, _ := b.request(http.MethodPost, request+"/proposal-review", review, b.site.URL)
+		closed := strings.Index(body, `<details class="offer-decline"><summary>`+want[0]+`</summary>`)
+		confirm := strings.Index(body, `>`+want[1]+`</button>`)
+		if status != http.StatusOK || closed < 0 || confirm < closed || strings.Contains(body, `>`+want[0]+`</button>`) {
+			t.Fatalf("%s: one click declines the offer: %d", lang, status)
+		}
+		if !strings.Contains(body[closed:confirm], `href="mailto:ned@devantler.tech"`) {
+			t.Fatalf("%s: the customer is not told how to ask for a change instead", lang)
+		}
+	}
+}
+
 func TestCustomerDeclineConflictLanguageLinksBackToTheRequest(t *testing.T) {
 	b := acceptanceFixture(t)
 	form := acceptanceForm(t, b)

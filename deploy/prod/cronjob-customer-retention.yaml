@@ -1,0 +1,82 @@
+---
+# Only a separate reviewed release may start this check. See deploy/README.md.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: business-site-customer-retention
+  namespace: business-site
+spec:
+  suspend: true
+  schedule: "17 5 * * *"
+  timeZone: Europe/Copenhagen
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: business-site-customer-retention
+        spec:
+          restartPolicy: Never
+          serviceAccountName: default
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              # Keep the source pinned too. The overlay replaces this with the signed release image.
+              image: ghcr.io/devantler-tech/business-site@sha256:6f64cba41b8d545c927db23cff5f4fc82dfefca3cfa350ad1ce40757339d708e
+              imagePullPolicy: Always
+              args:
+                - --check-customer-retention-projection
+                - /run/customer-retention/settings
+              terminationMessagePath: /dev/termination-log
+              terminationMessagePolicy: File
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 500m
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                runAsNonRoot: true
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: reader
+                  mountPath: /run/customer-retention
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: reader
+              secret:
+                secretName: business-site-customer-retention
+                defaultMode: 0400
+                items:
+                  - key: settings
+                    path: settings
+                  - key: ca.crt
+                    path: ca.crt
+                  - key: reader-token
+                    path: reader-token
+            # The database parser snapshots its CA into a bounded sticky directory.
+            - name: tmp
+              emptyDir:
+                medium: Memory
+                sizeLimit: 1Mi

@@ -257,7 +257,7 @@ with hosting. The portal applies exactly that rule and refuses to start with any
   shows the full price with the reason, so nobody is charged a price they did not see.
 - The Numina invoice line and the Stripe Checkout line carry the discounted unit price, and
   their description names the full price and the discount, for example
-  `… — normalpris 6000 DKK, lanceringsrabat 25 % −1500 DKK`. A unit price that already includes
+  `… — normalpris 6000 DKK, introduktionsrabat 25 % −1500 DKK`. A unit price that already includes
   the discount is valid on a Danish invoice. No Stripe coupon or negative Numina line is needed.
 - The order confirmation email names the discount, and the operator's page shows the place.
 
@@ -514,7 +514,24 @@ The portal sends these emails about an order itself, in the language the client 
   number that the copied terms already state (`LinkOrderTerms` refuses a phone they do not). The original acceptance ID,
   proposal version/content reference and terms reference are retained with it;
 - a **withdrawal receipt** when the client withdraws (section 20 a), with what happens to
-  what they paid.
+  what they paid;
+- a **note that a monthly service ends** (`ending_mail.go`, migration v114): one when all monthly
+  billing ends, and one for each add-on that ends on its own. It names the last month the client
+  pays for, unless a card payment for it is missing, and what continues. It is sent whether the client
+  or the operator ends it. When Stripe ends a subscription by itself, for example after failed
+  payments, or before the agreed last month, a separate note only says that no more is charged and asks
+  the client to write if they want to continue. Ending Pace through its own form keeps its own
+  confirmation. A late note does not count as a fault on the status page.
+
+The law does not require the last note: it asks that an agreement can be ended where it was made
+(section 28 a). It is service and proof. A problem report gets no email, because the page shows
+that it was received.
+
+A **failed monthly card payment** is Stripe's email, not the portal's: the portal neither receives
+that event nor holds the card. The email links to Stripe's page for a new card. It is switched on for the
+whole account with *Send emails when card payments fail* under
+[revenue recovery](https://docs.stripe.com/billing/revenue-recovery/customer-emails#failed-payment-notifications).
+Stripe's documentation does not say in which language it is sent, so try it in a sandbox with a Danish customer first.
 
 The time of an order or withdrawal is Danish time with the UTC offset, because the receipt proves the day.
 Each price in the confirmation says that it includes VAT; a reverse charge order explains its prices in one
@@ -551,6 +568,22 @@ is sent.
 - The attempt is saved as unconfirmed before it is made. A PDF that is not available and a definite
   refusal are tried again after one minute, later up to one hour. An unconfirmed attempt is never
   repeated, so accounting software does not get the same invoice twice. The operator's page shows it.
+
+### Emails to the operator
+
+With `PORTAL_OPERATOR_MAIL` set, the operator gets a short Danish email for each new request, accepted or
+declined offer, order and withdrawal. It says what happened and links to the request. It holds nothing
+from the customer, not even a name. New reports of problems and of illegal content are announced the same
+way. Without the setting nothing is recorded or sent.
+
+- The mail worker finds the events itself (`portal_operator_mails`, migration v115). What the customer does
+  never waits for the email and cannot fail because of it.
+- One event gives one email. A definite failure is tried again after one minute, later up to one hour. An
+  uncertain attempt is never repeated.
+- Events older than seven days are not announced, so turning the emails on does not send the portal's history.
+  The request list stays the complete overview.
+- Reports that arrive close together share one email per kind (migration v116). The next email about that kind
+  comes an hour after the last one at the earliest, with everything reported since.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The

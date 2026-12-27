@@ -14,7 +14,7 @@ func TestProblemReportErrorsIdentifyTheFieldsToCorrect(t *testing.T) {
 		lang, locationError, emailError, reasonError string
 	}{
 		{"en", "Enter a page or screen name", "Enter a valid email address", "Describe what happened in 2,000"},
-		{"da", "Angiv en side eller skærm", "Angiv en gyldig e-mailadresse", "Beskriv, hvad der skete, med højst 2.000"},
+		{"da", "Angiv en side eller skærm", "Skriv en gyldig e-mailadresse", "Beskriv, hvad der skete, med højst 2.000"},
 	} {
 		t.Run(test.lang, func(t *testing.T) {
 			path := issueReportPath + "?lang=" + test.lang

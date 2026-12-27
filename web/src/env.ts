@@ -16,6 +16,7 @@ export const variables = defineEnvVars({
   FEATURE_PORTAL_PRIVACY: { static: true, schema: parseBooleanRelease },
   FEATURE_ADDONS: { static: true, schema: parseBooleanRelease },
   FEATURE_VISITOR_STATISTICS: { static: true, schema: parseBooleanRelease },
+  FEATURE_STATISTICS_QUESTION: { static: true, schema: parseBooleanRelease },
   COMPANY_POSTAL_ADDRESS: { static: true, schema: (value) => value },
   PUBLIC_CONTENT_PROFILE: {
     static: true,

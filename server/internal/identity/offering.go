@@ -111,7 +111,7 @@ func mustOfferings(raw []byte) offeringCatalogue {
 }
 
 // generatedProposal drafts a proposal version from the request's published
-// offering, in the operator's page language (ADR 0030, #552). Prices are the
+// offering, in lang (ADR 0030, #552): the customer's language when it is known. Prices are the
 // published VAT-inclusive totals in minor units. A request outside the published
 // offerings has no generated version: its scope and price are set by hand.
 // The draft is only a starting value; the operator still saves and shares it.

@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	offerAgentIssuer        = "https://login.devantler.tech"
+	offerAgentIssuer        = customeridentity.PortalIssuer
 	offerAgentTokenEndpoint = offerAgentIssuer + "/token"
 	offerAgentKeysEndpoint  = offerAgentIssuer + "/keys"
 	offerAgentPortal        = "https://portal.devantler.tech"

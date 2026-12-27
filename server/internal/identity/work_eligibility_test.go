@@ -299,11 +299,7 @@ func TestWorkEligibilityLegacySenderReceiptIsInsufficient(t *testing.T) {
 // No external customer, provider or money connection is involved.
 func TestWorkEligibilityCertifiedOriginalConfirmation(t *testing.T) {
 	b := billingFixture(t)
-	form := orderForm(t, b, "en")
-	form.Set("early_start", "yes")
-	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != 303 {
-		t.Fatal("native certified order fixture was refused", status)
-	}
+	placeEarlyStartOrder(t, b)
 	fake, cfg := newFakeNumina(t)
 	syncEligibilityInvoice(t, b, cfg)
 	fake.confirmDenmark()
@@ -419,5 +415,15 @@ func TestWorkEligibilityRequiresOriginalMembershipEpoch(t *testing.T) {
 	page, err = b.svc.readWorkEligibility(t.Context(), fresh, triageCursor{})
 	if err != nil || len(page.Items) != 1 || page.Items[0].State != eligibilityApprovalRequired {
 		t.Fatalf("freshly authenticated operator lost eligibility access: %+v %v", page, err)
+	}
+}
+
+// placeEarlyStartOrder orders the shared offer and asks for work to begin at once.
+func placeEarlyStartOrder(t *testing.T, b *browserFixture) {
+	t.Helper()
+	form := orderForm(t, b, "en")
+	form.Set("early_start", "yes")
+	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != 303 {
+		t.Fatalf("the order was refused: %d", status)
 	}
 }

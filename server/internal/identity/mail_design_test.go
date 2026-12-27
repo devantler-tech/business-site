@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,20 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 			"hosting-statement": hostingNoticeRecipient{Workspace: "Fictional Workspace", Email: "x@example.invalid"}.statement(reference, lang,
 				hostingNoticeDecision{Revision: 1, Measure: "Page removed.", Facts: "Fictional facts.", Basis: "Fictional term.", Redress: "Reply to this decision."}),
 		}
+		offer := offerMail{Request: reference, Lang: lang, Event: 1}
+		messages["offer"] = offer.message("https://portal.devantler.tech", "x@example.invalid")
+		offer.Updated = true
+		messages["offer-update"] = offer.message("https://portal.devantler.tech", "x@example.invalid")
+		if lang == "da" { // The operator's emails are only in Danish.
+			for kind := range operatorMailTexts {
+				messages["operator-"+kind] = operatorMail{Kind: kind, Request: reference}.message("https://portal.devantler.tech", "x@example.invalid")
+			}
+			for _, reports := range [][]string{{reference}, {reference, reference}} {
+				for _, kind := range []reportKind{problemReport, hostingReport} {
+					messages["operator-"+string(kind)+"-"+strconv.Itoa(len(reports))] = reportMail{Kind: kind, Reports: reports}.message("https://portal.devantler.tech", "x@example.invalid")
+				}
+			}
+		}
 		invoice := invoiceMail{Order: reference, Period: "2027-02", Request: reference, GrossMinor: 30000, Danish: lang == "da", Treatment: vatDanish}
 		messages["invoice"] = invoiceMessage(invoice, "DT-0001", "x@example.invalid", "https://portal.devantler.tech", []byte("%PDF-1.4"))
 		slow, _ := findAddon("pace-slow")
@@ -101,13 +116,14 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 				t.Errorf("%s-%s: wrong language or unescaped text", name, lang)
 			}
 			hasButton := strings.Contains(designed, `class="button"`)
-			if wants := !strings.Contains(name, "withdrawal") && !strings.HasPrefix(name, "hosting-"); hasButton != wants {
+			toOperator := strings.HasPrefix(name, "operator-")
+			if wants := toOperator || !strings.Contains(name, "withdrawal") && !strings.HasPrefix(name, "hosting-"); hasButton != wants {
 				t.Errorf("%s-%s: button shown is %t, want %t", name, lang, hasButton, wants)
 			}
 			if label := map[string]string{"da": "Open the portal", "en": "Åbn portalen"}[lang]; strings.Contains(designed, label) {
 				t.Errorf("%s-%s: the button is in the other language", name, lang)
 			}
-			if !strings.HasPrefix(name, "hosting-") && !strings.Contains(text, "ned@devantler.tech") {
+			if !toOperator && !strings.Contains(text, "ned@devantler.tech") {
 				t.Errorf("%s-%s: does not say where to write", name, lang)
 			}
 			if previews != "" {

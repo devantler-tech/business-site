@@ -7,7 +7,7 @@
 // cspell:words mailpit MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Agent, request } from "node:https";
 import { tmpdir } from "node:os";
@@ -52,6 +52,7 @@ const zitadel = platform("customer-identity/helm-release-zitadel.yaml").spec.val
 const dex = platform("customer-identity/helm-release-dex.yaml").spec.values;
 const theme = platform("customer-identity/config-map-dex-theme.yaml");
 const database = platform("customer-identity/cluster.yaml").spec.imageName.match(/:(\d+\.\d+)-/)[1];
+const loginRoute = platform("customer-identity/http-route-dex.yaml").spec.rules;
 const runtime = platform("tenants/business-site/external-secret-runtime.yaml").spec.target.template.data;
 // Production's own addresses, which only exist inside the closed network here.
 const login = dex.config.issuer;
@@ -71,6 +72,15 @@ const images = {
   database: `postgres:${database}`,
 };
 
+// The proof that the sign-in service gives is short, and the portal's session has to
+// outlast it. Production's proof lasts five minutes; half a minute shows the same.
+assert.equal(dex.config.expiry.idTokens, "5m", "production changed how long a sign-in proof lasts");
+const proof = 30;
+const sessionLength = 30 * 60 * 1000;
+
+const contactSetting = "PORTAL_CONTACT_VERIFICATION_FLAG";
+const contactAdded = !runtime["portal-settings"].includes(`${contactSetting}=`);
+
 /** Production's portal settings, without its payment and preview blocks. Anything
  * else that production fills in has to be listed here, or the check stops. */
 function portalSettings(values) {
@@ -89,6 +99,10 @@ function portalSettings(values) {
     }
     depth += opens - closes;
   }
+  // Production leaves this off, and the check has to be able to pass before it goes on.
+  if (contactAdded) {
+    lines.push(`${contactSetting}={"defaultVariant":"on","variants":[{"name":"on","value":true}]}`);
+  }
   const settings = `${lines.join("\n")}\n`;
   assert.equal(depth, 0, "production's portal settings have an unclosed block");
   assert.ok(!settings.includes("{{"), "production fills in a portal setting that this check does not know");
@@ -98,6 +112,22 @@ function portalSettings(values) {
 // --- The closed network -------------------------------------------------------
 
 const databaseHosts = ["customer-identity-db-rw.customer-identity.svc", "business-site-portal-db-rw.business-site.svc"];
+
+/** The front door to the broker, taking only the methods and paths that production's route takes. */
+function brokerRoute() {
+  const allowed = loginRoute
+    .flatMap((rule) => rule.matches)
+    .map(({ method, path: at = { type: "PathPrefix", value: "/" }, ...rest }, index) => {
+      assert.ok(
+        method && ["Exact", "PathPrefix"].includes(at.type) && Object.keys(rest).length === 0,
+        "production routes the sign-in broker in a way that this check does not know",
+      );
+      const prefix = at.value.replace(/\/$/, "");
+      const paths = at.type === "Exact" ? at.value : `${prefix} ${prefix}/*`.trim();
+      return `@m${index} {\n    method ${method}\n    path ${paths}\n  }\n  reverse_proxy @m${index} dex:5556\n`;
+    });
+  return `route {\n  ${allowed.join("  ")}  respond 404\n  }`;
+}
 
 /** One authority and one certificate for every name production uses. */
 function certificates() {
@@ -185,7 +215,7 @@ function start(name, image, options, command = []) {
 const sql = (statements) =>
   execFileSync(
     "docker",
-    ["exec", "-i", containers.database, "psql", "-X", "-q", "-U", "postgres", "-v", "ON_ERROR_STOP=1"],
+    ["exec", "-i", containers.database, "psql", "-X", "-q", "-A", "-t", "-U", "postgres", "-v", "ON_ERROR_STOP=1"],
     { input: statements, stdio: ["pipe", "pipe", "pipe"], timeout: 30000 },
   );
 
@@ -312,7 +342,7 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
     `{\n  auto_https off\n  admin off\n}\n${site(
       accounts,
       "reverse_proxy zitadel:8080",
-    )}${site(login, "reverse_proxy dex:5556")}${site(
+    )}${site(login, brokerRoute())}${site(
       portal,
       "reverse_proxy portal:8080",
     )}${site(inbox, "reverse_proxy mail:8025")}${site(staff, `respond \`${discovery}\``)}`,
@@ -460,6 +490,7 @@ async function provision(token) {
 // --- The broker and the portal ------------------------------------------------
 
 async function startDex(client, password, portalSecret) {
+  const config = { ...dex.config, expiry: { ...dex.config.expiry, idTokens: `${proof}s` } };
   const files = {
     ...theme.data,
     ...Object.fromEntries(
@@ -488,7 +519,7 @@ async function startDex(client, password, portalSecret) {
         CUSTOMER_PORTAL_AGENT_CLIENT_SECRET: secret(),
         SSL_CERT_FILE: "/db-ca/ca.crt",
       }),
-      ...bind(input("dex.yaml", JSON.stringify(dex.config)), "/etc/dex/config.yaml"),
+      ...bind(input("dex.yaml", JSON.stringify(config)), "/etc/dex/config.yaml"),
       ...bind(path.join(work, "ca.crt"), "/db-ca/ca.crt"),
       ...bind(path.join(work, "theme"), "/srv/dex/web/themes/devantler-tech"),
     ],
@@ -595,11 +626,12 @@ const submit = (page) =>
   Promise.all([page.waitForLoadState("load"), page.locator("button[type=submit]").first().click()]);
 const shown = (page, selector) => page.locator(selector).first().isVisible();
 
-/** Answer the sign-in service's pages in whatever order it shows them, up to the portal. */
-async function signIn(page, person) {
+/** Answer the sign-in service's pages in whatever order it shows them, up to the portal page that has this form. */
+async function signIn(page, person, arrived = "form[action*='/logout']") {
+  const inPortal = () => page.url().startsWith(`${portal}/`);
   for (let step = 0; step < 15; step++) {
     await page.waitForLoadState("load");
-    if (page.url().startsWith(`${portal}/`) && (await shown(page, "form[action*='/logout']"))) return;
+    if (inPortal() && (await shown(page, arrived))) return;
     const alert = page.locator(".lgn-error").first();
     if (await alert.isVisible()) throw new Error(`the sign-in service says: ${(await alert.innerText()).trim()}`);
     if (await shown(page, "#loginName")) await page.fill("#loginName", person.email);
@@ -610,7 +642,8 @@ async function signIn(page, person) {
     } else if (await shown(page, "input[name=provider][value='0'], label[for^='0']")) {
       await page.locator("input[name=provider][value='0']").check({ force: true });
     } else if (await shown(page, "#code")) await page.fill("#code", await code(person));
-    else if (!(await shown(page, "button[type=submit]"))) {
+    else if (!(await shown(page, "button[type=submit]")) || inPortal()) {
+      // Also when the portal has just come back: its own buttons are not part of the sign-in.
       await pause(500);
       continue;
     }
@@ -649,7 +682,7 @@ async function visit(browser) {
 }
 
 const press = (page, name) =>
-  Promise.all([page.waitForLoadState("load"), page.getByRole("button", { name, exact: true }).first().click()]);
+  Promise.all([page.waitForEvent("load"), page.getByRole("button", { name, exact: true }).first().click()]);
 
 /** The operator's own search under Customers. */
 async function findCustomer(page, email) {
@@ -671,6 +704,170 @@ const step = (text) => {
   passed.push(text);
   console.log(`ok - ${text}`);
 };
+
+/** Save an address in the portal, ask the sign-in provider to confirm it, and read what the page then says. */
+async function confirmContact(page, customer, email) {
+  await page.goto(`${portal}/contact?lang=en`);
+  await page.fill("#contact-name", customer.name);
+  await page.fill("#contact-email", email);
+  await press(page, "Save contact details");
+  const saved = page.locator("#contact-pending");
+  assert.match(await saved.innerText(), /^This contact email is not verified\./);
+  await press(page, "Confirm with your sign-in provider");
+  await signIn(page, customer, "form.contact-form");
+  const alert = page.locator(".form-error");
+  const problem = (await alert.isVisible()) ? await alert.innerText() : "";
+  await page.goto(`${portal}/contact?lang=en`);
+  assert.equal(await page.inputValue("#contact-email"), email);
+  return { problem, saved: await saved.innerText() };
+}
+
+async function contactAddress(page, customer) {
+  const emails = async () => (await call("GET", `${inbox}/api/v1/messages?limit=1`)).total;
+  const before = await emails();
+  const other = await confirmContact(page, customer, "another.address@example.com");
+  assert.match(other.problem, /could not be confirmed\. Reload your contact details and use the same sign-in account/);
+  assert.match(other.saved, /^This contact email is not verified\./);
+  step("A contact address that the sign-in provider does not know stays unconfirmed, and the page says what to do.");
+  const own = await confirmContact(page, customer, customer.email);
+  assert.equal(own.problem, "");
+  assert.match(own.saved, /^Confirmed by your sign-in provider\./);
+  assert.equal(await emails(), before, "confirming a contact address sent an email");
+  step("The customer confirms the address they sign in with. The portal shows it as confirmed and sends no email.");
+}
+
+/** The portal's stored session behind this browser, or undefined when there is none. */
+async function storedSession(page) {
+  const cookies = await page.context().cookies(portal);
+  const token = cookies.find(({ name }) => name === "__Host-portal_session")?.value;
+  assert.ok(token, "the browser has no portal session");
+  const key = createHash("sha256").update(token).digest("base64url");
+  const where = `WHERE token='${key}'`;
+  const ends = sql(`\\connect portal\nSELECT round(extract(epoch FROM expiry)*1000) FROM portal_sessions ${where};\n`)
+    .toString()
+    .trim();
+  return ends === "" ? undefined : { ends: Number(ends), where };
+}
+
+async function reviewEmails(browser, page, customer) {
+  const answer = page.getByText("You have opted out of review emails.");
+  await page.goto(`${portal}/email-preferences?lang=en`);
+  assert.equal(await answer.isVisible(), false, "a new customer has already opted out");
+  await press(page, "Opt out of review emails");
+  assert.equal(await answer.isVisible(), true);
+  await page.goto(`${portal}/?lang=en`);
+  const { where } = await storedSession(page);
+  await page.locator("form[action*='/logout'] button[type=submit]").first().click();
+  await until(
+    "the sign-out",
+    () => sql(`\\connect portal\nSELECT count(*) FROM portal_sessions ${where};\n`).toString().trim() === "0",
+  );
+  await page.context().close();
+
+  const back = await visit(browser);
+  const from = Date.now();
+  await back.goto(`${portal}/sign-in?lang=en`);
+  await signIn(back, customer);
+  const to = Date.now();
+  await back.goto(`${portal}/email-preferences?lang=en`);
+  assert.equal(
+    await back.getByText("You have opted out of review emails.").isVisible(),
+    true,
+    "the choice was lost after signing out",
+  );
+  step("The customer opts out of review emails, signs out and signs in again. The choice is still there.");
+  return { page: back, from, to };
+}
+
+async function sessionEnds({ page, from, to }, customer) {
+  const requests = `${portal}/requests?lang=en`;
+  const { ends, where } = await storedSession(page);
+  assert.ok(ends >= from + sessionLength && ends <= to + sessionLength, "the session does not last 30 minutes");
+  while (Date.now() < to + (proof + 5) * 1000) await pause(500);
+  assert.equal((await page.goto(requests)).status(), 200, "Requests closed when the sign-in proof expired");
+  assert.equal((await storedSession(page)).ends, ends, "opening a page moved the end of the session");
+  step("Requests still opens after the sign-in proof has expired. The session ends 30 minutes after the sign-in.");
+
+  // Only the stored end moves, so the portal decides exactly as it does after 30 minutes.
+  sql(`\\connect portal\nUPDATE portal_sessions SET expiry=now() ${where};\n`);
+  assert.equal((await page.goto(requests)).status(), 403, "Requests opened after the session had ended");
+  assert.equal(await page.getByRole("heading", { name: "Sign in to continue" }).isVisible(), true);
+  await page.locator("a.button[href*='/sign-in']").click();
+  await signIn(page, customer);
+  assert.equal((await page.goto(requests)).status(), 200);
+  step("After the session has ended, Requests asks the customer to sign in again, and then it opens.");
+}
+
+/** The operator saves the next version of an offer and shares it with the customer. */
+async function shareOffer(office, request, version, { scope, deliverables, oneTime, monthly }) {
+  await office.goto(`${portal}/operator/requests/${request}?lang=en`);
+  // The terms start folded, and hosting needs a description of the data processing in both languages.
+  await office.locator("form.offer-editor details").evaluateAll((all) => {
+    for (const details of all) details.open = true;
+  });
+  await office.selectOption("#proposal-service-kind", "software");
+  for (const [field, value] of Object.entries({
+    "#scope": scope,
+    "#deliverables": deliverables,
+    "#one-time": oneTime,
+    "#monthly": monthly,
+    "#proposal-delivery-days": 21,
+    "#one-time-terms": "Paid once.",
+    "#monthly-terms": "Paid every month.",
+    "#processing-schedule-en": "Made-up data only.",
+    "#processing-schedule-da": "Kun opdigtede data.",
+  })) {
+    await office.fill(field, String(value));
+  }
+  await press(office, "Save private draft");
+  await press(office, `Share version ${version} for review`);
+}
+
+async function acceptedTerms(office, page) {
+  await page.goto(`${portal}/requests/new?lang=en`);
+  await page.selectOption("#request-product", "website");
+  await page.fill("#request-title", "Clara's new website");
+  await page.fill("#request-brief", "A website that shows the opening hours.");
+  await press(page, "Send request");
+  const request = new URL(page.url()).pathname.match(/\/requests\/([A-Z2-7]{26})$/)?.[1];
+  assert.ok(request, `sending a request led to ${page.url()}`);
+  const agreed = { scope: "Five pages.", deliverables: "The opening hours.", oneTime: 23456, monthly: 678 };
+  await shareOffer(office, request, 1, agreed);
+
+  await page.goto(`${portal}/requests/${request}?lang=en`);
+  await press(page, "Review before accepting");
+  await page.check("#confirm-proposal");
+  const from = Math.floor(Date.now() / 1000) * 1000;
+  await press(page, "Confirm this proposal");
+  const to = Date.now();
+
+  /** The one recorded agreement has to show exactly what the customer accepted, and when. */
+  const recorded = async (state) => {
+    await page.goto(`${portal}/requests/${request}?lang=en`);
+    const agreement = page.getByRole("region", { name: "Recorded acceptance", exact: true });
+    assert.equal(await agreement.count(), 1, "the page does not show one recorded agreement");
+    const text = await agreement.innerText();
+    for (const part of [
+      "Version 1",
+      state,
+      agreed.scope,
+      agreed.deliverables,
+      `${agreed.oneTime} DKK`,
+      `${agreed.monthly} DKK`,
+    ]) {
+      assert.ok(text.includes(part), `the recorded agreement does not show "${part}":\n${text}`);
+    }
+    const at = Date.parse(await agreement.locator("time").getAttribute("datetime"));
+    assert.ok(at >= from && at <= to, "the recorded agreement has another date than the acceptance");
+  };
+  await recorded("This is the currently shared proposal.");
+  step("The customer accepts the operator's offer. The recorded agreement shows its scope, prices and date.");
+
+  const next = { scope: "Nine pages.", deliverables: "A web shop.", oneTime: 34567, monthly: 789 };
+  await shareOffer(office, request, 2, next);
+  await recorded("this acceptance does not cover new scope.");
+  step("After the operator shares a new offer, the agreement still shows what the customer accepted, and when.");
+}
 
 async function closedAccount(browser, { api, customers, operator }) {
   const customer = { email: "clara.customer@example.com", name: "Clara Customer", password: secret() };
@@ -704,8 +901,12 @@ async function closedAccount(browser, { api, customers, operator }) {
   await submit(home);
   await home.goto(`${portal}/sign-in?lang=en`);
   await signIn(home, customer);
-  await home.context().close();
   step("The customer opens the emailed invitation, chooses a password, adds a second factor and reaches the portal.");
+  await contactAddress(home, customer);
+  const session = await reviewEmails(browser, home, customer);
+  await sessionEnds(session, customer);
+  await acceptedTerms(office, session.page);
+  await session.page.context().close();
 
   await (await until("the customer in the directory", () => findCustomer(office, customer.email))).click();
   assert.equal(await office.locator(".customer-account-details .operator-status").innerText(), "Active");
@@ -782,6 +983,9 @@ const summary = [
   ...passed.map((text) => `- ✅ ${text}`),
   // The reason stays in the job log: an error can quote what a service answered.
   ...(failure ? ["- ❌ The next step failed. The job log says why."] : []),
+  "",
+  ...(contactAdded ? ["Production has contact confirmation switched off. This check switched it on.", ""] : []),
+  `The sign-in proof lasted ${proof} seconds here, and lasts five minutes in production.`,
   "",
   `Portal ${portalVersion}, sign-in service ${zitadel.image.tag.split("@")[0]},`,
   `broker ${dex.image.tag.split("@")[0]}, PostgreSQL ${database}.`,

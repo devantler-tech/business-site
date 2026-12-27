@@ -26,7 +26,7 @@
             {{if eq .Lang "da"}}Angiv en side eller skærm med højst 160 tegn, eller lad feltet stå tomt.{{else}}Enter a page or screen name of up to 160 characters, or leave this blank.{{end}}
           </a></li>{{end}}
           {{if $email_error}}<li id="issue-report-email-error"><a href="#issue-report-email">
-            {{if eq .Lang "da"}}Angiv en gyldig e-mailadresse, eller lad feltet stå tomt.{{else}}Enter a valid email address, or leave this blank.{{end}}
+            {{range .EmailErrors}}{{.Text $.Lang}}{{end}}
           </a></li>{{end}}
         </ul>
       </div>
@@ -41,11 +41,12 @@
           {{if eq .Lang "da"}}Indberetningen kunne ikke sendes. Prøv igen, eller skriv til ned@devantler.tech.{{else}}We couldn't receive the report. Try again or email ned@devantler.tech.{{end}}
         {{end}}
       </p>
+      {{if $email_error}}<p id="hosting-notice-email-error" role="alert"><a href="#hosting-notice-email">{{range .EmailErrors}}{{.Text $.Lang}}{{end}}</a></p>{{end}}
     {{end}}
     {{if and .EmailOnly (not .Receipt)}}
     <p>{{if eq .Lang "da"}}Beskriv, hvad der skete, i en e-mail til{{else}}Tell us what happened by emailing{{end}} <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.</p>
     {{else if not .Receipt}}
-    <form class="operator-form issue-report-form" method="post" action="{{root}}{{if .IsProblem}}/report-a-problem{{else}}/hosting/report{{end}}">
+    <form data-consent class="operator-form issue-report-form" method="post" action="{{root}}{{if .IsProblem}}/report-a-problem{{else}}/hosting/report{{end}}">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="lang" value="{{.Lang}}">
       <input type="hidden" name="submission_key" value="{{.Form.Key}}">
@@ -110,12 +111,14 @@
         </div>
         <div>
           <label for="hosting-notice-email">{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</label>
-          <input id="hosting-notice-email" type="email" name="reporter_email" autocomplete="email" value="{{.Form.Email}}" maxlength="254">
+          <input id="hosting-notice-email" type="email" name="reporter_email" autocomplete="email" value="{{.Form.Email}}" maxlength="254"
+            {{if $email_error}} aria-invalid="true" aria-describedby="hosting-notice-email-error" {{end}}>
         </div>
       </fieldset>
       <label class="hosting-report-confirm"><input type="checkbox" name="confirmed" value="yes" required>
         <span>{{if eq .Lang "da"}}Jeg mener i god tro, at oplysningerne i min indberetning er korrekte og fuldstændige.{{else}}I believe in good faith that the information in this report is accurate and complete.{{end}}</span>
       </label>
+      {{template "consent-hint" .Lang}}
       {{end}}
       <button type="submit">{{if eq .Lang "da"}}Send indberetning{{else}}Send report{{end}}</button>
     </form>

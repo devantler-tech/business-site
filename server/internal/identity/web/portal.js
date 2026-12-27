@@ -44,6 +44,54 @@ for (const field of document.querySelectorAll('[data-character-limit]')) {
   check()
 }
 
+// cspell:words mailudbyder
+// Browsers explain letters such as "ø" before the @ in technical words, or not at all.
+// The server remains authoritative and gives the same answer.
+function emailLetterError (value, lang) {
+  if (!/[^ -~][^@]*@/.test(value)) return ''
+  return lang === 'da'
+    ? 'Vi kan ikke sende til en adresse med bogstaver som æ, ø eller å før @. Brug en anden adresse, eller bed din mailudbyder om en uden dem.'
+    : 'We can’t send email to an address with letters such as æ, ø or å before the @. Use another address, or ask your email provider for one without them.'
+}
+
+// cspell:words gamil gmai gmaill gmal gmial gnail hotmai hotmal hotmial hotnail iclod iclould icoud mente outllook outlok outloook yaho yahooo
+// Only misspellings that belong to no mail service people use here. An exact list
+// never questions a correct address that merely looks unusual.
+const misspelledMailDomains = {
+  'gmail.com': ['gmial.com', 'gmal.com', 'gmai.com', 'gamil.com', 'gnail.com', 'gmaill.com', 'gmail.con', 'gmail.cm', 'gmail.dk'],
+  'hotmail.com': ['hotmial.com', 'hotmal.com', 'hotmai.com', 'hotnail.com', 'hotmail.con'],
+  'outlook.com': ['outlok.com', 'outloook.com', 'outllook.com', 'outlook.con'],
+  'icloud.com': ['iclod.com', 'icoud.com', 'iclould.com', 'icloud.con', 'icloud.dk'],
+  'yahoo.com': ['yaho.com', 'yahooo.com', 'yahoo.con']
+}
+
+function emailSuggestion (value, lang) {
+  const [, name, domain] = /^([^@]+)@([^@]+)$/.exec(value.trim()) ?? []
+  if (!domain) return ''
+  const meant = Object.keys(misspelledMailDomains).find((correct) => misspelledMailDomains[correct].includes(domain.toLowerCase()))
+  if (!meant) return ''
+  return lang === 'da' ? `Mente du ${name}@${meant}?` : `Did you mean ${name}@${meant}?`
+}
+
+for (const field of document.querySelectorAll('input[type="email"]')) {
+  const check = () => field.setCustomValidity(emailLetterError(field.value, document.documentElement.lang))
+  // A suggestion only: it never stops the customer from saving the address.
+  const hint = document.createElement('p')
+  hint.className = 'email-suggestion'
+  hint.setAttribute('role', 'status')
+  field.after(hint)
+  const suggest = () => {
+    const text = emailSuggestion(field.value, document.documentElement.lang)
+    if (hint.textContent !== text) hint.textContent = text
+  }
+  field.addEventListener('input', () => {
+    check()
+    suggest()
+  })
+  check()
+  suggest()
+}
+
 document.querySelector('#request-corrections')?.focus()
 
 const requestOptions = document.querySelector('[data-request-options]')
@@ -71,7 +119,14 @@ if (requestOptions) {
     }
     features.hidden = choices.every((choice) => choice.hidden)
   }
-  for (const field of [product, project, hosting]) field?.addEventListener('change', refreshOptions)
+  // Only a new selection supplies a default. Keep the customer's own choice
+  // on validation errors, browser history and later changes to other fields.
+  project?.addEventListener('change', () => {
+    const suggested = project.selectedOptions[0]?.dataset.projectProduct
+    if (suggested) product.value = suggested
+    refreshOptions()
+  })
+  for (const field of [product, hosting]) field.addEventListener('change', refreshOptions)
   window.addEventListener('pageshow', refreshOptions)
   refreshOptions()
 }
@@ -138,19 +193,20 @@ if (bookingForm) {
   refreshSelection()
 }
 
-// An order needs every consent. The server refuses one without them, also when
-// JavaScript is unavailable.
-for (const form of document.querySelectorAll('[data-order-consent]')) {
-  const order = form.querySelector('button[type="submit"]')
+// A form waits for every box it requires, and says so. The server refuses one without
+// them, also when JavaScript is unavailable.
+for (const form of document.querySelectorAll('[data-consent]')) {
+  const submit = form.querySelector('button[type="submit"]')
   const consents = [...form.querySelectorAll('input[type="checkbox"][required]')]
-  const hint = form.querySelector('[data-order-hint]')
-  const refreshOrder = () => {
-    order.disabled = !consents.every((consent) => consent.checked)
-    hint.hidden = !order.disabled
+  if (consents.length === 0) continue
+  const hint = form.querySelector('[data-consent-hint]')
+  const refreshConsent = () => {
+    submit.disabled = !consents.every((consent) => consent.checked)
+    hint.hidden = !submit.disabled
   }
-  form.addEventListener('change', refreshOrder)
-  window.addEventListener('pageshow', refreshOrder)
-  refreshOrder()
+  form.addEventListener('change', refreshConsent)
+  window.addEventListener('pageshow', refreshConsent)
+  refreshConsent()
 }
 
 const hostingRestriction = document.querySelector('[data-hosting-restriction]')

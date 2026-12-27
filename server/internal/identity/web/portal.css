@@ -116,6 +116,15 @@
   color: var(--muted);
 }
 
+.email-suggestion {
+  margin: 0.35rem 0 0;
+}
+
+/* Empty until there is a suggestion; a screen reader needs the element to be there first. */
+.email-suggestion:empty {
+  margin: 0;
+}
+
 .request-form textarea,
 .unsent-texts textarea,
 .project-handoff-form textarea,
@@ -459,7 +468,8 @@ select {
   max-inline-size: 26rem;
 }
 
-p + .pace-review-form {
+p + .pace-review-form,
+.pace-review-form + .pace-review-form {
   margin-block-start: 1rem;
 }
 
@@ -652,6 +662,14 @@ button:hover,
   max-width: 34rem;
   min-height: 3rem;
   padding-inline: 0.9rem;
+}
+
+/* Leave the focus outline visible when returning from a checkout error. */
+.order-consent,
+.order-consent input,
+#portal-order,
+#checkout-project-title {
+  scroll-margin-block-start: 1.25rem;
 }
 
 .order-consent label {
@@ -1257,6 +1275,12 @@ main:has(.request-composer) {
   margin-block: 0.45rem 0;
 }
 
+/* A directly referenced hidden element still supplies a description.
+   Keep the reference visible and hide just its contents without scripting. */
+:where(#request-product:has(option[value="other"]:not(:checked)) + #request-product-hint) > #request-assessment {
+  display: none;
+}
+
 .request-composer-options {
   padding: clamp(1rem, 3vw, 1.65rem);
   border: 1px solid var(--line);
@@ -1392,7 +1416,7 @@ main:has(.request-composer) {
 }
 
 .offer-decline p {
-  margin-block: 0.5rem 0;
+  margin-block: 0.75rem;
   font-size: 0.9rem;
 }
 
@@ -2449,9 +2473,10 @@ main:has(> .client-home) {
   min-block-size: 3.125rem;
 }
 
-[data-order-consent] button:disabled {
-  background: var(--line);
-  color: var(--muted);
+[data-consent] button:disabled {
+  border-color: transparent;
+  background: light-dark(#e2e4e3, #333836);
+  color: light-dark(#565c59, #a9b0ac);
   cursor: not-allowed;
   filter: none;
 }
@@ -2588,6 +2613,11 @@ main:has(> .client-home) {
   gap: 0.4rem;
   min-width: 0;
   color: var(--muted);
+}
+
+/* WebKit ignores min-height on the native status menu. */
+.operator-request-field select {
+  height: max(44px, 2.75rem);
 }
 
 .operator-workspace-search > input[type="search"],
@@ -2902,6 +2932,7 @@ main:has(> .client-home) {
   scroll-margin-block-start: 1.25rem;
 }
 
+.offer-decline > summary,
 .order-withdrawal > summary {
   inline-size: fit-content;
   padding-inline: 0.75rem;
@@ -2911,6 +2942,7 @@ main:has(> .client-home) {
 
 .order-history > summary,
 :where(main:has(> .intro[data-project-flow])) .order-terms > summary,
+.offer-decline > summary,
 .order-withdrawal > summary,
 .recorded-order details > summary {
   min-block-size: 44px;
@@ -2924,6 +2956,7 @@ main:has(> .client-home) {
   margin-block: 0.75rem 1rem;
 }
 
+.offer-decline > summary:hover,
 .order-withdrawal > summary:hover {
   border-color: var(--accent);
 }

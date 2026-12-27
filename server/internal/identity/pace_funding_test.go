@@ -109,7 +109,7 @@ func TestWorkFundingPaceCanComeFromAnotherProjectInTheSameWorkspace(t *testing.T
 }
 
 func TestWorkQueuePaceCandidateUsesItsLinkedProjectsRepository(t *testing.T) {
-	b, feature, _ := paidPaceFixture(t)
+	b, feature, projectOrder := paidPaceFixture(t)
 	triageSignIn(t, b, "pace-queue-operator", "operator-workspace", "operator")
 	q := &queueFixture{
 		browserFixture: b,
@@ -129,6 +129,11 @@ func TestWorkQueuePaceCandidateUsesItsLinkedProjectsRepository(t *testing.T) {
 	q.target(t, sponsoringProject, "devantler-tech/fictional-sponsoring-project")
 	assertPaceQueueCandidate(t, b, feature, 0)
 
+	q.releaseFeature(t, "recorded", feature, 0)
+	assertPaceQueueCandidate(t, b, feature, 0)
+	setEligibilityFlags(t, b, paceQueueFlags())
+	q.worker = fixtureWorker(b, "fictional-worker")
+	q.idle(t, "a released feature with only the sponsor's repository")
 	q.target(t, proposalRequestID, linkedRepository)
 	assertPaceQueueCandidate(t, b, feature, 1)
 	var repository, payment, tier, period string
@@ -139,17 +144,33 @@ func TestWorkQueuePaceCandidateUsesItsLinkedProjectsRepository(t *testing.T) {
 	if repository != linkedRepository || payment != sponsor || tier != "slow" || period != monthPeriod(currentMonth(now)) {
 		t.Fatalf("the queue changed the linked project or sponsor: %q, %q, %q, %q", repository, payment, tier, period)
 	}
-
-	fixtureExec(t, q.owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,reason,operator_issuer,operator_subject)
-	VALUES($1,$2,$3,'held','hosting-price','https://fixture.invalid','fixture-operator')`, feature, workspace, secret())
+	lease := q.claims(t, feature, "")
+	if lease.Repository != linkedRepository {
+		t.Fatal("the worker was sent to a different project")
+	}
+	q.decide(t, "recorded", feature, nil, "held", "hosting-price", nil)
 	assertPaceQueueCandidate(t, b, feature, 0)
-	fixtureExec(t, q.owner, `INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,operator_issuer,operator_subject)
-	VALUES($1,$2,$3,'resumed','https://fixture.invalid','fixture-operator')`, feature, workspace, secret())
-	assertPaceQueueCandidate(t, b, feature, 1)
+	q.decide(t, "recorded", feature, nil, "resumed", nil, nil)
+	assertPaceQueueCandidate(t, b, feature, 0)
+	q.releaseFeature(t, "conflict", feature, 0)
+	lease.Event = q.latest(t, feature, nil)
+	q.refuses(t, "a hosting price hold followed by a generic resume", workStopped, lease)
+	report := workRelease{Fence: lease.Fence, Event: lease.Event, Key: secret(), Outcome: "ready", Note: "Fictional review"}
+	if err := q.svc.releaseWork(t.Context(), q.worker, report, admitted); !errors.Is(err, workStopped) {
+		t.Fatalf("a readiness report bypassed a price hold: %v", err)
+	}
+	q.release(t, lease, "paused")
+	q.idle(t, "a generic resume without customer acceptance")
 
+	// Another feature keeps its original project and sponsor. A dispute
+	// must independently stop this one, even though its hosting price fits.
+	next := q.feature(t, projectOrder, now)
+	q.releaseFeature(t, "recorded", next, 0)
+	assertPaceQueueCandidate(t, b, next, 1)
+	q.release(t, q.claims(t, next, ""), "paused")
 	fixtureExec(t, q.owner, `INSERT INTO portal_charge_reversals(order_id,period,reason,reference)
 	VALUES($1,$2,'disputed','du_fixture_queue')`, sponsor, period)
-	assertPaceQueueCandidate(t, b, feature, 0)
+	assertPaceQueueCandidate(t, b, next, 0)
 }
 
 func assertPaceQueueCandidate(t *testing.T, b *browserFixture, feature string, want int) {
@@ -203,6 +224,9 @@ func TestWorkFundingPaceForAnInternalOrder(t *testing.T) {
  VALUES($1,'pace-slow','2026-03-01','https://fixture.invalid','internal-test-client')`, order)
 	assertPaceFunding(t, b, request, "devantler-tech", renewal.Add(-time.Second), "slow", "2026-03")
 	assertPaceFunding(t, b, request, "devantler-tech", renewal, "", "")
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject)
+ VALUES($1,'2026-03-01','client','https://fixture.invalid','internal-test-client')`, order)
+	assertProjectRenewal(t, b, "devantler-tech", order, renewal)
 }
 
 func assertInternalPaceCannotFundAPaidProject(t *testing.T, b *browserFixture, at time.Time) {
@@ -278,6 +302,23 @@ func assertPaceFunding(t *testing.T, b *browserFixture, request, workspace strin
 	}
 }
 
+// Exercise the condition shared by the picker, request intake and operator
+// controls. Bind the transaction clock so the test can straddle the renewal.
+func assertProjectRenewal(t *testing.T, b *browserFixture, client, order string, renewal time.Time) {
+	t.Helper()
+	condition := strings.Replace(billsMonthly, "now()", "$3::timestamptz", 1)
+	for _, at := range []time.Time{renewal.Add(-time.Microsecond), renewal} {
+		var active bool
+		if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS (
+ SELECT 1 FROM portal_orders o WHERE o.id=$2 AND `+condition+`)`, client, order, at).Scan(&active); err != nil {
+			t.Fatal(err)
+		}
+		if active != at.Before(renewal) {
+			t.Errorf("monthly project active=%v at %s, renewal %s", active, at, renewal)
+		}
+	}
+}
+
 func TestWorkFundingPaceEndsAtThePaymentMethodsRenewal(t *testing.T) {
 	renewal := time.Date(2026, time.April, 1, 0, 0, 0, 0, time.UTC)
 	for _, collection := range []string{"card", "invoice"} {
@@ -291,8 +332,10 @@ func TestWorkFundingPaceEndsAtThePaymentMethodsRenewal(t *testing.T) {
 			assertPaceFunding(t, b, request, "private-client-key", renewal.Add(-3*time.Hour), "slow", "2026-03")
 			beforeUTC := renewal.Add(-30 * time.Minute)
 			if collection == "card" {
+				assertProjectRenewal(t, b, "private-client-key", order, renewal)
 				assertPaceFunding(t, b, request, "private-client-key", beforeUTC, "slow", "2026-03")
 			} else {
+				assertProjectRenewal(t, b, "private-client-key", order, time.Date(2026, time.April, 1, 0, 0, 0, 0, copenhagen))
 				assertPaceFunding(t, b, request, "private-client-key", beforeUTC, "", "")
 			}
 			assertPaceFunding(t, b, request, "private-client-key", renewal, "", "")
