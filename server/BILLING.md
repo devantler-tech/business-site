@@ -36,6 +36,16 @@ rate from Stripe and verifies that the rate is active, inclusive, 25% and in
 Test mode with a single read-only API request. A successful checkout and signed
 webhook are verified under Platform #7239.
 
+The standalone `--verify-company-stripe-pace-projection` takes the same file and proves the
+portal's Pace changes against Stripe itself. It creates a Stripe test clock with one test customer
+and three hosting subscriptions, moves the clock past three renewals, and calls the same code as
+the portal to start, repeat, withdraw and end Pace. Every renewal must be charged once, at the
+agreed price with 25% VAT included. The check deletes the clock at the end, and Stripe then deletes
+the customer and subscriptions. Two test prices stay for the next check. The key also needs write
+access to test clocks, customers, prices and subscriptions, and read access to invoices; a missing
+permission is named by its step. If everything passes except a start in the month right after the
+order, the check fails with exactly that reason.
+
 ## Orders: one collection path
 
 Paths below are as the portal serves them at the root of its own host, `portal.devantler.tech`.

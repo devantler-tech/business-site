@@ -68,3 +68,29 @@ func TestCompanyStripeVerificationChecksOnlyTheSandboxTaxRate(t *testing.T) {
 		})
 	}
 }
+
+func TestCompanyStripePaceVerificationNamesAMissingPermission(t *testing.T) {
+	for name, test := range map[string]struct{ projection, want string }{
+		"live key":         {`{"apiKey":"rk_live_fixture","taxRate":"txr_fixture"}`, "restricted test key rejected"},
+		"no projection":    {`{}`, "restricted test key rejected"},
+		"extra property":   {`{"apiKey":"rk_test_fixture","taxRate":"txr_fixture","extra":"x"}`, "credential projection unavailable"},
+		"refused by clock": {`{"apiKey":"rk_test_fixture","taxRate":"txr_fixture"}`, "test clock: the key is not permitted: stripe: status 403 fixture_code"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(t.TempDir(), "projection.json")
+			if err := os.WriteFile(file, []byte(test.projection), 0600); err != nil {
+				t.Fatal(err)
+			}
+			err := verifyCompanyStripePace(t.Context(), file, stripeCheckTransport(func(request *http.Request) (*http.Response, error) {
+				status, body := 403, `{"error":{"code":"fixture_code","message":"private detail"}}`
+				if request.URL.Path == "/v1/tax_rates/txr_fixture" {
+					status, body = 200, `{"id":"txr_fixture","active":true,"inclusive":true,"percentage":25,"livemode":false}`
+				}
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
+			}))
+			if !errors.Is(err, ErrCompanyStripePaceVerification) || err.Error() != ErrCompanyStripePaceVerification.Error()+": "+test.want {
+				t.Fatalf("unexpected diagnostic: %v", err)
+			}
+		})
+	}
+}

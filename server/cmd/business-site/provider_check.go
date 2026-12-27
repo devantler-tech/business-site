@@ -54,6 +54,13 @@ func registerProviderCheckOptions(flags *flag.FlagSet) []providerCheckOption {
 			refused:     runtimeapp.ErrCompanyStripeTestVerification,
 		},
 		{
+			name:        "verify-company-stripe-pace-projection",
+			description: "verify Pace renewals on a company Test mode clock from a confined projection",
+			receipt:     "Pace start, renewal, withdrawal and ending verified in company Stripe Test mode",
+			verify:      runtimeapp.VerifyCompanyStripePace,
+			refused:     runtimeapp.ErrCompanyStripePaceVerification,
+		},
+		{
 			name:        "verify-offer-agent-projection",
 			description: "verify read-only offer agent access from a confined projection",
 			receipt:     "Assigned offer read verified and wider access refused",
