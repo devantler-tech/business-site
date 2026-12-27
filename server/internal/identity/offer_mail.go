@@ -70,12 +70,18 @@ func (s *Foundation) sendOfferMail(ctx context.Context, conn *pgx.Conn, m Mailer
 	if err != nil {
 		return errTriageStorage
 	}
+	return sendEachMail(ctx, queued, s.sharingReady, func(item offerMail) error { return s.sendOffer(ctx, conn, m, *portal, item) })
+}
+
+// sendEachMail sends every queued email and joins the failures. It stops early when
+// the feature is switched off, the run ends or an outcome can't be recorded.
+func sendEachMail[T any](ctx context.Context, queued []T, ready func(context.Context) bool, send func(T) error) error {
 	var result error
 	for _, item := range queued {
-		if !s.sharingReady(ctx) {
+		if !ready(ctx) {
 			return result
 		}
-		err := s.sendOffer(ctx, conn, m, *portal, item)
+		err := send(item)
 		if ctx.Err() != nil {
 			return errors.Join(result, ctx.Err())
 		}

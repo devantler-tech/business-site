@@ -181,16 +181,7 @@ func TestOfferMailRetriesOnlyADefiniteFailure(t *testing.T) {
 	}
 	assertOfferMailPage(t, b, "The email to the customer could not be sent. The portal will try again.")
 	fixtureExec(t, migrationDB(t), `UPDATE portal_offer_mails SET retry_at=clock_timestamp()-interval '1 second'`)
-	lost := &unconfirmedMailer{}
-	if err := b.svc.EnableMail(lost); err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
-		t.Fatal("an uncertain email was not reported")
-	}
-	if err := b.svc.SendQueuedMail(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	lost := sendUncertainMail(t, b)
 	if state := offerMailState(t, b); state != "unconfirmed" || lost.attempts != 1 {
 		t.Fatalf("an uncertain email is %s after %d attempts", state, lost.attempts)
 	}
@@ -228,4 +219,21 @@ func TestAPortalWithoutASenderQueuesNoOfferMail(t *testing.T) {
 	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_offer_mails`).Scan(&queued); err != nil || queued != 0 {
 		t.Fatalf("%d emails were queued: %v", queued, err)
 	}
+}
+
+// sendUncertainMail runs the mail worker twice with a sender whose reply is lost. The
+// second run must not send the email again.
+func sendUncertainMail(t *testing.T, b *browserFixture) *unconfirmedMailer {
+	t.Helper()
+	lost := &unconfirmedMailer{}
+	if err := b.svc.EnableMail(lost); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
+		t.Fatal("an uncertain email was not reported")
+	}
+	if err := b.svc.SendQueuedMail(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return lost
 }

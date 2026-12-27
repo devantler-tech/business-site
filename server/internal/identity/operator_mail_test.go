@@ -51,11 +51,7 @@ func TestTheOperatorIsEmailedOnceAboutEachCustomerAction(t *testing.T) {
 	deliverTwice()
 	assertOperatorSubjects(t, m, "Ny forespørgsel i portalen", "Et tilbud er accepteret")
 
-	form := orderForm(t, b, "en")
-	form.Set("early_start", "yes")
-	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != 303 {
-		t.Fatalf("order refused: %d", status)
-	}
+	placeEarlyStartOrder(t, b)
 	deliverTwice()
 	if status, _, _ := b.request("POST", withdrawalPath, withdrawalForm(t, b, "en"), b.site.URL); status != 303 {
 		t.Fatalf("withdrawal refused: %d", status)
@@ -135,16 +131,7 @@ func TestOperatorMailRetriesOnlyADefiniteFailure(t *testing.T) {
 		t.Fatalf("%d refused emails wait for another attempt, want 2", queued)
 	}
 	fixtureExec(t, migrationDB(t), `UPDATE portal_operator_mails SET retry_at=clock_timestamp()-interval '1 second'`)
-	lost := &unconfirmedMailer{}
-	if err := b.svc.EnableMail(lost); err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
-		t.Fatal("an uncertain email was not reported")
-	}
-	if err := b.svc.SendQueuedMail(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	lost := sendUncertainMail(t, b)
 	if _, unconfirmed := states(); unconfirmed != 2 || lost.attempts != 2 {
 		t.Fatalf("%d uncertain emails after %d attempts, want 2 after 2", unconfirmed, lost.attempts)
 	}

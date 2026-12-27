@@ -75,21 +75,7 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 	if err != nil {
 		return errTriageStorage
 	}
-	var result error
-	for _, item := range queued {
-		if !s.ready(ctx) {
-			return result
-		}
-		err := sendOperatorEvent(ctx, conn, m, item, *portal, *to)
-		if ctx.Err() != nil {
-			return errors.Join(result, ctx.Err())
-		}
-		if errors.Is(err, errTriageStorage) {
-			return err
-		}
-		result = errors.Join(result, err)
-	}
-	return result
+	return sendEachMail(ctx, queued, s.ready, func(item operatorMail) error { return sendOperatorEvent(ctx, conn, m, item, *portal, *to) })
 }
 
 // sendOperatorEvent sends one email. The attempt is recorded before it is made, and
