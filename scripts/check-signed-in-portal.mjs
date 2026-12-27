@@ -955,13 +955,14 @@ async function placesOrder(page, customer, request) {
   await page.fill("#contact-street", "Example Street 1");
   await page.fill("#contact-zip", "8000");
   await page.fill("#contact-city", "Example City");
-  await press(page, "Save contact details");
+  await press(page, "Save and return to request");
+  assert.equal(new URL(page.url()).pathname, `/requests/${request}`, "saving the address leaves the order");
 
-  await page.goto(`${portal}/requests/${request}?lang=en`);
   assert.match(await page.locator(".checkout-decision").innerText(), /Invoice \(bank transfer\)/);
-  assert.equal(await order.isDisabled(), true, "the customer can order before accepting the terms");
-  await page.check("#terms-accepted");
-  await page.check("#early-start");
+  for (const box of await page.locator("form.project-order-form input[type=checkbox][required]").all()) {
+    assert.equal(await order.isDisabled(), true, "the customer can order before every box is ticked");
+    await box.check();
+  }
   await press(page, "Order with obligation to pay");
   const number = (await page.locator(".recorded-order code").first().innerText()).trim();
   assert.match(number, /^\S{10,}$/, "the order page shows no order number");
@@ -977,14 +978,13 @@ async function placesOrder(page, customer, request) {
 
 /** The terms say that customers can follow their project in the portal. */
 async function followsProject(office, page, request) {
-  const updates = page.locator("#project-progress");
-  assert.ok(!(await updates.innerText()).includes("Work in progress"), "the work started by itself");
+  const updates = page.locator("#project-progress", { hasText: "Work in progress" });
+  assert.equal(await updates.count(), 0, "the work started by itself");
   await office.goto(`${portal}/operator/requests/${request}?lang=en`);
   await office.selectOption("#progress-stage", { label: "Work in progress" });
   await press(office, "Publish update");
   await page.goto(`${portal}/requests/${request}?lang=en`);
   assert.equal(await updates.getByRole("heading", { name: "Project updates" }).isVisible(), true);
-  assert.match(await updates.innerText(), /Work in progress/);
   step("The operator publishes an update, and the customer sees it on the order: work in progress.");
 }
 
