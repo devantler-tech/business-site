@@ -974,8 +974,15 @@ the operator dealt with one. A row holds nothing from the answer and goes with i
 from the last seven days are announced. The runtime may read and add rows, never change them. Apply v125 to both
 stores before deploying the runtime.
 
-## v126 tells the customer what their project waits for
+## v126 lets a customer download their project's code
+
+The migration adds a function that names a delivered project's repository to a current member of its workspace, and
+a table with one row per download: the member, the repository, the revision and the time. A row goes with its
+request. Nothing is backfilled. The runtime may call the function and read and add rows, never change them. Apply
+v126 to both stores before deploying the runtime.
+
+## v127 tells the customer what their project waits for
 
 The migration adds a table with the message and the link that belong to a shared status. A correction adds a row, and
 the newest one is shown. The rows go with their status and its request. Nothing is backfilled, so earlier statuses look
-as before. The runtime may read and add rows, never change them. Apply v126 to both stores before deploying the runtime.
+as before. The runtime may read and add rows, never change them. Apply v127 to both stores before deploying the runtime.
