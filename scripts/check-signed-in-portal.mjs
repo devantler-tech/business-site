@@ -901,7 +901,7 @@ async function acceptedTerms(office, page) {
       state,
       agreed.scope,
       agreed.deliverables,
-      `${agreed.oneTime} DKK`,
+      `${agreed.oneTime.toLocaleString("en-GB")} DKK`,
       `${agreed.monthly} DKK`,
     ]) {
       assert.ok(text.includes(part), `the recorded agreement does not show "${part}":\n${text}`);

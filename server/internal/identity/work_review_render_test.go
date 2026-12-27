@@ -151,7 +151,7 @@ func checkWorkDocument(markup, lang, view string) error {
 		return errors.New("wrong state actions or escaped evidence")
 	}
 	if view == "eligible" {
-		for _, want := range []string{`data-work-price="one-time">3750 DKK`, `data-work-price="monthly">125 DKK`, "Fictional deliverables", "Fictional iteration terms", "Fictional monthly terms", `data-work-funding="acceptance"`, ": 3750 DKK</dd>", "<code>FFFFFFFFFFFFFFFFFFFFFFFFFF</code>", "<code>fixture-payment-01</code>", "2026-10-01 12:00:00 UTC", "&lt;script&gt;inert&lt;/script&gt;"} {
+		for _, want := range []string{`data-work-price="one-time">` + dkk(lang, 3750), `data-work-price="monthly">125 DKK`, "Fictional deliverables", "Fictional iteration terms", "Fictional monthly terms", `data-work-funding="acceptance"`, ": " + dkk(lang, 3750) + "</dd>", "<code>FFFFFFFFFFFFFFFFFFFFFFFFFF</code>", "<code>fixture-payment-01</code>", "2026-10-01 12:00:00 UTC", "&lt;script&gt;inert&lt;/script&gt;"} {
 			if !strings.Contains(markup, want) {
 				return errors.New("exact agreement or funding fact missing")
 			}

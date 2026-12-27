@@ -98,7 +98,7 @@ func TestLaunchDiscountOrder(t *testing.T) {
 	_, summary, _ := strings.Cut(body, `id="order-boundary"`)
 	button := strings.Index(summary, ">Bestil med betalingspligt</button>")
 	discount := strings.Index(summary, "Introduktionsrabat</dt><dd>−749 DKK (25 %)")
-	if f.Get("launch") != "yes" || discount < 0 || button < discount || !strings.Contains(summary[:button], "2246 DKK") {
+	if f.Get("launch") != "yes" || discount < 0 || button < discount || !strings.Contains(summary[:button], "2.246 DKK") {
 		t.Fatal("the order form does not show the launch discount before the button")
 	}
 	path := "/portal/requests/" + proposalRequestID + "/orders"
@@ -127,10 +127,10 @@ func TestLaunchDiscountOrder(t *testing.T) {
 	}
 	withLaunch(t, 50)
 	var mail string
-	if err := b.pool.QueryRow(b.f.ctx, `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2246 DKK inkl. moms (normalpris 2995 DKK, introduktionsrabat 25 % −749 DKK)") {
+	if err := b.pool.QueryRow(b.f.ctx, `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2.246 DKK inkl. moms (normalpris 2.995 DKK, introduktionsrabat 25 % −749 DKK)") {
 		t.Fatal("the order confirmation does not name the launch discount", err)
 	}
-	if _, receipt, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(receipt, "including the 25% introductory discount: −749 DKK off 2995 DKK") {
+	if _, receipt, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(receipt, "including the 25% introductory discount: −749 DKK off 2,995 DKK") {
 		t.Fatal("the order receipt does not name the launch discount")
 	}
 	for _, inv := range acceptanceInvoice(t, b, fake, cfg) {
@@ -226,7 +226,7 @@ func TestLaunchDiscountEndsBeforeTheOrder(t *testing.T) {
 		t.Fatalf("an order after the end was not sent back: %d %s", status, h.Get("Location"))
 	}
 	status, body, _ := b.request("GET", receipt+"?lang=da&launch=ended", nil, "")
-	if status != 200 || !strings.Contains(body, "Introduktionsrabatten er slut.") || !strings.Contains(body, "2995 DKK") || strings.Contains(body, `name="launch"`) {
+	if status != 200 || !strings.Contains(body, "Introduktionsrabatten er slut.") || !strings.Contains(body, "2.995 DKK") || strings.Contains(body, `name="launch"`) {
 		t.Fatal("the receipt does not show the new price with its reason")
 	}
 	f.Del("launch")
@@ -351,11 +351,11 @@ func TestLaunchDiscountOnTheReview(t *testing.T) {
 		return body
 	}
 	withLaunch(t, 50)
-	if body := review(); !strings.Contains(body, "One-time price with discount") || !strings.Contains(body, "2246 DKK") || !strings.Contains(body, "−749 DKK (25%)") {
+	if body := review(); !strings.Contains(body, "One-time price with discount") || !strings.Contains(body, "2,246 DKK") || !strings.Contains(body, "−749 DKK (25%)") {
 		t.Fatal("the review does not show the launch discount")
 	}
 	fillLaunchPlaces(t, 1, 50)
-	if body := review(); strings.Contains(body, "Introductory discount") || !strings.Contains(body, "2995 DKK") {
+	if body := review(); strings.Contains(body, "Introductory discount") || !strings.Contains(body, "2,995 DKK") {
 		t.Fatal("the review shows a discount that is no longer open")
 	}
 }

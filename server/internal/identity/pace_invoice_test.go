@@ -134,7 +134,7 @@ func TestInvoicePaceConfirmationSendsTheAgreedTermsOnce(t *testing.T) {
 		t.Fatalf("a confirmed amendment sent %d messages, want one", len(messages)-before)
 	}
 	confirmation := messages[before]
-	for _, want := range []string{"Medium Pace", "1674 DKK", "withdraw", fixtureTermsEN, fixtureTermsDA} {
+	for _, want := range []string{"Medium Pace", "1,674 DKK", "withdraw", fixtureTermsEN, fixtureTermsDA} {
 		if !strings.Contains(confirmation.Body, want) {
 			t.Errorf("the confirmation did not contain %q", want)
 		}

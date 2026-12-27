@@ -137,11 +137,11 @@ type orderCharge struct {
 }
 
 // PartRefund is what was refunded of a charge the client still paid the rest of, or empty.
-func (c orderCharge) PartRefund() string {
+func (c orderCharge) PartRefund(lang string) string {
 	if c.Reversal == "disputed" || c.ReturnedMinor <= 0 || c.ReturnedMinor >= c.GrossMinor {
 		return ""
 	}
-	return moneyText(c.ReturnedMinor, "dkk")
+	return dkkMinor(lang, c.ReturnedMinor)
 }
 
 func (c orderCharge) GrossDKK() int64 { return c.GrossMinor / 100 }
