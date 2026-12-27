@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words markér retur
+
 import (
 	"slices"
 	"strings"

@@ -1,5 +1,5 @@
 <!doctype html>
-{{/* cspell:words notér ordrebekræftelse fået logintjenesten vælge adgangskode oprettes derefter teksten afklaret administreret */}}
+{{/* cspell:words retur beskeden indbakken hvilken hvem notér ordrebekræftelse fået logintjenesten vælge adgangskode oprettes derefter teksten afklaret administreret */}}
 {{define "operator-invite-form"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="invite-title">
   <h2 id="invite-title">{{if eq .Lang "da"}}Invitation{{else}}Invitation details{{end}}</h2>
@@ -314,13 +314,13 @@
   <ul class="operator-members">
     {{range .ReturnedEmails}}
     <li class="operator-access-row">
-      <div id="returned-{{.Kind}}-{{.Day}}">{{if eq $.Lang "da"}}{{template "returned-email-kind-da" .Kind}}{{else}}{{template "returned-email-kind-en" .Kind}}{{end}} – <time datetime="{{.Day}}">{{.Day}}</time></div>
+      <div>{{if eq $.Lang "da"}}{{template "returned-email-kind-da" .Kind}}{{else}}{{template "returned-email-kind-en" .Kind}}{{end}} – <time datetime="{{.Day}}">{{.Day}}</time></div>
       <form method="post" action="{{root}}/operator/customers/returned-email/handled?lang={{$.Lang}}&amp;focus=workspace">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
         <input type="hidden" name="workspace" value="{{$workspace}}">
         <input type="hidden" name="kind" value="{{.Kind}}">
         <input type="hidden" name="day" value="{{.Day}}">
-        <button type="submit" class="operator-secondary" aria-describedby="returned-{{.Kind}}-{{.Day}}">{{if eq $.Lang "da"}}Løst{{else}}Handled{{end}}</button>
+        <button type="submit" class="operator-secondary" aria-label="{{if eq $.Lang `da`}}Løst: {{template `returned-email-kind-da` .Kind}}{{else}}Handled: {{template `returned-email-kind-en` .Kind}}{{end}} {{.Day}}">{{if eq $.Lang "da"}}Løst{{else}}Handled{{end}}</button>
       </form>
     </li>
     {{end}}
