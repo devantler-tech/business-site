@@ -79,7 +79,7 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 		page.View = view
 		page.Intro = ""
 		return b.readStaleWorkspaces(ctx, page)
-	case "", "close", "remove", "support", "pace-usage":
+	case "", "close", "remove", "support", "pace-usage", startProjectView:
 	default:
 		return errOperatorInput
 	}
@@ -101,6 +101,10 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 		if view == "pace-usage" {
 			page.Detail = &page.Workspaces[0]
 			return b.readPaceUsage(ctx, page, query["month"])
+		}
+		if view == startProjectView {
+			page.Detail = &page.Workspaces[0]
+			return b.openProjectForm(ctx, page)
 		}
 	} else if view != "" {
 		return errOperatorInput

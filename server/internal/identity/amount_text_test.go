@@ -30,22 +30,22 @@ func TestAmountsHaveAThousandsSeparator(t *testing.T) {
 	for _, tt := range []struct {
 		minor  int64
 		da, en string
-	}{{5, "0,05 DKK", "0.05 DKK"}, {100050, "1.000,50 DKK", "1,000.50 DKK"}, {300000, "3.000 DKK", "3,000 DKK"}} {
+	}{{5, "0,05 DKK", "0.05 DKK"}, {-50, "-0,50 DKK", "-0.50 DKK"}, {100050, "1.000,50 DKK", "1,000.50 DKK"}, {300000, "3.000 DKK", "3,000 DKK"}} {
 		if da, en := dkkMinor("da", tt.minor), dkkMinor("en", tt.minor); da != tt.da || en != tt.en {
 			t.Errorf("%d øre became %q and %q, want %q and %q", tt.minor, da, en, tt.da, tt.en)
 		}
 	}
 }
 
-// TestCustomersReadNoPlainAmount fails when a customer's page or an email writes an
-// amount without dkk. discountLine is an invoice line, which stays as it is recorded.
-func TestCustomersReadNoPlainAmount(t *testing.T) {
+// TestPeopleReadNoPlainAmount fails when a page or an email writes an amount without
+// dkk. discountLine is an invoice line, which stays as it is recorded.
+func TestPeopleReadNoPlainAmount(t *testing.T) {
 	plain := regexp.MustCompile(`(?:\}\}|%d|, 10\) \+ ") ?DKK`)
 	files, err := filepath.Glob("*_mail.go")
 	if err != nil || len(files) < 5 {
 		t.Fatalf("found %d files with emails: %v", len(files), err)
 	}
-	for _, name := range append(files, "billing_end_confirmation.go", "pace_agreement.go", "pace_choice.go", "web/requests.html", "web/work-review.html") {
+	for _, name := range append(files, "billing_end_confirmation.go", "pace_agreement.go", "pace_choice.go", "proposal.go", "web/portal.html", "web/requests.html", "web/triage.html", "web/work-review.html") {
 		source, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)

@@ -54,7 +54,7 @@ func (s *Foundation) EnableOperatorMail(to string) error {
 // one email for one event. An event from more than a week ago is old news: turning
 // the emails on never announces the portal's whole history.
 const queueOperatorMail = `INSERT INTO portal_operator_mails(kind,request_id,version)
- SELECT 'request',id,0 FROM portal_requests WHERE submitted_at>clock_timestamp()-interval '7 days'
+ SELECT 'request',id,0 FROM portal_requests WHERE NOT started_by_operator AND submitted_at>clock_timestamp()-interval '7 days'
  UNION ALL
  SELECT 'accepted',request_id,proposal_version FROM portal_proposal_acceptances WHERE recorded_at>clock_timestamp()-interval '7 days'
  UNION ALL

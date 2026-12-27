@@ -129,7 +129,7 @@ func TestOperatorPaceUsageShowsSettledChanges(t *testing.T) {
 
 	for _, report := range []struct{ month, want string }{
 		{"2026-03", "Slow Pace · 400 DKK"},
-		{"2026-04", "Medium Pace · 1200 DKK"},
+		{"2026-04", "Medium Pace · 1,200 DKK"},
 		{"2026-05", "No settled Pace payments for this month."},
 		{"2026-06", "No settled Pace payments for this month."},
 	} {

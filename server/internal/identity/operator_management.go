@@ -51,6 +51,8 @@ type managementPage struct {
 	Purge            *closedCustomerWorkspace
 	Stale            []staleWorkspaceInvitations
 	PaceUsage        paceUsageSummary
+	ProjectsEnabled  bool
+	ProjectKey       string // lets a repeated form start one project only
 
 	DeliveryTiming    []monthlyDeliveryStage
 	HasDeliveryTiming bool
@@ -99,6 +101,7 @@ func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) 
 				return member.Role == "client" && !member.Revoked
 			})
 			if data.View == "workspace" && data.Detail.Manageable {
+				data.ProjectsEnabled = b.foundation.requestsReady(ctx)
 				if err := b.loadWorkspaceBillingContact(ctx, &data); err != nil {
 					return nil, err
 				}

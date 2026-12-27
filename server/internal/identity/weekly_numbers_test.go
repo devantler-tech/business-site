@@ -84,6 +84,8 @@ func (s weeklySeed) pace(order, addon string, at time.Time) string {
 // week records one of every event for a client; collection says who pays.
 func (s weeklySeed) week(client, collection string) {
 	request := s.request(client, weeklyDay(5), nil)
+	// A project that the operator started is not a request from the customer.
+	s.exec(`UPDATE portal_requests SET started_by_operator=true WHERE id=$1`, s.request(client, weeklyDay(5), nil))
 	s.exec(`INSERT INTO portal_proposal_visibility(request_id,client_id,event,expected_event,proposal_version,expected_proposal,action,submission_key,operator_issuer,operator_subject,recorded_at)
  VALUES($1,$2,1,0,1,1,'share',$3,'i','s',$4),($1,$2,2,1,1,1,'withdraw',$5,'i','s',$4)`, request, client, secret(), weeklyDay(6), secret())
 	s.exec(`INSERT INTO portal_proposal_acceptances(id,request_id,client_id,client_issuer,client_subject,context_key,proposal_version,visibility_event,content_hash,recorded_at)
