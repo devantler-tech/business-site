@@ -54,7 +54,8 @@ const portalText = root => {
     const block = ["h1","h2","h3","p","li","br","address"].includes(node.tagName ?? "") || (node.tagName === "span" && parent?.tagName === "address");
     if (block) out += "\n";
     for (const child of node.childNodes ?? []) visit(child, node);
-    if (node.tagName === "a" && attr(node,"href") !== undefined) out += " (" + attr(node,"href") + ") ";
+    const href = node.tagName === "a" ? attr(node,"href") : undefined;
+    if (href !== undefined) out += " (" + (/^\/(?!\/)/u.test(href) ? "https://devantler.tech" : "") + href + ") ";
     if (block) out += "\n";
   };
   visit(root, undefined);

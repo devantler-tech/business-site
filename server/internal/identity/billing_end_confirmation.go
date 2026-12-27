@@ -62,13 +62,13 @@ func reviewBillingEnd(o projectOrder, addon *orderAddon, last time.Time, lang st
 		name := addon.Title(lang)
 		r.Summary = "Review ending " + name
 		r.Timing = fmt.Sprintf("%s runs through %s.", name, month)
-		r.Effect = "Hosting and your other add-ons continue under their current terms. You keep delivered work, and existing invoices and payments still apply."
+		r.Effect = "Hosting and any other add-ons continue under their current terms. You keep delivered work, and existing invoices and payments still apply."
 		r.Acknowledgment = "I agree to end this add-on as shown above."
 		r.Button = "End this add-on after " + month
 		if lang == "da" {
 			r.Summary = "Gennemgå opsigelse af " + name
 			r.Timing = fmt.Sprintf("%s fortsætter til og med %s.", name, month)
-			r.Effect = "Hosting og dine øvrige tilvalg fortsætter på de nuværende vilkår. Du beholder leveret arbejde, og eksisterende fakturaer og betalinger gælder fortsat."
+			r.Effect = "Hosting og eventuelle øvrige tilvalg fortsætter på de nuværende vilkår. Du beholder leveret arbejde, og eksisterende fakturaer og betalinger gælder fortsat."
 			r.Acknowledgment = "Jeg accepterer at opsige dette tilvalg som beskrevet ovenfor."
 			r.Button = "Opsig tilvalget efter " + month
 		}
