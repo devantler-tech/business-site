@@ -50,6 +50,12 @@ func TestTheCustomerSeesWhatTheProjectWaitsFor(t *testing.T) {
 		t.Fatalf("a question and its correction gave %d emails, or one with the text in it", len(mails))
 	}
 
+	// The longest text and link still fit when the browser sends each byte as three.
+	longLink := "https://preview.example.com/" + strings.Repeat("é", 986)
+	publish(progressReadyReview, strings.Repeat("🌊", 1000), longLink)
+	if seen = customerSees("da"); strings.Count(seen, "🌊") != 1000 {
+		t.Fatalf("the longest message lost text: %d of 1000 characters", strings.Count(seen, "🌊"))
+	}
 	publish(progressReadyReview, "", "https://preview.example.com/shop?page=1&lang=da")
 	seen = customerSees("da")
 	if !strings.Contains(seen, `<a href="https://preview.example.com/shop?page=1&amp;lang=da" rel="noopener noreferrer">Åbn preview.example.com</a>`) {
@@ -60,8 +66,8 @@ func TestTheCustomerSeesWhatTheProjectWaitsFor(t *testing.T) {
 		t.Fatal("the operator cannot correct the link")
 	}
 	var updates, notes int
-	if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_project_progress),(SELECT count(*) FROM portal_project_progress_notes)`).Scan(&updates, &notes); err != nil || updates != 2 || notes != 3 {
-		t.Fatalf("saved %d statuses and %d texts, want 2 and 3: %v", updates, notes, err)
+	if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_project_progress),(SELECT count(*) FROM portal_project_progress_notes)`).Scan(&updates, &notes); err != nil || updates != 2 || notes != 4 {
+		t.Fatalf("saved %d statuses and %d texts, want 2 and 4: %v", updates, notes, err)
 	}
 
 	b.signOut()

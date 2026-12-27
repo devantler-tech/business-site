@@ -1001,7 +1001,10 @@ async function followsProject(office, page, request) {
   const updates = page.locator("#project-progress", { hasText: "Work in progress" });
   assert.equal(await updates.count(), 0, "the work started by itself");
   await office.goto(`${portal}/operator/requests/${request}?lang=en`);
-  await office.locator("#project-progress summary", { hasText: "Work in progress" }).click();
+  // Before portal 3.143.0 the operator picked the status from a list.
+  const list = office.locator("#progress-stage");
+  if (await list.count()) await list.selectOption({ label: "Work in progress" });
+  else await office.locator("#project-progress summary", { hasText: "Work in progress" }).click();
   await press(office, "Publish update");
   await page.goto(`${portal}/requests/${request}?lang=en`);
   assert.equal(await updates.getByRole("heading", { name: "Project updates" }).isVisible(), true);
