@@ -1,3 +1,4 @@
+// cspell:words Betalingsmåder
 package identity
 
 import (
@@ -748,6 +749,63 @@ func TestCardEUCompanyNeedsTermsWithoutVAT(t *testing.T) {
 	}
 }
 
+// shareNewOffer replaces the fixture's accepted offer with one the customer has yet to accept.
+func shareNewOffer(t *testing.T, b *browserFixture) {
+	t.Helper()
+	operator := enroll(t, b.svc, b.f, "eu-offer-operator", "operator-workspace", "operator")
+	offer := projectProposal{Key: secret(), Expected: 1, Scope: "Fictional new scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: 375000, OneTimeTerms: "One iteration"}
+	if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, offer); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, visibilityDecision{Key: secret(), ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share"}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// offerPages are the pages of a shared offer that the customer reads before accepting it.
+func offerPages(t *testing.T, b *browserFixture, lang string) map[string]string {
+	t.Helper()
+	path := "/portal/requests/" + proposalRequestID
+	page := mustPage(t, b, path+"?lang="+lang)
+	status, review, _ := b.request(http.MethodPost, path+"/proposal-review", workNativeForm(t, page, "proposal-review"), b.site.URL)
+	if status != http.StatusOK {
+		t.Fatalf("the review returned %d", status)
+	}
+	return map[string]string{"offer": page, "accept page": review}
+}
+
+// The offer names the payment methods that apply. While the customer's country is not
+// known, it names all of them and says who can use an invoice.
+func TestCardOfferNamesThePaymentMethodsThatApply(t *testing.T) {
+	b, _, _, _ := euOrderFixture(t)
+	shareNewOffer(t, b)
+	invoice := map[string]string{"en": "Invoice (bank transfer)", "da": "Faktura (bankoverførsel)"}
+	card := map[string]string{"en": "Card or MobilePay through Stripe", "da": "Kort eller MobilePay via Stripe"}
+	label := map[string]string{"en": "Accepted payment methods: ", "da": "Betalingsmåder: "}
+	danishOnly := map[string]string{"en": ". Customers in Denmark can also pay by invoice (bank transfer).", "da": ". Kunder i Danmark kan også betale med faktura (bankoverførsel)."}
+	for _, customer := range []struct {
+		name    string
+		country func()
+		want    func(lang string) string
+	}{
+		{"no country yet", func() {
+			fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',street='',zip='',city=''`)
+		}, func(lang string) string { return card[lang] + danishOnly[lang] }},
+		{"Denmark", func() { mustSaveBilling(t, b, nil) }, func(lang string) string { return invoice[lang] + "; " + card[lang] + "." }},
+		{"another EU country", func() { mustSaveBilling(t, b, germanPrivate) }, func(lang string) string { return card[lang] + "." }},
+	} {
+		customer.country()
+		for lang := range label {
+			for step, body := range offerPages(t, b, lang) {
+				_, methods, _ := strings.Cut(body, `<p id="accepted-payment-methods">`)
+				if methods, _, _ = strings.Cut(methods, "</p>"); methods != label[lang]+customer.want(lang) {
+					t.Errorf("%s, %s: the %s says %q", customer.name, lang, step, methods)
+				}
+			}
+		}
+	}
+}
+
 // A company reads on the offer that it orders without VAT, unless something still
 // keeps it from ordering: then the order page shows the prices with VAT.
 func TestCardEUOfferAnnouncesPricesWithoutVAT(t *testing.T) {
@@ -762,21 +820,8 @@ func TestCardEUOfferAnnouncesPricesWithoutVAT(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			b := euOrderFixtureWithContacts(t, trial.contacts)
 			mustSaveBilling(t, b, germanCompany)
-			operator := enroll(t, b.svc, b.f, "eu-offer-operator", "operator-workspace", "operator")
-			offer := projectProposal{Key: secret(), Expected: 1, Scope: "Fictional new scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: 375000, OneTimeTerms: "One iteration"}
-			if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, offer); err != nil {
-				t.Fatal(err)
-			}
-			if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, visibilityDecision{Key: secret(), ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share"}, nil); err != nil {
-				t.Fatal(err)
-			}
-			path := "/portal/requests/" + proposalRequestID
-			page := mustPage(t, b, path+"?lang=en")
-			status, review, _ := b.request(http.MethodPost, path+"/proposal-review", workNativeForm(t, page, "proposal-review"), b.site.URL)
-			if status != http.StatusOK {
-				t.Fatalf("the review returned %d", status)
-			}
-			for step, body := range map[string]string{"offer": page, "accept page": review} {
+			shareNewOffer(t, b)
+			for step, body := range offerPages(t, b, "en") {
 				if _, note, _ := strings.Cut(body, `<p id="offer-vat-note">`); !strings.Contains(strings.Split(note, "</p>")[0], trial.want) {
 					t.Errorf("the %s does not say %q", step, trial.want)
 				}
