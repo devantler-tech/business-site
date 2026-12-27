@@ -420,7 +420,7 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet ./...
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test core runtime behavior
         shell: bash
         run: "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip
@@ -499,7 +499,7 @@ jobs:
         working-directory: .
         run: bash scripts/check-go-contact.sh
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test work approval and review boundary
         if: matrix.cohort == 'flows'
         shell: bash
@@ -668,7 +668,10 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
+          # A cache of its own, so it keeps the release build of the server.
+          cache-dependency-path: |
+            server/go.sum
+            scripts/package-runtime.sh
       - name: Setup Node.js for combined package
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

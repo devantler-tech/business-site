@@ -5,7 +5,8 @@ export LC_ALL=C GOTOOLCHAIN=local
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
-(cd "$root/server" && go build -trimpath -o "$scratch/business-site" ./cmd/business-site)
+# Built with the settings of the real package.
+(cd "$root/server" && CGO_ENABLED=0 go build -trimpath -o "$scratch/business-site" ./cmd/business-site)
 checker="$root/scripts/check-runtime-dependencies.sh"
 inventory="$root/server/DEPENDENCIES.md"
 bash "$checker" "$scratch/business-site" "$inventory"
