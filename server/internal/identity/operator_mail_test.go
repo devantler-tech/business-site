@@ -136,3 +136,104 @@ func TestOperatorMailRetriesOnlyADefiniteFailure(t *testing.T) {
 		t.Fatalf("%d uncertain emails after %d attempts, want 2 after 2", unconfirmed, lost.attempts)
 	}
 }
+
+// reportMailFixture is a portal without customers that emails the operator, and a way to report there.
+func reportMailFixture(t *testing.T) (*browserFixture, *fakeMailer, func(reportKind) string) {
+	t.Helper()
+	b := newBrowserFixture(t)
+	if err := b.svc.EnableOperatorMail(operatorFixtureAddress); err != nil {
+		t.Fatal(err)
+	}
+	return b, mailFixture(t, b), func(kind reportKind) string {
+		t.Helper()
+		form := issueReportForm{Key: secret(), Lang: "en", Category: "other", Location: "https://fictional.invalid", Reason: "Fictional private text",
+			Name: "Fictional Reporter", Email: "reporter@example.invalid"}
+		if kind == problemReport {
+			form.Name = ""
+		}
+		if err := b.svc.storeIssueReport(t.Context(), kind, form, b.svc.ready); err != nil {
+			t.Fatal(err)
+		}
+		return form.Key
+	}
+}
+
+// endReportMailWait moves the latest attempt an hour back, or a failed one to its next attempt.
+func endReportMailWait(t *testing.T) {
+	t.Helper()
+	fixtureExec(t, migrationDB(t), `UPDATE portal_operator_mails SET retry_at=clock_timestamp()-interval '1 hour'`)
+}
+
+func TestReportsThatArriveTogetherGiveTheOperatorOneEmail(t *testing.T) {
+	b, m, report := reportMailFixture(t)
+	const problem, hosting = "Nyt problem meldt i portalen", "Ulovligt indhold er indberettet"
+	deliverTwice := func() {
+		t.Helper()
+		for range 2 { // The second run finds nothing new.
+			deliverFixtureMail(t, b, m)
+		}
+	}
+	old := report(problemReport)
+	fixtureExec(t, migrationDB(t), `UPDATE portal_issue_reports SET received_at=clock_timestamp()-interval '8 days' WHERE id=$1`, old)
+	deliverTwice()
+	assertOperatorSubjects(t, m) // Old reports are not announced.
+
+	notice := report(hostingReport)
+	for range 3 {
+		report(problemReport)
+	}
+	deliverTwice()
+	assertOperatorSubjects(t, m, problem, hosting)
+
+	late := report(problemReport)
+	deliverTwice()
+	assertOperatorSubjects(t, m, problem, hosting) // It waits until an hour after the last email.
+	endReportMailWait(t)
+	deliverTwice()
+	assertOperatorSubjects(t, m, problem, problem, hosting)
+
+	var bodies []string
+	for _, message := range m.messages() {
+		if message.To != operatorFixtureAddress {
+			continue
+		}
+		bodies = append(bodies, message.Body)
+		if text := strings.ToLower(message.Subject + message.Body); strings.Contains(text, "fictional") || strings.Contains(text, "reporter") {
+			t.Errorf("%q contains something from the report", message.Subject)
+		}
+	}
+	all := strings.Join(bodies, "")
+	for _, want := range []string{"Der er meldt 3 nye problemer i portalen.", "/operator/reports?lang=da\n",
+		"/operator/reports?lang=da&report=" + late + "\n", "/operator/hosting-reports?lang=da&report=" + notice + "\n"} {
+		if strings.Count(all, want) != 1 {
+			t.Errorf("the emails do not say %q once", want)
+		}
+	}
+
+	// A deleted report takes its row with it.
+	fixtureExec(t, migrationDB(t), `DELETE FROM portal_issue_reports WHERE kind='problem'`)
+	var left int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_operator_mails`).Scan(&left); err != nil || left != 1 {
+		t.Fatalf("%d rows are left, want the hosting report's: %v", left, err)
+	}
+}
+
+func TestReportMailRetriesOnlyADefiniteFailure(t *testing.T) {
+	b, m, report := reportMailFixture(t)
+	report(problemReport)
+	report(problemReport)
+	m.fail = true
+	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
+		t.Fatal("a refused email was not reported")
+	}
+	m.fail = false
+	deliverFixtureMail(t, b, m)
+	assertOperatorSubjects(t, m) // The next attempt is a minute away.
+	endReportMailWait(t)
+	if lost := sendUncertainMail(t, b); lost.attempts != 1 {
+		t.Fatalf("%d attempts for one shared email", lost.attempts)
+	}
+	endReportMailWait(t)
+	deliverFixtureMail(t, b, m)
+	assertOperatorSubjects(t, m) // An uncertain email is never repeated.
+}

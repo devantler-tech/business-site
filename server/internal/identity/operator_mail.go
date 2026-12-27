@@ -1,11 +1,12 @@
 package identity
 
-// cspell:words forespørgsel tilbud accepteret afvist bestilling fortrudt kunde
+// cspell:words forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer indberettet ulovligt indhold indberetninger
 
 import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/jackc/pgx/v5"
@@ -21,6 +22,13 @@ var errOperatorMailRetry = errors.New("mail: an operator email will be retried")
 type operatorMail struct {
 	Kind, Request string
 	Version       int
+}
+
+// reportMail tells the operator that new reports of one kind arrived. It carries nothing
+// from the reports.
+type reportMail struct {
+	Kind    reportKind
+	Reports []string
 }
 
 // operatorMailTexts are the subject and first line of each kind. The operator reads Danish.
@@ -57,7 +65,14 @@ const queueOperatorMail = `INSERT INTO portal_operator_mails(kind,request_id,ver
  SELECT 'withdrawal',o.request_id,0 FROM portal_order_withdrawals w JOIN portal_orders o ON o.id=w.order_id WHERE w.withdrawn_at>clock_timestamp()-interval '7 days'
  ON CONFLICT DO NOTHING`
 
-// sendOperatorMail emails the operator once about each new event.
+// queueReportMail finds the reports that have no email yet. The reports that arrive
+// within an hour of the latest email of their kind wait and then share one.
+const queueReportMail = `INSERT INTO portal_operator_mails(kind,report_id)
+ SELECT kind,id FROM portal_issue_reports r WHERE received_at>clock_timestamp()-interval '7 days'
+ AND NOT EXISTS (SELECT 1 FROM portal_operator_mails m WHERE m.kind=r.kind AND m.retry_at>clock_timestamp()-interval '1 hour')
+ ON CONFLICT DO NOTHING`
+
+// sendOperatorMail emails the operator once about each new event and about new reports.
 func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
 	to, portal := s.operatorMail.Load(), s.portal.Load()
 	if to == nil || portal == nil {
@@ -66,8 +81,15 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 	if _, err := conn.Exec(ctx, queueOperatorMail); err != nil {
 		return errTriageStorage
 	}
+	if _, err := conn.Exec(ctx, queueReportMail); err != nil {
+		return errTriageStorage
+	}
+	return errors.Join(s.sendOperatorEvents(ctx, conn, m, *portal, *to), s.sendReportMail(ctx, conn, m, *portal, *to))
+}
+
+func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
 	rows, err := conn.Query(ctx, `SELECT kind,request_id,version FROM portal_operator_mails
- WHERE state='queued' AND retry_at<=statement_timestamp() ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch)
+ WHERE request_id IS NOT NULL AND state='queued' AND retry_at<=statement_timestamp() ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch)
 	if err != nil {
 		return errTriageStorage
 	}
@@ -75,33 +97,72 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 	if err != nil {
 		return errTriageStorage
 	}
-	return sendEachMail(ctx, queued, s.ready, func(item operatorMail) error { return sendOperatorEvent(ctx, conn, m, item, *portal, *to) })
+	return sendEachMail(ctx, queued, s.ready, func(item operatorMail) error {
+		return sendOperatorMessage(ctx, m, item.message(portal, to), func(set string) error { return updateOperatorMail(ctx, conn, item, set) })
+	})
 }
 
-// sendOperatorEvent sends one email. The attempt is recorded before it is made, and
-// only a definite failure returns it to the queue.
-func sendOperatorEvent(ctx context.Context, conn *pgx.Conn, m Mailer, item operatorMail, portal, to string) error {
-	if err := updateOperatorMail(ctx, conn, item, `state='unconfirmed'`); err != nil {
+// sendReportMail sends one email for all the waiting reports of a kind.
+func (s *Foundation) sendReportMail(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
+	rows, err := conn.Query(ctx, `SELECT kind,array_agg(report_id ORDER BY report_id) FROM portal_operator_mails
+ WHERE report_id IS NOT NULL AND state='queued' GROUP BY kind HAVING max(retry_at)<=statement_timestamp() ORDER BY kind`)
+	if err != nil {
+		return errTriageStorage
+	}
+	queued, err := pgx.CollectRows(rows, pgx.RowToStructByPos[reportMail])
+	if err != nil {
+		return errTriageStorage
+	}
+	return sendEachMail(ctx, queued, s.ready, func(item reportMail) error {
+		return sendOperatorMessage(ctx, m, item.message(portal, to), func(set string) error {
+			return recordMailOutcome(ctx, conn, `UPDATE portal_operator_mails SET `+set+` WHERE report_id=ANY($1)`, item.Reports)
+		})
+	})
+}
+
+// sendOperatorMessage sends one email. The attempt is recorded before it is made, and
+// only a definite failure returns it to the queue. update records an outcome.
+func sendOperatorMessage(ctx context.Context, m Mailer, message mail.Message, update func(set string) error) error {
+	if err := update(`state='unconfirmed'`); err != nil {
 		return err
 	}
-	err := m.Send(ctx, item.message(portal, to))
+	err := m.Send(ctx, message)
 	if errors.Is(err, mail.ErrDeliveryUnconfirmed) {
 		return err
 	}
 	if err != nil {
-		if err = updateOperatorMail(ctx, conn, item, `state='queued',failed_attempts=least(failed_attempts+1,4),
- retry_at=clock_timestamp()+`+mailRetryDelay); err != nil {
+		if err = update(`state='queued',failed_attempts=least(failed_attempts+1,4),
+ retry_at=clock_timestamp()+` + mailRetryDelay); err != nil {
 			return err
 		}
 		return errOperatorMailRetry
 	}
-	return updateOperatorMail(ctx, conn, item, `state='sent'`)
+	return update(`state='sent'`)
 }
 
 func (item operatorMail) message(portal, to string) mail.Message {
 	text := operatorMailTexts[item.Kind]
 	return mail.Message{ID: "operator-" + item.Kind + "-" + item.Request + "-" + strconv.Itoa(item.Version), To: to, Subject: text[0],
 		Body: text[1] + " Log ind i portalen for at se mere.\n\n" + portal + "/operator/requests/" + item.Request + "?lang=da\n"}
+}
+
+func (item reportMail) message(portal, to string) mail.Message {
+	path, subject, text := issueReportInbox, "Nyt problem meldt i portalen", "Der er meldt et nyt problem i portalen."
+	if len(item.Reports) > 1 {
+		text = "Der er meldt " + strconv.Itoa(len(item.Reports)) + " nye problemer i portalen."
+	}
+	if item.Kind == hostingReport {
+		path, subject, text = hostingNoticeInbox, "Ulovligt indhold er indberettet", "Der er en ny indberetning om ulovligt indhold."
+		if len(item.Reports) > 1 {
+			text = "Der er " + strconv.Itoa(len(item.Reports)) + " nye indberetninger om ulovligt indhold."
+		}
+	}
+	link := portal + strings.TrimPrefix(path, "/portal") + "?lang=da"
+	if len(item.Reports) == 1 {
+		link += "&report=" + item.Reports[0]
+	}
+	return mail.Message{ID: "operator-" + string(item.Kind) + "-" + item.Reports[0], To: to, Subject: subject,
+		Body: text + " Log ind i portalen for at se mere.\n\n" + link + "\n"}
 }
 
 // updateOperatorMail records an outcome. set is one of the fixed assignments above.
