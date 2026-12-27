@@ -52,11 +52,11 @@ func TestPrivateClientHostingShowsOwnPeriodsAndTasks(t *testing.T) {
 	b.authorize(t, "recorded", b.operator, revoked, b.period, 1, "upkeep", "A withdrawn task")
 	b.revoke(t, "recorded", b.operator, revoked)
 	for lang, want := range map[string][]string{
-		"en": {"Hosting period (UTC)", "Included tasks", "Bug fix", "Routine upkeep", "Included</", "Withdrawn"},
-		"da": {"Hostingperiode (UTC)", "Inkluderede opgaver", "Fejlrettelse", "Løbende vedligeholdelse", "Inkluderet</", "Tilbagekaldt"},
+		"en": {"Hosting period (Danish time)", "Included tasks", "Bug fix", "Routine upkeep", "Included</", "Withdrawn"},
+		"da": {"Hostingperiode (dansk tid)", "Inkluderede opgaver", "Fejlrettelse", "Løbende vedligeholdelse", "Inkluderet</", "Tilbagekaldt"},
 	} {
 		page := b.show(t, lang)
-		for _, text := range append(want, b.start.Format("2006-01-02 15:04"), "First line\n&lt;b&gt;second&lt;/b&gt;", "A withdrawn task") {
+		for _, text := range append(want, b.start.In(copenhagen).Format("2006-01-02 15:04"), b.end.In(copenhagen).Format("2006-01-02 15:04"), "First line\n&lt;b&gt;second&lt;/b&gt;", "A withdrawn task") {
 			if !strings.Contains(page, text) {
 				t.Fatalf("the %s page does not say %q", lang, text)
 			}
