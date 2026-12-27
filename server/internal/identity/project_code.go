@@ -37,7 +37,7 @@ func (s *Foundation) LinkProjectCode(code ProjectCode) error {
 }
 
 func (s *Foundation) projectCodeReady(ctx context.Context) bool {
-	if s.code == nil || !s.projectProgressReady(ctx) {
+	if s.projectCode() == nil || !s.projectProgressReady(ctx) {
 		return false
 	}
 	on, err := s.flags.BooleanValue(ctx, "portal-project-code", false, openfeature.NewEvaluationContext("", nil))
@@ -138,7 +138,7 @@ func (b *browser) downloadProjectCode(w http.ResponseWriter, r *http.Request) {
 		b.projectCodeError(w, r, id, err)
 		return
 	}
-	archive, revision, err := b.foundation.code.Export(r.Context(), repository)
+	archive, revision, err := b.foundation.projectCode().Export(r.Context(), repository)
 	if err != nil {
 		b.projectCodeProblem(w, r, id, http.StatusServiceUnavailable, "project-code-unavailable")
 		return
