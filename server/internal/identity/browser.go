@@ -205,7 +205,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			requestPath, requestPrefix := strings.CutPrefix(r.URL.Path, "/portal/requests/")
 			editID, editPath := strings.CutSuffix(requestPath, "/edit")
 			requestEdit := r.Method == http.MethodPost && requestPrefix && editPath && opaqueRequestID.MatchString(editID)
-			if r.URL.Path == "/portal/requests" || requestEdit ||
+			if r.URL.Path == "/portal/requests" || r.URL.Path == startProjectPath || requestEdit ||
 				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) {
 				limit = 20000
 			}

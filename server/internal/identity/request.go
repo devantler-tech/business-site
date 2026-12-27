@@ -234,9 +234,9 @@ func saveRequest(ctx context.Context, tx pgx.Tx, client string, d projectRequest
 		return projectRequest{}, ErrDenied
 	}
 	var saved projectRequest
-	err := tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at,coalesce(project_order_id,''),request_hosting,request_pace,request_addons,started_by_operator
+	err := tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at,coalesce(project_order_id,''),request_hosting,request_pace,request_addons,started_by_operator,coalesce(language,'')
  FROM portal_requests WHERE client_id=$1 AND submission_key=$2`, client, d.Key).
-		Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted, &saved.ProjectOrder, &saved.Preferences.Hosting, &saved.Preferences.Pace, &saved.Preferences.Addons, &saved.StartedByOperator)
+		Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted, &saved.ProjectOrder, &saved.Preferences.Hosting, &saved.Preferences.Pace, &saved.Preferences.Addons, &saved.StartedByOperator, &saved.lang)
 	if d.ProjectOrder != "" && errors.Is(err, pgx.ErrNoRows) {
 		return projectRequest{}, errPaceProjectUnavailable
 	}
@@ -244,7 +244,9 @@ func saveRequest(ctx context.Context, tx pgx.Tx, client string, d projectRequest
 		return projectRequest{}, ErrDenied
 	}
 	if saved.Product != d.Product || saved.Title != d.Title || saved.Brief != d.Brief || saved.ProjectOrder != d.ProjectOrder ||
-		!saved.Preferences.Equal(d.Preferences) || saved.StartedByOperator != d.StartedByOperator {
+		!saved.Preferences.Equal(d.Preferences) || saved.StartedByOperator != d.StartedByOperator ||
+		// The operator chooses the language. A customer's follows the page they are on.
+		d.StartedByOperator && saved.lang != d.lang {
 		return projectRequest{}, errRequestConflict
 	}
 	return saved, nil

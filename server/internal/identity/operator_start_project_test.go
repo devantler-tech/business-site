@@ -70,10 +70,13 @@ func TestTheOperatorStartsAProjectThatTheCustomerOnlyAccepts(t *testing.T) {
 	if again, _ := startFixtureProject(t, b, form); again != path || startedProjects(t, b) != 1 {
 		t.Fatal("sending the form twice did not keep one project")
 	}
-	form.Set("title", "Another title")
-	if status, page, _ := b.navigate(t, "POST", startProjectPath+"?lang=en", form, ""); status != http.StatusConflict || startedProjects(t, b) != 1 {
-		t.Errorf("a changed form with the same key: %d", status)
-	} else {
+	for field, value := range map[string]string{"title": "Another title", "customer_language": "en"} {
+		changed := cloneValues(form)
+		changed.Set(field, value)
+		status, page, _ := b.navigate(t, "POST", startProjectPath+"?lang=en", changed, "")
+		if status != http.StatusConflict || startedProjects(t, b) != 1 {
+			t.Fatalf("another %s with the same key: %d", field, status)
+		}
 		expectText(t, page, "Either it already exists")
 	}
 	expectText(t, mustPage(t, b, path+"?lang=en"), "Created by Devantler Tech", "Fictional studio site", "Managed hosting")
@@ -157,6 +160,18 @@ func TestStartingAProjectRefusesWrongInput(t *testing.T) {
 	}
 	if count := startedProjects(t, b); count != 0 {
 		t.Errorf("%d projects were started", count)
+	}
+}
+
+// A description of 1,200 characters is allowed, whatever it takes to send them.
+func TestAProjectKeepsALongDescription(t *testing.T) {
+	b := startProjectFixture(t)
+	form := projectForm(t, b)
+	form.Set("brief", strings.Repeat("🎨", 1200))
+	_, id := startFixtureProject(t, b, form)
+	var length int
+	if err := b.pool.QueryRow(t.Context(), `SELECT char_length(brief) FROM portal_requests WHERE id=$1`, id).Scan(&length); err != nil || length != 1200 {
+		t.Fatalf("stored %d characters: %v", length, err)
 	}
 }
 
