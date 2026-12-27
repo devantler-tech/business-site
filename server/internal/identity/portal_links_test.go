@@ -558,11 +558,13 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					closed := closedCustomerWorkspace{ID: detail.ID, Name: detail.Name, PurgeState: "eligible", At: request.Submitted, RetentionStart: request.Submitted}
 					d.Title, d.Intro = detail.Name, ""
 					data := managementPage{pageData: d, View: view, Detail: &detail, SelectedMember: &member, SupportAvailable: true, SupportMembers: true, ProjectsEnabled: true, ProjectKey: strings.Repeat("A", 26),
-						Invitations: []pendingInvitation{{Subject: "fictional-invitation", Workspace: detail.ID, Expires: request.Submitted, Person: customeridentity.Profile{Name: "Robin Example", Email: "robin@example.test"}}},
-						Closed:      []closedCustomerWorkspace{closed},
-						Purge:       &closed,
-						Stale:       []staleWorkspaceInvitations{{Workspace: detail.ID, Name: detail.Name, Count: 1}},
-						PaceUsage:   paceUsageSummary{Month: "2026-03", Worked: "20 min"},
+						Invitations:  []pendingInvitation{{Subject: "fictional-invitation", Workspace: detail.ID, Expires: request.Submitted, Person: customeridentity.Profile{Name: "Robin Example", Email: "robin@example.test"}}},
+						Closed:       []closedCustomerWorkspace{closed},
+						Purge:        &closed,
+						Stale:        []staleWorkspaceInvitations{{Workspace: detail.ID, Name: detail.Name, Count: 1}},
+						PaceUsage:    paceUsageSummary{Month: "2026-03", Worked: "20 min"},
+						ContactEmail: "ada@example.test", InvoiceEmail: "invoices@example.test", Today: "2026-03-02",
+						ReturnedEmails: []returnedEmail{{Workspace: detail.ID, Name: detail.Name, Kind: "offer", On: request.Submitted}},
 					}
 					if view == "closed" || view == "purge-confirm" {
 						data.Query = "Fictional & archive"
@@ -1020,6 +1022,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 				"POST /portal/operator/api/workspaces/rename", "POST /portal/operator/api/workspaces/delete",
 				"POST /portal/operator/api/members/deactivate", "POST /portal/operator/api/members/reactivate",
 				"POST /portal/operator/api/members/remove",
+				"POST " + recordReturnedEmailPath, "POST " + handleReturnedEmailPath,
 			}, pattern) {
 				return errors.New("invalid workspace action return")
 			}

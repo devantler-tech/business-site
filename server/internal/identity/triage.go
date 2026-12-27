@@ -355,6 +355,10 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			b.triageError(w, r, err)
 			return
 		}
+		if page.ReturnedMail, err = b.foundation.readReturnedEmails(r.Context(), p); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
 	}
 	if id == "" && !b.practice && !filterDeliveryReview {
 		if err := b.loadInboxDeliveryReviews(r, page.Requests); err != nil {
@@ -638,6 +642,7 @@ type triagePageData struct {
 	SignUpOpen        bool
 	Payments          []paymentAttention
 	FailingMail       []mailAttention // on the request list
+	ReturnedMail      []returnedEmail // on the request list
 
 	Progress             projectProgressPage
 	PaceFunding          string

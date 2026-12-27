@@ -945,3 +945,10 @@ backfilled. Apply v120 to both stores before deploying the runtime.
 The migration gives the list from v115 room for the customers who open a workspace themselves. A row names
 the workspace or a request, and goes with it. Nothing is backfilled, and the grants are unchanged. Apply v121
 to both stores before deploying the runtime. No such row is made while `PORTAL_SIGN_UP_FLAG` has never been on.
+
+## v122 records emails that came back
+
+The migration adds a table where the operator notes that an email to a customer came back: the workspace, the kind
+of email and the day. It never holds the address or the message. A row goes when the operator has handled it, when
+the customer corrects the address, and when the contact is deleted. The runtime may read, add and delete rows, and
+nothing is backfilled. Apply v122 to both stores before deploying the runtime.

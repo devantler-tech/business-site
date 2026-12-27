@@ -135,6 +135,9 @@ func (s *Foundation) saveContact(ctx context.Context, p Principal, d contactData
 		err = tx.QueryRow(ctx, `INSERT INTO portal_contacts(client_id,name,email,company,billing_country,cvr,street,zip,city,invoice_emails,invoice_email,vat_number,revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,1) ON CONFLICT(client_id) DO NOTHING RETURNING revision`, client, d.Name, d.Email, d.Company,
 			d.Billing.Country, d.Billing.CVR, d.Billing.Street, d.Billing.Zip, d.Billing.City, !d.InvoiceMailOff, d.InvoiceEmail, d.Billing.VATNumber).Scan(&revision)
 	} else {
+		if err = settleReturnedEmails(ctx, tx, client, d); err != nil {
+			return ErrDenied
+		}
 		err = tx.QueryRow(ctx, `UPDATE portal_contacts SET name=$2,email=$3,company=$4,email_verified=false,email_verified_at=NULL,revision=revision+1,updated_at=now(),
  billing_country=CASE WHEN $6 THEN $7 ELSE billing_country END,cvr=CASE WHEN $6 THEN $8 ELSE cvr END,vat_number=CASE WHEN $6 THEN $15 ELSE vat_number END,street=CASE WHEN $6 THEN $9 ELSE street END,
  zip=CASE WHEN $6 THEN $10 ELSE zip END,city=CASE WHEN $6 THEN $11 ELSE city END,

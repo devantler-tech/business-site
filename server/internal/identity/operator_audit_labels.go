@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words løst markér retur
+
 import (
 	"slices"
 	"strings"
@@ -10,7 +12,7 @@ import (
 var auditWorkspaceActions = []string{
 	"company.enter", "company.leave",
 	"workspaces.create", "workspaces.rename", "workspaces.delete", "workspaces.purge",
-	linkBillingContactAction,
+	linkBillingContactAction, recordReturnedEmailAction, handleReturnedEmailAction,
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
 
@@ -141,6 +143,8 @@ var auditActions = map[string][2]string{
 	startProjectAction:          {"Start project for customer", "Start projekt for kunde"},
 	linkBillingContactAction:    {"Link billing contact", "Tilknyt fakturakontakt"},
 
+	recordReturnedEmailAction:       {"Record returned email", "Registrer e-mail, der kom retur"},
+	handleReturnedEmailAction:       {"Mark returned email as handled", "Markér e-mail, der kom retur, som løst"},
 	operatorReviewEmailOptOutAction: {"Record review email opt-out", "Registrer fravalg af e-mails om anmeldelser"},
 }
 
