@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words bekræftes konto kundeportal bekræft timer linket
+// cspell:words bekræftes konto kundeportal bekræft timer linket vælg adgangskode allerede
 
 import (
 	"context"
@@ -54,11 +54,13 @@ func (f signUpForm) Wrong(input string) bool {
 }
 
 // signUpPage is the form, or what happened to it. State is "" for the form, "asked",
-// "confirm", "confirmed" or "expired". Problem is "limit", "early" or "unavailable".
+// "confirm", "ready", "known" or "expired". Problem is "limit", "early" or "unavailable".
+// Password is the page of the sign-in service where a new customer chooses a password.
 type signUpPage struct {
 	pageData
 	Form                 signUpForm
 	State, Problem, Code string
+	Password             string
 }
 
 // signUpReady needs the customer directory, because someone who already has an account
@@ -227,25 +229,35 @@ func (b *browser) confirmSignUp(w http.ResponseWriter, r *http.Request) {
 		b.renderSignUp(w, r, http.StatusGone, signUpPage{State: "expired"})
 		return
 	}
-	// A second click finds the same request and changes nothing.
-	tag, err := b.foundation.pool.Exec(r.Context(), `UPDATE portal_sign_up_requests SET confirmed_at=coalesce(confirmed_at,clock_timestamp())
- WHERE code_digest=$1 AND `+signUpCurrent, digest(codes[0]))
+	// A second click finds the same request, and then the same account and workspace.
+	form := signUpForm{Lang: language(r)}
+	err := b.foundation.pool.QueryRow(r.Context(), `UPDATE portal_sign_up_requests SET confirmed_at=coalesce(confirmed_at,clock_timestamp())
+ WHERE code_digest=$1 AND `+signUpCurrent+` RETURNING first_name,last_name,email`, digest(codes[0])).Scan(&form.FirstName, &form.LastName, &form.Email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		b.renderSignUp(w, r, http.StatusGone, signUpPage{State: "expired"})
+		return
+	}
+	var password string
+	if err == nil {
+		password, err = b.foundation.openSignUp(r.Context(), form)
+	}
 	switch {
 	case err != nil:
 		b.renderSignUp(w, r, http.StatusServiceUnavailable, signUpPage{State: "confirm", Problem: "unavailable", Code: codes[0]})
-	case tag.RowsAffected() == 0:
-		b.renderSignUp(w, r, http.StatusGone, signUpPage{State: "expired"})
+	case password == "":
+		b.renderSignUp(w, r, http.StatusOK, signUpPage{State: "known"})
 	default:
-		b.renderSignUp(w, r, http.StatusOK, signUpPage{State: "confirmed"})
+		b.renderSignUp(w, r, http.StatusOK, signUpPage{State: "ready", Password: password})
 	}
 }
 
 var signUpTitles = map[string][2]string{
-	"":          {"Ask for an account", "Få en konto"},
-	"asked":     {"Check your email", "Se din e-mail"},
-	"confirm":   {"Confirm your email address", "Bekræft din e-mailadresse"},
-	"confirmed": {"Your email address is confirmed", "Din e-mailadresse er bekræftet"},
-	"expired":   {"This link no longer works", "Linket virker ikke længere"},
+	"":        {"Ask for an account", "Få en konto"},
+	"asked":   {"Check your email", "Se din e-mail"},
+	"confirm": {"Confirm your email address", "Bekræft din e-mailadresse"},
+	"ready":   {"Choose a password", "Vælg en adgangskode"},
+	"known":   {"You already have an account", "Du har allerede en konto"},
+	"expired": {"This link no longer works", "Linket virker ikke længere"},
 }
 
 func (b *browser) renderSignUp(w http.ResponseWriter, r *http.Request, status int, page signUpPage) {

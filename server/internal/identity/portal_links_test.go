@@ -380,7 +380,8 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				{Problem: "limit", Form: signUpForm{FirstName: "Ada"}},
 				{State: "asked"},
 				{State: "confirm", Code: request.ID},
-				{State: "confirmed"},
+				{State: "ready", Password: "https://accounts.example.invalid/ui/login/user/invite?code=FICTIONAL"},
+				{State: "known"},
 				{State: "expired"},
 			} {
 				path := signUpPath

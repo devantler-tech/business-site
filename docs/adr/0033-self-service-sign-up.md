@@ -42,5 +42,5 @@ email address, so a buyer can still reach us. If that happens, a trustworthy add
 - The switch `PORTAL_SIGN_UP_FLAG` is off. While it is off, the pages don't exist and nothing links
   to them. Only the maintainer opens sign-up.
 - The privacy notice and the texts about invitations have to change before it is switched on (#1863).
-- Creating the account and the workspace is the next piece. Until then a confirmed request only waits
-  and is deleted like the others.
+- [0034](0034-sign-up-account.md) covers the account and the workspace. A confirmed request is deleted after a
+  day like the others.
