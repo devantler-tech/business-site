@@ -9,20 +9,6 @@ import (
 
 const newCustomerSubject = "Nye kunder i portalen"
 
-// newCustomerMailFixture is a portal without customers that emails the operator, and a way
-// to add a customer who opened the workspace.
-func newCustomerMailFixture(t *testing.T) (*browserFixture, *fakeMailer, func(workspace string)) {
-	t.Helper()
-	b := newBrowserFixture(t)
-	if err := b.svc.EnableOperatorMail(operatorFixtureAddress); err != nil {
-		t.Fatal(err)
-	}
-	return b, mailFixture(t, b), func(workspace string) {
-		t.Helper()
-		markSignedUp(t, workspace)
-	}
-}
-
 func seedWorkspaceRequest(t *testing.T, workspace string) string {
 	t.Helper()
 	id := secret()
@@ -41,15 +27,15 @@ func operatorBodies(m *fakeMailer) string {
 }
 
 func TestNewCustomersShareOneEmailAnHour(t *testing.T) {
-	b, m, signUp := newCustomerMailFixture(t)
+	b, m := emptyOperatorMailFixture(t)
 	deliverTwice := func() {
 		t.Helper()
 		for range 2 { // The second run finds nothing new.
 			deliverFixtureMail(t, b, m)
 		}
 	}
-	signUp("ws-first")
-	signUp("ws-second")
+	markSignedUp(t, "ws-first")
+	markSignedUp(t, "ws-second")
 	seedWorkspaceRequest(t, "ws-first")
 	seedWorkspaceRequest(t, "ws-first")
 	deliverTwice()
@@ -63,7 +49,7 @@ func TestNewCustomersShareOneEmailAnHour(t *testing.T) {
 	assertOperatorSubjects(t, m, newCustomerSubject, newCustomerSubject)
 
 	endReportMailWait(t)
-	signUp("ws-third")
+	markSignedUp(t, "ws-third")
 	deliverTwice()
 	assertOperatorSubjects(t, m, newCustomerSubject, newCustomerSubject, newCustomerSubject)
 
@@ -83,10 +69,10 @@ func TestNewCustomersShareOneEmailAnHour(t *testing.T) {
 }
 
 func TestInvitedCustomersKeepOneEmailForEachRequest(t *testing.T) {
-	b, m, signUp := newCustomerMailFixture(t)
+	b, m := emptyOperatorMailFixture(t)
 	seedWorkspaceRequest(t, "invited-workspace")
 	seedWorkspaceRequest(t, "invited-workspace")
-	signUp("ws-old")
+	markSignedUp(t, "ws-old")
 	fixtureExec(t, migrationDB(t), `UPDATE portal_workspace_settings SET signed_up_at=clock_timestamp()-interval '8 days'`)
 	project := seedWorkspaceRequest(t, "ws-old")
 	fixtureExec(t, migrationDB(t), `UPDATE portal_requests SET started_by_operator=true WHERE id=$1`, project)
@@ -105,20 +91,9 @@ func TestARequestIsAnnouncedOnceAlsoAfterTheFirstOrder(t *testing.T) {
 }
 
 func TestNewCustomerMailRetriesOnlyADefiniteFailure(t *testing.T) {
-	b, m, signUp := newCustomerMailFixture(t)
-	signUp("ws-first")
-	m.fail = true
-	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
-		t.Fatal("a refused email was not reported")
-	}
-	m.fail = false
-	deliverFixtureMail(t, b, m)
-	assertOperatorSubjects(t, m) // It waits for its next attempt.
-	endReportMailWait(t)
-	sendUncertainMail(t, b)
-	endReportMailWait(t)
-	deliverFixtureMail(t, b, m)
-	assertOperatorSubjects(t, m) // The operator may have got the uncertain one.
+	b, m := emptyOperatorMailFixture(t)
+	markSignedUp(t, "ws-first")
+	assertRetriesOnlyADefiniteFailure(t, b, m)
 
 	fixtureExec(t, migrationDB(t), `DELETE FROM portal_workspace_settings; DELETE FROM portal_workspaces WHERE id='ws-first'`)
 	var left int
