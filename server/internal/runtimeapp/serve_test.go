@@ -192,7 +192,7 @@ func TestServerAnswersNewVisitsShortlyAfterTheStopSignal(t *testing.T) {
 	go func() { done <- Serve(ctx, listener, http.NotFoundHandler()) }()
 	stop()
 	time.Sleep(200 * time.Millisecond) // Longer than a server without the wait needs to close.
-	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}} // Opens a new connection.
 	response, err := client.Get("http://" + listener.Addr().String())
 	if err != nil {
 		t.Fatal("a visit just after the stop signal got no answer", err)
