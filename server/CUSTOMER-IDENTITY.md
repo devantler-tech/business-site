@@ -628,16 +628,19 @@ and each step that passed. A real Chrome browser then walks these steps:
    accepts it, and the recorded agreement shows the scope, the prices and the time of acceptance.
 8. The operator shares a new offer with another scope and other prices. The agreement still shows
    what the customer accepted.
-9. The customer accepts the new offer, adds an address for the invoice and orders. The order button
-   waits for both boxes, and the confirmation arrives by email with the order number.
-10. The operator publishes an update, and the customer sees it on the order.
-11. After too many wrong passwords the customer's account is locked. Once it is unlocked, the same
+9. The customer gets an email about the new offer, accepts it, adds an address for the invoice and
+   orders. The order button waits for both boxes, and the confirmation arrives by email with the order
+   number.
+10. The operator gets an email about the request, the accepted offer and the order. The emails show
+    nothing from the customer.
+11. The operator publishes an update, and the customer sees it on the order.
+12. After too many wrong passwords the customer's account is locked. Once it is unlocked, the same
     password and authenticator work again.
-12. The customer has lost their phone. Once the old authenticator is removed, they add a new one
+13. The customer has lost their phone. Once the old authenticator is removed, they add a new one
     when they sign in.
-13. The operator removes the customer from the workspace. The customer is now a former customer
+14. The operator removes the customer from the workspace. The customer is now a former customer
     with 30 days until the account has to be deleted, and the password still works.
-14. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
+15. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
     refuses the old password.
 
 These parts differ from production: card payments and the staff sign-in are left out, the accounting

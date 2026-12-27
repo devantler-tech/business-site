@@ -1,5 +1,5 @@
 <!doctype html>
-{{/* cspell:words oprettede løst rette mailen ligge retur beskeden indbakken hvilken hvem notér ordrebekræftelse fået logintjenesten vælge adgangskode oprettes derefter teksten afklaret administreret */}}
+{{/* cspell:words oprettede løst rette mailen ligge retur beskeden indbakken hvilken hvem notér ordrebekræftelse fået logintjenesten vælge adgangskode oprettes derefter teksten afklaret administreret skift */}}
 {{define "operator-invite-form"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="invite-title">
   <h2 id="invite-title">{{if eq .Lang "da"}}Invitation{{else}}Invitation details{{end}}</h2>
@@ -25,6 +25,7 @@
       <input id="invite-email" name="email" type="email" autocomplete="off" maxlength="254" required></div>
     <p class="operator-help">
       {{if eq .Lang "da"}}Vi sender et link til login eller til at oprette en konto.{{else}}We email a link to set up an account or sign in.{{end}}
+      {{if eq .Lang "da"}}E-mailen til at oprette en konto er på dansk og engelsk. E-mailen til login er på dansk. Skift siden til engelsk, hvis kunden læser engelsk.{{else}}The email to set up an account is in Danish and English. The sign-in email is in English. Switch this page to Danish if the customer reads Danish.{{end}}
       <span id="invite-workspace-help">{{if eq .Lang "da"}}Kunder med andre arbejdsområder accepterer invitationen under Arbejdsområder.{{else}}Customers with other workspaces accept the invitation under Workspaces.{{end}}</span>
       {{if eq .Lang "da"}}Invitationen udløber efter syv dage.{{else}}The invitation expires after seven days.{{end}}
     </p>
