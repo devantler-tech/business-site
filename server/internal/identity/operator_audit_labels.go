@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words løst markér retur
+// cspell:words løst markér retur besked klage
 
 import (
 	"slices"

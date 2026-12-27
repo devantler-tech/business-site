@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words Indberetteren besked
+
 import (
 	"errors"
 	"net/http"
@@ -119,7 +121,7 @@ func TestHostingComplaintKeepsTheCaseUntilANewDecision(t *testing.T) {
 	b := newBrowserFixture(t)
 	id := submitDecisionNotice(t, b)
 	db := migrationDB(t)
-	fixtureExec(t, db, `UPDATE portal_issue_reports SET reporter_email='' WHERE id=$1`, id)
+	fixtureExec(t, db, `UPDATE portal_issue_reports SET category='child-safety',reporter_email='' WHERE id=$1`, id)
 	triageSignIn(t, b, "fixture-complaint-operator", "operator-workspace", "operator")
 	inbox := hostingNoticeInbox + "?report=" + id
 	complaint := hostingFollowUpForm(b.csrf(inbox), id, hostingComplaint)
