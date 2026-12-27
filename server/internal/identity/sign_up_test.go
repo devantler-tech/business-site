@@ -304,7 +304,7 @@ func TestRefusedSignInFollowsSignUp(t *testing.T) {
 			for _, kind := range []string{"error", "no-access"} {
 				r := httptest.NewRequest(http.MethodGet, "/portal/sign-in?lang="+lang, nil)
 				w := httptest.NewRecorder()
-				portal.render(w, r, http.StatusForbidden, kind, "", "token")
+				portal.renderPortalPage(w, http.StatusForbidden, portal.data(r, kind, "", "token"))
 				if page := w.Body.String(); strings.Contains(page, only) == open || !strings.Contains(page, "Devantler Tech") {
 					t.Errorf("%s %s with sign-up open=%t: the page names the wrong way in", lang, kind, open)
 				}
