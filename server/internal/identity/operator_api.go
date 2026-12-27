@@ -384,7 +384,8 @@ func (b *browser) pendingInvitations(ctx context.Context) ([]pendingInvitation, 
 }
 
 const pendingInvitationsSQL = `SELECT i.subject,i.client_id,i.role,i.expires_at,
- CASE WHEN n.invitation_digest IS NULL OR n.native_setup THEN ''
+ CASE WHEN n.invitation_digest IS NULL THEN ''
+      WHEN n.native_setup THEN 'setup'
       WHEN d.delivered_at IS NOT NULL THEN 'sent'
       WHEN n.submission_unconfirmed THEN 'unconfirmed'
       WHEN n.attempt_count=3 AND NOT n.operator_retry THEN 'retry-available'
