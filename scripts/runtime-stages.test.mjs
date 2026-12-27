@@ -53,7 +53,7 @@ function assertStages(w) {
   assert.deepEqual(node?.with?.['cache-dependency-path']?.trim().split(/\s+/), ['package-lock.json', 'web/package-lock.json']);
   const go = runtime.steps.find(s => s.uses?.startsWith('actions/setup-go@'));
   assert.equal(go?.with?.['go-version-file'], 'server/go.mod');
-  assert.equal(go?.with?.['cache-dependency-path'], 'server/go.sum');
+  assert.deepEqual(go?.with?.['cache-dependency-path']?.trim().split(/\s+/), ['server/go.sum', 'scripts/package-runtime.sh'], 'the shared cache lacks the release build');
   const build = runtime.steps.findIndex(s => s.run === 'bash scripts/package-runtime.sh --release');
   assert.ok(build >= 0);
   const preparations = runtime.steps.filter(s => s.id === 'tenant-renderer');
