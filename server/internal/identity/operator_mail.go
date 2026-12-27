@@ -120,10 +120,10 @@ func (s *Foundation) sendReportMail(ctx context.Context, conn *pgx.Conn, m Maile
 	})
 }
 
-// sendOperatorMessage sends one email. The attempt is recorded before it is made, and
+// sendOperatorMessage sends one email. The attempt and its time are recorded first, and
 // only a definite failure returns it to the queue. update records an outcome.
 func sendOperatorMessage(ctx context.Context, m Mailer, message mail.Message, update func(set string) error) error {
-	if err := update(`state='unconfirmed'`); err != nil {
+	if err := update(`state='unconfirmed',retry_at=clock_timestamp()`); err != nil {
 		return err
 	}
 	err := m.Send(ctx, message)

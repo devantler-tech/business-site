@@ -237,3 +237,20 @@ func TestReportMailRetriesOnlyADefiniteFailure(t *testing.T) {
 	deliverFixtureMail(t, b, m)
 	assertOperatorSubjects(t, m) // An uncertain email is never repeated.
 }
+
+func TestReportMailSentLateStillStartsTheHour(t *testing.T) {
+	b, m, report := reportMailFixture(t)
+	const problem = "Et problem er meldt i portalen"
+	report(problemReport)
+	m.fail = true
+	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
+		t.Fatal("a refused email was not reported")
+	}
+	m.fail = false
+	endReportMailWait(t) // The next attempt was due long ago, as after an outage.
+	deliverFixtureMail(t, b, m)
+	assertOperatorSubjects(t, m, problem)
+	report(problemReport)
+	deliverFixtureMail(t, b, m)
+	assertOperatorSubjects(t, m, problem) // The hour counts from the late email.
+}
