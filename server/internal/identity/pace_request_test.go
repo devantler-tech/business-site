@@ -135,7 +135,7 @@ func TestPaceRequestShowsNamedProjectsOnlyInTheirWorkspace(t *testing.T) {
 	b := billingFixture(t)
 	placeInvoiceOrder(t, b)
 	cases := []struct{ lang, quoteHeading, requestHeading, guidance, titleLabel, briefLabel string }{
-		{"en", "Request an offer", "New request", "Choose a new project to request an offer. With an active, paid Pace plan, we can work on features for an existing project.", "Request title", "What would you like to build or change?"},
+		{"en", "Request a proposal", "New request", "Choose a new project to request a proposal. With an active, paid Pace plan, we can work on features for an existing project.", "Request title", "What would you like to build or change?"},
 		{"da", "Bed om et tilbud", "Ny forespørgsel", "Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt.", "Titel på forespørgslen", "Hvad vil du bygge eller ændre?"},
 	}
 	for _, c := range cases {
@@ -178,7 +178,7 @@ func TestPaceRequestShowsNamedProjectsOnlyInTheirWorkspace(t *testing.T) {
 	}
 	triageSignIn(t, b, "other-pace-client", "other-pace-workspace", "client")
 	status, body, _ := b.request(http.MethodGet, "/portal/requests/new?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "<h1>Request an offer</h1>") || strings.Contains(body, "Fictional proposal request") ||
+	if status != http.StatusOK || !strings.Contains(body, "<h1>Request a proposal</h1>") || strings.Contains(body, "Fictional proposal request") ||
 		strings.Contains(body, `name="project_order"`) || strings.Contains(body, `id="request-paths"`) {
 		t.Fatal("the second workspace could see the first workspace's project")
 	}

@@ -25,7 +25,7 @@ func TestCustomerRequestListShowsRecordedStage(t *testing.T) {
 		if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
 			t.Fatalf("decline returned %d", status)
 		}
-		assertRequestListStage(t, b, "en", "Offer declined")
+		assertRequestListStage(t, b, "en", "Proposal declined")
 		assertRequestListStage(t, b, "da", "Tilbud afvist")
 
 		customer := b.client
@@ -33,10 +33,10 @@ func TestCustomerRequestListShowsRecordedStage(t *testing.T) {
 		saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
 		operator := b.client
 		b.client = customer
-		assertRequestListStage(t, b, "en", "Offer withdrawn")
+		assertRequestListStage(t, b, "en", "Proposal withdrawn")
 		assertRequestListStage(t, b, "da", "Tilbud trukket tilbage")
 		details := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en")
-		if !strings.Contains(details, "<h2>Offer withdrawn</h2>") {
+		if !strings.Contains(details, "<h2>Proposal withdrawn</h2>") {
 			t.Fatal("the request details did not show the withdrawn offer")
 		}
 
@@ -116,8 +116,8 @@ func TestCustomerRequestStatusFollowsTheCurrentRevision(t *testing.T) {
 		previousLabel string
 		previousEvent string
 	}{
-		{name: "declined", previousLabel: "Offer declined", previousEvent: "1"},
-		{name: "withdrawn", previousLabel: "Offer withdrawn", previousEvent: "2"},
+		{name: "declined", previousLabel: "Proposal declined", previousEvent: "1"},
+		{name: "withdrawn", previousLabel: "Proposal withdrawn", previousEvent: "2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := acceptanceFixture(t)

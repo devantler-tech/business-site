@@ -83,7 +83,7 @@ func TestANewVersionIsAnnouncedInTheLanguageOfTheRequest(t *testing.T) {
 	saveFixtureProposal(t, b, proposalForm(t, b))
 	shareFixtureOffer(t, b, "1", "2")
 	sent := deliverFixtureMail(t, b, m)
-	if len(sent) != 2 || sent[0].Subject != "Your offer is ready" || sent[1].Subject != "Your offer has been updated" || sent[0].ID == sent[1].ID {
+	if len(sent) != 2 || sent[0].Subject != "Your proposal is ready" || sent[1].Subject != "Your proposal has been updated" || sent[0].ID == sent[1].ID {
 		t.Fatalf("unexpected emails: %+v", sent)
 	}
 	for _, message := range sent {
