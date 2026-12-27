@@ -5,7 +5,9 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,10 +38,27 @@ func (s projectProgressStage) Label(lang string) string {
 	return en
 }
 
+// NeedsNote says that the customer has to read what is missing.
+func (s projectProgressStage) NeedsNote() bool { return s == progressAwaitInput }
+
+// NeedsLink says that the customer has to open what is ready.
+func (s projectProgressStage) NeedsLink() bool { return s == progressReadyReview }
+
+// projectProgressUpdate has no note or link when the status came before they existed.
 type projectProgressUpdate struct {
-	Revision int64
-	Stage    projectProgressStage
-	At       time.Time
+	Revision   int64
+	Stage      projectProgressStage
+	At         time.Time
+	Note, Link string
+}
+
+// LinkHost names the place a link leads to.
+func (u projectProgressUpdate) LinkHost() string {
+	link, err := url.Parse(u.Link)
+	if err != nil {
+		return ""
+	}
+	return link.Hostname()
 }
 
 func (u projectProgressUpdate) Date(lang string) string {
@@ -98,18 +117,31 @@ func (p projectProgressPage) Revision() int64 {
 	return p.Updates[0].Revision
 }
 
-func (p projectProgressPage) Stages() []projectProgressStage {
-	var current projectProgressStage
-	if len(p.Updates) > 0 {
-		current = p.Updates[0].Stage
-	}
-	stages := make([]projectProgressStage, 0, 3)
+// projectProgressChoice is another status, or a correction of the current one.
+type projectProgressChoice struct {
+	Stage      projectProgressStage
+	Note, Link string
+	Correction bool
+}
+
+// ID keeps the fields of the choices on one page apart.
+func (c projectProgressChoice) ID() string { return string(c.Stage) }
+
+// Choices are what the operator can publish now. The status the customer already
+// sees can only be corrected, and only when it comes with a message or a link.
+func (p projectProgressPage) Choices() []projectProgressChoice {
+	choices := make([]projectProgressChoice, 0, 3)
 	for _, stage := range []projectProgressStage{progressInProgress, progressAwaitInput, progressReadyReview} {
-		if stage != current {
-			stages = append(stages, stage)
+		choice := projectProgressChoice{Stage: stage}
+		if len(p.Updates) > 0 && p.Updates[0].Stage == stage {
+			if !stage.NeedsNote() && !stage.NeedsLink() {
+				continue
+			}
+			choice.Note, choice.Link, choice.Correction = p.Updates[0].Note, p.Updates[0].Link, true
 		}
+		choices = append(choices, choice)
 	}
-	return stages
+	return choices
 }
 
 func (s *Foundation) projectProgressReady(ctx context.Context) bool {
@@ -204,8 +236,12 @@ func readProjectProgressPage(ctx context.Context, db projectProgressReader, id, 
 }
 
 func readProjectProgress(ctx context.Context, db projectProgressReader, id, client string) ([]projectProgressUpdate, error) {
-	rows, err := db.Query(ctx, `SELECT revision,stage,recorded_at FROM portal_project_progress
- WHERE (request_id,client_id)=($1,$2) ORDER BY revision DESC LIMIT 10`, id, client)
+	rows, err := db.Query(ctx, `SELECT p.revision,p.stage,p.recorded_at,COALESCE(n.note,''),COALESCE(n.link,'') FROM portal_project_progress p
+ LEFT JOIN LATERAL (
+  SELECT note,link FROM portal_project_progress_notes WHERE (request_id,client_id,revision)=(p.request_id,p.client_id,p.revision)
+  ORDER BY version DESC LIMIT 1
+ ) n ON true
+ WHERE (p.request_id,p.client_id)=($1,$2) ORDER BY p.revision DESC LIMIT 10`, id, client)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -213,7 +249,7 @@ func readProjectProgress(ctx context.Context, db projectProgressReader, id, clie
 	var updates []projectProgressUpdate
 	for rows.Next() {
 		var update projectProgressUpdate
-		if err := rows.Scan(&update.Revision, &update.Stage, &update.At); err != nil || update.Stage.Label("en") == "" {
+		if err := rows.Scan(&update.Revision, &update.Stage, &update.At, &update.Note, &update.Link); err != nil || update.Stage.Label("en") == "" {
 			return nil, errTriageStorage
 		}
 		updates = append(updates, update)
@@ -300,10 +336,13 @@ func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id s
 	return nil
 }
 
+// projectProgressInput names the status the operator saw in Expected. The same
+// stage as that status corrects its note and link.
 type projectProgressInput struct {
-	Key      string
-	Expected int64
-	Stage    projectProgressStage
+	Key        string
+	Expected   int64
+	Stage      projectProgressStage
+	Note, Link string
 }
 
 func (s *Foundation) publishProjectProgress(ctx context.Context, p Principal, id string, input projectProgressInput, check workResponseCheck) error {
@@ -314,9 +353,13 @@ func (s *Foundation) publishProjectProgress(ctx context.Context, p Principal, id
 	defer review.close()
 	ctx, tx, client := review.ctx, review.tx, review.client
 	var same bool
-	err = tx.QueryRow(ctx, `SELECT revision=$4 AND stage=$5 AND operator_issuer=$6 AND operator_subject=$7
- FROM portal_project_progress WHERE (request_id,client_id,submission_key)=($1,$2,$3)`,
-		id, client, input.Key, input.Expected+1, input.Stage, p.issuer, p.subject).Scan(&same)
+	err = tx.QueryRow(ctx, `SELECT p.revision=$4::bigint+(p.submission_key=$3)::int AND p.stage=$5
+ AND COALESCE(n.operator_issuer,p.operator_issuer)=$6 AND COALESCE(n.operator_subject,p.operator_subject)=$7
+ AND COALESCE(n.note,'')=$8 AND COALESCE(n.link,'')=$9
+ FROM portal_project_progress p
+ LEFT JOIN portal_project_progress_notes n ON (n.request_id,n.client_id,n.revision,n.submission_key)=(p.request_id,p.client_id,p.revision,$3)
+ WHERE (p.request_id,p.client_id)=($1,$2) AND (p.submission_key=$3 OR n.submission_key=$3)`,
+		id, client, input.Key, input.Expected, input.Stage, p.issuer, p.subject, input.Note, input.Link).Scan(&same)
 	switch {
 	case err == nil && !same:
 		return errProposalConflict
@@ -325,13 +368,49 @@ func (s *Foundation) publishProjectProgress(ctx context.Context, p Principal, id
 	case !errors.Is(err, pgx.ErrNoRows):
 		return errTriageStorage
 	}
-	if err := appendProjectProgress(ctx, tx, p, id, client, input); err != nil {
+	corrected, err := correctProjectProgress(ctx, tx, p, id, client, input)
+	if err != nil {
 		return err
 	}
-	if err := s.queueProgressMail(ctx, tx, id, string(input.Stage), input.Expected+1); err != nil {
-		return err
+	if !corrected {
+		if err := appendProjectProgress(ctx, tx, p, id, client, input); err != nil {
+			return err
+		}
+		if err := s.queueProgressMail(ctx, tx, id, string(input.Stage), input.Expected+1); err != nil {
+			return err
+		}
 	}
 	return s.finishWorkResponse(ctx, p, tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check)
+}
+
+// projectProgressOpen holds while the project can still get a status: it is not
+// delivered, closed, withdrawn or completed.
+const projectProgressOpen = `NOT EXISTS (SELECT 1 FROM portal_project_handoffs WHERE (request_id,client_id)=($1,$2))
+ AND NOT EXISTS (SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))
+ AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings WHERE workspace_id=$2 AND closed_at IS NOT NULL)
+ AND EXISTS (
+  SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=($1,$2)
+   AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
+   AND NOT EXISTS (SELECT 1 FROM portal_order_completions c WHERE c.order_id=o.id)
+ )`
+
+// correctProjectProgress replaces the note and link of the current status. It
+// reports false when the form publishes another status. The request is locked, so
+// the version it adds is the next one.
+func correctProjectProgress(ctx context.Context, tx pgx.Tx, p Principal, id, client string, input projectProgressInput) (bool, error) {
+	if input.Note == "" && input.Link == "" {
+		return false, nil
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO portal_project_progress_notes (request_id,client_id,revision,version,submission_key,note,link,operator_issuer,operator_subject)
+SELECT $1,$2,latest.revision,
+ COALESCE((SELECT max(version) FROM portal_project_progress_notes WHERE (request_id,client_id,revision)=($1,$2,latest.revision)),0)+1,$3,$6,$7,$8,$9
+FROM (SELECT revision,stage FROM portal_project_progress WHERE (request_id,client_id)=($1,$2) ORDER BY revision DESC LIMIT 1) latest
+WHERE (latest.revision,latest.stage)=($4,$5) AND `+projectProgressOpen,
+		id, client, input.Key, input.Expected, input.Stage, input.Note, input.Link, p.issuer, p.subject)
+	if err != nil {
+		return false, errTriageStorage
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 func appendProjectProgress(ctx context.Context, tx pgx.Tx, p Principal, id, client string, input projectProgressInput) error {
@@ -342,19 +421,19 @@ INSERT INTO portal_project_progress (request_id,client_id,revision,submission_ke
 SELECT $1,$2,$4::bigint+1,$3,$5,$6,$7
 WHERE COALESCE((SELECT revision FROM previous),0)=$4
  AND NOT EXISTS (SELECT 1 FROM previous WHERE stage=$5)
- AND NOT EXISTS (SELECT 1 FROM portal_project_handoffs WHERE (request_id,client_id)=($1,$2))
- AND NOT EXISTS (SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))
- AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings WHERE workspace_id=$2 AND closed_at IS NOT NULL)
- AND EXISTS (
-  SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=($1,$2)
-   AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
-   AND NOT EXISTS (SELECT 1 FROM portal_order_completions c WHERE c.order_id=o.id)
- )`, id, client, input.Key, input.Expected, input.Stage, p.issuer, p.subject)
+ AND `+projectProgressOpen, id, client, input.Key, input.Expected, input.Stage, p.issuer, p.subject)
 	if err != nil {
 		return errTriageStorage
 	}
 	if tag.RowsAffected() != 1 {
 		return errProposalConflict
+	}
+	if input.Note == "" && input.Link == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_project_progress_notes (request_id,client_id,revision,version,submission_key,note,link,operator_issuer,operator_subject)
+VALUES ($1,$2,$4::bigint+1,1,$3,$5,$6,$7,$8)`, id, client, input.Key, input.Expected, input.Note, input.Link, p.issuer, p.subject); err != nil {
+		return errTriageStorage
 	}
 	return nil
 }
@@ -413,7 +492,7 @@ func parseProjectProgress(r *http.Request) (projectProgressInput, bool) {
 			return projectProgressInput{}, false
 		}
 		switch name {
-		case "csrf_token", "lang", "progress_key", "expected_revision", "stage":
+		case "csrf_token", "lang", "progress_key", "expected_revision", "stage", "note", "link":
 		default:
 			return projectProgressInput{}, false
 		}
@@ -421,6 +500,28 @@ func parseProjectProgress(r *http.Request) (projectProgressInput, bool) {
 	key := r.PostForm.Get("progress_key")
 	stage := projectProgressStage(r.PostForm.Get("stage"))
 	revision, err := strconv.ParseInt(r.PostForm.Get("expected_revision"), 10, 64)
-	return projectProgressInput{Key: key, Expected: revision, Stage: stage},
-		err == nil && revision >= 0 && revision < math.MaxInt64 && opaqueRequestID.MatchString(key) && stage.Label("en") != ""
+	note := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(r.PostForm.Get("note"), "\r\n", "\n"), "\r", "\n"))
+	link := strings.TrimSpace(r.PostForm.Get("link"))
+	return projectProgressInput{Key: key, Expected: revision, Stage: stage, Note: note, Link: link},
+		err == nil && revision >= 0 && revision < math.MaxInt64 && opaqueRequestID.MatchString(key) && stage.Label("en") != "" &&
+			validProgressContent(stage, note, link)
+}
+
+// validProgressContent asks for what the customer needs with each status, and
+// refuses what the status does not show.
+func validProgressContent(stage projectProgressStage, note, link string) bool {
+	switch {
+	case stage.NeedsNote():
+		return link == "" && requestTextIssue(note, 1000, true) == ""
+	case stage.NeedsLink():
+		return validProgressLink(link) && (note == "" || requestTextIssue(note, 1000, true) == "")
+	default:
+		return note == "" && link == ""
+	}
+}
+
+// validProgressLink accepts a plain https address, without sign-in details in it.
+func validProgressLink(link string) bool {
+	address, err := url.Parse(link)
+	return err == nil && len(link) <= 2000 && strings.HasPrefix(link, "https://") && address.Hostname() != "" && address.User == nil
 }

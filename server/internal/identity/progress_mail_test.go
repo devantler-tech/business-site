@@ -36,8 +36,21 @@ func postProgressAction(t *testing.T, b *browserFixture, action string, form url
 func shareProgress(t *testing.T, b *browserFixture, stage projectProgressStage) {
 	t.Helper()
 	form := workNativeForm(t, mustPage(t, b, progressOperatorPath+"?lang=en"), "progress")
-	form.Set("stage", string(stage))
+	setProgressStage(form, stage)
 	postProgressAction(t, b, "progress", form)
+}
+
+// setProgressStage fills in a status with what the customer needs with it.
+func setProgressStage(form url.Values, stage projectProgressStage) {
+	form.Set("stage", string(stage))
+	form.Del("note")
+	form.Del("link")
+	if stage.NeedsNote() {
+		form.Set("note", "Which opening hours should we show?")
+	}
+	if stage.NeedsLink() {
+		form.Set("link", "https://preview.example.com/shop")
+	}
 }
 
 func recordDelivery(t *testing.T, b *browserFixture, outcome string) {

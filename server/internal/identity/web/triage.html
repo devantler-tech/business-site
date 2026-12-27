@@ -195,22 +195,35 @@
     {{else}}<button type="submit">{{if eq $.Lang `da`}}Bekræft overdragelse{{else}}Confirm customer handoff{{end}}</button>{{end}}
   </form>
   {{end}}
-  {{if .Progress.Key}}
-  <p id="project-progress-visibility">{{if eq .Lang `da`}}Status vises i kundens arbejdsområde.{{else}}Visible to the customer in their workspace.{{end}}</p>
-  <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/progress">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <input type="hidden" name="lang" value="{{.Lang}}">
-    <input type="hidden" name="progress_key" value="{{.Progress.Key}}">
-    <input type="hidden" name="expected_revision" value="{{.Progress.Revision}}">
-    <div>
-      <label for="progress-stage">{{if eq .Lang `da`}}Ny status{{else}}New status{{end}}</label>
-      <select id="progress-stage" name="stage" aria-describedby="project-progress-visibility" required>
-        <option value="">{{if eq .Lang `da`}}Vælg en status{{else}}Choose a status{{end}}</option>
-        {{range .Progress.Stages}}<option value="{{.}}">{{.Label $.Lang}}</option>{{end}}
-      </select>
-    </div>
-    <button type="submit">{{if eq .Lang `da`}}Del status{{else}}Publish update{{end}}</button>
-  </form>
+  {{if .Progress.Key}}{{/* cspell:words rettelsen beskeden linket */}}
+  <h3>{{if eq .Lang `da`}}Opdater status{{else}}Update the status{{end}}</h3>
+  <p>{{if eq .Lang `da`}}Kunden kan se status, beskeden og linket på projektets side.{{else}}The customer can see the status, the message and the link on the project's page.{{end}}</p>
+  {{range .Progress.Choices}}
+  <details class="project-progress-choice">
+    <summary>{{if .Correction}}{{if eq $.Lang `da`}}Ret det, kunden kan se nu{{else}}Correct what the customer sees now{{end}}{{else}}{{.Stage.Label $.Lang}}{{end}}</summary>
+    <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/progress">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="lang" value="{{$.Lang}}">
+      <input type="hidden" name="progress_key" value="{{$.Progress.Key}}">
+      <input type="hidden" name="expected_revision" value="{{$.Progress.Revision}}">
+      <input type="hidden" name="stage" value="{{.Stage}}">
+      {{if .Stage.NeedsLink}}
+      <label for="progress-link-{{.ID}}">{{if eq $.Lang `da`}}Link til det, kunden skal se på{{else}}Link to what the customer should look at{{end}}</label>
+      <input id="progress-link-{{.ID}}" name="link" type="url" value="{{.Link}}" maxlength="2000" pattern="https://.+" placeholder="https://" aria-describedby="progress-link-help-{{.ID}}" required>
+      <p id="progress-link-help-{{.ID}}" class="field-limit">{{if eq $.Lang `da`}}Linket skal starte med https://.{{else}}The link has to start with https://.{{end}}</p>
+      <label for="progress-note-{{.ID}}">{{if eq $.Lang `da`}}Besked til kunden (valgfri){{else}}Message to the customer (optional){{end}}</label>
+      <textarea id="progress-note-{{.ID}}" name="note" maxlength="1000" rows="4">{{.Note}}</textarea>
+      {{else if .Stage.NeedsNote}}
+      <label for="progress-note-{{.ID}}">{{if eq $.Lang `da`}}Hvad mangler vi fra kunden?{{else}}What do we need from the customer?{{end}}</label>
+      <textarea id="progress-note-{{.ID}}" name="note" maxlength="1000" rows="4" required>{{.Note}}</textarea>
+      {{end}}
+      {{if .Correction}}
+      <p class="field-limit">{{if eq $.Lang `da`}}Kunden får ikke en ny e-mail.{{else}}The customer gets no new email.{{end}}</p>
+      {{end}}
+      <button type="submit">{{if .Correction}}{{if eq $.Lang `da`}}Gem rettelsen{{else}}Save the correction{{end}}{{else if eq $.Lang `da`}}Del status{{else}}Publish update{{end}}</button>
+    </form>
+  </details>
+  {{end}}
   {{end}}
 </section>{{end}}
 {{- with (index .Requests 0).DeclinedVersions}}

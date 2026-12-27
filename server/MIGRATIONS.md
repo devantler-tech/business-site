@@ -966,3 +966,9 @@ The migration adds a queue with one row per email about a project that waits for
 review or is delivered. A row goes with its request and holds no address and nothing from the project. Nothing is
 backfilled, so earlier changes get no email. The runtime gets SELECT, INSERT and UPDATE on the queue. Apply v124 to
 both stores before deploying the runtime.
+
+## v125 tells the customer what their project waits for
+
+The migration adds a table with the message and the link that belong to a shared status. A correction adds a row, and
+the newest one is shown. The rows go with their status and its request. Nothing is backfilled, so earlier statuses look
+as before. The runtime may read and add rows, never change them. Apply v125 to both stores before deploying the runtime.
