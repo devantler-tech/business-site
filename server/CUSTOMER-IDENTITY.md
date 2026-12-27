@@ -516,6 +516,9 @@ again within 24 hours and the rest is done. `portal_workspace_settings.signed_up
 customer opened the workspace, and is empty for the ones we invited.
 [ADR 0034](../docs/adr/0034-sign-up-account.md) explains why.
 
+A workspace that a customer opened can have 3 open requests at a time until its first order. A closed
+request no longer counts. Workspaces we invited have no such limit.
+
 ZITADEL sends a new customer on to its own default page after the password. Set the Customers organization's
 default redirect to the portal before the switch is turned on.
 
