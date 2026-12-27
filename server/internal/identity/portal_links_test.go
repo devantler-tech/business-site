@@ -437,6 +437,9 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 							page.Next = encodeTriageCursor(request)
 						case "detail":
 							page.Report = &report
+							page.Today, page.DecisionRevision = "2026-03-02", 1
+							page.Decisions = []hostingNoticeDecision{{Revision: 1, Outcome: "restriction", Facts: "Fictional facts", Redress: "Reply to this decision.",
+								DeliveryStatus: "follow-up", StatementStatus: "blocked", Recorded: request.Submitted}}
 						}
 						return templates.ExecuteTemplate(w, name, page)
 					}); err != nil {

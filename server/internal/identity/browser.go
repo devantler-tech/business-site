@@ -295,7 +295,8 @@ func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 	path, ctx := r.URL.Path, r.Context()
 	switch {
 	case path == hostingNoticePath || path == hostingNoticeInbox || path == hostingNoticeOutcomePath ||
-		path == hostingNoticeRecipientPath || path == hostingNoticeStatementPath:
+		path == hostingNoticeRecipientPath || path == hostingNoticeStatementPath ||
+		path == hostingToldPath || path == hostingComplaintPath:
 		return s.hostingNoticesReady(ctx)
 	case path == issueReportPath:
 		return r.Method == http.MethodGet || r.Method == http.MethodHead || s.issueReportsReady(ctx)
@@ -441,6 +442,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST "+hostingNoticeOutcomePath, b.queueHostingNoticeOutcome)
 	routes.handle(operatorAudience, "POST "+hostingNoticeRecipientPath, b.operatorIssueReports)
 	routes.handle(operatorAudience, "POST "+hostingNoticeStatementPath, b.queueHostingNoticeStatement)
+	routes.handle(operatorAudience, "POST "+hostingToldPath, b.recordHostingTold)
+	routes.handle(operatorAudience, "POST "+hostingComplaintPath, b.recordHostingComplaint)
 	routes.handle(operatorAudience, "GET "+issueReportInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
 	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)

@@ -952,3 +952,10 @@ The migration adds a table where the operator notes that an email to a customer 
 of email and the day. It never holds the address or the message. A row goes when the operator has handled it, when
 the customer corrects the address, and when the contact is deleted. The runtime may read, add and delete rows, and
 nothing is backfilled. Apply v122 to both stores before deploying the runtime.
+
+## v123 records what happened after a decision about illegal content
+
+The migration adds a table for two things the operator records on a decision: that the reporter or the customer was
+told in another way because the email failed, and that somebody complained. A row holds the day and a short note, and
+goes with the report. The yearly deletion reads both. The runtime may read and add rows, never change them, and
+nothing is backfilled. Apply v123 to both stores before deploying the runtime.

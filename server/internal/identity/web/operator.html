@@ -112,7 +112,7 @@
 {{end}}
 
 {{define "hosting-decisions"}}
-{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed indberetteren kontrollér afsendelsen afventer afsendelse kontaktadresse besked emne erstattet Berørt Beskedens */}}
+{{/* cspell:words fakta regel aftalevilkår tiltag sagen gennemfør separat gentage klagevejledning begrænsning varighed indberetteren kontrollér afsendelsen afventer afsendelse kontaktadresse besked emne erstattet Berørt Beskedens ringet tæller klage Modtaget */}}
 <section class="operator-panel hosting-decisions" id="hosting-decisions" aria-labelledby="hosting-decisions-heading">
   <h2 id="hosting-decisions-heading">{{if eq .Lang "da"}}Beslutninger{{else}}Decisions{{end}}</h2>
   {{if .OutcomeEmailBody}}
@@ -189,22 +189,53 @@
         {{with .Measure}}<dt>{{if eq $.Lang "da"}}Tiltag, omfang og varighed{{else}}Measure, scope and duration{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
         <dt>{{if eq $.Lang "da"}}Klagevejledning{{else}}How to challenge the decision{{end}}</dt><dd class="request-brief">{{.Redress}}</dd>
       </dl>
-      {{if .DeliveryStatus}}
+      {{if and .DeliveryStatus (not .ReporterToldOn)}}
       <p>{{if eq .DeliveryStatus "sent"}}{{if eq $.Lang "da"}}Beslutningen er sendt til indberetteren.{{else}}Outcome email sent.{{end}}
       {{else if eq .DeliveryStatus "superseded"}}{{if eq $.Lang "da"}}Erstattet inden afsendelse.{{else}}Replaced before sending.{{end}}
       {{else if eq .DeliveryStatus "follow-up"}}{{if eq $.Lang "da"}}Kontrollér afsendelsen af beslutningen.{{else}}Check outcome email delivery.{{end}}
       {{else}}{{if eq $.Lang "da"}}Beslutningen afventer afsendelse.{{else}}Outcome email queued.{{end}}{{end}}</p>
       {{end}}
-      {{if .StatementStatus}}
+      {{if and .StatementStatus (not .CustomerToldOn)}}
       <p>{{if eq .StatementStatus "sent"}}{{if eq $.Lang "da"}}Kundens besked er afsendt.{{else}}Customer notice accepted by the mail server.{{end}}
       {{else if eq .StatementStatus "superseded"}}{{if eq $.Lang "da"}}Kundens besked er erstattet inden afsendelse.{{else}}Customer notice replaced before sending.{{end}}
       {{else if eq .StatementStatus "blocked"}}{{if eq $.Lang "da"}}Kundens besked er sat på pause. Kontrollér kundens kontaktoplysninger, og opret en ny beslutning.{{else}}Customer notice paused. Verify the contact and record a new decision.{{end}}
       {{else if eq .StatementStatus "follow-up"}}{{if eq $.Lang "da"}}Kontrollér afsendelsen af kundens besked.{{else}}Check delivery of the customer notice.{{end}}
       {{else}}{{if eq $.Lang "da"}}Kundens besked afventer afsendelse.{{else}}Customer notice queued.{{end}}{{end}}</p>
       {{end}}
+      {{if .ReporterToldOn}}<p class="request-brief">{{if eq $.Lang "da"}}Indberetteren fik besked på en anden måde{{else}}The reporter was told another way{{end}} · <time datetime="{{.ReporterToldOn}}">{{.ReporterToldOn}}</time>: {{.ReporterToldNote}}</p>{{end}}
+      {{if .CustomerToldOn}}<p class="request-brief">{{if eq $.Lang "da"}}Kunden fik besked på en anden måde{{else}}The customer was told another way{{end}} · <time datetime="{{.CustomerToldOn}}">{{.CustomerToldOn}}</time>: {{.CustomerToldNote}}</p>{{end}}
+      {{if .ComplaintOn}}<p class="request-brief">{{if eq $.Lang "da"}}Klage modtaget{{else}}Complaint received{{end}} · <time datetime="{{.ComplaintOn}}">{{.ComplaintOn}}</time>{{with .ComplaintNote}}: {{.}}{{end}}</p>{{end}}
     </li>
     {{end}}
   </ol>
+  {{range .UntoldParties}}
+  <form class="operator-form hosting-decision-form" method="post" action="{{root}}/operator/hosting-reports/record-told">
+    <h3>{{if eq . "reporter-told"}}{{if eq $.Lang "da"}}Fik indberetteren besked på en anden måde?{{else}}Was the reporter told another way?{{end}}{{else}}{{if eq $.Lang "da"}}Fik kunden besked på en anden måde?{{else}}Was the customer told another way?{{end}}{{end}}</h3>
+    <p>{{if eq $.Lang "da"}}Har du ringet eller skrevet et brev, tæller det som sendt.{{else}}A phone call or a letter counts as sent.{{end}}</p>
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="report" value="{{$.Report.ID}}">
+    <input type="hidden" name="revision" value="{{$.DecisionRevision}}">
+    <input type="hidden" name="kind" value="{{.}}">
+    <label>{{if eq $.Lang "da"}}Dag{{else}}Day{{end}} <input name="day" type="date" value="{{$.Today}}" max="{{$.Today}}" required></label>
+    <label>{{if eq $.Lang "da"}}Kort note{{else}}Short note{{end}}<textarea name="note" rows="2" data-character-limit="500" required></textarea></label>
+    <button class="button" type="submit">{{if eq $.Lang "da"}}Registrer besked{{else}}Record it{{end}}</button>
+  </form>
+  {{end}}
+  {{if not (index .Decisions 0).ComplaintOn}}
+  <form class="operator-form hosting-decision-form" method="post" action="{{root}}/operator/hosting-reports/record-complaint" aria-labelledby="new-hosting-complaint">
+    <h3 id="new-hosting-complaint">{{if eq .Lang "da"}}Klage over beslutningen{{else}}Complaint about the decision{{end}}</h3>
+    <p>{{if eq .Lang "da"}}Sagen slettes ikke, før en ny beslutning er gemt og sendt.{{else}}The case is kept until a new decision has been saved and sent.{{end}}</p>
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="report" value="{{.Report.ID}}">
+    <input type="hidden" name="revision" value="{{.DecisionRevision}}">
+    <input type="hidden" name="kind" value="complaint">
+    <label>{{if eq .Lang "da"}}Modtaget{{else}}Received{{end}} <input name="day" type="date" value="{{.Today}}" max="{{.Today}}" required></label>
+    <label>{{if eq .Lang "da"}}Kort note, hvis der er brug for den{{else}}Short note, if needed{{end}}<textarea name="note" rows="2" data-character-limit="500"></textarea></label>
+    <button class="button" type="submit">{{if eq .Lang "da"}}Registrer klage{{else}}Record complaint{{end}}</button>
+  </form>
+  {{end}}
   {{else}}
   <p>{{if eq .Lang "da"}}Der er endnu ingen beslutning.{{else}}No decision has been recorded.{{end}}</p>
   {{end}}

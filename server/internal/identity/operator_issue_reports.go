@@ -40,6 +40,7 @@ type operatorIssueReportsPage struct {
 	CustomerRecipient   *hostingNoticeRecipient
 	CustomerStatement   mail.Message
 	StatementApproval   string
+	Today               string
 }
 
 func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +68,7 @@ func (b *browser) operatorIssueReports(w http.ResponseWriter, r *http.Request) {
 				return nil, errOperatorInput
 			}
 		}
-		page := operatorIssueReportsPage{pageData: b.operatorData(r, "operator-issue-reports", workspace), IsProblem: kind == problemReport, NoticeLanguage: noticeLanguage}
+		page := operatorIssueReportsPage{pageData: b.operatorData(r, "operator-issue-reports", workspace), IsProblem: kind == problemReport, NoticeLanguage: noticeLanguage, Today: copenhagenToday()}
 		if id != "" {
 			if query.Has("after") || !opaqueRequestID.MatchString(id) {
 				return nil, errOperatorInput

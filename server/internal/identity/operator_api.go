@@ -193,7 +193,8 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 		enabled = b.foundation.projectProgressReady
 	case startProjectAction:
 		enabled = b.foundation.requestsReady
-	case hostingNoticeViewAction, hostingDecisionAction, hostingOutcomeAction, hostingStatementAction:
+	case hostingNoticeViewAction, hostingDecisionAction, hostingOutcomeAction, hostingStatementAction,
+		hostingToldAction, hostingComplaintAction:
 		enabled = b.foundation.hostingNoticesReady
 	case issueReportViewAction:
 		enabled = b.foundation.issueReportsReady
