@@ -135,7 +135,7 @@
 {{if .ScheduleHold}}<p role="status">{{template "processing-schedule-order-notice" .}}</p>{{end -}}
 {{if and .AcceptanceHeld (not .DeliveryMissing) (not .UpdateTermsHold) (not .ScheduleHold)}}<p role="status">{{if eq .Lang `da`}}Tilbuddet kan ikke accepteres lige nu.{{else}}This offer is currently unavailable for acceptance.{{end}}</p>{{end -}}
 {{if .Review}}<div class="project-offer-decisions">
-{{end}}{{if and .Review (not .AcceptanceHeld)}}<form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-acceptance"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="context_key" value="{{.Review.Key}}"><p id="consent-boundary">{{if eq .Lang `da`}}Tjek omfang, priser og vilkår. Hvis tilbuddet ændres, skal du gennemgå den nye version.{{else}}Check the scope, prices and terms. If the offer changes, you’ll need to review the new version.{{end}}</p><label for="confirm-proposal"><input id="confirm-proposal" type="checkbox" name="confirm" value="yes" required aria-describedby="consent-boundary">{{if eq .Lang `da`}}Jeg accepterer denne version af tilbuddet{{else}}I accept this version of the proposal{{end}}</label><button type="submit">{{if eq .Lang `da`}}Bekræft dette tilbud{{else}}Confirm this proposal{{end}}</button></form>
+{{end}}{{if and .Review (not .AcceptanceHeld)}}<form data-consent method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-acceptance"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="context_key" value="{{.Review.Key}}"><p id="consent-boundary">{{if eq .Lang `da`}}Tjek omfang, priser og vilkår. Hvis tilbuddet ændres, skal du gennemgå den nye version.{{else}}Check the scope, prices and terms. If the offer changes, you’ll need to review the new version.{{end}}</p><label for="confirm-proposal"><input id="confirm-proposal" type="checkbox" name="confirm" value="yes" required aria-describedby="consent-boundary">{{if eq .Lang `da`}}Jeg accepterer denne version af tilbuddet{{else}}I accept this version of the proposal{{end}}</label>{{template "consent-hint" $.Lang}}<button type="submit">{{if eq .Lang `da`}}Bekræft dette tilbud{{else}}Confirm this proposal{{end}}</button></form>
 {{else if and (not $offerReady) (not .Review) (or .CanAccept .CanDecline)}}{{template "review-current-offer" .}}{{end}}
 {{if and .Review .CanDecline}}<form class="offer-decline" method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-decline">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -204,7 +204,7 @@
 {{else if .MissingDetails.Any}}
 {{template "missing-contact-details" .}}
 {{else if and (not .AddonsInvalid) .OrderTerms $paymentOffered}}
-<form class="project-order-form" data-order-consent method="post" action="{{root}}/requests/{{.Request.ID}}/orders">
+<form class="project-order-form" data-consent method="post" action="{{root}}/requests/{{.Request.ID}}/orders">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="acceptance" value="{{.OrderAcceptance}}">
@@ -246,7 +246,7 @@
     {{end}}
   {{end}}
   {{if not .InternalOption}}<p id="order-privacy" class="request-brief">{{if eq .Lang "da"}}Jeg deler dine kontakt- og fakturaoplysninger med Numina til regnskab og fakturaer og med Stripe, hvis du betaler med kort eller MobilePay. Læs mere under <a href="{{public .Lang}}privacy/">Privatliv og cookies</a>.{{else}}I share your contact and billing details with Numina for accounting and invoices and, if you pay by card or MobilePay, with Stripe. Read more under <a href="{{public .Lang}}privacy/">Privacy and cookies</a>.{{end}}</p>{{end}}
-  <p data-order-hint hidden>{{if eq .Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
+  <p data-consent-hint hidden>{{if eq .Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
   {{if .InternalOption}}<button type="submit">{{if eq .Lang "da"}}Afgiv intern bestilling{{else}}Place internal order{{end}}</button>
   {{- else}}<button type="submit" aria-describedby="order-privacy">{{if eq .Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>{{end}}
 </form>
@@ -666,13 +666,14 @@
   <a class="button" href="{{.ContactEditURL}}">{{if eq .Lang "da"}}{{if .MissingDetails.Email}}Ret dine oplysninger{{else}}Udfyld dine oplysninger{{end}}{{else}}{{if .MissingDetails.Email}}Correct your details{{else}}Add your details{{end}}{{end}}</a>
 </div>
 {{- end -}}
+{{define "consent-hint"}}{{/* cspell:words fortsætte */}}<p data-consent-hint hidden>{{if eq . "da"}}Sæt kryds ovenfor for at fortsætte.{{else}}Tick the box above to continue.{{end}}</p>{{end -}}
 {{define "delivery-window-order-notice"}}{{if eq .Lang `da`}}Devantler Tech skal opdatere dette tilbud med en leveringsfrist, før du kan bestille.{{else}}Devantler Tech needs to update this quote with a delivery window before you can order.{{end}}{{end -}}
 {{define "update-terms-order-notice"}}{{if eq .Lang `da`}}Devantler Tech skal afklare vilkårene for opdateringer, før du kan bestille.{{else}}Devantler Tech needs to confirm the update coverage before you can order.{{end}}{{end -}}
 {{define "request-cancellation"}}
 <h2>{{.Request.Title}}</h2>
 {{if eq .FormError `changed`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Intet er annulleret. Noget har ændret sig, siden du åbnede siden. Læs den igen, før du bekræfter.{{else}}Nothing was cancelled. Something has changed since you opened this page. Read it again before you confirm.{{end}}</p>{{else if eq .FormError `unconfirmed`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Intet er annulleret. Sæt kryds i feltet, hvis du vil annullere forespørgslen.{{else}}Nothing was cancelled. Tick the box if you want to cancel the request.{{end}}</p>{{end}}
 <ul class="cancellation-notice" id="cancellation-notice">{{range .Cancellation.Notice}}<li>{{.}}</li>{{end}}</ul>
-<form method="post" action="{{root}}/requests/{{.Request.ID}}/cancellation"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="notice" value="{{.Cancellation.Key}}"><p class="cancellation-confirm"><label for="confirm-cancellation"><input id="confirm-cancellation" type="checkbox" name="confirm" value="yes" required aria-describedby="cancellation-notice">{{if eq .Lang `da`}}Jeg forstår dette og vil annullere forespørgslen{{else}}I understand this and want to cancel the request{{end}}</label></p><button class="danger-button" type="submit">{{if eq .Lang `da`}}Annuller forespørgslen{{else}}Cancel the request{{end}}</button></form>
+<form data-consent method="post" action="{{root}}/requests/{{.Request.ID}}/cancellation"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="notice" value="{{.Cancellation.Key}}"><p class="cancellation-confirm"><label for="confirm-cancellation"><input id="confirm-cancellation" type="checkbox" name="confirm" value="yes" required aria-describedby="cancellation-notice">{{if eq .Lang `da`}}Jeg forstår dette og vil annullere forespørgslen{{else}}I understand this and want to cancel the request{{end}}</label></p>{{template "consent-hint" $.Lang}}<button class="danger-button" type="submit">{{if eq .Lang `da`}}Annuller forespørgslen{{else}}Cancel the request{{end}}</button></form>
 <a class="back" href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Behold forespørgslen{{else}}Keep the request{{end}}</a>
 {{end -}}
 {{define "client-hosting"}}
@@ -884,7 +885,7 @@
     <p class="request-brief">{{.Terms.ProcessingAgreement}}</p>
   </details>
   {{end}}
-  <form data-order-consent method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change">
+  <form data-consent method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change">
     <input type="hidden" name="lang" value="{{$.Lang}}">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="order" value="{{$.Order.ID}}">
@@ -903,7 +904,7 @@
         {{if eq $.Lang "da"}}Jeg anmoder om, at Pace begynder den 1. {{.StartsLabel $.Lang}}, selv om fortrydelsesfristen på 14 dage ikke er udløbet. Fortryder jeg derefter, betaler jeg for det arbejde, der er udført inden da. Jeg forstår, at fortrydelsesretten ophører, når ydelsen er helt udført.{{else}}I ask for Pace to start on 1 {{.StartsLabel $.Lang}}, even if the 14-day withdrawal period has not ended. If I then withdraw, I pay for the work done before that. I understand that my right to withdraw ends once the service is fully performed.{{end}}
       </label>
     </p>{{end}}
-    <p data-order-hint hidden>{{if eq $.Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
+    <p data-consent-hint hidden>{{if eq $.Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
     <button type="submit">{{if .Ending}}{{if eq $.Lang "da"}}Opsig Pace{{else}}End Pace{{end}}{{else if eq $.Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>
   </form>
   {{end}}
@@ -919,11 +920,12 @@
 <details class="billing-end-review">
 <summary>{{.Summary}}</summary>
 <p>{{.Timing}}</p><p>{{.Price}}</p><p>{{.Effect}}</p>
-<form method="post" action="{{root}}/requests/{{$.Request.ID}}/{{if .AddonID}}addon-end{{else}}order-end{{end}}">
+<form data-consent method="post" action="{{root}}/requests/{{$.Request.ID}}/{{if .AddonID}}addon-end{{else}}order-end{{end}}">
 <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}">
 <input type="hidden" name="order" value="{{$.Order.ID}}">{{if .AddonID}}<input type="hidden" name="addon" value="{{.AddonID}}">{{end}}
 <input type="hidden" name="billing_review" value="{{.Fingerprint $.Order.ID $.Lang}}">
 <label><input type="checkbox" name="confirmation" value="yes" required><span>{{.Acknowledgment}}</span></label>
+{{template "consent-hint" $.Lang}}
 <button type="submit" class="operator-secondary">{{.Button}}</button>
 </form>
 </details>

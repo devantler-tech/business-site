@@ -193,19 +193,20 @@ if (bookingForm) {
   refreshSelection()
 }
 
-// An order needs every consent. The server refuses one without them, also when
-// JavaScript is unavailable.
-for (const form of document.querySelectorAll('[data-order-consent]')) {
-  const order = form.querySelector('button[type="submit"]')
+// A form waits for every box it requires, and says so. The server refuses one without
+// them, also when JavaScript is unavailable.
+for (const form of document.querySelectorAll('[data-consent]')) {
+  const submit = form.querySelector('button[type="submit"]')
   const consents = [...form.querySelectorAll('input[type="checkbox"][required]')]
-  const hint = form.querySelector('[data-order-hint]')
-  const refreshOrder = () => {
-    order.disabled = !consents.every((consent) => consent.checked)
-    hint.hidden = !order.disabled
+  if (consents.length === 0) continue
+  const hint = form.querySelector('[data-consent-hint]')
+  const refreshConsent = () => {
+    submit.disabled = !consents.every((consent) => consent.checked)
+    hint.hidden = !submit.disabled
   }
-  form.addEventListener('change', refreshOrder)
-  window.addEventListener('pageshow', refreshOrder)
-  refreshOrder()
+  form.addEventListener('change', refreshConsent)
+  window.addEventListener('pageshow', refreshConsent)
+  refreshConsent()
 }
 
 const hostingRestriction = document.querySelector('[data-hosting-restriction]')

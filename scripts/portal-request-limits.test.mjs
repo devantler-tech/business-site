@@ -64,19 +64,19 @@ test('changing projects suggests their work type and preserves subsequent edits'
   assert.equal(product.value, 'service');
 });
 
-test('the order button stays disabled until every required consent is checked', () => {
+test('a button stays disabled until every required consent is checked', () => {
   const listeners = {};
   const consents = [{ checked: false }, { checked: false }];
   const button = { disabled: false };
   const hint = { hidden: true };
-  const parts = { 'button[type="submit"]': button, '[data-order-hint]': hint };
+  const parts = { 'button[type="submit"]': button, '[data-consent-hint]': hint };
   const form = {
     querySelector: (selector) => parts[selector] ?? null,
     querySelectorAll: (selector) => selector === 'input[type="checkbox"][required]' ? consents : [],
     addEventListener: (type, listener) => { listeners[type] = listener; },
   };
   const page = vm.createContext({
-    document: { querySelector: () => null, querySelectorAll: (selector) => selector === '[data-order-consent]' ? [form] : [] },
+    document: { querySelector: () => null, querySelectorAll: (selector) => selector === '[data-consent]' ? [form] : [] },
     window: { addEventListener: (type, listener) => { listeners[type] = listener; } },
   });
   vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
