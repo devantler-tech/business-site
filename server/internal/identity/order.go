@@ -433,7 +433,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		return projectOrder{}, errPaceStartRequired
 	}
 	// The order takes the client's launch place, if one is open, at the price
-	// the client was shown; if the last place went in between, the client
+	// the client was shown; if the last place went or the offer ended in between, the client
 	// sees the new price before ordering again.
 	var place *launchPlace
 	if !appointment && !internal {

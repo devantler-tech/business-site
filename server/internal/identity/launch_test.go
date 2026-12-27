@@ -20,6 +20,8 @@ func withLaunch(t *testing.T, limit int) {
 	t.Helper()
 	offer := *publishedLaunch
 	offer.Limit = int64(limit)
+	// The published end must not switch these tests off when it passes.
+	offer.Until = time.Now().Add(24 * time.Hour)
 	offerings.LaunchDiscount = &offer
 	t.Cleanup(func() { offerings.LaunchDiscount = nil })
 }
@@ -70,7 +72,7 @@ func TestLaunchDiscountArithmetic(t *testing.T) {
 	if discountLine("Website", "en", nil, nil) != "Website" {
 		t.Fatal("a line without a discount changed")
 	}
-	for _, bad := range []string{`"appliesTo": "monthly"`, `"requiresHosting": false`, `"percent": 100`, `"limit": 0`} {
+	for _, bad := range []string{`"appliesTo": "monthly"`, `"requiresHosting": false`, `"percent": 100`, `"limit": 0`, `"until": "0001-01-01T00:00:00Z"`, `"until": "2027-04-01"`} {
 		key, _, _ := strings.Cut(bad, ":")
 		raw := regexp.MustCompile(key+`: [^,\n]+`).ReplaceAllString(string(offeringsJSON), bad)
 		func() {
@@ -174,7 +176,7 @@ func TestLaunchDiscountGoneBeforeTheOrder(t *testing.T) {
 		t.Fatal("an order was placed at a price the client did not see", err)
 	}
 	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en&launch=ended", nil, "")
-	if status != 200 || !strings.Contains(body, "The last introductory discount place was taken before you ordered.") || strings.Contains(body, `name="launch"`) {
+	if status != 200 || !strings.Contains(body, "The introductory discount has ended.") || strings.Contains(body, `name="launch"`) {
 		t.Fatal("the receipt does not show the new price with its reason")
 	}
 	f.Del("launch")
@@ -184,6 +186,57 @@ func TestLaunchDiscountGoneBeforeTheOrder(t *testing.T) {
 	var oneTime int64
 	if err := b.pool.QueryRow(b.f.ctx, `SELECT one_time_minor FROM portal_orders`).Scan(&oneTime); err != nil || oneTime != 299500 {
 		t.Fatal("the order is not at the full price", oneTime, err)
+	}
+}
+
+// TestLaunchDiscountEndsWithMarch checks the published end against Danish time: the
+// last minute of 31 March still counts and the first minute of 1 April does not.
+func TestLaunchDiscountEndsWithMarch(t *testing.T) {
+	copenhagen, err := time.LoadLocation("Europe/Copenhagen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	midnight := time.Date(2027, time.April, 1, 0, 0, 0, 0, copenhagen)
+	if !publishedLaunch.Until.Equal(midnight) {
+		t.Fatalf("the published offer ends at %s, not with 31 March 2027 in Denmark", publishedLaunch.Until.In(copenhagen))
+	}
+	for at, ended := range map[time.Time]bool{
+		midnight.Add(-time.Minute): false, midnight.Add(-time.Microsecond): false,
+		midnight: true, midnight.Add(time.Minute): true,
+	} {
+		if publishedLaunch.ended(at) != ended {
+			t.Errorf("ended at %s = %v, want %v", at, !ended, ended)
+		}
+	}
+}
+
+// TestLaunchDiscountEndsBeforeTheOrder ends the offer after the client opened the order
+// form. The order is refused, the page shows the price without the discount, and the
+// client orders at that price. Places are left, so only the time can end the offer.
+func TestLaunchDiscountEndsBeforeTheOrder(t *testing.T) {
+	b := billingFixture(t)
+	withLaunch(t, 50)
+	f, _ := launchOrderForm(t, b, "da", "invoice")
+	if f.Get("launch") != "yes" {
+		t.Fatal("the order form does not offer the launch discount before its end")
+	}
+	offerings.LaunchDiscount.Until = time.Now().Add(-time.Minute)
+	receipt := "/portal/requests/" + proposalRequestID
+	if status, _, h := b.request("POST", receipt+"/orders", f, b.site.URL); status != 303 || h.Get("Location") != receipt+"?lang=da&launch=ended#portal-order" {
+		t.Fatalf("an order after the end was not sent back: %d %s", status, h.Get("Location"))
+	}
+	status, body, _ := b.request("GET", receipt+"?lang=da&launch=ended", nil, "")
+	if status != 200 || !strings.Contains(body, "Introduktionsrabatten er slut.") || !strings.Contains(body, "2995 DKK") || strings.Contains(body, `name="launch"`) {
+		t.Fatal("the receipt does not show the new price with its reason")
+	}
+	f.Del("launch")
+	if status, _, _ := b.request("POST", receipt+"/orders", f, b.site.URL); status != 303 {
+		t.Fatalf("order at the new price=%d", status)
+	}
+	var oneTime int64
+	var orders, places int
+	if err := b.pool.QueryRow(b.f.ctx, `SELECT max(one_time_minor),count(*),(SELECT count(*) FROM portal_launch_places) FROM portal_orders`).Scan(&oneTime, &orders, &places); err != nil || oneTime != 299500 || orders != 1 || places != 0 {
+		t.Fatalf("orders=%d price=%d places=%d %v", orders, oneTime, places, err)
 	}
 }
 
