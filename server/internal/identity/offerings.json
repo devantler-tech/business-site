@@ -14,7 +14,7 @@
             "Your content, services and contact details",
             "Basic search and sharing metadata"
           ],
-          "boundary": "You supply your logo, text and images. Your initial proposal sets the scope for copywriting, extra languages, booking and online payments."
+          "boundary": "You supply your logo, text and images. Copywriting, extra languages, a contact form, booking and online payments are not included in the price. If you need any of them, your proposal states the price before you accept."
         },
         "da": {
           "title": "En hjemmeside",
@@ -25,7 +25,7 @@
             "Dit indhold, dine ydelser og kontaktoplysninger",
             "Grundlæggende metadata til søgning og deling"
           ],
-          "boundary": "Du leverer logo, tekst og billeder. Dit første tilbud beskriver omfanget af tekstforfatning, ekstra sprog, booking og onlinebetaling."
+          "boundary": "Du leverer logo, tekst og billeder. Tekstforfatning, ekstra sprog, kontaktformular, booking og onlinebetaling er ikke med i prisen. Har du brug for noget af det, står prisen i dit tilbud, før du siger ja."
         }
       },
       "text": {
@@ -67,7 +67,7 @@
             "Agreed data inputs and outputs",
             "Testing and a practical handover"
           ],
-          "boundary": "The fixed price covers an agreed first version. Your initial proposal sets the scope for workflows, permissions, payments, sensitive data and integrations."
+          "boundary": "The fixed price covers an agreed first version with one workflow. More workflows, complex permissions, payments, sensitive data and integrations are not included in the price. If you need any of them, your proposal states the price before you accept."
         },
         "da": {
           "title": "En webapp",
@@ -78,7 +78,7 @@
             "Aftalte data ind og ud",
             "Test og en praktisk overdragelse"
           ],
-          "boundary": "Den faste pris dækker en aftalt første version. Dit første tilbud beskriver omfanget af arbejdsgange, adgangsrettigheder, betaling, følsomme data og integrationer."
+          "boundary": "Den faste pris dækker en aftalt første version med én arbejdsgang. Flere arbejdsgange, komplekse adgangsrettigheder, betaling, følsomme data og integrationer er ikke med i prisen. Har du brug for noget af det, står prisen i dit tilbud, før du siger ja."
         }
       },
       "text": {
@@ -182,7 +182,7 @@
     "appliesTo": "setup",
     "requiresHosting": true,
     "text": {
-      "en": "Launch offer: the first 50 customers who order a project together with hosting get 25% off its one-time price. Hosting is charged at the normal monthly price.",
+      "en": "Introductory offer: the first 50 customers who order a project together with hosting get 25% off its one-time price. Hosting is charged at the normal monthly price.",
       "da": "Introduktionstilbud: De første 50 kunder, der bestiller et projekt sammen med hosting, får 25 % rabat på projektets engangspris. Hosting koster den normale månedspris."
     }
   },

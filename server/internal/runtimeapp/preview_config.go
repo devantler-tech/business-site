@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -32,7 +33,7 @@ func fitsPreviewDatabase(db *pgx.ConnConfig) bool {
 // The ordinary portal keeps its existing sign-in and database. Only the
 // explicitly configured preview store can contain fictional customer records.
 func (c Config) isolatedUnifiedPreview(primary *pgx.ConnConfig) bool {
-	if c.callback != "https://portal.devantler.tech/callback" || c.issuer != "https://login.devantler.tech" ||
+	if c.callback != "https://portal.devantler.tech/callback" || c.issuer != customeridentity.PortalIssuer ||
 		c.client != "business-portal" || !c.secretProjected || c.operators == "" ||
 		previewDatabaseHost.MatchString(primary.Host) || primary.Database == "portal_preview" || primary.User == "portal_preview_web" {
 		return false

@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
 import { hostedProcessorLines } from '../../src/components/business/processors.ts'
+import { launchEnds } from '../../src/components/business/business-copy.ts'
+import { paceAvailability } from '../../src/components/business/addons.ts'
 
 const flat = (page: LegalPage): string => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
   typeof block === 'string' ? [block] : 'list' in block ? [...block.list] : block.links.map(link => link.label))])].join('\n')
@@ -44,7 +46,10 @@ void test('the privacy notice describes the available customer portal features',
     const text = portal.blocks.join('\n')
     assert.match(text, access)
     assert.match(text, features)
-    assert.match(text, /Amazon SES/)
+    // The notice has to cover every portal email, offer emails and invoices included (#1711).
+    assert.match(text, locale === 'en'
+      ? /Emails from the portal and the sign-in service are sent through Amazon Web Services \(Amazon SES\) in Frankfurt/
+      : /E-mails fra portalen og login-tjenesten sendes gennem Amazon Web Services \(Amazon SES\) i Frankfurt/)
     assert.match(text, invoice)
     assert.match(text, invoiceData)
     assert.doesNotMatch(text, /Stripe|MobilePay/)
@@ -153,7 +158,7 @@ void test('the revised offer changes the privacy notice only where hosting needs
       locale: 'en',
       customers: 'Customers',
       updated: 'Last updated 17 December 2026.',
-      portalUpdated: 'Last updated 23 December 2026.',
+      portalUpdated: 'Last updated 27 December 2026.',
       before: 'When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.',
       after: 'When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.',
       link: { href: '/processing-agreement/', label: 'Data processing agreement for hosting' },
@@ -171,7 +176,7 @@ void test('the revised offer changes the privacy notice only where hosting needs
       locale: 'da',
       customers: 'Kunder',
       updated: 'Senest opdateret 17. december 2026.',
-      portalUpdated: 'Senest opdateret 23. december 2026.',
+      portalUpdated: 'Senest opdateret 27. december 2026.',
       before: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       after: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       link: { href: '/da/processing-agreement/', label: 'Databehandleraftale for hosting' },
@@ -281,5 +286,52 @@ void test('the privacy notice describes Trustpilot as an external link', () => {
     const notice = flat(legalPage('privacy', locale, true))
     assert.match(notice, locale === 'da' ? /åbner Trustpilots hjemmeside/ : /opens Trustpilot’s website/)
     assert.doesNotMatch(notice, /Tillad Trustpilot|Allow Trustpilot|180 dage|180 days/)
+  }
+})
+
+void test('the terms name the offer end date, card permission, code rights, defects and moving in both languages', () => {
+  const cases = [
+    {
+      locale: 'en',
+      phrases: [
+        `runs until and including ${launchEnds.en} at the latest`,
+        'Payment by invoice is only for customers in Denmark. Monthly payments through Stripe are by card only.',
+        'you can withdraw your permission for future card payments at any time',
+        'you get the rights I hold to the code and design made specifically for you',
+        'apply to the digital content and digital services you buy from me.',
+        'For a one-off delivery, you can report a defect for at least two years after delivery.',
+        'throughout the agreed supply period and for two months after it ends.',
+        'The requirement above to write within a reasonable time does not apply to these purchases.',
+        'If I make no attempt to fix the defect or deliver again within a reasonable time, you may be entitled to cancel even for a minor defect.',
+        'you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move.',
+        'I delete the project’s content and data from the platform, and the backup copies no later than 30 days after that.'
+      ],
+      gone: /Launch offer|unless the defect is minor|launch price|\(købeloven\) may apply/
+    },
+    {
+      locale: 'da',
+      phrases: [
+        `dog senest til og med ${launchEnds.da}`,
+        'Betaling via faktura er kun for kunder i Danmark. Månedlige betalinger gennem Stripe sker kun med kort.',
+        'kan du altid trække din tilladelse til fremtidige betalinger på kortet tilbage',
+        'får du de rettigheder, jeg har, til den kode og det design, der er lavet specielt til dig',
+        'gælder købelovens mangelsregler for det digitale indhold og de digitale tjenester, du køber af mig.',
+        'Ved en enkelt levering kan du klage over en mangel i mindst to år efter leveringen.',
+        'i hele den aftalte leveringsperiode og i to måneder efter, at den er slut.',
+        'Kravet ovenfor om at skrive inden rimelig tid gælder ikke for disse køb.',
+        'Hvis jeg slet ikke forsøger at rette manglen eller levere igen inden rimelig tid, kan du have ret til at ophæve aftalen selv ved en uvæsentlig mangel.',
+        'kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen.',
+        'sletter jeg projektets indhold og data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
+      ],
+      gone: /kan købelovens|medmindre manglen er uvæsentlig/
+    }
+  ] as const
+  for (const { locale, phrases, gone } of cases) {
+    for (const revised of [false, true]) {
+      const text = flat(legalPage('terms', locale, true, revised))
+      for (const phrase of phrases) assert.ok(text.includes(phrase), `${locale}, revised ${String(revised)}: ${phrase}`)
+      assert.doesNotMatch(text, gone)
+    }
+    assert.ok(flat(legalPage('terms', locale, true, true)).includes(paceAvailability[locale]), `${locale}: the Pace terms say who can order it`)
   }
 })

@@ -53,9 +53,9 @@ func periodDiscountLine(line, period, lang string, agreed *priceDiscount, launch
 	if agreed == nil && launch == nil {
 		return line + period
 	}
-	list, off, launchOff := "list price", "discount", "%d%% launch discount"
+	list, off, launchOff := "list price", "discount", "%d%% introductory discount"
 	if lang == "da" {
-		list, off, launchOff = "normalpris", "rabat", "lanceringsrabat %d %%"
+		list, off, launchOff = "normalpris", "rabat", "introduktionsrabat %d %%"
 	}
 	var suffix string
 	if agreed != nil {

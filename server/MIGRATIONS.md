@@ -697,8 +697,9 @@ serving this release.
 The portal appends each report with an opaque receipt reference and an input
 fingerprint. The web role can insert and read reports. It cannot change or
 delete them. Signed-out problem reporting uses the default-off
-`PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
-gate. Apply v88 in the live and practice stores before serving this release.
+`PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have their
+own default-off `PORTAL_HOSTING_NOTICES_FLAG`. Apply v88 in the live and practice
+stores before serving this release.
 
 ## v89 tracks workspace invitation delivery
 
@@ -874,7 +875,14 @@ with the amounts Stripe has refunded or a dispute has taken back. The operator's
 say what to return. Nothing is backfilled: earlier partial refunds and unmatched payments are not listed. Apply v111 to both
 stores before deploying the runtime.
 
-## v112 holds each Pace feature until the operator releases it
+## v112 emails the customer when an offer is shared
+
+The migration adds a queue with one email per shared offer version, deleted together with the
+offer, and records the language a request was written in. Offers that were shared
+earlier get no email. The runtime gets SELECT, INSERT and UPDATE on the queue. Apply v112 to both
+stores before deploying the runtime.
+
+## v113 holds each Pace feature until the operator releases it
 
 The migration adds an append-only table with one row per release of a feature request.
 The table belongs to the migration role, and the runtime reaches it only through four
@@ -884,4 +892,4 @@ work event and the operator's assessment that hosting costs stay the same. A rec
 higher hosting price still blocks work after a generic resume. The query planner can
 expect one price per order and month. The pricing calculation and grants stay the same.
 Features sent before the migration keep their projects and wait for review. Apply
-v112 to both stores before deploying the runtime.
+v113 to both stores before deploying the runtime.

@@ -11,6 +11,10 @@ import (
 	"strings"
 )
 
+// PortalIssuer is the exact production customer Dex origin. It also keys
+// portal membership and removal history, so never normalize an alternate URL.
+const PortalIssuer = "https://login.devantler.tech"
+
 // Endpoints are the three separately approved public HTTPS identity destinations.
 type Endpoints struct {
 	DexIssuer      string
