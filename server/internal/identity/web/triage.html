@@ -218,14 +218,14 @@
       <input type="hidden" name="expected_revision" value="{{$.Progress.Revision}}">
       <input type="hidden" name="stage" value="{{.Stage}}">
       {{if .Stage.NeedsLink}}
-      <label for="progress-link-{{.ID}}">{{if eq $.Lang `da`}}Link til det, kunden skal se på{{else}}Link to what the customer should look at{{end}}</label>
-      <input id="progress-link-{{.ID}}" name="link" type="url" value="{{.Link}}" maxlength="2000" pattern="https://.+" placeholder="https://" aria-describedby="progress-link-help-{{.ID}}" required>
-      <p id="progress-link-help-{{.ID}}" class="field-limit">{{if eq $.Lang `da`}}Linket skal starte med https://.{{else}}The link has to start with https://.{{end}}</p>
-      <label for="progress-note-{{.ID}}">{{if eq $.Lang `da`}}Besked til kunden (valgfri){{else}}Message to the customer (optional){{end}}</label>
-      <textarea id="progress-note-{{.ID}}" name="note" maxlength="1000" rows="4">{{.Note}}</textarea>
+      <label for="progress-link">{{if eq $.Lang `da`}}Link til det, kunden skal se på{{else}}Link to what the customer should look at{{end}}</label>
+      <input id="progress-link" name="link" type="url" value="{{.Link}}" maxlength="2000" pattern="https://.+" placeholder="https://" aria-describedby="progress-link-help" required>
+      <p id="progress-link-help" class="field-limit">{{if eq $.Lang `da`}}Linket skal starte med https://.{{else}}The link has to start with https://.{{end}}</p>
+      <label for="progress-message">{{if eq $.Lang `da`}}Besked til kunden (valgfri){{else}}Message to the customer (optional){{end}}</label>
+      <textarea id="progress-message" name="note" maxlength="1000" rows="4">{{.Note}}</textarea>
       {{else if .Stage.NeedsNote}}
-      <label for="progress-note-{{.ID}}">{{if eq $.Lang `da`}}Hvad mangler vi fra kunden?{{else}}What do we need from the customer?{{end}}</label>
-      <textarea id="progress-note-{{.ID}}" name="note" maxlength="1000" rows="4" required>{{.Note}}</textarea>
+      <label for="progress-question">{{if eq $.Lang `da`}}Hvad mangler vi fra kunden?{{else}}What do we need from the customer?{{end}}</label>
+      <textarea id="progress-question" name="note" maxlength="1000" rows="4" required>{{.Note}}</textarea>
       {{end}}
       {{if .Correction}}
       <p class="field-limit">{{if eq $.Lang `da`}}Kunden får ikke en ny e-mail.{{else}}The customer gets no new email.{{end}}</p>

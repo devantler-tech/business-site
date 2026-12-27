@@ -124,9 +124,6 @@ type projectProgressChoice struct {
 	Correction bool
 }
 
-// ID keeps the fields of the choices on one page apart.
-func (c projectProgressChoice) ID() string { return string(c.Stage) }
-
 // Choices are what the operator can publish now. The status the customer already
 // sees can only be corrected, and only when it comes with a message or a link.
 func (p projectProgressPage) Choices() []projectProgressChoice {
