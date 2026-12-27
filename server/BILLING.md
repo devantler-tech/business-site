@@ -614,6 +614,8 @@ way. Without the setting nothing is recorded or sent.
   The request list stays the complete overview.
 - Reports that arrive close together share one email per kind (migration v116). The next email about that kind
   comes an hour after the last one at the earliest, with everything reported since.
+- Customers who open a workspace themselves share one email as well (migration v121): it says how many they are and
+  how many requests they sent before their first order. The next one comes an hour later at the earliest.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The

@@ -37,7 +37,7 @@ func scanProjectRequests(rows pgx.Rows, operatorInbox bool) ([]projectRequest, e
 		var d projectRequest
 		fields := []any{&d.ID, &d.Product, &d.Title, &d.Brief, &d.Submitted, &d.Closed, &d.ByCustomer, &d.Ordered, &d.ProjectOrder, &d.ProjectTitle, &d.Preferences.Hosting, &d.Preferences.Pace, &d.Preferences.Addons, &d.DeclinedVersions, &d.Revision, &d.StartedByOperator, &d.Editable}
 		if operatorInbox {
-			fields = append(fields, &d.Inbox.Workspace, &d.Inbox.Stage, &d.Inbox.Draft, &d.Inbox.Internal, &d.Inbox.NeedsSchedule, &d.lang)
+			fields = append(fields, &d.Inbox.Workspace, &d.Inbox.Stage, &d.Inbox.Draft, &d.Inbox.Internal, &d.Inbox.NeedsSchedule, &d.Inbox.NewCustomer, &d.lang)
 		}
 		if err := rows.Scan(fields...); err != nil {
 			return nil, err

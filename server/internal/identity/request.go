@@ -207,8 +207,13 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		if err = checkPaceRequestLimit(ctx, tx, client, d.Key); err != nil {
 			return projectRequest{}, err
 		}
-	} else if err = s.checkRequestInProgress(ctx, tx, client, d.Key); err != nil {
-		return projectRequest{}, err
+	} else {
+		if err = checkSignUpRequestLimit(ctx, tx, client, d.Key); err != nil {
+			return projectRequest{}, err
+		}
+		if err = s.checkRequestInProgress(ctx, tx, client, d.Key); err != nil {
+			return projectRequest{}, err
+		}
 	}
 	saved, err := saveRequest(ctx, tx, client, d)
 	if err != nil {
@@ -714,6 +719,10 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, errRequestInProgress) {
 		b.renderNewRequest(w, r, 409, d, "in-progress", requestInputErrors{})
+		return
+	}
+	if errors.Is(err, errSignUpRequestLimit) {
+		b.renderNewRequest(w, r, 409, d, "new-customer-limit", requestInputErrors{})
 		return
 	}
 	if errors.Is(err, errPaceRequestLimit) {

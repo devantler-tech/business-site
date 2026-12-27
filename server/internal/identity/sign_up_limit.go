@@ -18,23 +18,12 @@ func newCustomer(workspace string) string {
 }
 
 // checkSignUpRequestLimit keeps a new customer from filling the operator's inbox. The first order ends
-// the limit by itself. It holds the workspace's admission lock through commit, and a retry
-// keeps its receipt.
+// the limit by itself. Projects that the operator started for the customer do not count. It holds the
+// workspace's admission lock through commit, and a retry keeps its receipt.
 func checkSignUpRequestLimit(ctx context.Context, tx pgx.Tx, client, key string) error {
-	if err := lockRequestIntake(ctx, tx, client); err != nil {
-		return err
-	}
-	var full bool
-	err := tx.QueryRow(ctx, `SELECT `+newCustomer("$1")+`
+	return refuseFullIntake(ctx, tx, errSignUpRequestLimit, `SELECT `+newCustomer("$1")+`
  AND NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
- AND (SELECT count(*) FROM portal_requests q WHERE q.client_id=$1
+ AND (SELECT count(*) FROM portal_requests q WHERE q.client_id=$1 AND NOT q.started_by_operator
    AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))) >= $3`,
-		client, key, signUpRequestLimit).Scan(&full)
-	if err != nil {
-		return errTriageStorage
-	}
-	if full {
-		return errSignUpRequestLimit
-	}
-	return nil
+		client, key, signUpRequestLimit)
 }

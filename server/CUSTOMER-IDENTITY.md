@@ -517,7 +517,8 @@ customer opened the workspace, and is empty for the ones we invited.
 [ADR 0034](../docs/adr/0034-sign-up-account.md) explains why.
 
 A workspace that a customer opened can have 3 open requests at a time until its first order. A closed
-request no longer counts. Workspaces we invited have no such limit.
+request no longer counts. Projects that we started for the customer don't count either.
+Workspaces we invited have no such limit.
 
 ZITADEL sends a new customer on to its own default page after the password. Set the Customers organization's
 default redirect to the portal before the switch is turned on.

@@ -52,9 +52,11 @@ func (s *Foundation) EnableOperatorMail(to string) error {
 
 // queueOperatorMail finds the events that have no email yet. The primary key gives
 // one email for one event. An event from more than a week ago is old news: turning
-// the emails on never announces the portal's whole history.
-const queueOperatorMail = `INSERT INTO portal_operator_mails(kind,request_id,version)
- SELECT 'request',id,0 FROM portal_requests WHERE NOT started_by_operator AND submitted_at>clock_timestamp()-interval '7 days'
+// the emails on never announces the portal's whole history. sendNewCustomerMail tells
+// about the requests of customers who opened a workspace themselves.
+var queueOperatorMail = `INSERT INTO portal_operator_mails(kind,request_id,version)
+ SELECT 'request',q.id,0 FROM portal_requests q WHERE NOT q.started_by_operator AND q.submitted_at>clock_timestamp()-interval '7 days' AND NOT ` + newCustomer("q.client_id") + `
+ AND NOT EXISTS (SELECT 1 FROM portal_operator_mails m WHERE m.kind='new-customer' AND m.request_id=q.id)
  UNION ALL
  SELECT 'accepted',request_id,proposal_version FROM portal_proposal_acceptances WHERE recorded_at>clock_timestamp()-interval '7 days'
  UNION ALL
@@ -72,7 +74,7 @@ const queueReportMail = `INSERT INTO portal_operator_mails(kind,report_id)
  AND NOT EXISTS (SELECT 1 FROM portal_operator_mails m WHERE m.kind=r.kind AND m.retry_at>clock_timestamp()-interval '1 hour')
  ON CONFLICT DO NOTHING`
 
-// sendOperatorMail emails the operator once about each new event and about new reports.
+// sendOperatorMail emails the operator once about each new event, about new reports and about new customers.
 func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
 	to, portal := s.operatorMail.Load(), s.portal.Load()
 	if to == nil || portal == nil {
@@ -84,12 +86,16 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 	if _, err := conn.Exec(ctx, queueReportMail); err != nil {
 		return errTriageStorage
 	}
-	return errors.Join(s.sendOperatorEvents(ctx, conn, m, *portal, *to), s.sendReportMail(ctx, conn, m, *portal, *to))
+	if _, err := conn.Exec(ctx, queueNewCustomerMail); err != nil {
+		return errTriageStorage
+	}
+	return errors.Join(s.sendOperatorEvents(ctx, conn, m, *portal, *to), s.sendReportMail(ctx, conn, m, *portal, *to),
+		s.sendNewCustomerMail(ctx, conn, m, *portal, *to))
 }
 
 func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
 	rows, err := conn.Query(ctx, `SELECT kind,request_id,version FROM portal_operator_mails
- WHERE request_id IS NOT NULL AND state='queued' AND retry_at<=statement_timestamp() ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch)
+ WHERE request_id IS NOT NULL AND kind<>'new-customer' AND state='queued' AND retry_at<=statement_timestamp() ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch)
 	if err != nil {
 		return errTriageStorage
 	}
