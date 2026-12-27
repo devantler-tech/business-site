@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // offerings.json mirrors the published offerings and VAT-inclusive prices
@@ -34,13 +35,15 @@ type publishedOffering struct {
 }
 
 // launchOffer is the published launch discount: `Percent` off the one-time price for
-// the first `Limit` customers whose order includes hosting. Hosting stays at full
-// price. Applying it and counting customers belong to quotes, orders and invoices.
+// the first `Limit` customers whose order includes hosting, on orders placed before
+// `Until`. Hosting stays at full price. Applying it and counting customers belong to
+// quotes, orders and invoices.
 type launchOffer struct {
 	Percent         int64             `json:"percent"`
 	Limit           int64             `json:"limit"`
 	AppliesTo       string            `json:"appliesTo"`
 	RequiresHosting bool              `json:"requiresHosting"`
+	Until           time.Time         `json:"until"`
 	Text            map[string]string `json:"text"`
 }
 
@@ -87,7 +90,7 @@ func mustOfferings(raw []byte) offeringCatalogue {
 	}
 	// The portal implements only this rule; a catalogue that says otherwise
 	// must not change what orders cost without a code change.
-	if d := c.LaunchDiscount; d != nil && (d.Percent < 1 || d.Percent > 99 || d.Limit < 1 || d.AppliesTo != "setup" || !d.RequiresHosting || d.Text["en"] == "" || d.Text["da"] == "") {
+	if d := c.LaunchDiscount; d != nil && (d.Percent < 1 || d.Percent > 99 || d.Limit < 1 || d.AppliesTo != "setup" || !d.RequiresHosting || d.Until.IsZero() || d.Text["en"] == "" || d.Text["da"] == "") {
 		panic("identity: unsupported launch discount in embedded offerings")
 	}
 	if !validAddons(c) {

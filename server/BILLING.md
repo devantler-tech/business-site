@@ -238,7 +238,7 @@ never changes an amount: the order still stores the offer's own prices.
 
 The published launch offer (`launchDiscount` in `internal/identity/offerings.json`, which
 mirrors the public site) takes 25% off the one-time price for the first 50 customers who order
-with hosting. The portal applies exactly that rule and refuses to start with any other
+with hosting, until and including 31 March 2027. The portal applies exactly that rule and refuses to start with any other
 `appliesTo` or `requiresHosting`:
 
 - An order qualifies when it has both a one-time and a monthly (hosting) price. The discount is
@@ -249,11 +249,13 @@ with hosting. The portal applies exactly that rule and refuses to start with any
 - The order takes its place in the same transaction that inserts it, under a transaction-scoped
   advisory lock, so two orders never take the same place and the 51st order finds none
   (`portal_launch_places`, migration v24, with a unique place number as a second guard).
+- The offer ends at `until`, even when places are left. The database's clock decides, read after
+  the order has the lock, so the time of the order counts and not the time of the offer.
 - The order stores the discounted one-time price, so invoices, card payments, work funding,
   withdrawals and settlements use it unchanged.
 - The shared proposal, the order summary before the button and the order receipt show the
   discount as its own line, with the offer's sentence. The order form carries whether it
-  showed the discount. If the last place went in between, the order is refused and the receipt
+  showed the discount. If the last place went or the offer ended in between, the order is refused and the receipt
   shows the full price with the reason, so nobody is charged a price they did not see.
 - The Numina invoice line and the Stripe Checkout line carry the discounted unit price, and
   their description names the full price and the discount, for example

@@ -767,7 +767,7 @@ type requestPageData struct {
 	PaymentReturned   string // the payment the customer came back from; a hint for the text, never proof
 	CheckoutRestart   bool
 	Launch            *launchPlace  // the launch discount an order would get now
-	LaunchEnded       bool          // the last launch place went before the client's order
+	LaunchEnded       bool          // the last launch place went, or the offer ended, before the client's order
 	AddonChoices      []addonChoice // the add-ons the client can choose, with the current choice
 	OrderAddons       []orderAddon  // the chosen add-ons the order form carries
 	ReviewedAddons    []orderAddon  // the last total reviewed before opening the editor
