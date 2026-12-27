@@ -57,3 +57,40 @@ exit 42
       workshopCase: 'true', sponsorship: 'true', signUp: 'false' }, 'Production pins the approved public presentation settings');
   } finally { rmSync(root, { recursive: true }); }
 });
+
+test('only the published package builds the site for later moments too', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'package-moments-'));
+  try {
+    for (const folder of ['scripts', 'bin', 'server']) mkdirSync(path.join(root, folder));
+    cpSync('scripts/package-runtime.sh', path.join(root, 'scripts/package-runtime.sh'));
+    cpSync('.node-version', path.join(root, '.node-version'));
+    writeFileSync(path.join(root, 'scripts/check-portal-artifacts.sh'), 'exit 0\n');
+    writeFileSync(path.join(root, 'scripts/refresh-public-stars.sh'), 'printf "{}" > "$1"\n');
+    const executable = (name, body) => writeFileSync(path.join(root, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o700 });
+    executable('git', 'echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
+    // The packager stops at the digest check, after its last build.
+    executable('go', 'echo "go version go1.27.5 linux/amd64"');
+    executable('node', `case "$*" in
+--version) echo v24.19.0 ;;
+"scripts/scheduled-site.mjs moments") printf "2027-01-05T06:00:00Z\\n2027-01-26T06:00:00Z\\n" ;;
+"scripts/scheduled-site.mjs add "*) echo "added $5" >> "$BUILDS" ;;
+esac`);
+    executable('npm', 'if [ "$1" = --version ]; then echo 11.19.1; exit; fi\nmkdir -p dist\necho "built $PUBLIC_SITE_AT" >> "$BUILDS"');
+    const builds = path.join(root, 'builds');
+    /** @param {string} variant */
+    const run = variant => {
+      writeFileSync(builds, '');
+      const result = spawnSync('bash', ['scripts/package-runtime.sh', '--development', variant], {
+        cwd: root, timeout: 10000, encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, BUILDS: builds },
+      });
+      assert.match(result.stderr, /did not return a digest/, 'the packager reached the end of its builds');
+      const [now, ...later] = readFileSync(builds, 'utf8').trim().split('\n');
+      assert.match(now, /^built 20\d\d-/);
+      return later;
+    };
+    assert.deepEqual(run('--default'), []);
+    assert.deepEqual(run('--production-template'), [
+      'built 2027-01-05T06:00:00Z', 'added 2027-01-05T06:00:00Z', 'built 2027-01-26T06:00:00Z', 'added 2027-01-26T06:00:00Z',
+    ]);
+  } finally { rmSync(root, { recursive: true }); }
+});

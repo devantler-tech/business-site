@@ -87,10 +87,12 @@ func TestRetentionDirectoryEvidence(t *testing.T) {
 			t.Fatal("accepted uncertain directory")
 		}
 	}
-	reply = `{"pagination":{"totalResult":"0"}}`
-	paths = nil
-	if ok, err := client.NoProviderRoles(ctx, "person"); !ok || err != nil || len(paths) != 2 || paths[0] != authorizationService+"ListAuthorizations" || paths[1] != permissionService+"ListAdministrators" {
-		t.Fatal("incomplete role checks")
+	// ZITADEL leaves the total out of an empty list.
+	for _, reply = range []string{`{"pagination":{"totalResult":"0"}}`, `{"pagination":{"appliedLimit":"2"}}`} {
+		paths = nil
+		if ok, err := client.NoProviderRoles(ctx, "person"); !ok || err != nil || len(paths) != 2 || paths[0] != authorizationService+"ListAuthorizations" || paths[1] != permissionService+"ListAdministrators" {
+			t.Fatal("incomplete role checks")
+		}
 	}
 	for _, reply = range []string{
 		`{"pagination":{"totalResult":"1"}}`,
@@ -123,7 +125,10 @@ func TestRetentionDirectoryEvidence(t *testing.T) {
 		t.Fatal("complete administrator page refused")
 	}
 	adminReply = ""
-	for _, reply = range []string{`{}`, `{"pagination":{}}`, `{"pagination":{"totalResult":"0"},"authorizations":[{}]}`, `{"private":`} {
+	for _, reply = range []string{`{}`, `{"pagination":{}}`, `{"pagination":{"appliedLimit":"0"}}`,
+		`{"pagination":{"appliedLimit":"2"},"authorizations":[{"user":{"id":"person"}}]}`,
+		`{"pagination":{"appliedLimit":"2"},"administrators":[{"user":{"id":"person"}}]}`,
+		`{"pagination":{"totalResult":"0"},"authorizations":[{}]}`, `{"private":`} {
 		if ok, err := client.NoProviderRoles(ctx, "person"); ok || err != ErrUnavailable {
 			t.Fatal("uncertain privilege read accepted")
 		}

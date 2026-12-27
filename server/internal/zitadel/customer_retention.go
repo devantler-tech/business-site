@@ -89,19 +89,29 @@ func (c *Client) rolesAbsent(ctx context.Context, id, path, filter string) (bool
 	var payload struct {
 		Pagination *struct {
 			Total *uint64 `json:"totalResult,string"`
+			Limit uint64  `json:"appliedLimit,string"`
 		} `json:"pagination"`
 		Administrators []role `json:"administrators"`
 		Authorizations []role `json:"authorizations"`
 	}
 	status, err := c.call(ctx, http.MethodPost, path, query, &payload, nil)
-	if err != nil || status != http.StatusOK || payload.Pagination == nil || payload.Pagination.Total == nil {
+	if err != nil || status != http.StatusOK || payload.Pagination == nil {
 		return false, ErrUnavailable
+	}
+	// ZITADEL leaves the total out when it is zero. Only an answer that names the
+	// limit it applied counts as such a finished, empty read.
+	total := payload.Pagination.Total
+	if total == nil {
+		if payload.Pagination.Limit != 2 {
+			return false, ErrUnavailable
+		}
+		total = new(uint64)
 	}
 	rows, other := payload.Authorizations, payload.Administrators
 	if path == permissionService+"ListAdministrators" {
 		rows, other = other, rows
 	}
-	if other != nil || uint64(len(rows)) != min(*payload.Pagination.Total, 2) {
+	if other != nil || uint64(len(rows)) != min(*total, 2) {
 		return false, ErrUnavailable
 	}
 	for _, row := range rows {
