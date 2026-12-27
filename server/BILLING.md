@@ -478,6 +478,24 @@ the sale of paces (#891).
   ended it. The last billed month is the one the subscription had paid in advance when it
   ended. An end that arrives before the subscription's Checkout completion answers `500` when
   it carries the portal's order marker, so Stripe retries it.
+- **Keeping hosting without the card.** A customer who withdraws the permission for card
+  payments, or wants another card, can keep the hosting. The portal cannot change how an
+  order is paid, so a new order takes over. `keep_hosting_test.go` follows these steps:
+  1. Cancel the subscription in the Stripe Dashboard, at once and without a refund. The portal
+     records this month as the last billed one and emails the customer that no more monthly
+     amounts are charged. Don't end the monthly billing in the portal here: that email says
+     that hosting ends.
+  2. Ask the customer to send a new request of the kind **Andre opgaver** / **Other requests**
+     before the month is over. The portal accepts it once the project is handed over or its
+     request is closed.
+  3. Offer the hosting with 0 DKK one time and the price per month the customer has today. This
+     kind of request has no add-ons in the checkout, so count the ones the customer keeps
+     into that price and name them in the offer.
+  4. The customer accepts and orders by invoice or with another card, under the same rules as
+     any order. It is billed from the month after it is placed. Placed a month later, it leaves
+     a month unpaid between the two: waive it, or invoice it in Numina by hand.
+  5. Keep the site running, and record the hosting on the new request. The customer gets a new
+     order confirmation and a new right of withdrawal with it.
 - **Refunds and disputes.** `charge.refunded` (any refunded amount) and
   `charge.dispute.created` record a reversal against the funded charge
   (`portal_charge_reversals`). The charge keeps its settlement, but no longer funds the order,
