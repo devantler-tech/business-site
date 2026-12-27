@@ -573,7 +573,8 @@ is sent.
 
 With `PORTAL_OPERATOR_MAIL` set, the operator gets a short Danish email for each new request, accepted or
 declined offer, order and withdrawal. It says what happened and links to the request. It holds nothing
-from the customer, not even a name. Without the setting nothing is recorded or sent.
+from the customer, not even a name. New reports of problems and of illegal content are announced the same
+way. Without the setting nothing is recorded or sent.
 
 - The mail worker finds the events itself (`portal_operator_mails`, migration v115). What the customer does
   never waits for the email and cannot fail because of it.
@@ -581,6 +582,8 @@ from the customer, not even a name. Without the setting nothing is recorded or s
   uncertain attempt is never repeated.
 - Events older than seven days are not announced, so turning the emails on does not send the portal's history.
   The request list stays the complete overview.
+- Reports that arrive close together share one email per kind (migration v116). The next email about that kind
+  comes an hour after the last one at the earliest, with everything reported since.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The

@@ -906,3 +906,9 @@ The migration adds a list with one row per event the operator is emailed about, 
 the request. Nothing is backfilled. The runtime gets SELECT, INSERT and UPDATE on the list. Apply v115
 to both stores before deploying the runtime. The runtime writes to the list only when
 `PORTAL_OPERATOR_MAIL` is set.
+
+## v116 emails the operator about new reports
+
+The migration gives the list from v115 room for reports of problems and of illegal content, which belong
+to no request. A row goes with its report. Nothing is backfilled, and the grants are unchanged. Apply v116
+to both stores before deploying the runtime.

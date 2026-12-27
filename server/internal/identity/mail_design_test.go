@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,11 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 		if lang == "da" { // The operator's emails are only in Danish.
 			for kind := range operatorMailTexts {
 				messages["operator-"+kind] = operatorMail{Kind: kind, Request: reference}.message("https://portal.devantler.tech", "x@example.invalid")
+			}
+			for _, reports := range [][]string{{reference}, {reference, reference}} {
+				for _, kind := range []reportKind{problemReport, hostingReport} {
+					messages["operator-"+string(kind)+"-"+strconv.Itoa(len(reports))] = reportMail{Kind: kind, Reports: reports}.message("https://portal.devantler.tech", "x@example.invalid")
+				}
 			}
 		}
 		invoice := invoiceMail{Order: reference, Period: "2027-02", Request: reference, GrossMinor: 30000, Danish: lang == "da", Treatment: vatDanish}
