@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words forespørgsel accepteret afvist bestilling fortrudt
+// cspell:words forespørgsel accepteret afvist bestilling fortrudt meldt problemer indberettet ulovligt indhold
 
 import (
 	"slices"

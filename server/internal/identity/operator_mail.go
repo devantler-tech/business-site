@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer indberettet ulovligt indhold indberetninger
+// cspell:words forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer indberettet ulovligt indhold indberetninger indberetning
 
 import (
 	"context"
