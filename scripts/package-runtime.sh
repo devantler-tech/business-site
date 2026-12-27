@@ -88,7 +88,8 @@ if [[ "$mode" == --release && -n "$(git status --porcelain --untracked-files=nor
   printf '%s\n' 'The public build changed release source; investigate before packaging.' >&2
   exit 1
 fi
-digest="$(cd server && go run ./cmd/business-site --check-public --public "../$package/public")"
+# The same build settings as the package below, so the server is compiled only once.
+digest="$(cd server && CGO_ENABLED=0 go run -trimpath ./cmd/business-site --check-public --public "../$package/public")"
 [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || {
   printf '%s\n' 'Public artifact validation did not return a digest.' >&2
   exit 1
