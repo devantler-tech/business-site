@@ -12,16 +12,16 @@ func signUpLimitRequest() projectRequest {
 }
 
 // markSignedUp makes the fixture's workspace one that its customer opened.
-func markSignedUp(t *testing.T) {
+func markSignedUp(t *testing.T, workspace string) {
 	t.Helper()
-	fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspace_settings(workspace_id,display_name,signed_up_at) VALUES('private-client-key','Ada Example',now())
- ON CONFLICT(workspace_id) DO UPDATE SET signed_up_at=excluded.signed_up_at`)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspace_settings(workspace_id,display_name,signed_up_at) VALUES($1,'Ada Example',now())
+ ON CONFLICT(workspace_id) DO UPDATE SET signed_up_at=excluded.signed_up_at`, workspace)
 }
 
 func TestNewCustomerCanHaveThreeOpenRequests(t *testing.T) {
 	b := cancellationFixture(t) // It has one open request.
 	p := enroll(t, b.svc, b.f, "new-customer", "private-client-key", "client")
-	markSignedUp(t)
+	markSignedUp(t, "private-client-key")
 	var last projectRequest
 	for open := 2; open <= signUpRequestLimit; open++ {
 		last = signUpLimitRequest()
@@ -61,7 +61,7 @@ func TestInvitedCustomerHasNoLimitOfThree(t *testing.T) {
 func TestFirstOrderEndsTheNewCustomerLimit(t *testing.T) {
 	b := billingFixture(t)
 	p := enroll(t, b.svc, b.f, "new-customer", "private-client-key", "client")
-	markSignedUp(t)
+	markSignedUp(t, "private-client-key")
 	for range signUpRequestLimit - 1 {
 		if _, err := b.svc.persistRequest(t.Context(), p, signUpLimitRequest(), nil); err != nil {
 			t.Fatal(err)
@@ -80,7 +80,7 @@ func TestFirstOrderEndsTheNewCustomerLimit(t *testing.T) {
 
 func TestNewCustomerReadsWhyARequestWasRefused(t *testing.T) {
 	b := cancellationFixture(t)
-	markSignedUp(t)
+	markSignedUp(t, "private-client-key")
 	for lang, want := range map[string]string{
 		"en": "You can have 3 open requests at a time until your first order.",
 		"da": "Du kan have 3 åbne forespørgsler ad gangen, indtil du har bestilt noget.",
@@ -100,4 +100,22 @@ func TestNewCustomerReadsWhyARequestWasRefused(t *testing.T) {
 			t.Errorf("%s: %d, and the page doesn't explain it or lost the text", lang, status)
 		}
 	}
+}
+
+// Agents only work on projects that somebody ordered, paid for and approved.
+func TestNewCustomersRequestStartsNoWork(t *testing.T) {
+	q := newQueueFixture(t)
+	p := enroll(t, q.svc, q.f, "new-customer", "new-workspace", "client")
+	markSignedUp(t, "new-workspace")
+	saved, err := q.svc.persistRequest(t.Context(), p, signUpLimitRequest(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.target(t, saved.ID, fixtureRepository+"-new")
+	if _, err := q.svc.prepareWorkApproval(t.Context(), q.operator, saved.ID); err == nil {
+		t.Error("work without an order can be approved")
+	}
+	// The queue is open: it serves the project that has all of it, and nothing more.
+	q.release(t, q.claims(t, proposalRequestID, ""), "ready")
+	q.idle(t, "a new customer's request")
 }
