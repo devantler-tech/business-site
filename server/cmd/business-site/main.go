@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/runtimeapp"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
@@ -41,14 +42,15 @@ func loadPublic(directory string) (*webapp.Artifact, error) {
 	return webapp.Load(root.FS())
 }
 
-// run validates package identity and private dependencies before opening a listener.
-func run(ctx context.Context, args []string, output io.Writer) error {
-	return runWithListen(ctx, args, output, net.Listen)
-}
+// stopWait is how long the site keeps answering after the stop signal, while the gateway still sends
+// visits to it. With the ten seconds for open requests it stays inside the pod's thirty seconds.
+const stopWait = 5 * time.Second
 
-// runWithListen keeps listener creation injectable without releasing a test port.
+// runCommand validates package identity and private dependencies before opening a listener. The site itself
+// runs until serving ends, and every other command until ctx does.
+// It keeps listener creation injectable without releasing a test port.
 // The ordinary command always uses net.Listen; validation and ownership are shared.
-func runWithListen(ctx context.Context, args []string, output io.Writer, listenTCP func(string, string) (net.Listener, error)) error {
+func runCommand(ctx, serving context.Context, args []string, output io.Writer, listenTCP func(string, string) (net.Listener, error)) error {
 	options := flag.NewFlagSet("business-site", flag.ContinueOnError)
 	options.SetOutput(io.Discard)
 	public := options.String("public", "./public", "packaged public artifact directory")
@@ -267,6 +269,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 		cfg = cfg.WithPublicHost(*publicHost)
 	}
 	cfg = cfg.WithOrderTerms(artifact).WithReleaseVersion(release)
+	ctx = serving
 	provider, err := runtimeapp.IdentityProvider(ctx, cfg)
 	if err != nil {
 		return err
@@ -322,10 +325,15 @@ func validPackageIdentity() bool {
 
 // main maps process termination to bounded HTTP shutdown and generic diagnostics.
 func main() {
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, os.Args[1:], os.Stdout)
+	// Ctrl+C stops the site at once. SIGTERM means that another version takes over.
+	interrupted, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancel := signal.NotifyContext(interrupted, syscall.SIGTERM)
+	serving, stopServing := runtimeapp.StopLater(interrupted, ctx, stopWait)
+	err := runCommand(ctx, serving, os.Args[1:], os.Stdout, net.Listen)
 	// Release signal registration on both outcomes before os.Exit, which skips defers.
+	stopServing()
 	cancel()
+	stop()
 	if errors.Is(err, errRetentionAction) {
 		os.Exit(2)
 	}

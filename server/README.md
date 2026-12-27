@@ -258,8 +258,10 @@ into a restricted role is refused. It fixes its SQL schema, caps its pool/timeou
 and performs no DDL. Dependency configuration alone does not
 turn on the OpenFeature gate; real federation/ingress/activation remain parent work.
 This sign-in transport does not change the separate migration credential reader.
-`/healthz` is public-runtime liveness only. SIGTERM drains requests for up to ten
-seconds; request/header/idle limits are explicit. Serve behind an eventual verified
+`/healthz` is public-runtime liveness only. On SIGTERM the site keeps
+answering for five seconds, because visits can still be sent to a version that is
+being replaced. It then drains open requests for up to ten seconds;
+request/header/idle limits are explicit. Serve behind an eventual verified
 TLS gateway before any production identity activation. No forwarded-header trust
 or plain-HTTP cookie exception is added.
 

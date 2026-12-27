@@ -70,3 +70,11 @@ func (l *acceptingListener) Accept() (net.Conn, error) {
 	l.once.Do(func() { close(l.accepting) })
 	return l.Listener.Accept()
 }
+
+// StopLater returns a context that ends at once with now, or a while after ctx does. When a new
+// version replaces this one, visits can still arrive for a few seconds after the stop signal.
+func StopLater(now, ctx context.Context, wait time.Duration) (context.Context, context.CancelFunc) {
+	later, cancel := context.WithCancel(now)
+	forget := context.AfterFunc(ctx, func() { time.AfterFunc(wait, cancel) })
+	return later, func() { forget(); cancel() }
+}
