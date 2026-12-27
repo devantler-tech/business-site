@@ -87,7 +87,7 @@ func (s *Foundation) revertCardPace(ctx context.Context, cfg *CardBilling, candi
 		}
 		if index := slices.IndexFunc(afterAddons, isPaceAddon); index >= 0 {
 			earlier := afterAddons[index]
-			if job.Price, err = api.ResolvePacePrice(ctx, earlier.ID, earlier.UnitMinor); err != nil {
+			if job.Price, err = api.ResolvePacePrice(ctx, earlier.Title("da"), earlier.ID, earlier.UnitMinor); err != nil {
 				return false, errors.New("card billing: the price before the withdrawn Pace is unavailable")
 			}
 		}

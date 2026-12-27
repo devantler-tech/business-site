@@ -294,26 +294,57 @@ func (c *Client) confirmPacePrice(ctx context.Context, id, tier string, want int
 	return nil
 }
 
-// ResolvePacePrice resolves the already approved catalogue price. A changed
-// lookup key, product, amount, billing interval or mode cannot change a quote.
-func (c *Client) ResolvePacePrice(ctx context.Context, tier string, amount int64) (string, error) {
+// ResolvePacePrice resolves the already approved catalogue price, and creates it
+// when Stripe has none yet. A changed lookup key, product, amount, billing
+// interval or mode cannot change a quote. The name is what the customer reads
+// on the invoice.
+func (c *Client) ResolvePacePrice(ctx context.Context, name, tier string, amount int64) (string, error) {
 	live, known := c.paceLiveMode()
-	if !known || !paceTier(tier) || amount <= 0 {
+	if !known || name == "" || !paceTier(tier) || amount <= 0 {
 		return "", ErrPaceSubscriptionChanged
 	}
-	lookup := "devantler-portal-" + tier + "-dkk-" + strconv.FormatInt(amount, 10)
+	price, err := c.monthlyPrice(ctx, name, tier, amount, "portal_addon", tier)
+	if err != nil {
+		return "", err
+	}
+	if !price.matchesPace(tier, amount, live) {
+		return "", ErrPaceSubscriptionChanged
+	}
+	return price.ID, nil
+}
+
+// monthlyPrice finds the active price with the portal's lookup key for this
+// amount, or creates it. Stripe keeps a lookup key unique, also when the price
+// that holds it is switched off, so there is never a second one.
+func (c *Client) monthlyPrice(ctx context.Context, name, key string, amount int64, marker, value string) (pacePrice, error) {
+	lookup := "devantler-portal-" + key + "-dkk-" + strconv.FormatInt(amount, 10)
 	form := url.Values{"active": {"true"}, "limit": {"2"}, "lookup_keys[]": {lookup}, "expand[]": {"data.product"}}
-	var result struct {
+	var found struct {
 		HasMore bool        `json:"has_more"`
 		Data    []pacePrice `json:"data"`
 	}
-	if err := c.call(ctx, http.MethodGet, "/v1/prices", form, "", &result); err != nil {
-		return "", err
+	if err := c.call(ctx, http.MethodGet, "/v1/prices", form, "", &found); err != nil {
+		return pacePrice{}, err
 	}
-	if result.HasMore || len(result.Data) != 1 || result.Data[0].Lookup != lookup || !result.Data[0].matchesPace(tier, amount, live) {
-		return "", ErrPaceSubscriptionChanged
+	if found.HasMore || len(found.Data) > 1 {
+		return pacePrice{}, ErrPaceSubscriptionChanged
 	}
-	return result.Data[0].ID, nil
+	var price pacePrice
+	if len(found.Data) == 1 {
+		price = found.Data[0]
+	} else {
+		form = url.Values{
+			"currency": {"dkk"}, "unit_amount": {strconv.FormatInt(amount, 10)}, "recurring[interval]": {"month"}, "lookup_key": {lookup},
+			"product_data[name]": {name}, "product_data[metadata][" + marker + "]": {value}, "expand[]": {"product"},
+		}
+		if err := c.call(ctx, http.MethodPost, "/v1/prices", form, lookup, &price); err != nil {
+			return pacePrice{}, err
+		}
+	}
+	if price.Lookup != lookup {
+		return pacePrice{}, ErrPaceSubscriptionChanged
+	}
+	return price, nil
 }
 
 func (p pacePrice) matchesPace(tier string, amount int64, live bool) bool {

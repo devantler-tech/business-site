@@ -233,18 +233,19 @@ func (p *paceCheck) advance(ctx context.Context) error {
 	return nil
 }
 
-// prepare finds or creates the two prices, which later checks use again, and
+// prepare finds or creates the two prices as the portal does, which later checks use again, and
 // creates a customer on the clock with Stripe's own test card.
 func (p *paceCheck) prepare(ctx context.Context) error {
-	var err error
-	if p.hostingPrice, err = p.price(ctx, "check-hosting", paceCheckHosting, "portal_line", "order"); err != nil {
+	hosting, err := p.client.monthlyPrice(ctx, "Portal check: hosting", "check-hosting", paceCheckHosting, "portal_line", "order")
+	if err != nil {
 		return paceCheckError("prices", err)
 	}
-	if p.slowPrice, err = p.price(ctx, paceCheckTier, paceCheckSlow, "portal_addon", paceCheckTier); err != nil {
-		return paceCheckError("prices", err)
+	if line, ok := hosting.line(); !ok || line != "" || !hosting.Active || !hosting.valid(false) || hosting.Amount != paceCheckHosting {
+		return paceCheckError("prices", errors.New("a test price does not match the check"))
 	}
-	if resolved, err := p.client.ResolvePacePrice(ctx, paceCheckTier, paceCheckSlow); err != nil || resolved != p.slowPrice {
-		return paceCheckError("prices", errors.Join(ErrPaceSubscriptionChanged, err))
+	p.hostingPrice = hosting.ID
+	if p.slowPrice, err = p.client.ResolvePacePrice(ctx, "Slow Pace", paceCheckTier, paceCheckSlow); err != nil {
+		return paceCheckError("prices", err)
 	}
 	var customer struct {
 		ID string `json:"id"`
@@ -262,33 +263,6 @@ func (p *paceCheck) prepare(ctx context.Context) error {
 	}
 	p.customer = customer.ID
 	return nil
-}
-
-func (p *paceCheck) price(ctx context.Context, name string, amount int64, marker, value string) (string, error) {
-	lookup := "devantler-portal-" + name + "-dkk-" + strconv.FormatInt(amount, 10)
-	var found struct {
-		Data []pacePrice `json:"data"`
-	}
-	query := url.Values{"active": {"true"}, "limit": {"1"}, "lookup_keys[]": {lookup}, "expand[]": {"data.product"}}
-	if err := p.client.call(ctx, http.MethodGet, "/v1/prices", query, "", &found); err != nil {
-		return "", err
-	}
-	var price pacePrice
-	if len(found.Data) == 1 {
-		price = found.Data[0]
-	} else {
-		form := url.Values{
-			"currency": {"dkk"}, "unit_amount": {strconv.FormatInt(amount, 10)}, "recurring[interval]": {"month"}, "lookup_key": {lookup},
-			"product_data[name]": {"Portal check: " + name}, "product_data[metadata][" + marker + "]": {value}, "expand[]": {"product"},
-		}
-		if err := p.client.call(ctx, http.MethodPost, "/v1/prices", form, "", &price); err != nil {
-			return "", err
-		}
-	}
-	if !price.Active || !price.valid(false) || price.Lookup != lookup || price.Amount != amount || price.Product.Metadata[marker] != value {
-		return "", errors.New("a test price does not match the check")
-	}
-	return price.ID, nil
 }
 
 // subscribe creates hosting alone, billed as Checkout.form asks Stripe to: VAT

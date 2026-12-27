@@ -370,9 +370,10 @@ the sale of paces (#891).
   Pace item before the first agreed renewal, without changing the amount of an existing invoice.
   After a lost Stripe reply, the portal checks that the new renewal follows the previous invoice
   before it records the change. The signed renewal event only funds the changed plan after that
-  confirmation. This path requires `PORTAL_CARD_PACE_FLAG`, which is off by default, and active monthly Stripe prices
-  under `devantler-portal-<add-on>-dkk-<minor-units>`. The portal checks each price against the agreed
-  tier and amount.
+  confirmation. This path requires `PORTAL_CARD_PACE_FLAG`, which is off by default. Each agreed
+  price is a monthly Stripe price under `devantler-portal-<add-on>-dkk-<minor-units>`. The portal
+  creates it the first time a customer agrees to it, uses it again after that, and checks it against
+  the agreed tier and amount every time.
 - **Fair use.** A client with hosting has one request in progress at a time. A new request is
   refused (409, with the reason) while another of theirs is still in progress. The check
   runs in the request's own transaction under a per-client advisory lock, so two at once
@@ -738,8 +739,8 @@ Stripe secrets belong in the OpenBao KV-v2 `secret` mount at `apps/business-site
 
 - property `api-key`: a **restricted** key (`rk_live_…`) with write access to Checkout Sessions,
   Subscriptions and, for companies in other EU countries, Customers, and read access to Invoices and
-  Tax Rates. Card Pace also needs Prices read
-  access. Use an `rk_test_…` key from a Stripe sandbox for development;
+  Tax Rates. Card Pace also needs write access to Prices, for a price nobody has agreed to before.
+  Use an `rk_test_…` key from a Stripe sandbox for development;
 - property `webhook-secret`: the `whsec_…` signing secret of a webhook endpoint at
   `https://portal.devantler.tech/stripe/webhook`, created with API version
   `2026-10-28.endive` and the events `checkout.session.completed`,
