@@ -1,5 +1,5 @@
 <!doctype html>
-{{/* cspell:words fået logintjenesten vælge adgangskode */}}
+{{/* cspell:words fået logintjenesten vælge adgangskode oprettes derefter teksten afklaret administreret */}}
 {{define "operator-invite-form"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="invite-title">
   <h2 id="invite-title">{{if eq .Lang "da"}}Invitation{{else}}Invitation details{{end}}</h2>
@@ -41,6 +41,7 @@
 {{define "operator-directory"}}
   {{if eq .View "workspace"}}{{template "operator-workspace-detail" .}}
   {{else if eq .View "pace-usage"}}{{template "operator-pace-usage" .}}
+  {{else if eq .View "start-project"}}{{template "operator-start-project" .}}
   {{else if eq .View "close"}}{{template "operator-workspace-close" .}}
   {{else if eq .View "remove"}}{{template "operator-member-remove" .}}
   {{else if eq .View "closed"}}{{template "operator-closed-workspaces" .}}
@@ -131,6 +132,44 @@
 {{end}}
 {{end}}
 
+{{define "operator-start-project"}}
+<div class="operator-detail-bar">{{template "operator-back-to-workspace" .}}</div>
+<section class="operator-panel operator-workspace-form" aria-label="{{.Title}}">
+  <p>{{if eq .Lang "da"}}Projektet oprettes i kundens arbejdsområde. Derefter laver du tilbuddet. Kunden får en e-mail, når du deler det.{{else}}The project is created in the customer’s workspace. You then prepare the offer. The customer gets an email when you share it.{{end}}</p>
+  <form class="operator-form" method="post" action="{{root}}/operator/customers/projects?lang={{.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="workspace" value="{{.Detail.ID}}">
+    <input type="hidden" name="submission_key" value="{{.ProjectKey}}">
+    <div><label for="project-product">{{if eq .Lang "da"}}Type{{else}}Offering{{end}}</label>
+      <select id="project-product" name="product" required>
+        <option value="website">{{if eq .Lang "da"}}Hjemmeside{{else}}Website{{end}}</option>
+        <option value="app">{{if eq .Lang "da"}}Webapp{{else}}Web app{{end}}</option>
+        <option value="service">{{if eq .Lang "da"}}Service eller integration{{else}}Service or integration{{end}}</option>
+        <option value="other">{{if eq .Lang "da"}}Andre opgaver{{else}}Other requests{{end}}</option>
+      </select></div>
+    <div><label for="project-title">{{if eq .Lang "da"}}Projektets navn{{else}}Project title{{end}}</label>
+      <input id="project-title" name="title" maxlength="240" data-character-limit="120" required aria-describedby="project-title-limit">
+      <p id="project-title-limit" class="operator-help">{{if eq .Lang "da"}}Højst 120 tegn.{{else}}Up to 120 characters.{{end}}</p></div>
+    <div><label for="project-brief">{{if eq .Lang "da"}}Hvad skal projektet hjælpe med?{{else}}What should the project help with?{{end}}</label>
+      <textarea id="project-brief" name="brief" rows="5" maxlength="2400" data-character-limit="1200" required aria-describedby="project-brief-limit"></textarea>
+      <p id="project-brief-limit" class="operator-help">{{if eq .Lang "da"}}Kunden kan læse og ændre teksten. Højst 1.200 tegn.{{else}}The customer can read and change this text. Up to 1,200 characters.{{end}}</p></div>
+    <div><label for="project-hosting">Hosting</label>
+      <select id="project-hosting" name="request_hosting" aria-describedby="project-hosting-help">
+        <option value="">{{if eq .Lang "da"}}Ikke afklaret{{else}}Not decided{{end}}</option>
+        <option value="include">{{if eq .Lang "da"}}Administreret hosting{{else}}Managed hosting{{end}}</option>
+        <option value="standalone">{{if eq .Lang "da"}}Uden hosting{{else}}No hosting{{end}}</option>
+      </select>
+      <p id="project-hosting-help" class="operator-help">{{if eq .Lang "da"}}Andre opgaver har ikke hosting.{{else}}Other requests have no hosting.{{end}}</p></div>
+    <div><label for="project-language">{{if eq .Lang "da"}}Kundens sprog{{else}}Customer’s language{{end}}</label>
+      <select id="project-language" name="customer_language" required>
+        <option value="da">{{if eq .Lang "da"}}Dansk{{else}}Danish{{end}}</option>
+        <option value="en">{{if eq .Lang "da"}}Engelsk{{else}}English{{end}}</option>
+      </select></div>
+    <div class="operator-actions"><button type="submit">{{if eq .Lang "da"}}Start projekt{{else}}Start project{{end}}</button></div>
+  </form>
+</section>
+{{end}}
+
 {{define "operator-workspace-list"}}
 <section class="operator-panel operator-workspace-directory" aria-labelledby="operator-workspaces">
   <div class="operator-panel-heading">
@@ -200,6 +239,7 @@
     {{if and .SupportAvailable .SupportMembers}}<a class="operator-secondary" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=support">{{if eq .Lang "da"}}Se som kunde{{else}}View as customer{{end}}</a>{{end}}
     {{if .Detail.Manageable}}
     <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=pace-usage">{{if eq .Lang "da"}}Pace-forbrug{{else}}Pace usage{{end}}</a>
+    {{if .ProjectsEnabled}}<a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=start-project">{{if eq .Lang "da"}}Start projekt{{else}}Start project{{end}}</a>{{end}}
     <a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}&amp;workspace={{$workspace}}">{{if eq .Lang "da"}}Inviter kunde{{else}}Invite customer{{end}}</a>
     {{end}}
   </div>

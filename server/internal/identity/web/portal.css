@@ -128,6 +128,7 @@
 .request-form textarea,
 .unsent-texts textarea,
 .project-handoff-form textarea,
+.operator-workspace-form textarea,
 .issue-report-form textarea {
   display: block;
   width: 100%;

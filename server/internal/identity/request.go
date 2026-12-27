@@ -33,6 +33,7 @@ type projectRequest struct {
 	DeclinedVersions               []int32
 	Revision                       int
 	Editable                       bool
+	StartedByOperator              bool   // the operator started it for the customer
 	lang                           string // the language it was written in
 }
 
@@ -117,7 +118,8 @@ func (e requestInputErrors) HasFields() bool {
 	return e.Project || e.Product || e.Options || e.Title != "" || e.Brief != ""
 }
 
-func parseProjectRequestFields(r *http.Request, edit bool) (projectRequest, requestInputErrors) {
+// parseProjectRequestFields reads a request form. The caller reads the extra fields itself.
+func parseProjectRequestFields(r *http.Request, edit bool, extra ...string) (projectRequest, requestInputErrors) {
 	if err := r.ParseForm(); err != nil {
 		return projectRequest{}, requestInputErrors{Form: true}
 	}
@@ -135,7 +137,9 @@ func parseProjectRequestFields(r *http.Request, edit bool) (projectRequest, requ
 				return projectRequest{}, requestInputErrors{Form: true}
 			}
 		default:
-			return projectRequest{}, requestInputErrors{Form: true}
+			if !slices.Contains(extra, name) {
+				return projectRequest{}, requestInputErrors{Form: true}
+			}
 		}
 	}
 	// Native textarea values expose LF, but native form submission encodes CRLF.
@@ -203,40 +207,45 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		if err = checkPaceRequestLimit(ctx, tx, client, d.Key); err != nil {
 			return projectRequest{}, err
 		}
-	} else if s.orderReady(ctx) {
-		busy, err := requestBusy(ctx, tx, client, d.Key)
-		if err != nil {
-			return projectRequest{}, err
-		}
-		if busy {
-			return projectRequest{}, errRequestInProgress
-		}
+	} else if err = s.checkRequestInProgress(ctx, tx, client, d.Key); err != nil {
+		return projectRequest{}, err
 	}
-	d.ID = secret()
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id,request_hosting,request_pace,request_addons,language)
- SELECT $2,$1,$3,$4,$5,$6,nullif($7,''),$8,$9,coalesce($10,'{}'::text[]),nullif($11,'')
- WHERE $7='' OR EXISTS (SELECT 1 FROM portal_orders o WHERE o.id=$7 AND `+billsMonthly+`)
- ON CONFLICT(client_id,submission_key) DO NOTHING`, client, d.ID, d.Key, d.Product, d.Title, d.Brief, d.ProjectOrder, d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons, d.lang); err != nil {
-		return projectRequest{}, ErrDenied
-	}
-	var saved projectRequest
-	err = tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at,coalesce(project_order_id,''),request_hosting,request_pace,request_addons
- FROM portal_requests WHERE client_id=$1 AND submission_key=$2`, client, d.Key).
-		Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted, &saved.ProjectOrder, &saved.Preferences.Hosting, &saved.Preferences.Pace, &saved.Preferences.Addons)
-	if d.ProjectOrder != "" && errors.Is(err, pgx.ErrNoRows) {
-		return projectRequest{}, errPaceProjectUnavailable
-	}
+	saved, err := saveRequest(ctx, tx, client, d)
 	if err != nil {
-		return projectRequest{}, ErrDenied
-	}
-	if saved.Product != d.Product || saved.Title != d.Title || saved.Brief != d.Brief || saved.ProjectOrder != d.ProjectOrder || !saved.Preferences.Equal(d.Preferences) {
-		return projectRequest{}, errRequestConflict
+		return projectRequest{}, err
 	}
 	ready := func(ctx context.Context) bool {
 		return s.requestsReady(ctx) && (d.ProjectOrder == "" || s.paceWorkEnabled(ctx))
 	}
 	if err = s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, client, check); err != nil {
 		return projectRequest{}, err
+	}
+	return saved, nil
+}
+
+// saveRequest stores a request once for its retry key. A repeated key returns the
+// stored request when the content is the same, and a conflict when it differs.
+func saveRequest(ctx context.Context, tx pgx.Tx, client string, d projectRequest) (projectRequest, error) {
+	d.ID = secret()
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id,request_hosting,request_pace,request_addons,language,started_by_operator)
+ SELECT $2,$1,$3,$4,$5,$6,nullif($7,''),$8,$9,coalesce($10,'{}'::text[]),nullif($11,''),$12
+ WHERE $7='' OR EXISTS (SELECT 1 FROM portal_orders o WHERE o.id=$7 AND `+billsMonthly+`)
+ ON CONFLICT(client_id,submission_key) DO NOTHING`, client, d.ID, d.Key, d.Product, d.Title, d.Brief, d.ProjectOrder, d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons, d.lang, d.StartedByOperator); err != nil {
+		return projectRequest{}, ErrDenied
+	}
+	var saved projectRequest
+	err := tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at,coalesce(project_order_id,''),request_hosting,request_pace,request_addons,started_by_operator
+ FROM portal_requests WHERE client_id=$1 AND submission_key=$2`, client, d.Key).
+		Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted, &saved.ProjectOrder, &saved.Preferences.Hosting, &saved.Preferences.Pace, &saved.Preferences.Addons, &saved.StartedByOperator)
+	if d.ProjectOrder != "" && errors.Is(err, pgx.ErrNoRows) {
+		return projectRequest{}, errPaceProjectUnavailable
+	}
+	if err != nil {
+		return projectRequest{}, ErrDenied
+	}
+	if saved.Product != d.Product || saved.Title != d.Title || saved.Brief != d.Brief || saved.ProjectOrder != d.ProjectOrder ||
+		!saved.Preferences.Equal(d.Preferences) || saved.StartedByOperator != d.StartedByOperator {
+		return projectRequest{}, errRequestConflict
 	}
 	return saved, nil
 }
@@ -924,15 +933,13 @@ func (p requestPageData) receiptStage() requestStage {
 		return "proposal-ready"
 	case p.RecordedStages[p.Request.ID] == "proposal-withdrawn":
 		return "proposal-withdrawn"
-	case p.Request.Revision > 0:
-		return "request-updated"
 	default:
-		return "request-received"
+		return requestStage("request-received").forRequest(p.Request)
 	}
 }
 
 func (p requestPageData) ListStage(d projectRequest) string {
-	stage := p.RecordedStages[d.ID].forRevision(d.Revision)
+	stage := p.RecordedStages[d.ID].forRequest(d)
 	if stage == "" && d.ProjectOrder != "" && d.Closed == nil {
 		stage = "feature-received"
 	}

@@ -27,7 +27,7 @@ const requestProjectColumns = `coalesce(q.project_order_id,''),coalesce((
 ),''),COALESCE(r.request_hosting,q.request_hosting),COALESCE(r.request_pace,q.request_pace),COALESCE(r.request_addons,q.request_addons),ARRAY(
  SELECT proposal_version FROM portal_proposal_declines
  WHERE request_id=q.id AND client_id=q.client_id ORDER BY proposal_version DESC
-),COALESCE(r.revision,0),` + requestRevisionOpen
+),COALESCE(r.revision,0),q.started_by_operator,` + requestRevisionOpen
 
 // scanProjectRequests decodes rows only; each caller retains its authority,
 // query scope, resource cleanup and client-facing error policy.
@@ -35,7 +35,7 @@ func scanProjectRequests(rows pgx.Rows, operatorInbox bool) ([]projectRequest, e
 	var result []projectRequest
 	for rows.Next() {
 		var d projectRequest
-		fields := []any{&d.ID, &d.Product, &d.Title, &d.Brief, &d.Submitted, &d.Closed, &d.ByCustomer, &d.Ordered, &d.ProjectOrder, &d.ProjectTitle, &d.Preferences.Hosting, &d.Preferences.Pace, &d.Preferences.Addons, &d.DeclinedVersions, &d.Revision, &d.Editable}
+		fields := []any{&d.ID, &d.Product, &d.Title, &d.Brief, &d.Submitted, &d.Closed, &d.ByCustomer, &d.Ordered, &d.ProjectOrder, &d.ProjectTitle, &d.Preferences.Hosting, &d.Preferences.Pace, &d.Preferences.Addons, &d.DeclinedVersions, &d.Revision, &d.StartedByOperator, &d.Editable}
 		if operatorInbox {
 			fields = append(fields, &d.Inbox.Workspace, &d.Inbox.Stage, &d.Inbox.Draft, &d.Inbox.Internal, &d.Inbox.NeedsSchedule, &d.lang)
 		}

@@ -338,7 +338,8 @@ kubectl -n business-site get pods -l app.kubernetes.io/component=weekly-numbers 
   -o jsonpath='{range .items[*]}{.status.containerStatuses[0].state.terminated.message}{"\n"}{end}'
 ```
 
-- **What is counted.** Our own workspace and its test payments are left out. `pace-requests` are
+- **What is counted.** Our own workspace and its test payments are left out. `requests` leaves out
+  the projects an operator started for a customer. `pace-requests` are
   wishes for a project that already exists. An offer shared again after a change counts again.
   An order is delivered when its full delivery is verified or its work is marked finished,
   whichever comes first.
@@ -494,6 +495,10 @@ identity acceptance and #21 owns later intake/payment activation.
 **Open company workspace** opens the real Devantler Tech workspace for an active
 operator using their own identity. The workspace uses the customer portal and stays
 available when checkout is paused. Company requests reach the operator inbox.
+
+**Start project** on a customer workspace creates a project there, so the operator can send an
+offer without waiting for a request. The customer sees that Devantler Tech created it, and then
+edits, cancels, answers and orders it like a request of their own.
 
 **View as customer** starts from a customer workspace. A human operator records the
 client’s support request, then sees the workspace’s access status, contact setup and

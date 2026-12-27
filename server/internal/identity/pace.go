@@ -239,6 +239,18 @@ func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, erro
 	return busy, nil
 }
 
+// checkRequestInProgress refuses a new project while a hosted customer has one under way.
+func (s *Foundation) checkRequestInProgress(ctx context.Context, tx pgx.Tx, client, key string) error {
+	if !s.orderReady(ctx) {
+		return nil
+	}
+	busy, err := requestBusy(ctx, tx, client, key)
+	if err == nil && busy {
+		err = errRequestInProgress
+	}
+	return err
+}
+
 // checkPaceRequestLimit holds one workspace's admission lock through commit.
 // An existing key still reaches content comparison and the original receipt.
 func checkPaceRequestLimit(ctx context.Context, tx pgx.Tx, client, key string) error {

@@ -34,7 +34,8 @@ const (
 // weeklyEvents are totals of what happened in a week: when, and how much of it.
 // Amounts are in øre, and their names end with -dkk.
 var weeklyEvents = []struct{ name, events string }{
-	{"requests", `SELECT submitted_at,1 FROM portal_requests WHERE project_order_id IS NULL AND ` + weeklyCustomer},
+	// A project that the operator starts for a customer is not demand. Its offer still counts.
+	{"requests", `SELECT submitted_at,1 FROM portal_requests WHERE project_order_id IS NULL AND NOT started_by_operator AND ` + weeklyCustomer},
 	{"pace-requests", `SELECT submitted_at,1 FROM portal_requests WHERE project_order_id IS NOT NULL AND ` + weeklyCustomer},
 	{"offers-shared", `SELECT recorded_at,1 FROM portal_proposal_visibility WHERE action='share' AND ` + weeklyCustomer},
 	{"offers-accepted", `SELECT recorded_at,1 FROM portal_proposal_acceptances WHERE ` + weeklyCustomer},
