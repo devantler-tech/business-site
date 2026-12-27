@@ -10,7 +10,7 @@ import { assertNoRetiredRepositoryLinks } from './check-retired-links.mjs';
 import { assertVisitorPrivacy, statisticsReleased } from './visitor-privacy.mjs';
 import { readerText } from './reader-text.mjs';
 import { publicEntries } from '../web/public-selection.ts';
-import { journalPaths } from '../src/data/journal.mjs';
+import { journalPaths, readJournal } from '../src/data/journal.mjs';
 import { readingPaths } from '../src/data/journal-reading.mjs';
 
 const [directory, ...extraArguments] = process.argv.slice(2);
@@ -164,9 +164,19 @@ for (const locale of ['en', 'da']) {
 
 for (const path of [...journalPaths(), ...readingPaths()]) navigation(all(parse(pageAt(path))), 'en');
 const covers = await readJournalCovers(resolve(fileURLToPath(new URL('..', import.meta.url))));
+const coversByRoute = new Map(covers.map(cover => [`/blog/${cover.slug}/`, cover]));
+const publishedRoutes = new Set(readJournal().map(({href}) => new URL(href).pathname));
+for (const route of coversByRoute.keys()) {
+  if (!publishedRoutes.has(route)) {
+    assert.ok(!existsSync(resolve(root, route.slice(1), 'index.html')), `${route}: unpublished Journal page must not be emitted`);
+  }
+}
 const paths = new Set(), pixels = new Set();
-for (const {slug,path:sourcePath} of covers) {
-  const nodes = all(parse(pageAt(`/blog/${slug}/`)));
+for (const route of publishedRoutes) {
+  const cover = coversByRoute.get(route);
+  assert.ok(cover, `${route}: published Journal post must have an editorial cover`);
+  const {slug,path:sourcePath} = cover;
+  const nodes = all(parse(pageAt(route)));
   const figure = nodes.find(node => node.tagName === 'figure' && hasClass(node, 'sl-blog-cover'));
   const image = figure && all(figure).find(node => node.tagName === 'img');
   assert.ok(image, `Journal post ${slug} retains its complete cover`);
