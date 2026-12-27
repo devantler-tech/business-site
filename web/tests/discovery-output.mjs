@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "parse5";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { journalPaths } from "../../src/data/journal.mjs";
+import { listedJournalPaths } from "../../src/data/journal.mjs";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
 import { identityEntries, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased } from "../src/public-routes.ts";
 
@@ -38,6 +38,8 @@ function jpegSize(bytes) {
 }
 /** @param {ReturnType<typeof nodes>} elements @param {string} key */
 const meta = (elements,key) => elements.filter(node => node.tagName === "meta" && (attr(node,"property") === key || attr(node,"name") === key)).map(node => attr(node,"content") ?? "");
+/** The text of the page title. @param {ReturnType<typeof nodes>} elements */
+const titleOf = elements => elements.filter(node => node.tagName === "title").flatMap(node => node.childNodes).map(node => "value" in node ? node.value : "").join("");
 /** @param {ReturnType<typeof nodes>} elements @param {string} rel */
 const links = (elements,rel) => elements.filter(node => node.tagName === "link" && attr(node,"rel") === rel);
 const origin = "https://devantler.tech";
@@ -79,17 +81,23 @@ export function assertSitemap(candidate, baseline) {
     ...(processingAgreementReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY) ? processingAgreementEntries : []),
     ...(integrationOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_INTEGRATION_OFFER_PAGE) ? integrationOfferEntries : []),
     ...(webAppOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_WEB_APP_OFFER_PAGE) ? webAppOfferEntries : []),
-    ...journalPaths(), ...readingPaths(),
+    ...listedJournalPaths(), ...readingPaths(),
   ].map(path => origin + path);
   assert.ok(expected.length > 10,"Public discovery baseline must contain real route coverage");
   assert.equal(new Set(actual).size,actual.length,"Public discovery duplicate sitemap entry");
   assert.deepEqual([...actual].sort(),[...expected].sort(),"Public discovery complete canonical route membership");
+  /** @type {Map<string,string>} */
+  const described = new Map();
   for (const href of actual) {
     const url = new URL(href);
     assert.equal(url.origin,origin,"Public discovery sitemap stays on the canonical origin");
     const elements = nodes(get(candidate,fileFor(url.pathname)));
     assert.equal(attr(links(elements,"canonical")[0],"href"),href,"Public discovery destination canonical");
     assert.ok(!meta(elements,"robots").some(value => /\bnoindex\b/i.test(value)),"Public discovery excludes noindex pages");
+    for (const text of [`title ${titleOf(elements)}`,`description ${meta(elements,"description")[0]}`]) {
+      assert.equal(described.get(text),undefined,`Public discovery repeats a ${text} at ${href}`);
+      described.set(text,href);
+    }
   }
   return actual.length;
 }

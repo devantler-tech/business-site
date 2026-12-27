@@ -5,6 +5,7 @@ import { markdownToHtml } from "satteri";
 import { slug } from "github-slugger";
 import { launchOfferEnds, openForProjectsFrom, parseMoment, siteMoment } from "./schedule.mjs";
 import { journalConfig } from "../components/business/journal-config.js";
+import { listedTagPosts } from "../components/business/journal-pages.js";
 
 const defaultDirectory = new URL("../content/docs/blog/", import.meta.url);
 /** @typedef {{title:string, description:string, href:string, date:string, dateLabel:string, excerpt:string, authors:(typeof journalConfig.authors.devantler)[], tags:{label:string,href:string}[], cover:string}} JournalPost */
@@ -124,6 +125,12 @@ export function journalArchives(posts) {
     }
   }
   return [...archives.values()];
+}
+
+/** The archives that search engines may index: all but the short tag lists. */
+export function listedJournalPaths() {
+  const short = new Set(journalArchives(readJournal()).filter(archive => archive.kind === "tags" && archive.posts.length < listedTagPosts).map(archive => archive.path));
+  return journalPaths().filter(path => !short.has(path));
 }
 
 /** Admit exactly the main, topic and author archives required by the authored inventory. */
