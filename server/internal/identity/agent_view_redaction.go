@@ -129,6 +129,8 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[hostingNoticeDecision](): {
 		"Basis": agentFreeText, "DeliveryStatus": agentSafe, "Facts": agentFreeText, "Measure": agentFreeText,
 		"Outcome": agentSafe, "Redress": agentFreeText, "StatementStatus": agentSafe,
+		"ReporterToldOn": agentSafe, "ReporterToldNote": agentFreeText, "CustomerToldOn": agentSafe, "CustomerToldNote": agentFreeText,
+		"ComplaintOn": agentSafe, "ComplaintNote": agentFreeText,
 	},
 	reflect.TypeFor[hostingNoticeRecipient](): {"Email": agentEmail, "Workspace": agentName, "WorkspaceID": agentSafe},
 	reflect.TypeFor[hostingPeriod]():          {"ID": agentSafe, "State": agentSafe},
@@ -153,6 +155,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[operatorIssueReportsPage](): {
 		"CustomerWorkspace": agentName, "Next": agentSafe, "NoticeLanguage": agentSafe,
 		"OutcomeEmailBody": agentFreeText, "OutcomeEmailSubject": agentFreeText, "StatementApproval": agentSafe,
+		"Today": agentSafe,
 	},
 	reflect.TypeFor[orderAddon](): {"ID": agentSafe, "Kind": agentSafe},
 	reflect.TypeFor[orderCharge](): {

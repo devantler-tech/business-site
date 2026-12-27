@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words løst markér retur
+// cspell:words løst markér retur besked klage
 
 import (
 	"slices"
@@ -80,7 +80,8 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 		if reference, _, ok := strings.Cut(e.Target, "/"); ok && supportCase.MatchString(reference) {
 			return reference
 		}
-	case e.Action == hostingNoticeViewAction || e.Action == hostingDecisionAction || e.Action == hostingOutcomeAction || e.Action == hostingStatementAction || e.Action == issueReportViewAction:
+	case e.Action == hostingNoticeViewAction || e.Action == hostingDecisionAction || e.Action == hostingOutcomeAction || e.Action == hostingStatementAction ||
+		e.Action == hostingToldAction || e.Action == hostingComplaintAction || e.Action == issueReportViewAction:
 		if opaqueRequestID.MatchString(e.Target) {
 			return e.Target[:8]
 		}
@@ -112,6 +113,8 @@ var auditActions = map[string][2]string{
 	hostingDecisionAction:       {"Record hosting report decision", "Registrer beslutning om hosting"},
 	hostingOutcomeAction:        {"Queue hosting decision email", "Sæt e-mail med beslutning om hosting i kø"},
 	hostingStatementAction:      {"Queue customer hosting statement", "Sæt e-mail til kunden om hosting i kø"},
+	hostingToldAction:           {"Record that a person was told about a hosting decision", "Registrer besked om beslutning om hosting"},
+	hostingComplaintAction:      {"Record complaint about hosting decision", "Registrer klage over beslutning om hosting"},
 	issueReportViewAction:       {"View problem reports", "Se problemindberetninger"},
 	"invitations.cleanup":       {"Clear expired invitations", "Ryd udløbne invitationer"},
 	"invitations.create":        {"Invite customer", "Inviter kunde"},

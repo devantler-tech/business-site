@@ -173,7 +173,7 @@ GRANT SELECT,INSERT ON portal_review_invitation_opt_outs TO portal_runtime;
 GRANT SELECT,INSERT ON portal_issue_reports TO portal_runtime;
 GRANT SELECT,INSERT,DELETE ON portal_returned_emails TO portal_runtime;
 GRANT SELECT,INSERT,DELETE,UPDATE(code_digest,confirmed_at,state,failed_attempts,retry_at) ON portal_sign_up_requests TO portal_runtime;
-GRANT SELECT,INSERT ON portal_hosting_notice_receipts,portal_hosting_notice_decisions,portal_hosting_notice_outcomes,portal_hosting_notice_statements TO portal_runtime;
+GRANT SELECT,INSERT ON portal_hosting_notice_receipts,portal_hosting_notice_decisions,portal_hosting_notice_outcomes,portal_hosting_notice_statements,portal_hosting_notice_follow_ups TO portal_runtime;
 GRANT UPDATE(attempt_count,last_attempt_at,submission_unconfirmed,sent_at) ON portal_hosting_notice_receipts TO portal_runtime;
 GRANT UPDATE(attempt_count,state,state_changed_at) ON portal_hosting_notice_outcomes,portal_hosting_notice_statements TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_handoff_candidate(text,text,text,text,uuid),public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text) TO portal_runtime;

@@ -16,7 +16,15 @@ type hostingRetentionCase struct {
 	message, letter  string        // The state of the reporter's email and the customer's statement.
 	messaged, posted time.Duration
 	earlier          bool // An older decision whose messages were sent long ago.
+	followUps        []hostingFollowUpCase
 	deleted          bool
+}
+
+// hostingFollowUpCase is one thing recorded on a decision: the newest, or the older one.
+type hostingFollowUpCase struct {
+	kind    string
+	at      time.Duration // Relative to the last day a closed case is kept.
+	earlier bool
 }
 
 // addHostingRetentionCase stores one made-up report and its case history.
@@ -52,6 +60,14 @@ func addHostingRetentionCase(t *testing.T, db *pgxpool.Pool, due time.Time, c ho
 	}
 	if c.letter != "" {
 		post(c.letter, due.Add(c.posted))
+	}
+	for _, f := range c.followUps {
+		on := revision
+		if f.earlier {
+			on--
+		}
+		fixtureExec(t, db, `INSERT INTO portal_hosting_notice_follow_ups(report_id,revision,kind,happened_on,note)
+ VALUES($1,$2,$3,$4::text::date,'Fictional note')`, id, on, f.kind, due.Add(f.at).In(copenhagen).Format(time.DateOnly))
 	}
 	return id
 }
@@ -96,6 +112,27 @@ func TestRetentionDeletesHostingReportsOneYearAfterTheCaseClosed(t *testing.T) {
 		{name: "new decision one day too young", outcome: "no-restriction", decided: day, earlier: true},
 		{name: "new decision not sent", email: email, outcome: "no-restriction", decided: old, earlier: true},
 		{name: "new decision closed one year ago", outcome: "no-restriction", earlier: true, deleted: true},
+		{name: "reporter phoned the day before", email: email, outcome: "no-restriction", decided: old, message: "unconfirmed", messaged: old,
+			followUps: []hostingFollowUpCase{{kind: reporterTold, at: -day}}, deleted: true},
+		{name: "reporter phoned on the last day", email: email, outcome: "no-restriction", decided: old, message: "unconfirmed", messaged: old,
+			followUps: []hostingFollowUpCase{{kind: reporterTold}}},
+		{name: "customer got a letter the day before", outcome: "restriction", decided: old, letter: "blocked", posted: old,
+			followUps: []hostingFollowUpCase{{kind: customerTold, at: -day}}, deleted: true},
+		{name: "customer got a letter on the last day", outcome: "restriction", decided: old, letter: "blocked", posted: old,
+			followUps: []hostingFollowUpCase{{kind: customerTold}}},
+		{name: "customer got a letter but not the reporter", email: email, outcome: "restriction", decided: old, message: "unconfirmed", messaged: old, letter: "blocked", posted: old,
+			followUps: []hostingFollowUpCase{{kind: customerTold, at: old}}},
+		{name: "reporter phoned but not the customer", email: email, outcome: "restriction", decided: old, message: "unconfirmed", messaged: old, letter: "blocked", posted: old,
+			followUps: []hostingFollowUpCase{{kind: reporterTold, at: old}}},
+		{name: "both told in another way", email: email, outcome: "restriction", decided: old, message: "unconfirmed", messaged: old, letter: "blocked", posted: old,
+			followUps: []hostingFollowUpCase{{kind: reporterTold, at: old}, {kind: customerTold, at: -day}}, deleted: true},
+		{name: "complaint waiting", outcome: "no-restriction", decided: old, followUps: []hostingFollowUpCase{{kind: hostingComplaint, at: old}}},
+		{name: "complaint waiting after both were told", email: email, outcome: "restriction", decided: old, message: "sent", messaged: old, letter: "sent", posted: old,
+			followUps: []hostingFollowUpCase{{kind: hostingComplaint, at: old}}},
+		{name: "complaint answered by a new decision", outcome: "no-restriction", decided: old, earlier: true,
+			followUps: []hostingFollowUpCase{{kind: hostingComplaint, at: old, earlier: true}}, deleted: true},
+		{name: "complaint answered, new decision not sent", email: email, outcome: "no-restriction", decided: old, earlier: true,
+			followUps: []hostingFollowUpCase{{kind: hostingComplaint, at: old, earlier: true}}},
 	}
 	ids, want := make([]string, len(cases)), 0
 	for i, c := range cases {
@@ -123,7 +160,8 @@ func TestRetentionDeletesHostingReportsOneYearAfterTheCaseClosed(t *testing.T) {
 	var orphans int
 	if err := db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_hosting_notice_decisions d WHERE NOT EXISTS(SELECT 1 FROM portal_issue_reports r WHERE r.id=d.report_id))
  +(SELECT count(*) FROM portal_hosting_notice_outcomes o WHERE NOT EXISTS(SELECT 1 FROM portal_issue_reports r WHERE r.id=o.report_id))
- +(SELECT count(*) FROM portal_hosting_notice_statements s WHERE NOT EXISTS(SELECT 1 FROM portal_issue_reports r WHERE r.id=s.report_id))`).Scan(&orphans); err != nil || orphans != 0 {
+ +(SELECT count(*) FROM portal_hosting_notice_statements s WHERE NOT EXISTS(SELECT 1 FROM portal_issue_reports r WHERE r.id=s.report_id))
+ +(SELECT count(*) FROM portal_hosting_notice_follow_ups f WHERE NOT EXISTS(SELECT 1 FROM portal_issue_reports r WHERE r.id=f.report_id))`).Scan(&orphans); err != nil || orphans != 0 {
 		t.Fatalf("a deleted report left %d case records: %v", orphans, err)
 	}
 	if n, err := PurgeClosedHostingReports(t.Context(), db, now); err != nil || n != 0 {

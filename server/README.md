@@ -303,11 +303,12 @@ the decision can be answered until then. A case is closed once its newest decisi
 the reporter who left an email address has been sent it, and a restricted customer has been sent
 the statement of reasons. The last of these starts the year, and a newer decision starts it again.
 A report without a decision, or whose decision email or statement is unsent, blocked or
-unconfirmed, still needs somebody and is never deleted, however old it is. The portal cannot yet
-record that such a message was handled in another way; a new decision that is sent closes the case.
-A complaint does not hold a closed report by itself. Recording a new decision starts the year again,
-and if that decision has a message to send, the report also stays until it is sent. A decision
-cannot be edited: if the answer to the complaint differs, record another one before sending.
+unconfirmed, still needs somebody and is never deleted, however old it is. When such an email
+fails, the operator can record on the case that the person was told in another way, with the day
+and a short note. That counts as sent, and the year starts at the end of that day.
+The operator records a complaint on the case too. The report then stays, however old it is, until
+a new decision has been recorded and its messages have been sent. Neither record can be edited, and
+both belong to one decision: a new decision starts without them.
 The audit log keeps the report's reference, never its text, for its own period.
 
 The job prints only how many former clients lost records and how many closed content reports went.
