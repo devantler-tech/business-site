@@ -25,6 +25,9 @@ const DefaultAddr = "email-smtp.eu-central-1.amazonaws.com:587"
 // DefaultFrom is the only address the sender may use.
 const DefaultFrom = "no-reply@devantler.tech"
 
+// replyTo is where a customer's reply goes. The emails name the same address in their text.
+const replyTo = "ned@devantler.tech"
+
 // ErrDeliveryUnconfirmed means the server may have accepted the message.
 // Callers that need to avoid duplicates should reconcile before resending.
 var ErrDeliveryUnconfirmed = errors.New("mail: delivery unconfirmed")
@@ -132,8 +135,8 @@ func (s *Sender) submit(ctx context.Context, m Message, content []byte) error {
 // format renders the headers before the message content, which starts with its own.
 func (s *Sender) format(to string, m Message, content []byte) []byte {
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "From: %s\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@devantler.tech>\r\nMIME-Version: 1.0\r\n",
-		s.from.String(), to, mime.QEncoding.Encode("UTF-8", m.Subject), time.Now().UTC().Format(time.RFC1123Z), m.ID)
+	fmt.Fprintf(&b, "From: %s\r\nReply-To: <%s>\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@devantler.tech>\r\nMIME-Version: 1.0\r\n",
+		s.from.String(), replyTo, to, mime.QEncoding.Encode("UTF-8", m.Subject), time.Now().UTC().Format(time.RFC1123Z), m.ID)
 	b.Write(content)
 	return b.Bytes()
 }

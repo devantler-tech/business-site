@@ -38,7 +38,7 @@ func TestSendRequiresTLSAndAuthentication(t *testing.T) {
 	if subject != "Ordrebekræftelse" {
 		t.Errorf("subject decodes to %q", subject)
 	}
-	for _, want := range []string{"From: \"Devantler Tech\" <no-reply@devantler.tech>", "To: <client@example.invalid>", "Message-ID: <order-1@devantler.tech>", "Content-Type: multipart/alternative; "} {
+	for _, want := range []string{"From: \"Devantler Tech\" <no-reply@devantler.tech>", "Reply-To: <ned@devantler.tech>", "To: <client@example.invalid>", "Message-ID: <order-1@devantler.tech>", "Content-Type: multipart/alternative; "} {
 		if !strings.Contains(head, want) {
 			t.Errorf("header %q missing from %q", want, head)
 		}

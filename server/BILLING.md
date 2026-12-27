@@ -620,7 +620,8 @@ has no setting for the invoice design or the email text: both belong to Numina's
 
 The portal sends email through its send-only SES sender. The [deployment settings](../deploy/README.md#portal-email-inputs)
 select the SES API using workload identity or SMTP submission with STARTTLS. Both transports
-use a fixed From address, which defaults to `no-reply@devantler.tech`. The outbox
+use a fixed From address, which defaults to `no-reply@devantler.tech`. A reply goes to
+`ned@devantler.tech`, the address the emails name in their text. The outbox
 retries definite failures and requires reconciliation when acceptance is uncertain.
 While SES is in its sandbox, it delivers only to verified addresses.
 
