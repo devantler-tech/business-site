@@ -687,8 +687,8 @@
   <h2 id="client-hosting">Hosting</h2>
   {{range .Periods}}
   <dl class="request-receipt">
-    <dt>{{if eq $.Lang `da`}}Hostingperiode (UTC){{else}}Hosting period (UTC){{end}}</dt>
-    <dd><time datetime="{{.StartsAt.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.StartsAt.UTC.Format `2006-01-02 15:04`}}</time> – <time datetime="{{.EndsAt.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.EndsAt.UTC.Format `2006-01-02 15:04`}}</time>{{if eq .State `cancelled`}} · {{if eq $.Lang `da`}}Opsagt{{else}}Cancelled{{end}}{{else if eq .State `disputed`}} · {{if eq $.Lang `da`}}Bestridt{{else}}Disputed{{end}}{{end}}</dd>
+    <dt>{{if eq $.Lang `da`}}Hostingperiode (dansk tid){{else}}Hosting period (Danish time){{end}}</dt>
+    <dd><time datetime="{{.StartsAt.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{(copenhagenTime .StartsAt).Format `2006-01-02 15:04`}}</time> – <time datetime="{{.EndsAt.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{(copenhagenTime .EndsAt).Format `2006-01-02 15:04`}}</time>{{if eq .State `cancelled`}} · {{if eq $.Lang `da`}}Opsagt{{else}}Cancelled{{end}}{{else if eq .State `disputed`}} · {{if eq $.Lang `da`}}Bestridt{{else}}Disputed{{end}}{{end}}</dd>
     <dt>{{if eq $.Lang `da`}}Aftalt vedligeholdelse{{else}}Agreed maintenance{{end}}</dt>
     <dd class="request-brief">{{.Scope}}</dd>
   </dl>
