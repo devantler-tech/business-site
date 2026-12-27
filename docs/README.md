@@ -373,9 +373,9 @@ visibleFrom: "2027-01-05T07:00:00+01:00"
 ```
 
 Merge and release it before then. The site hides it until that time and then shows it without
-a merge, a release or a restart, together with the lists, topics, feed and sitemap. The package
-holds one extra, fully checked build for every such time, and the server picks the right one for each
-request. A future `date` without `visibleFrom` stops the build, as does a time that can't be read or
+a merge, a release or a restart, together with the lists, topics, feed and sitemap. The published
+package holds one extra, fully checked build for every such time, and the server picks the right one
+for each request. Each of them adds about half a minute to the package check in CI. A future `date` without `visibleFrom` stops the build, as does a time that can't be read or
 falls on another day. A `draft: true` post is never built. The post's text is public in this
 repository from the day it is pushed. Leave `visibleFrom` in place afterwards: a
 build made after the time simply includes the post. The front page's availability line follows
