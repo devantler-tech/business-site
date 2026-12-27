@@ -79,7 +79,7 @@ type orderMail struct {
 	AppointmentStart, AppointmentEnd, AppointmentTerms                   string
 }
 
-var mailTemplates = template.Must(template.New("mail").Funcs(template.FuncMap{"paceChoiceTerm": paceChoiceTerm}).Parse(`
+var mailTemplates = template.Must(template.New("mail").Funcs(template.FuncMap{"paceChoiceTerm": paceChoiceTerm, "dkk": dkk}).Parse(`
 {{define "order-confirmation-da"}}Din ordre er bekræftet
 
 Ordre: {{.OrderID}}
@@ -102,15 +102,15 @@ Priser
 ------
 {{with .VATNote}}{{.}}
 
-{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{.BaseOneTimeDKK}} DKK{{.VATSuffix}}{{with .OneTimeDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK{{with $.Launch}}, introduktionsrabat {{.Percent}} % −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (normalpris {{.ListDKK}} DKK, introduktionsrabat {{.Percent}} % −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{.BaseMonthlyDKK}} DKK{{.VATSuffix}}{{with .MonthlyDiscount}} (normalpris {{.ListDKK}} DKK, rabat −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{dkk "da" .BaseOneTimeDKK}}{{.VATSuffix}}{{with .OneTimeDiscount}} (normalpris {{dkk "da" .ListDKK}}, rabat −{{dkk "da" .DiscountDKK}}{{with $.Launch}}, introduktionsrabat {{.Percent}} % −{{dkk "da" .DiscountDKK}}{{end}}){{else}}{{with .Launch}} (normalpris {{dkk "da" .ListDKK}}, introduktionsrabat {{.Percent}} % −{{dkk "da" .DiscountDKK}}){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{dkk "da" .BaseMonthlyDKK}}{{.VATSuffix}}{{with .MonthlyDiscount}} (normalpris {{dkk "da" .ListDKK}}, rabat −{{dkk "da" .DiscountDKK}}){{end}}{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
-{{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{.TotalDKK}} DKK{{if .Monthly}} om måneden{{else}} engang{{end}}{{$.VATSuffix}}
+{{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{dkk "da" .TotalDKK}}{{if .Monthly}} om måneden{{else}} engang{{end}}{{$.VATSuffix}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
-{{end}}{{end}}{{end}}{{if .Addons}}I alt: {{.OneTimeDKK}} DKK engang og {{.MonthlyDKK}} DKK om måneden{{.VATSuffix}}
-{{end}}{{with .Pace}}{{.Title "da"}}: {{.TotalDKK}} DKK om måneden{{$.VATSuffix}}, ud over beløbene ovenfor
+{{end}}{{end}}{{end}}{{if .Addons}}I alt: {{dkk "da" .OneTimeDKK}} engang og {{dkk "da" .MonthlyDKK}} om måneden{{.VATSuffix}}
+{{end}}{{with .Pace}}{{.Title "da"}}: {{dkk "da" .TotalDKK}} om måneden{{$.VATSuffix}}, ud over beløbene ovenfor
   {{paceChoiceTerm "da" true}}
-  Samlet månedspris, når Pace er begyndt: {{$.MonthlyWithPaceDKK}} DKK{{$.VATSuffix}}
+  Samlet månedspris, når Pace er begyndt: {{dkk "da" $.MonthlyWithPaceDKK}}{{$.VATSuffix}}
   Du bad om, at Pace begynder den dato, selv om fortrydelsesfristen ikke er udløbet. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at fortrydelsesretten ophører, når ydelsen er helt udført.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}
@@ -179,15 +179,15 @@ Prices
 ------
 {{with .VATNote}}{{.}}
 
-{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{.BaseOneTimeDKK}} DKK{{.VATSuffix}}{{with .OneTimeDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK{{with $.Launch}}, {{.Percent}}% introductory discount −{{.DiscountDKK}} DKK{{end}}){{else}}{{with .Launch}} (list price {{.ListDKK}} DKK, {{.Percent}}% introductory discount −{{.DiscountDKK}} DKK){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{.BaseMonthlyDKK}} DKK{{.VATSuffix}}{{with .MonthlyDiscount}} (list price {{.ListDKK}} DKK, discount −{{.DiscountDKK}} DKK){{end}}{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{dkk "en" .BaseOneTimeDKK}}{{.VATSuffix}}{{with .OneTimeDiscount}} (list price {{dkk "en" .ListDKK}}, discount −{{dkk "en" .DiscountDKK}}{{with $.Launch}}, {{.Percent}}% introductory discount −{{dkk "en" .DiscountDKK}}{{end}}){{else}}{{with .Launch}} (list price {{dkk "en" .ListDKK}}, {{.Percent}}% introductory discount −{{dkk "en" .DiscountDKK}}){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{dkk "en" .BaseMonthlyDKK}}{{.VATSuffix}}{{with .MonthlyDiscount}} (list price {{dkk "en" .ListDKK}}, discount −{{dkk "en" .DiscountDKK}}){{end}}{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
-{{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{.TotalDKK}} DKK{{if .Monthly}} a month{{else}} once{{end}}{{$.VATSuffix}}
+{{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{dkk "en" .TotalDKK}}{{if .Monthly}} a month{{else}} once{{end}}{{$.VATSuffix}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
-{{end}}{{end}}{{end}}{{if .Addons}}Total: {{.OneTimeDKK}} DKK once and {{.MonthlyDKK}} DKK a month{{.VATSuffix}}
-{{end}}{{with .Pace}}{{.Title "en"}}: {{.TotalDKK}} DKK a month{{$.VATSuffix}}, on top of the amounts above
+{{end}}{{end}}{{end}}{{if .Addons}}Total: {{dkk "en" .OneTimeDKK}} once and {{dkk "en" .MonthlyDKK}} a month{{.VATSuffix}}
+{{end}}{{with .Pace}}{{.Title "en"}}: {{dkk "en" .TotalDKK}} a month{{$.VATSuffix}}, on top of the amounts above
   {{paceChoiceTerm "en" true}}
-  Monthly total once Pace has started: {{$.MonthlyWithPaceDKK}} DKK{{$.VATSuffix}}
+  Monthly total once Pace has started: {{dkk "en" $.MonthlyWithPaceDKK}}{{$.VATSuffix}}
   You asked for Pace to start on that date even if the withdrawal period has not ended. You understand that you pay for the work done if you withdraw, and that the right to withdraw ends once the service is fully performed.
 {{end}}{{with .MonthlyBillingNotice}}
 {{.}}

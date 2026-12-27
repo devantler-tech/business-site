@@ -59,8 +59,8 @@ func TestCardAgreedDiscountFromQuoteToPayment(t *testing.T) {
 	catalogueStart(t, 600000, 30000)
 	withLaunch(t, 50)
 	notes := map[string][]string{
-		"da": {"Normalpris 6000 DKK, rabat −6000 DKK", "Normalpris 300 DKK, rabat −200 DKK"},
-		"en": {"Normal price 6000 DKK, discount −6000 DKK", "Normal price 300 DKK, discount −200 DKK"},
+		"da": {"Normalpris 6.000 DKK, rabat −6.000 DKK", "Normalpris 300 DKK, rabat −200 DKK"},
+		"en": {"Normal price 6,000 DKK, discount −6,000 DKK", "Normal price 300 DKK, discount −200 DKK"},
 	}
 	for lang, want := range notes {
 		body := receipt(t, b, lang)
@@ -93,7 +93,7 @@ func TestCardAgreedDiscountFromQuoteToPayment(t *testing.T) {
 	}
 	var mail string
 	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil ||
-		!strings.Contains(mail, "One-time price: 0 DKK including VAT (list price 6000 DKK, discount −6000 DKK)") ||
+		!strings.Contains(mail, "One-time price: 0 DKK including VAT (list price 6,000 DKK, discount −6,000 DKK)") ||
 		!strings.Contains(mail, "Monthly price: 100 DKK including VAT (list price 300 DKK, discount −200 DKK)") {
 		t.Fatal("the order confirmation does not name both discounts", err)
 	}
@@ -107,14 +107,14 @@ func TestInvoiceAgreedDiscountStaysApartFromTheLaunchDiscount(t *testing.T) {
 	withLaunch(t, 50)
 	fake, cfg := newFakeNumina(t)
 	f, body := launchOrderForm(t, b, "da", "invoice")
-	if !strings.Contains(body, "Normalpris 4000 DKK, rabat −1005 DKK") || !strings.Contains(body, "Introduktionsrabat</dt><dd>−749 DKK (25 %)") || !strings.Contains(body, "Normalpris 129 DKK, rabat −30 DKK") {
+	if !strings.Contains(body, "Normalpris 4.000 DKK, rabat −1.005 DKK") || !strings.Contains(body, "Introduktionsrabat</dt><dd>−749 DKK (25 %)") || !strings.Contains(body, "Normalpris 129 DKK, rabat −30 DKK") {
 		t.Fatal("the order form does not show each discount")
 	}
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
 		t.Fatalf("order=%d", status)
 	}
 	var mail string
-	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2246 DKK inkl. moms (normalpris 4000 DKK, rabat −1005 DKK, introduktionsrabat 25 % −749 DKK)") {
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2.246 DKK inkl. moms (normalpris 4.000 DKK, rabat −1.005 DKK, introduktionsrabat 25 % −749 DKK)") {
 		t.Fatal("the order confirmation does not name each discount", err)
 	}
 	for _, inv := range acceptanceInvoice(t, b, fake, cfg) {
@@ -127,7 +127,7 @@ func TestInvoiceAgreedDiscountStaysApartFromTheLaunchDiscount(t *testing.T) {
 func TestSharedProposalShowsTheAgreedDiscount(t *testing.T) {
 	b := acceptanceFixture(t)
 	catalogueStart(t, 400000, 12900)
-	for lang, want := range map[string]string{"da": "Normalpris 4000 DKK, rabat −1005 DKK", "en": "Normal price 4000 DKK, discount −1005 DKK"} {
+	for lang, want := range map[string]string{"da": "Normalpris 4.000 DKK, rabat −1.005 DKK", "en": "Normal price 4,000 DKK, discount −1,005 DKK"} {
 		if !strings.Contains(receipt(t, b, lang), `<dd class="offer-price-note">`+want+`</dd>`) {
 			t.Errorf("the shared %s offer lacks %q", lang, want)
 		}

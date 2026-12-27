@@ -896,6 +896,8 @@ async function acceptedTerms(office, page) {
     const agreement = page.getByRole("region", { name: "Recorded acceptance", exact: true });
     assert.equal(await agreement.count(), 1, "the page does not show one recorded agreement");
     const text = await agreement.innerText();
+    // This walks released versions, and older ones write 23456 without a separator.
+    const plain = text.replace(/(\d),(?=\d{3}\b)/g, "$1");
     for (const part of [
       "Version 1",
       state,
@@ -904,7 +906,7 @@ async function acceptedTerms(office, page) {
       `${agreed.oneTime} DKK`,
       `${agreed.monthly} DKK`,
     ]) {
-      assert.ok(text.includes(part), `the recorded agreement does not show "${part}":\n${text}`);
+      assert.ok(plain.includes(part), `the recorded agreement does not show "${part}":\n${text}`);
     }
     const at = Date.parse(await agreement.locator("time").getAttribute("datetime"));
     assert.ok(at >= from && at <= to, "the recorded agreement has another date than the acceptance");

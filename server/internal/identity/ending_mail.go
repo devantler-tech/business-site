@@ -101,9 +101,9 @@ func (m endingMail) text(lang string, now time.Time) (subject, body string) {
 	case payment == "unknown":
 		body += fmt.Sprintf("\n\nIt ends after %s. No more monthly amounts are charged for it after that.", month)
 	case danish:
-		body += fmt.Sprintf("\n\nDen sidste måned, du betaler for, er %s. Derefter betaler du ikke længere %d DKK%s om måneden for det.", month, amount, vat)
+		body += fmt.Sprintf("\n\nDen sidste måned, du betaler for, er %s. Derefter betaler du ikke længere %s%s om måneden for det.", month, dkk(lang, amount), vat)
 	default:
-		body += fmt.Sprintf("\n\nThe last month you pay for is %s. After that, you no longer pay %d DKK%s a month for it.", month, amount, vat)
+		body += fmt.Sprintf("\n\nThe last month you pay for is %s. After that, you no longer pay %s%s a month for it.", month, dkk(lang, amount), vat)
 	}
 	switch {
 	case m.addon != nil && o.Collection == "internal" && danish:
@@ -111,9 +111,9 @@ func (m endingMail) text(lang string, now time.Time) (subject, body string) {
 	case m.addon != nil && o.Collection == "internal":
 		body += "\n\nHosting and any other add-ons continue."
 	case m.addon != nil && danish:
-		body += fmt.Sprintf("\n\nHosting og eventuelle øvrige tilvalg fortsætter for %d DKK%s om måneden.", gross/100-amount, vat)
+		body += fmt.Sprintf("\n\nHosting og eventuelle øvrige tilvalg fortsætter for %s%s om måneden.", dkk(lang, gross/100-amount), vat)
 	case m.addon != nil:
-		body += fmt.Sprintf("\n\nHosting and any other add-ons continue at %d DKK%s a month.", gross/100-amount, vat)
+		body += fmt.Sprintf("\n\nHosting and any other add-ons continue at %s%s a month.", dkk(lang, gross/100-amount), vat)
 	}
 	if danish {
 		body += "\n\nDu beholder leveret arbejde. Fakturaer og betalinger, der allerede findes, gælder fortsat."

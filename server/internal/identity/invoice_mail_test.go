@@ -77,7 +77,7 @@ func TestInvoiceMailFollowsEachCardPayment(t *testing.T) {
 		t.Fatalf("%d invoices were emailed", len(sent))
 	}
 	bodies := sent[0].Body + sent[1].Body
-	for _, want := range []string{"DT-0006", "3750 DKK", "one-time amount", "DT-0007", "125 DKK", month.Format("January 2006"), "/requests/" + proposalRequestID + "?lang=en"} {
+	for _, want := range []string{"DT-0006", "3,750 DKK", "one-time amount", "DT-0007", "125 DKK", month.Format("January 2006"), "/requests/" + proposalRequestID + "?lang=en"} {
 		if !strings.Contains(bodies, want) {
 			t.Errorf("the invoice emails lack %q", want)
 		}

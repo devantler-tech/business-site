@@ -230,7 +230,7 @@ func grantCompanyWorkspaceFixture(t *testing.T) {
 func completeCompanyOrder(t *testing.T, b *browserFixture, receipt string) {
 	t.Helper()
 	checkout, action := openCompanyOfferCheckout(t, b, receipt, "2995", "0")
-	if !strings.Contains(checkout, "0 DKK to pay") || !strings.Contains(checkout, "2995 DKK") {
+	if !strings.Contains(checkout, "0 DKK to pay") || !strings.Contains(checkout, "2,995 DKK") {
 		t.Fatal("company checkout did not show the list price and zero payable amount")
 	}
 	order := workNativeForm(t, checkout, "orders")
