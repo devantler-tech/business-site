@@ -933,6 +933,29 @@ func TestBrowserSignInReturnsToTheRequest(t *testing.T) {
 	}
 }
 
+// TestOperatorSignInReturnsToTheRequest: a link in an email to the operator opens the
+// request after signing in, also when the operator is already signed in.
+func TestOperatorSignInReturnsToTheRequest(t *testing.T) {
+	b := acceptanceFixture(t)
+	b.signOut()
+	path := "/portal/operator/requests/" + proposalRequestID
+	signIn := "/portal/sign-in?lang=da&request=" + proposalRequestID
+	status, body, _ := b.request("GET", path+"?lang=da", nil, "")
+	if status != http.StatusForbidden || !strings.Contains(body, `href="`+strings.ReplaceAll(signIn, "&", "&amp;")+`"`) {
+		t.Fatalf("the sign-in page does not lead back to the operator's request: %d", status)
+	}
+	b.as("proposal-operator")
+	for _, link := range []string{b.startAt(signIn), signIn} {
+		status, _, h := b.request("GET", link, nil, "")
+		if status != http.StatusSeeOther || h.Get("Location") != path+"?lang=da" {
+			t.Fatalf("the operator ended at %q, %d", h.Get("Location"), status)
+		}
+	}
+	if status, _, _ := b.request("GET", path+"?lang=da", nil, ""); status != http.StatusOK {
+		t.Fatalf("the operator's request answered %d", status)
+	}
+}
+
 // TestBrowserSignInToAnUnreadableRequestGoesHome: a customer who still has to choose
 // a workspace, or whose current one does not hold the request, lands on the home
 // page, where they can go on, and not on a refusal.

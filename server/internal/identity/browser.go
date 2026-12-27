@@ -652,9 +652,13 @@ func signInRequest(id string) string {
 
 // signedInPage is where a completed sign-in lands: the named request when p can read
 // it in the current workspace, and otherwise the home page, which offers the
-// customer their workspaces and invitations. The request page checks access itself.
+// customer their workspaces and invitations. An operator gets the operator's page of
+// the request. Both request pages check access themselves.
 func (b *browser) signedInPage(ctx context.Context, p Principal, request string) string {
 	if id := signInRequest(request); id != "" {
+		if _, role, err := b.foundation.membership(ctx, p); err == nil && role == "operator" {
+			return "/portal/operator/requests/" + id
+		}
 		if rows, err := b.foundation.readRequests(ctx, p, id); err == nil && len(rows) == 1 {
 			return "/portal/requests/" + id
 		}
@@ -1207,8 +1211,10 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		if d.Lang == "da" {
 			d.Title = "Log ind for at åbne siden"
 		}
-		if id, found := strings.CutPrefix(r.URL.Path, "/portal/requests/"); found {
-			d.SignInRequest = signInRequest(id)
+		for _, page := range []string{"/portal/requests/", "/portal/operator/requests/"} {
+			if id, found := strings.CutPrefix(r.URL.Path, page); found {
+				d.SignInRequest = signInRequest(id)
+			}
 		}
 	case "sign-in-interrupted":
 		d.Title, d.Intro = "Sign in again", ""
