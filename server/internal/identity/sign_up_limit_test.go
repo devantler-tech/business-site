@@ -14,7 +14,9 @@ func signUpLimitRequest() projectRequest {
 // markSignedUp makes the fixture's workspace one that its customer opened.
 func markSignedUp(t *testing.T, workspace string) {
 	t.Helper()
-	fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspace_settings(workspace_id,display_name,signed_up_at) VALUES($1,'Ada Example',now())
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, workspace)
+	fixtureExec(t, owner, `INSERT INTO portal_workspace_settings(workspace_id,display_name,signed_up_at) VALUES($1,'Ada Example',now())
  ON CONFLICT(workspace_id) DO UPDATE SET signed_up_at=excluded.signed_up_at`, workspace)
 }
 
