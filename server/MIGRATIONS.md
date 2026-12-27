@@ -980,3 +980,9 @@ The migration adds a function that names a delivered project's repository to a c
 a table with one row per download: the member, the repository, the revision and the time. A row goes with its
 request. Nothing is backfilled. The runtime may call the function and read and add rows, never change them. Apply
 v126 to both stores before deploying the runtime.
+
+## v127 tells the operator when a customer leaves something
+
+The migration gives the list from v115 room for what a customer ends, withdraws from or cancels, and for the last
+month that is paid for. Nothing is backfilled, but events from the last seven days are announced. The runtime's
+permissions don't change. Apply v127 to both stores before deploying the runtime.
