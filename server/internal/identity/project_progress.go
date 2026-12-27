@@ -46,10 +46,11 @@ func (s projectProgressStage) NeedsLink() bool { return s == progressReadyReview
 
 // projectProgressUpdate has no note or link when the status came before they existed.
 type projectProgressUpdate struct {
-	Revision   int64
-	Stage      projectProgressStage
-	At         time.Time
-	Note, Link string
+	Revision    int64
+	Stage       projectProgressStage
+	At          time.Time
+	Note, Link  string
+	NoteVersion int64
 }
 
 // LinkHost names the place a link leads to.
@@ -119,9 +120,10 @@ func (p projectProgressPage) Revision() int64 {
 
 // projectProgressChoice is another status, or a correction of the current one.
 type projectProgressChoice struct {
-	Stage      projectProgressStage
-	Note, Link string
-	Correction bool
+	Stage       projectProgressStage
+	Note, Link  string
+	NoteVersion int64
+	Correction  bool
 }
 
 // Choices are what the operator can publish now. The status the customer already
@@ -135,6 +137,7 @@ func (p projectProgressPage) Choices() []projectProgressChoice {
 				continue
 			}
 			choice.Note, choice.Link, choice.Correction = p.Updates[0].Note, p.Updates[0].Link, true
+			choice.NoteVersion = p.Updates[0].NoteVersion
 		}
 		choices = append(choices, choice)
 	}
@@ -234,9 +237,9 @@ func readProjectProgressPage(ctx context.Context, db projectProgressReader, id, 
 }
 
 func readProjectProgress(ctx context.Context, db projectProgressReader, id, client string) ([]projectProgressUpdate, error) {
-	rows, err := db.Query(ctx, `SELECT p.revision,p.stage,p.recorded_at,COALESCE(n.note,''),COALESCE(n.link,'') FROM portal_project_progress p
+	rows, err := db.Query(ctx, `SELECT p.revision,p.stage,p.recorded_at,COALESCE(n.version,0),COALESCE(n.note,''),COALESCE(n.link,'') FROM portal_project_progress p
  LEFT JOIN LATERAL (
-  SELECT note,link FROM portal_project_progress_notes WHERE (request_id,client_id,revision)=(p.request_id,p.client_id,p.revision)
+  SELECT version,note,link FROM portal_project_progress_notes WHERE (request_id,client_id,revision)=(p.request_id,p.client_id,p.revision)
   ORDER BY version DESC LIMIT 1
  ) n ON true
  WHERE (p.request_id,p.client_id)=($1,$2) ORDER BY p.revision DESC LIMIT 10`, id, client)
@@ -247,7 +250,7 @@ func readProjectProgress(ctx context.Context, db projectProgressReader, id, clie
 	var updates []projectProgressUpdate
 	for rows.Next() {
 		var update projectProgressUpdate
-		if err := rows.Scan(&update.Revision, &update.Stage, &update.At, &update.Note, &update.Link); err != nil || update.Stage.Label("en") == "" {
+		if err := rows.Scan(&update.Revision, &update.Stage, &update.At, &update.NoteVersion, &update.Note, &update.Link); err != nil || update.Stage.Label("en") == "" {
 			return nil, errTriageStorage
 		}
 		updates = append(updates, update)
@@ -335,12 +338,14 @@ func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id s
 }
 
 // projectProgressInput names the status the operator saw in Expected. The same
-// stage as that status corrects its note and link.
+// stage as that status corrects its note and link, of which the operator saw
+// version ExpectedNote.
 type projectProgressInput struct {
-	Key        string
-	Expected   int64
-	Stage      projectProgressStage
-	Note, Link string
+	Key          string
+	Expected     int64
+	ExpectedNote int64
+	Stage        projectProgressStage
+	Note, Link   string
 }
 
 func (s *Foundation) publishProjectProgress(ctx context.Context, p Principal, id string, input projectProgressInput, check workResponseCheck) error {
@@ -393,18 +398,20 @@ const projectProgressOpen = `NOT EXISTS (SELECT 1 FROM portal_project_handoffs W
  )`
 
 // correctProjectProgress replaces the note and link of the current status. It
-// reports false when the form publishes another status. The request is locked, so
-// the version it adds is the next one.
+// reports false when the form publishes another status, or when somebody else has
+// corrected the text since. The request is locked, so the version it adds is the
+// next one.
 func correctProjectProgress(ctx context.Context, tx pgx.Tx, p Principal, id, client string, input projectProgressInput) (bool, error) {
 	if input.Note == "" && input.Link == "" {
 		return false, nil
 	}
 	tag, err := tx.Exec(ctx, `INSERT INTO portal_project_progress_notes (request_id,client_id,revision,version,submission_key,note,link,operator_issuer,operator_subject)
-SELECT $1,$2,latest.revision,
- COALESCE((SELECT max(version) FROM portal_project_progress_notes WHERE (request_id,client_id,revision)=($1,$2,latest.revision)),0)+1,$3,$6,$7,$8,$9
+SELECT $1,$2,latest.revision,$10::bigint+1,$3,$6,$7,$8,$9
 FROM (SELECT revision,stage FROM portal_project_progress WHERE (request_id,client_id)=($1,$2) ORDER BY revision DESC LIMIT 1) latest
-WHERE (latest.revision,latest.stage)=($4,$5) AND `+projectProgressOpen,
-		id, client, input.Key, input.Expected, input.Stage, input.Note, input.Link, p.issuer, p.subject)
+WHERE (latest.revision,latest.stage)=($4,$5)
+ AND COALESCE((SELECT max(version) FROM portal_project_progress_notes WHERE (request_id,client_id,revision)=($1,$2,latest.revision)),0)=$10
+ AND `+projectProgressOpen,
+		id, client, input.Key, input.Expected, input.Stage, input.Note, input.Link, p.issuer, p.subject, input.ExpectedNote)
 	if err != nil {
 		return false, errTriageStorage
 	}
@@ -490,7 +497,7 @@ func parseProjectProgress(r *http.Request) (projectProgressInput, bool) {
 			return projectProgressInput{}, false
 		}
 		switch name {
-		case "csrf_token", "lang", "progress_key", "expected_revision", "stage", "note", "link":
+		case "csrf_token", "lang", "progress_key", "expected_revision", "expected_note", "stage", "note", "link":
 		default:
 			return projectProgressInput{}, false
 		}
@@ -498,10 +505,15 @@ func parseProjectProgress(r *http.Request) (projectProgressInput, bool) {
 	key := r.PostForm.Get("progress_key")
 	stage := projectProgressStage(r.PostForm.Get("stage"))
 	revision, err := strconv.ParseInt(r.PostForm.Get("expected_revision"), 10, 64)
+	// A form that publishes another status has no text to correct.
+	var seen int64
+	if value := r.PostForm.Get("expected_note"); value != "" && err == nil {
+		seen, err = strconv.ParseInt(value, 10, 64)
+	}
 	note := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(r.PostForm.Get("note"), "\r\n", "\n"), "\r", "\n"))
 	link := strings.TrimSpace(r.PostForm.Get("link"))
-	return projectProgressInput{Key: key, Expected: revision, Stage: stage, Note: note, Link: link},
-		err == nil && revision >= 0 && revision < math.MaxInt64 && opaqueRequestID.MatchString(key) && stage.Label("en") != "" &&
+	return projectProgressInput{Key: key, Expected: revision, ExpectedNote: seen, Stage: stage, Note: note, Link: link},
+		err == nil && revision >= 0 && revision < math.MaxInt64 && seen >= 0 && seen < math.MaxInt64 && opaqueRequestID.MatchString(key) && stage.Label("en") != "" &&
 			validProgressContent(stage, note, link)
 }
 

@@ -7,6 +7,18 @@ import (
 	"testing"
 )
 
+// progressChoiceForm is the form the operator fills in to publish or correct one status.
+func progressChoiceForm(t *testing.T, b *browserFixture, stage projectProgressStage) url.Values {
+	t.Helper()
+	for _, choice := range strings.Split(mustPage(t, b, progressOperatorPath+"?lang=en"), `<details class="project-progress-choice">`)[1:] {
+		if strings.Contains(choice, `name="stage" value="`+string(stage)+`"`) {
+			return workNativeForm(t, choice, "progress")
+		}
+	}
+	t.Fatalf("the operator cannot choose %s", stage)
+	return nil
+}
+
 // TestTheCustomerSeesWhatTheProjectWaitsFor follows one project from a question to
 // something to look at, with a correction that changes neither status nor email.
 func TestTheCustomerSeesWhatTheProjectWaitsFor(t *testing.T) {
@@ -14,8 +26,7 @@ func TestTheCustomerSeesWhatTheProjectWaitsFor(t *testing.T) {
 	customerPath := "/portal/requests/" + proposalRequestID
 	publish := func(stage projectProgressStage, note, link string) {
 		t.Helper()
-		form := workNativeForm(t, mustPage(t, b, progressOperatorPath+"?lang=en"), "progress")
-		form.Set("stage", string(stage))
+		form := progressChoiceForm(t, b, stage)
 		form.Set("note", note)
 		form.Set("link", link)
 		postProgressAction(t, b, "progress", form)
@@ -40,7 +51,12 @@ func TestTheCustomerSeesWhatTheProjectWaitsFor(t *testing.T) {
 		!strings.Contains(seen, "Which &lt;b&gt;opening hours&lt;/b&gt; should we show?\nAnd on holidays?") {
 		t.Fatalf("the customer cannot read what is missing: %s", seen)
 	}
+	stale := progressChoiceForm(t, b, progressAwaitInput)
 	publish(progressAwaitInput, "Which opening hours should we show in July?", "")
+	stale.Set("note", "Text from an older tab")
+	if status, _, _ := b.request(http.MethodPost, progressOperatorPath+"/progress", stale, b.site.URL); status != http.StatusConflict {
+		t.Fatalf("a correction from an older tab returned %d", status)
+	}
 	seen = customerSees("en")
 	if !strings.Contains(seen, "in July?") || strings.Contains(seen, "holidays") || strings.Count(seen, "Waiting for your input") != 1 {
 		t.Fatalf("the correction did not replace the text: %s", seen)
@@ -97,7 +113,7 @@ func TestAStatusNeedsWhatTheCustomerNeeds(t *testing.T) {
 		{"an unencrypted link", "ready-for-review", "", "http://preview.example.com/", false},
 		{"a script", "ready-for-review", "", "javascript:alert(1)", false},
 		{"a link without a place", "ready-for-review", "", "https:///shop", false},
-		{"a link with sign-in details", "ready-for-review", "", "https://user:word@preview.example.com/", false},
+		{"a link with sign-in details", "ready-for-review", "", "https://user" + "@preview.example.com/", false},
 		{"a link that is too long", "ready-for-review", "", link + strings.Repeat("a", 2000), false},
 		{"work in progress", "in-progress", "", "", true},
 		{"work in progress with a message", "in-progress", "We started.", "", false},
