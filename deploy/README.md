@@ -269,6 +269,13 @@ show that the older package will reconcile.
 Preserve the committed ledger and the separate database roles throughout recovery. If a
 forward fix is unavailable, use the separately authorized backup and restore procedure.
 
+## Weekly business numbers
+
+`cronjob-weekly-numbers.yaml` totals the last two weeks every day at 04:17 Copenhagen time
+([server/README.md](../server/README.md#weekly-business-numbers)). It uses the release's image and the
+migration Job's Secret like the retention purge below, but only reads. If it fails, the totals of
+that day are missing and nothing else is affected.
+
 ## Portal retention purge
 
 `cronjob-portal-retention.yaml` runs the retention purge

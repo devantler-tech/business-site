@@ -65,6 +65,7 @@ func runCommand(ctx, serving context.Context, args []string, output io.Writer, l
 	migrationFile := options.String("migration-database-file", "", "private verified-TLS migration connection file")
 	migrationProjection := options.String("migration-database-projection", "", "migration connection file in a Kubernetes Secret projection for the non-root job group")
 	retention := options.Bool("retention-purge", false, "delete former clients' portal records and closed content reports after their retention periods, without serving HTTP")
+	weekly := options.Bool(weeklyNumbersOption, false, "report the last two weeks as business totals, without serving HTTP")
 	retentionCheck := options.String(retentionCheckOption, "", "check customer sign-in deadlines using only a confined read projection")
 	companyWorkspaceGrant := options.Bool(companyWorkspaceGrantOption, false, "approve internal orders for the company workspace as the migration owner")
 	publicHost := options.String("public-host", "", "public site host; with --portal-host, each host redirects the other's pages")
@@ -139,6 +140,9 @@ func runCommand(ctx, serving context.Context, args []string, output io.Writer, l
 	}
 	if seen["retention-purge"] != 0 {
 		return purgeRetention(ctx, seen, *retention, *migrationFile, *migrationProjection, output)
+	}
+	if seen[weeklyNumbersOption] != 0 {
+		return weeklyNumbers(ctx, seen, *weekly, *migrationFile, *migrationProjection, "/dev/termination-log", output)
 	}
 	if seen[companyWorkspaceGrantOption] != 0 {
 		return grantCompanyWorkspace(ctx, seen, *companyWorkspaceGrant, *migrationFile, *migrationProjection, output)
