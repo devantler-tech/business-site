@@ -1022,6 +1022,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 				"POST /portal/operator/api/workspaces/rename", "POST /portal/operator/api/workspaces/delete",
 				"POST /portal/operator/api/members/deactivate", "POST /portal/operator/api/members/reactivate",
 				"POST /portal/operator/api/members/remove",
+				"POST " + recordReturnedEmailPath, "POST " + handleReturnedEmailPath,
 			}, pattern) {
 				return errors.New("invalid workspace action return")
 			}

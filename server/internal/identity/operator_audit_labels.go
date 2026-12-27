@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words markér retur
+// cspell:words løst markér retur
 
 import (
 	"slices"
