@@ -76,8 +76,12 @@ package="$(mktemp -d "$output/package.XXXXXX")"
 mkdir -p "$package/public" "$package/notices"
 cp -R dist/. "$package/public/"
 # One more complete, checked build for every later moment the site changes by itself.
-# The server shows that version from then on, without a new release.
-moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
+# The server shows that version from then on, without a new release. Only the production
+# profile is ever published, so the default one stays as it is now and saves the builds.
+moments=""
+if [[ "$profile" == production-template ]]; then
+  moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
+fi
 while IFS= read -r moment; do
   [[ -n "$moment" ]] || continue
   "${build_env[@]}" "PUBLIC_SITE_AT=$moment" npm run build </dev/null
