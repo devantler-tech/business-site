@@ -77,7 +77,7 @@ func periodDiscountLine(line, period, lang string, agreed *priceDiscount, launch
 // Note names the normal price and the discount for the customer.
 func (d priceDiscount) Note(lang string) string {
 	if lang == "da" {
-		return fmt.Sprintf("Normalpris %d DKK, rabat −%d DKK", d.ListDKK(), d.DiscountDKK())
+		return fmt.Sprintf("Normalpris %s, rabat −%s", dkk(lang, d.ListDKK()), dkk(lang, d.DiscountDKK()))
 	}
-	return fmt.Sprintf("Normal price %d DKK, discount −%d DKK", d.ListDKK(), d.DiscountDKK())
+	return fmt.Sprintf("Normal price %s, discount −%s", dkk(lang, d.ListDKK()), dkk(lang, d.DiscountDKK()))
 }

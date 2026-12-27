@@ -298,21 +298,21 @@ func paceConfirmationMail(quote paceChangeReview, sale saleVAT, lang, portal, re
 	if quote.Ending() {
 		if lang == "da" {
 			return "Bekræftelse af opsigelse af Pace", fmt.Sprintf(
-				"Pace ophører fra %s. Hosting og eventuelle øvrige tilvalg fortsætter. Din samlede månedspris fra da af er %d DKK %s.\n\n%s\n\n%s",
-				quote.StartsLabel(lang), quote.NewDKK(), sale.AmountVAT(lang), project, mailContact(lang))
+				"Pace ophører fra %s. Hosting og eventuelle øvrige tilvalg fortsætter. Din samlede månedspris fra da af er %s %s.\n\n%s\n\n%s",
+				quote.StartsLabel(lang), dkk(lang, quote.NewDKK()), sale.AmountVAT(lang), project, mailContact(lang))
 		}
 		return "Pace cancellation confirmation", fmt.Sprintf(
-			"Pace ends from %s. Hosting and any other add-ons continue. Your monthly total from then is %d DKK %s.\n\n%s\n\n%s",
-			quote.StartsLabel(lang), quote.NewDKK(), sale.AmountVAT(lang), project, mailContact(lang))
+			"Pace ends from %s. Hosting and any other add-ons continue. Your monthly total from then is %s %s.\n\n%s\n\n%s",
+			quote.StartsLabel(lang), dkk(lang, quote.NewDKK()), sale.AmountVAT(lang), project, mailContact(lang))
 	}
 	if lang == "da" {
 		return "Bekræftelse af ændring af Pace", fmt.Sprintf(
-			"%s koster %d DKK om måneden inkl. moms. Med dine nuværende tilvalg er den samlede månedspris %d DKK inkl. moms.\n\n"+
+			"%s koster %s om måneden inkl. moms. Med dine nuværende tilvalg er den samlede månedspris %s inkl. moms.\n\n"+
 				"Aftalen begynder i %s. Du har bedt om, at den begynder, selv om fortrydelsesfristen ikke er udløbet. Indtil da fortsætter din nuværende aftale. Du kan fortryde i portalen. Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da, og får resten af betalingen for Pace tilbage. Bekræft i portalen, at du har modtaget denne e-mail.\n\n%s\n%s\n\n%s\n\n%s",
-			quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
+			quote.Selected.Title(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
 	}
 	return "Pace change confirmation", fmt.Sprintf(
-		"%s costs %d DKK a month including VAT. With your current add-ons, the monthly total is %d DKK including VAT.\n\n"+
+		"%s costs %s a month including VAT. With your current add-ons, the monthly total is %s including VAT.\n\n"+
 			"The agreement begins in %s. You asked for it to begin even if the withdrawal period has not ended. Your current plan continues until then. You can withdraw in the portal. If you withdraw after Pace has begun, you pay for the work done before then and get back the rest of what you paid for Pace. Confirm in the portal that you received this email.\n\n%s\n%s\n\n%s\n\n%s",
-		quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
+		quote.Selected.Title(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
 }

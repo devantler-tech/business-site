@@ -203,7 +203,7 @@ func TestOperatorCannotShareAnOfferForAnEarlierRequestRevision(t *testing.T) {
 	}
 	status, body, _ = b.request("GET", receipt+"?lang=en&addon=news", nil, "")
 	addon := regexp.MustCompile(`name="addon" value="(news:1:2500)"`).FindStringSubmatch(body)
-	if len(addon) != 2 || !strings.Contains(body, "5495 DKK") {
+	if len(addon) != 2 || !strings.Contains(body, "5,495 DKK") {
 		t.Fatal("checkout did not show the revised offering and its total")
 	}
 	form := checkoutFormFields(t, status, body, "en")

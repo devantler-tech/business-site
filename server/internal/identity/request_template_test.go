@@ -133,7 +133,7 @@ func TestRecordedCardCheckoutShowsAmountForEachAction(t *testing.T) {
 			}
 			_, body := serviceQuoteRender(t, "requests.html", page)
 			for _, checkout := range []struct{ purpose, url, action, amount string }{
-				{"one-time", "once", once, onceLabel + " · 6000 DKK"},
+				{"one-time", "once", once, onceLabel + " · " + dkk(lang, 6000)},
 				{"monthly", "monthly", monthly, monthlyLabel + " · 300 DKK"},
 			} {
 				id := "checkout-amount-" + checkout.purpose
@@ -150,7 +150,7 @@ func TestRecordedCardCheckoutShowsAmountForEachAction(t *testing.T) {
 			page.CardCountryHold = true
 			page.Checkouts = page.Checkouts[1:]
 			_, body = serviceQuoteRender(t, "requests.html", page)
-			if !strings.Contains(body, "<dt>"+onceLabel+"</dt><dd>6000 DKK</dd>") ||
+			if !strings.Contains(body, "<dt>"+onceLabel+"</dt><dd>"+dkk(lang, 6000)+"</dd>") ||
 				strings.Contains(body, "checkout.stripe.invalid/once") {
 				t.Error("unavailable checkout must show the recorded amount without a payment link")
 			}

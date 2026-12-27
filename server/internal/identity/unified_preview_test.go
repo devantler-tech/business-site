@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"fmt"
 	"html"
 	"net/http"
 	"net/http/cookiejar"
@@ -120,7 +119,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	checkCheckoutServiceArea(t, b, path, path+`/proposal-review"`)
 	review := checkCheckoutReviewServiceArea(t, b, path, true)
 	quote, _ := generatedProposal("website", "Demo website", "en", true)
-	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); !strings.Contains(review, price) ||
+	if price := "<dd>" + dkk("en", quote.OneTimeDKK()) + "</dd>"; !strings.Contains(review, price) ||
 		!strings.Contains(review, quote.MonthlyTerms) || !strings.Contains(review, "21 calendar days") {
 		t.Fatal("fictional proposal does not show the admitted hosting offer, price and delivery window")
 	}

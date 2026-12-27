@@ -106,7 +106,7 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 	}
 	operator := b.client
 	b.client = customer
-	for lang, want := range map[string]string{"en": "3750 DKK — paid, 1000.50 DKK refunded", "da": "3750 DKK — betalt, 1000.50 DKK refunderet"} {
+	for lang, want := range map[string]string{"en": "3,750 DKK — paid, 1,000.50 DKK refunded", "da": "3.750 DKK — betalt, 1.000,50 DKK refunderet"} {
 		if page := receipt(t, b, lang); !strings.Contains(page, want) {
 			t.Errorf("%s: the customer is not told how much was refunded", lang)
 		}
@@ -117,7 +117,7 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 		t.Error("the line stays after Stripe confirmed the refund")
 	}
 	b.client = customer
-	if page := receipt(t, b, "en"); !strings.Contains(page, "3750 DKK — refunded") {
+	if page := receipt(t, b, "en"); !strings.Contains(page, "3,750 DKK — refunded") {
 		t.Error("a full refund is not shown to the customer")
 	}
 	if status, _, _ := b.request("GET", "/portal/operator/requests", nil, ""); status == http.StatusOK {
@@ -472,7 +472,7 @@ func TestAReturnedCardPaymentIsNotCalledPaid(t *testing.T) {
 	}
 	reads("Paid", "Betalt")
 	refundSession(t, b, fake, "evt_part", 375000, 100000)
-	reads("Paid, 1000 DKK refunded", "Betalt, 1000 DKK refunderet")
+	reads("Paid, 1,000 DKK refunded", "Betalt, 1.000 DKK refunderet")
 	refundSession(t, b, fake, "evt_all", 375000, 375000)
 	reads("Refunded", "Refunderet")
 }

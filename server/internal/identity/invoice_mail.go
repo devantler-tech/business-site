@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -160,7 +159,6 @@ func paidInvoice(ctx context.Context, api StripeAPI, reference string) (stripe.I
 
 func invoiceMessage(item invoiceMail, number, recipient, portal string, pdf []byte) mail.Message {
 	link := portal + "/requests/" + item.Request
-	amount := strconv.FormatInt(item.GrossMinor/100, 10) + " DKK"
 	month, err := time.Parse("2006-01", item.Period)
 	if item.Danish {
 		covers := "engangsbeløb"
@@ -172,7 +170,7 @@ func invoiceMessage(item invoiceMail, number, recipient, portal string, pdf []by
 			refund = "\n\nDu har fortrudt aftalen. Vi tilbagebetaler det, du har betalt, med fradrag af en eventuel betaling for udført arbejde, uden unødig forsinkelse og senest 14 dage efter, at vi modtog din fortrydelse."
 		}
 		return mail.Message{ID: "invoice-" + item.Order + "-" + item.Period, To: recipient, Subject: "Din faktura fra Devantler Tech",
-			Body: "Tak for din betaling. Fakturaen er vedhæftet som PDF.\n\nFakturanummer: " + number + "\nBeløb: " + amount + " " + saleVAT{Treatment: item.Treatment}.AmountVAT("da") + "\nBetaling for: " + covers + refund +
+			Body: "Tak for din betaling. Fakturaen er vedhæftet som PDF.\n\nFakturanummer: " + number + "\nBeløb: " + dkk("da", item.GrossMinor/100) + " " + saleVAT{Treatment: item.Treatment}.AmountVAT("da") + "\nBetaling for: " + covers + refund +
 				"\n\nDu finder alle dine fakturaer i portalen:\n\n" + link + "?lang=da\n\nUnder dine kontaktoplysninger i portalen kan du slå disse mails fra eller vælge en anden modtager.\n\n" + mailContact("da") + "\n",
 			Attachment: &mail.Attachment{Name: "faktura-devantler-tech.pdf", ContentType: "application/pdf", Data: pdf}}
 	}
@@ -185,7 +183,7 @@ func invoiceMessage(item invoiceMail, number, recipient, portal string, pdf []by
 		refund = "\n\nYou have withdrawn from the agreement. We refund what you have paid, less any payment for work done, without undue delay and within 14 days of receiving your withdrawal."
 	}
 	return mail.Message{ID: "invoice-" + item.Order + "-" + item.Period, To: recipient, Subject: "Your invoice from Devantler Tech",
-		Body: "Thank you for your payment. The invoice is attached as a PDF.\n\nInvoice number: " + number + "\nAmount: " + amount + " " + saleVAT{Treatment: item.Treatment}.AmountVAT("en") + "\nPayment for: " + covers + refund +
+		Body: "Thank you for your payment. The invoice is attached as a PDF.\n\nInvoice number: " + number + "\nAmount: " + dkk("en", item.GrossMinor/100) + " " + saleVAT{Treatment: item.Treatment}.AmountVAT("en") + "\nPayment for: " + covers + refund +
 			"\n\nYou can find all your invoices in the portal:\n\n" + link + "?lang=en\n\nIn your contact details in the portal, you can switch these emails off or choose another recipient.\n\n" + mailContact("en") + "\n",
 		Attachment: &mail.Attachment{Name: "invoice-devantler-tech.pdf", ContentType: "application/pdf", Data: pdf}}
 }
