@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words mailen skrives skift
+
 import (
 	"net/http"
 	"slices"
@@ -50,6 +52,14 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 		}
 		if strings.Contains(body, `href="/portal/operator/requests?lang=`) {
 			t.Errorf("%s showed a closed inbox", page.path)
+		}
+	}
+	for lang, notice := range map[string]string{
+		"da": "E-mailen skrives på dansk. Skift siden til engelsk, hvis kunden læser engelsk.",
+		"en": "The email is written in English. Switch this page to Danish if the customer reads Danish.",
+	} {
+		if _, body, _ := b.request("GET", "/portal/operator/invitations/new?lang="+lang, nil, ""); !strings.Contains(body, notice) {
+			t.Errorf("the %s invitation page does not say which language the email is in", lang)
 		}
 	}
 	triageFlags(t, b, true, true, true)
