@@ -141,6 +141,36 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 	}
 }
 
+// TestOrderPageLeadsWithThePublishedStatus keeps the operator's update in plain sight. In the
+// closed offer history, customers would not find it. A withdrawn order has no current status.
+func TestOrderPageLeadsWithThePublishedStatus(t *testing.T) {
+	now := time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name  string
+		order projectOrder
+		leads bool
+	}{
+		{"running", projectOrder{}, true},
+		{"completed", projectOrder{Completed: &now}, true},
+		{"withdrawn", projectOrder{Withdrawn: &now}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := serviceQuoteClientPage("en")
+			page.View, page.BillingEnabled, page.Order = "receipt", true, &tc.order
+			page.Progress.Updates = []projectProgressUpdate{{Revision: 1, Stage: progressAwaitInput, At: now}}
+			_, body := serviceQuoteRender(t, "requests.html", page)
+			status := strings.Index(body, `id="project-progress"`)
+			payment, history := strings.Index(body, `id="order-payment"`), strings.Index(body, `<details class="order-history`)
+			if strings.Count(body, "Waiting for your input") != 1 || payment < 0 || history <= payment {
+				t.Fatal("the order page lacks its status, payment or offer history")
+			}
+			if leads := status < payment; leads != tc.leads || !leads && status < history {
+				t.Error("the published status is in the wrong place")
+			}
+		})
+	}
+}
+
 func signedInProjectCustomerView(b *browserFixture, path string) (int, string) {
 	b.signOut()
 	b.as("consent-client")
