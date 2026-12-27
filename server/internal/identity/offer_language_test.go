@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words skrev
+
 import (
 	"net/http"
 	"regexp"
