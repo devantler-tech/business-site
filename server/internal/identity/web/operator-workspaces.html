@@ -18,7 +18,8 @@
     </div>
     {{end}}
     <div><label for="invite-name">{{if eq .Lang "da"}}Fulde navn{{else}}Full name{{end}}</label>
-      <input id="invite-name" name="name" autocomplete="off" maxlength="200" required></div>
+      <input id="invite-name" name="name" autocomplete="off" maxlength="200" aria-describedby="invite-name-help" required>
+      <p id="invite-name-help" class="operator-help">{{if eq .Lang "da"}}Skriv både fornavn og efternavn.{{else}}Enter both first and last name.{{end}}</p></div>
     <div><label for="invite-email">{{if eq .Lang "da"}}E-mail til login{{else}}Sign-in email{{end}}</label>
       <input id="invite-email" name="email" type="email" autocomplete="off" maxlength="254" required></div>
     <p class="operator-help">

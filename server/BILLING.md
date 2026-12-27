@@ -378,7 +378,7 @@ the sale of paces (#891).
   runs in the request's own transaction under a per-client advisory lock, so two at once
   cannot both pass. A retry of the same submission is not a second request.
 - **Finished.** An operator-verified handoff or closeout lets the client send the next request.
-  The operator can also mark a request finished or confirm it will not go ahead
+  The operator can also close a request ("Close this request") or confirm it will not go ahead
   (`POST /operator/requests/{id}/finished`, `portal_request_closures`, migration v26).
   Without hosting there is no limit on requests for quotes.
 - Both need the order gates. With them off there are no orders and no limit.
@@ -456,7 +456,7 @@ the sale of paces (#891).
   - Existing orders retain their recorded timing on retry. Where there was no request to
     start early, work approval waits for the withdrawal period to end (`WORK-APPROVALS.md`).
     Customer receipts explain that rule without inferring the date from the order timestamp.
-  - With it, the operator marks the work **completely finished** once it is
+  - With it, the operator uses **Mark the whole project complete** once the work is finished
     (`portal_order_completions`). That ends the right of withdrawal for an order without
     monthly services: the receipt says so, and a withdrawal is refused. Hosting and Pace are
     not finished with the project (section 18(2)(2)), so an order with them keeps the right. An order without it can be marked finished once its withdrawal

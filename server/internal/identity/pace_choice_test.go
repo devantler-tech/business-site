@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words begynder betales måneden færdigt månedspris ydelsen udført
+// cspell:words begynder betales bestilte derefter fortrydes ordren måneden færdigt månedspris ydelsen udført
 
 import (
 	"net/http"
@@ -113,6 +113,18 @@ func TestCompletingTheProjectStartsCheckoutPace(t *testing.T) {
 	page := mustPage(t, b, path+"?lang=en")
 	if !strings.Contains(page, "The client ordered Medium Pace at 1500 DKK a month.") {
 		t.Fatal("the operator does not see the waiting Pace")
+	}
+	// Completing the project starts a paid service, so the button says so.
+	for lang, facts := range map[string][]string{
+		"en": {"This completes the work in the order and can’t be undone. The Medium Pace the client ordered with the project then starts", "Mark the whole project complete"},
+		"da": {"Dette afslutter arbejdet i ordren og kan ikke fortrydes. Derefter begynder Medium Pace, som kunden bestilte sammen med projektet", "Markér hele projektet som færdigt"},
+	} {
+		translated := mustPage(t, b, path+"?lang="+lang)
+		for _, fact := range facts {
+			if !strings.Contains(translated, fact) {
+				t.Errorf("%s: the operator page omits %q", lang, fact)
+			}
+		}
 	}
 	form := workNativeForm(t, page, "requests/"+proposalRequestID+"/order-completion")
 	for range 2 { // completing again starts nothing twice
