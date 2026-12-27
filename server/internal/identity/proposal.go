@@ -63,7 +63,7 @@ func (d projectProposal) cataloguePriceChange(lang string, price, catalogue int6
 	if difference < 0 {
 		difference, direction = -difference, lower
 	}
-	return fmt.Sprintf("%s %d DKK · %d DKK %s", label, catalogue, difference, direction)
+	return fmt.Sprintf("%s %s · %s %s", label, dkk(lang, catalogue), dkk(lang, difference), direction)
 }
 
 func (s *Foundation) proposalsReady(ctx context.Context) bool {

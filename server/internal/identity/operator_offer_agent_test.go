@@ -224,16 +224,16 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	}
 	// cspell:words Katalogets grundpris
 	for _, offer := range []struct {
-		language, page, reference string
+		language, page, reference, oneTime string
 	}{
-		{"en", body, "Current catalogue base price"},
-		{"da", mustPage(t, b, detail+"?lang=da&draft=agent"), "Katalogets aktuelle grundpris"},
+		{"en", body, "Current catalogue base price", "15,000"},
+		{"da", mustPage(t, b, detail+"?lang=da&draft=agent"), "Katalogets aktuelle grundpris", "15.000"},
 	} {
 		if strings.Contains(offer.page, "monthly-hosting-assumption") {
 			t.Errorf("%s agent draft presents its price as an initial hosting suggestion", offer.language)
 		}
 		for _, price := range []struct{ field, draft, catalogue string }{
-			{"one-time", "15200", "15000"},
+			{"one-time", "15200", offer.oneTime},
 			{"monthly", "850", "800"},
 		} {
 			reference := price.field + "-reference"
@@ -274,7 +274,7 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	form.Set("service_kind", "software")
 	if status, corrected, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != http.StatusBadRequest ||
 		!strings.Contains(corrected, `value="16000" aria-describedby="one-time-reference"`) ||
-		!strings.Contains(corrected, "Current catalogue base price 15000 DKK.") {
+		!strings.Contains(corrected, "Current catalogue base price 15,000 DKK.") {
 		t.Fatal("correcting an agent-based draft must retain the operator's edited price and its catalogue reference")
 	}
 	form.Set("monthly_terms", "Hosting and maintenance")

@@ -111,7 +111,7 @@ func TestCompletingTheProjectStartsCheckoutPace(t *testing.T) {
 	configureOperatorBrowser(t, b)
 	path := "/portal/operator/requests/" + proposalRequestID
 	page := mustPage(t, b, path+"?lang=en")
-	if !strings.Contains(page, "The client ordered Medium Pace at 1500 DKK a month.") {
+	if !strings.Contains(page, "The client ordered Medium Pace at 1,500 DKK a month.") {
 		t.Fatal("the operator does not see the waiting Pace")
 	}
 	// Completing the project starts a paid service, so the button says so.

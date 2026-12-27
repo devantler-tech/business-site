@@ -27,9 +27,14 @@ type paymentAttention struct {
 }
 
 // Amount is the amount to refund.
-func (a paymentAttention) Amount() string { return moneyText(a.Minor, a.Currency) }
+func (a paymentAttention) Amount(lang string) string {
+	if strings.EqualFold(a.Currency, "dkk") {
+		return dkkMinor(lang, a.Minor)
+	}
+	return moneyText(a.Minor, a.Currency)
+}
 
-// moneyText names an amount, with decimals only when there are any.
+// moneyText names an amount in another currency, with decimals only when there are any.
 func moneyText(minor int64, currency string) string {
 	if minor%100 == 0 {
 		return strconv.FormatInt(minor/100, 10) + " " + strings.ToUpper(currency)
@@ -54,6 +59,9 @@ func dkk(lang string, amount int64) string {
 
 // dkkMinor writes an amount in øre like dkk, with decimals only when there are any.
 func dkkMinor(lang string, minor int64) string {
+	if minor < 0 {
+		return "-" + dkkMinor(lang, -minor)
+	}
 	whole, rest := dkk(lang, minor/100), minor%100
 	if rest == 0 {
 		return whole
