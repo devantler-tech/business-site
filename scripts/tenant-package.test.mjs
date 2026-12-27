@@ -633,8 +633,10 @@ test("both migrations and all daily jobs run the image the publisher pins in the
     const pinned = `ghcr.io/devantler-tech/business-site@sha256:${"b".repeat(64)}`;
     const appManifest = path.join(fixture, "base/webapp.yaml");
     const app = yaml.load(readFileSync(appManifest, "utf8"));
-    const monitor = yaml.load(readFileSync(path.join(fixture, "prod/cronjob-customer-retention.yaml"), "utf8"));
-    assert.equal(monitor.spec.jobTemplate.spec.template.spec.containers[0].image, app.spec.image);
+    for (const file of ["cronjob-customer-retention.yaml", "cronjob-weekly-numbers.yaml"]) {
+      const source = yaml.load(readFileSync(path.join(fixture, "prod", file), "utf8"));
+      assert.equal(source.spec.jobTemplate.spec.template.spec.containers[0].image, app.spec.image, file);
+    }
     assert.notEqual(app.spec.image, pinned);
     app.spec.image = pinned;
     writeFileSync(appManifest, yaml.dump(app));
@@ -650,10 +652,8 @@ test("both migrations and all daily jobs run the image the publisher pins in the
     assert.equal(cronJobs.get("business-site-weekly-numbers"), pinned);
     assert.equal(cronJobs.get("business-site-customer-retention"), pinned);
     assert.match(cronJobs.get("bookkeeper"), /^ghcr\.io\/devantler-tech\/bookkeeper@sha256:[a-f0-9]{64}$/);
-    for (const file of ["cronjob-portal-retention.yaml", "cronjob-weekly-numbers.yaml"]) {
-      const cronSource = yaml.load(readFileSync(path.join(root, "deploy/prod", file), "utf8"));
-      assert.equal(cronSource.spec.jobTemplate.spec.template.spec.containers[0].image, undefined, "the source CronJob names no image of its own");
-    }
+    const cronSource = yaml.load(readFileSync(path.join(root, "deploy/prod/cronjob-portal-retention.yaml"), "utf8"));
+    assert.equal(cronSource.spec.jobTemplate.spec.template.spec.containers[0].image, undefined, "the source CronJob names no image of its own");
     const source = yaml.load(readFileSync(path.join(root, "deploy/prod/job-portal-migration.yaml"), "utf8"));
     assert.equal(source.spec.template.spec.containers[0].image, undefined, "the source Job names no image of its own");
   } finally {

@@ -176,7 +176,7 @@ export function validateTenantPackage(input) {
   // The retention purge and the weekly numbers run this release's image once a day with
   // only their own option and the migration Job's Secret, label and pod hardening.
   const [job] = jobs;
-  const daily = (name, { schedule, failed, component, container, option }) => ({
+  const daily = (name, { schedule, failed, component, container, option, pull = {} }) => ({
     apiVersion: "batch/v1",
     kind: "CronJob",
     metadata: { name, namespace: "business-site" },
@@ -199,6 +199,7 @@ export function validateTenantPackage(input) {
                 ...job.spec.template.spec.containers[0],
                 name: container,
                 args: [option, "--migration-database-projection", "/run/portal-migration/database-url"],
+                ...pull,
               }],
             },
           },
@@ -211,6 +212,7 @@ export function validateTenantPackage(input) {
   }));
   assert.deepEqual(named("CronJob", "business-site-weekly-numbers"), daily("business-site-weekly-numbers", {
     schedule: "17 4 * * *", failed: 1, component: "weekly-numbers", container: "report", option: "--weekly-numbers",
+    pull: { imagePullPolicy: "Always" },
   }));
   // Keep the sign-in check independent of both the serving and purge identities.
   const monitor = "business-site-customer-retention";
