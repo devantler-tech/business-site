@@ -161,6 +161,38 @@ func TestPrivateCardEndsMonthlyBillingAtTheNextRenewal(t *testing.T) {
 	if err := b.pool.QueryRow(b.f.ctx, `SELECT source FROM portal_order_ends WHERE order_id=$1`, order).Scan(&source); err != nil || source != "operator" {
 		t.Fatal("Stripe's end replaced the operator's", source, err)
 	}
+	// The renewal at midnight belongs to the month before; the page names the moment itself.
+	_, body, _ = b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
+	if !strings.Contains(html.UnescapeString(body), "Monthly billing ends after "+now.Format("2006-01")+" · Stripe ended the subscription on "+danishTime(renewal, "en")) || strings.Contains(body, "Stripe ends the subscription on") {
+		t.Fatal("the operator page does not show when the subscription ended")
+	}
+}
+
+// TestPrivateCardShowsWhenStripeStoppedEarly keeps the agreed last month and the planned
+// end, and shows the operator when the subscription really stopped (#1812).
+func TestPrivateCardShowsWhenStripeStoppedEarly(t *testing.T) {
+	b, _ := subscribedCardOrder(t)
+	f, _ := operatorEndForm(t, b, "early-stop-operator")
+	last := currentMonth(time.Now()).AddDate(0, 2, 0)
+	if status, _, _ := b.request("POST", orderEndPath, endForm(f, last), b.site.URL); status != 303 {
+		t.Fatalf("card end refused: %d", status)
+	}
+	stopped := last.AddDate(0, 0, 9).Add(12 * time.Hour)
+	mustSend(t, b, "evt_gone", "customer.subscription.deleted", map[string]any{"id": "sub_1", "ended_at": stopped.Unix()})
+	mustSend(t, b, "evt_gone_again", "customer.subscription.deleted", map[string]any{"id": "sub_1", "ended_at": stopped.Add(time.Hour).Unix()})
+	for lang, want := range map[string][2]string{
+		"en": {"Stripe ended the subscription on ", "Stripe ends the subscription"},
+		"da": {"Stripe afsluttede abonnementet den ", "Stripe afslutter abonnementet"},
+	} {
+		_, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
+		if !strings.Contains(html.UnescapeString(body), last.Format("2006-01")+" · "+want[0]+danishTime(stopped, lang)) || strings.Contains(body, want[1]) {
+			t.Errorf("%s: the operator page does not show when the subscription ended", lang)
+		}
+	}
+	var month, planned time.Time
+	if err := b.pool.QueryRow(b.f.ctx, `SELECT e.last_month,c.cancel_at FROM portal_order_ends e JOIN portal_card_cancellations c USING(order_id)`).Scan(&month, &planned); err != nil || !month.Equal(last) || !planned.Equal(last.AddDate(0, 1, 0)) {
+		t.Errorf("the agreed month or the planned end changed: %s %s %v", month, planned, err)
+	}
 }
 
 // TestPrivateCardRefundsAndDisputesStopFunding reverses a funded one-time

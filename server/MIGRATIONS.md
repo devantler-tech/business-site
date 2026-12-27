@@ -919,3 +919,10 @@ The migration adds one table for visitors who ask for an account. The runtime ge
 DELETE on it, and UPDATE on the columns for the code, the confirmation and the email. Each row is deleted
 after 24 hours. Nothing is backfilled. Apply v117 to both stores before deploying the runtime. The table
 stays empty while `PORTAL_SIGN_UP_FLAG` is off.
+
+## v118 records when a card subscription really ended
+
+The migration adds one column to the table of card payments, where the runtime may already write. The
+operator's order page shows that moment instead of the planned end. The planned end and the customer's last
+month stay as they are. Subscriptions that ended earlier keep showing the planned end. Apply v118 to both
+stores before deploying the runtime.

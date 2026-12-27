@@ -15,11 +15,12 @@ import (
 )
 
 // orderEnd is an order's last billed month (#591) and, for a card order, the
-// subscription end Stripe has confirmed.
+// subscription end Stripe has confirmed. EndedAt is when Stripe really ended it.
 type orderEnd struct {
 	LastMonth time.Time
 	Source    string
 	CancelAt  *time.Time
+	EndedAt   *time.Time
 }
 
 // Last is the last billed month, as YYYY-MM.
@@ -422,7 +423,8 @@ func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
 // readOrderEnd adds the order's end, if any, to an order read in tx.
 func readOrderEnd(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 	var e orderEnd
-	err := tx.QueryRow(ctx, `SELECT e.last_month,e.source,(SELECT max(x.cancel_at) FROM portal_card_cancellations x WHERE x.order_id=e.order_id) FROM portal_order_ends e WHERE e.order_id=$1`, o.ID).Scan(&e.LastMonth, &e.Source, &e.CancelAt)
+	err := tx.QueryRow(ctx, `SELECT e.last_month,e.source,(SELECT max(x.cancel_at) FROM portal_card_cancellations x WHERE x.order_id=e.order_id),
+ (SELECT max(c.subscription_ended_at) FROM portal_card_checkouts c WHERE c.order_id=e.order_id) FROM portal_order_ends e WHERE e.order_id=$1`, o.ID).Scan(&e.LastMonth, &e.Source, &e.CancelAt, &e.EndedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
