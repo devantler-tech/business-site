@@ -29,7 +29,7 @@ func TestServerServesDuringReadinessNotification(t *testing.T) {
 			if err != nil {
 				t.Error("notified server did not stop cleanly", err)
 			}
-		case <-time.After(shutdownBudget + time.Second):
+		case <-time.After(5 * time.Second):
 			t.Error("notified server did not join")
 		}
 	}()
@@ -74,7 +74,7 @@ func TestServerStopsDuringBlockedReadinessNotification(t *testing.T) {
 				if err != nil {
 					t.Error("notified server cleanup failed", err)
 				}
-			case <-time.After(shutdownBudget + time.Second):
+			case <-time.After(5 * time.Second):
 				t.Error("notified server cleanup did not join")
 			}
 		}
@@ -96,7 +96,7 @@ func TestServerStopsDuringBlockedReadinessNotification(t *testing.T) {
 		if err != nil {
 			t.Fatal("notified server did not stop cleanly", err)
 		}
-	case <-time.After(shutdownBudget + time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("blocked readiness notification prevented cancellation")
 	}
 	assertListenerClosed(t, listener)
@@ -179,4 +179,34 @@ func assertListenerClosed(t *testing.T, listener net.Listener) {
 		}
 		t.Fatal("stopped listener still accepts connections")
 	}
+}
+
+// TestServerAnswersNewVisitsShortlyAfterTheStopSignal covers the seconds in which visits are still
+// sent to a version that is being replaced.
+func TestServerAnswersNewVisitsShortlyAfterTheStopSignal(t *testing.T) {
+	listener := newServerListener(t)
+	signal, stop := context.WithCancel(t.Context())
+	ctx, cancel := StopLater(signal, time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, listener, http.NotFoundHandler()) }()
+	stop()
+	time.Sleep(200 * time.Millisecond) // Longer than a server without the wait needs to close.
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	response, err := client.Get("http://" + listener.Addr().String())
+	if err != nil {
+		t.Fatal("a visit just after the stop signal got no answer", err)
+	}
+	if err := response.Body.Close(); err != nil {
+		t.Error(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal("server did not stop cleanly", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not stop after the wait")
+	}
+	assertListenerClosed(t, listener)
 }

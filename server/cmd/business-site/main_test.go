@@ -15,10 +15,10 @@ import (
 	"time"
 )
 
-type writeFunc func([]byte) (int, error)
+// stopTimeout covers the wait after the stop signal and the end of open requests.
+const stopTimeout = stopWait + 10*time.Second
 
-// The public server has ten seconds in total for withdrawal and active work.
-const stopTimeout = 11 * time.Second
+type writeFunc func([]byte) (int, error)
 
 func (f writeFunc) Write(data []byte) (int, error) { return f(data) }
 
@@ -99,6 +99,15 @@ func TestPackagedPublicRuntimeStartsAndCancels(t *testing.T) {
 	}
 	releaseOutput()
 	cancel()
+	client.CloseIdleConnections()
+	res, err = client.Get("http://" + listen + "/")
+	if err != nil {
+		t.Fatalf("a visit just after the stop signal got no answer: %v", err)
+	}
+	if err := res.Body.Close(); err != nil || res.StatusCode != http.StatusOK {
+		t.Fatal("a visit just after the stop signal did not get the page")
+	}
+	client.CloseIdleConnections()
 	select {
 	case err := <-done:
 		if err != nil {
@@ -151,7 +160,7 @@ func recordedListener(listen *string) func(string, string) (net.Listener, error)
 }
 
 // startRuntime runs the runtime in a worker. join cancels it and reports a
-// worker that outlives the shutdown budget.
+// worker that does not stop in time.
 func startRuntime(t *testing.T, args []string, output io.Writer, listenTCP func(string, string) (net.Listener, error)) (context.CancelFunc, <-chan error, func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())

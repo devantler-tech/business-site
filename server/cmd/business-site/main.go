@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/runtimeapp"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
@@ -45,6 +46,10 @@ func loadPublic(directory string) (*webapp.Artifact, error) {
 func run(ctx context.Context, args []string, output io.Writer) error {
 	return runWithListen(ctx, args, output, net.Listen)
 }
+
+// stopWait is how long the site keeps answering after the stop signal, while the gateway still sends
+// visits to it. With the ten seconds for open requests it stays inside the pod's thirty seconds.
+const stopWait = 5 * time.Second
 
 // runWithListen keeps listener creation injectable without releasing a test port.
 // The ordinary command always uses net.Listen; validation and ownership are shared.
@@ -267,6 +272,8 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 		cfg = cfg.WithPublicHost(*publicHost)
 	}
 	cfg = cfg.WithOrderTerms(artifact).WithReleaseVersion(release)
+	ctx, stopNow := runtimeapp.StopLater(ctx, stopWait)
+	defer stopNow()
 	provider, err := runtimeapp.IdentityProvider(ctx, cfg)
 	if err != nil {
 		return err
