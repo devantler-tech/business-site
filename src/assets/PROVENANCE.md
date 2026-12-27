@@ -72,6 +72,11 @@ sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-open-f
 to WebP with `sharp`. It contains no generated imagery, text or logos. An image-tool cover in the
 series style may replace it.
 
+`editorial/journal-spreadsheet-or-app.webp` was generated with the built-in image tool on
+2026-12-27 using `editorial/workflows.webp` as the workshop style reference, then scaled to an
+opaque 1440×810 WebP with `sharp`. The paper grid and the card box fit inside the 1200×630
+sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-spreadsheet-or-appwebp)
+
 ## `ascoaching-homepage.jpg`
 
 Real desktop screenshot of the public [AS Coaching og Vaner homepage](https://ascoachingogvaner.dk/),
