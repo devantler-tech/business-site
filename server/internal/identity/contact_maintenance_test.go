@@ -311,6 +311,10 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 			if err != nil {
 				return err
 			}
+			markup, err = checkAmountReference(markup, lang)
+			if err != nil {
+				return err
+			}
 		}
 		markup, err = checkTriageOfferFollowUp(markup, lang, state == "sharing")
 		if err != nil {
@@ -347,7 +351,7 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		}
 		switch state {
 		case "website-shared", "app-shared", "service-shared", "review", "accepted-historical":
-			markup, err = checkRequestAmountReference(markup, lang)
+			markup, err = checkAmountReference(markup, lang)
 			if err != nil {
 				return err
 			}
@@ -442,7 +446,7 @@ func checkRequestAcceptanceReference(markup, lang string) (string, error) {
 
 // Verify the readable price of the fictional offer, then restore the reference,
 // which was frozen while amounts had no thousands separator.
-func checkRequestAmountReference(markup, lang string) (string, error) {
+func checkAmountReference(markup, lang string) (string, error) {
 	current := "<dd>2,995 DKK</dd>"
 	if lang == "da" {
 		current = "<dd>2.995 DKK</dd>"

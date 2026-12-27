@@ -213,7 +213,7 @@ func TestEarlyStartWithdrawalSettlement(t *testing.T) {
 	if status, _, _ := b.request("POST", settlementPath, f, b.site.URL); status != 409 {
 		t.Fatalf("a different settlement admitted: %d", status)
 	}
-	if _, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(body, "The client owes 1000 DKK for the work done.") || strings.Contains(body, `name="owed_dkk"`) {
+	if _, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(body, "The client owes 1,000 DKK for the work done.") || strings.Contains(body, `name="owed_dkk"`) {
 		t.Fatal("the operator page does not show the settlement")
 	}
 	b.client = client

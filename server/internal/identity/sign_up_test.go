@@ -27,9 +27,9 @@ func signUpFixture(t *testing.T, search func() ([]customeridentity.Account, bool
 	t.Cleanup(func() { signUpMinimumTime = wait })
 	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-sign-up"}, []any{true, true})
 	mailFixture(t, b)
-	if err := b.svc.LinkCustomerDirectory(&auditNameDirectory{search: func(context.Context, string, uint64) ([]customeridentity.Account, bool, error) {
+	if err := b.svc.LinkCustomerDirectory(&signUpDirectory{accounts: map[string]string{}, auditNameDirectory: auditNameDirectory{search: func(context.Context, string, uint64) ([]customeridentity.Account, bool, error) {
 		return search()
-	}}); err != nil {
+	}}}); err != nil {
 		t.Fatal(err)
 	}
 	return b
@@ -188,7 +188,7 @@ func TestSignUpConfirmsTheAddress(t *testing.T) {
 		form := url.Values{"csrf_token": {hostingFormField(t, page, "csrf_token")}, "lang": {lang}, "code": {hostingFormField(t, page, "code")}}
 		for range 2 {
 			status, page, _ = b.request(http.MethodPost, signUpConfirmPath, form, b.site.URL)
-			if status != http.StatusOK || !strings.Contains(page, signUpTitles["confirmed"][map[string]int{"en": 0, "da": 1}[lang]]) {
+			if status != http.StatusOK || !strings.Contains(page, signUpTitles["ready"][map[string]int{"en": 0, "da": 1}[lang]]) {
 				t.Fatalf("%s: the address was not confirmed: %d", lang, status)
 			}
 		}

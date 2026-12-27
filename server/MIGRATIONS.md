@@ -926,3 +926,16 @@ The migration adds one column to the table of card payments, where the runtime m
 operator's order page shows that moment instead of the planned end. The planned end and the customer's last
 month stay as they are. Subscriptions that ended earlier keep showing the planned end. Apply v118 to both
 stores before deploying the runtime.
+
+## v119 records which workspaces a customer opened
+
+The migration adds one column to the table of workspace names, where the runtime may already insert rows but
+can't change this column later. It stays empty for every workspace that exists today. Apply v119 to both stores
+before deploying the runtime.
+
+## v120 marks the projects the operator starts
+
+The migration adds one column to the table of requests. It says that the operator wrote the request for the
+customer, and every existing request keeps the default: written by the customer. The runtime may already add
+rows there, and can't change the mark later. A feature for an existing project can't have it. Nothing is
+backfilled. Apply v120 to both stores before deploying the runtime.

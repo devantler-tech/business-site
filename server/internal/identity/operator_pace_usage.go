@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -84,11 +85,11 @@ func paceUsageTime(micros int64, unit string) string {
 }
 
 func paceAmount(amount *big.Rat, lang string) string {
-	formatted := strings.TrimSuffix(amount.FloatString(2), ".00")
-	if lang == "da" {
-		formatted = strings.Replace(formatted, ".", ",", 1)
+	minor, err := strconv.ParseInt(strings.Replace(amount.FloatString(2), ".", "", 1), 10, 64)
+	if err != nil {
+		return amount.FloatString(2) + " DKK"
 	}
-	return formatted + " DKK"
+	return dkkMinor(lang, minor)
 }
 
 // Count Pace only when the settled charge matches the agreement for that
