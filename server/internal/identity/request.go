@@ -203,13 +203,18 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		if err = checkPaceRequestLimit(ctx, tx, client, d.Key); err != nil {
 			return projectRequest{}, err
 		}
-	} else if s.orderReady(ctx) {
-		busy, err := requestBusy(ctx, tx, client, d.Key)
-		if err != nil {
+	} else {
+		if err = checkSignUpRequestLimit(ctx, tx, client, d.Key); err != nil {
 			return projectRequest{}, err
 		}
-		if busy {
-			return projectRequest{}, errRequestInProgress
+		if s.orderReady(ctx) {
+			busy, err := requestBusy(ctx, tx, client, d.Key)
+			if err != nil {
+				return projectRequest{}, err
+			}
+			if busy {
+				return projectRequest{}, errRequestInProgress
+			}
 		}
 	}
 	d.ID = secret()
@@ -703,6 +708,10 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, errRequestInProgress) {
 		b.renderNewRequest(w, r, 409, d, "in-progress", requestInputErrors{})
+		return
+	}
+	if errors.Is(err, errSignUpRequestLimit) {
+		b.renderNewRequest(w, r, 409, d, "new-customer-limit", requestInputErrors{})
 		return
 	}
 	if errors.Is(err, errPaceRequestLimit) {
