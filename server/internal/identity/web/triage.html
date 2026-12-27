@@ -536,6 +536,8 @@
     <p>{{if eq .Lang "da"}}Du tager udgangspunkt i version{{else}}Starting from version{{end}} {{$draft.Version}}.</p>
     {{else if .GeneratedOK}}
     <p>{{if eq .Lang "da"}}Vi har udfyldt et forslag med katalogets priser inkl. moms. Tilpas det til kundens opgave.{{else}}The starting offer uses the catalogue prices including VAT. Adjust it to the client’s request.{{end}}</p>
+    {{end}}{{with (index .Requests 0).Language}}{{/* cspell:words skrev */}}
+    <p>{{if eq $.Lang "da"}}Kunden skrev på {{if eq . "da"}}dansk{{else}}engelsk{{end}}. Skriv tilbuddet på samme sprog.{{else}}The client wrote in {{if eq . "da"}}Danish{{else}}English{{end}}. Write the offer in the same language.{{end}}</p>
     {{end}}{{if and .AgentDraft (not .OfferCorrection) (not .UseAgentDraft)}}
     <p><a href="{{template `request-inbox-query` .}}&amp;draft=agent#offer-editor-title">{{if eq .Lang "da"}}Gennemgå det seneste forslag fra en agent{{else}}Review latest agent draft{{end}}</a></p>{{end}}
   </div>
