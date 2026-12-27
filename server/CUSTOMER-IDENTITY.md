@@ -516,9 +516,6 @@ again within 24 hours and the rest is done. `portal_workspace_settings.signed_up
 customer opened the workspace, and is empty for the ones we invited.
 [ADR 0034](../docs/adr/0034-sign-up-account.md) explains why.
 
-The workspace list shows which workspaces a customer opened and on which day. Once there is one, the list can show
-only those, or only the ones we created.
-
 A workspace that a customer opened can have 3 open requests at a time until its first order. A closed
 request no longer counts. Projects that we started for the customer don't count either.
 Workspaces we invited have no such limit.
