@@ -1,3 +1,4 @@
+// cspell:words conname connamespace Freja
 package identity
 
 import (
