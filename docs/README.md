@@ -266,8 +266,8 @@ and the privacy notice includes the same choices.
 The default-off `FEATURE_STATISTICS_QUESTION` also asks a visitor who has not answered, one screen
 down so that the panel never covers the first contact button; closing it then counts as a no. It is
 not shown when the browser sends Do Not Track or storage is blocked. The same flag switches the
-privacy notice to the text that describes this. No profile in `scripts/package-runtime.sh` enables
-it yet; the change that does also updates the privacy notice's date.
+privacy notice to the text that describes this. `scripts/package-runtime.sh` enables it only in the
+production template.
 
 The only value this controller stores is `devantler-statistics-consent` in `localStorage`: the answer
 and its date, expiring after 12 months.

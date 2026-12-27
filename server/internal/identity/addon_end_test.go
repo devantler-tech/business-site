@@ -4,6 +4,7 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +66,11 @@ func TestAddonEndOnTheInvoicePath(t *testing.T) {
 	}
 	if later := periodMonthly(317400, addons, next); later != 309900 {
 		t.Fatalf("next month charges %d, want 3174 DKK less 75 DKK", later)
+	}
+	for lang, want := range map[string]string{"en": "<dt>Monthly amount from " + next + "</dt><dd>3099 DKK</dd>", "da": "<dt>Månedsbeløb fra " + next + "</dt><dd>3099 DKK</dd>"} {
+		if page := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang="+lang); strings.Count(page, want) != 1 {
+			t.Errorf("%s: the order page does not show the amount from next month", lang)
+		}
 	}
 	_, cfg := newFakeNumina(t)
 	items, err := b.svc.invoiceItems(t.Context(), cfg, billingCharge{Order: billingOrder{ID: order, Scope: "Fictional scope"}, Period: next, GrossMinor: 309900})
@@ -270,4 +276,33 @@ func emailCardOrder(t *testing.T) (*browserFixture, *fakeStripe) {
 		t.Fatalf("card order=%d", status)
 	}
 	return b, fake
+}
+
+// TestMonthlyAfterEnds names each month in which an ended add-on lowers the amount.
+func TestMonthlyAfterEnds(t *testing.T) {
+	month := func(m time.Month) *time.Time {
+		first := time.Date(2027, m, 1, 0, 0, 0, 0, time.UTC)
+		return &first
+	}
+	order := func(change func(*projectOrder)) projectOrder {
+		o := projectOrder{Collection: "invoice", MonthlyMinor: 60000, Addons: []orderAddon{
+			{ID: "statistics", Kind: "monthly", Quantity: 1, UnitMinor: 7500}, {ID: "email", Kind: "monthly", Quantity: 1, UnitMinor: 7500}}}
+		change(&o)
+		return o
+	}
+	for name, trial := range map[string]struct {
+		order projectOrder
+		want  []monthlyAmount
+	}{
+		"nothing ended":    {order(func(*projectOrder) {}), nil},
+		"one ended":        {order(func(o *projectOrder) { o.Addons[1].LastMonth = month(1) }), []monthlyAmount{{"2027-02", 525}}},
+		"different months": {order(func(o *projectOrder) { o.Addons[0].LastMonth, o.Addons[1].LastMonth = month(3), month(1) }), []monthlyAmount{{"2027-02", 525}, {"2027-04", 450}}},
+		"the same month":   {order(func(o *projectOrder) { o.Addons[0].LastMonth, o.Addons[1].LastMonth = month(12), month(12) }), []monthlyAmount{{"2028-01", 450}}},
+		"all billing ends": {order(func(o *projectOrder) { o.Addons[0].LastMonth, o.End = month(1), &orderEnd{LastMonth: *month(2)} }), nil},
+		"withdrawn":        {order(func(o *projectOrder) { o.Addons[0].LastMonth, o.Withdrawn = month(1), month(1) }), nil},
+	} {
+		if got := trial.order.MonthlyAfterEnds(); !slices.Equal(got, trial.want) {
+			t.Errorf("%s: got %v, want %v", name, got, trial.want)
+		}
+	}
 }

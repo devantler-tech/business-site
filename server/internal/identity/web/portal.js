@@ -94,6 +94,13 @@ for (const field of document.querySelectorAll('input[type="email"]')) {
 
 document.querySelector('#request-corrections')?.focus()
 
+// The offer review is the answer to a form, so going back to it would ask to
+// send that form again. Its place in the history opens the request instead.
+const offerReview = /^(.*\/requests\/[^/]+)\/proposal-review$/.exec(document.location?.pathname)
+if (offerReview) {
+  window.history.replaceState(null, '', `${offerReview[1]}?lang=${document.documentElement.lang}`)
+}
+
 const requestOptions = document.querySelector('[data-request-options]')
 if (requestOptions) {
   const form = requestOptions.closest('form')

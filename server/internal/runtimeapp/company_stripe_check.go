@@ -19,21 +19,51 @@ func VerifyCompanyStripeTest(ctx context.Context, file string) error {
 }
 
 func verifyCompanyStripeTest(ctx context.Context, file string, transport http.RoundTripper) error {
+	client, taxRate, err := companyStripeTestClient(file, transport)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCompanyStripeTestVerification, err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := client.CheckSandboxTaxRate(ctx, taxRate); err != nil {
+		return fmt.Errorf("%w: test tax rate unavailable or unsuitable", ErrCompanyStripeTestVerification)
+	}
+	return nil
+}
+
+// ErrCompanyStripePaceVerification is the sanitized failure for the Pace renewal check.
+var ErrCompanyStripePaceVerification = errors.New("could not verify Pace renewals in company Stripe Test mode")
+
+// VerifyCompanyStripePace runs the portal's own Pace changes through three
+// renewals on a Stripe test clock, with the key and tax rate of company checkout.
+func VerifyCompanyStripePace(ctx context.Context, file string) error {
+	return verifyCompanyStripePace(ctx, file, nil)
+}
+
+func verifyCompanyStripePace(ctx context.Context, file string, transport http.RoundTripper) error {
+	client, taxRate, err := companyStripeTestClient(file, transport)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCompanyStripePaceVerification, err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	if err := client.CheckSandboxPace(ctx, taxRate, 2*time.Second); err != nil {
+		return fmt.Errorf("%w: %w", ErrCompanyStripePaceVerification, err)
+	}
+	return nil
+}
+
+func companyStripeTestClient(file string, transport http.RoundTripper) (*stripe.Client, string, error) {
 	var projection struct {
 		APIKey  string `json:"apiKey"`
 		TaxRate string `json:"taxRate"`
 	}
 	if !readPrivateJSONProjection(file, &projection) {
-		return fmt.Errorf("%w: credential projection unavailable", ErrCompanyStripeTestVerification)
+		return nil, "", errors.New("credential projection unavailable")
 	}
 	client, err := stripe.NewSandbox(projection.APIKey, transport)
 	if err != nil {
-		return fmt.Errorf("%w: restricted test key rejected", ErrCompanyStripeTestVerification)
+		return nil, "", errors.New("restricted test key rejected")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := client.CheckSandboxTaxRate(ctx, projection.TaxRate); err != nil {
-		return fmt.Errorf("%w: test tax rate unavailable or unsuitable", ErrCompanyStripeTestVerification)
-	}
-	return nil
+	return client, projection.TaxRate, nil
 }

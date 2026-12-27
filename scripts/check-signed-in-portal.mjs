@@ -673,6 +673,22 @@ async function passwordTaken(browser, person) {
   return answer === "taken";
 }
 
+/** Try to sign in with this password in a fresh browser, and return what the sign-in service then shows. */
+async function tryPassword(browser, person, password) {
+  const page = await visit(browser);
+  await page.goto(`${portal}/sign-in?lang=en`);
+  await page.fill("#loginName", person.email);
+  await submit(page);
+  // A locked account is refused before the password is asked for.
+  if (await shown(page, "#password")) {
+    await page.fill("#password", password);
+    await submit(page);
+  }
+  const text = await page.locator("body").innerText();
+  await page.context().close();
+  return text;
+}
+
 let lastPage;
 async function visit(browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: "en-GB" });
@@ -798,6 +814,39 @@ async function sessionEnds({ page, from, to }, customer) {
   step("After the session has ended, Requests asks the customer to sign in again, and then it opens.");
 }
 
+/** The two cases in server/SUPPORT.md, "A customer who can't sign in". */
+async function cannotSignIn(browser, page, customer, { api, customers }) {
+  await page.context().close();
+  const { result } = await api("POST", "/v2/users", { queries: [{ emailQuery: { emailAddress: customer.email } }] });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].details.resourceOwner, customers);
+  const account = `/v2/users/${result[0].userId}`;
+  const state = async () => (await api("GET", account)).user.state;
+
+  for (let attempt = 0; (await state()) !== "USER_STATE_LOCKED"; attempt++) {
+    assert.ok(attempt < 10, "wrong passwords never locked the account");
+    await tryPassword(browser, customer, secret());
+  }
+  assert.match(await tryPassword(browser, customer, customer.password), /locked/i);
+  await api("POST", `${account}/unlock`, {});
+  await until("the account to open", async () => (await state()) === "USER_STATE_ACTIVE");
+  const unlocked = await visit(browser);
+  await unlocked.goto(`${portal}/sign-in?lang=en`);
+  const authenticator = customer.authenticator;
+  await signIn(unlocked, customer);
+  assert.equal(customer.authenticator, authenticator, "unlocking the account asked for a new second factor");
+  await unlocked.context().close();
+  step("After too many wrong passwords the account is locked. Once unlocked, the same password and code work again.");
+
+  await api("DELETE", `${account}/totp`);
+  const replaced = await visit(browser);
+  await replaced.goto(`${portal}/sign-in?lang=en`);
+  await signIn(replaced, customer);
+  assert.notEqual(customer.authenticator, authenticator, "the customer did not set up a new authenticator");
+  step("The customer has lost their phone. Once the old authenticator is removed, they add a new one and get in.");
+  return replaced;
+}
+
 /** The operator saves the next version of an offer and shares it with the customer. */
 async function shareOffer(office, request, version, { scope, deliverables, oneTime, monthly }) {
   await office.goto(`${portal}/operator/requests/${request}?lang=en`);
@@ -906,7 +955,8 @@ async function closedAccount(browser, { api, customers, operator }) {
   const session = await reviewEmails(browser, home, customer);
   await sessionEnds(session, customer);
   await acceptedTerms(office, session.page);
-  await session.page.context().close();
+  const back = await cannotSignIn(browser, session.page, customer, { api, customers });
+  await back.context().close();
 
   await (await until("the customer in the directory", () => findCustomer(office, customer.email))).click();
   assert.equal(await office.locator(".customer-account-details .operator-status").innerText(), "Active");

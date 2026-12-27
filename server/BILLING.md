@@ -36,6 +36,16 @@ rate from Stripe and verifies that the rate is active, inclusive, 25% and in
 Test mode with a single read-only API request. A successful checkout and signed
 webhook are verified under Platform #7239.
 
+The standalone `--verify-company-stripe-pace-projection` takes the same file and proves the
+portal's Pace changes against Stripe itself. It creates a Stripe test clock with one test customer
+and three hosting subscriptions, moves the clock past three renewals, and calls the same code as
+the portal to start, repeat, withdraw and end Pace. Every renewal must be charged once, at the
+agreed price with 25% VAT included. The check deletes the clock at the end, and Stripe then deletes
+the customer and subscriptions. Two test prices stay for the next check. The key also needs write
+access to test clocks, customers, prices and subscriptions, and read access to invoices; a missing
+permission is named by its step. If everything passes except a start in the month right after the
+order, the check fails with exactly that reason.
+
 ## Orders: one collection path
 
 Paths below are as the portal serves them at the root of its own host, `portal.devantler.tech`.
@@ -368,7 +378,7 @@ the sale of paces (#891).
   runs in the request's own transaction under a per-client advisory lock, so two at once
   cannot both pass. A retry of the same submission is not a second request.
 - **Finished.** An operator-verified handoff or closeout lets the client send the next request.
-  The operator can also mark a request finished or confirm it will not go ahead
+  The operator can also close a request ("Close this request") or confirm it will not go ahead
   (`POST /operator/requests/{id}/finished`, `portal_request_closures`, migration v26).
   Without hosting there is no limit on requests for quotes.
 - Both need the order gates. With them off there are no orders and no limit.
@@ -446,7 +456,7 @@ the sale of paces (#891).
   - Existing orders retain their recorded timing on retry. Where there was no request to
     start early, work approval waits for the withdrawal period to end (`WORK-APPROVALS.md`).
     Customer receipts explain that rule without inferring the date from the order timestamp.
-  - With it, the operator marks the work **completely finished** once it is
+  - With it, the operator uses **Mark the whole project complete** once the work is finished
     (`portal_order_completions`). That ends the right of withdrawal for an order without
     monthly services: the receipt says so, and a withdrawal is refused. Hosting and Pace are
     not finished with the project (section 18(2)(2)), so an order with them keeps the right. An order without it can be marked finished once its withdrawal
@@ -468,6 +478,24 @@ the sale of paces (#891).
   ended it. The last billed month is the one the subscription had paid in advance when it
   ended. An end that arrives before the subscription's Checkout completion answers `500` when
   it carries the portal's order marker, so Stripe retries it.
+- **Keeping hosting without the card.** A customer who withdraws the permission for card
+  payments, or wants another card, can keep the hosting. The portal cannot change how an
+  order is paid, so a new order takes over. `keep_hosting_test.go` follows these steps:
+  1. Cancel the subscription in the Stripe Dashboard, at once and without a refund. The portal
+     records this month as the last billed one and emails the customer that no more monthly
+     amounts are charged. Don't end the monthly billing in the portal here: that email says
+     that hosting ends.
+  2. Ask the customer to send a new request of the kind **Andre opgaver** / **Other requests**
+     before the month is over. The portal accepts it once the project is handed over or its
+     request is closed.
+  3. Offer the hosting with 0 DKK one time and the price per month the customer has today. This
+     kind of request has no add-ons in the checkout, so count the ones the customer keeps
+     into that price and name them in the offer.
+  4. The customer accepts and orders by invoice or with another card, under the same rules as
+     any order. It is billed from the month after it is placed. Placed a month later, it leaves
+     a month unpaid between the two: waive it, or invoice it in Numina by hand.
+  5. Keep the site running, and record the hosting on the new request. The customer gets a new
+     order confirmation and a new right of withdrawal with it.
 - **Refunds and disputes.** `charge.refunded` (any refunded amount) and
   `charge.dispute.created` record a reversal against the funded charge
   (`portal_charge_reversals`). The charge keeps its settlement, but no longer funds the order,
@@ -610,7 +638,8 @@ has no setting for the invoice design or the email text: both belong to Numina's
 
 The portal sends email through its send-only SES sender. The [deployment settings](../deploy/README.md#portal-email-inputs)
 select the SES API using workload identity or SMTP submission with STARTTLS. Both transports
-use a fixed From address, which defaults to `no-reply@devantler.tech`. The outbox
+use a fixed From address, which defaults to `no-reply@devantler.tech`. A reply goes to
+`ned@devantler.tech`, the address the emails name in their text. The outbox
 retries definite failures and requires reconciliation when acceptance is uncertain.
 While SES is in its sandbox, it delivers only to verified addresses.
 

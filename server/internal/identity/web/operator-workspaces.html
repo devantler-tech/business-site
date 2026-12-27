@@ -1,4 +1,5 @@
 <!doctype html>
+{{/* cspell:words fået logintjenesten vælge adgangskode */}}
 {{define "operator-invite-form"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="invite-title">
   <h2 id="invite-title">{{if eq .Lang "da"}}Invitation{{else}}Invitation details{{end}}</h2>
@@ -18,7 +19,8 @@
     </div>
     {{end}}
     <div><label for="invite-name">{{if eq .Lang "da"}}Fulde navn{{else}}Full name{{end}}</label>
-      <input id="invite-name" name="name" autocomplete="off" maxlength="200" required></div>
+      <input id="invite-name" name="name" autocomplete="off" maxlength="200" aria-describedby="invite-name-help" required>
+      <p id="invite-name-help" class="operator-help">{{if eq .Lang "da"}}Skriv både fornavn og efternavn.{{else}}Enter both first and last name.{{end}}</p></div>
     <div><label for="invite-email">{{if eq .Lang "da"}}E-mail til login{{else}}Sign-in email{{end}}</label>
       <input id="invite-email" name="email" type="email" autocomplete="off" maxlength="254" required></div>
     <p class="operator-help">
@@ -238,6 +240,7 @@
       {{template "operator-person" .Person}}
       <div>
         <span>{{if eq $.Lang "da"}}Udløber{{else}}Expires{{end}} <time datetime="{{.Expires.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Expires.UTC.Format "2006-01-02"}}</time></span>
+        {{if eq .Notice "setup"}}<div class="operator-help">{{if eq $.Lang "da"}}Logintjenesten er bedt om at sende en e-mail med et link til at vælge adgangskode. Har kunden ikke fået den, så inviter samme e-mailadresse igen.{{else}}The sign-in service was asked to email a link for choosing a password. If the customer hasn’t received it, invite the same email address again.{{end}}</div>{{end}}
         {{if eq .Notice "queued"}}<div class="operator-help">{{if eq $.Lang "da"}}E-mail afventer{{else}}Email pending{{end}}</div>{{end}}
         {{if eq .Notice "retrying"}}<div class="operator-help">{{if eq $.Lang "da"}}Sender igen{{else}}Retrying email{{end}}</div>{{end}}
         {{if eq .Notice "unconfirmed"}}<div class="operator-help">{{if eq $.Lang "da"}}Levering af e-mail er ubekræftet{{else}}Email delivery unconfirmed{{end}}</div>{{end}}

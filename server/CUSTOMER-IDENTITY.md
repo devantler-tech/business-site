@@ -603,15 +603,19 @@ and each step that passed. A real Chrome browser then walks these steps:
    accepts it, and the recorded agreement shows the scope, the prices and the time of acceptance.
 8. The operator shares a new offer with another scope and other prices. The agreement still shows
    what the customer accepted.
-9. The operator removes the customer from the workspace. The customer is now a former customer
-   with 30 days until the account has to be deleted, and the password still works.
-10. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
+9. After too many wrong passwords the customer's account is locked. Once it is unlocked, the same
+   password and authenticator work again.
+10. The customer has lost their phone. Once the old authenticator is removed, they add a new one
+    when they sign in.
+11. The operator removes the customer from the workspace. The customer is now a former customer
+    with 30 days until the account has to be deleted, and the password still works.
+12. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
     refuses the old password.
 
 These parts differ from production: payments, invoicing and the staff sign-in are left out, the
 emails end in a local inbox, and the project, client and accounts are created by the script instead
-of the platform's setup job. The account is deleted through the sign-in service's own interface, not
-by pressing the button in its console. A setting that production fills in and the script doesn't know
+of the platform's setup job. The account is unlocked, freed from its authenticator and deleted
+through the sign-in service's own interface, not by pressing the buttons in its console. A setting that production fills in and the script doesn't know
 stops the check.
 
 Contact confirmation is switched off in production, so customers don't see it there yet. The check

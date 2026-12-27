@@ -40,8 +40,8 @@ Afgivet: 22. december 2026 kl. 12.00 (UTC)
 
 Betaling og næste trin
 ----------------------
-Se ordren under "Dine projektforespørgsler":
-https://portal.devantler.tech/sign-in?lang=da
+Se ordren her:
+https://portal.devantler.tech/sign-in?lang=da&request=ABCDEFGHIJKLMNOPQRSTUVWXYZ
 
 Priser
 ------
@@ -76,7 +76,7 @@ func TestDesignedViewHasTheSameWordsAndEscapesCustomerText(t *testing.T) {
 	}
 	designed := brandedHTML("Ordrebekræftelse fra Devantler Tech", designedBody)
 	for _, want := range []string{
-		`<html lang="da">`, `>Åbn portalen</a>`, `href="https://portal.devantler.tech/sign-in?lang=da"`,
+		`<html lang="da">`, `>Åbn portalen</a>`, `href="https://portal.devantler.tech/sign-in?lang=da&amp;request=ABCDEFGHIJKLMNOPQRSTUVWXYZ"`,
 		`&lt;script&gt;`, `<strong>Omfang:</strong>`, `@media(prefers-color-scheme:dark)`,
 	} {
 		if !strings.Contains(designed, want) {

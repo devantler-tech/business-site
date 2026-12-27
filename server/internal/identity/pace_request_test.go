@@ -443,9 +443,9 @@ func TestPaceRequestCanBeMarkedFinishedFromOperatorTriage(t *testing.T) {
 		}
 	}
 	b.client = customer
-	for _, localized := range []struct{ lang, finished, received, date string }{
-		{"en", "Request closed", "Feature request received", "Closed (UTC)"},
-		{"da", "Forespørgsel afsluttet", "Ændringsønske modtaget", "Afsluttet (UTC)"},
+	for _, localized := range []struct{ lang, finished, received, date, zone string }{
+		{"en", "Request closed", "Feature request received", "Closed", "(Danish time"},
+		{"da", "Forespørgsel afsluttet", "Ændringsønske modtaget", "Afsluttet", "(dansk tid"},
 	} {
 		project := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang="+localized.lang)
 		if !strings.Contains(project, `id="pace-queue"`) || strings.Contains(project, receipt.Path) || strings.Contains(project, request.Get("title")) {
@@ -459,7 +459,7 @@ func TestPaceRequestCanBeMarkedFinishedFromOperatorTriage(t *testing.T) {
 			if status != http.StatusOK || !strings.Contains(body, localized.finished) || strings.Contains(body, localized.received) {
 				t.Errorf("%s %s did not show the closed request: %d", localized.lang, path, status)
 			}
-			if path == receipt.Path && (!strings.Contains(body, "<h1>"+request.Get("title")+"</h1>") || !strings.Contains(body, "<dt>"+localized.date+"</dt>")) {
+			if path == receipt.Path && (!strings.Contains(body, "<h1>"+request.Get("title")+"</h1>") || !strings.Contains(body, "<dt>"+localized.date+"</dt>") || !strings.Contains(body, localized.zone+", UTC&#43;0")) {
 				t.Errorf("%s receipt did not lead with the feature and show its closure date", localized.lang)
 			}
 		}

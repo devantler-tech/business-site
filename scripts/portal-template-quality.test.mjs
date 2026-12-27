@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -182,6 +182,12 @@ case " $* " in
   *) printf 'anonymous\\n' >> "$LINK_TEST_TRACE" ;;
 esac
 `, { mode: 0o700 });
+  const wrapper = join(directory, 'wrapper');
+  mkdirSync(wrapper);
+  writeFileSync(join(wrapper, 'lychee'), `#!/bin/bash
+printf 'tolerant\\n' >> "$LINK_TEST_TRACE"
+exit "$LINK_TEST_ORDINARY_STATUS"
+`, { mode: 0o700 });
   writeFileSync(join(directory, 'curl'), `#!/bin/bash
 set -euo pipefail
 test "$1 $2 $3" = "--disable --config -"
@@ -214,6 +220,7 @@ printf '%s' "$LINK_TEST_HTTP_STATUS"
         ...process.env,
         PATH: `${directory}:${process.env.PATH}`,
         GITHUB_TOKEN: credential,
+        LINK_CHECK_WRAPPER: join(directory, 'absent'),
         LINK_TEST_TRACE: trace,
         LINK_TEST_RECORD: `${record}\nfile:///fixture/related.md\nhttps://example.invalid/issue/659\n${record}`,
         LINK_TEST_API_ROUTE: record,
@@ -252,6 +259,10 @@ printf '%s' "$LINK_TEST_HTTP_STATUS"
   assert.deepEqual(run({ GITHUB_TOKEN: 'HIDDEN_BY_MEGALINTER' }), { status: 1, trace: [] });
   assert.deepEqual(run({ GITHUB_TOKEN: 'HIDDEN_BY_MEGALINTER' }, []), { status: 0, trace: ['check'] });
   assert.deepEqual(run({ LINK_TEST_ORDINARY_STATUS: '1' }, []), { status: 1, trace: ['check'] });
+  // Where the shared wrapper is installed, it checks the ordinary links and its verdict counts.
+  assert.deepEqual(run({ LINK_CHECK_WRAPPER: wrapper }, []), { status: 0, trace: ['tolerant'] });
+  assert.deepEqual(run({ LINK_CHECK_WRAPPER: wrapper, LINK_TEST_ORDINARY_STATUS: '2' }, []), { status: 2, trace: ['tolerant'] });
+  assert.deepEqual(run({ LINK_CHECK_WRAPPER: wrapper }), { status: 0, trace: ['discover', 'github'] });
 });
 
 const lint = files => runChecker('htmlhint', ['--config', configPath, ...files]);
