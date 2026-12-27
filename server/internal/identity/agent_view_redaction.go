@@ -124,7 +124,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[customerWorkspaceChoice](): {"ID": agentSafe, "Name": agentName},
 	reflect.TypeFor[featureState]():            {"Pace": agentSafe},
 	reflect.TypeFor[homeOfferAction]():         {"ID": agentSafe, "Title": agentFreeText},
-	reflect.TypeFor[homeRequestSummary]():      {"ID": agentSafe, "Stage": agentSafe, "Title": agentFreeText},
+	reflect.TypeFor[homeRequestSummary]():      {"ID": agentSafe, "Stage": agentSafe, "Title": agentFreeText, "ProjectTitle": agentFreeText},
 	reflect.TypeFor[hostingCoverage]():         {"Scope": agentFreeText, "State": agentSafe},
 	reflect.TypeFor[hostingNoticeDecision](): {
 		"Basis": agentFreeText, "DeliveryStatus": agentSafe, "Facts": agentFreeText, "Measure": agentFreeText,
@@ -172,8 +172,9 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"ProcessingTitle": agentSafe,
 	},
 	reflect.TypeFor[paceChangeReview]():  {"Previous": agentSafe, "TermsHash": agentSafe},
-	reflect.TypeFor[paceProjectOption](): {"Order": agentSafe, "Title": agentFreeText},
+	reflect.TypeFor[paceProjectOption](): {"Order": agentSafe, "Request": agentSafe, "Product": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[paceReview]():        {"Key": agentSafe, "Kind": agentSafe, "Reason": agentFreeText},
+	reflect.TypeFor[paceRelease]():       {"Key": agentSafe},
 	reflect.TypeFor[paceUsageSummary](): {
 		"FundedTime": agentSafe, "Month": agentSafe, "Paid": agentSafe, "PerHour": agentSafe, "Worked": agentSafe,
 	},
@@ -183,12 +184,13 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[pageData](): {
 		"Action": agentSafe, "AppointmentDate": agentSafe, "AppointmentFirstDate": agentSafe,
 		"AppointmentLastDate": agentSafe, "AppointmentNextDay": agentSafe, "AppointmentPreviousDay": agentSafe,
-		"AppointmentRetryURL": agentSafe, "Back": agentSafe, "Boundary": agentSafe, "BrokerURL": agentSafe,
+		"AppointmentRetryURL": agentSafe, "Back": agentSafe, "Boundary": agentSafe, "BrokerURL": agentSafe, "SignInRequest": agentSafe,
 		"CSRF": agentSafe, "Client": agentName, "Dark": agentSafe, "Error": agentSafe, "IdentityHost": agentSafe,
 		"InboxReturnURL": agentSafe, "Intro": agentSafe, "InviteWorkspace": agentSafe, "Kind": agentSafe,
 		"Lang": agentSafe, "LanguageURL": agentSafe, "Light": agentSafe, "Logout": agentSafe, "Operator": agentSafe,
-		"RequestID": agentSafe, "RetryURL": agentSafe, "System": agentSafe, "Theme": agentSafe, "Title": agentFreeText, "Unavailable": agentSafe,
+		"RequestID": agentSafe, "RetryURL": agentSafe, "System": agentSafe, "Theme": agentSafe, "Title": agentFreeText, "Unavailable": agentSafe, "UnsentTexts": agentFreeText,
 	},
+	reflect.TypeFor[mailAttention](): {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[paymentAttention](): {
 		"Collection": agentSafe, "Currency": agentSafe, "Kind": agentSafe, "Period": agentSafe, "Reference": agentIdentifier, "Request": agentSafe, "Title": agentFreeText,
 	},
@@ -203,6 +205,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[projectOrder]():            {"Acceptance": agentSafe, "Collection": agentSafe, "ID": agentSafe},
 	reflect.TypeFor[projectProgressPage]():     {"CloseoutNote": agentFreeText, "Key": agentSafe, "Status": agentSafe},
 	reflect.TypeFor[projectProgressUpdate]():   {"Stage": agentSafe},
+	reflect.TypeFor[proposalVisibility]():      {"Mail": agentSafe},
 	reflect.TypeFor[projectProposal](): {
 		"AgentDraftID": agentSafe, "CataloguePriceKey": agentSafe, "ContentSHA256": agentSafe, "Currency": agentSafe,
 		"Deliverables": agentFreeText, "Key": agentSafe, "MonthlyTerms": agentFreeText, "OneTimeTerms": agentFreeText,
@@ -223,7 +226,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[requestInputErrors]():  {"Brief": agentSafe, "Title": agentSafe},
 	reflect.TypeFor[requestPageData](): {
 		"CardHold": agentSafe, "PaymentReturned": agentSafe, "ContactEditURL": agentSafe, "FormError": agentSafe, "HistoryNewer": agentSafe, "HistoryOlder": agentSafe, "RecordedStages": agentSafe, "OrderAcceptance": agentSafe,
-		"OrderTermsHash": agentSafe, "PaceAgreementID": agentSafe, "View": agentSafe, "WithdrawalName": agentName,
+		"OfferVAT": agentSafe, "OrderTermsHash": agentSafe, "PaceAgreementID": agentSafe, "View": agentSafe, "WithdrawalName": agentName,
 	},
 	reflect.TypeFor[requestPreferences]():        {"Addons": agentSafe, "Hosting": agentSafe, "Pace": agentSafe},
 	reflect.TypeFor[staleWorkspaceInvitations](): {"Name": agentName, "Workspace": agentSafe},
@@ -276,6 +279,7 @@ const (
 
 var agentViewUnexported = map[reflect.Type]map[string]agentHidden{
 	reflect.TypeFor[projectOrder]():    {"appointment": agentUnread, "processing": agentUnread},
+	reflect.TypeFor[projectRequest]():  {"lang": agentUnread},
 	reflect.TypeFor[offerCorrection](): {"form": agentAbsent, "draft": agentAbsent, "filters": agentAbsent},
 }
 

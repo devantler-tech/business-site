@@ -106,13 +106,16 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['tabular-nums'],
   }, {
     filename: 'server/internal/identity/offerings.json',
-    words: ['aftalen', 'almindelig', 'applikation', 'arbejdsgange', 'beregning', 'beskriver', 'betydning', 'bryder', 'databehandling', 'enkelte', 'fejlrettelser', 'groft', 'hostet', 'hostingpris', 'højere', 'kortere', 'leveringsdato', 'loven', 'mindst', 'måneds', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'skriftligt', 'større', 'størrelser', 'udgangen', 'udgifter', 'udvikling', 'varsel', 'varslet'],
+    words: ['aftalen', 'almindelig', 'applikation', 'arbejdsgange', 'beregning', 'beskriver', 'betydning', 'bryder', 'databehandling', 'enkelte', 'fejlrettelser', 'groft', 'hostet', 'hostingpris', 'højere', 'kortere', 'leveringsdato', 'loven', 'mindst', 'måneds', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'siger', 'skriftligt', 'står', 'større', 'størrelser', 'udgangen', 'udgifter', 'udvikling', 'varsel', 'varslet'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['Betalingsmåder', 'derefter', 'færre', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig', 'bestille', 'fristen', 'kalenderdag', 'kalenderdage', 'Leveringsfrist', 'Leveringsfristen', 'regnes'],
   }, {
     filename: 'server/internal/identity/{pace_request_test.go,web/requests.html}',
-    words: ['ændringsønsker'],
+    words: ['arbejder', 'gennemgår', 'ændringsønske', 'ændringsønsker'],
+  }, {
+    filename: 'server/internal/identity/{pace_release_test.go,web/triage.html}',
+    words: ['dyrere', 'Frigiv', 'frigive', 'frigiver', 'Frigivet', 'hverken'],
   }, {
     filename: 'server/internal/identity/{portal_mail.go,proposal_delivery_test.go,web/portal.html,web/triage.html}',
     words: ['leveringsfrist'],
