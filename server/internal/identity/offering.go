@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // offerings.json mirrors the published offerings and VAT-inclusive prices
@@ -34,13 +35,15 @@ type publishedOffering struct {
 }
 
 // launchOffer is the published launch discount: `Percent` off the one-time price for
-// the first `Limit` customers whose order includes hosting. Hosting stays at full
-// price. Applying it and counting customers belong to quotes, orders and invoices.
+// the first `Limit` customers whose order includes hosting, on orders placed before
+// `Until`. Hosting stays at full price. Applying it and counting customers belong to
+// quotes, orders and invoices.
 type launchOffer struct {
 	Percent         int64             `json:"percent"`
 	Limit           int64             `json:"limit"`
 	AppliesTo       string            `json:"appliesTo"`
 	RequiresHosting bool              `json:"requiresHosting"`
+	Until           time.Time         `json:"until"`
 	Text            map[string]string `json:"text"`
 }
 
@@ -68,6 +71,7 @@ type offeringCatalogue struct {
 	Offerings      []publishedOffering `json:"offerings"`
 	Hosting        map[string]string   `json:"hosting"`
 	PaceHosting    map[string]string   `json:"paceHosting"`
+	HostingEnd     map[string]string   `json:"hostingEnd"` // our notice and the handover, which the terms leave to the offer
 	VAT            map[string]string   `json:"vat"`
 	LaunchDiscount *launchOffer        `json:"launchDiscount"`
 	Consultation   map[string]string   `json:"consultation"`
@@ -86,13 +90,16 @@ func mustOfferings(raw []byte) offeringCatalogue {
 	}
 	// The portal implements only this rule; a catalogue that says otherwise
 	// must not change what orders cost without a code change.
-	if d := c.LaunchDiscount; d != nil && (d.Percent < 1 || d.Percent > 99 || d.Limit < 1 || d.AppliesTo != "setup" || !d.RequiresHosting || d.Text["en"] == "" || d.Text["da"] == "") {
+	if d := c.LaunchDiscount; d != nil && (d.Percent < 1 || d.Percent > 99 || d.Limit < 1 || d.AppliesTo != "setup" || !d.RequiresHosting || d.Until.IsZero() || d.Text["en"] == "" || d.Text["da"] == "") {
 		panic("identity: unsupported launch discount in embedded offerings")
 	}
 	if !validAddons(c) {
 		panic("identity: invalid add-ons in embedded offerings")
 	}
 	for _, lang := range []string{"en", "da"} {
+		if c.HostingEnd[lang] == "" {
+			panic("identity: missing hosting end terms in embedded offerings")
+		}
 		if c.PaceHosting[lang] == "" {
 			panic("identity: missing Pace hosting terms in embedded offerings")
 		}
@@ -107,7 +114,7 @@ func mustOfferings(raw []byte) offeringCatalogue {
 }
 
 // generatedProposal drafts a proposal version from the request's published
-// offering, in the operator's page language (ADR 0030, #552). Prices are the
+// offering, in lang (ADR 0030, #552): the customer's language when it is known. Prices are the
 // published VAT-inclusive totals in minor units. A request outside the published
 // offerings has no generated version: its scope and price are set by hand.
 // The draft is only a starting value; the operator still saves and shares it.
@@ -125,7 +132,7 @@ func generatedProposal(product, title, lang string, paceOffer bool) (projectProp
 		}
 		return projectProposal{
 			Scope:        t.Title + ": " + strings.TrimSpace(title) + "\n\n" + t.Description,
-			Deliverables: "- " + strings.Join(t.Includes, "\n- "),
+			Deliverables: "- " + strings.Join(t.Includes, "\n- ") + "\n- " + offerings.HostingEnd[lang],
 			Currency:     "DKK",
 			OneTimeMinor: o.SetupDKK * 100,
 			MonthlyMinor: o.MonthlyDKK * 100,
@@ -144,6 +151,9 @@ func catalogueProposal(request projectRequest, lang string, paceOffer bool) (pro
 	if request.Preferences.Hosting == "standalone" {
 		draft.MonthlyMinor = 0
 		draft.MonthlyTerms = ""
+		for _, end := range offerings.HostingEnd {
+			draft.Deliverables = strings.TrimSuffix(draft.Deliverables, "\n- "+end)
+		}
 	}
 	// The price fingerprint is language-independent and cannot select a price.
 	// The save transaction independently rebuilds it for the same request.

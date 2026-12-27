@@ -102,29 +102,56 @@ func openMigrationPool(ctx context.Context, filename string, projected bool, app
 var ErrRetention = errors.New("portal retention purge failed")
 
 // PurgeRetention deletes the portal records of every former client whose
-// memberships all ended more than identity.RetentionYears ago. It runs as the
-// migration role, which owns the complete schema, and reports only how many
-// clients lost records. With projected, the connection file is a Kubernetes
-// Secret projection for this job's group, as for MigrateDatabase.
-func PurgeRetention(ctx context.Context, filename string, projected bool) (int, error) {
+// memberships all ended more than identity.RetentionYears ago, and every report
+// of illegal content whose case closed identity.HostingReportRetentionYears ago.
+// It runs as the migration role, which owns the complete schema, and reports only
+// how many clients lost records and how many reports went. Either deletion runs
+// when the other fails, and any failure fails the command. With projected, the
+// connection file is a Kubernetes Secret projection for this job's group, as for
+// MigrateDatabase.
+func PurgeRetention(ctx context.Context, filename string, projected bool) (clients, reports int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	if ctx.Err() != nil || !filepath.IsAbs(filename) {
-		return 0, ErrRetention
+		return 0, 0, ErrRetention
 	}
 	pool, _, err := openMigrationPool(ctx, filename, projected, "business-site-retention")
 	if err != nil {
-		return 0, ErrRetention
+		return 0, 0, ErrRetention
 	}
 	defer pool.Close()
 	if !migrationRoleAllowed(ctx, pool, true) {
-		return 0, ErrRetention
+		return 0, 0, ErrRetention
 	}
-	purged, err := identity.PurgeExpiredClients(ctx, pool, time.Now())
+	now := time.Now()
+	reports, reportErr := identity.PurgeClosedHostingReports(ctx, pool, now)
+	clients, clientErr := identity.PurgeExpiredClients(ctx, pool, now)
+	if reportErr != nil || clientErr != nil {
+		return clients, reports, ErrRetention
+	}
+	return clients, reports, nil
+}
+
+// ErrWeeklyNumbers is the entire public diagnostic of the weekly business numbers.
+var ErrWeeklyNumbers = errors.New("weekly business numbers failed")
+
+// WeeklyNumbers reads the business totals as the migration role. A missing relation
+// leaves its own number unknown, so the schema need not be complete.
+func WeeklyNumbers(ctx context.Context, filename string, projected bool) (identity.WeeklyNumbers, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	if ctx.Err() != nil || !filepath.IsAbs(filename) {
+		return identity.WeeklyNumbers{}, ErrWeeklyNumbers
+	}
+	pool, _, err := openMigrationPool(ctx, filename, projected, "business-site-weekly-numbers")
 	if err != nil {
-		return purged, ErrRetention
+		return identity.WeeklyNumbers{}, ErrWeeklyNumbers
 	}
-	return purged, nil
+	defer pool.Close()
+	if !migrationRoleAllowed(ctx, pool, false) {
+		return identity.WeeklyNumbers{}, ErrWeeklyNumbers
+	}
+	return identity.ReadWeeklyNumbers(ctx, pool, time.Now()), nil
 }
 
 // migrationRoleAllowed checks authority before DDL and a complete owned schema
@@ -141,11 +168,11 @@ func migrationRoleAllowed(ctx context.Context, pool *pgxpool.Pool, complete bool
  AND NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND starts_with(p.proname,'portal_') AND p.proowner<>r.oid)
  AND (NOT $1::boolean OR (
    SELECT bool_and(c.oid IS NOT NULL AND c.relowner=r.oid AND c.relkind IN ('r','p'))
-   FROM unnest(ARRAY['portal_schema_version','portal_login_attempts','portal_invitations','portal_memberships','portal_membership_transitions','portal_sessions','portal_contacts','portal_requests','portal_proposals','portal_proposal_visibility','portal_proposal_reviews','portal_proposal_acceptances','portal_invoices','portal_credit_transfers','portal_credit_revisions','portal_work_approvals','portal_work_revocations','portal_work_current','portal_orders','portal_order_charges','portal_numina_contacts','portal_card_checkouts','portal_stripe_events','portal_company_stripe_checkout_intents','portal_company_stripe_checkouts','portal_company_stripe_invoices','portal_order_ends','portal_card_cancellations','portal_charge_reversals','portal_order_withdrawals','portal_withdrawal_cancellations','portal_order_completions','portal_withdrawal_settlements','portal_mail_outbox','portal_mail_deliveries','portal_launch_places','portal_order_addons','portal_request_closures','portal_addon_ends','portal_addon_removals','portal_operator_audit','portal_issue_reports','portal_hosting_notice_receipts','portal_hosting_notice_decisions','portal_hosting_notice_outcomes','portal_hosting_notice_statements']) managed(name)
+   FROM unnest(ARRAY['portal_schema_version','portal_login_attempts','portal_invitations','portal_memberships','portal_membership_transitions','portal_sessions','portal_contacts','portal_requests','portal_proposals','portal_proposal_visibility','portal_proposal_reviews','portal_proposal_acceptances','portal_invoices','portal_credit_transfers','portal_credit_revisions','portal_work_approvals','portal_work_revocations','portal_work_current','portal_orders','portal_order_charges','portal_numina_contacts','portal_card_checkouts','portal_stripe_events','portal_company_stripe_checkout_intents','portal_company_stripe_checkouts','portal_company_stripe_invoices','portal_order_ends','portal_card_cancellations','portal_charge_reversals','portal_card_money','portal_order_withdrawals','portal_withdrawal_cancellations','portal_order_completions','portal_withdrawal_settlements','portal_mail_outbox','portal_mail_deliveries','portal_invoice_mails','portal_offer_mails','portal_launch_places','portal_order_addons','portal_request_closures','portal_addon_ends','portal_addon_removals','portal_operator_audit','portal_issue_reports','portal_hosting_notice_receipts','portal_hosting_notice_decisions','portal_hosting_notice_outcomes','portal_hosting_notice_statements']) managed(name)
    LEFT JOIN pg_class c ON c.relname=managed.name AND c.relnamespace='public'::regnamespace))
  AND (NOT $1::boolean OR (
    SELECT bool_and(c.oid IS NOT NULL AND c.relowner=r.oid AND c.relkind::text=managed.kind)
-   FROM (VALUES ('portal_pace_changes','v'),('portal_pace_agreements','r'),('portal_pace_notice_receipts','r')) managed(name,kind)
+   FROM (VALUES ('portal_pace_changes','v'),('portal_pace_agreements','r'),('portal_pace_notice_receipts','r'),('portal_pace_releases','r')) managed(name,kind)
    LEFT JOIN pg_class c ON c.relname=managed.name AND c.relnamespace='public'::regnamespace))
  AND (NOT $1::boolean OR (
    SELECT bool_and(t.oid IS NOT NULL AND t.typtype='d' AND t.typowner=r.oid AND t.typbasetype=managed.base::regtype)

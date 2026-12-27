@@ -9,11 +9,20 @@ function keys(value, allowed) {
   assert.deepEqual(Object.keys(value).sort(), [...allowed].sort());
 }
 
+/** The pod settings every Job and CronJob must have: no restarts, no cluster token, no root. */
+const hardenedPod = {
+  restartPolicy: "Never",
+  automountServiceAccountToken: false,
+  enableServiceLinks: false,
+  securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: { type: "RuntimeDefault" } },
+};
+const hardenedContainer = { allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } };
+
 /** Admit only this application's dormant public package; return its runtime spec. */
 export function validateTenantPackage(input) {
   assert.ok(typeof input === "string" && Buffer.byteLength(input) <= 262144, "input size");
   const docs = yaml.loadAll(input);
-  assert.equal(docs.length, 11, "resource count");
+  assert.equal(docs.length, 13, "resource count");
   const named = (kind, name) => docs.find((d) => d?.kind === kind && d?.metadata?.name === name);
   const app = named("WebApp", "business-site");
   const network = named("CiliumNetworkPolicy", "business-site");
@@ -132,16 +141,13 @@ export function validateTenantPackage(input) {
       template: {
         metadata: { labels: { "app.kubernetes.io/name": name } },
         spec: {
-          restartPolicy: "Never",
-          automountServiceAccountToken: false,
-          enableServiceLinks: false,
-          securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: { type: "RuntimeDefault" } },
+          ...hardenedPod,
           containers: [{
             name: "migrate",
             image: spec.image,
             args: ["--migrate", "--migration-database-projection", "/run/portal-migration/database-url", "--runtime-role", runtimeRole],
             resources: { requests: { cpu: "10m", memory: "32Mi" }, limits: { cpu: "500m", memory: "128Mi" } },
-            securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } },
+            securityContext: hardenedContainer,
             volumeMounts: [
               { name: "migration", mountPath: "/run/portal-migration", readOnly: true },
               { name: "tmp", mountPath: "/tmp" },
@@ -167,33 +173,92 @@ export function validateTenantPackage(input) {
     migrationJob("business-site-portal-migration", "business-site-portal-db-migration", "portal_web"),
     migrationJob("business-site-practice-migration", "business-site-practice-migration", "portal_preview_web"),
   ]);
-  // The retention CronJob runs this release's image once a day with only
-  // the purge and the migration Job's Secret, label and pod hardening.
+  // The retention purge and the weekly numbers run this release's image once a day with
+  // only their own option and the migration Job's Secret, label and pod hardening.
   const [job] = jobs;
-  assert.deepEqual(named("CronJob", "business-site-portal-retention"), {
+  const daily = (name, { schedule, failed, component, container, option, pull = {} }) => ({
     apiVersion: "batch/v1",
     kind: "CronJob",
-    metadata: { name: "business-site-portal-retention", namespace: "business-site" },
+    metadata: { name, namespace: "business-site" },
     spec: {
-      schedule: "17 3 * * *",
+      schedule,
       timeZone: "Europe/Copenhagen",
       concurrencyPolicy: "Forbid",
       startingDeadlineSeconds: 3600,
       successfulJobsHistoryLimit: 1,
+      failedJobsHistoryLimit: failed,
+      jobTemplate: {
+        spec: {
+          backoffLimit: 0,
+          activeDeadlineSeconds: 300,
+          template: {
+            metadata: { labels: { "app.kubernetes.io/name": "business-site-portal-migration", "app.kubernetes.io/component": component } },
+            spec: {
+              ...job.spec.template.spec,
+              containers: [{
+                ...job.spec.template.spec.containers[0],
+                name: container,
+                args: [option, "--migration-database-projection", "/run/portal-migration/database-url"],
+                ...pull,
+              }],
+            },
+          },
+        },
+      },
+    },
+  });
+  assert.deepEqual(named("CronJob", "business-site-portal-retention"), daily("business-site-portal-retention", {
+    schedule: "17 3 * * *", failed: 3, component: "retention-purge", container: "purge", option: "--retention-purge",
+  }));
+  assert.deepEqual(named("CronJob", "business-site-weekly-numbers"), daily("business-site-weekly-numbers", {
+    schedule: "17 4 * * *", failed: 1, component: "weekly-numbers", container: "report", option: "--weekly-numbers",
+    pull: { imagePullPolicy: "Always" },
+  }));
+  // Keep the sign-in check independent of both the serving and purge identities.
+  const monitor = "business-site-customer-retention";
+  assert.deepEqual(named("CronJob", monitor), {
+    apiVersion: "batch/v1",
+    kind: "CronJob",
+    metadata: { name: monitor, namespace: "business-site" },
+    spec: {
+      suspend: true,
+      schedule: "17 5 * * *",
+      timeZone: "Europe/Copenhagen",
+      concurrencyPolicy: "Forbid",
+      startingDeadlineSeconds: 300,
+      successfulJobsHistoryLimit: 3,
       failedJobsHistoryLimit: 3,
       jobTemplate: {
         spec: {
           backoffLimit: 0,
           activeDeadlineSeconds: 300,
           template: {
-            metadata: { labels: { "app.kubernetes.io/name": "business-site-portal-migration", "app.kubernetes.io/component": "retention-purge" } },
+            metadata: { labels: { "app.kubernetes.io/name": monitor } },
             spec: {
-              ...job.spec.template.spec,
+              ...hardenedPod,
+              serviceAccountName: "default",
               containers: [{
-                ...job.spec.template.spec.containers[0],
-                name: "purge",
-                args: ["--retention-purge", "--migration-database-projection", "/run/portal-migration/database-url"],
+                name: "check",
+                image: spec.image,
+                imagePullPolicy: "Always",
+                args: ["--check-customer-retention-projection", "/run/customer-retention/settings"],
+                terminationMessagePath: "/dev/termination-log",
+                terminationMessagePolicy: "File",
+                resources: { requests: { cpu: "10m", memory: "32Mi" }, limits: { cpu: "500m", memory: "128Mi" } },
+                securityContext: hardenedContainer,
+                volumeMounts: [
+                  { name: "reader", mountPath: "/run/customer-retention", readOnly: true },
+                  { name: "tmp", mountPath: "/tmp" },
+                ],
               }],
+              volumes: [{
+                name: "reader",
+                secret: {
+                  secretName: monitor,
+                  defaultMode: 0o400,
+                  items: ["settings", "ca.crt", "reader-token"].map((key) => ({ key, path: key })),
+                },
+              }, { name: "tmp", emptyDir: { medium: "Memory", sizeLimit: "1Mi" } }],
             },
           },
         },
@@ -230,13 +295,10 @@ export function validateTenantPackage(input) {
           template: {
             metadata: { labels: { "app.kubernetes.io/name": "bookkeeper" } },
             spec: {
-              restartPolicy: "Never",
-              automountServiceAccountToken: false,
-              enableServiceLinks: false,
-              securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532, fsGroup: 65532, seccompProfile: { type: "RuntimeDefault" } },
+              ...hardenedPod,
               containers: [{
                 name: "bookkeeper",
-                securityContext: { allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } },
+                securityContext: hardenedContainer,
                 image: "ghcr.io/devantler-tech/bookkeeper@sha256:2d5c3282c0859d6c8e2439c4ba41f89af09240436ebc60448e747f7063775cac",
                 args: [
                   "collect-vouchers",

@@ -61,7 +61,7 @@ func (q *queueFixture) project(t *testing.T, id, workspace string, sent time.Tim
 	ctx := t.Context()
 	fixtureExec(t, q.owner, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
  VALUES($1,$2,$1,'website','Site of '||$2,'Brief of '||$2,$3)`, id, workspace, sent)
-	proposal := projectProposal{Key: secret(), Scope: "Scope of " + workspace, Deliverables: "Deliverables of " + workspace, Currency: "DKK", OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting and routine maintenance"}
+	proposal := projectProposal{Key: secret(), Scope: "Scope of " + workspace, Deliverables: "Deliverables of " + workspace, Currency: "DKK", OneTimeMinor: 299500, MonthlyMinor: 9900, OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting and routine maintenance", Processing: fixtureProcessingSchedule}
 	if err := q.svc.persistProposal(ctx, q.operator, id, proposal); err != nil {
 		t.Fatal(err)
 	}

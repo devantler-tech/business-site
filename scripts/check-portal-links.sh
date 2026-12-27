@@ -7,6 +7,9 @@ export LC_ALL=C
 readonly github_record='^https://api\.github\.com/repos/(devantler-tech/(business-site|monorepo)/(issues|pulls)/[1-9][0-9]*|justinas/nosurf/security-advisories/GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$'
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 readonly root
+# The shared lint workflow puts a program with Lychee's name here. It warns about a site that
+# does not answer, and still fails for a link that is wrong.
+readonly tolerant="${LINK_CHECK_WRAPPER:-/github/runner_temp/tolerate-unavailable-sites}"
 case "${1:-}" in
 -h | --help | -V | --version) exec lychee "$@" ;;
 esac
@@ -32,6 +35,7 @@ case "${1:-}" in
 --github-records) shift ;;
 *)
   prepare_checker "$@"
+  if [[ -x "$tolerant/lychee" ]]; then PATH="$tolerant:$PATH"; fi
   lychee "$@" --exclude "$github_record"
   exit
   ;;

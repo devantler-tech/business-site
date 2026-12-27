@@ -65,7 +65,7 @@ test("generated workload inventory is complete and ownership controls are explic
   const result = admissionFixtures(source, tenantFixtureLabels, objects);
   assert.equal(result.status, 0, result.stderr);
   const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
-  assert.equal(fixtures.length, 74);
+  assert.equal(fixtures.length, 82);
   assert.equal(new Set(fixtures.map(({ label }) => label)).size, fixtures.length);
   const generated = fixtures.filter(({ label }) => label.startsWith("generated-"));
   assert.equal(generated.length, 26);
@@ -120,14 +120,14 @@ function renderedAdmissionContext() {
 test("admission uses each rendered workload and an isolated refusal control", () => {
   const { documents, fixtures: renderedFixtures } = renderedAdmissionContext();
   const fixtures = renderedFixtures.filter((fixture) => /^(WebApp|Job|CronJob)-/.test(fixture.label));
-  assert.equal(fixtures.length, 20);
-  assert.equal(new Set(fixtures.map((f) => f.label)).size, 20);
+  assert.equal(fixtures.length, 28);
+  assert.equal(new Set(fixtures.map((f) => f.label)).size, 28);
   const denyJob = (object) => { object.spec.template.spec.containers[0].securityContext.privileged = true; };
   for (const [kind, name, policy, deny] of [
     ["WebApp", "business-site", "restrict-tenant-webapps", (object) => { object.spec.name = "fictional-other-tenant"; }],
     ["Job", "business-site-portal-migration", "validate-pod-security", denyJob],
     ["Job", "business-site-practice-migration", "validate-pod-security", denyJob],
-    ...["business-site-portal-retention", "bookkeeper"].map((name) => ["CronJob", name, "validate-pod-security", (object) => {
+    ...["business-site-portal-retention", "business-site-weekly-numbers", "business-site-customer-retention", "bookkeeper"].map((name) => ["CronJob", name, "validate-pod-security", (object) => {
       object.spec.jobTemplate.spec.template.spec.containers[0].securityContext.privileged = true;
     }]),
   ]) {
@@ -156,7 +156,7 @@ test("admission uses each rendered workload and an isolated refusal control", ()
 test("direct tenant resources carry their rendered objects and actual namespace policy context", () => {
   const { documents, fixtures: renderedFixtures } = renderedAdmissionContext();
   const fixtures = renderedFixtures.filter(({ label }) => !label.startsWith("generated-"));
-  assert.equal(fixtures.length, 48);
+  assert.equal(fixtures.length, 56);
   assert.equal(new Set(fixtures.map((fixture) => fixture.label)).size, fixtures.length);
   const namespace = { apiVersion: "v1", kind: "Namespace", metadata: {
     name: "business-site", labels: tenantFixtureLabels,
@@ -538,6 +538,12 @@ for (const [name, mutate] of [
   ["a retention pod with a service-account token", (d) => { d[7].spec.jobTemplate.spec.template.spec.automountServiceAccountToken = true; }],
   ["the web runtime Secret in the retention CronJob", (d) => { d[7].spec.jobTemplate.spec.template.spec.volumes[0].secret.secretName = "business-site-runtime"; }],
   ["a retention pod labelled as the web workload", (d) => { d[7].spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"] = "business-site"; }],
+  ["a missing weekly numbers CronJob", (d) => { d.splice(12, 1); }],
+  ["a weekly numbers CronJob on another image", (d) => { d[12].spec.jobTemplate.spec.template.spec.containers[0].image = `ghcr.io/devantler-tech/business-site@sha256:${"a".repeat(64)}`; }],
+  ["a weekly numbers CronJob that purges", (d) => { d[12].spec.jobTemplate.spec.template.spec.containers[0].args[0] = "--retention-purge"; }],
+  ["weekly numbers more than once a day", (d) => { d[12].spec.schedule = "*/5 * * * *"; }],
+  ["weekly numbers taken from the logs", (d) => { d[12].spec.jobTemplate.spec.template.spec.containers[0].terminationMessagePolicy = "FallbackToLogsOnError"; }],
+  ["a weekly numbers pod with a service-account token", (d) => { d[12].spec.jobTemplate.spec.template.spec.automountServiceAccountToken = true; }],
 ]) {
   test(`the actual rendered package rejects ${name}`, () => {
     const rendered = yaml.loadAll(render());
@@ -548,7 +554,8 @@ for (const [name, mutate] of [
     for (const name of ["business-site-portal", "business-site-public"]) docs.push(named("HTTPRoute", name));
     docs.push(named("Job", "business-site-portal-migration"), named("CronJob", "business-site-portal-retention"),
       named("Job", "business-site-practice-migration"), named("CronJob", "bookkeeper"),
-      named("CiliumNetworkPolicy", "bookkeeper"));
+      named("CiliumNetworkPolicy", "bookkeeper"), named("CronJob", "business-site-customer-retention"),
+      named("CronJob", "business-site-weekly-numbers"));
     assert.equal(check(docs.map((d) => yaml.dump(d)).join("---\n")).status, 0,
       "each refusal must start from a complete accepted package");
     mutate(docs);
@@ -558,6 +565,43 @@ for (const [name, mutate] of [
     assert.match(result.stderr, /^tenant package: rejected /);
   });
 }
+
+test("the sign-in deadline check cannot run, switch identities or disclose logs", () => {
+  const input = render();
+  assert.equal(check(input).status, 0);
+  const changes = [
+    ["unpaused schedule", (cron) => { cron.suspend = false; }],
+    ["implicitly active schedule", (cron) => { delete cron.suspend; }],
+    ["wrong clock", (cron) => { cron.timeZone = "UTC"; }],
+    ["overlap", (cron) => { cron.concurrencyPolicy = "Allow"; }],
+    ["automatic retry", (cron) => { cron.jobTemplate.spec.backoffLimit = 1; }],
+    ["unobservable failure", (cron) => { cron.failedJobsHistoryLimit = 0; }],
+    ["premature cleanup", (cron) => { cron.jobTemplate.spec.ttlSecondsAfterFinished = 1; }],
+    ["web identity", (_, pod) => { pod.serviceAccountName = "business-site"; }],
+    ["cluster token", (_, pod) => { pod.automountServiceAccountToken = true; }],
+    ["extra container", (_, pod) => { pod.containers.push({ name: "extra" }); }],
+    ["web inputs", (_, pod) => { pod.volumes[0].secret.secretName = "business-site-runtime"; }],
+    ["migration inputs", (_, pod) => { pod.volumes[0].secret.secretName = "business-site-portal-db-migration"; }],
+    ["all input keys", (_, pod) => { delete pod.volumes[0].secret.items; }],
+    ["extra input", (_, pod) => { pod.volumes[0].secret.items.push({ key: "extra", path: "extra" }); }],
+    ["missing input", (_, pod) => { pod.volumes[0].secret.optional = true; }],
+    ["unrelated image", (_, pod, container) => { container.image = "fixture.invalid/other:latest"; }],
+    ["command override", (_, pod, container) => { container.command = ["other"]; }],
+    ["purge", (_, pod, container) => { container.args = ["--retention-purge"]; }],
+    ["serving projection", (_, pod, container) => { container.args[1] = "/run/webapp-inputs/portal-settings"; }],
+    ["environment inputs", (_, pod, container) => { container.envFrom = [{ secretRef: { name: "other" } }]; }],
+    ["log fallback", (_, pod, container) => { container.terminationMessagePolicy = "FallbackToLogsOnError"; }],
+  ];
+  for (const [name, change] of changes) {
+    const docs = yaml.loadAll(input);
+    const cron = docs.find((doc) => doc.metadata.name === "business-site-customer-retention").spec;
+    const pod = cron.jobTemplate.spec.template.spec;
+    change(cron, pod, pod.containers[0]);
+    const result = check(docs.map((doc) => yaml.dump(doc)).join("---\n"));
+    assert.equal(result.status, 1, name);
+    assert.match(result.stderr, /^tenant package: rejected /, name);
+  }
+});
 
 test("every package pod passes the cluster's pod-security admission rule", () => {
   // Mirrors the platform's Kyverno validate-pod-security policy, which refused
@@ -569,7 +613,7 @@ test("every package pod passes the cluster's pod-security admission rule", () =>
     ...docs.filter((d) => d?.kind === "Job").map((d) => d.spec.template.spec),
     ...docs.filter((d) => d?.kind === "CronJob").map((d) => d.spec.jobTemplate.spec.template.spec),
   ];
-  assert.equal(pods.length, 4, "both migration Jobs and CronJobs");
+  assert.equal(pods.length, 6, "both migration Jobs and all four CronJobs");
   for (const pod of pods) {
     assert.ok(["RuntimeDefault", "Localhost"].includes(pod.securityContext?.seccompProfile?.type));
     for (const c of [...(pod.initContainers ?? []), ...pod.containers]) {
@@ -582,13 +626,18 @@ test("every package pod passes the cluster's pod-security admission rule", () =>
   }
 });
 
-test("both migrations and retention run the image the publisher pins in the WebApp", () => {
+test("both migrations and all daily jobs run the image the publisher pins in the WebApp", () => {
   const fixture = mkdtempSync(path.join(tmpdir(), "tenant-package-"));
   try {
     cpSync(path.join(root, "deploy"), fixture, { recursive: true });
     const pinned = `ghcr.io/devantler-tech/business-site@sha256:${"b".repeat(64)}`;
     const appManifest = path.join(fixture, "base/webapp.yaml");
     const app = yaml.load(readFileSync(appManifest, "utf8"));
+    for (const file of ["cronjob-customer-retention.yaml", "cronjob-weekly-numbers.yaml"]) {
+      const source = yaml.load(readFileSync(path.join(fixture, "prod", file), "utf8"));
+      assert.equal(source.spec.jobTemplate.spec.template.spec.containers[0].image, app.spec.image, file);
+    }
+    assert.notEqual(app.spec.image, pinned);
     app.spec.image = pinned;
     writeFileSync(appManifest, yaml.dump(app));
     const rendered = yaml.loadAll(render(fixture));
@@ -600,6 +649,8 @@ test("both migrations and retention run the image the publisher pins in the WebA
     const cronJobs = new Map(rendered.filter((d) => d?.kind === "CronJob").map((d) =>
       [d.metadata.name, d.spec.jobTemplate.spec.template.spec.containers[0].image]));
     assert.equal(cronJobs.get("business-site-portal-retention"), pinned);
+    assert.equal(cronJobs.get("business-site-weekly-numbers"), pinned);
+    assert.equal(cronJobs.get("business-site-customer-retention"), pinned);
     assert.match(cronJobs.get("bookkeeper"), /^ghcr\.io\/devantler-tech\/bookkeeper@sha256:[a-f0-9]{64}$/);
     const cronSource = yaml.load(readFileSync(path.join(root, "deploy/prod/cronjob-portal-retention.yaml"), "utf8"));
     assert.equal(cronSource.spec.jobTemplate.spec.template.spec.containers[0].image, undefined, "the source CronJob names no image of its own");

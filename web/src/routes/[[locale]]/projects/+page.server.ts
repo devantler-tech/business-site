@@ -62,7 +62,6 @@ export const load = (({ params }) => {
       qualityAction: t.qualityAction,
       researchLabel: t.researchLabel,
       researchText: t.researchText,
-      details: t.details,
       researchBackground: t.researchBackground,
       researchBackgroundText: t.researchBackgroundText,
       researchDiagram: t.researchDiagram

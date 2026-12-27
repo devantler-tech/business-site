@@ -60,6 +60,7 @@ func TestOperatorCanCorrectConsultationPriceBeforeSharing(t *testing.T) {
 			fixed := serviceProposalForm(t, b, proposalServiceAppointment)
 			fixed.Set("one_time_dkk", "1250")
 			fixed.Set("monthly_dkk", "0")
+			dropFixtureProcessingSchedule(fixed)
 			saveFixtureProposal(t, b, fixed)
 			body := mustPage(t, b, path+"?lang=en&reissue=1")
 			if !strings.Contains(body, `name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="`+trial.oneTime+`"`) ||
@@ -79,6 +80,7 @@ func acceptedAppointmentQuoteFixture(t *testing.T) *browserFixture {
 	b := proposalFixture(t)
 	form := serviceProposalForm(t, b, proposalServiceAppointment)
 	form.Set("monthly_dkk", "0")
+	dropFixtureProcessingSchedule(form)
 	form.Set("monthly_terms", "No recurring charge")
 	form.Set("appointment_minutes", "30")
 	saveFixtureProposal(t, b, form)

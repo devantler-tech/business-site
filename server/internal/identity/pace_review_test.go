@@ -8,7 +8,15 @@ import (
 	"time"
 )
 
+// fundedPaceReview is a paid feature that the operator has released.
 func fundedPaceReview(t *testing.T, operator string) (*queueFixture, string) {
+	t.Helper()
+	q, feature := unreleasedPaceFeature(t, operator)
+	q.releaseFeature(t, "recorded", feature, 0)
+	return q, feature
+}
+
+func unreleasedPaceFeature(t *testing.T, operator string) (*queueFixture, string) {
 	t.Helper()
 	b, feature, _ := paidPaceFixture(t)
 	triageSignIn(t, b, operator, "operator-workspace", "operator")

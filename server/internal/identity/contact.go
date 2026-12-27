@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/mail"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/jackc/pgx/v5"
 	"github.com/justinas/nosurf"
 )
@@ -44,14 +44,6 @@ func contactText(s string, limit int, required bool) bool {
 	return true
 }
 
-func contactEmail(email string) bool {
-	if !contactText(email, 254, true) || email != strings.TrimSpace(email) {
-		return false
-	}
-	address, err := mail.ParseAddress(email)
-	return err == nil && address.Address == email && address.Name == ""
-}
-
 // parseContact accepts only bounded, single-value contact fields and a valid
 // expected revision. Submitted record IDs and verification claims are rejected.
 func parseContact(r *http.Request) (contactData, error) {
@@ -70,7 +62,7 @@ func parseContact(r *http.Request) (contactData, error) {
 			return contactData{}, ErrDenied
 		}
 	}
-	d := contactData{Name: r.PostForm.Get("name"), Email: r.PostForm.Get("email"), Company: r.PostForm.Get("company")}
+	d := contactData{Name: r.PostForm.Get("name"), Email: submittedEmail(r.PostForm), Company: r.PostForm.Get("company")}
 	if !contactText(d.Name, 120, true) || !contactText(d.Company, 160, false) || !contactEmail(d.Email) {
 		return contactData{}, ErrDenied
 	}
@@ -248,10 +240,15 @@ func recoverContact(r *http.Request, current contactData) (contactData, bool) {
 		{"country", 5, &current.Billing.Country}, {"cvr", 16, &current.Billing.CVR}, {"vat_number", 20, &current.Billing.VATNumber}, {"street", 160, &current.Billing.Street},
 		{"zip", 16, &current.Billing.Zip}, {"city", 80, &current.Billing.City}, {"invoice_email", 254, &current.InvoiceEmail}} {
 		if values := r.PostForm[field.key]; len(values) == 1 && contactText(values[0], field.max, false) {
-			if *field.to != values[0] {
+			value := values[0]
+			if strings.HasSuffix(field.key, "email") {
+				// Chrome sends the ASCII name of a domain; show it as the customer wrote it.
+				value = mail.ReadableAddress(value)
+			}
+			if *field.to != value {
 				current.EmailVerified = false
 			}
-			*field.to = values[0]
+			*field.to = value
 		}
 	}
 	if choice := r.PostForm["invoice_emails"]; len(choice) == 1 && (choice[0] == "yes" || choice[0] == "no") {
@@ -304,7 +301,7 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case conflict:
 			b.renderContact(w, r, 409, recovered, "conflict", false, authority)
-		case errors.Is(err, errBillingDetails):
+		case errors.Is(err, errBillingDetails) || !contactEmail(submittedEmail(r.PostForm)):
 			b.renderContact(w, r, 400, recovered, "billing", false, authority)
 		default:
 			b.renderContact(w, r, 400, recovered, "invalid", false, authority)
@@ -325,18 +322,20 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, checkout.orderURL(language(r)), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/portal/contact?lang="+language(r), http.StatusSeeOther)
+	http.Redirect(w, r, "/portal/contact?lang="+language(r)+"&saved=1", http.StatusSeeOther)
 }
 
 type contactPageData struct {
 	pageData
 	Contact                                                                  contactData
 	NameLabel, EmailLabel, CompanyLabel, Save, Pending, FormError, Workspace string
+	FieldErrors                                                              []contactFieldError
 	VerificationEnabled                                                      bool
 	Verify, VerificationHelp                                                 string
 	CheckoutContactURL, CheckoutReturnURL                                    string
 	EUSales                                                                  bool // customers in other EU countries can order
 	EUCountries                                                              []euCountryName
+	Saved                                                                    bool // the customer has just saved this form
 }
 
 // contactPage constructs localized display data without introducing a wait.
@@ -344,6 +343,7 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 	page := contactPageData{pageData: b.data(r, "contact", "", nosurf.Token(r)), Contact: d, NameLabel: "Your name", EmailLabel: "Contact email", CompanyLabel: "Company (optional)", Save: "Save contact details", Pending: "This contact email is not verified. Saving it does not change your sign-in or authorize an order.", Workspace: "Back to your workspace"}
 	page.Title = "Your contact details"
 	page.Intro = "Keep your details together in your private client profile."
+	page.Saved = problem == "" && d.Revision > 0 && r.URL.Query().Get("saved") == "1"
 	page.VerificationEnabled = problem == "" && d.Revision > 0 && !d.EmailVerified && verification
 	page.Verify = "Confirm with your sign-in provider"
 	page.VerificationHelp = "Confirm your saved address if your sign-in provider has verified the same email. A different address stays unverified. This does not authorize an order."
@@ -354,7 +354,15 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 		page.FormError = "Check your name, contact email and optional company. Use a valid email address and keep each field within its displayed limit."
 	}
 	if problem == "billing" {
-		page.FormError = "Check your billing details. Denmark needs a street, a four-digit postal code and a city. A CVR number has eight digits and needs Denmark and a company name. Other EU countries need a street, a postal code and a city, and a VAT number needs a company name and must be from the chosen country. For Denmark, leave the VAT number empty and use the CVR number. An email for invoices must be a valid address."
+		page.FormError = "Your contact details were not saved. Correct this and save again:"
+		page.FieldErrors = contactFieldErrors(r.PostForm)
+	}
+	if problem == "" && d.Revision > 0 {
+		// The address was saved before the form refused it.
+		page.FieldErrors = savedEmailErrors(d)
+		if len(page.FieldErrors) > 0 {
+			page.FormError = "Email from us can’t reach you. Correct this and save:"
+		}
 	}
 	if problem == "conflict" {
 		page.FormError = "Your profile has changed since this form was opened. Reload your contact details before saving again."
@@ -380,7 +388,10 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 			page.FormError = "Kontrollér dit navn, din kontakt-e-mail og eventuelle virksomhed. Brug en gyldig e-mailadresse, og overhold felternes viste grænser."
 		}
 		if problem == "billing" {
-			page.FormError = "Kontrollér dine fakturaoplysninger. Danmark kræver vej, et postnummer på fire cifre og by. Et CVR-nummer har otte cifre og kræver Danmark og et virksomhedsnavn. Andre EU-lande kræver vej, postnummer og by, og et momsnummer kræver et virksomhedsnavn og skal være fra det valgte land. For Danmark skal feltet til momsnummer være tomt; brug CVR-nummeret. En e-mail til fakturaer skal være en gyldig adresse."
+			page.FormError = "Dine kontaktoplysninger blev ikke gemt. Ret dette, og gem igen:"
+		}
+		if problem == "" && len(page.FieldErrors) > 0 {
+			page.FormError = "Vores e-mails kan ikke nå dig. Ret dette, og gem:"
 		}
 		if problem == "conflict" {
 			page.FormError = "Din profil er ændret, siden formularen blev åbnet. Genindlæs dine kontaktoplysninger, før du gemmer igen."

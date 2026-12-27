@@ -186,7 +186,7 @@ func TestPrivateCardRefundsAndDisputesStopFunding(t *testing.T) {
 	if sendEvent(t, b, "evt_sub", "checkout.session.completed", map[string]any{"id": "cs_test_2", "mode": "subscription", "payment_status": "no_payment_required", "amount_total": 0, "currency": "dkk", "subscription": "sub_1"}, webhookSecret) != 200 {
 		t.Fatal("subscription completion refused")
 	}
-	if sendEvent(t, b, "evt_dispute", "charge.dispute.created", map[string]any{"id": "du_1", "payment_intent": "pi_month"}, webhookSecret) != 500 {
+	if sendEvent(t, b, "evt_dispute", "charge.dispute.created", map[string]any{"id": "du_1", "payment_intent": "pi_month", "amount": 12500}, webhookSecret) != 500 {
 		t.Fatal("a dispute of the portal's own unfunded month was not deferred")
 	}
 	if sendEvent(t, b, "evt_month", "invoice.paid", monthly, webhookSecret) != 200 {
@@ -197,7 +197,7 @@ func TestPrivateCardRefundsAndDisputesStopFunding(t *testing.T) {
 		object   map[string]any
 	}{
 		{"evt_early_refund", "charge.refunded", map[string]any{"id": "ch_1", "payment_intent": "pi_one", "amount_refunded": 375000}},
-		{"evt_dispute", "charge.dispute.created", map[string]any{"id": "du_1", "payment_intent": "pi_month"}},
+		{"evt_dispute", "charge.dispute.created", map[string]any{"id": "du_1", "payment_intent": "pi_month", "amount": 12500}},
 		{"evt_foreign", "charge.refunded", map[string]any{"id": "ch_x", "payment_intent": "pi_other", "amount_refunded": 100}},
 		{"evt_zero", "charge.refunded", map[string]any{"id": "ch_y", "payment_intent": "pi_one", "amount_refunded": 0}},
 	} {

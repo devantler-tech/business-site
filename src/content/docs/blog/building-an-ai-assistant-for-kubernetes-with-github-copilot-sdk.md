@@ -48,7 +48,7 @@ Before diving into the implementation, let's see what we're building. Here's `ks
 
 **3. Verification** — the cluster appears in Hetzner Cloud
 
-![Verification in Hetzner Cloud dashboard](../../../assets/ksail-copilot-chat-hetzner-verificiation.png)
+![Verification in Hetzner Cloud dashboard](../../../assets/ksail-copilot-chat-hetzner-verification.png)
 
 The entire workflow happens in the terminal — no context switching, no remembering flags.
 

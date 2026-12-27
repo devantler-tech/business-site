@@ -132,6 +132,8 @@ type Foundation struct {
 	vatChecks atomic.Pointer[vatChecks]
 	// mail is the site's mail sender for the portal's own emails.
 	mail atomic.Pointer[mailer]
+	// operatorMail is where the operator is told about customers' actions; without it nobody is.
+	operatorMail atomic.Pointer[string]
 	// portal is the portal's public address, linked from email that no request causes.
 	portal atomic.Pointer[string]
 	// orderTerms is the immutable serving snapshot used by binding orders.

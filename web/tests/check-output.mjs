@@ -14,6 +14,7 @@ const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Dan
 if (danishNotFound !== null) {
   assert.match(danishNotFound, /<html lang="da">/);
   assert.match(danishNotFound, /<meta name="robots" content="noindex">/);
+  assert.match(danishNotFound, /<meta name="description" content="[^"]+">/);
   assert.match(danishNotFound, /<h1>Siden blev ikke fundet<\/h1>/);
   assert.deepEqual([...danishNotFound.matchAll(/<a href="([^"]+)"/g)].map(([, href]) => href), ["/da/", "/"]);
   assert.doesNotMatch(danishNotFound, /<script\b|http-equiv="refresh"/i);
@@ -53,13 +54,20 @@ for (const [path, locale, title] of pages) {
     }
     const services = html.match(/<section\b[^>]*id="services"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? "";
     const priceClarityPreview = process.env.FEATURE_PROJECT_PRICE_CLARITY === "true";
-    const regularPriceLabel = locale === "da" ? "Normalpris uden introduktionsrabat" : "Normal price without the launch discount";
-    const currentPriceLabel = locale === "da" ? "Normalpris efter de første 50 kunder" : "Normal price after the first 50 customers";
+    const regularPriceLabel = locale === "da" ? "Normalpris uden introduktionsrabat" : "Normal price without the introductory discount";
+    const currentPriceLabel = locale === "da" ? "Normalpris efter introduktionstilbuddet" : "Normal price after the introductory offer";
     const noHostingPriceNote = locale === "da"
       ? "Bestiller du uden hosting, gælder den normale engangspris."
       : "The normal one-time price applies to projects ordered without hosting.";
     assert.equal(services.split(priceClarityPreview ? regularPriceLabel : currentPriceLabel).length - 1, 3,
       "each price card uses the regular-price label for the selected build");
+    assert.doesNotMatch(services, /<(?:del|s)\b/, "no price is struck through: nobody has paid the normal price yet");
+    assert.equal(services.match(/data-launch-setup="\d+"[^>]*>\s*<span\b[\s\S]*?<strong\b[^>]*>[^<]+<\/strong>\s*<span class="launch-after/g)?.length, 3,
+      "a screen reader hears the introductory amount right after its label, before the price afterwards");
+    assert.equal(services.split(locale === "da" ? "dog senest til og med 31. marts 2027" : "until 31 March 2027 at the latest").length - 1, 3,
+      "each price card names the last day of the introductory price");
+    assert.equal(services.includes(`<a href="${locale === "da" ? "/da" : ""}/terms/#withdrawal"`), process.env.FEATURE_COMPANY_IDENTITY === "true",
+      "the prices link to the right of withdrawal when the terms page exists");
     assert.equal(services.includes(noHostingPriceNote), priceClarityPreview,
       "the price without hosting is explained only when the clarification is enabled");
     const integrationPath = locale === "da" ? "/da/integrations/" : "/integrations/";
@@ -103,26 +111,41 @@ for (const [path, locale, title] of pages) {
   assert.doesNotMatch(html, /sveltekit\.start|data:text\/javascript/, "no application hydration or inline program URLs");
 }
 
-for (const locale of ["en", "da"]) {
+/**
+ * Read one localized offer page and check its language, heading, title, addresses and price card link.
+ * @param {boolean} released @param {string} locale @param {string} route @param {string} title @param {string} priceCard
+ */
+async function readOfferPage(released, locale, route, title, priceCard) {
   const home = locale === "da" ? "/da/" : "/";
-  const path = `${home}integrations/`;
-  const html = await readOutputPage(`${path.slice(1)}index.html`, integrationOffer, `missing localized offer: ${path}`);
-  if (html === null) continue;
-
-  const title = locale === "da" ? "Systemintegration til fast pris" : "Fixed-price systems integration";
+  const path = `${home}${route}/`;
+  const html = await readOutputPage(`${path.slice(1)}index.html`, released, `missing localized offer: ${path}`);
+  if (html === null) return null;
   assert.ok(html.includes(`<html lang="${locale}">`));
-  assert.equal(html.match(/<h1\b[^>]*>([^<]+)<\/h1>/)?.[1], title, "the integration offer has its own localized heading");
+  assert.equal(html.match(/<h1\b[^>]*>([^<]+)<\/h1>/)?.[1], title, `${path} has its own localized heading`);
   assert.ok(html.includes(`<title>${title} | Devantler Tech</title>`));
   assert.ok(html.includes(`rel="canonical" href="https://devantler.tech${path}"`));
-  assert.ok(html.includes('hreflang="en" href="https://devantler.tech/integrations/"'));
-  assert.ok(html.includes('hreflang="da" href="https://devantler.tech/da/integrations/"'));
-  assert.ok(html.includes(`href="${home}#offer-service"`), "the offer opens the local price card");
-  assert.equal(html.includes(`href="${home}projects/#bookkeeper-integration"`), process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true", "the example links only to a released case");
+  assert.ok(html.includes(`hreflang="en" href="https://devantler.tech/${route}/"`));
+  assert.ok(html.includes(`hreflang="da" href="https://devantler.tech/da/${route}/"`));
+  assert.ok(html.includes(`href="${home}#${priceCard}"`), "the offer opens the local price card");
+  return html;
+}
 
+/** The offer's email inquiry, addressed to the company. @param {string} html */
+function offerInquiry(html) {
   const href = html.match(/href="(mailto:[^"]+\?subject=[^"]+)"/)?.[1];
   assert.ok(href, "the offer has a native email inquiry");
   const inquiry = new URL(href.replaceAll("&amp;", "&"));
   assert.equal(inquiry.pathname, "ned@devantler.tech");
+  return inquiry;
+}
+
+for (const locale of ["en", "da"]) {
+  const home = locale === "da" ? "/da/" : "/";
+  const html = await readOfferPage(integrationOffer, locale, "integrations", locale === "da" ? "Systemintegration til fast pris" : "Fixed-price systems integration", "offer-service");
+  if (html === null) continue;
+  assert.equal(html.includes(`href="${home}projects/#bookkeeper-integration"`), process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true", "the example links only to a released case");
+
+  const inquiry = offerInquiry(html);
   assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Forespørgsel om systemintegration" : "Systems integration enquiry");
   assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
     "Hvordan foregår arbejdet i dag?", "Hvilke systemer skal sende og modtage oplysningerne?", "Hvornår skal det være klar? (Valgfrit)",
@@ -133,18 +156,8 @@ for (const locale of ["en", "da"]) {
 
 for (const locale of ["en", "da"]) {
   const home = locale === "da" ? "/da/" : "/";
-  const path = `${home}web-apps/`;
-  const html = await readOutputPage(`${path.slice(1)}index.html`, webAppOffer, `missing localized offer: ${path}`);
+  const html = await readOfferPage(webAppOffer, locale, "web-apps", locale === "da" ? "Få lavet en webapp til fast pris" : "Fixed-price web app development", "offer-web-app");
   if (html === null) continue;
-
-  const title = locale === "da" ? "Få lavet en webapp til fast pris" : "Fixed-price web app development";
-  assert.ok(html.includes(`<html lang="${locale}">`));
-  assert.equal(html.match(/<h1\b[^>]*>([^<]+)<\/h1>/)?.[1], title, "the web-app offer has its own localized heading");
-  assert.ok(html.includes(`<title>${title} | Devantler Tech</title>`));
-  assert.ok(html.includes(`rel="canonical" href="https://devantler.tech${path}"`));
-  assert.ok(html.includes('hreflang="en" href="https://devantler.tech/web-apps/"'));
-  assert.ok(html.includes('hreflang="da" href="https://devantler.tech/da/web-apps/"'));
-  assert.ok(html.includes(`href="${home}#offer-web-app"`), "the offer opens the local price card");
   assert.equal(html.includes(`href="${home}projects/#workshop-demo"`), process.env.FEATURE_WORKSHOP_CASE_STUDY === "true", "the demo links only to a released case");
   assert.match(html, /CSV/);
 
@@ -161,10 +174,7 @@ for (const locale of ["en", "da"]) {
   assert.match(pricing, locale === "da" ? /de første 50 kunder, der vælger hosting/ : /first 50 customers who choose hosting/, "launch eligibility sits with the price");
   assert.equal(pricing.split(locale === "da" ? "inkl. moms" : "incl. VAT").length - 1, 3, "every amount carries its VAT marker");
 
-  const href = html.match(/href="(mailto:[^"]+\?subject=[^"]+)"/)?.[1];
-  assert.ok(href, "the offer has a native email inquiry");
-  const inquiry = new URL(href.replaceAll("&amp;", "&"));
-  assert.equal(inquiry.pathname, "ned@devantler.tech");
+  const inquiry = offerInquiry(html);
   assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Forespørgsel om webapp til fast pris" : "Fixed-price web app enquiry");
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
 }
@@ -217,13 +227,20 @@ function checkHomeStructuredData(html, locale, script) {
   const visible = nodes(parse(html)).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
     .map(article => ["h3", "p"].map(tag => text(nodes(article).find(node => node.tagName === tag))));
   // The answers quote the customer terms, which are public only with company identity.
-  if (process.env.FEATURE_OFFER_COPY === "true" || process.env.FEATURE_COMPANY_IDENTITY !== "true") {
-    assert.ok(!faq && !visible.length, "no published answers without the published terms, or in the revised offer preview");
+  const cardLink = html.includes('href="#faq"');
+  if (process.env.FEATURE_COMPANY_IDENTITY !== "true") {
+    assert.ok(!faq && !visible.length && !cardLink, "no published answers without the published terms");
     return;
   }
-  assert.ok(faq && visible.length === 4, "Home answers four buyer questions");
+  const revised = process.env.FEATURE_OFFER_COPY === "true";
+  assert.equal(cardLink, revised, "the website card leads to the website answers");
+  assert.ok(faq && visible.length === (revised ? 8 : 4), "Home answers the offer's buyer questions");
   assert.ok(!visible.some(([question]) => /How long does a project take|Hvor lang tid tager et projekt/.test(question)), "no project-duration question until the January wording changes (#1495)");
   assert.deepEqual(faq.mainEntity.map((/** @type {any} */ item) => [item.name, item.acceptedAnswer.text]), visible, "structured answers match the visible answers");
+  if (revised) {
+    assert.ok(faq.mainEntity[0].acceptedAnswer.text.includes(locale === "da" ? "8.100 kr." : "DKK 8,100"), "the first year is the launch price and 12 months of hosting");
+    return;
+  }
   assert.ok(faq.mainEntity[0].acceptedAnswer.text.includes(locale === "da"
     ? "betaler 4.500 kr. inkl. moms som projektets engangspris. Hosting koster derudover den normale månedspris."
     : "pay DKK 4,500 incl. VAT as the one-time project price. Hosting is charged on top at the normal monthly price."), "the launch price is the one-time project price, with hosting on top");

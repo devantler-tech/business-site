@@ -1,18 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { load } from 'js-yaml';
 import manifest from '../package.json' with { type: 'json' };
+import { readYaml, root, runChecker } from './repository-checks.mjs';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
 const configPath = join(root, '.htmlhintrc');
 const rules = JSON.parse(readFileSync(configPath, 'utf8'));
-const mega = load(readFileSync(join(root, '.mega-linter.yml'), 'utf8'));
-const workflow = load(readFileSync(join(root, '.github/workflows/ci.yaml'), 'utf8'));
+const mega = readYaml('.mega-linter.yml');
+const workflow = readYaml('.github/workflows/ci.yaml');
 
 function mandatoryQualityChecks(candidate) {
   const job = candidate.jobs['test-portal-quality'];
@@ -53,16 +51,31 @@ for (const observer of ['portal-template-quality.test.mjs', 'portal-spelling-qua
   }
 }
 
+test('the public spelling check leaves out only files that nobody reads', () => {
+  const spelling = JSON.parse(readFileSync(new URL('../.cspell.public.json', import.meta.url), 'utf8'));
+  assert.deepEqual(spelling.ignorePaths, [
+    '.cspell.json', '.cspell.public.json', 'package-lock.json', 'server/go.sum', 'src/data/github-stars.json',
+  ]);
+});
+
 test('portal analysis retains selected files, HTML rules, and scanner deadlines', () => {
   assert.deepEqual(mega, {
     GO_GOLANGCI_LINT_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/lint-server-go.sh', 'golangci-lint'],
     GO_REVIVE_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/lint-server-go.sh', 'revive'],
     GO_REVIVE_ARGUMENTS: ['./...'],
     GO_REVIVE_CLI_LINT_MODE: 'list_of_files',
+    TYPESCRIPT_STANDARD_CLI_EXECUTABLE: ['node', '/github/workspace/scripts/lint-typescript.mjs'],
     REPOSITORY_OSV_SCANNER_CLI_EXECUTABLE: ['bash', '/github/workspace/scripts/scan-go-source.sh'],
     REPOSITORY_GRYPE_TIMEOUT_SECONDS: 420,
+    HTML_HTMLHINT_FILTER_REGEX_EXCLUDE: '(^|/)web/src/app\\.html$',
     HTML_HTMLHINT_CONFIG_FILE: '.htmlhintrc',
     HTML_HTMLHINT_RULES_PATH: '/github/workspace',
+    REPOSITORY_CHECKOV_ARGUMENTS: [
+      '--baseline', '/github/workspace/.checkov.baseline', '--output-baseline-as-skipped',
+    ],
+    REPOSITORY_TRIVY_ARGUMENTS: [
+      '--ignorefile', '/github/workspace/.trivyignore.yaml', '--config-data', '/github/workspace/.trivy/data',
+    ],
     SPELL_CSPELL_CONFIG_FILE: '.cspell.public.json',
     SPELL_CSPELL_RULES_PATH: '/github/workspace',
     SPELL_CSPELL_PRE_COMMANDS: [{
@@ -73,6 +86,8 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
     REPOSITORY_SECRETLINT_RULES_PATH: '/github/workspace',
     SPELL_LYCHEE_CLI_EXECUTABLE: ['env', 'GOTOOLCHAIN=go1.27.5', 'bash', '/github/workspace/scripts/check-portal-links.sh'],
     SPELL_LYCHEE_TIMEOUT_SECONDS: 480,
+    SPELL_LYCHEE_FILTER_REGEX_EXCLUDE:
+      '(^|/)(package-lock\\.json|\\.mega-linter\\.yml|\\.github/workflows/[^/]+\\.ya?ml)$',
     SPELL_LYCHEE_ARGUMENTS: [
       '--preprocess', '/github/workspace/scripts/portal-links-preprocess.sh',
       '--host-concurrency', '2', '--host-request-interval', '500ms',
@@ -92,6 +107,8 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
       '^https://github\\.com/justinas/nosurf/security/advisories/(GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4})$ ' +
         'https://api.github.com/repos/justinas/nosurf/security-advisories/$1',
       '--exclude', '^https://www\\.retsinformation\\.dk/',
+      '--exclude', '^http://[a-z0-9.-]+\\.svc\\.cluster\\.local[:/]',
+      '--exclude', '^file://.*/node_modules/@expo-google-fonts/',
     ],
   });
   assert.deepEqual(rules, {
@@ -165,6 +182,12 @@ case " $* " in
   *) printf 'anonymous\\n' >> "$LINK_TEST_TRACE" ;;
 esac
 `, { mode: 0o700 });
+  const wrapper = join(directory, 'wrapper');
+  mkdirSync(wrapper);
+  writeFileSync(join(wrapper, 'lychee'), `#!/bin/bash
+printf 'tolerant\\n' >> "$LINK_TEST_TRACE"
+exit "$LINK_TEST_ORDINARY_STATUS"
+`, { mode: 0o700 });
   writeFileSync(join(directory, 'curl'), `#!/bin/bash
 set -euo pipefail
 test "$1 $2 $3" = "--disable --config -"
@@ -197,6 +220,7 @@ printf '%s' "$LINK_TEST_HTTP_STATUS"
         ...process.env,
         PATH: `${directory}:${process.env.PATH}`,
         GITHUB_TOKEN: credential,
+        LINK_CHECK_WRAPPER: join(directory, 'absent'),
         LINK_TEST_TRACE: trace,
         LINK_TEST_RECORD: `${record}\nfile:///fixture/related.md\nhttps://example.invalid/issue/659\n${record}`,
         LINK_TEST_API_ROUTE: record,
@@ -235,16 +259,13 @@ printf '%s' "$LINK_TEST_HTTP_STATUS"
   assert.deepEqual(run({ GITHUB_TOKEN: 'HIDDEN_BY_MEGALINTER' }), { status: 1, trace: [] });
   assert.deepEqual(run({ GITHUB_TOKEN: 'HIDDEN_BY_MEGALINTER' }, []), { status: 0, trace: ['check'] });
   assert.deepEqual(run({ LINK_TEST_ORDINARY_STATUS: '1' }, []), { status: 1, trace: ['check'] });
+  // Where the shared wrapper is installed, it checks the ordinary links and its verdict counts.
+  assert.deepEqual(run({ LINK_CHECK_WRAPPER: wrapper }, []), { status: 0, trace: ['tolerant'] });
+  assert.deepEqual(run({ LINK_CHECK_WRAPPER: wrapper, LINK_TEST_ORDINARY_STATUS: '2' }, []), { status: 2, trace: ['tolerant'] });
+  assert.deepEqual(run({ LINK_CHECK_WRAPPER: wrapper }), { status: 0, trace: ['discover', 'github'] });
 });
 
-function lint(files) {
-  const result = spawnSync('htmlhint', ['--config', configPath, ...files], {
-    cwd: root, encoding: 'utf8', timeout: 30000,
-  });
-  assert.ifError(result.error);
-  assert.equal(result.signal, null);
-  return { status: result.status, output: result.stdout + result.stderr };
-}
+const lint = files => runChecker('htmlhint', ['--config', configPath, ...files]);
 
 test('the pinned checker analyzes the actual Go HTML templates', () => {
   const version = spawnSync('htmlhint', ['--version'], { encoding: 'utf8', timeout: 30000 });

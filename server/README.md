@@ -258,8 +258,10 @@ into a restricted role is refused. It fixes its SQL schema, caps its pool/timeou
 and performs no DDL. Dependency configuration alone does not
 turn on the OpenFeature gate; real federation/ingress/activation remain parent work.
 This sign-in transport does not change the separate migration credential reader.
-`/healthz` is public-runtime liveness only. SIGTERM drains requests for up to ten
-seconds; request/header/idle limits are explicit. Serve behind an eventual verified
+`/healthz` is public-runtime liveness only. On SIGTERM the site keeps
+answering for five seconds, because visits can still be sent to a version that is
+being replaced. It then drains open requests for up to ten seconds;
+request/header/idle limits are explicit. Serve behind an eventual verified
 TLS gateway before any production identity activation. No forwarded-header trust
 or plain-HTTP cookie exception is added.
 
@@ -293,8 +295,24 @@ client again, so a redemption during the purge keeps the client. It deletes bill
 proposals, requests, contacts, invitations and memberships, and the whole history of each of
 the client's memberships, one chain of events from its creation across renames and moves, whose
 last change is also 3 years old. A chain stays while it names another client that still has
-records (so that client can still be found) or while a remaining work approval cites it. It
-prints only how many former clients lost records.
+records (so that client can still be found) or while a remaining work approval cites it.
+
+The same job deletes a report of illegal content, with its decisions and message records,
+`identity.HostingReportRetentionYears` (1) year after its case closed, so that a complaint about
+the decision can be answered until then. A case is closed once its newest decision is recorded,
+the reporter who left an email address has been sent it, and a restricted customer has been sent
+the statement of reasons. The last of these starts the year, and a newer decision starts it again.
+A report without a decision, or whose decision email or statement is unsent, blocked or
+unconfirmed, still needs somebody and is never deleted, however old it is. The portal cannot yet
+record that such a message was handled in another way; a new decision that is sent closes the case.
+A complaint does not hold a closed report by itself. Recording a new decision starts the year again,
+and if that decision has a message to send, the report also stays until it is sent. A decision
+cannot be edited: if the answer to the complaint differs, record another one before sending.
+The audit log keeps the report's reference, never its text, for its own period.
+
+The job prints only how many former clients lost records and how many closed content reports went.
+Each of the two deletions runs even when the other fails. Any failure fails the job.
+
 Invoices and other accounting records live in Numina and Stripe for 5 years, and backups age
 out after 30 days. A daily CronJob in the package (`deploy/`) is to run it beside the portal
 migration Job, on the same image and migration credential, with `concurrencyPolicy: Forbid`.
@@ -305,6 +323,33 @@ removes workspace, contact, invitation, request and unaccepted proposal records 
 access has ended. Workspaces with protected financial, agreement, work or booking
 records remain subject to scheduled retention. Sign-in account closure history and the
 operator audit trail follow their own deadlines.
+
+### Weekly business numbers
+
+The weekly business review needs to know where customers drop out (#1835). The exclusive
+one-shot `--weekly-numbers` mode takes the same connection options as the retention purge and
+prints totals for the last seven full days in Denmark and the seven before them: the name, the
+last week, the week before. A daily CronJob (`deploy/prod/cronjob-weekly-numbers.yaml`) leaves
+them in the finished pod's status instead of its log. Agents in the cluster read them there,
+without a sign-in or access to the database:
+
+```sh
+kubectl -n business-site get pods -l app.kubernetes.io/component=weekly-numbers \
+  -o jsonpath='{range .items[*]}{.status.containerStatuses[0].state.terminated.message}{"\n"}{end}'
+```
+
+- **What is counted.** Our own workspace and its test payments are left out. `pace-requests` are
+  wishes for a project that already exists. An offer shared again after a change counts again.
+  An order is delivered when its full delivery is verified or its work is marked finished,
+  whichever comes first.
+- **Hosting and Pace.** `running` is the number at the end of the week. An ending counts on the
+  day it was decided, although the customer pays to the end of the month. Something that starts
+  and stops within the same week appears in neither `started` nor `ended`.
+- **Money.** Amounts are in DKK with VAT. `paid-dkk` has card payments and paid invoices. The
+  portal can't see money sent back by bank transfer, so only card refunds are counted.
+- **What can't be read** says `unknown`, never 0, and the job ends as failed after the rest.
+
+The totals can describe a single customer while there are few. Don't publish them.
 
 ### Separate native identity preparation job
 
@@ -368,6 +413,7 @@ production setting below uses the same maintained-provider JSON as the identity 
 |-------------------------------|------------------------------------|
 | `portal-contact-verification` | `PORTAL_CONTACT_VERIFICATION_FLAG` |
 | `portal-support`              | `PORTAL_SUPPORT_FLAG`              |
+| `portal-hosting-notices`      | `PORTAL_HOSTING_NOTICES_FLAG`      |
 | `portal-requests`             | `PORTAL_REQUESTS_FLAG`             |
 | `portal-request-cancellation` | `PORTAL_REQUEST_CANCELLATION_FLAG` |
 | `portal-triage`               | `PORTAL_TRIAGE_FLAG`               |
@@ -407,6 +453,9 @@ The update-terms setting requires update coverage before sharing, accepting or
 ordering a paid standalone software quote. A customer acknowledges statutory-only
 coverage at checkout. Keep the setting off until the wording is approved and
 outstanding quotes have been reissued. Existing order confirmations remain readable.
+The hosting-notices setting opens the public form for illegal content on a hosted site,
+its emails and the operator’s case list. Keep it off until the terms text is approved and
+these reports have a stated retention period: the purge deletes only problem reports.
 A supplied malformed, wrong-type or oversized setting refuses production startup.
 The existing confined settings projection accepts these same named inputs and
 refuses mixing them with inherited values. Staging still maps identity only, and the
@@ -414,9 +463,10 @@ preview only its own capabilities. Worker execution and unrecognized flags have 
 production mapping. `portal-work-queue` admits the calls of the client-work queue
 ([ADR 0032](../docs/adr/0032-client-work-queue.md)), which nothing makes yet. A project is
 served only while its own gates are open too, up to `portal-work-eligibility`, and an
-included fix only while `portal-included-tasks` and `portal-hosting-periods` are. A gate
-that cannot be read is closed. `portal-pace-work` and `portal-pace-unattended` are
-reserved for the queue; nothing reads them yet.
+included fix only while `portal-included-tasks` and `portal-hosting-periods` are. A Pace
+feature is served only while `portal-pace-work` and the proposal gates are open, and
+only after the operator released it. A gate that cannot be read is closed.
+`portal-pace-unattended` is reserved for the queue; nothing reads it yet.
 Current issuer/subject invitations and membership still authorize every private session;
 the profile grants no role, agreement, payment evidence or work authority.
 Before listening, the real command still verifies its restricted database login
@@ -631,7 +681,8 @@ GOTOOLCHAIN=local go test -race -coverprofile=coverage-leases.out -p=1 ./... -co
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Sharing)' | tee test-private.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(CustomerView|Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
@@ -643,19 +694,20 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs fourteen complementary module-wide cohorts covering core,
+The ordinary suite runs fifteen complementary module-wide cohorts covering core,
 orders and Pace, payments, requests and appointments, work, work leases, private access, agreements and billing evidence, privacy retention,
-operator, contact and migration, preview, journeys and the identity broker.
+operator, operator requests and offers, contact and migration, preview, journeys and the identity broker.
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
 
 In CI, the identity job verifies core runtime behavior and the broker,
-including browser sessions and membership boundaries. The flows job uses three
+including browser sessions and membership boundaries. The flows job uses four
 independent runners with separate disposable databases and ten-minute budgets.
-Its flows runner verifies work, work leases, private access, agreements and privacy retention in separate processes.
-The operator runner verifies operator tests, contact and migration tests, and payments in separate
-processes. The preview runner runs orders with Pace in one process and requests and
+Its flows runner verifies work, work leases and private access in separate processes.
+The billing runner verifies agreements with billing evidence, privacy retention and payments in separate
+processes. The operator runner verifies operator tests, operator requests and offers, and contact and migration
+tests in separate processes. The preview runner runs orders with Pace in one process and requests and
 appointments in another, alongside service and operator preview parity, portal
 journeys, invitations and review delivery. The cohort
 verifier checks each runner's results against the complete compiled inventory. Packaging and
@@ -666,7 +718,7 @@ existing 90-second budget. Source CI requires both, with no conditional or error
 step. Separately, use Node 24 from the
 repository root to run `node --test scripts/portal-request-limits.test.mjs` against
 the actual served browser asset. The required source CI job explicitly sets up
-Node 24 and runs all seven controls unconditionally; its runtime contract rejects
+Node 24 and runs every control unconditionally. Its runtime contract rejects
 a missing, conditional or error-tolerant browser check. Moving these controls to
 their own runtime does not make them optional.
 
@@ -696,11 +748,11 @@ pgx discards failed rollback connections before releasing them to the pool.
 These URLs are test-only examples, not production configuration. Tests require
 the exact fixture database and role names; missing configuration fails. They
 grant runtime table DML within the fixture, exercise the restricted role, and
-clear the thirty-six fixture identity/session/contact/request/proposal/visibility/consent/invoice/credit/membership-history/work-approval/order/billing/card/order-end/withdrawal/mail/launch/add-on/closure/add-on-end tables between tests. The migrator deletes rows in dependency order within the
+clear the thirty-seven fixture identity/session/contact/request/proposal/visibility/consent/invoice/credit/membership-history/work-approval/order/billing/card/order-end/withdrawal/mail/launch/add-on/closure/add-on-end tables between tests. The migrator deletes rows in dependency order within the
 same transaction as the grant reset, retaining real constraints and membership
 recording without rebuilding table files on every fixture. Database fixtures stay
 serial; this is not concurrent reset isolation. The reset control populates every
-relation first and requires all thirty-six to be empty afterward. Domain-only work
+relation first and requires all thirty-seven to be empty afterward. Domain-only work
 approval controls own their real database, TLS broker and feature provider but do
 not start an unused application server or session manager; browser journeys retain
 their separate complete HTTP fixtures. Never reuse a database

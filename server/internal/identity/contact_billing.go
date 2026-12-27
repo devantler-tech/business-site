@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words Vurder oplyst
+
 import (
 	"context"
 	"encoding/hex"
@@ -13,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/devantler-tech/business-site/server/internal/numina"
 	"github.com/jackc/pgx/v5"
 )
@@ -51,6 +54,15 @@ func parseBilling(form url.Values, company string) (billingDetails, bool, error)
 	if present == 0 {
 		return billingDetails{}, false, nil
 	}
+	b := billingInput(form)
+	if present != len(billingFields) || len(billingErrors(b, company)) != 0 {
+		return billingDetails{}, false, errBillingDetails
+	}
+	return b, true, nil
+}
+
+// billingInput tidies the typed billing details without judging them.
+func billingInput(form url.Values) billingDetails {
 	b := billingDetails{
 		Country: form.Get("country"),
 		CVR:     strings.ReplaceAll(form.Get("cvr"), " ", ""),
@@ -58,20 +70,10 @@ func parseBilling(form url.Values, company string) (billingDetails, bool, error)
 		Zip:     strings.TrimSpace(form.Get("zip")),
 		City:    strings.TrimSpace(form.Get("city")),
 	}
-	danish := b.Country == countryDenmark
-	abroad := euCountry(b.Country)
-	served := danish || abroad
 	if len(form["vat_number"]) == 1 {
 		b.VATNumber = euVATNumber(b.Country, form.Get("vat_number"))
 	}
-	if present != len(billingFields) || (!served && b.Country != "" && b.Country != countryOther) ||
-		!contactText(b.Street, 160, served) || !contactText(b.Zip, 16, served) || !contactText(b.City, 80, served) ||
-		(danish && !danishZip.MatchString(b.Zip)) ||
-		(b.CVR != "" && (!danish || company == "" || !danishCVR.MatchString(b.CVR))) ||
-		(b.VATNumber != "" && (!abroad || company == "" || !euVAT.MatchString(b.VATNumber) || !strings.HasPrefix(b.VATNumber, vatPrefix(b.Country)))) {
-		return billingDetails{}, false, errBillingDetails
-	}
-	return b, true, nil
+	return b
 }
 
 // euVATNumber tidies a typed VAT number and adds the country prefix if it is missing.
@@ -97,7 +99,7 @@ func parseInvoiceDelivery(form url.Values) (off bool, to string, given bool, err
 	if len(choice) != 1 || len(address) != 1 || (choice[0] != "yes" && choice[0] != "no") {
 		return false, "", false, ErrDenied
 	}
-	to = strings.TrimSpace(address[0])
+	to = mail.ReadableAddress(strings.TrimSpace(address[0]))
 	if to != "" && !contactEmail(to) {
 		return false, "", false, errBillingDetails
 	}
@@ -111,8 +113,25 @@ func (b billingDetails) numinaChange(current numina.Contact, name, email string)
 	change := numina.Contact{Name: name}
 	// Numina lists all of a contact's recipients in one comma-separated value, and
 	// an update that names an email replaces them all.
-	if !slices.ContainsFunc(strings.Split(current.Email, ","), func(known string) bool { return strings.EqualFold(strings.TrimSpace(known), email) }) {
-		change.Email = email
+	change.Email = email
+	var recipients []string
+	listed, corrected := false, false
+	for known := range strings.SplitSeq(current.Email, ",") {
+		known = strings.TrimSpace(known)
+		if mail.SameAddress(known, email) {
+			// An older contact can have a domain that Numina cannot send to.
+			corrected = corrected || deliveryEmail(known) != known
+			if listed {
+				continue
+			}
+			listed, known = true, deliveryEmail(known)
+		}
+		recipients = append(recipients, known)
+	}
+	if corrected {
+		change.Email = strings.Join(recipients, ",")
+	} else if listed {
+		change.Email = ""
 	}
 	if (b.Country != countryDenmark && !euCountry(b.Country)) || (current.CountryCode != "" && current.CountryCode != b.Country) {
 		return change
@@ -177,6 +196,10 @@ func (s *Foundation) cardOffer(ctx context.Context, p Principal) (saleVAT, strin
 	if s.cardCountryConfirmed(ctx, s.pool, client, sale) || s.cardCountryPreparable(ctx, p, client, sale) {
 		return sale, ""
 	}
+	if country, err := billingCountry(ctx, s.pool, client); err == nil && country == sale.contactCountry() {
+		// The details are complete, but do not match the customer's contact in Numina.
+		return sale, "unconfirmed"
+	}
 	if s.euSalesReady(ctx) {
 		return sale, "details"
 	}
@@ -238,7 +261,7 @@ func customerNumber(client string) string {
 	return "P-" + strings.ToUpper(hex.EncodeToString(digest("numina-contact\n" + client))[:12])
 }
 
-// billingProfile is the saved contact profile as Numina shows it.
+// billingProfile is the saved contact profile as Numina and Stripe get it.
 type billingProfile struct {
 	Name, Attn, Email string
 	EmailVerified     bool
@@ -260,6 +283,7 @@ func (s *Foundation) billingProfile(ctx context.Context, client string) (billing
 	if company != "" {
 		p.Name, p.Attn = company, p.Name
 	}
+	p.Email = deliveryEmail(p.Email)
 	return p, nil
 }
 
@@ -333,7 +357,7 @@ func (s *Foundation) matchNuminaContact(ctx context.Context, all []numina.Contac
 	if err = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM portal_numina_contacts WHERE contact_id=$1)`, id).Scan(&taken); err != nil {
 		return none, errTriageStorage
 	}
-	if taken || (!profile.EmailVerified && (signInEmail == nil || !strings.EqualFold(signInEmail(), profile.Email))) {
+	if taken || (!profile.EmailVerified && (signInEmail == nil || !mail.SameAddress(signInEmail(), profile.Email))) {
 		return none, errChargeHeld
 	}
 	return all[slices.IndexFunc(all, func(c numina.Contact) bool { return c.ID == id })], nil
@@ -401,4 +425,40 @@ func heldOnConflict(err error) error {
 // creation returns the first contact, and changed details are a new request.
 func contactKey(client string, contact numina.Contact) string {
 	return "portal-contact-" + hex.EncodeToString(digest(fmt.Sprintf("%s\n%+v", client, contact)))
+}
+
+// readRequestCountry names the billing country of the request's customer for an
+// operator who is about to share an offer. The operator is checked before and after the read.
+func (s *Foundation) readRequestCountry(ctx context.Context, p Principal, id, lang string) (string, error) {
+	if err := s.proposalOperator(ctx, p); err != nil {
+		return "", err
+	}
+	var country string
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(c.billing_country,'') FROM portal_requests q LEFT JOIN portal_contacts c ON c.client_id=q.client_id WHERE q.id=$1`, id).Scan(&country)
+	if err != nil {
+		return "", errTriageStorage
+	}
+	if err := s.proposalOperator(ctx, p); err != nil {
+		return "", err
+	}
+	da := lang == "da"
+	switch {
+	case country == countryDenmark && da:
+		return "Danmark", nil
+	case country == countryDenmark:
+		return "Denmark", nil
+	case country == countryOther && da:
+		return "Uden for Danmark og EU. Vurder projektet, før du deler et tilbud.", nil
+	case country == countryOther:
+		return "Outside Denmark and the EU. Assess the project before you share an offer.", nil
+	}
+	for _, c := range euCountries {
+		if c.Code == country {
+			return c.Name(lang), nil
+		}
+	}
+	if da {
+		return "Ikke oplyst endnu", nil
+	}
+	return "Not given yet", nil
 }

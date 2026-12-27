@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -43,17 +44,60 @@ func lockPaceProject(ctx context.Context, tx pgx.Tx, client, order string) error
 }
 
 type paceProjectOption struct {
-	Order, Title string
+	Order, Request, Product, Title string
 }
 
-func (s *Foundation) readPaceProjectOptions(ctx context.Context, client string) ([]paceProjectOption, error) {
-	rows, err := s.pool.Query(ctx, `SELECT o.id,`+requestCurrentTitle+` AS title FROM portal_orders o
+// The composer lists every available project. On a receipt, look up only
+// that project or the project to which the feature belongs.
+func (s *Foundation) readPaceProjectOptions(ctx context.Context, client string, receipt projectRequest) ([]paceProjectOption, error) {
+	var project string
+	if receipt.Ordered {
+		project = receipt.ID
+	}
+	rows, err := s.pool.Query(ctx, `SELECT o.id,q.id,`+requestCurrentHeading+` AS title FROM portal_orders o
  JOIN portal_requests q ON (q.id,q.client_id)=(o.request_id,o.client_id)`+requestLatestRevision+`
- WHERE `+billsMonthly+` ORDER BY title,o.id`, client)
+ WHERE `+billsMonthly+` AND ($2='' OR q.id=$2) AND ($3='' OR o.id=$3)
+ ORDER BY title,o.id`, client, project, receipt.ProjectOrder)
 	if err != nil {
 		return nil, errTriageStorage
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[paceProjectOption])
+}
+
+func (s *Foundation) loadProjectQueue(ctx context.Context, p Principal, client string, page *requestPageData) error {
+	project := page.Request
+	if (!project.Ordered && project.ProjectOrder == "") || !s.paceWorkEnabled(ctx) {
+		return nil
+	}
+	options, err := s.readPaceProjectOptions(ctx, client, project)
+	if err != nil || len(options) == 0 {
+		return err
+	}
+	page.PaceProject = &options[0]
+	if project.Ordered {
+		page.PaceRequests, err = s.readRequestRows(ctx, p, "", requestSelection{
+			projectOrder: page.PaceProject.Order, openOnly: true, limit: paceRequestLimit,
+		})
+	}
+	return err
+}
+
+func (page *requestPageData) selectPaceProject(query url.Values) bool {
+	ids, supplied := query["project"]
+	if !supplied {
+		return true
+	}
+	if len(ids) != 1 || !opaqueRequestID.MatchString(ids[0]) {
+		return false
+	}
+	for _, project := range page.ProjectOptions {
+		if project.Request == ids[0] {
+			page.Request.ProjectOrder, page.Request.Product = project.Order, project.Product
+			page.LanguageURL += "&project=" + url.QueryEscape(project.Request)
+			return true
+		}
+	}
+	return false
 }
 
 // loadPaceTriage checks the original operator session after reading funding
@@ -74,7 +118,7 @@ func (b *browser) loadPaceTriage(r *http.Request, request projectRequest, page *
 		}
 		funding = source
 		if p.membershipIncarnation != "" && s.proposalsReady(ctx) {
-			review, err = s.readPaceReview(ctx, p, request.ID)
+			review, err = s.readPaceReview(ctx, p, request.ID, request.Revision)
 			if err != nil {
 				return err
 			}
@@ -126,9 +170,12 @@ const monthlyOrderBeforeEnd = `o.client_id=$1 AND o.monthly_minor>0
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
  AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<`
 
+// Company test checkouts renew with Stripe even though their collection is internal.
+const renewsInUTC = `o.collection='card' OR o.company_test_checkout`
+
 // billsMonthly evaluates hosting against the current month of its payment method.
 const billsMonthly = monthlyOrderBeforeEnd +
-	`date_trunc('month',now() AT TIME ZONE (CASE WHEN o.collection='card' THEN 'UTC' ELSE 'Europe/Copenhagen' END))::date)`
+	`date_trunc('month',now() AT TIME ZONE (CASE WHEN ` + renewsInUTC + ` THEN 'UTC' ELSE 'Europe/Copenhagen' END))::date)`
 
 // featureState is how the operator's page shows a client's feature requests:
 // the client's pace and whether this request is finished.
@@ -143,12 +190,11 @@ var paces = []string{"fast", "medium", "slow"}
 
 // clientPace is the client's pace at now: the first served among the monthly
 // add-ons of their orders that still bill, or empty without one. An ended
-// add-on counts through its last billed month, a UTC month for a card order
-// (billingMonth).
+// add-on counts through its last billed month on the same clock as hosting.
 func clientPace(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, client string, now time.Time) (string, error) {
-	const month = `CASE WHEN o.collection='card' OR o.company_test_checkout THEN $2::date ELSE $3::date END`
+	const month = `CASE WHEN ` + renewsInUTC + ` THEN $2::date ELSE $3::date END`
 	rows, err := q.Query(ctx, `SELECT pricing.addon_id FROM portal_orders o
  CROSS JOIN LATERAL public.portal_pace_pricing(o.id,to_char(`+month+`,'YYYY-MM'),$4) pricing
  WHERE pricing.addon_id IS NOT NULL AND `+monthlyOrderBeforeEnd+month+`)`, client, billingMonth("card", now), billingMonth("invoice", now), now)

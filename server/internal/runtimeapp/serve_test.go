@@ -180,3 +180,48 @@ func assertListenerClosed(t *testing.T, listener net.Listener) {
 		t.Fatal("stopped listener still accepts connections")
 	}
 }
+
+// TestServerAnswersNewVisitsShortlyAfterTheStopSignal covers the seconds in which visits are still
+// sent to a version that is being replaced.
+func TestServerAnswersNewVisitsShortlyAfterTheStopSignal(t *testing.T) {
+	listener := newServerListener(t)
+	signal, stop := context.WithCancel(t.Context())
+	ctx, cancel := StopLater(t.Context(), signal, time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- Serve(ctx, listener, http.NotFoundHandler()) }()
+	stop()
+	time.Sleep(200 * time.Millisecond)                                             // Longer than a server without the wait needs to close.
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}} // Opens a new connection.
+	response, err := client.Get("http://" + listener.Addr().String())
+	if err != nil {
+		t.Fatal("a visit just after the stop signal got no answer", err)
+	}
+	if err := response.Body.Close(); err != nil {
+		t.Error(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal("server did not stop cleanly", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not stop after the wait")
+	}
+	assertListenerClosed(t, listener)
+}
+
+// TestStopLaterEndsAtOnceOnAnInterrupt keeps Ctrl+C from waiting.
+func TestStopLaterEndsAtOnceOnAnInterrupt(t *testing.T) {
+	interrupted, interrupt := context.WithCancel(t.Context())
+	signal, stop := context.WithCancel(interrupted)
+	defer stop()
+	later, cancel := StopLater(interrupted, signal, time.Hour)
+	defer cancel()
+	interrupt()
+	select {
+	case <-later.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("an interrupt waited like a stop signal")
+	}
+}

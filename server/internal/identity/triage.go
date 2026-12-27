@@ -19,9 +19,10 @@ import (
 
 const triagePageSize = 20
 const deliveryReviewFilter = "delivery-review"
+const missingDeliveryFilter = "missing-delivery-window"
 
 var errTriageStorage = errors.New("request inbox unavailable")
-var errDeliveryReviewUnavailable = errors.New("delivery review unavailable")
+var errInboxFilterUnavailable = errors.New("request inbox filter unavailable")
 
 type triageCursor struct {
 	Submitted time.Time
@@ -52,7 +53,7 @@ func (q triageListQuery) validate() (triageCursor, bool) {
 		return triageCursor{}, false
 	}
 	switch q.OfferFilter {
-	case "", "needs-offer", "waiting", "missing-delivery-window", deliveryReviewFilter:
+	case "", "needs-offer", "waiting", missingDeliveryFilter, deliveryReviewFilter:
 	default:
 		return triageCursor{}, false
 	}
@@ -126,11 +127,15 @@ type operatorInboxStatus struct {
 	SharingOpen    bool
 	DecisionsOpen  bool
 	ReviewDelivery bool
+	Internal       bool // the company's own workspace
+	NeedsSchedule  bool // the shared hosting offer cannot be ordered yet
 }
 
 func (s operatorInboxStatus) Label(lang string) string {
 	var en, da string
 	switch {
+	case s.NeedsSchedule:
+		en, da = "Update the offer", "Opdater tilbuddet"
 	case s.Draft && (s.Stage == "request-received" || s.Stage == "proposal-withdrawn" || s.Stage == "proposal-declined"):
 		en, da = "Draft offer", "Udkast til tilbud"
 	case s.Stage == "request-received" && s.SharingOpen:
@@ -157,6 +162,12 @@ const operatorInboxDraft = `EXISTS(SELECT 1 FROM portal_proposals p
  AND p.request_revision=COALESCE(r.revision,0)
  AND p.version>COALESCE(v.proposal_version,0))`
 
+// operatorInboxNeedsSchedule is MissingProcessingSchedule for the shared version.
+const operatorInboxNeedsSchedule = `(inbox.stage IN ('proposal-ready','proposal-accepted') AND q.client_id<>$13
+ AND EXISTS(SELECT 1 FROM portal_proposals p
+  WHERE (p.request_id,p.client_id,p.version)=(q.id,q.client_id,v.proposal_version)
+  AND p.monthly_minor>0 AND p.service_kind IS DISTINCT FROM 'appointment' AND p.processing_schedule_en IS NULL))`
+
 // Every data query independently requires the current operator role. The final
 // membership/flag read rejects revocation, expiry or gate changes during a read.
 func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cursor triageCursor, filter triageListQuery) ([]projectRequest, error) {
@@ -181,7 +192,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,
  CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
- inbox.workspace,inbox.stage,inbox.draft
+ inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,COALESCE(q.language,'')
  FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$9")+`
  LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
  LEFT JOIN portal_workspaces company ON $3='' AND company.id=q.client_id AND company.id=$13
@@ -218,11 +229,17 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if err != nil {
 		return nil, errTriageStorage
 	}
-	if sharing && !s.sharingReady(ctx) || acceptance && !s.acceptanceReady(ctx) {
-		return nil, ErrDenied
-	}
+	accessChanged := sharing && !s.sharingReady(ctx) || acceptance && !s.acceptanceReady(ctx)
 	if err = s.triageOperator(ctx, p); err != nil {
 		return nil, err
+	}
+	// The query hides offers when decisions are paused. That cannot prove
+	// every offer has a delivery window. Discard rows if access changed too.
+	if id == "" && filter.OfferFilter == missingDeliveryFilter && (!acceptance || accessChanged) {
+		return nil, errInboxFilterUnavailable
+	}
+	if accessChanged {
+		return nil, ErrDenied
 	}
 	for i := range result {
 		result[i].Inbox.SharingOpen = sharing
@@ -276,6 +293,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	}
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
 	billingEnabled := !b.practice && acceptanceEnabled && b.foundation.portalOrdersReady(r.Context())
+	// The request list has no offer gates of its own.
+	paymentsEnabled := billingEnabled || id == "" && !b.practice && b.foundation.portalOrdersReady(r.Context())
 	workEnabled := !b.practice && id != "" && b.foundation.workApprovalGate(r.Context())
 	includedEnabled := !b.practice && id != "" && b.foundation.includedTasksReady(r.Context())
 	hostingEnabled := !b.practice && id != "" && b.foundation.hostingCoverageReady(r.Context())
@@ -287,18 +306,51 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	} else {
 		rows, err = b.foundation.readTriage(r.Context(), p, id, cursor, filter)
 	}
-	deliveryReviewUnavailable := errors.Is(err, errDeliveryReviewUnavailable)
+	filterUnavailable := errors.Is(err, errInboxFilterUnavailable)
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
 		return
 	}
-	if err != nil && !deliveryReviewUnavailable {
+	if err != nil && !filterUnavailable {
 		b.triageError(w, r, err)
 		return
 	}
+	// A paused handoff review does not by itself suspend payment follow-up.
+	var payments []paymentAttention
+	if paymentsEnabled && (!filterUnavailable || filterDeliveryReview) {
+		payments, err = b.foundation.readPaymentAttention(r.Context(), p, id)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		checkWindows := id == "" && filter.OfferFilter == missingDeliveryFilter
+		if checkWindows || filterUnavailable {
+			if !b.foundation.portalOrdersReady(r.Context()) {
+				payments = nil
+			}
+			// Sharing or acceptance can close during the payment read. Discard
+			// the entire result before building request links and pagination.
+			if checkWindows && !b.foundation.acceptanceReady(r.Context()) {
+				rows, payments, filterUnavailable = nil, nil, true
+			}
+			if err := b.foundation.triageOperator(r.Context(), p); err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
+	}
 	page := b.triagePage(r, rows, id, filter)
 	page.PracticeAvailable = b.foundation.clientPreview != nil
-	page.DeliveryReviewUnavailable = deliveryReviewUnavailable
+	page.FilterUnavailable = filterUnavailable
+	page.Payments = payments
+	// Emails about earlier orders are still retried when ordering is off, so the operator
+	// sees them then too. One order page shows its own emails.
+	if id == "" && !b.practice {
+		if page.FailingMail, err = b.foundation.readMailAttention(r.Context(), p); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if id == "" && !b.practice && !filterDeliveryReview {
 		if err := b.loadInboxDeliveryReviews(r, page.Requests); err != nil {
 			b.triageError(w, r, err)
@@ -330,11 +382,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		page.DeliveryRequired = deliveryWindowRequired
 		page.DeliveryShareReady = deliveryShareReady
 		page.UpdateTermsEnabled = updatesEnabled
+		page.HostingEndMissing = page.offersWithoutHostingEnd()
 		if version, ok := proposalNumber(q.Get("reissue"), 50); ok {
 			for i := range proposals {
 				draft := &proposals[i]
 				if draft.Version == version && ((deliveryWindowRequired && draft.MissingDeliveryWindow()) ||
-					(updatesEnabled && draft.MissingUpdateTerms()) || (sharingEnabled && draft.InvalidAppointmentPrice())) {
+					(updatesEnabled && draft.MissingUpdateTerms()) || (sharingEnabled && (draft.InvalidAppointmentPrice() || page.NeedsSchedule(*draft) || page.HostingEndMissing[version]))) {
 					page.Reissue = draft
 					break
 				}
@@ -343,7 +396,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		if len(rows) == 1 {
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
-			page.Generated, page.GeneratedOK = catalogueProposal(rows[0], page.Lang, b.foundation.usesPaceOffer())
+			page.Generated, page.GeneratedOK = catalogueProposal(rows[0], rows[0].offerLanguage(page.Lang), b.foundation.usesPaceOffer())
 			if !b.practice && rows[0].Closed == nil && page.CanEditOffer() {
 				page.AgentDraft, err = b.foundation.latestAgentOfferDraft(r.Context(), p, id, rows[0].Revision)
 				if err != nil {
@@ -364,6 +417,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			}
 			page.SharingEnabled = true
 			page.SharingKey = secret()
+			if len(page.Requests) == 1 && !page.Requests[0].Inbox.Internal {
+				if page.CustomerCountry, err = b.foundation.readRequestCountry(r.Context(), p, id, page.Lang); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+			}
 		}
 	}
 	if acceptanceEnabled {
@@ -435,7 +494,7 @@ func (b *browser) readInboxDeliveryReviews(r *http.Request, cursor triageCursor,
 		if !s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", s.pool) {
 			return nil, ErrDenied
 		}
-		return nil, errDeliveryReviewUnavailable
+		return nil, errInboxFilterUnavailable
 	}
 	requests, err := s.readTriage(ctx, p, "", cursor, filter)
 	if err != nil {
@@ -570,7 +629,9 @@ func (q triageListQuery) url(path, lang string) string {
 type triagePageData struct {
 	pageData
 	triageListQuery
-	DeliveryReviewUnavailable bool
+	FilterUnavailable bool
+	Payments          []paymentAttention
+	FailingMail       []mailAttention // on the request list
 
 	Progress             projectProgressPage
 	PaceFunding          string
@@ -583,6 +644,7 @@ type triagePageData struct {
 	ProposalsEnabled     bool
 	Proposals            []projectProposal
 	Reissue              *projectProposal
+	HostingEndMissing    map[int]bool // by offer version, read before the agent view redacts the offer's text
 	DeliveryRequired     bool
 	DeliveryShareReady   bool
 	UpdateTermsEnabled   bool
@@ -597,6 +659,7 @@ type triagePageData struct {
 	SharingEnabled       bool
 	SharingKey           string
 	Visibility           proposalVisibility
+	CustomerCountry      string // where the customer is billed, shown before an offer is shared
 	AcceptanceEnabled    bool
 	Acceptances          []proposalAcceptance
 	BillingEnabled       bool

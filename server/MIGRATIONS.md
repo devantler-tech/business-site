@@ -697,8 +697,9 @@ serving this release.
 The portal appends each report with an opaque receipt reference and an input
 fingerprint. The web role can insert and read reports. It cannot change or
 delete them. Signed-out problem reporting uses the default-off
-`PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have a separate release
-gate. Apply v88 in the live and practice stores before serving this release.
+`PORTAL_ISSUE_REPORTS_FLAG`. Hosted-content notices have their
+own default-off `PORTAL_HOSTING_NOTICES_FLAG`. Apply v88 in the live and practice
+stores before serving this release.
 
 ## v89 tracks workspace invitation delivery
 
@@ -866,3 +867,48 @@ are Danish and existing profiles keep their details. The runtime's table privile
 do not change. Apply v110 to both stores before deploying the runtime. Once an EU
 order exists, recovery must use a release that understands its treatment: an older one
 would read the amounts as VAT-inclusive.
+
+## v111 records card money that pays for nothing
+
+The migration adds one append-only table with card payments that match no charge, and
+with the amounts Stripe has refunded or a dispute has taken back. The operator's page reads it to
+say what to return. Nothing is backfilled: earlier partial refunds and unmatched payments are not listed. Apply v111 to both
+stores before deploying the runtime.
+
+## v112 emails the customer when an offer is shared
+
+The migration adds a queue with one email per shared offer version, deleted together with the
+offer, and records the language a request was written in. Offers that were shared
+earlier get no email. The runtime gets SELECT, INSERT and UPDATE on the queue. Apply v112 to both
+stores before deploying the runtime.
+
+## v113 holds each Pace feature until the operator releases it
+
+The migration adds an append-only table with one row per release of a feature request.
+The table belongs to the migration role, and the runtime reaches it only through four
+new functions. The candidate function for Pace now also requires a release for the
+current text by someone who is still an operator. Each release records the text revision,
+work event and the operator's assessment that hosting costs stay the same. A recorded
+higher hosting price still blocks work after a generic resume. The query planner can
+expect one price per order and month. The pricing calculation and grants stay the same.
+Features sent before the migration keep their projects and wait for review. Apply
+v113 to both stores before deploying the runtime.
+
+## v114 lets the portal tell a customer that a service ends
+
+The migration only admits three more kinds of email in the outbox: one for the end of all
+monthly billing, one for each add-on and one for a card payment that Stripe stopped. Earlier ends get no email afterwards. Apply v114 to
+both stores before deploying the runtime.
+
+## v115 emails the operator about customers' actions
+
+The migration adds a list with one row per event the operator is emailed about, deleted together with
+the request. Nothing is backfilled. The runtime gets SELECT, INSERT and UPDATE on the list. Apply v115
+to both stores before deploying the runtime. The runtime writes to the list only when
+`PORTAL_OPERATOR_MAIL` is set.
+
+## v116 emails the operator about new reports
+
+The migration gives the list from v115 room for reports of problems and of illegal content, which belong
+to no request. A row goes with its report. Nothing is backfilled, and the grants are unchanged. Apply v116
+to both stores before deploying the runtime.

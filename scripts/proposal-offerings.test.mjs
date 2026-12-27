@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createBusinessCopy, launchDiscount, vatInclusiveOffers } from '../src/components/business/business-copy.ts';
+import { createBusinessCopy, launchDiscount, launchEnds, vatInclusiveOffers } from '../src/components/business/business-copy.ts';
 import { paceHostingCopy, standardAddons } from '../src/components/business/addons.ts';
 import { legalPage, revisedOfferPublished, termsUpdated } from '../src/components/business/legal-copy.ts';
 
@@ -33,11 +33,14 @@ test('the drift check notices a changed price', () => {
 });
 
 test('generated proposals carry the published launch offer and the free first consultation', () => {
-  const { percent, limit, appliesTo, requiresHosting, text } = catalogue.launchDiscount;
+  const { percent, limit, appliesTo, requiresHosting, until, text } = catalogue.launchDiscount;
   assert.deepEqual({ percent, limit }, launchDiscount, 'same discount and customer limit as the site');
   assert.equal(appliesTo, 'setup', 'the discount applies to the one-time price only');
   assert.equal(requiresHosting, true, 'only orders with hosting qualify');
-  for (const lang of ['en', 'da']) {
+  // The last minute the portal gives the discount falls on the last day the site names.
+  const lastMinute = new Date(Date.parse(until) - 60_000);
+  for (const [lang, locale] of [['en', 'en-GB'], ['da', 'da-DK']]) {
+    assert.equal(new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'Europe/Copenhagen' }).format(lastMinute), launchEnds[lang], `${lang}: the portal and the site end the offer on the same day`);
     assert.ok(published[lang].launchNote.startsWith(text[lang]), `${lang} proposal launch text matches the site`);
     assert.ok(published[lang].servicesIntro.includes(catalogue.consultation[lang].replace(/\.$/, '')), `${lang} site and proposals both offer a free first consultation`);
   }

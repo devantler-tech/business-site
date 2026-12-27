@@ -16,6 +16,9 @@ func serviceProposalForm(t *testing.T, b *browserFixture, kind proposalServiceKi
 			form.Set(name, service.Get(name))
 		}
 	}
+	if kind == proposalServiceAppointment {
+		dropFixtureProcessingSchedule(form)
+	}
 	return form
 }
 
@@ -64,7 +67,7 @@ func acceptedServiceQuoteFixture(t *testing.T, kind proposalServiceKind) *browse
 func prepareServiceOrderConfirmation(t *testing.T, b *browserFixture) {
 	t.Helper()
 	confirmationFixture(t, b)
-	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision) VALUES('private-client-key','Fictional Client','client@example.invalid','Fictional Bakery ApS',1)`); err != nil {
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_contacts(client_id,name,email,company,revision,billing_country,street,zip,city) VALUES('private-client-key','Fictional Client','client@example.invalid','Fictional Bakery ApS',1,'DK','Testvej 1','1000','Testby')`); err != nil {
 		t.Fatal(err)
 	}
 }

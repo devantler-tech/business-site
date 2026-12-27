@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBusinessCopy, formatDkk, launchAvailability, launchDiscount, launchSetupOf, searchCopy, vatInclusiveOffers } from "../../src/components/business/business-copy.ts";
-import { publishedFaq } from "../../src/components/business/faq-copy.ts";
+import { createBusinessCopy, formatDkk, launchAvailability, launchDiscount, launchEnds, launchSetupOf, searchCopy, vatInclusiveOffers, withdrawalCopy } from "../../src/components/business/business-copy.ts";
+import { publishedFaq, websiteFaq } from "../../src/components/business/faq-copy.ts";
 import { legalPage } from "../../src/components/business/legal-copy.ts";
 import { publishedOffer } from "../../src/components/business/published-offer.ts";
 import { homeStructuredData } from "../../src/components/business/structured-data.ts";
@@ -111,11 +111,54 @@ test("buyer answers come from the published offer and terms", () => {
   }
 });
 
+// Each answer restates these sentences of the revised terms. Changed terms fail here, so the
+// answers are read again instead of silently promising something else (#1717).
+const restatedTerms = {
+  en: {
+    "first-year": ["Domains, external services and usage-based charges are not part of the fixed prices."],
+    "project-payment": ["Your proposal states when to pay.", "Work can begin once any required payment is confirmed."],
+    "hosting-start": ["Hosting is paid from the 1st of the month after you order it and is free until then.", "You never pay for part of a month.", "are each paid in advance for each calendar month"],
+    "hosting-end": ["Open your project request in the client portal to end Pace or all monthly services.", "Monthly billing ends after the billing month in which you cancel.", "When hosting ends, I hand over your content and code as described in your proposal."],
+    "without-hosting": [`The first ${launchDiscount.limit} customers who order a project together with hosting get ${launchDiscount.percent}% off the project’s one-time price.`],
+    domain: ["Your proposal states any such costs, or how they are calculated, before you accept."],
+    "hosting-stops": ["Your proposal states the notice I give if I end hosting.", "If you have paid for a period after the end date, I refund that amount immediately."],
+    prepare: [],
+  },
+  da: {
+    "first-year": ["Domæner, eksterne tjenester og forbrugsafhængige gebyrer indgår ikke i de faste priser."],
+    "project-payment": ["Dit tilbud oplyser, hvornår du skal betale", "Arbejdet kan begynde, når en eventuel påkrævet betaling er bekræftet."],
+    "hosting-start": ["Hosting betales fra den 1. i måneden efter din bestilling og er gratis indtil da.", "Du betaler aldrig for en del af en måned.", "betales hver for sig forud for hver kalendermåned"],
+    "hosting-end": ["Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen.", "Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger.", "Når hostingen ophører, overdrager jeg dit indhold og din kode som beskrevet i dit tilbud."],
+    "without-hosting": [`De første ${launchDiscount.limit} kunder, der bestiller et projekt sammen med hosting, får ${launchDiscount.percent} % rabat på projektets engangspris.`],
+    domain: ["Dit tilbud oplyser sådanne udgifter, eller hvordan de beregnes, før du accepterer."],
+    "hosting-stops": ["Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen.", "Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode."],
+    prepare: [],
+  },
+} as const;
+
+test("website answers follow the offer data and the revised terms", () => {
+  for (const locale of locales) {
+    const { entries } = websiteFaq(locale);
+    const answer = (id: string) => entries.find(entry => entry.id === id)!.answer;
+    const revised = legalPage("terms", locale, true, true).sections.flatMap(section => section.blocks).filter(block => typeof block === "string").join("\n");
+    assert.deepEqual(entries.map(entry => entry.id), Object.keys(restatedTerms[locale]));
+    for (const [id, sentences] of Object.entries(restatedTerms[locale])) for (const sentence of sentences) assert.ok(revised.includes(sentence), `${locale} ${id}: the terms still say "${sentence}"`);
+    const year = 12 * website.monthly;
+    for (const amount of [website.setup, website.monthly, website.setup + year, launchSetupOf(website.setup), launchSetupOf(website.setup) + year]) assert.ok(answer("first-year").includes(formatDkk(locale, amount)), `${locale}: ${amount}`);
+    assert.ok(answer("first-year").includes(`${formatDkk(locale, launchSetupOf(website.setup) + year)}${locale === "da" ? "" : "."} ${launchAvailability(locale)}`), `${locale}: the caveat follows the launch price`);
+    assert.ok(answer("without-hosting").includes(formatDkk(locale, website.setup)));
+    assert.match(answer("without-hosting"), locale === "da" ? /Introduktionsprisen gælder kun sammen med hosting/ : /The introductory price only applies together with hosting/);
+    // No delivery time is promised (#903).
+    for (const { question, answer: text } of entries) assert.doesNotMatch(question + text, /How long|Hvor lang tid|\b(?:weeks|uger)\b/i);
+  }
+});
+
 test("the launch price is never named without its availability caveat", () => {
   for (const locale of locales) {
     const caveat = launchAvailability(locale);
     assert.match(caveat, new RegExp(`${launchDiscount.limit}`), `${locale}: the caveat names the order that ends the offer`);
-    assert.match(caveat, locale === "da" ? /Dit skriftlige tilbud bekræfter, om der stadig er en plads/ : /Your proposal confirms whether a launch place is still available/);
+    assert.ok(caveat.includes(launchEnds[locale]), `${locale}: the caveat names the last day`);
+    assert.match(caveat, locale === "da" ? /Dit skriftlige tilbud bekræfter, om der stadig er en plads/ : /Your proposal confirms whether the introductory price is still available/);
     // The same sentences close the launch note on the price cards, in every release.
     for (const offer of [false, true]) for (const identity of [false, true]) {
       assert.ok(createBusinessCopy(identity, offer)[locale].launchNote.endsWith(` ${caveat}`), `${locale}: the launch note ends with the caveat`);
@@ -232,5 +275,12 @@ test("structured data uses only types and properties schema.org defines for them
     };
     visit(data["@graph"], "@graph");
     assert.ok(checked > 20, `${locale}: the whole graph was checked`);
+  }
+});
+
+test("the right of withdrawal by the prices links to a section the terms have", () => {
+  for (const locale of ["en", "da"] as const) {
+    const { sections } = legalPage("terms", locale, true, true);
+    assert.equal(sections.filter(section => section.title === withdrawalCopy[locale].section).length, 1, locale);
   }
 });

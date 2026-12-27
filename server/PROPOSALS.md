@@ -58,7 +58,11 @@ each), whole-DKK one-time and monthly prices, and separate terms (600 code point
 each). Each price allows zero to 10,000,000 DKK and persists as integer minor
 units, never floating point. Final tax and contractual terms require separate review.
 Typed appointment drafts also record the duration in whole minutes and separate
-English and Danish appointment terms, each limited to 2,000 Unicode code points. A hosted offer can include an English and Danish processing schedule, limited to 2,000 code points each. Both texts belong to that saved offer version. Start from the per-offer templates in
+English and Danish appointment terms, each limited to 2,000 Unicode code points. A hosted offer can include an English and Danish processing schedule, limited to 2,000 code points each. Both texts belong to that saved offer version.
+
+Sharing or accepting an offer with a monthly price requires both, except in the company's own workspace; a draft can be saved without them. If an offer was shared before this rule, the customer sees that Devantler Tech has to finish it, and the inbox lists it as "Update the offer".
+
+Start from the per-offer templates in
 `processing-schedules/` (website, web app, web service): fill the fields in braces, delete the
 optional lines that do not apply, and paste each language. A test keeps every template and the
 filled sample within the limit.
@@ -226,6 +230,21 @@ appears first; at most 50 version-bound receipts are read. Missing consent is an
 honest empty state, while failed storage returns unavailable. Reconnect retains
 receipt identity and time.
 
+## Email when an offer is shared
+
+Sharing an offer, or a new version of it, queues one email in the same transaction
+(`portal_offer_mails`, migration v112). The email says that the offer is ready or updated and links to the
+request; it holds nothing from the offer or the request. It uses the language the request was
+written in, and Danish for requests from before v112. It goes to the saved contact address, or
+to the verified address the customer signs in with when none is saved. The mail worker described in
+[BILLING.md](BILLING.md#emails) sends it.
+
+A definite failure is tried again after one minute, later up to one hour. An uncertain attempt is
+never repeated. An email that no longer helps is not sent: the offer was withdrawn, replaced or
+answered, the request or workspace was closed, nobody has access, or three days have passed.
+The operator's page says whether the customer was emailed, and asks the operator to write when not.
+A failed email never blocks sharing. A portal without a mail sender, and practice requests, queue nothing.
+
 ## Agent rules
 
 What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas
@@ -241,6 +260,8 @@ funds, worker claims and API/MCP execution separate from draft preparation.
 Generated drafts (#552) come from `internal/identity/offerings.json` and post the
 ordinary proposal form; keep that file equal to the public offer copy and prices
 (`scripts/proposal-offerings.test.mjs`). Requests outside the offerings are priced by hand.
+Before sharing, the operator page points out an offer with hosting that lacks the `hostingEnd`
+text in that file. It is a reminder, never a hold.
 
 Explicit sharing/withdrawal additionally requires false-default
 `portal-proposal-sharing`; review retirement under business-site#78 by 13 November 2026. Its append-only v7 ledger follows unchanged v1–v6. Client reads expose only

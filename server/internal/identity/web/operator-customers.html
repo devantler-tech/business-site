@@ -131,13 +131,14 @@
     {{if .ReviewInvitationsOptedOut}}
     <p role="status">{{if eq .Lang "da"}}Kunden har fravalgt e-mails om anmeldelser.{{else}}This customer has opted out of review emails.{{end}}</p>
     {{else}}
-    <form class="operator-form" method="post" action="{{root}}/operator/customer-accounts/review-email-opt-out">
+    <form data-consent class="operator-form" method="post" action="{{root}}/operator/customer-accounts/review-email-opt-out">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="lang" value="{{.Lang}}">
       <input type="hidden" name="subject" value="{{.Account.Subject}}">
       <label><input type="checkbox" name="requested" value="yes" required>
         <span>{{if eq .Lang "da"}}Kunden har bedt om at fravælge e-mails om anmeldelser.{{else}}The customer asked to stop review emails.{{end}}</span>
       </label>
+      {{template "consent-hint" .Lang}}
       <button class="operator-secondary" type="submit">{{if eq .Lang "da"}}Gem fravalg{{else}}Record opt-out{{end}}</button>
     </form>
     {{end}}

@@ -77,7 +77,7 @@ func TestFairUseOneRequestInProgress(t *testing.T) {
 	}
 	_, page, _ := b.request("GET", path+"?lang=en", nil, "")
 	csrf := csrfInput.FindStringSubmatch(page)
-	if len(csrf) != 2 || !strings.Contains(page, "Pace: Fast · open project request</p>") || !strings.Contains(page, ">Mark the request finished</button>") {
+	if len(csrf) != 2 || !strings.Contains(page, "Pace: Fast · open project request</p>") || !strings.Contains(page, "It changes neither the order nor the payment.") || !strings.Contains(page, ">Close this request</button>") {
 		t.Fatal("the operator does not see the client's pace, open project request, and finish action")
 	}
 	finished := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}}
@@ -86,8 +86,13 @@ func TestFairUseOneRequestInProgress(t *testing.T) {
 			t.Fatalf("marking the request finished=%d", status)
 		}
 	}
-	if _, page, _ = b.request("GET", path+"?lang=en", nil, ""); !strings.Contains(page, "this request finished on") || strings.Contains(page, "Mark the request finished") {
+	if _, page, _ = b.request("GET", path+"?lang=en", nil, ""); !strings.Contains(page, "this request was closed on") || strings.Contains(page, "Close this request") {
 		t.Fatal("the finished request is not shown as finished")
+	}
+	// Half past midnight on 6 January in Denmark is still 5 January in UTC.
+	fixtureExec(t, migrationDB(t), `UPDATE portal_request_closures SET closed_at='2027-01-05T23:30:00Z'`)
+	if _, page, _ = b.request("GET", path+"?lang=en", nil, ""); !strings.Contains(page, `">2027-01-06</time>`) {
+		t.Error("the page does not name the Danish day on which the request was closed")
 	}
 	b.client = client
 	if status, _ := newRequest(t, b, "Fictional second request"); status != 303 {

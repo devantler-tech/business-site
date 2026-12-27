@@ -68,7 +68,7 @@ func TestWorkLeaseClaimNeverWaitsForAnUncommittedRefund(t *testing.T) {
 	})
 	claimDuringRefund := func() error {
 		refund, claim := beginFixtureTransaction(ctx, t, db), beginFixtureTransaction(ctx, t, db)
-		if err := applyReversal(ctx, refund, &cardReversal{Order: order, Period: period, Reason: "refunded", Reference: "ch_" + secret()}); err != nil {
+		if err := applyReversal(ctx, refund, &cardReversal{Order: order, Period: period, Reason: "refunded", Reference: "ch_" + secret(), Payment: "cs_test_lease", Kind: "returned", Minor: 100}); err != nil {
 			t.Fatal(err)
 		}
 		fixtureExec(t, claim, `SET LOCAL lock_timeout='100ms'`)

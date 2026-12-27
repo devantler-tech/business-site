@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/runtimeapp"
 )
 
 type writeFunc func([]byte) (int, error)
@@ -45,6 +47,57 @@ func configuredPublicArtifact(t *testing.T) string {
 	t.Cleanup(func() { revision, publicDigest, buildMode = oldRevision, oldDigest, oldMode })
 	revision, publicDigest, buildMode = strings.Repeat("a", 40), artifact.Digest(), "development"
 	return dir
+}
+
+// run and runWithListen run the command until ctx ends, without the wait after the stop signal.
+func run(ctx context.Context, args []string, output io.Writer) error {
+	return runWithListen(ctx, args, output, net.Listen)
+}
+
+func runWithListen(ctx context.Context, args []string, output io.Writer, listenTCP func(string, string) (net.Listener, error)) error {
+	return runCommand(ctx, ctx, args, output, listenTCP)
+}
+
+// TestRuntimeAnswersVisitsShortlyAfterTheStopSignal covers a visit sent to a version that is being replaced.
+func TestRuntimeAnswersVisitsShortlyAfterTheStopSignal(t *testing.T) {
+	clearPortalEnvironment(t)
+	dir := configuredPublicArtifact(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	serving, stopServing := runtimeapp.StopLater(t.Context(), ctx, time.Second)
+	defer stopServing()
+	done := make(chan error, 1)
+	go func() {
+		done <- runCommand(ctx, serving, []string{"--public", dir}, io.Discard, func(string, string) (net.Listener, error) { return listener, nil })
+	}()
+	visit := func(when string) {
+		t.Helper()
+		client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}}
+		defer client.CloseIdleConnections()
+		res, err := client.Get("http://" + listener.Addr().String() + "/")
+		if err != nil {
+			t.Fatalf("a visit %s the stop signal got no answer: %v", when, err)
+		}
+		if err := res.Body.Close(); err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("a visit %s the stop signal got status %d: %v", when, res.StatusCode, err)
+		}
+	}
+	visit("before")
+	stop()
+	time.Sleep(200 * time.Millisecond)
+	visit("just after")
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("the runtime did not stop cleanly: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the runtime did not stop after the wait")
+	}
 }
 
 // Exercise the real startup and cancellation path, including owned cleanup,
@@ -321,5 +374,28 @@ func TestInvalidHostArgumentsNeverListen(t *testing.T) {
 	}
 	if listened {
 		t.Fatal("invalid host arguments opened a listener")
+	}
+}
+
+// TestCheckCommandRefusesTermsThatChangeAtASetTime covers the check the packager runs before it builds the binary.
+func TestCheckCommandRefusesTermsThatChangeAtASetTime(t *testing.T) {
+	dir := publicArtifactDir(t)
+	company := `<address data-company-address><span>Example Road 1</span><span>1234 Exampletown</span></address>`
+	for name, page := range map[string]string{
+		"terms/index.html":      `<main data-legal-page="terms"><p>To: [postal address on the company information page]</p></main>`,
+		"da/terms/index.html":   `<main data-legal-page="terms"><p>Til: [postadressen under virksomhedsoplysninger]</p></main>`,
+		"company/index.html":    company,
+		"da/company/index.html": company,
+	} {
+		file := filepath.Join(dir, ".scheduled", "20270101T080000Z", name)
+		if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(page), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := run(context.Background(), []string{"--check-public", "--public", dir}, io.Discard); err == nil || !strings.Contains(err.Error(), "scheduled version") {
+		t.Fatalf("terms that appear at a set time were accepted: %v", err)
 	}
 }

@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words bestillingssiden navnet
+
 import (
 	"context"
 	"errors"
@@ -41,6 +43,7 @@ var (
 	errVATLimit       = errors.New("the yearly limit for private EU sales is reached")
 	errVATAmount      = errors.New("the price without VAT is not a whole amount")
 	errVATCountry     = errors.New("the billing country is not served")
+	errVATAssessment  = errors.New("the billing country needs an assessment first")
 	errVATChanged     = errors.New("the VAT treatment changed")
 )
 
@@ -73,6 +76,24 @@ func (v saleVAT) Note(lang string) string {
 		return fmt.Sprintf("Priserne her er uden moms. Omvendt betalingspligt: Din virksomhed (momsnummer %s) afregner selv momsen i sit eget land.", v.Number)
 	}
 	return fmt.Sprintf("These prices exclude VAT. Reverse charge: your company (VAT number %s) accounts for the VAT in its own country.", v.Number)
+}
+
+// offerNote says what the prices of an offer include. An offer is always written
+// with VAT. A company that pays without it learns here that the order page shows
+// lower prices, unless the offer has no whole prices without VAT to order at.
+func (v saleVAT) offerNote(lang string, offer projectProposal, launch *launchPlace) string {
+	_, wholeOffer := offer.withoutVAT()
+	_, wholeDiscount := launch.withoutVAT()
+	orderable := wholeOffer && wholeDiscount
+	switch {
+	case v.Reverse() && orderable && lang == "da":
+		return "Priserne i tilbuddet er inkl. dansk moms. Din virksomhed har et gyldigt momsnummer i et andet EU-land, så på bestillingssiden er priserne uden moms."
+	case v.Reverse() && orderable:
+		return "The prices in this offer include Danish VAT. Your company has a valid VAT number in another EU country, so the prices on the order page are without VAT."
+	case lang == "da":
+		return "Alle priser i tilbuddet er inkl. moms."
+	}
+	return "All prices in this offer include VAT."
 }
 
 // AmountVAT says what an amount includes, for a sentence about it.
@@ -247,6 +268,10 @@ func (s *Foundation) saleFor(ctx context.Context, client string) (saleVAT, error
 	if err != nil {
 		return saleVAT{}, errTriageStorage
 	}
+	if country == countryOther {
+		// The offer covers Denmark and the EU. Anything else is assessed first.
+		return saleVAT{Treatment: vatDanish}, errVATAssessment
+	}
 	if !euCountry(country) {
 		return saleVAT{Treatment: vatDanish}, nil
 	}
@@ -317,7 +342,7 @@ func (v saleVAT) Key() string {
 // decided from.
 func (v saleVAT) matches(country, number string) bool {
 	if !v.Abroad() {
-		return !euCountry(country)
+		return !euCountry(country) && country != countryOther
 	}
 	return v.Country == country && v.Number == number
 }
@@ -364,14 +389,19 @@ func lockEUPrivateRoom(ctx context.Context, tx pgx.Tx, oneTime, monthly int64) e
 	return err
 }
 
+// holdAssessment is the hold that stops every way to pay, not only card.
+const holdAssessment = "assessment"
+
 // saleHold names why a customer cannot pay by card, for the order page.
 func saleHold(err error) string {
 	switch {
+	case errors.Is(err, errVATAssessment):
+		return holdAssessment
 	case errors.Is(err, errVATNumber):
 		return "vat-number"
 	case errors.Is(err, errVATUnavailable):
 		return "vat-unavailable"
-	case errors.Is(err, errVATLimit), errors.Is(err, errVATAmount):
+	case errors.Is(err, errVATLimit), errors.Is(err, errVATAmount), errors.Is(err, errVATCountry):
 		return "contact-us"
 	}
 	return "country"
@@ -551,5 +581,14 @@ func (v saleVAT) OperatorNote(lang string) string {
 	if v.Reference != "" {
 		note += " (" + v.Reference + ")"
 	}
-	return note + "."
+	// VIES confirms that a number is valid, not that it is this customer's.
+	switch {
+	case v.Name == "" && da:
+		return note + ". VIES oplyser ikke navnet. Få bekræftet, at nummeret er kundens, før arbejdet begynder."
+	case v.Name == "":
+		return note + ". VIES gives no name. Confirm that the number is the customer's before work starts."
+	case da:
+		return note + ". Kontrollér, at navnet er kundens virksomhed, før arbejdet begynder."
+	}
+	return note + ". Check that the name is the customer's company before work starts."
 }

@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
 
 func contactVerificationFlags(t *testing.T, b *browserFixture, value any) {
@@ -54,6 +56,25 @@ func TestContactVerificationBrokerHandoffDocument(t *testing.T) {
 			t.Fatal("contact handoff language link must return to a safe read, not GET the proof mutation")
 		}
 		assertContactUnconfirmed(t, b)
+	}
+}
+
+// TestContactVerificationKeepsTheSignInMethod: a client who confirms an address
+// returns to the sign-in they already use, never to the broker's list of methods.
+func TestContactVerificationKeepsTheSignInMethod(t *testing.T) {
+	subject := customeridentity.DexSubject("3030", customeridentity.ZitadelConnectorID)
+	b := savedVerificationContactFor(t, subject)
+	form := url.Values{"csrf_token": {b.csrf("/portal/contact")}, "revision": {"1"}, "lang": {"en"}}
+	status, body, _ := b.request("POST", "/portal/contact/verify", form, b.site.URL)
+	if status != http.StatusOK {
+		t.Fatalf("confirmation start status=%d", status)
+	}
+	u, err := url.Parse(brokerHandoffAddress(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Query().Get("connector_id") != customeridentity.ZitadelConnectorID {
+		t.Fatalf("confirmation asks the client how to sign in: connector_id=%q", u.Query().Get("connector_id"))
 	}
 }
 
@@ -477,9 +498,15 @@ func TestContactVerificationV8PreservesChecksumsAndOrdinaryAttempts(t *testing.T
 
 func savedVerificationContact(t *testing.T) *browserFixture {
 	t.Helper()
+	return savedVerificationContactFor(t, "client-a")
+}
+
+func savedVerificationContactFor(t *testing.T, subject string) *browserFixture {
+	t.Helper()
 	b := newBrowserFixture(t)
 	b.client.Timeout = 10 * time.Second
-	b.finish(b.startInvited("client-a", "client-a", "client"))
+	b.as(subject)
+	b.finish(b.startInvited(subject, "client-a", "client"))
 	contactVerificationFlags(t, b, true)
 	status, _, _ := b.request("POST", "/portal/contact", contactForm(b.csrf("/portal/contact"), "0", "Fictional Client", "a@example.invalid", ""), b.site.URL)
 	if status != http.StatusSeeOther {

@@ -104,3 +104,26 @@ func TestClientHomeDoesNotReleaseWorkspaceNameAfterRevocation(t *testing.T) {
 		t.Fatal("a revoked customer could still read the workspace name")
 	}
 }
+
+func TestClientHomeSaysOrderingIsClosedOnlyWhenItIs(t *testing.T) {
+	b := billingFixture(t)
+	flags := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-order-intake-paused")
+	closed := map[string]string{"en": "Ordering and payments are not available yet.", "da": "Bestilling og betaling er endnu ikke tilgængelig."}
+	paused := map[string]string{"en": "New orders are paused.", "da": "Bestilling er sat på pause."}
+	for name, trial := range map[string]struct {
+		invoice, paused any
+		closed, held    bool
+	}{
+		"open":        {true, false, false, false},
+		"no payments": {false, false, true, false},
+		"paused":      {true, true, false, true},
+	} {
+		setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, trial.invoice, false, trial.paused})
+		for lang, sentence := range closed {
+			page := mustPage(t, b, "/portal/?lang="+lang)
+			if strings.Contains(page, sentence) != trial.closed || strings.Contains(page, paused[lang]) != trial.held {
+				t.Errorf("%s in %s: the sentence is shown when it should not be, or missing", name, lang)
+			}
+		}
+	}
+}

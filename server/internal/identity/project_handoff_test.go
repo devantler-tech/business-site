@@ -121,7 +121,7 @@ func TestOperatorVerifiedDeliveryReleasesTheNextProjectRequest(t *testing.T) {
 
 			b.client = operator
 			page = mustPage(t, b, path+"?lang=en")
-			if !strings.Contains(page, "this request finished on") || strings.Contains(page, "Mark the request finished") {
+			if !strings.Contains(page, "this request was closed on") || strings.Contains(page, "Close this request") {
 				t.Fatal("verified delivery did not replace the operator's manual finish action")
 			}
 		})

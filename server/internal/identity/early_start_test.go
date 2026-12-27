@@ -73,7 +73,7 @@ func TestOrderRecordsTheEarlyStartRequest(t *testing.T) {
 		"da": "Jeg beder om, at arbejdet begynder med det samme, inden fortrydelsesfristens udløb",
 	} {
 		_, body, _ := b.request("GET", path+"?lang="+lang, nil, "")
-		if !strings.Contains(body, `<input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-reason project-start-withdrawal">`) || !strings.Contains(body, `<form class="project-order-form" data-order-consent `) || !strings.Contains(body, `<p data-order-hint hidden>`) || !strings.Contains(body, label) {
+		if !strings.Contains(body, `<input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-reason project-start-withdrawal">`) || !strings.Contains(body, `<form class="project-order-form" data-consent `) || !strings.Contains(body, `<p data-consent-hint hidden>`) || !strings.Contains(body, label) {
 			t.Fatalf("the %s order form lacks a required, unchecked request to start", lang)
 		}
 		reason := map[string]string{
@@ -105,7 +105,7 @@ func TestOrderRecordsTheEarlyStartRequest(t *testing.T) {
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", orderRetry(t, b), b.site.URL); status != 409 {
 		t.Fatalf("a retry without the early-start request was admitted: %d", status)
 	}
-	if body := receipt(t, b, "en"); !strings.Contains(body, "You asked for work to begin within the withdrawal period") ||
+	if body := receipt(t, b, "en"); !strings.Contains(body, "you asked for work to begin right away, before the withdrawal period ends.") ||
 		!strings.Contains(body, "You pay for the work done until you withdraw") ||
 		!strings.Contains(body, "We refund the remaining amount "+withdrawalRefundTiming) {
 		t.Fatal("the receipt does not confirm the early-start request and explain the proportional refund")
@@ -170,7 +170,7 @@ func TestOrderWithoutEarlyStartWaits(t *testing.T) {
 		t.Fatal("the receipt does not explain the deferred start and full refund")
 	}
 	_, body, f := operatorOrderForm(t, b, "waiting-operator")
-	if !strings.Contains(body, "No early start: work may begin after the withdrawal period ends") || strings.Contains(body, "Mark the work completely finished") {
+	if !strings.Contains(body, "No early start: work may begin after the withdrawal period ends") || strings.Contains(body, "Mark the whole project complete") {
 		t.Fatal("the operator page does not show that work waits")
 	}
 	if status, _, _ := b.request("POST", completionPath, f, b.site.URL); status != 409 {
@@ -246,8 +246,11 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	client := b.client
 	f := withdrawalForm(t, b, "en")
 	_, body, g := operatorOrderForm(t, b, "completing-operator")
-	if !strings.Contains(body, "The client asked for work to begin within the withdrawal period") || !strings.Contains(body, "Mark the work completely finished") {
+	if !strings.Contains(body, "The client asked for work to begin within the withdrawal period") || !strings.Contains(body, "Mark the whole project complete") {
 		t.Fatal("the operator page does not offer to mark the work finished")
+	}
+	if strings.Contains(body, "the client ordered with the project then starts") {
+		t.Error("the operator page announces a Pace that the client did not order")
 	}
 	if status, _, _ := b.request("POST", completionPath, g, b.site.URL); status != 409 || !strings.Contains(body, `name="final_decision" value="yes" required`) {
 		t.Fatalf("the work was completed without the client's approval or a final decision: %d", status)
@@ -276,6 +279,9 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_minor=9900`)
 	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 303 {
 		t.Fatalf("a withdrawal from hosting after the project was finished returned %d", status)
+	}
+	if body := operatorFixturePage(t, b); !strings.Contains(body, "completely finished on 2027-07-06") {
+		t.Error("the operator page names another day for the finished work than the customer page")
 	}
 }
 

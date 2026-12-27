@@ -214,7 +214,7 @@ If you use GHCR, packages inherit from your repository's visibility by default. 
 
 ---
 
-KSail is open source under Apache-2.0. Full documentation including the OCI push workflow, Flux source configuration, and the composite GitHub Action for CI is at [ksail.devantler.tech](https://ksail.devantler.tech).
+KSail's source code is public under the [PolyForm Shield License 1.0.0](https://devantler.tech/blog/why-i-chose-the-polyform-shield-license-for-ksail/). Full documentation including the OCI push workflow, Flux source configuration, and the composite GitHub Action for CI is at [ksail.devantler.tech](https://ksail.devantler.tech).
 
 ---
 
