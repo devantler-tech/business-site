@@ -179,7 +179,7 @@ func TestResolvePacePriceBindsTheExactApprovedCataloguePrice(t *testing.T) {
 func TestResolvePacePriceCreatesAMissingPriceOnce(t *testing.T) {
 	const lookup = "devantler-portal-pace-medium-dkk-150000"
 	for name, tc := range map[string]struct {
-		refuse  bool
+		fail    bool
 		created string
 		amount  int64
 		want    error
@@ -187,11 +187,12 @@ func TestResolvePacePriceCreatesAMissingPriceOnce(t *testing.T) {
 		"created as agreed":            {created: "pace-medium", amount: 150_000},
 		"Stripe returns another price": {created: "pace-medium", amount: 150_100, want: ErrPaceSubscriptionChanged},
 		"Stripe returns another plan":  {created: "pace-slow", amount: 150_000, want: ErrPaceSubscriptionChanged},
-		"Stripe refuses":               {refuse: true, want: &Error{Status: http.StatusForbidden, Code: "more_permissions_required"}},
+		"Stripe fails once":            {fail: true, created: "pace-medium", amount: 150_000, want: &Error{Status: http.StatusInternalServerError, Code: "api_error"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stored []map[string]any
 			var forms []url.Values
+			failures := 0
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/v1/prices" {
 					t.Errorf("unexpected provider request %s %s", r.Method, r.URL.Path)
@@ -202,12 +203,13 @@ func TestResolvePacePriceCreatesAMissingPriceOnce(t *testing.T) {
 				}
 				_ = r.ParseForm()
 				forms = append(forms, r.PostForm)
-				if r.Header.Get("Idempotency-Key") != lookup {
-					t.Error("two requests at once could create the price twice")
+				if r.Header.Get("Idempotency-Key") != "" {
+					t.Error("Stripe would answer with the same failure for a day")
 				}
-				if tc.refuse {
-					w.WriteHeader(http.StatusForbidden)
-					_, _ = w.Write([]byte(`{"error":{"code":"more_permissions_required"}}`))
+				if tc.fail && failures == 0 {
+					failures++
+					w.WriteHeader(http.StatusInternalServerError)
+					_, _ = w.Write([]byte(`{"error":{"type":"api_error"}}`))
 					return
 				}
 				price := map[string]any{
@@ -229,7 +231,7 @@ func TestResolvePacePriceCreatesAMissingPriceOnce(t *testing.T) {
 				var refused, want *Error
 				if errors.As(tc.want, &want) {
 					if !errors.As(err, &refused) || *refused != *want {
-						t.Fatalf("the refusal was not reported: %v", err)
+						t.Fatalf("the failure was not reported: %v", err)
 					}
 				} else if !errors.Is(err, tc.want) {
 					t.Fatalf("a different price was accepted: %v", err)
@@ -237,7 +239,12 @@ func TestResolvePacePriceCreatesAMissingPriceOnce(t *testing.T) {
 				if id != "" {
 					t.Fatalf("a refused price has the id %q", id)
 				}
-				return
+				if !tc.fail {
+					return
+				}
+				// The next attempt creates the price as if nothing had happened.
+				forms = nil
+				id, err = client.ResolvePacePrice(t.Context(), "Medium Pace", "pace-medium", 150_000)
 			}
 			if err != nil || id != "price_created" {
 				t.Fatalf("the missing price was not created: %q, %v", id, err)

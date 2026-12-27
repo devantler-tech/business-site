@@ -314,8 +314,9 @@ func (c *Client) ResolvePacePrice(ctx context.Context, name, tier string, amount
 }
 
 // monthlyPrice finds the active price with the portal's lookup key for this
-// amount, or creates it. Stripe keeps a lookup key unique, also when the price
-// that holds it is switched off, so there is never a second one.
+// amount, or creates it. Stripe refuses a second price with the same lookup key,
+// also when the first is switched off, so a repeat is safe. It sends no
+// idempotency key: Stripe would answer with the same failure for a day.
 func (c *Client) monthlyPrice(ctx context.Context, name, key string, amount int64, marker, value string) (pacePrice, error) {
 	lookup := "devantler-portal-" + key + "-dkk-" + strconv.FormatInt(amount, 10)
 	form := url.Values{"active": {"true"}, "limit": {"2"}, "lookup_keys[]": {lookup}, "expand[]": {"data.product"}}
@@ -337,7 +338,7 @@ func (c *Client) monthlyPrice(ctx context.Context, name, key string, amount int6
 			"currency": {"dkk"}, "unit_amount": {strconv.FormatInt(amount, 10)}, "recurring[interval]": {"month"}, "lookup_key": {lookup},
 			"product_data[name]": {name}, "product_data[metadata][" + marker + "]": {value}, "expand[]": {"product"},
 		}
-		if err := c.call(ctx, http.MethodPost, "/v1/prices", form, lookup, &price); err != nil {
+		if err := c.call(ctx, http.MethodPost, "/v1/prices", form, "", &price); err != nil {
 			return pacePrice{}, err
 		}
 	}
