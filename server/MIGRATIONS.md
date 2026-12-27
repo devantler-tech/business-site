@@ -899,3 +899,10 @@ v113 to both stores before deploying the runtime.
 The migration only admits three more kinds of email in the outbox: one for the end of all
 monthly billing, one for each add-on and one for a card payment that Stripe stopped. Earlier ends get no email afterwards. Apply v114 to
 both stores before deploying the runtime.
+
+## v115 emails the operator about customers' actions
+
+The migration adds a list with one row per event the operator is emailed about, deleted together with
+the request. Nothing is backfilled. The runtime gets SELECT, INSERT and UPDATE on the list. Apply v115
+to both stores before deploying the runtime. The runtime writes to the list only when
+`PORTAL_OPERATOR_MAIL` is set.

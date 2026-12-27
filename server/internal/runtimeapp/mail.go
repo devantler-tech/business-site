@@ -17,6 +17,7 @@ import (
 // mailConfig configures one optional transport for the portal's own emails.
 type mailConfig struct {
 	usernameFile, passwordFile, addr, from, reviewAddressFile string
+	operator                                                  string // where the operator is told about customers' actions
 	sesRegion, sesRoleARN, sesTokenFile                       string
 }
 
@@ -33,6 +34,7 @@ func readMailConfig(getenv func(string) string) (mailConfig, error) {
 		passwordFile:      getenv("PORTAL_SMTP_PASSWORD_FILE"),
 		addr:              getenv("PORTAL_SMTP_ADDR"),
 		from:              getenv("PORTAL_MAIL_FROM"),
+		operator:          getenv("PORTAL_OPERATOR_MAIL"),
 		reviewAddressFile: getenv("PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE"),
 		sesRegion:         getenv("PORTAL_SES_REGION"),
 		sesRoleARN:        getenv("PORTAL_SES_ROLE_ARN"),
@@ -47,8 +49,7 @@ func readMailConfig(getenv func(string) string) (mailConfig, error) {
 	if c.from == "" {
 		c.from = pmail.DefaultFrom
 	}
-	from, err := mail.ParseAddress(c.from)
-	if err != nil || from.Name != "" || from.Address != c.from {
+	if !plainAddress(c.from) || c.operator != "" && !plainAddress(c.operator) {
 		return mailConfig{}, ErrConfig
 	}
 	if c.sesRegion != "" || c.sesRoleARN != "" || c.sesTokenFile != "" {
@@ -66,6 +67,12 @@ func readMailConfig(getenv func(string) string) (mailConfig, error) {
 		return mailConfig{}, ErrConfig
 	}
 	return c, nil
+}
+
+// plainAddress accepts an email address without a name.
+func plainAddress(address string) bool {
+	parsed, err := mail.ParseAddress(address)
+	return err == nil && parsed.Name == "" && parsed.Address == address
 }
 
 type sesIdentityFile string
@@ -118,6 +125,11 @@ func startMail(f *identity.Foundation, c mailConfig) (func(), error) {
 	}
 	if err = f.EnableMail(sender); err != nil {
 		return nil, ErrConfig
+	}
+	if c.operator != "" {
+		if err = f.EnableOperatorMail(c.operator); err != nil {
+			return nil, ErrConfig
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
