@@ -54,6 +54,7 @@ build_env+=("FEATURE_COMPANY_SPONSORSHIP=false")
 build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=false")
 build_env+=("FEATURE_WEB_APP_OFFER_PAGE=false")
 build_env+=("FEATURE_INDEXNOW=false")
+build_env+=("FEATURE_PORTAL_SIGN_UP=false")
 if [[ "$profile" == production-template ]]; then
   inputs="$(mktemp -d "$output/public-inputs.XXXXXX")"
   bash scripts/refresh-public-stars.sh "$inputs/stars.json"

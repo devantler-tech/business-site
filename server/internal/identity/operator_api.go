@@ -86,6 +86,8 @@ type (
 		Name       string            `json:"name"`
 		Members    []workspaceMember `json:"members"`
 		Manageable bool              `json:"-"`
+		CreatedAt  *time.Time        `json:"-"` // unknown for the oldest workspaces
+		SignedUpAt *time.Time        `json:"-"` // when a customer opened it without an invitation
 	}
 	auditEntry struct {
 		At      time.Time `json:"at"`
@@ -435,8 +437,8 @@ func (b *browser) workspaces(ctx context.Context) ([]workspaceView, error) {
 
 func (b *browser) workspacesIn(ctx context.Context, workspace string) ([]workspaceView, error) {
 	rows, err := b.foundation.pool.Query(ctx, `WITH inventory AS (`+activeWorkspaceInventory+`)
- SELECT i.id,COALESCE(w.display_name,i.id),COALESCE(m.subject,''),COALESCE(m.role,''),COALESCE(m.revoked,false)
- FROM inventory i LEFT JOIN portal_memberships m ON m.client_id=i.id AND m.issuer=$1
+ SELECT i.id,COALESCE(w.display_name,i.id),COALESCE(m.subject,''),COALESCE(m.role,''),COALESCE(m.revoked,false),p.created_at,w.signed_up_at
+ FROM inventory i LEFT JOIN portal_workspaces p ON p.id=i.id LEFT JOIN portal_memberships m ON m.client_id=i.id AND m.issuer=$1
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=i.id
  WHERE w.closed_at IS NULL AND ($3='' OR i.id=$3)
  ORDER BY i.id,m.role,m.subject LIMIT $2`, b.foundation.broker.issuer, operatorListLimit+1, workspace)
@@ -445,15 +447,16 @@ func (b *browser) workspacesIn(ctx context.Context, workspace string) ([]workspa
 	}
 	views := []workspaceView{}
 	var id, name string
+	var created, signedUp *time.Time
 	var m workspaceMember
 	count := 0
-	_, err = pgx.ForEachRow(rows, []any{&id, &name, &m.Subject, &m.Role, &m.Revoked}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &name, &m.Subject, &m.Role, &m.Revoked, &created, &signedUp}, func() error {
 		count++
 		if count > operatorListLimit {
 			return errors.New("membership inventory exceeds response limit")
 		}
 		if len(views) == 0 || views[len(views)-1].ID != id {
-			views = append(views, workspaceView{ID: id, Name: name, Members: []workspaceMember{}, Manageable: validCustomerWorkspace(id)})
+			views = append(views, workspaceView{ID: id, Name: name, Members: []workspaceMember{}, Manageable: validCustomerWorkspace(id), CreatedAt: created, SignedUpAt: signedUp})
 		}
 		if m.Subject != "" {
 			view := &views[len(views)-1]

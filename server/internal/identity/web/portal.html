@@ -102,7 +102,7 @@
 <p><a href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Se efter invitationer{{else}}Check for invitations{{end}}</a></p>
 {{template "email-preferences-link" .}}
 <form method="post" action="{{root}}/logout?lang={{.Lang}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{.Logout}}</button></form>
-{{else if eq .Kind `no-access`}}<p role="alert">{{if eq .Lang `da`}}Portalen kræver en invitation, og den konto, du loggede ind med, er ikke inviteret. Kontakt Devantler Tech, hvis du havde ventet adgang.{{else}}The portal is invitation-only, and the account you signed in with has not been invited. Contact Devantler Tech if you expected access.{{end}}</p>
+{{else if eq .Kind `no-access`}}<p role="alert">{{if .SignUpOffered}}{{if eq .Lang `da`}}Den konto, du loggede ind med, har ikke adgang til portalen. Kontakt Devantler Tech, hvis du havde ventet adgang.{{else}}The account you signed in with has no access to the portal. Contact Devantler Tech if you expected access.{{end}}{{else}}{{if eq .Lang `da`}}Portalen kræver en invitation, og den konto, du loggede ind med, er ikke inviteret. Kontakt Devantler Tech, hvis du havde ventet adgang.{{else}}The portal is invitation-only, and the account you signed in with has not been invited. Contact Devantler Tech if you expected access.{{end}}{{end}}</p>
 {{if .CSRF}}<form method="post" action="{{root}}/sign-in/retry?lang={{.Lang}}">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <button class="button" type="submit">{{if eq .Lang `da`}}Log ind med en anden konto{{else}}Sign in with another account{{end}}</button>

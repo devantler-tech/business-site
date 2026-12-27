@@ -1013,6 +1013,7 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 
 type pageData struct {
 	HostingNoticesEnabled, IssueReportsEnabled bool
+	SignUpOffered                              bool // a refused visitor can ask for an account
 	InboxReturnURL                             string
 
 	ReviewPreferencesAvailable                                                                                                       bool
@@ -1180,12 +1181,19 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	d.TriageEnabled = kind == "operator" && b.foundation.triageReady(r.Context())
 	d.HostingNoticesEnabled = b.foundation.hostingNoticesReady(r.Context())
 	d.IssueReportsEnabled = b.foundation.issueReportsReady(r.Context())
+	d.SignUpOffered = (kind == "error" || kind == "no-access") && b.foundation.signUpReady(r.Context())
+	if d.SignUpOffered {
+		d.Error = "Sign-in could not be completed. Try again with the account you use for the portal, or contact Devantler Tech."
+	}
 	if d.Lang == "da" {
 		d.Title = "Din kundeportal"
 		d.Intro = "Et privat sted for dit samarbejde med Devantler Tech."
 		d.Action = "Log ind"
 		d.Logout = "Log ud"
 		d.Error = "Login kunne ikke gennemføres. Portalen kræver en invitation: prøv igen med kontoen fra din invitation, eller kontakt Devantler Tech."
+		if d.SignUpOffered {
+			d.Error = "Login kunne ikke gennemføres. Prøv igen med den konto, du bruger til portalen, eller kontakt Devantler Tech."
+		}
 		d.Unavailable = "Portalen er ikke tilgængelig. Prøv igen senere."
 		d.Back = "Tilbage til hjemmesiden"
 		d.Theme = "Udseende"

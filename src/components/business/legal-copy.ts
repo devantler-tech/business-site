@@ -1,3 +1,4 @@
+// cspell:words alder anmodninger anmodningen fyldt tilmelder
 import { launchDiscount, launchEnds, type Locale } from './business-copy.ts'
 import { visitorStatisticsNotice } from './visitor-statistics.ts'
 import { paceAvailability, paceHostingCopy, pacePriceSummary } from './addons.ts'
@@ -55,11 +56,21 @@ export function traderLine (locale: Locale, facts: { cvr: string, owner: string,
     : `Devantler Tech, CVR ${facts.cvr}, a sole proprietorship run by ${facts.owner}. Email: ${facts.email}.${phone !== '' ? ` Phone: ${phone}.` : ''}`
 }
 
+/**
+ * What happens to the details of somebody who asks for an account (#904, ADR 0033 and 0034). A test keeps
+ * the 24 hours equal to the portal's own period.
+ */
+const signUpNotice = {
+  en: 'If you create an account yourself, I ask for your first name, last name and email address, and the portal records when you asked. It sends you a link that confirms the address is yours. The request is deleted after 24 hours, whether or not you confirm it. Until then it also counts towards the limits that keep automated requests out. When you confirm, your name and email address are used for your account and your own empty workspace, and the portal records the time. You can have an account if you are 18 or older, or if you act for a company. I don’t ask for your age. An account doesn’t sign you up for marketing, and you can ask me to delete it at any time.',
+  da: 'Hvis du selv opretter en konto, beder jeg om dit fornavn, efternavn og din e-mailadresse, og portalen registrerer, hvornår du bad om den. Du får et link, der bekræfter, at adressen er din. Anmodningen slettes efter 24 timer, uanset om du bekræfter den. Indtil da tæller den også med i de grænser, der holder automatiske anmodninger ude. Når du bekræfter, bruges dit navn og din e-mailadresse til din konto og dit eget tomme arbejdsområde, og portalen registrerer tidspunktet. Du kan få en konto, hvis du er fyldt 18 år, eller hvis du handler på vegne af en virksomhed. Jeg spørger ikke om din alder. En konto tilmelder dig ikke markedsføring, og du kan altid bede mig om at slette den.'
+} as const
+
 // Portal-only text is unreleased content: it renders only with FEATURE_PORTAL_PRIVACY (default off).
 // The hosted-project text goes out with the processing agreement and the revised
 // offer (#912, #891): it renders only with FEATURE_OFFER_COPY (default off).
 // Visitor statistics text likewise renders only with FEATURE_VISITOR_STATISTICS (default off).
-const privacy = (portal: boolean, hosting: boolean, statistics = false, question = false): Record<Locale, LegalPage> => ({
+// Text about accounts that visitors create themselves likewise renders only with FEATURE_PORTAL_SIGN_UP (default off, #904).
+const privacy = (portal: boolean, hosting: boolean, statistics = false, question = false, signUp = false): Record<Locale, LegalPage> => ({
   en: {
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
@@ -146,12 +157,13 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
         ? [{
             title: 'The customer portal',
             blocks: [
-              'Access to the customer portal at portal.devantler.tech is by invitation. In your workspace you can update your contact details, send project requests and respond to proposals.',
+              (signUp ? 'You get access to the customer portal at portal.devantler.tech by creating an account yourself or by invitation.' : 'Access to the customer portal at portal.devantler.tech is by invitation.') + ' In your workspace you can update your contact details, send project requests and respond to proposals.',
+              ...(signUp ? [signUpNotice.en] : []),
               'For your portal account I keep your name, email address and sign-in details. If you save a contact profile, I keep the name and email address you enter and any company name you add. If you add billing details, I also keep your country, address and CVR or VAT number. If you give a VAT number from another EU country, the portal checks it with the European Commission’s VAT register (VIES), and I keep the answer with your order. I use this information to set up and secure your access and keep your contact details current for our work together. Your password is stored only in hashed form, and password sign-in requires two-step verification. The sign-in service logs each sign-in.',
               'If you send a project request or respond to a proposal, I keep what you send, the proposals I make and your responses. I use these records to discuss and prepare the work you request and record which proposals you accepted or declined.',
               'If you order by invoice in the portal, I use Numina to issue the invoice and track payment. If you order by card, I use Numina to keep your billing contact. Numina receives your contact name and email address, any company name, country, address and CVR or VAT number you provide, and for invoices also details such as the services, charges, due date and order reference. After each card payment, the portal emails you the invoice. In your contact details, you can switch these emails off or choose another address for them.',
               'Sign-in runs on my own services, ZITADEL at accounts.devantler.tech and Dex at login.devantler.tech, on the same EU platform as the portal. Emails from the portal and the sign-in service are sent through Amazon Web Services (Amazon SES) in Frankfurt.',
-              'You can sign in with GitHub after linking it to your invited portal account. To set up the link, choose Link when asked and sign in to your existing portal account to confirm it.',
+              'You can sign in with GitHub after linking it to your ' + (signUp ? '' : 'invited ') + 'portal account. To set up the link, choose Link when asked and sign in to your existing portal account to confirm it.',
               'When you use GitHub sign-in, GitHub shares your user ID, username, public profile and email information with ZITADEL. ZITADEL uses this information to connect your accounts and sign you in. It keeps the link to your GitHub account. GitHub only receives information about your portal sign-in when you sign in through GitHub. To remove the link, use your account settings or contact me.',
               'The legal basis is our agreement, and the steps you ask for before one (GDPR Article 6(1)(b)). Your account and portal records are kept while you are a customer, and for 3 years after your last portal access ends, the general Danish limitation period for claims. The portal then deletes the workspace records. You can ask me to delete eligible workspace records sooner. I keep records I still need for legal obligations or claims. Accounting records are kept for five years, as described above. Backups of the portal and sign-in databases are stored with Cloudflare and kept for 30 days.'
             ]
@@ -281,12 +293,13 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
         ? [{
             title: 'Kundeportalen',
             blocks: [
-              'Du får adgang til kundeportalen på portal.devantler.tech efter invitation. I dit arbejdsområde kan du opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud.',
+              (signUp ? 'Du får adgang til kundeportalen på portal.devantler.tech ved selv at oprette en konto eller efter invitation.' : 'Du får adgang til kundeportalen på portal.devantler.tech efter invitation.') + ' I dit arbejdsområde kan du opdatere dine kontaktoplysninger, sende projektforespørgsler og svare på tilbud.',
+              ...(signUp ? [signUpNotice.da] : []),
               'Til din portalkonto gemmer jeg dit navn, din e-mailadresse og dine loginoplysninger. Hvis du gemmer en kontaktprofil, gemmer jeg det navn og den e-mailadresse, du indtaster, og det virksomhedsnavn, du eventuelt tilføjer. Hvis du tilføjer fakturaoplysninger, gemmer jeg også dit land, din adresse og dit CVR- eller momsnummer. Hvis du angiver et momsnummer fra et andet EU-land, kontrollerer portalen det i EU-Kommissionens momsregister (VIES), og jeg gemmer svaret sammen med din ordre. Jeg bruger oplysningerne til at oprette og beskytte din adgang og holde dine kontaktoplysninger ajour under vores samarbejde. Din adgangskode gemmes kun i hashet form, og login med adgangskode kræver totrinsbekræftelse. Login-tjenesten registrerer hvert login.',
               'Hvis du sender en projektforespørgsel eller svarer på et tilbud, gemmer jeg det, du sender, de tilbud, jeg giver dig, og dine svar. Jeg bruger oplysningerne til at drøfte og forberede det arbejde, du beder om, og til at dokumentere, hvilke tilbud du har accepteret eller afslået.',
               'Bestiller du med faktura i portalen, bruger jeg Numina til at udstede fakturaen og følge betalingen. Bestiller du med kort, bruger jeg Numina til at gemme din fakturakontakt. Numina modtager navn og e-mailadresse fra dine kontaktoplysninger og det firmanavn, land, den adresse og det CVR- eller momsnummer, du eventuelt har angivet. Ved faktura modtager Numina også fakturaoplysninger som ydelser, beløb, betalingsfrist og ordrereference. Efter hver kortbetaling sender portalen dig fakturaen på e-mail. Under dine kontaktoplysninger kan du slå disse e-mails fra eller vælge en anden adresse til dem.',
               'Login kører på mine egne tjenester, ZITADEL på accounts.devantler.tech og Dex på login.devantler.tech, på samme EU-platform som portalen. E-mails fra portalen og login-tjenesten sendes gennem Amazon Web Services (Amazon SES) i Frankfurt.',
-              'Du kan logge ind med GitHub, når din GitHub-konto er knyttet til den portalkonto, du er inviteret til. Vælg at tilknytte kontoen, når du bliver spurgt, og log ind på din eksisterende portalkonto for at bekræfte tilknytningen.',
+              'Du kan logge ind med GitHub, når din GitHub-konto er knyttet til ' + (signUp ? 'din portalkonto' : 'den portalkonto, du er inviteret til') + '. Vælg at tilknytte kontoen, når du bliver spurgt, og log ind på din eksisterende portalkonto for at bekræfte tilknytningen.',
               'Når du bruger GitHub til at logge ind, deler GitHub dit bruger-id, brugernavn, din offentlige profil og dine e-mailoplysninger med ZITADEL. ZITADEL bruger oplysningerne til at knytte kontiene sammen og logge dig ind. ZITADEL gemmer tilknytningen til din GitHub-konto. GitHub får kun oplysninger om dit login i portalen, når du logger ind via GitHub. Du kan fjerne tilknytningen i dine kontoindstillinger eller kontakte mig.',
               'Behandlingsgrundlaget er vores aftale og de tiltag, du beder om, inden en aftale indgås (artikel 6, stk. 1, litra b). Din konto og dine portaloplysninger gemmes, mens du er kunde, og i 3 år efter, at din sidste adgang til portalen er ophørt, som er den almindelige forældelsesfrist for krav. Derefter sletter portalen oplysningerne i arbejdsområdet. Du kan bede mig om at slette oplysninger tidligere. Jeg beholder oplysninger, der stadig er nødvendige på grund af lovkrav eller retskrav. Regnskabsmateriale gemmes i fem år som beskrevet ovenfor. Sikkerhedskopier af portalens og logintjenesternes databaser opbevares hos Cloudflare i 30 dage.'
             ]
@@ -666,9 +679,9 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
 export type LegalKind = 'privacy' | 'terms' | 'processing-agreement'
 
 /** Use the same release setting for the public offer, its terms and the processing agreement for hosting. */
-export function legalPage (kind: LegalKind, locale: Locale, portal: boolean, revisedOffer = false, statistics = false, question = false): LegalPage {
+export function legalPage (kind: LegalKind, locale: Locale, portal: boolean, revisedOffer = false, statistics = false, question = false, signUp = false): LegalPage {
   if (kind === 'processing-agreement') return processingAgreement[locale]
-  if (kind === 'privacy') return privacy(portal, revisedOffer, statistics, question)[locale]
+  if (kind === 'privacy') return privacy(portal, revisedOffer, statistics, question, signUp)[locale]
   const copy = terms(revisedOffer)[locale]
   return revisedOffer ? { ...copy, offerProfile: 'pace' } : copy
 }

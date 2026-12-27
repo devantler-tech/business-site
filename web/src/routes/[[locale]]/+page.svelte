@@ -3,7 +3,6 @@
   import Shell from "#lib/Shell.svelte";
   import { statisticsEvent, statisticsEvents, type StatisticsEvent } from "../../../../src/components/business/visitor-statistics";
   import { withdrawalCopy, linkedInUrl } from "../../../../src/components/business/business-copy";
-  import { portalCopy } from "../../../../src/components/business/portal-copy";
   import { homeStructuredData } from "../../../../src/components/business/structured-data";
   import coachingOriginal from "../../../../src/assets/ascoaching-homepage.jpg?url";
   import { lowerFirst } from "../../../../src/components/business/business-copy";
@@ -12,7 +11,7 @@
   import type { load } from "./+page.server";
   let { data }: { data: ReturnType<typeof load> } = $props();
   let t = $derived(data.home);
-  let portal = $derived(portalCopy[data.locale]);
+  let portal = $derived(data.portal);
   let withdrawal = $derived(withdrawalCopy[data.locale]);
   // Click events for contact and sign-in links; no attributes while statistics are off.
   const track = (name: StatisticsEvent, details: Record<string, string> = {}) => statisticsEvent(data.statistics, name, details);
@@ -142,7 +141,7 @@
         <h2 id="contact-title">{t.contactTitle}</h2><p>{t.contactText}</p>
         <CustomerScope locale={data.locale} heading="h3" />
         <p>{portal.contactFirst}</p>
-        <div class="actions"><a class="button" href={data.inquiryUrl} {...track(statisticsEvents.email, { location: "contact" })}>{t.contactAction}<span aria-hidden="true">↗</span></a>{#if data.companyEnabled}<a class="text-link" href={linkedInUrl} {...track(statisticsEvents.linkedIn)}>{t.contactAlternative}<span aria-hidden="true">↗</span></a>{/if}</div>
+        <div class="actions"><a class="button" href={data.inquiryUrl} {...track(statisticsEvents.email, { location: "contact" })}>{t.contactAction}<span aria-hidden="true">↗</span></a>{#if data.companyEnabled}<a class="text-link" href={linkedInUrl} {...track(statisticsEvents.linkedIn)}>{t.contactAlternative}<span aria-hidden="true">↗</span></a>{/if}{#if portal.signUp}<a class="text-link" href={portal.signUp.href}>{portal.signUp.label}</a>{/if}</div>
         {#if data.contactEmail}
           <p class="contact-address">{data.contactEmail}</p>
           <div class="copy-address" data-copy-address hidden>

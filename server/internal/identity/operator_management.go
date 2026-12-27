@@ -39,6 +39,8 @@ type managementPage struct {
 	SupportAvailable bool
 	SupportMembers   bool
 	View, Query      string
+	Origin           string // limits the directory to workspaces we created or customers opened
+	HasSignedUp      bool
 	InviteName       string
 	Detail           *workspaceView
 	SelectedMember   *workspaceMember
@@ -92,8 +94,9 @@ func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) 
 		}
 		if data.View == "" {
 			b.identifyDirectoryPeople(ctx, &data, authority.principal.subject)
+			data.HasSignedUp = slices.ContainsFunc(data.Workspaces, workspaceView.signedUp)
 			data.Workspaces = slices.DeleteFunc(data.Workspaces, func(workspace workspaceView) bool {
-				return !workspaceMatchesSearch(workspace, data.Invitations, data.Query)
+				return data.Origin != "" && workspace.signedUp() != (data.Origin == signedUpOrigin) || !workspaceMatchesSearch(workspace, data.Invitations, data.Query)
 			})
 		}
 		if len(data.Workspaces) == 1 && (data.View == "workspace" || data.View == "close" || data.View == "remove" || data.View == "support") {
