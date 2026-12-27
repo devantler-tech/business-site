@@ -18,8 +18,8 @@ type cardPaceRecorder struct {
 	server     *fakeStripe
 }
 
-func (s *cardPaceRecorder) ResolvePacePrice(_ context.Context, tier string, amount int64) (string, error) {
-	if tier != "pace-slow" || amount != 50_000 {
+func (s *cardPaceRecorder) ResolvePacePrice(_ context.Context, name, tier string, amount int64) (string, error) {
+	if name != "Slow Pace" || tier != "pace-slow" || amount != 50_000 {
 		return "", errors.New("unexpected fixture price")
 	}
 	if s.afterPrice != nil {

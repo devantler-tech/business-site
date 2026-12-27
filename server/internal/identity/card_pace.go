@@ -18,7 +18,7 @@ const cardPaceWorkerInterval = time.Minute
 const cardPaceConfirmationLeadTime = stripe.PaceRenewalLeadTime + 2*cardPaceWorkerInterval
 
 type cardPaceAPI interface {
-	ResolvePacePrice(ctx context.Context, tier string, amount int64) (string, error)
+	ResolvePacePrice(ctx context.Context, name, tier string, amount int64) (string, error)
 	ApplyPaceChange(ctx context.Context, change stripe.PaceChange, clock func() time.Time) error
 }
 
@@ -54,7 +54,7 @@ func (s *Foundation) recordCardPaceIntent(ctx context.Context, tx pgx.Tx, order,
 		if !ok {
 			return ErrDenied
 		}
-		price, err = api.ResolvePacePrice(ctx, quote.Selected.ID, quote.Selected.Price*100)
+		price, err = api.ResolvePacePrice(ctx, quote.Selected.Title("da"), quote.Selected.ID, quote.Selected.Price*100)
 		if err != nil {
 			return errOrderConfirmation
 		}

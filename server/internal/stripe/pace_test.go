@@ -150,7 +150,7 @@ func TestApplyPaceChangeRefusesToConfirmAnUnexpectedInvoice(t *testing.T) {
 
 func TestResolvePacePriceBindsTheExactApprovedCataloguePrice(t *testing.T) {
 	fixture := newPaceSubscriptionFixture(t)
-	id, err := fixture.client.ResolvePacePrice(t.Context(), "pace-medium", 150_000)
+	id, err := fixture.client.ResolvePacePrice(t.Context(), "Medium Pace", "pace-medium", 150_000)
 	if err != nil || id != "price_medium" {
 		t.Fatalf("the approved monthly price was not resolved: %q, %v", id, err)
 	}
@@ -166,9 +166,98 @@ func TestResolvePacePriceBindsTheExactApprovedCataloguePrice(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fixture := newPaceSubscriptionFixture(t)
 			vary(fixture)
-			id, err := fixture.client.ResolvePacePrice(t.Context(), "pace-medium", 150_000)
+			id, err := fixture.client.ResolvePacePrice(t.Context(), "Medium Pace", "pace-medium", 150_000)
 			if id != "" || !errors.Is(err, ErrPaceSubscriptionChanged) || fixture.updates != 0 {
 				t.Fatalf("the conflicting catalogue price was accepted: %q, %v", id, err)
+			}
+		})
+	}
+}
+
+// A price the portal agreed with a customer must not depend on somebody having
+// typed it into Stripe first. It is created once, exactly as agreed.
+func TestResolvePacePriceCreatesAMissingPriceOnce(t *testing.T) {
+	const lookup = "devantler-portal-pace-medium-dkk-150000"
+	for name, tc := range map[string]struct {
+		fail    bool
+		created string
+		amount  int64
+		want    error
+	}{
+		"created as agreed":            {created: "pace-medium", amount: 150_000},
+		"Stripe returns another price": {created: "pace-medium", amount: 150_100, want: ErrPaceSubscriptionChanged},
+		"Stripe returns another plan":  {created: "pace-slow", amount: 150_000, want: ErrPaceSubscriptionChanged},
+		"Stripe fails once":            {fail: true, created: "pace-medium", amount: 150_000, want: &Error{Status: http.StatusInternalServerError, Code: "api_error"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var stored []map[string]any
+			var forms []url.Values
+			failures := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v1/prices" {
+					t.Errorf("unexpected provider request %s %s", r.Method, r.URL.Path)
+				}
+				if r.Method == http.MethodGet {
+					_ = json.NewEncoder(w).Encode(map[string]any{"data": stored})
+					return
+				}
+				_ = r.ParseForm()
+				forms = append(forms, r.PostForm)
+				if r.Header.Get("Idempotency-Key") != "" {
+					t.Error("Stripe would answer with the same failure for a day")
+				}
+				if tc.fail && failures == 0 {
+					failures++
+					w.WriteHeader(http.StatusInternalServerError)
+					_, _ = w.Write([]byte(`{"error":{"type":"api_error"}}`))
+					return
+				}
+				price := map[string]any{
+					"id": "price_created", "lookup_key": lookup, "active": true, "livemode": false, "billing_scheme": "per_unit",
+					"currency": "dkk", "unit_amount": tc.amount, "tax_behavior": "unspecified",
+					"recurring": map[string]any{"interval": "month", "interval_count": 1, "usage_type": "licensed"},
+					"product":   map[string]any{"metadata": map[string]string{"portal_addon": tc.created}},
+				}
+				stored = append(stored, price)
+				_ = json.NewEncoder(w).Encode(price)
+			}))
+			defer server.Close()
+			client, err := New(server.URL, "rk_test_fixture", server.Client().Transport)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, err := client.ResolvePacePrice(t.Context(), "Medium Pace", "pace-medium", 150_000)
+			if tc.want != nil {
+				var refused, want *Error
+				if errors.As(tc.want, &want) {
+					if !errors.As(err, &refused) || *refused != *want {
+						t.Fatalf("the failure was not reported: %v", err)
+					}
+				} else if !errors.Is(err, tc.want) {
+					t.Fatalf("a different price was accepted: %v", err)
+				}
+				if id != "" {
+					t.Fatalf("a refused price has the id %q", id)
+				}
+				if !tc.fail {
+					return
+				}
+				// The next attempt creates the price as if nothing had happened.
+				forms = nil
+				id, err = client.ResolvePacePrice(t.Context(), "Medium Pace", "pace-medium", 150_000)
+			}
+			if err != nil || id != "price_created" {
+				t.Fatalf("the missing price was not created: %q, %v", id, err)
+			}
+			want := url.Values{
+				"currency": {"dkk"}, "unit_amount": {"150000"}, "recurring[interval]": {"month"}, "lookup_key": {lookup},
+				"product_data[name]": {"Medium Pace"}, "product_data[metadata][portal_addon]": {"pace-medium"}, "expand[]": {"product"},
+			}
+			if len(forms) != 1 || forms[0].Encode() != want.Encode() {
+				t.Fatalf("the price was not created as agreed: %v", forms)
+			}
+			if again, err := client.ResolvePacePrice(t.Context(), "Medium Pace", "pace-medium", 150_000); err != nil || again != id || len(forms) != 1 {
+				t.Fatalf("the created price was not used again: %q, %v, %d created", again, err, len(forms))
 			}
 		})
 	}
