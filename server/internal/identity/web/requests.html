@@ -332,7 +332,7 @@
 {{define "order-confirmation-download" -}}
 {{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>{{end -}}
 {{end -}}
-{{define "order-material" -}}
+{{define "order-material" -}}{{/* cspell:words ordrenummeret */}}
 {{with .Order}}{{if not (or .Withdrawn .Completed (eq .Collection `internal`))}}<p>{{if eq $.Lang `da`}}Har projektet brug for logo, tekst eller billeder fra dig? Send det til <a href="mailto:ned@devantler.tech?subject=Ordre%20{{.ID}}">ned@devantler.tech</a>, og skriv ordrenummeret.{{else}}Does your project need a logo, text or images from you? Send them to <a href="mailto:ned@devantler.tech?subject=Order%20{{.ID}}">ned@devantler.tech</a> with the order number.{{end}}</p>{{end}}{{end -}}
 {{end -}}
 {{define "recorded-order" -}}

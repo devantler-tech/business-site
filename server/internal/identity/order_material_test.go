@@ -25,7 +25,7 @@ func TestOrderPageSaysWhereToSendMaterial(t *testing.T) {
 			{"withdrawn", projectOrder{Collection: "card", Placed: now, Withdrawn: &now}, false},
 		} {
 			t.Run(lang+"/"+example.name, func(t *testing.T) {
-				example.order.ID = "ORDERNUMBER"
+				example.order.ID = "ORDER1"
 				var body strings.Builder
 				if err := browserPage.ExecuteTemplate(&body, "requests.html", requestPageData{
 					pageData: pageData{Lang: lang, RequestsEnabled: true}, View: "receipt",
@@ -37,7 +37,7 @@ func TestOrderPageSaysWhereToSendMaterial(t *testing.T) {
 				if strings.Contains(page, want) != example.shown || strings.Contains(page, link) != example.shown {
 					t.Fatalf("where to send material: shown=%t, want %t", strings.Contains(page, want), example.shown)
 				}
-				if example.shown && !strings.Contains(page, "%20ORDERNUMBER\"") {
+				if example.shown && !strings.Contains(page, "%20ORDER1\"") {
 					t.Fatal("the email link does not carry the order number")
 				}
 			})
