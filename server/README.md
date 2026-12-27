@@ -669,7 +669,7 @@ export PORTAL_TEST_DATABASE_URL='postgres://portal_runtime:fixture-only@localhos
 GOTOOLCHAIN=local go mod verify
 GOTOOLCHAIN=local go vet ./...
 bash ../scripts/check-portal-quality.sh
-GOTOOLCHAIN=local go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+GOTOOLCHAIN=local go test -race ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
 core_exclusions='^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
@@ -706,6 +706,7 @@ operator, operator requests and offers, contact and migration, preview, journeys
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
+Only the inventory command compiles packages in parallel: it lists the tests without running them.
 
 In CI, the identity job verifies core runtime behavior and the broker,
 including browser sessions and membership boundaries. The flows job uses four
