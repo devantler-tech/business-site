@@ -24,6 +24,7 @@ export const load: PageServerLoad = ({ params }) => {
       vatMarker: business.vatMarker(locale),
       normalLabel: business.normalPriceLabel(locale),
       normal: formatDkk(locale, app.setup),
+      launchOffered: business.launchOffered,
       launchLabel: t.launchLabel,
       launch: formatDkk(locale, launchSetupOf(app.setup)),
       hostingLabel: t.monthly,

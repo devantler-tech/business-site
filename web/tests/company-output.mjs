@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { parse } from "parse5";
 import { processingAgreementPortalDigests, processingAgreementVersion } from "../../src/components/business/processing-agreement.ts";
 import { hostedProcessors } from "../../src/components/business/processors.ts";
+import { launchOffered } from "../../src/data/schedule.mjs";
 
 /** @typedef {{nodeName:string,tagName?:string,value?:string,attrs?:{name:string,value:string}[],childNodes?:MarkupNode[]}} MarkupNode */
 /** @param {MarkupNode} node @returns {MarkupNode[]} */
@@ -146,9 +147,10 @@ export function assertCompanyOutput(candidate, {identity, projectInquiry = false
         const offers = nodes => nodes.filter(node => attr(node,"data-offer") !== undefined).map(node => [attr(node,"data-offer"),attr(node,"data-setup"),attr(node,"data-monthly"),text(node)]);
 
         assert.deepEqual(offers(actual).map(item => item.slice(0,3)),[["website","6000","300"],["app","15000","800"],["service","9500","500"],["other",undefined,undefined]]);
-        assert.deepEqual(actual.filter(node => attr(node,"data-launch-setup") !== undefined).map(node => attr(node,"data-launch-setup")),["4500","11250","7125"],"each offer shows its launch price");
+        assert.deepEqual(actual.filter(node => attr(node,"data-launch-setup") !== undefined).map(node => attr(node,"data-launch-setup")),launchOffered() ? ["4500","11250","7125"] : [],"each offer shows its launch price while the offer runs");
         const launchOffer = find(actual,"data-launch-offer");
-        assert.ok(launchOffer && text(launchOffer).includes(locale === "da" ? "De første 50 kunder" : "the first 50 customers"),"the launch offer states its limit");
+        if (launchOffered()) assert.ok(launchOffer && text(launchOffer).includes(locale === "da" ? "De første 50 kunder" : "the first 50 customers"),"the launch offer states its limit");
+        else assert.equal(launchOffer, undefined, "an ended offer leaves the page");
       }
     }
     for (const kind of ["privacy","terms"]) {

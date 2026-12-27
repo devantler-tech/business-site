@@ -8,6 +8,7 @@ import {
 } from '../../../src/components/business/business-copy'
 import { createClientCopy } from '../../../src/components/business/client-copy'
 import { createSupportingCopy } from '../../../src/components/business/supporting-copy'
+import { launchOffered } from '../../../src/data/schedule.mjs'
 
 const company = companyFacts()
 const copy = createBusinessCopy(FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY)
@@ -28,7 +29,8 @@ export const business = {
   supporting: createSupportingCopy(FEATURE_OFFER_COPY),
   offers: guideOffers(),
   vatMarker: (locale: 'en' | 'da') => vatPriceMarker(locale),
-  normalPriceLabel: (locale: 'en' | 'da') => FEATURE_PROJECT_PRICE_CLARITY ? copy[locale].regularPriceLabel : copy[locale].normalLabel,
+  launchOffered: launchOffered(),
+  normalPriceLabel: (locale: 'en' | 'da') => !launchOffered() ? copy[locale].fixedPriceLabel : FEATURE_PROJECT_PRICE_CLARITY ? copy[locale].regularPriceLabel : copy[locale].normalLabel,
   launchNote: (locale: 'en' | 'da') => FEATURE_PROJECT_PRICE_CLARITY ? `${copy[locale].noHostingPriceNote} ${copy[locale].launchNote}` : copy[locale].launchNote
 }
 

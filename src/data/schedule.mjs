@@ -1,6 +1,9 @@
 /** The front page says "Open for new projects" from the launch on. */
 export const openForProjectsFrom = "2027-01-01T09:00:00+01:00";
 
+/** The public pages stop showing the introductory offer from here on, when the portal stops giving it. */
+export const launchOfferEnds = "2027-04-01T00:00:00+02:00";
+
 const moment = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/;
 
 /** Read an exact moment. Every value must name its own UTC offset, so no build machine's time zone decides.
@@ -23,3 +26,6 @@ export function siteMoment(value = process.env.PUBLIC_SITE_AT) {
 
 /** @param {string} from @param {number} at */
 export const isVisible = (from, at = siteMoment()) => parseMoment(from, "Visible-from time") <= at;
+
+/** Whether the introductory offer still counts. @param {number} at */
+export const launchOffered = (at = siteMoment()) => !isVisible(launchOfferEnds, at);

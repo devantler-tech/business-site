@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readJournal, scheduledMoments } from '../../src/data/journal.mjs'
-import { isVisible, openForProjectsFrom, parseMoment, siteMoment } from '../../src/data/schedule.mjs'
+import { isVisible, launchOffered, launchOfferEnds, openForProjectsFrom, parseMoment, siteMoment } from '../../src/data/schedule.mjs'
 
 const post = (title: string, date: string, extra = ''): string => `---\ntitle: ${title}\ndate: ${date}\nexcerpt: A summary.\ndescription: A description.\nauthors: [devantler]\ntags: [Kubernetes]\ncover:\n  image: ../../../assets/editorial/journal-welcome.webp\n  alt: Illustration of a workshop\n${extra}---\n\nBody.\n`
 const moment = '"2100-01-01T09:00:00+01:00"'
@@ -28,9 +28,10 @@ test('a scheduled post is left out until its exact moment', () => {
     assert.deepEqual(titles(from), ['Later', 'Old'])
     assert.deepEqual(readJournal(folder, from).map(item => item.date), ['2100-01-01T08:00:00.000Z', '2026-01-01T00:00:00.000Z'], 'the feed and search data give the moment the post appears')
     const open = Date.parse(openForProjectsFrom)
+    const ended = Date.parse(launchOfferEnds)
     const moments = (...times: number[]): string[] => times.map(time => new Date(time).toISOString().replace('.000Z', 'Z'))
-    assert.deepEqual(scheduledMoments(folder, open - 1), moments(open, from))
-    assert.deepEqual(scheduledMoments(folder, open), moments(from), 'a moment that has come is part of the ordinary site')
+    assert.deepEqual(scheduledMoments(folder, open - 1), moments(open, ended, from))
+    assert.deepEqual(scheduledMoments(folder, open), moments(ended, from), 'a moment that has come is part of the ordinary site')
     assert.deepEqual(scheduledMoments(folder, from), [])
   })
 })
@@ -66,4 +67,6 @@ test('a moment must be a real date with its own offset', () => {
   assert.throws(() => siteMoment('soon'), /PUBLIC_SITE_AT/)
   assert.equal(isVisible(openForProjectsFrom, Date.parse('2027-01-01T07:59:59Z')), false)
   assert.equal(isVisible(openForProjectsFrom, Date.parse('2027-01-01T08:00:00Z')), true)
+  assert.equal(launchOffered(Date.parse('2027-03-31T21:59:59Z')), true, 'the last second of 31 March in Denmark')
+  assert.equal(launchOffered(Date.parse('2027-03-31T22:00:00Z')), false)
 })
