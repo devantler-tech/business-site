@@ -12,6 +12,7 @@ resources:
   - secret-store.yaml
   - job-portal-migration.yaml
   - cronjob-portal-retention.yaml
+  - cronjob-weekly-numbers.yaml
   - cronjob-customer-retention.yaml
 patches:
   - target:
@@ -98,6 +99,13 @@ replacements:
           name: business-site-portal-retention
         fieldPaths:
           - spec.jobTemplate.spec.template.spec.containers.[name=purge].image
+        options:
+          create: true
+      - select:
+          kind: CronJob
+          name: business-site-weekly-numbers
+        fieldPaths:
+          - spec.jobTemplate.spec.template.spec.containers.[name=report].image
         options:
           create: true
       - select:

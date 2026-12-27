@@ -324,6 +324,31 @@ access has ended. Workspaces with protected financial, agreement, work or bookin
 records remain subject to scheduled retention. Sign-in account closure history and the
 operator audit trail follow their own deadlines.
 
+### Weekly business numbers
+
+The weekly business review needs to know where customers drop out (#1835). The exclusive
+one-shot `--weekly-numbers` mode takes the same connection options as the retention purge and
+prints totals for the last seven full days in Denmark and the seven before them: the name, the
+last week, the week before. A daily CronJob (`deploy/prod/cronjob-weekly-numbers.yaml`) leaves
+them in the finished pod's status instead of its log. Agents in the cluster read them there,
+without a sign-in or access to the database:
+
+```sh
+kubectl -n business-site get pods -l app.kubernetes.io/component=weekly-numbers \
+  -o jsonpath='{range .items[*]}{.status.containerStatuses[0].state.terminated.message}{"\n"}{end}'
+```
+
+- **What is counted.** Our own workspace and its test payments are left out. `pace-requests` are
+  wishes for a project that already exists. An offer shared again after a change counts again.
+- **Hosting and Pace.** `running` is the number at the end of the week. An ending counts on the
+  day it was decided, although the customer pays to the end of the month. Something that starts
+  and stops within the same week appears in neither `started` nor `ended`.
+- **Money.** Amounts are in DKK with VAT. `paid-dkk` has card payments and paid invoices. The
+  portal can't see money sent back by bank transfer, so only card refunds are counted.
+- **What can't be read** says `unknown`, never 0, and the job ends as failed after the rest.
+
+The totals can describe a single customer while there are few. Don't publish them.
+
 ### Separate native identity preparation job
 
 The verified application executable accepts the exclusive `--identity-materialize`

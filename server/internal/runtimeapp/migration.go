@@ -132,6 +132,28 @@ func PurgeRetention(ctx context.Context, filename string, projected bool) (clien
 	return clients, reports, nil
 }
 
+// ErrWeeklyNumbers is the entire public diagnostic of the weekly business numbers.
+var ErrWeeklyNumbers = errors.New("weekly business numbers failed")
+
+// WeeklyNumbers reads the business totals as the migration role. A missing relation
+// leaves its own number unknown, so the schema need not be complete.
+func WeeklyNumbers(ctx context.Context, filename string, projected bool) (identity.WeeklyNumbers, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	if ctx.Err() != nil || !filepath.IsAbs(filename) {
+		return identity.WeeklyNumbers{}, ErrWeeklyNumbers
+	}
+	pool, _, err := openMigrationPool(ctx, filename, projected, "business-site-weekly-numbers")
+	if err != nil {
+		return identity.WeeklyNumbers{}, ErrWeeklyNumbers
+	}
+	defer pool.Close()
+	if !migrationRoleAllowed(ctx, pool, false) {
+		return identity.WeeklyNumbers{}, ErrWeeklyNumbers
+	}
+	return identity.ReadWeeklyNumbers(ctx, pool, time.Now()), nil
+}
+
 // migrationRoleAllowed checks authority before DDL and a complete owned schema
 // afterward. SELECT grants and a current ledger cannot substitute for ownership;
 // the portal_ namespace also covers managed indexes and later managed relations.

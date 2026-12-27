@@ -1,0 +1,80 @@
+---
+# Reports the last two weeks as business totals once a day (server/README.md, "Weekly
+# business numbers"), with the release's own image. The totals go into the finished
+# pod's status, where the agents in the cluster can read them, and not into its log.
+# Like the retention purge, it uses the migration Job's Secret, and its label opens
+# the platform's only network path to the database. It only reads.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: business-site-weekly-numbers
+  namespace: business-site
+spec:
+  schedule: "17 4 * * *"
+  timeZone: Europe/Copenhagen
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: business-site-portal-migration
+            app.kubernetes.io/component: weekly-numbers
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            fsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: report
+              args:
+                - --weekly-numbers
+                - --migration-database-projection
+                - /run/portal-migration/database-url
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  cpu: 500m
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                runAsNonRoot: true
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: migration
+                  mountPath: /run/portal-migration
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: migration
+              secret:
+                secretName: business-site-portal-db-migration
+                defaultMode: 0400
+                items:
+                  - key: database-url
+                    path: database-url
+                  - key: ca.crt
+                    path: ca.crt
+            # As for the migration Job: the CA copy needs a sticky temp directory,
+            # and only a memory emptyDir is 1777.
+            - name: tmp
+              emptyDir:
+                medium: Memory
+                sizeLimit: 1Mi

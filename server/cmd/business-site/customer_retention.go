@@ -27,27 +27,38 @@ func finishRetentionCheck(path string, outcome error) error {
 	default:
 		outcome = runtimeapp.ErrCustomerRetention
 	}
+	if err := writeJobStatus(path, status); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return runtimeapp.ErrCustomerRetention
+	}
+	return outcome
+}
+
+var errJobStatus = errors.New("job status unavailable")
+
+// writeJobStatus writes only into the empty file that Kubernetes provides for a job's
+// status. It returns os.ErrNotExist when there is none.
+func writeJobStatus(path, status string) error {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return outcome
+		return os.ErrNotExist
 	}
 	if err != nil || !info.Mode().IsRegular() || info.Size() != 0 {
-		return runtimeapp.ErrCustomerRetention
+		return errJobStatus
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return runtimeapp.ErrCustomerRetention
+		return errJobStatus
 	}
 	current, err := f.Stat()
 	if err != nil || !os.SameFile(info, current) || current.Size() != 0 {
 		_ = f.Close()
-		return runtimeapp.ErrCustomerRetention
+		return errJobStatus
 	}
 	n, err := f.WriteString(status)
 	if f.Close() != nil || err != nil || n != len(status) {
-		return runtimeapp.ErrCustomerRetention
+		return errJobStatus
 	}
-	return outcome
+	return nil
 }
 
 func writeRetentionCheck(output io.Writer, report identity.CustomerRetention, err error) error {
