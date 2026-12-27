@@ -15,9 +15,6 @@ import (
 	"time"
 )
 
-// stopTimeout covers the wait after the stop signal and the end of open requests.
-const stopTimeout = stopWait + 10*time.Second
-
 type writeFunc func([]byte) (int, error)
 
 func (f writeFunc) Write(data []byte) (int, error) { return f(data) }
@@ -48,6 +45,51 @@ func configuredPublicArtifact(t *testing.T) string {
 	t.Cleanup(func() { revision, publicDigest, buildMode = oldRevision, oldDigest, oldMode })
 	revision, publicDigest, buildMode = strings.Repeat("a", 40), artifact.Digest(), "development"
 	return dir
+}
+
+// runWithListen runs the command with a chosen listener. It stops at once, so the tests don't wait.
+func runWithListen(ctx context.Context, args []string, output io.Writer, listenTCP func(string, string) (net.Listener, error)) error {
+	return runUntilStopped(ctx, args, output, listenTCP, 0)
+}
+
+// TestRuntimeAnswersVisitsShortlyAfterTheStopSignal covers a visit sent to a version that is being replaced.
+func TestRuntimeAnswersVisitsShortlyAfterTheStopSignal(t *testing.T) {
+	clearPortalEnvironment(t)
+	dir := configuredPublicArtifact(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	done := make(chan error, 1)
+	go func() {
+		done <- runUntilStopped(ctx, []string{"--public", dir}, io.Discard, func(string, string) (net.Listener, error) { return listener, nil }, time.Second)
+	}()
+	visit := func(when string) {
+		t.Helper()
+		client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}}
+		defer client.CloseIdleConnections()
+		res, err := client.Get("http://" + listener.Addr().String() + "/")
+		if err != nil {
+			t.Fatalf("a visit %s the stop signal got no answer: %v", when, err)
+		}
+		if err := res.Body.Close(); err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("a visit %s the stop signal got status %d: %v", when, res.StatusCode, err)
+		}
+	}
+	visit("before")
+	stop()
+	time.Sleep(200 * time.Millisecond)
+	visit("just after")
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("the runtime did not stop cleanly: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the runtime did not stop after the wait")
+	}
 }
 
 // Exercise the real startup and cancellation path, including owned cleanup,
@@ -99,21 +141,12 @@ func TestPackagedPublicRuntimeStartsAndCancels(t *testing.T) {
 	}
 	releaseOutput()
 	cancel()
-	client.CloseIdleConnections()
-	res, err = client.Get("http://" + listen + "/")
-	if err != nil {
-		t.Fatalf("a visit just after the stop signal got no answer: %v", err)
-	}
-	if err := res.Body.Close(); err != nil || res.StatusCode != http.StatusOK {
-		t.Fatal("a visit just after the stop signal did not get the page")
-	}
-	client.CloseIdleConnections()
 	select {
 	case err := <-done:
 		if err != nil {
 			t.Fatal("verified public runtime did not stop cleanly")
 		}
-	case <-time.After(stopTimeout):
+	case <-time.After(5 * time.Second):
 		t.Fatal("runtime did not stop after an actual public request")
 	}
 	if announcements.Load() != 1 {
@@ -160,7 +193,7 @@ func recordedListener(listen *string) func(string, string) (net.Listener, error)
 }
 
 // startRuntime runs the runtime in a worker. join cancels it and reports a
-// worker that does not stop in time.
+// worker that does not stop within five seconds.
 func startRuntime(t *testing.T, args []string, output io.Writer, listenTCP func(string, string) (net.Listener, error)) (context.CancelFunc, <-chan error, func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -171,7 +204,7 @@ func startRuntime(t *testing.T, args []string, output io.Writer, listenTCP func(
 		done <- runWithListen(ctx, args, output, listenTCP)
 	}()
 	return cancel, done, func() {
-		if err := cancelAndJoinRuntime(cancel, stopped, stopTimeout); err != nil {
+		if err := cancelAndJoinRuntime(cancel, stopped, 5*time.Second); err != nil {
 			t.Error("runtime fixture cleanup did not join its worker")
 		}
 	}
@@ -303,7 +336,7 @@ func TestTwoHostRuntimeRedirectsAcrossHosts(t *testing.T) {
 		if err != nil {
 			t.Fatal("two-host runtime did not stop cleanly")
 		}
-	case <-time.After(stopTimeout):
+	case <-time.After(5 * time.Second):
 		t.Fatal("two-host runtime did not stop")
 	}
 }

@@ -206,7 +206,7 @@ func TestPortalSettingsProjectionWithoutKeysServesPublicOnly(t *testing.T) {
 		if err != nil {
 			t.Fatal("public runtime did not stop cleanly")
 		}
-	case <-time.After(stopTimeout):
+	case <-time.After(5 * time.Second):
 		t.Fatal("public runtime did not stop")
 	}
 }
