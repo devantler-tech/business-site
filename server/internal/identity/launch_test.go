@@ -130,7 +130,7 @@ func TestLaunchDiscountOrder(t *testing.T) {
 	if err := b.pool.QueryRow(b.f.ctx, `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2.246 DKK inkl. moms (normalpris 2.995 DKK, introduktionsrabat 25 % −749 DKK)") {
 		t.Fatal("the order confirmation does not name the launch discount", err)
 	}
-	if _, receipt, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(receipt, "including the 25% introductory discount: −749 DKK off 2,995 DKK") {
+	if _, receipt, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(receipt, "including the 25% introductory discount: −749 DKK off the project price of 2,995 DKK") {
 		t.Fatal("the order receipt does not name the launch discount")
 	}
 	for _, inv := range acceptanceInvoice(t, b, fake, cfg) {
