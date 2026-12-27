@@ -57,7 +57,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -298,6 +298,8 @@ func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 		return s.hostingNoticesReady(ctx)
 	case path == issueReportPath:
 		return r.Method == http.MethodGet || r.Method == http.MethodHead || s.issueReportsReady(ctx)
+	case path == signUpPath || path == signUpConfirmPath:
+		return s.signUpReady(ctx)
 	case path == issueReportInbox:
 		return s.issueReportsReady(ctx)
 	case path == introductionCancellationPath:
@@ -412,6 +414,10 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(entryAudience, "GET /portal/operator/sign-in", b.operatorSignIn)
 	routes.handle(entryAudience, "GET /portal/signed-out", b.signedOut)
 	routes.handle(entryAudience, "GET /portal/callback", b.callback)
+	routes.handle(entryAudience, "GET "+signUpPath, b.signUp)
+	routes.handle(entryAudience, "POST "+signUpPath, b.submitSignUp)
+	routes.handle(entryAudience, "GET "+signUpConfirmPath, b.signUpConfirmation)
+	routes.handle(entryAudience, "POST "+signUpConfirmPath, b.confirmSignUp)
 	// Public feedback is available across sign-in, customer and practice pages.
 	routes.handle(sharedAudience, "GET "+hostingNoticePath, b.issueReportPageHandler)
 	routes.handle(sharedAudience, "POST "+hostingNoticePath, b.submitIssueReport)

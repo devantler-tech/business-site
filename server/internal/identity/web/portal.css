@@ -1686,6 +1686,7 @@ main:has(.booking-date) :where(h1) {
 }
 
 .booking-day-context,
+.sign-up-trap,
 .workspace-action-context {
   position: absolute;
   width: 1px;

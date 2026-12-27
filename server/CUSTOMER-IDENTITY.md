@@ -501,6 +501,14 @@ effect and database commit. Customer data is retained. These controls are tested
 real disposable storage and a fictional provider; deployed operator sign-in and the
 scoped production service account still require their own live verification.
 
+## Let a visitor ask for an account
+
+`PORTAL_SIGN_UP_FLAG` opens `/portal/sign-up`, where a visitor asks for an account with a name and an
+email address. It is off by default, and only the maintainer switches it on. It also needs the customer
+directory and a mail sender. The visitor gets a link that proves the address. An address that already has
+an account gets the sign-in link instead, and the page gives the same answer to both. Confirming doesn't create
+an account yet. [ADR 0033](../docs/adr/0033-self-service-sign-up.md) explains the limits.
+
 ## Invite a customer
 
 Invitations need the web pod's portal settings with the production identity

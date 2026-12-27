@@ -912,3 +912,10 @@ to both stores before deploying the runtime. The runtime writes to the list only
 The migration gives the list from v115 room for reports of problems and of illegal content, which belong
 to no request. A row goes with its report. Nothing is backfilled, and the grants are unchanged. Apply v116
 to both stores before deploying the runtime.
+
+## v117 stores requests for an account
+
+The migration adds one table for visitors who ask for an account. The runtime gets SELECT, INSERT and
+DELETE on it, and UPDATE on the columns for the code, the confirmation and the email. Each row is deleted
+after 24 hours. Nothing is backfilled. Apply v117 to both stores before deploying the runtime. The table
+stays empty while `PORTAL_SIGN_UP_FLAG` is off.
