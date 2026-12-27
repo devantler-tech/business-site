@@ -633,6 +633,7 @@
         "required": [
           "requestId",
           "revision",
+          "language",
           "product",
           "title",
           "brief",
@@ -645,6 +646,7 @@
         "properties": {
           "requestId": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },
           "revision": { "type": "integer", "minimum": 0 },
+          "language": { "type": "string", "enum": ["da", "en", ""], "description": "The language the customer wrote in. Empty when it is unknown. Write the offer in this language." },
           "product": { "type": "string" },
           "title": { "type": "string" },
           "brief": { "type": "string" },

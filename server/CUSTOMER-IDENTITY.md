@@ -385,6 +385,7 @@ money/deletion grants are refused at startup and at dispatch, even if policy is 
 A machine dedicated to drafting offers has the `offers.draft.read` grant and an
 `offer_requests` array of one to twenty distinct request IDs. It can read the brief, selected
 choices and starting catalogue offer at `GET /portal/operator/api/offer-drafts/{id}`.
+`language` is the language the customer wrote in, and the starting offer uses it.
 The optional `startingOffer.catalogueOptions` list shows the published VAT-inclusive unit
 prices for eligible requested options. The customer selects the options separately at
 checkout. The same policy lets the machine read the API description. Neither an unassigned

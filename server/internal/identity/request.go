@@ -36,6 +36,18 @@ type projectRequest struct {
 	lang                           string // the language it was written in
 }
 
+// Language is the language the customer wrote in: "da", "en", or empty for a request
+// from before the portal recorded it.
+func (d projectRequest) Language() string { return d.lang }
+
+// offerLanguage is the customer's language, or fallback when it is unknown.
+func (d projectRequest) offerLanguage(fallback string) string {
+	if d.lang == "" {
+		return fallback
+	}
+	return d.lang
+}
+
 // Cancelled is when the customer cancelled the request, if they did.
 func (d projectRequest) Cancelled() *time.Time {
 	if !d.ByCustomer {

@@ -192,7 +192,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,
  CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
- inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`
+ inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,COALESCE(q.language,'')
  FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$9")+`
  LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
  LEFT JOIN portal_workspaces company ON $3='' AND company.id=q.client_id AND company.id=$13
@@ -396,7 +396,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		if len(rows) == 1 {
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
-			page.Generated, page.GeneratedOK = catalogueProposal(rows[0], page.Lang, b.foundation.usesPaceOffer())
+			page.Generated, page.GeneratedOK = catalogueProposal(rows[0], rows[0].offerLanguage(page.Lang), b.foundation.usesPaceOffer())
 			if !b.practice && rows[0].Closed == nil && page.CanEditOffer() {
 				page.AgentDraft, err = b.foundation.latestAgentOfferDraft(r.Context(), p, id, rows[0].Revision)
 				if err != nil {
