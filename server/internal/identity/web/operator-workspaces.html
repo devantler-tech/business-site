@@ -1,5 +1,5 @@
 <!doctype html>
-{{/* cspell:words fået logintjenesten vælge adgangskode oprettes derefter teksten afklaret administreret */}}
+{{/* cspell:words notér ordrebekræftelse fået logintjenesten vælge adgangskode oprettes derefter teksten afklaret administreret */}}
 {{define "operator-invite-form"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="invite-title">
   <h2 id="invite-title">{{if eq .Lang "da"}}Invitation{{else}}Invitation details{{end}}</h2>
@@ -307,6 +307,42 @@
   </ul>
   {{else}}<p>{{if eq .Lang "da"}}Ingen afventende invitationer.{{else}}No pending invitations.{{end}}</p>{{end}}
 </section>
+{{if and .Detail.Manageable .ContactEmail}}
+<section class="operator-panel operator-workspace-form" aria-labelledby="returned-emails">
+  <h2 id="returned-emails">{{if eq .Lang "da"}}E-mails, der kom retur{{else}}Returned emails{{end}}</h2>
+  {{if .ReturnedEmails}}
+  <ul class="operator-members">
+    {{range .ReturnedEmails}}
+    <li class="operator-access-row">
+      <div id="returned-{{.Kind}}-{{.Day}}">{{if eq $.Lang "da"}}{{template "returned-email-kind-da" .Kind}}{{else}}{{template "returned-email-kind-en" .Kind}}{{end}} – <time datetime="{{.Day}}">{{.Day}}</time></div>
+      <form method="post" action="{{root}}/operator/customers/returned-email/handled?lang={{$.Lang}}&amp;focus=workspace">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="workspace" value="{{$workspace}}">
+        <input type="hidden" name="kind" value="{{.Kind}}">
+        <input type="hidden" name="day" value="{{.Day}}">
+        <button type="submit" class="operator-secondary" aria-describedby="returned-{{.Kind}}-{{.Day}}">{{if eq $.Lang "da"}}Løst{{else}}Handled{{end}}</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+  <p class="operator-help">{{if eq .Lang "da"}}Kom en e-mail til <strong>{{.ContactEmail}}</strong> retur? Notér det her, og bed kunden om at rette adressen. Så forsvinder beskeden af sig selv. Kan du ikke se, hvem den var til, så lad den ligge i indbakken.{{else}}Did an email to <strong>{{.ContactEmail}}</strong> come back? Record it here and ask the customer to correct the address. The notice then goes away by itself. If you can’t tell who it was for, leave it in the mailbox.{{end}}</p>
+  <form class="operator-form" method="post" action="{{root}}/operator/customers/returned-email?lang={{.Lang}}&amp;focus=workspace">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="workspace" value="{{$workspace}}">
+    <div><label for="returned-email-kind">{{if eq .Lang "da"}}Hvilken e-mail?{{else}}Which email?{{end}}</label>
+      <select id="returned-email-kind" name="kind" required>
+        <option value="offer">{{if eq .Lang "da"}}{{template "returned-email-kind-da" "offer"}}{{else}}{{template "returned-email-kind-en" "offer"}}{{end}}</option>
+        <option value="order">{{if eq .Lang "da"}}{{template "returned-email-kind-da" "order"}}{{else}}{{template "returned-email-kind-en" "order"}}{{end}}</option>
+        <option value="invoice">{{if eq .Lang "da"}}{{template "returned-email-kind-da" "invoice"}}{{else}}{{template "returned-email-kind-en" "invoice"}}{{end}}</option>
+        <option value="other">{{if eq .Lang "da"}}{{template "returned-email-kind-da" "other"}}{{else}}{{template "returned-email-kind-en" "other"}}{{end}}</option>
+      </select></div>
+    <div><label for="returned-email-day">{{if eq .Lang "da"}}Hvilken dag kom den retur?{{else}}When did it come back?{{end}}</label>
+      <input id="returned-email-day" name="day" type="date" value="{{.Today}}" max="{{.Today}}" required></div>
+    <button class="operator-secondary" type="submit">{{if eq .Lang "da"}}Notér e-mailen{{else}}Record email{{end}}</button>
+  </form>
+</section>
+{{end}}
 {{if .Detail.Manageable}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="workspace-settings">
   <h2 id="workspace-settings">{{if eq .Lang "da"}}Indstillinger{{else}}Workspace settings{{end}}</h2>
@@ -524,3 +560,6 @@
 <input type="hidden" name="workspace" value="{{.Workspace}}">
 <input type="hidden" name="expires" value="{{.Expires.UTC.Format `2006-01-02T15:04:05.999999999Z`}}">
 {{- end}}
+
+{{define "returned-email-kind-da"}}{{if eq . "offer"}}Tilbud{{else if eq . "order"}}Ordrebekræftelse{{else if eq . "invoice"}}Faktura{{else}}Anden e-mail{{end}}{{end}}
+{{define "returned-email-kind-en"}}{{if eq . "offer"}}Offer{{else if eq . "order"}}Order confirmation{{else if eq . "invoice"}}Invoice{{else}}Other email{{end}}{{end}}

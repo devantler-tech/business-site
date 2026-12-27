@@ -60,6 +60,10 @@ type managementPage struct {
 	BillingContactsAvailable bool
 	BillingContactLinked     bool
 	BillingContactEmail      string
+
+	ContactEmail   string
+	ReturnedEmails []returnedEmail
+	Today          string
 }
 
 func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) {
@@ -102,6 +106,9 @@ func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) 
 			})
 			if data.View == "workspace" && data.Detail.Manageable {
 				data.ProjectsEnabled = b.foundation.requestsReady(ctx)
+				if err := b.loadReturnedEmails(ctx, &data); err != nil {
+					return nil, err
+				}
 				if err := b.loadWorkspaceBillingContact(ctx, &data); err != nil {
 					return nil, err
 				}

@@ -599,6 +599,15 @@ is sent.
   refusal are tried again after one minute, later up to one hour. An unconfirmed attempt is never
   repeated, so accounting software does not get the same invoice twice. The operator's page shows it.
 
+### Emails that come back
+
+A mail server can accept an email and send it back later. The portal does not hear about that; the returned email
+reaches our own mailbox. The operator records it on the customer's workspace page: the kind of email and the day
+(`portal_returned_emails`, migration v122). Until it is settled, that page and the request list show it.
+It goes away when the customer corrects the address, or when the operator chooses *Handled*. The audit page says who
+recorded and handled it. An invoice has its own address when the customer entered one, so only that address settles it.
+Customers never see it. An email that nobody can match to a customer stays in the mailbox.
+
 ### Emails to the operator
 
 With `PORTAL_OPERATOR_MAIL` set, the operator gets a short Danish email for each new request, accepted or

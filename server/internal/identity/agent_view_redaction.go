@@ -144,7 +144,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Location": agentFreeText, "Name": agentName, "Reason": agentFreeText, "ReceiptStatus": agentSafe,
 	},
 	reflect.TypeFor[managementPage](): {
-		"BillingContactEmail": agentEmail, "ClosedBackURL": agentSafe, "InvitationCounts": agentSafe, "ClosedNext": agentSafe,
+		"BillingContactEmail": agentEmail, "ContactEmail": agentEmail, "Today": agentSafe, "ClosedBackURL": agentSafe, "InvitationCounts": agentSafe, "ClosedNext": agentSafe,
 		"ClosedPrevious": agentSafe, "InviteName": agentName, "ProjectKey": agentSafe, "Query": agentFreeText, "View": agentSafe,
 	},
 	reflect.TypeFor[monthlyDeliveryStage](): {"Label": agentSafe, "Typical": agentSafe},
@@ -191,6 +191,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"RequestID": agentSafe, "RetryURL": agentSafe, "System": agentSafe, "Theme": agentSafe, "Title": agentFreeText, "Unavailable": agentSafe, "UnsentTexts": agentFreeText,
 	},
 	reflect.TypeFor[mailAttention](): {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
+	reflect.TypeFor[returnedEmail](): {"Kind": agentSafe, "Name": agentName, "Workspace": agentSafe},
 	reflect.TypeFor[paymentAttention](): {
 		"Collection": agentSafe, "Currency": agentSafe, "Kind": agentSafe, "Period": agentSafe, "Reference": agentIdentifier, "Request": agentSafe, "Title": agentFreeText,
 	},

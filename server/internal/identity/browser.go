@@ -454,6 +454,12 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/customers/billing-contact", b.operatorAPI(operatorRoute{
 		method: "POST", action: linkBillingContactAction, run: (*browser).linkWorkspaceBillingContact,
 	}))
+	routes.handle(operatorAudience, "POST "+recordReturnedEmailPath, b.operatorAPI(operatorRoute{
+		method: "POST", action: recordReturnedEmailAction, run: (*browser).recordReturnedEmail,
+	}))
+	routes.handle(operatorAudience, "POST "+handleReturnedEmailPath, b.operatorAPI(operatorRoute{
+		method: "POST", action: handleReturnedEmailAction, run: (*browser).handleReturnedEmail,
+	}))
 	routes.handle(operatorAudience, "POST "+startProjectPath, b.operatorAPI(operatorRoute{
 		method: "POST", action: startProjectAction, run: (*browser).startProject,
 	}))

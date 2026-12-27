@@ -39,6 +39,12 @@
   <ul>
   {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a>: {{if eq .Kind `withdrawal-receipt`}}{{if eq $.Lang `da`}}kvittering for fortrydelse{{else}}withdrawal receipt{{end}}{{else if eq .Kind `invoice`}}{{if eq $.Lang `da`}}faktura{{else}}invoice{{end}}{{else if eq .Kind `offer`}}{{if eq $.Lang `da`}}besked om tilbuddet{{else}}email about the offer{{end}}{{else if eq .Kind `pace-confirmation`}}{{if eq $.Lang `da`}}bekræftelse af Pace-ændring{{else}}Pace change confirmation{{end}}{{else if eq .Kind `pace-withdrawal`}}{{if eq $.Lang `da`}}kvittering for fortrydelse af Pace{{else}}Pace withdrawal receipt{{end}}{{else}}{{if eq $.Lang `da`}}ordrebekræftelse{{else}}order confirmation{{end}}{{end}}</li>
   {{end}}</ul>
+</section>{{end}}{{with .ReturnedMail}}<section class="mail-attention" aria-labelledby="returned-mail-title">
+  <h2 id="returned-mail-title">{{if eq $.Lang `da`}}E-mails, der kom retur{{else}}Returned emails{{end}}</h2>
+  <p>{{if eq $.Lang `da`}}Kunden har ikke fået disse e-mails. Bed kunden om at rette sin adresse, eller markér e-mailen som løst.{{else}}The customer did not get these emails. Ask them to correct their address, or mark the email as handled.{{end}}</p>
+  <ul>
+  {{range .}}<li><a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{.Workspace}}#returned-emails">{{.Name}}</a>: {{if eq $.Lang `da`}}{{template "returned-email-kind-da" .Kind}}{{else}}{{template "returned-email-kind-en" .Kind}}{{end}}, <time datetime="{{.Day}}">{{.Day}}</time></li>
+  {{end}}</ul>
 </section>{{end}}<section aria-label="{{.Title}}">
 {{if .Detail}}
 {{range .Requests}}

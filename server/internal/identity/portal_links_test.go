@@ -558,11 +558,13 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					closed := closedCustomerWorkspace{ID: detail.ID, Name: detail.Name, PurgeState: "eligible", At: request.Submitted, RetentionStart: request.Submitted}
 					d.Title, d.Intro = detail.Name, ""
 					data := managementPage{pageData: d, View: view, Detail: &detail, SelectedMember: &member, SupportAvailable: true, SupportMembers: true, ProjectsEnabled: true, ProjectKey: strings.Repeat("A", 26),
-						Invitations: []pendingInvitation{{Subject: "fictional-invitation", Workspace: detail.ID, Expires: request.Submitted, Person: customeridentity.Profile{Name: "Robin Example", Email: "robin@example.test"}}},
-						Closed:      []closedCustomerWorkspace{closed},
-						Purge:       &closed,
-						Stale:       []staleWorkspaceInvitations{{Workspace: detail.ID, Name: detail.Name, Count: 1}},
-						PaceUsage:   paceUsageSummary{Month: "2026-03", Worked: "20 min"},
+						Invitations:  []pendingInvitation{{Subject: "fictional-invitation", Workspace: detail.ID, Expires: request.Submitted, Person: customeridentity.Profile{Name: "Robin Example", Email: "robin@example.test"}}},
+						Closed:       []closedCustomerWorkspace{closed},
+						Purge:        &closed,
+						Stale:        []staleWorkspaceInvitations{{Workspace: detail.ID, Name: detail.Name, Count: 1}},
+						PaceUsage:    paceUsageSummary{Month: "2026-03", Worked: "20 min"},
+						ContactEmail: "ada@example.test", Today: "2026-03-02",
+						ReturnedEmails: []returnedEmail{{Workspace: detail.ID, Name: detail.Name, Kind: "offer", On: request.Submitted}},
 					}
 					if view == "closed" || view == "purge-confirm" {
 						data.Query = "Fictional & archive"
