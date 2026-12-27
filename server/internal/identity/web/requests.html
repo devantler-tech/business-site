@@ -761,9 +761,9 @@
   <li><strong>{{.Label $.Lang}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time></li>
   {{end}}
   {{range .Progress.Updates}}
-  <li><strong>{{.Stage.Label $.Lang}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time>
-  {{- with .Note}}<p class="request-brief">{{.}}</p>{{end}}
-  {{- if .Link}}<p><a href="{{.Link}}" rel="noopener noreferrer">{{if eq $.Lang `da`}}Åbn{{else}}Open{{end}} {{.LinkHost}}</a></p>{{end}}</li>
+  <li class="project-status-entry"><strong>{{.Stage.Label $.Lang}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time>
+  {{- with .Note}}<p class="request-brief project-status-text">{{.}}</p>{{end}}
+  {{- if .Link}}<p class="project-status-text"><a href="{{.Link}}" rel="noopener noreferrer">{{if eq $.Lang `da`}}Åbn{{else}}Open{{end}} {{.LinkHost}}</a></p>{{end}}</li>
   {{end}}
 </ol>
 {{end -}}

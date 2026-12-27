@@ -243,14 +243,16 @@ main > section > #project-progress:first-child {
   overflow-wrap: anywhere;
 }
 
-#project-progress .request-list li {
+.project-status-entry {
   flex-wrap: wrap;
 }
 
-/* The message and the link get the full width below the status. */
-#project-progress .request-list li > p {
+/* The message and the link get their own line below the status. A limit on the
+   width would let them move up beside it, so the padding keeps the lines short. */
+.project-status-text {
+  box-sizing: border-box;
   inline-size: 100%;
-  max-inline-size: 65ch;
+  padding-inline-end: max(0px, 100% - 65ch);
   margin: 0;
 }
 
