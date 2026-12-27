@@ -169,6 +169,7 @@ GRANT SELECT,INSERT ON portal_proposal_declines TO portal_runtime;
 GRANT SELECT,INSERT ON portal_request_revisions,portal_agent_offer_drafts,portal_project_progress TO portal_runtime;
 GRANT SELECT ON portal_project_handoffs TO portal_runtime;
 GRANT SELECT ON portal_project_feedback TO portal_runtime;
+GRANT SELECT,INSERT ON portal_feedback_follow_ups TO portal_runtime;
 GRANT SELECT,INSERT ON portal_review_invitation_opt_outs TO portal_runtime;
 GRANT SELECT,INSERT ON portal_issue_reports TO portal_runtime;
 GRANT SELECT,INSERT,DELETE ON portal_returned_emails TO portal_runtime;
