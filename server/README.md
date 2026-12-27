@@ -706,6 +706,7 @@ operator, operator requests and offers, contact and migration, preview, journeys
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
+Only the inventory command compiles packages in parallel: it lists the tests without running them.
 
 In CI, the identity job verifies core runtime behavior and the broker,
 including browser sessions and membership boundaries. The flows job uses four
