@@ -594,14 +594,14 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 	boundary, empty := "Not approved for work", "No project requests yet. New requests appear here when an invited client submits one."
 	heading, searchLabel, searchButton := "Project request inbox", "Search by request title or workspace", "Apply filters"
 	all, needsOffer, waiting, review := "All requests", "Needs an offer", "Waiting for customer", "Delivery ready for review"
-	missingDelivery := "Missing delivery window"
+	missingDelivery, feedback := "Missing delivery window", "Customer needs an answer"
 	if lang == "da" {
 		intro, previous = "Ældste forespørgsler først.", "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
 		workspace, stage, service = "Arbejdsområde uden navn", "Forespørgsel modtaget", "Service eller integration"
 		boundary, empty = "Ikke godkendt til arbejde", "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."
 		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Vis resultater"
 		all, needsOffer, waiting, review = "Alle forespørgsler", "Kræver et tilbud", "Afventer kunden", "Levering klar til gennemgang"
-		missingDelivery = "Mangler leveringsfrist"
+		missingDelivery, feedback = "Mangler leveringsfrist", "Kunden mangler svar"
 	}
 	form := `<form class="operator-request-search" role="search" method="get" action="/portal/operator/requests">
   <input type="hidden" name="lang" value="` + lang + `">
@@ -617,6 +617,7 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
       <option value="waiting">` + waiting + `</option>
       <option value="missing-delivery-window">` + missingDelivery + `</option>
       <option value="delivery-review">` + review + `</option>
+      <option value="feedback">` + feedback + `</option>
     </select>
   </div>
   <div class="operator-actions">
