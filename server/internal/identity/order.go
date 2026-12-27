@@ -93,6 +93,33 @@ func (o projectOrder) BaseMonthlyDKK() int64 {
 func (o projectOrder) OneTimeDKK() int64 { return o.OneTimeMinor / 100 }
 func (o projectOrder) MonthlyDKK() int64 { return o.MonthlyMinor / 100 }
 
+// monthlyAmount is what an order charges a month from Month on.
+type monthlyAmount struct {
+	Month string
+	DKK   int64
+}
+
+// MonthlyAfterEnds lists the monthly amounts that follow each add-on the client ended,
+// as they are billed. MonthlyDKK stays the amount the client ordered.
+func (o projectOrder) MonthlyAfterEnds() []monthlyAmount {
+	if o.End != nil || o.Withdrawn != nil || o.Collection == "internal" {
+		return nil
+	}
+	var months []string
+	for _, a := range o.Addons {
+		if a.Monthly() && a.LastMonth != nil {
+			months = append(months, monthPeriod(a.LastMonth.AddDate(0, 1, 0)))
+		}
+	}
+	slices.Sort(months)
+	var amounts []monthlyAmount
+	for _, month := range slices.Compact(months) {
+		gross, _ := o.monthlyPricing(month)
+		amounts = append(amounts, monthlyAmount{month, gross / 100})
+	}
+	return amounts
+}
+
 // PlacedDay is the local calendar date on which the client placed the order.
 func (o projectOrder) PlacedDay() string { return o.Placed.In(copenhagen).Format(time.DateOnly) }
 
