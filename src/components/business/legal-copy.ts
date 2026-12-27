@@ -38,7 +38,7 @@ const revisedUpdated = {
 } as const
 /** The terms' own date. MERGE STEP: the day the changed terms are published. */
 export const termsUpdated = { en: 'Last updated 26 December 2026.', da: 'Senest opdateret 26. december 2026.' } as const
-const portalUpdated = { en: 'Last updated 27 December 2026.', da: 'Senest opdateret 27. december 2026.' } as const
+const portalUpdated = { en: 'Last updated 28 December 2026.', da: 'Senest opdateret 28. december 2026.' } as const
 const statisticsUpdated = { en: 'Last updated 20 December 2026.', da: 'Senest opdateret 20. december 2026.' } as const
 /** The AI services in running text, named as in the processor list. */
 const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const

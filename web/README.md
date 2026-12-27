@@ -86,7 +86,8 @@ company identity enabled. The homepage web-app card links to the page, and the w
 to the card. The production-template package enables the offer.
 
 `FEATURE_STATISTICS_QUESTION=true` lets pages ask about visitor statistics after one screen of
-scrolling, when company identity and `FEATURE_VISITOR_STATISTICS` are enabled. No package enables it yet.
+scrolling, when company identity and `FEATURE_VISITOR_STATISTICS` are enabled. Only the production package
+enables it.
 
 `FEATURE_INDEXNOW=true` publishes the public ownership file that search engines read before they accept
 an [IndexNow](https://www.indexnow.org/documentation) update notice. The production-template package
