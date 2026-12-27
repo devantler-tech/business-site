@@ -37,12 +37,14 @@ const revisedUpdated = {
   da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`
 } as const
 /** The terms' own date. MERGE STEP: the day the changed terms are published. */
-export const termsUpdated = { en: 'Last updated 26 December 2026.', da: 'Senest opdateret 26. december 2026.' } as const
+export const termsUpdated = { en: 'Last updated 28 December 2026.', da: 'Senest opdateret 28. december 2026.' } as const
 const portalUpdated = { en: 'Last updated 28 December 2026.', da: 'Senest opdateret 28. december 2026.' } as const
 const statisticsUpdated = { en: 'Last updated 20 December 2026.', da: 'Senest opdateret 20. december 2026.' } as const
 /** The AI services in running text, named as in the processor list. */
 const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const
 const companyPath = { en: '/company/', da: '/da/company/' } as const
+/** The page where anyone can report illegal content on a site I host (#905). */
+const contentReportPage = { en: 'https://portal.devantler.tech/hosting/report?lang=en', da: 'https://portal.devantler.tech/hosting/report?lang=da' } as const
 const agreementPath = { en: '/processing-agreement/', da: '/da/processing-agreement/' } as const
 
 /** The trader line of the terms; the phone number appears once company.json has one. */
@@ -97,6 +99,13 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
         blocks: [
           'I use the category, description and any page address you submit to investigate problems with the website or portal. Your email address is optional and lets me reply about your report. My legal basis is my legitimate interest in keeping the service working and resolving reported problems (GDPR Article 6(1)(f)).',
           'Reports are deleted from the portal database after 90 days. Backups have a separate retention period of 30 days.'
+        ]
+      },
+      {
+        title: 'When you report illegal content',
+        blocks: [
+          'I use your report of illegal content on a site I host, and any name and email address you give, to assess the content, tell you my decision and answer a complaint. The legal basis is my legal duty to receive and assess such reports (GDPR Article 6(1)(c) and Article 16 of the EU Digital Services Act).',
+          'I keep reports of illegal content for one year after the case is closed, so that I can answer a complaint. Then I delete them. Backups have a separate retention period of 30 days.'
         ]
       },
       {
@@ -225,6 +234,13 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
         blocks: [
           'Jeg bruger den kategori, beskrivelse og eventuelle sideadresse, du sender, til at undersøge problemer med hjemmesiden eller portalen. Din e-mailadresse er frivillig og giver mig mulighed for at svare på din henvendelse. Behandlingsgrundlaget er min legitime interesse i at holde tjenesten i drift og løse de problemer, der bliver meldt (artikel 6, stk. 1, litra f).',
           'Henvendelser slettes fra portalens database efter 90 dage. Sikkerhedskopier har en særskilt opbevaringsperiode på 30 dage.'
+        ]
+      },
+      {
+        title: 'Når du anmelder ulovligt indhold',
+        blocks: [
+          'Jeg bruger din anmeldelse af ulovligt indhold på en side, jeg hoster, og det navn og den e-mailadresse, du eventuelt oplyser, til at vurdere indholdet, give dig besked om afgørelsen og svare på en klage. Retsgrundlaget er min retlige pligt til at modtage og vurdere sådanne anmeldelser (databeskyttelsesforordningens artikel 6, stk. 1, litra c, og artikel 16 i EU’s forordning om digitale tjenester).',
+          'Anmeldelser af ulovligt indhold gemmer jeg i ét år efter, at sagen er afsluttet, så jeg kan svare på en klage. Derefter sletter jeg dem. Sikkerhedskopier har en særskilt opbevaringsperiode på 30 dage.'
         ]
       },
       {
@@ -455,6 +471,14 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
         ]
       },
       {
+        title: 'Illegal content on sites I host',
+        blocks: [
+          `If you find illegal content on a site I host, you can report it on the reporting page. Authorities and users can also write to ${company.email} in Danish or English.`,
+          { links: [{ href: contentReportPage.en, label: 'Report illegal content' }] },
+          'I assess every report myself and tell you what I decide. If the content is illegal, I can remove it or block access to it. The customer behind the site gets the reasons and can reply to them. If I suspect a crime that threatens someone’s life or safety, I notify the police.'
+        ]
+      },
+      {
         title: 'Faults and complaints',
         blocks: [
         `If something delivered does not match what we agreed, write to ${company.email} within a reasonable time after you notice it. Then we will find a solution.`,
@@ -608,6 +632,14 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
         title: 'Flytning til en anden leverandør',
         blocks: [
           'Du kan flytte dit projekt til en anden leverandør. Når din hosting ophører, kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen. Derefter sletter jeg projektets indhold og data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
+        ]
+      },
+      {
+        title: 'Ulovligt indhold på sider, jeg hoster',
+        blocks: [
+          `Finder du ulovligt indhold på en side, jeg hoster, kan du anmelde det på anmeldelsessiden. Myndigheder og brugere kan også skrive til ${company.email} på dansk eller engelsk.`,
+          { links: [{ href: contentReportPage.da, label: 'Indberet ulovligt indhold' }] },
+          'Jeg vurderer selv hver anmeldelse og giver dig besked om afgørelsen. Er indholdet ulovligt, kan jeg fjerne det eller lukke for adgangen til det. Kunden bag siden får en begrundelse og kan svare på den. Er der mistanke om en forbrydelse, der truer nogens liv eller sikkerhed, giver jeg politiet besked.'
         ]
       },
       {

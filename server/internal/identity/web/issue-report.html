@@ -119,6 +119,10 @@
         <span>{{if eq .Lang "da"}}Jeg mener i god tro, at oplysningerne i min indberetning er korrekte og fuldstændige.{{else}}I believe in good faith that the information in this report is accurate and complete.{{end}}</span>
       </label>
       {{template "consent-hint" .Lang}}
+      {{/* cspell:words vurdere besked afgørelsen sagen */}}<p class="issue-report-privacy">
+        {{if eq .Lang "da"}}Devantler Tech bruger din indberetning til at vurdere indholdet og give dig besked om afgørelsen. Den slettes ét år efter, at sagen er afsluttet. <a href="{{public .Lang}}privacy/">Privatliv og cookies</a>
+        {{else}}Devantler Tech uses your report to assess the content and tell you the decision. It is deleted one year after the case is closed. <a href="{{public .Lang}}privacy/">Privacy and cookies</a>{{end}}
+      </p>
       {{end}}
       <button type="submit">{{if eq .Lang "da"}}Send indberetning{{else}}Send report{{end}}</button>
     </form>
