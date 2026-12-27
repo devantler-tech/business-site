@@ -19,7 +19,7 @@ var auditWorkspaceActions = []string{
 var auditOfferActions = []string{auditOfferDraft, auditOfferShare, auditOfferWithdraw}
 
 var auditRequestActions = append([]string{
-	startProjectAction, agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
+	markAskedKindAction, startProjectAction, agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
 }, auditOfferActions...)
 
 var auditPersonTargetActions = []string{
@@ -144,6 +144,8 @@ var auditActions = map[string][2]string{
 	"workspaces.purge":          {"Delete closed workspace", "Slet lukket arbejdsområde"},
 	"workspaces.rename":         {"Rename workspace", "Omdøb arbejdsområde"},
 	startProjectAction:          {"Start project for customer", "Start projekt for kunde"},
+	markAskedKindAction:         {"Mark the kind a request asks for", "Markér, hvad en forespørgsel handler om"},
+	countAskedKindAction:        {"Count a question about something we don’t build", "Tæl et spørgsmål om noget, vi ikke bygger"},
 	linkBillingContactAction:    {"Link billing contact", "Tilknyt fakturakontakt"},
 
 	recordReturnedEmailAction:       {"Record returned email", "Registrer e-mail, der kom retur"},

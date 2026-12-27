@@ -193,6 +193,8 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 		enabled = b.foundation.projectProgressReady
 	case startProjectAction:
 		enabled = b.foundation.requestsReady
+	case markAskedKindAction, countAskedKindAction:
+		enabled = b.foundation.triageReady
 	case hostingNoticeViewAction, hostingDecisionAction, hostingOutcomeAction, hostingStatementAction,
 		hostingToldAction, hostingComplaintAction:
 		enabled = b.foundation.hostingNoticesReady
@@ -334,6 +336,10 @@ func (b *browser) operatorFormReturn(r *http.Request, action string, result []by
 		if json.Unmarshal(result, &project) == nil && opaqueRequestID.MatchString(project.ID) {
 			return b.visible("/portal/operator/requests/"+project.ID) + "?" + query.Encode()
 		}
+	case action == markAskedKindAction:
+		return b.visible("/portal/operator/requests/"+r.PathValue("id")) + "?" + query.Encode() + "#asked-kind"
+	case action == countAskedKindAction:
+		return b.visible("/portal/operator/requests") + "?" + query.Encode() + "#asked-kinds"
 	case action == deleteCustomerAccountAction:
 		if r.PostForm.Get("confirm") == "RETRY" {
 			query.Set("view", pendingDeletionsView)
