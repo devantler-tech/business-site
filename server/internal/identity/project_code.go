@@ -122,8 +122,16 @@ func (b *browser) downloadProjectCode(w http.ResponseWriter, r *http.Request) {
 	limit, control := time.Now().Add(codeDownloadTime), http.NewResponseController(w)
 	_, _ = control.SetReadDeadline(limit), control.SetWriteDeadline(limit)
 
+	// Both access checks bind the session as it was before the export.
+	_, cancel, session, ok := b.captureWorkResponse(r)
+	cancel()
+	if !ok {
+		b.projectCodeError(w, r, id, ErrDenied)
+		return
+	}
+
 	var repository string
-	if err := b.projectCodeAccess(r, func(ctx context.Context, p Principal, check workResponseCheck) (err error) {
+	if err := b.projectCodeAccess(r, session, func(ctx context.Context, p Principal, check workResponseCheck) (err error) {
 		repository, err = b.foundation.projectCodeAuthority(ctx, p, id, check)
 		return err
 	}); err != nil {
@@ -135,7 +143,7 @@ func (b *browser) downloadProjectCode(w http.ResponseWriter, r *http.Request) {
 		b.projectCodeProblem(w, r, id, http.StatusServiceUnavailable, "project-code-unavailable")
 		return
 	}
-	if err := b.projectCodeAccess(r, func(ctx context.Context, p Principal, check workResponseCheck) error {
+	if err := b.projectCodeAccess(r, session, func(ctx context.Context, p Principal, check workResponseCheck) error {
 		return b.foundation.recordCodeDownload(ctx, p, id, repository, revision, check)
 	}); err != nil {
 		b.projectCodeError(w, r, id, err)
@@ -147,14 +155,16 @@ func (b *browser) downloadProjectCode(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(archive)
 }
 
-// projectCodeAccess runs one step with the customer's session as it is now.
-func (b *browser) projectCodeAccess(r *http.Request, step func(context.Context, Principal, workResponseCheck) error) error {
-	ctx, cancel, p, check, ok := b.captureProposalResponse(r, "client")
+// projectCodeAccess runs one step and denies it when the session is no longer the captured one.
+func (b *browser) projectCodeAccess(r *http.Request, session durableResponseSnapshot, step func(context.Context, Principal, workResponseCheck) error) error {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	if !ok {
-		return ErrDenied
-	}
-	return step(ctx, p, check)
+	return step(ctx, session.original.principal, func(ctx context.Context, tx pgx.Tx, client string) error {
+		if !b.durableSnapshotAllowed(ctx, session, client, "client", tx) {
+			return ErrDenied
+		}
+		return nil
+	})
 }
 
 func (b *browser) projectCodeError(w http.ResponseWriter, r *http.Request, id string, err error) {

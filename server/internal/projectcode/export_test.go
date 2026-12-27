@@ -1,5 +1,7 @@
 package projectcode
 
+// cspell:words projectcode zipball
+
 import (
 	"archive/zip"
 	"bytes"

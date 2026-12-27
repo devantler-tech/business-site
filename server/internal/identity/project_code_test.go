@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words koden
+
 import (
 	"context"
 	"errors"
@@ -181,5 +183,21 @@ func TestCodeIsNotSentWhenAccessEndsOrTheExportFails(t *testing.T) {
 	}
 	if count := codeDownloads(t); count != 10 {
 		t.Errorf("%d downloads are recorded", count)
+	}
+}
+
+func TestCodeIsNotSentToAReplacedSession(t *testing.T) {
+	b, code := projectCodeFixture(t, true)
+	d := serviceDecisionFixture{b: b, subject: "consent-client"}
+	key, replacement := serviceSessionKey(b), replacementServiceSession(t, d)
+	token := b.csrf(codeTokenPath)
+	code.during = func() {
+		changeServiceDecisionSession(t.Context(), t, d, key, "replacement", replacement)
+	}
+	if status, body, _ := requestCode(t, b, token); status == http.StatusOK || strings.Contains(body, "fictional zip") {
+		t.Errorf("the replaced session got %d", status)
+	}
+	if len(code.exports) != 1 || codeDownloads(t) != 0 {
+		t.Errorf("%d exports and %d recorded downloads", len(code.exports), codeDownloads(t))
 	}
 }
