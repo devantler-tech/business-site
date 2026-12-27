@@ -186,8 +186,14 @@ func TestSignUpGivesACustomerNoSecondWorkspace(t *testing.T) {
 	if workspaces, invitations := signedUpWorkspaces(t, b); workspaces != 0 || invitations != 1 {
 		t.Errorf("an invited customer got %d workspaces and has %d invitations", workspaces, invitations)
 	}
+	// Access that was removed again doesn't open a new workspace either.
 	fixtureExec(t, b.pool, `DELETE FROM portal_invitations`)
-	directory.closed = true
+	fixtureExec(t, b.pool, `INSERT INTO portal_memberships(issuer,subject,client_id,role) VALUES($1,$2,'client-a','client')`, b.f.issuer, signUpSubject("customer-42"))
+	fixtureExec(t, b.pool, `DELETE FROM portal_memberships WHERE subject=$1`, signUpSubject("customer-42"))
+	confirmSignUp(t, b, form, "known")
+	requireSignedUpWorkspaces(t, b, 0)
+	// A deactivated account stays closed.
+	directory.accounts[signUpAddress], directory.closed = "customer-43", true
 	confirmSignUp(t, b, form, "known")
 	requireSignedUpWorkspaces(t, b, 0)
 }

@@ -50,7 +50,8 @@ func (s *Foundation) openSignUpWorkspace(ctx context.Context, begin func(context
 	invitation := Invitation{s.broker.issuer, subject, workspace, "client", time.Now().Add(7 * 24 * time.Hour)}
 	return s.invite(ctx, invitation, false, begin, func(tx pgx.Tx, token []byte) error {
 		var known bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2)
+		// The history also holds access that was removed again.
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_membership_transitions WHERE issuer=$1 AND subject=$2)
  OR EXISTS (SELECT 1 FROM portal_invitations WHERE issuer=$1 AND subject=$2 AND token_digest<>$3)`,
 			invitation.Issuer, subject, token).Scan(&known); err != nil {
 			return err
