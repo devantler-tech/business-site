@@ -926,9 +926,3 @@ The migration adds one column to the table of card payments, where the runtime m
 operator's order page shows that moment instead of the planned end. The planned end and the customer's last
 month stay as they are. Subscriptions that ended earlier keep showing the planned end. Apply v118 to both
 stores before deploying the runtime.
-
-## v119 records which workspaces a customer opened
-
-The migration adds one column to the table of workspace names, where the runtime may already insert rows but
-can't change this column later. It stays empty for every workspace that exists today. Apply v119 to both stores
-before deploying the runtime.
