@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
 import { hostedProcessorLines } from '../../src/components/business/processors.ts'
 import { launchEnds } from '../../src/components/business/business-copy.ts'
+import { websiteFaq } from '../../src/components/business/faq-copy.ts'
 import { paceAvailability } from '../../src/components/business/addons.ts'
 import { homePortalCopy } from '../../src/components/business/portal-copy.ts'
 
@@ -406,5 +407,14 @@ void test('the home page offers an account of your own only when sign-up is open
     assert.equal(open.signUp?.href, `https://portal.devantler.tech/sign-up?lang=${locale}`)
     assert.doesNotMatch(open.contactFirst + open.instructions, /invitation/i)
     assert.equal(open.href, closed.href)
+  }
+})
+
+void test('the question about payment offers an invoice only where the terms do', () => {
+  const only = { en: 'Payment by invoice is only for customers in Denmark.', da: 'Betaling via faktura er kun for kunder i Danmark.' }
+  for (const locale of ['en', 'da'] as const) {
+    assert.ok(flat(legalPage('terms', locale, true, true)).includes(only[locale]), `${locale}: the terms no longer limit invoices to Denmark`)
+    const payment = websiteFaq(locale).entries.find(entry => entry.id === 'project-payment')
+    assert.match(payment?.answer ?? '', locale === 'da' ? /Kunder i Danmark kan få en faktura/ : /Customers in Denmark can get an invoice/)
   }
 })
