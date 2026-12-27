@@ -224,16 +224,16 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	}
 	// cspell:words Katalogets grundpris
 	for _, offer := range []struct {
-		language, page, reference string
+		language, page, reference, oneTime string
 	}{
-		{"en", body, "Current catalogue base price"},
-		{"da", mustPage(t, b, detail+"?lang=da&draft=agent"), "Katalogets aktuelle grundpris"},
+		{"en", body, "Current catalogue base price", "15,000"},
+		{"da", mustPage(t, b, detail+"?lang=da&draft=agent"), "Katalogets aktuelle grundpris", "15.000"},
 	} {
 		if strings.Contains(offer.page, "monthly-hosting-assumption") {
 			t.Errorf("%s agent draft presents its price as an initial hosting suggestion", offer.language)
 		}
 		for _, price := range []struct{ field, draft, catalogue string }{
-			{"one-time", "15200", "15000"},
+			{"one-time", "15200", offer.oneTime},
 			{"monthly", "850", "800"},
 		} {
 			reference := price.field + "-reference"
