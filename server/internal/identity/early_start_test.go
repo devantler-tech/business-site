@@ -170,7 +170,7 @@ func TestOrderWithoutEarlyStartWaits(t *testing.T) {
 		t.Fatal("the receipt does not explain the deferred start and full refund")
 	}
 	_, body, f := operatorOrderForm(t, b, "waiting-operator")
-	if !strings.Contains(body, "No early start: work may begin after the withdrawal period ends") || strings.Contains(body, "Mark the work completely finished") {
+	if !strings.Contains(body, "No early start: work may begin after the withdrawal period ends") || strings.Contains(body, "Mark the whole project complete") {
 		t.Fatal("the operator page does not show that work waits")
 	}
 	if status, _, _ := b.request("POST", completionPath, f, b.site.URL); status != 409 {
@@ -246,8 +246,11 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	client := b.client
 	f := withdrawalForm(t, b, "en")
 	_, body, g := operatorOrderForm(t, b, "completing-operator")
-	if !strings.Contains(body, "The client asked for work to begin within the withdrawal period") || !strings.Contains(body, "Mark the work completely finished") {
+	if !strings.Contains(body, "The client asked for work to begin within the withdrawal period") || !strings.Contains(body, "Mark the whole project complete") {
 		t.Fatal("the operator page does not offer to mark the work finished")
+	}
+	if strings.Contains(body, "the client ordered with the project then starts") {
+		t.Error("the operator page announces a Pace that the client did not order")
 	}
 	if status, _, _ := b.request("POST", completionPath, g, b.site.URL); status != 409 || !strings.Contains(body, `name="final_decision" value="yes" required`) {
 		t.Fatalf("the work was completed without the client's approval or a final decision: %d", status)
