@@ -146,20 +146,23 @@ func orderLanguage(ctx context.Context, tx pgx.Tx, order string) (string, error)
 // queueEndingMail queues the email in the transaction that records the end, once
 // for each kind. Without any address the end still stands, as a withdrawal does.
 func queueEndingMail(ctx context.Context, tx pgx.Tx, order, kind, lang, subject, body string) error {
-	signOff := "Kind regards"
-	if lang == "da" {
-		signOff = "Venlig hilsen"
-	}
-	body += "\n\n" + mailContact(lang) + "\n\n" + signOff + "\nDevantler Tech · CVR 46830385 · ned@devantler.tech\n"
 	if _, err := tx.Exec(ctx, `WITH contact AS (SELECT c.email FROM portal_contacts c JOIN portal_orders o ON o.client_id=c.client_id WHERE o.id=$2 FOR SHARE OF c),
  recipients AS (SELECT email AS recipient,0 AS priority FROM contact WHERE email<>''
   UNION ALL SELECT recipient,1 FROM portal_mail_outbox WHERE order_id=$2 AND kind='order-confirmation')
  INSERT INTO portal_mail_outbox(id,order_id,kind,recipient,subject,body)
  SELECT $1,$2,$3,recipient,$4,$5 FROM recipients ORDER BY priority LIMIT 1 ON CONFLICT(order_id,kind) DO NOTHING`,
-		secret(), order, kind, subject, body); err != nil {
+		secret(), order, kind, subject, signedEndingMail(lang, body)); err != nil {
 		return errTriageStorage
 	}
 	return nil
+}
+
+func signedEndingMail(lang, body string) string {
+	signOff := "Kind regards"
+	if lang == "da" {
+		signOff = "Venlig hilsen"
+	}
+	return body + "\n\n" + mailContact(lang) + "\n\n" + signOff + "\nDevantler Tech · CVR 46830385 · ned@devantler.tech\n"
 }
 
 // queue tells the customer in lang, or in the language of the order when lang is empty.

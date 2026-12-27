@@ -298,11 +298,11 @@ func paceConfirmationMail(quote paceChangeReview, sale saleVAT, lang, portal, re
 	if quote.Ending() {
 		if lang == "da" {
 			return "Bekræftelse af opsigelse af Pace", fmt.Sprintf(
-				"Pace ophører fra %s. Hosting og dine øvrige tilvalg fortsætter. Din samlede månedspris fra da af er %d DKK %s.\n\n%s\n\n%s",
+				"Pace ophører fra %s. Hosting og eventuelle øvrige tilvalg fortsætter. Din samlede månedspris fra da af er %d DKK %s.\n\n%s\n\n%s",
 				quote.StartsLabel(lang), quote.NewDKK(), sale.AmountVAT(lang), project, mailContact(lang))
 		}
 		return "Pace cancellation confirmation", fmt.Sprintf(
-			"Pace ends from %s. Hosting and your other add-ons continue. Your monthly total from then is %d DKK %s.\n\n%s\n\n%s",
+			"Pace ends from %s. Hosting and any other add-ons continue. Your monthly total from then is %d DKK %s.\n\n%s\n\n%s",
 			quote.StartsLabel(lang), quote.NewDKK(), sale.AmountVAT(lang), project, mailContact(lang))
 	}
 	if lang == "da" {

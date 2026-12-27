@@ -85,7 +85,16 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 		pace := paceChangeReview{Selected: &addonChoice{addonOffer: slow, Selected: true, Quantity: 1}, EffectiveMonth: time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC), NewMinor: 80000, Terms: &orderTermsCopy{Primary: "Fictional terms."}}
 		ending := pace
 		ending.Selected = &addonChoice{addonOffer: addonOffer{ID: endPaceID}}
+		december := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+		statistics := orderAddon{ID: "statistics", Kind: "monthly", Quantity: 1, UnitMinor: 7500}
+		ended := endingMail{last: december, byClient: true, order: projectOrder{ID: reference, Collection: "invoice", MonthlyMinor: 37500,
+			MonthlyFrom: december.AddDate(0, -2, 0), Addons: []orderAddon{statistics}, VAT: saleVAT{Treatment: vatDanish}}}
+		endedAddon := ended
+		endedAddon.addon = &statistics
 		for kind, compose := range map[string]func() (string, string){
+			"ending-services": func() (string, string) { return ended.text(lang, december) },
+			"ending-addon":    func() (string, string) { return endedAddon.text(lang, december) },
+			"ending-card":     func() (string, string) { return stripeEndText(reference, lang) },
 			"pace-change": func() (string, string) {
 				return paceConfirmationMail(pace, saleVAT{Treatment: vatDanish}, lang, "https://portal.devantler.tech", reference)
 			},
@@ -98,6 +107,9 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 			"pace-start": func() (string, string) { return paceStartMail(pace, lang, "https://portal.devantler.tech", reference) },
 		} {
 			subject, body := compose()
+			if strings.HasPrefix(kind, "ending-") {
+				body = signedEndingMail(lang, body)
+			}
 			messages[kind] = mail.Message{ID: kind, To: "x@example.invalid", Subject: subject, Body: body}
 		}
 		for _, kind := range []string{"order-confirmation", "withdrawal-receipt"} {
@@ -117,7 +129,7 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 			}
 			hasButton := strings.Contains(designed, `class="button"`)
 			toOperator := strings.HasPrefix(name, "operator-")
-			if wants := toOperator || !strings.Contains(name, "withdrawal") && !strings.HasPrefix(name, "hosting-"); hasButton != wants {
+			if wants := toOperator || !strings.Contains(name, "withdrawal") && !strings.HasPrefix(name, "hosting-") && !strings.HasPrefix(name, "ending-"); hasButton != wants {
 				t.Errorf("%s-%s: button shown is %t, want %t", name, lang, hasButton, wants)
 			}
 			if label := map[string]string{"da": "Open the portal", "en": "Åbn portalen"}[lang]; strings.Contains(designed, label) {
