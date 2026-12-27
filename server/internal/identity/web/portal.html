@@ -429,7 +429,7 @@
   {{if .ClientTasks.Workspaces}}<a class="client-task-link client-workspaces-link" href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Arbejdsområder{{else}}Workspaces{{end}}</a>{{end}}
 </nav>{{end}}{{end}}
 
-{{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{.Net}} DKK</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{.VAT}} DKK</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}
+{{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{dkk .Lang .Net}}</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{dkk .Lang .VAT}}</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}
 
 {{define "email-preferences"}}
 <div class="intro"><h1>{{.Title}}</h1>

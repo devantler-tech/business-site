@@ -668,7 +668,7 @@ func TestProposalBoundedCompleteHistory(t *testing.T) {
 		}
 	}
 	status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID, nil, "")
-	if status != 200 || strings.Count(body, "<article>") != 50 || strings.Contains(body, `name="submission_key"`) || !strings.Contains(body, "History is full") || !strings.Contains(body, "10000000 DKK") {
+	if status != 200 || strings.Count(body, "<article>") != 50 || strings.Contains(body, `name="submission_key"`) || !strings.Contains(body, "History is full") || !strings.Contains(body, "10,000,000 DKK") {
 		t.Fatal("history truncated or preparation left open")
 	}
 	f.Set("expected_version", "49")

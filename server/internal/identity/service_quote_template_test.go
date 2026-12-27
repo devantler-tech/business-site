@@ -128,10 +128,11 @@ func TestServiceQuoteTemplateDescribesSavedCataloguePrices(t *testing.T) {
 			doc, _ := serviceQuoteRender(t, "triage.html", page)
 			controlsByName := serviceQuoteControls(doc)
 			for _, field := range []struct {
-				name, labelEN, labelDA, reference, amount string
+				name, labelEN, labelDA, reference string
+				amount                            int64
 			}{
-				{"one_time_dkk", "One-time price (DKK)", "Engangspris (DKK)", "one-time-reference", "6000 DKK."},
-				{"monthly_dkk", "Monthly price (DKK)", "Pris pr. måned (DKK)", "monthly-reference", "300 DKK."},
+				{"one_time_dkk", "One-time price (DKK)", "Engangspris (DKK)", "one-time-reference", 6000},
+				{"monthly_dkk", "Monthly price (DKK)", "Pris pr. måned (DKK)", "monthly-reference", 300},
 			} {
 				controls := controlsByName[field.name]
 				if len(controls) != 1 || serviceQuoteAttr(controls[0], "aria-describedby") != field.reference {
@@ -153,7 +154,7 @@ func TestServiceQuoteTemplateDescribesSavedCataloguePrices(t *testing.T) {
 				var visibleReference bool
 				for _, node := range serviceQuoteElements(doc, "p") {
 					if serviceQuoteAttr(node, "id") == field.reference {
-						visibleReference = maintenanceRendered(node) && strings.HasSuffix(serviceQuoteText(node), field.amount)
+						visibleReference = maintenanceRendered(node) && strings.HasSuffix(serviceQuoteText(node), dkk(lang, field.amount)+".")
 					}
 				}
 				if !visibleReference {
@@ -177,8 +178,8 @@ func TestSavedOfferShowsCatalogueChangesOnlyToOperators(t *testing.T) {
 	for _, test := range []struct {
 		lang, oneTime, monthly string
 	}{
-		{"en", "Catalogue 6000 DKK · 500 DKK lower", "Catalogue 300 DKK · 50 DKK higher"},
-		{"da", "Katalogpris 6000 DKK · 500 DKK lavere", "Katalogpris 300 DKK · 50 DKK højere"},
+		{"en", "Catalogue 6,000 DKK · 500 DKK lower", "Catalogue 300 DKK · 50 DKK higher"},
+		{"da", "Katalogpris 6.000 DKK · 500 DKK lavere", "Katalogpris 300 DKK · 50 DKK højere"},
 	} {
 		t.Run(test.lang, func(t *testing.T) {
 			draft := serviceQuotePresentation()
@@ -306,10 +307,7 @@ func TestServiceQuoteTemplateLegacyNeverInfersAppointment(t *testing.T) {
 			client := serviceQuoteClientPage(lang)
 			client.SharedProposal = &proposal
 			for name, data := range map[string]any{"triage.html": operator, "requests.html": client} {
-				price := "6000 DKK"
-				if name == "requests.html" {
-					price = dkk(lang, 6000)
-				}
+				price := dkk(lang, 6000)
 				doc, body := serviceQuoteRender(t, name, data)
 				text := serviceQuoteText(doc)
 				if !strings.Contains(text, proposal.Scope) || !strings.Contains(text, proposal.Deliverables) || !strings.Contains(text, proposal.OneTimeTerms) || !strings.Contains(text, price) {

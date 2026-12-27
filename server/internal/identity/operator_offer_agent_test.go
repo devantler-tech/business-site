@@ -274,7 +274,7 @@ func TestPrivateAgentCanSaveAQuotedDraftWithoutSharingIt(t *testing.T) {
 	form.Set("service_kind", "software")
 	if status, corrected, _ := b.request("POST", detail+"/proposals", form, b.site.URL); status != http.StatusBadRequest ||
 		!strings.Contains(corrected, `value="16000" aria-describedby="one-time-reference"`) ||
-		!strings.Contains(corrected, "Current catalogue base price 15000 DKK.") {
+		!strings.Contains(corrected, "Current catalogue base price 15,000 DKK.") {
 		t.Fatal("correcting an agent-based draft must retain the operator's edited price and its catalogue reference")
 	}
 	form.Set("monthly_terms", "Hosting and maintenance")
