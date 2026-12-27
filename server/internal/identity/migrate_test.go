@@ -811,7 +811,7 @@ func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
 	fixtureExec(t, owner, "ALTER FUNCTION "+pacePricingFunction+" ROWS 1000")
 	fixtureExec(t, owner, "DROP FUNCTION "+paceReleaseFunctions+`,public.portal_pace_released_at(text,text),public.portal_pace_hosting_clear(text,text),public.portal_request_text_revision(text,text);
  DROP TABLE public.portal_pace_releases;
- DELETE FROM portal_schema_version WHERE version=113;`)
+ DELETE FROM portal_schema_version WHERE version IN (113,114);`)
 }
 
 func TestMigrationKeepsExistingFeaturesWaitingForReview(t *testing.T) {

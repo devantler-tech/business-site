@@ -893,3 +893,9 @@ higher hosting price still blocks work after a generic resume. The query planner
 expect one price per order and month. The pricing calculation and grants stay the same.
 Features sent before the migration keep their projects and wait for review. Apply
 v113 to both stores before deploying the runtime.
+
+## v114 lets the portal tell a customer that a service ends
+
+The migration only admits three more kinds of email in the outbox: one for the end of all
+monthly billing, one for each add-on and one for a card payment that Stripe stopped. Earlier ends get no email afterwards. Apply v114 to
+both stores before deploying the runtime.
