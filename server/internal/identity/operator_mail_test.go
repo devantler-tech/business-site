@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words forespørgsel accepteret afvist bestilling fortrudt meldt problemer indberettet ulovligt indhold
+// cspell:words forespørgsel accepteret afvist bestilling fortrudt meldt problemer indberetning ulovligt indhold
 
 import (
 	"slices"
@@ -166,7 +166,7 @@ func endReportMailWait(t *testing.T) {
 
 func TestReportsThatArriveTogetherGiveTheOperatorOneEmail(t *testing.T) {
 	b, m, report := reportMailFixture(t)
-	const problem, hosting = "Nyt problem meldt i portalen", "Ulovligt indhold er indberettet"
+	const problem, hosting = "Et problem er meldt i portalen", "En indberetning om ulovligt indhold"
 	deliverTwice := func() {
 		t.Helper()
 		for range 2 { // The second run finds nothing new.

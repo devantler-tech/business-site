@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer indberettet ulovligt indhold indberetninger indberetning
+// cspell:words forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning
 
 import (
 	"context"
@@ -147,12 +147,12 @@ func (item operatorMail) message(portal, to string) mail.Message {
 }
 
 func (item reportMail) message(portal, to string) mail.Message {
-	path, subject, text := issueReportInbox, "Nyt problem meldt i portalen", "Der er meldt et nyt problem i portalen."
+	path, subject, text := issueReportInbox, "Et problem er meldt i portalen", "Der er meldt et nyt problem i portalen."
 	if len(item.Reports) > 1 {
 		text = "Der er meldt " + strconv.Itoa(len(item.Reports)) + " nye problemer i portalen."
 	}
 	if item.Kind == hostingReport {
-		path, subject, text = hostingNoticeInbox, "Ulovligt indhold er indberettet", "Der er en ny indberetning om ulovligt indhold."
+		path, subject, text = hostingNoticeInbox, "En indberetning om ulovligt indhold", "Der er en ny indberetning om ulovligt indhold."
 		if len(item.Reports) > 1 {
 			text = "Der er " + strconv.Itoa(len(item.Reports)) + " nye indberetninger om ulovligt indhold."
 		}
