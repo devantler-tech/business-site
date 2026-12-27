@@ -4,7 +4,7 @@
 //
 // Usage: PLATFORM=<platform checkout> node scripts/check-signed-in-portal.mjs <portal version>
 // cspell:words addext axllent Acreateserial configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
-// cspell:words mailpit MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
+// cspell:words mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
@@ -62,6 +62,8 @@ const [accounts, staff] = ["customer-zitadel", "platform"].map(
 const portal = new URL(dex.config.staticClients.find((client) => client.id === "business-portal").redirectURIs[0])
   .origin;
 const inbox = "https://inbox.example.invalid";
+// The portal asks the accounting service which company its key belongs to before it takes an invoice order.
+const accounting = "https://api.numina.app";
 const mailService = zitadel.zitadel.configmapConfig.DefaultInstance.SMTPConfiguration.SMTP.Host.split(":");
 const portalVersion = process.argv[2];
 assert.match(portalVersion ?? "", /^\d+\.\d+\.\d+$/, "name one released portal version");
@@ -81,15 +83,16 @@ const sessionLength = 30 * 60 * 1000;
 const contactSetting = "PORTAL_CONTACT_VERIFICATION_FLAG";
 const contactAdded = !runtime["portal-settings"].includes(`${contactSetting}=`);
 
-/** Production's portal settings, without its payment and preview blocks. Anything
- * else that production fills in has to be listed here, or the check stops. */
+/** Production's portal settings with the invoice block, but without its card and preview
+ * blocks. Anything else that production fills in has to be listed here, or the check stops. */
 function portalSettings(values) {
   let depth = 0;
   const lines = [];
   for (const line of runtime["portal-settings"].split("\n")) {
     const opens = line.match(/\{\{-? *if /g)?.length ?? 0;
     const closes = line.match(/\{\{-? *end/g)?.length ?? 0;
-    if (depth === 0 && opens === 0 && /^PORTAL_/.test(line) && !line.startsWith("PORTAL_CLIENT_PREVIEW_")) {
+    const wanted = depth === 0 ? /^PORTAL_(?!CLIENT_PREVIEW_)/ : /^PORTAL_(NUMINA|INVOICE_BILLING)_/;
+    if (opens === 0 && wanted.test(line)) {
       const name = line.slice(0, line.indexOf("="));
       lines.push(
         name in values
@@ -131,7 +134,7 @@ function brokerRoute() {
 
 /** One authority and one certificate for every name production uses. */
 function certificates() {
-  const names = [accounts, login, portal, staff, inbox].map((url) => new URL(url).hostname);
+  const names = [accounts, login, portal, staff, inbox, accounting].map((url) => new URL(url).hostname);
   names.push(mailService[0], ...databaseHosts);
   writeFileSync(path.join(work, "names"), `subjectAltName=${names.map((name) => `DNS:${name}`).join(",")}\n`);
   const openssl = (...args) => execFileSync("openssl", args, { cwd: work, stdio: "pipe" });
@@ -336,6 +339,12 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
     subject_types_supported: ["public"],
     id_token_signing_alg_values_supported: ["RS256"],
   });
+  // The accounting service only confirms the made-up key. It takes no invoice, so the portal keeps trying.
+  const company = runtime["portal-settings"].match(/^PORTAL_NUMINA_COMPANY_ID=(\S+)$/m)[1];
+  const key = JSON.stringify({
+    company: { id: company },
+    scopes: ["invoices:read", "invoices:write", "invoices:book", "contacts:read", "contacts:write"],
+  });
   const site = (url, rule) => `${url} {\n  tls /tls.crt /tls.key\n  ${rule}\n}\n`;
   const caddyfile = input(
     "Caddyfile",
@@ -345,7 +354,10 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
     )}${site(login, brokerRoute())}${site(
       portal,
       "reverse_proxy portal:8080",
-    )}${site(inbox, "reverse_proxy mail:8025")}${site(staff, `respond \`${discovery}\``)}`,
+    )}${site(inbox, "reverse_proxy mail:8025")}${site(staff, `respond \`${discovery}\``)}${site(
+      accounting,
+      `respond /v1/me \`${key}\`\n  respond 503`,
+    )}`,
   );
   // Only the front door also gets a loopback port, for this script and its browser.
   containers.door = docker(
@@ -362,7 +374,7 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
   docker(
     "network",
     "connect",
-    ...[accounts, login, portal, staff].flatMap((url) => ["--alias", new URL(url).hostname]),
+    ...[accounts, login, portal, staff, accounting].flatMap((url) => ["--alias", new URL(url).hostname]),
     run,
     containers.door,
   );
@@ -594,7 +606,7 @@ async function startPortal({ client, customers, directory, operator }, passwords
         "smtp-password": "check",
         "portal-company-stripe-key": "",
         "portal-company-stripe-webhook-secret": "",
-        "numina-api-key": "",
+        "numina-api-key": `numi_${randomBytes(24).toString("hex")}`,
         "stripe-api-key": "",
         "stripe-webhook-secret": "",
       }),
@@ -847,13 +859,17 @@ async function cannotSignIn(browser, page, customer, { api, customers }) {
   return replaced;
 }
 
+/** Open every folded part of the page, so that its text can be read and filled in. */
+const unfold = (within) =>
+  within.locator("details").evaluateAll((all) => {
+    for (const details of all) details.open = true;
+  });
+
 /** The operator saves the next version of an offer and shares it with the customer. */
 async function shareOffer(office, request, version, { scope, deliverables, oneTime, monthly }) {
   await office.goto(`${portal}/operator/requests/${request}?lang=en`);
   // The terms start folded, and hosting needs a description of the data processing in both languages.
-  await office.locator("form.offer-editor details").evaluateAll((all) => {
-    for (const details of all) details.open = true;
-  });
+  await unfold(office.locator("form.offer-editor"));
   await office.selectOption("#proposal-service-kind", "software");
   for (const [field, value] of Object.entries({
     "#scope": scope,
@@ -872,6 +888,14 @@ async function shareOffer(office, request, version, { scope, deliverables, oneTi
   await press(office, `Share version ${version} for review`);
 }
 
+/** The customer accepts the offer that is shared now. */
+async function acceptOffer(page, request) {
+  await page.goto(`${portal}/requests/${request}?lang=en`);
+  await press(page, "Review before accepting");
+  await page.check("#confirm-proposal");
+  await press(page, "Confirm this proposal");
+}
+
 async function acceptedTerms(office, page) {
   await page.goto(`${portal}/requests/new?lang=en`);
   await page.selectOption("#request-product", "website");
@@ -883,16 +907,14 @@ async function acceptedTerms(office, page) {
   const agreed = { scope: "Five pages.", deliverables: "The opening hours.", oneTime: 23456, monthly: 678 };
   await shareOffer(office, request, 1, agreed);
 
-  await page.goto(`${portal}/requests/${request}?lang=en`);
-  await press(page, "Review before accepting");
-  await page.check("#confirm-proposal");
   const from = Math.floor(Date.now() / 1000) * 1000;
-  await press(page, "Confirm this proposal");
+  await acceptOffer(page, request);
   const to = Date.now();
 
   /** The one recorded agreement has to show exactly what the customer accepted, and when. */
   const recorded = async (state) => {
     await page.goto(`${portal}/requests/${request}?lang=en`);
+    await unfold(page);
     const agreement = page.getByRole("region", { name: "Recorded acceptance", exact: true });
     assert.equal(await agreement.count(), 1, "the page does not show one recorded agreement");
     const text = await agreement.innerText();
@@ -918,6 +940,52 @@ async function acceptedTerms(office, page) {
   await shareOffer(office, request, 2, next);
   await recorded("this acceptance does not cover new scope.");
   step("After the operator shares a new offer, the agreement still shows what the customer accepted, and when.");
+  return request;
+}
+
+/** The customer orders the shared offer by invoice. */
+async function placesOrder(page, customer, request) {
+  await acceptOffer(page, request);
+  // The invoice needs an address, so the order waits for it.
+  const order = page.getByRole("button", { name: "Order with obligation to pay", exact: true });
+  await page.goto(`${portal}/requests/${request}?lang=en`);
+  assert.equal(await order.count(), 0, "the customer can order without an address for the invoice");
+  await Promise.all([page.waitForEvent("load"), page.locator("#missing-contact-details a.button").click()]);
+  await page.selectOption("#contact-country", "DK");
+  await page.fill("#contact-street", "Example Street 1");
+  await page.fill("#contact-zip", "8000");
+  await page.fill("#contact-city", "Example City");
+  await press(page, "Save and return to request");
+  assert.equal(new URL(page.url()).pathname, `/requests/${request}`, "saving the address leaves the order");
+
+  assert.match(await page.locator(".checkout-decision").innerText(), /Invoice \(bank transfer\)/);
+  for (const box of await page.locator("form.project-order-form input[type=checkbox][required]").all()) {
+    assert.equal(await order.isDisabled(), true, "the customer can order before every box is ticked");
+    await box.check();
+  }
+  await press(page, "Order with obligation to pay");
+  const number = (await page.locator(".recorded-order code").first().innerText()).trim();
+  assert.match(number, /^\S{10,}$/, "the order page shows no order number");
+
+  const query = encodeURIComponent(`to:${customer.email} subject:"Order confirmation"`);
+  const mail = await until("the order confirmation", async () => {
+    const { messages } = await call("GET", `${inbox}/api/v1/search?query=${query}`);
+    return messages.length > 0 && call("GET", `${inbox}/api/v1/message/${messages[0].ID}`);
+  });
+  assert.ok(mail.Text.includes(number), "the order confirmation does not name the order");
+  step("The customer adds an address and orders by invoice. The confirmation arrives by email with the order number.");
+}
+
+/** The terms say that customers can follow their project in the portal. */
+async function followsProject(office, page, request) {
+  const updates = page.locator("#project-progress", { hasText: "Work in progress" });
+  assert.equal(await updates.count(), 0, "the work started by itself");
+  await office.goto(`${portal}/operator/requests/${request}?lang=en`);
+  await office.selectOption("#progress-stage", { label: "Work in progress" });
+  await press(office, "Publish update");
+  await page.goto(`${portal}/requests/${request}?lang=en`);
+  assert.equal(await updates.getByRole("heading", { name: "Project updates" }).isVisible(), true);
+  step("The operator publishes an update, and the customer sees it on the order: work in progress.");
 }
 
 async function closedAccount(browser, { api, customers, operator }) {
@@ -956,7 +1024,9 @@ async function closedAccount(browser, { api, customers, operator }) {
   await contactAddress(home, customer);
   const session = await reviewEmails(browser, home, customer);
   await sessionEnds(session, customer);
-  await acceptedTerms(office, session.page);
+  const request = await acceptedTerms(office, session.page);
+  await placesOrder(session.page, customer, request);
+  await followsProject(office, session.page, request);
   const back = await cannotSignIn(browser, session.page, customer, { api, customers });
   await back.context().close();
 
