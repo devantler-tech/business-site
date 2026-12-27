@@ -161,6 +161,9 @@ home page stays behind the default-off `FEATURE_ADDONS` until portal ordering is
 flips its `false` pin in `scripts/package-runtime.sh` and `scripts/vat-activation.test.mjs`.
 They link to the address rather than repeat it. Change them with any change to hosting, providers, retention, prices or terms
 (#19); never call the business compliant.
+When a change to the terms matters to customers who have already ordered, email each of them what
+changes and from when. Nothing sends this by itself, so prepare the text in English and Danish and
+ask the maintainer to send it. Correcting a typo doesn't count (#905).
 Publish the maintainer's fixed VAT-inclusive prices (15 November 2026): DKK 6,000 plus optional
 hosting 300/month for a website, 15,000 plus 800/month for a focused first app version, and
 9,500 plus 500/month for a service. Each total includes 25% Danish VAT; never add VAT again.
