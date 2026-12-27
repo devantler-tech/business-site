@@ -318,8 +318,13 @@ func (b *browser) renderIssueReport(w http.ResponseWriter, r *http.Request, kind
 	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 		page.Problem = "unavailable"
 	}
+	b.writePage(w, status, "issue-report.html", page)
+}
+
+// writePage answers with a complete page, or with an error when it can't be made.
+func (b *browser) writePage(w http.ResponseWriter, status int, name string, page any) {
 	var out bytes.Buffer
-	if err := b.templates().ExecuteTemplate(&out, "issue-report.html", page); err != nil {
+	if err := b.templates().ExecuteTemplate(&out, name, page); err != nil {
 		http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
 		return
 	}

@@ -176,6 +176,10 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
 		now.AddDate(0, 0, -90)); err != nil {
 		return 0, errTriageStorage
 	}
+	// The mail worker does this too, but only while the portal sends email.
+	if _, err := pool.Exec(ctx, deleteOldSignUps); err != nil {
+		return 0, errTriageStorage
+	}
 	rows, err := pool.Query(ctx, retentionDue, cutoff, "")
 	if err != nil {
 		return 0, errTriageStorage

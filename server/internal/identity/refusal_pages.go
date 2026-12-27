@@ -71,7 +71,7 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 		}
 	case formRefused:
 		// The public report is open to people without an invitation.
-		if r.URL.Path == issueReportPath || r.URL.Path == hostingNoticePath {
+		if r.URL.Path == issueReportPath || r.URL.Path == hostingNoticePath || r.URL.Path == signUpPath {
 			path = r.URL.Path
 		}
 		title, danish = "Open the page again", "Åbn siden igen"

@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 54, "issue-report.html": 12} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 54, "issue-report.html": 12, "sign-up.html": 12} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -112,6 +112,7 @@ func TestPortalLinkRejections(t *testing.T) {
 		"encoded route":                 `<a href="/portal%2f/logout">Out</a>`,
 		"empty target":                  `<a href="">Nothing</a>`,
 		"base redirect":                 `<base href="https://example.invalid/"><a href="/portal/">Home</a>`,
+		"misplaced confirmation code":   `<a href="/portal/sign-up?code=ABCDEFGHIJKLMNOPQRSTUVWXYZ">Confirm</a>`,
 		"no observed target":            `<p>No navigation was observed.</p>`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -373,6 +374,30 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 			return nil
 		}
 		switch name {
+		case "sign-up.html":
+			for _, view := range []signUpPage{
+				{},
+				{Problem: "limit", Form: signUpForm{FirstName: "Ada"}},
+				{State: "asked"},
+				{State: "confirm", Code: request.ID},
+				{State: "confirmed"},
+				{State: "expired"},
+			} {
+				path := signUpPath
+				if view.State != "" && view.State != "asked" {
+					path = signUpConfirmPath
+				}
+				if err := add(path, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					view.pageData = b.data(r, "sign-up", "", "fictional-csrf")
+					view.LanguageURL = b.visible(path) + "?lang=en"
+					if view.Code != "" {
+						view.LanguageURL += "&code=" + view.Code
+					}
+					return templates.ExecuteTemplate(w, name, view)
+				}); err != nil {
+					return nil, err
+				}
+			}
 		case "issue-report.html":
 			for _, view := range []struct {
 				path               string
@@ -927,6 +952,10 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 		case "lang":
 			if values[0] != "en" && values[0] != "da" {
 				return errors.New("invalid target language")
+			}
+		case "code":
+			if pattern != "GET "+signUpConfirmPath || !opaqueRequestID.MatchString(values[0]) {
+				return errors.New("invalid target confirmation code")
 			}
 		case "cursor":
 			_, valid := parseTriageCursor(values[0])
