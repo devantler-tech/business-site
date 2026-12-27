@@ -60,6 +60,7 @@ type projectProgressPage struct {
 	Confirmable         *projectHandoffCandidate
 	Status              projectQueueStatus
 	customerWaitMinutes *int64
+	Mail                string // the email about the current status or the delivery, for the operator
 }
 
 type projectQueueStatus string
@@ -273,6 +274,9 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 			return projectProgressPage{}, errTriageStorage
 		}
 	}
+	if page.Mail, err = readProgressMail(review.ctx, review.tx, id, page); err != nil {
+		return projectProgressPage{}, err
+	}
 	if err := s.finishWorkResponse(review.ctx, p, review.tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check); err != nil {
 		return projectProgressPage{}, err
 	}
@@ -322,6 +326,9 @@ func (s *Foundation) publishProjectProgress(ctx context.Context, p Principal, id
 		return errTriageStorage
 	}
 	if err := appendProjectProgress(ctx, tx, p, id, client, input); err != nil {
+		return err
+	}
+	if err := s.queueProgressMail(ctx, tx, id, string(input.Stage), input.Expected+1); err != nil {
 		return err
 	}
 	return s.finishWorkResponse(ctx, p, tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check)

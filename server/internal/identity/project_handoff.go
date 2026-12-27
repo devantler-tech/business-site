@@ -109,12 +109,15 @@ func (s *Foundation) confirmProjectHandoff(ctx context.Context, p Principal, id 
 		id, review.client, actor.Issuer, actor.Subject, actor.Incarnation, input.Ready, input.Seen, input.Key, input.Outcome).Scan(&result); err != nil {
 		return errTriageStorage
 	}
-	return s.finishProjectDelivery(review, p, queueReview, result, check)
+	return s.finishProjectDelivery(review, p, id, input.Outcome, queueReview, result, check)
 }
 
-func (s *Foundation) finishProjectDelivery(review *workReview, p Principal, queueReview bool, result string, check workResponseCheck) error {
+func (s *Foundation) finishProjectDelivery(review *workReview, p Principal, id, outcome string, queueReview bool, result string, check workResponseCheck) error {
 	switch result {
 	case "recorded":
+		if err := s.queueProgressMail(review.ctx, review.tx, id, outcome, deliveryMailEvent); err != nil {
+			return err
+		}
 		ready := func(ctx context.Context) bool {
 			return s.operatorProjectProgressReady(ctx) && (!queueReview || s.reviewInvitationQueueReady(ctx))
 		}

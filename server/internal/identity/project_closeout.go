@@ -71,7 +71,7 @@ func (s *Foundation) recordProjectCloseout(ctx context.Context, p Principal, id 
 		input.Seen, input.Key, input.Outcome, input.Evidence, queueReview).Scan(&result); err != nil {
 		return errTriageStorage
 	}
-	return s.finishProjectDelivery(review, p, queueReview, result, check)
+	return s.finishProjectDelivery(review, p, id, input.Outcome, queueReview, result, check)
 }
 
 func (b *browser) submitProjectCloseout(w http.ResponseWriter, r *http.Request) {
