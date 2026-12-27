@@ -445,7 +445,8 @@ func TestInvoiceBillingOrderToSettlement(t *testing.T) {
 	}
 	triageSignIn(t, b, "billing-operator", "operator-workspace", "operator")
 	status, body, _ = b.request("GET", "/portal/operator/requests/"+proposalRequestID, nil, "")
-	if status != 200 || !strings.Contains(body, `data-charge-state="settled"`) || !strings.Contains(body, "Order and billing") {
+	if status != 200 || !strings.Contains(body, `data-charge-state="settled"`) || !strings.Contains(body, "Order and billing") ||
+		!strings.Contains(body, "Accepted proposal: 2995 DKK — paid") || !strings.Contains(body, month+": 99 DKK — invoiced") {
 		t.Fatal("operator detail does not show the order")
 	}
 }

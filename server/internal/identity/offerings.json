@@ -120,7 +120,7 @@
             "Basic operating documentation",
             "Testing against the agreed use case"
           ],
-          "boundary": "Your initial proposal sets the scope of integrations and processing and describes charges for external subscriptions and APIs."
+          "boundary": "The proposal sets the scope of integrations and processing and describes charges for external subscriptions and APIs."
         },
         "da": {
           "title": "En webservice",
@@ -131,7 +131,7 @@
             "Grundlæggende driftsdokumentation",
             "Test af den aftalte anvendelse"
           ],
-          "boundary": "Dit første tilbud beskriver omfanget af integrationer og databehandling og oplyser udgifter til eksterne abonnementer og API’er."
+          "boundary": "Tilbuddet beskriver omfanget af integrationer og databehandling og oplyser udgifter til eksterne abonnementer og API’er."
         }
       },
       "text": {

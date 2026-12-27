@@ -335,6 +335,12 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 				return err
 			}
 		}
+		if state == "accepted-current" || state == "accepted-historical" {
+			markup, err = checkRequestAcceptanceReference(markup, lang)
+			if err != nil {
+				return err
+			}
+		}
 		if !task && (state == "empty-list" || state == "populated-list") {
 			markup, err = checkRequestHistoryHeading(markup, lang)
 			if err != nil {
@@ -407,6 +413,20 @@ func checkRequestReceivedReference(markup, lang, originalTimestamp string) (stri
 	}
 	original := `<dt>` + label + ` (UTC)</dt>${1}<time datetime="` + originalTimestamp + `">2026-10-01 12:00</time></dd>`
 	return details.ReplaceAllString(markup, original), nil
+}
+
+// Match the exact Danish acceptance time before running the frozen body check.
+func checkRequestAcceptanceReference(markup, lang string) (string, error) {
+	label, zone := "Recorded", "Danish time"
+	if lang == "da" {
+		label, zone = "Registreret", "dansk tid"
+	}
+	const stamp = `<time datetime="2026-10-01T12:00:00Z">2026-10-01 `
+	current := "<p>" + label + ": " + stamp + "14:00 (" + zone + ", UTC&#43;02:00)</time></p>"
+	if strings.Count(markup, current) != 1 {
+		return "", errors.New("acceptance receipt must show the exact Danish acceptance time")
+	}
+	return strings.Replace(markup, current, "<p>"+label+" (UTC): "+stamp+"12:00</time></p>", 1), nil
 }
 
 // Verify the two request header actions before applying the frozen body.
