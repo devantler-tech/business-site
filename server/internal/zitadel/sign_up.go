@@ -32,11 +32,8 @@ func (c *Client) SignUpUser(ctx context.Context, first, last, email, lang string
 	var created struct {
 		ID string `json:"id"`
 	}
-	status, err := c.call(ctx, http.MethodPost, "/v2/users/new", body, &created, allowed)
-	if status == http.StatusConflict {
-		if existing, err = c.findWritten(ctx, address); err != nil || existing.ID == "" {
-			return "", false, ErrUnavailable
-		}
+	existing, err = c.create(ctx, "/v2/users/new", address, body, &created, allowed)
+	if existing.ID != "" {
 		return existing.ID, existing.open(), nil
 	}
 	if err != nil || !identifier.MatchString(created.ID) {
