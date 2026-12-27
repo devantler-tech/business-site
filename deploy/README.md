@@ -436,6 +436,9 @@ SMTP requires both projected credential files. `PORTAL_SMTP_ADDR` defaults to
 projection's file confinement and accept `PORTAL_MAIL_FROM`, which defaults to
 `no-reply@devantler.tech`.
 
+`PORTAL_OPERATOR_MAIL` is the address that is told about new requests, answers to offers, orders and
+withdrawals (`server/BILLING.md`). It is optional and needs a configured transport.
+
 ## Offline publication receipt admission
 
 With the exact Go compiler from `server/go.mod`, run this from `server/` against
