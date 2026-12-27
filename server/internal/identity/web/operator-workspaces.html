@@ -183,13 +183,13 @@
     <input type="hidden" name="lang" value="{{.Lang}}">
     <label for="directory-query">{{if eq .Lang "da"}}Find et arbejdsområde, en kunde eller en invitation{{else}}Find a workspace, customer or invitation{{end}}</label>
     <input id="directory-query" name="q" type="search" value="{{.Query}}" maxlength="100">
-    {{if or .HasSignedUp .Origin}}
+    {{if or .HasSignedUp .Origin}}{{$customer := eq .Origin "signed-up"}}{{$invited := eq .Origin "invited"}}
     <div class="operator-request-field">
       <label for="directory-origin">{{if eq .Lang "da"}}Oprettet af{{else}}Opened by{{end}}</label>
       <select id="directory-origin" name="origin">
         <option value="">{{if eq .Lang "da"}}Alle{{else}}Anyone{{end}}</option>
-        <option value="signed-up"{{if eq .Origin `signed-up`}} selected{{end}}>{{if eq .Lang "da"}}Kunden selv{{else}}The customer{{end}}</option>
-        <option value="invited"{{if eq .Origin `invited`}} selected{{end}}>Devantler Tech</option>
+        <option value="signed-up" {{if $customer}}selected{{end}}>{{if eq .Lang "da"}}Kunden selv{{else}}The customer{{end}}</option>
+        <option value="invited" {{if $invited}}selected{{end}}>Devantler Tech</option>
       </select>
     </div>
     {{end}}
