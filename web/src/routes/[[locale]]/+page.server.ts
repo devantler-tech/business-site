@@ -43,12 +43,13 @@ export const load = (({ params }) => {
       integrationOffer: business.integrationOfferEnabled ? integrationCopy[locale].homeLink : null,
       webAppOffer: business.webAppOfferEnabled ? webAppCopy[locale].homeLink : null,
       normalLabel: business.normalPriceLabel(locale),
+      launchOffered: business.launchOffered,
       launchLabel: t.launchLabel,
       launchAfter: t.launchAfter,
       launchNote: business.launchNote(locale),
       hostingExcluded: t.hostingExcluded,
       // Listed only once they can be ordered: the portal sells them (#21).
-      addons: !FEATURE_ADDONS ? undefined : { ...addonsCopy[locale], items: standardAddons.map((a) => ({ id: a.id, price: a.price, monthly: a.kind === 'monthly', each: (a.max ?? 1) > 1, ...a.text[locale] })) },
+      addons: !FEATURE_ADDONS ? undefined : { ...addonsCopy[locale], intro: addonsCopy[locale].intro(business.launchOffered), items: standardAddons.map((a) => ({ id: a.id, price: a.price, monthly: a.kind === 'monthly', each: (a.max ?? 1) > 1, ...a.text[locale] })) },
       otherRequest: t.otherRequest,
       vatMarker: business.vatMarker(locale),
       priceNote: t.priceNote,
@@ -84,7 +85,7 @@ export const load = (({ params }) => {
     },
     // Answers restate the offer and terms, which are public only with company identity
     // (/terms/ is otherwise 404). Each offer has its own questions (#18, #1717).
-    faq: !business.companyEnabled ? null : FEATURE_OFFER_COPY ? websiteFaq(locale) : publishedFaq(locale),
+    faq: !business.companyEnabled ? null : FEATURE_OFFER_COPY ? websiteFaq(locale, business.launchOffered) : publishedFaq(locale, business.launchOffered),
     websiteQuestions: business.companyEnabled && FEATURE_OFFER_COPY ? websiteFaq(locale).cardLink : null,
     email,
     contactEmail: projectInquiryEnabled ? email : undefined,

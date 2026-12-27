@@ -3,6 +3,7 @@ package identity
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log"
 	"net"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
 )
 
@@ -267,7 +269,78 @@ func TestStatusPageReportsOrderMailThatWaits(t *testing.T) {
 	wantStatus(t, statusOf(b.svc), 503, "not ok")
 }
 
-// TestStatusPageIgnoresALateServiceNote: only emails the law requires are a fault.
+// wantMailFault checks the answer and the word in the log for each time an email has waited.
+func wantMailFault(t *testing.T, b *browserFixture, set string, waited map[string]int) {
+	t.Helper()
+	for wait, want := range waited {
+		fixtureExec(t, migrationDB(t), set, wait)
+		logged := keepLog(t)
+		if got := statusOf(b.svc).Code; got != want {
+			t.Fatalf("waiting %s: %d, want %d", wait, got, want)
+		}
+		if line := logged.String(); (want == 503) != strings.HasSuffix(line, "portal: status: customer-mail\n") || strings.Contains(line, "@") {
+			t.Fatalf("waiting %s: log %q", wait, line)
+		}
+	}
+}
+
+func TestStatusPageReportsAnInvoiceThatKeepsFailing(t *testing.T) {
+	b, fake := subscribedCardOrder(t)
+	m := mailFixture(t, b)
+	deliverFixtureMail(t, b, m)
+	const settled = `UPDATE portal_order_charges SET settled_at=clock_timestamp()-$1::interval`
+	renewal(t, b, fake, "in_retry", nextMonth())
+	// Not tried yet, for example because card payments are switched off.
+	wantMailFault(t, b, settled, map[string]int{"6 minutes": 200})
+	m.fail = true
+	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
+		t.Fatal("a refused invoice was not reported")
+	}
+	wantMailFault(t, b, settled, map[string]int{"4 minutes": 200, "6 minutes": 503, "23 hours": 503, "25 hours": 200})
+	m.fail = false
+	retryInvoicesNow(t)
+	deliverFixtureMail(t, b, m)
+	wantMailFault(t, b, settled, map[string]int{"6 minutes": 200})
+}
+
+func TestStatusPageReportsAnOfferEmailThatKeepsFailing(t *testing.T) {
+	b, m := offerMailFixture(t)
+	const queued = `UPDATE portal_offer_mails SET queued_at=clock_timestamp()-$1::interval,retry_at=clock_timestamp()-interval '1 second'`
+	shareFixtureOffer(t, b, "0", "1")
+	// Not tried yet, for example because sharing is switched off.
+	wantMailFault(t, b, queued, map[string]int{"6 minutes": 200})
+	m.fail = true
+	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
+		t.Fatal("a refused email was not reported")
+	}
+	wantMailFault(t, b, queued, map[string]int{"4 minutes": 200, "6 minutes": 503, "23 hours": 503, "25 hours": 200})
+	m.fail = false
+	deliverFixtureMail(t, b, m)
+	wantMailFault(t, b, queued, map[string]int{"6 minutes": 200})
+}
+
+func TestStatusPageReportsAnInvitationEmailThatWasGivenUp(t *testing.T) {
+	refused := errors.New("fixture recipient refused")
+	b := queueReturningCustomerNotice(t, func(context.Context, mail.Message) error { return refused })
+	for attempt := range 3 {
+		keepLog(t)
+		if got := statusOf(b.svc).Code; got != 200 {
+			t.Fatalf("after %d refusals: %d", attempt, got)
+		}
+		if err := b.svc.SendQueuedMail(t.Context()); !errors.Is(err, refused) {
+			t.Fatal(err)
+		}
+	}
+	logged := keepLog(t)
+	wantStatus(t, statusOf(b.svc), 503, "not ok")
+	if !strings.HasSuffix(logged.String(), "portal: status: customer-mail\n") {
+		t.Fatalf("log %q", logged)
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_invitations SET revoked=true`)
+	wantStatus(t, statusOf(b.svc), 200, "ok")
+}
+
+// TestStatusPageIgnoresALateServiceNote: a note that asks nothing of the customer is not a fault.
 func TestStatusPageIgnoresALateServiceNote(t *testing.T) {
 	b := openOrderMailFixture(t)
 	owner := migrationDB(t)

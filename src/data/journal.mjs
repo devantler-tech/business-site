@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { parseFrontmatter } from "./frontmatter.mjs";
 import { markdownToHtml } from "satteri";
 import { slug } from "github-slugger";
-import { openForProjectsFrom, parseMoment, siteMoment } from "./schedule.mjs";
+import { launchOfferEnds, openForProjectsFrom, parseMoment, siteMoment } from "./schedule.mjs";
 import { journalConfig } from "../components/business/journal-config.js";
 
 const defaultDirectory = new URL("../content/docs/blog/", import.meta.url);
@@ -87,7 +87,7 @@ function authoredPosts(directory = defaultDirectory) {
 
 /** Every moment after this one at which the public site changes by itself, oldest first and each only once. */
 export function scheduledMoments(directory = defaultDirectory, at = siteMoment()) {
-  const moments = [openForProjectsFrom, ...authoredPosts(directory).flatMap(({ from }) => from ?? [])];
+  const moments = [openForProjectsFrom, launchOfferEnds, ...authoredPosts(directory).flatMap(({ from }) => from ?? [])];
   return [...new Set(moments.map(value => Date.parse(value)).filter(value => value > at))].sort((a, b) => a - b).map(value => new Date(value).toISOString().replace(".000Z", "Z"));
 }
 
