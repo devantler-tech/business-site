@@ -303,7 +303,7 @@
     <h2 id="workspace-support">{{if eq .Lang "da"}}Supportvisning{{else}}Support view{{end}}</h2>
     {{template "operator-back-to-workspace" .}}
   </div>
-  <form class="operator-form" method="post" action="{{root}}/operator/support?lang={{.Lang}}">
+  <form data-consent class="operator-form" method="post" action="{{root}}/operator/support?lang={{.Lang}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{.Detail.ID}}">
     <div><label for="support-member">{{if eq .Lang "da"}}Kunde{{else}}Customer{{end}}</label>
@@ -315,6 +315,7 @@
       <input id="support-case" name="case" type="text" maxlength="15" pattern="CASE-[0-9]{4,10}" placeholder="CASE-1234" required></div>
     <label><input name="confirmed" type="checkbox" value="yes" required>
       {{if eq .Lang "da"}}Jeg har dokumenteret kundens ønske om hjælp.{{else}}I have documented the client’s request for support.{{end}}</label>
+    {{template "consent-hint" .Lang}}
     <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Vis kundeportal{{else}}View client portal status{{end}}</button>
   </form>
 </section>

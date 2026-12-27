@@ -2473,9 +2473,10 @@ main:has(> .client-home) {
   min-block-size: 3.125rem;
 }
 
-[data-order-consent] button:disabled {
-  background: var(--line);
-  color: var(--muted);
+[data-consent] button:disabled {
+  border-color: transparent;
+  background: light-dark(#e2e4e3, #333836);
+  color: light-dark(#565c59, #a9b0ac);
   cursor: not-allowed;
   filter: none;
 }

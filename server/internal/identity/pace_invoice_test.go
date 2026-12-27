@@ -71,7 +71,7 @@ func submitPaceChange(t *testing.T, b *browserFixture, fields url.Values) {
 func TestPaceOrderRequiresAcceptedTerms(t *testing.T) {
 	b, _ := invoicePaceFixture(t)
 	fields := paceInvoiceForm(t, b, "pace-medium")
-	if _, page, _ := b.request("GET", invoicePacePath+"?lang=en&pace=pace-medium", nil, ""); !strings.Contains(page, `<form data-order-consent method="post" action="`+invoicePacePath+`/pace-change"`) {
+	if _, page, _ := b.request("GET", invoicePacePath+"?lang=en&pace=pace-medium", nil, ""); !strings.Contains(page, `<form data-consent method="post" action="`+invoicePacePath+`/pace-change"`) {
 		t.Fatal("the Pace order form does not wait for its consent")
 	}
 	if fields.Get("terms_accepted") != "yes" {
