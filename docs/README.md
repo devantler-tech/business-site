@@ -12,6 +12,9 @@ CI builds its production image from each `main` revision, and a runtime release
 GitHub Pages publication is retired; former publishers remain only at historical immutable
 Git revisions. The same runtime serves the customer portal.
 
+Use the [new service checklist](new-service-checklist.md) when deciding whether to offer another
+kind of software.
+
 ## When a release gets stuck
 
 [How to release](../AGENTS.md#maintenance) is part of the agent instructions.
