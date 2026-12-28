@@ -162,6 +162,9 @@ With `portal-project-code` on (`PORTAL_PROJECT_CODE_FLAG`), a customer can downl
 project from its page once the operator recorded the complete delivery (`POST /portal/requests/{id}/code`, migration
 v126). No agent takes part.
 
+A workspace can't be deleted while a member can still collect code that nobody has downloaded: for 30 days
+after the delivery, or after the end of the hosting when that is later.
+
 - **What is in it:** the files on the default branch of the project's repository, in one folder. The top folders
   `.github`, `.claude` and `deploy` are left out: they only work on our platform. The same revision gives the
   same files. An archive over 64 MiB is refused.

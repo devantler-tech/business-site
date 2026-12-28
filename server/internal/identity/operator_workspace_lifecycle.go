@@ -168,6 +168,12 @@ func (b *browser) beginWorkspaceChange(ctx context.Context, workspace string) (p
 }
 
 func (b *browser) closeWorkspace(ctx context.Context, tx pgx.Tx, workspace string) error {
+	// Before the members go: only a member can collect the code.
+	if owed, err := b.foundation.codeStillOwed(ctx, tx, workspace); err != nil {
+		return err
+	} else if owed {
+		return errWorkspaceOwesCode
+	}
 	issuer := b.foundation.broker.issuer
 	if _, err := tx.Exec(ctx, `UPDATE portal_invitations SET revoked=true
  WHERE issuer=$1 AND client_id=$2 AND role='client' AND NOT revoked`, issuer, workspace); err != nil {

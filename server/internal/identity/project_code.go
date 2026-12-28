@@ -22,6 +22,8 @@ const codeDownloadTime = 2 * time.Minute
 
 var errCodeDownloadLimit = errors.New("the project's code was downloaded too often")
 
+var errWorkspaceOwesCode = errors.New("a customer can still collect a project's code")
+
 // ProjectCode packs the finished code of a repository as a zip and names its revision.
 type ProjectCode interface {
 	Export(ctx context.Context, repository string) (archive []byte, revision string, err error)
@@ -57,6 +59,24 @@ func (s *Foundation) projectCodeOffered(ctx context.Context, p Principal, client
 		return false, errTriageStorage
 	}
 	return offered, nil
+}
+
+// codeStillOwed reports that closing the workspace would take away code that one of its
+// members can collect and nobody has. The terms give at least 30 days for that: from the
+// delivery, or from the end of the hosting when that is later.
+func (s *Foundation) codeStillOwed(ctx context.Context, tx pgx.Tx, workspace string) (bool, error) {
+	if !s.projectCodeReady(ctx) {
+		return false, nil
+	}
+	var owed bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_project_handoffs h
+ CROSS JOIN LATERAL (SELECT greatest(h.verified_at,(SELECT max((e.last_month+interval '1 month') AT TIME ZONE 'Europe/Copenhagen')
+   FROM portal_order_ends e JOIN portal_orders o ON o.id=e.order_id WHERE (o.request_id,o.client_id)=(h.request_id,h.client_id))) AS at) since
+ JOIN portal_memberships m ON m.client_id=h.client_id AND m.role='client' AND NOT m.revoked
+ WHERE h.client_id=$1 AND since.at>now()-interval '30 days'
+ AND public.portal_project_code(h.request_id,h.client_id,m.issuer,m.subject,m.incarnation) IS NOT NULL
+ AND NOT EXISTS (SELECT 1 FROM portal_code_downloads d WHERE (d.request_id,d.client_id)=(h.request_id,h.client_id) AND d.downloaded_at>=since.at))`, workspace).Scan(&owed)
+	return owed, err
 }
 
 // projectCodeAuthority returns the repository when the customer may download it now.
