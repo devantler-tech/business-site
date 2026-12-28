@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -202,5 +203,119 @@ func TestCodeIsNotSentToAReplacedSession(t *testing.T) {
 	}
 	if len(code.exports) != 1 || codeDownloads(t) != 0 {
 		t.Errorf("%d exports and %d recorded downloads", len(code.exports), codeDownloads(t))
+	}
+}
+
+// A workspace stays open while its customer can still collect a project's code (#901).
+func TestWorkspaceStaysOpenUntilTheCodeIsCollected(t *testing.T) {
+	const later = `UPDATE portal_project_handoffs SET verified_at=verified_at-interval '31 days'`
+	collect := func(when string) string {
+		return `INSERT INTO portal_code_downloads(request_id,client_id,client_issuer,client_subject,repository,revision,downloaded_at)
+ SELECT request_id,client_id,'fixture','customer','devantler-tech/fictional-project','` + codeRevision + `',verified_at+interval '` + when + `' FROM portal_project_handoffs`
+	}
+	for name, trial := range map[string]struct {
+		change string
+		off    bool
+		want   int
+	}{
+		"not collected":                 {want: http.StatusConflict},
+		"collected before the delivery": {change: collect("-1 hour"), want: http.StatusConflict},
+		"collected":                     {change: collect("0 hours"), want: http.StatusOK},
+		"31 days after the delivery":    {change: later, want: http.StatusOK},
+		"partly delivered":              {change: `UPDATE portal_project_handoffs SET outcome='partial'`, want: http.StatusOK},
+		"without a repository":          {change: `DELETE FROM portal_work_targets`, want: http.StatusOK},
+		"download switched off":         {off: true, want: http.StatusOK},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _ := projectCodeFixture(t, true)
+			owner := migrationDB(t)
+			// The hosting ended long ago, so only the code can keep the workspace open.
+			fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date '2020-01-01','stripe' FROM portal_orders`)
+			if trial.change != "" {
+				fixtureExec(t, owner, trial.change)
+			}
+			b.signOut()
+			configureOperatorBrowser(t, b)
+			setCodeFlags(t, b, !trial.off)
+			form := url.Values{"workspace": {"private-client-key"}, "confirm": {"private-client-key"}, "csrf_token": {b.csrf("/portal/")}}
+			status, body, _ := b.request(http.MethodPost, operatorAPIRoot+"/workspaces/delete", form, b.site.URL)
+			if status != trial.want {
+				t.Fatalf("deleting the workspace returned %d, not %d", status, trial.want)
+			}
+			if status == http.StatusConflict && !strings.Contains(body, "the code of a finished project") {
+				t.Error("the answer doesn't say what to wait for")
+			}
+			var member bool
+			if err := owner.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM portal_memberships WHERE client_id='private-client-key' AND NOT revoked)`).Scan(&member); err != nil || member != (trial.want == http.StatusConflict) {
+				t.Errorf("the customer's access is %t: %v", member, err)
+			}
+		})
+	}
+}
+
+// A deletion waits for a delivery that is being stored, and then keeps the workspace open.
+func TestWorkspaceDeletionWaitsForADelivery(t *testing.T) {
+	b, _ := projectCodeFixture(t, false)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date '2020-01-01','stripe' FROM portal_orders`)
+	b.signOut()
+	configureOperatorBrowser(t, b)
+	setCodeFlags(t, b, true)
+	path := "/portal/operator/requests/" + proposalRequestID
+	delivery := projectHandoffForm(t, b, path, mustPage(t, b, path))
+	deletion := url.Values{"workspace": {"private-client-key"}, "confirm": {"private-client-key"}, "csrf_token": {b.csrf("/portal/")}}
+	pause := installCompletedRead(t, b, "portal_confirm_project_handoff")
+	resume := onceRelease(pause.release)
+	defer resume()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	send := func(path string, form url.Values) <-chan int {
+		answered := make(chan int, 1)
+		go func() {
+			status, _, _ := b.request(http.MethodPost, path, form, b.site.URL)
+			answered <- status
+		}()
+		return answered
+	}
+	delivered := send(path+"/handoff", delivery)
+	select {
+	case <-pause.blocked:
+	case <-ctx.Done():
+		t.Fatal("the delivery did not reach the database")
+	}
+	deleted := send(operatorAPIRoot+"/workspaces/delete", deletion)
+	waitForWorkspaceLock(ctx, t, b, deleted)
+	resume()
+	if status := <-delivered; status != http.StatusSeeOther {
+		t.Errorf("the delivery returned %d", status)
+	}
+	if status := <-deleted; status != http.StatusConflict {
+		t.Errorf("deleting the workspace returned %d", status)
+	}
+}
+
+// The end of the hosting starts the 30 days again.
+func TestTheEndOfHostingGivesTimeToCollectTheCode(t *testing.T) {
+	b, _ := projectCodeFixture(t, true)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `UPDATE portal_project_handoffs SET verified_at=verified_at-interval '90 days'`)
+	owed := func() bool {
+		t.Helper()
+		tx, err := b.pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rollbackProposalWrite(t.Context(), tx)
+		still, err := b.svc.codeStillOwed(t.Context(), tx, "private-client-key")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return still
+	}
+	if owed() {
+		t.Error("the delivery is long ago, and nothing else gives more time")
+	}
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())::date,'stripe' FROM portal_orders`)
+	if !owed() {
+		t.Error("the hosting ends this month, and the code can no longer be collected")
 	}
 }

@@ -226,7 +226,7 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 				status, outcome = http.StatusServiceUnavailable, "failed"
 			case errors.Is(err, errOperatorInput), errors.Is(err, errInvitationAccess):
 				status, outcome = http.StatusBadRequest, "refused"
-			case errors.Is(err, errWorkspaceStillBills), errors.Is(err, errRequestInProgress), errors.Is(err, errRequestConflict):
+			case errors.Is(err, errWorkspaceStillBills), errors.Is(err, errWorkspaceOwesCode), errors.Is(err, errRequestInProgress), errors.Is(err, errRequestConflict):
 				status, outcome = http.StatusConflict, "refused"
 			case err == errOperatorPageUnavailable && bound.kind == "operator" && !bound.mutating:
 				// A read-only native error page still needs the audit and authority checks.
@@ -312,7 +312,7 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 		case http.StatusBadRequest:
 			problem = "invalid or conflicting action"
 		case http.StatusConflict:
-			problem = "end active billing before deleting this workspace"
+			problem = "end active billing before deleting this workspace, and let the customer download the code of a finished project"
 			if route.action == startProjectAction {
 				problem = "the project exists or another one is in progress"
 			}

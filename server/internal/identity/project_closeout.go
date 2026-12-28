@@ -58,7 +58,7 @@ func parseProjectCloseout(r *http.Request) (projectCloseoutInput, bool) {
 }
 
 func (s *Foundation) recordProjectCloseout(ctx context.Context, p Principal, id string, input projectCloseoutInput, check workResponseCheck) error {
-	review, err := s.beginProjectProgress(ctx, p, id)
+	review, err := s.beginProjectDelivery(ctx, p, id)
 	if err != nil {
 		return err
 	}
