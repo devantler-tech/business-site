@@ -38,7 +38,7 @@ const revisedUpdated = {
   da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`
 } as const
 /** The terms' own date. MERGE STEP: the day the changed terms are published. */
-export const termsUpdated = { en: 'Last updated 27 December 2026.', da: 'Senest opdateret 27. december 2026.' } as const
+export const termsUpdated = { en: 'Last updated 29 December 2026.', da: 'Senest opdateret 29. december 2026.' } as const
 const portalUpdated = { en: 'Last updated 27 December 2026.', da: 'Senest opdateret 27. december 2026.' } as const
 const statisticsUpdated = { en: 'Last updated 20 December 2026.', da: 'Senest opdateret 20. december 2026.' } as const
 /** The AI services in running text, named as in the processor list. */
@@ -467,6 +467,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'Before you order or change Pace, you expressly request in a separate checkbox that it starts on that date, even if the 14-day withdrawal period has not ended. If you withdraw after it has started, you pay only for the work done until you withdraw, and I refund the rest of what you have paid for it. To withdraw from Pace alone, choose “Withdraw from the Pace contract” on your project request in the client portal.',
           paceHostingCopy.en.priceApproval,
           'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts. Ending hosting ends Pace on the same date, and features not yet started are cancelled. Ending and restarting Pace in the same month does not renew its monthly share.',
+          'Other monthly add-ons, such as visitor statistics and email sending, are paid together with hosting and from the same date. You can end one of them on your project request in the client portal and keep your hosting. It then ends after the billing month in which you cancel. If you end hosting, they end too.',
           'Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately.'
               ]
             : [
@@ -631,6 +632,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'Før du bestiller eller skifter Pace, skal du i et særskilt afkrydsningsfelt anmode udtrykkeligt om, at det begynder den dato, selv om fortrydelsesfristen på 14 dage ikke er udløbet. Fortryder du, efter at det er begyndt, betaler du kun for det arbejde, der er udført, indtil du fortryder, og jeg tilbagebetaler resten af det, du har betalt for det. Vil du kun fortryde Pace, vælger du »Fortryd aftale om Pace« på din projektforespørgsel i kundeportalen.',
           paceHostingCopy.da.priceApproval,
           'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder. Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres. Opsiger du Pace og bestiller det igen i samme måned, fornyes månedens andel ikke.',
+          'Andre månedlige tilvalg, fx besøgsstatistik og afsendelse af e-mail, betales sammen med hosting og fra samme dato. Du kan opsige et af dem på din projektforespørgsel i kundeportalen og beholde din hosting. Det ophører så efter den faktureringsmåned, hvor du opsiger. Opsiger du hosting, ophører de også.',
           'Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.'
               ]
             : [

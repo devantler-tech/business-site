@@ -17,7 +17,7 @@ const currentRuntimeCI = workflow => {
   return packages.length === 1 && [workflow.env, runtimeJob(workflow)?.env, packages[0].env]
     .every(env => presentation.every(flag => !Object.hasOwn(env ?? {}, flag)));
 };
-const current = state => state.FEATURE_COMPANY_IDENTITY === 'true' && state.FEATURE_OFFER_COPY === 'true' && state.FEATURE_PORTAL_PRIVACY === 'true' && state.FEATURE_ADDONS === 'false' &&
+const current = state => state.FEATURE_COMPANY_IDENTITY === 'true' && state.FEATURE_OFFER_COPY === 'true' && state.FEATURE_PORTAL_PRIVACY === 'true' && state.FEATURE_ADDONS === 'true' &&
   !Object.hasOwn(state, 'FEATURE_VAT_PRICES') && !Object.hasOwn(state, 'FEATURE_CUSTOMER_SCOPE');
 const packagerSource = readFileSync('scripts/package-runtime.sh', 'utf8');
 /** Run the actual (or a changed) packager; the build double records every FEATURE_ setting it receives. */
@@ -153,8 +153,8 @@ for (const [mode, from, to] of [
   ['portal privacy unpinned', ' "FEATURE_PORTAL_PRIVACY=true"', ''],
   ['portal privacy withdrawn', '"FEATURE_PORTAL_PRIVACY=true"', '"FEATURE_PORTAL_PRIVACY=false"'],
   ['ambiguous portal privacy', '"FEATURE_PORTAL_PRIVACY=true"', '"FEATURE_PORTAL_PRIVACY=ambiguous"'],
-  ['add-ons unpinned', ' "FEATURE_ADDONS=false"', ''],
-  ['add-ons released', '"FEATURE_ADDONS=false"', '"FEATURE_ADDONS=true"'],
+  ['add-ons unpinned', ' "FEATURE_ADDONS=true"', ''],
+  ['add-ons withdrawn', '"FEATURE_ADDONS=true"', '"FEATURE_ADDONS=false"'],
   ['legacy VAT', production, `${production} "FEATURE_VAT_PRICES=false"`],
   ['stale audience', production, `${production} "FEATURE_CUSTOMER_SCOPE=false"`],
 ]) {
