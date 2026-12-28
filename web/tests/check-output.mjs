@@ -140,6 +140,11 @@ async function readOfferPage(released, locale, route, priceCard) {
   assert.ok(html.includes(`hreflang="en" href="https://devantler.tech/${route}/"`));
   assert.ok(html.includes(`hreflang="da" href="https://devantler.tech/da/${route}/"`));
   assert.ok(html.includes(`href="${home}#${priceCard}"`), "the offer opens the local price card");
+  // The questions and the address can be read without an email app.
+  const closing = elementsIn(parse(html), "section").find(section => attributeOf(section, "aria-labelledby") === "closing-title");
+  assert.ok(closing, `${path} ends with the inquiry`);
+  assert.deepEqual(elementsIn(closing, "li").map(textOf), inquiry.searchParams.get("body")?.split("\r\n\r\n"), `${path} shows the questions the email asks`);
+  assert.ok(elementsIn(closing, "p").some(node => node.childNodes.length === 1 && textOf(node).includes(inquiry.pathname)), `${path} shows the address as plain text`);
   return { html, inquiry };
 }
 
