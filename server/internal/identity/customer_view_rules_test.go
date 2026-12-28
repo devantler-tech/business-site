@@ -65,6 +65,7 @@ var customerViewCode = map[string]string{
 	"operator_invitation.go validCustomerWorkspace":            "operator",
 	"operator_support.go supportReady":                         "operator",
 	"operator_workspace_directory.go readStaleWorkspaces":      "operator",
+	"review_invitation_retention.go signInsPastLastDay":        "operator",
 	"triage.go showTriage":                                     "operator",
 	// What would leave the portal ends in the view, and what belongs to the portal as a
 	// whole is read from there. The comparison of the pages covers each of them.

@@ -233,6 +233,26 @@ func TestRetentionCheckStatisticsViews(t *testing.T) {
 	check(false)
 }
 
+// closeFixtureAccount lets somebody join client-a and then leave it at that time, with
+// the closure that the portal records. Their sign-in's last day is 30 days later.
+func closeFixtureAccount(t *testing.T, pool *pgxpool.Pool, subject string, at time.Time) {
+	t.Helper()
+	fixtureExec(t, pool, `INSERT INTO portal_memberships(issuer,subject,client_id,role) VALUES($1,$2,'client-a','client')`, retentionIssuer, subject)
+	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		var prior string
+		if err := tx.QueryRow(t.Context(), `DELETE FROM portal_memberships WHERE issuer=$1 AND subject=$2 RETURNING incarnation::text`, retentionIssuer, subject).Scan(&prior); err != nil {
+			return err
+		}
+		return recordClosedCustomerAccounts(t.Context(), tx, retentionIssuer, "client-a", []string{prior})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `UPDATE portal_customer_account_closures c SET closed_at=$2::timestamptz,remove_by=$2::timestamptz+interval '720 hours' FROM portal_membership_transitions h WHERE h.incarnation=c.membership_event AND h.subject=$1`, subject, at)
+	fixtureExec(t, owner, `UPDATE portal_membership_transitions SET recorded_at=$2 WHERE subject=$1`, subject, at)
+	owner.Close()
+}
+
 func TestRetentionCheckPortalSnapshot(t *testing.T) {
 	pool := fixtureDB(t)
 	reader, _, _ := retentionFixtureReader(t, pool)
@@ -256,22 +276,7 @@ func TestRetentionCheckPortalSnapshot(t *testing.T) {
 	invite := func(id, workspace string, offset int, withdrawn bool) {
 		fixtureExec(t, pool, `INSERT INTO portal_invitations(token_digest,issuer,subject,client_id,role,expires_at,revoked) VALUES($1,$2,$3,$4,'client',$5,$6)`, digest(secret()), retentionIssuer, subject(id), workspace, noon.AddDate(0, 0, offset), withdrawn)
 	}
-	closeAccount := func(id string, offset int) {
-		member(id, "client-a", false)
-		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			var prior string
-			if err := tx.QueryRow(ctx, `DELETE FROM portal_memberships WHERE issuer=$1 AND subject=$2 RETURNING incarnation::text`, retentionIssuer, subject(id)).Scan(&prior); err != nil {
-				return err
-			}
-			return recordClosedCustomerAccounts(ctx, tx, retentionIssuer, "client-a", []string{prior})
-		}); err != nil {
-			t.Fatal(err)
-		}
-		owner := migrationDB(t)
-		fixtureExec(t, owner, `UPDATE portal_customer_account_closures c SET closed_at=$2::timestamptz,remove_by=$2::timestamptz+interval '720 hours' FROM portal_membership_transitions h WHERE h.incarnation=c.membership_event AND h.subject=$1`, subject(id), noon.AddDate(0, 0, offset))
-		fixtureExec(t, owner, `UPDATE portal_membership_transitions SET recorded_at=$2 WHERE subject=$1`, subject(id), noon.AddDate(0, 0, offset))
-		owner.Close()
-	}
+	closeAccount := func(id string, offset int) { closeFixtureAccount(t, pool, subject(id), noon.AddDate(0, 0, offset)) }
 	closeAccount("closing", -29)
 	// A later removal without its closure cannot borrow the first deadline
 	// or become dated through an expired invitation.
