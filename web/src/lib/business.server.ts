@@ -44,6 +44,7 @@ interface BusinessFrame {
   statistics: boolean
   statisticsQuestion: boolean
   websiteOffer: boolean
+  allOffers: boolean
   footer: { identity: string, note: string, registration: string, about: string, projects: string, contact: string }
 }
 
@@ -55,6 +56,7 @@ export function businessFrame (locale: 'en' | 'da'): BusinessFrame {
     statistics: business.statisticsEnabled,
     statisticsQuestion: business.statisticsQuestion,
     websiteOffer: business.websiteOfferEnabled,
+    allOffers: business.websiteOfferEnabled && business.webAppOfferEnabled && business.integrationOfferEnabled,
     footer: {
       identity: t.footerIdentity,
       note: t.footer,

@@ -68,6 +68,14 @@ for (const [name, file, body] of [["its address", "sitemap-0.xml", "/blog/open-n
     packed(site => assert.throws(() => checkScheduled(site, [post], before), new RegExp(`The ordinary site shows the post open-now before its time: ${file}`)), { [file]: body });
   });
 }
+const danish = { ...post, danishTitle: "Bestille bagefter" };
+const danishFiles = { "da/blog/open-now/index.html": "Bestille bagefter", "sitemap-0.xml": "/blog/open-now/ /da/blog/open-now/" };
+test("a Danish version follows the schedule of its English post", () => {
+  packed(site => assert.equal(checkScheduled(site, [danish], before), 1), {}, danishFiles);
+  packed(site => assert.throws(() => checkScheduled(site, [danish], before), /lacks the Danish version of the post open-now/));
+  packed(site => assert.throws(() => checkScheduled(site, [danish], before), /sitemap-0\.xml does not name the Danish version/), {}, { ...danishFiles, "sitemap-0.xml": "/blog/open-now/" });
+  packed(site => assert.throws(() => checkScheduled(site, [danish], before), /The ordinary site shows the post open-now before its time: da\/index\.html/), { "da/index.html": "<p>Bestille bagefter</p>" }, danishFiles);
+});
 test("a version between now and the post may not show it either", () => {
   packed(site => {
     mkdirSync(join(site, ".scheduled/20261231T080000Z"), { recursive: true });

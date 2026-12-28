@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "parse5";
-import { readingPaths } from "../src/data/journal-reading.mjs";
+import { isDanish, readingPaths } from "../src/data/journal-reading.mjs";
 import { journalPaths } from "../src/data/journal.mjs";
 
 const root=process.argv[2]??"dist";
@@ -37,6 +37,8 @@ for(const path of [...journalPaths(),...readingPaths()]) {
     assert.equal(nodes.filter(node=>hasClass(node,"browse-group")).length,2,path+": recent posts and topic choices");
     if(path==="/blog/") assert.equal(cards.length,5,"first archive page retains five stories");
   }
-  assert.ok(!html.includes("/da/blog/")&&!html.includes("sveltekit.start"),path+": English reading without application hydration");
+  const translated=isDanish(path)||readingPaths().includes(`/da${path}`);
+  assert.equal(html.includes("/da/blog/"),translated,path+": only a post with a Danish version names one");
+  assert.ok(!html.includes("sveltekit.start"),path+": reading without application hydration");
 }
 console.log("Journal: complete Svelte archives, reading surfaces, native browsing and shared business frame verified.");

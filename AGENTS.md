@@ -147,7 +147,7 @@ that date in every release. [What to do when a release gets stuck](docs/README.m
 ## Content boundaries
 
 Read `docs/README.md` before editing public content. Public page routes live in `web/src/routes/`.
-Journal posts live in `src/content/docs/blog/`.
+Journal posts live in `src/content/docs/blog/`, and Danish versions of posts for buyers in `src/content/docs/da/blog/`.
 Edit bilingual catalogue descriptions in `src/data/public-products.json`; set changes must also
 update `src/data/projects-inventory.txt` and the dated stars snapshot.
 Keep KSail brief and linked to ksail.devantler.tech rather than duplicating its documentation.

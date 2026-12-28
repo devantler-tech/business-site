@@ -8,7 +8,7 @@ import { readJournal, journalArchives } from "../../src/data/journal.mjs";
 import { journalConfig } from "../../src/components/business/journal-config.js";
 import { browseJournal } from "../../src/components/business/journal-pages.js";
 import { parseFragment } from "parse5";
-import { readingPaths } from "../../src/data/journal-reading.mjs";
+import { isDanish, readingPaths } from "../../src/data/journal-reading.mjs";
 
 const enabled = process.argv[2] === "enabled";
 assert.ok(enabled || process.argv[2] === "disabled");
@@ -163,7 +163,10 @@ for (const [index, path] of [...paths, ...archivePaths].entries()) {
 }
 if (enabled) {
   const dirs = await readdir(new URL("blog/", candidate), { withFileTypes: true });
-  assert.deepEqual(dirs.filter(entry => entry.isDirectory()).map(entry => entry.name).sort(), [...paths.slice(1).map(path => path.split("/")[1]), "tags", "authors", ...readingPaths().map(path => path.split("/")[2])].sort(), "only reviewed archives and every authored reading route enter the candidate");
+  assert.deepEqual(dirs.filter(entry => entry.isDirectory()).map(entry => entry.name).sort(), [...paths.slice(1).map(path => path.split("/")[1]), "tags", "authors", ...readingPaths().filter(path => !isDanish(path)).map(path => path.split("/")[2])].sort(), "only reviewed archives and every authored reading route enter the candidate");
+  const danish = readingPaths().filter(isDanish).map(path => path.split("/")[3]);
+  if (danish.length) assert.deepEqual((await readdir(new URL("da/blog/", candidate))).sort(), danish.sort(), "every visible Danish version enters the candidate, without a list of its own");
+  else await assert.rejects(readdir(new URL("da/blog/", candidate)), { code: "ENOENT" }, "a Danish version stays out until its English post is visible");
   for (const kind of ["tags", "authors"]) {
     const actual = await readdir(new URL(`blog/${kind}/`, candidate));
     assert.deepEqual(actual.sort(), archivePaths.filter(path => path.startsWith(`blog/${kind}/`)).map(path => path.split("/")[2]).sort(), "the candidate may neither omit nor invent a filtered archive");

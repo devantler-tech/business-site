@@ -89,6 +89,11 @@
       ]
     },
     {
+      "filename": "src/content/docs/da/blog/**/*.md",
+      "language": "da-DK",
+      "words": ["Bookkeeper", "Numina"]
+    },
+    {
       "filename": "src/content/docs/blog/building-an-ai-assistant-for-kubernetes-with-github-copilot-sdk.md",
       "words": ["pheeew"]
     },
