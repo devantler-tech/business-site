@@ -987,8 +987,9 @@ The migration adds a table with the message and the link that belong to a shared
 the newest one is shown. The rows go with their status and its request. Nothing is backfilled, so earlier statuses look
 as before. The runtime may read and add rows, never change them. Apply v127 to both stores before deploying the runtime.
 
-## v128 tells the operator when a customer leaves something
+## v128 counts what people ask for that we don't build yet
 
-The migration gives the list from v115 room for what a customer ends, withdraws from or cancels, and for the last
-month that is paid for. Nothing is backfilled, but events from the last seven days are announced. The runtime's
-permissions don't change. Apply v128 to both stores before deploying the runtime.
+The migration adds a table with the kind and the time for each request the operator marks, and for each question by
+email or the contact form that the operator counts. A mark goes with its request. A row says nothing about who asked.
+Nothing is backfilled. The runtime may read, add and remove rows, never change them. Apply v128 to both stores before
+deploying the runtime.
