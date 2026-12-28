@@ -33,7 +33,9 @@ Before moving, confirm who controls the domain, where your email is delivered, a
 
 ## Replace the site when the same problems appear everywhere
 
-A rebuild can make sense when visitors struggle across several pages, the site describes a business you no longer run, or routine changes keep turning into paid jobs because the site was built for a different purpose. A checkout that consistently fails on phones is worth fixing first if customers can already find and choose the right products. If they also cannot see stock, delivery options or the full price, look at that whole journey before deciding how much to replace.
+A rebuild can make sense when visitors struggle across several pages, the site describes a business you no longer run, or routine changes keep turning into paid jobs because the site was built for a different purpose.
+
+A checkout that consistently fails on phones is worth fixing first if customers can already find and choose the right products. If they also cannot see stock, delivery options or the full price, look at that whole journey before deciding how much to replace.
 
 Keep what still helps people. A familiar page address, a useful service description or good photographs can carry over. Agree what the new site must let a visitor and the owner do on day one. The rest can wait.
 
@@ -45,4 +47,4 @@ Keep what still helps people. A familiar page address, a useful service descript
 - Who looks after your domain, email and hosting, if you know.
 - The pages, content and tools you want to keep, plus any date the work needs to fit.
 
-Ask for an estimate for the smallest change that solves the problem. If a replacement looks like the better fit, the [Devantler Tech website offer](/websites/) explains what we build and how to get in touch.
+Ask for an estimate for the smallest change that solves the problem. If a replacement looks like the better fit, the [Devantler Tech website offer](https://devantler.tech/websites/#closing-title) explains what we build and how to get in touch.

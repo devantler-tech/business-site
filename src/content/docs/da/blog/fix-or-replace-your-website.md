@@ -16,13 +16,17 @@ Skal de nye åbningstider skrives ind tre steder, kan du bede om at få samlet d
 
 ## Flyt hjemmesiden, hvis den fungerer for kunderne
 
-Webhotellet er det sted, hvor hjemmesiden kører. Et skift kan være relevant, hvis siden tit er nede, hjælpen udebliver, eller du ikke kan få en sikkerhedskopi. Bed først om en forklaring på problemet. Hvis forsiden er langsom på grund af store billeder, følger billederne med til et nyt webhotel.
+Webhotellet er det sted, hvor hjemmesiden kører. Et skift kan være relevant, hvis siden tit er nede, hjælpen udebliver, eller du ikke kan få en sikkerhedskopi. Bed først om en forklaring på problemet.
+
+Hvis forsiden er langsom på grund af store billeder, følger billederne med til et nyt webhotel.
 
 Afklar, hvem der har adgang til domænet, hvor firmaets mail ligger, og om du kan få en kopi af hjemmesiden og dens data. Aftal, hvilke sideadresser der skal bevares. Få siden vist på en prøveadresse. Efter flytningen kan du åbne den rigtige hjemmeside, sende en prøvebesked og tjekke mailen, inden den gamle hosting bliver lukket.
 
 ## Byg nyt, hvis de samme problemer går igen
 
-Det kan være tid til en ny hjemmeside, hvis kunderne har svært ved at finde rundt på flere sider, hvis teksterne beskriver en virksomhed, du har ændret, eller hvis hver lille opdatering bliver et nyt bestillingsarbejde. Hvis betalingen driller på mobilen, så prøv hele købet. Kan kunden finde varen, se prisen med levering og gennemføre betalingen? Det gør det lettere at se, hvor stor en ændring der er brug for.
+Det kan være tid til en ny hjemmeside, hvis kunderne har svært ved at finde rundt på flere sider, hvis teksterne beskriver en virksomhed, du har ændret, eller hvis hver lille opdatering bliver et nyt bestillingsarbejde. Hvis betalingen driller på mobilen, så prøv hele købet.
+
+Kan kunden finde varen, se prisen med levering og gennemføre betalingen? Det gør det lettere at se, hvor stor en ændring der er brug for.
 
 Tag det gode med videre. Det kan være adresser, kunderne kender, gode billeder eller en side, der forklarer en ydelse klart. Aftal, hvad kunderne og du selv skal kunne fra første dag.
 
@@ -34,4 +38,4 @@ Tag det gode med videre. Det kan være adresser, kunderne kender, gode billeder 
 - Hvem der står for domæne, mail og hosting, hvis du ved det.
 - Hvilket indhold og hvilke funktioner du gerne vil beholde, og om du har en vigtig dato.
 
-Bed om et bud på den mindste ændring, der løser opgaven. Hvis en ny side er det rigtige valg, kan du læse [hvad en hjemmeside fra Devantler Tech kan indeholde](/da/websites/) og skrive til os derfra.
+Bed om et bud på den mindste ændring, der løser opgaven. Hvis en ny side er det rigtige valg, kan du læse [hvad en hjemmeside fra Devantler Tech kan indeholde](https://devantler.tech/da/websites/#closing-title) og skrive til os derfra.
