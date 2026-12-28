@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words aftenen åbningstider åbent velkommen mandag tirsdag kursus mødes torvet overtaget skrevet boern fiktiv nyhed nyheder aabningstider børn ø skolen
+// cspell:words aftenen åbningstider åbent velkommen mandag tirsdag kursus mødes torvet overtaget skrevet boern fiktiv nyhed nyheder aabningstider børn ø skolen første foerste anden tekst rettet når ikke frem kunde
 
 import (
 	"bytes"
@@ -439,5 +439,120 @@ func TestARefusedPictureLeavesThePostAlone(t *testing.T) {
 	}
 	if posts := fetchedNews(t, b, feed); len(posts) != 0 {
 		t.Fatalf("a refused picture reached the website: %+v", posts)
+	}
+}
+
+const newsLateSubject = "En nyhed når ikke frem til hjemmesiden"
+
+// followFixtureNews tells the portal the address of the website, as the operator.
+func followFixtureNews(t *testing.T, b *browserFixture, operator *http.Client, website string, want int) {
+	t.Helper()
+	customer := b.client
+	defer func() { b.client = customer }()
+	b.client = operator
+	form := workNativeForm(t, mustPage(t, b, progressOperatorPath+"?lang=en"), "news")
+	form.Set("website", website)
+	if status, _, _ := b.request(http.MethodPost, progressOperatorPath+"/news", form, b.site.URL); status != want {
+		t.Fatalf("saving the website %q returned %d, want %d", website, status, want)
+	}
+}
+
+func assertNewsStatus(t *testing.T, b *browserFixture, want ...string) {
+	t.Helper()
+	statuses := regexp.MustCompile(`On the website</a>|On its way to the website|Not on the website yet`).FindAllString(mustPage(t, b, newsPath+"?lang=en"), -1)
+	if strings.Join(statuses, ",") != strings.Join(want, ",") {
+		t.Errorf("the posts say %q, want %q", statuses, want)
+	}
+}
+
+func TestThePageSaysWhichPostsAreOnTheWebsite(t *testing.T) {
+	const shown, coming = "On the website</a>", "On its way to the website"
+	b, operator, feed := newsFixture(t, "da")
+	postNews(t, b, newsForm(t, b, "", "Første", "Tekst."), http.StatusSeeOther)
+	assertNewsStatus(t, b)
+	for _, wrong := range []string{"http://kunde.dk", "https://kunde.dk/side", "https://kunde", "javascript:alert(1)"} {
+		followFixtureNews(t, b, operator, wrong, http.StatusBadRequest)
+	}
+	followFixtureNews(t, b, operator, "https://Kunde.dk/", http.StatusSeeOther)
+	assertNewsStatus(t, b, coming)
+
+	first := fetchedNews(t, b, feed)[0].Saved
+	// The list alone doesn't mean that the website shows it. Nor does an answer from the future.
+	fetchedNews(t, b, feed+"?shown=2999-01-01T00:00:00.000000Z")
+	fetchedNews(t, b, feed+"?shown=now")
+	assertNewsStatus(t, b, coming)
+	fetchedNews(t, b, feed+"?shown="+first)
+	assertNewsStatus(t, b, shown)
+	if page := mustPage(t, b, newsPath+"?lang=en"); !strings.Contains(page, `href="https://kunde.dk/nyheder/foerste/"`) {
+		t.Error("the post doesn't link to the website")
+	}
+
+	// A new post is on its way, and the older one stays on the website.
+	form := newsForm(t, b, "", "Anden", "Tekst.")
+	form.Set("day", "2026-01-02")
+	postNews(t, b, form, http.StatusSeeOther)
+	assertNewsStatus(t, b, shown, coming)
+	second := fetchedNews(t, b, feed+"?shown="+first)[1].Saved
+	fetchedNews(t, b, feed+"?shown="+second)
+	// An older answer that comes late takes nothing back.
+	fetchedNews(t, b, feed+"?shown="+first)
+	assertNewsStatus(t, b, shown, shown)
+
+	// A correction isn't there until the website has the new text.
+	postNews(t, b, newsForm(t, b, "&post=foerste", "Rettet", "Ny tekst."), http.StatusSeeOther)
+	assertNewsStatus(t, b, coming, shown)
+}
+
+func TestTheOperatorIsToldWhenAPostDoesNotReachTheWebsite(t *testing.T) {
+	b, operator, feed := newsFixture(t, "da")
+	followFixtureNews(t, b, operator, "https://kunde.dk", http.StatusSeeOther)
+	postNews(t, b, newsForm(t, b, "", "Nyhed", "Tekst."), http.StatusSeeOther)
+	owner := migrationDB(t)
+	// Only the news is recent in this fixture, so nothing else is announced.
+	fixtureExec(t, owner, `INSERT INTO portal_operator_mails(kind,request_id,version,state) SELECT kind,id,0,'sent' FROM portal_requests,unnest(ARRAY['request','order']) kind
+ UNION ALL SELECT 'accepted',request_id,proposal_version,'sent' FROM portal_proposal_acceptances`)
+	if err := b.svc.EnableOperatorMail(operatorFixtureAddress); err != nil {
+		t.Fatal(err)
+	}
+	m := mailFixture(t, b)
+	age := func(age string) {
+		t.Helper()
+		fixtureExec(t, owner, `UPDATE portal_news_posts SET saved_at=clock_timestamp()-interval '`+age+`'`)
+		for range 2 { // The second run finds nothing new.
+			deliverFixtureMail(t, b, m)
+		}
+	}
+	age("5 hours")
+	assertOperatorSubjects(t, m)
+	assertNewsStatus(t, b, "On its way to the website")
+	age("7 hours")
+	assertOperatorSubjects(t, m, newsLateSubject)
+	assertNewsStatus(t, b, "Not on the website yet")
+	fetchedNews(t, b, feed+"?shown="+fetchedNews(t, b, feed)[0].Saved)
+	assertNewsStatus(t, b, "On the website</a>")
+}
+
+func TestNobodyIsToldAboutAPostTheWebsiteCannotHave(t *testing.T) {
+	for name, change := range map[string]string{
+		"no address":         `UPDATE portal_news_sites SET website=NULL`,
+		"not every language": `UPDATE portal_news_sites SET languages='da,en'`,
+		"already there":      `UPDATE portal_news_sites SET shown_at=(SELECT saved_at FROM portal_news_posts)`,
+		"closed workspace": `INSERT INTO portal_workspaces(id) SELECT client_id FROM portal_news_sites ON CONFLICT DO NOTHING;
+ INSERT INTO portal_workspace_settings(workspace_id,closed_at) SELECT client_id,clock_timestamp() FROM portal_news_sites
+ ON CONFLICT(workspace_id) DO UPDATE SET closed_at=excluded.closed_at`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, operator, _ := newsFixture(t, "da")
+			followFixtureNews(t, b, operator, "https://kunde.dk", http.StatusSeeOther)
+			postNews(t, b, newsForm(t, b, "", "Nyhed", "Tekst."), http.StatusSeeOther)
+			owner := migrationDB(t)
+			fixtureExec(t, owner, `UPDATE portal_news_posts SET saved_at=clock_timestamp()-interval '7 hours'`)
+			fixtureExec(t, owner, change)
+			fixtureExec(t, owner, queueLateNewsMail)
+			var queued int
+			if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM portal_operator_mails WHERE kind='news-late'`).Scan(&queued); err != nil || queued != 0 {
+				t.Errorf("%d emails are queued: %v", queued, err)
+			}
+		})
 	}
 }

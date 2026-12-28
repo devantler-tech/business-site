@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words svaret ventede annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning venter ventet arbejdsdage venligt spørgsmål hjælpe videre
+// cspell:words svaret ventede annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning venter ventet arbejdsdage venligt spørgsmål hjælpe videre nyhed når frem timer endnu
 
 import (
 	"context"
@@ -48,6 +48,7 @@ var operatorMailTexts = map[string][2]string{
 	"pace-withdrawn":  {"En kunde har fortrudt en Pace-aftale", "En kunde har fortrudt en Pace-aftale."},
 	"request-waiting": {"En forespørgsel venter på et tilbud", "En forespørgsel har ventet to arbejdsdage på et tilbud."},
 	"offer-waiting":   {"Et tilbud venter på svar", "Et tilbud har ventet en uge på svar. Et venligt spørgsmål kan hjælpe kunden videre."},
+	"news-late":       {"En nyhed når ikke frem til hjemmesiden", "En kundes nyhed har ventet i seks timer og er ikke på hjemmesiden endnu."},
 }
 
 // EnableOperatorMail emails the operator at to about customers' actions. Without it
@@ -102,6 +103,9 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 		return errTriageStorage
 	}
 	if _, err := conn.Exec(ctx, queueWaitingMail); err != nil {
+		return errTriageStorage
+	}
+	if _, err := conn.Exec(ctx, queueLateNewsMail); err != nil {
 		return errTriageStorage
 	}
 	if _, err := conn.Exec(ctx, queueReportMail); err != nil {

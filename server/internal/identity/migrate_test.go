@@ -815,7 +815,7 @@ func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
  ALTER TABLE public.portal_card_checkouts DROP COLUMN subscription_ended_at;
  ALTER TABLE public.portal_requests DROP COLUMN started_by_operator;
  ALTER TABLE public.portal_workspace_settings DROP COLUMN signed_up_at;
- DELETE FROM portal_schema_version WHERE version IN (113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136);`)
+ DELETE FROM portal_schema_version WHERE version IN (113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137);`)
 }
 
 func TestMigrationKeepsExistingFeaturesWaitingForReview(t *testing.T) {

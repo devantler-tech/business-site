@@ -1041,3 +1041,9 @@ them for a period. The runtime may only call it. Apply v135 to both stores befor
 The migration adds the picture of a post and a short name for it to the table of posts. Both are empty for the posts that
 are there. The runtime may change both when a customer corrects a post. Apply v136 to both stores before deploying the
 runtime.
+
+## v137 follows a customer's news to their website
+
+The migration adds the website's own address and the time of the newest post it shows to the table of websites with news,
+and gives the list from v115 room for the email about a post that waits too long. Both columns are empty for the websites
+that are there. The runtime may change both. Apply v137 to both stores before deploying the runtime.

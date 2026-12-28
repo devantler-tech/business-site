@@ -33,6 +33,8 @@ const (
 	newsWordsLimit = 150
 	// newsNameLimit leaves room for a number when two posts have the same title.
 	newsNameLimit = 60
+	// newsSavedLayout is how a post says when it was saved.
+	newsSavedLayout = "2006-01-02T15:04:05.000000Z"
 )
 
 var (
@@ -47,6 +49,20 @@ var newsLanguages = []string{"da", "en", "da,en"}
 // newsPicture is the address of a picture: its post, and a name that changes with the picture.
 var newsPicture = regexp.MustCompile(`^([a-z0-9-]{1,70})-([0-9a-f]{12})\.jpg$`)
 
+var newsWebsite = regexp.MustCompile(`^https://[a-z0-9-]+(\.[a-z0-9-]+)+$`)
+
+// queueLateNewsMail tells the operator once when a post has waited six hours for its website,
+// which fetches every hour. The version is the minute the oldest waiting post was saved in, so
+// the next post to wait that long is announced again.
+const queueLateNewsMail = `INSERT INTO portal_operator_mails(kind,request_id,version)
+ SELECT 'news-late',request_id,(extract(epoch FROM min(p.saved_at))/60)::integer
+ FROM portal_news_posts p JOIN portal_news_sites s USING (request_id,client_id)
+ WHERE s.website IS NOT NULL AND p.saved_at>coalesce(s.shown_at,'-infinity') AND p.saved_at<=clock_timestamp()-interval '6 hours'
+  AND p.texts ?& string_to_array(s.languages,',')
+  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings x WHERE x.workspace_id=s.client_id AND x.closed_at IS NOT NULL)
+ GROUP BY request_id
+ ON CONFLICT DO NOTHING`
+
 // newsText is a post in one language. Words say what its picture shows.
 type newsText struct {
 	Language, Title, Text, Words string
@@ -58,7 +74,11 @@ type newsPost struct {
 	ID, Day, Version string
 	Picture          string // the last part of its address, when the post has one
 	Texts            []newsText
-	Complete         bool // it has a text in every language of the website, so the website shows it
+	Saved            string // when it was last changed, as the website sends it back
+	Complete         bool   // it has a text in every language of the website, so the website shows it
+	Shown            bool   // the website has said that it has this version
+	Told             bool   // the operator got an email, because it has waited too long
+	Website          string // the website's own address, when the portal follows it
 }
 
 // Title is the title in the reader's language, or in the first one the post has.
@@ -86,6 +106,17 @@ func (p newsPost) Words(lang string) string {
 	return p.Texts[0].Words
 }
 
+// Link is the post on the website, in the reader's language or the first one of the website.
+func (p newsPost) Link(lang string) string {
+	if !slices.ContainsFunc(p.Texts, func(text newsText) bool { return text.Language == lang }) {
+		lang = p.Texts[0].Language
+	}
+	if lang == "da" {
+		return p.Website + "/nyheder/" + p.ID + "/"
+	}
+	return p.Website + "/en/news/" + p.ID + "/"
+}
+
 // storedNewsText is a post in one language, as the website's own list of posts names it.
 type storedNewsText struct {
 	Title   string `json:"title"`
@@ -97,6 +128,7 @@ type storedNewsText struct {
 type publicNewsPost struct {
 	ID      string                    `json:"id"`
 	Date    string                    `json:"date"`
+	Saved   string                    `json:"saved"`
 	Picture string                    `json:"picture,omitempty"`
 	Texts   map[string]storedNewsText `json:"texts"`
 }
@@ -128,7 +160,10 @@ func readNewsLanguages(ctx context.Context, db newsQuery, id, client string) (st
 
 // readNewsPosts gives the posts with the newest day first.
 func readNewsPosts(ctx context.Context, db newsQuery, id, client, languages string) ([]newsPost, error) {
-	rows, err := db.Query(ctx, `SELECT post,to_char(day,'YYYY-MM-DD'),version,coalesce(post||'-'||picture_name||'.jpg',''),texts FROM portal_news_posts
+	rows, err := db.Query(ctx, `SELECT post,to_char(day,'YYYY-MM-DD'),version,coalesce(post||'-'||picture_name||'.jpg',''),texts,
+  to_char(saved_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),coalesce(website,''),coalesce(saved_at<=shown_at,false),
+  EXISTS(SELECT 1 FROM portal_operator_mails m WHERE m.kind='news-late' AND m.request_id=p.request_id AND m.state='sent' AND m.retry_at>saved_at)
+ FROM portal_news_posts p JOIN portal_news_sites USING (request_id,client_id)
  WHERE (request_id,client_id)=($1,$2) ORDER BY day DESC,saved_at DESC,post`, id, client)
 	if err != nil {
 		return nil, errTriageStorage
@@ -136,7 +171,7 @@ func readNewsPosts(ctx context.Context, db newsQuery, id, client, languages stri
 	posts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (newsPost, error) {
 		var post newsPost
 		var stored map[string]storedNewsText
-		if err := row.Scan(&post.ID, &post.Day, &post.Version, &post.Picture, &stored); err != nil {
+		if err := row.Scan(&post.ID, &post.Day, &post.Version, &post.Picture, &stored, &post.Saved, &post.Website, &post.Shown, &post.Told); err != nil {
 			return newsPost{}, err
 		}
 		post.Complete = true
@@ -584,7 +619,7 @@ func (b *browser) publicNews(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	posts, err := b.foundation.publicNews(r.Context(), address)
+	posts, err := b.foundation.publicNews(r.Context(), address, r.URL.Query().Get("shown"))
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
@@ -637,10 +672,19 @@ func (s *Foundation) newsSiteAt(ctx context.Context, address string) (id, client
 	return id, client, languages, err
 }
 
-func (s *Foundation) publicNews(ctx context.Context, address string) ([]publicNewsPost, error) {
+// publicNews gives the posts. shown is the newest "saved" among the posts that the website
+// has already. A post that changed after it isn't on the website yet. Every list has all the
+// posts of its time, and changes to a project's posts wait for each other, so one time is enough.
+func (s *Foundation) publicNews(ctx context.Context, address, shown string) ([]publicNewsPost, error) {
 	id, client, languages, err := s.newsSiteAt(ctx, address)
 	if err != nil {
 		return nil, err
+	}
+	if at, err := time.Parse(newsSavedLayout, shown); err == nil {
+		if _, err := s.pool.Exec(ctx, `UPDATE portal_news_sites SET shown_at=$3
+ WHERE (request_id,client_id)=($1,$2) AND $3<=clock_timestamp() AND (shown_at IS NULL OR shown_at<$3)`, id, client, at); err != nil {
+			return nil, errTriageStorage
+		}
 	}
 	posts, err := readNewsPosts(ctx, s.pool, id, client, languages)
 	if err != nil {
@@ -651,7 +695,7 @@ func (s *Foundation) publicNews(ctx context.Context, address string) ([]publicNe
 		if !post.Complete {
 			continue
 		}
-		entry := publicNewsPost{ID: post.ID, Date: post.Day, Picture: post.Picture, Texts: map[string]storedNewsText{}}
+		entry := publicNewsPost{ID: post.ID, Date: post.Day, Saved: post.Saved, Picture: post.Picture, Texts: map[string]storedNewsText{}}
 		for _, text := range post.Texts {
 			entry.Texts[text.Language] = storedNewsText{Title: text.Title, Text: text.Text, Picture: text.Words}
 		}
@@ -661,28 +705,28 @@ func (s *Foundation) publicNews(ctx context.Context, address string) ([]publicNe
 }
 
 // newsSite is what the operator sees about the news of a project.
-type newsSite struct{ Languages, Address string }
+type newsSite struct{ Languages, Address, Website string }
 
 func readNewsSite(ctx context.Context, db newsQuery, id, client string) (newsSite, error) {
 	var site newsSite
-	err := db.QueryRow(ctx, `SELECT languages,address FROM portal_news_sites WHERE (request_id,client_id)=($1,$2)`, id, client).Scan(&site.Languages, &site.Address)
+	err := db.QueryRow(ctx, `SELECT languages,address,coalesce(website,'') FROM portal_news_sites WHERE (request_id,client_id)=($1,$2)`, id, client).Scan(&site.Languages, &site.Address, &site.Website)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return newsSite{}, errTriageStorage
 	}
 	return site, nil
 }
 
-func parseNewsLanguages(r *http.Request) (string, bool) {
-	languages := ""
-	if singleFormFields(r, "csrf_token", "lang", "languages") {
-		languages = r.PostForm.Get("languages")
+func parseNewsSite(r *http.Request) (newsSite, bool) {
+	if !singleFormFields(r, "csrf_token", "lang", "languages", "website") {
+		return newsSite{}, false
 	}
-	return languages, slices.Contains(newsLanguages, languages)
+	site := newsSite{Languages: r.PostForm.Get("languages"), Website: strings.TrimSuffix(strings.ToLower(strings.TrimSpace(r.PostForm.Get("website"))), "/")}
+	return site, slices.Contains(newsLanguages, site.Languages) && (site.Website == "" || newsWebsite.MatchString(site.Website))
 }
 
 // openNews lets the customer write news for an ordered project. Another choice of languages
-// keeps the address and the posts.
-func (s *Foundation) openNews(ctx context.Context, p Principal, id, languages string, check workResponseCheck) error {
+// or another website keeps the address and the posts.
+func (s *Foundation) openNews(ctx context.Context, p Principal, id string, site newsSite, check workResponseCheck) error {
 	if !s.newsReady(ctx) {
 		return ErrDenied
 	}
@@ -691,11 +735,11 @@ func (s *Foundation) openNews(ctx context.Context, p Principal, id, languages st
 		return err
 	}
 	defer review.close()
-	tag, err := review.tx.Exec(review.ctx, `INSERT INTO portal_news_sites(request_id,client_id,address,languages)
- SELECT $1,$2,$3,$4 WHERE EXISTS(SELECT 1 FROM portal_orders WHERE (request_id,client_id)=($1,$2))
+	tag, err := review.tx.Exec(review.ctx, `INSERT INTO portal_news_sites(request_id,client_id,address,languages,website)
+ SELECT $1,$2,$3,$4,nullif($5,'') WHERE EXISTS(SELECT 1 FROM portal_orders WHERE (request_id,client_id)=($1,$2))
   AND NOT EXISTS(SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))
   AND NOT EXISTS(SELECT 1 FROM portal_workspace_settings WHERE workspace_id=$2 AND closed_at IS NOT NULL)
- ON CONFLICT (request_id) DO UPDATE SET languages=excluded.languages`, id, review.client, secret(), languages)
+ ON CONFLICT (request_id) DO UPDATE SET languages=excluded.languages,website=excluded.website`, id, review.client, secret(), site.Languages, site.Website)
 	if err != nil {
 		return errTriageStorage
 	}
@@ -710,5 +754,5 @@ func (b *browser) submitNewsLanguages(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	runProjectProgressAction(b, w, r, parseNewsLanguages, b.foundation.openNews)
+	runProjectProgressAction(b, w, r, parseNewsSite, b.foundation.openNews)
 }

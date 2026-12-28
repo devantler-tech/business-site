@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words meget filen formatet billede billedet billeder vælger gemmer taget oplysninger mindre fylder egen gammel herfra hjemmesidens højeste kopiere lidt ligge linje skrevet står ændring nyhed nyheder nyheden nyhederne hjemmeside hjemmesiden titlen teksten fjerner rettelsen mellemtiden tomme linjer afsnit feltet ændrede vist kladde vises udfyld rettes langt fremtiden slettes tekster dagens skrive højst passer henter */}}
+<!doctype html>{{/* cspell:words meget filen formatet billede billedet billeder vælger gemmer taget oplysninger mindre fylder egen gammel herfra hjemmesidens højeste kopiere lidt ligge linje skrevet står ændring nyhed nyheder nyheden nyhederne hjemmeside hjemmesiden titlen teksten fjerner rettelsen mellemtiden tomme linjer afsnit feltet ændrede vist kladde vises udfyld rettes langt fremtiden slettes tekster dagens skrive højst passer henter besked timer normalt længere */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1"><div class="intro">
@@ -47,11 +47,14 @@
 </section>
 <section aria-labelledby="posts">
   <h2 id="posts">{{if eq .Lang `da`}}Dine nyheder{{else}}Your posts{{end}}</h2>
-  {{if .Posts}}<p>{{if eq .Lang `da`}}Din hjemmeside henter selv nyhederne herfra. Det tager lidt tid, før en ændring kan ses på hjemmesiden.{{else}}Your website fetches the posts from here by itself. It takes a while before a change shows on the website.{{end}}</p>{{end}}
+  {{if .Posts}}<p>{{if eq .Lang `da`}}Din hjemmeside henter selv nyhederne herfra. Det tager normalt et par timer, før en ændring kan ses på hjemmesiden.{{else}}Your website fetches the posts from here by itself. It usually takes a couple of hours before a change shows on the website.{{end}}</p>{{end}}
   {{range .Posts}}
   <article class="work-history-item">
     <h3>{{.Title $.Lang}}</h3>
-    <p><time datetime="{{.Day}}">{{.Day}}</time>{{if not .Complete}} <strong>{{if eq $.Lang `da`}}Vises ikke på hjemmesiden, før den har tekst på alle hjemmesidens sprog.{{else}}Not shown on the website until it has a text in every language of the website.{{end}}</strong>{{end}}</p>
+    <p><time datetime="{{.Day}}">{{.Day}}</time>{{if not .Complete}} <strong>{{if eq $.Lang `da`}}Vises ikke på hjemmesiden, før den har tekst på alle hjemmesidens sprog.{{else}}Not shown on the website until it has a text in every language of the website.{{end}}</strong>
+      {{- else if .Website}}{{if .Shown}} <a href="{{.Link $.Lang}}">{{if eq $.Lang `da`}}På hjemmesiden{{else}}On the website{{end}}</a>
+      {{- else}} <strong>{{if .Told}}{{if eq $.Lang `da`}}Ikke på hjemmesiden endnu. Det tager længere tid end normalt, og vi har fået besked.{{else}}Not on the website yet. It takes longer than usual, and we have been told.{{end}}
+      {{- else}}{{if eq $.Lang `da`}}På vej til hjemmesiden{{else}}On its way to the website{{end}}{{end}}</strong>{{end}}{{end}}</p>
     {{if .Picture}}<img class="news-picture" loading="lazy" src="{{$.Pictures}}{{.Picture}}" alt="{{.Words $.Lang}}">{{end}}
     <p><a href="{{$.Path}}?post={{.ID}}&amp;lang={{$.Lang}}" aria-label="{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}</a></p>
     <details>

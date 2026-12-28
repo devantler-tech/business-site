@@ -281,7 +281,10 @@
       <option value="en" {{if eq $languages `en`}}selected{{end}}>{{if eq .Lang `da`}}Engelsk{{else}}English{{end}}</option>
       <option value="da,en" {{if eq $languages `da,en`}}selected{{end}}>{{if eq .Lang `da`}}Dansk og engelsk{{else}}Danish and English{{end}}</option>
     </select>
-    <button type="submit">{{if .Progress.News.Address}}{{if eq .Lang `da`}}Gem sprog{{else}}Save languages{{end}}{{else}}{{if eq .Lang `da`}}Åbn for nyheder{{else}}Open the news{{end}}{{end}}</button>
+    <label for="project-news-website">{{if eq .Lang `da`}}Hjemmesidens adresse{{else}}Address of the website{{end}}</label>
+    <input id="project-news-website" name="website" type="url" value="{{.Progress.News.Website}}" placeholder="https://" pattern="https://[^\/]+\/?" maxlength="200" aria-describedby="project-news-website-help">
+    <p id="project-news-website-help">{{if eq .Lang `da`}}Med adressen kan kunden se, hvornår en nyhed er på hjemmesiden, og du får en e-mail, når det tager mere end seks timer.{{else}}With the address the customer sees when a post is on the website, and you get an email when that takes more than six hours.{{end}}</p>
+    <button type="submit">{{if .Progress.News.Address}}{{if eq .Lang `da`}}Gem{{else}}Save{{end}}{{else}}{{if eq .Lang `da`}}Åbn for nyheder{{else}}Open the news{{end}}{{end}}</button>
   </form>
   {{- end}}
 </section>{{end}}
