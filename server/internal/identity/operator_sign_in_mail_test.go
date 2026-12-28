@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const signInDueSubject = "Lukkede adgange skal slettes"
@@ -26,6 +27,15 @@ func newSignInMailFixture(t *testing.T, directory ...string) *signInMailFixture 
 	t.Helper()
 	b, m := emptyOperatorMailFixture(t)
 	f := &signInMailFixture{browserFixture: b, mailer: m, directory: directory}
+	// The mail worker must manage with the one connection that it holds.
+	config := b.pool.Config()
+	config.MaxConns, config.MinConns, config.MinIdleConns = 1, 0, 0
+	single, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(single.Close)
+	b.svc.pool = single
 	if err := b.svc.LinkCustomerDirectory(&accountListDirectory{list: func(uint64) ([]customeridentity.Account, bool, error) {
 		f.reads++
 		if f.broken {
@@ -127,10 +137,17 @@ func TestSignInMailLeavesOutSomebodyWhoCameBackBeforeTheRetry(t *testing.T) {
 		t.Fatal("a refused email was not reported")
 	}
 	f.mailer.fail = false
+	retry := func() {
+		t.Helper()
+		endReportMailWait(t)
+		deliverFixtureMail(t, f.browserFixture, f.mailer)
+		f.assertBodies(t)
+	}
 	f.join(t, "gone")
-	endReportMailWait(t)
-	deliverFixtureMail(t, f.browserFixture, f.mailer)
-	f.assertBodies(t)
+	retry()
+	// Somebody who has left again has 30 more days.
+	f.leave(t, "gone", 1)
+	retry()
 }
 
 func TestSignInMailRetriesOnlyADefiniteFailure(t *testing.T) {

@@ -249,7 +249,7 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 		target.Set("page", strconv.FormatUint(data.Page, 10))
 	}
 
-	rows, err := b.foundation.customerAccountAccess(ctx, accounts, data.Lang)
+	rows, err := b.foundation.customerAccountAccess(ctx, b.foundation.pool, accounts, data.Lang)
 	if err != nil {
 		return err
 	}
@@ -310,7 +310,7 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 	} else {
 		if data.Query == "" && data.Page == 1 {
 			data.ShowToDelete = true
-			data.ToDelete, err = b.foundation.accountsToDelete(ctx, data.Lang)
+			data.ToDelete, err = b.foundation.accountsToDelete(ctx, b.foundation.pool, data.Lang)
 			data.ToDeleteUnavailable = err != nil
 		}
 		for _, list := range [][]customerAccountRow{data.Accounts, data.ToDelete} {
@@ -338,7 +338,7 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 // deletion moves the others. Each later page starts with the last account already read:
 // when it does not, one was deleted in between and another could be missing, so the read
 // fails instead.
-func (s *Foundation) accountsToDelete(ctx context.Context, lang string) ([]customerAccountRow, error) {
+func (s *Foundation) accountsToDelete(ctx context.Context, db accountQuery, lang string) ([]customerAccountRow, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var out []customerAccountRow
@@ -359,7 +359,7 @@ func (s *Foundation) accountsToDelete(ctx context.Context, lang string) ([]custo
 		if more && len(accounts) < 2 {
 			return nil, errOperatorPageUnavailable
 		}
-		rows, err := s.customerAccountAccess(ctx, unread, lang)
+		rows, err := s.customerAccountAccess(ctx, db, unread, lang)
 		if err != nil {
 			return nil, err
 		}
@@ -467,7 +467,12 @@ const customerAccountAccessSQL = `WITH facts AS (` + customerRetentionFactsSQL +
  WHERE NOT EXISTS (SELECT 1 FROM portal_memberships op WHERE op.issuer=$1 AND op.subject=person.subject AND op.role='operator')
  ORDER BY a.name,a.client_id`
 
-func (s *Foundation) customerAccountAccess(ctx context.Context, accounts []customeridentity.Account, lang string) ([]customerAccountRow, error) {
+// accountQuery is the pool, or the one connection that the mail worker holds.
+type accountQuery interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+func (s *Foundation) customerAccountAccess(ctx context.Context, db accountQuery, accounts []customeridentity.Account, lang string) ([]customerAccountRow, error) {
 	subjects := make([]string, 0, len(accounts))
 	for _, account := range accounts {
 		subject := customeridentity.DexSubject(account.ID, customeridentity.ZitadelConnectorID)
@@ -478,7 +483,7 @@ func (s *Foundation) customerAccountAccess(ctx context.Context, accounts []custo
 	if len(subjects) == 0 {
 		return nil, nil
 	}
-	rows, err := s.pool.Query(ctx, customerAccountAccessSQL, s.broker.issuer, subjects, operatorWorkspace, previewWorkspace)
+	rows, err := db.Query(ctx, customerAccountAccessSQL, s.broker.issuer, subjects, operatorWorkspace, previewWorkspace)
 	if err != nil {
 		return nil, err
 	}
