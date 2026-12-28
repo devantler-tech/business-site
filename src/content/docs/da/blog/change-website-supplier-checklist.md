@@ -1,17 +1,8 @@
 ---
 title: "Skifter du hjemmesideleverandør? En tjekliste til overdragelsen"
-date: 2027-04-20
-visibleFrom: "2027-04-20T07:00:00+02:00"
-authors:
-  - devantler
-tags:
-  - websites
-  - small-business
 description: En tjekliste til at flytte hjemmesiden med styr på mail, gamle sideadresser og henvendelser.
 excerpt: Tag listen med til overdragelsesmødet. Den dækker adgange, mail, sideadresser og det, I skal afprøve, før den gamle løsning lukkes.
-cover:
-  alt: To enkle dokumenter og papirclips af messing på et mørkt bord
-  image: ../../../../assets/editorial/journal-website-handover.webp
+coverAlt: Illustration af en blå kuvert, en tjekliste og papirclips af messing på et mørkt bord
 ---
 
 Når du skifter hjemmesideleverandør, så tag en liste over de tjenester, du bruger, med til det første møde. Domæne, hjemmeside, mail og kontaktformular kan ligge hos forskellige firmaer. Skriv, hvem der gør hvad og hvornår. Sørg for, at begge leverandører kan se listen inden flytningen.

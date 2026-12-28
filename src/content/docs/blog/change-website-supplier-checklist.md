@@ -10,7 +10,7 @@ tags:
 description: A checklist for moving your website to a new supplier while keeping your email working, preserving familiar page addresses and testing enquiries.
 excerpt: Bring this checklist to your handover meeting. It covers access, email, page addresses and the checks to make before closing the old service.
 cover:
-  alt: Two plain documents and brass paper clips on a dark desk
+  alt: Illustration of a blue envelope, a checklist and brass paper clips on a dark desk
   image: ../../../assets/editorial/journal-website-handover.webp
 ---
 
