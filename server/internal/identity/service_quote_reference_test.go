@@ -52,6 +52,9 @@ func checkTriageOfferEditor(markup string, expected bool) (string, error) {
 		}
 		input.Attr = slices.Delete(input.Attr, description, description+1)
 	}
+	if err := removeRunningChoice(editor); err != nil {
+		return "", err
+	}
 	var schedule *html.Node
 	for _, section := range serviceQuoteElements(editor, "fieldset") {
 		if linkAttribute(section, "id") != "processing-schedule" {
@@ -90,6 +93,31 @@ func checkTriageOfferEditor(markup string, expected bool) (string, error) {
 		return "", err
 	}
 	return projected.String(), nil
+}
+
+// removeRunningChoice takes out the box for an application that already runs, which is
+// newer than the recorded form. It has to be there once, unticked, labelled and explained.
+func removeRunningChoice(editor *html.Node) error {
+	boxes := serviceQuoteControls(editor)["already_runs"]
+	if len(boxes) != 1 || linkAttribute(boxes[0], "type") != "checkbox" || serviceQuoteHasAttr(boxes[0], "checked") || !maintenanceRendered(boxes[0]) {
+		return errors.New("triage offer editor needs one unticked box for an application that already runs")
+	}
+	label := boxes[0].Parent
+	help := label.NextSibling
+	for help != nil && help.Type != html.ElementNode {
+		help = help.NextSibling
+	}
+	if label.Data != "label" || linkAttribute(label, "for") != linkAttribute(boxes[0], "id") || strings.TrimSpace(serviceQuoteText(label)) == "" ||
+		help == nil || linkAttribute(help, "id") != linkAttribute(boxes[0], "aria-describedby") || strings.TrimSpace(serviceQuoteText(help)) == "" {
+		return errors.New("the box for an application that already runs needs a label and an explanation")
+	}
+	for _, node := range []*html.Node{label, help} {
+		if before := node.PrevSibling; before != nil && before.Type == html.TextNode && strings.TrimSpace(before.Data) == "" {
+			node.Parent.RemoveChild(before)
+		}
+		node.Parent.RemoveChild(node)
+	}
+	return nil
 }
 
 func TestContactMaintenanceTriageServiceFieldsReference(t *testing.T) {

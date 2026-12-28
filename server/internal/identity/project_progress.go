@@ -86,6 +86,7 @@ type projectProgressPage struct {
 	RepositoryEditable  bool   // the operator can record or correct it
 	open                bool   // the project can still get a status and an answer
 	Answerable          bool   // the customer is asked to answer the newest status
+	TakenOver           bool   // the order is for an application that already ran
 }
 
 type projectQueueStatus string
@@ -177,7 +178,7 @@ type projectProgressReader interface {
 func (s *Foundation) customerHomeProgress(ctx context.Context, p Principal, client, lang string, ids []string) (map[string]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT o.request_id,COALESCE(h.outcome,''),
  CASE WHEN h.request_id IS NULL THEN public.portal_project_queue_status(o.request_id,o.client_id,$3,$4,$5::uuid) ELSE '' END,
- COALESCE(latest.stage,'')
+ COALESCE(latest.stage,''),`+takenOverOrder+`
  FROM portal_orders o
  JOIN portal_memberships m ON m.client_id=o.client_id AND m.issuer=$3 AND m.subject=$4
    AND m.incarnation=$5::uuid AND m.role='client' AND NOT m.revoked
@@ -199,12 +200,13 @@ func (s *Foundation) customerHomeProgress(ctx context.Context, p Principal, clie
 		var id, handoff string
 		var status projectQueueStatus
 		var latest projectProgressStage
-		if err := rows.Scan(&id, &handoff, &status, &latest); err != nil {
+		var takenOver bool
+		if err := rows.Scan(&id, &handoff, &status, &latest, &takenOver); err != nil {
 			return nil, errTriageStorage
 		}
 		switch {
 		case handoff == "complete" || handoff == "partial":
-			labels[id] = (projectHandoff{Outcome: handoff}).Label(lang)
+			labels[id] = (projectHandoff{Outcome: handoff, TakenOver: takenOver}).Label(lang)
 		case status != "":
 			labels[id] = status.Label(lang)
 		default:
@@ -229,17 +231,18 @@ func readProjectProgressPage(ctx context.Context, db projectProgressReader, id, 
 	var event *int64
 	var response, details *string
 	err = db.QueryRow(ctx, `SELECT h.outcome,h.verified_at,h.finished_event,f.outcome,f.details,f.received_at,u.handled_at,
- CASE WHEN h.request_id IS NULL THEN public.portal_project_queue_status(p.id,p.client,$3,$4,$5::uuid) ELSE '' END,`+projectProgressOpen+`
+ CASE WHEN h.request_id IS NULL THEN public.portal_project_queue_status(p.id,p.client,$3,$4,$5::uuid) ELSE '' END,`+projectProgressOpen+`,
+ EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=($1,$2) AND `+takenOverOrder+`)
  FROM (VALUES ($1::text,$2::text)) p(id,client)
  LEFT JOIN portal_project_handoffs h ON (h.request_id,h.client_id)=(p.id,p.client)
  LEFT JOIN portal_project_feedback f ON (f.request_id,f.client_id)=(h.request_id,h.client_id)
  LEFT JOIN portal_feedback_follow_ups u ON (u.request_id,u.client_id)=(f.request_id,f.client_id)`,
-		id, client, p.issuer, p.subject, p.membershipIncarnation).Scan(&outcome, &verifiedAt, &event, &response, &details, &receivedAt, &handledAt, &page.Status, &page.open)
+		id, client, p.issuer, p.subject, p.membershipIncarnation).Scan(&outcome, &verifiedAt, &event, &response, &details, &receivedAt, &handledAt, &page.Status, &page.open, &page.TakenOver)
 	if err != nil || (page.Status != "" && page.Status.Label("en") == "") {
 		return projectProgressPage{}, errTriageStorage
 	}
 	if outcome != nil && verifiedAt != nil && event != nil {
-		page.Handoff = &projectHandoff{Outcome: *outcome, At: *verifiedAt, Event: *event}
+		page.Handoff = &projectHandoff{Outcome: *outcome, At: *verifiedAt, Event: *event, TakenOver: page.TakenOver}
 	}
 	if response != nil && details != nil && receivedAt != nil {
 		page.Feedback = &projectFeedback{Answer: projectFeedbackAnswer(*response), Details: *details, At: *receivedAt, Handled: handledAt}

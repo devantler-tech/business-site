@@ -42,10 +42,11 @@ var weeklyEvents = []struct{ name, events string }{
 	{"orders", `SELECT o.placed_at,1 FROM ` + weeklyOrders},
 	{"orders-withdrawn", `SELECT w.withdrawn_at,1 FROM portal_order_withdrawals w JOIN ` + weeklyOrders + ` ON o.id=w.order_id`},
 	// An operator verifies a delivery or marks the agreed work finished, often both. The
-	// earlier of the two counts, and part of the work is not a delivery.
+	// earlier of the two counts, and part of the work is not a delivery. Neither is an
+	// application that already ran.
 	{"orders-delivered", `SELECT least(h.verified_at,c.completed_at),1 FROM ` + weeklyOrders + `
  LEFT JOIN portal_project_handoffs h ON (h.request_id,h.client_id)=(o.request_id,o.client_id) AND h.outcome='complete'
- LEFT JOIN portal_order_completions c ON c.order_id=o.id`},
+ LEFT JOIN portal_order_completions c ON c.order_id=o.id WHERE NOT ` + takenOverOrder},
 	{"paid-dkk", `SELECT c.settled_at,c.gross_minor FROM portal_order_charges c JOIN ` + weeklyOrders + ` ON o.id=c.order_id WHERE c.state='settled'`},
 	// Each refund row holds the total refunded of its payment so far. Only a rise above what
 	// was recorded before counts, so a total that arrives late moves no money between weeks.

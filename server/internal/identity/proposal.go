@@ -43,6 +43,9 @@ func (d projectProposal) CatalogueOneTimeDKK() int64 { return d.CatalogueOneTime
 func (d projectProposal) CatalogueMonthlyDKK() int64 { return d.CatalogueMonthlyMinor / 100 }
 
 func (d projectProposal) OneTimeCatalogueChange(lang string) string {
+	if d.AlreadyRuns() {
+		return ""
+	}
 	return d.cataloguePriceChange(lang, d.OneTimeDKK(), d.CatalogueOneTimeDKK())
 }
 
@@ -103,7 +106,7 @@ func parseProposal(r *http.Request) (projectProposal, string) {
 			return projectProposal{}, "invalid-form"
 		}
 		switch name {
-		case "submission_key", "expected_version", "request_revision", "catalogue_price_key", "agent_draft_id", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days", "update_kind", "update_scope", "update_days", "processing_schedule_en", "processing_schedule_da":
+		case "submission_key", "expected_version", "request_revision", "catalogue_price_key", "agent_draft_id", "scope", "deliverables", "currency", "one_time_dkk", "monthly_dkk", "one_time_terms", "monthly_terms", "csrf_token", "lang", "service_kind", "already_runs", "appointment_minutes", "appointment_terms_en", "appointment_terms_da", "delivery_days", "update_kind", "update_scope", "update_days", "processing_schedule_en", "processing_schedule_da":
 		case "inbox_offer", "inbox_search", "inbox_cursor":
 		default:
 			return projectProposal{}, "invalid-form"
@@ -148,6 +151,9 @@ func parseProposal(r *http.Request) (projectProposal, string) {
 		return d, "proposal-service-kind"
 	}
 	d.ContentFormat, d.Service = format, service
+	if raw := r.PostForm.Get("already_runs"); raw != "" && (raw != "yes" || !d.AlreadyRuns()) {
+		return d, "already-runs"
+	}
 	updates, updatesOK := parseProposalUpdateTerms(r.PostForm)
 	if !updatesOK || (updates.Kind != "" && (service.Kind != proposalServiceSoftware || !d.StandaloneSoftware())) {
 		return d, "proposal-update-kind"
@@ -382,6 +388,10 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	// Without the tick, a forgotten delivery time would turn new work into a takeover.
+	if invalidField == "" && d.AlreadyRuns() && r.PostForm.Get("already_runs") == "" && b.foundation.deliveryWindowRequired(r.Context()) {
+		invalidField = "already-runs"
+	}
 	if invalidField != "" {
 		correction := offerCorrection{Field: invalidField, form: r.PostForm, draft: d, filters: filter}
 		b.showTriage(w, r, id, &correction)
@@ -424,6 +434,8 @@ func (p triagePageData) DraftProposal() *projectProposal {
 		revision = p.Requests[0].Revision
 	}
 	switch {
+	case p.Running != nil:
+		return p.Running
 	case p.UseAgentDraft:
 		return p.AgentDraft
 	case p.Reissue != nil && p.Reissue.RequestRevision == revision:

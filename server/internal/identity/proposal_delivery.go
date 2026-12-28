@@ -13,9 +13,10 @@ var errDeliveryWindowRequired = errors.New("a delivery window is required")
 var errDeliverySharingUnavailable = fmt.Errorf("%w: delivery sharing unavailable", ErrDenied)
 
 // MissingDeliveryWindow applies to paid software, including older unclassified
-// quotes. A paid appointment has its own date and duration.
+// quotes. A paid appointment has its own date and duration, and an application that
+// already runs is not delivered.
 func (d projectProposal) MissingDeliveryWindow() bool {
-	return (d.OneTimeMinor > 0 || d.MonthlyMinor > 0) && d.Service.Kind != proposalServiceAppointment && d.Service.DeliveryDays == 0
+	return (d.OneTimeMinor > 0 || d.MonthlyMinor > 0) && d.Service.Kind != proposalServiceAppointment && d.Service.DeliveryDays == 0 && !d.AlreadyRuns()
 }
 
 func (s *Foundation) deliveryWindowSetting(ctx context.Context) (bool, error) {

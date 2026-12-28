@@ -223,7 +223,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
     WHERE (p.request_id,p.client_id,p.version)=(q.id,q.client_id,v.proposal_version)
     AND p.request_revision=COALESCE(r.revision,0)
     AND p.service_kind IS DISTINCT FROM 'appointment' AND p.delivery_days IS NULL
-    AND (p.one_time_minor>0 OR p.monthly_minor>0))) OR
+    AND (p.one_time_minor>0 OR p.monthly_minor>0) AND NOT `+alreadyRunsOffer+`)) OR
   CASE WHEN $12='delivery-review' AND $10 AND o.id IS NOT NULL AND c.request_id IS NULL AND q.project_order_id IS NULL THEN
    EXISTS (SELECT 1 FROM public.portal_project_handoff_candidate(q.id,q.client_id,$1,$2,NULLIF($7,'')::uuid))
   ELSE false END)
@@ -419,6 +419,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			// Set here, not in proposalPresentation: the frozen maintenance
 			// inventory renders proposal states without a generated draft.
 			page.Generated, page.GeneratedOK = catalogueProposal(rows[0], rows[0].offerLanguage(page.Lang), b.foundation.usesPaceOffer())
+			if q.Get("draft") == "running" {
+				if running, ok := runningApplicationProposal(rows[0], rows[0].offerLanguage(page.Lang), b.foundation.usesPaceOffer()); ok {
+					page.Running = &running
+					page.LanguageURL += "&draft=running#offer-editor-title"
+				}
+			}
 			if !b.practice && rows[0].Closed == nil && page.CanEditOffer() {
 				page.AgentDraft, err = b.foundation.latestAgentOfferDraft(r.Context(), p, id, rows[0].Revision)
 				if err != nil {
@@ -678,6 +684,7 @@ type triagePageData struct {
 	GeneratedOK          bool
 	AgentDraft           *projectProposal
 	UseAgentDraft        bool
+	Running              *projectProposal // the draft for an application that already runs
 	OfferCorrection      *offerCorrection
 	ExpectedVersion      int
 	ReviewVersion        int

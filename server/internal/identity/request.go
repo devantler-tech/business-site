@@ -612,7 +612,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.ProcessingAgreementMissing = hostedOrder && intakeOpen && page.OrderTerms == nil
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
-				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
+				page.checkoutAddons(r.URL.Query(), *proposal)
 				if saleShown && page.OrderProposal != nil {
 					page.VATChanged = r.URL.Query().Get("vat") == "changed"
 				}
@@ -851,9 +851,14 @@ type requestPageData struct {
 
 // checkoutAddons retains two selections: the draft shown in the editor and
 // the last valid selection restored by Back. The order form uses only OrderAddons.
-func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
+func (p *requestPageData) checkoutAddons(query url.Values, offer projectProposal) {
 	var valid bool
+	hosting := offer.MonthlyMinor > 0
 	p.AddonChoices, p.OrderAddons, valid = selectedAddons(query, p.Request.Product, hosting)
+	p.AddonChoices = slices.DeleteFunc(p.AddonChoices, func(c addonChoice) bool { return !offer.allowsAddon(c.Kind) })
+	if slices.ContainsFunc(p.OrderAddons, func(a orderAddon) bool { return !offer.allowsAddon(a.Kind) }) {
+		p.OrderAddons, valid = nil, false
+	}
 	p.PricedAddons = p.OrderAddons
 	p.AddonsInvalid = !valid
 	p.EditingAddons = !valid || (len(p.AddonChoices) > 0 && query.Get("edit-addons") == "1")

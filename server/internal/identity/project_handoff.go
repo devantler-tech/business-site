@@ -11,13 +11,22 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 )
 
+// cspell:words overtaget
+
 type projectHandoff struct {
-	Outcome string
-	At      time.Time
-	Event   int64
+	Outcome   string
+	At        time.Time
+	Event     int64
+	TakenOver bool // the application already ran, so we took it over instead
 }
 
 func (d projectHandoff) Label(lang string) string {
+	if d.TakenOver {
+		if lang == "da" {
+			return "Overtaget af Devantler Tech"
+		}
+		return "Taken over by Devantler Tech"
+	}
 	if d.Outcome == "partial" {
 		if lang == "da" {
 			return "En del af arbejdet er leveret"
@@ -114,7 +123,11 @@ func (s *Foundation) confirmProjectHandoff(ctx context.Context, p Principal, id 
 	defer review.close()
 	actor := review.viewer
 	query := `SELECT public.portal_confirm_project_handoff($1,$2,$3,$4,$5::uuid,$6,$7,$8,$9)`
-	queueReview := s.reviewInvitationQueueReady(review.ctx)
+	takenOver, err := projectTakenOver(review.ctx, review.tx, id, review.client)
+	if err != nil {
+		return err
+	}
+	queueReview := !takenOver && s.reviewInvitationQueueReady(review.ctx)
 	if queueReview {
 		query = `SELECT public.portal_confirm_handoff_and_queue_review($1,$2,$3,$4,$5::uuid,$6,$7,$8,$9)`
 	}
@@ -123,13 +136,13 @@ func (s *Foundation) confirmProjectHandoff(ctx context.Context, p Principal, id 
 		id, review.client, actor.Issuer, actor.Subject, actor.Incarnation, input.Ready, input.Seen, input.Key, input.Outcome).Scan(&result); err != nil {
 		return errTriageStorage
 	}
-	return s.finishProjectDelivery(review, p, id, input.Outcome, queueReview, result, check)
+	return s.finishProjectDelivery(review, p, id, deliveryMail(input.Outcome, takenOver), queueReview, result, check)
 }
 
-func (s *Foundation) finishProjectDelivery(review *workReview, p Principal, id, outcome string, queueReview bool, result string, check workResponseCheck) error {
+func (s *Foundation) finishProjectDelivery(review *workReview, p Principal, id, mail string, queueReview bool, result string, check workResponseCheck) error {
 	switch result {
 	case "recorded":
-		if err := s.queueProgressMail(review.ctx, review.tx, id, outcome, deliveryMailEvent); err != nil {
+		if err := s.queueProgressMail(review.ctx, review.tx, id, mail, deliveryMailEvent); err != nil {
 			return err
 		}
 		ready := func(ctx context.Context) bool {
@@ -143,6 +156,15 @@ func (s *Foundation) finishProjectDelivery(review *workReview, p Principal, id, 
 	default:
 		return errTriageStorage
 	}
+}
+
+// deliveryMail is the kind of email about a delivery. There is none about an
+// application that already ran before the customer ordered.
+func deliveryMail(outcome string, takenOver bool) string {
+	if takenOver {
+		return ""
+	}
+	return outcome
 }
 
 func (b *browser) submitProjectHandoff(w http.ResponseWriter, r *http.Request) {
