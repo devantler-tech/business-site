@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OfferInquiry from "#lib/OfferInquiry.svelte";
   import OfferPrice from "#lib/OfferPrice.svelte";
   import Shell from "#lib/Shell.svelte";
   import "#lib/offer-page.css";
@@ -12,7 +13,7 @@
     <h1>{data.offer.title}</h1>
     <p>{data.offer.intro}</p>
     <p class="actions">
-      <a class="inquiry" href={data.inquiryHref}>{data.offer.inquiryLabel}</a>
+      <a class="inquiry" href={data.inquiry.href}>{data.offer.inquiryLabel}</a>
       {#if data.demoHref}<a href={data.demoHref}>{data.offer.demoLabel}</a>{/if}
     </p>
     <section aria-labelledby="pricing-title" data-web-app-price>
@@ -33,5 +34,6 @@
       {/if}
       {#if data.guide}<p><a href={data.guide.href}>{data.guide.title}</a></p>{/if}
     </section>
+    <OfferInquiry inquiry={data.inquiry} />
   </main>
 </Shell>

@@ -141,12 +141,16 @@ async function readOfferPage(released, locale, route, title, priceCard) {
   return html;
 }
 
-/** The offer's email inquiry, addressed to the company. @param {string} html */
+/** The offer's email inquiry, addressed to the company, whose questions and address can also be read without an email app. @param {string} html */
 function offerInquiry(html) {
   const href = html.match(/href="(mailto:[^"]+\?subject=[^"]+)"/)?.[1];
   assert.ok(href, "the offer has a native email inquiry");
   const inquiry = new URL(href.replaceAll("&amp;", "&"));
   assert.equal(inquiry.pathname, "ned@devantler.tech");
+  const closing = elementsIn(parse(html), "section").find(section => section.attrs.some(({ name, value }) => name === "aria-labelledby" && value === "closing-title"));
+  assert.ok(closing, "the page ends with the inquiry");
+  assert.deepEqual(elementsIn(closing, "li").map(textOf), inquiry.searchParams.get("body")?.split("\r\n\r\n"), "the page shows the questions the email asks");
+  assert.ok(elementsIn(closing, "p").some(node => node.childNodes.length === 1 && textOf(node).includes(inquiry.pathname)), "the page shows the address as plain text");
   return inquiry;
 }
 
