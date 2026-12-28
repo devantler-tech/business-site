@@ -1,4 +1,4 @@
-import { danishPosts, journalPaths } from '../../src/data/journal.mjs'
+import { danishListPaths, danishPosts, journalPaths } from '../../src/data/journal.mjs'
 import { readingPaths } from '../../src/data/journal-reading.mjs'
 import { retiredGuidePaths } from './retired-guides.ts'
 
@@ -55,8 +55,8 @@ export function websiteOfferReleased (identity?: string, offer?: string, website
 export const indexNowKey = 'devantler-tech-indexnow'
 const indexNowRoute = `/${indexNowKey}.txt` as const
 
-/** Danish versions of posts. Their pages appear together with the English posts. */
-const danishPostRoute = '/da/blog/[slug]'
+/** Danish versions of posts and their list. Their pages appear together with the English posts. */
+const danishPostRoutes = ['/da/blog', '/da/blog/[slug]']
 
 /** Svelte owns every public route in every build. */
 export function frontendEntries (identity?: string, offer?: string, integration?: string, webApp?: string, indexNow?: string, website?: string): Array<`/${string}`> {
@@ -70,7 +70,7 @@ export function frontendEntries (identity?: string, offer?: string, integration?
     ...(parseBooleanRelease(indexNow) ? [indexNowRoute] : []),
     '/projects/active/', '/projects/completed/', ...retiredGuidePaths, '/blog/rss.xml',
     '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt',
-    ...journalPaths() as Array<`/${string}`>, ...readingPaths() as Array<`/${string}`>
+    ...journalPaths() as Array<`/${string}`>, ...danishListPaths() as Array<`/${string}`>, ...readingPaths() as Array<`/${string}`>
   ]
 }
 
@@ -81,7 +81,7 @@ export function checkUnseenRoutes (routes: string[], identity?: string, offer?: 
     if (route === integrationOfferRoute) return integrationOfferReleased(identity, integration)
     if (route === webAppOfferRoute) return webAppOfferReleased(identity, webApp)
     if (route === websiteOfferRoute) return websiteOfferReleased(identity, offer, website)
-    if (route === danishPostRoute) return danishPosts().length > 0
+    if (danishPostRoutes.includes(route)) return danishPosts().length > 0
     if (route === indexNowRoute) return parseBooleanRelease(indexNow)
     return !identityRoutes.includes(route) || parseBooleanRelease(identity)
   })

@@ -6,11 +6,11 @@ import { parse } from "parse5";
 import { all, attr, hasClass } from "./markup.mjs";
 import { isDanish, readingPaths } from "../../src/data/journal-reading.mjs";
 import { retiredGuides, retiredGuidePaths, retiredGuideCanonical } from "../src/retired-guides.ts";
-import { journalPaths } from "../../src/data/journal.mjs";
+import { danishListPaths, journalPaths } from "../../src/data/journal.mjs";
 import { journalReading } from "../../src/components/business/journal-config.js";
 
 const paths = readingPaths().map(path => `${path.slice(1)}index.html`);
-const admitted = new Set([...readingPaths(), ...journalPaths(), "/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/"]);
+const admitted = new Set([...readingPaths(), ...journalPaths(), ...danishListPaths(), "/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/"]);
 const allOffers = ["FEATURE_COMPANY_IDENTITY", "FEATURE_OFFER_COPY", "FEATURE_WEBSITE_OFFER_PAGE", "FEATURE_WEB_APP_OFFER_PAGE", "FEATURE_INTEGRATION_OFFER_PAGE"].every(name => process.env[name] === "true");
 const candidate = new URL("../build/", import.meta.url);
 const published = new URL("../../.generated/content/", import.meta.url);

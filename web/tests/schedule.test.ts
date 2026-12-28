@@ -61,6 +61,13 @@ test('a Danish version appears together with its English post', () => {
   })
 })
 
+test('the newest Danish version comes first', () => {
+  const titled = (title: string): string => danishPost().replace('Senere', title)
+  withDanish({ a: titled('Old'), b: titled('New') }, { a: post('Old', '2026-01-01'), b: post('New', '2026-01-02') }, (danish, english) => {
+    assert.deepEqual(danishPosts(Date.parse('2026-02-01T00:00:00Z'), danish, english).map(item => item.title), ['New', 'Old'])
+  })
+})
+
 test('the build stops at a Danish version that does not follow an English post', () => {
   const english = { old: post('Old', '2026-01-01'), unfinished: post('Unfinished', '2026-01-01', 'draft: true\n') }
   const reject = (danish: Record<string, string>, failure: RegExp): void => withDanish(danish, english, (folder, posts) => assert.throws(() => danishPosts(undefined, folder, posts), failure))
