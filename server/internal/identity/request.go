@@ -231,9 +231,9 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 	return saved, nil
 }
 
-// resentRequestKey returns the key of an open request that the client sent with
-// the same content moments ago, so that Back and a second send give one request
-// and not two. Every other request keeps its own key. The workspace's admission
+// resentRequestKey returns the key of an open request without an order that the
+// client already sent with the same content, so that Back and a second send give
+// one request and not two. Every other request keeps its own key. The workspace's admission
 // lock makes two sends at the same time wait for each other.
 func resentRequestKey(ctx context.Context, tx pgx.Tx, client string, d projectRequest) (string, error) {
 	if err := lockRequestIntake(ctx, tx, client); err != nil {
@@ -243,9 +243,10 @@ func resentRequestKey(ctx context.Context, tx pgx.Tx, client string, d projectRe
 	err := tx.QueryRow(ctx, `SELECT q.submission_key FROM portal_requests q
  WHERE q.client_id=$1 AND q.product=$3 AND q.title=$4 AND q.brief=$5
  AND q.request_hosting=$6 AND q.request_pace=$7 AND q.request_addons=coalesce($8,'{}'::text[])
- AND q.project_order_id IS NULL AND NOT q.started_by_operator AND q.submitted_at>clock_timestamp()-interval '10 minutes'
+ AND q.project_order_id IS NULL AND NOT q.started_by_operator
  AND NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
+ AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
  ORDER BY q.submitted_at DESC LIMIT 1`, client, d.Key, d.Product, d.Title, d.Brief,
 		d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons).Scan(&key)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {

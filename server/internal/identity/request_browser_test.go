@@ -330,9 +330,10 @@ func TestSendingARequestAgainFromAFreshFormKeepsOne(t *testing.T) {
 	if send(other) == receipt {
 		t.Fatal("a request with other words was taken for the first one")
 	}
-	fixtureExec(t, migrationDB(t), `UPDATE portal_requests SET submitted_at=submitted_at-interval '1 hour'`)
+	fixtureExec(t, b.pool, `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject)
+ SELECT id,client_id,'fixture','operator' FROM portal_requests WHERE brief<>$1`, other.Get("brief"))
 	if send(requestForm(t, b)) == receipt {
-		t.Fatal("a request sent an hour later was taken for the first one")
+		t.Fatal("a closed request was opened again instead of saving a new one")
 	}
 	var saved int
 	if err := b.pool.QueryRow(b.f.ctx, "SELECT count(*) FROM portal_requests").Scan(&saved); err != nil || saved != 3 {

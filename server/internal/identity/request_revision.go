@@ -123,12 +123,13 @@ func (b *browser) renderRequestEditor(w http.ResponseWriter, r *http.Request, st
 	}
 	saved := rows[0]
 	kind, problem := "edit", ""
-	if !saved.Editable && status == http.StatusOK && draft == nil {
+	switch {
+	case !saved.Editable && status == http.StatusOK && draft == nil:
 		// Opened, not saved: nothing the customer wrote was lost.
 		kind, status = "edit-closed", http.StatusConflict
-	} else if !saved.Editable || status == http.StatusConflict || draft != nil && saved.Revision != draft.Revision {
+	case !saved.Editable || status == http.StatusConflict || draft != nil && saved.Revision != draft.Revision:
 		kind, status = "edit-conflict", http.StatusConflict
-	} else if draft != nil {
+	case draft != nil:
 		problem = "invalid"
 		saved.Product, saved.Title, saved.Brief, saved.Preferences = draft.Product, draft.Title, draft.Brief, draft.Preferences
 	}

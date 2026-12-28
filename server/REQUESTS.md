@@ -55,7 +55,9 @@ change after that checkpoint or a way to retract content already received.
 The unique `(client_id, submission_key)` pair is the retry boundary. Identical
 normalized content returns the original ID and database-assigned timestamp, even
 after a process reconnect or concurrent submissions. Different content with the
-same key conflicts without overwriting the original. Correcting an invalid form
+same key conflicts without overwriting the original. A new form with the same
+content as a request that is open and not ordered returns that request, so Back
+and a second send do not give two. Correcting an invalid form
 retains safe bounded fields; a conflicting submitted form requires a new form.
 
 A request is only a brief. It provides **no paid eligibility, queue claim,
