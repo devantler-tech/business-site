@@ -365,7 +365,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			return
 		}
 	}
-	if !b.practice {
+	// Search results and filtered lists stay a list only.
+	if !b.practice && (id != "" || filter.Search == "" && filter.OfferFilter == "") {
 		if page.AskedKinds, err = b.foundation.readAskedKinds(r.Context(), p); err != nil {
 			b.triageError(w, r, err)
 			return

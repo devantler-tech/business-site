@@ -106,6 +106,12 @@ func TestTheOperatorCountsAQuestionWithoutSavingWhoAsked(t *testing.T) {
 	expectText(t, operatorInbox(t, b, "da"), "Talt i denne måned: Mobilapp 2, Program til computeren 0, Webshop 0, Noget andet 0<")
 	expectText(t, mustPage(t, b, "/portal/operator/audit?lang=en"), "Count a question about something we don’t build")
 
+	for _, filter := range []string{"q=Fictional", "offer=needs-offer"} {
+		if strings.Contains(mustPage(t, b, askedKindInbox+"?lang=en&"+filter), "Counted this month") {
+			t.Errorf("the form is among the results of %s", filter)
+		}
+	}
+
 	// There is no place for a text, a name or an address.
 	var columns string
 	if err := b.pool.QueryRow(t.Context(), `SELECT string_agg(attname,' ' ORDER BY attnum) FROM pg_attribute
