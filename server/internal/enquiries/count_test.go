@@ -1,6 +1,6 @@
 package enquiries
 
-// cspell:words Forespørgsel Regnskab besked emne jmap Vaner
+// cspell:words blåbærgård blbrgrd fxadh Forespørgsel Regnskab besked emne jmap Vaner
 
 import (
 	"context"
@@ -136,7 +136,7 @@ func (m mailFixture) json(index int) map[string]any {
 		"to": []any{map[string]string{"email": m.to}}, "cc": nil, "replyTo": nil, "subject": m.subject,
 	}
 	if name, value, found := strings.Cut(m.header, "="); found {
-		if name == "replyTo" {
+		if name == "replyTo" || name == "bcc" {
 			result[name] = []any{map[string]string{"email": value}}
 		} else {
 			result["header:"+name+":asText"] = value
@@ -173,6 +173,17 @@ func TestCountTellsOldEnquiriesFromOtherMail(t *testing.T) {
 		"a deleted enquiry":          {mails: []mailFixture{{folder: "trash", from: visitor, to: us, subject: draft, at: justOver}}},
 		"spam and an unsent draft":   {mails: []mailFixture{{folder: "junk", from: visitor, to: us, subject: draft, at: justOver}, {folder: "drafts", from: us, to: visitor, subject: draft, at: justOver}}},
 		"a customer":                 {mails: []mailFixture{enquiry(justOver)}, known: Known{visitor: true}},
+		"a customer with Danish letters": {
+			mails: []mailFixture{{from: "kontakt@xn--blbrgrd-fxadh.example", to: us, subject: draft, at: justOver}},
+			known: Known{"Kontakt@blåbærgård.example": true},
+		},
+		"one of two spellings agreed": {
+			mails: []mailFixture{{from: "kontakt@blåbærgård.example", to: us, subject: draft, at: justOver}},
+			known: Known{"kontakt@blåbærgård.example": false, "kontakt@xn--blbrgrd-fxadh.example": true},
+		},
+		"a newer blind copy": {mails: []mailFixture{
+			enquiry(justOver), {from: us, to: "team@other.example", subject: "Nyt", at: justUnder, header: "bcc=" + visitor},
+		}},
 		"a sign-in but no agreement": {mails: []mailFixture{enquiry(justOver)}, known: Known{visitor: false}, unsure: 1},
 		"a filed enquiry":            {mails: []mailFixture{{folder: "Regnskab", from: visitor, to: us, subject: draft, at: justOver}}, unsure: 1},
 		"an own subject":             {mails: []mailFixture{{from: visitor, to: us, subject: "Kan du hjælpe?", at: justOver}}, unsure: 1},

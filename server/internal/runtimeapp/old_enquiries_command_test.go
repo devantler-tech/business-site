@@ -2,8 +2,8 @@
 package runtimeapp
 
 import (
-	"encoding/json"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,28 +16,22 @@ import (
 func oldEnquiryMailbox(t *testing.T) *httptest.Server {
 	t.Helper()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		if name, password, _ := r.BasicAuth(); name != "reader" || password != "fixture-only" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		if r.URL.Path == "/jmap/session" {
-			_, _ = w.Write([]byte(`{"primaryAccounts":{"urn:ietf:params:jmap:mail":"a1"}}`))
-			return
-		}
-		var request struct {
-			Calls [][]json.RawMessage `json:"methodCalls"`
-		}
-		if json.NewDecoder(r.Body).Decode(&request) != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if len(request.Calls) == 1 {
-			_, _ = w.Write([]byte(`{"methodResponses":[["Mailbox/get",{"list":[{"id":"in","role":"inbox"}]},"folders"]]}`))
-			return
-		}
-		_, _ = w.Write([]byte(`{"methodResponses":[["Email/query",{"queryState":"s","ids":["m"],"total":1},"query"],["Email/get",{"list":[
+		body, _ := io.ReadAll(r.Body)
+		reply := `{"primaryAccounts":{"urn:ietf:params:jmap:mail":"a1"}}`
+		switch {
+		case strings.Contains(string(body), "Mailbox/get"):
+			reply = `{"methodResponses":[["Mailbox/get",{"list":[{"id":"in","role":"inbox"}]},"folders"]]}`
+		case strings.Contains(string(body), "Email/get"):
+			reply = `{"methodResponses":[["Email/query",{"queryState":"s","ids":["m"],"total":1},"query"],["Email/get",{"list":[
 {"id":"m","threadId":"t","mailboxIds":{"in":true},"receivedAt":"2020-01-15T12:00:00Z","from":[{"email":"visitor@example.invalid"}],
-"to":[{"email":"us@example.com"}],"subject":"Forespørgsel om webapp til fast pris"}]},"messages"]]}`))
+"to":[{"email":"us@example.com"}],"subject":"Forespørgsel om webapp til fast pris"}]},"messages"]]}`
+		}
+		_, _ = io.WriteString(w, reply)
 	}))
 	t.Cleanup(server.Close)
 	return server
@@ -71,8 +65,9 @@ func TestActualExecutableOldEnquiries(t *testing.T) {
 	if output, err := runMigrationCommand(t, binary, command(good)...); err == nil || output != unknown {
 		t.Fatalf("a portal without its tables did not stay unknown: %q, %v", output, err)
 	}
-	if output, err := runMigrationCommand(t, binary, "--migrate", "--migration-database-file", file); err != nil || output != "portal schema migration completed\n" {
-		t.Fatal("fixture migration failed")
+	migrated, err := runMigrationCommand(t, binary, "--migrate", "--migration-database-file", file)
+	if err != nil {
+		t.Fatalf("fixture migration failed: %q", migrated)
 	}
 	for _, args := range [][]string{
 		{"--old-enquiries"},

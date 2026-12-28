@@ -64,6 +64,9 @@ func SameAddress(a, b string) bool {
 	return strings.EqualFold(deliveryForm(a), deliveryForm(b))
 }
 
+// MailboxKey returns one spelling for every way of writing the same address, to look it up by.
+func MailboxKey(address string) string { return strings.ToLower(deliveryForm(address)) }
+
 func deliveryForm(address string) string {
 	address = strings.TrimSpace(address)
 	if delivery, err := DeliveryAddress(address); err == nil {

@@ -54,6 +54,7 @@ type message struct {
 	From        []address       `json:"from"`
 	To          []address       `json:"to"`
 	Cc          []address       `json:"cc"`
+	Bcc         []address       `json:"bcc"`
 	ReplyTo     []address       `json:"replyTo"`
 	Subject     string          `json:"subject"`
 	List        *string         `json:"header:List-Id:asText"`
@@ -62,7 +63,7 @@ type message struct {
 }
 
 var messageProperties = []string{
-	"id", "threadId", "mailboxIds", "receivedAt", "from", "to", "cc", "replyTo", "subject",
+	"id", "threadId", "mailboxIds", "receivedAt", "from", "to", "cc", "bcc", "replyTo", "subject",
 	"header:List-Id:asText", "header:List-Unsubscribe:asText", "header:Auto-Submitted:asText",
 }
 

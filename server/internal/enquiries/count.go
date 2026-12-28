@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/mail"
 )
 
 // keptMonths is how long an enquiry without an agreement is kept after the last contact, as the
@@ -29,7 +31,7 @@ var subjects = []string{
 	"Web app project – event app", "Webapp – arrangement",
 }
 
-// Known says who the portal knows by address, in lower case: true for a customer with an
+// Known says who the portal knows by address: true for a customer with an
 // agreement, false for someone who has signed in but agreed on nothing.
 type Known map[string]bool
 
@@ -49,7 +51,12 @@ func Count(ctx context.Context, client *http.Client, mailbox Mailbox, known Know
 	if err != nil {
 		return Report{}, err
 	}
-	return classify(messages, folders, known, mailbox.ownDomain(), now), nil
+	people := Known{}
+	for address, agreed := range known {
+		key := mail.MailboxKey(address)
+		people[key] = people[key] || agreed
+	}
+	return classify(messages, folders, people, mailbox.ownDomain(), now), nil
 }
 
 type verdict int
@@ -186,14 +193,14 @@ func automatic(received message, own string) bool {
 }
 
 func outside(person address, own string) bool {
-	return person.Email != "" && !strings.HasSuffix(strings.ToLower(person.Email), own)
+	return person.Email != "" && !strings.HasSuffix(mail.MailboxKey(person.Email), own)
 }
 
 func outsiders(received message, own string) []string {
 	var people []string
-	for _, person := range slices.Concat(received.From, received.ReplyTo, received.To, received.Cc) {
+	for _, person := range slices.Concat(received.From, received.ReplyTo, received.To, received.Cc, received.Bcc) {
 		if outside(person, own) {
-			people = append(people, strings.ToLower(person.Email))
+			people = append(people, mail.MailboxKey(person.Email))
 		}
 	}
 	return people
