@@ -8,6 +8,16 @@ const origin = "https://devantler.tech";
 const imageFormat = /^ghcr\.io\/devantler-tech\/business-site@sha256:[a-f0-9]{64}$/u;
 const runFile = promisify(execFile);
 
+/** @typedef {{
+ *   metadata?: { generation?: number, deletionTimestamp?: string },
+ *   spec?: { replicas?: number, template?: { spec?: { containers?: {name: string, image: string}[] } } },
+ *   status?: { observedGeneration?: number, replicas?: number, updatedReplicas?: number, readyReplicas?: number, availableReplicas?: number }
+ * }} Deployment */
+/** @typedef {{ items?: Deployment[] }} Deployments */
+/** @typedef {() => Promise<Deployments> | Deployments} DeploymentReader */
+/** @typedef {(url: string, options: RequestInit) => Promise<Response>} PageReader */
+
+/** @returns {Promise<Deployments>} */
 async function readDeployment() {
   const { stdout } = await runFile("kubectl", [
     "get", "deployment", "-n", "business-site", "-l", "app.kubernetes.io/name=business-site",
@@ -16,6 +26,7 @@ async function readDeployment() {
   return JSON.parse(stdout);
 }
 
+/** @param {string} expectedImage @param {DeploymentReader} getDeployment */
 async function servesImage(expectedImage, getDeployment) {
   try {
     const { items } = await getDeployment();
@@ -24,14 +35,16 @@ async function servesImage(expectedImage, getDeployment) {
     const { spec, status, metadata } = deployment;
     const app = spec?.template?.spec?.containers?.find(container => container.name === "business-site");
     const desired = spec?.replicas;
-    return app?.image === expectedImage && !metadata?.deletionTimestamp && Number.isInteger(metadata?.generation) &&
-      status?.observedGeneration === metadata.generation && Number.isInteger(desired) && desired > 0 && status.replicas === desired &&
-      status.updatedReplicas === desired && status.readyReplicas === desired && status.availableReplicas === desired;
+    const observed = metadata?.generation;
+    return app?.image === expectedImage && !metadata?.deletionTimestamp && typeof observed === "number" &&
+      status?.observedGeneration === observed && typeof desired === "number" && Number.isInteger(desired) && desired > 0 &&
+      status.replicas === desired && status.updatedReplicas === desired && status.readyReplicas === desired && status.availableReplicas === desired;
   } catch {
     return false;
   }
 }
 
+/** @param {string} expectedImage @param {DeploymentReader} [getDeployment] @param {PageReader} [getPage] */
 export async function checkLiveServiceEnquiries(expectedImage, getDeployment = readDeployment, getPage = fetch) {
   assert.match(expectedImage, imageFormat, "Supply the immutable business-site image from the signed publication");
   if (!await servesImage(expectedImage, getDeployment)) return { status: "pending", failures: [] };
