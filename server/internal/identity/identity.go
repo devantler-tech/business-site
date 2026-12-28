@@ -134,6 +134,8 @@ type Foundation struct {
 	mail atomic.Pointer[mailer]
 	// operatorMail is where the operator is told about customers' actions; without it nobody is.
 	operatorMail atomic.Pointer[string]
+	// signInMailChecked is when the mail worker last looked for closed sign-ins to delete.
+	signInMailChecked atomic.Pointer[time.Time]
 	// portal is the portal's public address, linked from email that no request causes.
 	portal atomic.Pointer[string]
 	// orderTerms is the immutable serving snapshot used by binding orders.
