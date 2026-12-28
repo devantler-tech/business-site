@@ -332,8 +332,9 @@ A release within five minutes after 05:17 can start that day's run late. Rely on
 result only when the run belongs to the current release.
 
 Only a matching exit code and termination file can prove the result. Exit 0
-with `customer-retention/v1 clear` means nothing needs attention. Exit 2 with
-`customer-retention/v1 action` requires review. Treat every other result,
+with `customer-retention/v1 clear` means nothing needs attention. Exit 0 with
+`customer-retention/v1 action` requires review, and the portal emails the operator
+when a closed sign-in is due. Treat every other result,
 including absent, stale or incomplete evidence, as unknown. Keep reports
 private. No result authorizes account removal. To stop future runs, set
 `suspend: true` in the manifest and in `scripts/check-tenant-package.mjs`, and

@@ -202,6 +202,10 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
 			purged++
 		}
 	}
+	// Last, so an email about a sign-in goes with the portal's own history of that person.
+	if _, err := pool.Exec(ctx, deleteOldSignInMails); err != nil {
+		return purged, errTriageStorage
+	}
 	return purged, nil
 }
 

@@ -29,13 +29,14 @@ func TestRetentionCheckFixedTerminationStatus(t *testing.T) {
 	for _, tc := range []struct {
 		outcome error
 		status  string
+		want    error // what the command ends with: nil is exit code 0
 	}{
-		{nil, "customer-retention/v1 clear"},
-		{errRetentionAction, "customer-retention/v1 action"},
-		{runtimeapp.ErrCustomerRetention, "customer-retention/v1 incomplete"},
+		{nil, "customer-retention/v1 clear", nil},
+		{errRetentionAction, "customer-retention/v1 action", nil},
+		{runtimeapp.ErrCustomerRetention, "customer-retention/v1 incomplete", runtimeapp.ErrCustomerRetention},
 	} {
 		path := filepath.Join(t.TempDir(), "termination-log")
-		if finishRetentionCheck(path, tc.outcome) != tc.outcome {
+		if finishRetentionCheck(path, tc.outcome) != tc.want {
 			t.Fatal("missing mount changed exit")
 		}
 		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
@@ -50,7 +51,7 @@ func TestRetentionCheckFixedTerminationStatus(t *testing.T) {
 		if finishRetentionCheck(path+"-link", nil) != runtimeapp.ErrCustomerRetention {
 			t.Fatal("followed symlink")
 		}
-		if got := finishRetentionCheck(path, tc.outcome); got != tc.outcome {
+		if got := finishRetentionCheck(path, tc.outcome); got != tc.want {
 			t.Fatal("incorrect outcome")
 		}
 		if finishRetentionCheck(path, nil) != runtimeapp.ErrCustomerRetention {

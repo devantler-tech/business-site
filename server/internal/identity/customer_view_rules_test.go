@@ -63,6 +63,7 @@ var customerViewCode = map[string]string{
 	"operator_customer_accounts.go customerAccountAccess":      "operator",
 	"operator_customer_accounts.go loadCustomerAccounts":       "operator",
 	"operator_invitation.go validCustomerWorkspace":            "operator",
+	"operator_sign_in_mail.go sendSignInMail":                  "operator",
 	"operator_support.go supportReady":                         "operator",
 	"operator_workspace_directory.go readStaleWorkspaces":      "operator",
 	"review_invitation_retention.go signInsPastLastDay":        "operator",
@@ -153,7 +154,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 		// The view reads the portal's own decision, so it withholds what the portal withholds.
 		"invoiceBillingWithheld": standIn, "pool": own, "vatRate": own, "portal": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
-		"companyTransactions": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown, "operatorMail": notShown,
+		"companyTransactions": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown, "operatorMail": notShown, "signInMailChecked": notShown,
 		// Only the production worker may reconcile against the real calendar.
 		"introCalendar": notShown,
 	}

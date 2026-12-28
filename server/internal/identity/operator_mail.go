@@ -88,7 +88,8 @@ const queueReportMail = `INSERT INTO portal_operator_mails(kind,report_id)
  AND NOT EXISTS (SELECT 1 FROM portal_operator_mails m WHERE m.kind=r.kind AND m.retry_at>clock_timestamp()-interval '1 hour')
  ON CONFLICT DO NOTHING`
 
-// sendOperatorMail emails the operator once about each new event, about new reports and about new customers.
+// sendOperatorMail emails the operator once about each new event, about new reports, about new customers
+// and about closed sign-ins that are due for deletion.
 func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
 	to, portal := s.operatorMail.Load(), s.portal.Load()
 	if to == nil || portal == nil {
@@ -109,8 +110,8 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 	if _, err := conn.Exec(ctx, queueNewCustomerMail); err != nil {
 		return errTriageStorage
 	}
-	return errors.Join(s.sendOperatorEvents(ctx, conn, m, *portal, *to), s.sendReportMail(ctx, conn, m, *portal, *to),
-		s.sendNewCustomerMail(ctx, conn, m, *portal, *to))
+	return errors.Join(s.queueSignInMail(ctx, conn), s.sendOperatorEvents(ctx, conn, m, *portal, *to), s.sendReportMail(ctx, conn, m, *portal, *to),
+		s.sendNewCustomerMail(ctx, conn, m, *portal, *to), s.sendSignInMail(ctx, conn, m, *portal, *to))
 }
 
 // sendOperatorEvents leaves out a sale that stopped waiting after its email was queued.

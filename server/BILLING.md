@@ -672,6 +672,9 @@ way. Without the setting nothing is recorded or sent.
   count. Each version of an offer or a request gives one. What has waited for more than two weeks gives none, and
   neither does our own workspace. The customer gets no reminder, because one can need their permission first.
 - An answer to a project that waits for the customer gives one email (migration v131).
+- A closed sign-in whose last day has come gives one email (`operator_sign_in_mail.go`, migration v132), with a link
+  to **Customers**. The mail worker looks once an hour, and those found together share one. Somebody who comes back and
+  leaves again gives a new one. The nightly retention job deletes the record with the portal's history of that person.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The

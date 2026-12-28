@@ -834,8 +834,13 @@ deadline.
 | Exit | Termination message                | Meaning                                                                |
 |------|------------------------------------|------------------------------------------------------------------------|
 | 0    | `customer-retention/v1 clear`      | Complete check with nothing due now                                    |
-| 2    | `customer-retention/v1 action`     | Attention needed today, including unresolved requests or missing dates |
+| 0    | `customer-retention/v1 action`     | Attention needed today, including unresolved requests or missing dates |
 | 1    | `customer-retention/v1 incomplete` | No reliable result. Retry the entire check                             |
+
+Only a check that couldn't read everything fails. When a closed sign-in reaches its last day,
+the portal emails the operator (BILLING.md, "Emails to the operator"). A missing date gives no
+email. It stands on the list in **Customers**, where the operator first checks that the sign-in
+is a customer's.
 
 Complete checks write one JSON line with counts for `inspected`, `protected`,
 `upcoming`, `dueToday`, `overdue` and `undated`. The separate `pending` count

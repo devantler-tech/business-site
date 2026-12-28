@@ -23,7 +23,8 @@ func finishRetentionCheck(path string, outcome error) error {
 	case nil:
 		status = "customer-retention/v1 clear"
 	case errRetentionAction:
-		status = "customer-retention/v1 action"
+		// The operator gets an email from the portal. The check itself succeeded.
+		status, outcome = "customer-retention/v1 action", nil
 	default:
 		outcome = runtimeapp.ErrCustomerRetention
 	}
