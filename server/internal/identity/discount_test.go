@@ -176,6 +176,50 @@ func TestAgreedDiscountNeedsTheCatalogueService(t *testing.T) {
 	}
 }
 
+// TestConsultationOrderNamesNoCatalogueDiscount orders a consultation from a
+// request that started from a website's catalogue price. Neither the receipt,
+// the invoice nor the card payment may compare the two prices.
+func TestConsultationOrderNamesNoCatalogueDiscount(t *testing.T) {
+	for _, collection := range []string{"invoice", "card"} {
+		t.Run(collection, func(t *testing.T) {
+			b := acceptedAppointmentQuoteFixture(t)
+			fake := cardBillingFixture(t, b)
+			flags := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-paid-appointments")
+			setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, true, true, true})
+			if collection == "card" {
+				linkFixtureBillingContact(t, b, "private-client-key")
+			}
+			catalogueStart(t, 90000000, 30000)
+			ctx := t.Context()
+			acceptance, slot := heldAppointmentFixture(t, b)
+			_, hash := b.svc.termsFor("en", false)
+			order, err := b.svc.placeOrder(ctx, authenticateExistingMember(t, b, "consent-client"), proposalRequestID, acceptance, collection, true, false, false, nil, mailContext{Lang: "en", TermsHash: hash, TermsAccepted: true}, slot)
+			if err != nil {
+				t.Fatal("the consultation could not be ordered", err)
+			}
+			if order.OneTimeDiscount != nil {
+				t.Error("the receipt compares the consultation with the catalogue price")
+			}
+			if collection == "card" {
+				if err := b.svc.ensureCheckouts(ctx, order.ID, b.site.URL, "en"); err != nil {
+					t.Fatal(err)
+				}
+				sessions := fake.sessions()
+				if len(sessions) != 1 || strings.Contains(sessions[0].Get("line_items[0][price_data][product_data][name]"), " DKK") {
+					t.Errorf("the payment compares the consultation with the catalogue price: %v", sessions)
+				}
+				return
+			}
+			numina, cfg := newFakeNumina(t)
+			for _, invoice := range acceptanceInvoice(t, b, numina, cfg) {
+				if len(invoice.Items) != 1 || strings.Contains(invoice.Items[0].Description, " DKK") {
+					t.Errorf("the invoice compares the consultation with the catalogue price: %+v", invoice.Items)
+				}
+			}
+		})
+	}
+}
+
 // TestQuoteWithoutHostingShowsNoMonthlyDiscount checks the order form and the
 // stored confirmation.
 func TestQuoteWithoutHostingShowsNoMonthlyDiscount(t *testing.T) {
