@@ -41,7 +41,7 @@
     "jscpd": "5.4.2",
     "parse5": "8.1.1",
     "playwright-core": "1.66.1",
-    "secretlint": "14.1.0"
+    "secretlint": "15.1.0"
   },
   "overrides": {
     "uuid": "^14.0.0",
