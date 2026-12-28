@@ -117,6 +117,8 @@ Do not substitute fixtures for the aggregator's cross-product validation or weak
 Exercise English/Danish Home, About and Projects, journal navigation, old project and
 retired-guide redirects/bookmarks, the CV, keyboard disclosures, mobile layouts and synchronized
 System/Light/Dark appearance before promotion. Stop any local preview server after checking it.
+Run `npm run check:changes` before every push: it finds unknown words, repeated code and unformatted Go
+in seconds, which CI needs 20 minutes for.
 `CI - Required Checks` aggregates every applicable CI job with `always()`. Merge is squash,
 pinned to the reviewed head, after the repository's ordered review lanes and complete readiness
 preflight; a source merge is not publication. Visitors see a change only after a runtime release

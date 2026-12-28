@@ -128,6 +128,7 @@ jobs:
           bash scripts/journal-history.test.sh
           bash scripts/check-launch-day.test.sh
           bash scripts/launch-day-recorded.test.sh
+          bash scripts/check-changes.test.sh
       - name: Build
         working-directory: .
         env:
