@@ -904,9 +904,9 @@ async function shareOffer(office, request, version, { scope, deliverables, oneTi
   await press(office, `Share version ${version} for review`);
 }
 
-/** Wait for one email. The portal sends the emails in its queue once a minute. */
-async function emailed(to, subject) {
-  const query = encodeURIComponent(`to:${to} subject:"${subject}"`);
+/** Wait for one email, if need be the one with these words. The portal sends the emails in its queue once a minute. */
+async function emailed(to, subject, words = "") {
+  const query = encodeURIComponent(`to:${to} subject:"${subject}"${words && ` "${words}"`}`);
   return until(
     `the email "${subject}"`,
     async () => {
@@ -1403,9 +1403,8 @@ async function cancelsRequest({ page, request }) {
   );
 }
 
-/** An invoice customer sees the same last billed month before and after ending hosting. */
-async function endsHosting({ page, request, email }) {
-  // Give this fictional order a billing period that has already started in the disposable database.
+/** Give this fictional order a billing period that has already started in the disposable database. */
+function startsBilling(request) {
   assert.match(request, /^[A-Z2-7]{26}$/);
   const order = sql(`\\connect portal
 UPDATE portal_orders
@@ -1414,7 +1413,82 @@ UPDATE portal_orders
  RETURNING id;
 `).toString().trim();
   assert.match(order, /^\S{10,}$/, "the fixture did not find one monthly invoice order");
+  return order;
+}
 
+/** An invoice customer orders a Pace, changes it and ends it, and sees the new monthly total each time. */
+async function managesPace(office, { page, request, email, offer }, order) {
+  const url = `${portal}/requests/${request}?lang=en`;
+  const review = page.locator("#pace-review");
+  const plans = page.locator("#pace-plan");
+  assert.equal((await page.goto(url)).status(), 200);
+  assert.match(await review.innerText(), /You can order Pace once the project is marked complete\./);
+  assert.equal(await plans.count(), 0, "the customer can order Pace before the project is complete");
+
+  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
+  await office.locator("#final-decision").check();
+  await press(office, "Mark the whole project complete");
+
+  /** Agree to the choice on the page. Its total has to be right before the customer agrees, and after. */
+  const agree = async (total, button) => {
+    const form = review.locator("form[data-consent]");
+    const prices = (await review.locator(".pace-plan-prices").innerText()).replaceAll(",", "");
+    assert.match(prices, new RegExp(`New monthly total incl\\. VAT\\s+${total} DKK\\b`));
+    const month = await review.locator(".pace-plan-prices time").innerText();
+    assert.match(month, /^\w+ \d{4}$/, "the page does not name the first month at the new price");
+    const send = form.getByRole("button", { name: button, exact: true });
+    for (const box of await form.getByRole("checkbox").all()) {
+      assert.equal(await send.isDisabled(), true, "the customer can order Pace before every box is ticked");
+      await box.check();
+    }
+    await press(page, button);
+    return month;
+  };
+  const orders = async (plan, price) => {
+    assert.equal((await page.goto(url)).status(), 200);
+    await plans.selectOption(`pace-${plan.toLowerCase()}`);
+    await press(page, "Review monthly price");
+    const total = offer.monthly + price;
+    const month = await agree(total, "Order with obligation to pay");
+    const agreed = (await review.innerText()).replaceAll(",", "");
+    assert.ok(agreed.includes(`${plan} Pace starts in ${month} at ${price} DKK a month including VAT.`), agreed);
+    assert.equal(await plans.count(), 0, "the customer can order a second Pace before the first one starts");
+    return { total, month };
+  };
+
+  const slow = await orders("Slow", 500);
+  // A plan can only be changed once it runs, so the first one starts this month instead of the next.
+  const started = sql(`\\connect portal
+UPDATE portal_pace_agreements
+   SET effective_month = date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Copenhagen')
+ WHERE order_id = '${order}' AND addon_id = 'pace-slow'
+ RETURNING id;
+`).toString().trim();
+  assert.match(started, /^\S{10,}$/, "the fixture did not find one Pace agreement");
+  const medium = await orders("Medium", 1500);
+
+  await page.getByRole("link", { name: "Review ending Pace", exact: true }).click();
+  await review.locator(".pace-plan-prices").waitFor();
+  const end = await agree(offer.monthly, "End Pace");
+  const ended = `Pace ends from ${end}. Your monthly total from then is ${offer.monthly} DKK including VAT.`;
+  assert.ok((await review.innerText()).includes(ended), "the page does not show that Pace ends");
+
+  for (const [plan, { total, month }] of Object.entries({ Slow: slow, Medium: medium })) {
+    const mail = await emailed(email, "Pace change confirmation", `${plan} Pace costs`);
+    const text = mail.Text.replace(/(\d),(?=\d{3}\b)/g, "$1");
+    assert.ok(text.includes(`the monthly total is ${total} DKK including VAT.`), "the email shows another total");
+    assert.ok(text.includes(`The agreement begins in ${month}.`), "the email shows another first month");
+  }
+  const goodbye = await emailed(email, "Pace cancellation confirmation");
+  assert.ok(goodbye.Text.includes(`Pace ends from ${end}.`), "the email shows another last month of Pace");
+  assert.ok(goodbye.Text.includes(`from then is ${offer.monthly} DKK`), "the email shows another total");
+  step(
+    "With the project complete, the customer orders a Pace by invoice, changes it and ends it. The page shows the new monthly total before each choice, and the emails repeat it.",
+  );
+}
+
+/** An invoice customer sees the same last billed month before and after ending hosting. */
+async function endsHosting({ page, request, email }, order) {
   const url = `${portal}/requests/${request}?lang=en`;
   assert.equal((await page.goto(url)).status(), 200);
   const review = page.locator("#billing-end details").filter({ hasText: "Review ending hosting" });
@@ -1574,7 +1648,9 @@ async function strangers(browser, office, restart) {
   );
 
   await cancelsRequest(dan);
-  await endsHosting(sara);
+  const order = startsBilling(sara.request);
+  await managesPace(office, sara, order);
+  await endsHosting(sara, order);
 }
 
 async function main() {
