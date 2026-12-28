@@ -23,7 +23,7 @@
     customSocialMetadata = false,
     listed = true,
     children,
-  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; listed?:boolean; children: Snippet } = $props();
+  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "websites" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; listed?:boolean; children: Snippet } = $props();
   const frame = getContext<() => BusinessFrame>(businessFrameContext);
   let business = $derived(frame());
   // Click events for contact and sign-in links; no attributes while statistics are off. The
@@ -143,6 +143,7 @@
     <div class="footer-links">
       <a href={`${home}about/`}>{business.footer.about}</a>
       <a href={`${home}projects/`}>{business.footer.projects}</a>
+      {#if business.websiteOffer}<a href={`${home}websites/`}>{locale === "da" ? "Hjemmesider" : "Websites"}</a>{/if}
       {#if business.identity}
         <a href={`${home}company/`}>{locale === "da" ? "Virksomhedsoplysninger" : "Company information"}</a>
         <a href={`${home}terms/`}>{locale === "da" ? "Handelsbetingelser" : "Terms"}</a>

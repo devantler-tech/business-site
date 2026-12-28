@@ -1,4 +1,4 @@
-import { FEATURE_BOOKKEEPER_CASE_STUDY, FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_INTEGRATION_OFFER_PAGE, FEATURE_OFFER_COPY, FEATURE_PROJECT_PRICE_CLARITY, FEATURE_STATISTICS_QUESTION, FEATURE_VISITOR_STATISTICS, FEATURE_WEB_APP_OFFER_PAGE, FEATURE_WORKSHOP_CASE_STUDY } from '$app/env/private'
+import { FEATURE_BOOKKEEPER_CASE_STUDY, FEATURE_COACHING_CASE_STUDY, FEATURE_COMPANY_IDENTITY, FEATURE_INTEGRATION_OFFER_PAGE, FEATURE_OFFER_COPY, FEATURE_PROJECT_PRICE_CLARITY, FEATURE_STATISTICS_QUESTION, FEATURE_VISITOR_STATISTICS, FEATURE_WEB_APP_OFFER_PAGE, FEATURE_WEBSITE_OFFER_PAGE, FEATURE_WORKSHOP_CASE_STUDY } from '$app/env/private'
 import { companyFacts } from '../../../src/components/business/company-copy'
 import {
   createBusinessCopy,
@@ -23,6 +23,7 @@ export const business = {
   workshopCaseEnabled: FEATURE_WORKSHOP_CASE_STUDY && FEATURE_COMPANY_IDENTITY,
   integrationOfferEnabled: FEATURE_INTEGRATION_OFFER_PAGE && FEATURE_COMPANY_IDENTITY,
   webAppOfferEnabled: FEATURE_WEB_APP_OFFER_PAGE && FEATURE_COMPANY_IDENTITY,
+  websiteOfferEnabled: FEATURE_WEBSITE_OFFER_PAGE && FEATURE_OFFER_COPY && FEATURE_COMPANY_IDENTITY,
   inquiryUrl: FEATURE_COMPANY_IDENTITY ? `mailto:${company.email}` : linkedInUrl,
   copy,
   client: createClientCopy(FEATURE_OFFER_COPY),
@@ -42,6 +43,7 @@ interface BusinessFrame {
   inquiryUrl: string
   statistics: boolean
   statisticsQuestion: boolean
+  websiteOffer: boolean
   footer: { identity: string, note: string, registration: string, about: string, projects: string, contact: string }
 }
 
@@ -52,6 +54,7 @@ export function businessFrame (locale: 'en' | 'da'): BusinessFrame {
     inquiryUrl: business.inquiryUrl,
     statistics: business.statisticsEnabled,
     statisticsQuestion: business.statisticsQuestion,
+    websiteOffer: business.websiteOfferEnabled,
     footer: {
       identity: t.footerIdentity,
       note: t.footer,
