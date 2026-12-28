@@ -22,7 +22,7 @@ const hardenedContainer = { allowPrivilegeEscalation: false, runAsNonRoot: true,
 export function validateTenantPackage(input) {
   assert.ok(typeof input === "string" && Buffer.byteLength(input) <= 262144, "input size");
   const docs = yaml.loadAll(input);
-  assert.equal(docs.length, 13, "resource count");
+  assert.equal(docs.length, 14, "resource count");
   const named = (kind, name) => docs.find((d) => d?.kind === kind && d?.metadata?.name === name);
   const app = named("WebApp", "business-site");
   const network = named("CiliumNetworkPolicy", "business-site");
@@ -258,6 +258,52 @@ export function validateTenantPackage(input) {
                   items: ["settings", "ca.crt", "reader-token"].map((key) => ({ key, path: key })),
                 },
               }, { name: "tmp", emptyDir: { medium: "Memory", sizeLimit: "1Mi" } }],
+            },
+          },
+        },
+      },
+    },
+  });
+  // The daily download of every listed project runs as the portal's own account, with a
+  // proof for the token broker only. It has no Secret and no proof for mail.
+  const codeCheck = "business-site-project-code-check";
+  assert.deepEqual(named("CronJob", codeCheck), {
+    apiVersion: "batch/v1",
+    kind: "CronJob",
+    metadata: { name: codeCheck, namespace: "business-site" },
+    spec: {
+      schedule: "47 4 * * *",
+      timeZone: "Europe/Copenhagen",
+      concurrencyPolicy: "Forbid",
+      startingDeadlineSeconds: 3600,
+      successfulJobsHistoryLimit: 1,
+      failedJobsHistoryLimit: 1,
+      jobTemplate: {
+        spec: {
+          backoffLimit: 2,
+          activeDeadlineSeconds: 900,
+          template: {
+            metadata: { labels: { "app.kubernetes.io/name": codeCheck } },
+            spec: {
+              ...hardenedPod,
+              serviceAccountName: "business-site-ses",
+              containers: [{
+                name: "check",
+                image: spec.image,
+                imagePullPolicy: "Always",
+                args: ["--verify-project-code-projection", "/run/project-code/broker-token"],
+                terminationMessagePolicy: "FallbackToLogsOnError",
+                resources: { requests: { cpu: "10m", memory: "32Mi" }, limits: { cpu: "500m", memory: "256Mi" } },
+                securityContext: hardenedContainer,
+                volumeMounts: [{ name: "identity", mountPath: "/run/project-code", readOnly: true }],
+              }],
+              volumes: [{
+                name: "identity",
+                projected: {
+                  defaultMode: 0o440,
+                  sources: [{ serviceAccountToken: { audience: "sts.platform.devantler.tech", expirationSeconds: 600, path: "broker-token" } }],
+                },
+              }],
             },
           },
         },

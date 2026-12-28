@@ -34,7 +34,7 @@ const workloads = [
   {
     kind: "CronJob",
     version: "batch/v1",
-    names: ["business-site-portal-retention", "business-site-weekly-numbers", "business-site-customer-retention", "bookkeeper"],
+    names: ["business-site-portal-retention", "business-site-weekly-numbers", "business-site-customer-retention", "business-site-project-code-check", "bookkeeper"],
     policy: podSecurity,
     deny: (object) => refusePrivilegedContainer(object.spec?.jobTemplate?.spec?.template?.spec, object.kind),
   },

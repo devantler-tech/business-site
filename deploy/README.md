@@ -297,6 +297,19 @@ as the privacy notice states, and reports of illegal content 1 year after their 
 - **Before the migration.** While a new release's migration Job has not finished, the purge's
   schema ownership check refuses to run, so it never deletes against an older schema.
 
+## Project code check
+
+`cronjob-project-code-check.yaml` downloads the code of every listed customer project every day at 04:47
+Copenhagen time and keeps none of it
+([server/REQUESTS.md](../server/REQUESTS.md#download-the-code-of-a-delivered-project), "The daily check"):
+
+- **Image and login.** `prod/kustomization.yaml` copies the WebApp's pinned image into it. It runs as the
+  portal's account `business-site-ses`, with a ten-minute proof for our token broker and no mail token.
+- **Platform.** The policy `business-site-ses-workload` admits that account for Jobs of this name only, and
+  `cilium-network-policy-project-code-check.yaml` limits them to the broker, GitHub and DNS.
+- **Runs.** Two retries and a 900-second deadline. Flux does not wait on a CronJob, so a failed run never makes
+  the tenant unhealthy: the platform's scheduled-job alert reports it.
+
 ## Customer sign-in deadlines
 
 `business-site-customer-retention` counts the closed customer sign-ins that are due
