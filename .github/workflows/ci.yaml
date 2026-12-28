@@ -428,7 +428,7 @@ jobs:
           |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention\
           |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation\
           |ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription\
-          |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-core.jsonl"
+          |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-core.jsonl"
       - name: Test broker, browser sessions, membership boundaries, hosting and status
         shell: bash
         run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch))' | tee test-broker.jsonl
@@ -527,9 +527,13 @@ jobs:
         if: matrix.cohort == 'billing'
         shell: bash
         run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
-      - name: Verify every agreement, retention and payment test ran exactly once
+      - name: Test offers, project progress and project code
         if: matrix.cohort == 'billing'
-        run: node ../scripts/identity-cohorts.mjs payments agreements retention
+        shell: bash
+        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
+      - name: Verify every agreement, retention, payment and project test ran exactly once
+        if: matrix.cohort == 'billing'
+        run: node ../scripts/identity-cohorts.mjs payments projects agreements retention
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash

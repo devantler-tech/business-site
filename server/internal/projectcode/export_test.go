@@ -80,7 +80,7 @@ func provider(t *testing.T, archive []byte) *Client {
 		}
 		return new(net.Dialer).DialContext(ctx, network, net.JoinHostPort("127.0.0.1", port))
 	}
-	client, err := New(api.URL, func() (string, error) { return fixtureToken, nil }, &http.Client{Transport: transport})
+	client, err := New(api.URL, func(context.Context) (string, error) { return fixtureToken, nil }, &http.Client{Transport: transport})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestExportRefusesWhatItCannotTrust(t *testing.T) {
 		t.Error("an unknown host was followed")
 	}
 	client = provider(t, good)
-	client.token = func() (string, error) { return "", nil }
+	client.token = func(context.Context) (string, error) { return "", nil }
 	if _, _, err := client.Export(t.Context(), fixtureRepository); !errors.Is(err, ErrUnavailable) {
 		t.Error("an export went ahead without a credential")
 	}
@@ -181,7 +181,7 @@ func TestExportRefusesWhatItCannotTrust(t *testing.T) {
 }
 
 func TestNewRequiresASafeAddress(t *testing.T) {
-	token := func() (string, error) { return fixtureToken, nil }
+	token := func(context.Context) (string, error) { return fixtureToken, nil }
 	for _, base := range []string{"", "http://api.example.com", "https://user@api.example.com", "https://api.example.com/path", "https://api.example.com?q=1"} {
 		if _, err := New(base, token, nil); !errors.Is(err, ErrUnavailable) {
 			t.Errorf("address %q was accepted", base)

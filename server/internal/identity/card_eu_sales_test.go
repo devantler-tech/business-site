@@ -288,6 +288,52 @@ func TestCardEUOrderOfAWithdrawnQuote(t *testing.T) {
 	}
 }
 
+// An order that is refused after the form was opened leaves nothing in Numina.
+func TestCardEURefusedOrderLeavesNoContact(t *testing.T) {
+	for name, refuse := range map[string]func(*testing.T, *browserFixture){
+		"intake is paused": func(t *testing.T, b *browserFixture) {
+			setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-eu-sales", "portal-order-intake-paused"),
+				[]any{true, true, true, true, true, true, true, true, true, true})
+		},
+		"another order took the yearly room": func(t *testing.T, _ *browserFixture) {
+			owner := migrationDB(t)
+			// The other customer's request and quote don't matter here, so the order comes without them.
+			fixtureExec(t, owner, `ALTER TABLE portal_orders DROP CONSTRAINT portal_orders_acceptance_id_fkey,
+  DROP CONSTRAINT portal_orders_request_id_client_id_fkey, DISABLE TRIGGER portal_service_order`)
+			fixtureExec(t, owner, `INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from,vat_treatment,vat_country)
+ VALUES(repeat('E',26),repeat('E',26),'other-client',repeat('E',26),'https://fixture.invalid','other','card',8750000,0,'2027-01-01','eu-private','DE')`)
+			fixtureExec(t, owner, `ALTER TABLE portal_orders ENABLE TRIGGER portal_service_order,
+  ADD CONSTRAINT portal_orders_acceptance_id_fkey FOREIGN KEY(acceptance_id) REFERENCES portal_proposal_acceptances(id) NOT VALID,
+  ADD CONSTRAINT portal_orders_request_id_client_id_fkey FOREIGN KEY(request_id,client_id) REFERENCES portal_requests(id,client_id) NOT VALID`)
+			t.Cleanup(func() {
+				for _, statement := range []string{`DELETE FROM portal_orders WHERE client_id='other-client'`,
+					`ALTER TABLE portal_orders VALIDATE CONSTRAINT portal_orders_acceptance_id_fkey, VALIDATE CONSTRAINT portal_orders_request_id_client_id_fkey`} {
+					if _, err := owner.Exec(context.Background(), statement); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, stripe, provider, _ := euOrderFixture(t)
+			mustSaveBilling(t, b, germanPrivate)
+			form, _ := euOrderForm(t, b, "en")
+			refuse(t, b)
+			if status := postCardOrder(t, b, form); status < 400 && status != http.StatusSeeOther {
+				t.Fatalf("the order returned %d", status)
+			}
+			var placed int
+			if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_orders WHERE client_id<>'other-client'`).Scan(&placed); err != nil || placed != 0 {
+				t.Fatalf("%d orders were placed: %v", placed, err)
+			}
+			if len(provider.contacts) != 0 || len(stripe.sessions()) != 0 {
+				t.Fatal("a refused order reached Numina or Stripe")
+			}
+		})
+	}
+}
+
 // While EU sales are off, a saved country stays, but nobody can choose a new one.
 func TestContactEUCountryNeedsEUSales(t *testing.T) {
 	b, _, _, _ := euOrderFixture(t)
@@ -571,6 +617,45 @@ func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
 	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_from=(date_trunc('month',now())-interval '13 months')::date`)
 	settleMonths(t, 13, 2)
 	assertEURoomLeft(t, b, int64(euPrivateLimitMinor*125/100-375000-13*12500))
+}
+
+// A withdrawn order keeps its room until Stripe can no longer take a payment for it.
+func TestCardEUPrivateLimitKeepsAWithdrawnOrdersRoom(t *testing.T) {
+	b := placedPrivateOrder(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=now()-interval '3 years',early_start_at=now()-interval '3 years'`)
+	fixtureExec(t, owner, `INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject) SELECT id,'https://fixture.invalid','client' FROM portal_orders`)
+	free := int64(euPrivateLimitMinor * 125 / 100)
+	for _, trial := range []struct {
+		name, change string
+		left         int64
+	}{
+		{"the payment page is open", "", free - 375000},
+		{"the payment is on its way", `UPDATE portal_card_checkouts SET state='processing' WHERE purpose='one-time'`, free - 375000},
+		{"Stripe closed the page", `UPDATE portal_card_checkouts SET state='closed' WHERE purpose='one-time'`, free},
+		{"the subscription runs", `UPDATE portal_card_checkouts SET state='paid',subscription_id='sub_late' WHERE purpose='monthly'`, free - 12500},
+		{"Stripe just confirmed the end", `INSERT INTO portal_withdrawal_cancellations(subscription_id,order_id,cancel_at) SELECT 'sub_late',id,now() FROM portal_orders`, free - 12500},
+		{"no renewal can be on its way", `UPDATE portal_withdrawal_cancellations SET recorded_at=now()-interval '3 days'`, free},
+	} {
+		if trial.change != "" {
+			fixtureExec(t, owner, trial.change)
+		}
+		t.Log(trial.name)
+		assertEURoomLeft(t, b, trial.left)
+	}
+}
+
+// When Stripe does not confirm the end of monthly billing, it can charge one more month.
+func TestCardEUPrivateLimitCountsAnUnconfirmedEnd(t *testing.T) {
+	b := placedPrivateOrder(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,(date_trunc('month',now())+interval '2 months')::date,'operator','https://fixture.invalid','operator' FROM portal_orders`)
+	fixtureExec(t, owner, `UPDATE portal_card_checkouts SET state='paid',subscription_id='sub_late' WHERE purpose='monthly'`)
+	left := int64(euPrivateLimitMinor*125/100 - 375000 - 2*12500)
+	assertEURoomLeft(t, b, left-12500)
+	fixtureExec(t, owner, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) SELECT 'sub_late',id,now()+interval '2 months' FROM portal_orders`)
+	assertEURoomLeft(t, b, left)
 }
 
 // EU sales can be switched off while Numina or Stripe answers. Nothing more starts then.

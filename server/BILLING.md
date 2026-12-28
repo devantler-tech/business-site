@@ -655,6 +655,9 @@ way. Without the setting nothing is recorded or sent.
 - A customer who answers that a delivery has a problem, or that they have a question, gives one email (migration
   v125). An answer that it works gives none. The request list marks the request and can show only these, until the
   operator chooses *Mark the answer as dealt with* on the request (`portal_feedback_follow_ups`).
+- A customer who ends hosting, an add-on or Pace, withdraws from a Pace agreement or cancels a request gives one email
+  (migration v129). It names what ended and the last month that is paid for, if there is one. What the operator or
+  Stripe ended gives none, and the customer is asked nothing extra.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
@@ -836,6 +839,9 @@ order (`portal_orders.vat_treatment`, migration v110):
   subscription, and logs a warning from three quarters. To sell more, register for the EU One Stop
   Shop and build VAT for each country first. Sales outside the portal are not counted.
   An unpaid one-time price holds its room until it is paid or withdrawn, because the customer can still pay it.
+  After a withdrawal or the end of monthly billing, the room stays taken while Stripe can still charge: until it
+  closes the payment page, or confirms the end of the subscription. After a withdrawal, one month stays taken for
+  two more days, because a renewal can already be on its way.
 - **Prices without VAT** must be whole kroner. A quote that does not divide, or whose terms mention
   VAT without excluding it, tells the customer to write instead.
 - **Stripe** gets a customer with `tax_exempt=reverse`, the VAT number and an invoice footer with the
