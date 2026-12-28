@@ -132,15 +132,17 @@ frontend. Signed immutable images and Git revisions remain recovery evidence. A 
 not live proof: verify the runtime release, its publication receipt and the visitor journeys.
 
 After the production rollout, use the immutable application image from the verified publication
-receipt to check the six English and Danish service enquiries. Run this from the repository root
-with the existing read-only Platform access.
+receipt to check the six English and Danish service enquiries and their search metadata. Run this
+from the repository root with the existing read-only Platform access and the root dependencies installed
+with `npm ci`.
 
 ```sh
 node web/tests/check-live-service-enquiries.mjs "$expected_image"
 ```
 
 Exit 2 leaves verification pending until the expected image is serving on every replica. Exit 1
-identifies an unusable live page or enquiry link. The visitor probe only sends public GET requests.
+identifies an unusable page, enquiry link, or indexing directive. The probe checks the public sitemap,
+canonical URLs, and language alternates using public GET requests.
 
 With Go 1.27.5, `bash scripts/package-runtime.sh --release` creates `runtime-dist/`;
 `--production-template` creates `runtime-production-dist/`. Both use Svelte and ignore ambient
