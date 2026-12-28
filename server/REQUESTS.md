@@ -231,6 +231,20 @@ after the delivery, or after the end of the hosting when that is later.
   file again and exchanges it for a GitHub token that is used once and never stored. The policy `portal-project-code`
   in devantler-tech/.github lists the repositories it can read, so a new customer project is added there. Without the
   setting the page offers nothing.
+- **The daily check:** once a day `business-site-project-code-check` proves in production that the download still
+  works, before a customer finds out that it does not. It logs in as the portal does, with
+  `--verify-project-code-projection`, compares the repositories GitHub gives it with the reviewed policy
+  `portal-project-code`, and downloads and opens the code of each one. It keeps no code and names no project. A
+  passing run says `project code download: clear`. A failing one names the step:
+
+  | Step     | What to look at                                                           |
+  |----------|---------------------------------------------------------------------------|
+  | `login`  | The identity file, our token broker, or its trust in the portal's account |
+  | `list`   | The policy can't be read or lists no repository                           |
+  | `access` | GitHub gives more or fewer repositories than the policy lists             |
+  | `code`   | A repository on the list can't be downloaded or opened                    |
+
+  A failed run alerts like any other failed job in the cluster.
 
 The terms say who owns the code. Unfinished work and downloads after a cancellation are not covered
 yet (business-site#901).

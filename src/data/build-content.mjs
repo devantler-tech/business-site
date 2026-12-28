@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { constants, openSync, fstatSync, readFileSync, closeSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { constants, openSync, fstatSync, readFileSync, closeSync, existsSync, mkdirSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,11 +30,25 @@ function write(path, bytes) {
   mkdirSync(dirname(fileURLToPath(file)), {recursive:true});
   writeFileSync(file, bytes);
 }
+// A release builds the site once more for every post that waits for its date. The same picture gives the
+// same bytes each time, so a later build in this checkout reads them instead of encoding them again.
+const encodedImages = new URL("node_modules/.cache/content-images/", root);
+async function encode(source, recipe, pipeline) {
+  const file = new URL(`${createHash("sha256").update(source).digest("hex")}-${recipe}-${sharp.versions.sharp}`, encodedImages);
+  if (existsSync(file)) return readFileSync(file);
+  const bytes = await pipeline.toBuffer();
+  mkdirSync(encodedImages, {recursive:true});
+  // Another build may write the same picture at the same time, so it only appears when it is complete.
+  const part = new URL(`${file.href}.${process.pid}`);
+  writeFileSync(part, bytes);
+  renameSync(part, file);
+  return bytes;
+}
 const imageCache = new Map();
 async function image(file) {
   if (imageCache.has(file.href)) return imageCache.get(file.href);
   const source = input(file);
-  const bytes = await sharp(source).rotate().webp({quality:80}).toBuffer();
+  const bytes = await encode(source,"webp-80",sharp(source).rotate().webp({quality:80}));
   const info = await sharp(bytes).metadata();
   // Preserve the public resource namespace for feed readers and bookmarked images.
   const src = `/_astro/${basename(file.pathname).replace(/\.[^.]+$/, "")}.${hash(bytes)}.webp`;
@@ -47,7 +61,8 @@ async function image(file) {
 // reliably show WebP.
 const sharingSize = {width:1200,height:630};
 async function sharingImage(file) {
-  const bytes = await sharp(input(file)).rotate().resize({...sharingSize,fit:"cover"}).jpeg({quality:82,mozjpeg:true}).toBuffer();
+  const source = input(file);
+  const bytes = await encode(source,`jpeg-82-${sharingSize.width}x${sharingSize.height}`,sharp(source).rotate().resize({...sharingSize,fit:"cover"}).jpeg({quality:82,mozjpeg:true}));
   const src = `/_astro/${basename(file.pathname).replace(/\.[^.]+$/, "")}-share.${hash(bytes)}.jpg`;
   write(src,bytes);
   return {src:`https://devantler.tech${src}`,...sharingSize};

@@ -184,7 +184,7 @@ test("an explicit server directory overrides the ordinary suite job default", ()
 
 /** The extra production profile must be built and tested, not a metadata promise. */
 function assertProductionProfile(w) {
-  const steps = w.jobs["test-combined-runtime"].steps;
+  const steps = w.jobs["test-production-runtime"].steps;
   const build = steps.findIndex(
     (s) => s.run === "bash scripts/package-runtime.sh --release --production-template",
   );
@@ -209,41 +209,47 @@ function assertProductionProfile(w) {
   assert.ok(steps.indexOf(archive) > exercise);
   assert.equal(archive.if, undefined);
   assert.ok(archive["continue-on-error"] == null || archive["continue-on-error"] === false);
+  const upload = steps.find((s) => s.with?.name === "business-site-production-container");
+  assert.ok(steps.indexOf(upload) > steps.indexOf(archive), "the publisher needs the tested production image");
+  assert.equal(upload.with.path, "runtime-production-dist/container");
+  assert.equal(upload.with["if-no-files-found"], "error");
+  assert.equal(upload.if, undefined);
+  assert.ok(upload["continue-on-error"] == null || upload["continue-on-error"] === false);
 }
 test("CI exercises the actual production package and image", () => {
   assertProductionProfile(workflow);
   for (const change of [
     (w) => {
-      w.jobs["test-combined-runtime"].steps.find(
+      w.jobs["test-production-runtime"].steps.find(
         (s) => s.run === "bash scripts/package-runtime.sh --release --production-template",
       ).if = "false";
     },
     (w) => {
-      w.jobs["test-combined-runtime"].steps.find(
+      w.jobs["test-production-runtime"].steps.find(
         (s) => s.run === "node scripts/runtime-smoke.test.mjs runtime-production-dist",
       )["continue-on-error"] = true;
     },
     (w) => {
-      delete w.jobs["test-combined-runtime"].steps.find(
+      delete w.jobs["test-production-runtime"].steps.find(
         (s) => s.run === "bash scripts/package-runtime.sh --release --production-template",
       ).env.GH_TOKEN;
     },
     (w) => {
-      w.jobs["test-combined-runtime"].steps = w.jobs["test-combined-runtime"].steps.filter(
+      w.jobs["test-production-runtime"].steps = w.jobs["test-production-runtime"].steps.filter(
         (s) => s.run !== "node scripts/container-smoke.test.mjs business-site:production-test runtime-production-dist",
       );
     },
     (w) => {
-      w.jobs["test-combined-runtime"].steps = w.jobs["test-combined-runtime"].steps.filter(
+      w.jobs["test-production-runtime"].steps = w.jobs["test-production-runtime"].steps.filter(
         (s) => !s.run?.includes("tar -xzf runtime-production-dist/"),
       );
     },
     (w) => {
-      w.jobs["test-combined-runtime"].steps.find((s) => s.run?.includes("tar -xzf runtime-production-dist/")).if =
+      w.jobs["test-production-runtime"].steps.find((s) => s.run?.includes("tar -xzf runtime-production-dist/")).if =
         "false";
     },
     (w) => {
-      w.jobs["test-combined-runtime"].steps.find((s) => s.run?.includes("tar -xzf runtime-production-dist/"))[
+      w.jobs["test-production-runtime"].steps.find((s) => s.run?.includes("tar -xzf runtime-production-dist/"))[
         "continue-on-error"
       ] = true;
     },

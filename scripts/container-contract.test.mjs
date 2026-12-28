@@ -43,12 +43,13 @@ const skippableValidators = [
   'test-portal-quality',
   'test-tenant-admission',
 ];
-const publicationValidators = [...skippableValidators, 'test-combined-runtime'];
+const publicationValidators = [...skippableValidators, 'test-combined-runtime', 'test-production-runtime'];
 const acceptableValidation = job => `contains(fromJSON('["success","skipped"]'), needs.${job}.result)`;
 const publicationCondition = [
   '!cancelled()',
   ...skippableValidators.map(acceptableValidation),
   "needs.test-combined-runtime.result == 'success'",
+  "needs.test-production-runtime.result == 'success'",
   mainPushCondition,
 ].join(' && ');
 
@@ -61,7 +62,7 @@ function allowsPublication(condition, context) {
     if (term === '!cancelled()') return !context.cancelled;
     const result = /^contains\(fromJSON\('([^']+)'\), needs\.([a-z-]+)\.result\)$/.exec(term);
     if (result) return JSON.parse(result[1]).includes(context.needs[result[2]]?.result);
-    const match = /^(github\.(event_name|ref|repository)|needs\.(test-combined-runtime)\.result) == '([^']+)'$/.exec(term);
+    const match = /^(github\.(event_name|ref|repository)|needs\.(test-combined-runtime|test-production-runtime)\.result) == '([^']+)'$/.exec(term);
     assert.ok(match, 'Unexpected publication expression; update the bounded evaluator deliberately.');
     const actual = match[2] ? context.github[match[2]] : context.needs[match[3]]?.result;
     return actual === match[4];
@@ -125,13 +126,19 @@ test('the final required check rejects absent or unsuccessful main publication',
 
 test('the base image must carry its publisher signature before the first container build', async () => {
   const yaml = await import('js-yaml');
-  const { steps } = yaml.load(readFileSync('.github/workflows/ci.yaml', 'utf8')).jobs['test-combined-runtime'];
-  const verify = steps.findIndex(step => step.run?.includes('cosign verify'));
-  const install = steps.findIndex(step => step.uses?.startsWith('sigstore/cosign-installer@'));
-  assert.ok(install >= 0 && install < verify, 'Cosign must be installed before the signature check.');
-  assert.ok(verify < steps.findIndex(step => step.run?.includes('docker build')), 'The check must run before any build.');
-  assert.equal(steps[verify].if, undefined);
-  assert.ok(!steps[verify]['continue-on-error']);
+  const { jobs } = yaml.load(readFileSync('.github/workflows/ci.yaml', 'utf8'));
+  const checks = new Set();
+  for (const { steps } of [jobs['test-combined-runtime'], jobs['test-production-runtime']]) {
+    const verify = steps.findIndex(step => step.run?.includes('cosign verify'));
+    const install = steps.findIndex(step => step.uses?.startsWith('sigstore/cosign-installer@'));
+    assert.ok(install >= 0 && install < verify, 'Cosign must be installed before the signature check.');
+    assert.ok(verify < steps.findIndex(step => step.run?.includes('docker build')), 'The check must run before any build.');
+    assert.equal(steps[verify].if, undefined);
+    assert.ok(!steps[verify]['continue-on-error']);
+    checks.add(steps[verify].run);
+  }
+  assert.equal(checks.size, 1, 'Both containers need the same signature check.');
+  const [signatureCheck] = checks;
 
   const digest = `sha256:${'a'.repeat(64)}`;
   const fixture = mkdtempSync(path.join(tmpdir(), 'base-image-'));
@@ -142,7 +149,7 @@ test('the base image must carry its publisher signature before the first contain
 `, { mode: 0o755 });
     const check = from => {
       writeFileSync(path.join(fixture, 'Dockerfile'), `${from}\nWORKDIR /app\n`);
-      return spawnSync('bash', ['-e', '-o', 'pipefail', '-c', steps[verify].run], {
+      return spawnSync('bash', ['-e', '-o', 'pipefail', '-c', signatureCheck], {
         cwd: fixture, env: { PATH: `${fixture}:${process.env.PATH}` }, timeout: 5000, encoding: 'utf8',
       }).status === 0;
     };
@@ -274,8 +281,10 @@ function assertCI(w) {
   assert.ok(w.jobs['test-portal-quality']['continue-on-error'] == null || w.jobs['test-portal-quality']['continue-on-error'] === false);
   assert.equal(w.jobs['test-portal-identity'].if, undefined);
   assert.equal(w.jobs['test-portal-flows'].if, undefined);
-  assert.equal(w.jobs['test-combined-runtime'].if, undefined);
-  assert.equal(w.jobs['test-combined-runtime'].needs, undefined);
+  for (const job of ['test-combined-runtime', 'test-production-runtime']) {
+    assert.equal(w.jobs[job].if, undefined);
+    assert.equal(w.jobs[job].needs, undefined);
+  }
   const steps = w.jobs['test-combined-runtime'].steps;
   const build = steps.findIndex(s => s.run?.includes('docker build --file Dockerfile'));
   const smoke = steps.findIndex(s => s.run === 'node scripts/container-smoke.test.mjs business-site:test runtime-dist');
@@ -315,6 +324,7 @@ test('CI must exercise and retain the actual container before distribution', asy
     w => { w.jobs['test-portal-flows'].if = 'false'; },
     w => { w.jobs['test-combined-runtime'].needs = ['test-portal-flows']; },
     w => { w.jobs['test-combined-runtime'].if = 'false'; },
+    w => { w.jobs['test-production-runtime'].if = 'false'; },
     w => { w.jobs['test-combined-runtime'].steps.find(s => s.run?.includes('docker build --file Dockerfile')).if = 'false'; },
     w => { w.jobs['test-combined-runtime'].steps.find(s => s.run?.includes('node scripts/container-smoke.test.mjs'))['continue-on-error'] = true; },
     w => { w.jobs['test-combined-runtime'].steps.find(s => s.with?.name === 'business-site-container').with.path = '.'; },
@@ -326,6 +336,7 @@ test('CI must exercise and retain the actual container before distribution', asy
     w => { w.jobs['publish-container'].needs = w.jobs['publish-container'].needs.filter(n => n !== 'audit-docs'); },
     w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace(`${acceptableValidation('audit-docs')} && `, ''); },
     w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace("needs.test-combined-runtime.result == 'success'", acceptableValidation('test-combined-runtime')); },
+    w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace("needs.test-production-runtime.result == 'success'", acceptableValidation('test-production-runtime')); },
     w => { w.jobs['publish-container'].if = `true || (${w.jobs['publish-container'].if})`; },
     w => { w.jobs['publish-container'].secrets = 'inherit'; },
   ]) {
@@ -346,9 +357,12 @@ function assertPublisher(w) {
   assert.deepEqual(j.permissions, { contents: 'read', actions: 'read', packages: 'write', 'id-token': 'write' });
   const steps = j.steps;
   assert.equal(steps.find(s => s.uses?.startsWith('actions/checkout@')).with.ref, '${{ github.sha }}');
-  const download = steps.find(s => s.uses?.startsWith('actions/download-artifact@'));
-  assert.equal(download.with['run-id'], '${{ github.run_id }}');
-  assert.equal(download.with.name, 'business-site-container');
+  const downloads = steps.filter(s => s.uses?.startsWith('actions/download-artifact@'));
+  assert.deepEqual(downloads.map(s => s.with.name), ['business-site-container', 'business-site-production-container']);
+  for (const download of downloads) {
+    assert.equal(download.with['run-id'], '${{ github.run_id }}');
+    assert.equal(download.with.path, 'runtime-dist/container');
+  }
   const exercise = steps.findIndex(s => s.run?.includes('node scripts/container-smoke.test.mjs business-site:test runtime-dist'));
   const publish = steps.findIndex(s => s.run?.includes('docker push'));
   const verify = steps.findIndex(s => s.run?.includes('cosign verify '));
@@ -378,6 +392,7 @@ test('publication accepts only successful same-repository main push CI and tests
     w => { w.on = { workflow_run: { workflows: ['CI'], types: ['completed'], branches: ['main'] } }; },
     w => { w.jobs['publish-container'].steps.find(s => s.uses?.startsWith('actions/checkout@')).with.ref = 'main'; },
     w => { delete w.jobs['publish-container'].steps.find(s => s.uses?.startsWith('actions/download-artifact@')).with['run-id']; },
+    w => { delete w.jobs['publish-container'].steps.findLast(s => s.uses?.startsWith('actions/download-artifact@')).with['run-id']; },
     w => { w.jobs['publish-container'].steps.find(s => s.run?.includes('cosign verify '))['continue-on-error'] = true; },
     w => { w.jobs['publish-container'].steps.find(s => s.run?.includes('node scripts/container-smoke.test.mjs "$PUBLISHED_IMAGE"')).if = 'false'; },
     w => { w.jobs['publish-container'].steps = w.jobs['publish-container'].steps.filter(s => !s.uses?.startsWith('actions/setup-go@')); },

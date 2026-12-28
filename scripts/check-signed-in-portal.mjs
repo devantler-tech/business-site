@@ -904,9 +904,9 @@ async function shareOffer(office, request, version, { scope, deliverables, oneTi
   await press(office, `Share version ${version} for review`);
 }
 
-/** Wait for one email. The portal sends the emails in its queue once a minute. */
-async function emailed(to, subject) {
-  const query = encodeURIComponent(`to:${to} subject:"${subject}"`);
+/** Wait for one email, if need be the one with these words. The portal sends the emails in its queue once a minute. */
+async function emailed(to, subject, words = "") {
+  const query = encodeURIComponent(`to:${to} subject:"${subject}"${words && ` "${words}"`}`);
   return until(
     `the email "${subject}"`,
     async () => {
@@ -1277,8 +1277,246 @@ async function ownView(page, request) {
   return page.locator("main").innerText();
 }
 
+async function openAfterPortalRestart(page, url) {
+  try {
+    return await page.goto(url);
+  } catch (error) {
+    // Docker can notify Chromium of a network change as the old container goes away.
+    if (!(error instanceof Error) || !error.message.includes("net::ERR_NETWORK_CHANGED")) throw error;
+  }
+  return page.goto(url);
+}
+
 const workspaceOf = (request) =>
   sql(`\\connect portal\nSELECT client_id FROM portal_requests WHERE id='${request}';\n`).toString().trim();
+
+/** Declining lets the customer edit the request and accept only the new offer. */
+async function declinesOffer(office, customer) {
+  const { page, request, offer } = customer;
+  const path = `/requests/${request}?lang=en`;
+  await page.goto(portal + path);
+  await press(page, "Review before accepting");
+  await page.check("#confirm-proposal");
+  const ways = new Map();
+  await remember(page, request, ways);
+  const stale = [...ways.values()].find((way) => way.post && way.path.endsWith("/proposal-acceptance"));
+  assert.ok(stale, "the check did not find the original proposal's acceptance form");
+  await press(page, "Yes, decline this proposal");
+  assert.equal(await page.getByText("Proposal declined", { exact: true }).count(), 1);
+  assert.equal(await page.getByRole("button", { name: "Review before accepting", exact: true }).count(), 0);
+
+  await page.getByRole("link", { name: "Edit request", exact: true }).click();
+  const revisedBrief = "Add a page for seasonal bicycle repairs.";
+  await page.fill("#request-brief", revisedBrief);
+  await press(page, "Save changes");
+  assert.equal(await page.getByText(revisedBrief, { exact: true }).count(), 1);
+  const revisedScope = "Four pages, including seasonal repairs.";
+  await shareOffer(office, request, 2, { ...offer, scope: revisedScope });
+
+  const old = await answerTo(page, stale);
+  assert.equal(old.status, 409, "the declined proposal was still available for acceptance");
+  await acceptOffer(page, request);
+  await page.goto(portal + path);
+  await unfold(page);
+  const agreement = page.getByRole("region", { name: "Recorded acceptance", exact: true });
+  assert.equal(await agreement.count(), 1, "there is more than one recorded acceptance");
+  assert.match(await agreement.innerText(), /Version 2/);
+  assert.equal(await agreement.getByText(revisedScope, { exact: true }).count(), 1);
+  step("The customer declines an offer, edits the request and accepts only the revised version.");
+}
+
+/** Record a delivery by hand, then read the customer's single response from both sides. */
+async function deliversProject(office, customer, other) {
+  const { page, request } = customer;
+  const customerPath = `/requests/${request}?lang=en`;
+  const operatorURL = `${portal}/operator/requests/${request}?lang=en`;
+  const evidence = "Delivered the fictional bakery website.";
+  const answer = "Please make the opening hours easier to find.";
+  const feedback = page.locator("#project-feedback");
+  assert.equal(await feedback.count(), 0, "the customer can give delivery feedback before delivery");
+
+  assert.equal((await office.goto(operatorURL)).status(), 200);
+  await office.locator("#handoff-outcome").selectOption("complete");
+  await office.locator("#delivery-evidence").fill(evidence);
+  await press(office, "Record delivered work");
+
+  assert.equal((await page.goto(portal + customerPath)).status(), 200);
+  assert.equal(
+    await page.locator("#project-progress").getByText("Delivered to you", { exact: true }).count(),
+    1,
+    "the customer does not see their verified delivery",
+  );
+  assert.ok(!(await page.locator("main").innerText()).includes(evidence), "the customer sees the operator's note");
+  await feedback.locator("#feedback-outcome").selectOption("problem");
+  await feedback.locator("#feedback-details").fill(answer);
+  await press(page, "Send feedback");
+
+  assert.equal((await page.reload()).status(), 200);
+  assert.equal(await feedback.getByRole("heading", { name: "Your feedback was received", exact: true }).count(), 1);
+  assert.equal(await feedback.getByText(answer, { exact: true }).count(), 1);
+  assert.equal(await feedback.locator("form").count(), 0, "the customer can give feedback a second time");
+
+  assert.equal((await office.goto(operatorURL)).status(), 200);
+  const updates = office.locator("#project-progress");
+  assert.equal(await updates.getByRole("heading", { name: "Customer feedback", exact: true }).count(), 1);
+  assert.equal(await updates.getByText(answer, { exact: true }).count(), 1);
+  assert.equal(await updates.getByText(evidence, { exact: true }).count(), 1);
+
+  const unrelated = await answerTo(other.page, { path: customerPath });
+  assert.equal(unrelated.status, 404, "another customer could open the delivered project");
+  for (const text of ["Delivered to you", evidence, answer]) {
+    assert.ok(!unrelated.text.includes(text), "another customer sees delivery or feedback");
+  }
+  step("The operator records delivery, the customer gives feedback once, and only the right people can read it.");
+}
+
+/** An accepted offer can still be cancelled until the customer orders it. */
+async function cancelsRequest({ page, request }) {
+  const requestPath = `/requests/${request}?lang=en`;
+  const row = `a.request-history-row[href$="${requestPath}"]`;
+  assert.equal((await page.goto(`${portal}/requests?lang=en`)).status(), 200);
+  await page.locator(row).click();
+  await page.getByRole("link", { name: "Cancel this request", exact: true }).click();
+  const warning = page.locator("#cancellation-notice");
+  assert.match(await warning.innerText(), /Your acceptance of the quote \(version 2\) lapses/);
+  assert.match(await warning.innerText(), /nothing to pay and nothing to get back/);
+  assert.equal(await page.locator("#confirm-cancellation").isChecked(), false);
+  assert.equal(await page.getByRole("button", { name: "Cancel the request", exact: true }).isDisabled(), true);
+
+  await page.getByRole("link", { name: "Keep the request", exact: true }).click();
+  assert.equal((await page.goto(`${portal}/requests?lang=en`)).status(), 200);
+  assert.equal(await page.locator(row).isVisible(), true, "reading the warning cancelled the request");
+  await page.locator(row).click();
+  await page.getByRole("link", { name: "Cancel this request", exact: true }).click();
+  await page.locator("#confirm-cancellation").check();
+  await press(page, "Cancel the request");
+  assert.match(await page.locator("main").innerText(), /Request cancelled/);
+
+  assert.equal((await page.goto(`${portal}/requests?lang=en`)).status(), 200);
+  const archive = page.locator("details.cancelled-requests");
+  assert.equal(await page.locator(row).count(), 1, "the cancelled request also appears in the active list");
+  await archive.locator("summary").click();
+  await archive.locator(row).click();
+  assert.match(await page.locator("main").innerText(), /You owe nothing for it/);
+  step(
+    "The customer confirms cancellation of an unordered request. It leaves the active list and stays in cancelled requests.",
+  );
+}
+
+/** Give this fictional order a billing period that has already started in the disposable database. */
+function startsBilling(request) {
+  assert.match(request, /^[A-Z2-7]{26}$/);
+  const order = sql(`\\connect portal
+UPDATE portal_orders
+   SET monthly_from = date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Copenhagen') - interval '1 month'
+ WHERE request_id = '${request}' AND collection = 'invoice' AND monthly_minor > 0
+ RETURNING id;
+`).toString().trim();
+  assert.match(order, /^\S{10,}$/, "the fixture did not find one monthly invoice order");
+  return order;
+}
+
+/** An invoice customer orders a Pace, changes it and ends it, and sees the new monthly total each time. */
+async function managesPace(office, { page, request, email, offer }, order) {
+  const url = `${portal}/requests/${request}?lang=en`;
+  const review = page.locator("#pace-review");
+  const plans = page.locator("#pace-plan");
+  assert.equal((await page.goto(url)).status(), 200);
+  assert.match(await review.innerText(), /You can order Pace once the project is marked complete\./);
+  assert.equal(await plans.count(), 0, "the customer can order Pace before the project is complete");
+
+  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
+  await office.locator("#final-decision").check();
+  await press(office, "Mark the whole project complete");
+
+  /** Agree to the choice on the page. Its total has to be right before the customer agrees, and after. */
+  const agree = async (total, button) => {
+    const form = review.locator("form[data-consent]");
+    const prices = (await review.locator(".pace-plan-prices").innerText()).replaceAll(",", "");
+    assert.match(prices, new RegExp(`New monthly total incl\\. VAT\\s+${total} DKK\\b`));
+    const month = await review.locator(".pace-plan-prices time").innerText();
+    assert.match(month, /^\w+ \d{4}$/, "the page does not name the first month at the new price");
+    const send = form.getByRole("button", { name: button, exact: true });
+    for (const box of await form.getByRole("checkbox").all()) {
+      assert.equal(await send.isDisabled(), true, "the customer can order Pace before every box is ticked");
+      await box.check();
+    }
+    await press(page, button);
+    return month;
+  };
+  const orders = async (plan, price) => {
+    assert.equal((await page.goto(url)).status(), 200);
+    await plans.selectOption(`pace-${plan.toLowerCase()}`);
+    await press(page, "Review monthly price");
+    const total = offer.monthly + price;
+    const month = await agree(total, "Order with obligation to pay");
+    const agreed = (await review.innerText()).replaceAll(",", "");
+    assert.ok(agreed.includes(`${plan} Pace starts in ${month} at ${price} DKK a month including VAT.`), agreed);
+    assert.equal(await plans.count(), 0, "the customer can order a second Pace before the first one starts");
+    return { total, month };
+  };
+
+  const slow = await orders("Slow", 500);
+  // A plan can only be changed once it runs, so the first one starts this month instead of the next.
+  const started = sql(`\\connect portal
+UPDATE portal_pace_agreements
+   SET effective_month = date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Copenhagen')
+ WHERE order_id = '${order}' AND addon_id = 'pace-slow'
+ RETURNING id;
+`).toString().trim();
+  assert.match(started, /^\S{10,}$/, "the fixture did not find one Pace agreement");
+  const medium = await orders("Medium", 1500);
+
+  await page.getByRole("link", { name: "Review ending Pace", exact: true }).click();
+  await review.locator(".pace-plan-prices").waitFor();
+  const end = await agree(offer.monthly, "End Pace");
+  const ended = `Pace ends from ${end}. Your monthly total from then is ${offer.monthly} DKK including VAT.`;
+  assert.ok((await review.innerText()).includes(ended), "the page does not show that Pace ends");
+
+  for (const [plan, { total, month }] of Object.entries({ Slow: slow, Medium: medium })) {
+    const mail = await emailed(email, "Pace change confirmation", `${plan} Pace costs`);
+    const text = mail.Text.replace(/(\d),(?=\d{3}\b)/g, "$1");
+    assert.ok(text.includes(`the monthly total is ${total} DKK including VAT.`), "the email shows another total");
+    assert.ok(text.includes(`The agreement begins in ${month}.`), "the email shows another first month");
+  }
+  const goodbye = await emailed(email, "Pace cancellation confirmation");
+  assert.ok(goodbye.Text.includes(`Pace ends from ${end}.`), "the email shows another last month of Pace");
+  assert.ok(goodbye.Text.includes(`from then is ${offer.monthly} DKK`), "the email shows another total");
+  step(
+    "With the project complete, the customer orders a Pace by invoice, changes it and ends it. The page shows the new monthly total before each choice, and the emails repeat it.",
+  );
+}
+
+/** An invoice customer sees the same last billed month before and after ending hosting. */
+async function endsHosting({ page, request, email }, order) {
+  const url = `${portal}/requests/${request}?lang=en`;
+  assert.equal((await page.goto(url)).status(), 200);
+  const review = page.locator("#billing-end details").filter({ hasText: "Review ending hosting" });
+  await review.locator("summary").click();
+  const month = (await review.innerText()).match(/Hosting and monthly add-ons run through (\d{4}-\d{2})\./)?.[1];
+  assert.ok(month, "the warning does not name the last billed month");
+  const confirmation = review.getByRole("checkbox", {
+    name: "I agree to end hosting and monthly billing as shown above.",
+  });
+  const end = review.getByRole("button", { name: "End monthly billing", exact: true });
+  assert.equal(await confirmation.isChecked(), false);
+  assert.equal(await end.isDisabled(), true, "the customer can end hosting without agreeing to the warning");
+  await confirmation.check();
+  await press(page, "End monthly billing");
+  assert.match(await page.locator(".recorded-order").innerText(), /Monthly billing ends/);
+  assert.equal(await page.locator(".recorded-order").getByText(`after ${month}`, { exact: true }).count(), 1);
+  assert.equal(await review.count(), 0, "hosting can still be ended again");
+
+  const ending = await emailed(email, "Your monthly services are ending");
+  const monthInMail = new Intl.DateTimeFormat("en-GB", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${month}-01T00:00:00Z`));
+  assert.ok(ending.Text.includes(`You have ended hosting on order ${order}.`), "the email does not name the order");
+  assert.ok(ending.Text.includes(`The last month you pay for is ${monthInMail}.`), "the email shows another last month");
+  step("The customer agrees to end hosting. The warning, receipt and email agree on the last billed month.");
+}
 
 async function strangers(browser, office, restart) {
   const visitor = await visit(browser);
@@ -1378,7 +1616,7 @@ async function strangers(browser, office, restart) {
   );
 
   await acceptOffer(sara.page, sara.request);
-  await acceptOffer(dan.page, dan.request);
+  await declinesOffer(office, dan);
   await orderByInvoice(sara.page, sara, sara.request, () => remember(sara.page, sara.request, sara.ways));
   await sara.page.goto(`${portal}/requests/${sara.request}?lang=en`);
   await remember(sara.page, sara.request, sara.ways);
@@ -1396,16 +1634,23 @@ async function strangers(browser, office, restart) {
     "Both accept their offers, and the first one orders by invoice. The other customer can't open or change the order or download its confirmation.",
   );
 
+  await deliversProject(office, sara, dan);
+
   await restart(false);
-  assert.equal((await visitor.goto(`${portal}/sign-up`)).status(), 404, "sign-up is still open");
+  assert.equal((await openAfterPortalRestart(visitor, `${portal}/sign-up`)).status(), 404, "sign-up is still open");
   for (const person of [sara, dan]) {
-    const answer = await person.page.goto(`${portal}/requests/${person.request}?lang=${person.lang}`);
+    const answer = await openAfterPortalRestart(person.page, `${portal}/requests/${person.request}?lang=${person.lang}`);
     assert.equal(answer.status(), 200, "switching sign-up off signed a customer out");
     assert.ok((await person.page.locator("main").innerText()).includes(person.title));
   }
   step(
     "The one setting is switched off again. Sign-up is gone, and both customers are still signed in to their own requests.",
   );
+
+  await cancelsRequest(dan);
+  const order = startsBilling(sara.request);
+  await managesPace(office, sara, order);
+  await endsHosting(sara, order);
 }
 
 async function main() {
