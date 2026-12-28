@@ -1017,3 +1017,9 @@ backfilled. The runtime may read and add rows, never change them. Apply v131 to 
 The migration gives the list from v115 room for a closed sign-in and its last day. Nothing is backfilled, but every closed
 sign-in that is already due is announced, in one email. A row goes with the portal's own history of that person. The
 runtime's permissions don't change. Apply v132 to both stores before deploying the runtime.
+
+## v133 lets the operator record a project's repository
+
+The migration lets only the newest repository of another customer's project keep a code download back, so a mistake that
+was corrected no longer does. Nothing is backfilled. The runtime may now read and add rows in the table from v58, never
+change them. Apply v133 to both stores before deploying the runtime.

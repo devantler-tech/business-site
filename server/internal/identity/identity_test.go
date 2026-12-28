@@ -169,7 +169,7 @@ GRANT SELECT,INSERT ON portal_proposal_declines TO portal_runtime;
 GRANT SELECT,INSERT ON portal_request_revisions,portal_agent_offer_drafts,portal_project_progress,portal_project_progress_notes,portal_project_progress_answers TO portal_runtime;
 GRANT SELECT ON portal_project_handoffs TO portal_runtime;
 GRANT SELECT ON portal_project_feedback TO portal_runtime;
-GRANT SELECT,INSERT ON portal_feedback_follow_ups,portal_code_downloads TO portal_runtime;
+GRANT SELECT,INSERT ON portal_feedback_follow_ups,portal_code_downloads,portal_work_targets TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_code(text,text,text,text,uuid) TO portal_runtime;
 GRANT SELECT,INSERT ON portal_review_invitation_opt_outs TO portal_runtime;
 GRANT SELECT,INSERT ON portal_issue_reports TO portal_runtime;
