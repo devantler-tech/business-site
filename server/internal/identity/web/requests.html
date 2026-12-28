@@ -251,7 +251,7 @@
     </p>
     {{end}}
   {{end}}
-  {{if not .InternalOption}}<p id="order-privacy" class="request-brief">{{if eq .Lang "da"}}Jeg deler dine kontakt- og fakturaoplysninger med Numina til regnskab og fakturaer og med Stripe, hvis du betaler med kort eller MobilePay. Læs mere under <a href="{{public .Lang}}privacy/">Privatliv og cookies</a>.{{else}}I share your contact and billing details with Numina for accounting and invoices and, if you pay by card or MobilePay, with Stripe. Read more under <a href="{{public .Lang}}privacy/">Privacy and cookies</a>.{{end}}</p>{{end}}
+  {{if not .InternalOption}}<p id="order-privacy" class="request-brief">{{if eq .Lang "da"}}Jeg deler dine kontakt- og fakturaoplysninger med Numina til regnskab og fakturaer og med Stripe, hvis du betaler med kort eller Vipps. Læs mere under <a href="{{public .Lang}}privacy/">Privatliv og cookies</a>.{{else}}I share your contact and billing details with Numina for accounting and invoices and, if you pay by card or Vipps, with Stripe. Read more under <a href="{{public .Lang}}privacy/">Privacy and cookies</a>.{{end}}</p>{{end}}
   <p data-consent-hint hidden>{{if eq .Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
   {{if .InternalOption}}<button type="submit">{{if eq .Lang "da"}}Afgiv intern bestilling{{else}}Place internal order{{end}}</button>
   {{- else}}<button type="submit" aria-describedby="order-privacy">{{if eq .Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>{{end}}

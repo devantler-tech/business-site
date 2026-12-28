@@ -865,7 +865,7 @@ func TestCardOfferNamesThePaymentMethodsThatApply(t *testing.T) {
 	b, _, _, _ := euOrderFixture(t)
 	shareNewOffer(t, b)
 	invoice := map[string]string{"en": "Invoice (bank transfer)", "da": "Faktura (bankoverførsel)"}
-	card := map[string]string{"en": "Card or MobilePay through Stripe", "da": "Kort eller MobilePay via Stripe"}
+	card := map[string]string{"en": "Card or Vipps through Stripe", "da": "Kort eller Vipps via Stripe"}
 	label := map[string]string{"en": "Accepted payment methods: ", "da": "Betalingsmåder: "}
 	danishOnly := map[string]string{"en": ". Customers in Denmark can also pay by invoice (bank transfer).", "da": ". Kunder i Danmark kan også betale med faktura (bankoverførsel)."}
 	for _, customer := range []struct {

@@ -14,8 +14,8 @@ import (
 // gets none.
 func TestOrderPageSaysWhoReceivesTheDetails(t *testing.T) {
 	for lang, want := range map[string]struct{ line, href string }{
-		"en": {"I share your contact and billing details with Numina for accounting and invoices and, if you pay by card or MobilePay, with Stripe. Read more under Privacy and cookies.", "/privacy/"},
-		"da": {"Jeg deler dine kontakt- og fakturaoplysninger med Numina til regnskab og fakturaer og med Stripe, hvis du betaler med kort eller MobilePay. Læs mere under Privatliv og cookies.", "/da/privacy/"},
+		"en": {"I share your contact and billing details with Numina for accounting and invoices and, if you pay by card or Vipps, with Stripe. Read more under Privacy and cookies.", "/privacy/"},
+		"da": {"Jeg deler dine kontakt- og fakturaoplysninger med Numina til regnskab og fakturaer og med Stripe, hvis du betaler med kort eller Vipps. Læs mere under Privatliv og cookies.", "/da/privacy/"},
 	} {
 		for _, option := range []struct {
 			name                    string

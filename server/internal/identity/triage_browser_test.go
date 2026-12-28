@@ -154,8 +154,8 @@ func TestOperatorOrderDescribesPaymentProvider(t *testing.T) {
 		lang, name, collection, paymentCopy string
 		oneTime, monthly                    int64
 	}{
-		{"en", "one-time", "card", "Payment: Card or MobilePay through Stripe.", 600000, 0},
-		{"da", "one-time", "card", "Betaling: Kort eller MobilePay via Stripe.", 600000, 0},
+		{"en", "one-time", "card", "Payment: Card or Vipps through Stripe.", 600000, 0},
+		{"da", "one-time", "card", "Betaling: Kort eller Vipps via Stripe.", 600000, 0},
 		{"en", "monthly", "card", "Payment: Card through Stripe.", 0, 30000},
 		{"da", "monthly", "card", "Betaling: Kort via Stripe.", 0, 30000},
 		{"en", "invoice", "invoice", "The client pays by invoice. The portal creates, books and sends each invoice in Numina and reads the payment from there.", 600000, 30000},

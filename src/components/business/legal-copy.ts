@@ -16,14 +16,14 @@ export type LegalBlock = string | { list: readonly string[] } | { links: Readonl
 export interface LegalSection { title: string, blocks: readonly LegalBlock[] }
 export interface LegalPage { title: string, description: string, intro: string, updated: string, sections: readonly LegalSection[], offerProfile?: 'pace', version?: string }
 
-const updated = { en: 'Last updated 17 December 2026.', da: 'Senest opdateret 17. december 2026.' } as const
+const updated = { en: 'Last updated 12 January 2027.', da: 'Senest opdateret 12. januar 2027.' } as const
 
 /**
- * The day the revised offer goes live (#891): the release whose production-template
- * package turns FEATURE_OFFER_COPY on. MERGE STEP: set this to that release's publication
- * day before merging. The revised terms and the privacy notice's hosting text show it.
+ * The day the revised terms and the hosting text of the privacy notice were last
+ * published with a change: 12 January 2027, when MobilePay became Vipps (#1604).
+ * MERGE STEP: set this and the other "last updated" lines to the release day if it differs.
  */
-export const revisedOfferPublished = '2026-12-18'
+export const revisedOfferPublished = '2027-01-12'
 const months = {
   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
   da: ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december']
@@ -38,9 +38,9 @@ const revisedUpdated = {
   da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`
 } as const
 /** The terms' own date. MERGE STEP: the day the changed terms are published. */
-export const termsUpdated = { en: 'Last updated 27 December 2026.', da: 'Senest opdateret 27. december 2026.' } as const
-const portalUpdated = { en: 'Last updated 27 December 2026.', da: 'Senest opdateret 27. december 2026.' } as const
-const statisticsUpdated = { en: 'Last updated 20 December 2026.', da: 'Senest opdateret 20. december 2026.' } as const
+export const termsUpdated = { en: 'Last updated 12 January 2027.', da: 'Senest opdateret 12. januar 2027.' } as const
+const portalUpdated = { en: 'Last updated 12 January 2027.', da: 'Senest opdateret 12. januar 2027.' } as const
+const statisticsUpdated = { en: 'Last updated 12 January 2027.', da: 'Senest opdateret 12. januar 2027.' } as const
 /** The AI services in running text, named as in the processor list. */
 const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const
 const companyPath = { en: '/company/', da: '/da/company/' } as const
@@ -188,7 +188,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
           `AI services from ${aiServices.en}, which help me run the platform and can read its technical logs. The data may be processed in the USA, and those transfers rely on the EU standard contractual clauses;`,
           portal ? 'my email provider, and Amazon Web Services for sign-in and portal emails;' : 'my email provider;',
           'Numina, for accounting and invoices;',
-          'Stripe, if you pay by card or MobilePay. Your card details go to Stripe and never reach me. Stripe also receives your billing address and any VAT number for the invoice, and uses payment data for its own fraud prevention and legal duties' + (portal ? ';' : '.'),
+          'Stripe, if you pay by card or Vipps. Your card details go to Stripe and never reach me. Stripe also receives your billing address and any VAT number for the invoice, and uses payment data for its own fraud prevention and legal duties' + (portal ? ';' : '.'),
           ...(portal ? ['GitHub, only if you choose to sign in with GitHub.'] : [])
             ]
           },
@@ -324,7 +324,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
           `AI-tjenester fra ${aiServices.da}, som hjælper mig med at drive platformen og kan læse dens tekniske logs. Oplysningerne kan blive behandlet i USA, og overførslerne bygger på EU’s standardkontraktbestemmelser,`,
           portal ? 'min e-mailudbyder og Amazon Web Services til e-mails om login og portalen,' : 'min e-mailudbyder,',
           'Numina til regnskab og fakturaer,',
-          'Stripe, hvis du betaler med kort eller MobilePay. Dine kortoplysninger går til Stripe og kommer aldrig frem til mig. Stripe modtager også din fakturaadresse og et eventuelt momsnummer til fakturaen og bruger betalingsoplysninger til egen forebyggelse af svindel og egne lovkrav' + (portal ? ',' : '.'),
+          'Stripe, hvis du betaler med kort eller Vipps. Dine kortoplysninger går til Stripe og kommer aldrig frem til mig. Stripe modtager også din fakturaadresse og et eventuelt momsnummer til fakturaen og bruger betalingsoplysninger til egen forebyggelse af svindel og egne lovkrav' + (portal ? ',' : '.'),
           ...(portal ? ['GitHub, kun hvis du vælger at logge ind med GitHub.'] : [])
             ]
           },
@@ -391,7 +391,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
       {
         title: 'Payment and delivery',
         blocks: [
-          'Your proposal states when to pay. You pay by invoice, or by card or MobilePay where the proposal offers it. Invoices are issued through Numina; card and MobilePay payments go through Stripe. Payment by invoice is only for customers in Denmark. Monthly payments through Stripe are by card only.',
+          'Your proposal states when to pay. You pay by invoice, or by card or Vipps where the proposal offers it. Invoices are issued through Numina; card and Vipps payments go through Stripe. Payment by invoice is only for customers in Denmark. Monthly payments through Stripe are by card only.',
           `If you pay for monthly services by card, you can withdraw your permission for future card payments at any time. Write to ${company.email}. This does not end the agreement, even if the portal shows the monthly payment as cancelled. We then agree on how you pay from now on if you want to continue. You can also dispute a payment with your bank.`,
           'Your proposal states the schedule. For a project order, the delivery window starts on the day you order. Work can begin once any required payment is confirmed. You can try the result before it goes live.',
           `When the agreed scope is delivered, I ask you to confirm that it works and to share feedback for the final polish. Your feedback covers the scope in your proposal. ${revisedOffer
@@ -555,7 +555,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
       {
         title: 'Betaling og levering',
         blocks: [
-          'Dit tilbud oplyser, hvornår du skal betale. Du betaler via faktura eller med kort eller MobilePay, hvis tilbuddet giver mulighed for det. Fakturaer udstedes gennem Numina; betaling med kort og MobilePay sker gennem Stripe. Betaling via faktura er kun for kunder i Danmark. Månedlige betalinger gennem Stripe sker kun med kort.',
+          'Dit tilbud oplyser, hvornår du skal betale. Du betaler via faktura eller med kort eller Vipps, hvis tilbuddet giver mulighed for det. Fakturaer udstedes gennem Numina; betaling med kort og Vipps sker gennem Stripe. Betaling via faktura er kun for kunder i Danmark. Månedlige betalinger gennem Stripe sker kun med kort.',
           `Betaler du månedlige ydelser med kort, kan du altid trække din tilladelse til fremtidige betalinger på kortet tilbage. Skriv til ${company.email}. Det opsiger ikke aftalen, selv om portalen viser den månedlige betaling som opsagt. Vi aftaler så, hvordan du betaler fremover, hvis du vil fortsætte. Du kan også gøre indsigelse mod en betaling hos din bank.`,
           'Dit tilbud oplyser tidsplanen. Ved en projektbestilling regnes leveringsfristen fra den dag, du bestiller. Arbejdet kan begynde, når en eventuel påkrævet betaling er bekræftet. Du kan afprøve resultatet, før det går i luften.',
           `Når det aftalte omfang er leveret, beder jeg dig bekræfte, at det virker, og give feedback til den sidste finpudsning. Din feedback gælder det omfang, der står i dit tilbud. ${revisedOffer
