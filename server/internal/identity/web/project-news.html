@@ -13,18 +13,17 @@
     <input type="hidden" name="submission_key" value="{{.Form.Key}}">
     {{if .Form.Post}}<input type="hidden" name="post" value="{{.Form.Post}}"><input type="hidden" name="version" value="{{.Form.Version}}">{{end}}
     <label for="news-day">{{if eq .Lang `da`}}Dato{{else}}Date{{end}}</label>
-    <input id="news-day" name="day" type="date" min="2000-01-01" max="{{.Today}}" value="{{.Form.Day}}" required aria-describedby="news-day-help" {{if .Form.BadDay}}aria-invalid="true"{{end}}>
+    <input id="news-day" name="day" type="date" min="2000-01-01" max="{{.Today}}" value="{{.Form.Day}}" required aria-describedby="news-day-help" aria-invalid="{{if .Form.BadDay}}true{{else}}false{{end}}">
     <p id="news-day-help" class="field-limit">{{if eq .Lang `da`}}Den dag, nyheden er fra. Den kan ikke ligge i fremtiden.{{else}}The day the post is from. It can’t be in the future.{{end}}</p>
     {{$both := gt (len .Form.Texts) 1}}
+    <p id="news-limits" class="field-limit">{{if eq .Lang `da`}}Titlen må højst have 60 tegn og teksten højst 10.000. En tom linje giver et nyt afsnit.{{else}}A title has up to 60 characters and a text up to 10,000. An empty line starts a new paragraph.{{end}}</p>
     {{range .Form.Texts}}
     {{$bad_title := .BadTitle}}{{$bad_text := .BadText}}
-    <label for="news-title-{{.Language}}">{{if eq $.Lang `da`}}Titel{{else}}Title{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}</label>
-    <input id="news-title-{{.Language}}" name="title-{{.Language}}" lang="{{.Language}}" value="{{.Title}}" maxlength="120" data-character-limit="60" required aria-describedby="news-title-{{.Language}}-help" {{if $bad_title}}aria-invalid="true"{{end}}>
-    <p id="news-title-{{.Language}}-help" class="field-limit">{{if eq $.Lang `da`}}Højst 60 tegn.{{else}}Up to 60 characters.{{end}}</p>
-    <label for="news-text-{{.Language}}">{{if eq $.Lang `da`}}Tekst{{else}}Text{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}</label>
-    <textarea id="news-text-{{.Language}}" name="text-{{.Language}}" lang="{{.Language}}" rows="10" maxlength="20000" data-character-limit="10000" required aria-describedby="news-text-{{.Language}}-help" {{if $bad_text}}aria-invalid="true"{{end}}>
-{{.Text}}</textarea>
-    <p id="news-text-{{.Language}}-help" class="field-limit">{{if eq $.Lang `da`}}Lav et nyt afsnit med en tom linje. Højst 10.000 tegn.{{else}}Start a new paragraph with an empty line. Up to 10,000 characters.{{end}}</p>
+    <label>{{if eq $.Lang `da`}}Titel{{else}}Title{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
+    <input name="title-{{.Language}}" lang="{{.Language}}" value="{{.Title}}" maxlength="120" data-character-limit="60" required aria-describedby="news-limits" aria-invalid="{{if $bad_title}}true{{else}}false{{end}}"></label>
+    <label>{{if eq $.Lang `da`}}Tekst{{else}}Text{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
+    <textarea name="text-{{.Language}}" lang="{{.Language}}" rows="10" maxlength="20000" data-character-limit="10000" required aria-describedby="news-limits" aria-invalid="{{if $bad_text}}true{{else}}false{{end}}">
+{{.Text}}</textarea></label>
     {{end}}
     <button type="submit">{{if .Form.Post}}{{if eq .Lang `da`}}Gem rettelsen{{else}}Save the correction{{end}}{{else}}{{if eq .Lang `da`}}Gem nyheden{{else}}Save the post{{end}}{{end}}</button>
     {{if .Form.Post}}<a href="{{.Path}}?lang={{.Lang}}">{{if eq .Lang `da`}}Skriv en ny nyhed i stedet{{else}}Write a new post instead{{end}}</a>{{end}}
