@@ -444,6 +444,15 @@ func (b *browser) showNews(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (b *browser) captureWebsiteEditor(r *http.Request) (context.Context, context.CancelFunc, durableResponseSnapshot, string, error) {
+	ctx, cancel, snapshot, ok := b.captureWorkResponse(r)
+	if !ok {
+		return ctx, cancel, snapshot, "", ErrDenied
+	}
+	client, err := b.foundation.requestClient(ctx, snapshot.original.principal)
+	return ctx, cancel, snapshot, client, err
+}
+
 // writeNews reads the page for a member of the project's workspace. Nothing is sent when
 // the session or the access ended meanwhile.
 func (b *browser) writeNews(w http.ResponseWriter, r *http.Request, status int, fill func(*newsPageData) bool) {
@@ -452,13 +461,8 @@ func (b *browser) writeNews(w http.ResponseWriter, r *http.Request, status int, 
 		http.NotFound(w, r)
 		return
 	}
-	ctx, cancel, snapshot, ok := b.captureWorkResponse(r)
+	ctx, cancel, snapshot, client, err := b.captureWebsiteEditor(r)
 	defer cancel()
-	if !ok {
-		b.triageError(w, r, ErrDenied)
-		return
-	}
-	client, err := b.foundation.requestClient(ctx, snapshot.original.principal)
 	if err != nil {
 		b.triageError(w, r, err)
 		return

@@ -169,13 +169,8 @@ func (b *browser) writeOpeningHours(w http.ResponseWriter, r *http.Request, stat
 		http.NotFound(w, r)
 		return
 	}
-	ctx, cancel, snapshot, ok := b.captureWorkResponse(r)
+	ctx, cancel, snapshot, client, err := b.captureWebsiteEditor(r)
 	defer cancel()
-	if !ok {
-		b.triageError(w, r, ErrDenied)
-		return
-	}
-	client, err := b.foundation.requestClient(ctx, snapshot.original.principal)
 	if err != nil {
 		b.triageError(w, r, err)
 		return
