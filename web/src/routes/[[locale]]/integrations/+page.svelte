@@ -19,6 +19,10 @@
       {/if}
       {#if data.guide}<p><a href={data.guide.href}>{data.guide.title}</a></p>{/if}
     </section>
+    <section aria-labelledby="numina-title">
+      <h2 id="numina-title">{data.offer.numinaTitle}</h2>
+      {#each data.offer.numina as text (text)}<p>{text}</p>{/each}
+    </section>
     <section aria-labelledby="pricing-title">
       <h2 id="pricing-title">{data.offer.priceTitle}</h2>
       <p>{data.offer.priceBody}</p>
