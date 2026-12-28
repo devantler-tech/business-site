@@ -171,7 +171,7 @@
 {{if and .Boundary (not .PracticeRequests) (not .OfferOrdered)}}<p>{{.Boundary}}. {{if eq .Lang `da`}}At læse en forespørgsel godkender ikke arbejde.{{else}}Reading a request does not approve work.{{end}}</p>{{end}}
 {{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}
 {{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}
-{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable}}
+{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable .Progress.RepositoryEditable}}
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
   {{if .Progress.HasActivity}}{{template "project-progress-entries" .}}{{end}}
@@ -255,6 +255,17 @@
   </details>
   {{end}}
   {{end}}
+  {{- if .Progress.RepositoryEditable}}{{/* cspell:words agenterne arbejder hente koden udfyldt herfra */}}
+  <h3 id="project-repository">{{if eq .Lang `da`}}Projektets repository{{else}}Project repository{{end}}</h3>
+  <p>{{if .Progress.Repository}}{{if eq .Lang `da`}}Agenterne arbejder her, og kunden kan hente koden herfra, når projektet er leveret.{{else}}Agents work here, and the customer can download the code from here once the project is delivered.{{end}}{{else}}{{if eq .Lang `da`}}Agenterne kan først begynde på projektet, når feltet er udfyldt.{{else}}Agents can’t start on the project until this is filled in.{{end}}{{end}} {{if eq .Lang `da`}}Kunden får ikke besked.{{else}}The customer isn’t told.{{end}}</p>
+  <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/repository">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <label for="project-repository-name">{{if eq .Lang `da`}}Navn eller adresse på GitHub{{else}}Name or address on GitHub{{end}}</label>
+    <input id="project-repository-name" name="repository" value="{{.Progress.Repository}}" maxlength="200" placeholder="devantler-tech/" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+    <button type="submit">{{if eq .Lang `da`}}Gem repository{{else}}Save repository{{end}}</button>
+  </form>
+  {{- end}}
 </section>{{end}}
 {{- with (index .Requests 0).DeclinedVersions}}
 <p><strong>{{if eq $.Lang `da`}}Tilbud afvist af kunden{{else}}Offers declined by the customer{{end}}</strong></p>

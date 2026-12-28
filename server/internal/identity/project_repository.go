@@ -1,0 +1,86 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// errRepositoryRefused is a name we can't use, or the repository of another customer.
+var errRepositoryRefused = errors.New("the repository can't belong to this project")
+
+// projectRepositoryName is the rule that portal_work_targets enforces.
+var projectRepositoryName = regexp.MustCompile(`^devantler-tech/[a-z0-9][a-z0-9._-]{0,99}$`)
+
+// readProjectRepository gives the newest entry, or nothing before the first.
+func readProjectRepository(ctx context.Context, tx pgx.Tx, id, client string) (string, error) {
+	var repository string
+	if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT repository FROM portal_work_targets WHERE (request_id,client_id)=($1,$2) ORDER BY seq DESC LIMIT 1),'')`, id, client).Scan(&repository); err != nil {
+		return "", errTriageStorage
+	}
+	return repository, nil
+}
+
+// parseProjectRepository also reads a pasted address or a name without its owner.
+func parseProjectRepository(r *http.Request) (string, bool) {
+	if r.ParseForm() != nil {
+		return "", false
+	}
+	for name, values := range r.PostForm {
+		if len(values) != 1 || name != "csrf_token" && name != "lang" && name != "repository" {
+			return "", false
+		}
+	}
+	name := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(r.PostForm.Get("repository")), "/"), ".git")
+	name = strings.TrimPrefix(strings.TrimPrefix(name, "https://github.com/"), "devantler-tech/")
+	return "devantler-tech/" + name, true
+}
+
+// recordProjectRepository adds the repository of an ordered project. The newest entry
+// applies, so a correction is another entry and the same name again changes nothing.
+func (s *Foundation) recordProjectRepository(ctx context.Context, p Principal, id, repository string, check workResponseCheck) error {
+	if !projectRepositoryName.MatchString(repository) {
+		return errRepositoryRefused
+	}
+	review, err := s.beginProjectProgress(ctx, p, id)
+	if err != nil {
+		return err
+	}
+	defer review.close()
+	current, err := readProjectRepository(review.ctx, review.tx, id, review.client)
+	if err != nil {
+		return err
+	}
+	var taken bool
+	if err := review.tx.QueryRow(review.ctx, `SELECT EXISTS(SELECT 1 FROM portal_work_targets other WHERE other.repository=$2 AND other.client_id<>$1
+  AND NOT EXISTS(SELECT 1 FROM portal_work_targets later WHERE (later.request_id,later.client_id)=(other.request_id,other.client_id) AND later.seq>other.seq))`,
+		review.client, repository).Scan(&taken); err != nil {
+		return errTriageStorage
+	}
+	if taken {
+		return errRepositoryRefused
+	}
+	if repository != current {
+		tag, err := review.tx.Exec(review.ctx, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
+ SELECT $1,$2,$3,$4,$5 WHERE EXISTS(SELECT 1 FROM portal_orders WHERE (request_id,client_id)=($1,$2))
+  AND NOT EXISTS(SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))
+  AND NOT EXISTS(SELECT 1 FROM portal_workspace_settings WHERE workspace_id=$2 AND closed_at IS NOT NULL)`,
+			id, review.client, repository, p.issuer, p.subject)
+		if err != nil {
+			return errTriageStorage
+		}
+		if tag.RowsAffected() != 1 {
+			return errProposalConflict
+		}
+	}
+	return s.finishWorkResponse(review.ctx, p, review.tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check)
+}
+
+func (b *browser) submitProjectRepository(w http.ResponseWriter, r *http.Request) {
+	runProjectProgressAction(b, w, r, parseProjectRepository, b.foundation.recordProjectRepository)
+}
