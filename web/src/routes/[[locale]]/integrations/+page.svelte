@@ -16,6 +16,7 @@
       {#if data.exampleHref}
         <p><a href={data.exampleHref}>{data.offer.exampleLabel}</a></p>
       {/if}
+      {#if data.guide}<p><a href={data.guide.href}>{data.guide.title}</a></p>{/if}
     </section>
     <section aria-labelledby="pricing-title">
       <h2 id="pricing-title">{data.offer.priceTitle}</h2>

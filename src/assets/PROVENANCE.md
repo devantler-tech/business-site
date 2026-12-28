@@ -73,6 +73,12 @@ sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-open-f
 to WebP with `sharp`. It contains no generated imagery, text or logos. An image-tool cover in the
 series style may replace it.
 
+`editorial/journal-connect-two-systems.webp` is another exception, made on 2026-12-28 (Claude
+Code): two trays joined by a rail, drawn by hand in SVG in the series palette, with paper and
+desk grain from SVG noise filters, and rendered to an opaque 1440×810 WebP with `sharp`. It
+contains no generated imagery, text or logos. The trays and the sheet fit in the 1200×630
+sharing crop. An image-tool cover in the series style may replace it.
+
 `editorial/journal-spreadsheet-or-app.webp` was generated with the built-in image tool on
 2026-12-27 using `editorial/workflows.webp` as the workshop style reference, then scaled to an
 opaque 1440×810 WebP with `sharp`. The paper grid and the card box fit inside the 1200×630
