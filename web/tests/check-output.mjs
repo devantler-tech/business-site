@@ -13,6 +13,7 @@ const attributeOf = (element, name) => element.attrs.find(value => value.name ==
 const enabled = outputEnabled(process.argv[2]);
 const integrationOffer = enabled && process.env.FEATURE_INTEGRATION_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const webAppOffer = enabled && process.env.FEATURE_WEB_APP_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+const websiteOffer = enabled && process.env.FEATURE_WEBSITE_OFFER_PAGE === "true" && process.env.FEATURE_OFFER_COPY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
 if (danishNotFound !== null) {
   assert.match(danishNotFound, /<html lang="da">/);
@@ -44,6 +45,7 @@ for (const [path, locale, title] of pages) {
   assert.ok(languageGroup.includes("role=\"group\"") && languageGroup.includes(`aria-label="${languageLabel}"`), "language choices have a localized accessible group name");
   const footer = html.match(/<footer\b[^>]*data-business-footer[^>]*>[\s\S]*?<\/footer>/)?.[0] ?? "";
   assert.equal(footer.split('<span data-release-version="footer" hidden=""></span>').length, 2, "one hidden deployment-version slot in the shared footer");
+  assert.equal(footer.includes(`href="${locale === "da" ? "/da/" : "/"}websites/"`), websiteOffer, "the footer links to the localized website offer only when enabled");
   assert.ok(!html.includes('href="https://devantler.tech/blog/"'), "migrated Journal archive actions stay local");
   if (!isHome) assert.ok(html.includes("/pdfs/nikolai-emil-damm-cv.pdf"));
   if (isHome) {
@@ -147,6 +149,25 @@ function offerInquiry(html) {
   return inquiry;
 }
 
+/**
+ * The amounts must be the ones on the homepage card a buyer compares them with. Returns that card.
+ * @param {string} pricing @param {string} locale @param {string} id
+ */
+async function assertHomepagePrice(pricing, locale, id) {
+  const homePage = await readOutputPage(`${locale === "da" ? "da/" : ""}index.html`, true, "missing homepage");
+  const card = homePage?.match(new RegExp(`<article\\b[^>]*data-offer="${id}"[^>]*>[\\s\\S]*?</article>`))?.[0] ?? "";
+  const offered = launchOffered();
+  const amounts = [/data-setup="(\d+)"/, ...(offered ? [/data-launch-setup="(\d+)"/] : []), /data-monthly="(\d+)"/].map(pattern => Number(card.match(pattern)?.[1]));
+  assert.ok(amounts.every(amount => amount > 0), "the homepage card states every amount");
+  for (const amount of amounts) {
+    const grouped = new Intl.NumberFormat(locale === "da" ? "da-DK" : "en-GB").format(amount);
+    assert.ok(pricing.includes(locale === "da" ? `${grouped} kr.` : `DKK ${grouped}`), `the page shows the homepage amount ${grouped}`);
+  }
+  assert.equal((locale === "da" ? /de første 50 kunder, der vælger hosting/ : /first 50 customers who choose hosting/).test(pricing), offered, "launch eligibility sits with the price while the offer runs");
+  assert.equal(pricing.split(locale === "da" ? "inkl. moms" : "incl. VAT").length - 1, amounts.length, "every amount carries its VAT marker");
+  return card;
+}
+
 for (const locale of ["en", "da"]) {
   const home = locale === "da" ? "/da/" : "/";
   const html = await readOfferPage(integrationOffer, locale, "integrations", locale === "da" ? "Systemintegration til fast pris" : "Fixed-price systems integration", "offer-service");
@@ -169,22 +190,47 @@ for (const locale of ["en", "da"]) {
   assert.equal(html.includes(`href="${home}projects/#workshop-demo"`), process.env.FEATURE_WORKSHOP_CASE_STUDY === "true", "the demo links only to a released case");
   assert.match(html, /CSV/);
 
-  // The amounts must be the ones on the homepage card a buyer compares them with.
-  const homePage = await readOutputPage(`${home.slice(1)}index.html`, true, "missing homepage");
-  const card = homePage?.match(/<article\b[^>]*data-offer="app"[^>]*>[\s\S]*?<\/article>/)?.[0] ?? "";
-  const offered = launchOffered();
-  const amounts = [/data-setup="(\d+)"/, ...(offered ? [/data-launch-setup="(\d+)"/] : []), /data-monthly="(\d+)"/].map(pattern => Number(card.match(pattern)?.[1]));
-  assert.ok(amounts.every(amount => amount > 0), "the homepage card states every amount");
-  const pricing = html.match(/<section\b[^>]*data-web-app-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
-  for (const amount of amounts) {
-    const grouped = new Intl.NumberFormat(locale === "da" ? "da-DK" : "en-GB").format(amount);
-    assert.ok(pricing.includes(locale === "da" ? `${grouped} kr.` : `DKK ${grouped}`), `the page shows the homepage amount ${grouped}`);
-  }
-  assert.equal((locale === "da" ? /de første 50 kunder, der vælger hosting/ : /first 50 customers who choose hosting/).test(pricing), offered, "launch eligibility sits with the price while the offer runs");
-  assert.equal(pricing.split(locale === "da" ? "inkl. moms" : "incl. VAT").length - 1, amounts.length, "every amount carries its VAT marker");
+  await assertHomepagePrice(html.match(/<section\b[^>]*data-web-app-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "app");
 
   const inquiry = offerInquiry(html);
   assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Forespørgsel om webapp til fast pris" : "Fixed-price web app enquiry");
+  assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
+}
+
+/** @param {any} node @returns {string} */
+function textOf(node) {
+  return node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(textOf).join("");
+}
+
+/** Each question heading with the paragraph right after it, as a reader sees them. @param {string} html @returns {string[]} */
+function questionsIn(html) {
+  return elementsIn(parse(html), "h3").flatMap(heading => {
+    const siblings = (heading.parentNode?.childNodes ?? []).filter(node => "tagName" in node);
+    const answer = siblings[siblings.indexOf(heading) + 1];
+    return textOf(heading).endsWith("?") && answer?.tagName === "p" ? [`${textOf(heading)} ${textOf(answer)}`] : [];
+  });
+}
+
+for (const locale of ["en", "da"]) {
+  const home = locale === "da" ? "/da/" : "/";
+  const html = await readOfferPage(websiteOffer, locale, "websites", locale === "da" ? "Få lavet en hjemmeside til fast pris" : "Fixed-price website development", "services");
+  if (html === null) continue;
+  const card = await assertHomepagePrice(html.match(/data-website-price[\s\S]*?data-website-answers/)?.[0] ?? "", locale, "website");
+  /** The text of each list item, as a reader sees it. @param {string} source */
+  const items = source => [...source.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map(([, item]) => readerText(item));
+  const scope = html.match(/<section\b[^>]*data-website-scope[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.ok(items(card).length >= 4, "the homepage card lists what a website includes");
+  assert.deepEqual(items(scope), items(card), "the page lists exactly what the homepage card includes");
+
+  // Every answer is the homepage's own answer to the same question.
+  const homePage = await readOutputPage(`${home.slice(1)}index.html`, true, "missing homepage") ?? "";
+  const shown = questionsIn(html);
+  assert.equal(shown.length, 5, "the page answers five questions about cost and preparation");
+  for (const entry of shown) assert.ok(questionsIn(homePage).includes(entry), `Home gives the same answer: ${entry.slice(0, 60)}`);
+  assert.equal(html.includes(`href="${home}projects/#as-coaching-og-vaner"`), process.env.FEATURE_COACHING_CASE_STUDY === "true", "the example links only to a released case");
+
+  const inquiry = offerInquiry(html);
+  assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Forespørgsel om hjemmeside til fast pris" : "Fixed-price website enquiry");
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
 }
 
@@ -231,10 +277,8 @@ function checkHomeStructuredData(html, locale, script) {
   const faq = graph.find(item => item["@type"] === "FAQPage");
   /** @param {any} node @returns {any[]} */
   const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];
-  /** @param {any} node @returns {string} */
-  const text = node => node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(text).join("");
   const visible = nodes(parse(html)).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
-    .map(article => ["h3", "p"].map(tag => text(nodes(article).find(node => node.tagName === tag))));
+    .map(article => ["h3", "p"].map(tag => textOf(nodes(article).find(node => node.tagName === tag))));
   // The answers quote the customer terms, which are public only with company identity.
   const cardLink = html.includes('href="#faq"');
   if (process.env.FEATURE_COMPANY_IDENTITY !== "true") {

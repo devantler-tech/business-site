@@ -1,4 +1,4 @@
-/* Shared by the fixed-price offer pages: /integrations/ and /web-apps/. */
+/* Shared by the fixed-price offer pages: /integrations/, /web-apps/ and /websites/. */
 .offer-page { padding-block: clamp(2.5rem, 7vw, 5rem); }
 
 .offer-page h1 {
@@ -12,9 +12,27 @@
 
 .offer-page h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
 
-.offer-page :is(p, ul) {
+.offer-page h3 {
+  font-size: 1.1rem;
+  margin-top: 1.75rem;
+}
+
+.offer-page :is(p, ul, ol) {
   max-width: 65ch;
   margin-top: 1rem;
+}
+
+.offer-page :is(ul, ol) { padding-left: 1.1rem; }
+
+.offer-page li { margin-block: 0.45rem; }
+
+.offer-page li::marker { color: var(--accent); }
+
+.offer-page .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
 }
 
 .offer-page section {

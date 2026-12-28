@@ -1,5 +1,6 @@
 import { error } from "@sveltejs/kit";
 import { business } from "#lib/business.server.ts";
+import { inquiryDraft } from "#lib/offer-page.server.ts";
 import { integrationCopy } from "../../../../../src/components/business/integration-copy";
 import type { PageServerLoad } from "./$types";
 
@@ -13,6 +14,6 @@ export const load: PageServerLoad = ({ params }) => {
     offer,
     pricingHref: `${home}#offer-service`,
     exampleHref: business.bookkeeperCaseEnabled ? `${home}projects/#bookkeeper-integration` : null,
-    inquiryHref: `${business.inquiryUrl}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(questions.join("\r\n\r\n"))}`,
+    inquiryHref: inquiryDraft(subject, questions),
   };
 };
