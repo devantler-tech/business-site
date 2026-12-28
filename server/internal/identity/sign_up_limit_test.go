@@ -7,8 +7,10 @@ import (
 	"testing"
 )
 
+// signUpLimitRequest is a request of its own: the same words again would be a second send.
 func signUpLimitRequest() projectRequest {
-	return projectRequest{Key: secret(), Product: "website", Title: "A bakery website", Brief: "Opening hours and prices"}
+	key := secret()
+	return projectRequest{Key: key, Product: "website", Title: "A bakery website " + key, Brief: "Opening hours and prices"}
 }
 
 // markSignedUp makes the fixture's workspace one that its customer opened.

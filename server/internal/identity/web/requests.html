@@ -274,6 +274,9 @@
 {{else if eq .View "pace-country"}}
 <p><a class="button" href="{{root}}/contact?checkout={{.Request.ID}}&amp;from=pace&amp;lang={{.Lang}}">{{if eq .Lang "da"}}Kontrollér fakturaoplysninger{{else}}Check billing details{{end}}</a></p>
 <a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til ordren{{else}}Back to your order{{end}}</a>
+{{else if eq .View `edit-closed`}}{{/* cspell:words rettes langt */}}
+<p role="status">{{if eq .Lang `da`}}Forespørgslen kan ikke rettes lige nu. Åbn den for at se, hvor langt den er.{{else}}This request can’t be edited right now. Open it to see its current status.{{end}}</p>
+<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
 {{else if eq .View `edit-conflict`}}
 <p role="alert" class="form-error">{{if eq .Lang `da`}}Ændringerne blev ikke gemt. Åbn forespørgslen for at se dens aktuelle status.{{else}}Changes were not saved. Open your request to see its current status.{{end}}</p>
 <a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
@@ -339,7 +342,7 @@
 {{else if .OtherBuyer}}<p>{{if eq .Lang `da`}}Kun den, der bestilte, kan hente ordrebekræftelsen.{{else}}Only the person who ordered can download the order confirmation.{{end}}</p>{{end -}}
 {{end -}}
 {{define "order-material" -}}{{/* cspell:words ordrenummeret */}}
-{{with .Order}}{{if not (or .Withdrawn .Completed (eq .Collection `internal`))}}<p>{{if eq $.Lang `da`}}Har projektet brug for logo, tekst eller billeder fra dig? Send det til <a href="mailto:ned@devantler.tech?subject=Ordre%20{{.ID}}">ned@devantler.tech</a>, og skriv ordrenummeret.{{else}}Does your project need a logo, text or images from you? Send them to <a href="mailto:ned@devantler.tech?subject=Order%20{{.ID}}">ned@devantler.tech</a> with the order number.{{end}}</p>{{end}}{{end -}}
+{{with .Order}}{{if not (or .Withdrawn .Completed $.Progress.Delivered (eq .Collection `internal`))}}<p>{{if eq $.Lang `da`}}Har projektet brug for logo, tekst eller billeder fra dig? Send det til <a href="mailto:ned@devantler.tech?subject=Ordre%20{{.ID}}">ned@devantler.tech</a>, og skriv ordrenummeret.{{else}}Does your project need a logo, text or images from you? Send them to <a href="mailto:ned@devantler.tech?subject=Order%20{{.ID}}">ned@devantler.tech</a> with the order number.{{end}}</p>{{end}}{{end -}}
 {{end -}}
 {{define "recorded-order" -}}
 <section class="portal-order project-panel recorded-order" aria-labelledby="order-payment"><h2 tabindex="-1" id="order-payment">{{if .Order.Withdrawn}}{{if eq .Lang `da`}}Tidligere betalinger{{else}}Payment history{{end}}{{else if eq .Order.Collection `internal`}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>

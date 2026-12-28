@@ -123,7 +123,10 @@ func (b *browser) renderRequestEditor(w http.ResponseWriter, r *http.Request, st
 	}
 	saved := rows[0]
 	kind, problem := "edit", ""
-	if !saved.Editable || status == http.StatusConflict || draft != nil && saved.Revision != draft.Revision {
+	if !saved.Editable && status == http.StatusOK && draft == nil {
+		// Opened, not saved: nothing the customer wrote was lost.
+		kind, status = "edit-closed", http.StatusConflict
+	} else if !saved.Editable || status == http.StatusConflict || draft != nil && saved.Revision != draft.Revision {
 		kind, status = "edit-conflict", http.StatusConflict
 	} else if draft != nil {
 		problem = "invalid"
@@ -135,6 +138,9 @@ func (b *browser) renderRequestEditor(w http.ResponseWriter, r *http.Request, st
 	page.Title, page.Intro = "Edit request", "Update the brief and save your changes."
 	if page.Lang == "da" {
 		page.Title, page.Intro = "Rediger forespørgsel", "Ret din forespørgsel, og gem ændringerne."
+	}
+	if kind == "edit-closed" {
+		page.Intro = ""
 	}
 	other := "da"
 	if page.Lang == "da" {

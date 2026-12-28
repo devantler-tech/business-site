@@ -309,6 +309,37 @@ func TestProjectRequestDurableReceiptAndRetry(t *testing.T) {
 	}
 }
 
+// TestSendingARequestAgainFromAFreshFormKeepsOne covers Back and a second send:
+// the form is new, but the words are the same.
+func TestSendingARequestAgainFromAFreshFormKeepsOne(t *testing.T) {
+	b, first := clientRequestForm(t)
+	send := func(form url.Values) string {
+		t.Helper()
+		status, _, headers := b.request("POST", "/portal/requests", form, b.site.URL)
+		if status != 303 {
+			t.Fatalf("submission=%d", status)
+		}
+		return headers.Get("Location")
+	}
+	receipt := send(first)
+	if again := send(requestForm(t, b)); again != receipt {
+		t.Fatalf("the second send opened %q, not %q", again, receipt)
+	}
+	other := requestForm(t, b)
+	other.Set("brief", "A different project.")
+	if send(other) == receipt {
+		t.Fatal("a request with other words was taken for the first one")
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_requests SET submitted_at=submitted_at-interval '1 hour'`)
+	if send(requestForm(t, b)) == receipt {
+		t.Fatal("a request sent an hour later was taken for the first one")
+	}
+	var saved int
+	if err := b.pool.QueryRow(b.f.ctx, "SELECT count(*) FROM portal_requests").Scan(&saved); err != nil || saved != 3 {
+		t.Fatalf("%d requests were saved: %v", saved, err)
+	}
+}
+
 func TestProjectRequestDanishCharacterLimits(t *testing.T) {
 	b, f := clientRequestForm(t)
 	f.Set("title", strings.Repeat("æ", 120))
