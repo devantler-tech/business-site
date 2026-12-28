@@ -1370,6 +1370,80 @@ async function deliversProject(office, customer, other) {
   step("The operator records delivery, the customer gives feedback once, and only the right people can read it.");
 }
 
+/** An accepted offer can still be cancelled until the customer orders it. */
+async function cancelsRequest({ page, request }) {
+  const requestPath = `/requests/${request}?lang=en`;
+  const row = `a.request-history-row[href$="${requestPath}"]`;
+  assert.equal((await page.goto(`${portal}/requests?lang=en`)).status(), 200);
+  await page.locator(row).click();
+  await page.getByRole("link", { name: "Cancel this request", exact: true }).click();
+  const warning = page.locator("#cancellation-notice");
+  assert.match(await warning.innerText(), /Your acceptance of the quote \(version 2\) lapses/);
+  assert.match(await warning.innerText(), /nothing to pay and nothing to get back/);
+  assert.equal(await page.locator("#confirm-cancellation").isChecked(), false);
+  assert.equal(await page.getByRole("button", { name: "Cancel the request", exact: true }).isDisabled(), true);
+
+  await page.getByRole("link", { name: "Keep the request", exact: true }).click();
+  assert.equal((await page.goto(`${portal}/requests?lang=en`)).status(), 200);
+  assert.equal(await page.locator(row).isVisible(), true, "reading the warning cancelled the request");
+  await page.locator(row).click();
+  await page.getByRole("link", { name: "Cancel this request", exact: true }).click();
+  await page.locator("#confirm-cancellation").check();
+  await press(page, "Cancel the request");
+  assert.match(await page.locator("main").innerText(), /Request cancelled/);
+
+  assert.equal((await page.goto(`${portal}/requests?lang=en`)).status(), 200);
+  const archive = page.locator("details.cancelled-requests");
+  assert.equal(await page.locator(row).count(), 1, "the cancelled request also appears in the active list");
+  await archive.locator("summary").click();
+  await archive.locator(row).click();
+  assert.match(await page.locator("main").innerText(), /You owe nothing for it/);
+  step(
+    "The customer confirms cancellation of an unordered request. It leaves the active list and stays in cancelled requests.",
+  );
+}
+
+/** An invoice customer sees the same last billed month before and after ending hosting. */
+async function endsHosting({ page, request, email }) {
+  // Give this fictional order a billing period that has already started in the disposable database.
+  assert.match(request, /^[A-Z2-7]{26}$/);
+  const order = sql(`\\connect portal
+UPDATE portal_orders
+   SET monthly_from = date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Copenhagen') - interval '1 month'
+ WHERE request_id = '${request}' AND collection = 'invoice' AND monthly_minor > 0
+ RETURNING id;
+`).toString().trim();
+  assert.match(order, /^\S{10,}$/, "the fixture did not find one monthly invoice order");
+
+  const url = `${portal}/requests/${request}?lang=en`;
+  assert.equal((await page.goto(url)).status(), 200);
+  const review = page.locator("#billing-end details").filter({ hasText: "Review ending hosting" });
+  await review.locator("summary").click();
+  const month = (await review.innerText()).match(/Hosting and monthly add-ons run through (\d{4}-\d{2})\./)?.[1];
+  assert.ok(month, "the warning does not name the last billed month");
+  const confirmation = review.getByRole("checkbox", {
+    name: "I agree to end hosting and monthly billing as shown above.",
+  });
+  const end = review.getByRole("button", { name: "End monthly billing", exact: true });
+  assert.equal(await confirmation.isChecked(), false);
+  assert.equal(await end.isDisabled(), true, "the customer can end hosting without agreeing to the warning");
+  await confirmation.check();
+  await press(page, "End monthly billing");
+  assert.match(await page.locator(".recorded-order").innerText(), /Monthly billing ends/);
+  assert.equal(await page.locator(".recorded-order").getByText(`after ${month}`, { exact: true }).count(), 1);
+  assert.equal(await review.count(), 0, "hosting can still be ended again");
+
+  const ending = await emailed(email, "Your monthly services are ending");
+  const monthInMail = new Intl.DateTimeFormat("en-GB", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${month}-01T00:00:00Z`));
+  assert.ok(ending.Text.includes(`You have ended hosting on order ${order}.`), "the email does not name the order");
+  assert.ok(ending.Text.includes(`The last month you pay for is ${monthInMail}.`), "the email shows another last month");
+  step("The customer agrees to end hosting. The warning, receipt and email agree on the last billed month.");
+}
+
 async function strangers(browser, office, restart) {
   const visitor = await visit(browser);
   const nowhere = (await visitor.goto(`${portal}/no-such-page`)).status();
@@ -1498,6 +1572,9 @@ async function strangers(browser, office, restart) {
   step(
     "The one setting is switched off again. Sign-up is gone, and both customers are still signed in to their own requests.",
   );
+
+  await cancelsRequest(dan);
+  await endsHosting(sara);
 }
 
 async function main() {
