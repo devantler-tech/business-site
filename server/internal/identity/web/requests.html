@@ -756,7 +756,7 @@
     <p><a href="{{root}}/requests/{{.Request.ID}}/news?lang={{.Lang}}">{{if eq .Lang `da`}}Skriv, ret og fjern nyhederne{{else}}Write, correct and remove posts{{end}}</a></p>
   </div>
   {{end}}
-  {{if .HoursOffered}}{{/* cspell:words åbningstider hjemmesiden */}}
+  {{if .HoursOffered}}{{/* cspell:words åbningstider hjemmesiden ugens */}}
   <div id="project-hours">
     <h3>{{if eq .Lang "da"}}Åbningstider på din hjemmeside{{else}}Opening hours on your website{{end}}</h3>
     <p><a href="{{root}}/requests/{{.Request.ID}}/hours?lang={{.Lang}}">{{if eq .Lang "da"}}Ret ugens åbningstider{{else}}Edit weekly opening hours{{end}}</a></p>

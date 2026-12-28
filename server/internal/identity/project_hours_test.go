@@ -64,7 +64,7 @@ func TestCustomerSavesWeeklyOpeningHours(t *testing.T) {
 	triageSignIn(t, b, "other-hours-customer", "other-hours-workspace", "client")
 	reloaded.Set("csrf_token", b.csrf(codeTokenPath))
 	if status, _, _ := b.request(http.MethodPost, hoursPath, reloaded, b.site.URL); status != http.StatusNotFound {
-		t.Fatalf("saving another workspacex27s hours returned %d", status)
+		t.Fatalf("saving hours for another workspace returned %d", status)
 	}
 	if status, _, _ := b.request(http.MethodGet, hoursPath, nil, ""); status != http.StatusNotFound {
 		t.Fatalf("another workspace's customer got %d from the hours page", status)

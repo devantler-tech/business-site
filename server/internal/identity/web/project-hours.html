@@ -1,8 +1,11 @@
-<!doctype html>{{/* cspell:words åbningstider hjemmesiden lukket perioder klokkeslæt midnat slutter overlapper åbner igen nyeste ændret felter udfyld åbent spar */}}
+<!doctype html>{{/* cspell:words åbningstiderne tiderne slutte dagens overlappe lukker åbningstider hjemmesiden lukket perioder klokkeslæt midnat slutter overlapper åbner igen nyeste ændret felter udfyld åbent spar */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1">
-  <div class="intro"><h1>{{.Title}}</h1><p>{{.Intro}}</p></div>
+  <div class="intro">
+    <h1>{{.Title}}</h1>
+    <p>{{.Intro}}</p>
+  </div>
   {{if .Problem}}<p role="alert" class="form-error">
     {{if eq .Problem "changed"}}{{if eq .Lang "da"}}Åbningstiderne er ændret. Du ser den nyeste uge her. Ret tiderne, og prøv igen.{{else}}The hours changed while this form was open. Review the current week below before saving again.{{end}}
     {{else if eq .Problem "order"}}{{if eq .Lang "da"}}En periode skal slutte efter den åbner.{{else}}The closing time must be after the opening time.{{end}}
