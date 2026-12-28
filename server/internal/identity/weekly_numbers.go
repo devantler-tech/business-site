@@ -65,6 +65,51 @@ const weeklyAsked = `SELECT submitted_at,1 FROM portal_requests WHERE ` + weekly
 const weeklyEventTotals = `SELECT coalesce(sum(n) FILTER (WHERE at>=$2 AND at<$3),0)::bigint,coalesce(sum(n) FILTER (WHERE at>=$1 AND at<$2),0)::bigint
  FROM (%s) event(at,n)`
 
+const weeklyWaiting = `WITH cutoffs AS (
+ SELECT boundary FROM (VALUES ($2::timestamptz),($3::timestamptz)) AS weeks(boundary)
+ WHERE boundary>$1::timestamptz
+), waiting AS (
+ SELECT boundary,
+   visibility.action IS NULL AND NOT request.started_by_operator AND boundary >= (
+    SELECT (updated.local_time + days.day_number * interval '1 day') AT TIME ZONE 'Europe/Copenhagen'
+    FROM (SELECT coalesce(revision.recorded_at,request.submitted_at) AT TIME ZONE 'Europe/Copenhagen' AS local_time) updated
+    CROSS JOIN generate_series(1,4) AS days(day_number)
+    WHERE extract(isodow FROM updated.local_time + days.day_number * interval '1 day')<=5
+    ORDER BY days.day_number LIMIT 1 OFFSET 1
+   ) AS request_waiting,
+   visibility.action='share' AND boundary >= visibility.recorded_at + interval '168 hours'
+    AND NOT EXISTS (SELECT 1 FROM portal_proposal_acceptances accepted
+     WHERE (accepted.request_id,accepted.client_id,accepted.proposal_version,accepted.visibility_event)=
+      (request.id,request.client_id,visibility.proposal_version,visibility.event) AND accepted.recorded_at<boundary)
+    AND NOT EXISTS (SELECT 1 FROM portal_proposal_declines declined
+     WHERE (declined.request_id,declined.client_id,declined.proposal_version)=
+      (request.id,request.client_id,visibility.proposal_version) AND declined.recorded_at<boundary) AS offer_waiting
+ FROM cutoffs CROSS JOIN (SELECT * FROM portal_requests WHERE project_order_id IS NULL AND ` + weeklyCustomer + `) request
+ LEFT JOIN LATERAL (
+  SELECT revision,recorded_at FROM portal_request_revisions
+  WHERE (request_id,client_id)=(request.id,request.client_id) AND recorded_at<boundary
+  ORDER BY revision DESC LIMIT 1
+ ) revision ON true
+ LEFT JOIN LATERAL (
+  SELECT visible.action,visible.recorded_at,visible.event,visible.proposal_version,proposal.request_revision
+  FROM portal_proposal_visibility visible
+  JOIN portal_proposals proposal ON (proposal.request_id,proposal.client_id,proposal.version)=
+   (visible.request_id,visible.client_id,visible.proposal_version)
+  WHERE (visible.request_id,visible.client_id)=(request.id,request.client_id) AND visible.recorded_at<boundary
+  ORDER BY visible.event DESC LIMIT 1
+ ) visibility ON visibility.request_revision=coalesce(revision.revision,0)
+ WHERE request.submitted_at<boundary
+  AND NOT EXISTS (SELECT 1 FROM portal_request_closures closed
+   WHERE (closed.request_id,closed.client_id)=(request.id,request.client_id) AND closed.closed_at<boundary)
+  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings workspace
+   WHERE workspace.workspace_id=request.client_id AND workspace.closed_at<boundary)
+  AND NOT EXISTS (SELECT 1 FROM portal_orders placed
+   WHERE (placed.request_id,placed.client_id)=(request.id,request.client_id) AND placed.placed_at<boundary)
+)
+SELECT count(*) FILTER (WHERE boundary=$3 AND request_waiting),count(*) FILTER (WHERE boundary=$2 AND request_waiting),
+ count(*) FILTER (WHERE boundary=$3 AND offer_waiting),count(*) FILTER (WHERE boundary=$2 AND offer_waiting)
+FROM waiting`
+
 // Hosting runs until somebody ends or withdraws it, and Pace while the customer's
 // latest choice names a Pace. The day of the decision counts, not the last paid month.
 const (
@@ -113,6 +158,7 @@ func ReadWeeklyNumbers(ctx context.Context, db interface {
 	for _, total := range weeklyEvents {
 		read(fmt.Sprintf(weeklyEventTotals, total.events), total.name)
 	}
+	read(weeklyWaiting, "requests-waiting", "offers-waiting")
 	for _, kind := range askedKinds {
 		read(fmt.Sprintf(weeklyEventTotals, strings.ReplaceAll(weeklyAsked, "$kind", string(kind))), "asked-"+string(kind))
 	}
