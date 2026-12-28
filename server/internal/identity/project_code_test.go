@@ -3,13 +3,20 @@ package identity
 // cspell:words koden
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"io/fs"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/projectcode"
 )
 
 const (
@@ -43,8 +50,13 @@ func setCodeFlags(t *testing.T, b *browserFixture, on bool) {
 // projectCodeFixture has a project with a recorded repository and a signed-in customer.
 func projectCodeFixture(t *testing.T, delivered bool) (*browserFixture, *fakeProjectCode) {
 	t.Helper()
-	b := billingFixture(t)
 	code := &fakeProjectCode{}
+	return browserWithProjectCode(t, delivered, code), code
+}
+
+func browserWithProjectCode(t *testing.T, delivered bool, code ProjectCode) *browserFixture {
+	t.Helper()
+	b := billingFixture(t)
 	if err := b.svc.LinkProjectCode(code); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +69,7 @@ func projectCodeFixture(t *testing.T, delivered bool) (*browserFixture, *fakePro
 		confirmProjectHandoff(t, b, "/portal/operator/requests/"+proposalRequestID)
 	}
 	b.client = customer
-	return b, code
+	return b
 }
 
 func requestCode(t *testing.T, b *browserFixture, token string) (int, string, http.Header) {
@@ -104,6 +116,89 @@ func TestCustomerDownloadsTheCodeOfADeliveredProject(t *testing.T) {
 	}
 	if count := codeDownloads(t); count != 1 || len(code.exports) != 1 {
 		t.Errorf("%d downloads and %d exports after the refused requests", count, len(code.exports))
+	}
+}
+
+func TestCustomerDownloadsOnlyTheProjectFiles(t *testing.T) {
+	const repository = "devantler-tech/fictional-project"
+	const root = "fictional-project/"
+	const sourceRoot = "devantler-tech-fictional-project-0123456/"
+	const readme = "Fictional project\n"
+	const source = "package main\n"
+
+	var upstream bytes.Buffer
+	writer := zip.NewWriter(&upstream)
+	for _, entry := range []struct{ name, contents string }{
+		{sourceRoot + "app/main.go", source},
+		{sourceRoot + ".github/workflows/release.yaml", "infrastructure fixture"},
+		{sourceRoot + "deploy/deployment.yaml", "platform fixture"},
+		{sourceRoot + ".claude/skills/example/SKILL.md", "automation fixture"},
+		{sourceRoot + "README.md", readme},
+	} {
+		file, err := writer.Create(entry.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(file, entry.contents); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+repository+"/commits/HEAD":
+			_, _ = io.WriteString(w, codeRevision)
+		case r.Method == http.MethodGet && r.URL.Path == "/repos/"+repository+"/zipball/"+codeRevision:
+			_, _ = w.Write(upstream.Bytes())
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(api.Close)
+	client, err := projectcode.New(api.URL, func(context.Context) (string, error) {
+		return "fictional-project-read", nil
+	}, api.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b := browserWithProjectCode(t, true, client)
+	token := b.csrf(codeTokenPath)
+	status, body, header := requestCode(t, b, token)
+	if status != http.StatusOK || header.Get("Content-Type") != "application/zip" {
+		t.Fatalf("the download returned status %d and type %q", status, header.Get("Content-Type"))
+	}
+	archive, err := zip.NewReader(strings.NewReader(body), int64(len(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct{ name, contents string }{
+		{root + "README.md", readme},
+		{root + "app/main.go", source},
+	}
+	if len(archive.File) != len(want) {
+		t.Fatalf("the archive contains %d files, want %d", len(archive.File), len(want))
+	}
+	for i, file := range archive.File {
+		if file.Name != want[i].name {
+			t.Fatalf("archive entry %d is %q, want %q", i, file.Name, want[i].name)
+		}
+		data, err := fs.ReadFile(archive, file.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != want[i].contents {
+			t.Errorf("incorrect contents for %q", file.Name)
+		}
+	}
+	if status, repeat, _ := requestCode(t, b, token); status != http.StatusOK || repeat != body {
+		t.Errorf("a repeated download returned %d and an archive of %d bytes, want the same archive", status, len(repeat))
+	}
+	if count := codeDownloads(t); count != 2 {
+		t.Errorf("recorded %d downloads, want 2", count)
 	}
 }
 
