@@ -62,10 +62,34 @@ repeated() {
   return 1
 }
 
+# .editorconfig allows no spaces at the end of a line, and wants every text file to end with a new line.
+line_endings() {
+  local file text=() found=0 status=0
+  for file in "${all[@]}"; do
+    # An empty file and a picture have no lines to check.
+    grep -qI '' "$file" && text+=("$file")
+  done
+  ((${#text[@]})) || return 0
+  grep -nE '[[:blank:]]+$' /dev/null "${text[@]}" || status=$?
+  case "$status" in
+  0) found=1 ;;
+  1) ;;
+  *) return 1 ;;
+  esac
+  for file in "${text[@]}"; do
+    [[ -z "$(tail -c 1 "$file")" ]] || {
+      echo "$file has no new line at the end."
+      found=1
+    }
+  done
+  return "$found"
+}
+
 check spelling "${spelling[@]}" "${all[@]}"
 check 'spelling of file names' names
 check 'repeated code' repeated
 check secrets "$tools/secretlint" "${all[@]}"
+check 'line endings' line_endings
 ((${#go[@]} == 0)) || check 'Go formatting' unformatted
 ((${#html[@]} == 0)) || check 'HTML rules' "$tools/htmlhint" --config .htmlhintrc "${html[@]}"
 
