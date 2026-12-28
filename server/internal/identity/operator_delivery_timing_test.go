@@ -100,7 +100,7 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
 	path := customerWorkspacePath + "?workspace=private-client-key&view=pace-usage"
 	for _, localized := range []struct{ lang, label, duration string }{
 		{"en", "Wait for operator action", "3 h 00 min"},
-		{"da", "Ventetid på handling fra operatøren", "3 t 00 min"},
+		{"da", "Ventetid hos os", "3 t 00 min"},
 	} {
 		report, _ := monthlyDeliverySection(mustPage(t, b, path+"&month=2026-04&lang="+localized.lang))
 		row := `<th scope="row">` + localized.label + "</th> <td>" + localized.duration + "</td> <td>1</td>"

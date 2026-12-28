@@ -50,7 +50,7 @@ func (b *browser) readMonthlyDeliveryTiming(ctx context.Context, page *managemen
 		{"Work start to ready for review", "Fra opstart til klar til gennemgang"},
 		{"Ready for review to verified handoff", "Fra klar til gennemgang til bekræftet levering"},
 		{"Wait for customer input", "Ventetid på svar fra kunden"},
-		{"Wait for operator action", "Ventetid på handling fra operatøren"},
+		{"Wait for operator action", "Ventetid hos os"},
 	}
 	language := 0
 	if page.Lang == "da" {
