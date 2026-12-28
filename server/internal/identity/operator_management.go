@@ -39,6 +39,8 @@ type managementPage struct {
 	SupportAvailable bool
 	SupportMembers   bool
 	View, Query      string
+	Origin           string // limits the directory to workspaces we created or customers opened
+	HasSignedUp      bool
 	InviteName       string
 	Detail           *workspaceView
 	SelectedMember   *workspaceMember
@@ -51,6 +53,8 @@ type managementPage struct {
 	Purge            *closedCustomerWorkspace
 	Stale            []staleWorkspaceInvitations
 	PaceUsage        paceUsageSummary
+	ProjectsEnabled  bool
+	ProjectKey       string // lets a repeated form start one project only
 
 	DeliveryTiming    []monthlyDeliveryStage
 	HasDeliveryTiming bool
@@ -58,6 +62,11 @@ type managementPage struct {
 	BillingContactsAvailable bool
 	BillingContactLinked     bool
 	BillingContactEmail      string
+
+	ContactEmail   string
+	InvoiceEmail   string // where invoices go, when that is another address
+	ReturnedEmails []returnedEmail
+	Today          string
 }
 
 func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) {
@@ -85,8 +94,9 @@ func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) 
 		}
 		if data.View == "" {
 			b.identifyDirectoryPeople(ctx, &data, authority.principal.subject)
+			data.HasSignedUp = slices.ContainsFunc(data.Workspaces, workspaceView.signedUp)
 			data.Workspaces = slices.DeleteFunc(data.Workspaces, func(workspace workspaceView) bool {
-				return !workspaceMatchesSearch(workspace, data.Invitations, data.Query)
+				return data.Origin != "" && workspace.signedUp() != (data.Origin == signedUpOrigin) || !workspaceMatchesSearch(workspace, data.Invitations, data.Query)
 			})
 		}
 		if len(data.Workspaces) == 1 && (data.View == "workspace" || data.View == "close" || data.View == "remove" || data.View == "support") {
@@ -99,6 +109,10 @@ func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) 
 				return member.Role == "client" && !member.Revoked
 			})
 			if data.View == "workspace" && data.Detail.Manageable {
+				data.ProjectsEnabled = b.foundation.requestsReady(ctx)
+				if err := b.loadReturnedEmails(ctx, &data); err != nil {
+					return nil, err
+				}
 				if err := b.loadWorkspaceBillingContact(ctx, &data); err != nil {
 					return nil, err
 				}

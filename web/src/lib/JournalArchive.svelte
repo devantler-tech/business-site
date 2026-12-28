@@ -2,13 +2,12 @@
   import Shell from "#lib/Shell.svelte";
   import navigation from "../../../src/components/business/journal-navigation.js?url";
   import avatar from "../../../public/author-avatar.png?url";
-  import type { Picture } from "vite-imagetools";
+  import covers from "virtual:journal-covers";
   import type { load } from "../routes/blog/[[page]]/+page.server";
   let { data }: { data:Omit<Extract<ReturnType<typeof load>, {kind:"archive"}>, "kind"> } = $props();
-  const covers = import.meta.glob<Picture>("../../../src/assets/editorial/journal-*.webp", { eager:true, import:"default", query:"?enhanced&w=480;800;1200" });
   /** Resolve an authored cover to its build-optimized local asset, never a fallback for another post. */
   function cover(name:string) {
-    const image = covers[`../../../src/assets/editorial/${name}`];
+    const image = covers[name];
     if (!image) throw new Error(`Journal cover missing from the local image map: ${name}`);
     return image;
   }
@@ -19,7 +18,7 @@
   <script src={navigation}></script>
 </svelte:head>
 
-<Shell locale="en" title={data.title} description={data.description} page="journal" journalPage={data.page} journalSlug={data.slug}>
+<Shell locale="en" title={data.title} description={data.description} page="journal" journalPage={data.page} journalSlug={data.slug} listed={data.listed}>
   <main id="main" tabindex="-1" class="container journal">
     <nav class="wayfinding" aria-label="Journal navigation"><a href="/blog/">All articles</a><a href="/blog/rss.xml">Subscribe via RSS</a></nav>
     <header class="intro"><h1>{data.heading}</h1><p>{data.intro}</p></header>

@@ -18,6 +18,7 @@ const (
 type offerDraftBrief struct {
 	RequestID string              `json:"requestId"`
 	Revision  int                 `json:"revision"`
+	Language  string              `json:"language"` // the customer's, empty when unknown
 	Product   string              `json:"product"`
 	Title     string              `json:"title"`
 	Brief     string              `json:"brief"`
@@ -49,9 +50,9 @@ func (b *browser) offerDraftBrief(ctx context.Context, r *http.Request) (any, er
 	if err != nil {
 		return nil, err
 	}
-	request := projectRequest{ID: id, Revision: draft.Revision, Product: draft.Product, Title: draft.Title,
+	request := projectRequest{ID: id, lang: draft.Language, Revision: draft.Revision, Product: draft.Product, Title: draft.Title,
 		Preferences: requestPreferences{Hosting: draft.Hosting, Pace: draft.Pace, Addons: draft.Addons}}
-	lang := language(r)
+	lang := request.offerLanguage(language(r))
 	if suggestion, ok := catalogueProposal(request, lang, b.foundation.usesPaceOffer()); ok {
 		draft.Starting = &offerDraftStarting{
 			Scope: suggestion.Scope, Deliverables: suggestion.Deliverables, Currency: suggestion.Currency,
@@ -68,11 +69,11 @@ func loadOfferDraftBrief(ctx context.Context, query privateResponseQuery, id str
 	draft := offerDraftBrief{RequestID: id}
 	var client string
 	err := query.QueryRow(ctx, `SELECT q.client_id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,COALESCE(r.revision,0),
- COALESCE(r.request_hosting,q.request_hosting),COALESCE(r.request_pace,q.request_pace),COALESCE(r.request_addons,q.request_addons)
+ COALESCE(r.request_hosting,q.request_hosting),COALESCE(r.request_pace,q.request_pace),COALESCE(r.request_addons,q.request_addons),COALESCE(q.language,'')
  FROM portal_requests q `+requestLatestRevision+` WHERE q.id=$1 AND q.project_order_id IS NULL
 	 AND NOT EXISTS (SELECT 1 FROM portal_request_closures a WHERE (a.request_id,a.client_id)=(q.id,q.client_id))
  AND NOT EXISTS (SELECT 1 FROM portal_proposal_acceptances a WHERE (a.request_id,a.client_id)=(q.id,q.client_id))`, id).
-		Scan(&client, &draft.Product, &draft.Title, &draft.Brief, &draft.Revision, &draft.Hosting, &draft.Pace, &draft.Addons)
+		Scan(&client, &draft.Product, &draft.Title, &draft.Brief, &draft.Revision, &draft.Hosting, &draft.Pace, &draft.Addons, &draft.Language)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return offerDraftBrief{}, "", errOperatorInput
 	}

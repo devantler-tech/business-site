@@ -26,13 +26,28 @@ void test('the IndexNow ownership file follows only its own switch', () => {
 
 void test('the web-app offer follows its independent switch and company identity', () => {
   const route = '/[[locale]]/web-apps'
+  // Compare whole paths: a Journal tag page such as /blog/tags/web-apps/ is not the offer.
+  const offers = ['/web-apps/', '/da/web-apps/', '/integrations/', '/da/integrations/']
   for (const [identity, webApp] of [[undefined, undefined], ['true', undefined], ['true', 'false'], ['false', 'true']]) {
-    assert.ok(!frontendEntries(identity, undefined, 'true', webApp).some(path => path.endsWith('/web-apps/')))
+    assert.ok(!frontendEntries(identity, undefined, 'true', webApp).some(path => path === '/web-apps/' || path === '/da/web-apps/'))
     assert.doesNotThrow(() => checkUnseenRoutes([route], identity, undefined, 'true', webApp))
   }
-  assert.deepEqual(frontendEntries('true', undefined, undefined, 'true').filter(path => /\/(?:web-apps|integrations)\/$/.test(path)), ['/web-apps/', '/da/web-apps/'])
+  assert.deepEqual(frontendEntries('true', undefined, undefined, 'true').filter(path => offers.includes(path)), ['/web-apps/', '/da/web-apps/'])
   assert.throws(() => checkUnseenRoutes([route], 'true', undefined, undefined, 'true'), /Unexpected/)
   assert.throws(() => frontendEntries('false', undefined, undefined, 'invalid'), /true or false/)
+})
+
+void test('the website offer needs its own switch, company identity and the revised offer it answers from', () => {
+  const route = '/[[locale]]/websites'
+  const pages = (identity?: string, offer?: string, website?: string): string[] =>
+    frontendEntries(identity, offer, undefined, undefined, undefined, website).filter(path => path.endsWith('/websites/'))
+  for (const [identity, offer, website] of [['true', 'true', undefined], ['true', 'true', 'false'], ['false', 'true', 'true'], ['true', 'false', 'true']]) {
+    assert.deepEqual(pages(identity, offer, website), [])
+    assert.doesNotThrow(() => { checkUnseenRoutes([route], identity, offer, undefined, undefined, undefined, website) })
+  }
+  assert.deepEqual(pages('true', 'true', 'true'), ['/websites/', '/da/websites/'])
+  assert.throws(() => { checkUnseenRoutes([route], 'true', 'true', undefined, undefined, undefined, 'true') }, /Unexpected/)
+  assert.throws(() => pages('false', undefined, 'invalid'), /true or false/)
 })
 
 void test('ordinary builds admit the complete public site with company identity separately controlled', () => {

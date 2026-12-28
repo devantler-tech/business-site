@@ -218,20 +218,20 @@ func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 		t.Fatalf("operator offer editor returned %d", status)
 	}
 	starting := workNativeForm(t, body, "proposals")
-	if !strings.Contains(body, "<dt>Contact form</dt><dd>1500 DKK once</dd>") ||
+	if !strings.Contains(body, "<dt>Contact form</dt><dd>1,500 DKK once</dd>") ||
 		!strings.Contains(body, "<dt>Slow Pace</dt><dd>500 DKK per month</dd>") ||
-		!strings.Contains(body, "<dt>One-time total with options</dt><dd>16500 DKK</dd>") ||
-		!strings.Contains(body, "<dt>Monthly total with options</dt><dd>1300 DKK</dd>") ||
-		strings.Contains(body, ">2500 DKK once</dd>") ||
+		!strings.Contains(body, "<dt>One-time total with options</dt><dd>16,500 DKK</dd>") ||
+		!strings.Contains(body, "<dt>Monthly total with options</dt><dd>1,300 DKK</dd>") ||
+		strings.Contains(body, ">2,500 DKK once</dd>") ||
 		!strings.Contains(body, `name="one_time_dkk" type="number" min="0" max="10000000" step="1" value="15000"`) ||
 		!strings.Contains(body, `name="monthly_dkk" type="number" min="0" max="10000000" step="1" value="800"`) {
 		t.Fatal("the editor did not show only eligible requested option prices beside unchanged starting totals")
 	}
 	if status, danish, _ := b.request(http.MethodGet, request+"?lang=da", nil, ""); status != http.StatusOK ||
-		!strings.Contains(danish, "<dt>Kontaktformular</dt><dd>1500 DKK i alt</dd>") ||
+		!strings.Contains(danish, "<dt>Kontaktformular</dt><dd>1.500 DKK i alt</dd>") ||
 		!strings.Contains(danish, "500 DKK pr. måned") ||
-		!strings.Contains(danish, "<dt>Engangspris med tilvalg</dt><dd>16500 DKK</dd>") ||
-		!strings.Contains(danish, "<dt>Månedspris med tilvalg</dt><dd>1300 DKK</dd>") {
+		!strings.Contains(danish, "<dt>Engangspris med tilvalg</dt><dd>16.500 DKK</dd>") ||
+		!strings.Contains(danish, "<dt>Månedspris med tilvalg</dt><dd>1.300 DKK</dd>") {
 		t.Fatal("the option prices were not localized in the Danish editor")
 	}
 	suggestion := starting.Get("catalogue_price_key")
@@ -266,9 +266,9 @@ func TestProposalRecordsTheReviewedCataloguePrices(t *testing.T) {
 	}
 	sharingFlags(t, b, true, true, true, true, true)
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
-	assertClientProposal(t, b, "15200 DKK", suggestion)
-	assertClientProposal(t, b, "850 DKK", "15000 DKK")
-	assertClientProposal(t, b, "15200 DKK", "16500 DKK")
+	assertClientProposal(t, b, "15,200 DKK", suggestion)
+	assertClientProposal(t, b, "850 DKK", "15,000 DKK")
+	assertClientProposal(t, b, "15,200 DKK", "16,500 DKK")
 }
 
 func TestProposalEditsKeepTheOriginalCataloguePrices(t *testing.T) {
@@ -295,7 +295,7 @@ func TestProposalEditsKeepTheOriginalCataloguePrices(t *testing.T) {
 			t.Fatalf("%s editor lost the first version's price reference", lang)
 		}
 		if !strings.Contains(page, `id="one-time-reference"`) || !strings.Contains(page, `id="monthly-reference"`) ||
-			!strings.Contains(page, "15000 DKK") || !strings.Contains(page, "800 DKK") {
+			!strings.Contains(page, dkk(lang, 15000)) || !strings.Contains(page, "800 DKK") {
 			t.Fatalf("%s editor did not show the original catalogue prices", lang)
 		}
 	}

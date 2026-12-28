@@ -71,7 +71,7 @@ func submitPaceChange(t *testing.T, b *browserFixture, fields url.Values) {
 func TestPaceOrderRequiresAcceptedTerms(t *testing.T) {
 	b, _ := invoicePaceFixture(t)
 	fields := paceInvoiceForm(t, b, "pace-medium")
-	if _, page, _ := b.request("GET", invoicePacePath+"?lang=en&pace=pace-medium", nil, ""); !strings.Contains(page, `<form data-order-consent method="post" action="`+invoicePacePath+`/pace-change"`) {
+	if _, page, _ := b.request("GET", invoicePacePath+"?lang=en&pace=pace-medium", nil, ""); !strings.Contains(page, `<form data-consent method="post" action="`+invoicePacePath+`/pace-change"`) {
 		t.Fatal("the Pace order form does not wait for its consent")
 	}
 	if fields.Get("terms_accepted") != "yes" {
@@ -134,7 +134,7 @@ func TestInvoicePaceConfirmationSendsTheAgreedTermsOnce(t *testing.T) {
 		t.Fatalf("a confirmed amendment sent %d messages, want one", len(messages)-before)
 	}
 	confirmation := messages[before]
-	for _, want := range []string{"Medium Pace", "1674 DKK", "withdraw", fixtureTermsEN, fixtureTermsDA} {
+	for _, want := range []string{"Medium Pace", "1,674 DKK", "withdraw", fixtureTermsEN, fixtureTermsDA} {
 		if !strings.Contains(confirmation.Body, want) {
 			t.Errorf("the confirmation did not contain %q", want)
 		}
@@ -188,7 +188,7 @@ func TestInvoicePaceWithdrawalRestoresTheEarlierPlan(t *testing.T) {
 	var receipts int
 	for _, msg := range deliverFixtureMail(t, b, mailFixture(t, b)) {
 		if msg.Subject == "Pace withdrawal receipt" {
-			if !strings.Contains(msg.Body, "Name: Fictional Buyer") || !strings.Contains(msg.Body, withdraw.Get("order")) || !strings.Contains(msg.Body, "(Danish time, UTC+0") {
+			if !strings.Contains(msg.Body, "Name: Fictional Buyer") || !strings.Contains(msg.Body, "Your Slow Pace agreement applies.") || !strings.Contains(msg.Body, withdraw.Get("order")) || !strings.Contains(msg.Body, "(Danish time, UTC+0") {
 				t.Fatal("the receipt does not state who withdrew from what and when")
 			}
 			receipts++

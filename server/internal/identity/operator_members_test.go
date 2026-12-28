@@ -41,6 +41,14 @@ func (*managementDirectory) EnsureUser(context.Context, string, string, func() b
 	return "", false, ErrDenied
 }
 
+func (*managementDirectory) SignUpUser(context.Context, string, string, string, string, func() bool) (string, bool, error) {
+	return "", false, ErrDenied
+}
+
+func (*managementDirectory) PasswordPage(context.Context, string, string, func() bool) (string, error) {
+	return "", ErrDenied
+}
+
 func (*managementDirectory) VerifyUser(context.Context, string) error {
 	return ErrDenied
 }

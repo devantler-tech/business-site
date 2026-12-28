@@ -73,6 +73,9 @@ func newCustomerViews(t *testing.T) *customerViews {
 	}
 	cardBillingFixture(t, b)
 	linkFixtureBillingContact(t, b, "fixture-customer")
+	if err := b.svc.LinkProjectCode(outsideProjectCode{}); err != nil {
+		t.Fatal(err)
+	}
 	// Startup gives both views the same public origin before the preview is linked.
 	b.linkPublicSite()
 	begin, policy := appointmentHoldFixture(t)
@@ -387,6 +390,13 @@ func (v *customerViews) returnToCurrentWorkspace() {
 	}
 }
 
+// setFictionalContact fills in what a customer needs to save before ordering.
+func setFictionalContact(form url.Values) {
+	for field, value := range map[string]string{"name": "Fictional Client", "email": "client@example.invalid", "country": "DK", "street": "Fixture 1", "zip": "8000", "city": "Aarhus"} {
+		form.Set(field, value)
+	}
+}
+
 // begin and finish do everything a customer can do, as a customer and in the view.
 func (v *customerViews) begin() {
 	v.t.Helper()
@@ -395,8 +405,7 @@ func (v *customerViews) begin() {
 	v.returnToCurrentWorkspace()
 	v.open("/contact?lang=en")
 	v.submit("/contact", "", func(form url.Values) {
-		form.Set("name", "Fictional Client")
-		form.Set("email", "client@example.invalid")
+		setFictionalContact(form)
 		form.Set("company", "")
 	})
 	v.open("/contact?lang=da")
@@ -461,10 +470,10 @@ func (v *customerViews) launchEnds() {
 	v.t.Helper()
 	path := "/requests/" + v.requests["website"] + "?lang=en"
 	v.open(path)
-	offered := strings.Contains(v.page[0], "Launch discount")
+	offered := strings.Contains(v.page[0], "Introductory discount")
 	fillLaunchPlaces(v.t, 1, 50)
 	v.open(path)
-	if !offered || strings.Contains(v.page[0], "Launch discount") {
+	if !offered || strings.Contains(v.page[0], "Introductory discount") {
 		v.t.Error("the launch offer did not end when its places were gone")
 	}
 	if _, err := migrationDB(v.t).Exec(v.t.Context(), `DELETE FROM portal_launch_places`); err != nil {
@@ -485,8 +494,11 @@ func (v *customerViews) finish() {
 	v.open("/requests/" + website + "?lang=en&addon=" + addon[1])
 	v.submit("/requests/{id}/orders", website, func(form url.Values) { form.Set("collection", "invoice") })
 	v.withdrawPaceChange(website)
+	v.answerQuestion(website)
 	v.deliver(website)
 	v.open("/requests/" + website + "?lang=da")
+	v.open("/requests/" + website + "?lang=en")
+	v.submit("/requests/{id}/code", website, nil)
 	v.open("/requests/" + website + "?lang=en")
 	v.submit("/requests/{id}/feedback", website, func(form url.Values) {
 		form.Set("outcome", "problem")
@@ -603,11 +615,28 @@ func (v *customerViews) acknowledgePaceChange(website string) {
 	}
 }
 
+// answerQuestion answers what the project waits for.
+func (v *customerViews) answerQuestion(id string) {
+	v.t.Helper()
+	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		fixtureExec(v.t, owner, `INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject,recorded_at)
+ SELECT id,client_id,1,$2,'awaiting-input','fixture','operator','2026-01-05T13:15:00Z' FROM portal_requests WHERE id=$1`, id, secret())
+	}
+	v.open("/requests/" + id + "?lang=da")
+	v.open("/requests/" + id + "?lang=en")
+	v.submit("/requests/{id}/progress-answer", id, func(form url.Values) { form.Set("details", "Fictional opening hours.") })
+	if !strings.Contains(v.page[0], "Fictional opening hours.") {
+		v.t.Fatal("the customer could not read their answer")
+	}
+}
+
 // Neither actor in the walk is acting as a business operator. Seed the same
 // already verified delivery in each owned, disposable database.
 func (v *customerViews) deliver(id string) {
 	v.t.Helper()
 	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		fixtureExec(v.t, owner, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
+ SELECT id,client_id,'devantler-tech/fictional-project','fixture','operator' FROM portal_requests WHERE id=$1`, id)
 		seedVerifiedDelivery(v.t, owner, id)
 	}
 }

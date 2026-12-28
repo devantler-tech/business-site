@@ -20,6 +20,7 @@ var copenhagen = mustLocation("Europe/Copenhagen")
 var errOrderIntakePaused = errors.New("new orders are paused")
 var (
 	errProjectStartRequired = errors.New("the customer must request the project start before ordering")
+	errPaceStartRequired    = errors.New("the customer must confirm when Pace starts")
 	errTermsNotAccepted     = errors.New("the customer must accept the agreement terms before ordering")
 )
 
@@ -92,6 +93,33 @@ func (o projectOrder) BaseMonthlyDKK() int64 {
 func (o projectOrder) OneTimeDKK() int64 { return o.OneTimeMinor / 100 }
 func (o projectOrder) MonthlyDKK() int64 { return o.MonthlyMinor / 100 }
 
+// monthlyAmount is what an order charges a month from Month on.
+type monthlyAmount struct {
+	Month string
+	DKK   int64
+}
+
+// MonthlyAfterEnds lists the monthly amounts that follow each add-on the client ended,
+// as they are billed. MonthlyDKK stays the amount the client ordered.
+func (o projectOrder) MonthlyAfterEnds() []monthlyAmount {
+	if o.End != nil || o.Withdrawn != nil || o.Collection == "internal" {
+		return nil
+	}
+	var months []string
+	for _, a := range o.Addons {
+		if a.Monthly() && a.LastMonth != nil {
+			months = append(months, monthPeriod(a.LastMonth.AddDate(0, 1, 0)))
+		}
+	}
+	slices.Sort(months)
+	var amounts []monthlyAmount
+	for _, month := range slices.Compact(months) {
+		gross, _ := o.monthlyPricing(month)
+		amounts = append(amounts, monthlyAmount{month, gross / 100})
+	}
+	return amounts
+}
+
 // PlacedDay is the local calendar date on which the client placed the order.
 func (o projectOrder) PlacedDay() string { return o.Placed.In(copenhagen).Format(time.DateOnly) }
 
@@ -105,9 +133,28 @@ type orderCharge struct {
 	GrossMinor                         int64
 	Sent                               bool
 	Reversal                           string // refunded or disputed: no longer funds the order
+	ReturnedMinor                      int64  // what Stripe has refunded so far, if recorded
+}
+
+// PartRefund is what was refunded of a charge the client still paid the rest of, or empty.
+func (c orderCharge) PartRefund(lang string) string {
+	if c.Reversal == "disputed" || c.ReturnedMinor <= 0 || c.ReturnedMinor >= c.GrossMinor {
+		return ""
+	}
+	return dkkMinor(lang, c.ReturnedMinor)
 }
 
 func (c orderCharge) GrossDKK() int64 { return c.GrossMinor / 100 }
+
+// OneTimeCharge is the charge of the one-time price, or a zero one.
+func (o projectOrder) OneTimeCharge() orderCharge {
+	for _, c := range o.Charges {
+		if c.Period == "acceptance" {
+			return c
+		}
+	}
+	return orderCharge{}
+}
 
 // invoiceBillingReady is the false-default gate for the invoice collection path:
 // order placement, order display and the Numina sync. It has no environment mapping.
@@ -203,20 +250,38 @@ func namesPace(addonValues []string) bool {
 	})
 }
 
-// acceptedQuote reports that this acceptance of the customer's own request is current:
+// acceptedQuote is the quote behind this acceptance of the customer's own request, if it is current:
 // the quote is still shared and the request is not cancelled.
-func (s *Foundation) acceptedQuote(ctx context.Context, p Principal, request, acceptance string) bool {
+func (s *Foundation) acceptedQuote(ctx context.Context, p Principal, request, acceptance string) (projectProposal, bool) {
 	client, err := s.requestClient(ctx, p)
 	if err != nil {
-		return false
+		return projectProposal{}, false
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return false
+		return projectProposal{}, false
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	history, _, err := proposalAcceptanceHistory(ctx, tx, request, client)
-	return err == nil && slices.ContainsFunc(history, func(a proposalAcceptance) bool { return a.ID == acceptance && a.Current })
+	if err != nil {
+		return projectProposal{}, false
+	}
+	i := slices.IndexFunc(history, func(a proposalAcceptance) bool { return a.ID == acceptance && a.Current })
+	if i < 0 {
+		return projectProposal{}, false
+	}
+	return history[i].Proposal, true
+}
+
+// orderFromAbroadFits reports that an order from another EU country can still be placed,
+// so the customer's details may go to Numina first. A launch discount lowers the price, so
+// then only the order itself knows whether the yearly limit has room.
+func (s *Foundation) orderFromAbroadFits(ctx context.Context, p Principal, request, acceptance string, sale saleVAT, launch bool) bool {
+	quote, ok := s.acceptedQuote(ctx, p, request, acceptance)
+	if !ok || sale.Treatment != vatEUPrivate || launch {
+		return ok
+	}
+	return euPrivateRoom(ctx, s.pool, quote.OneTimeMinor, quote.MonthlyMinor) == nil
 }
 
 // placeOrder binds the client's current acceptance to one collection path. An
@@ -243,8 +308,8 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		}
 		sale, saleErr = s.saleFor(ctx, client)
 	}
-	// An order from abroad that cannot be placed must not leave details in Numina.
-	if saleErr == nil && sale.Key() == mc.VAT && (!sale.Abroad() || (collection == "card" && !appointment && !namesPace(addonValues) && s.acceptedQuote(ctx, p, id, acceptance))) {
+	// An order that cannot be placed must not leave details in Numina.
+	if saleErr == nil && sale.Key() == mc.VAT && s.orderIntakeReady(ctx) && (!sale.Abroad() || (collection == "card" && !appointment && !namesPace(addonValues) && s.orderFromAbroadFits(ctx, p, id, acceptance, sale, launch))) {
 		s.prepareBillingContact(ctx, p, collection, sale)
 	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
@@ -327,6 +392,9 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		return projectOrder{}, err
 	}
 	if current.Proposal.Updates.StatutoryOnly() != updateAcknowledged {
+		if updateAcknowledged {
+			return projectOrder{}, errUnexpectedUpdateAck
+		}
 		return projectOrder{}, errUpdateTermsAck
 	}
 	terms, termsHash := s.termsForOrder(mc.Lang, !internal && current.Proposal.MonthlyMinor > 0, &current.Proposal)
@@ -407,10 +475,10 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		return projectOrder{}, errProposalConflict
 	}
 	if pace != nil && !mc.PaceEarlyStart {
-		return projectOrder{}, errProjectStartRequired
+		return projectOrder{}, errPaceStartRequired
 	}
 	// The order takes the client's launch place, if one is open, at the price
-	// the client was shown; if the last place went in between, the client
+	// the client was shown; if the last place went or the offer ended in between, the client
 	// sees the new price before ordering again.
 	var place *launchPlace
 	if !appointment && !internal {
@@ -516,7 +584,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		monthlyNotice = monthlyBillingNotice(mc.Lang, collection == "invoice", collection == "card", addons)
 		monthlyTerm, addonMonthlyTerm = monthlyAmountTerm(mc.Lang, false, true), monthlyAmountTerm(mc.Lang, true, true)
 	}
-	if err = s.queueOrderMail(ctx, tx, client, "order-confirmation", mc, orderMail{OrderID: orderID, Scope: current.Proposal.Scope, Deliverables: current.Proposal.Deliverables,
+	if err = s.queueOrderMail(ctx, tx, client, "order-confirmation", mc, orderMail{OrderID: orderID, Request: id, Scope: current.Proposal.Scope, Deliverables: current.Proposal.Deliverables,
 		ProducerFormat: confirmationFormat, Acceptance: current.ID, ProposalVersion: current.Proposal.Version, ProposalHash: proposalHash, TermsText: terms.body(), TermsHash: termsHash,
 		ProcessingSectionRunes: utf8.RuneCountInString(terms.processingSection()),
 		OneTimeTerms:           quote.OneTimeTerms, MonthlyTerms: quote.MonthlyTerms, VATNote: sale.Note(mc.Lang), VATSuffix: sale.mailSuffix(mc.Lang, internal), Collection: collection,
@@ -581,14 +649,14 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 			return projectOrder{}, errTriageStorage
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT c.period,c.state,coalesce(c.provider_ref,''),c.identity,c.provider_number,c.gross_minor,c.sent,coalesce((SELECT min(r.reason) FROM portal_charge_reversals r WHERE r.order_id=c.order_id AND r.period=c.period),'') FROM portal_order_charges c WHERE c.order_id=$1 ORDER BY c.period='acceptance' DESC,c.period DESC LIMIT 120`, o.ID)
+	rows, err := tx.Query(ctx, `SELECT c.period,c.state,coalesce(c.provider_ref,''),c.identity,c.provider_number,c.gross_minor,c.sent,coalesce((SELECT min(r.reason) FROM portal_charge_reversals r WHERE r.order_id=c.order_id AND r.period=c.period),''),coalesce((SELECT max(m.amount_minor) FROM portal_card_money m WHERE m.reference=c.provider_ref AND m.kind='returned'),0) FROM portal_order_charges c WHERE c.order_id=$1 ORDER BY c.period='acceptance' DESC,c.period DESC LIMIT 120`, o.ID)
 	if err != nil {
 		return projectOrder{}, errTriageStorage
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var c orderCharge
-		if err = rows.Scan(&c.Period, &c.State, &c.Reference, &c.Identity, &c.Number, &c.GrossMinor, &c.Sent, &c.Reversal); err != nil {
+		if err = rows.Scan(&c.Period, &c.State, &c.Reference, &c.Identity, &c.Number, &c.GrossMinor, &c.Sent, &c.Reversal, &c.ReturnedMinor); err != nil {
 			return projectOrder{}, errTriageStorage
 		}
 		o.Charges = append(o.Charges, c)
@@ -767,22 +835,24 @@ func (b *browser) clientOrderResult(w http.ResponseWriter, r *http.Request, err 
 	switch {
 	case errors.Is(err, errDeliveryWindowRequired):
 		b.renderDeliveryOrderError(w, r)
-	case errors.Is(err, errContactDetailsRequired):
-		b.returnToOrder(w, r)
 	case errors.Is(err, errUpdateTermsRequired):
 		b.renderUpdateTermsError(w, r, "update-terms-missing")
 	case errors.Is(err, errUpdateTermsAck):
 		b.renderUpdateTermsError(w, r, "update-terms-acknowledgement")
+	case errors.Is(err, errUnexpectedUpdateAck):
+		b.renderUpdateTermsError(w, r, "update-terms-mismatch")
 	case errors.Is(err, errTermsNotAccepted):
 		b.renderRequests(w, r, http.StatusConflict, "terms-not-accepted", projectRequest{ID: r.PathValue("id")}, nil, "")
 	case errors.Is(err, errProjectStartRequired):
 		b.renderRequests(w, r, http.StatusConflict, "project-start-required", projectRequest{ID: r.PathValue("id")}, nil, "")
+	case errors.Is(err, errPaceStartRequired):
+		b.renderRequests(w, r, http.StatusConflict, "checkout-pace-start", projectRequest{ID: r.PathValue("id")}, nil, "")
 	case errors.Is(err, errLaunchChanged):
-		// The receipt shows the order form again at the new price.
-		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&launch=ended", http.StatusSeeOther)
-	case errors.Is(err, errVATChanged), errors.Is(err, errVATNumber), errors.Is(err, errVATUnavailable), errors.Is(err, errVATLimit), errors.Is(err, errVATAmount), errors.Is(err, errVATCountry):
-		// The receipt shows the current prices, or what stands in the way of ordering.
-		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&vat=changed", http.StatusSeeOther)
+		b.returnToOrder(w, r, "launch=ended")
+	case errors.Is(err, errContactDetailsRequired), errors.Is(err, errVATChanged), errors.Is(err, errVATNumber),
+		errors.Is(err, errVATUnavailable), errors.Is(err, errVATLimit), errors.Is(err, errVATAmount),
+		errors.Is(err, errVATCountry), errors.Is(err, errVATAssessment):
+		b.returnToOrder(w, r, "vat=changed")
 	case errors.Is(err, errBillingEndChanged):
 		http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?lang="+language(r)+"&billing-end=changed#billing-end", http.StatusSeeOther)
 	case errors.Is(err, errProposalConflict):

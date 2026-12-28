@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { parse } from "parse5";
 import { assertSameJournalCover } from "./journal-cover.mjs";
+import { all, attr, hasClass } from "./markup.mjs";
 import { withoutStatistics } from "./site-output-fixture.mjs";
 import { readJournal, journalArchives } from "../../src/data/journal.mjs";
-import { journalConfig, journalDescription } from "../../src/components/business/journal-config.js";
+import { journalConfig } from "../../src/components/business/journal-config.js";
 import { browseJournal } from "../../src/components/business/journal-pages.js";
 import { parseFragment } from "parse5";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
@@ -20,15 +21,9 @@ for (const locale of ["", "da/"]) {
     assert.ok(!html.includes('href="https://devantler.tech/blog/"'), "Projects Journal action stays local");
   }
 }
-/** @typedef {{nodeName:string, tagName?:string, value?:string, attrs?:{name:string,value:string}[], childNodes?:MarkupNode[], parentNode?:MarkupNode|null}} MarkupNode */
+/** @typedef {import("./markup.mjs").MarkupNode} MarkupNode */
 /** @param {MarkupNode} node @returns {MarkupNode[]} */
 const children = node => node.childNodes ?? [];
-/** @param {MarkupNode} node @returns {MarkupNode[]} */
-const all = node => [node, ...children(node).flatMap(all)];
-/** @param {MarkupNode | undefined} node @param {string} name */
-const attr = (node, name) => node?.attrs?.find(item => item.name === name)?.value;
-/** @param {MarkupNode} node @param {string} name */
-const hasClass = (node, name) => (attr(node, "class") ?? "").split(/\s+/).includes(name);
 /** @param {MarkupNode | undefined} node @returns {string} */
 const text = node => { assert.ok(node); return (node.nodeName === "#text" ? node.value ?? "" : children(node).map(text).join(" ")).replace(/\s+/g, " ").trim(); };
 /** @param {MarkupNode} node @param {string} name */
@@ -40,6 +35,7 @@ const archivePaths = archives.map(archive=>`${archive.path.slice(1)}index.html`)
 assert.ok(archivePaths.length > 1, "the actual topic and author inventory must be read");
 const seen = new Set();
 const covers = new Set();
+const titles = new Set(), descriptions = new Set();
 let count = 0;
 for (const [index, path] of [...paths, ...archivePaths].entries()) {
   const mainArchive = index < paths.length;
@@ -69,8 +65,14 @@ for (const [index, path] of [...paths, ...archivePaths].entries()) {
   assert.equal(attr(all(page).find(node => node.tagName === "html"), "lang"), "en");
   const canonical = `https://devantler.tech/${path.replace(/index\.html$/, "")}`;
   assert.equal(attr(all(page).find(node => node.tagName === "link" && attr(node, "rel") === "canonical"), "href"), canonical);
-  assert.equal(text(all(page).find(node => node.tagName === "title")), `${mainArchive ? journalConfig.title : archive.label} | Devantler Tech`);
-  assert.equal(attr(all(page).find(node => node.tagName === "meta" && attr(node, "name") === "description"), "content"), journalDescription);
+  const title = text(all(page).find(node => node.tagName === "title"));
+  assert.ok(title.includes(mainArchive ? journalConfig.title : archive.label) && title.endsWith(" | Devantler Tech"), `the title names the list: ${path}`);
+  const description = attr(all(page).find(node => node.tagName === "meta" && attr(node, "name") === "description"), "content") ?? "";
+  if (!mainArchive) assert.ok(description.includes(archive.label), `the description says what is listed: ${path}`);
+  assert.ok(!titles.has(title) && !descriptions.has(description), `another Journal list has the same title or description: ${path}`);
+  titles.add(title); descriptions.add(description);
+  const robots = all(page).filter(node => node.tagName === "meta" && attr(node, "name") === "robots").map(node => attr(node, "content"));
+  assert.deepEqual(robots, path.startsWith("blog/tags/") && expectedPosts.length < 3 ? ["noindex"] : [], `only short tag lists stay out of search results: ${path}`);
   const socialDescriptions = all(page).filter(node => node.tagName === "meta" && attr(node, "property") === "og:description");
   assert.equal(socialDescriptions.length, 1, `exactly one social-sharing description required: ${path}`);
   assert.equal(attr(socialDescriptions[0], "content"), attr(all(page).find(node => node.tagName === "meta" && attr(node, "name") === "description"), "content"));

@@ -69,7 +69,7 @@ func TestInternalOrderWithBillingDisabled(t *testing.T) {
 	path := "/portal/requests/" + proposalRequestID
 	for lang, price := range map[string]string{"en": "0 DKK to pay", "da": "0 DKK at betale"} {
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, price) || !strings.Contains(body, "2995 DKK") || !strings.Contains(body, "99 DKK") ||
+		if status != http.StatusOK || !strings.Contains(body, price) || !strings.Contains(body, dkk(lang, 2995)) || !strings.Contains(body, "99 DKK") ||
 			strings.Contains(body, `name="collection" value="invoice"`) || strings.Contains(body, `name="collection" value="card"`) || strings.Contains(body, `name="early_start"`) {
 			t.Fatalf("%s internal checkout status %d did not show catalogue and zero payable prices alone", lang, status)
 		}

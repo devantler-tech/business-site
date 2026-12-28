@@ -178,7 +178,7 @@ func TestProposalImmutableRevisionsAndDurableRetries(t *testing.T) {
 		t.Fatal("content-changing retry overwrote history")
 	}
 	status, body, h := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=da&review_version=1", nil, "")
-	for _, want := range []string{"&lt;script&gt;fictional-private-scope&lt;/script&gt;", "A separately priced next iteration", "2995", "7995", "99", "godkender ikke arbejde", `<h3>Version 2</h3>`} {
+	for _, want := range []string{"&lt;script&gt;fictional-private-scope&lt;/script&gt;", "A separately priced next iteration", "2.995 DKK", "7.995 DKK", "99 DKK", "godkender ikke arbejde", `<h3>Version 2</h3>`} {
 		if status != 200 || !strings.Contains(body, want) {
 			t.Fatalf("durable Danish proposal history missing %q", want)
 		}
@@ -668,7 +668,7 @@ func TestProposalBoundedCompleteHistory(t *testing.T) {
 		}
 	}
 	status, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID, nil, "")
-	if status != 200 || strings.Count(body, "<article>") != 50 || strings.Contains(body, `name="submission_key"`) || !strings.Contains(body, "History is full") || !strings.Contains(body, "10000000 DKK") {
+	if status != 200 || strings.Count(body, "<article>") != 50 || strings.Contains(body, `name="submission_key"`) || !strings.Contains(body, "History is full") || !strings.Contains(body, "10,000,000 DKK") {
 		t.Fatal("history truncated or preparation left open")
 	}
 	f.Set("expected_version", "49")

@@ -66,7 +66,7 @@ func TestSESUsesProjectedIdentityAndPreservesMIME(t *testing.T) {
 		if uploads == 2 {
 			contentType = "text/html"
 		}
-		for _, expected := range []string{"From: " + from, "To: <" + to + ">", "Content-Type: " + contentType, "Message-ID:"} {
+		for _, expected := range []string{"From: " + from, "Reply-To: <ned@devantler.tech>", "To: <" + to + ">", "Content-Type: " + contentType, "Message-ID:"} {
 			if !strings.Contains(data, expected) {
 				t.Errorf("missing MIME header %q", expected)
 			}

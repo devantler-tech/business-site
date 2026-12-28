@@ -278,7 +278,10 @@ first. A sign-in that authenticates without an invitation or membership is refus
 without an error page: the portal session and, with the upstream logout configured, the
 ZITADEL session end, and the browser returns to a fresh login. Every refusal looks the
 same. After three refusals within ten minutes the browser sees one static invitation-only
-page instead, so a lasting upstream session cannot cause a redirect loop. Sign-out ends
+page instead, so a lasting upstream session cannot cause a redirect loop. An attempt that expired or was interrupted says so and
+offers a new sign-in; it never mentions an invitation. A sign-in started from a project
+request returns to that request when the customer can read it in their current workspace,
+and to the home page otherwise. Only its opaque ID is kept, in the server-side session. Sign-out ends
 the portal session and the ZITADEL session, then lands on the public site. Upstream
 deactivation prevents new login but does not instantly revoke portal sessions;
 revoke portal membership/sessions for immediate denial and test each boundary.
@@ -330,10 +333,11 @@ Each displayed audit entry includes the actor's subject as well as their kind.
 
 ### Delete sign-in accounts by hand
 
-The privacy notice promises that a sign-in account is deleted within 30 days after the
-customer's access has been closed for good, or after an unused invitation expires or is
-withdrawn. Until the portal's own account deletion is enabled, the operator does this by hand,
-once a week. The Customers page lists the accounts to delete. The portal sends no reminder.
+A sign-in account is deleted within 30 days after the customer's access has been closed for good,
+or after an unused invitation expires or is withdrawn. Until the portal's own account deletion is
+enabled, the operator does this by hand, once a week. The Customers page lists the accounts to
+delete. The daily `business-site-customer-retention` check ends with `action` when one is due. The
+portal sends no reminder.
 
 1. When an agreement has ended and the customer no longer needs the portal, close the workspace
    or remove the customer from it. An ended agreement does not close access by itself, and a
@@ -367,8 +371,7 @@ repeat the steps, before customers sign in again.
 
 Deleting a user does not delete ZITADEL's event history, which can hold the name, email address,
 IP address and browser details. ZITADEL v4.23.2 has no supported way to delete those events:
-`AuditLogRetention` only limits which events a query returns. The notice therefore says that the
-history is kept for as long as the service is used.
+`AuditLogRetention` only limits which events a query returns.
 
 The native invitation form at `/operator/invitations/new` posts to the same
 `invitations.create` API action. It accepts a first and last name, email and workspace;
@@ -424,6 +427,7 @@ money/deletion grants are refused at startup and at dispatch, even if policy is 
 A machine dedicated to drafting offers has the `offers.draft.read` grant and an
 `offer_requests` array of one to twenty distinct request IDs. It can read the brief, selected
 choices and starting catalogue offer at `GET /portal/operator/api/offer-drafts/{id}`.
+`language` is the language the customer wrote in, and the starting offer uses it.
 The optional `startingOffer.catalogueOptions` list shows the published VAT-inclusive unit
 prices for eligible requested options. The customer selects the options separately at
 checkout. The same policy lets the machine read the API description. Neither an unassigned
@@ -449,9 +453,11 @@ A machine dedicated to reading customer delivery feedback has the
 `projects.feedback.read` grant and a `feedback_requests` array of one to twenty
 distinct request IDs. It uses `GET /portal/operator/api/projects/{id}/feedback`
 and can read the API description. The response contains the customer's answer,
-optional details and receipt time for a verified delivery. A closed workspace
-or a project without feedback returns an empty result. The grant cannot reply
-to the customer, publish an offer, or authorize work.
+optional details and receipt time for a verified delivery. `answers` holds the
+same for each status that waited for the customer, newest first, with the name of
+the status. It is left out when there are none, and the response has at most ten
+answers in all. A closed workspace or a project without any returns an empty
+result. The grant cannot reply to the customer, publish an offer, or authorize work.
 
 Machine calls do not create memberships or browser sessions and cannot open human pages,
 except through the read-only, redacted agent page views below. A request with any
@@ -539,6 +545,31 @@ effect and database commit. Customer data is retained. These controls are tested
 real disposable storage and a fictional provider; deployed operator sign-in and the
 scoped production service account still require their own live verification.
 
+## Let a visitor ask for an account
+
+`PORTAL_SIGN_UP_FLAG` opens `/portal/sign-up`, where a visitor asks for an account with a name and an
+email address. It is off by default, and only the maintainer switches it on. It also needs the customer
+directory and a mail sender. The visitor gets a link that proves the address. An address that already has
+an account gets the sign-in link instead, and the page gives the same answer to both. [ADR 0033](../docs/adr/0033-self-service-sign-up.md)
+explains the limits.
+
+Confirming opens one account and one empty workspace, and shows a link where the customer chooses a
+password. ZITADEL sends no email of its own. Someone whose account already belongs to a workspace, or did
+once, gets no other workspace and is asked to sign in. When a step fails, the customer presses the button
+again within 24 hours and the rest is done. `portal_workspace_settings.signed_up_at` holds when a
+customer opened the workspace, and is empty for the ones we invited.
+[ADR 0034](../docs/adr/0034-sign-up-account.md) explains why.
+
+The workspace list shows which workspaces a customer opened and on which day. Once there is one, the list can show
+only those, or only the ones we created.
+
+A workspace that a customer opened can have 3 open requests at a time until its first order. A closed
+request no longer counts. Projects that we started for the customer don't count either.
+Workspaces we invited have no such limit.
+
+ZITADEL sends a new customer on to its own default page after the password. Set the Customers organization's
+default redirect to the portal before the switch is turned on.
+
 ## Invite a customer
 
 Invitations need the web pod's portal settings with the production identity
@@ -613,6 +644,62 @@ PostgreSQL, portal and any gateway/mail fixture at idle and during login. Report
 versions, platform, duration and failures. Summed process RSS double-counts some
 shared pages; it is not unique physical RAM or a production container limit.
 
+### Check the signed-in portal
+
+The [Check - Signed-In Portal](../.github/workflows/check-signed-in-portal.yaml) workflow walks a
+released portal as made-up people, so nobody has to sign in to production to get that evidence.
+Start it by hand, and name a portal version or leave the field empty for the latest release:
+
+```sh
+gh workflow run check-signed-in-portal.yaml --repo devantler-tech/business-site -f version=3.133.6
+```
+
+It starts the portal, the sign-in broker and the sign-in service on a closed Docker network, and
+reads their versions and settings from the platform repository. The run's summary names the versions
+and each step that passed. A real Chrome browser then walks these steps:
+
+1. The operator signs in with a second factor, creates a workspace and invites a customer.
+2. The customer opens the emailed invitation, chooses a password, adds a second factor and
+   reaches the portal.
+3. The customer saves a contact address that the sign-in provider doesn't know and asks the provider to
+   confirm it. It stays unconfirmed, and the page says what to do.
+4. The customer saves and confirms the address they sign in with. The portal shows it as confirmed,
+   and no email is sent.
+5. The customer opts out of review emails, signs out and signs in again. The choice is still there.
+6. Requests still opens after the sign-in proof has expired. When the session has ended, it asks the
+   customer to sign in again, and then it opens.
+7. The customer sends a request, and the operator prepares an offer and shares it. The customer
+   accepts it, and the recorded agreement shows the scope, the prices and the time of acceptance.
+8. The operator shares a new offer with another scope and other prices. The agreement still shows
+   what the customer accepted.
+9. The customer gets an email about the new offer, accepts it, adds an address for the invoice and
+   orders. The order button waits for both boxes, and the confirmation arrives by email with the order
+   number.
+10. The operator gets an email about the request, the accepted offer and the order. The emails show
+    nothing from the customer.
+11. The operator publishes an update, and the customer sees it on the order.
+12. After too many wrong passwords the customer's account is locked. Once it is unlocked, the same
+    password and authenticator work again.
+13. The customer has lost their phone. Once the old authenticator is removed, they add a new one
+    when they sign in.
+14. The operator removes the customer from the workspace. The customer is now a former customer
+    with 30 days until the account has to be deleted, and the password still works.
+15. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
+    refuses the old password.
+
+These parts differ from production: card payments and the staff sign-in are left out, the accounting
+service only confirms a made-up key and takes no invoice, the emails end in a local inbox, and the
+project, client and accounts are created by the script instead of the platform's setup job. The account is unlocked, freed from its authenticator and deleted
+through the sign-in service's own interface, not by pressing the buttons in its console. A setting that production fills in and the script doesn't know
+stops the check.
+
+Contact confirmation is switched off in production, so customers don't see it there yet. The check
+switches it on for its own portal, and the summary says so for as long as production leaves it out.
+Production's sign-in proof lasts five minutes. The check uses 30 seconds, and stops if production's
+five minutes ever change. It reads from the portal's database that the session ends 30 minutes after
+the sign-in, and then moves that end to now instead of waiting.
+The front door to the sign-in broker takes only the methods and paths that production's route takes.
+
 ### Local native acceptance — 23 October 2026
 
 A disposable arm64 macOS fixture used the checksum-verified ZITADEL 4.20.0 native
@@ -667,6 +754,83 @@ These short observations are not peak/load measurements, unique physical memory,
 container sizing, deployment capacity or a head-to-head comparison with Keycloak.
 Real database TLS, restricted production identities, delivery/recovery, deployed
 client/operator isolation and customer activation remain #302/#305 acceptance.
+
+## Check closed customer sign-ins
+
+Run the packaged command with
+`--check-customer-retention-projection /run/customer-retention/settings` alone.
+It starts no schedule or listener, sends no mail and changes no account.
+Supply a confined settings projection with exactly
+`PORTAL_DATABASE_URL`, `PORTAL_OIDC_ISSUER`, `PORTAL_OPERATOR_SUBJECTS`,
+`PORTAL_ZITADEL_URL`, `PORTAL_ZITADEL_ORG_ID`, `PORTAL_ZITADEL_TOKEN_PROJECTION_FILE`
+and `PORTAL_RETENTION_CONTROL_ID`. Derive the issuer, operators and organization
+from the same deployment configuration as the portal. Set the token path to
+`/run/customer-retention/reader-token`. Use the verified database URL format
+with `sslmode=verify-full` and `sslrootcert=/run/customer-retention/ca.crt`.
+The TLS parser needs private writable temporary storage for its CA snapshot.
+
+Use a dedicated database reader. Both database identities must match the
+configured login. Require schema usage and column-level SELECT only on
+these six inputs. The command verifies the exact columns in
+[`retentionReaderAllowed`](internal/identity/customer_retention_role.go)
+even for an empty directory.
+
+- Read the schema version and checksum.
+- Read the issuer and subject on memberships and deletion records. Also
+  read the confirmation time on deletion records.
+- Read the issuer, subject, role and client on invitations and membership
+  transitions. Include expiry and revocation on invitations and the kind,
+  incarnation and recording time on transitions.
+- Read the membership event and removal deadline on closures.
+
+Whole-table reads, extra columns, row filters, role membership, administrative
+privileges, portal writes and unrelated application reads prevent a complete
+check. The two built-in statistics views from `pg_stat_statements` may retain
+their original public read permissions. Never supply the web login, migration
+login, removal writer or an operator credential.
+
+Before activation, verify the independent directory reader against known
+human accounts in the intended organization, including a suspended account.
+Check the full count and later pages. Verify positive administrator and
+authorization results against the expected users and a negative result for a
+user with neither role. Verify that other organizations are excluded and that
+denied reads return incomplete. Repeat after access or configuration changes.
+The machine control checks organization visibility at both ends of a run.
+It cannot establish complete human or role visibility on its own.
+
+The check reads all human accounts in creation order against one read-only
+portal snapshot. It reads the removal requests again after the directory. If one
+was added or confirmed in between, the check is incomplete, because the
+directory may no longer show that account. A membership in any workspace,
+including suspended access, or an open invitation protects the account. Staff
+and operators are excluded.
+The last day is the Copenhagen date of the stored deadline, 720 hours after
+permanent removal. If the latest removal lacks a closure record, the check
+flags a missing date for attention today, even if an older closure has a
+deadline. For an unused invitation, count from its end. Without a
+withdrawal timestamp, use seven days before expiry as a conservative starting
+point for attention. A later unused invitation cannot extend a former member's
+deadline.
+
+| Exit | Termination message                | Meaning                                                                |
+|------|------------------------------------|------------------------------------------------------------------------|
+| 0    | `customer-retention/v1 clear`      | Complete check with nothing due now                                    |
+| 2    | `customer-retention/v1 action`     | Attention needed today, including unresolved requests or missing dates |
+| 1    | `customer-retention/v1 incomplete` | No reliable result. Retry the entire check                             |
+
+Complete checks write one JSON line with counts for `inspected`, `protected`,
+`upcoming`, `dueToday`, `overdue` and `undated`. The separate `pending` count
+includes unconfirmed requests even if the account is absent or already
+counted as protected. Optional `nextActionOn` is today's local date for
+attention or the earliest upcoming last day in YYYY-MM-DD format.
+
+The command writes only the fixed message to an existing empty
+`/dev/termination-log`. An observer must verify the expected job and attempt,
+completion, exit code and exact message together. Treat missing, stale,
+conflicting or incomplete evidence as unknown. Never infer status from logs.
+No result proves a deletion or authorizes one. Any future removal must
+independently recheck identity, access, history and holds under the existing
+transaction and preserve the removal guard, journal and restore checks.
 
 ## Customer account removal guard
 

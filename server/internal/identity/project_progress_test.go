@@ -55,7 +55,7 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 		}
 	}
 	input.Set("progress_key", secret())
-	input.Set("stage", "ready-for-review")
+	setProgressStage(input, progressReadyReview)
 	if status, body, _ := b.request(http.MethodPost, operatorPath+"/progress", input, b.site.URL); status != http.StatusConflict ||
 		!strings.Contains(body, operatorPath+"?lang=en#project-progress") {
 		t.Fatal("the stale form was not refused with a way back to the request", status)
@@ -68,7 +68,7 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 	input.Set("stage", "ready-for-review")
 	input.Set("notes", "internal text")
 	if status, _, _ := b.request(http.MethodPost, operatorPath+"/progress", input, b.site.URL); status != http.StatusBadRequest {
-		t.Fatal("progress allowed free text", status)
+		t.Fatal("progress allowed a field it does not know", status)
 	}
 	input.Del("notes")
 
@@ -78,7 +78,7 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 		form := make(url.Values)
 		copyForm(form, input)
 		form.Set("progress_key", secret())
-		form.Set("stage", string(stage))
+		setProgressStage(form, stage)
 		concurrent.Go(func() {
 			status, _, _ := b.request(http.MethodPost, operatorPath+"/progress", form, b.site.URL)
 			results <- status
@@ -102,7 +102,7 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 	}
 	input.Set("csrf_token", b.csrf(clientPath))
 	input.Set("expected_revision", "2")
-	input.Set("stage", "in-progress")
+	setProgressStage(input, progressInProgress)
 	if status, _, _ := b.request(http.MethodPost, operatorPath+"/progress", input, b.site.URL); status != http.StatusForbidden {
 		t.Fatal("the customer was allowed to publish progress", status)
 	}
@@ -141,6 +141,36 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 	}
 }
 
+// TestOrderPageLeadsWithThePublishedStatus keeps the operator's update in plain sight. In the
+// closed offer history, customers would not find it. A withdrawn order has no current status.
+func TestOrderPageLeadsWithThePublishedStatus(t *testing.T) {
+	now := time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name  string
+		order projectOrder
+		leads bool
+	}{
+		{"running", projectOrder{}, true},
+		{"completed", projectOrder{Completed: &now}, true},
+		{"withdrawn", projectOrder{Withdrawn: &now}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := serviceQuoteClientPage("en")
+			page.View, page.BillingEnabled, page.Order = "receipt", true, &tc.order
+			page.Progress.Updates = []projectProgressUpdate{{Revision: 1, Stage: progressAwaitInput, At: now}}
+			_, body := serviceQuoteRender(t, "requests.html", page)
+			status := strings.Index(body, `id="project-progress"`)
+			payment, history := strings.Index(body, `id="order-payment"`), strings.Index(body, `<details class="order-history`)
+			if strings.Count(body, "Waiting for your input") != 1 || payment < 0 || history <= payment {
+				t.Fatal("the order page lacks its status, payment or offer history")
+			}
+			if leads := status < payment; leads != tc.leads || !leads && status < history {
+				t.Error("the published status is in the wrong place")
+			}
+		})
+	}
+}
+
 func signedInProjectCustomerView(b *browserFixture, path string) (int, string) {
 	b.signOut()
 	b.as("consent-client")
@@ -154,8 +184,8 @@ func TestOperatorProgressRechecksTriageAfterReadingOrWriting(t *testing.T) {
 		name, query string
 	}{
 		{"publish", "INSERT INTO portal_project_progress"},
-		{"retry", "SELECT revision=$4 AND stage=$5"},
-		{"history", "SELECT revision,stage,recorded_at FROM portal_project_progress"},
+		{"retry", "SELECT p.revision=$4::bigint"},
+		{"history", "SELECT p.revision,p.stage,p.recorded_at"},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
 			b := billingFixture(t)

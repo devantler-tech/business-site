@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words begynder betales måneden færdigt månedspris ydelsen udført
+// cspell:words begynder betales bestilte derefter fortrydes ordren måneden færdigt månedspris ydelsen udført
 
 import (
 	"net/http"
@@ -16,8 +16,8 @@ func orderWithCheckoutPace(t *testing.T) (*browserFixture, url.Values) {
 	b := billingFixture(t)
 	path := "/portal/requests/" + proposalRequestID
 	for lang, facts := range map[string][]string{
-		"en": {"<dt>Medium Pace</dt><dd>1500 DKK a month once the project is complete</dd>", "Until then it costs nothing.", "174 DKK a month", `Monthly total with Pace</dt><dd class="checkout-total">1674 DKK a month`, "my right to withdraw ends once the service is fully performed"},
-		"da": {"<dt>Medium Pace</dt><dd>1500 DKK om måneden, når projektet er færdigt</dd>", "Indtil da koster det ikke noget.", "174 DKK om måneden", `Samlet månedspris med Pace</dt><dd class="checkout-total">1674 DKK om måneden`, "fortrydelsesretten ophører, når ydelsen er helt udført"},
+		"en": {"<dt>Medium Pace</dt><dd>1,500 DKK a month once the project is complete</dd>", "Until then it costs nothing.", "174 DKK a month", `Monthly total with Pace</dt><dd class="checkout-total">1,674 DKK a month`, "my right to withdraw ends once the service is fully performed"},
+		"da": {"<dt>Medium Pace</dt><dd>1.500 DKK om måneden, når projektet er færdigt</dd>", "Indtil da koster det ikke noget.", "174 DKK om måneden", `Samlet månedspris med Pace</dt><dd class="checkout-total">1.674 DKK om måneden`, "fortrydelsesretten ophører, når ydelsen er helt udført"},
 	} {
 		page := mustPage(t, b, path+"?lang="+lang+"&pace=pace-medium&addon=statistics")
 		for _, fact := range facts {
@@ -46,7 +46,7 @@ func orderWithCheckoutPace(t *testing.T) (*browserFixture, url.Values) {
 	}
 	var mail string
 	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox WHERE body LIKE '%Medium Pace%'`).Scan(&mail); err != nil ||
-		!strings.Contains(mail, "Monthly total once Pace has started: 1674 DKK") || !strings.Contains(mail, "You asked for Pace to start on that date") {
+		!strings.Contains(mail, "Monthly total once Pace has started: 1,674 DKK") || !strings.Contains(mail, "You asked for Pace to start on that date") {
 		t.Fatalf("the confirmation omits the Pace agreement: %v", err)
 	}
 	return b, form
@@ -92,7 +92,7 @@ func TestCheckoutPaceCostsNothingBeforeCompletion(t *testing.T) {
 	if gross := monthCharge(t, b, next); gross != 17400 {
 		t.Fatalf("an unfinished project was charged %d, want hosting and statistics only", gross)
 	}
-	if page := mustPage(t, b, invoicePacePath+"?lang=en"); !strings.Contains(page, "You ordered Medium Pace at 1500 DKK a month including VAT. It starts, and is paid for, from the 1st of the month after the project is marked complete.") {
+	if page := mustPage(t, b, invoicePacePath+"?lang=en"); !strings.Contains(page, "You ordered Medium Pace at 1,500 DKK a month including VAT. It starts, and is paid for, from the 1st of the month after the project is marked complete.") {
 		t.Fatal("the order does not say when the chosen Pace starts")
 	}
 	// A project that takes longer starts Pace after its own completion.
@@ -111,8 +111,20 @@ func TestCompletingTheProjectStartsCheckoutPace(t *testing.T) {
 	configureOperatorBrowser(t, b)
 	path := "/portal/operator/requests/" + proposalRequestID
 	page := mustPage(t, b, path+"?lang=en")
-	if !strings.Contains(page, "The client ordered Medium Pace at 1500 DKK a month.") {
+	if !strings.Contains(page, "The client ordered Medium Pace at 1,500 DKK a month.") {
 		t.Fatal("the operator does not see the waiting Pace")
+	}
+	// Completing the project starts a paid service, so the button says so.
+	for lang, facts := range map[string][]string{
+		"en": {"This completes the work in the order and can’t be undone. The Medium Pace the client ordered with the project then starts", "Mark the whole project complete"},
+		"da": {"Dette afslutter arbejdet i ordren og kan ikke fortrydes. Derefter begynder Medium Pace, som kunden bestilte sammen med projektet", "Markér hele projektet som færdigt"},
+	} {
+		translated := mustPage(t, b, path+"?lang="+lang)
+		for _, fact := range facts {
+			if !strings.Contains(translated, fact) {
+				t.Errorf("%s: the operator page omits %q", lang, fact)
+			}
+		}
 	}
 	form := workNativeForm(t, page, "requests/"+proposalRequestID+"/order-completion")
 	for range 2 { // completing again starts nothing twice
@@ -126,7 +138,7 @@ func TestCompletingTheProjectStartsCheckoutPace(t *testing.T) {
 	}
 	var body string
 	if err := b.pool.QueryRow(t.Context(), `SELECT mail_body FROM portal_pace_agreements`).Scan(&body); err != nil ||
-		!strings.Contains(body, "therefore starts on 1 "+next.Format("January 2006")) || !strings.Contains(body, "monthly total is 1674 DKK") {
+		!strings.Contains(body, "therefore starts on 1 "+next.Format("January 2006")) || !strings.Contains(body, "monthly total is 1,674 DKK") {
 		t.Fatalf("the email does not state the start and the price: %v %s", err, body)
 	}
 	if gross := monthCharge(t, b, next); gross != 167400 {

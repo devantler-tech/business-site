@@ -1,3 +1,4 @@
+// cspell:words Betalingsmåder
 package identity
 
 import (
@@ -49,6 +50,15 @@ func euOrderFixture(t *testing.T) (*browserFixture, *fakeStripe, *fakeNumina, *f
 	return b, stripe, provider, register
 }
 
+func euOrderFixtureWithContacts(t *testing.T, contacts []numina.Contact) *browserFixture {
+	t.Helper()
+	b, _, provider, _ := euOrderFixture(t)
+	for _, contact := range contacts {
+		provider.contacts[contact.ID] = contact
+	}
+	return b
+}
+
 func euOrderForm(t *testing.T, b *browserFixture, lang string) (url.Values, string) {
 	t.Helper()
 	form, page := orderFormFields(t, b, lang)
@@ -70,10 +80,13 @@ func TestCardEUCompanyPaysWithoutVAT(t *testing.T) {
 	b, stripe, provider, register := euOrderFixture(t)
 	mustSaveBilling(t, b, germanCompany)
 	form, page := euOrderForm(t, b, "en")
-	for _, want := range []string{"3000 DKK", "100 DKK", "Reverse charge", "DE123456789", `name="collection" value="card"`} {
+	for _, want := range []string{"3,000 DKK", "100 DKK", "Reverse charge", "DE123456789", `name="collection" value="card"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the order page lacks %q", want)
 		}
+	}
+	if strings.Contains(page, "All prices include VAT.") {
+		t.Error("prices without VAT are called VAT-inclusive")
 	}
 	if strings.Contains(page, `name="collection" value="invoice"`) || form.Get("vat") != "eu-reverse:DE:DE123456789" {
 		t.Fatalf("the order page offers an invoice or lost the treatment: %q", form.Get("vat"))
@@ -140,7 +153,7 @@ func TestCardEUPrivateCustomerPaysDanishVAT(t *testing.T) {
 	b, stripe, _, register := euOrderFixture(t)
 	mustSaveBilling(t, b, germanPrivate)
 	form, page := euOrderForm(t, b, "en")
-	if !strings.Contains(page, "3750 DKK") || form.Get("vat") != "eu-private:DE" {
+	if !strings.Contains(page, "3,750 DKK") || form.Get("vat") != "eu-private:DE" {
 		t.Fatalf("a private customer's order page is wrong: %q", form.Get("vat"))
 	}
 	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
@@ -272,6 +285,52 @@ func TestCardEUOrderOfAWithdrawnQuote(t *testing.T) {
 	}
 	if len(provider.contacts) != 0 || len(stripe.sessions()) != 0 {
 		t.Fatal("an order of a withdrawn quote reached Numina or Stripe")
+	}
+}
+
+// An order that is refused after the form was opened leaves nothing in Numina.
+func TestCardEURefusedOrderLeavesNoContact(t *testing.T) {
+	for name, refuse := range map[string]func(*testing.T, *browserFixture){
+		"intake is paused": func(t *testing.T, b *browserFixture) {
+			setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-eu-sales", "portal-order-intake-paused"),
+				[]any{true, true, true, true, true, true, true, true, true, true})
+		},
+		"another order took the yearly room": func(t *testing.T, _ *browserFixture) {
+			owner := migrationDB(t)
+			// The other customer's request and quote don't matter here, so the order comes without them.
+			fixtureExec(t, owner, `ALTER TABLE portal_orders DROP CONSTRAINT portal_orders_acceptance_id_fkey,
+  DROP CONSTRAINT portal_orders_request_id_client_id_fkey, DISABLE TRIGGER portal_service_order`)
+			fixtureExec(t, owner, `INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from,vat_treatment,vat_country)
+ VALUES(repeat('E',26),repeat('E',26),'other-client',repeat('E',26),'https://fixture.invalid','other','card',8750000,0,'2027-01-01','eu-private','DE')`)
+			fixtureExec(t, owner, `ALTER TABLE portal_orders ENABLE TRIGGER portal_service_order,
+  ADD CONSTRAINT portal_orders_acceptance_id_fkey FOREIGN KEY(acceptance_id) REFERENCES portal_proposal_acceptances(id) NOT VALID,
+  ADD CONSTRAINT portal_orders_request_id_client_id_fkey FOREIGN KEY(request_id,client_id) REFERENCES portal_requests(id,client_id) NOT VALID`)
+			t.Cleanup(func() {
+				for _, statement := range []string{`DELETE FROM portal_orders WHERE client_id='other-client'`,
+					`ALTER TABLE portal_orders VALIDATE CONSTRAINT portal_orders_acceptance_id_fkey, VALIDATE CONSTRAINT portal_orders_request_id_client_id_fkey`} {
+					if _, err := owner.Exec(context.Background(), statement); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, stripe, provider, _ := euOrderFixture(t)
+			mustSaveBilling(t, b, germanPrivate)
+			form, _ := euOrderForm(t, b, "en")
+			refuse(t, b)
+			if status := postCardOrder(t, b, form); status < 400 && status != http.StatusSeeOther {
+				t.Fatalf("the order returned %d", status)
+			}
+			var placed int
+			if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_orders WHERE client_id<>'other-client'`).Scan(&placed); err != nil || placed != 0 {
+				t.Fatalf("%d orders were placed: %v", placed, err)
+			}
+			if len(provider.contacts) != 0 || len(stripe.sessions()) != 0 {
+				t.Fatal("a refused order reached Numina or Stripe")
+			}
+		})
 	}
 }
 
@@ -461,7 +520,7 @@ func TestCardEUCompanyRestartsAPayment(t *testing.T) {
 	// An open payment is held, not lost, while the number differs from the order's.
 	moved.Set("vat_number", "DE987654321")
 	mustSaveBilling(t, b, moved)
-	if page := receipt(t, b, "en"); strings.Contains(page, "checkout.stripe.invalid") || strings.Contains(page, "requires Denmark") || !strings.Contains(page, "complete and confirmed billing details") {
+	if page := receipt(t, b, "en"); strings.Contains(page, "checkout.stripe.invalid") || strings.Contains(page, "requires Denmark") || !strings.Contains(page, "requires your billing details to match the order") {
 		t.Error("the order page offers the payment or asks a German company for Denmark")
 	}
 }
@@ -486,10 +545,7 @@ func TestCardEUOfferFollowsTheNuminaContact(t *testing.T) {
 		"number belongs to a stranger's contact":     {billing: germanCompany, contacts: []numina.Contact{other}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b, _, provider, _ := euOrderFixture(t)
-			for _, contact := range trial.contacts {
-				provider.contacts[contact.ID] = contact
-			}
+			b := euOrderFixtureWithContacts(t, trial.contacts)
 			if trial.linked {
 				fixtureExec(t, migrationDB(t), `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','own')`)
 			}
@@ -563,6 +619,45 @@ func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
 	assertEURoomLeft(t, b, int64(euPrivateLimitMinor*125/100-375000-13*12500))
 }
 
+// A withdrawn order keeps its room until Stripe can no longer take a payment for it.
+func TestCardEUPrivateLimitKeepsAWithdrawnOrdersRoom(t *testing.T) {
+	b := placedPrivateOrder(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=now()-interval '3 years',early_start_at=now()-interval '3 years'`)
+	fixtureExec(t, owner, `INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject) SELECT id,'https://fixture.invalid','client' FROM portal_orders`)
+	free := int64(euPrivateLimitMinor * 125 / 100)
+	for _, trial := range []struct {
+		name, change string
+		left         int64
+	}{
+		{"the payment page is open", "", free - 375000},
+		{"the payment is on its way", `UPDATE portal_card_checkouts SET state='processing' WHERE purpose='one-time'`, free - 375000},
+		{"Stripe closed the page", `UPDATE portal_card_checkouts SET state='closed' WHERE purpose='one-time'`, free},
+		{"the subscription runs", `UPDATE portal_card_checkouts SET state='paid',subscription_id='sub_late' WHERE purpose='monthly'`, free - 12500},
+		{"Stripe just confirmed the end", `INSERT INTO portal_withdrawal_cancellations(subscription_id,order_id,cancel_at) SELECT 'sub_late',id,now() FROM portal_orders`, free - 12500},
+		{"no renewal can be on its way", `UPDATE portal_withdrawal_cancellations SET recorded_at=now()-interval '3 days'`, free},
+	} {
+		if trial.change != "" {
+			fixtureExec(t, owner, trial.change)
+		}
+		t.Log(trial.name)
+		assertEURoomLeft(t, b, trial.left)
+	}
+}
+
+// When Stripe does not confirm the end of monthly billing, it can charge one more month.
+func TestCardEUPrivateLimitCountsAnUnconfirmedEnd(t *testing.T) {
+	b := placedPrivateOrder(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,(date_trunc('month',now())+interval '2 months')::date,'operator','https://fixture.invalid','operator' FROM portal_orders`)
+	fixtureExec(t, owner, `UPDATE portal_card_checkouts SET state='paid',subscription_id='sub_late' WHERE purpose='monthly'`)
+	left := int64(euPrivateLimitMinor*125/100 - 375000 - 2*12500)
+	assertEURoomLeft(t, b, left-12500)
+	fixtureExec(t, owner, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) SELECT 'sub_late',id,now()+interval '2 months' FROM portal_orders`)
+	assertEURoomLeft(t, b, left)
+}
+
 // EU sales can be switched off while Numina or Stripe answers. Nothing more starts then.
 func TestCardEUSwitchedOffDuringAnOrder(t *testing.T) {
 	t.Run("Numina", func(t *testing.T) {
@@ -593,7 +688,7 @@ func TestCardEUSwitchedOffStopsANewPayment(t *testing.T) {
 	restart := cardCheckoutRetryForm(t, receipt(t, b, "en"))
 	before, updates := len(stripe.sessions()), len(stripe.updates)
 	euFlags(t, b, false)
-	if page := receipt(t, b, "en"); strings.Contains(page, "Start card payment") || !strings.Contains(page, "You cannot order here right now.") {
+	if page := receipt(t, b, "en"); strings.Contains(page, "Start card payment") || !strings.Contains(page, "The payment link is not available right now.") {
 		t.Error("the receipt offers a payment that cannot start")
 	}
 	b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", restart, b.site.URL)
@@ -736,5 +831,86 @@ func TestCardEUCompanyNeedsTermsWithoutVAT(t *testing.T) {
 	assertNoOrderIntakeEffects(t, b)
 	if len(stripe.sessions()) != 0 || len(provider.contacts) > 1 {
 		t.Fatal("a refused order reached Stripe")
+	}
+}
+
+// shareNewOffer replaces the fixture's accepted offer with one the customer has yet to accept.
+func shareNewOffer(t *testing.T, b *browserFixture) {
+	t.Helper()
+	operator := enroll(t, b.svc, b.f, "eu-offer-operator", "operator-workspace", "operator")
+	offer := projectProposal{Key: secret(), Expected: 1, Scope: "Fictional new scope", Deliverables: "Fictional deliverables", Currency: "DKK", OneTimeMinor: 375000, OneTimeTerms: "One iteration"}
+	if err := b.svc.persistProposal(t.Context(), operator, proposalRequestID, offer); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, visibilityDecision{Key: secret(), ExpectedEvent: 1, ExpectedProposal: 2, Proposal: 2, Action: "share"}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// offerPages are the pages of a shared offer that the customer reads before accepting it.
+func offerPages(t *testing.T, b *browserFixture, lang string) map[string]string {
+	t.Helper()
+	path := "/portal/requests/" + proposalRequestID
+	page := mustPage(t, b, path+"?lang="+lang)
+	status, review, _ := b.request(http.MethodPost, path+"/proposal-review", workNativeForm(t, page, "proposal-review"), b.site.URL)
+	if status != http.StatusOK {
+		t.Fatalf("the review returned %d", status)
+	}
+	return map[string]string{"offer": page, "accept page": review}
+}
+
+// The offer names the payment methods that apply. While the customer's country is not
+// known, it names all of them and says who can use an invoice.
+func TestCardOfferNamesThePaymentMethodsThatApply(t *testing.T) {
+	b, _, _, _ := euOrderFixture(t)
+	shareNewOffer(t, b)
+	invoice := map[string]string{"en": "Invoice (bank transfer)", "da": "Faktura (bankoverførsel)"}
+	card := map[string]string{"en": "Card or MobilePay through Stripe", "da": "Kort eller MobilePay via Stripe"}
+	label := map[string]string{"en": "Accepted payment methods: ", "da": "Betalingsmåder: "}
+	danishOnly := map[string]string{"en": ". Customers in Denmark can also pay by invoice (bank transfer).", "da": ". Kunder i Danmark kan også betale med faktura (bankoverførsel)."}
+	for _, customer := range []struct {
+		name    string
+		country func()
+		want    func(lang string) string
+	}{
+		{"no country yet", func() {
+			fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',street='',zip='',city=''`)
+		}, func(lang string) string { return card[lang] + danishOnly[lang] }},
+		{"Denmark", func() { mustSaveBilling(t, b, nil) }, func(lang string) string { return invoice[lang] + "; " + card[lang] + "." }},
+		{"another EU country", func() { mustSaveBilling(t, b, germanPrivate) }, func(lang string) string { return card[lang] + "." }},
+	} {
+		customer.country()
+		for lang := range label {
+			for step, body := range offerPages(t, b, lang) {
+				_, methods, _ := strings.Cut(body, `<p id="accepted-payment-methods">`)
+				if methods, _, _ = strings.Cut(methods, "</p>"); methods != label[lang]+customer.want(lang) {
+					t.Errorf("%s, %s: the %s says %q", customer.name, lang, step, methods)
+				}
+			}
+		}
+	}
+}
+
+// A company reads on the offer that it orders without VAT, unless something still
+// keeps it from ordering: then the order page shows the prices with VAT.
+func TestCardEUOfferAnnouncesPricesWithoutVAT(t *testing.T) {
+	stranger := numina.Contact{ID: "other", Name: "Other", Email: "other@example.invalid", CountryCode: "DE", VATNumber: "123456789"}
+	for name, trial := range map[string]struct {
+		contacts []numina.Contact
+		want     string
+	}{
+		"can order":    {want: "Your company has a valid VAT number in another EU country, so the prices on the order page are without VAT."},
+		"cannot order": {contacts: []numina.Contact{stranger}, want: "All prices in this proposal include VAT."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := euOrderFixtureWithContacts(t, trial.contacts)
+			mustSaveBilling(t, b, germanCompany)
+			shareNewOffer(t, b)
+			for step, body := range offerPages(t, b, "en") {
+				if _, note, _ := strings.Cut(body, `<p id="offer-vat-note">`); !strings.Contains(strings.Split(note, "</p>")[0], trial.want) {
+					t.Errorf("the %s does not say %q", step, trial.want)
+				}
+			}
+		})
 	}
 }

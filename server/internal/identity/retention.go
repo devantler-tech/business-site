@@ -62,6 +62,7 @@ var purgeRecords = []string{
 	`DELETE FROM portal_work_current WHERE client_id=$1`,
 	`DELETE FROM portal_work_revocations WHERE client_id=$1`,
 	`DELETE FROM portal_work_approvals WHERE client_id=$1`,
+	`DELETE FROM portal_card_money WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_charge_reversals WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_card_cancellations WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_order_ends WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
@@ -173,6 +174,10 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM portal_issue_reports WHERE kind='problem' AND received_at<=$1`,
 		now.AddDate(0, 0, -90)); err != nil {
+		return 0, errTriageStorage
+	}
+	// The mail worker does this too, but only while the portal sends email.
+	if _, err := pool.Exec(ctx, deleteOldSignUps); err != nil {
 		return 0, errTriageStorage
 	}
 	rows, err := pool.Query(ctx, retentionDue, cutoff, "")

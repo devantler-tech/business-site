@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words afbrudt
+
 import (
 	"context"
 	"embed"
@@ -48,6 +50,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 	}, "cardPaymentMethods": cardPaymentMethods, "paceChoiceTerm": paceChoiceTerm, "releaseVersion": func() webapp.ReleaseVersion { return version },
 		"copenhagenTime": func(stamp time.Time) time.Time { return stamp.In(copenhagen) },
 		"danishTime":     danishTime,
+		"dkk":            dkk,
 	}
 }
 
@@ -55,7 +58,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -163,6 +166,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 	}
 	secured := sm.LoadAndSave(routes)
 	gated := func(w http.ResponseWriter, r *http.Request, next http.Handler) {
+		w = b.withMissingPages(w, r)
 		if !s.ready(r.Context()) {
 			http.NotFound(w, r)
 			return
@@ -197,12 +201,16 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			limit := int64(8192)
-			// A 1,200-character Unicode brief can expand under native form encoding.
+			// A 1,200-character Unicode brief can expand under native form encoding, and
+			// so can an answer of 1,000 characters.
 			requestPath, requestPrefix := strings.CutPrefix(r.URL.Path, "/portal/requests/")
 			editID, editPath := strings.CutSuffix(requestPath, "/edit")
-			requestEdit := r.Method == http.MethodPost && requestPrefix && editPath && opaqueRequestID.MatchString(editID)
-			if r.URL.Path == "/portal/requests" || requestEdit ||
-				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) {
+			answerID, answerPath := strings.CutSuffix(requestPath, "/progress-answer")
+			requestText := r.Method == http.MethodPost && requestPrefix && (editPath && opaqueRequestID.MatchString(editID) || answerPath && opaqueRequestID.MatchString(answerID))
+			if r.URL.Path == "/portal/requests" || r.URL.Path == startProjectPath || requestText ||
+				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) ||
+				// A status has a message of 1,000 characters and a link of 2,000 bytes.
+				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/progress")) {
 				limit = 20000
 			}
 			if r.URL.Path == hostingNoticePath || r.URL.Path == issueReportPath {
@@ -227,15 +235,20 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				limit = 48 * 1024
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
-			if _, order := submittedOrder(r); order {
-				// A refusal can come from any layer; each answers in the form's language.
-				_ = r.ParseForm()
-			}
 			if origin := r.Header.Get("Origin"); origin != "" && origin != b.origin {
 				// The page names the language that the form was sent in.
 				_ = r.ParseForm()
 				b.render(w, r, 403, "error", "", "")
 				return
+			}
+			// Session and CSRF middleware copy the request and consume its body.
+			// Keep the bounded form on the copy used by the missing-page handler too.
+			_, html := w.(*missingPages)
+			if _, order := submittedOrder(r); order || (html && r.Method == http.MethodPost) {
+				if err := r.ParseForm(); err != nil {
+					b.render(w, r, http.StatusBadRequest, "error", "", "")
+					return
+				}
 			}
 		}
 		// Bearer API calls authenticate independently of browser cookies. Only
@@ -266,7 +279,6 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		w.Header().Set("Referrer-Policy", "strict-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", csp)
-		w = b.withMissingPages(w, r)
 		if proposalDecisionRequest(r) {
 			decisions.ServeHTTP(w, r)
 			return
@@ -287,10 +299,13 @@ func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 	path, ctx := r.URL.Path, r.Context()
 	switch {
 	case path == hostingNoticePath || path == hostingNoticeInbox || path == hostingNoticeOutcomePath ||
-		path == hostingNoticeRecipientPath || path == hostingNoticeStatementPath:
+		path == hostingNoticeRecipientPath || path == hostingNoticeStatementPath ||
+		path == hostingToldPath || path == hostingComplaintPath:
 		return s.hostingNoticesReady(ctx)
 	case path == issueReportPath:
 		return r.Method == http.MethodGet || r.Method == http.MethodHead || s.issueReportsReady(ctx)
+	case path == signUpPath || path == signUpConfirmPath:
+		return s.signUpReady(ctx)
 	case path == issueReportInbox:
 		return s.issueReportsReady(ctx)
 	case path == introductionCancellationPath:
@@ -405,6 +420,10 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(entryAudience, "GET /portal/operator/sign-in", b.operatorSignIn)
 	routes.handle(entryAudience, "GET /portal/signed-out", b.signedOut)
 	routes.handle(entryAudience, "GET /portal/callback", b.callback)
+	routes.handle(entryAudience, "GET "+signUpPath, b.signUp)
+	routes.handle(entryAudience, "POST "+signUpPath, b.submitSignUp)
+	routes.handle(entryAudience, "GET "+signUpConfirmPath, b.signUpConfirmation)
+	routes.handle(entryAudience, "POST "+signUpConfirmPath, b.confirmSignUp)
 	// Public feedback is available across sign-in, customer and practice pages.
 	routes.handle(sharedAudience, "GET "+hostingNoticePath, b.issueReportPageHandler)
 	routes.handle(sharedAudience, "POST "+hostingNoticePath, b.submitIssueReport)
@@ -427,6 +446,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST "+hostingNoticeOutcomePath, b.queueHostingNoticeOutcome)
 	routes.handle(operatorAudience, "POST "+hostingNoticeRecipientPath, b.operatorIssueReports)
 	routes.handle(operatorAudience, "POST "+hostingNoticeStatementPath, b.queueHostingNoticeStatement)
+	routes.handle(operatorAudience, "POST "+hostingToldPath, b.recordHostingTold)
+	routes.handle(operatorAudience, "POST "+hostingComplaintPath, b.recordHostingComplaint)
 	routes.handle(operatorAudience, "GET "+issueReportInbox, b.operatorIssueReports)
 	routes.handle(operatorAudience, "GET /portal/operator/customers", b.operatorCustomersPage)
 	routes.handle(operatorAudience, "GET "+customerAccountsPath, b.operatorCustomerAccountsPage)
@@ -439,6 +460,15 @@ func (b *browser) routes() (*routeTable, error) {
 	}))
 	routes.handle(operatorAudience, "POST /portal/operator/customers/billing-contact", b.operatorAPI(operatorRoute{
 		method: "POST", action: linkBillingContactAction, run: (*browser).linkWorkspaceBillingContact,
+	}))
+	routes.handle(operatorAudience, "POST "+recordReturnedEmailPath, b.operatorAPI(operatorRoute{
+		method: "POST", action: recordReturnedEmailAction, run: (*browser).recordReturnedEmail,
+	}))
+	routes.handle(operatorAudience, "POST "+handleReturnedEmailPath, b.operatorAPI(operatorRoute{
+		method: "POST", action: handleReturnedEmailAction, run: (*browser).handleReturnedEmail,
+	}))
+	routes.handle(operatorAudience, "POST "+startProjectPath, b.operatorAPI(operatorRoute{
+		method: "POST", action: startProjectAction, run: (*browser).startProject,
 	}))
 	routes.handle(operatorAudience, "POST /portal/operator/support", b.operatorSupportPage)
 	routes.handle(operatorAudience, "GET /portal/operator/invitations/new", b.operatorInvitationPage)
@@ -467,6 +497,13 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/progress", b.submitProjectProgress)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/handoff", b.submitProjectHandoff)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/closeout", b.submitProjectCloseout)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/feedback-handled", b.submitFeedbackHandled)
+	routes.handle(operatorAudience, "POST "+markAskedKindPath, b.operatorAPI(operatorRoute{
+		method: "POST", action: markAskedKindAction, run: (*browser).saveAskedKind,
+	}))
+	routes.handle(operatorAudience, "POST "+countAskedKindPath, b.operatorAPI(operatorRoute{
+		method: "POST", action: countAskedKindAction, run: (*browser).saveAskedKind,
+	}))
 	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}/included-tasks", b.showIncludedTasks)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/included-tasks", b.submitIncludedTask)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/included-task-revocations", b.submitIncludedTaskRevocation)
@@ -477,6 +514,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/order-completion", b.completeOrder)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/finished", b.finishRequest)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/pace-review", b.submitPaceReview)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/pace-release", b.submitPaceRelease)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/addon-end", b.confirmBillingEnd(true))
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/addon-removals", b.retryAddonRemovals)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/withdrawal-settlement", b.settleWithdrawal)
@@ -487,6 +525,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "GET /portal/requests/new", b.newRequest)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}", b.requestReceipt)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/feedback", b.submitProjectFeedback)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/progress-answer", b.submitProgressAnswer)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/code", b.downloadProjectCode)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/edit", b.editRequest)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/edit", b.submitRequestRevision)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/agreement", b.downloadOrderAgreement)
@@ -520,9 +560,15 @@ func (b *browser) routes() (*routeTable, error) {
 	return routes, nil
 }
 
-// language selects presentation only; neither query nor form data grants access.
+// language selects presentation only; neither query, form data nor headers grant
+// access. A choice in the query or form wins. Without one, for example right after
+// an invitation, the browser's first language decides.
 func language(r *http.Request) string {
-	if r.URL.Query().Get("lang") == "da" || (r.URL.Query().Get("lang") == "" && r.PostForm.Get("lang") == "da") {
+	lang := r.URL.Query().Get("lang")
+	if lang == "" {
+		lang = r.PostForm.Get("lang")
+	}
+	if lang == "da" || (lang == "" && strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "da")) {
 		return "da"
 	}
 	return "en"
@@ -582,7 +628,7 @@ func (b *browser) startSignIn(w http.ResponseWriter, r *http.Request, connector 
 	}
 	switch {
 	case err == nil:
-		http.Redirect(w, r, "/portal/?lang="+language(r), http.StatusSeeOther)
+		http.Redirect(w, r, b.signedInPage(r.Context(), b.principal(r.Context()), r.URL.Query().Get("request"))+"?lang="+language(r), http.StatusSeeOther)
 		return
 	case !errors.Is(err, ErrDenied):
 		// A failed lookup is not a missing membership: keep the session intact.
@@ -606,6 +652,9 @@ func (b *browser) startSignIn(w http.ResponseWriter, r *http.Request, connector 
 	}
 	b.sessions.Put(r.Context(), "browser", a.BrowserBinding)
 	b.sessions.Put(r.Context(), "lang", language(r))
+	if request := signInRequest(r.URL.Query().Get("request")); request != "" {
+		b.sessions.Put(r.Context(), "request", request)
+	}
 	if refused > 0 {
 		b.sessions.Put(r.Context(), "refused", refused)
 		b.sessions.Put(r.Context(), "refused_since", since)
@@ -622,6 +671,31 @@ func (b *browser) startSignIn(w http.ResponseWriter, r *http.Request, connector 
 	// A GET navigation may redirect across origins; only a form POST is bound
 	// by form-action on every hop, which the handoff page exists for.
 	http.Redirect(w, r, address, http.StatusSeeOther)
+}
+
+// signInRequest returns the project request that a sign-in link may lead back to.
+// Only an opaque request ID passes, so a link never names another destination.
+func signInRequest(id string) string {
+	if opaqueRequestID.MatchString(id) {
+		return id
+	}
+	return ""
+}
+
+// signedInPage is where a completed sign-in lands: the named request when p can read
+// it in the current workspace, and otherwise the home page, which offers the
+// customer their workspaces and invitations. An operator gets the operator's page of
+// the request. Both request pages check access themselves.
+func (b *browser) signedInPage(ctx context.Context, p Principal, request string) string {
+	if id := signInRequest(request); id != "" {
+		if _, role, err := b.foundation.membership(ctx, p); err == nil && role == "operator" {
+			return "/portal/operator/requests/" + id
+		}
+		if rows, err := b.foundation.readRequests(ctx, p, id); err == nil && len(rows) == 1 {
+			return "/portal/requests/" + id
+		}
+	}
+	return "/portal/"
 }
 
 func (b *browser) renewEmptySession(ctx context.Context) error {
@@ -672,8 +746,8 @@ func (b *browser) endSessionAddress(target string) string {
 // signedOut is where the upstream logout returns after a refusal: a fresh
 // sign-in, still counting refusals.
 func (b *browser) signedOut(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Get("lang") == "" && b.sessions.GetString(r.Context(), "lang") == "da" {
-		r = withLanguage(r, "da")
+	if lang := b.sessions.GetString(r.Context(), "lang"); lang != "" && r.URL.Query().Get("lang") == "" {
+		r = withLanguage(r, lang)
 	}
 	b.signIn(w, r)
 }
@@ -725,12 +799,12 @@ func (b *browser) brokerHandoff(w http.ResponseWriter, r *http.Request, address 
 func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 	// Recover presentation language from the durable attempt, never authority or
 	// a redirect destination. Errors retain the language the client chose.
-	if r.URL.Query().Get("lang") == "" && b.sessions.GetString(r.Context(), "lang") == "da" {
-		r = withLanguage(r, "da")
+	if lang := b.sessions.GetString(r.Context(), "lang"); lang != "" && r.URL.Query().Get("lang") == "" {
+		r = withLanguage(r, lang)
 	}
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	if err != nil || len(q["state"]) != 1 || len(q["code"]) != 1 || len(q["error"]) != 0 || q.Get("state") == "" || q.Get("code") == "" || len(q.Get("code")) > 4096 || len(q.Get("state")) > 128 {
-		b.render(w, r, 400, "error", "", "")
+		b.render(w, r, 400, "sign-in-interrupted", "", "")
 		return
 	}
 	contactFlow := b.sessions.GetString(r.Context(), "purpose") == "contact"
@@ -746,7 +820,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 		nonce, verifier, err = b.foundation.consumeAttempt(r.Context(), q.Get("state"), b.sessions.GetString(r.Context(), "browser"))
 	}
 	if err != nil {
-		b.render(w, r, 400, "error", "", "")
+		b.render(w, r, 400, "sign-in-interrupted", "", "")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -754,12 +828,12 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, b.foundation.broker.client)
 	tokens, err := b.oauth.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(verifier))
 	if err != nil {
-		b.render(w, r, 400, "error", "", "")
+		b.render(w, r, 400, "sign-in-interrupted", "", "")
 		return
 	}
 	raw, ok := tokens.Extra("id_token").(string)
 	if !ok {
-		b.render(w, r, 400, "error", "", "")
+		b.render(w, r, 400, "sign-in-interrupted", "", "")
 		return
 	}
 	var p Principal
@@ -783,6 +857,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := b.sessions.GetString(r.Context(), "lang")
+	request := b.sessions.GetString(r.Context(), "request")
 	if err = b.renewEmptySession(r.Context()); err != nil {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
@@ -792,7 +867,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 		sessionDeadline = now.Add(b.sessions.Lifetime).Truncate(time.Second)
 	}
 	if !now.Before(p.expires) || !now.Before(sessionDeadline) {
-		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		b.render(w, r, http.StatusBadRequest, "sign-in-interrupted", "", "")
 		return
 	}
 	b.sessions.Put(r.Context(), "issuer", p.issuer)
@@ -808,7 +883,7 @@ func (b *browser) callback(w http.ResponseWriter, r *http.Request) {
 	if lang != "da" {
 		lang = "en"
 	}
-	destination := "/portal/?lang="
+	destination := b.signedInPage(ctx, p, request) + "?lang="
 	if contactFlow {
 		destination = "/portal/contact?lang="
 	}
@@ -954,6 +1029,7 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 
 type pageData struct {
 	HostingNoticesEnabled, IssueReportsEnabled bool
+	SignUpOffered                              bool // a refused visitor can ask for an account
 	InboxReturnURL                             string
 
 	ReviewPreferencesAvailable                                                                                                       bool
@@ -961,10 +1037,13 @@ type pageData struct {
 	PracticeRequests                                                                                                                 bool
 	RequestID                                                                                                                        string
 	BrokerURL                                                                                                                        string
+	SignInRequest                                                                                                                    string // the request a sign-in from this page returns to
 	LanguageURL                                                                                                                      string
 	RetryURL                                                                                                                         string
+	UnsentTexts                                                                                                                      []string // what the visitor wrote in a form that was refused
 	IdentityHost                                                                                                                     string
 	InviteWorkspace                                                                                                                  string
+	InviteEmail                                                                                                                      []contactFieldError // what was wrong with the address of a refused invitation
 	Lang, Kind, Client, CSRF, Title, Intro, Action, Logout, Error, Unavailable, Back, Theme, System, Light, Dark, Operator, Boundary string
 	RequestsEnabled                                                                                                                  bool
 	AppointmentsEnabled, AppointmentsLimited                                                                                         bool
@@ -1096,12 +1175,18 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind == "hosting-period-error" {
 		path = "/portal/operator/requests/" + r.PathValue("id")
 	}
+	if kind == "project-code-unavailable" || kind == "project-code-limit" {
+		path = "/portal/requests/" + r.PathValue("id")
+	}
 	if kind == "operator-action-error" || kind == "operator-workspace-billing-error" || kind == "operator-workspace-purge-error" ||
-		kind == "operator-billing-contact-error" || kind == "operator-support" {
+		kind == "operator-billing-contact-error" || kind == "operator-project-error" || kind == "operator-project-exists-error" || kind == "operator-support" {
 		path = "/portal/operator/customers"
 	}
 	if kind == "operator-invitation-error" {
 		path = "/portal/operator/invitations/new"
+		if correction, wrong := emailCorrection("invite-email", submittedEmail(r.PostForm)); wrong {
+			d.InviteEmail = []contactFieldError{correction}
+		}
 		if workspaces := r.PostForm["workspace"]; len(workspaces) == 1 && validCustomerWorkspace(workspaces[0]) {
 			d.InviteWorkspace = workspaces[0]
 		}
@@ -1115,12 +1200,19 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	d.TriageEnabled = kind == "operator" && b.foundation.triageReady(r.Context())
 	d.HostingNoticesEnabled = b.foundation.hostingNoticesReady(r.Context())
 	d.IssueReportsEnabled = b.foundation.issueReportsReady(r.Context())
+	d.SignUpOffered = (kind == "error" || kind == "no-access") && b.foundation.signUpReady(r.Context())
+	if d.SignUpOffered {
+		d.Error = "Sign-in could not be completed. Try again with the account you use for the portal, or contact Devantler Tech."
+	}
 	if d.Lang == "da" {
 		d.Title = "Din kundeportal"
 		d.Intro = "Et privat sted for dit samarbejde med Devantler Tech."
 		d.Action = "Log ind"
 		d.Logout = "Log ud"
 		d.Error = "Login kunne ikke gennemføres. Portalen kræver en invitation: prøv igen med kontoen fra din invitation, eller kontakt Devantler Tech."
+		if d.SignUpOffered {
+			d.Error = "Login kunne ikke gennemføres. Prøv igen med den konto, du bruger til portalen, eller kontakt Devantler Tech."
+		}
 		d.Unavailable = "Portalen er ikke tilgængelig. Prøv igen senere."
 		d.Back = "Tilbage til hjemmesiden"
 		d.Theme = "Udseende"
@@ -1129,6 +1221,17 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		d.Dark = "Mørk"
 		d.Operator = "Operatør"
 		d.Boundary = "Bestilling og betaling er endnu ikke tilgængelig."
+	}
+	if (kind == "home" || kind == "operator") && b.foundation.requestsReady(r.Context()) && b.foundation.orderReady(r.Context()) {
+		// A placed order can still be paid while new ones are paused.
+		switch {
+		case b.foundation.orderIntakeReady(r.Context()):
+			d.Boundary = ""
+		case d.Lang == "da":
+			d.Boundary = "Bestilling er sat på pause."
+		default:
+			d.Boundary = "New orders are paused."
+		}
 	}
 	if kind == "appointment-cancellation-error" {
 		d.Title, d.Intro = "Your appointments", ""
@@ -1150,6 +1253,18 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		}
 		if d.Lang == "da" {
 			d.Title = "Log ind for at åbne siden"
+		}
+		for _, page := range []string{"/portal/requests/", "/portal/operator/requests/"} {
+			if id, found := strings.CutPrefix(r.URL.Path, page); found {
+				d.SignInRequest = signInRequest(id)
+			}
+		}
+	case "sign-in-interrupted":
+		d.Title, d.Intro = "Sign in again", ""
+		d.Error = "Sign-in took too long or was interrupted. Please sign in again."
+		if d.Lang == "da" {
+			d.Title = "Log ind igen"
+			d.Error = "Login tog for lang tid eller blev afbrudt. Log ind igen."
 		}
 	case "operator-access-denied":
 		d.Title, d.Intro = "Operator access required", ""

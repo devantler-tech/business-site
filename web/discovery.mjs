@@ -2,11 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "parse5";
-
-/** @param {import('parse5').DefaultTreeAdapterMap['node']} node @returns {import('parse5').DefaultTreeAdapterMap['element'][]} */
-const all = node => [...("tagName" in node ? [node] : []),...("childNodes" in node ? node.childNodes.flatMap(all) : [])];
-/** @param {import('parse5').DefaultTreeAdapterMap['element']} node @param {string} name */
-const attr = (node,name) => node.attrs.find(item => item.name === name)?.value;
+import { all, attr } from "../src/data/elements.mjs";
 
 /** Derive membership only after the native static adapter has emitted its admitted HTML. @param {string} directory */
 export function writeDiscovery(directory) {

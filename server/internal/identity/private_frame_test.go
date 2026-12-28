@@ -111,7 +111,7 @@ func TestPrivateFramePreservesDocumentControls(t *testing.T) {
 }
 
 func TestPrivateFrameSkipTargetsPageContent(t *testing.T) {
-	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html", "operator.html", "issue-report.html"} {
+	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html", "operator.html", "issue-report.html", "sign-up.html"} {
 		t.Run(name, func(t *testing.T) {
 			checkPrivateFrameDocuments(t, name, func(i int, _ linkPage, doc *html.Node) {
 				if err := checkPortalSkipFocus(doc); err != nil {

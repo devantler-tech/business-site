@@ -17,7 +17,7 @@ func TestCustomerCanDeclineOfferHeldForTerms(t *testing.T) {
 	status, body, _ := b.request(http.MethodPost, request+"/proposal-review", review, b.site.URL)
 	if status != http.StatusOK || strings.Contains(body, request+`/proposal-acceptance"`) ||
 		strings.Contains(body, "Accepting saves your decision") || !strings.Contains(body, "Devantler Tech needs to update this quote") ||
-		!strings.Contains(body, "Declining reopens editing if you haven’t accepted an offer.") {
+		!strings.Contains(body, "Declining reopens editing if you haven’t accepted a proposal.") {
 		t.Fatalf("the held offer could not be reviewed for a decline alone: %d", status)
 	}
 	form := workNativeForm(t, body, "proposal-decline")
@@ -26,6 +26,27 @@ func TestCustomerCanDeclineOfferHeldForTerms(t *testing.T) {
 	}
 	if status, _, _ := b.request(http.MethodPost, request+"/proposal-decline", form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("a customer could not decline the held offer: %d", status)
+	}
+}
+
+// Declining takes two steps, so one wrong click never rejects an offer (#1715).
+func TestCustomerIsAskedBeforeDecliningAnOffer(t *testing.T) {
+	b := acceptanceFixture(t)
+	request := "/portal/requests/" + proposalRequestID
+	for lang, want := range map[string][2]string{
+		"da": {"Afvis tilbud", "Ja, afvis tilbuddet"},
+		"en": {"Decline proposal", "Yes, decline this proposal"},
+	} {
+		review := workNativeForm(t, mustPage(t, b, request+"?lang="+lang), "proposal-review")
+		status, body, _ := b.request(http.MethodPost, request+"/proposal-review", review, b.site.URL)
+		closed := strings.Index(body, `<details class="offer-decline"><summary>`+want[0]+`</summary>`)
+		confirm := strings.Index(body, `>`+want[1]+`</button>`)
+		if status != http.StatusOK || closed < 0 || confirm < closed || strings.Contains(body, `>`+want[0]+`</button>`) {
+			t.Fatalf("%s: one click declines the offer: %d", lang, status)
+		}
+		if !strings.Contains(body[closed:confirm], `href="mailto:ned@devantler.tech"`) {
+			t.Fatalf("%s: the customer is not told how to ask for a change instead", lang)
+		}
 	}
 }
 
@@ -73,7 +94,7 @@ func TestCustomerCanDeclineOfferWithoutCancellingRequest(t *testing.T) {
 		}
 	}
 	for _, trial := range []struct{ lang, stage, cancelled, offer, original, acceptTip string }{
-		{"en", "Offer declined", "You cancelled this request", "Declined offer", "Your original request", "Accepting saves your decision"},
+		{"en", "Proposal declined", "You cancelled this request", "Declined proposal", "Your original request", "Accepting saves your decision"},
 		{"da", "Tilbud afvist", "Du annullerede forespørgslen", "Afvist tilbud", "Din oprindelige forespørgsel", "Accept gemmer dit svar"},
 	} {
 		status, body, _ := b.request("GET", request+"?lang="+trial.lang, nil, "")
@@ -120,21 +141,21 @@ func TestDeclinedOfferShowsAvailableLaunchPriceWithoutCheckout(t *testing.T) {
 
 	path := "/portal/requests/" + proposalRequestID
 	before := mustPage(t, b, path+"?lang=en")
-	if !strings.Contains(before, "<dd>2246 DKK</dd>") {
+	if !strings.Contains(before, "<dd>2,246 DKK</dd>") {
 		t.Fatal("the shared offer did not qualify for the fixture's launch price")
 	}
 	if status, _, _ := b.request("POST", path+"/proposal-decline", acceptanceForm(t, b), b.site.URL); status != 303 {
 		t.Fatalf("decline returned %d", status)
 	}
 	for _, trial := range []struct{ lang, summary, price, original string }{
-		{"en", "Declined offer", "One-time price with discount", "Original price"},
+		{"en", "Declined proposal", "One-time price with discount", "Original price"},
 		{"da", "Afvist tilbud", "Engangspris med rabat", "Normalpris"},
 	} {
 		body := mustPage(t, b, path+"?lang="+trial.lang)
 		_, reference, found := strings.Cut(body, "<summary>"+trial.summary+" · Version 1</summary>")
 		reference, _, closed := strings.Cut(reference, "</details>")
 		if !found || !closed || !strings.Contains(reference, "<dt>"+trial.price+"</dt>") ||
-			!strings.Contains(reference, "<dd>2246 DKK</dd>") || !strings.Contains(reference, trial.original+": 2995 DKK") ||
+			!strings.Contains(reference, "<dd>"+dkk(trial.lang, 2246)+"</dd>") || !strings.Contains(reference, trial.original+": "+dkk(trial.lang, 2995)) ||
 			!strings.Contains(reference, "<dd>99 DKK</dd>") || !strings.Contains(reference, publishedLaunch.Text[trial.lang]) {
 			t.Errorf("%s declined offer lost its price breakdown or discount terms", trial.lang)
 		}
@@ -144,7 +165,7 @@ func TestDeclinedOfferShowsAvailableLaunchPriceWithoutCheckout(t *testing.T) {
 	}
 	fillLaunchPlaces(t, 1, 1)
 	after := mustPage(t, b, path+"?lang=en")
-	if !strings.Contains(after, "<dd>2995 DKK</dd>") || strings.Contains(after, "One-time price with discount") {
+	if !strings.Contains(after, "<dd>2,995 DKK</dd>") || strings.Contains(after, "One-time price with discount") {
 		t.Fatal("an exhausted discount should leave only the original offer price")
 	}
 }

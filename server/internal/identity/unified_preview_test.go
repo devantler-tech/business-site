@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"fmt"
 	"html"
 	"net/http"
 	"net/http/cookiejar"
@@ -120,7 +119,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 	checkCheckoutServiceArea(t, b, path, path+`/proposal-review"`)
 	review := checkCheckoutReviewServiceArea(t, b, path, true)
 	quote, _ := generatedProposal("website", "Demo website", "en", true)
-	if price := fmt.Sprintf("<dd>%d DKK</dd>", quote.OneTimeDKK()); !strings.Contains(review, price) ||
+	if price := "<dd>" + dkk("en", quote.OneTimeDKK()) + "</dd>"; !strings.Contains(review, price) ||
 		!strings.Contains(review, quote.MonthlyTerms) || !strings.Contains(review, "21 calendar days") {
 		t.Fatal("fictional proposal does not show the admitted hosting offer, price and delivery window")
 	}
@@ -129,8 +128,7 @@ func TestOperatorCustomerViewKeepsOrdersAndIdentityInSeparateStores(t *testing.T
 		t.Fatalf("fictional proposal did not confirm: %d", status)
 	}
 	contact := workNativeForm(t, mustPage(t, b, "/contact"), "contact")
-	contact.Set("name", "Fictional Client")
-	contact.Set("email", "client@example.invalid")
+	setFictionalContact(contact)
 	if status, _, _ := b.request(http.MethodPost, "/contact", contact, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("fictional contact was not saved: %d", status)
 	}

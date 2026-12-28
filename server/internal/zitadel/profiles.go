@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	outbound "github.com/devantler-tech/business-site/server/internal/mail"
 )
 
 // Profiles looks up only the requested humans in the configured organization.
@@ -56,7 +57,7 @@ func profileFor(account user) customeridentity.Profile {
 		email = ""
 	}
 	return customeridentity.Profile{
-		Name: name, Email: email,
+		Name: name, Email: outbound.ReadableAddress(email),
 		EmailVerified: email != "" && account.State == "USER_STATE_ACTIVE" && account.Human.Email.Verified,
 	}
 }
@@ -84,11 +85,7 @@ func (c *Client) ListAccounts(ctx context.Context, offset uint64) ([]customeride
 // accounts validates every returned identity before making any profile available.
 func (c *Client) accounts(ctx context.Context, nameOrEmail, order string, offset uint64) ([]customeridentity.Account, bool, error) {
 	const limit = customeridentity.AccountPageSize + 1
-	queries := []any{
-		map[string]any{"organizationIdQuery": map[string]string{"organizationId": c.org}},
-		map[string]any{"typeQuery": map[string]string{"type": "TYPE_HUMAN"}},
-		map[string]any{"notQuery": map[string]any{"query": map[string]any{"stateQuery": map[string]string{"state": "USER_STATE_DELETED"}}}},
-	}
+	queries := c.humanFilters()
 	if nameOrEmail != "" {
 		const method = "TEXT_QUERY_METHOD_CONTAINS_IGNORE_CASE"
 		queries = append(queries, map[string]any{"orQuery": map[string]any{"queries": []any{
@@ -120,6 +117,14 @@ func (c *Client) accounts(ctx context.Context, nameOrEmail, order string, offset
 		return accounts[:customeridentity.AccountPageSize], true, nil
 	}
 	return accounts, false, nil
+}
+
+func (c *Client) humanFilters() []any {
+	return []any{
+		map[string]any{"organizationIdQuery": map[string]string{"organizationId": c.org}},
+		map[string]any{"typeQuery": map[string]string{"type": "TYPE_HUMAN"}},
+		map[string]any{"notQuery": map[string]any{"query": map[string]any{"stateQuery": map[string]string{"state": "USER_STATE_DELETED"}}}},
+	}
 }
 
 func accountFor(account user) customeridentity.Account {

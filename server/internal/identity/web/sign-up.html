@@ -1,0 +1,80 @@
+<!doctype html>
+{{/* cspell:words fyldt vegne mappe handelsbetingelserne lidt linket skrev lykkedes igennem uønsket hjælper bekræftet vælg vælge adgangskode bagefter totrinslogin allerede glemt */}}
+{{template "portal-head" .}}
+{{template "portal-header" .}}
+<main id="main" tabindex="-1">
+  <div class="intro">
+    <h1>{{.Title}}</h1>
+    {{if eq .State ""}}
+      <p>{{if eq .Lang "da"}}Skriv dit navn og din e-mailadresse. Så sender vi et link, der bekræfter, at adressen er din.{{else}}Enter your name and email address. We’ll send you a link that confirms the address is yours.{{end}}</p>
+      <p>{{if eq .Lang "da"}}Du kan få en konto, hvis du er fyldt 18 år, eller hvis du handler på vegne af en virksomhed.{{else}}You can have an account if you are 18 or older, or if you act for a company.{{end}}</p>
+    {{else if eq .State "asked"}}
+      <p>{{if eq .Lang "da"}}Vi har sendt en e-mail til den adresse, du skrev. Åbn linket i den inden for 24 timer.{{else}}We’ve sent an email to the address you entered. Open the link in it within 24 hours.{{end}}</p>
+      <p>{{if eq .Lang "da"}}Kommer den ikke inden for et par minutter, så se i din mappe med uønsket mail, eller prøv igen.{{else}}If it doesn’t arrive within a few minutes, check your spam folder or try again.{{end}}</p>
+    {{else if eq .State "ready"}}
+      <p>{{if eq .Lang "da"}}Din e-mailadresse er bekræftet, og din konto er oprettet. Vælg en adgangskode, og log ind bagefter. Første gang sætter du også totrinslogin op.{{else}}Your email address is confirmed and your account is ready. Choose a password, then sign in. The first time, you also set up two-step sign-in.{{end}}</p>
+    {{else if eq .State "known"}}
+      <p>{{if eq .Lang "da"}}Log ind med din e-mailadresse. Har du glemt din adgangskode, kan du vælge en ny, når du logger ind.{{else}}Sign in with your email address. If you’ve forgotten your password, you can choose a new one when you sign in.{{end}}</p>
+    {{else if eq .State "expired"}}
+      <p>{{if eq .Lang "da"}}Et link virker i 24 timer, og kun det nyeste kan bruges. Du kan bede om et nyt.{{else}}A link works for 24 hours, and only the newest one can be used. You can ask for a new one.{{end}}</p>
+    {{end}}
+  </div>
+  <section aria-label="{{.Title}}">
+    {{if .Form.Errors}}
+      <div class="form-error" role="alert">
+        <p>{{if eq .Lang "da"}}Ret felterne nedenfor, og send igen.{{else}}Correct the fields below and send again.{{end}}</p>
+        <ul id="sign-up-errors">{{range .Form.Errors}}<li><a href="#{{.Input}}">{{.Text $.Lang}}</a></li>{{end}}</ul>
+      </div>
+    {{else if eq .Problem "limit"}}
+      <p role="alert">{{if eq .Lang "da"}}Vi kan ikke tage imod flere i dag. Skriv til ned@devantler.tech, så hjælper vi dig i gang.{{else}}We can’t take more requests today. Write to ned@devantler.tech and we’ll help you get started.{{end}}</p>
+    {{else if eq .Problem "early"}}
+      <p role="alert">{{if eq .Lang "da"}}Formularen blev ikke sendt. Se felterne igennem, og send igen. Virker det stadig ikke, så skriv til ned@devantler.tech.{{else}}The form was not sent. Look through the fields and send again. If it still doesn’t work, write to ned@devantler.tech.{{end}}</p>
+    {{else if eq .Problem "unavailable"}}
+      <p role="alert">{{if eq .Lang "da"}}Det lykkedes ikke lige nu. Prøv igen om lidt, eller skriv til ned@devantler.tech.{{else}}That didn’t work just now. Try again shortly, or write to ned@devantler.tech.{{end}}</p>
+    {{end}}
+    {{if eq .State ""}}
+    <form class="operator-form" method="post" action="{{root}}/sign-up">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <div>
+        {{$first_error := .Form.Wrong `sign-up-first-name`}}<label for="sign-up-first-name">{{if eq .Lang "da"}}Fornavn{{else}}First name{{end}}</label>
+        <input id="sign-up-first-name" type="text" name="first_name" autocomplete="given-name" value="{{.Form.FirstName}}" maxlength="100"
+          {{if $first_error}} aria-invalid="true" aria-describedby="sign-up-errors" {{end}} required>
+      </div>
+      <div>
+        {{$last_error := .Form.Wrong `sign-up-last-name`}}<label for="sign-up-last-name">{{if eq .Lang "da"}}Efternavn{{else}}Last name{{end}}</label>
+        <input id="sign-up-last-name" type="text" name="last_name" autocomplete="family-name" value="{{.Form.LastName}}" maxlength="100"
+          {{if $last_error}} aria-invalid="true" aria-describedby="sign-up-errors" {{end}} required>
+      </div>
+      <div>
+        {{$email_error := .Form.Wrong `sign-up-email`}}<label for="sign-up-email">{{if eq .Lang "da"}}E-mailadresse{{else}}Email address{{end}}</label>
+        <input id="sign-up-email" type="email" name="email" autocomplete="email" value="{{.Form.Email}}" maxlength="254"
+          {{if $email_error}} aria-invalid="true" aria-describedby="sign-up-errors" {{end}} required>
+      </div>
+      <div class="sign-up-trap" aria-hidden="true">
+        <label for="sign-up-website">{{if eq .Lang "da"}}Lad dette felt være tomt{{else}}Leave this field empty{{end}}</label>
+        <input id="sign-up-website" type="text" name="website" autocomplete="off" tabindex="-1">
+      </div>
+      <p>{{if eq .Lang "da"}}Vi bruger oplysningerne til at oprette din konto. Bekræfter du ikke adressen, sletter vi dem efter 24 timer. Læs <a href="{{public .Lang}}terms/">handelsbetingelserne</a> og om <a href="{{public .Lang}}privacy/">privatliv og cookies</a>.{{else}}We use these details to create your account. If you don’t confirm the address, we delete them after 24 hours. Read the <a href="{{public .Lang}}terms/">terms</a> and the <a href="{{public .Lang}}privacy/">privacy notice</a>.{{end}}</p>
+      <button type="submit">Send link</button>
+    </form>
+    {{else if eq .State "confirm"}}
+    <form class="operator-form" method="post" action="{{root}}/sign-up/confirm">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <input type="hidden" name="code" value="{{.Code}}">
+      <button type="submit">{{if eq .Lang "da"}}Bekræft{{else}}Confirm{{end}}</button>
+    </form>
+    {{else if eq .State "ready"}}
+    <div class="operator-actions">
+      <a class="button" href="{{.Password}}">{{if eq .Lang "da"}}Vælg adgangskode{{else}}Choose password{{end}}</a>
+      <a class="operator-secondary" href="{{root}}/sign-in?lang={{.Lang}}">{{if eq .Lang "da"}}Log ind{{else}}Sign in{{end}}</a>
+    </div>
+    {{else if eq .State "known"}}
+    <p><a class="button" href="{{root}}/sign-in?lang={{.Lang}}">{{if eq .Lang "da"}}Log ind{{else}}Sign in{{end}}</a></p>
+    {{else}}
+    <p><a href="{{root}}/sign-up?lang={{.Lang}}">{{if eq .Lang "da"}}Bed om et nyt link{{else}}Ask for a new link{{end}}</a></p>
+    {{end}}
+  </section>
+</main>
+{{template "portal-footer" .}}

@@ -32,12 +32,15 @@ func checkHostingNoticeMachine(t *testing.T, allowed string, grants []string) {
 	outcome := url.Values{"csrf_token": {token}, "lang": {"en"}, "report": {id}, "revision": {"1"}}
 	decision := hostingDecisionForm(token, id)
 	decision.Set("revision", "1")
+	told, complaint := hostingFollowUpForm(token, id, reporterTold), hostingFollowUpForm(token, id, hostingComplaint)
 	actions := []struct {
 		path, action string
 		form         url.Values
 	}{
 		{hostingNoticeStatementPath, hostingStatementAction, statement},
 		{hostingNoticeOutcomePath, hostingOutcomeAction, outcome},
+		{hostingToldPath, hostingToldAction, told},
+		{hostingComplaintPath, hostingComplaintAction, complaint},
 		{hostingNoticeInbox, hostingDecisionAction, decision},
 	}
 	subject := linkFixtureAgent(t, b, grants)
@@ -53,12 +56,14 @@ func checkHostingNoticeMachine(t *testing.T, allowed string, grants []string) {
 			t.Errorf("a machine can be granted %s", act.action)
 		}
 	}
-	stored := func() (counts [3]int) {
+	stored := func() (counts [5]int) {
 		t.Helper()
 		if err := b.pool.QueryRow(t.Context(), `SELECT
  (SELECT count(*) FROM portal_hosting_notice_statements WHERE report_id=$1),
  (SELECT count(*) FROM portal_hosting_notice_outcomes WHERE report_id=$1),
- (SELECT count(*) FROM portal_hosting_notice_decisions WHERE report_id=$1)`, id).Scan(&counts[0], &counts[1], &counts[2]); err != nil {
+ (SELECT count(*) FROM portal_hosting_notice_follow_ups WHERE report_id=$1 AND kind='reporter-told'),
+ (SELECT count(*) FROM portal_hosting_notice_follow_ups WHERE report_id=$1 AND kind='complaint'),
+ (SELECT count(*) FROM portal_hosting_notice_decisions WHERE report_id=$1)`, id).Scan(&counts[0], &counts[1], &counts[2], &counts[3], &counts[4]); err != nil {
 			t.Fatal(err)
 		}
 		return counts
@@ -112,6 +117,9 @@ func checkHostingNoticeMachine(t *testing.T, allowed string, grants []string) {
 	}
 	// The same forms work for the operator, so the refusals came from the token.
 	for i, act := range actions {
+		if act.action == hostingToldAction {
+			failHostingFixtureOutcome(t, id)
+		}
 		if status, _, _ := b.request(http.MethodPost, act.path, act.form, b.site.URL); status != http.StatusSeeOther {
 			t.Fatalf("the operator's own request to %s returned %d", act.path, status)
 		}

@@ -1,11 +1,12 @@
 package identity
 
+// cspell:words fortrudt fradrag modtog tilbagebetaler
+
 import (
 	"context"
 	"errors"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -37,6 +38,7 @@ type invoiceMail struct {
 	GrossMinor                        int64
 	Danish                            bool
 	Treatment                         string
+	Withdrawn                         bool
 }
 
 // sendInvoiceMail emails Stripe's invoice for each paid card charge, unless the
@@ -52,7 +54,7 @@ func (s *Foundation) sendInvoiceMail(ctx context.Context, conn *pgx.Conn, m Mail
 		return errTriageStorage
 	}
 	rows, err := conn.Query(ctx, `SELECT i.order_id,i.period,o.request_id,c.provider_ref,c.gross_minor,
- EXISTS (SELECT 1 FROM portal_mail_outbox q WHERE q.order_id=o.id AND q.kind='order-confirmation' AND q.subject LIKE 'Ordrebekræftelse%'),o.vat_treatment
+ EXISTS (SELECT 1 FROM portal_mail_outbox q WHERE q.order_id=o.id AND q.kind='order-confirmation' AND q.subject LIKE 'Ordrebekræftelse%'),o.vat_treatment,EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
  FROM portal_invoice_mails i JOIN portal_orders o ON o.id=i.order_id
  JOIN portal_order_charges c ON c.order_id=i.order_id AND c.period=i.period
  WHERE i.state='queued' AND i.retry_at<=statement_timestamp() AND c.provider_ref IS NOT NULL
@@ -116,21 +118,28 @@ func (s *Foundation) sendInvoice(ctx context.Context, conn *pgx.Conn, m Mailer, 
 	return updateInvoiceMail(ctx, conn, item, `state='sent'`)
 }
 
+// mailRetryDelay is the wait after a definite failure, from the attempts that failed before it.
+const mailRetryDelay = `CASE failed_attempts WHEN 0 THEN interval '1 minute' WHEN 1 THEN interval '5 minutes'
+ WHEN 2 THEN interval '15 minutes' ELSE interval '1 hour' END`
+
 func retryInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail) error {
 	if err := updateInvoiceMail(ctx, conn, item, `state='queued',failed_attempts=least(failed_attempts+1,4),
- retry_at=clock_timestamp()+CASE failed_attempts WHEN 0 THEN interval '1 minute' WHEN 1 THEN interval '5 minutes'
- WHEN 2 THEN interval '15 minutes' ELSE interval '1 hour' END`); err != nil {
+ retry_at=clock_timestamp()+`+mailRetryDelay); err != nil {
 		return err
 	}
 	return errInvoiceMailRetry
 }
 
-// updateInvoiceMail records an outcome even when sending used up the run's time.
-// set is one of the fixed assignments above.
+// updateInvoiceMail records an outcome. set is one of the fixed assignments above.
 func updateInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail, set string) error {
+	return recordMailOutcome(ctx, conn, `UPDATE portal_invoice_mails SET `+set+`,updated_at=clock_timestamp() WHERE order_id=$1 AND period=$2`, item.Order, item.Period)
+}
+
+// recordMailOutcome saves an outcome even when sending used up the run's time.
+func recordMailOutcome(ctx context.Context, conn *pgx.Conn, update string, key ...any) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	if _, err := conn.Exec(ctx, `UPDATE portal_invoice_mails SET `+set+`,updated_at=clock_timestamp() WHERE order_id=$1 AND period=$2`, item.Order, item.Period); err != nil {
+	if _, err := conn.Exec(ctx, update, key...); err != nil {
 		return errTriageStorage
 	}
 	return nil
@@ -150,15 +159,18 @@ func paidInvoice(ctx context.Context, api StripeAPI, reference string) (stripe.I
 
 func invoiceMessage(item invoiceMail, number, recipient, portal string, pdf []byte) mail.Message {
 	link := portal + "/requests/" + item.Request
-	amount := strconv.FormatInt(item.GrossMinor/100, 10) + " DKK"
 	month, err := time.Parse("2006-01", item.Period)
 	if item.Danish {
 		covers := "engangsbeløb"
 		if err == nil {
 			covers = danishMonths[month.Month()-1] + " " + month.Format("2006")
 		}
+		refund := ""
+		if item.Withdrawn {
+			refund = "\n\nDu har fortrudt aftalen. Vi tilbagebetaler det, du har betalt, med fradrag af en eventuel betaling for udført arbejde, uden unødig forsinkelse og senest 14 dage efter, at vi modtog din fortrydelse."
+		}
 		return mail.Message{ID: "invoice-" + item.Order + "-" + item.Period, To: recipient, Subject: "Din faktura fra Devantler Tech",
-			Body: "Tak for din betaling. Fakturaen er vedhæftet som PDF.\n\nFakturanummer: " + number + "\nBeløb: " + amount + " " + saleVAT{Treatment: item.Treatment}.AmountVAT("da") + "\nBetaling for: " + covers +
+			Body: "Tak for din betaling. Fakturaen er vedhæftet som PDF.\n\nFakturanummer: " + number + "\nBeløb: " + dkk("da", item.GrossMinor/100) + " " + saleVAT{Treatment: item.Treatment}.AmountVAT("da") + "\nBetaling for: " + covers + refund +
 				"\n\nDu finder alle dine fakturaer i portalen:\n\n" + link + "?lang=da\n\nUnder dine kontaktoplysninger i portalen kan du slå disse mails fra eller vælge en anden modtager.\n\n" + mailContact("da") + "\n",
 			Attachment: &mail.Attachment{Name: "faktura-devantler-tech.pdf", ContentType: "application/pdf", Data: pdf}}
 	}
@@ -166,8 +178,12 @@ func invoiceMessage(item invoiceMail, number, recipient, portal string, pdf []by
 	if err == nil {
 		covers = month.Format("January 2006")
 	}
+	refund := ""
+	if item.Withdrawn {
+		refund = "\n\nYou have withdrawn from the agreement. We refund what you have paid, less any payment for work done, without undue delay and within 14 days of receiving your withdrawal."
+	}
 	return mail.Message{ID: "invoice-" + item.Order + "-" + item.Period, To: recipient, Subject: "Your invoice from Devantler Tech",
-		Body: "Thank you for your payment. The invoice is attached as a PDF.\n\nInvoice number: " + number + "\nAmount: " + amount + " " + saleVAT{Treatment: item.Treatment}.AmountVAT("en") + "\nPayment for: " + covers +
+		Body: "Thank you for your payment. The invoice is attached as a PDF.\n\nInvoice number: " + number + "\nAmount: " + dkk("en", item.GrossMinor/100) + " " + saleVAT{Treatment: item.Treatment}.AmountVAT("en") + "\nPayment for: " + covers + refund +
 			"\n\nYou can find all your invoices in the portal:\n\n" + link + "?lang=en\n\nIn your contact details in the portal, you can switch these emails off or choose another recipient.\n\n" + mailContact("en") + "\n",
 		Attachment: &mail.Attachment{Name: "invoice-devantler-tech.pdf", ContentType: "application/pdf", Data: pdf}}
 }

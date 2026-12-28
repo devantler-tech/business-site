@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words bestillingssiden navnet
+
 import (
 	"context"
 	"errors"
@@ -41,6 +43,7 @@ var (
 	errVATLimit       = errors.New("the yearly limit for private EU sales is reached")
 	errVATAmount      = errors.New("the price without VAT is not a whole amount")
 	errVATCountry     = errors.New("the billing country is not served")
+	errVATAssessment  = errors.New("the billing country needs an assessment first")
 	errVATChanged     = errors.New("the VAT treatment changed")
 )
 
@@ -73,6 +76,24 @@ func (v saleVAT) Note(lang string) string {
 		return fmt.Sprintf("Priserne her er uden moms. Omvendt betalingspligt: Din virksomhed (momsnummer %s) afregner selv momsen i sit eget land.", v.Number)
 	}
 	return fmt.Sprintf("These prices exclude VAT. Reverse charge: your company (VAT number %s) accounts for the VAT in its own country.", v.Number)
+}
+
+// offerNote says what the prices of an offer include. An offer is always written
+// with VAT. A company that pays without it learns here that the order page shows
+// lower prices, unless the offer has no whole prices without VAT to order at.
+func (v saleVAT) offerNote(lang string, offer projectProposal, launch *launchPlace) string {
+	_, wholeOffer := offer.withoutVAT()
+	_, wholeDiscount := launch.withoutVAT()
+	orderable := wholeOffer && wholeDiscount
+	switch {
+	case v.Reverse() && orderable && lang == "da":
+		return "Priserne i tilbuddet er inkl. dansk moms. Din virksomhed har et gyldigt momsnummer i et andet EU-land, så på bestillingssiden er priserne uden moms."
+	case v.Reverse() && orderable:
+		return "The prices in this proposal include Danish VAT. Your company has a valid VAT number in another EU country, so the prices on the order page are without VAT."
+	case lang == "da":
+		return "Alle priser i tilbuddet er inkl. moms."
+	}
+	return "All prices in this proposal include VAT."
 }
 
 // AmountVAT says what an amount includes, for a sentence about it.
@@ -247,6 +268,10 @@ func (s *Foundation) saleFor(ctx context.Context, client string) (saleVAT, error
 	if err != nil {
 		return saleVAT{}, errTriageStorage
 	}
+	if country == countryOther {
+		// The offer covers Denmark and the EU. Anything else is assessed first.
+		return saleVAT{Treatment: vatDanish}, errVATAssessment
+	}
 	if !euCountry(country) {
 		return saleVAT{Treatment: vatDanish}, nil
 	}
@@ -317,27 +342,38 @@ func (v saleVAT) Key() string {
 // decided from.
 func (v saleVAT) matches(country, number string) bool {
 	if !v.Abroad() {
-		return !euCountry(country)
+		return !euCountry(country) && country != countryOther
 	}
 	return v.Country == country && v.Number == number
 }
+
+// lateRenewal finds an ended or withdrawn order o whose subscription can still charge one
+// more month: Stripe has not confirmed the end, or a renewal from just before the end may
+// still be on its way.
+const lateRenewal = `EXISTS (SELECT 1 FROM portal_card_checkouts k WHERE k.order_id=o.id AND k.subscription_id IS NOT NULL
+  AND coalesce(k.subscription_ended_at > now()-interval '2 days',true)
+  AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=k.subscription_id)
+  AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations x WHERE x.subscription_id=k.subscription_id AND x.recorded_at < now()-interval '2 days'))`
 
 // euPrivateRoom reports whether one more order keeps private EU sales under the
 // limit. It counts more than a year can hold: every one-time price ordered or paid in
 // the last twelve months or still payable, a full year of every running monthly price,
 // or what was paid if that is more, and every month an ended order was billed or still
-// will be, paid or not.
+// will be, paid or not. An order that was withdrawn or ended keeps its room while Stripe
+// can still take a payment for it.
 func euPrivateRoom(ctx context.Context, db queryRower, oneTime, monthly int64) error {
 	var committed int64
 	if err := db.QueryRow(ctx, `SELECT coalesce(sum(
   CASE WHEN o.placed_at > now()-interval '1 year' OR EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period='acceptance' AND c.settled_at > now()-interval '1 year')
-    OR NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period='acceptance' AND c.settled_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
+    OR NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period='acceptance' AND c.settled_at IS NOT NULL)
+      AND (NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) OR EXISTS (SELECT 1 FROM portal_card_checkouts k WHERE k.order_id=o.id AND k.purpose='one-time' AND k.state IN ('open','processing')))
     THEN o.one_time_minor ELSE 0 END
   + CASE WHEN EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id) OR EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
     THEN coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0)
       + CASE WHEN EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) THEN 0
         ELSE o.monthly_minor * coalesce((SELECT count(*) FROM portal_order_ends e, generate_series(greatest(o.monthly_from::timestamp,date_trunc('month',now()::timestamp)-interval '1 year'),e.last_month::timestamp,interval '1 month') AS m(month)
           WHERE e.order_id=o.id AND NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period=to_char(m.month,'YYYY-MM') AND c.settled_at IS NOT NULL)),0) END
+      + CASE WHEN `+lateRenewal+` THEN o.monthly_minor ELSE 0 END
     ELSE greatest(12*o.monthly_minor,
       coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0)) END),0)::bigint
  FROM portal_orders o WHERE o.vat_treatment='eu-private'`).Scan(&committed); err != nil {
@@ -364,14 +400,19 @@ func lockEUPrivateRoom(ctx context.Context, tx pgx.Tx, oneTime, monthly int64) e
 	return err
 }
 
+// holdAssessment is the hold that stops every way to pay, not only card.
+const holdAssessment = "assessment"
+
 // saleHold names why a customer cannot pay by card, for the order page.
 func saleHold(err error) string {
 	switch {
+	case errors.Is(err, errVATAssessment):
+		return holdAssessment
 	case errors.Is(err, errVATNumber):
 		return "vat-number"
 	case errors.Is(err, errVATUnavailable):
 		return "vat-unavailable"
-	case errors.Is(err, errVATLimit), errors.Is(err, errVATAmount):
+	case errors.Is(err, errVATLimit), errors.Is(err, errVATAmount), errors.Is(err, errVATCountry):
 		return "contact-us"
 	}
 	return "country"
@@ -551,5 +592,14 @@ func (v saleVAT) OperatorNote(lang string) string {
 	if v.Reference != "" {
 		note += " (" + v.Reference + ")"
 	}
-	return note + "."
+	// VIES confirms that a number is valid, not that it is this customer's.
+	switch {
+	case v.Name == "" && da:
+		return note + ". VIES oplyser ikke navnet. Få bekræftet, at nummeret er kundens, før arbejdet begynder."
+	case v.Name == "":
+		return note + ". VIES gives no name. Confirm that the number is the customer's before work starts."
+	case da:
+		return note + ". Kontrollér, at navnet er kundens virksomhed, før arbejdet begynder."
+	}
+	return note + ". Check that the name is the customer's company before work starts."
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import CustomerScope from "#lib/CustomerScope.svelte";
+  import PageOpening from "#lib/PageOpening.svelte";
   import Shell from "#lib/Shell.svelte";
   import type { load } from "./+page.server";
   let { data }: { data: ReturnType<typeof load> } = $props();
@@ -7,10 +8,7 @@
 
 <Shell locale={data.locale} title={data.about.title} description={data.about.description}>
   <main id="main" tabindex="-1" class="container supporting-page">
-    <div class="opening">
-      <h1>{data.about.title}</h1>
-      <p>{data.about.intro}</p>
-    </div>
+    <PageOpening title={data.about.title} intro={data.about.intro} />
     <section class="founder" aria-labelledby="founder-title">
       <enhanced:img
         src="../../../../../src/assets/profile.jpg?w=320;600"
@@ -50,18 +48,6 @@
 <style>
   .supporting-page {
     padding-block: 4rem;
-  }
-  .opening {
-    max-width: 820px;
-    padding-bottom: 3rem;
-  }
-  h1 {
-    font-size: clamp(2.3rem, 5vw, 4rem);
-  }
-  .opening p {
-    font-size: 1.2rem;
-    margin-top: 1.5rem;
-    max-width: 650px;
   }
   h2 {
     font-size: clamp(1.6rem, 3vw, 2.2rem);
@@ -135,7 +121,7 @@
     .founder :global(img) {
       max-width: 320px;
     }
-    .opening {
+    .supporting-page :global(.opening) {
       padding-bottom: 2rem;
     }
     section {

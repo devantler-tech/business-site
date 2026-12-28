@@ -1,5 +1,7 @@
 # Customer support access
 
+<!-- cspell:words Multifactor -->
+
 The Customers page can open a read-only view for a single active member of a
 customer workspace. The portal retains the operator’s session and records their
 identity. Each view requires a reference in the form `CASE-1234` and the
@@ -19,6 +21,47 @@ incarnation, time and result. It records the operator’s confirmation before
 disclosing workspace status. The retention job removes support audit entries
 after 90 days. The case reference must contain only its case number. Keep the
 customer’s instructions and support details in the private support record.
+
+## A customer who can't sign in
+
+After too many wrong passwords or codes, the sign-in service locks the account, and only the
+operator can open it again. A customer who has lost the phone with their authenticator app needs
+the operator too. A customer who has only forgotten the password doesn't: they press
+**Reset password** on the sign-in page.
+
+### Check who is asking
+
+- **Locked account:** opening it changes neither the password nor the second step. Write to the
+  email address on the account, and open it when the customer confirms from there.
+- **Lost phone:** call the customer on a number you had before they wrote, for example from the
+  agreement or the company register. Never use a number from the message itself. If you can't be
+  sure who it is, leave the account as it is.
+
+### Open a locked account
+
+1. Sign in at `https://accounts.devantler.tech/ui/console`, choose the organization **Customers**
+   and open the customer under **Users**. Check the email address.
+2. Choose **Actions** and then **Unlock User**. **Delete User** is right below it.
+3. Ask the customer to sign in with the password and the authenticator they already have. If the
+   password is forgotten, **Reset password** works again now.
+
+### Replace a lost authenticator
+
+1. If the phone is lost or stolen, ask the customer to lock or erase it first, and to choose a new
+   password with **Reset password**.
+2. Open the customer in the console as above. If the status is **Locked**, unlock the account.
+3. Under **Password and Security**, find **TOTP** under **Multifactor Authentication**, remove it
+   and confirm with **Delete**.
+4. Ask the customer to sign in right away. The sign-in service asks for the password and then
+   shows how to add the new authenticator.
+
+Afterwards, write to the email address on the account and say what was changed, so the customer
+can react if it wasn't them. Note the case, what you did and how you knew the customer in the
+private support record, but never a password or a code.
+
+[Check the signed-in portal](CUSTOMER-IDENTITY.md#check-the-signed-in-portal) tries both cases with
+a made-up customer. The operator pages don't offer them, because few customers should need them.
+Reconsider that if three customers have needed help within three months.
 
 ## Production activation
 

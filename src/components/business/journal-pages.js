@@ -1,4 +1,4 @@
-import { journalConfig } from './journal-config.js'
+import { journalConfig, journalIntro } from './journal-config.js'
 
 /** Group published topic destinations, retaining the first label and the archive's recent-post order.
  * @param {import('../../data/journal.mjs').JournalPost[]} posts
@@ -37,4 +37,24 @@ export function paginateJournal (posts, requested) {
     previous: page > 1 ? href(page - 1) : null,
     next: page < count ? href(page + 1) : null
   }
+}
+
+/** A tag needs this many posts before its list is worth finding on its own. */
+export const listedTagPosts = 3
+
+/** What search engines read about one list of posts, and whether they may index it.
+ * A short tag list only repeats its posts, which are found on their own.
+ * @param {{posts:{title:string}[], page?:number, count?:number, archive?:{kind:string,label:string}}} list
+ */
+export function describeJournalList ({ posts, page = 1, count = 1, archive }) {
+  const titles = posts.slice(0, 2).map(post => post.title).join(' · ')
+  if (!archive) {
+    return page === 1
+      ? { title: journalConfig.title, description: journalIntro, listed: true }
+      : { title: `${journalConfig.title}, page ${page}`, description: `Page ${page} of ${count}, with posts such as ${titles}`, listed: true }
+  }
+  const amount = `${posts.length} ${posts.length === 1 ? 'post' : 'posts'}`
+  return archive.kind === 'tags'
+    ? { title: `Posts about ${archive.label}`, description: `${amount} about ${archive.label}: ${titles}`, listed: posts.length >= listedTagPosts }
+    : { title: `Posts by ${archive.label}`, description: `${amount} by ${archive.label} about software, Kubernetes and running a small software business.`, listed: true }
 }

@@ -33,6 +33,20 @@ type projectRequest struct {
 	DeclinedVersions               []int32
 	Revision                       int
 	Editable                       bool
+	StartedByOperator              bool   // the operator started it for the customer
+	lang                           string // the language it was written in
+}
+
+// Language is the language the customer wrote in: "da", "en", or empty for a request
+// from before the portal recorded it.
+func (d projectRequest) Language() string { return d.lang }
+
+// offerLanguage is the customer's language, or fallback when it is unknown.
+func (d projectRequest) offerLanguage(fallback string) string {
+	if d.lang == "" {
+		return fallback
+	}
+	return d.lang
 }
 
 // Cancelled is when the customer cancelled the request, if they did.
@@ -104,7 +118,8 @@ func (e requestInputErrors) HasFields() bool {
 	return e.Project || e.Product || e.Options || e.Title != "" || e.Brief != ""
 }
 
-func parseProjectRequestFields(r *http.Request, edit bool) (projectRequest, requestInputErrors) {
+// parseProjectRequestFields reads a request form. The caller reads the extra fields itself.
+func parseProjectRequestFields(r *http.Request, edit bool, extra ...string) (projectRequest, requestInputErrors) {
 	if err := r.ParseForm(); err != nil {
 		return projectRequest{}, requestInputErrors{Form: true}
 	}
@@ -122,7 +137,9 @@ func parseProjectRequestFields(r *http.Request, edit bool) (projectRequest, requ
 				return projectRequest{}, requestInputErrors{Form: true}
 			}
 		default:
-			return projectRequest{}, requestInputErrors{Form: true}
+			if !slices.Contains(extra, name) {
+				return projectRequest{}, requestInputErrors{Form: true}
+			}
 		}
 	}
 	// Native textarea values expose LF, but native form submission encodes CRLF.
@@ -190,40 +207,52 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		if err = checkPaceRequestLimit(ctx, tx, client, d.Key); err != nil {
 			return projectRequest{}, err
 		}
-	} else if s.orderReady(ctx) {
-		busy, err := requestBusy(ctx, tx, client, d.Key)
-		if err != nil {
+	} else {
+		if err = checkSignUpRequestLimit(ctx, tx, client, d.Key); err != nil {
 			return projectRequest{}, err
 		}
-		if busy {
-			return projectRequest{}, errRequestInProgress
+		if err = s.checkRequestInProgress(ctx, tx, client, d.Key); err != nil {
+			return projectRequest{}, err
 		}
 	}
-	d.ID = secret()
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id,request_hosting,request_pace,request_addons)
- SELECT $2,$1,$3,$4,$5,$6,nullif($7,''),$8,$9,coalesce($10,'{}'::text[])
- WHERE $7='' OR EXISTS (SELECT 1 FROM portal_orders o WHERE o.id=$7 AND `+billsMonthly+`)
- ON CONFLICT(client_id,submission_key) DO NOTHING`, client, d.ID, d.Key, d.Product, d.Title, d.Brief, d.ProjectOrder, d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons); err != nil {
-		return projectRequest{}, ErrDenied
-	}
-	var saved projectRequest
-	err = tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at,coalesce(project_order_id,''),request_hosting,request_pace,request_addons
- FROM portal_requests WHERE client_id=$1 AND submission_key=$2`, client, d.Key).
-		Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted, &saved.ProjectOrder, &saved.Preferences.Hosting, &saved.Preferences.Pace, &saved.Preferences.Addons)
-	if d.ProjectOrder != "" && errors.Is(err, pgx.ErrNoRows) {
-		return projectRequest{}, errPaceProjectUnavailable
-	}
+	saved, err := saveRequest(ctx, tx, client, d)
 	if err != nil {
-		return projectRequest{}, ErrDenied
-	}
-	if saved.Product != d.Product || saved.Title != d.Title || saved.Brief != d.Brief || saved.ProjectOrder != d.ProjectOrder || !saved.Preferences.Equal(d.Preferences) {
-		return projectRequest{}, errRequestConflict
+		return projectRequest{}, err
 	}
 	ready := func(ctx context.Context) bool {
 		return s.requestsReady(ctx) && (d.ProjectOrder == "" || s.paceWorkEnabled(ctx))
 	}
 	if err = s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, client, check); err != nil {
 		return projectRequest{}, err
+	}
+	return saved, nil
+}
+
+// saveRequest stores a request once for its retry key. A repeated key returns the
+// stored request when the content is the same, and a conflict when it differs.
+func saveRequest(ctx context.Context, tx pgx.Tx, client string, d projectRequest) (projectRequest, error) {
+	d.ID = secret()
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id,request_hosting,request_pace,request_addons,language,started_by_operator)
+ SELECT $2,$1,$3,$4,$5,$6,nullif($7,''),$8,$9,coalesce($10,'{}'::text[]),nullif($11,''),$12
+ WHERE $7='' OR EXISTS (SELECT 1 FROM portal_orders o WHERE o.id=$7 AND `+billsMonthly+`)
+ ON CONFLICT(client_id,submission_key) DO NOTHING`, client, d.ID, d.Key, d.Product, d.Title, d.Brief, d.ProjectOrder, d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons, d.lang, d.StartedByOperator); err != nil {
+		return projectRequest{}, ErrDenied
+	}
+	var saved projectRequest
+	err := tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at,coalesce(project_order_id,''),request_hosting,request_pace,request_addons,started_by_operator,coalesce(language,'')
+ FROM portal_requests WHERE client_id=$1 AND submission_key=$2`, client, d.Key).
+		Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted, &saved.ProjectOrder, &saved.Preferences.Hosting, &saved.Preferences.Pace, &saved.Preferences.Addons, &saved.StartedByOperator, &saved.lang)
+	if d.ProjectOrder != "" && errors.Is(err, pgx.ErrNoRows) {
+		return projectRequest{}, errPaceProjectUnavailable
+	}
+	if err != nil {
+		return projectRequest{}, ErrDenied
+	}
+	if saved.Product != d.Product || saved.Title != d.Title || saved.Brief != d.Brief || saved.ProjectOrder != d.ProjectOrder ||
+		!saved.Preferences.Equal(d.Preferences) || saved.StartedByOperator != d.StartedByOperator ||
+		// The operator chooses the language. A customer's follows the page they are on.
+		d.StartedByOperator && saved.lang != d.lang {
+		return projectRequest{}, errRequestConflict
 	}
 	return saved, nil
 }
@@ -235,9 +264,10 @@ func (s *Foundation) readRequests(ctx context.Context, p Principal, id string) (
 }
 
 type requestSelection struct {
-	position requestHistoryPosition
-	limit    int
-	openOnly bool
+	position     requestHistoryPosition
+	limit        int
+	openOnly     bool
+	projectOrder string
 }
 
 func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string, selection requestSelection) ([]projectRequest, error) {
@@ -248,12 +278,15 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	if id != "" && !opaqueRequestID.MatchString(id) {
 		return nil, pgx.ErrNoRows
 	}
-	order := `AND ($6='' OR q.submitted_at<$7 OR (q.submitted_at=$7 AND q.id>$6))
- ORDER BY q.submitted_at DESC,q.id`
+	cursor := `AND ($6='' OR q.submitted_at<$7 OR (q.submitted_at=$7 AND q.id>$6))`
+	order := ` ORDER BY q.submitted_at DESC,q.id`
 	position := selection.position
-	if position.Newer {
-		order = `AND (q.submitted_at>$7 OR (q.submitted_at=$7 AND q.id<$6))
- ORDER BY q.submitted_at,q.id DESC`
+	if selection.projectOrder != "" {
+		// A project's open features fit on one page. Show the oldest first.
+		order = ` ORDER BY q.submitted_at,q.id`
+	} else if position.Newer {
+		cursor = `AND (q.submitted_at>$7 OR (q.submitted_at=$7 AND q.id<$6))`
+		order = ` ORDER BY q.submitted_at,q.id DESC`
 	}
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
@@ -264,8 +297,8 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
  LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
  WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked
  AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5)
- AND (NOT $8::boolean OR c.request_id IS NULL) `+order+` LIMIT $9`,
-		client, p.issuer, p.subject, id, p.membershipIncarnation, position.ID, position.Submitted, selection.openOnly, selection.limit)
+ AND (NOT $8::boolean OR c.request_id IS NULL) AND ($10='' OR q.project_order_id=$10) `+cursor+order+` LIMIT $9`,
+		client, p.issuer, p.subject, id, p.membershipIncarnation, position.ID, position.Submitted, selection.openOnly, selection.limit, selection.projectOrder)
 	if err != nil {
 		return nil, ErrDenied
 	}
@@ -409,6 +442,9 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		if page.SharedProposal != nil && page.SharedProposal.RequestRevision != receipt.Revision {
 			page.SharedProposal = nil
 		}
+		if offer := page.SharedProposal; offer != nil && (offer.OneTimeMinor > 0 || offer.MonthlyMinor > 0) {
+			page.OfferVAT = saleVAT{Treatment: vatDanish}.offerNote(page.Lang, *offer, nil)
+		}
 	}
 	if acceptance {
 		page.AcceptanceEnabled = true
@@ -448,7 +484,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				terms, termsHash = b.foundation.termsForPace(page.Lang, *page.Order)
 			}
 			cardPace := cardOption && page.Order.Collection == "card" && b.foundation.cardPaceReady(ctx)
-			purchasesReady := b.foundation.pacePurchasesReady(ctx)
+			purchasesReady := terms != nil && page.Order.MonthlyMinor > 0 && !internalOption && !page.Order.VAT.Abroad() &&
+				b.foundation.pacePurchasesReady(ctx) && b.foundation.customerPaceCountryAllowed(ctx, p, page.Order.VAT)
 			page.reviewPaceChange(b.foundation.orderBillingNow(*page.Order), r.URL.Query(), terms, termsHash, cardPace, purchasesReady, p)
 		}
 		if billing {
@@ -458,11 +495,22 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					b.triageError(w, r, err)
 					return
 				}
+				for _, c := range page.Checkouts {
+					if c.Open() && c.Purpose == r.URL.Query().Get("paid") {
+						page.PaymentReturned = c.Purpose
+						page.LanguageURL += "&paid=" + c.Purpose
+					}
+				}
 				payable := func(c orderCheckout) bool { return c.Open() || c.Replaceable() }
 				if slices.ContainsFunc(page.Checkouts, payable) && !b.foundation.customerCardCountryConfirmed(ctx, p, page.Order.VAT) {
-					page.CardCountryHold = true
-					if page.Order.VAT.Abroad() {
-						page.CardHold = "details"
+					// A customer who comes back from paying is told that, not that the same link is gone.
+					page.CardCountryHold = slices.ContainsFunc(page.Checkouts, func(c orderCheckout) bool {
+						return payable(c) && c.Purpose != page.PaymentReturned
+					})
+					if b.foundation.customerBillingMatches(ctx, p, page.Order.VAT) {
+						page.CardHold = "unconfirmed"
+					} else {
+						page.CardHold = "mismatch"
 					}
 					page.Checkouts = slices.DeleteFunc(page.Checkouts, payable)
 				}
@@ -515,13 +563,20 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				var hold string
 				sale, hold = b.foundation.cardOffer(ctx, p)
 				saleShown = true
-				if sale.Abroad() {
+				assessment := hold == holdAssessment
+				if sale.Abroad() || assessment {
 					page.InvoiceOption = false
 				}
-				if cardOption || sale.Abroad() {
+				if cardOption || sale.Abroad() || assessment {
 					page.CardOption, page.CardHold = cardOption && hold == "", hold
 					page.CardCountryHold = hold != ""
 				}
+			}
+			if internalOption {
+				page.OfferVAT = ""
+			} else if saleShown && page.SharedProposal != nil && page.CardHold == "" {
+				// The order page keeps the prices with VAT while the customer cannot order yet.
+				page.OfferVAT = sale.offerNote(page.Lang, *page.SharedProposal, page.Launch)
 			}
 			hostedOrder := page.Order == nil && !internalOption && proposal != nil && proposal.MonthlyMinor > 0
 			page.OrderTerms, page.OrderTermsHash = b.foundation.termsForOrder(language(r), hostedOrder, proposal)
@@ -538,6 +593,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					}
 				}
 				page.CardCountryHold = page.CardHold != ""
+				page.localizeCheckout()
 				if page.OrderAcceptance != "" && !page.EditingAddons {
 					checkout := checkoutContact{request: id, addons: page.OrderAddons}
 					page.ContactEditURL = b.visible("/portal/contact?" + checkout.contactQuery(page.Lang))
@@ -594,6 +650,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 		page.OriginalAgreement = agreement != ""
+		if agreement == "" {
+			if page.OtherBuyer, err = b.foundation.agreementHeldByAnother(ctx, p, client, id); err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 		page.PaceAgreementID, _, err = b.foundation.readCustomerPaceAgreement(ctx, p, client, id, "")
 		if err != nil {
 			b.triageError(w, r, err)
@@ -605,14 +667,30 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				b.triageError(w, r, err)
 				return
 			}
+			if page.Order != nil && page.Order.Completed != nil {
+				// The work can stop in any state; the project is completed all the same.
+				page.Progress.Status = ""
+			}
+			page.Progress.Answerable = page.Progress.awaitsAnswer()
+			if page.Progress.Handoff != nil {
+				if page.CodeOffered, err = b.foundation.projectCodeOffered(ctx, p, client, id); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+			}
 			if page.Progress.Handoff != nil || page.Progress.Status != "" {
 				page.Intro = ""
 			}
 		}
 	}
+	if err = b.foundation.loadProjectQueue(ctx, p, client, &page); err != nil {
+		b.triageError(w, r, err)
+		return
+	}
 	var html bytes.Buffer
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
-		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) ||
+		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
+		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return
@@ -640,6 +718,7 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 		b.renderNewRequest(w, r, 400, d, "invalid", inputErrors)
 		return
 	}
+	d.lang = language(r)
 	saved, err := b.foundation.persistRequest(ctx, p, d, check)
 	if errors.Is(err, errRequestConflict) {
 		b.renderRequests(w, r, 409, "conflict", projectRequest{}, nil, "conflict")
@@ -647,6 +726,10 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, errRequestInProgress) {
 		b.renderNewRequest(w, r, 409, d, "in-progress", requestInputErrors{})
+		return
+	}
+	if errors.Is(err, errSignUpRequestLimit) {
+		b.renderNewRequest(w, r, 409, d, "new-customer-limit", requestInputErrors{})
 		return
 	}
 	if errors.Is(err, errPaceRequestLimit) {
@@ -672,6 +755,7 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 type requestPageData struct {
 	pageData
 	Progress          projectProgressPage
+	CodeOffered       bool // the customer can download the project's code
 	View, FormError   string
 	InputErrors       requestInputErrors
 	Request           projectRequest
@@ -680,6 +764,8 @@ type requestPageData struct {
 	HistoryOlder      string
 	RecordedStages    map[string]requestStage
 	ProjectOptions    []paceProjectOption
+	PaceProject       *paceProjectOption
+	PaceRequests      []projectRequest
 	SharedProposal    *projectProposal
 	Review            *proposalReview
 	Acceptances       []proposalAcceptance
@@ -700,20 +786,24 @@ type requestPageData struct {
 	CardCountryHold   bool
 	CardHold          string       // why the customer cannot pay by card: see cardOffer and saleHold
 	VAT               saleVAT      // how the order would be taxed
+	OfferVAT          string       // says whether the prices of the shared offer include VAT
 	VATChanged        bool         // the prices or VAT changed after the customer saw them
 	PricedAddons      []orderAddon // OrderAddons at the prices the order would have
 	Order             *projectOrder
 	WithdrawalName    string
 	OriginalAgreement bool
+	// OtherBuyer explains to the other members why there is no link.
+	OtherBuyer        bool
 	PaceAgreementID   string
 	OrderAcceptance   string
 	OrderProposal     *projectProposal
 	OrderTerms        *orderTermsCopy
 	OrderTermsHash    string
 	Checkouts         []orderCheckout
+	PaymentReturned   string // the payment the customer came back from; a hint for the text, never proof
 	CheckoutRestart   bool
 	Launch            *launchPlace  // the launch discount an order would get now
-	LaunchEnded       bool          // the last launch place went before the client's order
+	LaunchEnded       bool          // the last launch place went, or the offer ended, before the client's order
 	AddonChoices      []addonChoice // the add-ons the client can choose, with the current choice
 	OrderAddons       []orderAddon  // the chosen add-ons the order form carries
 	ReviewedAddons    []orderAddon  // the last total reviewed before opening the editor
@@ -745,8 +835,17 @@ func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
 			p.ReviewedAddons, _ = parseAddons(strings.Split(prior, ","), p.Request.Product, hosting)
 		}
 	}
+}
 
+// Build the language link after the billing country has filtered the choices.
+func (p *requestPageData) localizeCheckout() {
 	localized := url.Values{}
+	if p.VATChanged {
+		localized.Set("vat", "changed")
+	}
+	if p.OrderAcceptance != "" && p.LaunchEnded && p.Launch == nil {
+		localized.Set("launch", "ended")
+	}
 	for _, choice := range p.AddonChoices {
 		if choice.Selected {
 			localized.Add("addon", choice.ID)
@@ -759,6 +858,9 @@ func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
 	}
 	if len(localized) > 0 {
 		p.LanguageURL += "&" + localized.Encode()
+	}
+	if localized.Has("vat") || localized.Has("launch") {
+		p.LanguageURL += "#portal-order"
 	}
 }
 
@@ -833,11 +935,13 @@ func (p requestPageData) receiptStage() requestStage {
 	case p.Request.Cancelled() != nil:
 		return "request-cancelled"
 	case p.Request.FinishedFeature() != nil:
-		return "feature-finished"
+		return "request-closed"
 	case p.Request.ProjectOrder != "":
 		return "feature-received"
 	case p.Order != nil && p.Order.Withdrawn != nil:
 		return "order-withdrawn"
+	case p.Order != nil && p.Order.Completed != nil:
+		return "order-completed"
 	case p.Order != nil:
 		return "order-recorded"
 	case slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }):
@@ -848,15 +952,16 @@ func (p requestPageData) receiptStage() requestStage {
 		return "proposal-ready"
 	case p.RecordedStages[p.Request.ID] == "proposal-withdrawn":
 		return "proposal-withdrawn"
-	case p.Request.Revision > 0:
-		return "request-updated"
 	default:
-		return "request-received"
+		return requestStage("request-received").forRequest(p.Request)
 	}
 }
 
 func (p requestPageData) ListStage(d projectRequest) string {
-	stage := p.RecordedStages[d.ID].forRevision(d.Revision)
+	stage := p.RecordedStages[d.ID].forRequest(d)
+	if stage == "" && d.ProjectOrder != "" && d.Closed == nil {
+		stage = "feature-received"
+	}
 	if stage == "" {
 		return ""
 	}
@@ -950,9 +1055,18 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		return
 	}
 	if enabled {
-		page.ProjectOptions, err = b.foundation.readPaceProjectOptions(ctx, client)
+		page.ProjectOptions, err = b.foundation.readPaceProjectOptions(ctx, client, projectRequest{})
 		if err != nil {
 			b.render(w, r, 503, "unavailable", "", "")
+			return
+		}
+	}
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		// Match the link against this workspace's current options. Never
+		// silently turn an unavailable project into a request for an offer.
+		query, parseErr := url.ParseQuery(r.URL.RawQuery)
+		if parseErr != nil || !page.selectPaceProject(query) {
+			http.NotFound(w, r)
 			return
 		}
 	}
@@ -976,14 +1090,58 @@ func (b *browser) writeRequestDocument(w http.ResponseWriter, r *http.Request, s
 }
 
 func (b *browser) renderRequests(w http.ResponseWriter, r *http.Request, status int, view string, d projectRequest, rows []projectRequest, problem string) {
+	page := b.requestPage(r, view, d, rows, problem)
+	if status == http.StatusConflict {
+		b.requestRefusal(r, &page)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_ = b.templates().ExecuteTemplate(w, "requests.html", b.requestPage(r, view, d, rows, problem))
+	_ = b.templates().ExecuteTemplate(w, "requests.html", page)
 }
 
+// requestRefusal links only to the selection, never back to a submitted
+// payment or consent. An offer review can use the same notices before ordering.
+func (b *browser) requestRefusal(r *http.Request, page *requestPageData) {
+	var choices, anchor string
+	if _, order := submittedOrder(r); order {
+		b.refusalPage(&page.pageData, r, orderRefused)
+		selection := submittedCheckout(r).selection(page.Lang)
+		selection.Del("lang")
+		choices = selection.Encode()
+		switch page.View {
+		case "update-terms-acknowledgement":
+			anchor = "#update-acknowledged"
+		case "update-terms-mismatch":
+			anchor = "#checkout-project-title"
+		case "terms-not-accepted":
+			anchor = "#terms-accepted"
+		case "project-start-required":
+			anchor = "#early-start"
+		case "checkout-pace-start":
+			anchor = "#checkout-pace-early-start"
+		}
+	} else if page.View == "pace-change-terms" || page.View == "pace-change-start" {
+		// The order already exists. Return to this plan's review on that order.
+		b.refusalPage(&page.pageData, r, paceChangeRefused)
+		choices = "pace=" + url.QueryEscape(r.PostForm.Get("pace"))
+		anchor = "#pace-early-start"
+		if page.View == "pace-change-terms" {
+			anchor = "#pace-terms-accepted"
+		}
+	} else {
+		return
+	}
+	if choices != "" {
+		page.RetryURL += "&" + choices
+		page.LanguageURL += "&" + choices
+	}
+	page.RetryURL += anchor
+}
+
+// cspell:words fakturaland
 func (b *browser) requestPage(r *http.Request, view string, d projectRequest, rows []projectRequest, problem string) requestPageData {
 	page := requestPageData{pageData: b.data(r, "requests", "", nosurf.Token(r)), View: view, FormError: problem, Request: d, Requests: rows}
-	if view == "review" || view == "acceptance-conflict" || view == "decline-conflict" {
+	if view == "review" || view == "acceptance-conflict" || view == "decline-conflict" || view == "pace-country" {
 		other := "da"
 		if page.Lang == "da" {
 			other = "en"
@@ -999,6 +1157,12 @@ func (b *browser) requestPage(r *http.Request, view string, d projectRequest, ro
 	if page.Lang == "da" {
 		page.Title = "Dine projektforespørgsler"
 		page.Intro = "Fortæl os, hvad du gerne vil bygge. Det er gratis at sende en forespørgsel og starter ikke betalt arbejde."
+	}
+	if view == "pace-country" {
+		page.Title, page.Intro = "Your order has not changed", "You can only order Pace if your billing country is Denmark."
+		if page.Lang == "da" {
+			page.Title, page.Intro = "Din ordre er ikke ændret", "Du kan kun bestille Pace, når dit fakturaland er Danmark."
+		}
 	}
 	if view == "cancel" || view == "cancel-refused" {
 		page.Title, page.Intro = "Cancel this request?", "Read what it means before you confirm. Nothing is cancelled until then."

@@ -133,7 +133,7 @@ func TestRecordedCardCheckoutShowsAmountForEachAction(t *testing.T) {
 			}
 			_, body := serviceQuoteRender(t, "requests.html", page)
 			for _, checkout := range []struct{ purpose, url, action, amount string }{
-				{"one-time", "once", once, onceLabel + " · 6000 DKK"},
+				{"one-time", "once", once, onceLabel + " · " + dkk(lang, 6000)},
 				{"monthly", "monthly", monthly, monthlyLabel + " · 300 DKK"},
 			} {
 				id := "checkout-amount-" + checkout.purpose
@@ -150,7 +150,7 @@ func TestRecordedCardCheckoutShowsAmountForEachAction(t *testing.T) {
 			page.CardCountryHold = true
 			page.Checkouts = page.Checkouts[1:]
 			_, body = serviceQuoteRender(t, "requests.html", page)
-			if !strings.Contains(body, "<dt>"+onceLabel+"</dt><dd>6000 DKK</dd>") ||
+			if !strings.Contains(body, "<dt>"+onceLabel+"</dt><dd>"+dkk(lang, 6000)+"</dd>") ||
 				strings.Contains(body, "checkout.stripe.invalid/once") {
 				t.Error("unavailable checkout must show the recorded amount without a payment link")
 			}
@@ -159,9 +159,9 @@ func TestRecordedCardCheckoutShowsAmountForEachAction(t *testing.T) {
 }
 
 func TestRecordedCardReceiptShowsTheEndOfMonthlyBilling(t *testing.T) {
-	for _, tc := range []struct{ lang, paid, end, schedule string }{
-		{"en", "Paid", "Monthly billing ends", "charged to your card on the 1st"},
-		{"da", "Betalt", "Månedlig betaling slutter", "trækkes på dit kort den 1."},
+	for _, tc := range []struct{ lang, state, end, schedule string }{
+		{"en", "Cancelled", "Monthly billing ends", "charged to your card on the 1st"},
+		{"da", "Opsagt", "Månedlig betaling slutter", "trækkes på dit kort den 1."},
 	} {
 		t.Run(tc.lang, func(t *testing.T) {
 			page := serviceQuoteClientPage(tc.lang)
@@ -174,9 +174,9 @@ func TestRecordedCardReceiptShowsTheEndOfMonthlyBilling(t *testing.T) {
 			}
 			page.Checkouts = []orderCheckout{{Purpose: "monthly", State: "paid"}}
 			_, body := serviceQuoteRender(t, "requests.html", page)
-			if !strings.Contains(body, "<span>"+tc.paid+"</span>") ||
+			if !strings.Contains(body, "<span>"+tc.state+"</span>") ||
 				strings.Contains(body, "Active, charged") || strings.Contains(body, "Aktiv, trækkes") {
-				t.Error("the paid checkout should not imply a renewal after the order ends")
+				t.Error("the monthly checkout should imply neither a payment nor a renewal after the order ends")
 			}
 
 			page.Checkouts = nil

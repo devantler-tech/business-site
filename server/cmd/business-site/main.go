@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/runtimeapp"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
@@ -41,14 +42,15 @@ func loadPublic(directory string) (*webapp.Artifact, error) {
 	return webapp.Load(root.FS())
 }
 
-// run validates package identity and private dependencies before opening a listener.
-func run(ctx context.Context, args []string, output io.Writer) error {
-	return runWithListen(ctx, args, output, net.Listen)
-}
+// stopWait is how long the site keeps answering after the stop signal, while the gateway still sends
+// visits to it. With the ten seconds for open requests it stays inside the pod's thirty seconds.
+const stopWait = 5 * time.Second
 
-// runWithListen keeps listener creation injectable without releasing a test port.
+// runCommand validates package identity and private dependencies before opening a listener. The site itself
+// runs until serving ends, and every other command until ctx does.
+// It keeps listener creation injectable without releasing a test port.
 // The ordinary command always uses net.Listen; validation and ownership are shared.
-func runWithListen(ctx context.Context, args []string, output io.Writer, listenTCP func(string, string) (net.Listener, error)) error {
+func runCommand(ctx, serving context.Context, args []string, output io.Writer, listenTCP func(string, string) (net.Listener, error)) error {
 	options := flag.NewFlagSet("business-site", flag.ContinueOnError)
 	options.SetOutput(io.Discard)
 	public := options.String("public", "./public", "packaged public artifact directory")
@@ -62,7 +64,9 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	migrate := options.Bool("migrate", false, "run one bounded schema migration job without serving HTTP")
 	migrationFile := options.String("migration-database-file", "", "private verified-TLS migration connection file")
 	migrationProjection := options.String("migration-database-projection", "", "migration connection file in a Kubernetes Secret projection for the non-root job group")
-	retention := options.Bool("retention-purge", false, "delete former clients' portal records after their retention period, without serving HTTP")
+	retention := options.Bool("retention-purge", false, "delete former clients' portal records and closed content reports after their retention periods, without serving HTTP")
+	weekly := options.Bool(weeklyNumbersOption, false, "report the last two weeks as business totals, without serving HTTP")
+	retentionCheck := options.String(retentionCheckOption, "", "check customer sign-in deadlines using only a confined read projection")
 	companyWorkspaceGrant := options.Bool(companyWorkspaceGrantOption, false, "approve internal orders for the company workspace as the migration owner")
 	publicHost := options.String("public-host", "", "public site host; with --portal-host, each host redirects the other's pages")
 	portalHost := options.String("portal-host", "", "portal host; / opens the portal there")
@@ -87,6 +91,13 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 			name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 			seen[name]++
 		}
+	}
+	if seen[retentionCheckOption] != 0 {
+		if seen[retentionCheckOption] != 1 || len(seen) != 1 || !validPackageIdentity() || ctx.Err() != nil || !clearPostgresEnvironment() {
+			return runtimeapp.ErrCustomerRetention
+		}
+		report, err := runtimeapp.CheckCustomerRetention(ctx, *retentionCheck)
+		return finishRetentionCheck("/dev/termination-log", writeRetentionCheck(output, report, err))
 	}
 	if handled, err := runProviderCheck(ctx, seen, providerChecks, output); handled {
 		return err
@@ -129,6 +140,9 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 	}
 	if seen["retention-purge"] != 0 {
 		return purgeRetention(ctx, seen, *retention, *migrationFile, *migrationProjection, output)
+	}
+	if seen[weeklyNumbersOption] != 0 {
+		return weeklyNumbers(ctx, seen, *weekly, *migrationFile, *migrationProjection, "/dev/termination-log", output)
 	}
 	if seen[companyWorkspaceGrantOption] != 0 {
 		return grantCompanyWorkspace(ctx, seen, *companyWorkspaceGrant, *migrationFile, *migrationProjection, output)
@@ -197,6 +211,9 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 		if err != nil {
 			return err
 		}
+		if err := artifact.CheckScheduledTerms(); err != nil {
+			return errors.New("the terms must be the same in every scheduled version")
+		}
 		_, err = fmt.Fprintln(output, artifact.Digest())
 		return err
 	}
@@ -256,6 +273,7 @@ func runWithListen(ctx context.Context, args []string, output io.Writer, listenT
 		cfg = cfg.WithPublicHost(*publicHost)
 	}
 	cfg = cfg.WithOrderTerms(artifact).WithReleaseVersion(release)
+	ctx = serving
 	provider, err := runtimeapp.IdentityProvider(ctx, cfg)
 	if err != nil {
 		return err
@@ -311,10 +329,18 @@ func validPackageIdentity() bool {
 
 // main maps process termination to bounded HTTP shutdown and generic diagnostics.
 func main() {
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := run(ctx, os.Args[1:], os.Stdout)
+	// Ctrl+C stops the site at once. SIGTERM means that another version takes over.
+	interrupted, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancel := signal.NotifyContext(interrupted, syscall.SIGTERM)
+	serving, stopServing := runtimeapp.StopLater(interrupted, ctx, stopWait)
+	err := runCommand(ctx, serving, os.Args[1:], os.Stdout, net.Listen)
 	// Release signal registration on both outcomes before os.Exit, which skips defers.
+	stopServing()
 	cancel()
+	stop()
+	if errors.Is(err, errRetentionAction) {
+		os.Exit(2)
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -361,11 +387,14 @@ func purgeRetention(ctx context.Context, seen map[string]int, retention bool, mi
 	if !clearPostgresEnvironment() {
 		return runtimeapp.ErrRetention
 	}
-	purged, err := runtimeapp.PurgeRetention(ctx, input, projected)
+	clients, reports, err := runtimeapp.PurgeRetention(ctx, input, projected)
 	if err != nil {
+		if clients+reports > 0 {
+			_, _ = fmt.Fprintf(output, "portal retention purge incomplete: %d former clients, %d closed content reports\n", clients, reports)
+		}
 		return err
 	}
-	_, err = fmt.Fprintf(output, "portal retention purge completed: %d former clients\n", purged)
+	_, err = fmt.Fprintf(output, "portal retention purge completed: %d former clients, %d closed content reports\n", clients, reports)
 	return err
 }
 

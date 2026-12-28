@@ -138,7 +138,7 @@ func TestOrderAndWithdrawalAreConfirmedByEmail(t *testing.T) {
 	if len(sent) != 1 || sent[0].To != "client@example.invalid" || sent[0].Subject != "Ordrebekræftelse fra Devantler Tech" {
 		t.Fatalf("order confirmation not sent once to the client: %+v", sent)
 	}
-	for _, want := range []string{fixtureTermsDA, "Ordre: " + order, "Leverancer:\n" + deliverables, "Engangspris: 2995 DKK", "Månedspris: 99 DKK", "Betaling: faktura", "Du bad om, at arbejdet begynder inden fortrydelsesfristens udløb", "regnes fristen fra den dag, du modtager dem", "ned@devantler.tech", "CVR 46830385"} {
+	for _, want := range []string{fixtureTermsDA, "Ordre: " + order, "Leverancer:\n" + deliverables, "Engangspris: 2.995 DKK", "Månedspris: 99 DKK", "Betaling: faktura", "Du bad om, at arbejdet begynder inden fortrydelsesfristens udløb", "regnes fristen fra den dag, du modtager dem", "ned@devantler.tech", "CVR 46830385"} {
 		if !strings.Contains(sent[0].Body, want) {
 			t.Errorf("confirmation lacks %q:\n%s", want, sent[0].Body)
 		}
@@ -167,14 +167,14 @@ func TestOrderAndWithdrawalAreConfirmedByEmail(t *testing.T) {
 
 func TestOrderConfirmationSummarizesOrderAndLinksToPortal(t *testing.T) {
 	for _, trial := range []struct {
-		lang, requests, terms string
-		sections              []string
+		lang, terms string
+		sections    []string
 	}{
-		{"en", "Your project requests", fixtureTermsEN, []string{
+		{"en", fixtureTermsEN, []string{
 			"Your order is confirmed", "Payment and next steps", "Payment: invoice. Payment instructions come with the invoice.",
 			"Prices", "What you ordered", "Start and withdrawal", "Agreement record", "Agreement terms and model withdrawal form",
 		}},
-		{"da", "Dine projektforespørgsler", fixtureTermsDA, []string{
+		{"da", fixtureTermsDA, []string{
 			"Din ordre er bekræftet", "Betaling og næste trin", "Betaling: faktura. Betalingsvejledningen følger med fakturaen.",
 			"Priser", "Det har du bestilt", "Opstart og fortrydelse", "Aftalegrundlag", "Betingelser og standardfortrydelsesformular",
 		}},
@@ -215,17 +215,17 @@ func TestOrderConfirmationSummarizesOrderAndLinksToPortal(t *testing.T) {
 			}
 			callback := b.authorize(headers.Get("Location"))
 			status, _, headers = b.request(http.MethodGet, callback, nil, "")
-			if status != http.StatusSeeOther || headers.Get("Location") != "/portal/?lang="+trial.lang {
-				t.Fatalf("sign-in did not open the buyer's workspace in %s: %d", trial.lang, status)
+			if status != http.StatusSeeOther || headers.Get("Location") != path+"?lang="+trial.lang {
+				t.Fatalf("sign-in did not open the order in %s: %d, %s", trial.lang, status, headers.Get("Location"))
 			}
-			status, workspace, _ := b.request(http.MethodGet, headers.Get("Location"), nil, "")
-			if status != http.StatusOK || !strings.Contains(workspace, "private-client-key") ||
-				!strings.Contains(workspace, trial.requests) || !strings.Contains(messages[0].Body, trial.requests) {
-				t.Fatalf("the confirmation did not name the buyer's actual Requests navigation: %d", status)
+			order := regexp.MustCompile(`(?m)^(?:Order|Ordre): (\S+)$`).FindStringSubmatch(body)
+			status, page, _ := b.request(http.MethodGet, headers.Get("Location"), nil, "")
+			if status != http.StatusOK || order == nil || !strings.Contains(page, order[1]) {
+				t.Fatalf("the link did not show the confirmed order: %d", status)
 			}
-			status, requests, _ := b.request(http.MethodGet, "/portal/requests?lang="+trial.lang, nil, "")
-			if status != http.StatusOK || !strings.Contains(requests, path) {
-				t.Fatalf("the buyer's request was unavailable after sign-in: %d", status)
+			// A customer who is already signed in goes straight to the order.
+			if status, _, headers = b.request(http.MethodGet, entry.RequestURI(), nil, ""); status != http.StatusSeeOther || headers.Get("Location") != path+"?lang="+trial.lang {
+				t.Fatalf("the link did not open the order when signed in: %d, %s", status, headers.Get("Location"))
 			}
 			_ = withdrawalForm(t, b, trial.lang)
 		})

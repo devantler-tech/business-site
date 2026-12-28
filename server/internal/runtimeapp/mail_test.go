@@ -35,7 +35,12 @@ func TestMailConfigIsOptionalAndStrict(t *testing.T) {
 	if c, err := readMailConfig(env(with("PORTAL_TRUSTPILOT_AFS_ADDRESS_FILE", reviewFile))); err != nil || c.reviewAddressFile != reviewFile {
 		t.Fatal("the projected review address was not configured", err)
 	}
+	if c, err := readMailConfig(env(with("PORTAL_OPERATOR_MAIL", "operator@example.invalid"))); err != nil || c.operator != "operator@example.invalid" {
+		t.Fatal("the operator's address was not configured", err)
+	}
 	for name, values := range map[string]map[string]string{
+		"named operator":            with("PORTAL_OPERATOR_MAIL", "Operator <operator@example.invalid>"),
+		"operator without a sender": {"PORTAL_OPERATOR_MAIL": "operator@example.invalid"},
 		"username without password": {"PORTAL_SMTP_USERNAME_FILE": "/u"},
 		"password without username": {"PORTAL_SMTP_PASSWORD_FILE": "/p"},
 		"relative files":            {"PORTAL_SMTP_USERNAME_FILE": "u", "PORTAL_SMTP_PASSWORD_FILE": "p"},
