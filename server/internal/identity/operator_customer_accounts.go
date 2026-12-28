@@ -458,7 +458,7 @@ const customerAccountAccessSQL = `WITH facts AS (` + customerRetentionFactsSQL +
   SELECT 1 FROM portal_customer_account_closures c
   JOIN portal_membership_transitions h ON h.incarnation=c.membership_event
   WHERE h.issuer=$1 AND h.subject=person.subject
- ) THEN person.last_day END, w.created_at, 
+ ) THEN person.last_day END, w.created_at,
  person.unused AND NOT EXISTS (SELECT 1 FROM portal_customer_deletions d WHERE d.issuer=$1 AND d.subject=person.subject) AND` + retentionCustomerOnlySQL + `,
  person.last_day
  FROM facts AS person
