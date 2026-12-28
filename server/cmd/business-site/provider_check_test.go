@@ -34,6 +34,7 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 	const stripe = "--verify-company-stripe-test-projection"
 	const stripePace = "--verify-company-stripe-pace-projection"
 	const offerAgent = "--verify-offer-agent-projection"
+	const projectCode = "--verify-project-code-projection"
 	for _, provider := range []struct {
 		name string
 		flag string
@@ -46,6 +47,7 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 		{"Stripe", stripe, runtimeapp.ErrCompanyStripeTestVerification},
 		{"Stripe Pace", stripePace, runtimeapp.ErrCompanyStripePaceVerification},
 		{"Offer agent", offerAgent, runtimeapp.ErrOfferAgentVerification},
+		{"Project code", projectCode, runtimeapp.ErrProjectCodeVerification},
 	} {
 		t.Run(provider.name, func(t *testing.T) {
 			assertRefused(t, provider.err, provider.flag, projection)
@@ -64,4 +66,5 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 	assertRefused(t, runtimeapp.ErrCompanyStripePaceVerification, stripePace, projection)
 	assertRefused(t, runtimeapp.ErrCompanyStripeTestVerification, stripe, projection)
 	assertRefused(t, runtimeapp.ErrOfferAgentVerification, offerAgent, projection)
+	assertRefused(t, runtimeapp.ErrProjectCodeVerification, projectCode, projection)
 }

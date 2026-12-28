@@ -118,6 +118,8 @@ if [[ "${MISSING_NUMBERS:-false}" == true ]]; then rm "$5/prod/cronjob-weekly-nu
 if [[ "${ALTER_NUMBERS:-false}" == true ]]; then yq -i '.spec.schedule="* * * * *"' "$5/prod/cronjob-weekly-numbers.yaml"; fi
 if [[ "${MISSING_CUSTOMER_CHECK:-false}" == true ]]; then rm "$5/prod/cronjob-customer-retention.yaml"; fi
 if [[ "${PAUSE_CUSTOMER_CHECK:-false}" == true ]]; then yq -i '.spec.suspend=true' "$5/prod/cronjob-customer-retention.yaml"; fi
+if [[ "${MISSING_CODE_CHECK:-false}" == true ]]; then rm "$5/prod/cronjob-project-code-check.yaml"; fi
+if [[ "${PAUSE_CODE_CHECK:-false}" == true ]]; then yq -i '.spec.suspend=true' "$5/prod/cronjob-project-code-check.yaml"; fi
 if [[ "${MISSING_BOOKKEEPER:-false}" == true ]]; then rm "$5/bookkeeper/base/cronjob.yaml"; fi
 if [[ "${ALTER_BOOKKEEPER:-false}" == true ]]; then yq -i '.spec.suspend=false' "$5/bookkeeper/base/cronjob.yaml"; fi
 if [[ "${EXTRA_BOOKKEEPER_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/bookkeeper/credentials/extra.yaml"; fi
@@ -202,7 +204,7 @@ for context in VERIFY_FAIL=true PULL_FAIL=true CI_ATTEMPT=3 PUBLISH_ATTEMPT=2 AL
   ALTER_PREVIEW_MIGRATION=true MISSING_PRACTICE=true ALTER_PRACTICE=true EXTRA_PRACTICE_MEMBER=true \
   MISSING_STORE=true ALTER_STORE=true REINTRODUCE_DISCLOSURE=true \
   MISSING_MIGRATION=true ALTER_MIGRATION=true MISSING_RETENTION=true \
-  ALTER_RETENTION=true MISSING_NUMBERS=true ALTER_NUMBERS=true MISSING_CUSTOMER_CHECK=true PAUSE_CUSTOMER_CHECK=true \
+  ALTER_RETENTION=true MISSING_NUMBERS=true ALTER_NUMBERS=true MISSING_CUSTOMER_CHECK=true PAUSE_CUSTOMER_CHECK=true MISSING_CODE_CHECK=true PAUSE_CODE_CHECK=true \
   MISSING_BOOKKEEPER=true ALTER_BOOKKEEPER=true EXTRA_BOOKKEEPER_MEMBER=true \
   VERSION=01.2.3 FOOTER_STAMP=missing FOOTER_STAMP=mismatched FOOTER_STAMP=duplicate \
   RELEASE_DRAFT=true RELEASE_PRERELEASE=true PUBLISHED_AT= \
