@@ -66,6 +66,9 @@
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
 {{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}{{if or $ordered (not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering))}}<h2>{{.ReceiptStage}}</h2>
 {{- end}}
+{{- if and $featureReceipt (not .Request.Closed)}}
+<p>{{if eq .Lang `da`}}Vi gennemgår hvert ønske, før vi går i gang. Arbejdet kræver et aktivt, betalt Pace-abonnement.{{else}}We review each request before we start. The work requires an active, paid Pace plan.{{end}}</p>
+{{- end}}
 {{- if $editableReceipt}}
 <p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{if eq .Lang `da`}}Rediger forespørgsel{{else}}Edit request{{end}}</a></p>
 {{end -}}
