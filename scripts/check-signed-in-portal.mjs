@@ -1403,11 +1403,13 @@ function buildWebsite(address) {
   execFileSync("npm", ["run", "build"], { cwd: website, stdio: "pipe", timeout: 120000 });
 }
 
-/** A page of the built website, or undefined when it has none at that address. */
-function websitePage(address) {
-  const file = path.join(website, "build", address, "index.html");
-  return existsSync(file) ? readFileSync(file, "utf8") : undefined;
+/** A file of the built website, or undefined when it has none at that address. */
+function websiteFile(address) {
+  const file = path.join(website, "build", address);
+  return existsSync(file) ? readFileSync(file) : undefined;
 }
+
+const websitePage = (address) => websiteFile(`${address}/index.html`)?.toString();
 
 /** A large photo that was taken sideways and says where, as a phone makes one. */
 async function photo(page) {
@@ -1491,22 +1493,28 @@ async function writesNews(office, { page, request }, other) {
   );
 
   buildWebsite(address);
-  for (const [folder, title, text] of [
-    ["nyheder", "Nyt brød hver dag", "Vi bager fra klokken 6."],
-    ["en/news", "New bread every day", "Come by."],
+  for (const [folder, title, text, words] of [
+    ["nyheder", "Nyt brød hver dag", "Vi bager fra klokken 6.", "Et brød på disken"],
+    ["en/news", "New bread every day", "Come by.", "A loaf on the counter"],
   ]) {
     assert.ok(websitePage(folder)?.includes(title), `the website doesn't list the post in ${folder}`);
     const own = websitePage(`${folder}/${post.id}`);
     assert.ok(own?.includes(title) && own.includes(text), `the website doesn't show the post in ${folder}`);
+    assert.ok(
+      own.includes(`src="/nyheder/${post.picture}"`) && own.includes(`alt="${words}"`),
+      `the website doesn't show the picture and its words in ${folder}`,
+    );
   }
+  assert.deepEqual(websiteFile(`nyheder/${post.picture}`), picture, "the website has another picture than the portal");
   await page.goto(news);
   await unfold(page);
   await press(page, "Remove the post");
   buildWebsite(address);
   assert.equal(websitePage("nyheder"), undefined, "the website still has news");
   assert.equal(websitePage(`nyheder/${post.id}`), undefined, "the website still shows the removed post");
+  assert.equal(websiteFile(`nyheder/${post.picture}`), undefined, "the website still has the removed picture");
   step(
-    "The website fetches the post with its own command and shows it in both languages. When the customer removes it, it is gone from the website too.",
+    "The website fetches the post with its own command and shows it in both languages, with its picture. When the customer removes it, both are gone from the website too.",
   );
 }
 
