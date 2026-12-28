@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/picture"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const newsPath = "/portal/requests/" + proposalRequestID + "/news"
@@ -543,6 +544,17 @@ func TestTheOperatorIsToldWhenAPostDoesNotReachTheWebsite(t *testing.T) {
 	assertNewsStatus(t, b, "On the website</a>")
 }
 
+// lateNewsFixture has a post that has waited seven hours for its website.
+func lateNewsFixture(t *testing.T) (b *browserFixture, feed string, owner *pgxpool.Pool) {
+	t.Helper()
+	b, operator, feed := newsFixture(t, "da")
+	followFixtureNews(t, b, operator, "https://kunde.dk", http.StatusSeeOther)
+	postNews(t, b, newsForm(t, b, "", "Nyhed", "Tekst."), http.StatusSeeOther)
+	owner = migrationDB(t)
+	fixtureExec(t, owner, `UPDATE portal_news_posts SET saved_at=clock_timestamp()-interval '7 hours'`)
+	return b, feed, owner
+}
+
 func TestNobodyIsToldAboutAPostTheWebsiteCannotHave(t *testing.T) {
 	for name, change := range map[string]string{
 		"no address":         `UPDATE portal_news_sites SET website=NULL`,
@@ -553,11 +565,7 @@ func TestNobodyIsToldAboutAPostTheWebsiteCannotHave(t *testing.T) {
  ON CONFLICT(workspace_id) DO UPDATE SET closed_at=excluded.closed_at`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			b, operator, _ := newsFixture(t, "da")
-			followFixtureNews(t, b, operator, "https://kunde.dk", http.StatusSeeOther)
-			postNews(t, b, newsForm(t, b, "", "Nyhed", "Tekst."), http.StatusSeeOther)
-			owner := migrationDB(t)
-			fixtureExec(t, owner, `UPDATE portal_news_posts SET saved_at=clock_timestamp()-interval '7 hours'`)
+			_, _, owner := lateNewsFixture(t)
 			fixtureExec(t, owner, change)
 			fixtureExec(t, owner, queueLateNewsMail)
 			var queued int
@@ -569,11 +577,7 @@ func TestNobodyIsToldAboutAPostTheWebsiteCannotHave(t *testing.T) {
 }
 
 func TestALateNoticeIsDroppedWhenThePostArrives(t *testing.T) {
-	b, operator, feed := newsFixture(t, "da")
-	followFixtureNews(t, b, operator, "https://kunde.dk", http.StatusSeeOther)
-	postNews(t, b, newsForm(t, b, "", "Nyhed", "Tekst."), http.StatusSeeOther)
-	owner := migrationDB(t)
-	fixtureExec(t, owner, `UPDATE portal_news_posts SET saved_at=clock_timestamp()-interval '7 hours'`)
+	b, feed, owner := lateNewsFixture(t)
 	fixtureExec(t, owner, queueLateNewsMail)
 	fixtureExec(t, owner, `DELETE FROM portal_operator_mails WHERE kind<>'news-late'`)
 	fetchedNews(t, b, feed+"?shown="+fetchedNews(t, b, feed)[0].Saved)

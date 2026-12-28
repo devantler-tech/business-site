@@ -643,7 +643,7 @@ func (b *browser) publicNewsPicture(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	id, client, _, err := b.foundation.newsSiteAt(r.Context(), r.PathValue("address"))
+	id, client, _, err := newsSiteAt(r.Context(), b.foundation.pool, r.PathValue("address"))
 	var file []byte
 	if err == nil {
 		err = b.foundation.pool.QueryRow(r.Context(), `SELECT picture FROM portal_news_posts WHERE (request_id,client_id,post,picture_name)=($1,$2,$3,$4)`, id, client, name[1], name[2]).Scan(&file)
@@ -661,14 +661,14 @@ func (b *browser) publicNewsPicture(w http.ResponseWriter, r *http.Request) {
 }
 
 // newsSiteAt finds the website that fetches its news from an address, unless it is closed.
-func (s *Foundation) newsSiteAt(ctx context.Context, address string) (id, client, languages string, err error) {
-	if err := s.pool.QueryRow(ctx, `SELECT request_id,client_id FROM portal_news_sites WHERE address=$1`, address).Scan(&id, &client); err != nil {
+func newsSiteAt(ctx context.Context, db newsQuery, address string) (id, client, languages string, err error) {
+	if err := db.QueryRow(ctx, `SELECT request_id,client_id FROM portal_news_sites WHERE address=$1`, address).Scan(&id, &client); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", "", "", err
 		}
 		return "", "", "", errTriageStorage
 	}
-	languages, err = readNewsLanguages(ctx, s.pool, id, client)
+	languages, err = readNewsLanguages(ctx, db, id, client)
 	if err == nil && languages == "" {
 		err = pgx.ErrNoRows
 	}
@@ -679,19 +679,28 @@ func (s *Foundation) newsSiteAt(ctx context.Context, address string) (id, client
 // has already. A post that changed after it isn't on the website yet. Every list has all the
 // posts of its time, and changes to a project's posts wait for each other, so one time is enough.
 func (s *Foundation) publicNews(ctx context.Context, address, shown string) ([]publicNewsPost, error) {
-	id, client, languages, err := s.newsSiteAt(ctx, address)
+	// One picture of the database, so a list never leaves out a post that its newest time covers.
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	defer rollbackProposalWrite(ctx, tx)
+	id, client, languages, err := newsSiteAt(ctx, tx, address)
 	if err != nil {
 		return nil, err
+	}
+	posts, err := readNewsPosts(ctx, tx, id, client, languages)
+	if err != nil {
+		return nil, err
+	}
+	if tx.Commit(ctx) != nil {
+		return nil, errTriageStorage
 	}
 	if at, err := time.Parse(newsSavedLayout, shown); err == nil {
 		if _, err := s.pool.Exec(ctx, `UPDATE portal_news_sites SET shown_at=$3
  WHERE (request_id,client_id)=($1,$2) AND $3<=clock_timestamp() AND (shown_at IS NULL OR shown_at<$3)`, id, client, at); err != nil {
 			return nil, errTriageStorage
 		}
-	}
-	posts, err := readNewsPosts(ctx, s.pool, id, client, languages)
-	if err != nil {
-		return nil, err
 	}
 	list := []publicNewsPost{}
 	for _, post := range posts {

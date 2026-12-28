@@ -268,7 +268,7 @@
     <button type="submit">{{if eq .Lang `da`}}Gem repository{{else}}Save repository{{end}}</button>
   </form>
   {{- end}}
-  {{- if and .Progress.RepositoryEditable .Progress.NewsAvailable}}{{/* cspell:words hjemmesidens købt nyheder nyhederne hjemmeside hjemmesiden henter tilføjet engelsk */}}
+  {{- if and .Progress.RepositoryEditable .Progress.NewsAvailable}}{{/* cspell:words hjemmesidens købt nyheder nyhederne hjemmeside hjemmesiden henter hvornår nyhed seks tilføjet engelsk */}}
   <h3 id="project-news">{{if eq .Lang `da`}}Nyheder på hjemmesiden{{else}}News on the website{{end}}</h3>
   <p>{{if .Progress.News.Address}}{{if eq .Lang `da`}}Kunden kan skrive nyheder. Hjemmesiden henter dem her:{{else}}The customer can write posts. The website fetches them here:{{end}} <code>{{root}}/news/{{.Progress.News.Address}}</code>{{else}}{{if eq .Lang `da`}}Åbn først, når kunden har købt nyheder, og hjemmesiden har dem.{{else}}Open this only when the customer has bought the news section and the website has it.{{end}}{{end}} {{if eq .Lang `da`}}Kunden får ikke besked.{{else}}The customer isn’t told.{{end}}</p>
   <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/news">
