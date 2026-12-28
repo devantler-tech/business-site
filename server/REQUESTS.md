@@ -211,12 +211,12 @@ after the delivery, or after the end of the hosting when that is later.
   `portal-project-code`, and downloads and opens the code of each one. It keeps no code and names no project. A
   passing run says `project code download: clear`. A failing one names the step:
 
-  | Step | What to look at |
-  | --- | --- |
-  | `login` | The identity file, our token broker, or its trust in the portal's account |
-  | `list` | The policy can't be read or lists no repository |
-  | `access` | GitHub gives more or fewer repositories than the policy lists |
-  | `code` | A repository on the list can't be downloaded or opened |
+  | Step     | What to look at                                                           |
+  |----------|---------------------------------------------------------------------------|
+  | `login`  | The identity file, our token broker, or its trust in the portal's account |
+  | `list`   | The policy can't be read or lists no repository                           |
+  | `access` | GitHub gives more or fewer repositories than the policy lists             |
+  | `code`   | A repository on the list can't be downloaded or opened                    |
 
   A failed run alerts like any other failed job in the cluster.
 
