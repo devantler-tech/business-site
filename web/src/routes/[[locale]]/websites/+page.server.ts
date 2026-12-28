@@ -1,6 +1,9 @@
 import { error } from "@sveltejs/kit";
+import { FEATURE_ADDONS } from "$app/env/private";
 import { business } from "#lib/business.server.ts";
 import { draftOf, guideOf, inquiryOf, publishedOfferOf } from "#lib/offer-page.server.ts";
+import { standardAddons } from "../../../../../src/components/business/addons";
+import { formatDkk } from "../../../../../src/components/business/business-copy";
 import { websiteFaq } from "../../../../../src/components/business/faq-copy";
 import { coachingCase, coachingCaseId, professionalWork } from "../../../../../src/components/business/professional-work";
 import { websiteCopy } from "../../../../../src/components/business/website-copy";
@@ -12,7 +15,10 @@ export const load: PageServerLoad = ({ params }) => {
   const locale: "en" | "da" = params.locale === "da" ? "da" : "en";
   const home = locale === "da" ? "/da/" : "/";
   const t = business.copy[locale];
-  const { check, ...offer } = websiteCopy[locale];
+  const { check, news, ...offer } = websiteCopy[locale];
+  // The name and the price are the ones in the price list.
+  const section = standardAddons.find(({ id }) => id === "news");
+  if (!section) throw new Error("The price list has no news section");
   // The homepage answers, so a changed price or term changes both places.
   const { entries } = websiteFaq(locale, business.launchOffered);
   const answers = (...ids: string[]) => ids.map((id) => {
@@ -36,6 +42,10 @@ export const load: PageServerLoad = ({ params }) => {
       visit: t.workVisitAction,
       href: `${home}projects/#${coachingCaseId}`,
       label: coachingCase[locale].link,
+    } : null,
+    news: FEATURE_ADDONS ? {
+      ...news,
+      price: news.price.replace("{name}", section.text[locale].title).replace("{price}", `${formatDkk(locale, section.price)} ${business.vatMarker(locale)}`),
     } : null,
     check: isVisible(websiteCheckFrom) ? { title: check.title, text: check.text, label: check.label, href: draftOf(check.subject, check.questions) } : null,
     pricingHref: `${home}#services`,

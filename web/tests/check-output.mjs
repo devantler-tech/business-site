@@ -230,6 +230,12 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
 
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
 
+  // The news section costs what the homepage's price list says, and is there only with the price list.
+  const newsPrice = homePage.match(/data-addon="news" data-price="(\d+)"/)?.[1];
+  const news = readerText(html.match(/<section\b[^>]*data-website-news[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "");
+  assert.equal(newsPrice === undefined, news === "", "the news section follows the price list");
+  if (newsPrice !== undefined) assert.ok(news.replaceAll(/[.,]/g, "").includes(newsPrice), "the news section has the price from the price list");
+
   // The free check has an email of its own, so its enquiries can be counted. Before its time no part of it is in the page.
   const subject = { en: "Free website check", da: "Gratis gennemgang af hjemmeside" }[locale];
   const check = elementsIn(parse(html), "section").find(section => attributeOf(section, "aria-labelledby") === "check-title");
