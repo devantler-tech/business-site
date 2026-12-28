@@ -1,6 +1,8 @@
 // Package picture makes a picture somebody sends us safe to publish.
 package picture
 
+// cspell:words exif
+
 import (
 	"bytes"
 	"encoding/binary"
