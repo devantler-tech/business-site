@@ -741,8 +741,8 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 	runtime := fixtureDB(t)
 	ctx := t.Context()
 	for _, statement := range []string{
-		`SELECT seq FROM portal_work_targets`, `SELECT seq FROM portal_work_events`,
-		`INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject) VALUES('r','c','devantler-tech/a','i','s')`,
+		`SELECT seq FROM portal_work_events`,
+		`UPDATE portal_work_targets SET repository='devantler-tech/a'`, `DELETE FROM portal_work_targets`,
 		`INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,fence) VALUES('r','c',repeat('A',26),'paused',1)`,
 		`SELECT class FROM portal_work_leases`, `SELECT public.portal_work_item_open('project','r','c',NULL)`,
 	} {
@@ -801,7 +801,7 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 			check(privilege+" on events for "+role, false, `GRANT portal_fixture_lease TO portal_runtime WITH INHERIT FALSE`, `GRANT `+privilege+` ON portal_work_events TO `+role)
 		}
 	}
-	check("a later release", true, `GRANT SELECT ON portal_work_events TO portal_runtime`, `GRANT SELECT,INSERT ON portal_work_targets TO portal_runtime`)
+	check("a later release", true, `GRANT SELECT ON portal_work_events TO portal_runtime`)
 
 	// The migration job takes back whatever it once granted the web login.
 	migrator := migrationDB(t)
@@ -814,7 +814,8 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 		var kept bool
 		if err := tx.QueryRow(ctx, `SELECT bool_or(has_any_column_privilege('portal_runtime',name,'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege('portal_runtime',name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
  OR (SELECT bool_or(has_function_privilege('portal_runtime',signature,'EXECUTE')) FROM unnest($1::text[]) signature)
- FROM unnest(ARRAY['portal_work_targets','portal_work_events','portal_work_leases','portal_work_lease_slot','portal_pace_releases']) name`, workLeaseFunctions).Scan(&kept); err != nil || kept {
+ OR has_any_column_privilege('portal_runtime','portal_work_targets','UPDATE,REFERENCES') OR has_table_privilege('portal_runtime','portal_work_targets','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+ FROM unnest(ARRAY['portal_work_events','portal_work_leases','portal_work_lease_slot','portal_pace_releases']) name`, workLeaseFunctions).Scan(&kept); err != nil || kept {
 			t.Errorf("the job left the web login a privilege on lease storage: %v", err)
 		}
 	})

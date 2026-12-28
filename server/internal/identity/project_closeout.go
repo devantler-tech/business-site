@@ -64,14 +64,18 @@ func (s *Foundation) recordProjectCloseout(ctx context.Context, p Principal, id 
 	}
 	defer review.close()
 	actor := review.viewer
-	queueReview := s.reviewInvitationQueueReady(review.ctx)
+	takenOver, err := projectTakenOver(review.ctx, review.tx, id, review.client)
+	if err != nil {
+		return err
+	}
+	queueReview := !takenOver && s.reviewInvitationQueueReady(review.ctx)
 	const query = `SELECT public.portal_record_project_closeout($1,$2,$3,$4,$5::uuid,$6,$7,$8,$9,$10)`
 	var result string
 	if err := review.tx.QueryRow(review.ctx, query, id, review.client, actor.Issuer, actor.Subject, actor.Incarnation,
 		input.Seen, input.Key, input.Outcome, input.Evidence, queueReview).Scan(&result); err != nil {
 		return errTriageStorage
 	}
-	return s.finishProjectDelivery(review, p, id, input.Outcome, queueReview, result, check)
+	return s.finishProjectDelivery(review, p, id, deliveryMail(input.Outcome, takenOver), queueReview, result, check)
 }
 
 func (b *browser) submitProjectCloseout(w http.ResponseWriter, r *http.Request) {

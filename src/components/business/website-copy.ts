@@ -14,7 +14,6 @@ export const websiteCopy = {
     readyTitle: "Before we start",
     exampleTitle: "An example you can visit",
     closingTitle: "Tell me about your website",
-    closing: "The email opens with three short questions. Answer what you can and delete the rest.",
   },
   da: {
     title: "Få lavet en hjemmeside til fast pris",
@@ -30,6 +29,5 @@ export const websiteCopy = {
     readyTitle: "Før vi går i gang",
     exampleTitle: "Et eksempel, du kan besøge",
     closingTitle: "Fortæl om din hjemmeside",
-    closing: "Mailen åbner med tre korte spørgsmål. Svar på det, du kan, og slet resten.",
   },
 } as const;

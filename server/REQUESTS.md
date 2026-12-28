@@ -67,6 +67,22 @@ Client agreement and the order lifecycle remain monorepo#3937; versioned worker
 API and a thin MCP adapter remain business-site#20. UI and future adapters must
 share this same server-owned authority rather than trust GitHub issue state.
 
+## Applications that already run
+
+An offer can be for an application that already runs: a monthly price, a one-time
+price of 0 and no delivery time. The offer editor has a box for it and a link to a
+draft with the right texts. No new field is stored, because the signed offer already
+says all three. New work at no charge has a delivery time, and the portal refuses to
+save it without one unless the box is ticked.
+
+Such an offer shows no discount on the work, and the customer can order it although a
+delivery time is otherwise required. The customer still asks for the hosting to start
+at once, because the right to withdraw applies to it as well. The operator records the
+application as taken over with the same step as a delivery (`closeout`). The customer
+then gets no email about a delivery, no question about one and no invitation to review
+it, and the weekly numbers don't count it as delivered. Add-ons with a monthly price can
+be ordered with it. New work can't, because it needs an offer with its own delivery time.
+
 ## Operator review
 
 The operator workspace links to `/portal/operator/requests` only when all three
@@ -158,6 +174,15 @@ leaves the customer's list and stays readable under cancelled requests, the oper
 who cancelled it, and it no longer counts as the one request in progress. Retention is
 unchanged. An ordered request is withdrawn from or ended instead ([BILLING.md](BILLING.md)).
 
+## The repository of a project
+
+Once a project is ordered, the operator records its repository on the project's page (`POST
+/portal/operator/requests/{id}/repository`). Until then agents can't start on it, and the customer can't download its
+code. The form takes a name or an address in `devantler-tech`. A repository that another customer's project uses is
+refused. A correction adds an entry, and the newest one counts. The customer isn't told.
+
+For the download, add the repository to the broker policy `portal-project-code` as well (see below).
+
 ## Download the code of a delivered project
 
 With `portal-project-code` on (`PORTAL_PROJECT_CODE_FLAG`), a customer can download the finished code of a
@@ -173,8 +198,8 @@ after the delivery, or after the end of the hosting when that is later.
 - **Who gets it:** a current member of the project's workspace, as the answer to their own form. There is no link
   that can be copied or forwarded. The portal checks the session and the membership again after the export and
   records the download before it sends anything. A project's code can be downloaded ten times in 24 hours.
-- **Which repository:** the one the operator recorded for the project. A repository that two workspaces share is
-  never offered.
+- **Which repository:** the one the operator recorded for the project ([above](#the-repository-of-a-project)). A
+  repository that two workspaces share is never offered.
 - **The login:** `PORTAL_PROJECT_CODE_IDENTITY_PROJECTION_FILE` is the absolute path of a projected file with the pod's
   own short-lived identity for our token broker, in production `/run/ses-identity/broker-token`. Every export reads the
   file again and exchanges it for a GitHub token that is used once and never stored. The policy `portal-project-code`

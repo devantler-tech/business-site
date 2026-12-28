@@ -463,7 +463,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		return projectOrder{}, errTriageStorage
 	}
 	addons, valid := parseAddons(addonValues, product, current.Proposal.MonthlyMinor > 0)
-	if !valid {
+	if !valid || slices.ContainsFunc(addons, func(a orderAddon) bool { return !current.Proposal.allowsAddon(a.Kind) }) {
 		return projectOrder{}, errProposalConflict
 	}
 	// A customer's Pace waits for the completed project, outside this price.

@@ -1,5 +1,6 @@
 import readings from 'virtual:journal-reading'
 import { business } from '#lib/business.server.ts'
+import { offerInquiryCopy } from '../../../src/components/business/offer-inquiry-copy'
 import { formatDkk, launchSetupOf } from '../../../src/components/business/business-copy'
 
 export interface PublishedPrice {
@@ -48,7 +49,25 @@ export function guideOf (locale: 'en' | 'da', id: string): { href: string, title
   return guide ? { href: guide.path, title: guide.title } : null
 }
 
-/** An email draft with its own subject, so enquiries from each page can be told apart. */
-export function inquiryDraft (subject: string, questions: readonly string[]): string {
-  return `${business.inquiryUrl}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(questions.join('\r\n\r\n'))}`
+export interface OfferInquiry {
+  title: string
+  intro: string
+  questions: readonly string[]
+  label: string
+  href: string
+  withoutApp: string
+}
+
+/** The end of an offer page. The email draft has its own subject, so enquiries from each page can be told apart. */
+export function inquiryOf (locale: 'en' | 'da', copy: { closingTitle: string, inquiryLabel: string, subject: string, questions: readonly string[] }): OfferInquiry {
+  const { closingTitle: title, inquiryLabel: label, subject, questions } = copy
+  const { intro, withoutApp } = offerInquiryCopy[locale]
+  return {
+    title,
+    intro,
+    questions,
+    label,
+    href: `${business.inquiryUrl}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(questions.join('\r\n\r\n'))}`,
+    withoutApp: withoutApp(business.inquiryUrl.replace('mailto:', ''))
+  }
 }

@@ -171,7 +171,7 @@
 {{if and .Boundary (not .PracticeRequests) (not .OfferOrdered)}}<p>{{.Boundary}}. {{if eq .Lang `da`}}At læse en forespørgsel godkender ikke arbejde.{{else}}Reading a request does not approve work.{{end}}</p>{{end}}
 {{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}
 {{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}
-{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable}}
+{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable .Progress.RepositoryEditable}}
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
   {{if .Progress.HasActivity}}{{template "project-progress-entries" .}}{{end}}
@@ -195,7 +195,7 @@
   {{end}}
   {{end}}
   {{with .Progress.Confirmable}}
-  <h3 id="review-delivery" tabindex="-1">{{if eq $.Lang `da`}}Overdragelse til kunden{{else}}Customer handoff{{end}}</h3>
+  <h3 id="review-delivery" tabindex="-1">{{$takeover := and .Closeout $.Progress.TakenOver (not (or .Withdrawn $.Order.Withdrawn))}}{{if $takeover}}{{if eq $.Lang `da`}}Overtagelse af applikationen{{else}}Taking over the application{{end}}{{else if eq $.Lang `da`}}Overdragelse til kunden{{else}}Customer handoff{{end}}</h3>
   {{if not .Closeout}}
   <p class="project-handoff-evidence"><a href="{{.Reference}}" rel="noreferrer">{{if eq $.Lang `da`}}Se ændringer på GitHub{{else}}Review the delivery pull request{{end}}</a></p>
   {{end}}
@@ -205,6 +205,7 @@
     <input type="hidden" name="handoff_key" value="{{.Key}}">
     {{if not .Closeout}}<input type="hidden" name="ready_event" value="{{.Ready}}">{{end}}
     <input type="hidden" name="seen_event" value="{{.Seen}}">
+    {{if $takeover}}<input type="hidden" name="outcome" value="complete">{{else}}
     <div>
       <label for="handoff-outcome">{{if eq $.Lang `da`}}Hvad har kunden modtaget og kan bruge?{{else}}What has the customer received and can use?{{end}}</label>
       <select id="handoff-outcome" name="outcome" required>
@@ -213,13 +214,14 @@
         <option value="partial">{{if eq $.Lang `da`}}En del af arbejdet{{else}}Part of the work{{end}}</option>
       </select>
     </div>
+    {{end}}
     {{if .Closeout}}
     <div>
-      <label for="delivery-evidence">{{if eq $.Lang `da`}}Beskriv det arbejde, kunden har modtaget{{else}}Describe what the customer received{{end}}</label>
+      <label for="delivery-evidence">{{if $takeover}}{{if eq $.Lang `da`}}Beskriv, hvad du har overtaget{{else}}Describe what you took over{{end}}{{else if eq $.Lang `da`}}Beskriv det arbejde, kunden har modtaget{{else}}Describe what the customer received{{end}}</label>
       <p id="delivery-evidence-visibility">{{if eq $.Lang `da`}}Kun operatører kan se noten.{{else}}Only operators can see this note.{{end}}</p>
       <textarea id="delivery-evidence" name="delivery_evidence" aria-describedby="delivery-evidence-visibility" maxlength="500" rows="3" required></textarea>
     </div>
-    <button type="submit">{{if eq $.Lang `da`}}Registrer leveret arbejde{{else}}Record delivered work{{end}}</button>
+    <button type="submit">{{if $takeover}}{{if eq $.Lang `da`}}Registrer som overtaget{{else}}Record as taken over{{end}}{{else if eq $.Lang `da`}}Registrer leveret arbejde{{else}}Record delivered work{{end}}</button>
     {{else}}<button type="submit">{{if eq $.Lang `da`}}Bekræft overdragelse{{else}}Confirm customer handoff{{end}}</button>{{end}}
   </form>
   {{end}}
@@ -255,6 +257,17 @@
   </details>
   {{end}}
   {{end}}
+  {{- if .Progress.RepositoryEditable}}{{/* cspell:words agenterne arbejder hente koden udfyldt herfra */}}
+  <h3 id="project-repository">{{if eq .Lang `da`}}Projektets repository{{else}}Project repository{{end}}</h3>
+  <p>{{if .Progress.Repository}}{{if eq .Lang `da`}}Agenterne arbejder her, og kunden kan hente koden herfra, når projektet er leveret.{{else}}Agents work here, and the customer can download the code from here once the project is delivered.{{end}}{{else}}{{if eq .Lang `da`}}Agenterne kan først begynde på projektet, når feltet er udfyldt.{{else}}Agents can’t start on the project until this is filled in.{{end}}{{end}} {{if eq .Lang `da`}}Kunden får ikke besked.{{else}}The customer isn’t told.{{end}}</p>
+  <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/repository">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <label for="project-repository-name">{{if eq .Lang `da`}}Navn eller adresse på GitHub{{else}}Name or address on GitHub{{end}}</label>
+    <input id="project-repository-name" name="repository" value="{{.Progress.Repository}}" maxlength="200" placeholder="devantler-tech/" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+    <button type="submit">{{if eq .Lang `da`}}Gem repository{{else}}Save repository{{end}}</button>
+  </form>
+  {{- end}}
 </section>{{end}}
 {{- with (index .Requests 0).DeclinedVersions}}
 <p><strong>{{if eq $.Lang `da`}}Tilbud afvist af kunden{{else}}Offers declined by the customer{{end}}</strong></p>
@@ -613,6 +626,8 @@
     <h2 id="offer-editor-title" tabindex="-1">{{template "offer-editor-label" .}}</h2>
     {{if .OfferCorrection}}
     {{template "offer-correction-message" .}}
+    {{else if .Running}}
+    <p>{{if eq .Lang "da"}}Forslaget er til en applikation, der allerede kører: kun hosting, ingen engangspris og ingen leveringsfrist.{{else}}This offer is for an application that already runs: hosting only, no one-time price and no delivery time.{{end}}</p>
     {{else if .UseAgentDraft}}
     <p>{{if eq .Lang "da"}}Du tager udgangspunkt i et forslag fra en agent. Gennemgå omfang, priser og vilkår, før du gemmer.{{else}}Starting from an agent draft. Review the scope, prices and terms before saving.{{end}}</p>
     <p><a href="{{template `request-inbox-query` .}}#offer-editor-title">{{if eq .Lang "da"}}Gå tilbage til det oprindelige udkast{{else}}Return to original draft{{end}}</a></p>
@@ -620,7 +635,12 @@
     <p>{{if eq .Lang "da"}}Du tager udgangspunkt i version{{else}}Starting from version{{end}} {{$draft.Version}}.</p>
     {{else if .GeneratedOK}}
     <p>{{if eq .Lang "da"}}Vi har udfyldt et forslag med katalogets priser inkl. moms. Tilpas det til kundens opgave.{{else}}The starting offer uses the catalogue prices including VAT. Adjust it to the client’s request.{{end}}</p>
-    {{end}}{{with (index .Requests 0).Language}}{{/* cspell:words skrev */}}
+    {{end}}{{/* cspell:words Kører applikationen applikation allerede overtaget Tilbyd Ellers krydset udfyldes overtagelse */}}
+    {{- if .Running}}
+    <p><a href="{{template `request-inbox-query` .}}#offer-editor-title">{{if eq .Lang "da"}}Gå tilbage til tilbuddet på nyt arbejde{{else}}Return to the offer for new work{{end}}</a></p>
+    {{- else if and .GeneratedOK (not .OfferCorrection)}}
+    <p><a href="{{template `request-inbox-query` .}}&amp;draft=running#offer-editor-title">{{if eq .Lang "da"}}Kører applikationen allerede? Tilbyd kun hosting{{else}}Does the application already run? Offer only hosting{{end}}</a></p>
+    {{- end}}{{with (index .Requests 0).Language}}{{/* cspell:words skrev */}}
     <p>{{if eq $.Lang "da"}}Kunden skrev på {{if eq . "da"}}dansk{{else}}engelsk{{end}}. Skriv tilbuddet på samme sprog.{{else}}The client wrote in {{if eq . "da"}}Danish{{else}}English{{end}}. Write the offer in the same language.{{end}}</p>
     {{end}}{{if and .AgentDraft (not .OfferCorrection) (not .UseAgentDraft)}}
     <p><a href="{{template `request-inbox-query` .}}&amp;draft=agent#offer-editor-title">{{if eq .Lang "da"}}Gennemgå det seneste forslag fra en agent{{else}}Review latest agent draft{{end}}</a></p>{{end}}
@@ -693,6 +713,8 @@
       {{- if .DeliveryRequired}}
       <p id="proposal-delivery-help" class="field-limit">{{if eq .Lang "da"}}Angiv fristen, før du deler et betalt tilbud på software. Fristen regnes fra den dag, kunden bestiller.{{else}}Set this before sharing a paid software offer. The window starts when the customer orders.{{end}}</p>
       {{- end}}
+      <label for="already-runs"><input id="already-runs" type="checkbox" value="yes" name="already_runs" {{with $inputs.already_runs}}checked{{end}} aria-describedby="already-runs-help" {{if $invalid.already_runs}} aria-invalid="true" aria-errormessage="offer-correction" {{end}}> {{if eq .Lang "da"}}Applikationen kører allerede{{else}}The application already runs{{end}}</label>
+      <p id="already-runs-help" class="field-limit">{{if eq .Lang "da"}}Så er engangsprisen 0, og der er ingen leveringsfrist. Kunden får ingen besked om en levering.{{else}}Then the one-time price is 0 and there is no delivery time. The customer gets no message about a delivery.{{end}}</p>
     </div>
   </fieldset>
   <fieldset class="offer-section" data-offer-appointment>
@@ -758,6 +780,8 @@
     {{if eq .Lang "da"}}Udfyld begge bilag med op til 2.000 tegn hver, og udfyld eller slet alle felter i krøllede parenteser { } og deres tekst om at slette dem. Fjern bilagene, hvis tilbuddet er uden hosting.{{else}}Enter both schedules using up to 2,000 characters each, and fill in or delete every field in braces { }, including its note on when to delete it. Clear them for an offer without hosting.{{end}}
   {{else if eq $field "proposal-delivery-days"}}
     {{if eq .Lang "da"}}Angiv leveringsfristen i hele kalenderdage mellem 1 og 32.767.{{else}}Enter the delivery window in whole calendar days, from 1 to 32,767.{{end}}
+  {{else if eq $field "already-runs"}}
+    {{if eq .Lang "da"}}Kører applikationen allerede, skal den have en månedspris, engangsprisen 0 og ingen leveringsfrist. Ellers skal krydset væk, og leveringsfristen udfyldes.{{else}}An application that already runs needs a monthly price, a one-time price of 0 and no delivery time. Otherwise, clear the box and enter a delivery time.{{end}}
   {{else if eq $field "proposal-service-kind"}}
     {{if eq .Lang "da"}}Ret ydelsestypen eller oplysningerne om konsultationen.{{else}}Check the service type and consultation details.{{end}}
   {{else if eq $field "proposal-update-kind"}}

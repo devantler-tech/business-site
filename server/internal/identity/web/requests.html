@@ -234,7 +234,7 @@
         {{if eq .Lang "da"}}Jeg accepterer aftalebetingelserne{{if .OrderTerms.ProcessingAgreement}} og databehandleraftalen{{end}}.{{else}}I accept the agreement terms{{if .OrderTerms.ProcessingAgreement}} and the data processing agreement{{end}}.{{end}}
       </label>
     </p>
-    <p id="project-start-reason" class="request-brief">{{if eq .Lang "da"}}Jeg tager kun projekter, hvor arbejdet kan begynde med det samme, fordi hvert projekt er specialarbejde, som jeg afsætter tid til, når du bestiller. Indtil arbejdet er helt udført, kan du stadig fortryde inden for 14 dage, og så betaler du kun for det arbejde, der er udført.{{else}}I only take projects where work can start right away, because each one is custom work that I plan time for when you order. Until the work is fully completed, you can still withdraw within 14 days, and then you only pay for the work done.{{end}}</p>
+    <p id="project-start-reason" class="request-brief">{{if and .OrderProposal .OrderProposal.AlreadyRuns}}{{/* cspell:words applikation */}}{{if eq .Lang "da"}}Din applikation kører allerede, så hosting og vedligeholdelse begynder med det samme. Du kan stadig fortryde inden for 14 dage, og så betaler du kun for det, der er udført.{{else}}Your application already runs, so hosting and maintenance start right away. You can still withdraw within 14 days, and then you only pay for what was done.{{end}}{{else if eq .Lang "da"}}Jeg tager kun projekter, hvor arbejdet kan begynde med det samme, fordi hvert projekt er specialarbejde, som jeg afsætter tid til, når du bestiller. Indtil arbejdet er helt udført, kan du stadig fortryde inden for 14 dage, og så betaler du kun for det arbejde, der er udført.{{else}}I only take projects where work can start right away, because each one is custom work that I plan time for when you order. Until the work is fully completed, you can still withdraw within 14 days, and then you only pay for the work done.{{end}}</p>
     <p id="project-start" class="order-consent">
       <label for="early-start">
         <input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-reason project-start-withdrawal">
@@ -725,7 +725,7 @@
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
   {{template "project-progress-entries" .}}
-  {{if .Progress.Handoff}}
+  {{if and .Progress.Handoff (not .Progress.TakenOver)}}
   <div id="project-feedback">
     {{with .Progress.Feedback}}
     <h3>{{if eq $.Lang `da`}}Din feedback er modtaget{{else}}Your feedback was received{{end}}</h3>
