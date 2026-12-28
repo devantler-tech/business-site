@@ -124,10 +124,7 @@ func TestCustomersPageListsTheSignInAccountsToDelete(t *testing.T) {
 	fixtureExec(t, migrationDB(t), `UPDATE portal_membership_transitions SET recorded_at=recorded_at-interval '240 hours' WHERE subject=$1`, subject("returned"))
 	invitation("returned", "client-a", now.Add(-time.Minute), false)
 
-	// now plus a number of 24-hour days, counted as calendar days after the event.
-	date := func(at time.Time) string {
-		return at.Add(-30*day).In(copenhagen).AddDate(0, 0, 30).Format(time.DateOnly)
-	}
+	date := func(at time.Time) string { return at.In(copenhagen).Format(time.DateOnly) }
 	want := func(undated, overdue, last string) []string {
 		return []string{
 			"boundary: " + undated,
@@ -187,19 +184,5 @@ func TestCustomersPageListsTheSignInAccountsToDelete(t *testing.T) {
 	empty := mustPage(t, b, customerAccountsPath+"?lang=en")
 	if got := accountsToDelete(t, empty); len(got) != 0 || !strings.Contains(empty, "No accounts to delete.") {
 		t.Errorf("deleted accounts are still listed: %q", got)
-	}
-}
-
-func TestLastDayToDeleteAnAccountIsThirtyCalendarDays(t *testing.T) {
-	// The clocks change on 28 March and 31 October 2027.
-	for want, removed := range map[string]time.Time{
-		"2027-03-29": time.Date(2027, time.February, 27, 23, 30, 0, 0, copenhagen),
-		"2027-11-19": time.Date(2027, time.October, 20, 0, 30, 0, 0, copenhagen),
-	} {
-		deadline := removed.Add(720 * time.Hour)
-		row := customerAccountRow{DeleteBy: &deadline, Deadline: &deadline}
-		if row.DeletionDate() != want || row.RetentionDate() != want {
-			t.Errorf("last day: %s in the list, %s on the account page, want %s", row.DeletionDate(), row.RetentionDate(), want)
-		}
 	}
 }

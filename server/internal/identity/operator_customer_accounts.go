@@ -71,18 +71,12 @@ func (row *customerAccountRow) distinguishWorkspaceNames(lang string) {
 	}
 }
 
-// lastRetentionDay turns a deadline of 720 hours into 30 calendar days, so a clock
-// change in between never moves the last day.
-func lastRetentionDay(deadline time.Time) string {
-	return deadline.Add(-720*time.Hour).In(copenhagen).AddDate(0, 0, 30).Format(time.DateOnly)
-}
-
 func (row customerAccountRow) RetentionDate() string {
-	return lastRetentionDay(*row.Deadline)
+	return retentionLastDay(*row.Deadline)
 }
 
 func (row customerAccountRow) DeletionDate() string {
-	return lastRetentionDay(*row.DeleteBy)
+	return retentionLastDay(*row.DeleteBy)
 }
 
 // Overdue is true from the day after the last day.
@@ -439,12 +433,11 @@ type customerWorkspaceAccess struct {
 	DeleteBy                          *time.Time
 }
 
-// An account is to be deleted when it has no membership at all, suspended ones
-// included, and no open invitation. Its last day is 30 days after its access was
-// last removed or, if it never had access, after its last invitation ended. The portal
-// does not record when an invitation was withdrawn. It lasts at most 7 days, so
-// counting from 7 days before its expiry never gives a day that is too late.
-const customerAccountAccessSQL = `WITH access AS (
+// The accounts to delete and their last days come from the same facts as the daily
+// check, so the page and the check always agree. A former customer's deadline is
+// shown once a closure is recorded, also when two workspaces closed at the same time
+// and the check asks for attention instead.
+const customerAccountAccessSQL = `WITH facts AS (` + customerRetentionFactsSQL + `), access AS (
  SELECT subject,client_id,false AS invited,revoked FROM portal_memberships
  WHERE issuer=$1 AND subject=ANY($2::text[]) AND role='client' AND client_id NOT IN ($3,$4)
  UNION
@@ -456,28 +449,16 @@ const customerAccountAccessSQL = `WITH access AS (
 ), open_access AS (
  SELECT a.*,COALESCE(w.display_name,a.client_id) AS name FROM access a
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=a.client_id WHERE w.closed_at IS NULL
-), former AS (
- SELECT h.subject,count(c.membership_event)>0 AS closed,greatest(max(c.remove_by),max(h.recorded_at)+interval '720 hours') AS remove_by
- FROM portal_membership_transitions h
- LEFT JOIN portal_customer_account_closures c ON c.membership_event=h.incarnation
- WHERE h.issuer=$1 AND h.subject=ANY($2::text[]) AND h.role='client' AND h.kind='delete' AND h.client_id NOT IN ($3,$4)
- GROUP BY h.subject
-), ended AS (
- SELECT i.subject,max(CASE WHEN i.revoked THEN i.expires_at-interval '168 hours' ELSE i.expires_at END)+interval '720 hours' AS remove_by
- FROM portal_invitations i
- WHERE i.issuer=$1 AND i.subject=ANY($2::text[]) AND (i.revoked OR i.expires_at<=now())
- GROUP BY i.subject
 )
  SELECT person.subject, COALESCE(a.client_id,''),COALESCE(a.name,''),
  COALESCE(a.invited,false),COALESCE(a.revoked,false),
- h.subject IS NOT NULL, CASE WHEN h.closed THEN h.remove_by END, w.created_at,
- NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=person.subject)
- AND NOT EXISTS (SELECT 1 FROM portal_invitations o WHERE o.issuer=$1 AND o.subject=person.subject AND NOT o.revoked AND o.expires_at>now()),
- COALESCE(h.remove_by,e.remove_by)
- FROM unnest($2::text[]) AS person(subject)
+ person.former, CASE WHEN EXISTS (
+  SELECT 1 FROM portal_customer_account_closures c
+  JOIN portal_membership_transitions h ON h.incarnation=c.membership_event
+  WHERE h.issuer=$1 AND h.subject=person.subject
+ ) THEN person.last_day END, w.created_at, person.unused, person.last_day
+ FROM facts AS person
  LEFT JOIN open_access a ON a.subject=person.subject
- LEFT JOIN former h ON h.subject=person.subject
- LEFT JOIN ended e ON e.subject=person.subject
  LEFT JOIN portal_workspaces w ON w.id=a.client_id
  WHERE NOT EXISTS (SELECT 1 FROM portal_memberships op WHERE op.issuer=$1 AND op.subject=person.subject AND op.role='operator')
  ORDER BY a.name,a.client_id`
