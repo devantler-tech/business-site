@@ -2,9 +2,13 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { XMLParser, XMLValidator } from "fast-xml-parser";
+import { parse } from "parse5";
+import { all, attr } from "./markup.mjs";
 import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
 const origin = "https://devantler.tech";
+const sitemapPath = "/sitemap-0.xml";
 const imageFormat = /^ghcr\.io\/devantler-tech\/business-site@sha256:[a-f0-9]{64}$/u;
 const runFile = promisify(execFile);
 
@@ -44,22 +48,72 @@ async function servesImage(expectedImage, getDeployment) {
   }
 }
 
+/** @param {string} xml */
+function sitemapLocations(xml) {
+  assert.ok(XMLValidator.validate(xml) === true, "the sitemap must be valid XML");
+  const parsed = new XMLParser({
+    isArray: (_name, path) => path === "urlset.url",
+    parseTagValue: false,
+    processEntities: false,
+  }).parse(xml);
+  const entries = parsed.urlset?.url;
+  assert.ok(Array.isArray(entries), "the sitemap must contain URL entries");
+  return new Set(entries.map(entry => entry.loc));
+}
+
+/** @param {string} value */
+const blocksIndexing = value => value.split(",").some(directive =>
+  /^(?:(?:googlebot(?:-news)?|bingbot)\s*:\s*)?(?:noindex|none)$/iu.test(directive.trim()),
+);
+
+/** @param {string} html @param {Headers} headers @param {string} path @param {string} service */
+function checkSearchMetadata(html, headers, path, service) {
+  const head = all(parse(html)).find(node => node.tagName === "head");
+  assert.ok(head, "the offer has a document head");
+  const nodes = all(head);
+  const canonical = nodes.filter(node => node.tagName === "link" && attr(node, "rel") === "canonical");
+  assert.ok(canonical.length === 1 && attr(canonical[0], "href") === origin + path,
+    "the offer has one self-canonical URL");
+  const alternates = nodes.filter(node => node.tagName === "link" && attr(node, "rel") === "alternate");
+  for (const [locale, prefix] of [["en", ""], ["da", "/da"]]) {
+    const links = alternates.filter(node => attr(node, "hreflang")?.toLowerCase() === locale);
+    assert.ok(links.length === 1 && attr(links[0], "href") === `${origin}${prefix}/${service}/`,
+      `the offer links to the ${locale} language version`);
+  }
+  const robots = nodes.filter(node => node.tagName === "meta" &&
+    /^(?:robots|googlebot(?:-news)?|bingbot)$/iu.test(attr(node, "name") ?? ""));
+  assert.ok(!robots.some(node => blocksIndexing(attr(node, "content") ?? "")), "the offer's robots metadata allows indexing");
+  assert.ok(!blocksIndexing(headers.get("x-robots-tag") ?? ""), "the offer's X-Robots-Tag allows indexing");
+}
+
 /** @param {string} expectedImage @param {DeploymentReader} [getDeployment] @param {PageReader} [getPage] */
 export async function checkLiveServiceEnquiries(expectedImage, getDeployment = readDeployment, getPage = fetch) {
   assert.match(expectedImage, imageFormat, "Supply the immutable business-site image from the signed publication");
   if (!await servesImage(expectedImage, getDeployment)) return { status: "pending", failures: [] };
 
   const failures = [];
+  /** @param {string} path */
+  const getPublic = async path => {
+    const response = await getPage(origin + path, {
+      method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10_000),
+    });
+    if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
+    return response;
+  };
+  let sitemap;
+  try {
+    sitemap = sitemapLocations(await (await getPublic(sitemapPath)).text());
+  } catch (error) {
+    failures.push(`${sitemapPath} ${error instanceof Error ? error.message : "Unable to read the sitemap"}`);
+  }
   for (const [service, languages] of Object.entries(serviceEnquiries)) {
     for (const [locale, offer] of Object.entries(languages)) {
       const path = `/${locale === "da" ? "da/" : ""}${service}/`;
+      if (sitemap && !sitemap.has(origin + path)) failures.push(`${path} is missing from the sitemap`);
       try {
-        const response = await getPage(`${origin}${path}`, {
-          method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10_000),
-        });
-        if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
+        const response = await getPublic(path);
         const html = await response.text();
-        assert.ok(html.includes(`rel="canonical" href="${origin}${path}"`), "the offer has its own canonical URL");
+        checkSearchMetadata(html, response.headers, path, service);
         checkServiceEnquiry(html, path, locale, offer);
       } catch (error) {
         failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the offer"}`);
@@ -85,7 +139,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       for (const failure of failures) console.error(failure);
       process.exitCode = 1;
     } else {
-      console.log("Six live service enquiries passed for the expected release image.");
+      console.log("Six live service enquiries and their search metadata passed for the expected release image.");
     }
   }
 }
