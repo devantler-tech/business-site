@@ -57,6 +57,19 @@ frontmatter and asset attribution. Preview the affected page with
 uses the existing default-off release-flag procedure; a documentation change is not activation
 permission. Do not introduce confidential examples or use real residential addresses in tests.
 
+## Check before every push
+
+After `npm ci`, run this before you push. It takes a few seconds and needs no build:
+
+```sh
+npm run check:changes
+```
+
+It looks at everything that differs from `main` and finds unknown words, repeated code, unformatted Go,
+broken HTML rules and secrets. CI scans the whole repository for the same faults and more, but takes
+about 20 minutes. If an unknown word is right, add it to `.cspell.json` or, for one file, in a
+`cspell:words` comment there. Move repeated code into a shared function.
+
 ## Validate from the repository root
 
 After both pinned installs above, run the shared baseline exactly as follows:
