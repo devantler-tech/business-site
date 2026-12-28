@@ -146,3 +146,9 @@ All letters are converted to outlines (Inter, SIL Open Font License), so no font
 draw them. The site header shows the wordmark that matches the page's theme, and
 `public/favicon.png` is the icon exported at 256×256. Export other sizes from the SVGs rather
 than scaling another PNG.
+
+`editorial/journal-website-handover.webp` was generated with OpenAI ImageGen on 2026-12-28 and resized
+and encoded to an opaque 1440 × 810 WebP with Sharp 0.35.6. The English and Danish supplier handover
+articles use the same cover. The prompt requested a photoreal editorial still life with a plain blue
+envelope, an unlabelled checklist, brass paper clips and a pen on a dark oak desk in soft afternoon
+light, with no logos or lettering.
