@@ -728,7 +728,9 @@ jobs:
       - name: Verify the base image signature
         working-directory: .
         run: |
-          base="$(sed -n 's/^FROM //p' Dockerfile)"
+          # Docker takes FROM in any case, after spaces or tabs, and over several lines. It drops
+          # comments and empty lines before it joins them.
+          base="$(sed -E '/^[[:blank:]]*(#|$)/d' Dockerfile | sed -e ':a' -e '/\\[[:blank:]]*$/{N;s/\\[[:blank:]]*\n//;ba' -e '}' | sed -nE 's/^[[:blank:]]*from[[:blank:]]+//Ip')"
           [[ "$base" =~ ^gcr\.io/distroless/static-debian[0-9]+:nonroot@sha256:[0-9a-f]{64}$ ]]
           cosign verify --certificate-identity keyless@distroless.iam.gserviceaccount.com --certificate-oidc-issuer https://accounts.google.com "$base" >/dev/null
       - name: Build actual restricted container
