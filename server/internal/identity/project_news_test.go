@@ -1,15 +1,24 @@
 package identity
 
-// cspell:words åbningstider åbent velkommen mandag tirsdag kursus mødes torvet overtaget skrevet boern fiktiv nyhed nyheder aabningstider børn ø skolen
+// cspell:words aftenen åbningstider åbent velkommen mandag tirsdag kursus mødes torvet overtaget skrevet boern fiktiv nyhed nyheder aabningstider børn ø skolen
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/picture"
 )
 
 const newsPath = "/portal/requests/" + proposalRequestID + "/news"
@@ -296,5 +305,133 @@ func TestThePostAddressComesFromItsTitle(t *testing.T) {
 	}
 	if got := freeNewsName("Kursus", []string{"kursus", "kursus-2"}); got != "kursus-3" {
 		t.Errorf("the third post with the same title became %q", got)
+	}
+}
+
+// postNewsPicture sends the form as a browser does when it has a file field. An empty file
+// is what a browser sends when nobody chose one.
+func postNewsPicture(t *testing.T, b *browserFixture, form url.Values, file []byte, want int) string {
+	t.Helper()
+	var body bytes.Buffer
+	parts := multipart.NewWriter(&body)
+	for name := range form {
+		if err := parts.WriteField(name, form.Get(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := ""
+	if file != nil {
+		name = "IMG_0001.jpg"
+	}
+	part, err := parts.CreateFormFile("picture", name)
+	if err == nil {
+		_, err = part.Write(file)
+	}
+	if err == nil {
+		err = parts.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, b.site.URL+newsPath, &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", parts.FormDataContentType())
+	req.Header.Set("Origin", b.site.URL)
+	res, err := b.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := io.ReadAll(res.Body)
+	if closeErr := res.Body.Close(); err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
+	if res.StatusCode != want {
+		t.Fatalf("saving a post with a picture returned %d, want %d", res.StatusCode, want)
+	}
+	return string(page)
+}
+
+// newsPhoto is a small picture in one colour.
+func newsPhoto(t *testing.T, shade color.Color) []byte {
+	t.Helper()
+	photo := image.NewRGBA(image.Rect(0, 0, 40, 30))
+	draw.Draw(photo, photo.Bounds(), image.NewUniform(shade), image.Point{}, draw.Src)
+	var file bytes.Buffer
+	if err := png.Encode(&file, photo); err != nil {
+		t.Fatal(err)
+	}
+	return file.Bytes()
+}
+
+func TestAWebsiteFetchesThePictureOfAPost(t *testing.T) {
+	b, _, feed := newsFixture(t, "da")
+	form := newsForm(t, b, "", "Kursus", "Vi mødes på torvet.")
+	form.Set("words-da", "Torvet en mandag")
+	postNewsPicture(t, b, form, newsPhoto(t, color.Black), http.StatusSeeOther)
+	posts := fetchedNews(t, b, feed)
+	if len(posts) != 1 || !newsPicture.MatchString(posts[0].Picture) || posts[0].Texts["da"].Picture != "Torvet en mandag" {
+		t.Fatalf("the website got %+v", posts)
+	}
+	first := feed + "/" + posts[0].Picture
+	status, body, header := b.request(http.MethodGet, first, nil, "")
+	if _, format, err := image.DecodeConfig(strings.NewReader(body)); status != http.StatusOK || header.Get("Content-Type") != "image/jpeg" || err != nil || format != "jpeg" {
+		t.Fatalf("the picture returned %d, %s, %v", status, header.Get("Content-Type"), err)
+	}
+
+	// A correction without a file keeps the picture, and another picture has another address.
+	kept := newsForm(t, b, "&post=kursus", "Kursus i maj", "Vi mødes på torvet.")
+	kept.Set("words-da", "Torvet")
+	postNewsPicture(t, b, kept, nil, http.StatusSeeOther)
+	if posts = fetchedNews(t, b, feed); feed+"/"+posts[0].Picture != first || posts[0].Texts["da"].Picture != "Torvet" {
+		t.Fatalf("after the correction the website got %+v", posts)
+	}
+	other := newsForm(t, b, "&post=kursus", "Kursus i maj", "Vi mødes på torvet.")
+	other.Set("words-da", "Torvet om aftenen")
+	postNewsPicture(t, b, other, newsPhoto(t, color.White), http.StatusSeeOther)
+	if posts = fetchedNews(t, b, feed); posts[0].Picture == "" || feed+"/"+posts[0].Picture == first {
+		t.Fatalf("after the new picture the website got %+v", posts)
+	}
+	if status, _, _ := b.request(http.MethodGet, first, nil, ""); status != http.StatusNotFound {
+		t.Errorf("the old picture is still there: %d", status)
+	}
+
+	second := feed + "/" + posts[0].Picture
+	without := newsForm(t, b, "&post=kursus", "Kursus i maj", "Vi mødes på torvet.")
+	without.Set("remove-picture", "yes")
+	without.Set("words-da", "Torvet om aftenen")
+	postNewsPicture(t, b, without, nil, http.StatusSeeOther)
+	if posts = fetchedNews(t, b, feed); posts[0].Picture != "" || posts[0].Texts["da"].Picture != "" {
+		t.Fatalf("the website still gets the picture: %+v", posts)
+	}
+	if status, _, _ := b.request(http.MethodGet, second, nil, ""); status != http.StatusNotFound {
+		t.Errorf("the removed picture is still there: %d", status)
+	}
+}
+
+func TestARefusedPictureLeavesThePostAlone(t *testing.T) {
+	b, _, feed := newsFixture(t, "da")
+	wide := image.NewGray(image.Rect(0, 0, picture.Side+1, 1))
+	var large bytes.Buffer
+	if err := png.Encode(&large, wide); err != nil {
+		t.Fatal(err)
+	}
+	for name, refused := range map[string]struct {
+		file        []byte
+		words, says string
+	}{
+		"a file that is no picture": {[]byte("<script>alert(1)</script>"), "Torvet", "not a picture we can use"},
+		"a picture too large":       {large.Bytes(), "Torvet", "Choose a smaller one"},
+		"a picture without words":   {newsPhoto(t, color.Black), "", "Choose the picture again"},
+	} {
+		form := newsForm(t, b, "", "Kursus", "Vi mødes på torvet.")
+		form.Set("words-da", refused.words)
+		if page := postNewsPicture(t, b, form, refused.file, http.StatusBadRequest); !strings.Contains(page, refused.says) || !strings.Contains(page, "Vi mødes på torvet.") {
+			t.Errorf("%s: the page lost the text or doesn't say %q", name, refused.says)
+		}
+	}
+	if posts := fetchedNews(t, b, feed); len(posts) != 0 {
+		t.Fatalf("a refused picture reached the website: %+v", posts)
 	}
 }

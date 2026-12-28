@@ -245,3 +245,41 @@ if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {
   workspaceDialog.querySelector('[data-workspace-cancel]').addEventListener('click', () => workspaceDialog.close())
   workspaceDialog.addEventListener('close', () => workspaceCreate.focus())
 }
+
+// cspell:words øjeblik gøres billedet billede formatet
+// A photo from a phone is often 20 times larger than a website needs, and it says where it was
+// taken. Drawing it again makes it small before it is sent. The server remains authoritative.
+async function smallerPicture (file, side) {
+  const opened = await createImageBitmap(file)
+  const scale = Math.min(1, side / Math.max(opened.width, opened.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(opened.width * scale))
+  canvas.height = Math.max(1, Math.round(opened.height * scale))
+  const page = canvas.getContext('2d')
+  page.fillStyle = 'white'
+  page.fillRect(0, 0, canvas.width, canvas.height)
+  page.drawImage(opened, 0, 0, canvas.width, canvas.height)
+  opened.close()
+  const picture = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+  const sent = new DataTransfer()
+  sent.items.add(new File([picture], file.name, { type: 'image/jpeg' }))
+  return sent.files
+}
+
+for (const field of document.querySelectorAll('input[type="file"][data-picture-side]')) {
+  const say = (danish, english) => field.setCustomValidity(document.documentElement.lang === 'da' ? danish : english)
+  field.addEventListener('change', async () => {
+    const [file] = field.files
+    if (!file) return say('', '')
+    // The form can't be sent until the picture is ready.
+    say('Vent et øjeblik, mens billedet gøres mindre.', 'Wait a moment while the picture is made smaller.')
+    try {
+      const smaller = await smallerPicture(file, Number(field.dataset.pictureSide))
+      if (field.files[0] !== file) return
+      field.files = smaller
+      say('', '')
+    } catch {
+      if (field.files[0] === file) say('Vælg et billede i formatet JPEG eller PNG.', 'Choose a JPEG or PNG picture.')
+    }
+  })
+}

@@ -1030,3 +1030,9 @@ The migration adds two tables: one with the languages of a website and the addre
 with a row per post. A correction replaces the row and a removed post is deleted. Both go with their request. Nothing is
 backfilled. The runtime may read and add rows, change the languages and the content of a post, and remove posts. Apply
 v134 to both stores before deploying the runtime.
+
+## v135 keeps a picture for a post
+
+The migration adds the picture of a post and a short name for it to the table of posts. Both are empty for the posts that
+are there. The runtime may change both when a customer corrects a post. Apply v135 to both stores before deploying the
+runtime.
