@@ -248,6 +248,17 @@ for (const [released, route, id] of /** @type {[boolean, string, string][]} */ (
   assert.deepEqual(links, readingPaths().includes(guide) ? [guide] : [], `the ${locale}${route} page leads to its post only once the post is visible`);
 }
 
+/** A post for buyers ends at the enquiry on its offer page, where the email gets the subject that is counted. */
+if (websiteOffer) for (const locale of ["", "da/"]) {
+  const post = `/${locale}blog/what-to-have-ready-before-you-order-a-website/`;
+  if (!readingPaths().includes(post)) continue;
+  const target = `/${locale}websites/#closing-title`;
+  const page = await readOutputPage(`${post.slice(1)}index.html`, true, "missing post") ?? "";
+  assert.ok(page.includes(`href="https://devantler.tech${target}"`), `${post} ends at ${target}`);
+  const offer = await readOutputPage(`${locale}websites/index.html`, true, "missing offer page") ?? "";
+  assert.match(offer, /<section aria-labelledby="closing-title">(?:(?!<\/section>)[\s\S])*href="mailto:[^"]*subject=/, `${target} opens the website enquiry`);
+}
+
 /**
  * Check Home's schema.org data against the prices and questions the page itself shows.
  * @param {string} html @param {string} locale @param {import("parse5").DefaultTreeAdapterTypes.Element} script

@@ -74,4 +74,6 @@ Neither choice is wrong. It is worth deciding early, because it changes what the
 
 Write down your five answers and send them. The first conversation is free and commits you to nothing.
 
-[Get in touch](https://devantler.tech/#contact)
+You can also read [everything about a fixed-price website](https://devantler.tech/websites/) first.
+
+[Tell me about your website](https://devantler.tech/websites/#closing-title)
