@@ -3,7 +3,7 @@
     "repository": "ksail",
     "showcaseTool": true,
     "name": "KSail",
-    "kind": { "en": "Kubernetes toolkit", "da": "Kubernetes-værktøj" },
+    "kind": { "en": "Kubernetes tool", "da": "Kubernetes-værktøj" },
     "description": {
       "en": "Create clusters, deploy applications and operate Kubernetes from one CLI, with an AI chat interface and MCP server.",
       "da": "Opret klynger, udrul applikationer og arbejd med Kubernetes fra én CLI med AI-chat og MCP-server."
