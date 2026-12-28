@@ -31,4 +31,5 @@ Har du bookinger, betalinger eller mange henvendelser på siden, kan en fejl få
 
 ## Det dækker Devantler Tech
 
-Vores hosting dækker drift, overvågning, sikkerhedskopier, sikkerhedsopdateringer og mindre rettelser. På [hjemmesidetilbuddet](https://devantler.tech/da/websites/) står den aktuelle pris, og [vilkårene](https://devantler.tech/da/terms/) forklarer, hvad der er med. Har du allerede en hjemmeside, kan du [skrive til os](https://devantler.tech/da/websites/#closing-title) om, hvad den skal kunne, og hvem der passer den i dag.
+Vores hosting dækker drift, overvågning, sikkerhedskopier, sikkerhedsopdateringer og mindre rettelser. På [hjemmesidetilbuddet](https://devantler.tech/da/websites/) står den aktuelle pris, og [vilkårene](https://devantler.tech/da/terms/) forklarer, hvad der er med.
+Har du allerede en hjemmeside, kan du [skrive til os](https://devantler.tech/da/websites/#closing-title) om, hvad den skal kunne, og hvem der passer den i dag.
