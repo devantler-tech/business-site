@@ -707,6 +707,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					return
 				}
 			}
+			if b.foundation.newsReady(ctx) {
+				languages, err := readNewsLanguages(ctx, b.foundation.pool, id, client)
+				if err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+				page.NewsOffered = languages != ""
+			}
 			if page.Progress.Handoff != nil || page.Progress.Status != "" {
 				page.Intro = ""
 			}
@@ -719,7 +727,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	var html bytes.Buffer
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
-		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) ||
+		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return
@@ -785,6 +793,7 @@ type requestPageData struct {
 	pageData
 	Progress          projectProgressPage
 	CodeOffered       bool // the customer can download the project's code
+	NewsOffered       bool // the customer can write news for the website
 	View, FormError   string
 	InputErrors       requestInputErrors
 	Request           projectRequest

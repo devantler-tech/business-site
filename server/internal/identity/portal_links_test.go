@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 56, "issue-report.html": 12, "sign-up.html": 14} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 56, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -679,6 +679,24 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					return nil, err
 				}
 			}
+		case "project-news.html":
+			for _, form := range []newsInput{
+				{Texts: []newsText{{Language: "da"}}},
+				{Post: "fictional-post", Version: "1", Texts: []newsText{{Language: "da", Title: "Fictional"}, {Language: "en"}}},
+				{BadDay: true, Texts: []newsText{{Language: "en", BadTitle: true, BadText: true}}},
+			} {
+				if err := add("/portal/requests/"+request.ID+"/news", func(w *httptest.ResponseRecorder, r *http.Request) error {
+					page := b.newsFrame(r, request.ID)
+					page.Form, page.Problem = form, "invalid"
+					if form.Post != "" {
+						page.Problem = ""
+						page.Posts = []newsPost{{ID: form.Post, Day: "2027-01-05", Version: form.Version, Texts: form.Texts}}
+					}
+					return templates.ExecuteTemplate(w, name, page)
+				}); err != nil {
+					return nil, err
+				}
+			}
 		case "included-tasks.html":
 			for _, full := range []bool{false, true} {
 				if err := add("/portal/operator/requests/"+request.ID+"/included-tasks", func(w *httptest.ResponseRecorder, r *http.Request) error {
@@ -1074,6 +1092,10 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 			}
 			if _, err := readAuditSearch(target.RawQuery); err != nil {
 				return errors.New("invalid audit search query")
+			}
+		case "post":
+			if pattern != "GET /portal/requests/{id}/news" || newsName(values[0]) != values[0] {
+				return errors.New("invalid target post")
 			}
 		default:
 			return errors.New("unexpected target query")
