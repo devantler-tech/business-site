@@ -146,6 +146,24 @@
 {{- with (index .Requests 0).Preferences.Labels $.Lang}}
 <p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
 {{- end}}
+{{- /* cspell:words bygger ugens kontaktformularen typen hvem spurgte spurgt spørgsmålet talt */ -}}
+{{- with .AskedKinds}}{{$marked := (index $.Requests 0).Inbox.AskedKind}}
+<form class="operator-form pace-review-form" id="asked-kind" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/asked-kind">
+  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+  <input type="hidden" name="lang" value="{{$.Lang}}">
+  <div>
+    <label for="request-asked-kind">{{if eq $.Lang `da`}}Handler den om noget, vi ikke bygger endnu?{{else}}Does it ask for something we don’t build yet?{{end}}</label>
+    <select name="kind" id="request-asked-kind" aria-describedby="request-asked-kind-note">
+      <option value="none">{{if eq $.Lang `da`}}Nej{{else}}No{{end}}</option>
+      {{- range .}}{{$chosen := eq .Kind $marked}}
+      <option value="{{.Kind}}" {{if $chosen}}selected{{end}}>{{.Kind.Label $.Lang}}</option>
+      {{- end}}
+    </select>
+    <p id="request-asked-kind-note">{{if eq $.Lang `da`}}Kunden kan ikke se dit svar. Det tælles med i ugens tal.{{else}}The customer can’t see your answer. It counts in the weekly numbers.{{end}}</p>
+  </div>
+  <button class="operator-secondary" type="submit">{{if eq $.Lang `da`}}Gem svar{{else}}Save answer{{end}}</button>
+</form>
+{{- end}}
 {{if .CanEditOffer}}
 {{template "offer-editor" .}}
 {{else if .OfferOrdered}}<p>{{if eq .Lang `da`}}Kunden har afgivet en ordre. Se tidligere versioner nedenfor.{{else}}Offer history is read-only because the customer has placed an order.{{end}}</p>
@@ -504,6 +522,8 @@
         <span>{{if eq $.Lang `da`}}Kunden mangler svar{{else}}Customer needs an answer{{end}}</span>{{end}}
         {{- if .Inbox.NewCustomer}}
         <span>{{if eq $.Lang `da`}}Ny kunde{{else}}New customer{{end}}</span>{{end}}
+        {{- with .Inbox.AskedKind}}
+        <span>{{if eq $.Lang `da`}}Bygger vi ikke endnu{{else}}Not built yet{{end}}: {{.Label $.Lang}}</span>{{end}}
         <span>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</span>
       </p>
     </div>
@@ -523,6 +543,28 @@
 {{else if .Search}}<p>{{if eq .Lang `da`}}Ingen forespørgsler matcher din søgning.{{else}}No project requests match this search.{{end}}</p>
 {{else if .PracticeRequests}}<p>{{if eq .Lang `da`}}Ingen forespørgsler endnu.{{else}}No practice requests yet.{{end}}</p>{{else}}<p>{{if eq .Lang `da`}}Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem.{{else}}No project requests yet. New requests appear here when an invited client submits one.{{end}}</p>{{end}}
 {{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{if eq .Lang `da`}}Næste forespørgsler{{else}}Next requests{{end}}</a>{{end}}
+{{- with .AskedKinds}}
+<section id="asked-kinds" aria-labelledby="asked-kinds-title">
+  <h2 id="asked-kinds-title">{{if eq $.Lang `da`}}Spørgsmål om noget, vi ikke bygger endnu{{else}}Questions about something we don’t build yet{{end}}</h2>
+  <p>{{if eq $.Lang `da`}}Tæl et spørgsmål, der kom på e-mail eller i kontaktformularen. Vi gemmer kun typen og tidspunktet, ikke hvem der spurgte. Er det en forespørgsel på listen, så åbn den og vælg typen dér.{{else}}Count a question that came by email or the contact form. We save only the kind and the time, not who asked. If it is a request on the list, open it and choose the kind there.{{end}}</p>
+  <form class="operator-form pace-review-form" method="post" action="{{root}}/operator/requests/asked-kinds">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="key" value="{{$.QuestionKey}}">
+    <div>
+      <label for="question-asked-kind">{{if eq $.Lang `da`}}Hvad blev der spurgt om?{{else}}What did they ask for?{{end}}</label>
+      <select name="kind" id="question-asked-kind" required>
+        <option value="">{{if eq $.Lang `da`}}Vælg en type{{else}}Choose a kind{{end}}</option>
+        {{- range .}}
+        <option value="{{.Kind}}">{{.Kind.Label $.Lang}}</option>
+        {{- end}}
+      </select>
+    </div>
+    <button class="operator-secondary" type="submit">{{if eq $.Lang `da`}}Tæl spørgsmålet{{else}}Count the question{{end}}</button>
+  </form>
+  <p>{{if eq $.Lang `da`}}Talt i denne måned:{{else}}Counted this month:{{end}}{{range $at, $kind := .}}{{if $at}},{{end}} {{.Kind.Label $.Lang}} {{.Questions}}{{end}}</p>
+</section>
+{{- end}}
 {{end}}
 </section>
   </div>

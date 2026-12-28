@@ -65,7 +65,10 @@ func TestOperatorPermanentlyDeletesExactClosedWorkspace(t *testing.T) {
 	db := migrationDB(t)
 	if _, err := db.Exec(ctx, `INSERT INTO portal_workspaces(id) VALUES('closed-sibling');
  INSERT INTO portal_workspace_settings(workspace_id,display_name,closed_at)
- VALUES('closed-sibling','North Lab','2026-11-30 10:00:00+01')`); err != nil {
+ VALUES('closed-sibling','North Lab','2026-11-30 10:00:00+01');
+ INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
+ VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace','AAAAAAAAAAAAAAAAAAAAAAAAAA','other','Fictional app','Fictional');
+ INSERT INTO portal_asked_kinds(id,client_id,kind) VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace','phone-app')`); err != nil {
 		t.Fatal(err)
 	}
 	token := b.csrf("/portal/operator/customers")
@@ -112,7 +115,8 @@ func TestOperatorPermanentlyDeletesExactClosedWorkspace(t *testing.T) {
 	if err := db.QueryRow(ctx, `SELECT
  NOT EXISTS (SELECT 1 FROM portal_workspaces WHERE id='fixture-workspace')
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings WHERE workspace_id='fixture-workspace')
- AND NOT EXISTS (SELECT 1 FROM portal_invitations WHERE client_id='fixture-workspace'),
+ AND NOT EXISTS (SELECT 1 FROM portal_invitations WHERE client_id='fixture-workspace')
+ AND NOT EXISTS (SELECT 1 FROM portal_asked_kinds),
  EXISTS (SELECT 1 FROM portal_workspaces WHERE id='closed-sibling'),
  EXISTS (SELECT 1 FROM portal_customer_account_closures c JOIN portal_membership_transitions h
  ON h.incarnation=c.membership_event WHERE h.client_id='fixture-workspace'),

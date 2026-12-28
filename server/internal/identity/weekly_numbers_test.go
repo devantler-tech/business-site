@@ -45,6 +45,11 @@ func (s weeklySeed) request(client string, at time.Time, project any) string {
 	return id
 }
 
+// asked marks a request, or counts a question when there is no client.
+func (s weeklySeed) asked(id string, client any, kind string, at time.Time) {
+	s.exec(`INSERT INTO portal_asked_kinds(id,client_id,kind,counted_at) VALUES($1,$2,$3,$4)`, id, client, kind, at)
+}
+
 func (s weeklySeed) order(client, collection string, monthly int64, at time.Time) string {
 	id := secret()
 	s.exec(`INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from,placed_at)
@@ -84,6 +89,7 @@ func (s weeklySeed) pace(order, addon string, at time.Time) string {
 // week records one of every event for a client; collection says who pays.
 func (s weeklySeed) week(client, collection string) {
 	request := s.request(client, weeklyDay(5), nil)
+	s.asked(request, client, "phone-app", weeklyDay(9))
 	// A project that the operator started is not a request from the customer.
 	s.exec(`UPDATE portal_requests SET started_by_operator=true WHERE id=$1`, s.request(client, weeklyDay(5), nil))
 	s.exec(`INSERT INTO portal_proposal_visibility(request_id,client_id,event,expected_event,proposal_version,expected_proposal,action,submission_key,operator_issuer,operator_subject,recorded_at)
@@ -164,9 +170,10 @@ func TestWeeklyNumbersCountOneOfEach(t *testing.T) {
 			"hosting-running": "1 0", "hosting-started": "1 0", "hosting-ended": "0 0",
 			"pace-running": "1 0", "pace-started": "1 0", "pace-ended": "0 0",
 			"paid-dkk": "2995.00 0.00", "card-refunded-dkk": "25.50 0.00", "card-lost-dkk": "7.00 0.00",
+			"asked-phone-app": "1 0", "asked-desktop": "0 0", "asked-shop": "0 0", "asked-other": "0 0",
 		})
-		if len(got) != 17 {
-			t.Errorf("the report has %d lines, and this test knows 17", len(got))
+		if len(got) != 21 {
+			t.Errorf("the report has %d lines, and this test knows 21", len(got))
 		}
 		_, lines, _ := strings.Cut(report.String(), "\n")
 		if !regexp.MustCompile(`\A([a-z-]+ [0-9.]+ [0-9.]+\n)+\z`).MatchString(lines) || len(report.String()) > 4096 {
@@ -234,6 +241,22 @@ func TestWeeklyNumbersSplitDaysAndRefunds(t *testing.T) {
 		s.money(order, "cs_late", "returned", 3000, weeklyDay(7))
 		s.money(order, "cs_late", "returned", 4000, weeklyDay(12)) // older totals that arrive late, in the week and after it
 		wantWeek(t, readWeek(t, s.tx), map[string]string{"requests": "4 2", "card-refunded-dkk": "700.00 400.00"})
+	})
+}
+
+// TestWeeklyNumbersCountWhatPeopleAskFor counts a request in the week it came, whenever
+// the operator marked it, and a question in the week the operator counted it.
+func TestWeeklyNumbersCountWhatPeopleAskFor(t *testing.T) {
+	weeklyTrial(t, func(s weeklySeed) {
+		thisWeek, weekBefore := weeklyDay(5), weeklyDay(1)
+		s.asked(s.request("fictional-client", thisWeek, nil), "fictional-client", "phone-app", weeklyDay(11))
+		s.asked(s.request("fictional-client", weekBefore, nil), "fictional-client", "phone-app", thisWeek)
+		s.asked(secret(), nil, "phone-app", thisWeek)
+		s.asked(secret(), nil, "phone-app", weeklyDay(11)) // today
+		s.asked(secret(), nil, "shop", weekBefore)
+		s.asked(secret(), nil, "other", thisWeek)
+		s.request("fictional-client", thisWeek, nil) // without a mark
+		wantWeek(t, readWeek(t, s.tx), map[string]string{"asked-phone-app": "2 1", "asked-desktop": "0 0", "asked-shop": "0 1", "asked-other": "1 0", "requests": "2 1"})
 	})
 }
 

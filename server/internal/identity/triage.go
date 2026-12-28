@@ -128,11 +128,12 @@ type operatorInboxStatus struct {
 	SharingOpen    bool
 	DecisionsOpen  bool
 	ReviewDelivery bool
-	Internal       bool      // the company's own workspace
-	NeedsSchedule  bool      // the shared hosting offer cannot be ordered yet
-	NewCustomer    bool      // opened the workspace without an invitation and has no order yet
-	NeedsAnswer    bool      // had a problem or a question after the delivery
-	AskedKind      askedKind // something we don't build yet, as the operator marked it
+	Internal       bool // the company's own workspace
+	NeedsSchedule  bool // the shared hosting offer cannot be ordered yet
+	NewCustomer    bool // opened the workspace without an invitation and has no order yet
+	NeedsAnswer    bool // had a problem or a question after the delivery
+	// Something we don't build yet, as the operator marked it.
+	AskedKind askedKind
 }
 
 func (s operatorInboxStatus) Label(lang string) string {

@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words computeren mobilapp webshop
+
 import (
 	"context"
 	"errors"
