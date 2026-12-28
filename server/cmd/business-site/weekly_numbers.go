@@ -24,13 +24,18 @@ func weeklyNumbers(ctx context.Context, seen map[string]int, enabled bool, migra
 	if failure == nil {
 		text = report.String()
 	}
+	// Some numbers are better than none, but the job must not look finished.
+	if leaveReport(status, text, output) != nil || failure != nil || !report.Complete() {
+		return runtimeapp.ErrWeeklyNumbers
+	}
+	return nil
+}
+
+// leaveReport writes a report to the job's status, or to the output when there is no job.
+func leaveReport(status, text string, output io.Writer) error {
 	err := writeJobStatus(status, text)
 	if errors.Is(err, fs.ErrNotExist) {
 		_, err = io.WriteString(output, text)
 	}
-	// Some numbers are better than none, but the job must not look finished.
-	if err != nil || failure != nil || !report.Complete() {
-		return runtimeapp.ErrWeeklyNumbers
-	}
-	return nil
+	return err
 }
