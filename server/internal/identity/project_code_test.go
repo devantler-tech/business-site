@@ -241,8 +241,8 @@ func TestWorkspaceStaysOpenUntilTheCodeIsCollected(t *testing.T) {
 			if status != trial.want {
 				t.Fatalf("deleting the workspace returned %d, not %d", status, trial.want)
 			}
-			if status == http.StatusConflict && !strings.Contains(body, "a finished project hasn’t been downloaded") {
-				t.Error("the page doesn't say what to wait for")
+			if status == http.StatusConflict && !strings.Contains(body, "the code of a finished project") {
+				t.Error("the answer doesn't say what to wait for")
 			}
 			var member bool
 			if err := owner.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM portal_memberships WHERE client_id='private-client-key' AND NOT revoked)`).Scan(&member); err != nil || member != (trial.want == http.StatusConflict) {
