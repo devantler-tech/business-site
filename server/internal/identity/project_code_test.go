@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words koden
+// cspell:words koden zipball
 
 import (
 	"archive/zip"
