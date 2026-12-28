@@ -300,8 +300,8 @@ records (so that client can still be found) or while a remaining work approval c
 The same job deletes a person's queued review invitation and their choice not to get one on the
 last day of their sign-in, by the rule behind the operator's list of sign-ins to delete
 (CUSTOMER-IDENTITY.md). It doesn't wait until somebody deletes the sign-in by hand. Both stay for
-a member, a suspended customer, somebody with an open invitation and everybody who was also staff. Nobody who has left is sent
-a review invitation, whatever these entries say.
+a member, a suspended customer, somebody with an open invitation and everybody who was also
+staff. Nobody who has left is sent a review invitation, whatever these entries say.
 
 The same job deletes a report of illegal content, with its decisions and message records,
 `identity.HostingReportRetentionYears` (1) year after its case closed, so that a complaint about

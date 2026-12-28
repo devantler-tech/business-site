@@ -31,23 +31,7 @@ func TestRetentionPurgesReviewInvitationsOnASignInsLastDay(t *testing.T) {
 		fixtureExec(t, pool, `INSERT INTO portal_invitations(token_digest,issuer,subject,client_id,role,expires_at) VALUES($1,$2,$3,'client-b','client',$4)`,
 			digest(secret()), retentionIssuer, subject(id), noon.AddDate(0, 0, offset))
 	}
-	// The sign-in's last day is 30 days after its owner left.
-	left := func(id string, offset int) {
-		member(id, "client-a", "client", false)
-		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			var prior string
-			if err := tx.QueryRow(ctx, `DELETE FROM portal_memberships WHERE issuer=$1 AND subject=$2 RETURNING incarnation::text`,
-				retentionIssuer, subject(id)).Scan(&prior); err != nil {
-				return err
-			}
-			return recordClosedCustomerAccounts(ctx, tx, retentionIssuer, "client-a", []string{prior})
-		}); err != nil {
-			t.Fatal(err)
-		}
-		fixtureExec(t, owner, `UPDATE portal_customer_account_closures c SET closed_at=$2::timestamptz,remove_by=$2::timestamptz+interval '720 hours'
- FROM portal_membership_transitions h WHERE h.incarnation=c.membership_event AND h.subject=$1`, subject(id), noon.AddDate(0, 0, offset))
-		fixtureExec(t, owner, `UPDATE portal_membership_transitions SET recorded_at=$2 WHERE subject=$1`, subject(id), noon.AddDate(0, 0, offset))
-	}
+	left := func(id string, offset int) { closeFixtureAccount(t, pool, subject(id), noon.AddDate(0, 0, offset)) }
 	left("gone", -45)
 	left("last-day", -30)
 	invite("never-came", -31)
