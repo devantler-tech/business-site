@@ -51,13 +51,15 @@ var newsPicture = regexp.MustCompile(`^([a-z0-9-]{1,70})-([0-9a-f]{12})\.jpg$`)
 
 var newsWebsite = regexp.MustCompile(`^https://[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 
-// lateNews finds the websites with a post that has waited six hours for them. A website fetches
-// every hour. The version is the minute the oldest waiting post was saved in, so the next post
+// lateNewsPost is the one rule for a post p that takes too long to reach its website s: six
+// hours after it was saved, the website still doesn't have it. A website fetches every hour.
+const lateNewsPost = `(s.website IS NOT NULL AND p.saved_at>coalesce(s.shown_at,'-infinity') AND p.saved_at<=clock_timestamp()-interval '6 hours')`
+
+// lateNews finds the websites with a late post. The version is the minute the oldest one was saved in, so the next post
 // to wait that long is announced again.
 const lateNews = `SELECT 'news-late',request_id,(extract(epoch FROM min(p.saved_at))/60)::integer
  FROM portal_news_posts p JOIN portal_news_sites s USING (request_id,client_id)
- WHERE s.website IS NOT NULL AND p.saved_at>coalesce(s.shown_at,'-infinity') AND p.saved_at<=clock_timestamp()-interval '6 hours'
-  AND p.texts ?& string_to_array(s.languages,',')
+ WHERE ` + lateNewsPost + ` AND p.texts ?& string_to_array(s.languages,',')
   AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings x WHERE x.workspace_id=s.client_id AND x.closed_at IS NOT NULL)
  GROUP BY request_id`
 
@@ -80,7 +82,7 @@ type newsPost struct {
 	Saved            string // when it was last changed, as the website sends it back
 	Complete         bool   // it has a text in every language of the website, so the website shows it
 	Shown            bool   // the website has said that it has this version
-	Told             bool   // the operator got an email, because it has waited too long
+	Told             bool   // it is late, and the operator has got an email since then
 	Website          string // the website's own address, when the portal follows it
 }
 
@@ -165,8 +167,8 @@ func readNewsLanguages(ctx context.Context, db newsQuery, id, client string) (st
 func readNewsPosts(ctx context.Context, db newsQuery, id, client, languages string) ([]newsPost, error) {
 	rows, err := db.Query(ctx, `SELECT post,to_char(day,'YYYY-MM-DD'),version,coalesce(post||'-'||picture_name||'.jpg',''),texts,
   to_char(saved_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),coalesce(website,''),coalesce(saved_at<=shown_at,false),
-  EXISTS(SELECT 1 FROM portal_operator_mails m WHERE m.kind='news-late' AND m.request_id=p.request_id AND m.state='sent' AND m.retry_at>saved_at)
- FROM portal_news_posts p JOIN portal_news_sites USING (request_id,client_id)
+  `+lateNewsPost+` AND EXISTS(SELECT 1 FROM portal_operator_mails m WHERE m.kind='news-late' AND m.request_id=p.request_id AND m.state='sent' AND m.retry_at>p.saved_at+interval '6 hours')
+ FROM portal_news_posts p JOIN portal_news_sites s USING (request_id,client_id)
  WHERE (request_id,client_id)=($1,$2) ORDER BY day DESC,saved_at DESC,post`, id, client)
 	if err != nil {
 		return nil, errTriageStorage

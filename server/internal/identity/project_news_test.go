@@ -540,8 +540,11 @@ func TestTheOperatorIsToldWhenAPostDoesNotReachTheWebsite(t *testing.T) {
 	age("7 hours")
 	assertOperatorSubjects(t, m, newsLateSubject)
 	assertNewsStatus(t, b, "Not on the website yet")
+	// A new post isn't late because an older one is.
+	postNews(t, b, newsForm(t, b, "", "Ny", "Tekst."), http.StatusSeeOther)
+	assertNewsStatus(t, b, "On its way to the website", "Not on the website yet")
 	fetchedNews(t, b, feed+"?shown="+fetchedNews(t, b, feed)[0].Saved)
-	assertNewsStatus(t, b, "On the website</a>")
+	assertNewsStatus(t, b, "On the website</a>", "On the website</a>")
 }
 
 // lateNewsFixture has a post that has waited seven hours for its website.
