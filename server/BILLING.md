@@ -655,6 +655,9 @@ way. Without the setting nothing is recorded or sent.
 - A customer who answers that a delivery has a problem, or that they have a question, gives one email (migration
   v125). An answer that it works gives none. The request list marks the request and can show only these, until the
   operator chooses *Mark the answer as dealt with* on the request (`portal_feedback_follow_ups`).
+- A customer who ends hosting, an add-on or Pace, withdraws from a Pace agreement or cancels a request gives one email
+  (migration v129). It names what ended and the last month that is paid for, if there is one. What the operator or
+  Stripe ended gives none, and the customer is asked nothing extra.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
