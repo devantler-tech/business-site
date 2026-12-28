@@ -171,7 +171,7 @@ v126). No agent takes part.
 - **Which repository:** the one the operator recorded for the project. A repository that two workspaces share is
   never offered.
 - **The login:** `PORTAL_PROJECT_CODE_IDENTITY_PROJECTION_FILE` is the absolute path of a projected file with the pod's
-  own short-lived identity, for our token broker (`brokerIdentity` of the platform's WebApp). Every export reads the
+  own short-lived identity for our token broker, in production `/run/ses-identity/broker-token`. Every export reads the
   file again and exchanges it for a GitHub token that is used once and never stored. The policy `portal-project-code`
   in devantler-tech/.github lists the repositories it can read, so a new customer project is added there. Without the
   setting the page offers nothing.
