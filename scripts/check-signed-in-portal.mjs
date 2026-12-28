@@ -1280,6 +1280,51 @@ async function ownView(page, request) {
 const workspaceOf = (request) =>
   sql(`\\connect portal\nSELECT client_id FROM portal_requests WHERE id='${request}';\n`).toString().trim();
 
+/** Record a delivery by hand, then read the customer's single response from both sides. */
+async function deliversProject(office, customer, other) {
+  const { page, request } = customer;
+  const customerPath = `/requests/${request}?lang=en`;
+  const operatorURL = `${portal}/operator/requests/${request}?lang=en`;
+  const evidence = "Delivered the fictional bakery website.";
+  const answer = "Please make the opening hours easier to find.";
+  const feedback = page.locator("#project-feedback");
+  assert.equal(await feedback.count(), 0, "the customer can give delivery feedback before delivery");
+
+  assert.equal((await office.goto(operatorURL)).status(), 200);
+  await office.locator("#handoff-outcome").selectOption("complete");
+  await office.locator("#delivery-evidence").fill(evidence);
+  await press(office, "Record delivered work");
+
+  assert.equal((await page.goto(portal + customerPath)).status(), 200);
+  assert.equal(
+    await page.locator("#project-progress").getByText("Delivered to you", { exact: true }).count(),
+    1,
+    "the customer does not see their verified delivery",
+  );
+  assert.ok(!(await page.locator("main").innerText()).includes(evidence), "the customer sees the operator's note");
+  await feedback.locator("#feedback-outcome").selectOption("problem");
+  await feedback.locator("#feedback-details").fill(answer);
+  await press(page, "Send feedback");
+
+  assert.equal((await page.reload()).status(), 200);
+  assert.equal(await feedback.getByRole("heading", { name: "Your feedback was received", exact: true }).count(), 1);
+  assert.equal(await feedback.getByText(answer, { exact: true }).count(), 1);
+  assert.equal(await feedback.locator("form").count(), 0, "the customer can give feedback a second time");
+
+  assert.equal((await office.goto(operatorURL)).status(), 200);
+  const updates = office.locator("#project-progress");
+  assert.equal(await updates.getByRole("heading", { name: "Customer feedback", exact: true }).count(), 1);
+  assert.equal(await updates.getByText(answer, { exact: true }).count(), 1);
+  assert.equal(await updates.getByText(evidence, { exact: true }).count(), 1);
+
+  const unrelated = await answerTo(other.page, { path: customerPath });
+  assert.equal(unrelated.status, 404, "another customer could open the delivered project");
+  for (const text of ["Delivered to you", evidence, answer]) {
+    assert.ok(!unrelated.text.includes(text), "another customer sees delivery or feedback");
+  }
+  step("The operator records delivery, the customer gives feedback once, and only the right people can read it.");
+}
+
 async function strangers(browser, office, restart) {
   const visitor = await visit(browser);
   const nowhere = (await visitor.goto(`${portal}/no-such-page`)).status();
@@ -1395,6 +1440,8 @@ async function strangers(browser, office, restart) {
   step(
     "Both accept their offers, and the first one orders by invoice. The other customer can't open or change the order or download its confirmation.",
   );
+
+  await deliversProject(office, sara, dan);
 
   await restart(false);
   assert.equal((await visitor.goto(`${portal}/sign-up`)).status(), 404, "sign-up is still open");
