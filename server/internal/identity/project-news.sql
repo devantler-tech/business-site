@@ -18,7 +18,7 @@ CREATE TABLE public.portal_news_posts (
   client_id text NOT NULL,
   post text NOT NULL CHECK (post ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(post)<=70),
   submission_key text NOT NULL CHECK (submission_key ~ '^[A-Z2-7]{26}$'),
-  version uuid NOT NULL DEFAULT gen_random_uuid(),
+  version text NOT NULL CHECK (version ~ '^[A-Z2-7]{26}$'),
   day date NOT NULL,
   texts jsonb NOT NULL CHECK (jsonb_typeof(texts)='object' AND octet_length(texts::text)<=120000),
   saved_at timestamptz NOT NULL DEFAULT clock_timestamp(),

@@ -106,7 +106,7 @@ func readNewsLanguages(ctx context.Context, db newsQuery, id, client string) (st
 
 // readNewsPosts gives the posts with the newest day first.
 func readNewsPosts(ctx context.Context, db newsQuery, id, client, languages string) ([]newsPost, error) {
-	rows, err := db.Query(ctx, `SELECT post,to_char(day,'YYYY-MM-DD'),version::text,texts FROM portal_news_posts
+	rows, err := db.Query(ctx, `SELECT post,to_char(day,'YYYY-MM-DD'),version,texts FROM portal_news_posts
  WHERE (request_id,client_id)=($1,$2) ORDER BY day DESC,saved_at DESC,post`, id, client)
 	if err != nil {
 		return nil, errTriageStorage
@@ -241,8 +241,8 @@ func (s *Foundation) saveNews(ctx context.Context, p Principal, id, languages st
 	}
 	return s.changeNews(ctx, p, id, languages, check, func(tx pgx.Tx, client string) error {
 		if input.Post != "" {
-			tag, err := tx.Exec(ctx, `UPDATE portal_news_posts SET day=$5::text::date,texts=$6::text::jsonb,version=gen_random_uuid(),saved_at=clock_timestamp()
- WHERE (request_id,client_id,post)=($1,$2,$3) AND version::text=$4`, id, client, input.Post, input.Version, input.Day, texts)
+			tag, err := tx.Exec(ctx, `UPDATE portal_news_posts SET day=$5::text::date,texts=$6::text::jsonb,version=$7,saved_at=clock_timestamp()
+ WHERE (request_id,client_id,post)=($1,$2,$3) AND version=$4`, id, client, input.Post, input.Version, input.Day, texts, secret())
 			return newsChange(tag.RowsAffected(), err)
 		}
 		var taken []string
@@ -257,15 +257,15 @@ func (s *Foundation) saveNews(ctx context.Context, p Principal, id, languages st
 		if len(taken) >= newsPostLimit {
 			return errNewsFull
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO portal_news_posts(request_id,client_id,post,submission_key,day,texts) VALUES($1,$2,$3,$4,$5::text::date,$6::text::jsonb)`,
-			id, client, freeNewsName(input.Texts[0].Title, taken), input.Key, input.Day, texts)
+		tag, err := tx.Exec(ctx, `INSERT INTO portal_news_posts(request_id,client_id,post,submission_key,day,texts,version) VALUES($1,$2,$3,$4,$5::text::date,$6::text::jsonb,$7)`,
+			id, client, freeNewsName(input.Texts[0].Title, taken), input.Key, input.Day, texts, secret())
 		return newsChange(tag.RowsAffected(), err)
 	})
 }
 
 func (s *Foundation) removeNews(ctx context.Context, p Principal, id, languages, post, version string, check workResponseCheck) error {
 	return s.changeNews(ctx, p, id, languages, check, func(tx pgx.Tx, client string) error {
-		tag, err := tx.Exec(ctx, `DELETE FROM portal_news_posts WHERE (request_id,client_id,post)=($1,$2,$3) AND version::text=$4`, id, client, post, version)
+		tag, err := tx.Exec(ctx, `DELETE FROM portal_news_posts WHERE (request_id,client_id,post)=($1,$2,$3) AND version=$4`, id, client, post, version)
 		return newsChange(tag.RowsAffected(), err)
 	})
 }

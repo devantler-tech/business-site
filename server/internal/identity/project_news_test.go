@@ -29,6 +29,8 @@ func newsFixture(t *testing.T, languages string) (b *browserFixture, operator *h
 	customer := b.client
 	operator = triageSignIn(t, b, "news-operator", "operator-workspace", "operator")
 	setNewsFlags(t, b, true)
+	seedProjectHandoffReady(t, migrationDB(t))
+	confirmProjectHandoff(t, b, progressOperatorPath)
 	feed = openFixtureNews(t, b, languages)
 	b.client = customer
 	return b, operator, feed
