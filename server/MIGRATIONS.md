@@ -1041,3 +1041,10 @@ them for a period. The runtime may only call it. Apply v135 to both stores befor
 The migration adds the picture of a post and a short name for it to the table of posts. Both are empty for the posts that
 are there. The runtime may change both when a customer corrects a post. Apply v136 to both stores before deploying the
 runtime.
+
+## v137 stores the weekly opening hours
+
+Two nullable columns on the existing website news record hold the schedule and its
+revision. Existing sites start without a schedule. The runtime can change these two
+columns after a customer saves the form. Apply v137 to both stores before deploying the
+runtime.

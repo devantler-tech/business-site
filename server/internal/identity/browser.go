@@ -58,7 +58,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -551,6 +551,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/news", b.showNews)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/news", b.submitNews)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/news/removal", b.submitNewsRemoval)
+	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/hours", b.showOpeningHours)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/hours", b.submitOpeningHours)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/edit", b.editRequest)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/edit", b.submitRequestRevision)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/agreement", b.downloadOrderAgreement)

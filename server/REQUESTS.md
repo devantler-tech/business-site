@@ -209,6 +209,16 @@ the posts and never writes to the website's repository.
 
 The website's own part is in the application template (business-site#1987).
 
+## Weekly opening hours
+
+The project page links to an opening-hours form when the operator has opened the website
+for news and both the news and opening-hours flags are enabled. The opening-hours flag
+is `portal-opening-hours` (`PORTAL_OPENING_HOURS_FLAG`) and defaults to off. A member can
+save up to two periods per day. Leaving a day blank marks it as closed. A stale form
+cannot replace another member’s changes.
+
+The schedule stays in the portal until the website fetch and display are implemented.
+
 ## Download the code of a delivered project
 
 With `portal-project-code` on (`PORTAL_PROJECT_CODE_FLAG`), a customer can download the finished code of a
