@@ -58,12 +58,19 @@ func wantLeavingMails(t *testing.T, got []mail.Message, subjects ...string) {
 	}
 }
 
-func TestTheOperatorIsToldWhatACustomerEnds(t *testing.T) {
+// endedStatistics is a customer who has just ended their add-on for visit statistics.
+func endedStatistics(t *testing.T) *browserFixture {
+	t.Helper()
 	b := billingFixtureWithStatistics(t)
 	addon, _ := addonEndForm(t, b, "statistics")
 	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/addon-end", addon, b.site.URL); status != http.StatusSeeOther {
 		t.Fatal("add-on end refused", status)
 	}
+	return b
+}
+
+func TestTheOperatorIsToldWhatACustomerEnds(t *testing.T) {
+	b := endedStatistics(t)
 	m := &fakeMailer{}
 	sent := leavingMails(t, b, m)
 	wantLeavingMails(t, sent, addonEndedSubject)
@@ -146,11 +153,7 @@ func TestTheOperatorIsToldThatACustomerCancelledARequest(t *testing.T) {
 }
 
 func TestAnOldEndIsNotAnnounced(t *testing.T) {
-	b := billingFixtureWithStatistics(t)
-	addon, _ := addonEndForm(t, b, "statistics")
-	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/addon-end", addon, b.site.URL); status != http.StatusSeeOther {
-		t.Fatal("add-on end refused", status)
-	}
+	b := endedStatistics(t)
 	fixtureExec(t, migrationDB(t), `UPDATE portal_addon_ends SET recorded_at=clock_timestamp()-interval '8 days'`)
 	wantLeavingMails(t, leavingMails(t, b, &fakeMailer{}))
 }
