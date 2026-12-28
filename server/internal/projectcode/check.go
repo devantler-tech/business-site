@@ -1,5 +1,7 @@
 package projectcode
 
+// cspell:words chainguard
+
 import (
 	"archive/zip"
 	"bytes"
