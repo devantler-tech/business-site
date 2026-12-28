@@ -330,7 +330,10 @@ operator audit trail follow their own deadlines.
 The weekly business review needs to know where customers drop out (#1835). The exclusive
 one-shot `--weekly-numbers` mode takes the same connection options as the retention purge and
 prints totals for the last seven full days in Denmark and the seven before them: the name, the
-last week, the week before. A daily CronJob (`deploy/prod/cronjob-weekly-numbers.yaml`) leaves
+last week, the week before. `requests-waiting` and `offers-waiting` are snapshots at each
+week's end, not new cases during that week. They count requests waiting two Monday–Friday
+working days for an offer and shared offers waiting seven days for an answer. These totals
+do not send any reminders. A daily CronJob (`deploy/prod/cronjob-weekly-numbers.yaml`) leaves
 them in the finished pod's status instead of its log. Agents in the cluster read them there,
 without a sign-in or access to the database:
 
