@@ -116,11 +116,21 @@ attempt="$(jq -er '.run_attempt|tostring' "$work/run-before.json")"
 [[ "$attempt" =~ ^[1-9][0-9]{0,5}$ ]] || fail 'current CI attempt'
 # Match a complete current/attempt response to the selected successful original main build.
 check_run() {
-  jq -e --arg source "$source" --arg repo "$repo" --argjson run "$run" --argjson attempt "$attempt" '
-    .id==$run and .run_attempt==$attempt and .repository.full_name==$repo and .head_repository.full_name==$repo and
-    .head_sha==$source and .head_branch=="main" and .path==".github/workflows/ci.yaml" and
-    .event=="push" and .status=="completed" and .conclusion=="success"
-  ' "$1" >/dev/null || fail 'original CI source, attempt or success'
+  local verdict
+  verdict="$(jq -er --arg source "$source" --arg repo "$repo" --argjson run "$run" --argjson attempt "$attempt" '
+    select(.id==$run and .run_attempt==$attempt and .repository.full_name==$repo and .head_repository.full_name==$repo and
+      .head_sha==$source and .head_branch=="main" and .path==".github/workflows/ci.yaml" and .event=="push") |
+    if .status=="completed" and .conclusion=="success" then "success"
+    elif (.status|IN("requested","waiting","pending","queued","in_progress")) and has("conclusion") and .conclusion==null then "pending"
+    elif .status=="completed" and (.conclusion|IN("failure","cancelled","timed_out","startup_failure","action_required","skipped","neutral","stale")) then "failed"
+    else "invalid" end
+  ' "$1" 2>/dev/null)" || fail 'original CI source or attempt'
+  case "$verdict" in
+    success) return 0 ;;
+    pending) fail "early release. Wait for main CI to pass: https://github.com/$repo/actions/runs/$run" ;;
+    failed) fail "release because main CI did not pass: https://github.com/$repo/actions/runs/$run" ;;
+    *) fail 'original CI status or conclusion' ;;
+  esac
 }
 check_run "$work/run-before.json"
 read_json "actions/runs/$run/attempts/$attempt" "$work/attempt.json"
