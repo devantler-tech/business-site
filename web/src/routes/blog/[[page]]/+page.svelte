@@ -5,4 +5,4 @@
   let { data }: { data:ReturnType<typeof load> } = $props();
 </script>
 
-{#if data.kind === "reading"}<JournalReading data={data.reading} />{:else}<JournalArchive {data} />{/if}
+{#if data.kind === "reading"}<JournalReading data={data.reading} translated={data.translated} />{:else}<JournalArchive {data} />{/if}

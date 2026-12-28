@@ -2,7 +2,9 @@
   import Shell from "#lib/Shell.svelte";
   import copyScript from "#lib/journal-copy.js?url";
   import type readings from "virtual:journal-reading";
-  let { data }: { data:NonNullable<typeof readings>[number] } = $props();
+  import { journalReading } from "../../../src/components/business/journal-config.js";
+  let { data, locale = "en", translated = false }: { data:NonNullable<typeof readings>[number]; locale?:"en"|"da"; translated?:boolean } = $props();
+  let t = $derived(journalReading[locale]);
 </script>
 
 <svelte:head>
@@ -13,13 +15,13 @@
   {#if data.diagramScript}<script type="module" src={data.diagramScript}></script>{/if}
 </svelte:head>
 
-<Shell locale="en" title={data.title} description={data.description} page="journal" journalSlug={data.path.slice("/blog/".length, -1)} customSocialMetadata>
+<Shell {locale} {translated} title={data.title} description={data.description} page="journal" journalSlug={data.path.split("/").at(-2)} customSocialMetadata>
   <main id="main" tabindex="-1" class="reader container">
-    <nav class="wayfinding" aria-label="Journal navigation"><a href="/blog/">All articles</a><a href="/blog/rss.xml">Subscribe via RSS</a></nav>
+    <nav class="wayfinding" aria-label={t.navigation}><a href="/blog/">{t.articles}</a><a href="/blog/rss.xml">{t.feed}</a></nav>
     <header><h1 id="_top">{data.title}</h1><p>{data.description}</p></header>
-    {#if data.headings.length}<details class="contents"><summary>On this page</summary><nav aria-label="On this page"><ol>{#each data.headings as heading}<li class:subheading={heading.level > 2}><a href={`#${heading.id}`}>{heading.title}</a></li>{/each}</ol></nav></details>{/if}
+    {#if data.headings.length}<details class="contents"><summary>{t.contents}</summary><nav aria-label={t.contents}><ol>{#each data.headings as heading}<li class:subheading={heading.level > 2}><a href={`#${heading.id}`}>{heading.title}</a></li>{/each}</ol></nav></details>{/if}
     <article aria-labelledby="_top"><div class="sl-markdown-content">{@html data.html}</div></article>
-    <p class="modified">Last updated: <time datetime={data.modified}>{new Intl.DateTimeFormat("en", {year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(data.modified))}</time></p>
+    <p class="modified">{t.updated} <time datetime={data.modified}>{new Intl.DateTimeFormat(locale, {year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(data.modified))}</time></p>
   </main>
 </Shell>
 

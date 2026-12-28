@@ -4,9 +4,10 @@ import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { parse } from "parse5";
 import { all, attr, hasClass } from "./markup.mjs";
-import { readingPaths } from "../../src/data/journal-reading.mjs";
+import { isDanish, readingPaths } from "../../src/data/journal-reading.mjs";
 import { retiredGuides, retiredGuidePaths, retiredGuideCanonical } from "../src/retired-guides.ts";
 import { journalPaths } from "../../src/data/journal.mjs";
+import { journalReading } from "../../src/components/business/journal-config.js";
 
 const paths = readingPaths().map(path => `${path.slice(1)}index.html`);
 const admitted = new Set([...readingPaths(), ...journalPaths(), "/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/"]);
@@ -23,6 +24,10 @@ const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const asset = (directory, href) => { assert.ok(href); return readFileSync(new URL(href.slice(1),directory)); };
 /** @param {string} path */
 function checker(path) {
+const locale = isDanish(path) ? "da" : "en";
+const labels = journalReading[locale];
+const english = path.replace(/^da\//, "").replace("index.html", "");
+const translated = readingPaths().includes(`/da/${english}`);
 /** @param {string|undefined} href */
 const absolute = href => { assert.ok(href); return new URL(href, `https://devantler.tech/${path.replace('index.html','')}`).href; };
 const reference = parse(readFileSync(new URL(path, published), "utf8"));
@@ -82,7 +87,7 @@ return function check(html) {
   /** @param {MarkupNode[]} ns */
   const times = ns => ns.filter(node => node.tagName === "time").map(node => [attr(node,"datetime"),normalized(node)]);
   assert.deepEqual(times(document), times(all(reference)), "publication and committed modification dates survive");
-  const toc = document.find(node => node.tagName === "nav" && attr(node,"aria-label") === "On this page");
+  const toc = document.find(node => node.tagName === "nav" && attr(node,"aria-label") === labels.contents);
   if (headings(previous).length) {
     assert.ok(toc);
     assert.deepEqual(all(toc).filter(node => node.tagName === "a").map(node => attr(node,"href")), headings(previous).map(item => `#${item[1]}`));
@@ -129,7 +134,14 @@ return function check(html) {
   const article = document.find(node => node.tagName === "article");
   assert.ok(article && attr(article,"role") === undefined && attr(article,"tabindex") === undefined);
   assert.ok(!document.some(node => hasClass(node,"sl-blog-preview")), "reading prose is not an archive card");
-  assert.ok(!html.includes("/da/blog/") && !html.includes("sveltekit.start") && !html.includes("PORTAL_"));
+  assert.equal(attr(document.find(node => node.tagName === "html"), "lang"), locale, "the page names the language of the article");
+  const languages = Object.fromEntries(document.filter(node => node.tagName === "link" && attr(node,"rel") === "alternate" && attr(node,"hreflang")).map(node => [attr(node,"hreflang"),attr(node,"href")]));
+  const site = "https://devantler.tech/";
+  assert.deepEqual(languages, {en:site + english, ...(translated ? {da:`${site}da/${english}`} : {}), "x-default":site + english}, "language versions point to each other");
+  const choice = document.filter(node => node.tagName === "a" && ["EN","DA"].includes(normalized(node))).map(node => attr(node,"href"));
+  assert.deepEqual(choice, [`/${english}`, translated ? `/da/${english}` : "/da/"], "the language choice opens the other version");
+  assert.equal(html.includes("/da/blog/"), translated, "only a post with a Danish version names one");
+  assert.ok(!html.includes("sveltekit.start") && !html.includes("PORTAL_"));
 };
 }
 
@@ -204,6 +216,20 @@ if (process.argv[2] === "disabled") {
   const html = readFileSync(new URL(path,candidate), "utf8");
   const check = checker(path);
   check(html);
+  if (html.includes("/da/blog/")) {
+    /** @type {[string,(value:string)=>string,RegExp][]} */
+    const languageMutations = [
+      ["missing Danish language link", v => v.replace('hreflang="da"', 'hreflang="sv"'), /language versions/],
+      ["language choice to the front page", v => v.replace(/href="\/da\/blog\/[^"]*" lang="da"/, 'href="/da/" lang="da"'), /language choice/],
+      ["wrong page language", v => v.replace(/<html lang="(?:en|da)"/, '<html lang="sv"'), /language of the article/],
+    ];
+    for (const [name, mutate, failure] of languageMutations) {
+      const changed = mutate(html);
+      assert.notEqual(changed, html, `mutation must reach actual output: ${name}`);
+      assert.throws(() => check(changed), failure, `reject ${name}`);
+    }
+    console.log(`Svelte reading: three language-version losses rejected on ${path}`);
+  }
   if (path === "blog/autonomous-oss-with-github-agentic-workflows/index.html") {
     /** @type {[string,(value:string)=>string][]} */
     const disclosureMutations = [

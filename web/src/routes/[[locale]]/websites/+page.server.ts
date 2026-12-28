@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
 import { business } from "#lib/business.server.ts";
-import { inquiryDraft, publishedOfferOf } from "#lib/offer-page.server.ts";
+import { guideOf, inquiryDraft, publishedOfferOf } from "#lib/offer-page.server.ts";
 import { websiteFaq } from "../../../../../src/components/business/faq-copy";
 import { coachingCase, coachingCaseId, professionalWork } from "../../../../../src/components/business/professional-work";
 import { websiteCopy } from "../../../../../src/components/business/website-copy";
@@ -25,6 +25,7 @@ export const load: PageServerLoad = ({ params }) => {
     ...publishedOfferOf(locale, "website"),
     costAnswers: answers("first-year", "without-hosting", "hosting-end"),
     readyAnswers: answers("prepare", "domain"),
+    guide: guideOf(locale, "what-to-have-ready-before-you-order-a-website"),
     processTitle: t.processTitle,
     steps: t.steps,
     example: business.coachingCaseEnabled ? {

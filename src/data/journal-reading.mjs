@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, openSync, fstatSync, lstatSync, closeSync, c
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse, parseFragment, serialize } from "parse5";
-import { readJournal, journalPaths } from "./journal.mjs";
+import { danishPosts, readJournal, journalPaths } from "./journal.mjs";
 import { parseFrontmatter } from "./frontmatter.mjs";
 import { markdownToMdast } from "satteri";
 import { bundleJournalDiagrams } from "./journal-diagrams.mjs";
@@ -24,11 +24,13 @@ const text = node => { assert.ok(node, "Journal expected text node missing"); re
 const hasClass = (node, name) => (attr(node, "class") ?? "").split(/\s+/).includes(name);
 /** @param {string|Buffer} value */
 const digest = value => createHash("sha256").update(value).digest("hex");
-/** Admit every eligible article; nested routes need explicit router support before adoption. */
+/** Whether an address belongs to the Danish version of a post. @param {string} href */
+export const isDanish = href => new URL(href, "https://devantler.tech").pathname.startsWith("/da/");
+/** Admit every eligible article and Danish version; nested routes need explicit router support before adoption. */
 export function readingPaths() {
-  const paths = readJournal().map(post => {
+  const paths = [...readJournal(), ...danishPosts()].map(post => {
     const path = new URL(post.href).pathname;
-    assert.match(path, /^\/blog\/[a-z0-9-]+\/$/, "Journal nested reading route needs explicit support");
+    assert.match(path, /^(?:\/da)?\/blog\/[a-z0-9-]+\/$/, "Journal nested reading route needs explicit support");
     return path;
   });
   return paths;
@@ -67,6 +69,9 @@ export function extractReading(html, post, expectedDiagrams = []) {
   assert.equal(bodies.length, 1, "Journal requires one complete reading body");
   const body = bodies[0];
   const nodes = all(body);
+  const danish = isDanish(post.href);
+  // The controls around these two have English labels only, so a Danish version can't use them yet.
+  if (danish) assert.ok(!nodes.some(node => node.tagName === "table" || hasClass(node, "mermaid")), "Journal tables and diagrams need Danish labels first");
   const diagrams = nodes.filter(node => node.tagName === "pre" && hasClass(node, "mermaid"));
   assert.ok(diagrams.every(node => node.childNodes?.every(child => child.nodeName === "#text")), "Journal diagram must contain only authored text");
   assert.deepEqual(diagrams.map(text), expectedDiagrams, "Journal diagram definitions must match the complete authored inventory");
@@ -142,7 +147,8 @@ export function extractReading(html, post, expectedDiagrams = []) {
     assert.ok(href.origin === "https://devantler.tech" && href.pathname.startsWith("/blog/") && text(node).trim(), "Journal adjacent article destination required");
     return {rel:attr(node, "rel"),href:href.href,title:text(node).trim()};
   });
-  assert.ok(adjacent.length && new Set(adjacent.map(item => item.rel)).size === adjacent.length, "Journal distinct adjacent articles required");
+  // A Danish version stands alone: the next and previous posts are in English.
+  assert.ok(danish ? adjacent.length === 0 : adjacent.length && new Set(adjacent.map(item => item.rel)).size === adjacent.length, "Journal distinct adjacent articles required");
   const metadata = document.filter(node => node.tagName === "meta" &&
     (attr(node, "property")?.startsWith("og:") || ["author", "twitter:card", "twitter:image"].includes(attr(node, "name") ?? "")))
     .map(node => ({name:attr(node,"name"),property:attr(node,"property"),content:attr(node,"content")}));
@@ -232,7 +238,7 @@ export async function captureReadingReference() {
     }
     return {path,...post,...reading,html:serialize(fragment)};
   };
-  const readings = readJournal().filter(post => paths.includes(new URL(post.href).pathname)).map(projectReading);
+  const readings = [...readJournal(), ...danishPosts()].map(projectReading);
   // Keep canonical sharing/schema image URLs reachable too, not only body images.
   const metadataImages = new Set(["/author.png"]);
   for (const reading of readings) {

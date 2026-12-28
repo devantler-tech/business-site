@@ -31,6 +31,7 @@
         <p>{data.offer.demoText}</p>
         <p><a href={data.demoHref}>{data.offer.demoLabel}</a></p>
       {/if}
+      {#if data.guide}<p><a href={data.guide.href}>{data.guide.title}</a></p>{/if}
     </section>
   </main>
 </Shell>

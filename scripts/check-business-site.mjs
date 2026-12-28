@@ -12,7 +12,7 @@ import { readerText } from './reader-text.mjs';
 import { publicEntries } from '../web/public-selection.ts';
 import { journalPaths } from '../src/data/journal.mjs';
 import { isVisible, launchOffered, openForProjectsFrom } from '../src/data/schedule.mjs';
-import { readingPaths } from '../src/data/journal-reading.mjs';
+import { isDanish, readingPaths } from '../src/data/journal-reading.mjs';
 
 const [directory, ...extraArguments] = process.argv.slice(2);
 assert.ok(directory && extraArguments.length === 0, 'Usage: check-business-site.mjs <build-directory>');
@@ -165,7 +165,7 @@ for (const locale of ['en', 'da']) {
   }
 }
 
-for (const path of [...journalPaths(), ...readingPaths()]) navigation(all(parse(pageAt(path))), 'en');
+for (const path of [...journalPaths(), ...readingPaths()]) navigation(all(parse(pageAt(path))), isDanish(path) ? 'da' : 'en');
 const covers = await readJournalCovers(resolve(fileURLToPath(new URL('..', import.meta.url))));
 const paths = new Set(), pixels = new Set();
 // The cover of a draft or a scheduled post is checked as a source asset, but no page is built for it yet.

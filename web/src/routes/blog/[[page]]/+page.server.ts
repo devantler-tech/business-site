@@ -9,7 +9,7 @@ export const load = ({ params }: { params: { page?: string } }) => {
   if (params.page && !/^\d+$/.test(params.page)) {
     const reading = readings?.find(item => item.path === `/blog/${params.page}/`)
     if (!reading) error(404)
-    return { kind: 'reading' as const, reading }
+    return { kind: 'reading' as const, reading, translated: readings?.some(item => item.path === `/da${reading.path}`) }
   }
   let archive
   try { archive = paginateJournal(posts, params.page) }
