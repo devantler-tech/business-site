@@ -42,6 +42,9 @@ func parseProjectRepository(r *http.Request) (string, bool) {
 	return "devantler-tech/" + strings.TrimSuffix(strings.TrimSuffix(name, "/"), ".git"), true
 }
 
+// projectRepositoryLock orders two entries of the same repository, which belong to different projects.
+const projectRepositoryLock = 1869820538
+
 // recordProjectRepository adds the repository of an ordered project. The newest entry
 // applies, so a correction is another entry and the same name again changes nothing.
 func (s *Foundation) recordProjectRepository(ctx context.Context, p Principal, id, repository string, check workResponseCheck) error {
@@ -56,6 +59,10 @@ func (s *Foundation) recordProjectRepository(ctx context.Context, p Principal, i
 	current, err := readProjectRepository(review.ctx, review.tx, id, review.client)
 	if err != nil {
 		return err
+	}
+	// Two operators can give the same repository to two customers at once. The second waits and is refused.
+	if _, err := review.tx.Exec(review.ctx, `SELECT pg_advisory_xact_lock($1,hashtext($2))`, projectRepositoryLock, repository); err != nil {
+		return errTriageStorage
 	}
 	var taken bool
 	if err := review.tx.QueryRow(review.ctx, `SELECT EXISTS(SELECT 1 FROM portal_work_targets other WHERE other.repository=$2 AND other.client_id<>$1
