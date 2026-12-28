@@ -66,6 +66,8 @@ func runCommand(ctx, serving context.Context, args []string, output io.Writer, l
 	migrationProjection := options.String("migration-database-projection", "", "migration connection file in a Kubernetes Secret projection for the non-root job group")
 	retention := options.Bool("retention-purge", false, "delete former clients' portal records and closed content reports after their retention periods, without serving HTTP")
 	weekly := options.Bool(weeklyNumbersOption, false, "report the last two weeks as business totals, without serving HTTP")
+	oldEnquiry := options.Bool(oldEnquiriesOption, false, "count old enquiries in the business mailbox, without serving HTTP")
+	mailbox := options.String(mailboxOption, "", "read-only mailbox sign-in for --old-enquiries from a confined projection")
 	retentionCheck := options.String(retentionCheckOption, "", "check customer sign-in deadlines using only a confined read projection")
 	companyWorkspaceGrant := options.Bool(companyWorkspaceGrantOption, false, "approve internal orders for the company workspace as the migration owner")
 	publicHost := options.String("public-host", "", "public site host; with --portal-host, each host redirects the other's pages")
@@ -143,6 +145,9 @@ func runCommand(ctx, serving context.Context, args []string, output io.Writer, l
 	}
 	if seen[weeklyNumbersOption] != 0 {
 		return weeklyNumbers(ctx, seen, *weekly, *migrationFile, *migrationProjection, "/dev/termination-log", output)
+	}
+	if seen[oldEnquiriesOption]+seen[mailboxOption] != 0 {
+		return oldEnquiries(ctx, seen, *oldEnquiry, *migrationFile, *migrationProjection, *mailbox, "/dev/termination-log", output)
 	}
 	if seen[companyWorkspaceGrantOption] != 0 {
 		return grantCompanyWorkspace(ctx, seen, *companyWorkspaceGrant, *migrationFile, *migrationProjection, output)

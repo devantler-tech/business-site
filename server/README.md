@@ -359,6 +359,35 @@ kubectl -n business-site get pods -l app.kubernetes.io/component=weekly-numbers 
 
 The totals can describe a single customer while there are few. Don't publish them.
 
+### Old enquiries
+
+The privacy notice says that an enquiry without an agreement is deleted six months after the last
+contact (#1804). The exclusive one-shot `--old-enquiries` mode counts them, so that the maintainer
+knows when to look. It takes the same connection options as the weekly numbers and
+`--mailbox-projection` with the mailbox sign-in. It prints two numbers and the dates of the last contact:
+
+```text
+old-enquiries/v1 checked=2027-07-15
+old 1
+unsure 1
+old-last-contact 2027-01-15
+unsure-last-contact 2026-11-15
+```
+
+- **`old`** began with one of the website's email drafts, and nobody has written for six months. Contact
+  with the same person in another conversation counts too.
+- **`unsure`** is just as old, but can also be something else: another subject, someone who signed in to
+  the portal without ordering, or a conversation moved to a folder of its own.
+- **Not counted:** customers with an accepted offer or an order, newsletters and automatic mail without
+  an answer from us, and everything in the bin or among the spam.
+- **It only reads,** and only folders and message headers. No name, address, subject or text is shown or logged.
+- **A failure** says `unknown`, never 0, and the command fails. A mailbox that changes while it is read is
+  read again, up to three times.
+
+The sign-in is one JSON object with the keys `origin` (such as `https://mail.example.com`), `address`,
+`username` and `password`. It needs read access to mail and nothing else. No job runs this yet: it waits
+for that access.
+
 ### Separate native identity preparation job
 
 The verified application executable accepts the exclusive `--identity-materialize`
