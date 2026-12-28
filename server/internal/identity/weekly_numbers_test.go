@@ -45,6 +45,14 @@ func (s weeklySeed) request(client string, at time.Time, project any) string {
 	return id
 }
 
+func (s weeklySeed) share(request, client string, at time.Time) {
+	s.exec(`INSERT INTO portal_proposals(request_id,client_id,version,expected_version,submission_key,operator_issuer,operator_subject,
+ scope,deliverables,currency,one_time_minor,monthly_minor,one_time_terms,monthly_terms,prepared_at)
+ VALUES($1,$2,1,0,$3,'i','s','scope','deliverables','DKK',0,0,'once','monthly',$4)`, request, client, secret(), at)
+	s.exec(`INSERT INTO portal_proposal_visibility(request_id,client_id,event,expected_event,proposal_version,expected_proposal,action,submission_key,operator_issuer,operator_subject,recorded_at)
+ VALUES($1,$2,1,0,1,1,'share',$3,'i','s',$4)`, request, client, secret(), at)
+}
+
 func (s weeklySeed) order(client, collection string, monthly int64, at time.Time) string {
 	id := secret()
 	s.exec(`INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from,placed_at)
@@ -86,8 +94,9 @@ func (s weeklySeed) week(client, collection string) {
 	request := s.request(client, weeklyDay(5), nil)
 	// A project that the operator started is not a request from the customer.
 	s.exec(`UPDATE portal_requests SET started_by_operator=true WHERE id=$1`, s.request(client, weeklyDay(5), nil))
+	s.share(request, client, weeklyDay(6))
 	s.exec(`INSERT INTO portal_proposal_visibility(request_id,client_id,event,expected_event,proposal_version,expected_proposal,action,submission_key,operator_issuer,operator_subject,recorded_at)
- VALUES($1,$2,1,0,1,1,'share',$3,'i','s',$4),($1,$2,2,1,1,1,'withdraw',$5,'i','s',$4)`, request, client, secret(), weeklyDay(6), secret())
+ VALUES($1,$2,2,1,1,1,'withdraw',$3,'i','s',$4)`, request, client, secret(), weeklyDay(6))
 	s.exec(`INSERT INTO portal_proposal_acceptances(id,request_id,client_id,client_issuer,client_subject,context_key,proposal_version,visibility_event,content_hash,recorded_at)
  VALUES($1,$2,$3,'https://fixture.invalid','Fictional Freja',$4,1,1,encode(sha256('offer'),'hex'),$5)`, secret(), request, client, secret(), weeklyDay(7))
 	order := s.order(client, collection, 9900, weeklyDay(7))
@@ -160,18 +169,38 @@ func TestWeeklyNumbersCountOneOfEach(t *testing.T) {
 		wantWeek(t, got, map[string]string{
 			"weekly-numbers/v1": "week=2027-01-04..2027-01-10 before=2026-12-28..2027-01-03",
 			"requests":          "1 0", "pace-requests": "1 0", "offers-shared": "1 0", "offers-accepted": "1 0",
+			"requests-waiting": "0 0", "offers-waiting": "0 0",
 			"orders": "2 0", "orders-withdrawn": "1 0", "orders-delivered": "1 0",
 			"hosting-running": "1 0", "hosting-started": "1 0", "hosting-ended": "0 0",
 			"pace-running": "1 0", "pace-started": "1 0", "pace-ended": "0 0",
 			"paid-dkk": "2995.00 0.00", "card-refunded-dkk": "25.50 0.00", "card-lost-dkk": "7.00 0.00",
 		})
-		if len(got) != 17 {
-			t.Errorf("the report has %d lines, and this test knows 17", len(got))
+		if len(got) != 19 {
+			t.Errorf("the report has %d lines, and this test knows 19", len(got))
 		}
 		_, lines, _ := strings.Cut(report.String(), "\n")
 		if !regexp.MustCompile(`\A([a-z-]+ [0-9.]+ [0-9.]+\n)+\z`).MatchString(lines) || len(report.String()) > 4096 {
 			t.Error("the report holds more than fixed names and numbers, or doesn't fit the job's status")
 		}
+	})
+}
+
+func TestWeeklyNumbersSnapshotsWaitingAtWeekEnds(t *testing.T) {
+	weeklyTrial(t, func(s weeklySeed) {
+		const client = "fictional-client"
+		old := weeklyDay(1).AddDate(0, 0, -7)
+		answered := s.request(client, old, nil)
+		s.share(answered, client, old)
+		s.exec(`INSERT INTO portal_proposal_acceptances(id,request_id,client_id,client_issuer,client_subject,context_key,proposal_version,visibility_event,content_hash,recorded_at)
+ VALUES($1,$2,$3,'https://fixture.invalid','Fictional Freja',$4,1,1,encode(sha256('offer'),'hex'),$5)`, secret(), answered, client, secret(), weeklyDay(5))
+		s.share(s.request(client, weeklyDay(2), nil), client, weeklyDay(2))
+		closed := s.request(client, old, nil)
+		s.exec(`INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject,closed_at)
+ VALUES($1,$2,'i','s',$3)`, closed, client, weeklyDay(5))
+		s.request(client, weeklyDay(6), nil)
+		s.request(client, weeklyDay(7), nil)
+		s.request(client, weeklyDay(8), nil)
+		wantWeek(t, readWeek(t, s.tx), map[string]string{"requests-waiting": "1 1", "offers-waiting": "1 1"})
 	})
 }
 
