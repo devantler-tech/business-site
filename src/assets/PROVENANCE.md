@@ -73,6 +73,12 @@ sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-open-f
 to WebP with `sharp`. It contains no generated imagery, text or logos. An image-tool cover in the
 series style may replace it.
 
+`editorial/journal-who-owns-it.webp` was made on 2026-12-28 (Claude Code) in the same way as
+`editorial/journal-connect-two-systems.webp` below: a key with a tag on a sheet of paper, drawn by
+hand in SVG and rendered to an opaque 1440×810 WebP with `sharp`. It contains no generated
+imagery, text or logos. The key and the tag fit in the 1200×630 sharing crop. An image-tool cover
+in the series style may replace it.
+
 `editorial/journal-connect-two-systems.webp` is another exception, made on 2026-12-28 (Claude
 Code): two trays joined by a rail, drawn by hand in SVG in the series palette, with paper and
 desk grain from SVG noise filters, and rendered to an opaque 1440×810 WebP with `sharp`. It

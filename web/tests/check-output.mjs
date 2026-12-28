@@ -225,11 +225,12 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
 }
 
-/** The website, web-app and integration pages lead to the post for their buyers, in the page's own language, once it is visible. */
+/** The website, web-app, integration and terms pages lead to the post for their buyers, in the page's own language, once it is visible. */
 for (const [released, route, id] of /** @type {[boolean, string, string][]} */ ([
   [websiteOffer, "websites", "what-to-have-ready-before-you-order-a-website"],
   [webAppOffer, "web-apps", "when-a-web-app-beats-a-shared-spreadsheet"],
   [integrationOffer, "integrations", "when-to-connect-two-systems"],
+  [process.env.FEATURE_COMPANY_IDENTITY === "true", "terms", "who-owns-the-website-you-pay-for"],
 ])) for (const locale of ["", "da/"]) {
   const html = await readOutputPage(`${locale}${route}/index.html`, released, "missing offer page");
   if (html === null) continue;
