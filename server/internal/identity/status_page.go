@@ -34,7 +34,7 @@ const overdueOrderMail = `SELECT EXISTS (SELECT 1 FROM (
  ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours')`
 
 // overdueCustomerMail reports whether another email a customer waits for keeps
-// failing: a paid invoice or an offer that was refused and has waited between
+// failing: a paid invoice, an offer or news about a project that was refused and has waited between
 // 5 minutes and 24 hours, or an invitation given up within the last 24 hours. An
 // email that was never tried is left out, because its feature may be switched off.
 const overdueCustomerMail = `SELECT EXISTS (SELECT 1 FROM (
@@ -42,6 +42,8 @@ const overdueCustomerMail = `SELECT EXISTS (SELECT 1 FROM (
  WHERE i.state='queued' AND i.failed_attempts>0
  UNION ALL
  SELECT q.queued_at FROM portal_offer_mails q WHERE q.state='queued' AND q.failed_attempts>0
+ UNION ALL
+ SELECT q.queued_at FROM portal_progress_mails q WHERE q.state='queued' AND q.failed_attempts>0
  ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours')
  OR EXISTS (SELECT 1 ` + pendingWorkspaceInvitationMail + `
  AND NOT n.submission_unconfirmed AND n.attempt_count>=3 + n.operator_retry::int

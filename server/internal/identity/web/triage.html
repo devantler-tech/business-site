@@ -33,11 +33,11 @@
   <ul>
   {{range .}}<li>{{if not $.Detail}}<a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a>: {{end}}{{if eq $.Lang `da`}}{{template "payment-attention-da" .}}{{else}}{{template "payment-attention-en" .}}{{end}}</li>
   {{end}}</ul>
-</section>{{end}}{{- /* cspell:words retur markér mailen løst disse forkert frem kopi rette stående */ -}}{{with .FailingMail}}<section class="mail-attention" aria-labelledby="mail-attention-title">
+</section>{{end}}{{- /* cspell:words håndteret mangler retur markér mailen løst disse forkert frem kopi rette stående */ -}}{{with .FailingMail}}<section class="mail-attention" aria-labelledby="mail-attention-title">
   <h2 id="mail-attention-title">{{if eq $.Lang `da`}}E-mails, der ikke når frem{{else}}Email that does not arrive{{end}}</h2>
-  <p>{{if eq $.Lang `da`}}Vi prøver igen hver time. Er kundens adresse forkert, så bed kunden om at rette den. Fakturaer og tilbud sendes så til den nye adresse. Send selv en kopi af de andre e-mails; de bliver stående på listen.{{else}}We try again every hour. If the customer’s address is wrong, ask them to correct it. Invoices and offers then go to the new address. Send a copy of the other emails yourself; they stay on this list.{{end}}</p>
+  <p>{{if eq $.Lang `da`}}Vi prøver igen hver time. Er kundens adresse forkert, så bed kunden om at rette den. Fakturaer, tilbud og nyt om projektet sendes så til den nye adresse. Send selv en kopi af de andre e-mails; de bliver stående på listen.{{else}}We try again every hour. If the customer’s address is wrong, ask them to correct it. Invoices, offers and project news then go to the new address. Send a copy of the other emails yourself; they stay on this list.{{end}}</p>
   <ul>
-  {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a>: {{if eq .Kind `withdrawal-receipt`}}{{if eq $.Lang `da`}}kvittering for fortrydelse{{else}}withdrawal receipt{{end}}{{else if eq .Kind `invoice`}}{{if eq $.Lang `da`}}faktura{{else}}invoice{{end}}{{else if eq .Kind `offer`}}{{if eq $.Lang `da`}}besked om tilbuddet{{else}}email about the offer{{end}}{{else if eq .Kind `pace-confirmation`}}{{if eq $.Lang `da`}}bekræftelse af Pace-ændring{{else}}Pace change confirmation{{end}}{{else if eq .Kind `pace-withdrawal`}}{{if eq $.Lang `da`}}kvittering for fortrydelse af Pace{{else}}Pace withdrawal receipt{{end}}{{else}}{{if eq $.Lang `da`}}ordrebekræftelse{{else}}order confirmation{{end}}{{end}}</li>
+  {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a>: {{if eq .Kind `withdrawal-receipt`}}{{if eq $.Lang `da`}}kvittering for fortrydelse{{else}}withdrawal receipt{{end}}{{else if eq .Kind `invoice`}}{{if eq $.Lang `da`}}faktura{{else}}invoice{{end}}{{else if eq .Kind `offer`}}{{if eq $.Lang `da`}}besked om tilbuddet{{else}}email about the offer{{end}}{{else if eq .Kind `progress`}}{{if eq $.Lang `da`}}besked om projektet{{else}}email about the project{{end}}{{else if eq .Kind `pace-confirmation`}}{{if eq $.Lang `da`}}bekræftelse af Pace-ændring{{else}}Pace change confirmation{{end}}{{else if eq .Kind `pace-withdrawal`}}{{if eq $.Lang `da`}}kvittering for fortrydelse af Pace{{else}}Pace withdrawal receipt{{end}}{{else}}{{if eq $.Lang `da`}}ordrebekræftelse{{else}}order confirmation{{end}}{{end}}</li>
   {{end}}</ul>
 </section>{{end}}{{with .ReturnedMail}}<section class="mail-attention" aria-labelledby="returned-mail-title">
   <h2 id="returned-mail-title">{{if eq $.Lang `da`}}E-mails, der kom retur{{else}}Returned emails{{end}}</h2>
@@ -157,6 +157,7 @@
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
   {{if .Progress.HasActivity}}{{template "project-progress-entries" .}}{{end}}
+  {{with .Progress.Mail}}<p>{{if eq . `sent`}}{{if eq $.Lang `da`}}Kunden har fået en e-mail om det.{{else}}The customer has been emailed about this.{{end}}{{else if eq . `queued`}}{{if eq $.Lang `da`}}E-mailen til kunden er på vej.{{else}}The email to the customer is on its way.{{end}}{{else if eq . `retrying`}}{{if eq $.Lang `da`}}E-mailen til kunden kunne ikke sendes. Portalen prøver igen.{{else}}The email to the customer could not be sent. The portal will try again.{{end}}{{else if eq . `unconfirmed`}}{{if eq $.Lang `da`}}Det er usikkert, om e-mailen til kunden nåede frem. Skriv selv til kunden.{{else}}It is uncertain whether the email reached the customer. Write to them yourself.{{end}}{{else}}{{if eq $.Lang `da`}}Kunden har ikke fået en e-mail om det.{{else}}The customer was not emailed about this.{{end}}{{end}}</p>{{end}}
   {{if .Progress.CloseoutNote}}
   <h3>{{if eq .Lang `da`}}Note om leveringen{{else}}Delivery note{{end}}</h3>
   <p class="request-brief">{{.Progress.CloseoutNote}}</p>
@@ -164,6 +165,16 @@
   {{if .Progress.Feedback}}
   <h3>{{if eq .Lang `da`}}Kundens feedback{{else}}Customer feedback{{end}}</h3>
   {{template "recorded-project-feedback" .}}
+  {{if .Progress.Feedback.Open}}
+  <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/feedback-handled">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <p>{{if eq .Lang `da`}}Svar kunden først.{{else}}Answer the customer first.{{end}}</p>
+    <button type="submit">{{if eq .Lang `da`}}Markér svaret som håndteret{{else}}Mark the answer as dealt with{{end}}</button>
+  </form>
+  {{else if .Progress.Feedback.Handled}}
+  <p>{{if eq .Lang `da`}}Håndteret den{{else}}Dealt with on{{end}} <time datetime="{{.Progress.Feedback.Handled.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Progress.Feedback.HandledDate .Lang}}</time>.</p>
+  {{end}}
   {{end}}
   {{with .Progress.Confirmable}}
   <h3 id="review-delivery" tabindex="-1">{{if eq $.Lang `da`}}Overdragelse til kunden{{else}}Customer handoff{{end}}</h3>
@@ -452,6 +463,7 @@
       {{$missingDelivery := "Missing delivery window"}}{{if eq .Lang `da`}}{{$missingDelivery = "Mangler leveringsfrist"}}{{end}}{{if eq .OfferFilter `missing-delivery-window`}}<option value="missing-delivery-window" selected>{{$missingDelivery}}</option>{{else}}<option value="missing-delivery-window">{{$missingDelivery}}</option>{{end}}
       {{- if not .PracticeRequests}}
       {{$deliveryReview := "Delivery ready for review"}}{{if eq .Lang `da`}}{{$deliveryReview = "Levering klar til gennemgang"}}{{end}}{{if eq .OfferFilter `delivery-review`}}<option value="delivery-review" selected>{{$deliveryReview}}</option>{{else}}<option value="delivery-review">{{$deliveryReview}}</option>{{end}}
+      {{$feedback := "Customer needs an answer"}}{{if eq .Lang `da`}}{{$feedback = "Kunden mangler svar"}}{{end}}{{if eq .OfferFilter `feedback`}}<option value="feedback" selected>{{$feedback}}</option>{{else}}<option value="feedback">{{$feedback}}</option>{{end}}
       {{- if or .SignUpOpen (eq .OfferFilter `new-customer`)}}
       {{$newCustomer := "New customers without an order"}}{{if eq .Lang `da`}}{{$newCustomer = "Nye kunder uden en ordre"}}{{end}}{{if eq .OfferFilter `new-customer`}}<option value="new-customer" selected>{{$newCustomer}}</option>{{else}}<option value="new-customer">{{$newCustomer}}</option>{{end}}
       {{- end}}
@@ -474,6 +486,8 @@
       <p class="operator-inbox-workspace">
         {{- with .ProjectTitle}}<span>Pace · {{.}}</span>{{end}}
         {{if .Inbox.Workspace}}{{.Inbox.Workspace}}{{else if $.PracticeRequests}}{{if eq $.Lang `da`}}Kundevisning{{else}}Client Preview{{end}}{{else}}{{if eq $.Lang `da`}}Arbejdsområde uden navn{{else}}Unnamed workspace{{end}}{{end}}
+        {{- if .Inbox.NeedsAnswer}}
+        <span>{{if eq $.Lang `da`}}Kunden mangler svar{{else}}Customer needs an answer{{end}}</span>{{end}}
         {{- if .Inbox.NewCustomer}}
         <span>{{if eq $.Lang `da`}}Ny kunde{{else}}New customer{{end}}</span>{{end}}
         <span>{{if eq .Product `website`}}{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product `app`}}{{if eq $.Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Product `other`}}{{if eq $.Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq $.Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</span>

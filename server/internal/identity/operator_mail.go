@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning
+// cspell:words svaret levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning
 
 import (
 	"context"
@@ -38,6 +38,7 @@ var operatorMailTexts = map[string][2]string{
 	"declined":   {"Et tilbud er afvist", "En kunde har afvist dit tilbud."},
 	"order":      {"Ny bestilling i portalen", "En kunde har afgivet en bestilling."},
 	"withdrawal": {"En kunde har fortrudt en aftale", "En kunde har fortrudt en aftale."},
+	"feedback":   {"En kunde har svaret på en levering", "En kunde har svaret på en levering og har brug for dig."},
 }
 
 // EnableOperatorMail emails the operator at to about customers' actions. Without it
@@ -65,6 +66,8 @@ var queueOperatorMail = `INSERT INTO portal_operator_mails(kind,request_id,versi
  SELECT 'order',request_id,0 FROM portal_orders WHERE placed_at>clock_timestamp()-interval '7 days'
  UNION ALL
  SELECT 'withdrawal',o.request_id,0 FROM portal_order_withdrawals w JOIN portal_orders o ON o.id=w.order_id WHERE w.withdrawn_at>clock_timestamp()-interval '7 days'
+ UNION ALL
+ SELECT 'feedback',request_id,0 FROM portal_project_feedback WHERE outcome<>'works' AND received_at>clock_timestamp()-interval '7 days'
  ON CONFLICT DO NOTHING`
 
 // queueReportMail finds the reports that have no email yet. The reports that arrive

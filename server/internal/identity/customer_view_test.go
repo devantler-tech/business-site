@@ -73,6 +73,9 @@ func newCustomerViews(t *testing.T) *customerViews {
 	}
 	cardBillingFixture(t, b)
 	linkFixtureBillingContact(t, b, "fixture-customer")
+	if err := b.svc.LinkProjectCode(outsideProjectCode{}); err != nil {
+		t.Fatal(err)
+	}
 	// Startup gives both views the same public origin before the preview is linked.
 	b.linkPublicSite()
 	begin, policy := appointmentHoldFixture(t)
@@ -494,6 +497,8 @@ func (v *customerViews) finish() {
 	v.deliver(website)
 	v.open("/requests/" + website + "?lang=da")
 	v.open("/requests/" + website + "?lang=en")
+	v.submit("/requests/{id}/code", website, nil)
+	v.open("/requests/" + website + "?lang=en")
 	v.submit("/requests/{id}/feedback", website, func(form url.Values) {
 		form.Set("outcome", "problem")
 		form.Set("details", "Fictional feedback for this delivery.")
@@ -614,6 +619,8 @@ func (v *customerViews) acknowledgePaceChange(website string) {
 func (v *customerViews) deliver(id string) {
 	v.t.Helper()
 	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		fixtureExec(v.t, owner, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
+ SELECT id,client_id,'devantler-tech/fictional-project','fixture','operator' FROM portal_requests WHERE id=$1`, id)
 		seedVerifiedDelivery(v.t, owner, id)
 	}
 }

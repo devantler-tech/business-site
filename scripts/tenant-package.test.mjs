@@ -566,12 +566,11 @@ for (const [name, mutate] of [
   });
 }
 
-test("the sign-in deadline check cannot run, switch identities or disclose logs", () => {
+test("the sign-in deadline check cannot stop, switch identities or disclose logs", () => {
   const input = render();
   assert.equal(check(input).status, 0);
   const changes = [
-    ["unpaused schedule", (cron) => { cron.suspend = false; }],
-    ["implicitly active schedule", (cron) => { delete cron.suspend; }],
+    ["paused schedule", (cron) => { cron.suspend = true; }],
     ["wrong clock", (cron) => { cron.timeZone = "UTC"; }],
     ["overlap", (cron) => { cron.concurrencyPolicy = "Allow"; }],
     ["automatic retry", (cron) => { cron.jobTemplate.spec.backoffLimit = 1; }],

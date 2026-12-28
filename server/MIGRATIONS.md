@@ -959,3 +959,24 @@ The migration adds a table for two things the operator records on a decision: th
 told in another way because the email failed, and that somebody complained. A row holds the day and a short note, and
 goes with the report. The yearly deletion reads both. The runtime may read and add rows, never change them, and
 nothing is backfilled. Apply v123 to both stores before deploying the runtime.
+
+## v124 emails the customer when their project needs them
+
+The migration adds a queue with one row per email about a project that waits for the customer, is ready for their
+review or is delivered. A row goes with its request and holds no address and nothing from the project. Nothing is
+backfilled, so earlier changes get no email. The runtime gets SELECT, INSERT and UPDATE on the queue. Apply v124 to
+both stores before deploying the runtime.
+
+## v125 follows up when a customer is not happy with a delivery
+
+The migration gives the list from v115 room for a customer's answer to a delivery, and adds a table that says when
+the operator dealt with one. A row holds nothing from the answer and goes with it. Nothing is backfilled, but answers
+from the last seven days are announced. The runtime may read and add rows, never change them. Apply v125 to both
+stores before deploying the runtime.
+
+## v126 lets a customer download their project's code
+
+The migration adds a function that names a delivered project's repository to a current member of its workspace, and
+a table with one row per download: the member, the repository, the revision and the time. A row goes with its
+request. Nothing is backfilled. The runtime may call the function and read and add rows, never change them. Apply
+v126 to both stores before deploying the runtime.

@@ -609,6 +609,21 @@ It goes away when the customer corrects the address, or when the operator choose
 recorded and handled it. An invoice has its own address when the customer entered one, so only that address settles it.
 Customers never see it. An email that nobody can match to a customer stays in the mailbox.
 
+### Emails about a project
+
+The customer gets a short email when the operator says that the project waits for their input or is ready for their
+review, and when it is delivered in full or in part. It links to the request and holds nothing from the project. It
+uses the language and the address of the [offer email](PROPOSALS.md#email-when-an-offer-is-shared), and is tried
+again in the same way.
+
+- The email is queued in the transaction that changes the project (`portal_progress_mails`, migration v124), once per
+  change. The change never waits for the email. A portal without a mail sender, and the practice workspace, queue nothing.
+- An email that no longer helps is not sent: the status moved on, the order was withdrawn, the request or workspace was
+  closed, nobody has access, or three days have passed.
+- A project with Pace is marked complete after the customer has answered on the delivery. That gives its own email
+  about when Pace starts, and a delivery email that hasn't gone out by then is dropped.
+- The operator's page says how the email went, and the request list names one that keeps failing.
+
 ### Emails to the operator
 
 With `PORTAL_OPERATOR_MAIL` set, the operator gets a short Danish email for each new request, accepted or
@@ -626,6 +641,9 @@ way. Without the setting nothing is recorded or sent.
   comes an hour after the last one at the earliest, with everything reported since.
 - Customers who open a workspace themselves share one email as well (migration v121): it says how many they are and
   how many requests they sent before their first order. The next one comes an hour later at the earliest.
+- A customer who answers that a delivery has a problem, or that they have a question, gives one email (migration
+  v125). An answer that it works gives none. The request list marks the request and can show only these, until the
+  operator chooses *Mark the answer as dealt with* on the request (`portal_feedback_follow_ups`).
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
