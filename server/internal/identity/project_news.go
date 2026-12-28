@@ -51,16 +51,19 @@ var newsPicture = regexp.MustCompile(`^([a-z0-9-]{1,70})-([0-9a-f]{12})\.jpg$`)
 
 var newsWebsite = regexp.MustCompile(`^https://[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 
-// queueLateNewsMail tells the operator once when a post has waited six hours for its website,
-// which fetches every hour. The version is the minute the oldest waiting post was saved in, so
-// the next post to wait that long is announced again.
-const queueLateNewsMail = `INSERT INTO portal_operator_mails(kind,request_id,version)
- SELECT 'news-late',request_id,(extract(epoch FROM min(p.saved_at))/60)::integer
+// lateNews finds the websites with a post that has waited six hours for them. A website fetches
+// every hour. The version is the minute the oldest waiting post was saved in, so the next post
+// to wait that long is announced again.
+const lateNews = `SELECT 'news-late',request_id,(extract(epoch FROM min(p.saved_at))/60)::integer
  FROM portal_news_posts p JOIN portal_news_sites s USING (request_id,client_id)
  WHERE s.website IS NOT NULL AND p.saved_at>coalesce(s.shown_at,'-infinity') AND p.saved_at<=clock_timestamp()-interval '6 hours'
   AND p.texts ?& string_to_array(s.languages,',')
   AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings x WHERE x.workspace_id=s.client_id AND x.closed_at IS NOT NULL)
- GROUP BY request_id
+ GROUP BY request_id`
+
+// queueLateNewsMail queues one email for each of them.
+const queueLateNewsMail = `INSERT INTO portal_operator_mails(kind,request_id,version)
+ ` + lateNews + `
  ON CONFLICT DO NOTHING`
 
 // newsText is a post in one language. Words say what its picture shows.
@@ -735,6 +738,10 @@ func (s *Foundation) openNews(ctx context.Context, p Principal, id string, site 
 		return err
 	}
 	defer review.close()
+	last, err := readNewsSite(review.ctx, review.tx, id, review.client)
+	if err != nil {
+		return err
+	}
 	tag, err := review.tx.Exec(review.ctx, `INSERT INTO portal_news_sites(request_id,client_id,address,languages,website)
  SELECT $1,$2,$3,$4,nullif($5,'') WHERE EXISTS(SELECT 1 FROM portal_orders WHERE (request_id,client_id)=($1,$2))
   AND NOT EXISTS(SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))
@@ -745,6 +752,14 @@ func (s *Foundation) openNews(ctx context.Context, p Principal, id string, site 
 	}
 	if tag.RowsAffected() != 1 {
 		return errProposalConflict
+	}
+	if last.Languages != "" && last.Languages != site.Languages {
+		// The website gets other posts or other texts now, so it has none of them yet.
+		if _, err := review.tx.Exec(review.ctx, `UPDATE portal_news_posts p SET saved_at=statement_timestamp()+n.place*interval '1 microsecond'
+ FROM (SELECT post,row_number() OVER (ORDER BY saved_at) AS place FROM portal_news_posts WHERE (request_id,client_id)=($1,$2)) n
+ WHERE (p.request_id,p.client_id,p.post)=($1,$2,n.post)`, id, review.client); err != nil {
+			return errTriageStorage
+		}
 	}
 	return s.finishWorkResponse(review.ctx, p, review.tx, s.newsReady, time.Time{}, review.viewer.Client, check)
 }

@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words aftenen åbningstider åbent velkommen mandag tirsdag kursus mødes torvet overtaget skrevet boern fiktiv nyhed nyheder aabningstider børn ø skolen første foerste anden tekst rettet når ikke frem kunde
+// cspell:words aftenen åbningstider åbent velkommen mandag tirsdag kursus mødes torvet overtaget skrevet boern fiktiv nyhed nyheder aabningstider børn ø skolen første foerste anden tekst rettet tredje når ikke frem kunde
 
 import (
 	"bytes"
@@ -447,10 +447,16 @@ const newsLateSubject = "En nyhed når ikke frem til hjemmesiden"
 // followFixtureNews tells the portal the address of the website, as the operator.
 func followFixtureNews(t *testing.T, b *browserFixture, operator *http.Client, website string, want int) {
 	t.Helper()
+	saveFixtureNewsSite(t, b, operator, "da", website, want)
+}
+
+func saveFixtureNewsSite(t *testing.T, b *browserFixture, operator *http.Client, languages, website string, want int) {
+	t.Helper()
 	customer := b.client
 	defer func() { b.client = customer }()
 	b.client = operator
 	form := workNativeForm(t, mustPage(t, b, progressOperatorPath+"?lang=en"), "news")
+	form.Set("languages", languages)
 	form.Set("website", website)
 	if status, _, _ := b.request(http.MethodPost, progressOperatorPath+"/news", form, b.site.URL); status != want {
 		t.Fatalf("saving the website %q returned %d, want %d", website, status, want)
@@ -522,6 +528,11 @@ func TestTheOperatorIsToldWhenAPostDoesNotReachTheWebsite(t *testing.T) {
 			deliverFixtureMail(t, b, m)
 		}
 	}
+	// Without the feature no website can fetch, so nothing is late.
+	setNewsFlags(t, b, false)
+	age("7 hours")
+	setNewsFlags(t, b, true)
+	assertOperatorSubjects(t, m)
 	age("5 hours")
 	assertOperatorSubjects(t, m)
 	assertNewsStatus(t, b, "On its way to the website")
@@ -554,5 +565,52 @@ func TestNobodyIsToldAboutAPostTheWebsiteCannotHave(t *testing.T) {
 				t.Errorf("%d emails are queued: %v", queued, err)
 			}
 		})
+	}
+}
+
+func TestALateNoticeIsDroppedWhenThePostArrives(t *testing.T) {
+	b, operator, feed := newsFixture(t, "da")
+	followFixtureNews(t, b, operator, "https://kunde.dk", http.StatusSeeOther)
+	postNews(t, b, newsForm(t, b, "", "Nyhed", "Tekst."), http.StatusSeeOther)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `UPDATE portal_news_posts SET saved_at=clock_timestamp()-interval '7 hours'`)
+	fixtureExec(t, owner, queueLateNewsMail)
+	fixtureExec(t, owner, `DELETE FROM portal_operator_mails WHERE kind<>'news-late'`)
+	fetchedNews(t, b, feed+"?shown="+fetchedNews(t, b, feed)[0].Saved)
+	if err := b.svc.EnableOperatorMail(operatorFixtureAddress); err != nil {
+		t.Fatal(err)
+	}
+	m := mailFixture(t, b)
+	deliverFixtureMail(t, b, m)
+	for _, message := range m.messages() {
+		if message.Subject == newsLateSubject {
+			t.Error("the operator was told about a post that is on the website")
+		}
+	}
+}
+
+func TestOtherLanguagesPutEveryPostOnItsWayAgain(t *testing.T) {
+	b, operator, feed := newsFixture(t, "da")
+	followFixtureNews(t, b, operator, "https://kunde.dk", http.StatusSeeOther)
+	for _, title := range []string{"Første", "Anden"} {
+		postNews(t, b, newsForm(t, b, "", title, "Tekst."), http.StatusSeeOther)
+	}
+	// Both languages leave out the posts without an English text. A bilingual one is new and arrives.
+	saveFixtureNewsSite(t, b, operator, "da,en", "https://kunde.dk", http.StatusSeeOther)
+	form := newsForm(t, b, "", "Tredje", "Tekst.")
+	form.Set("title-en", "Third")
+	form.Set("text-en", "Text.")
+	postNews(t, b, form, http.StatusSeeOther)
+	fetchedNews(t, b, feed+"?shown="+fetchedNews(t, b, feed)[0].Saved)
+	assertNewsStatus(t, b, "On the website</a>")
+	saveFixtureNewsSite(t, b, operator, "da", "https://kunde.dk", http.StatusSeeOther)
+	const coming = "On its way to the website"
+	assertNewsStatus(t, b, coming, coming, coming)
+	var order []string
+	for _, post := range fetchedNews(t, b, feed) {
+		order = append(order, post.ID)
+	}
+	if strings.Join(order, " ") != "tredje anden foerste" {
+		t.Errorf("the posts changed places: %v", order)
 	}
 }
