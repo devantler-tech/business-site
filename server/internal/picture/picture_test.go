@@ -12,6 +12,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math/rand/v2"
+	"slices"
 	"testing"
 )
 
@@ -64,6 +65,72 @@ func TestAPublishedPictureIsLightAndHasOnlyItsPixels(t *testing.T) {
 	size, format, err := image.DecodeConfig(bytes.NewReader(published))
 	if err != nil || format != "jpeg" || size.Width != Side || size.Height != 960 {
 		t.Errorf("the website got a %s of %dx%d: %v", format, size.Width, size.Height, err)
+	}
+}
+
+// heldAs says in a JPEG how the camera was held, in either byte order that cameras use.
+func heldAs(file []byte, order binary.AppendByteOrder, name string, orientation uint16) []byte {
+	exif := order.AppendUint16([]byte("Exif\x00\x00"+name), 42)
+	exif = order.AppendUint32(exif, 8)
+	exif = order.AppendUint16(exif, 2)
+	for _, entry := range [][2]uint16{{0x0100, 7}, {0x0112, orientation}} {
+		exif = order.AppendUint16(exif, entry[0])
+		exif = order.AppendUint16(exif, 3)
+		exif = order.AppendUint32(exif, 1)
+		exif = order.AppendUint16(exif, entry[1])
+		exif = order.AppendUint16(exif, 0)
+	}
+	block := binary.BigEndian.AppendUint16([]byte{0xff, 0xe1}, uint16(len(exif)+2)) //nolint:gosec // A short fixture.
+	return slices.Concat(file[:2], block, exif, file[2:])
+}
+
+func TestAPictureIsPublishedTheRightWayUp(t *testing.T) {
+	// Black in the upper left corner, and white everywhere else.
+	drawn := image.NewGray(image.Rect(0, 0, 96, 64))
+	for y := range 64 {
+		for x := range 96 {
+			if x >= 32 || y >= 32 {
+				drawn.SetGray(x, y, color.Gray{Y: 255})
+			}
+		}
+	}
+	var file bytes.Buffer
+	if err := jpeg.Encode(&file, drawn, &jpeg.Options{Quality: 100}); err != nil {
+		t.Fatal(err)
+	}
+	left, right, top, bottom := 0, 1, 0, 1
+	for orientation, want := range map[uint16]struct{ width, height, across, down int }{
+		1: {96, 64, left, top}, 2: {96, 64, right, top}, 3: {96, 64, right, bottom}, 4: {96, 64, left, bottom},
+		5: {64, 96, left, top}, 6: {64, 96, right, top}, 7: {64, 96, right, bottom}, 8: {64, 96, left, bottom},
+		0: {96, 64, left, top}, 9: {96, 64, left, top},
+	} {
+		for name, order := range map[string]binary.AppendByteOrder{"MM": binary.BigEndian, "II": binary.LittleEndian} {
+			published, err := Publish(heldAs(file.Bytes(), order, name, orientation))
+			if err != nil {
+				t.Fatal(err)
+			}
+			opened, err := jpeg.Decode(bytes.NewReader(published))
+			if err != nil {
+				t.Fatal(err)
+			}
+			size := opened.Bounds()
+			if size.Dx() != want.width || size.Dy() != want.height {
+				t.Errorf("%s %d: %dx%d", name, orientation, size.Dx(), size.Dy())
+				continue
+			}
+			for _, corner := range [][2]int{{left, top}, {right, top}, {left, bottom}, {right, bottom}} {
+				shade, _, _, _ := opened.At(8+corner[0]*(want.width-16), 8+corner[1]*(want.height-16)).RGBA()
+				if dark := shade < 0x8000; dark != (corner == [2]int{want.across, want.down}) {
+					t.Errorf("%s %d: the corner %v is dark: %v", name, orientation, corner, dark)
+				}
+			}
+		}
+	}
+	whole := heldAs(file.Bytes(), binary.BigEndian, "MM", 6)
+	for size := range 60 {
+		if turn := orientation(whole[:size]); turn != 1 && turn != 6 {
+			t.Errorf("a file cut off after %d bytes is turned: %d", size, turn)
+		}
 	}
 }
 

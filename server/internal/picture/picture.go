@@ -3,6 +3,7 @@ package picture
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"image"
 	"image/color"
@@ -45,6 +46,7 @@ func Publish(file []byte) ([]byte, error) {
 	page := image.NewRGBA(image.Rect(0, 0, opened.Bounds().Dx(), opened.Bounds().Dy()))
 	draw.Draw(page, page.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
 	draw.Draw(page, page.Bounds(), opened, opened.Bounds().Min, draw.Over)
+	page = upright(page, orientation(file))
 	for _, quality := range []int{85, 70, 55, 40} {
 		var published bytes.Buffer
 		if err := jpeg.Encode(&published, page, &jpeg.Options{Quality: quality}); err != nil {
@@ -55,4 +57,80 @@ func Publish(file []byte) ([]byte, error) {
 		}
 	}
 	return nil, ErrLarge
+}
+
+// orientation reads how a camera was held from a JPEG, as the number from 1 to 8 that Exif
+// gives it. It is 1 when the file doesn't say.
+func orientation(file []byte) int {
+	if !bytes.HasPrefix(file, []byte{0xff, 0xd8}) {
+		return 1
+	}
+	for rest := file[2:]; len(rest) >= 4 && rest[0] == 0xff && rest[1] != 0xda; {
+		end := 2 + int(binary.BigEndian.Uint16(rest[2:]))
+		if end < 4 || end > len(rest) {
+			return 1
+		}
+		if exif, found := bytes.CutPrefix(rest[4:end], []byte("Exif\x00\x00")); found && rest[1] == 0xe1 {
+			return exifOrientation(exif)
+		}
+		rest = rest[end:]
+	}
+	return 1
+}
+
+func exifOrientation(exif []byte) int {
+	if len(exif) < 8 {
+		return 1
+	}
+	var order binary.ByteOrder = binary.BigEndian
+	if bytes.HasPrefix(exif, []byte("II")) {
+		order = binary.LittleEndian
+	}
+	start := uint64(order.Uint32(exif[4:]))
+	if start+2 > uint64(len(exif)) {
+		return 1
+	}
+	entries := exif[start+2:]
+	for range order.Uint16(exif[start:]) {
+		if len(entries) < 12 {
+			return 1
+		}
+		if turn := order.Uint16(entries[8:]); order.Uint16(entries) == 0x0112 && turn >= 1 && turn <= 8 {
+			return int(turn)
+		}
+		entries = entries[12:]
+	}
+	return 1
+}
+
+// upright turns and mirrors a picture to the way the camera was held.
+func upright(lying *image.RGBA, orientation int) *image.RGBA {
+	if orientation == 1 {
+		return lying
+	}
+	width, height := lying.Bounds().Dx(), lying.Bounds().Dy()
+	onItsSide := orientation >= 5
+	fromRight := orientation == 2 || orientation == 3 || orientation == 7 || orientation == 8
+	fromBottom := orientation == 3 || orientation == 4 || orientation == 6 || orientation == 7
+	size := image.Rect(0, 0, width, height)
+	if onItsSide {
+		size = image.Rect(0, 0, height, width)
+	}
+	turned := image.NewRGBA(size)
+	for y := range size.Dy() {
+		for x := range size.Dx() {
+			fromX, fromY := x, y
+			if onItsSide {
+				fromX, fromY = y, x
+			}
+			if fromRight {
+				fromX = width - 1 - fromX
+			}
+			if fromBottom {
+				fromY = height - 1 - fromY
+			}
+			turned.SetRGBA(x, y, lying.RGBAAt(fromX, fromY))
+		}
+	}
+	return turned
 }
