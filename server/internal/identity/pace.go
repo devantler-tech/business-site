@@ -239,25 +239,42 @@ func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, erro
 	return busy, nil
 }
 
+// checkRequestInProgress refuses a new project while a hosted customer has one under way.
+func (s *Foundation) checkRequestInProgress(ctx context.Context, tx pgx.Tx, client, key string) error {
+	if !s.orderReady(ctx) {
+		return nil
+	}
+	busy, err := requestBusy(ctx, tx, client, key)
+	if err == nil && busy {
+		err = errRequestInProgress
+	}
+	return err
+}
+
 // checkPaceRequestLimit holds one workspace's admission lock through commit.
 // An existing key still reaches content comparison and the original receipt.
 func checkPaceRequestLimit(ctx context.Context, tx pgx.Tx, client, key string) error {
-	if err := lockRequestIntake(ctx, tx, client); err != nil {
-		return err
-	}
-	var full bool
-	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (
+	return refuseFullIntake(ctx, tx, errPaceRequestLimit, `SELECT NOT EXISTS (
  SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
  AND (SELECT count(*) FROM (
    SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.project_order_id IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
    LIMIT $3
- ) AS open_features) = $3`, client, key, paceRequestLimit).Scan(&full)
-	if err != nil {
+ ) AS open_features) = $3`, client, key, paceRequestLimit)
+}
+
+// refuseFullIntake takes the workspace's admission lock and returns refusal when
+// the query, which reads the workspace, the key and the limit, finds it full.
+func refuseFullIntake(ctx context.Context, tx pgx.Tx, refusal error, query, client, key string, limit int) error {
+	if err := lockRequestIntake(ctx, tx, client); err != nil {
+		return err
+	}
+	var full bool
+	if err := tx.QueryRow(ctx, query, client, key, limit).Scan(&full); err != nil {
 		return errTriageStorage
 	}
 	if full {
-		return errPaceRequestLimit
+		return refusal
 	}
 	return nil
 }

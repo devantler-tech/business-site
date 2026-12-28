@@ -290,7 +290,7 @@ func acceptHostingOfferWithoutSchedule(t *testing.T) *browserFixture {
 // offers shared, and possibly accepted, before the requirement.
 func TestSharedHostingOfferWithoutScheduleSaysWhatHappensNext(t *testing.T) {
 	notices := []struct{ lang, notice, action string }{
-		{"en", "Devantler Tech needs to finish the data processing agreement in this offer before you can order.", "Update the offer"},
+		{"en", "Devantler Tech needs to finish the data processing agreement in this proposal before you can order.", "Update the offer"},
 		{"da", "Devantler Tech skal gøre databehandleraftalen i tilbuddet færdig, før du kan bestille.", "Opdater tilbuddet"},
 	}
 	check := func(t *testing.T, b *browserFixture) {

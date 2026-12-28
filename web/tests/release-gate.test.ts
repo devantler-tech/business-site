@@ -37,6 +37,19 @@ void test('the web-app offer follows its independent switch and company identity
   assert.throws(() => frontendEntries('false', undefined, undefined, 'invalid'), /true or false/)
 })
 
+void test('the website offer needs its own switch, company identity and the revised offer it answers from', () => {
+  const route = '/[[locale]]/websites'
+  const pages = (identity?: string, offer?: string, website?: string): string[] =>
+    frontendEntries(identity, offer, undefined, undefined, undefined, website).filter(path => path.endsWith('/websites/'))
+  for (const [identity, offer, website] of [['true', 'true', undefined], ['true', 'true', 'false'], ['false', 'true', 'true'], ['true', 'false', 'true']]) {
+    assert.deepEqual(pages(identity, offer, website), [])
+    assert.doesNotThrow(() => { checkUnseenRoutes([route], identity, offer, undefined, undefined, undefined, website) })
+  }
+  assert.deepEqual(pages('true', 'true', 'true'), ['/websites/', '/da/websites/'])
+  assert.throws(() => { checkUnseenRoutes([route], 'true', 'true', undefined, undefined, undefined, 'true') }, /Unexpected/)
+  assert.throws(() => pages('false', undefined, 'invalid'), /true or false/)
+})
+
 void test('ordinary builds admit the complete public site with company identity separately controlled', () => {
   const routes = frontendEntries()
   for (const path of ['/', '/da/', '/about/', '/da/about/', '/projects/', '/da/projects/', '/blog/', '/blog/rss.xml', '/blog/welcome/', '/blog/authors/nikolai-emil-damm/', '/blog/tags/kubernetes/', '/agentic-engineering/', '/templates/', '/templates/gitops-tenant-template/', '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt']) assert.ok(routes.includes(path as `/${string}`))

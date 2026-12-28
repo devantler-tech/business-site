@@ -1,4 +1,4 @@
-<!doctype html>
+<!doctype html>{{/* cspell:words hverken loginkontoen */}}
 {{define "operator-customer-accounts"}}
   {{if .DirectoryUnavailable}}
   <section class="operator-panel">
@@ -6,6 +6,7 @@
     <div class="operator-actions"><a class="operator-secondary" href="{{root}}/operator/customer-accounts?lang={{.Lang}}">{{if eq .Lang "da"}}Prøv igen{{else}}Try again{{end}}</a></div>
   </section>
   {{else if .ShowPendingDeletions}}{{template "pending-customer-deletions" .}}{{else if .Account}}{{template "operator-customer-account" .}}{{else}}
+  {{if .ShowToDelete}}{{template "accounts-to-delete" .}}{{end}}
   <section class="operator-panel operator-workspace-directory">
     <form class="operator-workspace-search" role="search" method="get" action="{{root}}/operator/customer-accounts">
       <input type="hidden" name="lang" value="{{.Lang}}">
@@ -46,6 +47,35 @@
     {{end}}
   </section>
   {{end}}
+{{end}}
+
+{{/* cspell:words hentes logintjenesten slettet overskredet medarbejder kundes tjek rolle blive */}}
+{{define "accounts-to-delete"}}
+  <section class="operator-panel" aria-labelledby="accounts-to-delete">
+    <h2 id="accounts-to-delete">{{if eq .Lang "da"}}Loginkonti, der skal slettes{{else}}Sign-in accounts to delete{{end}}</h2>
+    {{if .ToDeleteUnavailable}}
+    <p role="status">{{if eq .Lang "da"}}Listen kunne ikke hentes. Genindlæs siden.{{else}}The list could not be loaded. Reload the page.{{end}}</p>
+    {{else if .ToDelete}}
+    <p>{{if eq .Lang "da"}}Ingen bruger disse konti længere. Slet hver konto i logintjenesten senest på dens sidste dag. Den forsvinder fra listen, når den er slettet. Portalen kan ikke se roller i logintjenesten: Har en konto en rolle dér, tilhører den en medarbejder og skal blive.{{else}}Nobody uses these accounts any more. Delete each one in the sign-in service by its last day. It leaves the list once it is deleted. The portal cannot see roles in the sign-in service: an account with a role there belongs to staff and has to stay.{{end}}</p>
+    <ul class="operator-workspace-index" role="list">
+      {{range .ToDelete}}
+      <li>
+        <a class="operator-workspace-row" href="{{.URL}}">
+          {{template "operator-person" .}}
+          <span class="operator-workspace-counts">
+            {{if .Unfinished}}<span>{{if eq $.Lang "da"}}Bad selv om kontoen, men blev aldrig færdig{{else}}Signed up, but never finished{{end}}</span>{{end}}
+            {{if .Overdue}}<span class="operator-status">{{if eq $.Lang "da"}}Overskredet{{else}}Overdue{{end}}</span>{{end}}
+            {{if .DeleteBy}}<span>{{if eq $.Lang "da"}}Sidste dag{{else}}Last day{{end}} <time datetime="{{.DeletionDate}}">{{.DeletionDate}}</time></span>
+            {{else}}<span>{{if eq $.Lang "da"}}Ingen dato. Tjek først, at kontoen er en kundes.{{else}}No date. First check that it is a customer's.{{end}}</span>{{end}}
+          </span>
+          <span class="operator-workspace-chevron" aria-hidden="true">›</span>
+        </a>
+        {{with .EmptyWorkspace}}<a class="operator-secondary" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{.}}&amp;view=close">{{if eq $.Lang "da"}}Luk det tomme arbejdsområde{{else}}Close the empty workspace{{end}}</a>{{end}}
+      </li>
+      {{end}}
+    </ul>
+    {{else}}<p>{{if eq .Lang "da"}}Ingen konti skal slettes.{{else}}No accounts to delete.{{end}}</p>{{end}}
+  </section>
 {{end}}
 
 {{define "pending-deletions-label"}}{{if eq . "da"}}Ventende kontosletninger{{else}}Pending account deletions{{end}}{{end}}
@@ -165,7 +195,7 @@
 {{end}}
 
 {{define "customer-remove-label"}}{{if eq . "da"}}Fjern fra arbejdsområdet{{else}}Remove from workspace{{end}}{{end}}
-{{define "customer-remove-explanation"}}{{if eq . "da"}}Kunden beholder sin konto og skal have en ny invitation for at få adgang igen.{{else}}They keep their sign-in account and need a new invitation to return.{{end}}{{end}}
+{{define "customer-remove-explanation"}}{{if eq . "da"}}Kunden skal have en ny invitation for at få adgang igen. Er kunden hverken tilknyttet eller inviteret til andre arbejdsområder, skal du slette loginkontoen inden for 30 dage.{{else}}They need a new invitation to return. If they have no other workspace or open invitation, you must delete their sign-in account within 30 days.{{end}}{{end}}
 
 {{define "customer-account-fields"}}
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">

@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words klar opdateret
+// cspell:words besked klar opdateret
 
 import (
 	"context"
@@ -83,7 +83,7 @@ func TestANewVersionIsAnnouncedInTheLanguageOfTheRequest(t *testing.T) {
 	saveFixtureProposal(t, b, proposalForm(t, b))
 	shareFixtureOffer(t, b, "1", "2")
 	sent := deliverFixtureMail(t, b, m)
-	if len(sent) != 2 || sent[0].Subject != "Your offer is ready" || sent[1].Subject != "Your offer has been updated" || sent[0].ID == sent[1].ID {
+	if len(sent) != 2 || sent[0].Subject != "Your proposal is ready" || sent[1].Subject != "Your proposal has been updated" || sent[0].ID == sent[1].ID {
 		t.Fatalf("unexpected emails: %+v", sent)
 	}
 	for _, message := range sent {
@@ -186,6 +186,37 @@ func TestOfferMailRetriesOnlyADefiniteFailure(t *testing.T) {
 		t.Fatalf("an uncertain email is %s after %d attempts", state, lost.attempts)
 	}
 	assertOfferMailPage(t, b, "It is uncertain whether the email reached the customer.")
+}
+
+// refuseMailThreeTimes tries the email in table three times. The operator is not told
+// before the third attempt has failed.
+func refuseMailThreeTimes(t *testing.T, b *browserFixture, table string) {
+	t.Helper()
+	owner := migrationDB(t)
+	for attempt := 1; attempt <= 3; attempt++ {
+		if strings.Contains(operatorInbox(t, b, "en"), "mail-attention") {
+			t.Fatalf("the operator is told before attempt %d", attempt)
+		}
+		if err := b.svc.SendQueuedMail(t.Context()); err == nil {
+			t.Fatal("a refused email was not reported")
+		}
+		fixtureExec(t, owner, `UPDATE `+table+` SET retry_at=clock_timestamp()-interval '1 second'`)
+	}
+}
+
+// TestOperatorSeesAnOfferEmailThatKeepsFailing: the request list says so after the
+// third attempt, until the email is sent.
+func TestOperatorSeesAnOfferEmailThatKeepsFailing(t *testing.T) {
+	b, m := offerMailFixture(t)
+	shareFixtureOffer(t, b, "0", "1")
+	m.fail = true
+	refuseMailThreeTimes(t, b, "portal_offer_mails")
+	mustTellOperator(t, b, map[string]string{"en": "</a>: email about the offer</li>", "da": "</a>: besked om tilbuddet</li>"})
+	m.fail = false
+	deliverFixtureMail(t, b, m)
+	if strings.Contains(operatorInbox(t, b, "en"), "mail-attention") {
+		t.Error("the line stays after the email was sent")
+	}
 }
 
 func TestOfferMailReachesAnotherMemberWhenOneAccountIsGone(t *testing.T) {

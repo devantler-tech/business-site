@@ -1,12 +1,13 @@
 package identity
 
-// cspell:words forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning
+// cspell:words svaret ventede annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning venter ventet arbejdsdage venligt spørgsmål hjælpe videre
 
 import (
 	"context"
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/jackc/pgx/v5"
@@ -22,6 +23,7 @@ var errOperatorMailRetry = errors.New("mail: an operator email will be retried")
 type operatorMail struct {
 	Kind, Request string
 	Version       int
+	Last          *time.Time // the last month of what the customer ended
 }
 
 // reportMail tells the operator that new reports of one kind arrived. It carries nothing
@@ -33,11 +35,19 @@ type reportMail struct {
 
 // operatorMailTexts are the subject and first line of each kind. The operator reads Danish.
 var operatorMailTexts = map[string][2]string{
-	"request":    {"Ny forespørgsel i portalen", "En kunde har sendt en ny forespørgsel."},
-	"accepted":   {"Et tilbud er accepteret", "En kunde har accepteret dit tilbud."},
-	"declined":   {"Et tilbud er afvist", "En kunde har afvist dit tilbud."},
-	"order":      {"Ny bestilling i portalen", "En kunde har afgivet en bestilling."},
-	"withdrawal": {"En kunde har fortrudt en aftale", "En kunde har fortrudt en aftale."},
+	"request":         {"Ny forespørgsel i portalen", "En kunde har sendt en ny forespørgsel."},
+	"accepted":        {"Et tilbud er accepteret", "En kunde har accepteret dit tilbud."},
+	"declined":        {"Et tilbud er afvist", "En kunde har afvist dit tilbud."},
+	"order":           {"Ny bestilling i portalen", "En kunde har afgivet en bestilling."},
+	"withdrawal":      {"En kunde har fortrudt en aftale", "En kunde har fortrudt en aftale."},
+	"feedback":        {"En kunde har svaret på en levering", "En kunde har svaret på en levering og har brug for dig."},
+	"answer":          {"En kunde har svaret i et projekt", "Et projekt ventede på en kunde, og kunden har nu svaret."},
+	"cancelled":       {"En kunde har annulleret en forespørgsel", "En kunde har annulleret sin forespørgsel."},
+	"hosting-ended":   {"En kunde har opsagt hosting", "En kunde har opsagt hosting."},
+	"pace-ended":      {"En kunde har opsagt Pace", "En kunde har opsagt Pace."},
+	"pace-withdrawn":  {"En kunde har fortrudt en Pace-aftale", "En kunde har fortrudt en Pace-aftale."},
+	"request-waiting": {"En forespørgsel venter på et tilbud", "En forespørgsel har ventet to arbejdsdage på et tilbud."},
+	"offer-waiting":   {"Et tilbud venter på svar", "Et tilbud har ventet en uge på svar. Et venligt spørgsmål kan hjælpe kunden videre."},
 }
 
 // EnableOperatorMail emails the operator at to about customers' actions. Without it
@@ -52,9 +62,11 @@ func (s *Foundation) EnableOperatorMail(to string) error {
 
 // queueOperatorMail finds the events that have no email yet. The primary key gives
 // one email for one event. An event from more than a week ago is old news: turning
-// the emails on never announces the portal's whole history.
-const queueOperatorMail = `INSERT INTO portal_operator_mails(kind,request_id,version)
- SELECT 'request',id,0 FROM portal_requests WHERE submitted_at>clock_timestamp()-interval '7 days'
+// the emails on never announces the portal's whole history. sendNewCustomerMail tells
+// about the requests of customers who opened a workspace themselves.
+var queueOperatorMail = `INSERT INTO portal_operator_mails(kind,request_id,version)
+ SELECT 'request',q.id,0 FROM portal_requests q WHERE NOT q.started_by_operator AND q.submitted_at>clock_timestamp()-interval '7 days' AND NOT ` + newCustomer("q.client_id") + `
+ AND NOT EXISTS (SELECT 1 FROM portal_operator_mails m WHERE m.kind='new-customer' AND m.request_id=q.id)
  UNION ALL
  SELECT 'accepted',request_id,proposal_version FROM portal_proposal_acceptances WHERE recorded_at>clock_timestamp()-interval '7 days'
  UNION ALL
@@ -63,6 +75,10 @@ const queueOperatorMail = `INSERT INTO portal_operator_mails(kind,request_id,ver
  SELECT 'order',request_id,0 FROM portal_orders WHERE placed_at>clock_timestamp()-interval '7 days'
  UNION ALL
  SELECT 'withdrawal',o.request_id,0 FROM portal_order_withdrawals w JOIN portal_orders o ON o.id=w.order_id WHERE w.withdrawn_at>clock_timestamp()-interval '7 days'
+ UNION ALL
+ SELECT 'feedback',request_id,0 FROM portal_project_feedback WHERE outcome<>'works' AND received_at>clock_timestamp()-interval '7 days'
+ UNION ALL
+ SELECT 'answer',request_id,revision::integer FROM portal_project_progress_answers WHERE received_at>clock_timestamp()-interval '7 days'
  ON CONFLICT DO NOTHING`
 
 // queueReportMail finds the reports that have no email yet. The reports that arrive
@@ -72,7 +88,8 @@ const queueReportMail = `INSERT INTO portal_operator_mails(kind,report_id)
  AND NOT EXISTS (SELECT 1 FROM portal_operator_mails m WHERE m.kind=r.kind AND m.retry_at>clock_timestamp()-interval '1 hour')
  ON CONFLICT DO NOTHING`
 
-// sendOperatorMail emails the operator once about each new event and about new reports.
+// sendOperatorMail emails the operator once about each new event, about new reports, about new customers
+// and about closed sign-ins that are due for deletion.
 func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
 	to, portal := s.operatorMail.Load(), s.portal.Load()
 	if to == nil || portal == nil {
@@ -81,15 +98,28 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 	if _, err := conn.Exec(ctx, queueOperatorMail); err != nil {
 		return errTriageStorage
 	}
+	if _, err := conn.Exec(ctx, queueLeavingMail); err != nil {
+		return errTriageStorage
+	}
+	if _, err := conn.Exec(ctx, queueWaitingMail); err != nil {
+		return errTriageStorage
+	}
 	if _, err := conn.Exec(ctx, queueReportMail); err != nil {
 		return errTriageStorage
 	}
-	return errors.Join(s.sendOperatorEvents(ctx, conn, m, *portal, *to), s.sendReportMail(ctx, conn, m, *portal, *to))
+	if _, err := conn.Exec(ctx, queueNewCustomerMail); err != nil {
+		return errTriageStorage
+	}
+	return errors.Join(s.queueSignInMail(ctx, conn), s.sendOperatorEvents(ctx, conn, m, *portal, *to), s.sendReportMail(ctx, conn, m, *portal, *to),
+		s.sendNewCustomerMail(ctx, conn, m, *portal, *to), s.sendSignInMail(ctx, conn, m, *portal, *to))
 }
 
+// sendOperatorEvents leaves out a sale that stopped waiting after its email was queued.
 func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
-	rows, err := conn.Query(ctx, `SELECT kind,request_id,version FROM portal_operator_mails
- WHERE request_id IS NOT NULL AND state='queued' AND retry_at<=statement_timestamp() ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch)
+	rows, err := conn.Query(ctx, `SELECT kind,request_id,version,last_month FROM portal_operator_mails
+ WHERE request_id IS NOT NULL AND kind<>'new-customer' AND state='queued' AND retry_at<=statement_timestamp()
+ AND (kind NOT IN ('request-waiting','offer-waiting') OR (kind,request_id,version) IN (`+waitingSales+`))
+ ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch)
 	if err != nil {
 		return errTriageStorage
 	}
@@ -141,9 +171,9 @@ func sendOperatorMessage(ctx context.Context, m Mailer, message mail.Message, up
 }
 
 func (item operatorMail) message(portal, to string) mail.Message {
-	text := operatorMailTexts[item.Kind]
-	return mail.Message{ID: "operator-" + item.Kind + "-" + item.Request + "-" + strconv.Itoa(item.Version), To: to, Subject: text[0],
-		Body: text[1] + " Log ind i portalen for at se mere.\n\n" + portal + "/operator/requests/" + item.Request + "?lang=da\n"}
+	subject, text := operatorMailText(item.Kind, item.Last)
+	return mail.Message{ID: "operator-" + strings.ReplaceAll(item.Kind, ":", "-") + "-" + item.Request + "-" + strconv.Itoa(item.Version), To: to, Subject: subject,
+		Body: text + " Log ind i portalen for at se mere.\n\n" + portal + "/operator/requests/" + item.Request + "?lang=da\n"}
 }
 
 func (item reportMail) message(portal, to string) mail.Message {

@@ -134,6 +134,8 @@ type Foundation struct {
 	mail atomic.Pointer[mailer]
 	// operatorMail is where the operator is told about customers' actions; without it nobody is.
 	operatorMail atomic.Pointer[string]
+	// signInMailChecked is when the mail worker last looked for closed sign-ins to delete.
+	signInMailChecked atomic.Pointer[time.Time]
 	// portal is the portal's public address, linked from email that no request causes.
 	portal atomic.Pointer[string]
 	// orderTerms is the immutable serving snapshot used by binding orders.
@@ -158,7 +160,9 @@ type Foundation struct {
 	previewStoreCheck               func(context.Context) error
 	previewStoreVerified            atomic.Bool
 	// customers is the optional organization-scoped provider for operator actions.
-	customers               CustomerDirectory
+	customers CustomerDirectory
+	// code is the optional export of a delivered project's code.
+	code                    ProjectCode
 	customerDeletion        CustomerAccountDeletion
 	customerDeletionJournal CustomerAccountDeletionJournal
 	// agents is immutable policy and a distinct verifier, installed at startup.

@@ -176,6 +176,14 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
 		now.AddDate(0, 0, -90)); err != nil {
 		return 0, errTriageStorage
 	}
+	// The mail worker does this too, but only while the portal sends email.
+	if _, err := pool.Exec(ctx, deleteOldSignUps); err != nil {
+		return 0, errTriageStorage
+	}
+	// Before the clients: their history holds the last day of each sign-in.
+	if err := purgeReviewInvitations(ctx, pool); err != nil {
+		return 0, err
+	}
 	rows, err := pool.Query(ctx, retentionDue, cutoff, "")
 	if err != nil {
 		return 0, errTriageStorage
@@ -193,6 +201,10 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
 		if deleted {
 			purged++
 		}
+	}
+	// Last, so an email about a sign-in goes with the portal's own history of that person.
+	if _, err := pool.Exec(ctx, deleteOldSignInMails); err != nil {
+		return purged, errTriageStorage
 	}
 	return purged, nil
 }

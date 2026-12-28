@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"strconv"
 	"strings"
@@ -26,14 +27,50 @@ type paymentAttention struct {
 }
 
 // Amount is the amount to refund.
-func (a paymentAttention) Amount() string { return moneyText(a.Minor, a.Currency) }
+func (a paymentAttention) Amount(lang string) string {
+	if strings.EqualFold(a.Currency, "dkk") {
+		return dkkMinor(lang, a.Minor)
+	}
+	return moneyText(a.Minor, a.Currency)
+}
 
-// moneyText names an amount, with decimals only when there are any.
+// moneyText names an amount in another currency, with decimals only when there are any.
 func moneyText(minor int64, currency string) string {
 	if minor%100 == 0 {
 		return strconv.FormatInt(minor/100, 10) + " " + strings.ToUpper(currency)
 	}
 	return strconv.FormatFloat(float64(minor)/100, 'f', 2, 64) + " " + strings.ToUpper(currency)
+}
+
+// dkk writes whole kroner for a person to read, such as 36.000 DKK in Danish and
+// 36,000 DKK in English. Stored agreements, invoice lines and data for other
+// systems keep the plain number.
+func dkk(lang string, amount int64) string {
+	separator := ","
+	if lang == "da" {
+		separator = "."
+	}
+	digits := strconv.FormatInt(amount, 10)
+	for i := len(digits) - 3; i > 0 && digits[i-1] != '-'; i -= 3 {
+		digits = digits[:i] + separator + digits[i:]
+	}
+	return digits + " DKK"
+}
+
+// dkkMinor writes an amount in øre like dkk, with decimals only when there are any.
+func dkkMinor(lang string, minor int64) string {
+	if minor < 0 {
+		return "-" + dkkMinor(lang, -minor)
+	}
+	whole, rest := dkk(lang, minor/100), minor%100
+	if rest == 0 {
+		return whole
+	}
+	point := "."
+	if lang == "da" {
+		point = ","
+	}
+	return fmt.Sprintf("%s%s%02d DKK", strings.TrimSuffix(whole, " DKK"), point, rest)
 }
 
 func (a paymentAttention) deadline() time.Time {

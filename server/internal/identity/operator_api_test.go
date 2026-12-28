@@ -237,7 +237,7 @@ func TestOperatorResponseRequiresDurableAuthority(t *testing.T) {
 						case "/api/invitations":
 							query = pendingInvitationsSQL
 						case "/api/workspaces":
-							query = "FROM inventory i LEFT JOIN portal_memberships"
+							query = "FROM inventory i LEFT JOIN portal_workspaces"
 						}
 						pause := installCompletedRead(t, b, query)
 						blocked, release = pause.blocked, pause.release

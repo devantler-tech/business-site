@@ -67,6 +67,13 @@ func registerProviderCheckOptions(flags *flag.FlagSet) []providerCheckOption {
 			verify:      runtimeapp.VerifyOfferAgent,
 			refused:     runtimeapp.ErrOfferAgentVerification,
 		},
+		{
+			name:        "verify-project-code-projection",
+			description: "download the code of every listed project with the portal's identity from a confined projection, and keep none of it",
+			receipt:     "project code download: clear",
+			verify:      runtimeapp.VerifyProjectCode,
+			refused:     runtimeapp.ErrProjectCodeVerification,
+		},
 	}
 	for i := range checks {
 		check := &checks[i]

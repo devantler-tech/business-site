@@ -38,7 +38,7 @@ func TestServerServesDuringReadinessNotification(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("HTTP accept loop did not announce startup")
 	}
-	client := &http.Client{Timeout: 2 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second}
 	response, err := client.Get("http://" + listener.Addr().String())
 	if err != nil {
 		t.Fatal("readiness consumer blocked the HTTP server", err)

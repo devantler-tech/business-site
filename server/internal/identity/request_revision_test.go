@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words rettes
+
 import (
 	"context"
 	"errors"
@@ -48,8 +50,8 @@ func TestCustomerRevisesBriefWithoutReplacingOriginalReceipt(t *testing.T) {
 		}
 	}
 	stale.Set("title", "An outdated change")
-	if status, _, _ = b.request("POST", path, stale, b.site.URL); status != http.StatusConflict {
-		t.Fatal("an outdated revision overwrote the latest", status)
+	if status, refused, _ := b.request("POST", path, stale, b.site.URL); status != http.StatusConflict || !strings.Contains(refused, "Changes were not saved") {
+		t.Fatal("an outdated revision overwrote the latest, or the customer wasn't told", status)
 	}
 	if status, _, _ = b.request("POST", "/portal/requests", original, b.site.URL); status != http.StatusSeeOther {
 		t.Fatal("editing changed how the original submission key retries", status)
@@ -82,8 +84,14 @@ func TestProposalDecisionControlsCustomerRequestRevision(t *testing.T) {
 		t.Run(trial.decision, func(t *testing.T) {
 			b := acceptanceFixture(t)
 			path := "/portal/requests/" + proposalRequestID
-			if status, _, _ := b.request("GET", path+"/edit", nil, ""); status != http.StatusConflict {
-				t.Fatal("a pending shared offer allowed the editor to open", status)
+			for lang, want := range map[string][2]string{
+				"en": {"This request can’t be edited right now.", "Changes were not saved"},
+				"da": {"Forespørgslen kan ikke rettes lige nu.", "Ændringerne blev ikke gemt"},
+			} {
+				status, body, _ := b.request("GET", path+"/edit?lang="+lang, nil, "")
+				if status != http.StatusConflict || !strings.Contains(body, want[0]) || strings.Contains(body, want[1]) || strings.Contains(body, "Update the brief") {
+					t.Fatal("a pending shared offer allowed the editor to open, or the page says something was lost", lang, status)
+				}
 			}
 			form := acceptanceForm(t, b)
 			if status, _, _ := b.request("POST", path+"/"+trial.decision, form, b.site.URL); status != http.StatusSeeOther {
@@ -203,7 +211,7 @@ func TestOperatorCannotShareAnOfferForAnEarlierRequestRevision(t *testing.T) {
 	}
 	status, body, _ = b.request("GET", receipt+"?lang=en&addon=news", nil, "")
 	addon := regexp.MustCompile(`name="addon" value="(news:1:2500)"`).FindStringSubmatch(body)
-	if len(addon) != 2 || !strings.Contains(body, "5495 DKK") {
+	if len(addon) != 2 || !strings.Contains(body, "5,495 DKK") {
 		t.Fatal("checkout did not show the revised offering and its total")
 	}
 	form := checkoutFormFields(t, status, body, "en")

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { launchOfferEnds } from '../src/data/schedule.mjs';
 import { createBusinessCopy, launchDiscount, launchEnds, vatInclusiveOffers } from '../src/components/business/business-copy.ts';
 import { paceHostingCopy, standardAddons } from '../src/components/business/addons.ts';
 import { legalPage, revisedOfferPublished, termsUpdated } from '../src/components/business/legal-copy.ts';
@@ -37,6 +38,7 @@ test('generated proposals carry the published launch offer and the free first co
   assert.deepEqual({ percent, limit }, launchDiscount, 'same discount and customer limit as the site');
   assert.equal(appliesTo, 'setup', 'the discount applies to the one-time price only');
   assert.equal(requiresHosting, true, 'only orders with hosting qualify');
+  assert.equal(until, launchOfferEnds, 'the portal and the public pages end the offer at the same moment');
   // The last minute the portal gives the discount falls on the last day the site names.
   const lastMinute = new Date(Date.parse(until) - 60_000);
   for (const [lang, locale] of [['en', 'en-GB'], ['da', 'da-DK']]) {

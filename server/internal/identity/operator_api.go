@@ -86,6 +86,8 @@ type (
 		Name       string            `json:"name"`
 		Members    []workspaceMember `json:"members"`
 		Manageable bool              `json:"-"`
+		CreatedAt  *time.Time        `json:"-"` // unknown for the oldest workspaces
+		SignedUpAt *time.Time        `json:"-"` // when a customer opened it without an invitation
 	}
 	auditEntry struct {
 		At      time.Time `json:"at"`
@@ -189,7 +191,12 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 		enabled = b.foundation.proposalsReady
 	case agentProjectFeedbackRead:
 		enabled = b.foundation.projectProgressReady
-	case hostingNoticeViewAction, hostingDecisionAction, hostingOutcomeAction, hostingStatementAction:
+	case startProjectAction:
+		enabled = b.foundation.requestsReady
+	case markAskedKindAction, countAskedKindAction:
+		enabled = b.foundation.triageReady
+	case hostingNoticeViewAction, hostingDecisionAction, hostingOutcomeAction, hostingStatementAction,
+		hostingToldAction, hostingComplaintAction:
 		enabled = b.foundation.hostingNoticesReady
 	case issueReportViewAction:
 		enabled = b.foundation.issueReportsReady
@@ -219,7 +226,7 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 				status, outcome = http.StatusServiceUnavailable, "failed"
 			case errors.Is(err, errOperatorInput), errors.Is(err, errInvitationAccess):
 				status, outcome = http.StatusBadRequest, "refused"
-			case errors.Is(err, errWorkspaceStillBills):
+			case errors.Is(err, errWorkspaceStillBills), errors.Is(err, errWorkspaceOwesCode), errors.Is(err, errRequestInProgress), errors.Is(err, errRequestConflict):
 				status, outcome = http.StatusConflict, "refused"
 			case err == errOperatorPageUnavailable && bound.kind == "operator" && !bound.mutating:
 				// A read-only native error page still needs the audit and authority checks.
@@ -272,13 +279,19 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 			case http.StatusOK:
 				http.Redirect(w, r, b.operatorFormReturn(r, route.action, result), http.StatusSeeOther)
 			case http.StatusConflict:
-				b.render(w, r, status, "operator-workspace-billing-error", "", "")
+				kind := "operator-workspace-billing-error"
+				if route.action == startProjectAction {
+					kind = "operator-project-exists-error"
+				}
+				b.render(w, r, status, kind, "", "")
 			case http.StatusBadRequest:
 				switch route.action {
 				case "invitations.create":
 					b.render(w, r, status, "operator-invitation-error", "", "")
 				case "workspaces.purge":
 					b.render(w, r, status, "operator-workspace-purge-error", "", "")
+				case startProjectAction:
+					b.render(w, r, status, "operator-project-error", "", "")
 				case linkBillingContactAction:
 					b.render(w, r, status, "operator-billing-contact-error", "", "")
 				default:
@@ -299,7 +312,10 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 		case http.StatusBadRequest:
 			problem = "invalid or conflicting action"
 		case http.StatusConflict:
-			problem = "end active billing before deleting this workspace"
+			problem = "end active billing before deleting this workspace, and let the customer download the code of a finished project"
+			if route.action == startProjectAction {
+				problem = "the project exists or another one is in progress"
+			}
 		default:
 			problem = "unavailable"
 		}
@@ -315,6 +331,15 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 func (b *browser) operatorFormReturn(r *http.Request, action string, result []byte) string {
 	query := url.Values{"lang": {language(r)}}
 	switch {
+	case action == startProjectAction:
+		var project struct{ ID string }
+		if json.Unmarshal(result, &project) == nil && opaqueRequestID.MatchString(project.ID) {
+			return b.visible("/portal/operator/requests/"+project.ID) + "?" + query.Encode()
+		}
+	case action == markAskedKindAction:
+		return b.visible("/portal/operator/requests/"+r.PathValue("id")) + "?" + query.Encode() + "#asked-kind"
+	case action == countAskedKindAction:
+		return b.visible("/portal/operator/requests") + "?" + query.Encode() + "#asked-kinds"
 	case action == deleteCustomerAccountAction:
 		if r.PostForm.Get("confirm") == "RETRY" {
 			query.Set("view", pendingDeletionsView)
@@ -419,8 +444,8 @@ func (b *browser) workspaces(ctx context.Context) ([]workspaceView, error) {
 
 func (b *browser) workspacesIn(ctx context.Context, workspace string) ([]workspaceView, error) {
 	rows, err := b.foundation.pool.Query(ctx, `WITH inventory AS (`+activeWorkspaceInventory+`)
- SELECT i.id,COALESCE(w.display_name,i.id),COALESCE(m.subject,''),COALESCE(m.role,''),COALESCE(m.revoked,false)
- FROM inventory i LEFT JOIN portal_memberships m ON m.client_id=i.id AND m.issuer=$1
+ SELECT i.id,COALESCE(w.display_name,i.id),COALESCE(m.subject,''),COALESCE(m.role,''),COALESCE(m.revoked,false),p.created_at,w.signed_up_at
+ FROM inventory i LEFT JOIN portal_workspaces p ON p.id=i.id LEFT JOIN portal_memberships m ON m.client_id=i.id AND m.issuer=$1
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=i.id
  WHERE w.closed_at IS NULL AND ($3='' OR i.id=$3)
  ORDER BY i.id,m.role,m.subject LIMIT $2`, b.foundation.broker.issuer, operatorListLimit+1, workspace)
@@ -429,15 +454,16 @@ func (b *browser) workspacesIn(ctx context.Context, workspace string) ([]workspa
 	}
 	views := []workspaceView{}
 	var id, name string
+	var created, signedUp *time.Time
 	var m workspaceMember
 	count := 0
-	_, err = pgx.ForEachRow(rows, []any{&id, &name, &m.Subject, &m.Role, &m.Revoked}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&id, &name, &m.Subject, &m.Role, &m.Revoked, &created, &signedUp}, func() error {
 		count++
 		if count > operatorListLimit {
 			return errors.New("membership inventory exceeds response limit")
 		}
 		if len(views) == 0 || views[len(views)-1].ID != id {
-			views = append(views, workspaceView{ID: id, Name: name, Members: []workspaceMember{}, Manageable: validCustomerWorkspace(id)})
+			views = append(views, workspaceView{ID: id, Name: name, Members: []workspaceMember{}, Manageable: validCustomerWorkspace(id), CreatedAt: created, SignedUpAt: signedUp})
 		}
 		if m.Subject != "" {
 			view := &views[len(views)-1]

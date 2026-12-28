@@ -370,9 +370,10 @@ the sale of paces (#891).
   Pace item before the first agreed renewal, without changing the amount of an existing invoice.
   After a lost Stripe reply, the portal checks that the new renewal follows the previous invoice
   before it records the change. The signed renewal event only funds the changed plan after that
-  confirmation. This path requires `PORTAL_CARD_PACE_FLAG`, which is off by default, and active monthly Stripe prices
-  under `devantler-portal-<add-on>-dkk-<minor-units>`. The portal checks each price against the agreed
-  tier and amount.
+  confirmation. This path requires `PORTAL_CARD_PACE_FLAG`, which is off by default. Each agreed
+  price is a monthly Stripe price under `devantler-portal-<add-on>-dkk-<minor-units>`. The portal
+  creates it the first time a customer agrees to it, uses it again after that, and checks it against
+  the agreed tier and amount every time.
 - **Fair use.** A client with hosting has one request in progress at a time. A new request is
   refused (409, with the reason) while another of theirs is still in progress. The check
   runs in the request's own transaction under a per-client advisory lock, so two at once
@@ -519,7 +520,7 @@ the sale of paces (#891).
     transfer back, so an invoice's line ends after 60 days.
   - A card payment pays for nothing: a wrong amount or currency, or a renewal after the order's
     end or withdrawal. It is kept in `portal_card_money` until all of it is refunded or lost in
-    a dispute.
+    a dispute. A renewal that already funds its month stays settled when Stripe reports it again.
     A full refund of a one-time payment closes its session, so the customer can pay again.
     A month paid with a wrong amount is still unpaid after its refund, but is not listed.
   - A dispute does not end either line, because an inquiry moves no money and a won dispute
@@ -599,6 +600,50 @@ is sent.
   refusal are tried again after one minute, later up to one hour. An unconfirmed attempt is never
   repeated, so accounting software does not get the same invoice twice. The operator's page shows it.
 
+### Emails that come back
+
+A mail server can accept an email and send it back later. The portal does not hear about that; the returned email
+reaches our own mailbox. The operator records it on the customer's workspace page: the kind of email and the day
+(`portal_returned_emails`, migration v122). Until it is settled, that page and the request list show it.
+It goes away when the customer corrects the address, or when the operator chooses *Handled*. The audit page says who
+recorded and handled it. An invoice has its own address when the customer entered one, so only that address settles it.
+Customers never see it. An email that nobody can match to a customer stays in the mailbox.
+
+### What a project waits for
+
+A status tells the customer what to do (`portal_project_progress_notes`, migration v127):
+
+- *Waiting for your input* needs a message about what is missing.
+- *Ready for review* needs an https link to what is ready, and can have a message.
+- *Work in progress* has neither.
+
+The customer reads both on the project's page. The operator can correct them. That keeps the status and its time, and
+sends no new email. Earlier versions stay in the database.
+
+The customer answers there (`portal_project_progress_answers`, migration v131): a text when the project waits for their
+input, and *It looks right* or *Please change something* when it is ready for review. A change needs a text.
+
+- A status takes one answer. It changes no status, price or agreement, and both sides can read it afterwards.
+- An answer belongs to the text the customer saw. If the operator corrected it meanwhile, the answer is refused, and
+  the customer gets their words back and is asked to read the new text first. So is an answer to a project that moved
+  on, was delivered or was closed.
+- The operator cannot correct a text that has been answered. To ask again, they choose another status first.
+
+### Emails about a project
+
+The customer gets a short email when the operator says that the project waits for their input or is ready for their
+review, and when it is delivered in full or in part. It links to the request and holds nothing from the project. It
+uses the language and the address of the [offer email](PROPOSALS.md#email-when-an-offer-is-shared), and is tried
+again in the same way.
+
+- The email is queued in the transaction that changes the project (`portal_progress_mails`, migration v124), once per
+  change. The change never waits for the email. A portal without a mail sender, and the practice workspace, queue nothing.
+- An email that no longer helps is not sent: the status moved on, the customer has answered it, the order was withdrawn,
+  the request or workspace was closed, nobody has access, or three days have passed.
+- A project with Pace is marked complete after the customer has answered on the delivery. That gives its own email
+  about when Pace starts, and a delivery email that hasn't gone out by then is dropped.
+- The operator's page says how the email went, and the request list names one that keeps failing.
+
 ### Emails to the operator
 
 With `PORTAL_OPERATOR_MAIL` set, the operator gets a short Danish email for each new request, accepted or
@@ -614,6 +659,22 @@ way. Without the setting nothing is recorded or sent.
   The request list stays the complete overview.
 - Reports that arrive close together share one email per kind (migration v116). The next email about that kind
   comes an hour after the last one at the earliest, with everything reported since.
+- Customers who open a workspace themselves share one email as well (migration v121): it says how many they are and
+  how many requests they sent before their first order. The next one comes an hour later at the earliest.
+- A customer who answers that a delivery has a problem, or that they have a question, gives one email (migration
+  v125). An answer that it works gives none. The request list marks the request and can show only these, until the
+  operator chooses *Mark the answer as dealt with* on the request (`portal_feedback_follow_ups`).
+- A customer who ends hosting, an add-on or Pace, withdraws from a Pace agreement or cancels a request gives one email
+  (migration v129). It names what ended and, once monthly payments have begun, the month it stops after. What the
+  operator or Stripe ended gives none, and the customer is asked nothing extra.
+- A sale that goes quiet gives one email (`operator_waiting_mail.go`, migration v130): when a shared offer has had no
+  answer for seven days, and when a request has waited two working days for its offer. Saturdays and Sundays don't
+  count. Each version of an offer or a request gives one. What has waited for more than two weeks gives none, and
+  neither does our own workspace. The customer gets no reminder, because one can need their permission first.
+- An answer to a project that waits for the customer gives one email (migration v131).
+- A closed sign-in whose last day has come gives one email (`operator_sign_in_mail.go`, migration v132), with a link
+  to **Customers**. The mail worker looks once an hour, and those found together share one. Somebody who comes back and
+  leaves again gives a new one. The nightly retention job deletes the record with the portal's history of that person.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
@@ -727,8 +788,8 @@ Stripe secrets belong in the OpenBao KV-v2 `secret` mount at `apps/business-site
 
 - property `api-key`: a **restricted** key (`rk_live_…`) with write access to Checkout Sessions,
   Subscriptions and, for companies in other EU countries, Customers, and read access to Invoices and
-  Tax Rates. Card Pace also needs Prices read
-  access. Use an `rk_test_…` key from a Stripe sandbox for development;
+  Tax Rates. Card Pace also needs write access to Prices, for a price nobody has agreed to before.
+  Use an `rk_test_…` key from a Stripe sandbox for development;
 - property `webhook-secret`: the `whsec_…` signing secret of a webhook endpoint at
   `https://portal.devantler.tech/stripe/webhook`, created with API version
   `2026-10-28.endive` and the events `checkout.session.completed`,
@@ -795,6 +856,9 @@ order (`portal_orders.vat_treatment`, migration v110):
   subscription, and logs a warning from three quarters. To sell more, register for the EU One Stop
   Shop and build VAT for each country first. Sales outside the portal are not counted.
   An unpaid one-time price holds its room until it is paid or withdrawn, because the customer can still pay it.
+  After a withdrawal or the end of monthly billing, the room stays taken while Stripe can still charge: until it
+  closes the payment page, or confirms the end of the subscription. After a withdrawal, one month stays taken for
+  two more days, because a renewal can already be on its way.
 - **Prices without VAT** must be whole kroner. A quote that does not divide, or whose terms mention
   VAT without excluding it, tells the customer to write instead.
 - **Stripe** gets a customer with `tax_exempt=reverse`, the VAT number and an invoice footer with the

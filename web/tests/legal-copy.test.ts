@@ -1,9 +1,13 @@
+// cspell:words fyldt handler vegne virksomhed konto oprette ved selv slettes
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
 import { hostedProcessorLines } from '../../src/components/business/processors.ts'
 import { launchEnds } from '../../src/components/business/business-copy.ts'
+import { websiteFaq } from '../../src/components/business/faq-copy.ts'
 import { paceAvailability } from '../../src/components/business/addons.ts'
+import { homePortalCopy } from '../../src/components/business/portal-copy.ts'
 
 const flat = (page: LegalPage): string => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
   typeof block === 'string' ? [block] : 'list' in block ? [...block.list] : block.links.map(link => link.label))])].join('\n')
@@ -244,6 +248,40 @@ void test('the public problem reporting notice covers optional contact and separ
   }
 })
 
+void test('the terms and the privacy notice say how to report illegal content on a hosted site', () => {
+  const cases = [
+    {
+      locale: 'en',
+      terms: 'Illegal content on sites I host',
+      contact: 'If you find illegal content on a site I host, you can report it on the reporting page. Authorities and users can also write to ned@devantler.tech in Danish or English.',
+      decision: 'I assess every report myself and tell you what I decide. If the content is illegal, I can remove it or block access to it. The customer behind the site gets the reasons and can reply to them. If I suspect a crime that threatens someone’s life or safety, I notify the police.',
+      privacy: 'When you report illegal content',
+      retention: /^I keep reports of illegal content for one year after the case is closed, so that I can answer a complaint\. Then I delete them\./,
+      basis: /Article 6\(1\)\(c\) and Article 16 of the EU Digital Services Act/
+    },
+    {
+      locale: 'da',
+      terms: 'Ulovligt indhold på sider, jeg hoster',
+      contact: 'Finder du ulovligt indhold på en side, jeg hoster, kan du anmelde det på anmeldelsessiden. Myndigheder og brugere kan også skrive til ned@devantler.tech på dansk eller engelsk.',
+      decision: 'Jeg vurderer selv hver anmeldelse og giver dig besked om afgørelsen. Er indholdet ulovligt, kan jeg fjerne det eller lukke for adgangen til det. Kunden bag siden får en begrundelse og kan svare på den. Er der mistanke om en forbrydelse, der truer nogens liv eller sikkerhed, giver jeg politiet besked.',
+      privacy: 'Når du anmelder ulovligt indhold',
+      retention: /^Anmeldelser af ulovligt indhold gemmer jeg i ét år efter, at sagen er afsluttet, så jeg kan svare på en klage\. Derefter sletter jeg dem\./,
+      basis: /artikel 6, stk\. 1, litra c, og artikel 16 i EU’s forordning om digitale tjenester/
+    }
+  ] as const
+  for (const { locale, terms, contact, decision, privacy, retention, basis } of cases) {
+    const rules = legalPage('terms', locale, true, true).sections.find(section => section.title === terms)
+    assert.ok(rules)
+    assert.equal(rules.blocks[0], contact)
+    assert.deepEqual(rules.blocks[1], { links: [{ href: `https://portal.devantler.tech/hosting/report?lang=${locale}`, label: locale === 'da' ? 'Indberet ulovligt indhold' : 'Report illegal content' }] })
+    assert.equal(rules.blocks[2], decision)
+    const notice = legalPage('privacy', locale, true, true).sections.find(section => section.title === privacy)
+    assert.ok(notice)
+    assert.match(String(notice.blocks[0]), basis)
+    assert.match(String(notice.blocks[1]), retention)
+  }
+})
+
 void test('the terms describe the portal agreement and follow-up in both languages', () => {
   const cases = [
     {
@@ -333,5 +371,50 @@ void test('the terms name the offer end date, card permission, code rights, defe
       assert.doesNotMatch(text, gone)
     }
     assert.ok(flat(legalPage('terms', locale, true, true)).includes(paceAvailability[locale]), `${locale}: the Pace terms say who can order it`)
+  }
+})
+
+void test('the texts about accounts that visitors create themselves appear only when sign-up is open', () => {
+  const portalServer = (file: string): string => readFileSync(new URL(`../../server/internal/identity/${file}`, import.meta.url), 'utf8')
+  const kept = /signUpCurrent = `asked_at>clock_timestamp\(\)-interval '(\d+) hours'`/.exec(portalServer('sign_up.go'))?.[1]
+  assert.ok(kept !== undefined, 'the portal names how long it keeps a request')
+  const cases = {
+    en: { invited: /is by invitation\.|your invited portal account/, period: `deleted after ${kept} hours`, who: 'if you are 18 or older, or if you act for a company', own: /creating an account yourself or by invitation/ },
+    da: { invited: /devantler\.tech efter invitation\.|du er inviteret til/, period: `slettes efter ${kept} timer`, who: 'hvis du er fyldt 18 år, eller hvis du handler på vegne af en virksomhed', own: /ved selv at oprette en konto eller efter invitation/ }
+  } as const
+  for (const locale of ['en', 'da'] as const) {
+    const { invited, period, who, own } = cases[locale]
+    const closed = flat(legalPage('privacy', locale, true, true, true, true))
+    assert.match(closed, invited)
+    assert.doesNotMatch(closed, own)
+    assert.ok(!closed.includes(who))
+    const open = flat(legalPage('privacy', locale, true, true, true, true, true))
+    assert.doesNotMatch(open, invited)
+    assert.match(open, own)
+    assert.ok(open.includes(period), `${locale} the notice and the portal agree on how long a request is kept`)
+    assert.ok(open.includes(who))
+    assert.ok(portalServer('web/sign-up.html').includes(who), `${locale} the portal says the same about who can have an account`)
+    assert.equal(flat(legalPage('privacy', locale, false, true, true, true, true)), flat(legalPage('privacy', locale, false, true, true, true)), 'nothing without the portal')
+    assert.deepEqual(legalPage('terms', locale, true, true, true, true, true), legalPage('terms', locale, true, true, true, true))
+  }
+})
+
+void test('the home page offers an account of your own only when sign-up is open', () => {
+  for (const locale of ['en', 'da'] as const) {
+    const closed = homePortalCopy(locale, false); const open = homePortalCopy(locale, true)
+    assert.equal(closed.signUp, undefined)
+    assert.match(closed.contactFirst, /invitation/)
+    assert.equal(open.signUp?.href, `https://portal.devantler.tech/sign-up?lang=${locale}`)
+    assert.doesNotMatch(open.contactFirst + open.instructions, /invitation/i)
+    assert.equal(open.href, closed.href)
+  }
+})
+
+void test('the question about payment offers an invoice only where the terms do', () => {
+  const only = { en: 'Payment by invoice is only for customers in Denmark.', da: 'Betaling via faktura er kun for kunder i Danmark.' }
+  for (const locale of ['en', 'da'] as const) {
+    assert.ok(flat(legalPage('terms', locale, true, true)).includes(only[locale]), `${locale}: the terms no longer limit invoices to Denmark`)
+    const payment = websiteFaq(locale).entries.find(entry => entry.id === 'project-payment')
+    assert.match(payment?.answer ?? '', locale === 'da' ? /Kunder i Danmark kan få en faktura/ : /Customers in Denmark can get an invoice/)
   }
 })

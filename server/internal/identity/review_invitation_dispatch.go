@@ -71,6 +71,14 @@ func (s *Foundation) sendReviewInvitation(ctx context.Context, address string, c
 		account, lookupErr = s.customers.Account(ctx, id)
 	}
 	verified := lookupErr == nil && id != "" && account.ID == id && account.EmailVerified
+	if verified {
+		// Somebody who has left gets no invitation. Their objection may be gone
+		// by now, see purgeReviewInvitations.
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2)`,
+			s.broker.issuer, candidate.subject).Scan(&verified); err != nil {
+			return errTriageStorage
+		}
+	}
 	attempt, err := s.prepareReviewInvitation(ctx, candidate, verified)
 	if err != nil {
 		return err

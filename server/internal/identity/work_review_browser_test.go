@@ -196,7 +196,7 @@ func TestWorkReviewNativeDecisionAndRevocation(t *testing.T) {
 		if status != 200 || h.Get("Cache-Control") != "no-store" || !strings.Contains(document, `lang="`+lang+`"`) || !strings.Contains(document, fixtureFundingReference) || !strings.Contains(document, `data-work-funding="acceptance"`) {
 			t.Fatalf("exact private bilingual review unavailable: %s status=%d", lang, status)
 		}
-		for _, price := range []string{`data-work-price="one-time">2995 DKK`, `data-work-price="monthly">99 DKK`} {
+		for _, price := range []string{`data-work-price="one-time">` + dkk(lang, 2995), `data-work-price="monthly">99 DKK`} {
 			if !strings.Contains(document, price) {
 				t.Errorf("exact agreed price missing from %s review: %s", lang, price)
 			}

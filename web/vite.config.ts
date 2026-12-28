@@ -7,7 +7,7 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { capturePublicArtifact } from '../scripts/public-build.mjs'
 import { frontendEntries, checkUnseenRoutes } from './src/public-routes.ts'
-import { readJournal, journalArchives } from '../src/data/journal.mjs'
+import { danishPosts, readJournal, journalArchives } from '../src/data/journal.mjs'
 import { readingPaths, readReadingReference } from '../src/data/journal-reading.mjs'
 import { readJournalFeedReference } from '../src/data/journal-feed-reference.mjs'
 import { readPublicDiscoveryReference } from '../src/data/public-discovery-reference.mjs'
@@ -15,9 +15,9 @@ import { writeDiscovery } from './discovery.mjs'
 
 interface JournalAsset { filename: string, source: string }
 
-function releaseSettings (mode: string): readonly [string | undefined, string | undefined, string | undefined, string | undefined, string | undefined] {
+function releaseSettings (mode: string): readonly [string | undefined, string | undefined, string | undefined, string | undefined, string | undefined, string | undefined] {
   const features = loadEnv(mode, process.cwd(), 'FEATURE_')
-  return [features.FEATURE_COMPANY_IDENTITY, features.FEATURE_OFFER_COPY, features.FEATURE_INTEGRATION_OFFER_PAGE, features.FEATURE_WEB_APP_OFFER_PAGE, features.FEATURE_INDEXNOW] as const
+  return [features.FEATURE_COMPANY_IDENTITY, features.FEATURE_OFFER_COPY, features.FEATURE_INTEGRATION_OFFER_PAGE, features.FEATURE_WEB_APP_OFFER_PAGE, features.FEATURE_INDEXNOW, features.FEATURE_WEBSITE_OFFER_PAGE] as const
 }
 
 export default defineConfig(({ mode }) => ({
@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => ({
           response.end(Buffer.from(asset.source, 'base64'))
         })
       },
-      resolveId (id) { if (['virtual:journal', 'virtual:journal-archives', 'virtual:journal-covers', 'virtual:journal-reading', 'virtual:journal-feed', 'virtual:business-sharing', 'virtual:public-discovery'].includes(id)) return `\0${id}` },
+      resolveId (id) { if (['virtual:journal', 'virtual:journal-archives', 'virtual:journal-danish', 'virtual:journal-covers', 'virtual:journal-reading', 'virtual:journal-feed', 'virtual:business-sharing', 'virtual:public-discovery'].includes(id)) return `\0${id}` },
       load (id) {
         if (id === '\0virtual:business-sharing') return `export default ${JSON.stringify(readPublicDiscoveryReference().sharingImage)};`
         if (id === '\0virtual:public-discovery') return `export default ${JSON.stringify(readPublicDiscoveryReference().assets)};`
@@ -56,6 +56,7 @@ export default defineConfig(({ mode }) => ({
         if (id === '\0virtual:journal-reading') {
           return `export default ${JSON.stringify(readReadingReference().readings)};`
         }
+        if (id === '\0virtual:journal-danish') return `export default ${JSON.stringify(danishPosts().map(post => ({ ...post, href: new URL(post.href).pathname })))};`
         if (['\0virtual:journal', '\0virtual:journal-archives'].includes(id)) {
           const admitted = new Set(readingPaths())
           const posts = readJournal().map(post => ({

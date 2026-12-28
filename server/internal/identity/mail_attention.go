@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// mailAttention is an email about an order that keeps failing, for example because the
+// mailAttention is an email about an offer, an order or a project that keeps failing, for example because the
 // customer's address cannot receive it. The portal goes on trying.
 type mailAttention struct {
 	Request, Title, Kind string
@@ -23,11 +23,15 @@ const mailAttentionRows = `WITH failing AS (
  JOIN portal_order_mail_retries r ON r.pace_withdrawal_id=w.id
  WHERE r.failed_attempts>=3 AND NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=w.change_id AND d.kind='withdrawal')
  UNION SELECT order_id,'invoice' FROM portal_invoice_mails WHERE state='queued' AND failed_attempts>=3
+), listed AS (
+ SELECT o.request_id,o.placed_at AS since,f.kind FROM failing f JOIN portal_orders o ON o.id=f.order_id
+ UNION ALL SELECT request_id,queued_at,'offer' FROM portal_offer_mails WHERE state='queued' AND failed_attempts>=3
+ UNION ALL SELECT request_id,queued_at,'progress' FROM portal_progress_mails WHERE state='queued' AND failed_attempts>=3
 )
-SELECT o.request_id,` + requestCurrentTitle + `,f.kind
- FROM failing f JOIN portal_orders o ON o.id=f.order_id JOIN portal_requests q ON q.id=o.request_id` + requestLatestRevision + `
+SELECT l.request_id,` + requestCurrentTitle + `,l.kind
+ FROM listed l JOIN portal_requests q ON q.id=l.request_id` + requestLatestRevision + `
  WHERE EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($3='' OR m.incarnation::text=$3))
- ORDER BY o.placed_at,o.request_id COLLATE "C",f.kind`
+ ORDER BY l.since,l.request_id COLLATE "C",l.kind`
 
 // readMailAttention lists the emails that do not reach customers.
 func (s *Foundation) readMailAttention(ctx context.Context, p Principal) ([]mailAttention, error) {

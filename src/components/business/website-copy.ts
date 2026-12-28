@@ -1,0 +1,33 @@
+// The price, what it includes and the answers come from the published offer. Never repeat them here.
+export const websiteCopy = {
+  en: {
+    title: "Fixed-price website development",
+    description: "Get a website for one fixed price. See what is included, what the first year costs and what you need to have ready. The first conversation is free.",
+    intro: "Do you need a website that shows what you do and how to reach you? I build it for one fixed price, and you talk directly to me the whole way. Once you have paid for it, it is yours, and you can take it with you.",
+    inquiryLabel: "Ask about a website by email",
+    subject: "Fixed-price website enquiry",
+    questions: ["What do you do, and who is the website for?", "What do you already have: logo, text, images, domain?", "When would you like it ready? (Optional)"],
+    scopeTitle: "What the price includes",
+    priceTitle: "What it costs",
+    priceIntro: "The written proposal sets the scope, price and payment terms before you decide.",
+    priceLink: "Compare with the other services",
+    readyTitle: "Before we start",
+    exampleTitle: "An example you can visit",
+    closingTitle: "Tell me about your website",
+  },
+  da: {
+    title: "Få lavet en hjemmeside til fast pris",
+    description: "Få en hjemmeside til én fast pris. Se, hvad der er med i prisen, hvad det første år koster, og hvad du skal have klar. Den første samtale er gratis.",
+    intro: "Har du brug for en hjemmeside, der viser, hvad du laver, og hvordan man får fat i dig? Jeg bygger den til én fast pris, og du taler direkte med mig hele vejen. Når den er betalt, er den din, og du kan tage den med dig.",
+    inquiryLabel: "Skriv om din hjemmeside på mail",
+    subject: "Forespørgsel om hjemmeside til fast pris",
+    questions: ["Hvad laver du, og hvem er hjemmesiden til?", "Hvad har du allerede: logo, tekster, billeder, domæne?", "Hvornår skal den være klar? (Valgfrit)"],
+    scopeTitle: "Det er med i prisen",
+    priceTitle: "Det koster det",
+    priceIntro: "Det skriftlige tilbud beskriver omfang, pris og betalingsvilkår, før du beslutter dig.",
+    priceLink: "Sammenlign med de andre ydelser",
+    readyTitle: "Før vi går i gang",
+    exampleTitle: "Et eksempel, du kan besøge",
+    closingTitle: "Fortæl om din hjemmeside",
+  },
+} as const;

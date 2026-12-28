@@ -205,3 +205,44 @@ Rework input 1, the existing cover. Preserve its open-door and workbench motif w
 treatment. Input 2 supplies texture, atmosphere and palette only. Keep the door, tag and whole order sheet and
 pencil within the central 75 percent of both axes for the website’s 1200×630 center crop, with breathing room
 all around. The green tag is blank and the light is soft and natural.
+
+## journal-spreadsheet-or-app.webp
+
+Create one original 16:9 horizontal editorial cover image for an article about the point at which a shared
+spreadsheet becomes unwieldy. The supplied public illustration is a STYLE reference only. Use its quiet
+tangible photographic quality, charcoal and forest-green workshop table, rough creamy textured paper, subtle
+sage pencil strokes, restrained environmental shadows and small physical green accents; do not copy any of its
+composition or objects. Overhead still life: at left a single visibly well-used blank grid sheet with a few
+lightly crossed-out rows and a lightly folded edge; at right a compact, beautiful dark-green index-card box
+with a few aligned off-white divider cards and one bright-green physical tab. Angle the two objects slightly
+toward each other, distinct but connected by proximity rather than arrows or any other diagram. Keep the
+principal objects inside the center 75% of both dimensions for responsive crop and let the workshop tabletop
+remain spacious. Soft side lighting, tactile screen-print-like grain, real paper shadows, warm handmade tone.
+Full opaque background with wide composition. No lettering, numbers, logos, people, screenshots, fake UI,
+watermarks or neon.
+
+## journal-gitops-checks.webp
+
+Create one original 16:9 landscape editorial cover in the handcrafted workshop series of
+`workflows.webp`, used for material, palette, lighting and grain only. A small physical
+inspection gate crosses a single dark workshop rail. Blank, textured off-white sheets pass
+through the gate. One sheet sits in a shallow tray beside the rail before reaching the end.
+Place the gate, its green indicator and the rejected sheet in the central area for a 1200×630
+sharing crop. Use charcoal and forest-green, sage pencil linework, tactile screen-print grain
+and restrained shading. Leave breathing room. Full opaque background, without text, logos,
+people, interfaces, watermarks or neon.
+
+## journal-website-cost.webp
+
+Create an original landscape editorial cover for a small-business guide about the costs of having a
+website built. A quiet workshop still life, seen from above at a slight angle: a simple charcoal
+laptop showing three abstract blocks of a web page, two overlapping blank quote sheets with thin
+unlabelled rules, and a short green pencil on a dark textured workbench. Use a restrained moss-green
+and charcoal palette, warm off-white paper, soft natural side light, tactile paper grain, and a
+clean, lightly illustrated editorial finish. Landscape 3:2, key objects centered with room for a
+2:1 crop. No words, prices, numbers, logos, people, brands, or watermark. One image.
+
+## `journal-website-maintenance.webp`
+
+Stylized editorial illustration for a bilingual small-business guide about maintaining a website after launch. A dark charcoal workshop desk viewed obliquely from above, with a compact open laptop showing a simple abstract green webpage and a folded green maintenance checklist with plain unlettered boxes.
+A single brass screwdriver is beside the checklist. The objects read clearly at thumbnail size. Soft directional lighting, restrained deep green and warm brass accents, tactile paper and matte surfaces, restrained palette. Wide landscape composition with useful crop margin on all sides. No text, numbers, logos or watermarks.

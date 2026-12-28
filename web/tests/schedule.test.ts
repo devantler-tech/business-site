@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { readJournal, scheduledMoments } from '../../src/data/journal.mjs'
-import { isVisible, openForProjectsFrom, parseMoment, siteMoment } from '../../src/data/schedule.mjs'
+import { danishPosts, readJournal, scheduledMoments } from '../../src/data/journal.mjs'
+import { isVisible, launchOffered, launchOfferEnds, openForProjectsFrom, parseMoment, siteMoment } from '../../src/data/schedule.mjs'
 
 const post = (title: string, date: string, extra = ''): string => `---\ntitle: ${title}\ndate: ${date}\nexcerpt: A summary.\ndescription: A description.\nauthors: [devantler]\ntags: [Kubernetes]\ncover:\n  image: ../../../assets/editorial/journal-welcome.webp\n  alt: Illustration of a workshop\n${extra}---\n\nBody.\n`
 const moment = '"2100-01-01T09:00:00+01:00"'
@@ -28,9 +28,10 @@ test('a scheduled post is left out until its exact moment', () => {
     assert.deepEqual(titles(from), ['Later', 'Old'])
     assert.deepEqual(readJournal(folder, from).map(item => item.date), ['2100-01-01T08:00:00.000Z', '2026-01-01T00:00:00.000Z'], 'the feed and search data give the moment the post appears')
     const open = Date.parse(openForProjectsFrom)
+    const ended = Date.parse(launchOfferEnds)
     const moments = (...times: number[]): string[] => times.map(time => new Date(time).toISOString().replace('.000Z', 'Z'))
-    assert.deepEqual(scheduledMoments(folder, open - 1), moments(open, from))
-    assert.deepEqual(scheduledMoments(folder, open), moments(from), 'a moment that has come is part of the ordinary site')
+    assert.deepEqual(scheduledMoments(folder, open - 1), moments(open, ended, from))
+    assert.deepEqual(scheduledMoments(folder, open), moments(ended, from), 'a moment that has come is part of the ordinary site')
     assert.deepEqual(scheduledMoments(folder, from), [])
   })
 })
@@ -40,6 +41,41 @@ test('a build made after the moment includes the post without any tidying up', (
     assert.deepEqual(readJournal(folder, Date.parse('2026-01-02T08:00:00Z')).map(item => item.title), ['Later', 'Old'])
     assert.ok(Math.abs(siteMoment(undefined) - Date.now()) < 1000, 'an ordinary build shows the site as it is now')
   })
+})
+
+/** Run a check against a folder of Danish versions and the English posts they belong to. */
+function withDanish (danish: Record<string, string>, english: Record<string, string>, check: (danish: URL, english: URL) => void): void {
+  withPosts(danish, folder => withPosts(english, posts => check(folder, posts)))
+}
+const danishPost = (extra = ''): string => `---\ntitle: Senere\ndescription: En beskrivelse.\ncoverAlt: Illustration af en løsning\n${extra}---\n\nTekst.\n`
+
+test('a Danish version appears together with its English post', () => {
+  withDanish({ later: danishPost() }, { later: post('Later', '2100-01-01', `visibleFrom: ${moment}\n`) }, (danish, english) => {
+    const from = Date.parse('2100-01-01T08:00:00Z')
+    assert.deepEqual(danishPosts(from - 1, danish, english), [])
+    const [version, ...others] = danishPosts(from, danish, english)
+    const [original] = readJournal(english, from)
+    assert.equal(others.length, 0)
+    assert.deepEqual([version.title, version.href, version.dateLabel], ['Senere', 'https://devantler.tech/da/blog/later/', '1. jan. 2100'])
+    assert.deepEqual([version.date, version.cover, version.authors], [original.date, original.cover, original.authors])
+  })
+})
+
+test('the newest Danish version comes first', () => {
+  const titled = (title: string): string => danishPost().replace('Senere', title)
+  withDanish({ a: titled('Old'), b: titled('New') }, { a: post('Old', '2026-01-01'), b: post('New', '2026-01-02') }, (danish, english) => {
+    assert.deepEqual(danishPosts(Date.parse('2026-02-01T00:00:00Z'), danish, english).map(item => item.title), ['New', 'Old'])
+  })
+})
+
+test('the build stops at a Danish version that does not follow an English post', () => {
+  const english = { old: post('Old', '2026-01-01'), unfinished: post('Unfinished', '2026-01-01', 'draft: true\n') }
+  const reject = (danish: Record<string, string>, failure: RegExp): void => withDanish(danish, english, (folder, posts) => assert.throws(() => danishPosts(undefined, folder, posts), failure))
+  reject({ missing: danishPost() }, /Danish Journal missing: the English post is missing or a draft/)
+  reject({ unfinished: danishPost() }, /Danish Journal unfinished: the English post is missing or a draft/)
+  reject({ old: danishPost('visibleFrom: "2026-01-01T09:00:00+01:00"\n') }, /visibleFrom comes from the English post/)
+  reject({ old: '---\ntitle: Uden resten\n---\n\nTekst.\n' }, /Danish cover text must be nonempty text/)
+  reject({ old: 'Tekst uden oplysninger.\n' }, /malformed YAML/)
 })
 
 for (const [name, date, extra] of [
@@ -66,4 +102,6 @@ test('a moment must be a real date with its own offset', () => {
   assert.throws(() => siteMoment('soon'), /PUBLIC_SITE_AT/)
   assert.equal(isVisible(openForProjectsFrom, Date.parse('2027-01-01T07:59:59Z')), false)
   assert.equal(isVisible(openForProjectsFrom, Date.parse('2027-01-01T08:00:00Z')), true)
+  assert.equal(launchOffered(Date.parse('2027-03-31T21:59:59Z')), true, 'the last second of 31 March in Denmark')
+  assert.equal(launchOffered(Date.parse('2027-03-31T22:00:00Z')), false)
 })

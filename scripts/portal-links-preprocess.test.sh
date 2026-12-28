@@ -11,7 +11,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 cd "$root/server"
 go test ./internal/identity -run '^TestPortalLink' -count=1 -timeout=60s
 templates=()
-for template in portal operator operator-workspaces operator-customers contact requests triage work-review issue-report; do
+for template in portal operator operator-workspaces operator-customers contact requests triage work-review issue-report sign-up; do
   templates+=("$root/server/internal/identity/web/$template.html")
   bash "$root/scripts/portal-links-preprocess.sh" "$root/server/internal/identity/web/$template.html" >"$scratch/$template.html"
   [[ -s "$scratch/$template.html" ]]

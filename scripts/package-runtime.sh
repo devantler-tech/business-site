@@ -53,13 +53,16 @@ build_env+=("FEATURE_WORKSHOP_CASE_STUDY=false")
 build_env+=("FEATURE_COMPANY_SPONSORSHIP=false")
 build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=false")
 build_env+=("FEATURE_WEB_APP_OFFER_PAGE=false")
+build_env+=("FEATURE_WEBSITE_OFFER_PAGE=false")
 build_env+=("FEATURE_INDEXNOW=false")
+build_env+=("FEATURE_PORTAL_SIGN_UP=false")
 if [[ "$profile" == production-template ]]; then
   inputs="$(mktemp -d "$output/public-inputs.XXXXXX")"
   bash scripts/refresh-public-stars.sh "$inputs/stars.json"
   build_env+=("PUBLIC_CONTENT_PROFILE=production-template" "FEATURE_COMPANY_IDENTITY=true" "FEATURE_OFFER_COPY=true" "FEATURE_PORTAL_PRIVACY=true" "FEATURE_COACHING_CASE_STUDY=true" "PUBLIC_STARS_SNAPSHOT=$PWD/$inputs/stars.json")
   build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=true")
   build_env+=("FEATURE_WEB_APP_OFFER_PAGE=true")
+  build_env+=("FEATURE_WEBSITE_OFFER_PAGE=true")
   build_env+=("FEATURE_INDEXNOW=true")
   build_env+=("FEATURE_PROJECT_PRICE_CLARITY=true")
   build_env+=("FEATURE_PROJECT_INQUIRY=true")
@@ -75,19 +78,27 @@ package="$(mktemp -d "$output/package.XXXXXX")"
 mkdir -p "$package/public" "$package/notices"
 cp -R dist/. "$package/public/"
 # One more complete, checked build for every later moment the site changes by itself.
-# The server shows that version from then on, without a new release.
-moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
+# The server shows that version from then on, without a new release. Only the production
+# profile is ever published, so the default one stays as it is now and saves the builds.
+moments=""
+if [[ "$profile" == production-template ]]; then
+  moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
+fi
 while IFS= read -r moment; do
   [[ -n "$moment" ]] || continue
   "${build_env[@]}" "PUBLIC_SITE_AT=$moment" npm run build </dev/null
   bash scripts/check-portal-artifacts.sh dist
   node scripts/scheduled-site.mjs add dist "$package/public" "$moment"
 done <<<"$moments"
+if [[ "$profile" == production-template ]]; then
+  PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs check "$package/public"
+fi
 if [[ "$mode" == --release && -n "$(git status --porcelain --untracked-files=normal)" ]]; then
   printf '%s\n' 'The public build changed release source; investigate before packaging.' >&2
   exit 1
 fi
-digest="$(cd server && go run ./cmd/business-site --check-public --public "../$package/public")"
+# The same build settings as the package below, so the server is compiled only once.
+digest="$(cd server && CGO_ENABLED=0 go run -trimpath ./cmd/business-site --check-public --public "../$package/public")"
 [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || {
   printf '%s\n' 'Public artifact validation did not return a digest.' >&2
   exit 1

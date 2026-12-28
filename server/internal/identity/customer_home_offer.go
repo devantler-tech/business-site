@@ -46,7 +46,7 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 	for _, request := range recent {
 		summary := homeRequestSummary{
 			ID: request.ID, Title: request.Title, ProjectTitle: request.ProjectTitle,
-			Stage: stages[request.ID].forRevision(request.Revision).Label(lang),
+			Stage: stages[request.ID].forRequest(request).Label(lang),
 		}
 		if stage := progress[request.ID]; stage != "" {
 			summary.Stage, summary.ProjectProgress = stage, true

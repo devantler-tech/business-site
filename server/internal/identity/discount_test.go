@@ -59,8 +59,8 @@ func TestCardAgreedDiscountFromQuoteToPayment(t *testing.T) {
 	catalogueStart(t, 600000, 30000)
 	withLaunch(t, 50)
 	notes := map[string][]string{
-		"da": {"Normalpris 6000 DKK, rabat −6000 DKK", "Normalpris 300 DKK, rabat −200 DKK"},
-		"en": {"Normal price 6000 DKK, discount −6000 DKK", "Normal price 300 DKK, discount −200 DKK"},
+		"da": {"Normalpris 6.000 DKK, rabat −6.000 DKK", "Normalpris 300 DKK, rabat −200 DKK"},
+		"en": {"Normal price 6,000 DKK, discount −6,000 DKK", "Normal price 300 DKK, discount −200 DKK"},
 	}
 	for lang, want := range notes {
 		body := receipt(t, b, lang)
@@ -93,7 +93,7 @@ func TestCardAgreedDiscountFromQuoteToPayment(t *testing.T) {
 	}
 	var mail string
 	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil ||
-		!strings.Contains(mail, "One-time price: 0 DKK including VAT (list price 6000 DKK, discount −6000 DKK)") ||
+		!strings.Contains(mail, "One-time price: 0 DKK including VAT (list price 6,000 DKK, discount −6,000 DKK)") ||
 		!strings.Contains(mail, "Monthly price: 100 DKK including VAT (list price 300 DKK, discount −200 DKK)") {
 		t.Fatal("the order confirmation does not name both discounts", err)
 	}
@@ -107,14 +107,14 @@ func TestInvoiceAgreedDiscountStaysApartFromTheLaunchDiscount(t *testing.T) {
 	withLaunch(t, 50)
 	fake, cfg := newFakeNumina(t)
 	f, body := launchOrderForm(t, b, "da", "invoice")
-	if !strings.Contains(body, "Normalpris 4000 DKK, rabat −1005 DKK") || !strings.Contains(body, "Introduktionsrabat</dt><dd>−749 DKK (25 %)") || !strings.Contains(body, "Normalpris 129 DKK, rabat −30 DKK") {
+	if !strings.Contains(body, "Normalpris 4.000 DKK, rabat −1.005 DKK") || !strings.Contains(body, "Introduktionsrabat</dt><dd>−749 DKK (25 %)") || !strings.Contains(body, "Normalpris 129 DKK, rabat −30 DKK") {
 		t.Fatal("the order form does not show each discount")
 	}
 	if status, _, _ := b.request("POST", "/portal/requests/"+proposalRequestID+"/orders", f, b.site.URL); status != 303 {
 		t.Fatalf("order=%d", status)
 	}
 	var mail string
-	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2246 DKK inkl. moms (normalpris 4000 DKK, rabat −1005 DKK, introduktionsrabat 25 % −749 DKK)") {
+	if err := b.pool.QueryRow(t.Context(), `SELECT body FROM portal_mail_outbox`).Scan(&mail); err != nil || !strings.Contains(mail, "Engangspris: 2.246 DKK inkl. moms (normalpris 4.000 DKK, rabat −1.005 DKK, introduktionsrabat 25 % −749 DKK)") {
 		t.Fatal("the order confirmation does not name each discount", err)
 	}
 	for _, inv := range acceptanceInvoice(t, b, fake, cfg) {
@@ -127,12 +127,12 @@ func TestInvoiceAgreedDiscountStaysApartFromTheLaunchDiscount(t *testing.T) {
 func TestSharedProposalShowsTheAgreedDiscount(t *testing.T) {
 	b := acceptanceFixture(t)
 	catalogueStart(t, 400000, 12900)
-	for lang, want := range map[string]string{"da": "Normalpris 4000 DKK, rabat −1005 DKK", "en": "Normal price 4000 DKK, discount −1005 DKK"} {
+	for lang, want := range map[string]string{"da": "Normalpris 4.000 DKK, rabat −1.005 DKK", "en": "Normal price 4,000 DKK, discount −1,005 DKK"} {
 		if !strings.Contains(receipt(t, b, lang), `<dd class="offer-price-note">`+want+`</dd>`) {
 			t.Errorf("the shared %s offer lacks %q", lang, want)
 		}
 	}
-	for lang, want := range map[string]string{"da": "Alle priser i tilbuddet er inkl. moms.", "en": "All prices in this offer include VAT."} {
+	for lang, want := range map[string]string{"da": "Alle priser i tilbuddet er inkl. moms.", "en": "All prices in this proposal include VAT."} {
 		if !strings.Contains(receipt(t, b, lang), `<p id="offer-vat-note">`+want+`</p>`) {
 			t.Errorf("the shared %s offer does not say that its prices include VAT", lang)
 		}
@@ -173,6 +173,50 @@ func TestAgreedDiscountNeedsTheCatalogueService(t *testing.T) {
 	quote.MonthlyMinor, quote.Service.Kind = 10000, proposalServiceAppointment
 	if quote.OneTimeDiscount() != nil || quote.MonthlyDiscount() != nil {
 		t.Fatal("a consultation is shown as a discounted catalogue product")
+	}
+}
+
+// TestConsultationOrderNamesNoCatalogueDiscount orders a consultation from a
+// request that started from a website's catalogue price. Neither the receipt,
+// the invoice nor the card payment may compare the two prices.
+func TestConsultationOrderNamesNoCatalogueDiscount(t *testing.T) {
+	for _, collection := range []string{"invoice", "card"} {
+		t.Run(collection, func(t *testing.T) {
+			b := acceptedAppointmentQuoteFixture(t)
+			fake := cardBillingFixture(t, b)
+			flags := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-paid-appointments")
+			setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, true, true, true})
+			if collection == "card" {
+				linkFixtureBillingContact(t, b, "private-client-key")
+			}
+			catalogueStart(t, 90000000, 30000)
+			ctx := t.Context()
+			acceptance, slot := heldAppointmentFixture(t, b)
+			_, hash := b.svc.termsFor("en", false)
+			order, err := b.svc.placeOrder(ctx, authenticateExistingMember(t, b, "consent-client"), proposalRequestID, acceptance, collection, true, false, false, nil, mailContext{Lang: "en", TermsHash: hash, TermsAccepted: true}, slot)
+			if err != nil {
+				t.Fatal("the consultation could not be ordered", err)
+			}
+			if order.OneTimeDiscount != nil {
+				t.Error("the receipt compares the consultation with the catalogue price")
+			}
+			if collection == "card" {
+				if err := b.svc.ensureCheckouts(ctx, order.ID, b.site.URL, "en"); err != nil {
+					t.Fatal(err)
+				}
+				sessions := fake.sessions()
+				if len(sessions) != 1 || strings.Contains(sessions[0].Get("line_items[0][price_data][product_data][name]"), " DKK") {
+					t.Errorf("the payment compares the consultation with the catalogue price: %v", sessions)
+				}
+				return
+			}
+			numina, cfg := newFakeNumina(t)
+			for _, invoice := range acceptanceInvoice(t, b, numina, cfg) {
+				if len(invoice.Items) != 1 || strings.Contains(invoice.Items[0].Description, " DKK") {
+					t.Errorf("the invoice compares the consultation with the catalogue price: %+v", invoice.Items)
+				}
+			}
+		})
 	}
 }
 

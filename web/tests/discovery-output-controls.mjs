@@ -25,6 +25,7 @@ const controls = [
   ["missing robots",files => { files.delete("robots.txt"); }],
   ["missing sitemap index",files => { files.delete("sitemap-index.xml"); }],
   ["missing canonical member",files => replace(files,"sitemap-0.xml","<url><loc>https://devantler.tech/about/</loc></url>","")],
+  ["repeated description",files => replace(files,"da/about/index.html",/<meta name="description" content="[^"]*"/,/<meta name="description" content="[^"]*"/.exec(String(files.get("about/index.html")))?.[0] ?? "")],
   ["stale membership",files => replace(files,"sitemap-0.xml","https://devantler.tech/about/","https://devantler.tech/not-admitted/")],
   ["duplicate redirect member",files => replace(files,"sitemap-0.xml","</urlset>","<url><loc>https://devantler.tech/templates/gitops-tenant-template/</loc></url></urlset>")],
   ["missing real HTML",files => { files.delete("about/index.html"); }],

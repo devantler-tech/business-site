@@ -187,11 +187,11 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 	var quote projectProposal
 	err := s.pool.QueryRow(ctx, `SELECT o.id,o.request_id,o.client_id,o.one_time_minor,o.monthly_minor,o.monthly_from,p.scope,coalesce(c.email,''),EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id),EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id),
  l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0),
- coalesce(p.catalogue_one_time_minor,0),p.one_time_minor,coalesce(p.catalogue_monthly_minor,0),p.monthly_minor,o.vat_treatment,o.vat_country,o.vat_number
+ coalesce(p.service_kind,''),coalesce(p.catalogue_one_time_minor,0),p.one_time_minor,coalesce(p.catalogue_monthly_minor,0),p.monthly_minor,o.vat_treatment,o.vat_country,o.vat_number
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id JOIN portal_proposals p ON p.request_id=a.request_id AND p.version=a.proposal_version
  LEFT JOIN portal_contacts c ON c.client_id=o.client_id LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.id=$1 AND o.collection='card'`, order).
 		Scan(&o.ID, &requestID, &client, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &scope, &email, &ended, &withdrawn, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor,
-			&quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor,
+			&quote.Service.Kind, &quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor,
 			&o.VAT.Treatment, &o.VAT.Country, &o.VAT.Number)
 	if place != nil {
 		l.Place = *place
@@ -468,9 +468,15 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	}
 	created := time.Unix(invoice.Created, 0)
 	period := monthPeriod(billingMonth("card", created))
-	var after bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_order_ends WHERE order_id=$1 AND to_char(last_month,'YYYY-MM') < $2) OR EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, period).Scan(&after); err != nil {
+	var settled, after bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_order_charges WHERE order_id=$1 AND provider_ref=$3 AND state='settled'),
+ EXISTS (SELECT 1 FROM portal_order_ends WHERE order_id=$1 AND to_char(last_month,'YYYY-MM') < $2) OR EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, period, invoice.ID).Scan(&settled, &after); err != nil {
 		return errTriageStorage
+	}
+	if settled {
+		// Stripe can report one payment in several events. It already funds its
+		// month, also when the order has ended or been withdrawn since.
+		return nil
 	}
 	if after {
 		// Stripe should not charge after the end or a withdrawal; such a month

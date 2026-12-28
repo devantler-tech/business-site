@@ -24,9 +24,10 @@ func (d priceDiscount) DiscountDKK() int64 { return (d.ListMinor - d.PriceMinor)
 
 // OneTimeDiscount and MonthlyDiscount are what the customer sees and what the
 // payment and invoice lines name. They never change an amount. A consultation
-// is not the catalogue product, so its price is never compared with it.
+// is not the catalogue product, so its price is never compared with it, and an
+// application that already runs is not built at a discount.
 func (d projectProposal) OneTimeDiscount() *priceDiscount {
-	if d.Service.Kind == proposalServiceAppointment {
+	if d.Service.Kind == proposalServiceAppointment || d.AlreadyRuns() {
 		return nil
 	}
 	return agreedDiscount(d.CatalogueOneTimeMinor, d.OneTimeMinor)
@@ -77,7 +78,7 @@ func periodDiscountLine(line, period, lang string, agreed *priceDiscount, launch
 // Note names the normal price and the discount for the customer.
 func (d priceDiscount) Note(lang string) string {
 	if lang == "da" {
-		return fmt.Sprintf("Normalpris %d DKK, rabat −%d DKK", d.ListDKK(), d.DiscountDKK())
+		return fmt.Sprintf("Normalpris %s, rabat −%s", dkk(lang, d.ListDKK()), dkk(lang, d.DiscountDKK()))
 	}
-	return fmt.Sprintf("Normal price %d DKK, discount −%d DKK", d.ListDKK(), d.DiscountDKK())
+	return fmt.Sprintf("Normal price %s, discount −%s", dkk(lang, d.ListDKK()), dkk(lang, d.DiscountDKK()))
 }

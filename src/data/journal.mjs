@@ -3,10 +3,12 @@ import { fileURLToPath } from "node:url";
 import { parseFrontmatter } from "./frontmatter.mjs";
 import { markdownToHtml } from "satteri";
 import { slug } from "github-slugger";
-import { openForProjectsFrom, parseMoment, siteMoment } from "./schedule.mjs";
+import { launchOfferEnds, openForProjectsFrom, parseMoment, siteMoment } from "./schedule.mjs";
 import { journalConfig } from "../components/business/journal-config.js";
+import { listedTagPosts } from "../components/business/journal-pages.js";
 
 const defaultDirectory = new URL("../content/docs/blog/", import.meta.url);
+const danishDirectory = new URL("../content/docs/da/blog/", import.meta.url);
 /** @typedef {{title:string, description:string, href:string, date:string, dateLabel:string, excerpt:string, authors:(typeof journalConfig.authors.devantler)[], tags:{label:string,href:string}[], cover:string}} JournalPost */
 /** @param {unknown} value @param {string} name */
 const requiredText = (value, name) => {
@@ -27,6 +29,17 @@ export function visibleFrom(data, id) {
   return data.visibleFrom;
 }
 
+/** Read one post's metadata: preserve YAML timestamps and fail closed on malformed authored metadata.
+ * @param {string} source @param {string} id @returns {Record<string, any>} */
+function readMetadata(source, id) {
+  try {
+    const parsed = parseFrontmatter(source);
+    if (!parsed.rawFrontmatter) throw new Error("frontmatter required");
+    return parsed.frontmatter;
+  }
+  catch (cause) { throw new Error(`Journal ${id}: malformed YAML`, { cause }); }
+}
+
 /** Read and check every authored post except drafts, including the ones nobody may see yet. */
 function authoredPosts(directory = defaultDirectory) {
   /** @type {{post:JournalPost, from:string|undefined}[]} */
@@ -41,15 +54,7 @@ function authoredPosts(directory = defaultDirectory) {
       if (!entry.name.endsWith(".md")) continue;
       const id = prefix + entry.name.slice(0, -3);
       if (!/^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/.test(id) || /^(?:\d+|tags|authors)(?:\/|$)/.test(id)) throw new Error(`Journal unsupported route: ${id}`);
-      const source = readFileSync(file, "utf8");
-      let data;
-      // Preserve YAML timestamps and fail closed on malformed authored metadata.
-      try {
-        const parsed = parseFrontmatter(source);
-        if (!parsed.rawFrontmatter) throw new Error("frontmatter required");
-        data = parsed.frontmatter;
-      }
-      catch (cause) { throw new Error(`Journal ${id}: malformed YAML`, { cause }); }
+      const data = readMetadata(readFileSync(file, "utf8"), id);
       if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(`Journal ${id}: metadata object required`);
       if (data.draft !== undefined && typeof data.draft !== "boolean") throw new Error(`Journal ${id}: draft must be boolean`);
       if (data.draft) continue;
@@ -85,9 +90,14 @@ function authoredPosts(directory = defaultDirectory) {
   return posts;
 }
 
+/** Every post with a schedule: its route, title and cover, and when it may first be seen. */
+export function scheduledPosts(directory = defaultDirectory) {
+  return authoredPosts(directory).flatMap(({ post, from }) => from === undefined ? [] : [{ id: new URL(post.href).pathname.split("/").slice(2, -1).join("/"), title: post.title, cover: post.cover.replace(/\.webp$/, ""), from }]);
+}
+
 /** Every moment after this one at which the public site changes by itself, oldest first and each only once. */
 export function scheduledMoments(directory = defaultDirectory, at = siteMoment()) {
-  const moments = [openForProjectsFrom, ...authoredPosts(directory).flatMap(({ from }) => from ?? [])];
+  const moments = [openForProjectsFrom, launchOfferEnds, ...authoredPosts(directory).flatMap(({ from }) => from ?? [])];
   return [...new Set(moments.map(value => Date.parse(value)).filter(value => value > at))].sort((a, b) => a - b).map(value => new Date(value).toISOString().replace(".000Z", "Z"));
 }
 
@@ -98,6 +108,33 @@ export function readJournal(directory = defaultDirectory, at = siteMoment()) {
   if (!posts.length) throw new Error("Journal eligible post inventory must not be empty");
   return posts.sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.title.localeCompare(b.title));
 }
+
+/** The Danish versions of posts that may be seen at the given moment. A version holds only its own
+ * title, description, cover text and body. Everything else, also when it appears, is the English post's.
+ * The newest comes first.
+ * @returns {JournalPost[]} */
+export function danishPosts(at = siteMoment(), directory = danishDirectory, english = defaultDirectory) {
+  const originals = new Map(authoredPosts(english).map(item => [item.post.href, item]));
+  return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+    const id = entry.name.replace(/\.md$/, "");
+    if (!entry.isFile() || id === entry.name) throw new Error(`Danish Journal ${entry.name}: only .md files are supported`);
+    const original = originals.get(`https://devantler.tech/blog/${id}/`);
+    if (!original) throw new Error(`Danish Journal ${id}: the English post is missing or a draft`);
+    const data = readMetadata(readFileSync(new URL(entry.name, directory), "utf8"), id);
+    const extra = Object.keys(data).filter(key => !["title", "description", "coverAlt"].includes(key));
+    if (extra.length) throw new Error(`Danish Journal ${id}: ${extra.join(", ")} comes from the English post`);
+    requiredText(data.coverAlt, `${id} Danish cover text`);
+    const post = {
+      ...original.post, title: requiredText(data.title, `${id} Danish title`), description: requiredText(data.description, `${id} Danish description`),
+      href: `https://devantler.tech/da/blog/${id}/`, excerpt: "", tags: [],
+      dateLabel: new Intl.DateTimeFormat("da", { year:"numeric", month:"short", day:"numeric", timeZone:"Europe/Copenhagen" }).format(new Date(original.post.date)),
+    };
+    return original.from === undefined || Date.parse(original.from) <= at ? [post] : [];
+  }).sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.title.localeCompare(b.title, "da"));
+}
+
+/** The list of Danish posts exists from the moment the first of them may be seen. */
+export const danishListPaths = () => danishPosts().length ? ["/da/blog/"] : [];
 
 export { paginateJournal } from "../components/business/journal-pages.js";
 
@@ -124,6 +161,12 @@ export function journalArchives(posts) {
     }
   }
   return [...archives.values()];
+}
+
+/** The archives that search engines may index: all but the short tag lists. */
+export function listedJournalPaths() {
+  const short = new Set(journalArchives(readJournal()).filter(archive => archive.kind === "tags" && archive.posts.length < listedTagPosts).map(archive => archive.path));
+  return journalPaths().filter(path => !short.has(path));
 }
 
 /** Admit exactly the main, topic and author archives required by the authored inventory. */

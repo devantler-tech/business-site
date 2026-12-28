@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 54, "issue-report.html": 12} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 56, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -112,6 +112,7 @@ func TestPortalLinkRejections(t *testing.T) {
 		"encoded route":                 `<a href="/portal%2f/logout">Out</a>`,
 		"empty target":                  `<a href="">Nothing</a>`,
 		"base redirect":                 `<base href="https://example.invalid/"><a href="/portal/">Home</a>`,
+		"misplaced confirmation code":   `<a href="/portal/sign-up?code=ABCDEFGHIJKLMNOPQRSTUVWXYZ">Confirm</a>`,
 		"no observed target":            `<p>No navigation was observed.</p>`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -373,6 +374,31 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 			return nil
 		}
 		switch name {
+		case "sign-up.html":
+			for _, view := range []signUpPage{
+				{},
+				{Problem: "limit", Form: signUpForm{FirstName: "Ada"}},
+				{State: "asked"},
+				{State: "confirm", Code: request.ID},
+				{State: "ready", Password: "https://devantler.tech/"},
+				{State: "known"},
+				{State: "expired"},
+			} {
+				path := signUpPath
+				if view.State != "" && view.State != "asked" {
+					path = signUpConfirmPath
+				}
+				if err := add(path, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					view.pageData = b.data(r, "sign-up", "", "fictional-csrf")
+					view.LanguageURL = b.visible(path) + "?lang=en"
+					if view.Code != "" {
+						view.LanguageURL += "&code=" + view.Code
+					}
+					return templates.ExecuteTemplate(w, name, view)
+				}); err != nil {
+					return nil, err
+				}
+			}
 		case "issue-report.html":
 			for _, view := range []struct {
 				path               string
@@ -411,6 +437,9 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 							page.Next = encodeTriageCursor(request)
 						case "detail":
 							page.Report = &report
+							page.Today, page.DecisionRevision = "2026-03-02", 1
+							page.Decisions = []hostingNoticeDecision{{Revision: 1, Outcome: "restriction", Facts: "Fictional facts", Redress: "Reply to this decision.",
+								DeliveryStatus: "follow-up", StatementStatus: "blocked", Recorded: request.Submitted}}
 						}
 						return templates.ExecuteTemplate(w, name, page)
 					}); err != nil {
@@ -432,6 +461,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 						Previous: index + "&page=1", Next: index + "&page=3"}
 					if view == "list" {
 						page.Accounts = []customerAccountRow{account}
+						page.ToDelete, page.ShowToDelete = page.Accounts, true
 					} else {
 						page.Account = &account
 						page.Title = account.Name
@@ -510,8 +540,14 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					return nil, err
 				}
 			}
-			for _, view := range []string{"workspace", "close", "remove", "closed", "cleanup", "cleanup-confirm", "purge-confirm", "new", "support", "pace-usage"} {
+			for _, view := range []string{"workspace", "close", "remove", "closed", "cleanup", "cleanup-confirm", "purge-confirm", "new", "support", "pace-usage", startProjectView} {
 				err := add(customerWorkspacePath, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					if view == startProjectView {
+						query := r.URL.Query()
+						query.Set("workspace", "fictional-workspace")
+						query.Set("view", view)
+						r.URL.RawQuery = query.Encode()
+					}
 					if view == "pace-usage" {
 						query := r.URL.Query()
 						query.Set("workspace", "fictional-workspace")
@@ -525,12 +561,14 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					detail := workspaceView{ID: "fictional-workspace", Name: "Fictional workspace", Manageable: true, Members: []workspaceMember{member}}
 					closed := closedCustomerWorkspace{ID: detail.ID, Name: detail.Name, PurgeState: "eligible", At: request.Submitted, RetentionStart: request.Submitted}
 					d.Title, d.Intro = detail.Name, ""
-					data := managementPage{pageData: d, View: view, Detail: &detail, SelectedMember: &member, SupportAvailable: true, SupportMembers: true,
-						Invitations: []pendingInvitation{{Subject: "fictional-invitation", Workspace: detail.ID, Expires: request.Submitted, Person: customeridentity.Profile{Name: "Robin Example", Email: "robin@example.test"}}},
-						Closed:      []closedCustomerWorkspace{closed},
-						Purge:       &closed,
-						Stale:       []staleWorkspaceInvitations{{Workspace: detail.ID, Name: detail.Name, Count: 1}},
-						PaceUsage:   paceUsageSummary{Month: "2026-03", Worked: "20 min"},
+					data := managementPage{pageData: d, View: view, Detail: &detail, SelectedMember: &member, SupportAvailable: true, SupportMembers: true, ProjectsEnabled: true, ProjectKey: strings.Repeat("A", 26),
+						Invitations:  []pendingInvitation{{Subject: "fictional-invitation", Workspace: detail.ID, Expires: request.Submitted, Person: customeridentity.Profile{Name: "Robin Example", Email: "robin@example.test"}}},
+						Closed:       []closedCustomerWorkspace{closed},
+						Purge:        &closed,
+						Stale:        []staleWorkspaceInvitations{{Workspace: detail.ID, Name: detail.Name, Count: 1}},
+						PaceUsage:    paceUsageSummary{Month: "2026-03", Worked: "20 min"},
+						ContactEmail: "ada@example.test", InvoiceEmail: "invoices@example.test", Today: "2026-03-02",
+						ReturnedEmails: []returnedEmail{{Workspace: detail.ID, Name: detail.Name, Kind: "offer", On: request.Submitted}},
 					}
 					if view == "closed" || view == "purge-confirm" {
 						data.Query = "Fictional & archive"
@@ -635,6 +673,24 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					} else if view != "acceptance-conflict" {
 						page.View = "receipt"
 						page.Acceptances = []proposalAcceptance{{ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Proposal: proposal, Recorded: request.Submitted, Current: view == "accepted-current"}}
+					}
+					return templates.ExecuteTemplate(w, name, page)
+				}); err != nil {
+					return nil, err
+				}
+			}
+		case "project-news.html":
+			for _, form := range []newsInput{
+				{Texts: []newsText{{Language: "da"}}},
+				{Post: "fictional-post", Version: "1", Texts: []newsText{{Language: "da", Title: "Fictional"}, {Language: "en"}}},
+				{BadDay: true, Texts: []newsText{{Language: "en", BadTitle: true, BadText: true}}},
+			} {
+				if err := add("/portal/requests/"+request.ID+"/news", func(w *httptest.ResponseRecorder, r *http.Request) error {
+					page := b.newsFrame(r, request.ID)
+					page.Form, page.Problem = form, "invalid"
+					if form.Post != "" {
+						page.Problem = ""
+						page.Posts = []newsPost{{ID: form.Post, Day: "2027-01-05", Version: form.Version, Texts: form.Texts}}
 					}
 					return templates.ExecuteTemplate(w, name, page)
 				}); err != nil {
@@ -928,6 +984,10 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 			if values[0] != "en" && values[0] != "da" {
 				return errors.New("invalid target language")
 			}
+		case "code":
+			if pattern != "GET "+signUpConfirmPath || !opaqueRequestID.MatchString(values[0]) {
+				return errors.New("invalid target confirmation code")
+			}
 		case "cursor":
 			_, valid := parseTriageCursor(values[0])
 			if !valid || (pattern != "GET /portal/operator/requests" && pattern != "GET /portal/operator/requests/{id}/work-review") {
@@ -954,7 +1014,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 				continue
 			}
 			switch values[0] {
-			case "pace-usage":
+			case "pace-usage", startProjectView:
 				if pattern == "GET "+customerWorkspacePath && validCustomerWorkspace(query.Get("workspace")) {
 					continue
 				}
@@ -984,6 +1044,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 				"POST /portal/operator/api/workspaces/rename", "POST /portal/operator/api/workspaces/delete",
 				"POST /portal/operator/api/members/deactivate", "POST /portal/operator/api/members/reactivate",
 				"POST /portal/operator/api/members/remove",
+				"POST " + recordReturnedEmailPath, "POST " + handleReturnedEmailPath,
 			}, pattern) {
 				return errors.New("invalid workspace action return")
 			}
@@ -1031,6 +1092,10 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 			}
 			if _, err := readAuditSearch(target.RawQuery); err != nil {
 				return errors.New("invalid audit search query")
+			}
+		case "post":
+			if pattern != "GET /portal/requests/{id}/news" || newsName(values[0]) != values[0] {
+				return errors.New("invalid target post")
 			}
 		default:
 			return errors.New("unexpected target query")

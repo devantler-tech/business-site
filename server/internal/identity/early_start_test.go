@@ -213,11 +213,11 @@ func TestEarlyStartWithdrawalSettlement(t *testing.T) {
 	if status, _, _ := b.request("POST", settlementPath, f, b.site.URL); status != 409 {
 		t.Fatalf("a different settlement admitted: %d", status)
 	}
-	if _, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(body, "The client owes 1000 DKK for the work done.") || strings.Contains(body, `name="owed_dkk"`) {
+	if _, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(body, "The client owes 1,000 DKK for the work done.") || strings.Contains(body, `name="owed_dkk"`) {
 		t.Fatal("the operator page does not show the settlement")
 	}
 	b.client = client
-	if body := receipt(t, b, "da"); !strings.Contains(body, "Du betaler 1000 DKK for det udførte arbejde; resten tilbagebetales uden unødig forsinkelse") {
+	if body := receipt(t, b, "da"); !strings.Contains(body, "Du betaler 1.000 DKK for det udførte arbejde; resten tilbagebetales uden unødig forsinkelse") {
 		t.Fatal("the receipt does not show the amount owed and the refund")
 	}
 }
@@ -232,7 +232,7 @@ func TestEarlyStartSettlementCoveringThePayment(t *testing.T) {
 		t.Fatalf("settlement refused: %d", status)
 	}
 	b.client = client
-	if body := receipt(t, b, "en"); !strings.Contains(body, "You pay 2995 DKK for the work done.") || strings.Contains(body, "the rest is refunded") {
+	if body := receipt(t, b, "en"); !strings.Contains(body, "You pay 2,995 DKK for the work done.") || strings.Contains(body, "the rest is refunded") {
 		t.Fatal("the receipt promises a refund of nothing")
 	}
 }

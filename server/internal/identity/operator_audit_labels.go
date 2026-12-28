@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words bygger løst markér retur besked klage
+
 import (
 	"slices"
 	"strings"
@@ -10,14 +12,14 @@ import (
 var auditWorkspaceActions = []string{
 	"company.enter", "company.leave",
 	"workspaces.create", "workspaces.rename", "workspaces.delete", "workspaces.purge",
-	linkBillingContactAction,
+	linkBillingContactAction, recordReturnedEmailAction, handleReturnedEmailAction,
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
 
 var auditOfferActions = []string{auditOfferDraft, auditOfferShare, auditOfferWithdraw}
 
 var auditRequestActions = append([]string{
-	agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
+	markAskedKindAction, startProjectAction, agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
 }, auditOfferActions...)
 
 var auditPersonTargetActions = []string{
@@ -78,7 +80,8 @@ func (e auditSearchEvent) displayTarget(lang, broker string, profiles map[string
 		if reference, _, ok := strings.Cut(e.Target, "/"); ok && supportCase.MatchString(reference) {
 			return reference
 		}
-	case e.Action == hostingNoticeViewAction || e.Action == hostingDecisionAction || e.Action == hostingOutcomeAction || e.Action == hostingStatementAction || e.Action == issueReportViewAction:
+	case e.Action == hostingNoticeViewAction || e.Action == hostingDecisionAction || e.Action == hostingOutcomeAction || e.Action == hostingStatementAction ||
+		e.Action == hostingToldAction || e.Action == hostingComplaintAction || e.Action == issueReportViewAction:
 		if opaqueRequestID.MatchString(e.Target) {
 			return e.Target[:8]
 		}
@@ -110,6 +113,8 @@ var auditActions = map[string][2]string{
 	hostingDecisionAction:       {"Record hosting report decision", "Registrer beslutning om hosting"},
 	hostingOutcomeAction:        {"Queue hosting decision email", "Sæt e-mail med beslutning om hosting i kø"},
 	hostingStatementAction:      {"Queue customer hosting statement", "Sæt e-mail til kunden om hosting i kø"},
+	hostingToldAction:           {"Record that a person was told about a hosting decision", "Registrer besked om beslutning om hosting"},
+	hostingComplaintAction:      {"Record complaint about hosting decision", "Registrer klage over beslutning om hosting"},
 	issueReportViewAction:       {"View problem reports", "Se problemindberetninger"},
 	"invitations.cleanup":       {"Clear expired invitations", "Ryd udløbne invitationer"},
 	"invitations.create":        {"Invite customer", "Inviter kunde"},
@@ -138,8 +143,13 @@ var auditActions = map[string][2]string{
 	"workspaces.members.list":   {"View workspace members", "Se medlemmer af arbejdsområde"},
 	"workspaces.purge":          {"Delete closed workspace", "Slet lukket arbejdsområde"},
 	"workspaces.rename":         {"Rename workspace", "Omdøb arbejdsområde"},
+	startProjectAction:          {"Start project for customer", "Start projekt for kunde"},
+	markAskedKindAction:         {"Mark the kind a request asks for", "Markér, hvad en forespørgsel handler om"},
+	countAskedKindAction:        {"Count a question about something we don’t build", "Tæl et spørgsmål om noget, vi ikke bygger"},
 	linkBillingContactAction:    {"Link billing contact", "Tilknyt fakturakontakt"},
 
+	recordReturnedEmailAction:       {"Record returned email", "Registrer e-mail, der kom retur"},
+	handleReturnedEmailAction:       {"Mark returned email as handled", "Markér e-mail, der kom retur, som løst"},
 	operatorReviewEmailOptOutAction: {"Record review email opt-out", "Registrer fravalg af e-mails om anmeldelser"},
 }
 

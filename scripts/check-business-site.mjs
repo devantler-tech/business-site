@@ -10,9 +10,9 @@ import { assertNoRetiredRepositoryLinks } from './check-retired-links.mjs';
 import { assertVisitorPrivacy, statisticsReleased } from './visitor-privacy.mjs';
 import { readerText } from './reader-text.mjs';
 import { publicEntries } from '../web/public-selection.ts';
-import { journalPaths } from '../src/data/journal.mjs';
-import { isVisible, openForProjectsFrom } from '../src/data/schedule.mjs';
-import { readingPaths } from '../src/data/journal-reading.mjs';
+import { danishListPaths, journalPaths } from '../src/data/journal.mjs';
+import { isVisible, launchOffered, openForProjectsFrom } from '../src/data/schedule.mjs';
+import { isDanish, readingPaths } from '../src/data/journal-reading.mjs';
 
 const [directory, ...extraArguments] = process.argv.slice(2);
 assert.ok(directory && extraArguments.length === 0, 'Usage: check-business-site.mjs <build-directory>');
@@ -60,7 +60,7 @@ function navigation(nodes, locale) {
   const nav = nodes.find(node => node.tagName === 'nav' && attr(node, 'aria-label') === (locale === 'da' ? 'Hovednavigation' : 'Main navigation'));
   assert.ok(nav, 'Every business and supporting page must expose the shared business navigation');
   const prefix = locale === 'da' ? '/da' : '';
-  for (const href of [`${prefix}/about/`, `${prefix}/projects/`, '/blog/']) assert.ok(all(nav).some(node => node.tagName === 'a' && attr(node, 'href') === href), `Visitors can reach ${href}`);
+  for (const href of [`${prefix}/about/`, `${prefix}/projects/`, locale === 'da' && danishListPaths().length > 0 ? '/da/blog/' : '/blog/']) assert.ok(all(nav).some(node => node.tagName === 'a' && attr(node, 'href') === href), `Visitors can reach ${href}`);
   assert.equal(nodes.filter(node => node.tagName === 'select').length, 1, 'One shared appearance picker');
   assert.ok(nodes.some(node => node.tagName === 'select' && attr(node, 'id') === 'theme-select'));
   assert.ok(nodes.some(node => attr(node, 'data-business-footer') !== undefined));
@@ -128,7 +128,7 @@ for (const locale of ['en', 'da']) {
     assert.ok(text(other).includes(locale === 'da' ? 'Jeg vurderer hver opgave individuelt' : 'I assess each request individually'));
     assert.ok(text(other).includes(locale === 'da' ? 'omfang, tidsplan og pris' : 'scope, timing and price'));
     const markers = nodes.filter(node => hasClass(node, 'vat-marker'));
-    assert.equal(markers.length, 12, "every one-time, launch, later and monthly price carries its VAT marker");
+    assert.equal(markers.length, launchOffered() ? 12 : 6, "every one-time, launch, later and monthly price carries its VAT marker");
     assert.ok(markers.every(node => text(node).includes(locale === 'da' ? 'inkl. moms' : 'incl. VAT')));
     assert.ok(readerText(html).includes(locale === 'da' ? 'Priserne er inkl. 25 % moms.' : 'Prices include 25% Danish VAT.'));
     const contact = nodes.find(node => attr(node, 'id') === 'contact');
@@ -165,7 +165,7 @@ for (const locale of ['en', 'da']) {
   }
 }
 
-for (const path of [...journalPaths(), ...readingPaths()]) navigation(all(parse(pageAt(path))), 'en');
+for (const path of [...journalPaths(), ...readingPaths()]) navigation(all(parse(pageAt(path))), isDanish(path) ? 'da' : 'en');
 const covers = await readJournalCovers(resolve(fileURLToPath(new URL('..', import.meta.url))));
 const paths = new Set(), pixels = new Set();
 // The cover of a draft or a scheduled post is checked as a source asset, but no page is built for it yet.

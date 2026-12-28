@@ -1,10 +1,11 @@
 <script lang="ts">
+  import OfferInquiry from "#lib/OfferInquiry.svelte";
+  import OfferPrice from "#lib/OfferPrice.svelte";
   import Shell from "#lib/Shell.svelte";
   import "#lib/offer-page.css";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
-  let price = $derived(data.price);
 </script>
 
 <Shell locale={data.locale} title={data.offer.title} description={data.offer.description} page="web-apps">
@@ -12,19 +13,13 @@
     <h1>{data.offer.title}</h1>
     <p>{data.offer.intro}</p>
     <p class="actions">
-      <a class="inquiry" href={data.inquiryHref}>{data.offer.inquiryLabel}</a>
+      <a class="inquiry" href={data.inquiry.href}>{data.offer.inquiryLabel}</a>
       {#if data.demoHref}<a href={data.demoHref}>{data.offer.demoLabel}</a>{/if}
     </p>
     <section aria-labelledby="pricing-title" data-web-app-price>
       <h2 id="pricing-title">{data.offer.priceTitle}</h2>
       <p>{data.offer.priceIntro}</p>
-      <h3>{price.starting}</h3>
-      <dl>
-        <div><dt>{price.normalLabel}, {price.vatMarker}</dt><dd>{price.normal}</dd></div>
-        <div><dt>{price.launchLabel}, {price.vatMarker}</dt><dd>{price.launch}</dd></div>
-      </dl>
-      <p>{price.hostingLabel} <b>{price.hosting}</b> {price.vatMarker}{price.hostingExcluded}</p>
-      <p class="note">{price.launchNote}</p>
+      <OfferPrice price={data.price} />
       <h3>{data.offer.scopeTitle}</h3>
       <ul>{#each data.includes as item}<li>{item}</li>{/each}</ul>
       <p>{data.boundary}</p>
@@ -37,19 +32,8 @@
         <p>{data.offer.demoText}</p>
         <p><a href={data.demoHref}>{data.offer.demoLabel}</a></p>
       {/if}
+      {#if data.guide}<p><a href={data.guide.href}>{data.guide.title}</a></p>{/if}
     </section>
+    <OfferInquiry inquiry={data.inquiry} />
   </main>
 </Shell>
-
-<style>
-  h3 { font-size: 1.1rem; margin-top: 1.75rem; }
-  ul { padding-left: 1.1rem; }
-  li { margin-block: .45rem; }
-  li::marker { color: var(--accent); }
-  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; max-width: 65ch; margin-top: 1rem; }
-  dl > div { display: flex; flex-direction: column; justify-content: space-between; gap: .4rem; border: 1px solid var(--line); border-radius: 6px; padding: 1rem; background: var(--card); }
-  dt { color: var(--muted); font-size: .86rem; }
-  dd { margin: 0; font-size: 1.6rem; font-weight: 650; }
-  .note { color: var(--muted); font-size: .86rem; }
-  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; }
-</style>

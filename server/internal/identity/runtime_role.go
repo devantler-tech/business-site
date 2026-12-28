@@ -59,7 +59,7 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
        OR EXISTS (SELECT 1 FROM pg_type t WHERE t.typowner=privileged.oid AND t.typnamespace='public'::regnamespace AND t.typtype='d')
        OR EXISTS (SELECT 1 FROM pg_database d WHERE d.datname=current_database() AND d.datdba=privileged.oid)
        OR EXISTS (
-         SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_project_progress','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions','portal_issue_reports','portal_hosting_notice_decisions']) AS immutable(table_name)
+         SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_project_progress','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions','portal_issue_reports','portal_hosting_notice_decisions','portal_hosting_notice_follow_ups']) AS immutable(table_name)
          WHERE has_any_column_privilege(privileged.oid,immutable.table_name,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
             OR has_table_privilege(privileged.oid,immutable.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
        OR has_table_privilege(privileged.oid,'portal_proposal_reviews','DELETE')
@@ -68,7 +68,7 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
    FROM unnest(ARRAY['portal_login_attempts','portal_invitations','portal_memberships','portal_sessions','portal_contacts']) table_name
    CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) privilege)
  AND NOT EXISTS (
-   SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_project_progress','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions','portal_issue_reports','portal_hosting_notice_decisions']) AS immutable(table_name)
+   SELECT 1 FROM unnest(ARRAY['portal_requests','portal_request_revisions','portal_agent_offer_drafts','portal_project_progress','portal_proposals','portal_proposal_visibility','portal_proposal_acceptances','portal_proposal_declines','portal_invoices','portal_credit_transfers','portal_credit_revisions','portal_issue_reports','portal_hosting_notice_decisions','portal_hosting_notice_follow_ups']) AS immutable(table_name)
    WHERE has_any_column_privilege(current_user,immutable.table_name,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
       OR has_table_privilege(current_user,immutable.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
  AND has_table_privilege(current_user,'portal_requests','SELECT')
@@ -108,6 +108,8 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_hosting_notice_receipts','INSERT')
  AND has_table_privilege(current_user,'portal_hosting_notice_decisions','SELECT')
  AND has_table_privilege(current_user,'portal_hosting_notice_decisions','INSERT')
+ AND has_table_privilege(current_user,'portal_hosting_notice_follow_ups','SELECT')
+ AND has_table_privilege(current_user,'portal_hosting_notice_follow_ups','INSERT')
  AND (SELECT bool_and(has_column_privilege(current_user,'portal_hosting_notice_receipts',field,'UPDATE'))
       FROM unnest(ARRAY['attempt_count','last_attempt_at','submission_unconfirmed','sent_at']) fields(field))
  AND NOT has_column_privilege(current_user,'portal_hosting_notice_receipts','report_id','UPDATE')
@@ -166,7 +168,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_workspace_settings','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_settings','display_name','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_settings','closed_at','UPDATE')
- AND (SELECT count(*)=40
+ AND (SELECT count(*)=41
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -206,6 +208,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_pace_read_revision(text)'::regprocedure,
                  'public.portal_order_work_start(text,text,text,text,text,uuid)'::regprocedure,
                  'public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)'::regprocedure,
+                 'public.portal_project_code(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_lock_company_workspace()'::regprocedure,
                  'public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)'::regprocedure)
     AND has_function_privilege(current_user,p.oid,'EXECUTE')
@@ -219,6 +222,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
  AND NOT EXISTS (
   SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
    has_column_privilege(r.oid,'portal_workspace_settings','workspace_id','UPDATE')
+   OR has_column_privilege(r.oid,'portal_workspace_settings','signed_up_at','UPDATE')
    OR has_any_column_privilege(r.oid,'portal_workspace_settings','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_workspace_settings','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
  AND has_table_privilege(current_user,'portal_customer_deletions','SELECT')
@@ -254,8 +258,8 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
 // and the billing state tables it also updates. None allows deletion or
 // delegation.
 var (
-	billingFixedTables = []string{"portal_orders", "portal_order_pace_choices", "portal_numina_contacts", "portal_stripe_events", "portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_card_money", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_workspace_invitation_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals", "portal_operator_audit", "portal_workspaces", "portal_service_fulfillments", "portal_service_consumers", "portal_appointment_reservations", "portal_appointment_revisions", "portal_appointment_introductions", "portal_appointment_introduction_cancellations", "portal_appointment_calendar_intents", "portal_appointment_calendar_observations", "portal_customer_account_closures", "portal_appointment_calendar_attempts", "portal_appointment_calendar_removals", "portal_pace_changes", "portal_pace_agreements", "portal_pace_withdrawals", "portal_pace_mail_deliveries", "portal_pace_notice_receipts", "portal_card_pace_intents", "portal_card_pace_applications", "portal_card_pace_reversions", "portal_card_pace_reversion_applications"}
-	billingStateTables = []string{"portal_order_charges", "portal_card_checkouts", "portal_invoice_mails", "portal_offer_mails", "portal_operator_mails"}
+	billingFixedTables = []string{"portal_orders", "portal_feedback_follow_ups", "portal_project_progress_notes", "portal_project_progress_answers", "portal_code_downloads", "portal_work_targets", "portal_order_pace_choices", "portal_numina_contacts", "portal_stripe_events", "portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_card_money", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_workspace_invitation_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals", "portal_operator_audit", "portal_workspaces", "portal_service_fulfillments", "portal_service_consumers", "portal_appointment_reservations", "portal_appointment_revisions", "portal_appointment_introductions", "portal_appointment_introduction_cancellations", "portal_appointment_calendar_intents", "portal_appointment_calendar_observations", "portal_customer_account_closures", "portal_appointment_calendar_attempts", "portal_appointment_calendar_removals", "portal_pace_changes", "portal_pace_agreements", "portal_pace_withdrawals", "portal_pace_mail_deliveries", "portal_pace_notice_receipts", "portal_card_pace_intents", "portal_card_pace_applications", "portal_card_pace_reversions", "portal_card_pace_reversion_applications"}
+	billingStateTables = []string{"portal_order_charges", "portal_card_checkouts", "portal_invoice_mails", "portal_offer_mails", "portal_progress_mails", "portal_operator_mails"}
 )
 
 // CheckPreviewReceiptRole confines append-only receipts to the separately

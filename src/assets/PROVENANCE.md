@@ -57,10 +57,11 @@ customer examples or product screenshots. The real founder photograph, KSail int
 and authored research/process diagrams retain their evidential role. Covers are compressed to
 1440-pixel-wide WebP. The site build generates responsive delivery assets.
 
-`editorial/journal-gitops-checks.webp` is the exception. It is a flat vector illustration drawn by
-hand in SVG on 2026-12-16 (Claude Code, #1462), in the series palette, and rendered to WebP with
-`sharp`. It contains no generated imagery, text or logos. An image-tool cover in the series style
-may replace it.
+`editorial/journal-gitops-checks.webp` was generated with the built-in image tool on
+2026-12-28 using `editorial/workflows.webp` as a style reference. It replaces the flat
+illustration drawn by hand on 2026-12-16 (#1462). The opaque 1440×810 WebP shows blank
+sheets on a workshop rail, with one sheet diverted into a tray. The gate and tray fit
+in the 1200×630 sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-gitops-checkswebp)
 
 `editorial/journal-open-for-customers.webp` was generated with the built-in image tool on
 2026-12-20 using `editorial/workflows.webp` as the workshop style reference. The artwork is an
@@ -71,6 +72,33 @@ sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-open-f
 (Claude Code): a flat vector illustration drawn by hand in SVG in the series palette and rendered
 to WebP with `sharp`. It contains no generated imagery, text or logos. An image-tool cover in the
 series style may replace it.
+
+`editorial/journal-who-owns-it.webp` was made on 2026-12-28 (Claude Code) in the same way as
+`editorial/journal-connect-two-systems.webp` below: a key with a tag on a sheet of paper, drawn by
+hand in SVG and rendered to an opaque 1440×810 WebP with `sharp`. It contains no generated
+imagery, text or logos. The key and the tag fit in the 1200×630 sharing crop. An image-tool cover
+in the series style may replace it.
+
+`editorial/journal-connect-two-systems.webp` is another exception, made on 2026-12-28 (Claude
+Code): two trays joined by a rail, drawn by hand in SVG in the series palette, with paper and
+desk grain from SVG noise filters, and rendered to an opaque 1440×810 WebP with `sharp`. It
+contains no generated imagery, text or logos. The trays and the sheet fit in the 1200×630
+sharing crop. An image-tool cover in the series style may replace it.
+
+`editorial/journal-spreadsheet-or-app.webp` was generated with the built-in image tool on
+2026-12-27 using `editorial/workflows.webp` as the workshop style reference, then scaled to an
+opaque 1440×810 WebP with `sharp`. The paper grid and the card box fit inside the 1200×630
+sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-spreadsheet-or-appwebp)
+
+`editorial/journal-website-cost.webp` was generated with the built-in image tool on
+2026-12-28 and resized to an opaque 1440×810 WebP with `sharp`. The illustrated laptop,
+blank quote sheets and pencil share a cover across both languages.
+[Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-website-costwebp)
+
+`editorial/journal-website-maintenance.webp` was generated with the built-in ImageGen tool on
+2026-12-28 and resized to an opaque 1440×810 WebP with `sharp`. The two language versions use
+this illustration of a laptop, checklist and screwdriver.
+[Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-website-maintenancewebp)
 
 ## `ascoaching-homepage.jpg`
 
@@ -118,3 +146,9 @@ All letters are converted to outlines (Inter, SIL Open Font License), so no font
 draw them. The site header shows the wordmark that matches the page's theme, and
 `public/favicon.png` is the icon exported at 256×256. Export other sizes from the SVGs rather
 than scaling another PNG.
+
+`editorial/journal-website-handover.webp` was generated with OpenAI ImageGen on 2026-12-28 and resized
+and encoded to an opaque 1440 × 810 WebP with Sharp 0.35.6. The English and Danish supplier handover
+articles use the same cover. The prompt requested a lifelike editorial still life with a plain blue
+envelope, an unlabelled checklist, brass paper clips and a pen on a dark oak desk in soft afternoon
+light, with no logos or lettering.

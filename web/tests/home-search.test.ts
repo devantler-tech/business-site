@@ -1,3 +1,5 @@
+// cspell:words introduktions
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBusinessCopy, formatDkk, launchAvailability, launchDiscount, launchEnds, launchSetupOf, searchCopy, vatInclusiveOffers, withdrawalCopy } from "../../src/components/business/business-copy.ts";
@@ -166,6 +168,22 @@ test("the launch price is never named without its availability caveat", () => {
     const priceAnswer = publishedFaq(locale).entries.find(entry => entry.id === "website-price")!.answer;
     const launchPrice = formatDkk(locale, launchSetupOf(website.setup));
     assert.ok(priceAnswer.indexOf(caveat) > priceAnswer.indexOf(launchPrice), `${locale}: the caveat follows the launch price`);
+  }
+});
+
+test("no answer names the introductory price once the offer has ended", () => {
+  for (const locale of locales) {
+    const year = 12 * website.monthly;
+    for (const faq of [publishedFaq(locale, false), websiteFaq(locale, false)]) {
+      const text = faq.entries.map(entry => entry.answer).join("\n");
+      assert.doesNotMatch(text, /introductory|introduktions(?:pris|tilbud|rabat)|first 50|første 50|31 March|31\. marts/i, `${locale}: the offer is gone`);
+      for (const amount of [launchSetupOf(website.setup), launchSetupOf(website.setup) + year]) assert.ok(!text.includes(formatDkk(locale, amount)), `${locale}: no introductory amount`);
+      assert.doesNotMatch(text, / {2}|\.\.|undefined|false/, `${locale}: the shorter answers read as whole sentences`);
+    }
+    const answers = websiteFaq(locale, false).entries;
+    assert.ok(answers[0].answer.includes(formatDkk(locale, website.setup + year)), `${locale}: the first year keeps its normal price`);
+    assert.ok(answers.find(entry => entry.id === "without-hosting")!.answer.endsWith(locale === "da" ? `Uden hosting koster hjemmesiden ${formatDkk(locale, website.setup)} inkl. moms.` : `Without hosting, the website costs ${formatDkk(locale, website.setup)} incl. VAT.`));
+    assert.deepEqual(answers.map(entry => entry.id), websiteFaq(locale).entries.map(entry => entry.id), `${locale}: the same questions`);
   }
 });
 

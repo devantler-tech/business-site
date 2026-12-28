@@ -10,7 +10,27 @@ The devantler-tech platform serves devantler.tech from this repository's signed 
 CI builds its production image from each `main` revision, and a runtime release
 (`release-runtime.yaml`, then `publish-runtime.yaml`) hands that image to the platform.
 GitHub Pages publication is retired; former publishers remain only at historical immutable
-Git revisions. The runtime keeps the private portal off.
+Git revisions. The same runtime serves the customer portal.
+
+Use the [new service checklist](new-service-checklist.md) when deciding whether to offer another
+kind of software.
+
+## When a release gets stuck
+
+[How to release](../AGENTS.md#maintenance) is part of the agent instructions.
+
+- **The release run is green, but there is no new version:** `main` got a new commit while it ran, and the
+  log says "The local branch main is behind the remote one". Start again from the newest commit when its
+  `CI` run has succeeded, and leave the merge queue empty until the new version is there.
+- **The site doesn't change within 15 minutes of a good release:** look at its `publish-runtime.yaml` run.
+  Rerun it if it failed. If it succeeded, the delivery to the platform is stuck. Look there, and don't
+  release again.
+- **A portal test job is cancelled at its time limit and no test failed:** GitHub was slow. Rerun the
+  failed jobs and change no code (#1705).
+- **The database migration fails:** follow
+  [the recovery steps](../deploy/README.md#recovery-after-an-additive-migration).
+- **A change has to go away again:** revert it, and title both the commit and the pull request
+  `revert: …`. Git's own title, `Revert "…"`, makes no release. Leave a released migration in place.
 
 ## Develop
 
@@ -135,7 +155,7 @@ promised SLA.
 Every build verifies the emitted English and Danish pages, including rankings, prices, inquiry,
 appearance, historical bookmarks and images.
 
-The same Svelte shell serves Home, About, Projects and the English Journal.
+The same Svelte shell serves Home, About, Projects, the English Journal and the Danish versions of its posts for buyers.
 All main, topic and author archives remain local; the main archive has five-post pagination,
 and filtered archives contain every matching post. Each native card title remains the single
 keyboard destination. The shared card controller leaves nested controls and reading surfaces alone.
@@ -359,13 +379,39 @@ visibleFrom: "2027-01-05T07:00:00+01:00"
 ```
 
 Merge and release it before then. The site hides it until that time and then shows it without
-a merge, a release or a restart, together with the lists, topics, feed and sitemap. The package
-holds one extra, fully checked build for every such time, and the server picks the right one for each
-request. A future `date` without `visibleFrom` stops the build, as does a time that can't be read or
+a merge, a release or a restart, together with the lists, topics, feed and sitemap. The published
+package holds one extra, fully checked build for every such time, and the server picks the right one
+for each request. Each of them adds about half a minute to the package check in CI. A future `date` without `visibleFrom` stops the build, as does a time that can't be read or
 falls on another day. A `draft: true` post is never built. The post's text is public in this
 repository from the day it is pushed. Leave `visibleFrom` in place afterwards: a
-build made after the time simply includes the post. The front page's availability line follows `openForProjectsFrom` in `src/data/schedule.mjs`
-in the same way. To see a later version locally, build with `PUBLIC_SITE_AT` set to a time.
+build made after the time simply includes the post. The front page's availability line follows
+`openForProjectsFrom` in `src/data/schedule.mjs` in the same way, and the introductory offer leaves
+the prices and answers at `launchOfferEnds`. The terms keep it, because they state its last day and
+orders placed before then still count. To see a later version locally, build with `PUBLIC_SITE_AT` set to a time.
+
+Before CI accepts the package, it checks every post that is still hidden. No page, file name, feed or
+sitemap may name the post, its title or its cover before its time. At its time the post must open, and
+the Journal, the feed and the sitemap must name it. If the check fails, its message names the post, the
+version of the site and the file. Look at what your change made that file say. Never move `visibleFrom`
+to get past it.
+
+### Give a post a Danish version
+
+Only posts for buyers get one. Technical posts stay in English, and there is no Danish list or feed.
+
+Put the text in `src/content/docs/da/blog/` under the same file name as the English post, with three fields:
+
+```yaml
+title: "Det skal du have klar, før du bestiller en hjemmeside"
+description: "…"
+coverAlt: "Illustration af …"
+```
+
+Write it for Danish readers instead of translating word for word, and link to the Danish pages. The date,
+`visibleFrom`, the author and the cover come from the English post, so both appear at the same time. The
+build stops if the English post is missing or a draft. The two pages then link to each other as language
+versions, and the check of hidden posts covers the Danish title and page too. Tables and diagrams aren't
+supported yet, because the controls around them only have English labels.
 
 Publication cadence is a prompt to review opportunities, never a reason to create filler. Record the
 intended reader outcome before publishing and revisit privacy-safe aggregate signals after the chosen
@@ -374,7 +420,8 @@ measurement window to improve, redistribute, update, or retire the content.
 For a substantive publication or refresh, keep one experiment issue open with the audience, evidence,
 hypothesis, success proxy, measurement window, and follow-up date. Close its delivery child when the
 post merges; close the experiment only after recording the measured outcome and resulting decision.
-Keep this lane single-flight—maintain or measure the current post before starting another.
+A post that is still being measured never stops the next one. Publish at most one a week, so that each
+can be measured by itself.
 
 ## Public product catalogue
 

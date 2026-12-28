@@ -122,12 +122,18 @@ jobs:
         run: |
           node --test scripts/public-build.test.mjs scripts/public-build-contract.test.mjs scripts/package-profile-contract.test.mjs scripts/scheduled-site.test.mjs
           node --test scripts/theme.test.mjs scripts/visitor-privacy.test.mjs scripts/journal-navigation.test.mjs
+          node --test scripts/every-test-runs.test.mjs scripts/journal-rollout.test.mjs scripts/editorial-assets.test.mjs scripts/reader-text.test.mjs
           node --test scripts/customer-scope-rollout.test.mjs scripts/vat-prices-retirement.test.mjs scripts/proposal-offerings.test.mjs
+          node --test scripts/customer-scope-vat.test.mjs scripts/vat-prices.test.mjs scripts/customer-copy.test.mjs
+          node --test scripts/company-address.test.mjs scripts/public-profile.test.mjs
           node --test scripts/vat-activation.test.mjs scripts/fresh-publication.test.mjs
           node --test scripts/public-tools.test.mjs scripts/public-products.test.mjs scripts/submit-indexnow.test.mjs
+          bash scripts/package-go-notices.test.sh
+          bash scripts/refresh-public-stars.test.sh
           bash scripts/journal-history.test.sh
           bash scripts/check-launch-day.test.sh
           bash scripts/launch-day-recorded.test.sh
+          bash scripts/check-changes.test.sh
       - name: Build
         working-directory: .
         env:
@@ -143,6 +149,10 @@ jobs:
         run: node scripts/check-journal-presentation.mjs dist
       - name: Verify offering-copy accessibility controls
         run: node scripts/check-offering-copy.test.mjs dist
+      - name: Verify that the company details stay out until they are switched on
+        run: node --test scripts/company-disclosure.test.mjs
+      - name: Verify that links to retired repositories are refused
+        run: bash scripts/retired-public-output.test.sh dist
       - name: Verify public portal boundary controls
         run: bash scripts/check-portal-artifacts.test.sh
       - name: Build current production presentation
@@ -420,18 +430,18 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet ./...
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test core runtime behavior
         shell: bash
         run: "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip
-          '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch)\
+          '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch)\
           |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention\
           |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation\
           |ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription\
-          |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-core.jsonl"
-      - name: Test broker, browser sessions and membership boundaries
+          |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-core.jsonl"
+      - name: Test broker, browser sessions, membership boundaries, hosting and status
         shell: bash
-        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))' | tee test-broker.jsonl
+        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch))' | tee test-broker.jsonl
       - name: Verify every core and broker test ran exactly once
         run: node ../scripts/identity-cohorts.mjs core broker
       - name: Scan reachable Go vulnerabilities
@@ -499,7 +509,7 @@ jobs:
         working-directory: .
         run: bash scripts/check-go-contact.sh
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test work approval and review boundary
         if: matrix.cohort == 'flows'
         shell: bash
@@ -527,9 +537,13 @@ jobs:
         if: matrix.cohort == 'billing'
         shell: bash
         run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
-      - name: Verify every agreement, retention and payment test ran exactly once
+      - name: Test offers, project progress and project code
         if: matrix.cohort == 'billing'
-        run: node ../scripts/identity-cohorts.mjs payments agreements retention
+        shell: bash
+        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
+      - name: Verify every agreement, retention, payment and project test ran exactly once
+        if: matrix.cohort == 'billing'
+        run: node ../scripts/identity-cohorts.mjs payments projects agreements retention
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
@@ -668,7 +682,10 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
+          # A cache of its own, so it keeps the release build of the server.
+          cache-dependency-path: |
+            server/go.sum
+            scripts/package-runtime.sh
       - name: Setup Node.js for combined package
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -720,7 +737,9 @@ jobs:
       - name: Verify the base image signature
         working-directory: .
         run: |
-          base="$(sed -n 's/^FROM //p' Dockerfile)"
+          # Docker takes FROM in any case, after spaces or tabs, and over several lines. It drops
+          # comments and empty lines before it joins them.
+          base="$(sed -E '/^[[:blank:]]*(#|$)/d' Dockerfile | sed -e ':a' -e '/\\[[:blank:]]*$/{N;s/\\[[:blank:]]*\n//;ba' -e '}' | sed -nE 's/^[[:blank:]]*from[[:blank:]]+//Ip')"
           [[ "$base" =~ ^gcr\.io/distroless/static-debian[0-9]+:nonroot@sha256:[0-9a-f]{64}$ ]]
           cosign verify --certificate-identity keyless@distroless.iam.gserviceaccount.com --certificate-oidc-issuer https://accounts.google.com "$base" >/dev/null
       - name: Build actual restricted container

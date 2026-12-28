@@ -297,17 +297,24 @@ the client's memberships, one chain of events from its creation across renames a
 last change is also 3 years old. A chain stays while it names another client that still has
 records (so that client can still be found) or while a remaining work approval cites it.
 
+The same job deletes a person's queued review invitation and their choice not to get one on the
+last day of their sign-in, by the rule behind the operator's list of sign-ins to delete
+(CUSTOMER-IDENTITY.md). It doesn't wait until somebody deletes the sign-in by hand. Both stay for
+a member, a suspended customer, somebody with an open invitation and everybody who was also
+staff. Nobody who has left is sent a review invitation, whatever these entries say.
+
 The same job deletes a report of illegal content, with its decisions and message records,
 `identity.HostingReportRetentionYears` (1) year after its case closed, so that a complaint about
 the decision can be answered until then. A case is closed once its newest decision is recorded,
 the reporter who left an email address has been sent it, and a restricted customer has been sent
 the statement of reasons. The last of these starts the year, and a newer decision starts it again.
 A report without a decision, or whose decision email or statement is unsent, blocked or
-unconfirmed, still needs somebody and is never deleted, however old it is. The portal cannot yet
-record that such a message was handled in another way; a new decision that is sent closes the case.
-A complaint does not hold a closed report by itself. Recording a new decision starts the year again,
-and if that decision has a message to send, the report also stays until it is sent. A decision
-cannot be edited: if the answer to the complaint differs, record another one before sending.
+unconfirmed, still needs somebody and is never deleted, however old it is. When such an email
+fails, the operator can record on the case that the person was told in another way, with the day
+and a short note. That counts as sent, and the year starts at the end of that day.
+The operator records a complaint on the case too. The report then stays, however old it is, until
+a new decision has been recorded and its messages have been sent. Neither record can be edited, and
+both belong to one decision: a new decision starts without them.
 The audit log keeps the report's reference, never its text, for its own period.
 
 The job prints only how many former clients lost records and how many closed content reports went.
@@ -329,7 +336,10 @@ operator audit trail follow their own deadlines.
 The weekly business review needs to know where customers drop out (#1835). The exclusive
 one-shot `--weekly-numbers` mode takes the same connection options as the retention purge and
 prints totals for the last seven full days in Denmark and the seven before them: the name, the
-last week, the week before. A daily CronJob (`deploy/prod/cronjob-weekly-numbers.yaml`) leaves
+last week, the week before. `requests-waiting` and `offers-waiting` are snapshots at each
+week's end, not new cases during that week. They count requests waiting two Monday–Friday
+working days for an offer and shared offers waiting seven days for an answer. These totals
+do not send any reminders. A daily CronJob (`deploy/prod/cronjob-weekly-numbers.yaml`) leaves
 them in the finished pod's status instead of its log. Agents in the cluster read them there,
 without a sign-in or access to the database:
 
@@ -338,10 +348,14 @@ kubectl -n business-site get pods -l app.kubernetes.io/component=weekly-numbers 
   -o jsonpath='{range .items[*]}{.status.containerStatuses[0].state.terminated.message}{"\n"}{end}'
 ```
 
-- **What is counted.** Our own workspace and its test payments are left out. `pace-requests` are
+- **What is counted.** Our own workspace and its test payments are left out. `requests` leaves out
+  the projects an operator started for a customer. `pace-requests` are
   wishes for a project that already exists. An offer shared again after a change counts again.
   An order is delivered when its full delivery is verified or its work is marked finished,
   whichever comes first.
+- **What we don't build yet.** `asked-phone-app`, `asked-desktop`, `asked-shop` and `asked-other` count the
+  requests an operator marked with that kind, in the week they came. Questions by email or the contact
+  form count in the week the operator added them on the request list (#1916).
 - **Hosting and Pace.** `running` is the number at the end of the week. An ending counts on the
   day it was decided, although the customer pays to the end of the month. Something that starts
   and stops within the same week appears in neither `started` nor `ended`.
@@ -350,6 +364,35 @@ kubectl -n business-site get pods -l app.kubernetes.io/component=weekly-numbers 
 - **What can't be read** says `unknown`, never 0, and the job ends as failed after the rest.
 
 The totals can describe a single customer while there are few. Don't publish them.
+
+### Old enquiries
+
+The privacy notice says that an enquiry without an agreement is deleted six months after the last
+contact (#1804). The exclusive one-shot `--old-enquiries` mode counts them, so that the maintainer
+knows when to look. It takes the same connection options as the weekly numbers and
+`--mailbox-projection` with the mailbox sign-in. It prints two numbers and the dates of the last contact:
+
+```text
+old-enquiries/v1 checked=2027-07-15
+old 1
+unsure 1
+old-last-contact 2027-01-15
+unsure-last-contact 2026-11-15
+```
+
+- **`old`** began with one of the website's email drafts, and nobody has written for six months. Contact
+  with the same person in another conversation counts too.
+- **`unsure`** is just as old, but can also be something else: another subject, someone who signed in to
+  the portal without ordering, or a conversation moved to a folder of its own.
+- **Not counted:** customers with an accepted offer or an order, newsletters and automatic mail without
+  an answer from us, and everything in the bin or among the spam.
+- **It only reads,** and only folders and message headers. No name, address, subject or text is shown or logged.
+- **A failure** says `unknown`, never 0, and the command fails. A mailbox that changes while it is read is
+  read again, up to three times.
+
+The sign-in is one JSON object with the keys `origin` (such as `https://mail.example.com`), `address`,
+`username` and `password`. It needs read access to mail and nothing else. No job runs this yet: it waits
+for that access.
 
 ### Separate native identity preparation job
 
@@ -495,6 +538,10 @@ identity acceptance and #21 owns later intake/payment activation.
 operator using their own identity. The workspace uses the customer portal and stays
 available when checkout is paused. Company requests reach the operator inbox.
 
+**Start project** on a customer workspace creates a project there, so the operator can send an
+offer without waiting for a request. The customer sees that Devantler Tech created it, and then
+edits, cancels, answers and orders it like a request of their own.
+
 **View as customer** starts from a customer workspace. A human operator records the
 client’s support request, then sees the workspace’s access status, contact setup and
 recent request status in the customer layout. The view is read-only and audited.
@@ -509,8 +556,8 @@ over a fictional store with its own database and web role.
 - **Switches** are the portal's. A capability is on or off in both at once.
 - **What leaves the portal** has a stand-in (`preview_outside.go`): an order is stored
   in the fictional database and confirmed to nobody, a payment link leads to the view's
-  own page, and no worker, provider, mail or launch place is touched. The launch places
-  that are left are read from the portal.
+  own page, a project's code is an example, and no worker, provider, mail or launch
+  place is touched. The launch places that are left are read from the portal.
 - **The frame** above the page is all that tells the view apart.
 
 `TestOperatorCustomerViewIsTheCustomersPortal` shows every customer page and action to a
@@ -663,17 +710,18 @@ export PORTAL_TEST_DATABASE_URL='postgres://portal_runtime:fixture-only@localhos
 GOTOOLCHAIN=local go mod verify
 GOTOOLCHAIN=local go vet ./...
 bash ../scripts/check-portal-quality.sh
-GOTOOLCHAIN=local go test -race -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+GOTOOLCHAIN=local go test -race ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
-core_exclusions='^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
+core_exclusions='^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
 core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff'
-core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
+core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip "$core_exclusions" \
   | tee test-core.jsonl
 commerce_tests='^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
 requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
@@ -686,7 +734,7 @@ GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator-inbox.out -p=1 .
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))' | tee test-broker.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch))' | tee test-broker.jsonl
 node ../scripts/identity-cohorts.mjs
 GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
 GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
@@ -694,19 +742,20 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs fifteen complementary module-wide cohorts covering core,
-orders and Pace, payments, requests and appointments, work, work leases, private access, agreements and billing evidence, privacy retention,
+The ordinary suite runs sixteen complementary module-wide cohorts covering core,
+orders and Pace, payments, offers with project progress and code, requests and appointments, work, work leases, private access, agreements and billing evidence, privacy retention,
 operator, operator requests and offers, contact and migration, preview, journeys and the identity broker.
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
+Only the inventory command compiles packages in parallel: it lists the tests without running them.
 
 In CI, the identity job verifies core runtime behavior and the broker,
 including browser sessions and membership boundaries. The flows job uses four
 independent runners with separate disposable databases and ten-minute budgets.
 Its flows runner verifies work, work leases and private access in separate processes.
-The billing runner verifies agreements with billing evidence, privacy retention and payments in separate
-processes. The operator runner verifies operator tests, operator requests and offers, and contact and migration
+The billing runner verifies agreements with billing evidence, privacy retention, payments, and offers with project
+progress and code in separate processes. Tests named as sentences ("A …", "The …") run with the last of these. The operator runner verifies operator tests, operator requests and offers, and contact and migration
 tests in separate processes. The preview runner runs orders with Pace in one process and requests and
 appointments in another, alongside service and operator preview parity, portal
 journeys, invitations and review delivery. The cohort

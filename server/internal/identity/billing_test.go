@@ -311,7 +311,7 @@ func orderForm(t *testing.T, b *browserFixture, lang string) url.Values {
 	// button that says the order obliges the client to pay.
 	button := map[string]string{"da": "Bestil med betalingspligt", "en": "Order with obligation to pay"}[lang]
 	_, form, found := strings.Cut(body, `id="order-boundary"`)
-	if summary, label := strings.Index(form, "2995 DKK"), strings.Index(form, ">"+button+"</button>"); !found || summary < 0 || label < summary || !strings.Contains(form[summary:label], "99 DKK") {
+	if summary, label := strings.Index(form, dkk(lang, 2995)), strings.Index(form, ">"+button+"</button>"); !found || summary < 0 || label < summary || !strings.Contains(form[summary:label], "99 DKK") {
 		t.Fatalf("%s order form lacks its price summary before the %q button", lang, button)
 	}
 	f.Set("collection", "invoice")
@@ -440,13 +440,13 @@ func TestInvoiceBillingOrderToSettlement(t *testing.T) {
 		t.Fatalf("monthly invoice not created for %s: %v", month, states)
 	}
 	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=da", nil, "")
-	if status != 200 || !strings.Contains(body, "Accepteret tilbud: 2995 DKK — betalt") || !strings.Contains(body, month+": 99 DKK — faktureret, afventer betaling") || strings.Contains(body, `name="collection"`) {
+	if status != 200 || !strings.Contains(body, "Accepteret tilbud: 2.995 DKK — betalt") || !strings.Contains(body, month+": 99 DKK — faktureret, afventer betaling") || strings.Contains(body, `name="collection"`) {
 		t.Fatal("client receipt does not show the order's invoices")
 	}
 	triageSignIn(t, b, "billing-operator", "operator-workspace", "operator")
 	status, body, _ = b.request("GET", "/portal/operator/requests/"+proposalRequestID, nil, "")
 	if status != 200 || !strings.Contains(body, `data-charge-state="settled"`) || !strings.Contains(body, "Order and billing") ||
-		!strings.Contains(body, "Accepted proposal: 2995 DKK — paid") || !strings.Contains(body, month+": 99 DKK — invoiced") {
+		!strings.Contains(body, "Accepted proposal: 2,995 DKK — paid") || !strings.Contains(body, month+": 99 DKK — invoiced") {
 		t.Fatal("operator detail does not show the order")
 	}
 }

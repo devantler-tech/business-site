@@ -3,8 +3,16 @@
   import navigation from "../../../src/components/business/journal-navigation.js?url";
   import avatar from "../../../public/author-avatar.png?url";
   import covers from "virtual:journal-covers";
+  import { getContext } from "svelte";
+  import { businessFrameContext, type BusinessFrame } from "./business-frame";
+  import { danishJournal, journalReading } from "../../../src/components/business/journal-config.js";
   import type { load } from "../routes/blog/[[page]]/+page.server";
-  let { data }: { data:Omit<Extract<ReturnType<typeof load>, {kind:"archive"}>, "kind"> } = $props();
+  type Archive = Omit<Extract<ReturnType<typeof load>, {kind:"archive"}>, "kind">;
+  let { data, locale = "en" }: { data:Omit<Archive, "browse"> & { browse?:Archive["browse"] }; locale?:"en"|"da" } = $props();
+  let danish = $derived(locale === "da");
+  const frame = getContext<() => BusinessFrame>(businessFrameContext);
+  // The first page of the Journal and the list of Danish posts are each other's language version.
+  let translated = $derived(danish || (frame().danishJournal && !data.slug && data.page === 1));
   /** Resolve an authored cover to its build-optimized local asset, never a fallback for another post. */
   function cover(name:string) {
     const image = covers[name];
@@ -18,18 +26,18 @@
   <script src={navigation}></script>
 </svelte:head>
 
-<Shell locale="en" title={data.title} description={data.description} page="journal" journalPage={data.page} journalSlug={data.slug}>
+<Shell {locale} {translated} title={data.title} description={data.description} page="journal" journalPage={data.page} journalSlug={data.slug} listed={data.listed}>
   <main id="main" tabindex="-1" class="container journal">
-    <nav class="wayfinding" aria-label="Journal navigation"><a href="/blog/">All articles</a><a href="/blog/rss.xml">Subscribe via RSS</a></nav>
+    <nav class="wayfinding" aria-label={journalReading[locale].navigation}><a href="/blog/">{danish ? journalReading.da.others : journalReading.en.articles}</a><a href="/blog/rss.xml">{journalReading[locale].feed}</a></nav>
     <header class="intro"><h1>{data.heading}</h1><p>{data.intro}</p></header>
-    <details class="browse"><summary>Browse the Journal</summary><div>
+    {#if data.browse}<details class="browse"><summary>Browse the Journal</summary><div>
       <a href="/blog/">All posts</a>
       <section class="browse-group" aria-labelledby="recent-posts"><h2 id="recent-posts">Recent posts</h2><ul>{#each data.browse.recent as post}<li><a href={post.href}>{post.title}</a></li>{/each}</ul></section>
       <section class="browse-group" aria-labelledby="journal-tags"><h2 id="journal-tags">Tags</h2><ul>{#each data.browse.tags as tag}<li><a href={tag.href}>{tag.label} ({tag.count})</a></li>{/each}</ul></section>
       <a href="/blog/rss.xml">RSS</a>
       {#each data.authors as author}<p><a href={author.path}>Articles by {author.label}</a></p>{/each}
-    </div></details>
-    <section class="posts" aria-label="Journal articles">
+    </div></details>{/if}
+    <section class="posts" aria-label={danish ? danishJournal.list : "Journal articles"}>
       {#each data.posts as post, index}
         <article class="sl-blog-preview">
           <header>
@@ -39,15 +47,15 @@
             </a>
             <div class="metadata">
               <time class="sl-blog-metadata-date" datetime={post.date}>{post.dateLabel}</time>
-              <div class="authors">{#each post.authors as author}<a class="sl-blog-author" href={author.url}><img src={avatar} alt={author.name} width="40" height="40" /><span><span class="author-name">{author.name}</span><span class="author-title">{author.title}</span></span></a>{/each}</div>
+              <div class="authors">{#each post.authors as author}<a class="sl-blog-author" href={author.url}><img src={avatar} alt={author.name} width="40" height="40" /><span><span class="author-name">{author.name}</span><span class="author-title">{danish ? author.danishTitle : author.title}</span></span></a>{/each}</div>
             </div>
           </header>
-          <div class="sl-blog-preview-excerpt">{@html post.excerpt}</div>
-          <footer><ul aria-label="Tags">{#each post.tags as tag}<li><a class="sl-blog-tag" href={tag.href}>{tag.label}</a></li>{/each}</ul></footer>
+          <div class="sl-blog-preview-excerpt">{#if danish}<p>{post.description}</p>{:else}{@html post.excerpt}{/if}</div>
+          {#if post.tags.length}<footer><ul aria-label="Tags">{#each post.tags as tag}<li><a class="sl-blog-tag" href={tag.href}>{tag.label}</a></li>{/each}</ul></footer>{/if}
         </article>
       {/each}
     </section>
-    {#if !data.slug}<nav class="journal-pagination" aria-label="Journal pages">
+    {#if !data.slug && !danish}<nav class="journal-pagination" aria-label="Journal pages">
       <div>{#if data.previous}<a href={data.previous} rel="prev">Newer articles</a>{/if}</div>
       <p>Page {data.page} of {data.count}</p>
       <div>{#if data.next}<a href={data.next} rel="next">Older articles</a>{/if}</div>

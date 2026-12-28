@@ -73,6 +73,9 @@ func newCustomerViews(t *testing.T) *customerViews {
 	}
 	cardBillingFixture(t, b)
 	linkFixtureBillingContact(t, b, "fixture-customer")
+	if err := b.svc.LinkProjectCode(outsideProjectCode{}); err != nil {
+		t.Fatal(err)
+	}
 	// Startup gives both views the same public origin before the preview is linked.
 	b.linkPublicSite()
 	begin, policy := appointmentHoldFixture(t)
@@ -491,8 +494,12 @@ func (v *customerViews) finish() {
 	v.open("/requests/" + website + "?lang=en&addon=" + addon[1])
 	v.submit("/requests/{id}/orders", website, func(form url.Values) { form.Set("collection", "invoice") })
 	v.withdrawPaceChange(website)
+	v.answerQuestion(website)
 	v.deliver(website)
 	v.open("/requests/" + website + "?lang=da")
+	v.open("/requests/" + website + "?lang=en")
+	v.submit("/requests/{id}/code", website, nil)
+	v.writeNews(website)
 	v.open("/requests/" + website + "?lang=en")
 	v.submit("/requests/{id}/feedback", website, func(form url.Values) {
 		form.Set("outcome", "problem")
@@ -609,11 +616,51 @@ func (v *customerViews) acknowledgePaceChange(website string) {
 	}
 }
 
+// answerQuestion answers what the project waits for.
+func (v *customerViews) answerQuestion(id string) {
+	v.t.Helper()
+	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		fixtureExec(v.t, owner, `INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject,recorded_at)
+ SELECT id,client_id,1,$2,'awaiting-input','fixture','operator','2026-01-05T13:15:00Z' FROM portal_requests WHERE id=$1`, id, secret())
+	}
+	v.open("/requests/" + id + "?lang=da")
+	v.open("/requests/" + id + "?lang=en")
+	v.submit("/requests/{id}/progress-answer", id, func(form url.Values) { form.Set("details", "Fictional opening hours.") })
+	if !strings.Contains(v.page[0], "Fictional opening hours.") {
+		v.t.Fatal("the customer could not read their answer")
+	}
+}
+
+// writeNews opens the news of the website as the operator would, and writes and removes a post.
+func (v *customerViews) writeNews(id string) {
+	v.t.Helper()
+	address := secret()
+	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		fixtureExec(v.t, owner, `INSERT INTO portal_news_sites(request_id,client_id,address,languages)
+ SELECT id,client_id,$2,'da,en' FROM portal_requests WHERE id=$1`, id, address)
+	}
+	v.open("/requests/" + id + "/news?lang=da")
+	v.open("/requests/" + id + "/news?lang=en")
+	v.submit("/requests/{id}/news", id, func(form url.Values) {
+		for _, language := range []string{"da", "en"} {
+			form.Set("title-"+language, "Fictional news")
+			form.Set("text-"+language, "Fictional text of the news.")
+		}
+	})
+	if !strings.Contains(v.page[0], "?post=fictional-news") {
+		v.t.Fatal("the customer could not read their post")
+	}
+	v.open("/requests/" + id + "/news?lang=en&post=fictional-news")
+	v.submit("/requests/{id}/news/removal", id, nil)
+}
+
 // Neither actor in the walk is acting as a business operator. Seed the same
 // already verified delivery in each owned, disposable database.
 func (v *customerViews) deliver(id string) {
 	v.t.Helper()
 	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		fixtureExec(v.t, owner, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
+ SELECT id,client_id,'devantler-tech/fictional-project','fixture','operator' FROM portal_requests WHERE id=$1`, id)
 		seedVerifiedDelivery(v.t, owner, id)
 	}
 }

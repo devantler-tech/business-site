@@ -34,17 +34,19 @@ const (
 // weeklyEvents are totals of what happened in a week: when, and how much of it.
 // Amounts are in øre, and their names end with -dkk.
 var weeklyEvents = []struct{ name, events string }{
-	{"requests", `SELECT submitted_at,1 FROM portal_requests WHERE project_order_id IS NULL AND ` + weeklyCustomer},
+	// A project that the operator starts for a customer is not demand. Its offer still counts.
+	{"requests", `SELECT submitted_at,1 FROM portal_requests WHERE project_order_id IS NULL AND NOT started_by_operator AND ` + weeklyCustomer},
 	{"pace-requests", `SELECT submitted_at,1 FROM portal_requests WHERE project_order_id IS NOT NULL AND ` + weeklyCustomer},
 	{"offers-shared", `SELECT recorded_at,1 FROM portal_proposal_visibility WHERE action='share' AND ` + weeklyCustomer},
 	{"offers-accepted", `SELECT recorded_at,1 FROM portal_proposal_acceptances WHERE ` + weeklyCustomer},
 	{"orders", `SELECT o.placed_at,1 FROM ` + weeklyOrders},
 	{"orders-withdrawn", `SELECT w.withdrawn_at,1 FROM portal_order_withdrawals w JOIN ` + weeklyOrders + ` ON o.id=w.order_id`},
 	// An operator verifies a delivery or marks the agreed work finished, often both. The
-	// earlier of the two counts, and part of the work is not a delivery.
+	// earlier of the two counts, and part of the work is not a delivery. Neither is an
+	// application that already ran.
 	{"orders-delivered", `SELECT least(h.verified_at,c.completed_at),1 FROM ` + weeklyOrders + `
  LEFT JOIN portal_project_handoffs h ON (h.request_id,h.client_id)=(o.request_id,o.client_id) AND h.outcome='complete'
- LEFT JOIN portal_order_completions c ON c.order_id=o.id`},
+ LEFT JOIN portal_order_completions c ON c.order_id=o.id WHERE NOT ` + takenOverOrder},
 	{"paid-dkk", `SELECT c.settled_at,c.gross_minor FROM portal_order_charges c JOIN ` + weeklyOrders + ` ON o.id=c.order_id WHERE c.state='settled'`},
 	// Each refund row holds the total refunded of its payment so far. Only a rise above what
 	// was recorded before counts, so a total that arrives late moves no money between weeks.
@@ -55,8 +57,59 @@ var weeklyEvents = []struct{ name, events string }{
 	{"card-lost-dkk", `SELECT m.recorded_at,m.amount_minor FROM portal_card_money m JOIN ` + weeklyOrders + ` ON o.id=m.order_id WHERE m.kind='lost' AND ` + weeklyFunded},
 }
 
+// weeklyAsked is one kind of software we don't build yet. A request counts when it came,
+// and a question from an email or the contact form when the operator counted it.
+const weeklyAsked = `SELECT submitted_at,1 FROM portal_requests WHERE ` + weeklyCustomer + `
+  AND (id,client_id) IN (SELECT id,client_id FROM portal_asked_kinds WHERE kind='$kind')
+ UNION ALL SELECT counted_at,1 FROM portal_asked_kinds WHERE client_id IS NULL AND kind='$kind'`
+
 const weeklyEventTotals = `SELECT coalesce(sum(n) FILTER (WHERE at>=$2 AND at<$3),0)::bigint,coalesce(sum(n) FILTER (WHERE at>=$1 AND at<$2),0)::bigint
  FROM (%s) event(at,n)`
+
+const weeklyWaiting = `WITH cutoffs AS (
+ SELECT boundary FROM (VALUES ($2::timestamptz),($3::timestamptz)) AS weeks(boundary)
+ WHERE boundary>$1::timestamptz
+), waiting AS (
+ SELECT boundary,
+   visibility.action IS NULL AND NOT request.started_by_operator AND boundary >= (
+    SELECT (updated.local_time + days.day_number * interval '1 day') AT TIME ZONE 'Europe/Copenhagen'
+    FROM (SELECT coalesce(revision.recorded_at,request.submitted_at) AT TIME ZONE 'Europe/Copenhagen' AS local_time) updated
+    CROSS JOIN generate_series(1,4) AS days(day_number)
+    WHERE extract(isodow FROM updated.local_time + days.day_number * interval '1 day')<=5
+    ORDER BY days.day_number LIMIT 1 OFFSET 1
+   ) AS request_waiting,
+   visibility.action='share' AND boundary >= visibility.recorded_at + interval '168 hours'
+    AND NOT EXISTS (SELECT 1 FROM portal_proposal_acceptances accepted
+     WHERE (accepted.request_id,accepted.client_id,accepted.proposal_version,accepted.visibility_event)=
+      (request.id,request.client_id,visibility.proposal_version,visibility.event) AND accepted.recorded_at<boundary)
+    AND NOT EXISTS (SELECT 1 FROM portal_proposal_declines declined
+     WHERE (declined.request_id,declined.client_id,declined.proposal_version)=
+      (request.id,request.client_id,visibility.proposal_version) AND declined.recorded_at<boundary) AS offer_waiting
+ FROM cutoffs CROSS JOIN (SELECT * FROM portal_requests WHERE project_order_id IS NULL AND ` + weeklyCustomer + `) request
+ LEFT JOIN LATERAL (
+  SELECT revision,recorded_at FROM portal_request_revisions
+  WHERE (request_id,client_id)=(request.id,request.client_id) AND recorded_at<boundary
+  ORDER BY revision DESC LIMIT 1
+ ) revision ON true
+ LEFT JOIN LATERAL (
+  SELECT visible.action,visible.recorded_at,visible.event,visible.proposal_version,proposal.request_revision
+  FROM portal_proposal_visibility visible
+  JOIN portal_proposals proposal ON (proposal.request_id,proposal.client_id,proposal.version)=
+   (visible.request_id,visible.client_id,visible.proposal_version)
+  WHERE (visible.request_id,visible.client_id)=(request.id,request.client_id) AND visible.recorded_at<boundary
+  ORDER BY visible.event DESC LIMIT 1
+ ) visibility ON visibility.request_revision=coalesce(revision.revision,0)
+ WHERE request.submitted_at<boundary
+  AND NOT EXISTS (SELECT 1 FROM portal_request_closures closed
+   WHERE (closed.request_id,closed.client_id)=(request.id,request.client_id) AND closed.closed_at<boundary)
+  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings workspace
+   WHERE workspace.workspace_id=request.client_id AND workspace.closed_at<boundary)
+  AND NOT EXISTS (SELECT 1 FROM portal_orders placed
+   WHERE (placed.request_id,placed.client_id)=(request.id,request.client_id) AND placed.placed_at<boundary)
+)
+SELECT count(*) FILTER (WHERE boundary=$3 AND request_waiting),count(*) FILTER (WHERE boundary=$2 AND request_waiting),
+ count(*) FILTER (WHERE boundary=$3 AND offer_waiting),count(*) FILTER (WHERE boundary=$2 AND offer_waiting)
+FROM waiting`
 
 // Hosting runs until somebody ends or withdraws it, and Pace while the customer's
 // latest choice names a Pace. The day of the decision counts, not the last paid month.
@@ -105,6 +158,10 @@ func ReadWeeklyNumbers(ctx context.Context, db interface {
 	}
 	for _, total := range weeklyEvents {
 		read(fmt.Sprintf(weeklyEventTotals, total.events), total.name)
+	}
+	read(weeklyWaiting, "requests-waiting", "offers-waiting")
+	for _, kind := range askedKinds {
+		read(fmt.Sprintf(weeklyEventTotals, strings.ReplaceAll(weeklyAsked, "$kind", string(kind))), "asked-"+string(kind))
 	}
 	for _, running := range []struct{ name, at string }{{"hosting", hostingAt}, {"pace", paceAt}} {
 		at := func(moment string) string { return strings.ReplaceAll(running.at, "$at", moment) }

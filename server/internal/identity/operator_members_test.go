@@ -22,6 +22,10 @@ func (*managementDirectory) SearchAccounts(context.Context, string, uint64) ([]c
 	return nil, false, ErrDenied
 }
 
+func (*managementDirectory) ListAccounts(context.Context, uint64) ([]customeridentity.Account, bool, error) {
+	return nil, false, ErrDenied
+}
+
 func (*managementDirectory) Account(context.Context, string) (customeridentity.Account, error) {
 	return customeridentity.Account{}, ErrDenied
 }
@@ -35,6 +39,14 @@ func (d *managementDirectory) Profiles(_ context.Context, ids []string) (map[str
 
 func (*managementDirectory) EnsureUser(context.Context, string, string, func() bool) (string, bool, error) {
 	return "", false, ErrDenied
+}
+
+func (*managementDirectory) SignUpUser(context.Context, string, string, string, string, func() bool) (string, bool, error) {
+	return "", false, ErrDenied
+}
+
+func (*managementDirectory) PasswordPage(context.Context, string, string, func() bool) (string, error) {
+	return "", ErrDenied
 }
 
 func (*managementDirectory) VerifyUser(context.Context, string) error {

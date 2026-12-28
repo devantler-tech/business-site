@@ -7,9 +7,16 @@ import (
 
 type requestStage string
 
-func (s requestStage) forRevision(revision int) requestStage {
-	if s == "request-received" && revision > 0 {
+// forRequest says more about a request that nobody has answered yet: the customer
+// changed it, or Devantler Tech started it for them.
+func (s requestStage) forRequest(d projectRequest) requestStage {
+	switch {
+	case s != "request-received":
+		return s
+	case d.Revision > 0:
 		return "request-updated"
+	case d.StartedByOperator:
+		return "project-started"
 	}
 	return s
 }
@@ -23,6 +30,8 @@ func (s requestStage) Label(lang string) string {
 		en, da = "Request closed", "Forespørgsel afsluttet"
 	case "request-updated":
 		en, da = "Request updated", "Forespørgsel ændret"
+	case "project-started":
+		en, da = "Proposal on its way", "Tilbud på vej"
 	case "feature-received":
 		en, da = "Feature request received", "Ændringsønske modtaget"
 	case "order-withdrawn":
@@ -34,9 +43,9 @@ func (s requestStage) Label(lang string) string {
 	case "proposal-accepted":
 		en, da = "Proposal accepted", "Tilbud accepteret"
 	case "proposal-declined":
-		en, da = "Offer declined", "Tilbud afvist"
+		en, da = "Proposal declined", "Tilbud afvist"
 	case "proposal-withdrawn":
-		en, da = "Offer withdrawn", "Tilbud trukket tilbage"
+		en, da = "Proposal withdrawn", "Tilbud trukket tilbage"
 	case "proposal-ready":
 		en, da = "Proposal ready for review", "Tilbud klar til gennemgang"
 	default:

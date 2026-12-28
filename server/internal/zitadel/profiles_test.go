@@ -84,7 +84,7 @@ func TestSearchAccountsScopesAndPagesHumanCustomers(t *testing.T) {
 					http.Error(w, "", http.StatusBadRequest)
 					return
 				}
-				for _, bound := range []string{organization, searchEmail, `"typeQuery":{"type":"TYPE_HUMAN"}`, `"offset":"25"`, `"limit":26`} {
+				for _, bound := range []string{organization, searchEmail, `"typeQuery":{"type":"TYPE_HUMAN"}`, `"offset":"25"`, `"limit":26`, `"sortingColumn":"USER_FIELD_NAME_DISPLAY_NAME"`} {
 					if !strings.Contains(string(received), bound) {
 						t.Errorf("query lacks %s", bound)
 					}
@@ -100,5 +100,24 @@ func TestSearchAccountsScopesAndPagesHumanCustomers(t *testing.T) {
 				t.Fatalf("paged customer directory was not returned: %v", err)
 			}
 		})
+	}
+}
+
+func TestListAccountsPagesTheDirectoryInCreationOrder(t *testing.T) {
+	c := directoryFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		var received struct {
+			Query         struct{ Offset string } `json:"query"`
+			SortingColumn string                  `json:"sortingColumn"`
+			Queries       []json.RawMessage       `json:"queries"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&received); err != nil || received.Query.Offset != "24" ||
+			received.SortingColumn != "USER_FIELD_NAME_CREATION_DATE" || len(received.Queries) != 3 {
+			t.Errorf("unexpected request for the whole directory: %+v %v", received, err)
+		}
+		_, _ = fmt.Fprint(w, `{"result":[{"userId":"oldest","state":"USER_STATE_ACTIVE","details":{"resourceOwner":"customers"},"human":{}}]}`)
+	})
+	accounts, more, err := c.ListAccounts(t.Context(), 24)
+	if err != nil || more || len(accounts) != 1 || accounts[0].ID != "oldest" {
+		t.Fatalf("the directory was not listed: %v %v", accounts, err)
 	}
 }

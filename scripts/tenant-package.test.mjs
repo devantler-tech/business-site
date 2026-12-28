@@ -65,7 +65,7 @@ test("generated workload inventory is complete and ownership controls are explic
   const result = admissionFixtures(source, tenantFixtureLabels, objects);
   assert.equal(result.status, 0, result.stderr);
   const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
-  assert.equal(fixtures.length, 82);
+  assert.equal(fixtures.length, 86);
   assert.equal(new Set(fixtures.map(({ label }) => label)).size, fixtures.length);
   const generated = fixtures.filter(({ label }) => label.startsWith("generated-"));
   assert.equal(generated.length, 26);
@@ -120,14 +120,14 @@ function renderedAdmissionContext() {
 test("admission uses each rendered workload and an isolated refusal control", () => {
   const { documents, fixtures: renderedFixtures } = renderedAdmissionContext();
   const fixtures = renderedFixtures.filter((fixture) => /^(WebApp|Job|CronJob)-/.test(fixture.label));
-  assert.equal(fixtures.length, 28);
-  assert.equal(new Set(fixtures.map((f) => f.label)).size, 28);
+  assert.equal(fixtures.length, 32);
+  assert.equal(new Set(fixtures.map((f) => f.label)).size, 32);
   const denyJob = (object) => { object.spec.template.spec.containers[0].securityContext.privileged = true; };
   for (const [kind, name, policy, deny] of [
     ["WebApp", "business-site", "restrict-tenant-webapps", (object) => { object.spec.name = "fictional-other-tenant"; }],
     ["Job", "business-site-portal-migration", "validate-pod-security", denyJob],
     ["Job", "business-site-practice-migration", "validate-pod-security", denyJob],
-    ...["business-site-portal-retention", "business-site-weekly-numbers", "business-site-customer-retention", "bookkeeper"].map((name) => ["CronJob", name, "validate-pod-security", (object) => {
+    ...["business-site-portal-retention", "business-site-weekly-numbers", "business-site-customer-retention", "business-site-project-code-check", "bookkeeper"].map((name) => ["CronJob", name, "validate-pod-security", (object) => {
       object.spec.jobTemplate.spec.template.spec.containers[0].securityContext.privileged = true;
     }]),
   ]) {
@@ -156,7 +156,7 @@ test("admission uses each rendered workload and an isolated refusal control", ()
 test("direct tenant resources carry their rendered objects and actual namespace policy context", () => {
   const { documents, fixtures: renderedFixtures } = renderedAdmissionContext();
   const fixtures = renderedFixtures.filter(({ label }) => !label.startsWith("generated-"));
-  assert.equal(fixtures.length, 56);
+  assert.equal(fixtures.length, 60);
   assert.equal(new Set(fixtures.map((fixture) => fixture.label)).size, fixtures.length);
   const namespace = { apiVersion: "v1", kind: "Namespace", metadata: {
     name: "business-site", labels: tenantFixtureLabels,
@@ -544,6 +544,11 @@ for (const [name, mutate] of [
   ["weekly numbers more than once a day", (d) => { d[12].spec.schedule = "*/5 * * * *"; }],
   ["weekly numbers taken from the logs", (d) => { d[12].spec.jobTemplate.spec.template.spec.containers[0].terminationMessagePolicy = "FallbackToLogsOnError"; }],
   ["a weekly numbers pod with a service-account token", (d) => { d[12].spec.jobTemplate.spec.template.spec.automountServiceAccountToken = true; }],
+  ["a missing project code check", (d) => { d.splice(13, 1); }],
+  ["a project code check on another image", (d) => { d[13].spec.jobTemplate.spec.template.spec.containers[0].image = `ghcr.io/devantler-tech/business-site@sha256:${"a".repeat(64)}`; }],
+  ["a project code check that can send mail", (d) => { d[13].spec.jobTemplate.spec.template.spec.volumes[0].projected.sources.push({ serviceAccountToken: { audience: "sts.amazonaws.com", expirationSeconds: 3600, path: "token" } }); }],
+  ["a project code check with a cluster token", (d) => { d[13].spec.jobTemplate.spec.template.spec.automountServiceAccountToken = true; }],
+  ["a project code check labelled as the web workload", (d) => { d[13].spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"] = "business-site"; }],
 ]) {
   test(`the actual rendered package rejects ${name}`, () => {
     const rendered = yaml.loadAll(render());
@@ -555,7 +560,7 @@ for (const [name, mutate] of [
     docs.push(named("Job", "business-site-portal-migration"), named("CronJob", "business-site-portal-retention"),
       named("Job", "business-site-practice-migration"), named("CronJob", "bookkeeper"),
       named("CiliumNetworkPolicy", "bookkeeper"), named("CronJob", "business-site-customer-retention"),
-      named("CronJob", "business-site-weekly-numbers"));
+      named("CronJob", "business-site-weekly-numbers"), named("CronJob", "business-site-project-code-check"));
     assert.equal(check(docs.map((d) => yaml.dump(d)).join("---\n")).status, 0,
       "each refusal must start from a complete accepted package");
     mutate(docs);
@@ -566,12 +571,11 @@ for (const [name, mutate] of [
   });
 }
 
-test("the sign-in deadline check cannot run, switch identities or disclose logs", () => {
+test("the sign-in deadline check cannot stop, switch identities or disclose logs", () => {
   const input = render();
   assert.equal(check(input).status, 0);
   const changes = [
-    ["unpaused schedule", (cron) => { cron.suspend = false; }],
-    ["implicitly active schedule", (cron) => { delete cron.suspend; }],
+    ["paused schedule", (cron) => { cron.suspend = true; }],
     ["wrong clock", (cron) => { cron.timeZone = "UTC"; }],
     ["overlap", (cron) => { cron.concurrencyPolicy = "Allow"; }],
     ["automatic retry", (cron) => { cron.jobTemplate.spec.backoffLimit = 1; }],
@@ -613,7 +617,7 @@ test("every package pod passes the cluster's pod-security admission rule", () =>
     ...docs.filter((d) => d?.kind === "Job").map((d) => d.spec.template.spec),
     ...docs.filter((d) => d?.kind === "CronJob").map((d) => d.spec.jobTemplate.spec.template.spec),
   ];
-  assert.equal(pods.length, 6, "both migration Jobs and all four CronJobs");
+  assert.equal(pods.length, 7, "both migration Jobs and all five CronJobs");
   for (const pod of pods) {
     assert.ok(["RuntimeDefault", "Localhost"].includes(pod.securityContext?.seccompProfile?.type));
     for (const c of [...(pod.initContainers ?? []), ...pod.containers]) {
@@ -633,7 +637,7 @@ test("both migrations and all daily jobs run the image the publisher pins in the
     const pinned = `ghcr.io/devantler-tech/business-site@sha256:${"b".repeat(64)}`;
     const appManifest = path.join(fixture, "base/webapp.yaml");
     const app = yaml.load(readFileSync(appManifest, "utf8"));
-    for (const file of ["cronjob-customer-retention.yaml", "cronjob-weekly-numbers.yaml"]) {
+    for (const file of ["cronjob-customer-retention.yaml", "cronjob-weekly-numbers.yaml", "cronjob-project-code-check.yaml"]) {
       const source = yaml.load(readFileSync(path.join(fixture, "prod", file), "utf8"));
       assert.equal(source.spec.jobTemplate.spec.template.spec.containers[0].image, app.spec.image, file);
     }
@@ -651,6 +655,7 @@ test("both migrations and all daily jobs run the image the publisher pins in the
     assert.equal(cronJobs.get("business-site-portal-retention"), pinned);
     assert.equal(cronJobs.get("business-site-weekly-numbers"), pinned);
     assert.equal(cronJobs.get("business-site-customer-retention"), pinned);
+    assert.equal(cronJobs.get("business-site-project-code-check"), pinned);
     assert.match(cronJobs.get("bookkeeper"), /^ghcr\.io\/devantler-tech\/bookkeeper@sha256:[a-f0-9]{64}$/);
     const cronSource = yaml.load(readFileSync(path.join(root, "deploy/prod/cronjob-portal-retention.yaml"), "utf8"));
     assert.equal(cronSource.spec.jobTemplate.spec.template.spec.containers[0].image, undefined, "the source CronJob names no image of its own");

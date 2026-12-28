@@ -71,7 +71,7 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 		}
 	case formRefused:
 		// The public report is open to people without an invitation.
-		if r.URL.Path == issueReportPath || r.URL.Path == hostingNoticePath {
+		if r.URL.Path == issueReportPath || r.URL.Path == hostingNoticePath || r.URL.Path == signUpPath {
 			path = r.URL.Path
 		}
 		title, danish = "Open the page again", "Åbn siden igen"
@@ -102,7 +102,7 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 }
 
 // customerTextFields are the customer form fields that take time to write.
-var customerTextFields = []string{"title", "brief", "reason", "details"}
+var customerTextFields = []string{"title", "brief", "reason", "details", "title-da", "text-da", "title-en", "text-en"}
 
 // unsentTexts returns what a customer wrote in a refused form. A sign-in lasts 30
 // minutes, and a form sent after that would otherwise lose the text. Only the

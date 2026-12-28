@@ -137,11 +137,11 @@ type orderCharge struct {
 }
 
 // PartRefund is what was refunded of a charge the client still paid the rest of, or empty.
-func (c orderCharge) PartRefund() string {
+func (c orderCharge) PartRefund(lang string) string {
 	if c.Reversal == "disputed" || c.ReturnedMinor <= 0 || c.ReturnedMinor >= c.GrossMinor {
 		return ""
 	}
-	return moneyText(c.ReturnedMinor, "dkk")
+	return dkkMinor(lang, c.ReturnedMinor)
 }
 
 func (c orderCharge) GrossDKK() int64 { return c.GrossMinor / 100 }
@@ -250,20 +250,38 @@ func namesPace(addonValues []string) bool {
 	})
 }
 
-// acceptedQuote reports that this acceptance of the customer's own request is current:
+// acceptedQuote is the quote behind this acceptance of the customer's own request, if it is current:
 // the quote is still shared and the request is not cancelled.
-func (s *Foundation) acceptedQuote(ctx context.Context, p Principal, request, acceptance string) bool {
+func (s *Foundation) acceptedQuote(ctx context.Context, p Principal, request, acceptance string) (projectProposal, bool) {
 	client, err := s.requestClient(ctx, p)
 	if err != nil {
-		return false
+		return projectProposal{}, false
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return false
+		return projectProposal{}, false
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	history, _, err := proposalAcceptanceHistory(ctx, tx, request, client)
-	return err == nil && slices.ContainsFunc(history, func(a proposalAcceptance) bool { return a.ID == acceptance && a.Current })
+	if err != nil {
+		return projectProposal{}, false
+	}
+	i := slices.IndexFunc(history, func(a proposalAcceptance) bool { return a.ID == acceptance && a.Current })
+	if i < 0 {
+		return projectProposal{}, false
+	}
+	return history[i].Proposal, true
+}
+
+// orderFromAbroadFits reports that an order from another EU country can still be placed,
+// so the customer's details may go to Numina first. A launch discount lowers the price, so
+// then only the order itself knows whether the yearly limit has room.
+func (s *Foundation) orderFromAbroadFits(ctx context.Context, p Principal, request, acceptance string, sale saleVAT, launch bool) bool {
+	quote, ok := s.acceptedQuote(ctx, p, request, acceptance)
+	if !ok || sale.Treatment != vatEUPrivate || launch {
+		return ok
+	}
+	return euPrivateRoom(ctx, s.pool, quote.OneTimeMinor, quote.MonthlyMinor) == nil
 }
 
 // placeOrder binds the client's current acceptance to one collection path. An
@@ -290,8 +308,8 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		}
 		sale, saleErr = s.saleFor(ctx, client)
 	}
-	// An order from abroad that cannot be placed must not leave details in Numina.
-	if saleErr == nil && sale.Key() == mc.VAT && (!sale.Abroad() || (collection == "card" && !appointment && !namesPace(addonValues) && s.acceptedQuote(ctx, p, id, acceptance))) {
+	// An order that cannot be placed must not leave details in Numina.
+	if saleErr == nil && sale.Key() == mc.VAT && s.orderIntakeReady(ctx) && (!sale.Abroad() || (collection == "card" && !appointment && !namesPace(addonValues) && s.orderFromAbroadFits(ctx, p, id, acceptance, sale, launch))) {
 		s.prepareBillingContact(ctx, p, collection, sale)
 	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
@@ -445,7 +463,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		return projectOrder{}, errTriageStorage
 	}
 	addons, valid := parseAddons(addonValues, product, current.Proposal.MonthlyMinor > 0)
-	if !valid {
+	if !valid || slices.ContainsFunc(addons, func(a orderAddon) bool { return !current.Proposal.allowsAddon(a.Kind) }) {
 		return projectOrder{}, errProposalConflict
 	}
 	// A customer's Pace waits for the completed project, outside this price.
@@ -598,13 +616,13 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
  coalesce(o.appointment_reservation_id::text,''),coalesce(o.appointment_revision,0),o.update_terms_acknowledged_at IS NOT NULL,o.company_test_checkout,
  EXISTS (SELECT 1 FROM portal_card_checkouts c WHERE c.order_id=o.id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL),
  COALESCE(p.processing_schedule_en,''),COALESCE(p.processing_schedule_da,''),
- COALESCE(p.catalogue_one_time_minor,0),p.one_time_minor,COALESCE(p.catalogue_monthly_minor,0),p.monthly_minor,
+ COALESCE(p.service_kind,''),COALESCE(p.catalogue_one_time_minor,0),p.one_time_minor,COALESCE(p.catalogue_monthly_minor,0),p.monthly_minor,
  o.vat_treatment,o.vat_country,o.vat_number,o.vat_name,o.vat_checked_at,o.vat_check_reference
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id AND a.request_id=o.request_id AND a.client_id=o.client_id
  JOIN portal_proposals p ON p.request_id=a.request_id AND p.client_id=a.client_id AND p.version=a.proposal_version
  LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.request_id=$1 AND o.client_id=$2`, id, client).
 		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &o.Approved, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed, &o.processing.English, &o.processing.Danish,
-			&quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor,
+			&quote.Service.Kind, &quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor,
 			&o.VAT.Treatment, &o.VAT.Country, &o.VAT.Number, &o.VAT.Name, &o.VAT.Checked, &o.VAT.Reference)
 	o.OneTimeDiscount, o.MonthlyDiscount = o.agreedDiscount(quote.OneTimeDiscount()), o.agreedDiscount(quote.MonthlyDiscount())
 	if place != nil {

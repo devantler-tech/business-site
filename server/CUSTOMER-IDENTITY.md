@@ -331,6 +331,53 @@ instead of an incomplete list. JSON and audit-page responses are buffered, then 
 the original durable session and current operator membership after all rendering and SDK waits.
 Each displayed audit entry includes the actor's subject as well as their kind.
 
+### Delete sign-in accounts by hand
+
+A sign-in account is deleted within 30 days after the customer's access has been closed for good,
+or after an unused invitation expires or is withdrawn. Until the portal's own account deletion is
+enabled, the operator does this by hand, once a week. The Customers page lists the accounts to
+delete. The daily `business-site-customer-retention` check ends with `action` when one is due. The
+portal sends no reminder.
+
+1. When an agreement has ended and the customer no longer needs the portal, close the workspace
+   or remove the customer from it. An ended agreement does not close access by itself, and a
+   workspace with active recurring billing cannot be closed. The 30 days start when you close it.
+2. Open Customers in the portal. "Sign-in accounts to delete" at the top covers every page. Accounts
+   without a date come first, then the soonest last day. If the list cannot be loaded, reload the
+   page. Note the sign-in email of each account. When a customer has no name, the email is shown as
+   the name.
+   - **Last day:** 30 days after the access was removed or an unused invitation expired. The portal
+     does not record when an invitation was withdrawn, so that day can be up to a week early, never
+     late. You can delete the account at once. If a former customer was invited again and never
+     signed in, the day still counts from the removal, so it can already have passed.
+   - **No date:** the portal has no record of this person. Check in step 3 that the account belongs
+     to a customer. Then delete it, unless you are inviting that person at this moment. A later
+     invitation creates a new one.
+   - **Signed up, but never finished:** the person asked for an account without an invitation and hasn't
+     signed in within 7 days. Nobody else was invited to their workspace, and it holds no project.
+     Close it with the link under the account, then delete the account like the others.
+   - **Not on the list:** members, customers with an open invitation, and customers whose access is
+     only suspended. Leave those accounts.
+3. In the ZITADEL console, select the Customers organization and open Users. Find each noted
+   account and check that the email matches. Look under Authorizations and Memberships: an account
+   with a role belongs to staff, so leave it. The portal cannot see those roles. Delete the others.
+   Deactivating the user is not enough. The administrator's organization owner role allows this.
+4. Reload Customers in the portal and search for each email you noted. The account must be gone. An
+   empty list is not enough: a new invitation also takes an account off it.
+
+If a customer asks for an earlier deletion, remove their access and delete the account the same
+day.
+
+For every deletion, and every time you close access, keep a private note of the user ID, the
+workspace and the date until the 30-day backups have expired. After the sign-in or portal
+database is restored from a backup, deleted accounts and closed access can return. Close the
+access again for each noted user and workspace, delete the accounts you had deleted, and then
+repeat the steps, before customers sign in again.
+
+Deleting a user does not delete ZITADEL's event history, which can hold the name, email address,
+IP address and browser details. ZITADEL v4.23.2 has no supported way to delete those events:
+`AuditLogRetention` only limits which events a query returns.
+
 The native invitation form at `/operator/invitations/new` posts to the same
 `invitations.create` API action. It accepts a first and last name, email and workspace;
 unknown or repeated form fields are refused. A new user is created only in the configured
@@ -411,9 +458,11 @@ A machine dedicated to reading customer delivery feedback has the
 `projects.feedback.read` grant and a `feedback_requests` array of one to twenty
 distinct request IDs. It uses `GET /portal/operator/api/projects/{id}/feedback`
 and can read the API description. The response contains the customer's answer,
-optional details and receipt time for a verified delivery. A closed workspace
-or a project without feedback returns an empty result. The grant cannot reply
-to the customer, publish an offer, or authorize work.
+optional details and receipt time for a verified delivery. `answers` holds the
+same for each status that waited for the customer, newest first, with the name of
+the status. It is left out when there are none, and the response has at most ten
+answers in all. A closed workspace or a project without any returns an empty
+result. The grant cannot reply to the customer, publish an offer, or authorize work.
 
 Machine calls do not create memberships or browser sessions and cannot open human pages,
 except through the read-only, redacted agent page views below. A request with any
@@ -500,6 +549,31 @@ Both transitions recheck the original operator or exact agent grant before each 
 effect and database commit. Customer data is retained. These controls are tested against
 real disposable storage and a fictional provider; deployed operator sign-in and the
 scoped production service account still require their own live verification.
+
+## Let a visitor ask for an account
+
+`PORTAL_SIGN_UP_FLAG` opens `/portal/sign-up`, where a visitor asks for an account with a name and an
+email address. It is off by default, and only the maintainer switches it on. It also needs the customer
+directory and a mail sender. The visitor gets a link that proves the address. An address that already has
+an account gets the sign-in link instead, and the page gives the same answer to both. [ADR 0033](../docs/adr/0033-self-service-sign-up.md)
+explains the limits.
+
+Confirming opens one account and one empty workspace, and shows a link where the customer chooses a
+password. ZITADEL sends no email of its own. Someone whose account already belongs to a workspace, or did
+once, gets no other workspace and is asked to sign in. When a step fails, the customer presses the button
+again within 24 hours and the rest is done. `portal_workspace_settings.signed_up_at` holds when a
+customer opened the workspace, and is empty for the ones we invited.
+[ADR 0034](../docs/adr/0034-sign-up-account.md) explains why.
+
+The workspace list shows which workspaces a customer opened and on which day. Once there is one, the list can show
+only those, or only the ones we created.
+
+A workspace that a customer opened can have 3 open requests at a time until its first order. A closed
+request no longer counts. Projects that we started for the customer don't count either.
+Workspaces we invited have no such limit.
+
+ZITADEL sends a new customer on to its own default page after the password. Set the Customers organization's
+default redirect to the portal before the switch is turned on.
 
 ## Invite a customer
 
@@ -603,18 +677,38 @@ and each step that passed. A real Chrome browser then walks these steps:
    accepts it, and the recorded agreement shows the scope, the prices and the time of acceptance.
 8. The operator shares a new offer with another scope and other prices. The agreement still shows
    what the customer accepted.
-9. After too many wrong passwords the customer's account is locked. Once it is unlocked, the same
-   password and authenticator work again.
-10. The customer has lost their phone. Once the old authenticator is removed, they add a new one
+9. The customer gets an email about the new offer, accepts it, adds an address for the invoice and
+   orders. The order button waits for both boxes, and the confirmation arrives by email with the order
+   number.
+10. The operator gets an email about the request, the accepted offer and the order. The emails show
+    nothing from the customer.
+11. The operator publishes an update, and the customer sees it on the order.
+12. After too many wrong passwords the customer's account is locked. Once it is unlocked, the same
+    password and authenticator work again.
+13. The customer has lost their phone. Once the old authenticator is removed, they add a new one
     when they sign in.
-11. The operator removes the customer from the workspace. The customer is now a former customer
+14. The operator removes the customer from the workspace. The customer is now a former customer
     with 30 days until the account has to be deleted, and the password still works.
-12. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
+15. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
     refuses the old password.
+16. Sign-up is switched on. A stranger asks for an account in English on a computer, confirms the address,
+    chooses a password, adds a second factor and reaches an empty workspace.
+17. A second stranger does the same in Danish on a phone. The sign-up pages fit a phone and a computer in
+    both languages.
+18. Asking again with an address that has an account gives the same page as a new address.
+19. Both send a request and get an offer. Each of them then tries every link and form of the other's
+    request, and the other's workspace. Each answer is a refusal, the same one as for a request that isn't
+    there, and nothing changes.
+20. Both accept their offers and the first one orders by invoice. The other can't open or change the order
+    or download its confirmation.
+21. Sign-up is switched off again with the same setting. The page is gone, and both are still signed in.
 
-These parts differ from production: payments, invoicing and the staff sign-in are left out, the
-emails end in a local inbox, and the project, client and accounts are created by the script instead
-of the platform's setup job. The account is unlocked, freed from its authenticator and deleted
+The check can't show a customer's paid card invoices, because card payments are left out. Tests in
+`server/internal/identity` cover who can open those.
+
+These parts differ from production: card payments and the staff sign-in are left out, the accounting
+service only confirms a made-up key and takes no invoice, the emails end in a local inbox, and the
+project, client and accounts are created by the script instead of the platform's setup job. The account is unlocked, freed from its authenticator and deleted
 through the sign-in service's own interface, not by pressing the buttons in its console. A setting that production fills in and the script doesn't know
 stops the check.
 
@@ -740,8 +834,13 @@ deadline.
 | Exit | Termination message                | Meaning                                                                |
 |------|------------------------------------|------------------------------------------------------------------------|
 | 0    | `customer-retention/v1 clear`      | Complete check with nothing due now                                    |
-| 2    | `customer-retention/v1 action`     | Attention needed today, including unresolved requests or missing dates |
+| 0    | `customer-retention/v1 action`     | Attention needed today, including unresolved requests or missing dates |
 | 1    | `customer-retention/v1 incomplete` | No reliable result. Retry the entire check                             |
+
+Only a check that couldn't read everything fails. When a closed sign-in reaches its last day,
+the portal emails the operator (BILLING.md, "Emails to the operator"). A missing date gives no
+email. It stands on the list in **Customers**, where the operator first checks that the sign-in
+is a customer's.
 
 Complete checks write one JSON line with counts for `inspected`, `protected`,
 `upcoming`, `dueToday`, `overdue` and `undated`. The separate `pending` count

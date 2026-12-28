@@ -65,6 +65,9 @@ func (p triagePageData) OfferInputs() map[string]string {
 		"update_kind": draft.Updates.Kind, "update_scope": draft.Updates.Scope,
 		"catalogue_price_key": draft.CataloguePriceKey, "agent_draft_id": draft.AgentDraftID,
 	}
+	if draft.AlreadyRuns() {
+		values["already_runs"] = "yes"
+	}
 	if draft.ContentFormat == 2 {
 		values["service_kind"] = string(draft.Service.Kind)
 		if draft.Service.Kind == proposalServiceAppointment {

@@ -140,7 +140,7 @@ if (requestOptions) {
 
 const offerEditor = document.querySelector('.offer-editor')
 if (offerEditor) {
-  const { service_kind: service, delivery_days: delivery, one_time_dkk: setup, monthly_dkk: monthly, monthly_terms: hostingTerms } = offerEditor.elements
+  const { service_kind: service, delivery_days: delivery, one_time_dkk: setup, monthly_dkk: monthly, monthly_terms: hostingTerms, already_runs: running } = offerEditor.elements
   const appointment = offerEditor.querySelector('[data-offer-appointment]')
   const updates = offerEditor.querySelector('[data-offer-updates]')
   const processing = offerEditor.querySelector('#processing-schedule')
@@ -148,6 +148,7 @@ if (offerEditor) {
     const paidConsultation = service.value === 'appointment'
     delivery.closest('[data-offer-delivery]').hidden = paidConsultation
     delivery.disabled = paidConsultation
+    running.disabled = paidConsultation
     appointment.hidden = !paidConsultation
     appointment.disabled = !paidConsultation
     for (const field of appointment.querySelectorAll('input, textarea')) {

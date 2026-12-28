@@ -137,14 +137,21 @@ func TestOperatorMailRetriesOnlyADefiniteFailure(t *testing.T) {
 	}
 }
 
-// reportMailFixture is a portal without customers that emails the operator, and a way to report there.
-func reportMailFixture(t *testing.T) (*browserFixture, *fakeMailer, func(reportKind) string) {
+// emptyOperatorMailFixture is a portal without customers that emails the operator.
+func emptyOperatorMailFixture(t *testing.T) (*browserFixture, *fakeMailer) {
 	t.Helper()
 	b := newBrowserFixture(t)
 	if err := b.svc.EnableOperatorMail(operatorFixtureAddress); err != nil {
 		t.Fatal(err)
 	}
-	return b, mailFixture(t, b), func(kind reportKind) string {
+	return b, mailFixture(t, b)
+}
+
+// reportMailFixture adds a way to report there.
+func reportMailFixture(t *testing.T) (*browserFixture, *fakeMailer, func(reportKind) string) {
+	t.Helper()
+	b, m := emptyOperatorMailFixture(t)
+	return b, m, func(kind reportKind) string {
 		t.Helper()
 		form := issueReportForm{Key: secret(), Lang: "en", Category: "other", Location: "https://fictional.invalid", Reason: "Fictional private text",
 			Name: "Fictional Reporter", Email: "reporter@example.invalid"}
@@ -222,6 +229,12 @@ func TestReportMailRetriesOnlyADefiniteFailure(t *testing.T) {
 	b, m, report := reportMailFixture(t)
 	report(problemReport)
 	report(problemReport)
+	assertRetriesOnlyADefiniteFailure(t, b, m)
+}
+
+// assertRetriesOnlyADefiniteFailure expects one email that waits.
+func assertRetriesOnlyADefiniteFailure(t *testing.T, b *browserFixture, m *fakeMailer) {
+	t.Helper()
 	m.fail = true
 	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
 		t.Fatal("a refused email was not reported")

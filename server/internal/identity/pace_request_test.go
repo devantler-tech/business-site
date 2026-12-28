@@ -135,7 +135,7 @@ func TestPaceRequestShowsNamedProjectsOnlyInTheirWorkspace(t *testing.T) {
 	b := billingFixture(t)
 	placeInvoiceOrder(t, b)
 	cases := []struct{ lang, quoteHeading, requestHeading, guidance, titleLabel, briefLabel string }{
-		{"en", "Request an offer", "New request", "Choose a new project to request an offer. With an active, paid Pace plan, we can work on features for an existing project.", "Request title", "What would you like to build or change?"},
+		{"en", "Request a proposal", "New request", "Choose a new project to request a proposal. With an active, paid Pace plan, we can work on features for an existing project.", "Request title", "What would you like to build or change?"},
 		{"da", "Bed om et tilbud", "Ny forespørgsel", "Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt.", "Titel på forespørgslen", "Hvad vil du bygge eller ændre?"},
 	}
 	for _, c := range cases {
@@ -178,7 +178,7 @@ func TestPaceRequestShowsNamedProjectsOnlyInTheirWorkspace(t *testing.T) {
 	}
 	triageSignIn(t, b, "other-pace-client", "other-pace-workspace", "client")
 	status, body, _ := b.request(http.MethodGet, "/portal/requests/new?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "<h1>Request an offer</h1>") || strings.Contains(body, "Fictional proposal request") ||
+	if status != http.StatusOK || !strings.Contains(body, "<h1>Request a proposal</h1>") || strings.Contains(body, "Fictional proposal request") ||
 		strings.Contains(body, `name="project_order"`) || strings.Contains(body, `id="request-paths"`) {
 		t.Fatal("the second workspace could see the first workspace's project")
 	}
@@ -545,4 +545,41 @@ func checkPreviewPaceRequest(t *testing.T, b *browserFixture, demo *pgxpool.Pool
  WHERE client_id=$1 AND submission_key=$2`, previewWorkspace, form.Get("submission_key")).Scan(&selected); err != nil || selected != order {
 		t.Fatal("the fictional feature did not preserve the exact order in the preview store", err)
 	}
+}
+
+func TestPaceRequestReceiptExplainsWhenWorkCanStart(t *testing.T) {
+	b, order := paceRequestFixture(t)
+	_, location := submitPaceRequest(t, b, order)
+	path, _, _ := strings.Cut(location, "?")
+	const base = "/portal/requests/"
+	quote := secret()
+	seedTriageRequest(t, b, quote, "New project", time.Now())
+	guidance := map[string]string{
+		"en": "We review each request before we start. The work requires an active, paid Pace plan.",
+		"da": "Vi gennemgår hvert ønske, før vi går i gang. Arbejdet kræver et aktivt, betalt Pace-abonnement.",
+	}
+	check := func(state string, want int) {
+		t.Helper()
+		for lang, text := range guidance {
+			if got := strings.Count(mustPage(t, b, path+"?lang="+lang), text); got != want {
+				t.Errorf("the %s receipt of a %s request explains when work can start %d times, want %d", lang, state, got, want)
+			}
+		}
+	}
+	check("new", 1)
+	for lang, text := range guidance {
+		for _, page := range []string{proposalRequestID, quote} {
+			if strings.Contains(mustPage(t, b, base+page+"?lang="+lang), text) {
+				t.Errorf("the %s text for a Pace request appeared on another request", lang)
+			}
+		}
+	}
+
+	cancellationFlags(t, b, true, true)
+	form := cancellationForm(t, mustPage(t, b, path+"/cancellation?lang=en"))
+	if status, _, _ := b.request(http.MethodPost, path+"/cancellation", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("cancelling the request returned %d", status)
+	}
+	enablePaceRequestFixture(t, b)
+	check("cancelled", 0)
 }

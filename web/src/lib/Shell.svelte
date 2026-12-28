@@ -21,8 +21,10 @@
     journalPage = 1,
     journalSlug = "",
     customSocialMetadata = false,
+    listed = true,
+    translated = false,
     children,
-  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; children: Snippet } = $props();
+  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "websites" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; listed?:boolean; translated?:boolean; children: Snippet } = $props();
   const frame = getContext<() => BusinessFrame>(businessFrameContext);
   let business = $derived(frame());
   // Click events for contact and sign-in links; no attributes while statistics are off. The
@@ -66,12 +68,16 @@
   let portal = $derived(portalCopy[locale]);
   let home = $derived(locale === "da" ? "/da/" : "/");
   let publishedHome = $derived(`https://devantler.tech${home}`);
-  let englishOnly = $derived(page === "journal");
+  // The Danish list opens with the first Danish post. Until then the menu leads to the English one.
+  let danishList = $derived(locale === "da" && business.danishJournal);
+  // Journal pages are in English, except the list and the posts that also have a Danish version.
+  let englishOnly = $derived(page === "journal" && !translated);
   let suffix = $derived(page === "home" ? "" : page === "journal" ? `blog/${journalSlug ? `${journalSlug}/` : journalPage > 1 ? `${journalPage}/` : ""}` : `${page}/`);
 </script>
 
 <svelte:head>
   <title>{title} | Devantler Tech</title><meta name="description" content={description} />
+  {#if !listed}<meta name="robots" content="noindex" />{/if}
   {#if !customSocialMetadata}
     <meta property="og:title" content={`${title} | Devantler Tech`} /><meta property="og:description" content={description} />
     <meta property="og:type" content="website" /><meta property="og:url" content={`${publishedHome}${suffix}`} />
@@ -111,7 +117,7 @@
       <a href={`${home}#services`}>{t.services}</a><a href={`${home}projects/`} aria-current={page === "projects" ? "page" : undefined}>{t.projects}</a><a
         href={locale === "da" ? "/da/about/" : "/about/"}
         aria-current={page === "about" ? "page" : undefined}>{t.about}</a
-      ><a href="/blog/" aria-current={page === "journal" ? "page" : undefined}>{t.journal}</a><a href={`${home}#contact`} {...track(statisticsEvents.contact, { location: "header" })}>{t.contact}</a>
+      ><a href={danishList ? "/da/blog/" : "/blog/"} aria-current={page === "journal" ? "page" : undefined}>{danishList ? "Journal" : t.journal}</a><a href={`${home}#contact`} {...track(statisticsEvents.contact, { location: "header" })}>{t.contact}</a>
       <a class="client-login" href={portal.href} {...track(statisticsEvents.login, { location: "header" })}>{portal.login}</a>
     </nav>
     <div class="controls">
@@ -141,6 +147,7 @@
     <div class="footer-links">
       <a href={`${home}about/`}>{business.footer.about}</a>
       <a href={`${home}projects/`}>{business.footer.projects}</a>
+      {#if business.websiteOffer}<a href={`${home}websites/`}>{locale === "da" ? "Hjemmesider" : "Websites"}</a>{/if}
       {#if business.identity}
         <a href={`${home}company/`}>{locale === "da" ? "Virksomhedsoplysninger" : "Company information"}</a>
         <a href={`${home}terms/`}>{locale === "da" ? "Handelsbetingelser" : "Terms"}</a>

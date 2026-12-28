@@ -912,3 +912,121 @@ to both stores before deploying the runtime. The runtime writes to the list only
 The migration gives the list from v115 room for reports of problems and of illegal content, which belong
 to no request. A row goes with its report. Nothing is backfilled, and the grants are unchanged. Apply v116
 to both stores before deploying the runtime.
+
+## v117 stores requests for an account
+
+The migration adds one table for visitors who ask for an account. The runtime gets SELECT, INSERT and
+DELETE on it, and UPDATE on the columns for the code, the confirmation and the email. Each row is deleted
+after 24 hours. Nothing is backfilled. Apply v117 to both stores before deploying the runtime. The table
+stays empty while `PORTAL_SIGN_UP_FLAG` is off.
+
+## v118 records when a card subscription really ended
+
+The migration adds one column to the table of card payments, where the runtime may already write. The
+operator's order page shows that moment instead of the planned end. The planned end and the customer's last
+month stay as they are. Subscriptions that ended earlier keep showing the planned end. Apply v118 to both
+stores before deploying the runtime.
+
+## v119 records which workspaces a customer opened
+
+The migration adds one column to the table of workspace names, where the runtime may already insert rows but
+can't change this column later. It stays empty for every workspace that exists today. Apply v119 to both stores
+before deploying the runtime.
+
+## v120 marks the projects the operator starts
+
+The migration adds one column to the table of requests. It says that the operator wrote the request for the
+customer, and every existing request keeps the default: written by the customer. The runtime may already add
+rows there, and can't change the mark later. A feature for an existing project can't have it. Nothing is
+backfilled. Apply v120 to both stores before deploying the runtime.
+
+## v121 emails the operator about new customers
+
+The migration gives the list from v115 room for the customers who open a workspace themselves. A row names
+the workspace or a request, and goes with it. Nothing is backfilled, and the grants are unchanged. Apply v121
+to both stores before deploying the runtime. No such row is made while `PORTAL_SIGN_UP_FLAG` has never been on.
+
+## v122 records emails that came back
+
+The migration adds a table where the operator notes that an email to a customer came back: the workspace, the kind
+of email and the day. It never holds the address or the message. A row goes when the operator has handled it, when
+the customer corrects the address, and when the contact is deleted. The runtime may read, add and delete rows, and
+nothing is backfilled. Apply v122 to both stores before deploying the runtime.
+
+## v123 records what happened after a decision about illegal content
+
+The migration adds a table for two things the operator records on a decision: that the reporter or the customer was
+told in another way because the email failed, and that somebody complained. A row holds the day and a short note, and
+goes with the report. The yearly deletion reads both. The runtime may read and add rows, never change them, and
+nothing is backfilled. Apply v123 to both stores before deploying the runtime.
+
+## v124 emails the customer when their project needs them
+
+The migration adds a queue with one row per email about a project that waits for the customer, is ready for their
+review or is delivered. A row goes with its request and holds no address and nothing from the project. Nothing is
+backfilled, so earlier changes get no email. The runtime gets SELECT, INSERT and UPDATE on the queue. Apply v124 to
+both stores before deploying the runtime.
+
+## v125 follows up when a customer is not happy with a delivery
+
+The migration gives the list from v115 room for a customer's answer to a delivery, and adds a table that says when
+the operator dealt with one. A row holds nothing from the answer and goes with it. Nothing is backfilled, but answers
+from the last seven days are announced. The runtime may read and add rows, never change them. Apply v125 to both
+stores before deploying the runtime.
+
+## v126 lets a customer download their project's code
+
+The migration adds a function that names a delivered project's repository to a current member of its workspace, and
+a table with one row per download: the member, the repository, the revision and the time. A row goes with its
+request. Nothing is backfilled. The runtime may call the function and read and add rows, never change them. Apply
+v126 to both stores before deploying the runtime.
+
+## v127 tells the customer what their project waits for
+
+The migration adds a table with the message and the link that belong to a shared status. A correction adds a row, and
+the newest one is shown. The rows go with their status and its request. Nothing is backfilled, so earlier statuses look
+as before. The runtime may read and add rows, never change them. Apply v127 to both stores before deploying the runtime.
+
+## v128 counts what people ask for that we don't build yet
+
+The migration adds a table with the kind and the time for each request the operator marks, and for each question by
+email or the contact form that the operator counts. A mark goes with its request. A row says nothing about who asked.
+Nothing is backfilled. The runtime may read, add and remove rows, never change them. Apply v128 to both stores before
+deploying the runtime.
+
+## v129 tells the operator when a customer leaves something
+
+The migration gives the list from v115 room for what a customer ends, withdraws from or cancels, and for the month
+it stops after. Nothing is backfilled, but events from the last seven days are announced. The runtime's
+permissions don't change. Apply v129 to both stores before deploying the runtime.
+
+## v130 tells the operator when a sale goes quiet
+
+The migration gives the list from v115 room for an offer without an answer and a request without an offer. Nothing is
+backfilled, but what has waited for less than two weeks is announced. The runtime's permissions don't change. Apply v130
+to both stores before deploying the runtime.
+
+## v131 saves what the customer answers when their project waits
+
+The migration adds a table with one answer per shared status, and gives the list from v115 room for the email about it.
+An answer keeps the version of the text the customer saw, and goes with its status and its request. Nothing is
+backfilled. The runtime may read and add rows, never change them. Apply v131 to both stores before deploying the runtime.
+
+## v132 tells the operator when a closed sign-in is due for deletion
+
+The migration gives the list from v115 room for a closed sign-in and its last day. Nothing is backfilled, but every closed
+sign-in that is already due is announced, in one email. A row goes with the portal's own history of that person. The
+runtime's permissions don't change. Apply v132 to both stores before deploying the runtime.
+
+## v133 lets the operator record a project's repository
+
+The migration lets only the newest repository of another customer's project keep a code download back, so a mistake that
+was corrected no longer does. Nothing is backfilled. The runtime may now read and add rows in the table from v58, never
+change them. Apply v133 to both stores before deploying the runtime.
+
+## v134 keeps the news a customer writes for their website
+
+The migration adds two tables: one with the languages of a website and the address it fetches its news from, and one
+with a row per post. A correction replaces the row and a removed post is deleted. Both go with their request. Nothing is
+backfilled. The runtime may read and add rows, change the languages and the content of a post, and remove posts. Apply
+v134 to both stores before deploying the runtime.

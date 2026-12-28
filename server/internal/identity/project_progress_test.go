@@ -55,7 +55,7 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 		}
 	}
 	input.Set("progress_key", secret())
-	input.Set("stage", "ready-for-review")
+	setProgressStage(input, progressReadyReview)
 	if status, body, _ := b.request(http.MethodPost, operatorPath+"/progress", input, b.site.URL); status != http.StatusConflict ||
 		!strings.Contains(body, operatorPath+"?lang=en#project-progress") {
 		t.Fatal("the stale form was not refused with a way back to the request", status)
@@ -68,7 +68,7 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 	input.Set("stage", "ready-for-review")
 	input.Set("notes", "internal text")
 	if status, _, _ := b.request(http.MethodPost, operatorPath+"/progress", input, b.site.URL); status != http.StatusBadRequest {
-		t.Fatal("progress allowed free text", status)
+		t.Fatal("progress allowed a field it does not know", status)
 	}
 	input.Del("notes")
 
@@ -78,7 +78,7 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 		form := make(url.Values)
 		copyForm(form, input)
 		form.Set("progress_key", secret())
-		form.Set("stage", string(stage))
+		setProgressStage(form, stage)
 		concurrent.Go(func() {
 			status, _, _ := b.request(http.MethodPost, operatorPath+"/progress", form, b.site.URL)
 			results <- status
@@ -102,7 +102,7 @@ func TestOperatorPublishesCustomerProgress(t *testing.T) {
 	}
 	input.Set("csrf_token", b.csrf(clientPath))
 	input.Set("expected_revision", "2")
-	input.Set("stage", "in-progress")
+	setProgressStage(input, progressInProgress)
 	if status, _, _ := b.request(http.MethodPost, operatorPath+"/progress", input, b.site.URL); status != http.StatusForbidden {
 		t.Fatal("the customer was allowed to publish progress", status)
 	}
@@ -184,8 +184,8 @@ func TestOperatorProgressRechecksTriageAfterReadingOrWriting(t *testing.T) {
 		name, query string
 	}{
 		{"publish", "INSERT INTO portal_project_progress"},
-		{"retry", "SELECT revision=$4 AND stage=$5"},
-		{"history", "SELECT revision,stage,recorded_at FROM portal_project_progress"},
+		{"retry", "SELECT p.revision=$4::bigint"},
+		{"history", "SELECT p.revision,p.stage,p.recorded_at"},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
 			b := billingFixture(t)

@@ -33,6 +33,7 @@ type projectRequest struct {
 	DeclinedVersions               []int32
 	Revision                       int
 	Editable                       bool
+	StartedByOperator              bool   // the operator started it for the customer
 	lang                           string // the language it was written in
 }
 
@@ -117,7 +118,8 @@ func (e requestInputErrors) HasFields() bool {
 	return e.Project || e.Product || e.Options || e.Title != "" || e.Brief != ""
 }
 
-func parseProjectRequestFields(r *http.Request, edit bool) (projectRequest, requestInputErrors) {
+// parseProjectRequestFields reads a request form. The caller reads the extra fields itself.
+func parseProjectRequestFields(r *http.Request, edit bool, extra ...string) (projectRequest, requestInputErrors) {
 	if err := r.ParseForm(); err != nil {
 		return projectRequest{}, requestInputErrors{Form: true}
 	}
@@ -135,7 +137,9 @@ func parseProjectRequestFields(r *http.Request, edit bool) (projectRequest, requ
 				return projectRequest{}, requestInputErrors{Form: true}
 			}
 		default:
-			return projectRequest{}, requestInputErrors{Form: true}
+			if !slices.Contains(extra, name) {
+				return projectRequest{}, requestInputErrors{Form: true}
+			}
 		}
 	}
 	// Native textarea values expose LF, but native form submission encodes CRLF.
@@ -203,40 +207,81 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		if err = checkPaceRequestLimit(ctx, tx, client, d.Key); err != nil {
 			return projectRequest{}, err
 		}
-	} else if s.orderReady(ctx) {
-		busy, err := requestBusy(ctx, tx, client, d.Key)
-		if err != nil {
+	} else {
+		if d.Key, err = resentRequestKey(ctx, tx, client, d); err != nil {
 			return projectRequest{}, err
 		}
-		if busy {
-			return projectRequest{}, errRequestInProgress
+		if err = checkSignUpRequestLimit(ctx, tx, client, d.Key); err != nil {
+			return projectRequest{}, err
+		}
+		if err = s.checkRequestInProgress(ctx, tx, client, d.Key); err != nil {
+			return projectRequest{}, err
 		}
 	}
-	d.ID = secret()
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id,request_hosting,request_pace,request_addons,language)
- SELECT $2,$1,$3,$4,$5,$6,nullif($7,''),$8,$9,coalesce($10,'{}'::text[]),nullif($11,'')
- WHERE $7='' OR EXISTS (SELECT 1 FROM portal_orders o WHERE o.id=$7 AND `+billsMonthly+`)
- ON CONFLICT(client_id,submission_key) DO NOTHING`, client, d.ID, d.Key, d.Product, d.Title, d.Brief, d.ProjectOrder, d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons, d.lang); err != nil {
-		return projectRequest{}, ErrDenied
-	}
-	var saved projectRequest
-	err = tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at,coalesce(project_order_id,''),request_hosting,request_pace,request_addons
- FROM portal_requests WHERE client_id=$1 AND submission_key=$2`, client, d.Key).
-		Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted, &saved.ProjectOrder, &saved.Preferences.Hosting, &saved.Preferences.Pace, &saved.Preferences.Addons)
-	if d.ProjectOrder != "" && errors.Is(err, pgx.ErrNoRows) {
-		return projectRequest{}, errPaceProjectUnavailable
-	}
+	saved, err := saveRequest(ctx, tx, client, d)
 	if err != nil {
-		return projectRequest{}, ErrDenied
-	}
-	if saved.Product != d.Product || saved.Title != d.Title || saved.Brief != d.Brief || saved.ProjectOrder != d.ProjectOrder || !saved.Preferences.Equal(d.Preferences) {
-		return projectRequest{}, errRequestConflict
+		return projectRequest{}, err
 	}
 	ready := func(ctx context.Context) bool {
 		return s.requestsReady(ctx) && (d.ProjectOrder == "" || s.paceWorkEnabled(ctx))
 	}
 	if err = s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, client, check); err != nil {
 		return projectRequest{}, err
+	}
+	return saved, nil
+}
+
+// resentRequestKey returns the key of a request that is still as the client sent
+// it, with the same content, so that Back and a second send give one request and
+// not two. Once a request is edited, ordered or closed, it is no longer the one
+// that was sent, and the same words are a new request. The workspace's admission
+// lock makes two sends at the same time wait for each other.
+func resentRequestKey(ctx context.Context, tx pgx.Tx, client string, d projectRequest) (string, error) {
+	if err := lockRequestIntake(ctx, tx, client); err != nil {
+		return "", err
+	}
+	key := d.Key
+	err := tx.QueryRow(ctx, `SELECT q.submission_key FROM portal_requests q
+ WHERE q.client_id=$1 AND q.product=$3 AND q.title=$4 AND q.brief=$5
+ AND q.request_hosting=$6 AND q.request_pace=$7 AND q.request_addons=coalesce($8,'{}'::text[])
+ AND q.project_order_id IS NULL AND NOT q.started_by_operator
+ AND NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
+ AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
+ AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
+ AND NOT EXISTS (SELECT 1 FROM portal_request_revisions e WHERE (e.request_id,e.client_id)=(q.id,q.client_id))
+ ORDER BY q.submitted_at DESC LIMIT 1`, client, d.Key, d.Product, d.Title, d.Brief,
+		d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons).Scan(&key)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", errTriageStorage
+	}
+	return key, nil
+}
+
+// saveRequest stores a request once for its retry key. A repeated key returns the
+// stored request when the content is the same, and a conflict when it differs.
+func saveRequest(ctx context.Context, tx pgx.Tx, client string, d projectRequest) (projectRequest, error) {
+	d.ID = secret()
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id,request_hosting,request_pace,request_addons,language,started_by_operator)
+ SELECT $2,$1,$3,$4,$5,$6,nullif($7,''),$8,$9,coalesce($10,'{}'::text[]),nullif($11,''),$12
+ WHERE $7='' OR EXISTS (SELECT 1 FROM portal_orders o WHERE o.id=$7 AND `+billsMonthly+`)
+ ON CONFLICT(client_id,submission_key) DO NOTHING`, client, d.ID, d.Key, d.Product, d.Title, d.Brief, d.ProjectOrder, d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons, d.lang, d.StartedByOperator); err != nil {
+		return projectRequest{}, ErrDenied
+	}
+	var saved projectRequest
+	err := tx.QueryRow(ctx, `SELECT id,product,title,brief,submitted_at,coalesce(project_order_id,''),request_hosting,request_pace,request_addons,started_by_operator,coalesce(language,'')
+ FROM portal_requests WHERE client_id=$1 AND submission_key=$2`, client, d.Key).
+		Scan(&saved.ID, &saved.Product, &saved.Title, &saved.Brief, &saved.Submitted, &saved.ProjectOrder, &saved.Preferences.Hosting, &saved.Preferences.Pace, &saved.Preferences.Addons, &saved.StartedByOperator, &saved.lang)
+	if d.ProjectOrder != "" && errors.Is(err, pgx.ErrNoRows) {
+		return projectRequest{}, errPaceProjectUnavailable
+	}
+	if err != nil {
+		return projectRequest{}, ErrDenied
+	}
+	if saved.Product != d.Product || saved.Title != d.Title || saved.Brief != d.Brief || saved.ProjectOrder != d.ProjectOrder ||
+		!saved.Preferences.Equal(d.Preferences) || saved.StartedByOperator != d.StartedByOperator ||
+		// The operator chooses the language. A customer's follows the page they are on.
+		d.StartedByOperator && saved.lang != d.lang {
+		return projectRequest{}, errRequestConflict
 	}
 	return saved, nil
 }
@@ -567,7 +612,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.ProcessingAgreementMissing = hostedOrder && intakeOpen && page.OrderTerms == nil
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
-				page.checkoutAddons(r.URL.Query(), proposal.MonthlyMinor > 0)
+				page.checkoutAddons(r.URL.Query(), *proposal)
 				if saleShown && page.OrderProposal != nil {
 					page.VATChanged = r.URL.Query().Get("vat") == "changed"
 				}
@@ -655,6 +700,21 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				// The work can stop in any state; the project is completed all the same.
 				page.Progress.Status = ""
 			}
+			page.Progress.Answerable = page.Progress.awaitsAnswer()
+			if page.Progress.Handoff != nil {
+				if page.CodeOffered, err = b.foundation.projectCodeOffered(ctx, p, client, id); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+			}
+			if b.foundation.newsReady(ctx) {
+				languages, err := readNewsLanguages(ctx, b.foundation.pool, id, client)
+				if err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+				page.NewsOffered = languages != ""
+			}
 			if page.Progress.Handoff != nil || page.Progress.Status != "" {
 				page.Intro = ""
 			}
@@ -667,7 +727,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	var html bytes.Buffer
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
-		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) ||
+		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return
@@ -705,6 +765,10 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 		b.renderNewRequest(w, r, 409, d, "in-progress", requestInputErrors{})
 		return
 	}
+	if errors.Is(err, errSignUpRequestLimit) {
+		b.renderNewRequest(w, r, 409, d, "new-customer-limit", requestInputErrors{})
+		return
+	}
 	if errors.Is(err, errPaceRequestLimit) {
 		b.renderNewRequest(w, r, 409, d, "feature-limit", requestInputErrors{})
 		return
@@ -728,6 +792,8 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 type requestPageData struct {
 	pageData
 	Progress          projectProgressPage
+	CodeOffered       bool // the customer can download the project's code
+	NewsOffered       bool // the customer can write news for the website
 	View, FormError   string
 	InputErrors       requestInputErrors
 	Request           projectRequest
@@ -794,9 +860,14 @@ type requestPageData struct {
 
 // checkoutAddons retains two selections: the draft shown in the editor and
 // the last valid selection restored by Back. The order form uses only OrderAddons.
-func (p *requestPageData) checkoutAddons(query url.Values, hosting bool) {
+func (p *requestPageData) checkoutAddons(query url.Values, offer projectProposal) {
 	var valid bool
+	hosting := offer.MonthlyMinor > 0
 	p.AddonChoices, p.OrderAddons, valid = selectedAddons(query, p.Request.Product, hosting)
+	p.AddonChoices = slices.DeleteFunc(p.AddonChoices, func(c addonChoice) bool { return !offer.allowsAddon(c.Kind) })
+	if slices.ContainsFunc(p.OrderAddons, func(a orderAddon) bool { return !offer.allowsAddon(a.Kind) }) {
+		p.OrderAddons, valid = nil, false
+	}
 	p.PricedAddons = p.OrderAddons
 	p.AddonsInvalid = !valid
 	p.EditingAddons = !valid || (len(p.AddonChoices) > 0 && query.Get("edit-addons") == "1")
@@ -924,15 +995,13 @@ func (p requestPageData) receiptStage() requestStage {
 		return "proposal-ready"
 	case p.RecordedStages[p.Request.ID] == "proposal-withdrawn":
 		return "proposal-withdrawn"
-	case p.Request.Revision > 0:
-		return "request-updated"
 	default:
-		return "request-received"
+		return requestStage("request-received").forRequest(p.Request)
 	}
 }
 
 func (p requestPageData) ListStage(d projectRequest) string {
-	stage := p.RecordedStages[d.ID].forRevision(d.Revision)
+	stage := p.RecordedStages[d.ID].forRequest(d)
 	if stage == "" && d.ProjectOrder != "" && d.Closed == nil {
 		stage = "feature-received"
 	}

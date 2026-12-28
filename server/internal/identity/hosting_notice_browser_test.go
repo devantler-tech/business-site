@@ -7,6 +7,7 @@ import (
 	"testing"
 )
 
+// cspell:words sagen
 func TestHostingNoticeIsPublicAndReceivesADurableReference(t *testing.T) {
 	b := newBrowserFixture(t)
 	const path = "/portal/hosting/report"
@@ -27,6 +28,9 @@ func TestHostingNoticeIsPublicAndReceivesADurableReference(t *testing.T) {
 	status, body, headers := b.request(http.MethodGet, path+"?lang=da", nil, "")
 	if status != http.StatusOK || headers.Get("Cache-Control") != "no-store" || !strings.Contains(body, "Indberet ulovligt indhold") {
 		t.Fatalf("the Danish public report form returned %d", status)
+	}
+	if !strings.Contains(body, "Den slettes ét år efter, at sagen er afsluttet.") || !strings.Contains(body, "/privacy/\">Privatliv og cookies</a>") {
+		t.Fatal("the report form does not say how long a report is kept")
 	}
 	if status, _, _ := b.request(http.MethodPost, path, report, b.site.URL); status != http.StatusForbidden {
 		t.Fatalf("the report form accepted a submission without CSRF: %d", status)

@@ -311,6 +311,10 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 			if err != nil {
 				return err
 			}
+			markup, err = checkAmountReference(markup, lang)
+			if err != nil {
+				return err
+			}
 		}
 		markup, err = checkTriageOfferFollowUp(markup, lang, state == "sharing")
 		if err != nil {
@@ -341,6 +345,13 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 		}
 		if state == "accepted-current" || state == "accepted-historical" {
 			markup, err = checkRequestAcceptanceReference(markup, lang)
+			if err != nil {
+				return err
+			}
+		}
+		switch state {
+		case "website-shared", "app-shared", "service-shared", "review", "accepted-historical":
+			markup, err = checkAmountReference(markup, lang)
 			if err != nil {
 				return err
 			}
@@ -431,6 +442,19 @@ func checkRequestAcceptanceReference(markup, lang string) (string, error) {
 		return "", errors.New("acceptance receipt must show the exact Danish acceptance time")
 	}
 	return strings.Replace(markup, current, "<p>"+label+" (UTC): "+stamp+"12:00</time></p>", 1), nil
+}
+
+// Verify the readable price of the fictional offer, then restore the reference,
+// which was frozen while amounts had no thousands separator.
+func checkAmountReference(markup, lang string) (string, error) {
+	current := "<dd>2,995 DKK</dd>"
+	if lang == "da" {
+		current = "<dd>2.995 DKK</dd>"
+	}
+	if strings.Count(markup, current) != 1 {
+		return "", errors.New("the offer must show its one-time price with a thousands separator")
+	}
+	return strings.Replace(markup, current, "<dd>2995 DKK</dd>", 1), nil
 }
 
 // Verify the two request header actions before applying the frozen body.
@@ -570,14 +594,14 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
 	boundary, empty := "Not approved for work", "No project requests yet. New requests appear here when an invited client submits one."
 	heading, searchLabel, searchButton := "Project request inbox", "Search by request title or workspace", "Apply filters"
 	all, needsOffer, waiting, review := "All requests", "Needs an offer", "Waiting for customer", "Delivery ready for review"
-	missingDelivery := "Missing delivery window"
+	missingDelivery, feedback := "Missing delivery window", "Customer needs an answer"
 	if lang == "da" {
 		intro, previous = "Ældste forespørgsler først.", "Læs kundernes forespørgsler, ældste først. At læse en forespørgsel godkender ikke arbejde."
 		workspace, stage, service = "Arbejdsområde uden navn", "Forespørgsel modtaget", "Service eller integration"
 		boundary, empty = "Ikke godkendt til arbejde", "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."
 		heading, searchLabel, searchButton = "Projektforespørgsler", "Søg efter titel eller arbejdsområde", "Vis resultater"
 		all, needsOffer, waiting, review = "Alle forespørgsler", "Kræver et tilbud", "Afventer kunden", "Levering klar til gennemgang"
-		missingDelivery = "Mangler leveringsfrist"
+		missingDelivery, feedback = "Mangler leveringsfrist", "Kunden mangler svar"
 	}
 	form := `<form class="operator-request-search" role="search" method="get" action="/portal/operator/requests">
   <input type="hidden" name="lang" value="` + lang + `">
@@ -593,6 +617,7 @@ func checkTriageInboxReference(markup, lang, state string) (string, error) {
       <option value="waiting">` + waiting + `</option>
       <option value="missing-delivery-window">` + missingDelivery + `</option>
       <option value="delivery-review">` + review + `</option>
+      <option value="feedback">` + feedback + `</option>
     </select>
   </div>
   <div class="operator-actions">

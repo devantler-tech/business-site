@@ -127,7 +127,8 @@
 
 .request-form textarea,
 .unsent-texts textarea,
-.project-handoff-form textarea,
+.project-progress-form textarea,
+.operator-workspace-form textarea,
 .issue-report-form textarea {
   display: block;
   width: 100%;
@@ -242,6 +243,20 @@ main > section > #project-progress:first-child {
   overflow-wrap: anywhere;
 }
 
+.project-status-entry {
+  flex-wrap: wrap;
+}
+
+/* The message and the link get their own line below the status. A limit on the
+   width would let them move up beside it, so the padding keeps the lines short. */
+.project-status-text {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: none;
+  padding-inline-end: max(0px, 100% - 65ch);
+  margin: 0;
+}
+
 .client-request-history > li {
   display: block;
   padding: 0;
@@ -346,8 +361,15 @@ main > section > #project-progress:first-child {
   }
 }
 
-.project-progress-form + #project-progress-visibility {
-  margin-block-start: 1.5rem;
+.project-progress-choice > summary {
+  inline-size: fit-content;
+  min-block-size: 44px;
+  padding-block: 0.6rem;
+  cursor: pointer;
+}
+
+.project-progress-choice > form {
+  padding-block: 0.25rem 1.25rem;
 }
 
 .appointment-times {
@@ -1686,6 +1708,7 @@ main:has(.booking-date) :where(h1) {
 }
 
 .booking-day-context,
+.sign-up-trap,
 .workspace-action-context {
   position: absolute;
   width: 1px;

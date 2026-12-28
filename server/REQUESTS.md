@@ -55,7 +55,9 @@ change after that checkpoint or a way to retract content already received.
 The unique `(client_id, submission_key)` pair is the retry boundary. Identical
 normalized content returns the original ID and database-assigned timestamp, even
 after a process reconnect or concurrent submissions. Different content with the
-same key conflicts without overwriting the original. Correcting an invalid form
+same key conflicts without overwriting the original. A new form with the same
+content as a request that is still as it was sent returns that request, so Back
+and a second send do not give two. An edited, ordered or closed one is not matched. Correcting an invalid form
 retains safe bounded fields; a conflicting submitted form requires a new form.
 
 A request is only a brief. It provides **no paid eligibility, queue claim,
@@ -64,6 +66,22 @@ Operator-only [draft preparation](PROPOSALS.md) does not deliver or accept an of
 Client agreement and the order lifecycle remain monorepo#3937; versioned worker
 API and a thin MCP adapter remain business-site#20. UI and future adapters must
 share this same server-owned authority rather than trust GitHub issue state.
+
+## Applications that already run
+
+An offer can be for an application that already runs: a monthly price, a one-time
+price of 0 and no delivery time. The offer editor has a box for it and a link to a
+draft with the right texts. No new field is stored, because the signed offer already
+says all three. New work at no charge has a delivery time, and the portal refuses to
+save it without one unless the box is ticked.
+
+Such an offer shows no discount on the work, and the customer can order it although a
+delivery time is otherwise required. The customer still asks for the hosting to start
+at once, because the right to withdraw applies to it as well. The operator records the
+application as taken over with the same step as a delivery (`closeout`). The customer
+then gets no email about a delivery, no question about one and no invitation to review
+it, and the weekly numbers don't count it as delivered. Add-ons with a monthly price can
+be ordered with it. New work can't, because it needs an offer with its own delivery time.
 
 ## Operator review
 
@@ -155,6 +173,75 @@ quote, whatever the setting says later: it can't be quoted, accepted or ordered 
 leaves the customer's list and stays readable under cancelled requests, the operator sees
 who cancelled it, and it no longer counts as the one request in progress. Retention is
 unchanged. An ordered request is withdrawn from or ended instead ([BILLING.md](BILLING.md)).
+
+## The repository of a project
+
+Once a project is ordered, the operator records its repository on the project's page (`POST
+/portal/operator/requests/{id}/repository`). Until then agents can't start on it, and the customer can't download its
+code. The form takes a name or an address in `devantler-tech`. A repository that another customer's project uses is
+refused. A correction adds an entry, and the newest one counts. The customer isn't told.
+
+For the download, add the repository to the broker policy `portal-project-code` as well (see below).
+
+## News on a customer's website
+
+With `portal-news` on (`PORTAL_NEWS_FLAG`, off by default), a customer can write the news of their own website from the
+project's page (`/portal/requests/{id}/news`, migration v134). It is for a website with a news section. The portal keeps
+the posts and never writes to the website's repository.
+
+- **Opening it:** the operator chooses the languages of the website on the project's page (`POST
+  /portal/operator/requests/{id}/news`) once the customer has ordered. The page then shows the address the website
+  fetches its posts from. Another choice of languages keeps the address and the posts.
+- **A post:** a day, and a title of up to 60 characters and a text of up to 10,000 for each language. The day can't be
+  in the future. A website can have 200 posts.
+- **Correcting and removing:** a correction keeps the post's address on the website. A form that was open while the post
+  changed is refused, and the page keeps what the customer wrote. A removed post is deleted.
+- **What the website gets:** `GET /portal/news/{address}` returns a JSON list with `id`, `date` and `texts` for each
+  post, the newest first. It needs no sign-in, because the posts are public. The texts are plain text, so the website
+  must escape them. A post without a text in every language is left out until it has one.
+- **Who can write:** a current member of the project's workspace. A closed workspace has no news page and no list.
+
+Pictures and the website's own part, which fetches the list, are still to come (business-site#1987).
+
+## Download the code of a delivered project
+
+With `portal-project-code` on (`PORTAL_PROJECT_CODE_FLAG`), a customer can download the finished code of a
+project from its page once the operator recorded the complete delivery (`POST /portal/requests/{id}/code`, migration
+v126). No agent takes part.
+
+A workspace can't be deleted while a member can still collect code that nobody has downloaded: for 30 days
+after the delivery, or after the end of the hosting when that is later.
+
+- **What is in it:** the files on the default branch of the project's repository, in one folder. The top folders
+  `.github`, `.claude` and `deploy` are left out: they only work on our platform. The same revision gives the
+  same files. An archive over 64 MiB is refused.
+- **Who gets it:** a current member of the project's workspace, as the answer to their own form. There is no link
+  that can be copied or forwarded. The portal checks the session and the membership again after the export and
+  records the download before it sends anything. A project's code can be downloaded ten times in 24 hours.
+- **Which repository:** the one the operator recorded for the project ([above](#the-repository-of-a-project)). A
+  repository that two workspaces share is never offered.
+- **The login:** `PORTAL_PROJECT_CODE_IDENTITY_PROJECTION_FILE` is the absolute path of a projected file with the pod's
+  own short-lived identity for our token broker, in production `/run/ses-identity/broker-token`. Every export reads the
+  file again and exchanges it for a GitHub token that is used once and never stored. The policy `portal-project-code`
+  in devantler-tech/.github lists the repositories it can read, so a new customer project is added there. Without the
+  setting the page offers nothing.
+- **The daily check:** once a day `business-site-project-code-check` proves in production that the download still
+  works, before a customer finds out that it does not. It logs in as the portal does, with
+  `--verify-project-code-projection`, compares the repositories GitHub gives it with the reviewed policy
+  `portal-project-code`, and downloads and opens the code of each one. It keeps no code and names no project. A
+  passing run says `project code download: clear`. A failing one names the step:
+
+  | Step     | What to look at                                                           |
+  |----------|---------------------------------------------------------------------------|
+  | `login`  | The identity file, our token broker, or its trust in the portal's account |
+  | `list`   | The policy can't be read or lists no repository                           |
+  | `access` | GitHub gives more or fewer repositories than the policy lists             |
+  | `code`   | A repository on the list can't be downloaded or opened                    |
+
+  A failed run alerts like any other failed job in the cluster.
+
+The terms say who owns the code. Unfinished work and downloads after a cancellation are not covered
+yet (business-site#901).
 
 ## Features for an existing project
 

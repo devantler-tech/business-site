@@ -77,8 +77,8 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 	}
 	deadline := withdrawn.In(copenhagen).AddDate(0, 0, 14).Format(time.DateOnly)
 	for lang, want := range map[string][]string{
-		"en": {"The customer paid after withdrawing.", "Record the amount for the work done, and refund the rest of the 3750 DKK not yet refunded in the Stripe Dashboard by " + deadline + "."},
-		"da": {"Kunden betalte efter at have fortrudt.", "Registrér beløbet for det udførte arbejde, og tilbagebetal resten af de 3750 DKK, der ikke er betalt tilbage, i Stripe Dashboard senest " + deadline + "."},
+		"en": {"The customer paid after withdrawing.", "Record the amount for the work done, and refund the rest of the 3,750 DKK not yet refunded in the Stripe Dashboard by " + deadline + "."},
+		"da": {"Kunden betalte efter at have fortrudt.", "Registrér beløbet for det udførte arbejde, og tilbagebetal resten af de 3.750 DKK, der ikke er betalt tilbage, i Stripe Dashboard senest " + deadline + "."},
 	} {
 		page := operatorInbox(t, b, lang)
 		_, detail, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
@@ -93,7 +93,7 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 	}
 	// Nothing was done, so all of it goes back.
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_withdrawal_settlements(order_id,owed_minor,operator_issuer,operator_subject) SELECT id,0,'https://fixture.invalid','operator' FROM portal_orders`)
-	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 3750 DKK in the Stripe Dashboard by "+deadline+".") {
+	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 3,750 DKK in the Stripe Dashboard by "+deadline+".") {
 		t.Error("the amount to refund is not named once the work done is recorded")
 	}
 	fixtureExec(t, migrationDB(t), `UPDATE portal_order_withdrawals SET withdrawn_at=withdrawn_at-interval '20 days'`)
@@ -101,12 +101,12 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 		t.Error("a missed deadline is not named")
 	}
 	refundSession(t, b, fake, "evt_refund_part", 375000, 100050)
-	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 2749.50 DKK in the Stripe Dashboard") {
+	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 2,749.50 DKK in the Stripe Dashboard") {
 		t.Error("a partial refund hides or misstates the rest")
 	}
 	operator := b.client
 	b.client = customer
-	for lang, want := range map[string]string{"en": "3750 DKK — paid, 1000.50 DKK refunded", "da": "3750 DKK — betalt, 1000.50 DKK refunderet"} {
+	for lang, want := range map[string]string{"en": "3,750 DKK — paid, 1,000.50 DKK refunded", "da": "3.750 DKK — betalt, 1.000,50 DKK refunderet"} {
 		if page := receipt(t, b, lang); !strings.Contains(page, want) {
 			t.Errorf("%s: the customer is not told how much was refunded", lang)
 		}
@@ -117,7 +117,7 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 		t.Error("the line stays after Stripe confirmed the refund")
 	}
 	b.client = customer
-	if page := receipt(t, b, "en"); !strings.Contains(page, "3750 DKK — refunded") {
+	if page := receipt(t, b, "en"); !strings.Contains(page, "3,750 DKK — refunded") {
 		t.Error("a full refund is not shown to the customer")
 	}
 	if status, _, _ := b.request("GET", "/portal/operator/requests", nil, ""); status == http.StatusOK {
@@ -393,19 +393,19 @@ func TestADisputeOnAWithdrawnOrderKeepsTheRest(t *testing.T) {
 	mustSend(t, b, "evt_dispute", "charge.dispute.created", dispute)
 	triageSignIn(t, b, "withdrawn-dispute-operator", "operator-workspace", "operator")
 	mustTellOperator(t, b, map[string]string{
-		"en": "Check the case in Stripe before you refund anything. The customer has withdrawn. Refund 3000 DKK",
-		"da": "Se sagen i Stripe, før du betaler noget tilbage. Kunden har fortrudt. Tilbagebetal 3000 DKK",
+		"en": "Check the case in Stripe before you refund anything. The customer has withdrawn. Refund 3,000 DKK",
+		"da": "Se sagen i Stripe, før du betaler noget tilbage. Kunden har fortrudt. Tilbagebetal 3.000 DKK",
 	})
 	dispute["status"] = "lost"
 	mustSend(t, b, "evt_lost", "charge.dispute.closed", dispute)
-	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 2000 DKK") {
+	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 2,000 DKK") {
 		t.Error("the money a lost dispute took is still asked for")
 	}
 	// Another dispute of the same amount, lost as it opens and reported twice.
 	dispute["id"] = "du_two"
 	mustSend(t, b, "evt_two", "charge.dispute.created", dispute)
 	mustSend(t, b, "evt_two_closed", "charge.dispute.closed", dispute)
-	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 1000 DKK") {
+	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 1,000 DKK") {
 		t.Error("two lost disputes of the same amount are not each counted once")
 	}
 }
@@ -472,7 +472,7 @@ func TestAReturnedCardPaymentIsNotCalledPaid(t *testing.T) {
 	}
 	reads("Paid", "Betalt")
 	refundSession(t, b, fake, "evt_part", 375000, 100000)
-	reads("Paid, 1000 DKK refunded", "Betalt, 1000 DKK refunderet")
+	reads("Paid, 1,000 DKK refunded", "Betalt, 1.000 DKK refunderet")
 	refundSession(t, b, fake, "evt_all", 375000, 375000)
 	reads("Refunded", "Refunderet")
 }

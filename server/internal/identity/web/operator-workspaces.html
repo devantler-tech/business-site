@@ -1,5 +1,5 @@
 <!doctype html>
-{{/* cspell:words fået logintjenesten vælge adgangskode */}}
+{{/* cspell:words oprettede løst rette mailen ligge retur beskeden indbakken hvilken hvem notér ordrebekræftelse fået logintjenesten vælge adgangskode oprettes derefter teksten afklaret administreret skift hverken loginkontoen */}}
 {{define "operator-invite-form"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="invite-title">
   <h2 id="invite-title">{{if eq .Lang "da"}}Invitation{{else}}Invitation details{{end}}</h2>
@@ -25,6 +25,7 @@
       <input id="invite-email" name="email" type="email" autocomplete="off" maxlength="254" required></div>
     <p class="operator-help">
       {{if eq .Lang "da"}}Vi sender et link til login eller til at oprette en konto.{{else}}We email a link to set up an account or sign in.{{end}}
+      {{if eq .Lang "da"}}E-mailen til at oprette en konto er på dansk og engelsk. E-mailen til login er på dansk. Skift siden til engelsk, hvis kunden læser engelsk.{{else}}The email to set up an account is in Danish and English. The sign-in email is in English. Switch this page to Danish if the customer reads Danish.{{end}}
       <span id="invite-workspace-help">{{if eq .Lang "da"}}Kunder med andre arbejdsområder accepterer invitationen under Arbejdsområder.{{else}}Customers with other workspaces accept the invitation under Workspaces.{{end}}</span>
       {{if eq .Lang "da"}}Invitationen udløber efter syv dage.{{else}}The invitation expires after seven days.{{end}}
     </p>
@@ -41,6 +42,7 @@
 {{define "operator-directory"}}
   {{if eq .View "workspace"}}{{template "operator-workspace-detail" .}}
   {{else if eq .View "pace-usage"}}{{template "operator-pace-usage" .}}
+  {{else if eq .View "start-project"}}{{template "operator-start-project" .}}
   {{else if eq .View "close"}}{{template "operator-workspace-close" .}}
   {{else if eq .View "remove"}}{{template "operator-member-remove" .}}
   {{else if eq .View "closed"}}{{template "operator-closed-workspaces" .}}
@@ -131,6 +133,44 @@
 {{end}}
 {{end}}
 
+{{define "operator-start-project"}}
+<div class="operator-detail-bar">{{template "operator-back-to-workspace" .}}</div>
+<section class="operator-panel operator-workspace-form" aria-label="{{.Title}}">
+  <p>{{if eq .Lang "da"}}Projektet oprettes i kundens arbejdsområde. Derefter laver du tilbuddet. Kunden får en e-mail, når du deler det.{{else}}The project is created in the customer’s workspace. You then prepare the offer. The customer gets an email when you share it.{{end}}</p>
+  <form class="operator-form" method="post" action="{{root}}/operator/customers/projects?lang={{.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="workspace" value="{{.Detail.ID}}">
+    <input type="hidden" name="submission_key" value="{{.ProjectKey}}">
+    <div><label for="project-product">{{if eq .Lang "da"}}Type{{else}}Offering{{end}}</label>
+      <select id="project-product" name="product" required>
+        <option value="website">{{if eq .Lang "da"}}Hjemmeside{{else}}Website{{end}}</option>
+        <option value="app">{{if eq .Lang "da"}}Webapp{{else}}Web app{{end}}</option>
+        <option value="service">{{if eq .Lang "da"}}Service eller integration{{else}}Service or integration{{end}}</option>
+        <option value="other">{{if eq .Lang "da"}}Andre opgaver{{else}}Other requests{{end}}</option>
+      </select></div>
+    <div><label for="project-title">{{if eq .Lang "da"}}Projektets navn{{else}}Project title{{end}}</label>
+      <input id="project-title" name="title" maxlength="240" data-character-limit="120" required aria-describedby="project-title-limit">
+      <p id="project-title-limit" class="operator-help">{{if eq .Lang "da"}}Højst 120 tegn.{{else}}Up to 120 characters.{{end}}</p></div>
+    <div><label for="project-brief">{{if eq .Lang "da"}}Hvad skal projektet hjælpe med?{{else}}What should the project help with?{{end}}</label>
+      <textarea id="project-brief" name="brief" rows="5" maxlength="2400" data-character-limit="1200" required aria-describedby="project-brief-limit"></textarea>
+      <p id="project-brief-limit" class="operator-help">{{if eq .Lang "da"}}Kunden kan læse og ændre teksten. Højst 1.200 tegn.{{else}}The customer can read and change this text. Up to 1,200 characters.{{end}}</p></div>
+    <div><label for="project-hosting">Hosting</label>
+      <select id="project-hosting" name="request_hosting" aria-describedby="project-hosting-help">
+        <option value="">{{if eq .Lang "da"}}Ikke afklaret{{else}}Not decided{{end}}</option>
+        <option value="include">{{if eq .Lang "da"}}Administreret hosting{{else}}Managed hosting{{end}}</option>
+        <option value="standalone">{{if eq .Lang "da"}}Uden hosting{{else}}No hosting{{end}}</option>
+      </select>
+      <p id="project-hosting-help" class="operator-help">{{if eq .Lang "da"}}Andre opgaver har ikke hosting.{{else}}Other requests have no hosting.{{end}}</p></div>
+    <div><label for="project-language">{{if eq .Lang "da"}}Kundens sprog{{else}}Customer’s language{{end}}</label>
+      <select id="project-language" name="customer_language" required>
+        <option value="da">{{if eq .Lang "da"}}Dansk{{else}}Danish{{end}}</option>
+        <option value="en">{{if eq .Lang "da"}}Engelsk{{else}}English{{end}}</option>
+      </select></div>
+    <div class="operator-actions"><button type="submit">{{if eq .Lang "da"}}Start projekt{{else}}Start project{{end}}</button></div>
+  </form>
+</section>
+{{end}}
+
 {{define "operator-workspace-list"}}
 <section class="operator-panel operator-workspace-directory" aria-labelledby="operator-workspaces">
   <div class="operator-panel-heading">
@@ -144,9 +184,19 @@
     <input type="hidden" name="lang" value="{{.Lang}}">
     <label for="directory-query">{{if eq .Lang "da"}}Find et arbejdsområde, en kunde eller en invitation{{else}}Find a workspace, customer or invitation{{end}}</label>
     <input id="directory-query" name="q" type="search" value="{{.Query}}" maxlength="100">
+    {{if or .HasSignedUp .Origin}}{{$customer := eq .Origin "signed-up"}}{{$invited := eq .Origin "invited"}}
+    <div class="operator-request-field">
+      <label for="directory-origin">{{if eq .Lang "da"}}Oprettet af{{else}}Opened by{{end}}</label>
+      <select id="directory-origin" name="origin">
+        <option value="">{{if eq .Lang "da"}}Alle{{else}}Anyone{{end}}</option>
+        <option value="signed-up" {{if $customer}}selected{{end}}>{{if eq .Lang "da"}}Kunden selv{{else}}The customer{{end}}</option>
+        <option value="invited" {{if $invited}}selected{{end}}>Devantler Tech</option>
+      </select>
+    </div>
+    {{end}}
     <div class="operator-actions">
       <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
-      {{if .Query}}<a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang "da"}}Ryd søgning{{else}}Clear search{{end}}</a>{{end}}
+      {{if or .Query .Origin}}<a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang "da"}}Ryd søgning{{else}}Clear search{{end}}</a>{{end}}
     </div>
   </form>
   {{if .Workspaces}}
@@ -156,6 +206,7 @@
       <a class="operator-workspace-row" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{.ID}}">
         <strong>{{.Name}}</strong>
         <span class="operator-workspace-counts">
+          {{if .SignedUpAt}}<span>{{if eq $.Lang "da"}}Oprettet af kunden{{else}}Opened by the customer{{end}} <time datetime="{{.SignedUpDate}}">{{.SignedUpDate}}</time></span>{{end}}
           <span>{{len .Members}} {{if eq (len .Members) 1}}{{if eq $.Lang "da"}}medlem{{else}}member{{end}}{{else}}{{if eq $.Lang "da"}}medlemmer{{else}}members{{end}}{{end}}</span>
           {{$count := index $.InvitationCounts .ID}}{{if $count}}<span class="operator-status">{{$count}} {{if eq $.Lang "da"}}afventer{{else}}pending{{end}}</span>{{end}}
         </span>
@@ -164,7 +215,7 @@
     </li>
     {{end}}
   </ul>
-  {{else if .Query}}<p>{{if eq .Lang "da"}}Ingen arbejdsområder matcher din søgning.{{else}}No workspaces match your search.{{end}}</p>
+  {{else if or .Query .Origin}}<p>{{if eq .Lang "da"}}Ingen arbejdsområder matcher din søgning.{{else}}No workspaces match your search.{{end}}</p>
   {{else}}<p>{{if eq .Lang "da"}}Opret dit første arbejdsområde for at invitere en kunde.{{else}}Create your first workspace to invite a customer.{{end}}</p>{{end}}
 </section>
 <dialog id="create-workspace-dialog" class="operator-panel operator-workspace-dialog" aria-labelledby="create-workspace-heading">
@@ -200,10 +251,16 @@
     {{if and .SupportAvailable .SupportMembers}}<a class="operator-secondary" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=support">{{if eq .Lang "da"}}Se som kunde{{else}}View as customer{{end}}</a>{{end}}
     {{if .Detail.Manageable}}
     <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=pace-usage">{{if eq .Lang "da"}}Pace-forbrug{{else}}Pace usage{{end}}</a>
+    {{if .ProjectsEnabled}}<a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=start-project">{{if eq .Lang "da"}}Start projekt{{else}}Start project{{end}}</a>{{end}}
     <a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}&amp;workspace={{$workspace}}">{{if eq .Lang "da"}}Inviter kunde{{else}}Invite customer{{end}}</a>
     {{end}}
   </div>
 </div>
+{{if .Detail.SignedUpAt}}
+<p class="operator-help">{{if eq .Lang "da"}}Kunden oprettede selv arbejdsområdet{{else}}The customer opened this workspace without an invitation on{{end}} <time datetime="{{.Detail.SignedUpDate}}">{{.Detail.SignedUpDate}}</time>.</p>
+{{else if and .Detail.Manageable .Detail.CreatedAt}}
+<p class="operator-help">{{if eq .Lang "da"}}Vi oprettede arbejdsområdet{{else}}We created this workspace on{{end}} <time datetime="{{.Detail.CreatedDate}}">{{.Detail.CreatedDate}}</time>.</p>
+{{end}}
 <section class="operator-panel operator-workspace-directory" aria-labelledby="manage-members">
   <div class="operator-panel-heading">
     <h2 id="manage-members">{{if .Detail.Manageable}}{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}{{else}}{{if eq .Lang "da"}}Medlemmer{{else}}Members{{end}}{{end}}</h2>
@@ -267,6 +324,42 @@
   </ul>
   {{else}}<p>{{if eq .Lang "da"}}Ingen afventende invitationer.{{else}}No pending invitations.{{end}}</p>{{end}}
 </section>
+{{if and .Detail.Manageable .ContactEmail}}
+<section class="operator-panel operator-workspace-form" aria-labelledby="returned-emails">
+  <h2 id="returned-emails">{{if eq .Lang "da"}}E-mails, der kom retur{{else}}Returned emails{{end}}</h2>
+  {{if .ReturnedEmails}}
+  <ul class="operator-members">
+    {{range .ReturnedEmails}}
+    <li class="operator-access-row">
+      <div>{{if eq $.Lang "da"}}{{template "returned-email-kind-da" .Kind}}{{else}}{{template "returned-email-kind-en" .Kind}}{{end}} – <time datetime="{{.Day}}">{{.Day}}</time></div>
+      <form method="post" action="{{root}}/operator/customers/returned-email/handled?lang={{$.Lang}}&amp;focus=workspace">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="workspace" value="{{$workspace}}">
+        <input type="hidden" name="kind" value="{{.Kind}}">
+        <input type="hidden" name="day" value="{{.Day}}">
+        <button type="submit" class="operator-secondary" aria-label="{{if eq $.Lang `da`}}Løst: {{template `returned-email-kind-da` .Kind}}{{else}}Handled: {{template `returned-email-kind-en` .Kind}}{{end}} {{.Day}}">{{if eq $.Lang "da"}}Løst{{else}}Handled{{end}}</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+  <p class="operator-help">{{if eq .Lang "da"}}Kom en e-mail til <strong>{{.ContactEmail}}</strong> {{if .InvoiceEmail}}eller en faktura til <strong>{{.InvoiceEmail}}</strong> {{end}}retur? Notér det her, og bed kunden om at rette den adresse, e-mailen blev sendt til. Så forsvinder beskeden af sig selv. Kan du ikke se, hvem den var til, så lad den ligge i indbakken.{{else}}Did an email to <strong>{{.ContactEmail}}</strong>{{if .InvoiceEmail}} or an invoice to <strong>{{.InvoiceEmail}}</strong>{{end}} come back? Record it here and ask the customer to correct the address it was sent to. The notice then goes away by itself. If you can’t tell who it was for, leave it in the mailbox.{{end}}</p>
+  <form class="operator-form" method="post" action="{{root}}/operator/customers/returned-email?lang={{.Lang}}&amp;focus=workspace">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="workspace" value="{{$workspace}}">
+    <div><label for="returned-email-kind">{{if eq .Lang "da"}}Hvilken e-mail?{{else}}Which email?{{end}}</label>
+      <select id="returned-email-kind" name="kind" required>
+        <option value="offer">{{if eq .Lang "da"}}{{template "returned-email-kind-da" "offer"}}{{else}}{{template "returned-email-kind-en" "offer"}}{{end}}</option>
+        <option value="order">{{if eq .Lang "da"}}{{template "returned-email-kind-da" "order"}}{{else}}{{template "returned-email-kind-en" "order"}}{{end}}</option>
+        <option value="invoice">{{if eq .Lang "da"}}{{template "returned-email-kind-da" "invoice"}}{{else}}{{template "returned-email-kind-en" "invoice"}}{{end}}</option>
+        <option value="other">{{if eq .Lang "da"}}{{template "returned-email-kind-da" "other"}}{{else}}{{template "returned-email-kind-en" "other"}}{{end}}</option>
+      </select></div>
+    <div><label for="returned-email-day">{{if eq .Lang "da"}}Hvilken dag kom den retur?{{else}}When did it come back?{{end}}</label>
+      <input id="returned-email-day" name="day" type="date" value="{{.Today}}" max="{{.Today}}" required></div>
+    <button class="operator-secondary" type="submit">{{if eq .Lang "da"}}Notér e-mailen{{else}}Record email{{end}}</button>
+  </form>
+</section>
+{{end}}
 {{if .Detail.Manageable}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="workspace-settings">
   <h2 id="workspace-settings">{{if eq .Lang "da"}}Indstillinger{{else}}Workspace settings{{end}}</h2>
@@ -335,7 +428,7 @@
 {{define "operator-workspace-close"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="close-workspace">
   <h2 id="close-workspace">{{if eq .Lang "da"}}Luk arbejdsområde{{else}}Close workspace{{end}}</h2>
-  <p>{{if eq .Lang "da"}}Adgangen fjernes for alle medlemmer, og afventende invitationer tilbagekaldes. Kundens øvrige oplysninger følger opbevaringspolitikken.{{else}}This ends access for every member and revokes pending invitations. Existing customer records follow the retention policy.{{end}}</p>
+  <p>{{if eq .Lang "da"}}Adgangen fjernes for alle medlemmer, og afventende invitationer tilbagekaldes. Slet loginkontoen inden for 30 dage for dem, der hverken er tilknyttet eller inviteret til andre arbejdsområder. Kundens øvrige oplysninger følger opbevaringspolitikken.{{else}}This ends access for every member and revokes pending invitations. Delete the sign-in account within 30 days for anyone who has no other workspace or open invitation. Existing customer records follow the retention policy.{{end}}</p>
   <form class="operator-form" method="post" action="{{root}}/operator/api/workspaces/delete?lang={{.Lang}}&amp;focus=workspace">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{.Detail.ID}}">
@@ -484,3 +577,6 @@
 <input type="hidden" name="workspace" value="{{.Workspace}}">
 <input type="hidden" name="expires" value="{{.Expires.UTC.Format `2006-01-02T15:04:05.999999999Z`}}">
 {{- end}}
+
+{{define "returned-email-kind-da"}}{{if eq . "offer"}}Tilbud{{else if eq . "order"}}Ordrebekræftelse{{else if eq . "invoice"}}Faktura{{else}}Anden e-mail{{end}}{{end}}
+{{define "returned-email-kind-en"}}{{if eq . "offer"}}Offer{{else if eq . "order"}}Order confirmation{{else if eq . "invoice"}}Invoice{{else}}Other email{{end}}{{end}}

@@ -184,17 +184,28 @@ func (c *Client) EnsureUser(ctx context.Context, name, email string, allowed fun
 			Owner string `json:"resourceOwner"`
 		} `json:"details"`
 	}
-	status, err := c.call(ctx, "POST", "/management/v1/users/human", body, &created, allowed)
-	if status == http.StatusConflict {
-		if existing, err = c.findWritten(ctx, address); err != nil || existing.ID == "" {
-			return "", false, ErrUnavailable
-		}
+	existing, err = c.create(ctx, "/management/v1/users/human", address, body, &created, allowed)
+	if existing.ID != "" {
 		return c.reuse(ctx, existing, address, allowed)
 	}
 	if err != nil || !identifier.MatchString(created.ID) || created.Details.Owner != c.org {
 		return "", false, ErrUnavailable
 	}
 	return created.ID, true, nil
+}
+
+// create asks ZITADEL for a new account. When another request was first, it returns the account
+// that then has the address.
+func (c *Client) create(ctx context.Context, path, address string, body, created any, allowed func() bool) (user, error) {
+	status, err := c.call(ctx, http.MethodPost, path, body, created, allowed)
+	if status != http.StatusConflict {
+		return user{}, err
+	}
+	existing, err := c.findWritten(ctx, address)
+	if err != nil || existing.ID == "" {
+		return user{}, ErrUnavailable
+	}
+	return existing, nil
 }
 
 // reuse sends the setup email again to an account that was never activated. ZITADEL

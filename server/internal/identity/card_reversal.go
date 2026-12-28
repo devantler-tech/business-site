@@ -179,7 +179,14 @@ func applySubscriptionDeleted(ctx context.Context, tx pgx.Tx, raw json.RawMessag
 	}
 	ended := time.Now().UTC()
 	if sub.EndedAt > 0 {
-		ended = time.Unix(sub.EndedAt, 0).UTC().Add(-time.Second)
+		ended = time.Unix(sub.EndedAt, 0).UTC()
+	}
+	// The planned end is kept beside it. Stripe can send the same end twice.
+	if _, err = tx.Exec(ctx, `UPDATE portal_card_checkouts SET subscription_ended_at=$2 WHERE subscription_id=$1 AND subscription_ended_at IS NULL`, sub.ID, ended); err != nil {
+		return errTriageStorage
+	}
+	if sub.EndedAt > 0 {
+		ended = ended.Add(-time.Second) // A renewal at midnight belongs to the month before.
 	}
 	last := time.Date(ended.Year(), ended.Month(), 1, 0, 0, 0, 0, time.UTC)
 	var unexpected bool // no end was agreed, or Stripe stopped before the agreed one

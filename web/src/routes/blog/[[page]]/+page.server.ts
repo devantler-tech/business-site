@@ -2,14 +2,14 @@ import { error } from '@sveltejs/kit'
 import posts from 'virtual:journal'
 import archives from 'virtual:journal-archives'
 import readings from 'virtual:journal-reading'
-import { paginateJournal, browseJournal } from '../../../../../src/components/business/journal-pages.js'
-import { journalConfig, journalIntro, journalDescription } from '../../../../../src/components/business/journal-config.js'
+import { paginateJournal, browseJournal, describeJournalList } from '../../../../../src/components/business/journal-pages.js'
+import { journalIntro } from '../../../../../src/components/business/journal-config.js'
 
 export const load = ({ params }: { params: { page?: string } }) => {
   if (params.page && !/^\d+$/.test(params.page)) {
     const reading = readings?.find(item => item.path === `/blog/${params.page}/`)
     if (!reading) error(404)
-    return { kind: 'reading' as const, reading }
+    return { kind: 'reading' as const, reading, translated: readings?.some(item => item.path === `/da${reading.path}`) }
   }
   let archive
   try { archive = paginateJournal(posts, params.page) }
@@ -21,8 +21,7 @@ export const load = ({ params }: { params: { page?: string } }) => {
     authors: archives.filter(item => item.kind === 'authors'),
     slug: '',
     heading: 'Journal',
-    title: journalConfig.title,
     intro: journalIntro,
-    description: journalDescription
+    ...describeJournalList(archive)
   }
 }

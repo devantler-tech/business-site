@@ -242,7 +242,7 @@ func TestAcceptedScopeIsShownOnceWhenPaymentIsUnavailable(t *testing.T) {
 	for _, localized := range []struct {
 		lang, scopeLabel, acceptanceHistory, paymentUnavailable string
 	}{
-		{"en", "What you are ordering", "Offer acceptance history", "Payment is temporarily unavailable"},
+		{"en", "What you are ordering", "Proposal acceptance history", "Payment is temporarily unavailable"},
 		{"da", "Det du bestiller", "Tidligere accept af tilbud", "Betaling er midlertidigt utilgængelig"},
 	} {
 		t.Run(localized.lang, func(t *testing.T) {

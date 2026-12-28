@@ -63,8 +63,10 @@ var customerViewCode = map[string]string{
 	"operator_customer_accounts.go customerAccountAccess":      "operator",
 	"operator_customer_accounts.go loadCustomerAccounts":       "operator",
 	"operator_invitation.go validCustomerWorkspace":            "operator",
+	"operator_sign_in_mail.go sendSignInMail":                  "operator",
 	"operator_support.go supportReady":                         "operator",
 	"operator_workspace_directory.go readStaleWorkspaces":      "operator",
+	"review_invitation_retention.go signInsPastLastDay":        "operator",
 	"triage.go showTriage":                                     "operator",
 	// What would leave the portal ends in the view, and what belongs to the portal as a
 	// whole is read from there. The comparison of the pages covers each of them.
@@ -148,11 +150,11 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	const shared, standIn, own, notShown = "shared with the portal", "a stand-in", "the view's own", "nothing a customer is shown"
 	kinds := map[string]string{
 		"broker": shared, "flags": shared, "site": shared, "releaseVersion": shared, "endSession": shared, "endSessionClient": shared, "operators": shared,
-		"cards": standIn, "billingContacts": standIn, "vatChecks": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn,
+		"cards": standIn, "billingContacts": standIn, "vatChecks": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn, "code": standIn,
 		// The view reads the portal's own decision, so it withholds what the portal withholds.
 		"invoiceBillingWithheld": standIn, "pool": own, "vatRate": own, "portal": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
-		"companyTransactions": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown, "operatorMail": notShown,
+		"companyTransactions": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown, "operatorMail": notShown, "signInMailChecked": notShown,
 		// Only the production worker may reconcile against the real calendar.
 		"introCalendar": notShown,
 	}
@@ -192,7 +194,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	}
 	// The stand-ins are there when the portal has the link, whenever it was linked.
 	svc := b.svc.clientPreview
-	if svc.sender() != nil || svc.cardBilling() != nil || svc.billingContactReader() != nil || svc.vatChecker() != nil || svc.previewContactEmail() != "" {
+	if svc.sender() != nil || svc.cardBilling() != nil || svc.billingContactReader() != nil || svc.vatChecker() != nil || svc.projectCode() != nil || svc.previewContactEmail() != "" {
 		t.Error("the customer view offers what the portal doesn't have")
 	}
 	if svc.invoiceBillingIsWithheld() {
@@ -217,7 +219,10 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	confirmationFixture(t, b)
 	b.svc.cards.Store(&CardBilling{})
 	b.svc.customers = &managementDirectory{}
-	if svc.sender() == nil || svc.cardBilling() == nil || svc.previewContactEmail() == "" {
+	if err := b.svc.LinkProjectCode(&fakeProjectCode{}); err != nil {
+		t.Fatal(err)
+	}
+	if svc.sender() == nil || svc.cardBilling() == nil || svc.projectCode() != (outsideProjectCode{}) || svc.previewContactEmail() == "" {
 		t.Error("the customer view lacks what the portal has")
 	}
 	if terms, _ := svc.termsFor("da", false); terms == nil || terms.Primary != fixtureTermsDA || terms.Danish != "" {
