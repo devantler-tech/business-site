@@ -88,6 +88,9 @@ while IFS= read -r moment; do
   bash scripts/check-portal-artifacts.sh dist
   node scripts/scheduled-site.mjs add dist "$package/public" "$moment"
 done <<<"$moments"
+if [[ "$profile" == production-template ]]; then
+  PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs check "$package/public"
+fi
 if [[ "$mode" == --release && -n "$(git status --porcelain --untracked-files=normal)" ]]; then
   printf '%s\n' 'The public build changed release source; investigate before packaging.' >&2
   exit 1

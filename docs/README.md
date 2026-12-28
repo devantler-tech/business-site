@@ -386,6 +386,12 @@ build made after the time simply includes the post. The front page's availabilit
 the prices and answers at `launchOfferEnds`. The terms keep it, because they state its last day and
 orders placed before then still count. To see a later version locally, build with `PUBLIC_SITE_AT` set to a time.
 
+Before CI accepts the package, it checks every post that is still hidden. No page, file name, feed or
+sitemap may name the post, its title or its cover before its time. At its time the post must open, and
+the Journal, the feed and the sitemap must name it. If the check fails, its message names the post, the
+version of the site and the file. Look at what your change made that file say. Never move `visibleFrom`
+to get past it.
+
 Publication cadence is a prompt to review opportunities, never a reason to create filler. Record the
 intended reader outcome before publishing and revisit privacy-safe aggregate signals after the chosen
 measurement window to improve, redistribute, update, or retire the content.

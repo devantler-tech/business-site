@@ -86,6 +86,11 @@ function authoredPosts(directory = defaultDirectory) {
   return posts;
 }
 
+/** Every post with a schedule: its route, title and cover, and when it may first be seen. */
+export function scheduledPosts(directory = defaultDirectory) {
+  return authoredPosts(directory).flatMap(({ post, from }) => from === undefined ? [] : [{ id: new URL(post.href).pathname.split("/").slice(2, -1).join("/"), title: post.title, cover: post.cover.replace(/\.webp$/, ""), from }]);
+}
+
 /** Every moment after this one at which the public site changes by itself, oldest first and each only once. */
 export function scheduledMoments(directory = defaultDirectory, at = siteMoment()) {
   const moments = [openForProjectsFrom, launchOfferEnds, ...authoredPosts(directory).flatMap(({ from }) => from ?? [])];
