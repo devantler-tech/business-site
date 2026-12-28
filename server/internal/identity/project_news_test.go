@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words åbningstider åbent velkommen mandag tirsdag kursus mødes torvet overtaget skrevet boern fiktiv nyhed nyheder aabningstider børn ø
+// cspell:words åbningstider åbent velkommen mandag tirsdag kursus mødes torvet overtaget skrevet boern fiktiv nyhed nyheder aabningstider børn ø skolen
 
 import (
 	"encoding/json"
