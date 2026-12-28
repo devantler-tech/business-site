@@ -141,6 +141,7 @@ func TestARunningApplicationIsOrderedAndTakenOverWithoutADelivery(t *testing.T) 
 func TestATakeoverOffersNoNewWorkBesideIt(t *testing.T) {
 	b := proposalFixture(t)
 	runningFlags(t, b)
+	confirmationFixture(t, b)
 	order, _ := acceptRunningApplication(t, b, "en")
 	page := mustPage(t, b, runningCustomerPath+"?lang=en&edit-addons=1")
 	if !strings.Contains(page, `name="addon" value="email"`) || strings.Contains(page, `name="addon" value="language"`) {
