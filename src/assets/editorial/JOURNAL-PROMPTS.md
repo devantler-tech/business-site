@@ -231,3 +231,13 @@ Place the gate, its green indicator and the rejected sheet in the central area f
 sharing crop. Use charcoal and forest-green, sage pencil linework, tactile screen-print grain
 and restrained shading. Leave breathing room. Full opaque background, without text, logos,
 people, interfaces, watermarks or neon.
+
+## journal-website-cost.webp
+
+Create an original landscape editorial cover for a small-business guide about the costs of having a
+website built. A quiet workshop still life, seen from above at a slight angle: a simple charcoal
+laptop showing three abstract blocks of a web page, two overlapping blank quote sheets with thin
+unlabelled rules, and a short green pencil on a dark textured workbench. Use a restrained moss-green
+and charcoal palette, warm off-white paper, soft natural side light, tactile paper grain, and a
+clean, lightly illustrated editorial finish. Landscape 3:2, key objects centered with room for a
+2:1 crop. No words, prices, numbers, logos, people, brands, or watermark. One image.

@@ -232,7 +232,7 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
 
 /** The website, web-app and integration pages lead to the posts for their buyers, in the page's own language, once they are visible. */
 for (const [released, route, ...ids] of /** @type {[boolean, string, ...string[]][]} */ ([
-  [websiteOffer, "websites", "what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"],
+  [websiteOffer, "websites", "what-a-small-website-costs", "what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"],
   [webAppOffer, "web-apps", "when-a-web-app-beats-a-shared-spreadsheet"],
   [integrationOffer, "integrations", "when-to-connect-two-systems"],
 ])) for (const locale of ["", "da/"]) {
@@ -244,7 +244,7 @@ for (const [released, route, ...ids] of /** @type {[boolean, string, ...string[]
 }
 
 /** A post for buyers ends at the enquiry on its offer page, where the email gets the subject that is counted. */
-if (websiteOffer) for (const locale of ["", "da/"]) for (const id of ["what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"]) {
+if (websiteOffer) for (const locale of ["", "da/"]) for (const id of ["what-a-small-website-costs", "what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"]) {
   const post = `/${locale}blog/${id}/`;
   if (!readingPaths().includes(post)) continue;
   const target = `/${locale}websites/#closing-title`;

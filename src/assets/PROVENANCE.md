@@ -90,6 +90,11 @@ sharing crop. An image-tool cover in the series style may replace it.
 opaque 1440×810 WebP with `sharp`. The paper grid and the card box fit inside the 1200×630
 sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-spreadsheet-or-appwebp)
 
+`editorial/journal-website-cost.webp` was generated with the built-in image tool on
+2026-12-28 and resized to an opaque 1440×810 WebP with `sharp`. The illustrated laptop,
+blank quote sheets and pencil share a cover across both languages.
+[Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-website-costwebp)
+
 ## `ascoaching-homepage.jpg`
 
 Real desktop screenshot of the public [AS Coaching og Vaner homepage](https://ascoachingogvaner.dk/),
