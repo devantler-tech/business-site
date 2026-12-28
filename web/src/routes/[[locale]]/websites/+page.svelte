@@ -26,6 +26,7 @@
       <div data-website-price><OfferPrice price={data.price} /></div>
       <div data-website-answers>{@render answers(data.costAnswers)}</div>
       <p><a href={data.pricingHref}>{data.offer.priceLink}</a></p>
+      {#if data.costGuide}<p><a href={data.costGuide.href}>{data.costGuide.title}</a></p>{/if}
     </section>
     <section aria-labelledby="ready-title">
       <h2 id="ready-title">{data.offer.readyTitle}</h2>
