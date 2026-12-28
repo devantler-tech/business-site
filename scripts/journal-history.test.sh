@@ -49,14 +49,14 @@ commit unrelated.txt 2020-04-01T12:00:00Z release
 assert_date "$fixture" 2020-03-01T12:00:00.000Z
 
 # Exercise the depth configured by each actual preview/package builder, not a
-# duplicate desired workflow. test-combined-runtime builds the production image
+# duplicate desired workflow. test-production-runtime builds the production image
 # the platform serves. Shallow clones really reproduce the misleading date.
 node --input-type=module - "$root" >"$scratch/checkouts" <<'JS'
 import fs from 'node:fs';
 import { load } from 'js-yaml';
 const root = process.argv[2];
 for (const [file, job] of [
-  ['ci.yaml', 'build-docs'], ['ci.yaml', 'test-combined-runtime'],
+  ['ci.yaml', 'build-docs'], ['ci.yaml', 'test-combined-runtime'], ['ci.yaml', 'test-production-runtime'],
 ]) {
   const workflow = load(fs.readFileSync(`${root}/.github/workflows/${file}`, 'utf8'));
   const steps = workflow.jobs[job].steps.filter(step => step.uses?.startsWith('actions/checkout@'));
@@ -83,7 +83,7 @@ while IFS=$'\t' read -r label depth; do
   bash "$guard" "$clone" || fail "$label has incomplete source history"
   assert_date "$clone" 2020-03-01T12:00:00.000Z || fail "$label rewrites the unchanged article date"
 done <"$scratch/checkouts"
-[[ "$count" == 2 ]] || fail 'not every maintained builder was examined'
+[[ "$count" == 3 ]] || fail 'not every maintained builder was examined'
 
 bash "$guard" "$fixture" || fail 'complete source history rejected'
 # Require the supplied source directory to fail specifically inside the history guard.
