@@ -106,27 +106,35 @@ func acceptedAppointmentQuoteFixture(t *testing.T) *browserFixture {
 	return b
 }
 
-func TestPaidAppointmentOrderRollsBackWhenHoldExpiresDuringFinalEvaluation(t *testing.T) {
-	b := acceptedAppointmentQuoteFixture(t)
-	principal := authenticateExistingMember(t, b, "consent-client")
-	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
-	defer cancel()
-
+// heldAppointmentFixture holds a time for the accepted consultation quote and
+// returns the acceptance and the selection to order with.
+func heldAppointmentFixture(t *testing.T, b *browserFixture) (string, appointmentOrderSelection) {
+	t.Helper()
 	ref := appointmentQuoteRef{Request: proposalRequestID}
 	var acceptance string
-	if err := b.pool.QueryRow(ctx, `SELECT id,proposal_version,content_hash FROM portal_proposal_acceptances WHERE request_id=$1`, proposalRequestID).
+	if err := b.pool.QueryRow(t.Context(), `SELECT id,proposal_version,content_hash FROM portal_proposal_acceptances WHERE request_id=$1`, proposalRequestID).
 		Scan(&acceptance, &ref.Version, &ref.Hash); err != nil {
 		t.Fatal(err)
 	}
 	start, policy := appointmentHoldFixture(t)
 	selection := appointmentOrderSelection{Reservation: secret(), Revision: 1}
 	seedAppointmentWorkspaces(t, b.pool, "private-client-key")
-	if err := pgx.BeginFunc(ctx, b.pool, func(tx pgx.Tx) error {
-		_, err := policy.append(ctx, tx, selection.Reservation, "private-client-key", 0, booking.Interval{Start: start, End: start.Add(30 * time.Minute)}, ref)
+	if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error {
+		_, err := policy.append(t.Context(), tx, selection.Reservation, "private-client-key", 0, booking.Interval{Start: start, End: start.Add(30 * time.Minute)}, ref)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
+	return acceptance, selection
+}
+
+func TestPaidAppointmentOrderRollsBackWhenHoldExpiresDuringFinalEvaluation(t *testing.T) {
+	b := acceptedAppointmentQuoteFixture(t)
+	principal := authenticateExistingMember(t, b, "consent-client")
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+
+	acceptance, selection := heldAppointmentFixture(t, b)
 
 	flags := map[string]memprovider.InMemoryFlag{}
 	for _, name := range append(acceptanceFlagNames(), "portal-invoice-billing", "portal-paid-appointments") {

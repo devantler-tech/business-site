@@ -5,11 +5,7 @@ package identity
 import (
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
-
-	"github.com/devantler-tech/business-site/server/internal/booking"
-	"github.com/jackc/pgx/v5"
 )
 
 // catalogueStart records the catalogue prices the fixture's quote started from.
@@ -190,27 +186,12 @@ func TestConsultationOrderNamesNoCatalogueDiscount(t *testing.T) {
 			fake := cardBillingFixture(t, b)
 			flags := append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-paid-appointments")
 			setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true, true, true, true})
-			const client = "private-client-key"
 			if collection == "card" {
-				linkFixtureBillingContact(t, b, client)
+				linkFixtureBillingContact(t, b, "private-client-key")
 			}
-			seedAppointmentWorkspaces(t, b.pool, client)
 			catalogueStart(t, 90000000, 30000)
 			ctx := t.Context()
-			ref := appointmentQuoteRef{Request: proposalRequestID}
-			var acceptance string
-			if err := b.pool.QueryRow(ctx, `SELECT id,proposal_version,content_hash FROM portal_proposal_acceptances WHERE request_id=$1`, proposalRequestID).
-				Scan(&acceptance, &ref.Version, &ref.Hash); err != nil {
-				t.Fatal(err)
-			}
-			start, policy := appointmentHoldFixture(t)
-			slot := appointmentOrderSelection{Reservation: secret(), Revision: 1}
-			if err := pgx.BeginFunc(ctx, b.pool, func(tx pgx.Tx) error {
-				_, err := policy.append(ctx, tx, slot.Reservation, client, 0, booking.Interval{Start: start, End: start.Add(30 * time.Minute)}, ref)
-				return err
-			}); err != nil {
-				t.Fatal(err)
-			}
+			acceptance, slot := heldAppointmentFixture(t, b)
 			_, hash := b.svc.termsFor("en", false)
 			order, err := b.svc.placeOrder(ctx, authenticateExistingMember(t, b, "consent-client"), proposalRequestID, acceptance, collection, true, false, false, nil, mailContext{Lang: "en", TermsHash: hash, TermsAccepted: true}, slot)
 			if err != nil {
