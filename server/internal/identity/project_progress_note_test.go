@@ -120,14 +120,20 @@ func TestAStatusNeedsWhatTheCustomerNeeds(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			form := url.Values{"progress_key": {secret()}, "expected_revision": {"0"}, "stage": {tc.stage}, "note": {tc.note}, "link": {tc.link}}
-			r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(form.Encode()))
-			if err != nil {
-				t.Fatal(err)
-			}
-			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			if _, valid := parseProjectProgress(r); valid != tc.valid {
+			if _, valid := parseProjectProgress(postedForm(t, form)); valid != tc.valid {
 				t.Fatalf("valid = %t, want %t", valid, tc.valid)
 			}
 		})
 	}
+}
+
+// postedForm is a request with the form as a browser sends it.
+func postedForm(t *testing.T, form url.Values) *http.Request {
+	t.Helper()
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return r
 }

@@ -418,12 +418,7 @@ func TestAnAnswerNeedsWhatTheStatusAsksFor(t *testing.T) {
 			if tc.change != nil {
 				tc.change(form)
 			}
-			r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(form.Encode()))
-			if err != nil {
-				t.Fatal(err)
-			}
-			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			if _, valid := parseProgressAnswer(r); valid != tc.valid {
+			if _, valid := parseProgressAnswer(postedForm(t, form)); valid != tc.valid {
 				t.Fatalf("valid = %t, want %t", valid, tc.valid)
 			}
 		})
