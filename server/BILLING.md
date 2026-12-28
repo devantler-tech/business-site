@@ -620,6 +620,15 @@ A status tells the customer what to do (`portal_project_progress_notes`, migrati
 The customer reads both on the project's page. The operator can correct them. That keeps the status and its time, and
 sends no new email. Earlier versions stay in the database.
 
+The customer answers there (`portal_project_progress_answers`, migration v130): a text when the project waits for their
+input, and *It looks right* or *Please change something* when it is ready for review. A change needs a text.
+
+- A status takes one answer. It changes no status, price or agreement, and both sides can read it afterwards.
+- An answer belongs to the text the customer saw. If the operator corrected it meanwhile, the answer is refused, and
+  the customer gets their words back and is asked to read the new text first. So is an answer to a project that moved
+  on, was delivered or was closed.
+- The operator cannot correct a text that has been answered. To ask again, they choose another status first.
+
 ### Emails about a project
 
 The customer gets a short email when the operator says that the project waits for their input or is ready for their
@@ -629,8 +638,8 @@ again in the same way.
 
 - The email is queued in the transaction that changes the project (`portal_progress_mails`, migration v124), once per
   change. The change never waits for the email. A portal without a mail sender, and the practice workspace, queue nothing.
-- An email that no longer helps is not sent: the status moved on, the order was withdrawn, the request or workspace was
-  closed, nobody has access, or three days have passed.
+- An email that no longer helps is not sent: the status moved on, the customer has answered it, the order was withdrawn,
+  the request or workspace was closed, nobody has access, or three days have passed.
 - A project with Pace is marked complete after the customer has answered on the delivery. That gives its own email
   about when Pace starts, and a delivery email that hasn't gone out by then is dropped.
 - The operator's page says how the email went, and the request list names one that keeps failing.
@@ -658,6 +667,7 @@ way. Without the setting nothing is recorded or sent.
 - A customer who ends hosting, an add-on or Pace, withdraws from a Pace agreement or cancels a request gives one email
   (migration v129). It names what ended and the last month that is paid for, if there is one. What the operator or
   Stripe ended gives none, and the customer is asked nothing extra.
+- An answer to a project that waits for the customer gives one email (migration v130).
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The

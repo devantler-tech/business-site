@@ -51,6 +51,7 @@ type projectProgressUpdate struct {
 	At          time.Time
 	Note, Link  string
 	NoteVersion int64
+	Answer      *projectFeedback // what the customer answered
 }
 
 // LinkHost names the place a link leads to.
@@ -81,6 +82,8 @@ type projectProgressPage struct {
 	Status              projectQueueStatus
 	customerWaitMinutes *int64
 	Mail                string // the email about the current status or the delivery, for the operator
+	open                bool   // the project can still get a status and an answer
+	Answerable          bool   // the customer is asked to answer the newest status
 }
 
 type projectQueueStatus string
@@ -127,13 +130,14 @@ type projectProgressChoice struct {
 }
 
 // Choices are what the operator can publish now. The status the customer already
-// sees can only be corrected, and only when it comes with a message or a link.
+// sees can only be corrected, and only when it comes with a message or a link that the
+// customer has not answered.
 func (p projectProgressPage) Choices() []projectProgressChoice {
 	choices := make([]projectProgressChoice, 0, 3)
 	for _, stage := range []projectProgressStage{progressInProgress, progressAwaitInput, progressReadyReview} {
 		choice := projectProgressChoice{Stage: stage}
 		if len(p.Updates) > 0 && p.Updates[0].Stage == stage {
-			if !stage.NeedsNote() && !stage.NeedsLink() {
+			if !stage.NeedsNote() && !stage.NeedsLink() || p.Answered() {
 				continue
 			}
 			choice.Note, choice.Link, choice.Correction = p.Updates[0].Note, p.Updates[0].Link, true
@@ -218,12 +222,12 @@ func readProjectProgressPage(ctx context.Context, db projectProgressReader, id, 
 	var event *int64
 	var response, details *string
 	err = db.QueryRow(ctx, `SELECT h.outcome,h.verified_at,h.finished_event,f.outcome,f.details,f.received_at,u.handled_at,
- CASE WHEN h.request_id IS NULL THEN public.portal_project_queue_status(p.id,p.client,$3,$4,$5::uuid) ELSE '' END
+ CASE WHEN h.request_id IS NULL THEN public.portal_project_queue_status(p.id,p.client,$3,$4,$5::uuid) ELSE '' END,`+projectProgressOpen+`
  FROM (VALUES ($1::text,$2::text)) p(id,client)
  LEFT JOIN portal_project_handoffs h ON (h.request_id,h.client_id)=(p.id,p.client)
  LEFT JOIN portal_project_feedback f ON (f.request_id,f.client_id)=(h.request_id,h.client_id)
  LEFT JOIN portal_feedback_follow_ups u ON (u.request_id,u.client_id)=(f.request_id,f.client_id)`,
-		id, client, p.issuer, p.subject, p.membershipIncarnation).Scan(&outcome, &verifiedAt, &event, &response, &details, &receivedAt, &handledAt, &page.Status)
+		id, client, p.issuer, p.subject, p.membershipIncarnation).Scan(&outcome, &verifiedAt, &event, &response, &details, &receivedAt, &handledAt, &page.Status, &page.open)
 	if err != nil || (page.Status != "" && page.Status.Label("en") == "") {
 		return projectProgressPage{}, errTriageStorage
 	}
@@ -237,7 +241,8 @@ func readProjectProgressPage(ctx context.Context, db projectProgressReader, id, 
 }
 
 func readProjectProgress(ctx context.Context, db projectProgressReader, id, client string) ([]projectProgressUpdate, error) {
-	rows, err := db.Query(ctx, `SELECT p.revision,p.stage,p.recorded_at,COALESCE(n.version,0),COALESCE(n.note,''),COALESCE(n.link,'') FROM portal_project_progress p
+	rows, err := db.Query(ctx, `SELECT p.revision,p.stage,p.recorded_at,COALESCE(n.version,0),COALESCE(n.note,''),COALESCE(n.link,''),COALESCE(a.outcome,''),COALESCE(a.details,''),a.received_at FROM portal_project_progress p
+ LEFT JOIN portal_project_progress_answers a ON (a.request_id,a.client_id,a.revision)=(p.request_id,p.client_id,p.revision)
  LEFT JOIN LATERAL (
   SELECT version,note,link FROM portal_project_progress_notes WHERE (request_id,client_id,revision)=(p.request_id,p.client_id,p.revision)
   ORDER BY version DESC LIMIT 1
@@ -250,8 +255,14 @@ func readProjectProgress(ctx context.Context, db projectProgressReader, id, clie
 	var updates []projectProgressUpdate
 	for rows.Next() {
 		var update projectProgressUpdate
-		if err := rows.Scan(&update.Revision, &update.Stage, &update.At, &update.NoteVersion, &update.Note, &update.Link); err != nil || update.Stage.Label("en") == "" {
+		var answer projectFeedback
+		var answeredAt *time.Time
+		if err := rows.Scan(&update.Revision, &update.Stage, &update.At, &update.NoteVersion, &update.Note, &update.Link, &answer.Answer, &answer.Details, &answeredAt); err != nil || update.Stage.Label("en") == "" {
 			return nil, errTriageStorage
+		}
+		if answeredAt != nil {
+			answer.At = *answeredAt
+			update.Answer = &answer
 		}
 		updates = append(updates, update)
 	}
@@ -399,8 +410,8 @@ const projectProgressOpen = `NOT EXISTS (SELECT 1 FROM portal_project_handoffs W
 
 // correctProjectProgress replaces the note and link of the current status. It
 // reports false when the form publishes another status, or when somebody else has
-// corrected the text since. The request is locked, so the version it adds is the
-// next one.
+// corrected the text or the customer has answered it since. The request is locked, so
+// the version it adds is the next one.
 func correctProjectProgress(ctx context.Context, tx pgx.Tx, p Principal, id, client string, input projectProgressInput) (bool, error) {
 	if input.Note == "" && input.Link == "" {
 		return false, nil
@@ -410,6 +421,7 @@ SELECT $1,$2,latest.revision,$10::bigint+1,$3,$6,$7,$8,$9
 FROM (SELECT revision,stage FROM portal_project_progress WHERE (request_id,client_id)=($1,$2) ORDER BY revision DESC LIMIT 1) latest
 WHERE (latest.revision,latest.stage)=($4,$5)
  AND COALESCE((SELECT max(version) FROM portal_project_progress_notes WHERE (request_id,client_id,revision)=($1,$2,latest.revision)),0)=$10
+ AND NOT EXISTS (SELECT 1 FROM portal_project_progress_answers WHERE (request_id,client_id,revision)=($1,$2,latest.revision))
  AND `+projectProgressOpen,
 		id, client, input.Key, input.Expected, input.Stage, input.Note, input.Link, p.issuer, p.subject, input.ExpectedNote)
 	if err != nil {

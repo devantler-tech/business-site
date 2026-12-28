@@ -411,9 +411,11 @@ A machine dedicated to reading customer delivery feedback has the
 `projects.feedback.read` grant and a `feedback_requests` array of one to twenty
 distinct request IDs. It uses `GET /portal/operator/api/projects/{id}/feedback`
 and can read the API description. The response contains the customer's answer,
-optional details and receipt time for a verified delivery. A closed workspace
-or a project without feedback returns an empty result. The grant cannot reply
-to the customer, publish an offer, or authorize work.
+optional details and receipt time for a verified delivery. `answers` holds the
+same for each status that waited for the customer, newest first, with the name of
+the status. It is left out when there are none, and the response has at most ten
+answers in all. A closed workspace or a project without any returns an empty
+result. The grant cannot reply to the customer, publish an offer, or authorize work.
 
 Machine calls do not create memberships or browser sessions and cannot open human pages,
 except through the read-only, redacted agent page views below. A request with any

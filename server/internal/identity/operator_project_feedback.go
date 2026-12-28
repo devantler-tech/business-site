@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"time"
 
@@ -17,11 +16,25 @@ type agentProjectFeedback struct {
 	ReceivedAt time.Time             `json:"receivedAt"`
 }
 
-type agentProjectFeedbackResponse struct {
-	Feedback *agentProjectFeedback `json:"feedback"`
+// agentProgressAnswer is an answer while the project waited for the customer.
+type agentProgressAnswer struct {
+	Status projectProgressStage `json:"status"`
+	agentProjectFeedback
 }
 
-const visibleProjectFeedback = ` FROM portal_project_feedback f
+type agentProjectFeedbackResponse struct {
+	Feedback *agentProjectFeedback `json:"feedback"`
+	Answers  []agentProgressAnswer `json:"answers,omitempty"`
+}
+
+// visibleProjectFeedback is what the customer answered: to each status, and to the
+// delivery, which has no status.
+const visibleProjectFeedback = ` FROM (
+  SELECT request_id,client_id,'' AS stage,outcome,details,received_at FROM portal_project_feedback
+  UNION ALL
+  SELECT a.request_id,a.client_id,p.stage,a.outcome,a.details,a.received_at FROM portal_project_progress_answers a
+  JOIN portal_project_progress p ON (p.request_id,p.client_id,p.revision)=(a.request_id,a.client_id,a.revision)
+ ) f
  WHERE f.request_id=$1 AND NOT EXISTS (
   SELECT 1 FROM portal_workspace_settings s WHERE s.workspace_id=f.client_id AND s.closed_at IS NOT NULL
  )`
@@ -38,14 +51,16 @@ func (b *browser) readAgentProjectFeedback(ctx context.Context, r *http.Request)
 		return nil, errOperatorInput
 	}
 	setOperatorTarget(ctx, id)
-	var feedback agentProjectFeedback
-	err := b.foundation.pool.QueryRow(ctx, `SELECT f.outcome,f.details,f.received_at`+visibleProjectFeedback,
-		id).Scan(&feedback.Outcome, &feedback.Details, &feedback.ReceivedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return agentProjectFeedbackResponse{}, nil
-	}
+	rows, err := b.foundation.pool.Query(ctx, `SELECT f.stage,f.outcome,f.details,f.received_at`+visibleProjectFeedback+` ORDER BY f.received_at DESC LIMIT 10`, id)
 	if err != nil {
 		return nil, errTriageStorage
+	}
+	answers, err := pgx.CollectRows(rows, pgx.RowToStructByPos[agentProgressAnswer])
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	if len(answers) == 0 {
+		return agentProjectFeedbackResponse{}, nil
 	}
 	// A workspace closure or purge while the audit is being recorded must
 	// also stop a response whose feedback was already read.
@@ -56,6 +71,14 @@ func (b *browser) readAgentProjectFeedback(ctx context.Context, r *http.Request)
 			query.QueryRow(ctx, `SELECT EXISTS (SELECT 1`+visibleProjectFeedback+`)`, id).Scan(&exists) == nil &&
 			exists && ctx.Err() == nil
 	}
-	feedback.ReceivedAt = feedback.ReceivedAt.UTC()
-	return agentProjectFeedbackResponse{Feedback: &feedback}, nil
+	var response agentProjectFeedbackResponse
+	for _, answer := range answers {
+		answer.ReceivedAt = answer.ReceivedAt.UTC()
+		if answer.Status == "" {
+			response.Feedback = &answer.agentProjectFeedback
+			continue
+		}
+		response.Answers = append(response.Answers, answer)
+	}
+	return response, nil
 }

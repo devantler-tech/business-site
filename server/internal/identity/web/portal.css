@@ -252,6 +252,7 @@ main > section > #project-progress:first-child {
 .project-status-text {
   box-sizing: border-box;
   inline-size: 100%;
+  max-inline-size: none;
   padding-inline-end: max(0px, 100% - 65ch);
   margin: 0;
 }

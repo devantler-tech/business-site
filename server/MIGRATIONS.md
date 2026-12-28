@@ -999,3 +999,9 @@ deploying the runtime.
 The migration gives the list from v115 room for what a customer ends, withdraws from or cancels, and for the last
 month that is paid for. Nothing is backfilled, but events from the last seven days are announced. The runtime's
 permissions don't change. Apply v129 to both stores before deploying the runtime.
+
+## v130 saves what the customer answers when their project waits
+
+The migration adds a table with one answer per shared status, and gives the list from v115 room for the email about it.
+An answer keeps the version of the text the customer saw, and goes with its status and its request. Nothing is
+backfilled. The runtime may read and add rows, never change them. Apply v130 to both stores before deploying the runtime.

@@ -58,13 +58,15 @@ func (s *Foundation) queueProgressMail(ctx context.Context, tx pgx.Tx, request, 
 }
 
 // progressMailQueue leaves out an email that would no longer help: the status moved
-// on, the project was delivered, the order was withdrawn or three days have passed.
+// on, the customer answered it, the project was delivered, the order was withdrawn or
+// three days have passed.
 // A delivery is not announced after the email that the project is complete and its
 // Pace starts.
 func (s *Foundation) progressMailQueue() requestMailQueue {
 	return requestMailQueue{table: "portal_progress_mails", ready: s.projectProgressReady, outdated: `(` + requestMailClosed + `
  OR EXISTS (SELECT 1 FROM portal_orders o JOIN portal_order_withdrawals w ON w.order_id=o.id WHERE o.request_id=q.request_id)
  OR (q.event>0 AND (EXISTS (SELECT 1 FROM portal_project_progress p WHERE p.request_id=q.request_id AND p.revision>q.event)
+  OR EXISTS (SELECT 1 FROM portal_project_progress_answers a WHERE a.request_id=q.request_id AND a.revision=q.event)
   OR EXISTS (SELECT 1 FROM portal_project_handoffs h WHERE h.request_id=q.request_id)))
  OR (q.event=0 AND EXISTS (SELECT 1 FROM portal_orders o JOIN portal_order_pace_choices c ON c.order_id=o.id
   JOIN portal_order_completions x ON x.order_id=o.id JOIN portal_pace_agreements p ON p.order_id=o.id AND p.accepted_at>=x.completed_at

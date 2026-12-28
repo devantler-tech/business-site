@@ -671,6 +671,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				// The work can stop in any state; the project is completed all the same.
 				page.Progress.Status = ""
 			}
+			page.Progress.Answerable = page.Progress.awaitsAnswer()
 			if page.Progress.Handoff != nil {
 				if page.CodeOffered, err = b.foundation.projectCodeOffered(ctx, p, client, id); err != nil {
 					b.triageError(w, r, err)

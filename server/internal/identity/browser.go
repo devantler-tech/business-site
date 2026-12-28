@@ -201,11 +201,13 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			limit := int64(8192)
-			// A 1,200-character Unicode brief can expand under native form encoding.
+			// A 1,200-character Unicode brief can expand under native form encoding, and
+			// so can an answer of 1,000 characters.
 			requestPath, requestPrefix := strings.CutPrefix(r.URL.Path, "/portal/requests/")
 			editID, editPath := strings.CutSuffix(requestPath, "/edit")
-			requestEdit := r.Method == http.MethodPost && requestPrefix && editPath && opaqueRequestID.MatchString(editID)
-			if r.URL.Path == "/portal/requests" || r.URL.Path == startProjectPath || requestEdit ||
+			answerID, answerPath := strings.CutSuffix(requestPath, "/progress-answer")
+			requestText := r.Method == http.MethodPost && requestPrefix && (editPath && opaqueRequestID.MatchString(editID) || answerPath && opaqueRequestID.MatchString(answerID))
+			if r.URL.Path == "/portal/requests" || r.URL.Path == startProjectPath || requestText ||
 				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) ||
 				// A status has a message of 1,000 characters and a link of 2,000 bytes.
 				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/progress")) {
@@ -523,6 +525,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "GET /portal/requests/new", b.newRequest)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}", b.requestReceipt)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/feedback", b.submitProjectFeedback)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/progress-answer", b.submitProgressAnswer)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/code", b.downloadProjectCode)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/edit", b.editRequest)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/edit", b.submitRequestRevision)
