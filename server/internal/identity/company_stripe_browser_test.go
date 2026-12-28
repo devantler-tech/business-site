@@ -496,6 +496,13 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	}
 	lateMonth := firstMonth.AddDate(0, 1, 0)
 	next := lateMonth.AddDate(0, 1, 0)
+	now = next.Add(-30 * time.Minute)
+	page := mustPage(t, b, receipt+"?lang=en")
+	originalLastMonth := monthPeriod(lateMonth)
+	if !strings.Contains(page, "Hosting and monthly add-ons run through "+originalLastMonth) ||
+		!strings.Contains(page, "End this add-on after "+originalLastMonth) {
+		t.Fatal("the company cancellation review did not use Stripe's UTC renewal month")
+	}
 	now = next.Add(time.Hour)
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "", "")
 	accepted := lateMonth.Add(24 * time.Hour)
@@ -523,11 +530,10 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	}
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "medium", monthPeriod(next))
 	now = next.AddDate(0, 1, 0).Add(-30 * time.Minute)
-	page := mustPage(t, b, receipt+"?lang=en")
+	page = mustPage(t, b, receipt+"?lang=en")
 	lastMonth := monthPeriod(next)
-	if !strings.Contains(page, "Hosting and monthly add-ons run through "+lastMonth) ||
-		!strings.Contains(page, "End this add-on after "+lastMonth) {
-		t.Fatal("the company cancellation review did not use Stripe's UTC renewal month")
+	if !strings.Contains(page, "Hosting and monthly add-ons run through "+lastMonth) {
+		t.Fatal("the company cancellation review after the Pace change did not use Stripe's UTC renewal month")
 	}
 	action("/portal/company/leave?lang=en", url.Values{"csrf_token": {b.csrf(receipt)}})
 	detail := "/portal/operator/requests/" + request
