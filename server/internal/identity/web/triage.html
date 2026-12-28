@@ -223,9 +223,10 @@
     {{else}}<button type="submit">{{if eq $.Lang `da`}}Bekræft overdragelse{{else}}Confirm customer handoff{{end}}</button>{{end}}
   </form>
   {{end}}
-  {{if .Progress.Key}}{{/* cspell:words rettelsen beskeden linket */}}
+  {{if .Progress.Key}}{{/* cspell:words rettelsen rettes beskeden linket spørge */}}
   <h3>{{if eq .Lang `da`}}Opdater status{{else}}Update the status{{end}}</h3>
   <p>{{if eq .Lang `da`}}Kunden kan se status, beskeden og linket på projektets side.{{else}}The customer can see the status, the message and the link on the project's page.{{end}}</p>
+  {{if .Progress.Answered}}<p>{{if eq .Lang `da`}}Kunden har svaret, så teksten kan ikke rettes mere. Vælg en anden status først, hvis du vil spørge igen.{{else}}The customer has answered, so the text can no longer be corrected. Choose another status first if you want to ask again.{{end}}</p>{{end}}
   {{range .Progress.Choices}}
   <details class="project-progress-choice">
     <summary>{{if .Correction}}{{if eq $.Lang `da`}}Ret det, kunden kan se nu{{else}}Correct what the customer sees now{{end}}{{else}}{{.Stage.Label $.Lang}}{{end}}</summary>

@@ -774,10 +774,43 @@
   {{range .Progress.Updates}}
   <li class="project-status-entry"><strong>{{.Stage.Label $.Lang}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time>
   {{- with .Note}}<p class="request-brief project-status-text">{{.}}</p>{{end}}
-  {{- if .Link}}<p class="project-status-text"><a href="{{.Link}}" rel="noopener noreferrer">{{if eq $.Lang `da`}}Åbn{{else}}Open{{end}} {{.LinkHost}}</a></p>{{end}}</li>
+  {{- if .Link}}<p class="project-status-text"><a href="{{.Link}}" rel="noopener noreferrer">{{if eq $.Lang `da`}}Åbn{{else}}Open{{end}} {{.LinkHost}}</a></p>{{end}}
+  {{- with .Answer}}
+  <p class="project-status-text"><strong>{{if eq $.Lang `da`}}Svar modtaget{{else}}Answer received{{end}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time></p>
+  {{- with .Answer.Label $.Lang}}<p class="project-status-text">{{.}}</p>{{end}}
+  {{- with .Details}}<p class="request-brief project-status-text">{{.}}</p>{{end}}
+  {{- end}}
+  {{- if and $.Progress.Answerable (eq .Revision $.Progress.Revision)}}{{template "progress-answer-form" $}}{{end}}</li>
   {{end}}
 </ol>
 {{end -}}
+{{- end -}}
+
+{{define "progress-answer-form" -}}{{/* cspell:words rigtigt rettes projektets aftalen */}}
+{{with index .Progress.Updates 0}}
+<form class="request-form project-feedback-form" method="post" action="{{root}}/requests/{{$.Request.ID}}/progress-answer">
+  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+  <input type="hidden" name="lang" value="{{$.Lang}}">
+  <input type="hidden" name="expected_revision" value="{{.Revision}}">
+  <input type="hidden" name="expected_note" value="{{.NoteVersion}}">
+  {{with .Stage.AnswerChoices}}
+  <label for="answer-choice">{{if eq $.Lang `da`}}Ser det rigtigt ud?{{else}}Does it look right?{{end}}</label>
+  <select id="answer-choice" name="outcome" required>
+    <option value="">{{if eq $.Lang `da`}}Vælg et svar{{else}}Choose an answer{{end}}</option>
+    {{range .}}<option value="{{.}}">{{.Label $.Lang}}</option>{{end}}
+  </select>
+  <label for="answer-details">{{if eq $.Lang `da`}}Hvad skal rettes?{{else}}What should we change?{{end}}</label>
+  <p id="answer-help" class="field-limit">{{if eq $.Lang `da`}}Skriv det her, hvis noget skal rettes.{{else}}Write it here if something should change.{{end}}</p>
+  <textarea id="answer-details" name="details" maxlength="2000" data-character-limit="1000" rows="4" aria-describedby="answer-help"></textarea>
+  {{else}}
+  <input type="hidden" name="outcome" value="answer">
+  <label for="answer-text">{{if eq $.Lang `da`}}Dit svar{{else}}Your answer{{end}}</label>
+  <textarea id="answer-text" name="details" maxlength="2000" data-character-limit="1000" rows="4" required></textarea>
+  {{end}}
+  <p>{{if eq $.Lang `da`}}Du kan sende ét svar. Det ændrer ikke projektets status, prisen eller aftalen.{{else}}You can send one answer. It does not change the project’s status, the price or the agreement.{{end}}</p>
+  <button type="submit">{{if eq $.Lang `da`}}Send svar{{else}}Send answer{{end}}</button>
+</form>
+{{end}}
 {{- end -}}
 {{define "recorded-acceptances"}}{{$lead := .LeadWithAcceptance}}{{range .Acceptances}}<section {{if $lead -}} class="proposal-summary" {{end}}aria-label="{{if eq $.Lang `da`}}Registreret accept{{else}}Recorded acceptance{{end}}"><h2>{{if eq $.Lang `da`}}Accept registreret{{else}}Acceptance recorded{{end}} — Version {{.Proposal.Version}}</h2>
 <p>{{if .Current}}{{if eq $.Lang `da`}}Dette er det aktuelt delte tilbud. Arbejde og betaling er ikke godkendt af denne kvittering.{{else}}This is the currently shared proposal. This receipt does not approve work or payment.{{end}}{{else}}{{if eq $.Lang `da`}}Historisk kvittering. Tilbuddet er ændret eller trukket tilbage; denne accept gælder ikke nyt omfang.{{else}}Historical receipt. The proposal changed or was withdrawn; this acceptance does not cover new scope.{{end}}{{end}}</p><p>{{if eq $.Lang `da`}}Registreret{{else}}Recorded{{end}}: <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Recorded $.Lang}}</time></p>{{if not (and $lead .Current)}}<p class="request-brief">{{.Proposal.Scope}}</p><p class="request-brief">{{.Proposal.Deliverables}}</p>{{end}}<dl class="request-receipt">{{if and $lead .Current}}
