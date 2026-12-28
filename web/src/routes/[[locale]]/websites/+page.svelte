@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OfferInquiry from "#lib/OfferInquiry.svelte";
   import OfferIntro from "#lib/OfferIntro.svelte";
   import OfferPrice from "#lib/OfferPrice.svelte";
   import Shell from "#lib/Shell.svelte";
@@ -14,7 +15,7 @@
 
 <Shell locale={data.locale} title={data.offer.title} description={data.offer.description} page="websites">
   <main id="main" tabindex="-1" class="container offer-page">
-    <OfferIntro offer={data.offer} inquiryHref={data.inquiryHref} />
+    <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} />
     <section aria-labelledby="scope-title" data-website-scope>
       <h2 id="scope-title">{data.offer.scopeTitle}</h2>
       <ul>{#each data.includes as item (item)}<li>{item}</li>{/each}</ul>
@@ -43,10 +44,6 @@
         <p class="actions"><a href="https://ascoachingogvaner.dk/">{data.example.visit}</a><a href={data.example.href}>{data.example.label}</a></p>
       </section>
     {/if}
-    <section aria-labelledby="closing-title">
-      <h2 id="closing-title">{data.offer.closingTitle}</h2>
-      <p>{data.offer.closing}</p>
-      <p><a class="inquiry" href={data.inquiryHref}>{data.offer.inquiryLabel}</a></p>
-    </section>
+    <OfferInquiry inquiry={data.inquiry} />
   </main>
 </Shell>

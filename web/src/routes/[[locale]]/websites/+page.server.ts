@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
 import { business } from "#lib/business.server.ts";
-import { guideOf, inquiryDraft, publishedOfferOf } from "#lib/offer-page.server.ts";
+import { guideOf, inquiryOf, publishedOfferOf } from "#lib/offer-page.server.ts";
 import { websiteFaq } from "../../../../../src/components/business/faq-copy";
 import { coachingCase, coachingCaseId, professionalWork } from "../../../../../src/components/business/professional-work";
 import { websiteCopy } from "../../../../../src/components/business/website-copy";
@@ -11,7 +11,7 @@ export const load: PageServerLoad = ({ params }) => {
   const locale: "en" | "da" = params.locale === "da" ? "da" : "en";
   const home = locale === "da" ? "/da/" : "/";
   const t = business.copy[locale];
-  const { subject, questions, ...offer } = websiteCopy[locale];
+  const offer = websiteCopy[locale];
   // The homepage answers, so a changed price or term changes both places.
   const { entries } = websiteFaq(locale, business.launchOffered);
   const answers = (...ids: string[]) => ids.map((id) => {
@@ -35,6 +35,6 @@ export const load: PageServerLoad = ({ params }) => {
       label: coachingCase[locale].link,
     } : null,
     pricingHref: `${home}#services`,
-    inquiryHref: inquiryDraft(subject, questions),
+    inquiry: inquiryOf(locale, offer),
   };
 };
