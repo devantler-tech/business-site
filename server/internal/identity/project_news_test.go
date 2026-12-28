@@ -4,6 +4,8 @@ package identity
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"image"
 	"image/color"
@@ -378,6 +380,10 @@ func TestAWebsiteFetchesThePictureOfAPost(t *testing.T) {
 	status, body, header := b.request(http.MethodGet, first, nil, "")
 	if _, format, err := image.DecodeConfig(strings.NewReader(body)); status != http.StatusOK || header.Get("Content-Type") != "image/jpeg" || err != nil || format != "jpeg" {
 		t.Fatalf("the picture returned %d, %s, %v", status, header.Get("Content-Type"), err)
+	}
+	// The website refuses a picture that its name doesn't fit.
+	if sum := sha256.Sum256([]byte(body)); !strings.HasSuffix(first, "-"+hex.EncodeToString(sum[:6])+".jpg") {
+		t.Errorf("%s doesn't say what is in the picture", first)
 	}
 
 	// A correction without a file keeps the picture, and another picture has another address.

@@ -204,10 +204,10 @@ the posts and never writes to the website's repository.
   (migration v135). The page draws the chosen photo again in the browser, at most 1,280 pixels across and down, so a
   large photo is never sent. The portal opens only a JPEG or PNG of that size and keeps a new JPEG of at most 200 kB.
   Nothing else in the file is kept, such as where the photo was taken. The list names the picture in `picture`, and the
-  website fetches it at `GET /portal/news/{address}/{picture}`. Another picture gets another name, and a picture goes
-  with its post.
+  website fetches it at `GET /portal/news/{address}/{picture}`. The name ends with the start of the picture's
+  SHA-256, so the website can refuse a damaged one, and another picture gets another name. A picture goes with its post.
 
-The website's own part is in the application template (business-site#1987). It doesn't fetch the pictures yet.
+The website's own part is in the application template (business-site#1987).
 
 ## Download the code of a delivered project
 

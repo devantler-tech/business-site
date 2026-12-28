@@ -3153,3 +3153,4 @@ main:has(> .intro[data-project-flow]) {
   margin-block: 0.75rem;
   border-radius: 0.4rem;
 }
+.work-history-item .news-picture { max-width: min(100%, 12rem); }

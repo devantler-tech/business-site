@@ -22,6 +22,14 @@
     <p id="news-day-help" class="field-limit">{{if eq .Lang `da`}}Den dag, nyheden er fra. Den kan ikke ligge i fremtiden.{{else}}The day the post is from. It can’t be in the future.{{end}}</p>
     {{$both := gt (len .Form.Texts) 1}}
     <p id="news-limits" class="field-limit">{{if eq .Lang `da`}}Titlen må højst have 60 tegn og teksten højst 10.000. En tom linje giver et nyt afsnit.{{else}}A title has up to 60 characters and a text up to 10,000. An empty line starts a new paragraph.{{end}}</p>
+    {{range .Form.Texts}}
+    {{$bad_title := .BadTitle}}{{$bad_text := .BadText}}
+    <label>{{if eq $.Lang `da`}}Titel{{else}}Title{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
+    <input name="title-{{.Language}}" value="{{.Title}}" lang="{{.Language}}" maxlength="120" data-character-limit="60" required aria-describedby="news-limits" aria-invalid="{{if $bad_title}}true{{else}}false{{end}}"></label>
+    <label>{{if eq $.Lang `da`}}Tekst{{else}}Text{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
+    <textarea name="text-{{.Language}}" lang="{{.Language}}" rows="10" maxlength="20000" data-character-limit="10000" required aria-describedby="news-limits" aria-invalid="{{if $bad_text}}true{{else}}false{{end}}">
+{{.Text}}</textarea></label>
+    {{end}}
     <p id="news-picture-help" class="field-limit">{{if eq .Lang `da`}}Et billede er valgfrit. Vi gør det mindre og fjerner oplysninger om, hvor det er taget.{{else}}A picture is optional. We make it smaller and remove the details of where it was taken.{{end}}</p>
     {{if .Shown.Picture}}<img class="news-picture" src="{{.Pictures}}{{.Shown.Picture}}" alt="{{.Shown.Words .Lang}}">
     <label>{{if .Form.RemovePicture}}<input name="remove-picture" type="checkbox" value="yes" checked>{{else}}<input name="remove-picture" type="checkbox" value="yes">{{end}} {{if eq .Lang `da`}}Fjern billedet{{else}}Remove the picture{{end}}</label>{{end}}
@@ -29,12 +37,7 @@
     <input name="picture" type="file" accept="image/jpeg,image/png" data-picture-side="{{.PictureSide}}" aria-describedby="news-picture-help" aria-invalid="{{if .Form.PictureProblem}}true{{else}}false{{end}}"></label>
     <p id="news-words-help" class="field-limit">{{if eq .Lang `da`}}Skriv også, hvad billedet viser, til dem, der ikke kan se det. Brug højst 150 tegn.{{else}}Also write what the picture shows, for people who can’t see it. Use up to 150 characters.{{end}}</p>
     {{range .Form.Texts}}
-    {{$bad_title := .BadTitle}}{{$bad_text := .BadText}}{{$bad_words := .BadWords}}
-    <label>{{if eq $.Lang `da`}}Titel{{else}}Title{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
-    <input name="title-{{.Language}}" value="{{.Title}}" lang="{{.Language}}" maxlength="120" data-character-limit="60" required aria-describedby="news-limits" aria-invalid="{{if $bad_title}}true{{else}}false{{end}}"></label>
-    <label>{{if eq $.Lang `da`}}Tekst{{else}}Text{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
-    <textarea name="text-{{.Language}}" lang="{{.Language}}" rows="10" maxlength="20000" data-character-limit="10000" required aria-describedby="news-limits" aria-invalid="{{if $bad_text}}true{{else}}false{{end}}">
-{{.Text}}</textarea></label>
+    {{$bad_words := .BadWords}}
     <label>{{if eq $.Lang `da`}}Hvad viser billedet?{{else}}What does the picture show?{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
     <input name="words-{{.Language}}" value="{{.Words}}" lang="{{.Language}}" maxlength="300" data-character-limit="150" aria-describedby="news-words-help" aria-invalid="{{if $bad_words}}true{{else}}false{{end}}"></label>
     {{end}}
@@ -49,7 +52,7 @@
   <article class="work-history-item">
     <h3>{{.Title $.Lang}}</h3>
     <p><time datetime="{{.Day}}">{{.Day}}</time>{{if not .Complete}} <strong>{{if eq $.Lang `da`}}Vises ikke på hjemmesiden, før den har tekst på alle hjemmesidens sprog.{{else}}Not shown on the website until it has a text in every language of the website.{{end}}</strong>{{end}}</p>
-    {{if .Picture}}<img class="news-picture" src="{{$.Pictures}}{{.Picture}}" alt="{{.Words $.Lang}}">{{end}}
+    {{if .Picture}}<img class="news-picture" loading="lazy" src="{{$.Pictures}}{{.Picture}}" alt="{{.Words $.Lang}}">{{end}}
     <p><a href="{{$.Path}}?post={{.ID}}&amp;lang={{$.Lang}}" aria-label="{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}</a></p>
     <details>
       <summary aria-label="{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}</summary>
