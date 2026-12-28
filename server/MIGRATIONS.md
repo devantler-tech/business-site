@@ -981,8 +981,8 @@ a table with one row per download: the member, the repository, the revision and 
 request. Nothing is backfilled. The runtime may call the function and read and add rows, never change them. Apply
 v126 to both stores before deploying the runtime.
 
-## v127 tells the operator when a customer leaves something
+## v127 tells the customer what their project waits for
 
-The migration gives the list from v115 room for what a customer ends, withdraws from or cancels, and for the last
-month that is paid for. Nothing is backfilled, but events from the last seven days are announced. The runtime's
-permissions don't change. Apply v127 to both stores before deploying the runtime.
+The migration adds a table with the message and the link that belong to a shared status. A correction adds a row, and
+the newest one is shown. The rows go with their status and its request. Nothing is backfilled, so earlier statuses look
+as before. The runtime may read and add rows, never change them. Apply v127 to both stores before deploying the runtime.
