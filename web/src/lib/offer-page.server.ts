@@ -1,5 +1,6 @@
 import readings from 'virtual:journal-reading'
 import { business } from '#lib/business.server.ts'
+import { offerInquiryCopy } from '../../../src/components/business/offer-inquiry-copy'
 import { formatDkk, launchSetupOf } from '../../../src/components/business/business-copy'
 
 export interface PublishedPrice {
@@ -57,21 +58,10 @@ export interface OfferInquiry {
   withoutApp: string
 }
 
-const inquiryText = {
-  en: {
-    intro: 'Answer what you can. The email already has these questions in it.',
-    withoutApp: (address: string) => `Does the button not open your email? Write to ${address} from the mail you normally use, and answer the same questions.`
-  },
-  da: {
-    intro: 'Svar på det, der giver mening. Spørgsmålene står allerede i mailen.',
-    withoutApp: (address: string) => `Åbner knappen ikke et mailprogram? Skriv til ${address} fra den mail, du plejer at bruge, og svar på de samme spørgsmål.`
-  }
-} as const
-
 /** The end of an offer page. The email draft has its own subject, so enquiries from each page can be told apart. */
 export function inquiryOf (locale: 'en' | 'da', copy: { closingTitle: string, inquiryLabel: string, subject: string, questions: readonly string[] }): OfferInquiry {
   const { closingTitle: title, inquiryLabel: label, subject, questions } = copy
-  const { intro, withoutApp } = inquiryText[locale]
+  const { intro, withoutApp } = offerInquiryCopy[locale]
   return {
     title,
     intro,
