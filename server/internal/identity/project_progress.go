@@ -81,7 +81,9 @@ type projectProgressPage struct {
 	Confirmable         *projectHandoffCandidate
 	Status              projectQueueStatus
 	customerWaitMinutes *int64
+	Repository          string // where the project is built
 	Mail                string // the email about the current status or the delivery, for the operator
+	RepositoryEditable  bool   // the operator can record or correct it
 	open                bool   // the project can still get a status and an answer
 	Answerable          bool   // the customer is asked to answer the newest status
 }
@@ -308,6 +310,9 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 	if err != nil {
 		return projectProgressPage{}, errTriageStorage
 	}
+	if page.Repository, err = readProjectRepository(review.ctx, review.tx, id, review.client); err != nil {
+		return projectProgressPage{}, err
+	}
 	if page.Handoff == nil {
 		page.Confirmable, err = readProjectHandoffCandidate(review, id)
 		if err != nil {
@@ -349,6 +354,7 @@ func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id s
 	if progress.Handoff == nil && page.Requests[0].Closed == nil && page.Order.Withdrawn == nil && page.Order.Completed == nil {
 		progress.Key = secret()
 	}
+	progress.RepositoryEditable = page.Requests[0].Closed == nil
 	page.Progress = progress
 	return nil
 }
@@ -488,6 +494,16 @@ func runProjectProgressAction[Input any](b *browser, w http.ResponseWriter, r *h
 }
 
 func (b *browser) projectProgressResult(w http.ResponseWriter, r *http.Request, id string, err error) {
+	if errors.Is(err, errRepositoryRefused) {
+		page := b.data(r, "project-repository-refused", "", "")
+		page.RequestID = id
+		page.Title = "Repository not saved"
+		if page.Lang == "da" {
+			page.Title = "Repository blev ikke gemt"
+		}
+		b.renderPortalPage(w, http.StatusConflict, page)
+		return
+	}
 	if errors.Is(err, errProposalConflict) {
 		page := b.data(r, "project-progress-conflict", "", "")
 		page.RequestID = id

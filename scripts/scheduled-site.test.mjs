@@ -69,7 +69,7 @@ for (const [name, file, body] of [["its address", "sitemap-0.xml", "/blog/open-n
   });
 }
 const danish = { ...post, danishTitle: "Bestille bagefter" };
-const danishFiles = { "da/blog/open-now/index.html": "Bestille bagefter", "sitemap-0.xml": "/blog/open-now/ /da/blog/open-now/" };
+const danishFiles = { "da/blog/open-now/index.html": "Bestille bagefter", "sitemap-0.xml": "/blog/open-now/ /da/blog/open-now/", "da/blog/index.html": "/da/blog/open-now/" };
 test("a Danish version follows the schedule of its English post", () => {
   packed(site => assert.equal(checkScheduled(site, [danish], before), 1), {}, danishFiles);
   packed(site => assert.throws(() => checkScheduled(site, [danish], before), /lacks the Danish version of the post open-now/));

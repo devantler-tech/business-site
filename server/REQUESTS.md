@@ -158,6 +158,15 @@ leaves the customer's list and stays readable under cancelled requests, the oper
 who cancelled it, and it no longer counts as the one request in progress. Retention is
 unchanged. An ordered request is withdrawn from or ended instead ([BILLING.md](BILLING.md)).
 
+## The repository of a project
+
+Once a project is ordered, the operator records its repository on the project's page (`POST
+/portal/operator/requests/{id}/repository`). Until then agents can't start on it, and the customer can't download its
+code. The form takes a name or an address in `devantler-tech`. A repository that another customer's project uses is
+refused. A correction adds an entry, and the newest one counts. The customer isn't told.
+
+For the download, add the repository to the broker policy `portal-project-code` as well (see below).
+
 ## Download the code of a delivered project
 
 With `portal-project-code` on (`PORTAL_PROJECT_CODE_FLAG`), a customer can download the finished code of a
@@ -173,8 +182,8 @@ after the delivery, or after the end of the hosting when that is later.
 - **Who gets it:** a current member of the project's workspace, as the answer to their own form. There is no link
   that can be copied or forwarded. The portal checks the session and the membership again after the export and
   records the download before it sends anything. A project's code can be downloaded ten times in 24 hours.
-- **Which repository:** the one the operator recorded for the project. A repository that two workspaces share is
-  never offered.
+- **Which repository:** the one the operator recorded for the project ([above](#the-repository-of-a-project)). A
+  repository that two workspaces share is never offered.
 - **The login:** `PORTAL_PROJECT_CODE_IDENTITY_PROJECTION_FILE` is the absolute path of a projected file with the pod's
   own short-lived identity for our token broker, in production `/run/ses-identity/broker-token`. Every export reads the
   file again and exchanges it for a GitHub token that is used once and never stored. The policy `portal-project-code`

@@ -111,6 +111,7 @@ export function readJournal(directory = defaultDirectory, at = siteMoment()) {
 
 /** The Danish versions of posts that may be seen at the given moment. A version holds only its own
  * title, description, cover text and body. Everything else, also when it appears, is the English post's.
+ * The newest comes first.
  * @returns {JournalPost[]} */
 export function danishPosts(at = siteMoment(), directory = danishDirectory, english = defaultDirectory) {
   const originals = new Map(authoredPosts(english).map(item => [item.post.href, item]));
@@ -129,8 +130,11 @@ export function danishPosts(at = siteMoment(), directory = danishDirectory, engl
       dateLabel: new Intl.DateTimeFormat("da", { year:"numeric", month:"short", day:"numeric", timeZone:"Europe/Copenhagen" }).format(new Date(original.post.date)),
     };
     return original.from === undefined || Date.parse(original.from) <= at ? [post] : [];
-  });
+  }).sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || a.title.localeCompare(b.title, "da"));
 }
+
+/** The list of Danish posts exists from the moment the first of them may be seen. */
+export const danishListPaths = () => danishPosts().length ? ["/da/blog/"] : [];
 
 export { paginateJournal } from "../components/business/journal-pages.js";
 

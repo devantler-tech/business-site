@@ -21,7 +21,7 @@
 
 <Shell {locale} {translated} title={data.title} description={data.description} page="journal" journalSlug={data.path.split("/").at(-2)} customSocialMetadata>
   <main id="main" tabindex="-1" class="reader container">
-    <nav class="wayfinding" aria-label={t.navigation}><a href="/blog/">{t.articles}</a><a href="/blog/rss.xml">{t.feed}</a></nav>
+    <nav class="wayfinding" aria-label={t.navigation}><a href={`${home}blog/`}>{t.articles}</a><a href="/blog/rss.xml">{t.feed}</a></nav>
     <header><h1 id="_top">{data.title}</h1><p>{data.description}</p></header>
     {#if data.headings.length}<details class="contents"><summary>{t.contents}</summary><nav aria-label={t.contents}><ol>{#each data.headings as heading}<li class:subheading={heading.level > 2}><a href={`#${heading.id}`}>{heading.title}</a></li>{/each}</ol></nav></details>{/if}
     <article aria-labelledby="_top"><div class="sl-markdown-content">{@html data.html}</div></article>

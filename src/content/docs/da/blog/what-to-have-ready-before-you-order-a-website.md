@@ -65,4 +65,4 @@ Skriv dine fem svar ned, og send dem. Den første samtale er gratis, og du binde
 
 Du kan også se [alt om en hjemmeside til fast pris](https://devantler.tech/da/websites/) først.
 
-[Skriv til mig](https://devantler.tech/da/#contact)
+[Fortæl om din hjemmeside](https://devantler.tech/da/websites/#closing-title)

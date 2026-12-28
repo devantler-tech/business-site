@@ -4,8 +4,8 @@ import { parse } from "parse5";
 import { assertSameJournalCover } from "./journal-cover.mjs";
 import { all, attr, hasClass } from "./markup.mjs";
 import { withoutStatistics } from "./site-output-fixture.mjs";
-import { readJournal, journalArchives } from "../../src/data/journal.mjs";
-import { journalConfig } from "../../src/components/business/journal-config.js";
+import { danishListPaths, danishPosts, readJournal, journalArchives } from "../../src/data/journal.mjs";
+import { danishJournal, journalConfig, journalReading } from "../../src/components/business/journal-config.js";
 import { browseJournal } from "../../src/components/business/journal-pages.js";
 import { parseFragment } from "parse5";
 import { isDanish, readingPaths } from "../../src/data/journal-reading.mjs";
@@ -33,6 +33,26 @@ const absolute = href => { assert.ok(href); return new URL(href, "https://devant
 const paths = Array.from({length:Math.ceil(posts.length/journalConfig.postCount)},(_,index)=>index ? `blog/${index+1}/index.html` : "blog/index.html");
 const archivePaths = archives.map(archive=>`${archive.path.slice(1)}index.html`);
 assert.ok(archivePaths.length > 1, "the actual topic and author inventory must be read");
+/** The Danish list shows exactly the visible Danish posts, newest first, and Danish pages lead to it. */
+async function checkDanishList() {
+  const danish = danishPosts();
+  const home = await readFile(new URL("da/index.html", candidate), "utf8");
+  assert.equal(home.includes('href="/da/blog/"'), danish.length > 0, "the Danish menu leads to the list only once it exists");
+  if (!danish.length) return;
+  const page = all(parse(await readFile(new URL("da/blog/index.html", candidate), "utf8")));
+  assert.equal(attr(page.find(node => node.tagName === "html"), "lang"), "da");
+  const cards = page.filter(node => hasClass(node, "sl-blog-preview"));
+  assert.deepEqual(cards.map(card => [text(find(card, "sl-blog-preview-title")), absolute(attr(find(card, "sl-blog-preview-link"), "href")), text(find(card, "sl-blog-metadata-date")), text(find(card, "sl-blog-preview-excerpt"))]),
+    danish.map(post => [post.title, post.href, post.dateLabel, post.description]), "the Danish list shows every visible Danish post, newest first");
+  assert.equal(text(page.find(node => node.tagName === "title")), `${danishJournal.title} | Devantler Tech`);
+  const languages = page.filter(node => node.tagName === "link" && attr(node, "hreflang")).map(node => [attr(node, "hreflang"), attr(node, "href")]);
+  assert.deepEqual(languages, [["en", "https://devantler.tech/blog/"], ["da", "https://devantler.tech/da/blog/"], ["x-default", "https://devantler.tech/blog/"]], "the two lists name each other");
+  assert.ok(page.some(node => node.tagName === "a" && attr(node, "href") === "/blog/" && text(node) === journalReading.da.others), "the Danish list leads on to the English posts");
+  for (const post of danish) {
+    const article = all(parse(await readFile(new URL(`${new URL(post.href).pathname.slice(1)}index.html`, candidate), "utf8")));
+    assert.ok(article.some(node => node.tagName === "a" && attr(node, "href") === "/da/blog/" && text(node) === journalReading.da.articles), "a Danish post leads to the other Danish posts");
+  }
+}
 const seen = new Set();
 const covers = new Set();
 const titles = new Set(), descriptions = new Set();
@@ -76,8 +96,8 @@ for (const [index, path] of [...paths, ...archivePaths].entries()) {
   const socialDescriptions = all(page).filter(node => node.tagName === "meta" && attr(node, "property") === "og:description");
   assert.equal(socialDescriptions.length, 1, `exactly one social-sharing description required: ${path}`);
   assert.equal(attr(socialDescriptions[0], "content"), attr(all(page).find(node => node.tagName === "meta" && attr(node, "name") === "description"), "content"));
-  assert.ok(!html.includes("/da/blog/"), "English articles must not acquire invented Danish destinations");
-  assert.ok(html.includes('href="/projects/"') && html.includes('href="/about/"') && html.includes('href="/da/"'));
+  assert.equal(html.includes("/da/blog/"), path === "blog/index.html" && danishListPaths().length > 0, "only the first page of the Journal names the list of Danish posts, and only once it exists");
+  assert.ok(html.includes('href="/projects/"') && html.includes('href="/about/"') && html.includes(`href="${path === "blog/index.html" && danishListPaths().length > 0 ? "/da/blog/" : "/da/"}"`));
   assert.ok(html.includes('href="/blog/rss.xml"'));
   assert.ok(html.includes('href="/blog/authors/nikolai-emil-damm/"'));
   for (const tag of all(page).filter(node => hasClass(node, "sl-blog-tag"))) {
@@ -165,8 +185,9 @@ if (enabled) {
   const dirs = await readdir(new URL("blog/", candidate), { withFileTypes: true });
   assert.deepEqual(dirs.filter(entry => entry.isDirectory()).map(entry => entry.name).sort(), [...paths.slice(1).map(path => path.split("/")[1]), "tags", "authors", ...readingPaths().filter(path => !isDanish(path)).map(path => path.split("/")[2])].sort(), "only reviewed archives and every authored reading route enter the candidate");
   const danish = readingPaths().filter(isDanish).map(path => path.split("/")[3]);
-  if (danish.length) assert.deepEqual((await readdir(new URL("da/blog/", candidate))).sort(), danish.sort(), "every visible Danish version enters the candidate, without a list of its own");
+  if (danish.length) assert.deepEqual((await readdir(new URL("da/blog/", candidate))).sort(), [...danish, "__data.json", "index.html"].sort(), "every visible Danish version enters the candidate, with their list");
   else await assert.rejects(readdir(new URL("da/blog/", candidate)), { code: "ENOENT" }, "a Danish version stays out until its English post is visible");
+  await checkDanishList();
   for (const kind of ["tags", "authors"]) {
     const actual = await readdir(new URL(`blog/${kind}/`, candidate));
     assert.deepEqual(actual.sort(), archivePaths.filter(path => path.startsWith(`blog/${kind}/`)).map(path => path.split("/")[2]).sort(), "the candidate may neither omit nor invent a filtered archive");
