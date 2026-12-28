@@ -5,7 +5,7 @@
   import type { LegalKind, LegalPage } from "../../../src/components/business/legal-copy";
   import { visitorStatisticsNotice } from "../../../src/components/business/visitor-statistics";
   // The portal reads the processing agreement from the one <main> that carries its version (#912).
-  let { locale, kind, copy, statistics = false, guide = null }: { locale: "en" | "da"; kind: LegalKind; copy: LegalPage; statistics?: boolean; guide?: { href: string; title: string } | null } = $props();
+  let { locale, kind, copy, statistics = false }: { locale: "en" | "da"; kind: LegalKind; copy: LegalPage; statistics?: boolean } = $props();
 </script>
 
 <Shell {locale} title={copy.title} description={copy.description} page={kind}>
@@ -25,7 +25,6 @@
         {#if statisticsSection}<StatisticsConsent {locale} variant="settings" />{/if}
       </section>
     {/each}
-    {#if guide}<p class="guide"><a href={guide.href}>{guide.title}</a></p>{/if}
     <p class="updated">{copy.updated}</p>
   </main>
 </Shell>
@@ -42,7 +41,6 @@
   ul { padding-left: 1.25rem; }
   ul.links { list-style: none; padding-left: 0; }
   a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); text-underline-offset: .2em; }
-  .guide { margin-top: 2.5rem; }
   .updated { margin-top: 3rem; color: var(--muted); }
   @media (max-width: 600px) { .legal-page { padding-block: 2.5rem; } }
 </style>

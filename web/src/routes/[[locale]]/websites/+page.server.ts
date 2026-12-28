@@ -25,7 +25,8 @@ export const load: PageServerLoad = ({ params }) => {
     ...publishedOfferOf(locale, "website"),
     costAnswers: answers("first-year", "without-hosting", "hosting-end"),
     readyAnswers: answers("prepare", "domain"),
-    guide: guideOf(locale, "what-to-have-ready-before-you-order-a-website"),
+    guides: ["what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"]
+      .flatMap((id) => guideOf(locale, id) ?? []),
     processTitle: t.processTitle,
     steps: t.steps,
     example: business.coachingCaseEnabled ? {

@@ -225,23 +225,22 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
 }
 
-/** The website, web-app, integration and terms pages lead to the post for their buyers, in the page's own language, once it is visible. */
-for (const [released, route, id] of /** @type {[boolean, string, string][]} */ ([
-  [websiteOffer, "websites", "what-to-have-ready-before-you-order-a-website"],
+/** The website, web-app and integration pages lead to the posts for their buyers, in the page's own language, once they are visible. */
+for (const [released, route, ...ids] of /** @type {[boolean, string, ...string[]][]} */ ([
+  [websiteOffer, "websites", "what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"],
   [webAppOffer, "web-apps", "when-a-web-app-beats-a-shared-spreadsheet"],
   [integrationOffer, "integrations", "when-to-connect-two-systems"],
-  [process.env.FEATURE_COMPANY_IDENTITY === "true", "terms", "who-owns-the-website-you-pay-for"],
 ])) for (const locale of ["", "da/"]) {
   const html = await readOutputPage(`${locale}${route}/index.html`, released, "missing offer page");
   if (html === null) continue;
   const links = [...html.matchAll(/href="(\/(?:da\/)?blog\/[^"]+)"/g)].map(([, href]) => href);
-  const guide = `/${locale}blog/${id}/`;
-  assert.deepEqual(links, readingPaths().includes(guide) ? [guide] : [], `the ${locale}${route} page leads to its post only once the post is visible`);
+  const guides = ids.map(id => `/${locale}blog/${id}/`).filter(guide => readingPaths().includes(guide));
+  assert.deepEqual(links, guides, `the ${locale}${route} page leads to its posts only once they are visible`);
 }
 
 /** A post for buyers ends at the enquiry on its offer page, where the email gets the subject that is counted. */
-if (websiteOffer) for (const locale of ["", "da/"]) {
-  const post = `/${locale}blog/what-to-have-ready-before-you-order-a-website/`;
+if (websiteOffer) for (const locale of ["", "da/"]) for (const id of ["what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"]) {
+  const post = `/${locale}blog/${id}/`;
   if (!readingPaths().includes(post)) continue;
   const target = `/${locale}websites/#closing-title`;
   const page = await readOutputPage(`${post.slice(1)}index.html`, true, "missing post") ?? "";

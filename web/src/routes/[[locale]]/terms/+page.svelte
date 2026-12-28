@@ -4,4 +4,4 @@
   let { data }: { data: ReturnType<typeof load> } = $props();
 </script>
 
-<LegalPage locale={data.locale} kind={data.kind} copy={data.copy} guide={data.guide} />
+<LegalPage locale={data.locale} kind={data.kind} copy={data.copy} />
