@@ -656,8 +656,12 @@ way. Without the setting nothing is recorded or sent.
   v125). An answer that it works gives none. The request list marks the request and can show only these, until the
   operator chooses *Mark the answer as dealt with* on the request (`portal_feedback_follow_ups`).
 - A customer who ends hosting, an add-on or Pace, withdraws from a Pace agreement or cancels a request gives one email
-  (migration v129). It names what ended and the last month that is paid for, if there is one. What the operator or
-  Stripe ended gives none, and the customer is asked nothing extra.
+  (migration v129). It names what ended and, once monthly payments have begun, the month it stops after. What the
+  operator or Stripe ended gives none, and the customer is asked nothing extra.
+- A sale that goes quiet gives one email (`operator_waiting_mail.go`, migration v130): when a shared offer has had no
+  answer for seven days, and when a request has waited two working days for its offer. Saturdays and Sundays don't
+  count. Each version of an offer or a request gives one. What has waited for more than two weeks gives none, and
+  neither does our own workspace. The customer gets no reminder, because one can need their permission first.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The

@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words svaret annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning
+// cspell:words svaret annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning venter ventet arbejdsdage venligt spørgsmål hjælpe videre
 
 import (
 	"context"
@@ -35,16 +35,18 @@ type reportMail struct {
 
 // operatorMailTexts are the subject and first line of each kind. The operator reads Danish.
 var operatorMailTexts = map[string][2]string{
-	"request":        {"Ny forespørgsel i portalen", "En kunde har sendt en ny forespørgsel."},
-	"accepted":       {"Et tilbud er accepteret", "En kunde har accepteret dit tilbud."},
-	"declined":       {"Et tilbud er afvist", "En kunde har afvist dit tilbud."},
-	"order":          {"Ny bestilling i portalen", "En kunde har afgivet en bestilling."},
-	"withdrawal":     {"En kunde har fortrudt en aftale", "En kunde har fortrudt en aftale."},
-	"feedback":       {"En kunde har svaret på en levering", "En kunde har svaret på en levering og har brug for dig."},
-	"cancelled":      {"En kunde har annulleret en forespørgsel", "En kunde har annulleret sin forespørgsel."},
-	"hosting-ended":  {"En kunde har opsagt hosting", "En kunde har opsagt hosting."},
-	"pace-ended":     {"En kunde har opsagt Pace", "En kunde har opsagt Pace."},
-	"pace-withdrawn": {"En kunde har fortrudt en Pace-aftale", "En kunde har fortrudt en Pace-aftale."},
+	"request":         {"Ny forespørgsel i portalen", "En kunde har sendt en ny forespørgsel."},
+	"accepted":        {"Et tilbud er accepteret", "En kunde har accepteret dit tilbud."},
+	"declined":        {"Et tilbud er afvist", "En kunde har afvist dit tilbud."},
+	"order":           {"Ny bestilling i portalen", "En kunde har afgivet en bestilling."},
+	"withdrawal":      {"En kunde har fortrudt en aftale", "En kunde har fortrudt en aftale."},
+	"feedback":        {"En kunde har svaret på en levering", "En kunde har svaret på en levering og har brug for dig."},
+	"cancelled":       {"En kunde har annulleret en forespørgsel", "En kunde har annulleret sin forespørgsel."},
+	"hosting-ended":   {"En kunde har opsagt hosting", "En kunde har opsagt hosting."},
+	"pace-ended":      {"En kunde har opsagt Pace", "En kunde har opsagt Pace."},
+	"pace-withdrawn":  {"En kunde har fortrudt en Pace-aftale", "En kunde har fortrudt en Pace-aftale."},
+	"request-waiting": {"En forespørgsel venter på et tilbud", "En forespørgsel har ventet to arbejdsdage på et tilbud."},
+	"offer-waiting":   {"Et tilbud venter på svar", "Et tilbud har ventet en uge på svar. Et venligt spørgsmål kan hjælpe kunden videre."},
 }
 
 // EnableOperatorMail emails the operator at to about customers' actions. Without it
@@ -93,6 +95,9 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 		return errTriageStorage
 	}
 	if _, err := conn.Exec(ctx, queueLeavingMail); err != nil {
+		return errTriageStorage
+	}
+	if _, err := conn.Exec(ctx, queueWaitingMail); err != nil {
 		return errTriageStorage
 	}
 	if _, err := conn.Exec(ctx, queueReportMail); err != nil {

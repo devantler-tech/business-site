@@ -1128,6 +1128,7 @@
     "extnamespace",
     "extowner",
     "initprivs",
+    "isodow",
     "nspname",
     "nspowner",
     "objoid",
