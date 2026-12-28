@@ -23,7 +23,7 @@ var errOperatorMailRetry = errors.New("mail: an operator email will be retried")
 type operatorMail struct {
 	Kind, Request string
 	Version       int
-	Last          *time.Time // the last month that is paid for, when the customer ended something
+	Last          *time.Time // the last month of what the customer ended
 }
 
 // reportMail tells the operator that new reports of one kind arrived. It carries nothing

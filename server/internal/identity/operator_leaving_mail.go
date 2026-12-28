@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words opsagt stoppet fortrudt annulleret måned betales
+// cspell:words opsagt stoppet stopper fortrudt annulleret
 
 import (
 	"strings"
@@ -10,7 +10,8 @@ import (
 const addonEndedMail = "addon-ended:"
 
 // queueLeavingMail finds what customers ended themselves. What the operator or Stripe
-// ended gives no email. A month before the monthly payments began is never a paid one.
+// ended gives no email. The month is when it stops, not proof of a payment: a card can
+// fail. An end before the monthly payments began names no month.
 // Pace can be ended and bought again, so its version counts the events of the order.
 const queueLeavingMail = `INSERT INTO portal_operator_mails(kind,request_id,version,last_month)
  SELECT 'cancelled',request_id,0,NULL::date FROM portal_request_closures WHERE client_subject IS NOT NULL AND closed_at>clock_timestamp()-interval '7 days'
@@ -42,7 +43,7 @@ func operatorMailText(kind string, last *time.Time) (subject, text string) {
 		subject, text = operatorMailTexts[kind][0], operatorMailTexts[kind][1]
 	}
 	if last != nil {
-		text += " Den sidste måned, der betales for, er " + paceMonthLabel(*last, "da") + "."
+		text += " Det stopper efter " + paceMonthLabel(*last, "da") + "."
 	}
 	return subject, text
 }

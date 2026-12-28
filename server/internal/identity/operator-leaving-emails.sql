@@ -1,6 +1,6 @@
 -- The operator also gets one email when a customer ends hosting, an add-on or Pace,
 -- withdraws from a Pace agreement or cancels a request (#1906). The kind names the
--- add-on, and last_month is the last month that is paid for, when there is one.
+-- add-on, and last_month is its last month, when monthly payments had begun.
 ALTER TABLE public.portal_operator_mails
   ADD COLUMN last_month date CHECK (extract(day FROM last_month) = 1),
   DROP CONSTRAINT portal_operator_mails_kind_check,

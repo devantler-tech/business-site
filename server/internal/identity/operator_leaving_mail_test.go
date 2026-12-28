@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words opsagt tilvalg annulleret forespørgsel sidste måned betales besøgsstatistik fortrudt
+// cspell:words opsagt tilvalg annulleret forespørgsel stopper efter besøgsstatistik fortrudt
 
 import (
 	"net/http"
@@ -19,7 +19,7 @@ const (
 	paceEndedSubject     = "En kunde har opsagt Pace"
 	paceWithdrawnSubject = "En kunde har fortrudt en Pace-aftale"
 	cancelledSubject     = "En kunde har annulleret en forespørgsel"
-	lastPaidMonth        = "Den sidste måned, der betales for, er "
+	stopsAfter           = "Det stopper efter "
 )
 
 // leavingMails turns the operator's emails on, looks for events twice and returns the
@@ -75,8 +75,8 @@ func TestTheOperatorIsToldWhatACustomerEnds(t *testing.T) {
 	sent := leavingMails(t, b, m)
 	wantLeavingMails(t, sent, addonEndedSubject)
 	expectText(t, sent[0].Body, (orderAddon{ID: "statistics"}).Title("da"))
-	if strings.Contains(sent[0].Body, lastPaidMonth) {
-		t.Errorf("the email names a paid month before the first payment:\n%s", sent[0].Body)
+	if strings.Contains(sent[0].Body, stopsAfter) {
+		t.Errorf("the email names a month before the first payment:\n%s", sent[0].Body)
 	}
 
 	// Hosting has been paid for since this month.
@@ -87,7 +87,7 @@ func TestTheOperatorIsToldWhatACustomerEnds(t *testing.T) {
 	}
 	sent = leavingMails(t, b, m)
 	wantLeavingMails(t, sent, addonEndedSubject, hostingEndedSubject)
-	expectText(t, sent[1].Body, lastPaidMonth+paceMonthLabel(month, "da")+".")
+	expectText(t, sent[1].Body, stopsAfter+paceMonthLabel(month, "da")+".")
 }
 
 func TestTheOperatorIsNotToldWhatTheyOrStripeEnded(t *testing.T) {
@@ -109,7 +109,7 @@ func TestTheOperatorIsToldEachTimeACustomerEndsPace(t *testing.T) {
 	m := &fakeMailer{}
 	sent := leavingMails(t, b, m)
 	wantLeavingMails(t, sent, paceEndedSubject)
-	expectText(t, sent[0].Body, lastPaidMonth+paceMonthLabel(current, "da")+".")
+	expectText(t, sent[0].Body, stopsAfter+paceMonthLabel(current, "da")+".")
 
 	// The customer has bought Pace again and ends it once more.
 	fixtureExec(t, migrationDB(t), `UPDATE portal_pace_agreements SET accepted_at=accepted_at-interval '2 days',effective_month=$1`, current)
