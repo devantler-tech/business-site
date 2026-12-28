@@ -22,7 +22,7 @@
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",
     "@expo-google-fonts/roboto-mono": "^0.4.2",
-    "dompurify": "3.5.1",
+    "dompurify": "3.5.2",
     "fast-xml-parser": "5.12.1",
     "github-slugger": "2.0.0",
     "mermaid": "^11.17.2",
