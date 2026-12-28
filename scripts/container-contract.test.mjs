@@ -151,7 +151,12 @@ test('the base image must carry its publisher signature before the first contain
     assert.equal(check(`${image}@sha256:${'b'.repeat(64)}`), false, 'An unsigned digest must fail.');
     assert.equal(check(image), false, 'A tag without a digest must fail.');
     assert.equal(check(`FROM example.com/static-debian13:nonroot@${digest}`), false, 'Another publisher must fail.');
+    for (const from of ['from', ' FROM', '\tFrom', 'FROM\t', 'FROM \\\n ', 'FR\\ \nOM', '# note \\\nFROM', 'FROM \\\n\n# note\n']) {
+      assert.equal(check(`${image}@${digest}\n${from} scratch`), false, `A second base image must fail: ${JSON.stringify(from)}`);
+    }
+    assert.equal(check(`${image}@${digest}`.replace('FROM ', ' from\t')), true, 'The one base image is read in another form.');
     assert.equal(check(`${image}@${digest}\nFROM scratch`), false, 'A second base image must fail.');
+    assert.equal(check('# FROM scratch'), false, 'No base image must fail.');
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }
