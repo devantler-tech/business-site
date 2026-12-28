@@ -259,6 +259,36 @@ func TestPrivateCardRefundsAndDisputesStopFunding(t *testing.T) {
 	}
 }
 
+// TestPrivateCardRenewalReportedAgainStaysSettled delivers one paid renewal in
+// several events. It funds its month once, and a later withdrawal does not turn
+// the repeated report into a second amount to return.
+func TestPrivateCardRenewalReportedAgainStaysSettled(t *testing.T) {
+	b, _ := subscribedCardOrderWith(t, 0)
+	anchor := firstAnchor(firstOfNextMonth(time.Now()), time.Now())
+	renewal := func(id string) map[string]any {
+		return map[string]any{"id": id, "billing_reason": "subscription_cycle", "amount_paid": 12500, "currency": "dkk", "created": anchor.Add(time.Hour).Unix(), "parent": map[string]any{"subscription_details": map[string]any{"subscription": "sub_1"}}}
+	}
+	report := func(event, invoice, want string) {
+		t.Helper()
+		if sendEvent(t, b, event, "invoice.paid", renewal(invoice), webhookSecret) != 200 {
+			t.Fatalf("%s refused", event)
+		}
+		var got string
+		if err := b.pool.QueryRow(b.f.ctx, `SELECT concat((SELECT string_agg(provider_ref,',') FROM portal_order_charges WHERE state='settled'),' to return: ',(SELECT string_agg(reference,',') FROM portal_card_money WHERE kind='unfunded'))`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("after %s: %q, want %q", event, got, want)
+		}
+	}
+	report("evt_paid", "in_1", "in_1 to return: ")
+	report("evt_again", "in_1", "in_1 to return: ")
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject) SELECT id,'https://fixture.invalid','client' FROM portal_orders`)
+	report("evt_again_withdrawn", "in_1", "in_1 to return: ")
+	// A payment that arrives for the first time after the withdrawal is still returned.
+	report("evt_late", "in_2", "in_1 to return: in_2")
+}
+
 // TestPrivateCardSubscriptionEndedByStripe records Stripe's own end of a
 // subscription, for example after failed renewals, as the last billed month.
 func TestPrivateCardSubscriptionEndedByStripe(t *testing.T) {
