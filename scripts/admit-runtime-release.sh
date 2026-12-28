@@ -126,10 +126,10 @@ check_run() {
     else "invalid" end
   ' "$1" 2>/dev/null)" || fail 'original CI source or attempt'
   case "$verdict" in
-    success) return 0 ;;
-    pending) fail "early release. Wait for main CI to pass: https://github.com/$repo/actions/runs/$run" ;;
-    failed) fail "release because main CI did not pass: https://github.com/$repo/actions/runs/$run" ;;
-    *) fail 'original CI status or conclusion' ;;
+  success) return 0 ;;
+  pending) fail "early release. Wait for main CI to pass: https://github.com/$repo/actions/runs/$run" ;;
+  failed) fail "release because main CI did not pass: https://github.com/$repo/actions/runs/$run" ;;
+  *) fail 'original CI status or conclusion' ;;
   esac
 }
 check_run "$work/run-before.json"
