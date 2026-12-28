@@ -14,6 +14,16 @@ export const websiteCopy = {
     readyTitle: "Before we start",
     exampleTitle: "An example you can visit",
     closingTitle: "Tell me about your website",
+    check: {
+      title: "Already have a website?",
+      text: [
+        "Send me the address, and I’ll look at it for free. You get an answer by email within five working days: at most three things that cost you visitors, and what to do about them. If nothing needs fixing, I’ll say so.",
+        "I open a few of the pages on a phone, as an ordinary visitor would. It isn’t a security test, and you don’t have to buy anything.",
+      ],
+      label: "Have your website checked",
+      subject: "Free website check",
+      questions: ["What is the address of your website?", "What should visitors do there: call, write, book or buy?"],
+    },
   },
   da: {
     title: "Få lavet en hjemmeside til fast pris",
@@ -29,5 +39,15 @@ export const websiteCopy = {
     readyTitle: "Før vi går i gang",
     exampleTitle: "Et eksempel, du kan besøge",
     closingTitle: "Fortæl om din hjemmeside",
+    check: {
+      title: "Har du allerede en hjemmeside?",
+      text: [
+        "Send mig adressen, så ser jeg på den gratis. Du får svar på mail inden for fem hverdage: højst tre ting, der koster dig besøgende, og hvad du kan gøre ved dem. Er der ikke noget at rette, skriver jeg det.",
+        "Jeg åbner et par af siderne på en telefon, som en almindelig besøgende. Det er ikke en sikkerhedstest, og du skal ikke købe noget.",
+      ],
+      label: "Få din hjemmeside set igennem",
+      subject: "Gratis gennemgang af hjemmeside",
+      questions: ["Hvad er adressen på din hjemmeside?", "Hvad skal de besøgende gøre der: ringe, skrive, bestille tid eller købe?"],
+    },
   },
 } as const;
