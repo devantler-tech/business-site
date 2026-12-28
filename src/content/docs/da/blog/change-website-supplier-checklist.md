@@ -1,7 +1,6 @@
 ---
 title: "Skifter du hjemmesideleverandør? En tjekliste til overdragelsen"
 description: En tjekliste til at flytte hjemmesiden med styr på mail, gamle sideadresser og henvendelser.
-excerpt: Tag listen med til overdragelsesmødet. Den dækker adgange, mail, sideadresser og det, I skal afprøve, før den gamle løsning lukkes.
 coverAlt: Illustration af en blå kuvert, en tjekliste og papirclips af messing på et mørkt bord
 ---
 
