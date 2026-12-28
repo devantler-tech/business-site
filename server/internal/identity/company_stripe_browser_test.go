@@ -494,18 +494,46 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	if fixtureQueueRevision(t.Context(), t, b.pool) != paidCycle {
 		t.Fatal("upgrading Pace review and replaying the recorded invoice must preserve the work queue revision")
 	}
-	next := firstMonth.AddDate(0, 1, 0)
+	lateMonth := firstMonth.AddDate(0, 1, 0)
+	next := lateMonth.AddDate(0, 1, 0)
+	now = next.Add(-30 * time.Minute)
+	page := mustPage(t, b, receipt+"?lang=en")
+	originalLastMonth := monthPeriod(lateMonth)
+	if !strings.Contains(page, "Hosting and monthly add-ons run through "+originalLastMonth) ||
+		!strings.Contains(page, "End this add-on after "+originalLastMonth) {
+		t.Fatal("the company cancellation review did not use Stripe's UTC renewal month")
+	}
 	now = next.Add(time.Hour)
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "", "")
-	bill("in_fixture_second", "subscription_cycle", next, total, http.StatusOK)
+	accepted := lateMonth.Add(24 * time.Hour)
+	const changedTotal int64 = 162500
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_pace_agreements
+ (id,order_id,addon_id,addon_minor,monthly_minor,effective_month,accepted_at,issuer,subject,lang,
+  review_sha256,terms_sha256,recipient,mail_subject,mail_body,notice_required,early_start_at)
+ VALUES($1,$2,'pace-medium',150000,$3,$4,$5,'fixture','operator','en',$6,$6,'fixture@example.com',
+  'Pace changed','Fixture agreement',true,$5)`, secret(), order, changedTotal, next, accepted, strings.Repeat("a", 64)); err != nil {
+		t.Fatal(err)
+	}
+	// An invoice from before the change still has its original total when delivered late.
+	bill("in_fixture_late", "subscription_cycle", lateMonth, total, http.StatusOK)
 	checkCycles(2)
-	assertPaceFunding(t, b, feature, operatorWorkspace, now, "slow", monthPeriod(next))
+	// The unchanged subscription amount must fail to settle the new month's cycle.
+	bill("in_fixture_second_stale", "subscription_cycle", next, total, http.StatusOK)
+	checkCycles(2)
+	bill("in_fixture_second", "subscription_cycle", next, changedTotal, http.StatusOK)
+	checkCycles(3)
+	changedCycle := fixtureQueueRevision(t.Context(), t, b.pool)
+	bill("in_fixture_second", "subscription_cycle", next, changedTotal, http.StatusOK)
+	checkCycles(3)
+	if fixtureQueueRevision(t.Context(), t, b.pool) != changedCycle {
+		t.Fatal("replaying the changed test invoice must preserve the work queue revision")
+	}
+	assertPaceFunding(t, b, feature, operatorWorkspace, now, "medium", monthPeriod(next))
 	now = next.AddDate(0, 1, 0).Add(-30 * time.Minute)
-	page := mustPage(t, b, receipt+"?lang=en")
+	page = mustPage(t, b, receipt+"?lang=en")
 	lastMonth := monthPeriod(next)
-	if !strings.Contains(page, "Hosting and monthly add-ons run through "+lastMonth) ||
-		!strings.Contains(page, "End this add-on after "+lastMonth) {
-		t.Fatal("the company cancellation review did not use Stripe's UTC renewal month")
+	if !strings.Contains(page, "Hosting and monthly add-ons run through "+lastMonth) {
+		t.Fatal("the company cancellation review after the Pace change did not use Stripe's UTC renewal month")
 	}
 	action("/portal/company/leave?lang=en", url.Values{"csrf_token": {b.csrf(receipt)}})
 	detail := "/portal/operator/requests/" + request
@@ -516,11 +544,11 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	if !cancelledAt.Equal(after) {
 		t.Fatal("the test subscription did not end at the last month's renewal")
 	}
-	assertPaceFunding(t, b, feature, operatorWorkspace, now, "slow", lastMonth)
+	assertPaceFunding(t, b, feature, operatorWorkspace, now, "medium", lastMonth)
 	assertProjectRenewal(t, b, operatorWorkspace, order, after)
 	now = after.Add(time.Hour)
-	bill("in_fixture_after_end", "subscription_cycle", after, total, http.StatusOK)
-	checkCycles(2)
+	bill("in_fixture_after_end", "subscription_cycle", after, changedTotal, http.StatusOK)
+	checkCycles(3)
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "", "")
 	var live int
 	if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_order_charges) + (SELECT count(*) FROM portal_invoices)`).Scan(&live); err != nil || live != 0 {

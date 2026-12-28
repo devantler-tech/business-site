@@ -288,7 +288,8 @@ func (s *Foundation) recordCompanyStripeInvoice(ctx context.Context, payload jso
 		invoice.Status != "paid" || invoice.AmountPaid <= 0 || invoice.Created <= 0 {
 		return nil
 	}
-	month := billingMonth("card", time.Unix(invoice.Created, 0))
+	issued := time.Unix(invoice.Created, 0)
+	month := billingMonth("card", issued)
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var session, order, state string
 		var monthly int64
@@ -320,11 +321,24 @@ func (s *Foundation) recordCompanyStripeInvoice(ctx context.Context, payload jso
 		if state == "closed" || !allowed || invoice.Currency != "dkk" || reference != order || month.After(billingMonth("card", now)) {
 			return nil
 		}
-		addons, err := readOrderAddons(ctx, tx, order)
+		pricing := projectOrder{MonthlyMinor: monthly}
+		pricing.Addons, err = readOrderAddons(ctx, tx, order)
 		if err != nil {
 			return err
 		}
-		if invoice.AmountPaid != periodMonthly(monthly, addons, monthPeriod(month)) {
+		changes, err := readPaceChanges(ctx, tx, order)
+		if err != nil {
+			return err
+		}
+		for _, change := range changes {
+			if change.Accepted.After(issued) || change.Withdrawn != nil && !change.Withdrawn.After(issued) ||
+				change.NoticeRequired && change.EarlyStart == nil && (change.NoticeReceived == nil || change.NoticeReceived.After(issued)) {
+				continue
+			}
+			change.Withdrawn = nil
+			pricing.PaceChanges = append(pricing.PaceChanges, change)
+		}
+		if expected, _ := pricing.monthlyPricing(monthPeriod(month)); invoice.AmountPaid != expected {
 			return nil
 		}
 		if !s.companyStripeEnabled(ctx) {
