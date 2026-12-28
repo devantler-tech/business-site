@@ -350,13 +350,15 @@ portal sends no reminder.
      does not record when an invitation was withdrawn, so that day can be up to a week early, never
      late. You can delete the account at once. If a former customer was invited again and never
      signed in, the day still counts from the removal, so it can already have passed.
-   - **No date:** the portal has no record of when the access ended. Delete the account now, unless
-     you are inviting that person at this moment. A later invitation creates a new one.
+   - **No date:** the portal has no record of this person. Check in step 3 that the account belongs
+     to a customer. Then delete it, unless you are inviting that person at this moment. A later
+     invitation creates a new one.
    - **Not on the list:** members, customers with an open invitation, and customers whose access is
      only suspended. Leave those accounts.
 3. In the ZITADEL console, select the Customers organization and open Users. Find each noted
-   account, check that the email matches, and delete that user. Deactivating the user is not
-   enough. The administrator's organization owner role allows this.
+   account and check that the email matches. Look under Authorizations and Memberships: an account
+   with a role belongs to staff, so leave it. The portal cannot see those roles. Delete the others.
+   Deactivating the user is not enough. The administrator's organization owner role allows this.
 4. Reload Customers in the portal and search for each email you noted. The account must be gone. An
    empty list is not enough: a new invitation also takes an account off it.
 

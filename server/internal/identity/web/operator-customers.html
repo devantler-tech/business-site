@@ -49,14 +49,14 @@
   {{end}}
 {{end}}
 
-{{/* cspell:words hentes logintjenesten slettet overskredet */}}
+{{/* cspell:words hentes logintjenesten slettet overskredet medarbejder kundes tjek rolle blive */}}
 {{define "accounts-to-delete"}}
   <section class="operator-panel" aria-labelledby="accounts-to-delete">
     <h2 id="accounts-to-delete">{{if eq .Lang "da"}}Loginkonti, der skal slettes{{else}}Sign-in accounts to delete{{end}}</h2>
     {{if .ToDeleteUnavailable}}
     <p role="status">{{if eq .Lang "da"}}Listen kunne ikke hentes. Genindlæs siden.{{else}}The list could not be loaded. Reload the page.{{end}}</p>
     {{else if .ToDelete}}
-    <p>{{if eq .Lang "da"}}Ingen bruger disse konti længere. Slet hver konto i logintjenesten senest på dens sidste dag. Den forsvinder fra listen, når den er slettet.{{else}}Nobody uses these accounts any more. Delete each one in the sign-in service by its last day. It leaves the list once it is deleted.{{end}}</p>
+    <p>{{if eq .Lang "da"}}Ingen bruger disse konti længere. Slet hver konto i logintjenesten senest på dens sidste dag. Den forsvinder fra listen, når den er slettet. Portalen kan ikke se roller i logintjenesten: Har en konto en rolle dér, tilhører den en medarbejder og skal blive.{{else}}Nobody uses these accounts any more. Delete each one in the sign-in service by its last day. It leaves the list once it is deleted. The portal cannot see roles in the sign-in service: an account with a role there belongs to staff and has to stay.{{end}}</p>
     <ul class="operator-workspace-index" role="list">
       {{range .ToDelete}}
       <li>
@@ -65,7 +65,7 @@
           <span class="operator-workspace-counts">
             {{if .Overdue}}<span class="operator-status">{{if eq $.Lang "da"}}Overskredet{{else}}Overdue{{end}}</span>{{end}}
             {{if .DeleteBy}}<span>{{if eq $.Lang "da"}}Sidste dag{{else}}Last day{{end}} <time datetime="{{.DeletionDate}}">{{.DeletionDate}}</time></span>
-            {{else}}<span>{{if eq $.Lang "da"}}Ingen dato. Slet den nu.{{else}}No date. Delete it now.{{end}}</span>{{end}}
+            {{else}}<span>{{if eq $.Lang "da"}}Ingen dato. Tjek først, at kontoen er en kundes.{{else}}No date. First check that it is a customer's.{{end}}</span>{{end}}
           </span>
           <span class="operator-workspace-chevron" aria-hidden="true">›</span>
         </a>

@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words overskredet
+// cspell:words overskredet tjek kundes
 
 import (
 	"context"
@@ -48,7 +48,8 @@ func TestCustomersPageListsTheSignInAccountsToDelete(t *testing.T) {
 	subject := func(id string) string {
 		return customeridentity.DexSubject(id, customeridentity.ZitadelConnectorID)
 	}
-	directory := []string{"operator", "closed", "suspended", "member", "moved", "invited-again", "expired", "withdrawn", "unknown", "former", "returned", "removed-again"}
+	directory := []string{"operator", "closed", "suspended", "member", "moved", "invited-again", "expired", "withdrawn", "unknown", "former", "returned", "removed-again",
+		"past-operator", "internal", "elsewhere", "requested"}
 	// More than one directory page, so an account on a later page must be found too.
 	for i := range customeridentity.AccountPageSize {
 		id := fmt.Sprintf("active-%02d", i)
@@ -123,6 +124,13 @@ func TestCustomersPageListsTheSignInAccountsToDelete(t *testing.T) {
 	leave("returned", "client-a")
 	fixtureExec(t, migrationDB(t), `UPDATE portal_membership_transitions SET recorded_at=recorded_at-interval '240 hours' WHERE subject=$1`, subject("returned"))
 	invitation("returned", "client-a", now.Add(-time.Minute), false)
+	// Never listed: a former operator, somebody invited to the internal workspace, a person
+	// that another sign-in service also knows, and a deletion that is already under way.
+	fixtureExec(t, b.pool, `INSERT INTO portal_memberships(issuer,subject,client_id,role) VALUES($1,$2,$3,'operator')`, b.f.issuer, subject("past-operator"), operatorWorkspace)
+	leave("past-operator", operatorWorkspace)
+	invitation("internal", operatorWorkspace, now.Add(-40*day), false)
+	fixtureExec(t, b.pool, `INSERT INTO portal_memberships(issuer,subject,client_id,role) VALUES('https://other.example.test',$1,'client-a','client')`, subject("elsewhere"))
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_customer_deletions(issuer,subject,provider_organization,provider_created_at) VALUES($1,$2,'test-org',now())`, b.f.issuer, subject("requested"))
 
 	date := func(at time.Time) string { return at.In(copenhagen).Format(time.DateOnly) }
 	want := func(undated, overdue, last string) []string {
@@ -138,11 +146,11 @@ func TestCustomersPageListsTheSignInAccountsToDelete(t *testing.T) {
 		}
 	}
 	english := mustPage(t, b, customerAccountsPath+"?lang=en")
-	if got := accountsToDelete(t, english); !slices.Equal(got, want("No date. Delete it now.", "Overdue", "Last day")) {
+	if got := accountsToDelete(t, english); !slices.Equal(got, want("No date. First check that it is a customer's.", "Overdue", "Last day")) {
 		t.Errorf("English list: %q", got)
 	}
 	danish := mustPage(t, b, customerAccountsPath+"?lang=da")
-	if got := accountsToDelete(t, danish); !slices.Equal(got, want("Ingen dato. Slet den nu.", "Overskredet", "Sidste dag")) {
+	if got := accountsToDelete(t, danish); !slices.Equal(got, want("Ingen dato. Tjek først, at kontoen er en kundes.", "Overskredet", "Sidste dag")) {
 		t.Errorf("Danish list: %q", got)
 	}
 	for _, other := range []string{"&page=2", "&q=former"} {

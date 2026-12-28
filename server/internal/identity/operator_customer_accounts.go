@@ -25,7 +25,7 @@ type customerAccountRow struct {
 	Workspaces                []customerAccountWorkspace
 	Status                    string
 	Deadline                  *time.Time
-	Delete                    bool       // nobody uses the account: no membership and no open invitation
+	Delete                    bool       // nobody uses the account, and the portal knows it only as a customer's
 	DeleteBy                  *time.Time // its last day, or nil when the portal has no record of it
 }
 
@@ -331,7 +331,9 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 }
 
 // accountsToDelete lists every account that nobody uses: first those without a
-// recorded last day, then the soonest last day.
+// recorded last day, then the soonest last day. The portal's own login cannot read
+// roles in the sign-in service, so the page asks the operator to look for one before
+// deleting. The daily check has a separate login that can.
 // It reads the whole directory in the order the accounts were created, so only a
 // deletion moves the others. Each later page starts with the last account already read:
 // when it does not, one was deleted in between and another could be missing, so the read
@@ -456,7 +458,9 @@ const customerAccountAccessSQL = `WITH facts AS (` + customerRetentionFactsSQL +
   SELECT 1 FROM portal_customer_account_closures c
   JOIN portal_membership_transitions h ON h.incarnation=c.membership_event
   WHERE h.issuer=$1 AND h.subject=person.subject
- ) THEN person.last_day END, w.created_at, person.unused, person.last_day
+ ) THEN person.last_day END, w.created_at, 
+ person.unused AND NOT EXISTS (SELECT 1 FROM portal_customer_deletions d WHERE d.issuer=$1 AND d.subject=person.subject) AND` + retentionCustomerOnlySQL + `,
+ person.last_day
  FROM facts AS person
  LEFT JOIN open_access a ON a.subject=person.subject
  LEFT JOIN portal_workspaces w ON w.id=a.client_id
