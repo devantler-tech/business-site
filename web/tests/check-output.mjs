@@ -173,6 +173,7 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   if (page === null) continue;
   const { html, inquiry } = page;
   assert.equal(html.includes(`href="${home}projects/#bookkeeper-integration"`), process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true", "the example links only to a released case");
+  assert.match(html, /id="numina-title"[^>]*>[^<]+ Numina\?</, "Numina users see what has been built for them");
 
   assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
     "Hvordan foregår arbejdet i dag?", "Hvilke systemer skal sende og modtage oplysningerne?", "Hvornår skal det være klar? (Valgfrit)",
