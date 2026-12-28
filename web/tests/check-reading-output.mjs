@@ -11,6 +11,7 @@ import { journalReading } from "../../src/components/business/journal-config.js"
 
 const paths = readingPaths().map(path => `${path.slice(1)}index.html`);
 const admitted = new Set([...readingPaths(), ...journalPaths(), "/", "/da/", "/about/", "/da/about/", "/projects/", "/da/projects/"]);
+const allOffers = ["FEATURE_COMPANY_IDENTITY", "FEATURE_OFFER_COPY", "FEATURE_WEBSITE_OFFER_PAGE", "FEATURE_WEB_APP_OFFER_PAGE", "FEATURE_INTEGRATION_OFFER_PAGE"].every(name => process.env[name] === "true");
 const candidate = new URL("../build/", import.meta.url);
 const published = new URL("../../.generated/content/", import.meta.url);
 /** @typedef {import("./markup.mjs").MarkupNode} MarkupNode */
@@ -130,6 +131,12 @@ return function check(html) {
     assert.ok(href);
     assert.match(href, /^\/_app\/immutable\/assets\/reading-/);
     readFileSync(new URL(href.slice(1), candidate));
+  }
+  const maker = document.filter(node => hasClass(node,"maker"));
+  assert.equal(maker.length, allOffers ? 1 : 0, "the line about who writes the Journal shows once, and only beside all three service pages");
+  if (allOffers) {
+    const services = locale === "da" ? "/da/" : "/";
+    assert.deepEqual(all(maker[0]).filter(node => node.tagName === "a").map(node => [normalized(node), attr(node,"href")]), [[labels.maker.websites, `${services}websites/`], [labels.maker.webApps, `${services}web-apps/`], [labels.maker.integrations, `${services}integrations/`]], "the line about who writes the Journal leads to the three service pages in its own language");
   }
   const article = document.find(node => node.tagName === "article");
   assert.ok(article && attr(article,"role") === undefined && attr(article,"tabindex") === undefined);
@@ -251,6 +258,10 @@ if (process.argv[2] === "disabled") {
     console.log("Svelte reading: actual comparison-table boundary loss rejected");
   }
   if (path !== "blog/building-ksail-from-shell-to-dotnet-to-go/index.html") continue;
+  if (allOffers) {
+    assert.throws(() => check(html.replace(/<p class="maker[\s\S]*?<\/p>/, "")), /shows once/, "reject a post without the line about who writes the Journal");
+    assert.throws(() => check(html.replace('href="/web-apps/"', 'href="/"')), /leads to the three service pages/, "reject a wrong service link");
+  }
   const reference = parse(readFileSync(new URL(path, published), "utf8"));
   /** @type {[string,(value:string)=>string,RegExp][]} */
   const mutations = [
