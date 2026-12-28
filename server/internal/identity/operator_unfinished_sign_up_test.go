@@ -56,8 +56,22 @@ func TestAnUnfinishedSignUpIsListedWithItsEmptyWorkspace(t *testing.T) {
 		t.Errorf("after the workspace is closed only the account is left: %q", got)
 	}
 
-	// A customer who signed in once is a member, with or without a request.
+	// A workspace that holds a project or was opened to somebody else is not an empty one.
 	fixtureExec(t, owner, "UPDATE portal_workspace_settings SET closed_at=NULL WHERE workspace_id=$1", workspace)
+	inUse := func(what, change, undo string) {
+		t.Helper()
+		fixtureExec(t, owner, change, workspace)
+		if page, got := list(); len(got) != 1 || unfinished(got) || strings.Contains(page, link) {
+			t.Errorf("%s: the workspace is offered for closing: %q", what, got)
+		}
+		fixtureExec(t, owner, undo, workspace)
+	}
+	inUse("a project", "INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,started_by_operator) VALUES('"+proposalRequestID+"',$1,'"+secret()+"','website','A project','Started for the customer',true)",
+		"DELETE FROM portal_requests WHERE client_id=$1")
+	inUse("another invited person", "INSERT INTO portal_invitations(token_digest,issuer,subject,client_id,role,expires_at) SELECT sha256('another'),issuer,'another',client_id,role,expires_at FROM portal_invitations WHERE client_id=$1",
+		"DELETE FROM portal_invitations WHERE client_id=$1 AND subject='another'")
+
+	// A customer who signed in once is a member, with or without a request.
 	fixtureExec(t, owner, "INSERT INTO portal_memberships(issuer,subject,client_id,role) SELECT issuer,subject,client_id,role FROM portal_invitations WHERE subject=$1", signUpSubject(id))
 	if page, got = list(); len(got) != 0 || strings.Contains(page, link) {
 		t.Errorf("a customer who finished is listed: %q", got)

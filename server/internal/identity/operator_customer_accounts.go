@@ -28,7 +28,7 @@ type customerAccountRow struct {
 	Delete                    bool       // nobody uses the account, and the portal knows it only as a customer's
 	DeleteBy                  *time.Time // its last day, or nil when the portal has no record of it
 	Unfinished                bool       // the person signed up without an invitation and never signed in
-	EmptyWorkspace            string     // the workspace that sign-up opened, until it is closed
+	EmptyWorkspace            string     // the ID of the workspace that sign-up opened, until it is closed
 }
 
 type customerAccountWorkspace struct {
@@ -473,6 +473,11 @@ const customerAccountAccessSQL = `WITH facts AS (` + customerRetentionFactsSQL +
   SELECT s.workspace_id,s.closed_at FROM portal_invitations i
   JOIN portal_workspace_settings s ON s.workspace_id=i.client_id
   WHERE i.issuer=$1 AND i.subject=person.subject AND s.signed_up_at IS NOT NULL
+   -- Only the person who opened the workspace was ever invited to it, and nobody used it.
+   AND NOT EXISTS (SELECT 1 FROM portal_invitations o WHERE o.client_id=i.client_id AND (o.issuer,o.subject)<>(i.issuer,i.subject))
+   AND NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.client_id=i.client_id)
+   AND NOT EXISTS (SELECT 1 FROM portal_membership_transitions t WHERE t.client_id=i.client_id)
+   AND NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=i.client_id)
   ORDER BY s.signed_up_at DESC LIMIT 1
  ) signed_up ON true
  LEFT JOIN portal_workspaces w ON w.id=a.client_id

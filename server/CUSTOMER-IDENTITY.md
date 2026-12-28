@@ -354,8 +354,8 @@ portal sends no reminder.
      to a customer. Then delete it, unless you are inviting that person at this moment. A later
      invitation creates a new one.
    - **Signed up, but never finished:** the person asked for an account without an invitation and hasn't
-     signed in within 7 days. Close the empty workspace with the link under the account, then delete
-     the account like the others.
+     signed in within 7 days. Nobody else was invited to their workspace, and it holds no project.
+     Close it with the link under the account, then delete the account like the others.
    - **Not on the list:** members, customers with an open invitation, and customers whose access is
      only suspended. Leave those accounts.
 3. In the ZITADEL console, select the Customers organization and open Users. Find each noted
