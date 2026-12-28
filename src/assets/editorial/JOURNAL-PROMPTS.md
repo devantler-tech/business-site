@@ -220,3 +220,14 @@ principal objects inside the center 75% of both dimensions for responsive crop a
 remain spacious. Soft side lighting, tactile screen-print-like grain, real paper shadows, warm handmade tone.
 Full opaque background with wide composition. No lettering, numbers, logos, people, screenshots, fake UI,
 watermarks or neon.
+
+## journal-gitops-checks.webp
+
+Create one original 16:9 landscape editorial cover in the handcrafted workshop series of
+`workflows.webp`, used for material, palette, lighting and grain only. A small physical
+inspection gate crosses a single dark workshop rail. Blank, textured off-white sheets pass
+through the gate. One sheet sits in a shallow tray beside the rail before reaching the end.
+Place the gate, its green indicator and the rejected sheet in the central area for a 1200×630
+sharing crop. Use charcoal and forest-green, sage pencil linework, tactile screen-print grain
+and restrained shading. Leave breathing room. Full opaque background, without text, logos,
+people, interfaces, watermarks or neon.
