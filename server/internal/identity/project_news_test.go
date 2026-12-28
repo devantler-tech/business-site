@@ -124,10 +124,11 @@ func TestARefusedPostKeepsWhatTheCustomerWrote(t *testing.T) {
 	b, _, feed := newsFixture(t, "da")
 	tomorrow := newsToday().AddDate(0, 0, 1).Format(time.DateOnly)
 	for name, change := range map[string]func(url.Values){
-		"a day in the future": func(form url.Values) { form.Set("day", tomorrow) },
-		"no day":              func(form url.Values) { form.Set("day", "") },
-		"no title":            func(form url.Values) { form.Set("title-da", " ") },
-		"a long title":        func(form url.Values) { form.Set("title-da", strings.Repeat("ø", newsTitleLimit+1)) },
+		"a day in the future":          func(form url.Values) { form.Set("day", tomorrow) },
+		"no day":                       func(form url.Values) { form.Set("day", "") },
+		"no title":                     func(form url.Values) { form.Set("title-da", " ") },
+		"a long title":                 func(form url.Values) { form.Set("title-da", strings.Repeat("ø", newsTitleLimit+1)) },
+		"a title with too many emojis": func(form url.Values) { form.Set("title-da", strings.Repeat("🎉", newsTitleLimit/2+1)) },
 	} {
 		form := newsForm(t, b, "", "Kursus", "Vi mødes på torvet.")
 		change(form)

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -184,7 +185,8 @@ func parseNews(r *http.Request, languages string, today time.Time) (newsInput, e
 	for _, code := range codes {
 		text := newsText{Language: code, Title: strings.TrimSpace(r.PostForm.Get("title-" + code)),
 			Text: strings.TrimSpace(strings.ReplaceAll(r.PostForm.Get("text-"+code), "\r\n", "\n"))}
-		text.BadTitle = !validRequestText(text.Title, newsTitleLimit, false)
+		// The website counts an emoji in a title as two characters, as a browser does.
+		text.BadTitle = !validRequestText(text.Title, newsTitleLimit, false) || len(utf16.Encode([]rune(text.Title))) > newsTitleLimit
 		text.BadText = !validRequestText(text.Text, newsTextLimit, true)
 		invalid = invalid || text.BadTitle || text.BadText
 		input.Texts = append(input.Texts, text)
