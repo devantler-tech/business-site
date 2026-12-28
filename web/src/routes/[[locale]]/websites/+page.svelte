@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OfferIntro from "#lib/OfferIntro.svelte";
   import OfferPrice from "#lib/OfferPrice.svelte";
   import Shell from "#lib/Shell.svelte";
   import "#lib/offer-page.css";
@@ -13,9 +14,7 @@
 
 <Shell locale={data.locale} title={data.offer.title} description={data.offer.description} page="websites">
   <main id="main" tabindex="-1" class="container offer-page">
-    <h1>{data.offer.title}</h1>
-    <p>{data.offer.intro}</p>
-    <p><a class="inquiry" href={data.inquiryHref}>{data.offer.inquiryLabel}</a></p>
+    <OfferIntro offer={data.offer} inquiryHref={data.inquiryHref} />
     <section aria-labelledby="scope-title" data-website-scope>
       <h2 id="scope-title">{data.offer.scopeTitle}</h2>
       <ul>{#each data.includes as item (item)}<li>{item}</li>{/each}</ul>

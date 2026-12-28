@@ -197,6 +197,20 @@ for (const locale of ["en", "da"]) {
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
 }
 
+/** @param {any} node @returns {string} */
+function textOf(node) {
+  return node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(textOf).join("");
+}
+
+/** Each question heading with the paragraph right after it, as a reader sees them. @param {string} html @returns {string[]} */
+function questionsIn(html) {
+  return elementsIn(parse(html), "h3").flatMap(heading => {
+    const siblings = (heading.parentNode?.childNodes ?? []).filter(node => "tagName" in node);
+    const answer = siblings[siblings.indexOf(heading) + 1];
+    return textOf(heading).endsWith("?") && answer?.tagName === "p" ? [`${textOf(heading)} ${textOf(answer)}`] : [];
+  });
+}
+
 for (const locale of ["en", "da"]) {
   const home = locale === "da" ? "/da/" : "/";
   const html = await readOfferPage(websiteOffer, locale, "websites", locale === "da" ? "Få lavet en hjemmeside til fast pris" : "Fixed-price website development", "services");
@@ -210,11 +224,9 @@ for (const locale of ["en", "da"]) {
 
   // Every answer is the homepage's own answer to the same question.
   const homePage = await readOutputPage(`${home.slice(1)}index.html`, true, "missing homepage") ?? "";
-  /** @param {string} source */
-  const answers = source => [...source.matchAll(/<h3\b[^>]*>([^<]+)<\/h3>\s*(?:<!--[\s\S]*?-->\s*)*<p\b[^>]*>([^<]+)<\/p>/g)].map(([, question, answer]) => `${question} ${answer}`);
-  const shown = answers(html).filter(entry => /^[^.]*\?/.test(entry));
+  const shown = questionsIn(html);
   assert.equal(shown.length, 5, "the page answers five questions about cost and preparation");
-  for (const entry of shown) assert.ok(answers(homePage).includes(entry), `Home gives the same answer: ${entry.slice(0, 60)}`);
+  for (const entry of shown) assert.ok(questionsIn(homePage).includes(entry), `Home gives the same answer: ${entry.slice(0, 60)}`);
   assert.equal(html.includes(`href="${home}projects/#as-coaching-og-vaner"`), process.env.FEATURE_COACHING_CASE_STUDY === "true", "the example links only to a released case");
 
   const inquiry = offerInquiry(html);
@@ -265,10 +277,8 @@ function checkHomeStructuredData(html, locale, script) {
   const faq = graph.find(item => item["@type"] === "FAQPage");
   /** @param {any} node @returns {any[]} */
   const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];
-  /** @param {any} node @returns {string} */
-  const text = node => node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(text).join("");
   const visible = nodes(parse(html)).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
-    .map(article => ["h3", "p"].map(tag => text(nodes(article).find(node => node.tagName === tag))));
+    .map(article => ["h3", "p"].map(tag => textOf(nodes(article).find(node => node.tagName === tag))));
   // The answers quote the customer terms, which are public only with company identity.
   const cardLink = html.includes('href="#faq"');
   if (process.env.FEATURE_COMPANY_IDENTITY !== "true") {
