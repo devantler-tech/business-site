@@ -80,16 +80,50 @@ cp -R dist/. "$package/public/"
 # One more complete, checked build for every later moment the site changes by itself.
 # The server shows that version from then on, without a new release. Only the production
 # profile is ever published, so the default one stays as it is now and saves the builds.
-moments=""
+moments=()
 if [[ "$profile" == production-template ]]; then
-  moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
+  listed="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
+  while IFS= read -r moment; do
+    [[ -z "$moment" ]] || moments+=("$moment")
+  done <<<"$listed"
 fi
-while IFS= read -r moment; do
-  [[ -n "$moment" ]] || continue
-  "${build_env[@]}" "PUBLIC_SITE_AT=$moment" npm run build </dev/null
-  bash scripts/check-portal-artifacts.sh dist
-  node scripts/scheduled-site.mjs add dist "$package/public" "$moment"
-done <<<"$moments"
+if [[ "${#moments[@]}" -gt 0 ]]; then
+  # Every post that waits for its date adds a build, so three run side by side.
+  lanes=3
+  later="$(mktemp -d "$PWD/$output/later.XXXXXX")"
+  # A build writes into its checkout, so every lane but the first builds in a copy.
+  build_later() {
+    local lane="$1" index
+    if [[ "$lane" -gt 0 ]]; then
+      mkdir -- "$later/checkout-$lane"
+      tar -c --exclude='./runtime-*dist' . | tar -x -C "$later/checkout-$lane"
+      cd -- "$later/checkout-$lane"
+    fi
+    for ((index = lane; index < ${#moments[@]}; index += lanes)); do
+      "${build_env[@]}" "PUBLIC_SITE_AT=${moments[index]}" npm run build </dev/null
+      bash scripts/check-portal-artifacts.sh dist
+      mv -- dist "$later/$index"
+    done
+  }
+  builds=()
+  for ((lane = 0; lane < lanes && lane < ${#moments[@]}; lane++)); do
+    build_later "$lane" >"$later/lane-$lane.log" 2>&1 &
+    builds+=("$!")
+  done
+  failed=false
+  for lane in "${!builds[@]}"; do
+    wait "${builds[$lane]}" || failed=true
+    cat -- "$later/lane-$lane.log"
+  done
+  [[ "$failed" == false ]] || {
+    printf '%s\n' 'A later version of the site did not build.' >&2
+    exit 1
+  }
+  for index in "${!moments[@]}"; do
+    node scripts/scheduled-site.mjs add "$later/$index" "$package/public" "${moments[$index]}"
+  done
+  rm -r -- "$later"
+fi
 if [[ "$profile" == production-template ]]; then
   PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs check "$package/public"
 fi
