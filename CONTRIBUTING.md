@@ -66,7 +66,7 @@ npm run check:changes
 ```
 
 It looks at everything that differs from `main` and finds unknown words, repeated code, unformatted Go,
-broken HTML rules and secrets. CI scans the whole repository for the same faults and more, but takes
+broken HTML rules, secrets and spaces at the end of a line. CI scans the whole repository for the same faults and more, but takes
 about 20 minutes. If an unknown word is right, add it to `.cspell.json` or, for one file, in a
 `cspell:words` comment there. Move repeated code into a shared function.
 

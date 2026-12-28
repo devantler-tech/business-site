@@ -57,6 +57,9 @@ expect 'spelling of file names' mispeled/notes.txt 'a misspelled folder' <<<'A g
 block total | expect 'repeated code' second.go 'repeated code'
 expect 'Go formatting' third.go 'unformatted Go' <<<$'package example\n\nvar  answer   = 42'
 expect 'HTML rules' pages/hello.html 'an HTML fault' <<<'<p id="one">Hello</p><p id="one">again</p>'
+expect 'line endings' notes.txt 'a space at the end of a line' <<<$'A good text. \nMore of it.'
+expect 'line endings' fourth.go 'a tab at the end of a line in Go' <<<$'package example\n\nconst query = `SELECT 1,\t\n 2`'
+printf 'A good text.' | expect 'line endings' notes.txt 'a missing new line at the end'
 # Joined here, so that this file holds no such address itself.
 expect secrets settings.txt 'a password' <<<"postgres:""//someone:example-only@db.example.com/app"
 
@@ -68,6 +71,15 @@ run || {
   exit 1
 }
 rm -r "$work/web"
+
+# An empty file and a picture have no lines.
+: >"$work/empty.txt"
+printf '\211PNG\r\n\032\n\0\0 \n ' >"$work/picture.png"
+run || {
+  printf 'FAIL: an empty file or a picture was refused\n%s\n' "$output" >&2
+  exit 1
+}
+rm "$work/empty.txt" "$work/picture.png"
 
 # A formatter that breaks is a fault and never a pass.
 mkdir "$work/broken"
