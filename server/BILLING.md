@@ -609,6 +609,17 @@ It goes away when the customer corrects the address, or when the operator choose
 recorded and handled it. An invoice has its own address when the customer entered one, so only that address settles it.
 Customers never see it. An email that nobody can match to a customer stays in the mailbox.
 
+### What a project waits for
+
+A status tells the customer what to do (`portal_project_progress_notes`, migration v127):
+
+- *Waiting for your input* needs a message about what is missing.
+- *Ready for review* needs an https link to what is ready, and can have a message.
+- *Work in progress* has neither.
+
+The customer reads both on the project's page. The operator can correct them. That keeps the status and its time, and
+sends no new email. Earlier versions stay in the database.
+
 ### Emails about a project
 
 The customer gets a short email when the operator says that the project waits for their input or is ready for their

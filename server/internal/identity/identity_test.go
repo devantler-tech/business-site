@@ -166,7 +166,7 @@ func fixtureDB(t testing.TB) *pgxpool.Pool {
 GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON portal_login_attempts, portal_invitations, portal_memberships, portal_sessions, portal_contacts TO portal_runtime;
 GRANT SELECT,INSERT,TRUNCATE ON portal_requests,portal_proposals,portal_proposal_visibility,portal_proposal_acceptances,portal_invoices,portal_credit_transfers,portal_credit_revisions TO portal_runtime;
 GRANT SELECT,INSERT ON portal_proposal_declines TO portal_runtime;
-GRANT SELECT,INSERT ON portal_request_revisions,portal_agent_offer_drafts,portal_project_progress TO portal_runtime;
+GRANT SELECT,INSERT ON portal_request_revisions,portal_agent_offer_drafts,portal_project_progress,portal_project_progress_notes TO portal_runtime;
 GRANT SELECT ON portal_project_handoffs TO portal_runtime;
 GRANT SELECT ON portal_project_feedback TO portal_runtime;
 GRANT SELECT,INSERT ON portal_feedback_follow_ups,portal_code_downloads TO portal_runtime;
