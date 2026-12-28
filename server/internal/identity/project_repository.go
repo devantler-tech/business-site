@@ -36,9 +36,10 @@ func parseProjectRepository(r *http.Request) (string, bool) {
 			return "", false
 		}
 	}
-	name := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSpace(r.PostForm.Get("repository")), "/"), ".git")
-	name = strings.TrimPrefix(strings.TrimPrefix(name, "https://github.com/"), "devantler-tech/")
-	return "devantler-tech/" + name, true
+	name := strings.TrimPrefix(strings.TrimSpace(r.PostForm.Get("repository")), "https://github.com/")
+	// The owner goes first, so an address that stops at the owner leaves no name.
+	name = strings.TrimPrefix(strings.TrimSuffix(name, "/")+"/", "devantler-tech/")
+	return "devantler-tech/" + strings.TrimSuffix(strings.TrimSuffix(name, "/"), ".git"), true
 }
 
 // recordProjectRepository adds the repository of an ordered project. The newest entry

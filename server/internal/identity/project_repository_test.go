@@ -76,7 +76,7 @@ func TestOperatorRecordsAndCorrectsTheProjectRepository(t *testing.T) {
 func TestARepositoryThatCannotBelongToTheProjectIsRefused(t *testing.T) {
 	b, _ := deliveredWithoutRepository(t)
 	for _, name := range []string{
-		"", "devantler-tech/", "another-owner/project", "https://example.com/devantler-tech/project",
+		"", "devantler-tech", "devantler-tech/", "https://github.com/devantler-tech/", "another-owner/project", "https://example.com/devantler-tech/project",
 		"Fictional-Project", "../platform", "fictional project", strings.Repeat("a", 101),
 	} {
 		if status := submitRepository(t, b, name); status != http.StatusConflict {
@@ -130,6 +130,7 @@ func TestOnlyAnOperatorRecordsARepositoryAndOnlyForOpenProjects(t *testing.T) {
 	}
 	b.client = operator
 	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_workspaces(id) VALUES('private-client-key') ON CONFLICT DO NOTHING`)
 	fixtureExec(t, owner, `INSERT INTO portal_workspace_settings(workspace_id,display_name,closed_at) VALUES('private-client-key','Fictional customer',clock_timestamp())
  ON CONFLICT (workspace_id) DO UPDATE SET closed_at=excluded.closed_at`)
 	if status, _, _ := b.request(http.MethodPost, repositoryPath, form, b.site.URL); status == http.StatusSeeOther {
