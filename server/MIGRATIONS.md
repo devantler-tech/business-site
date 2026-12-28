@@ -993,9 +993,3 @@ The migration adds a table with the kind and the time for each request the opera
 email or the contact form that the operator counts. A mark goes with its request. A row says nothing about who asked.
 Nothing is backfilled. The runtime may read, add and remove rows, never change them. Apply v128 to both stores before
 deploying the runtime.
-
-## v129 tells the operator when a customer leaves something
-
-The migration gives the list from v115 room for what a customer ends, withdraws from or cancels, and for the last
-month that is paid for. Nothing is backfilled, but events from the last seven days are announced. The runtime's
-permissions don't change. Apply v129 to both stores before deploying the runtime.
