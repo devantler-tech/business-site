@@ -149,6 +149,10 @@ jobs:
         run: node scripts/check-journal-presentation.mjs dist
       - name: Verify offering-copy accessibility controls
         run: node scripts/check-offering-copy.test.mjs dist
+      - name: Verify that the company details stay out until they are switched on
+        run: node --test scripts/company-disclosure.test.mjs
+      - name: Verify that links to retired repositories are refused
+        run: bash scripts/retired-public-output.test.sh dist
       - name: Verify public portal boundary controls
         run: bash scripts/check-portal-artifacts.test.sh
       - name: Build current production presentation
@@ -159,19 +163,6 @@ jobs:
           FEATURE_OFFER_COPY: "true"
           COMPANY_POSTAL_ADDRESS: "Example Road 1\n1234 Exampletown"
         run: npm run build
-      - name: Verify the company details in the built pages
-        working-directory: .
-        env:
-          FEATURE_COMPANY_IDENTITY: "true"
-          COMPANY_POSTAL_ADDRESS: "Example Road 1\n1234 Exampletown"
-        run: node --test scripts/company-disclosure.test.mjs
-      - name: Verify that links to retired repositories are refused
-        working-directory: .
-        env:
-          FEATURE_COMPANY_IDENTITY: "true"
-          FEATURE_OFFER_COPY: "true"
-          COMPANY_POSTAL_ADDRESS: "Example Road 1\n1234 Exampletown"
-        run: bash scripts/retired-public-output.test.sh dist
       - name: Verify the actual public artifact excludes portal identity
         run: bash scripts/check-portal-artifacts.sh dist
       - name: Upload reviewable production preview
