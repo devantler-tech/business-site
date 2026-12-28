@@ -1,10 +1,14 @@
 <script lang="ts">
+  import { getContext } from "svelte";
   import Shell from "#lib/Shell.svelte";
+  import { businessFrameContext, type BusinessFrame } from "./business-frame";
   import copyScript from "#lib/journal-copy.js?url";
   import type readings from "virtual:journal-reading";
   import { journalReading } from "../../../src/components/business/journal-config.js";
   let { data, locale = "en", translated = false }: { data:NonNullable<typeof readings>[number]; locale?:"en"|"da"; translated?:boolean } = $props();
   let t = $derived(journalReading[locale]);
+  const frame = getContext<() => BusinessFrame>(businessFrameContext);
+  let home = $derived(locale === "da" ? "/da/" : "/");
 </script>
 
 <svelte:head>
@@ -21,6 +25,7 @@
     <header><h1 id="_top">{data.title}</h1><p>{data.description}</p></header>
     {#if data.headings.length}<details class="contents"><summary>{t.contents}</summary><nav aria-label={t.contents}><ol>{#each data.headings as heading}<li class:subheading={heading.level > 2}><a href={`#${heading.id}`}>{heading.title}</a></li>{/each}</ol></nav></details>{/if}
     <article aria-labelledby="_top"><div class="sl-markdown-content">{@html data.html}</div></article>
+    {#if frame().allOffers}<p class="maker">{t.maker.intro} <a href={`${home}websites/`}>{t.maker.websites}</a>, <a href={`${home}web-apps/`}>{t.maker.webApps}</a> {t.maker.and} <a href={`${home}integrations/`}>{t.maker.integrations}</a> {t.maker.end}</p>{/if}
     <p class="modified">{t.updated} <time datetime={data.modified}>{new Intl.DateTimeFormat(locale, {year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(data.modified))}</time></p>
   </main>
 </Shell>
@@ -84,6 +89,7 @@
   article :global(.reading-note > :nth-child(2)) { margin-top:0; }
   article :global(.reading-note > :last-child) { margin-bottom:0; }
   article :global(a) { overflow-wrap:anywhere; }
+  .maker { max-width:76ch; margin:2.5rem auto 0; padding-top:1.5rem; border-top:1px solid var(--line); line-height:1.8; }
   .modified { margin-top:2rem; color:var(--muted); font-size:.85rem; }
   article :global(.sl-blog-tags-list) { display:flex; flex-wrap:wrap; list-style:none; padding:0; gap:.5rem 1rem; }
   article :global(.sl-blog-pagination) { border-top:1px solid var(--line); padding-top:2rem; margin-top:2rem; }
