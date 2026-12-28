@@ -57,6 +57,7 @@ required_jobs=(
   ci.yaml:audit-docs
   ci.yaml:drift-check-active-projects
   ci.yaml:test-combined-runtime
+  ci.yaml:test-production-runtime
   ci.yaml:publish-container
   audit-docs.yaml:audit-docs
 )

@@ -1,0 +1,57 @@
+<!doctype html>{{/* cspell:words egen gammel herfra hjemmesidens højeste kopiere lidt ligge linje skrevet står ændring nyhed nyheder nyheden nyhederne hjemmeside hjemmesiden titlen teksten fjerner rettelsen mellemtiden tomme linjer afsnit feltet ændrede vist kladde vises udfyld rettes langt fremtiden slettes tekster dagens skrive højst passer henter */}}
+{{template "portal-head" .}}
+{{template "portal-header" .}}
+<main id="main" tabindex="-1"><div class="intro">
+  <h1>{{.Title}}</h1>
+  <p>{{.Intro}}</p></div>
+<section aria-labelledby="write">
+  <h2 id="write">{{if .Form.Post}}{{if eq .Lang `da`}}Ret nyheden{{else}}Correct the post{{end}}{{else}}{{if eq .Lang `da`}}Skriv en nyhed{{else}}Write a post{{end}}{{end}}</h2>
+  {{if eq .Problem `invalid`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Nyheden blev ikke gemt. Ret felterne nedenfor, og prøv igen.{{else}}The post was not saved. Correct the fields below and try again.{{end}}</p>
+  {{else if eq .Problem `changed`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Nyheden blev ikke gemt, fordi den er ændret eller fjernet i mellemtiden. Åbn den igen fra listen. Din egen tekst står stadig i felterne, så du kan kopiere den.{{else}}The post was not saved, because it was changed or removed meanwhile. Open it again from the list. Your own text is still in the fields, so you can copy it.{{end}}</p>
+  {{else if eq .Problem `full`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har 200 nyheder, og det er det højeste antal. Fjern en gammel nyhed først.{{else}}You have 200 posts, which is the most you can have. Remove an old post first.{{end}}</p>{{end}}
+  <form class="contact-form request-form" method="post" action="{{.Path}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="submission_key" value="{{.Form.Key}}">
+    {{if .Form.Post}}<input type="hidden" name="post" value="{{.Form.Post}}"><input type="hidden" name="version" value="{{.Form.Version}}">{{end}}
+    <label for="news-day">{{if eq .Lang `da`}}Dato{{else}}Date{{end}}</label>
+    <input id="news-day" name="day" value="{{.Form.Day}}" type="date" min="2000-01-01" max="{{.Today}}" required aria-describedby="news-day-help" aria-invalid="{{if .Form.BadDay}}true{{else}}false{{end}}">
+    <p id="news-day-help" class="field-limit">{{if eq .Lang `da`}}Den dag, nyheden er fra. Den kan ikke ligge i fremtiden.{{else}}The day the post is from. It can’t be in the future.{{end}}</p>
+    {{$both := gt (len .Form.Texts) 1}}
+    <p id="news-limits" class="field-limit">{{if eq .Lang `da`}}Titlen må højst have 60 tegn og teksten højst 10.000. En tom linje giver et nyt afsnit.{{else}}A title has up to 60 characters and a text up to 10,000. An empty line starts a new paragraph.{{end}}</p>
+    {{range .Form.Texts}}
+    {{$bad_title := .BadTitle}}{{$bad_text := .BadText}}
+    <label>{{if eq $.Lang `da`}}Titel{{else}}Title{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
+    <input name="title-{{.Language}}" value="{{.Title}}" lang="{{.Language}}" maxlength="120" data-character-limit="60" required aria-describedby="news-limits" aria-invalid="{{if $bad_title}}true{{else}}false{{end}}"></label>
+    <label>{{if eq $.Lang `da`}}Tekst{{else}}Text{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
+    <textarea name="text-{{.Language}}" lang="{{.Language}}" rows="10" maxlength="20000" data-character-limit="10000" required aria-describedby="news-limits" aria-invalid="{{if $bad_text}}true{{else}}false{{end}}">
+{{.Text}}</textarea></label>
+    {{end}}
+    <button type="submit">{{if .Form.Post}}{{if eq .Lang `da`}}Gem rettelsen{{else}}Save the correction{{end}}{{else}}{{if eq .Lang `da`}}Gem nyheden{{else}}Save the post{{end}}{{end}}</button>
+    {{if .Form.Post}}<a href="{{.Path}}?lang={{.Lang}}">{{if eq .Lang `da`}}Skriv en ny nyhed i stedet{{else}}Write a new post instead{{end}}</a>{{end}}
+  </form>
+</section>
+<section aria-labelledby="posts">
+  <h2 id="posts">{{if eq .Lang `da`}}Dine nyheder{{else}}Your posts{{end}}</h2>
+  {{if .Posts}}<p>{{if eq .Lang `da`}}Din hjemmeside henter selv nyhederne herfra. Det tager lidt tid, før en ændring kan ses på hjemmesiden.{{else}}Your website fetches the posts from here by itself. It takes a while before a change shows on the website.{{end}}</p>{{end}}
+  {{range .Posts}}
+  <article class="work-history-item">
+    <h3>{{.Title $.Lang}}</h3>
+    <p><time datetime="{{.Day}}">{{.Day}}</time>{{if not .Complete}} <strong>{{if eq $.Lang `da`}}Vises ikke på hjemmesiden, før den har tekst på alle hjemmesidens sprog.{{else}}Not shown on the website until it has a text in every language of the website.{{end}}</strong>{{end}}</p>
+    <p><a href="{{$.Path}}?post={{.ID}}&amp;lang={{$.Lang}}" aria-label="{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}</a></p>
+    <details>
+      <summary aria-label="{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}</summary>
+      <p>{{if eq $.Lang `da`}}Nyheden slettes her og forsvinder fra hjemmesiden. Du kan ikke få den tilbage.{{else}}The post is deleted here and disappears from the website. You can’t get it back.{{end}}</p>
+      <form method="post" action="{{$.Path}}/removal">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="lang" value="{{$.Lang}}">
+        <input type="hidden" name="post" value="{{.ID}}">
+        <input type="hidden" name="version" value="{{.Version}}">
+        <button type="submit">{{if eq $.Lang `da`}}Fjern nyheden{{else}}Remove the post{{end}}</button>
+      </form>
+    </details>
+  </article>
+  {{else}}<p>{{if eq .Lang `da`}}Du har ikke skrevet nogen nyheder endnu.{{else}}You haven’t written any posts yet.{{end}}</p>{{end}}
+</section>
+<a class="back" href="{{.Back}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til projektet{{else}}Back to the project{{end}}</a></main>{{template "portal-footer" .}}
+{{define "news-language"}}{{if eq . "da"}}dansk{{else}}English{{end}}{{end}}

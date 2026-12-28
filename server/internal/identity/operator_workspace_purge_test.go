@@ -72,7 +72,11 @@ func TestOperatorPermanentlyDeletesExactClosedWorkspace(t *testing.T) {
  INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject)
  VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace',1,'AAAAAAAAAAAAAAAAAAAAAAAAAA','ready-for-review','fixture','operator');
  INSERT INTO portal_project_progress_answers(request_id,client_id,revision,note_version,outcome,details)
- VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace',1,0,'change','Fictional answer')`); err != nil {
+ VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace',1,0,'change','Fictional answer');
+ INSERT INTO portal_news_sites(request_id,client_id,address,languages)
+ VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace','AAAAAAAAAAAAAAAAAAAAAAAAAA','da');
+ INSERT INTO portal_news_posts(request_id,client_id,post,submission_key,version,day,texts)
+ VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace','fictional','AAAAAAAAAAAAAAAAAAAAAAAAAA','AAAAAAAAAAAAAAAAAAAAAAAAAA','2026-01-05','{}')`); err != nil {
 		t.Fatal(err)
 	}
 	token := b.csrf("/portal/operator/customers")
@@ -121,7 +125,8 @@ func TestOperatorPermanentlyDeletesExactClosedWorkspace(t *testing.T) {
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings WHERE workspace_id='fixture-workspace')
  AND NOT EXISTS (SELECT 1 FROM portal_invitations WHERE client_id='fixture-workspace')
  AND NOT EXISTS (SELECT 1 FROM portal_asked_kinds)
- AND NOT EXISTS (SELECT 1 FROM portal_project_progress_answers),
+ AND NOT EXISTS (SELECT 1 FROM portal_project_progress_answers)
+ AND NOT EXISTS (SELECT 1 FROM portal_news_sites) AND NOT EXISTS (SELECT 1 FROM portal_news_posts),
  EXISTS (SELECT 1 FROM portal_workspaces WHERE id='closed-sibling'),
  EXISTS (SELECT 1 FROM portal_customer_account_closures c JOIN portal_membership_transitions h
  ON h.incarnation=c.membership_event WHERE h.client_id='fixture-workspace'),

@@ -55,6 +55,8 @@ func seedEveryRelation(t *testing.T) (*browserFixture, string) {
 		`INSERT INTO portal_asked_kinds(id,client_id,kind) SELECT request_id,client_id,'shop' FROM portal_orders WHERE id=$1`,
 		`INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject) SELECT request_id,client_id,1,'AAAAAAAAAAAAAAAAAAAAAAAAAA','awaiting-input','https://fixture.invalid','reset-operator' FROM portal_orders WHERE id=$1`,
 		`INSERT INTO portal_project_progress_answers(request_id,client_id,revision,note_version,outcome,details) SELECT request_id,client_id,1,0,'answer','Fictional answer' FROM portal_orders WHERE id=$1`,
+		`INSERT INTO portal_news_sites(request_id,client_id,address,languages) SELECT request_id,client_id,'AAAAAAAAAAAAAAAAAAAAAAAAAA','da' FROM portal_orders WHERE id=$1`,
+		`INSERT INTO portal_news_posts(request_id,client_id,post,submission_key,version,day,texts) SELECT request_id,client_id,'fictional','AAAAAAAAAAAAAAAAAAAAAAAAAA','AAAAAAAAAAAAAAAAAAAAAAAAAA','2026-01-05','{}' FROM portal_orders WHERE id=$1`,
 	} {
 		if _, err := migrator.Exec(t.Context(), seed, order); err != nil {
 			t.Fatal("fixture billing row unavailable", err)
@@ -78,7 +80,7 @@ func TestFixtureResetClearsEveryRelation(t *testing.T) {
 		"portal_invoices", "portal_credit_transfers", "portal_credit_revisions",
 		"portal_membership_transitions", "portal_work_approvals", "portal_work_revocations", "portal_work_current",
 		"portal_orders", "portal_order_charges", "portal_invoice_mails", "portal_numina_contacts", "portal_card_checkouts", "portal_stripe_events",
-		"portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_card_money", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_launch_places", "portal_asked_kinds", "portal_project_progress_answers", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals",
+		"portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_card_money", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_launch_places", "portal_asked_kinds", "portal_project_progress_answers", "portal_news_sites", "portal_news_posts", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals",
 	}
 	for _, table := range tables {
 		var count int
