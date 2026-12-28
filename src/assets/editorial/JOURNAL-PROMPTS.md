@@ -241,3 +241,8 @@ unlabelled rules, and a short green pencil on a dark textured workbench. Use a r
 and charcoal palette, warm off-white paper, soft natural side light, tactile paper grain, and a
 clean, lightly illustrated editorial finish. Landscape 3:2, key objects centered with room for a
 2:1 crop. No words, prices, numbers, logos, people, brands, or watermark. One image.
+
+## `journal-website-maintenance.webp`
+
+Stylized editorial illustration for a bilingual small-business guide about maintaining a website after launch. A dark charcoal workshop desk viewed obliquely from above, with a compact open laptop showing a simple abstract green webpage and a folded green maintenance checklist with plain unlettered boxes.
+A single brass screwdriver is beside the checklist. The objects read clearly at thumbnail size. Soft directional lighting, restrained deep green and warm brass accents, tactile paper and matte surfaces, restrained palette. Wide landscape composition with useful crop margin on all sides. No text, numbers, logos or watermarks.
