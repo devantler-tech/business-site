@@ -1,3 +1,4 @@
+import readings from 'virtual:journal-reading'
 import { business } from '#lib/business.server.ts'
 import { formatDkk, launchSetupOf } from '../../../src/components/business/business-copy'
 
@@ -38,6 +39,13 @@ export function publishedOfferOf (locale: 'en' | 'da', id: 'website' | 'app'): {
       launchNote: business.launchNote(locale)
     }
   }
+}
+
+/** The post that helps a buyer decide, in the page's language. It is missing until its time. */
+export function guideOf (locale: 'en' | 'da', id: string): { href: string, title: string } | null {
+  const path = `${locale === 'da' ? '/da' : ''}/blog/${id}/`
+  const guide = readings?.find(reading => reading.path === path)
+  return guide ? { href: guide.path, title: guide.title } : null
 }
 
 /** An email draft with its own subject, so enquiries from each page can be told apart. */

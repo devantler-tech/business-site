@@ -22,8 +22,9 @@
     journalSlug = "",
     customSocialMetadata = false,
     listed = true,
+    translated = false,
     children,
-  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "websites" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; listed?:boolean; children: Snippet } = $props();
+  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "websites" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; listed?:boolean; translated?:boolean; children: Snippet } = $props();
   const frame = getContext<() => BusinessFrame>(businessFrameContext);
   let business = $derived(frame());
   // Click events for contact and sign-in links; no attributes while statistics are off. The
@@ -67,7 +68,8 @@
   let portal = $derived(portalCopy[locale]);
   let home = $derived(locale === "da" ? "/da/" : "/");
   let publishedHome = $derived(`https://devantler.tech${home}`);
-  let englishOnly = $derived(page === "journal");
+  // Journal pages are in English, except a post that also has a Danish version.
+  let englishOnly = $derived(page === "journal" && !translated);
   let suffix = $derived(page === "home" ? "" : page === "journal" ? `blog/${journalSlug ? `${journalSlug}/` : journalPage > 1 ? `${journalPage}/` : ""}` : `${page}/`);
 </script>
 

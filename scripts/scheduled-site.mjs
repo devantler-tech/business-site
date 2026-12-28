@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { scheduledMoments, scheduledPosts } from "../src/data/journal.mjs";
+import { danishPosts, scheduledMoments, scheduledPosts } from "../src/data/journal.mjs";
 import { parseMoment, siteMoment } from "../src/data/schedule.mjs";
 
 /** @param {string} root */
@@ -35,8 +35,14 @@ const versions = site => {
   return (existsSync(root) ? readdirSync(root).sort() : []).map(folder => ({ folder, root: join(root, folder) }));
 };
 
+/** Every post with a schedule, with the title of its Danish version if it has one. */
+const scheduledVersions = () => {
+  const danish = new Map(danishPosts(Infinity).map(post => [new URL(post.href).pathname, post.title]));
+  return scheduledPosts().map(post => ({ ...post, danishTitle: danish.get(`/da/blog/${post.id}/`) }));
+};
+
 /** Stop a package that shows a post before its time, or does not show it from then on.
- * @param {string} site @param {{id:string,title:string,cover:string,from:string}[]} posts @param {number} at */
+ * @param {string} site @param {{id:string,title:string,cover:string,from:string,danishTitle?:string}[]} posts @param {number} at */
 export function checkScheduled(site, posts, at) {
   const waiting = posts.filter(({ from }) => Date.parse(from) > at);
   const later = versions(site);
@@ -44,10 +50,11 @@ export function checkScheduled(site, posts, at) {
   for (const { root, folder } of [{ folder: "", root: site }, ...later]) {
     const own = files(root).filter(name => folder || !name.startsWith(".scheduled/"));
     const label = folder || "The ordinary site";
-    for (const { id, title, cover, from } of waiting) {
-      const page = `blog/${id}/index.html`;
+    for (const { id, title, cover, from, danishTitle } of waiting) {
+      const pages = [`blog/${id}/index.html`, ...(danishTitle ? [`da/blog/${id}/index.html`] : [])];
       if (folder >= folderOf(from)) {
-        assert.ok(own.includes(page), `${label} lacks the post ${id}`);
+        for (const page of pages) assert.ok(own.includes(page), `${label} lacks the ${page.startsWith("da/") ? "Danish version of the " : ""}post ${id}`);
+        if (danishTitle && folder === folderOf(from)) assert.ok(readFileSync(join(root, "sitemap-0.xml")).includes(`/da/blog/${id}/`), `${label}: sitemap-0.xml does not name the Danish version of the post ${id}`);
         if (folder === folderOf(from)) for (const name of ["blog/index.html", "blog/rss.xml", "sitemap-0.xml"]) {
           assert.ok(own.includes(name) && readFileSync(join(root, name)).includes(id), `${label}: ${name} does not name the post ${id}`);
         }
@@ -55,7 +62,7 @@ export function checkScheduled(site, posts, at) {
       }
       for (const name of own) {
         const body = readFileSync(join(root, name));
-        for (const sign of [id, title, cover]) assert.ok(!name.includes(sign) && !body.includes(sign), `${label} shows the post ${id} before its time: ${name} contains "${sign}"`);
+        for (const sign of [id, title, cover, ...(danishTitle ? [danishTitle] : [])]) assert.ok(!name.includes(sign) && !body.includes(sign), `${label} shows the post ${id} before its time: ${name} contains "${sign}"`);
       }
     }
   }
@@ -66,6 +73,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const [action, later, site, moment] = process.argv.slice(2);
   if (action === "moments") for (const value of scheduledMoments()) console.log(value);
   else if (action === "add" && later && site && moment) console.log(`Scheduled for ${moment}: ${addScheduled(later, site, moment).length} files`);
-  else if (action === "check" && later && !site) console.log(`Hidden until their time: ${checkScheduled(later, scheduledPosts(), siteMoment())} posts`);
+  else if (action === "check" && later && !site) console.log(`Hidden until their time: ${checkScheduled(later, scheduledVersions(), siteMoment())} posts`);
   else throw new Error("Use: moments | add <later build> <packaged site> <moment> | check <packaged site>");
 }

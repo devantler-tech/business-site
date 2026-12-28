@@ -152,7 +152,7 @@ promised SLA.
 Every build verifies the emitted English and Danish pages, including rankings, prices, inquiry,
 appearance, historical bookmarks and images.
 
-The same Svelte shell serves Home, About, Projects and the English Journal.
+The same Svelte shell serves Home, About, Projects, the English Journal and the Danish versions of its posts for buyers.
 All main, topic and author archives remain local; the main archive has five-post pagination,
 and filtered archives contain every matching post. Each native card title remains the single
 keyboard destination. The shared card controller leaves nested controls and reading surfaces alone.
@@ -391,6 +391,24 @@ sitemap may name the post, its title or its cover before its time. At its time t
 the Journal, the feed and the sitemap must name it. If the check fails, its message names the post, the
 version of the site and the file. Look at what your change made that file say. Never move `visibleFrom`
 to get past it.
+
+### Give a post a Danish version
+
+Only posts for buyers get one. Technical posts stay in English, and there is no Danish list or feed.
+
+Put the text in `src/content/docs/da/blog/` under the same file name as the English post, with three fields:
+
+```yaml
+title: "Det skal du have klar, før du bestiller en hjemmeside"
+description: "…"
+coverAlt: "Illustration af …"
+```
+
+Write it for Danish readers instead of translating word for word, and link to the Danish pages. The date,
+`visibleFrom`, the author and the cover come from the English post, so both appear at the same time. The
+build stops if the English post is missing or a draft. The two pages then link to each other as language
+versions, and the check of hidden posts covers the Danish title and page too. Tables and diagrams aren't
+supported yet, because the controls around them only have English labels.
 
 Publication cadence is a prompt to review opportunities, never a reason to create filler. Record the
 intended reader outcome before publishing and revisit privacy-safe aggregate signals after the chosen

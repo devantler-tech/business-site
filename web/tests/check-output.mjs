@@ -1,6 +1,7 @@
 // cspell:words introduktions
 import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
+import { readingPaths } from "../../src/data/journal-reading.mjs";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
 import { readerText } from "../../scripts/reader-text.mjs";
@@ -232,6 +233,18 @@ for (const locale of ["en", "da"]) {
   const inquiry = offerInquiry(html);
   assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Forespørgsel om hjemmeside til fast pris" : "Fixed-price website enquiry");
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
+}
+
+/** The website and web-app pages lead to the post for their buyers, in the page's own language, once it is visible. */
+for (const [released, route, id] of /** @type {[boolean, string, string][]} */ ([
+  [websiteOffer, "websites", "what-to-have-ready-before-you-order-a-website"],
+  [webAppOffer, "web-apps", "when-a-web-app-beats-a-shared-spreadsheet"],
+])) for (const locale of ["", "da/"]) {
+  const html = await readOutputPage(`${locale}${route}/index.html`, released, "missing offer page");
+  if (html === null) continue;
+  const links = [...html.matchAll(/href="(\/(?:da\/)?blog\/[^"]+)"/g)].map(([, href]) => href);
+  const guide = `/${locale}blog/${id}/`;
+  assert.deepEqual(links, readingPaths().includes(guide) ? [guide] : [], `the ${locale}${route} page leads to its post only once the post is visible`);
 }
 
 /**

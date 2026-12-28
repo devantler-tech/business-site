@@ -169,9 +169,9 @@ function note(node) {
 
 /** Compile authored Markdown, never execute MDX imports, expressions or components.
  * Images are resolved by the build owner; rendering does not fetch remote resources.
- * @param {string} source @param {{image?:(src:string)=>Promise<Record<string,unknown>>}} options
+ * @param {string} source @param {{image?:(src:string)=>Promise<Record<string,unknown>>,sectionLabel?:string}} options
  */
-export async function renderMarkdownBody(source, {image} = {}) {
+export async function renderMarkdownBody(source, {image, sectionLabel = "Section titled"} = {}) {
   // Satteri drops a leading byte order mark before reporting offsets and reads CR and CRLF as line
   // endings, so the source is normalized once, for both parses.
   source = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -212,7 +212,7 @@ export async function renderMarkdownBody(source, {image} = {}) {
       note(node);
       await visit(node, inTitle || titles.has(node));
       if (/^h[2-6]$/.test(node.tagName)) {
-        const label = `Section titled “${text(node)}”`;
+        const label = `${sectionLabel} “${text(node)}”`;
         const icon = {type:"element",tagName:"svg",properties:{width:16,height:16,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:2},children:[{type:"element",tagName:"path",properties:{d:"M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"},children:[]}]};
         parent.children[index] = {type:"element",tagName:"div",properties:{className:["sl-heading-wrapper",`level-${node.tagName}`]},children:[node,{type:"element",tagName:"a",properties:{className:["sl-anchor-link"],href:`#${node.properties.id}`},children:[{type:"element",tagName:"span",properties:{ariaHidden:"true",className:["sl-anchor-icon"]},children:[icon]},{type:"element",tagName:"span",properties:{className:["sr-only"],dataPagefindIgnore:""},children:[{type:"text",value:label}]}]}]};
       }

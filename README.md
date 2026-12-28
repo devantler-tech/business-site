@@ -3,7 +3,8 @@
 The source for [devantler.tech](https://devantler.tech): an independent software business's
 website, public project catalogue and Journal. Visit the published site to
 explore the work; use this repository to improve its content or presentation. Home, About and
-Projects are available in English and Danish. The Journal and CV are in English.
+Projects are available in English and Danish. The Journal and CV are in English,
+except that posts for buyers can also have a Danish version.
 
 The public site uses SvelteKit's prerendered static output, served by this repository's Go
 runtime on the devantler-tech platform. The same runtime carries a separate, default-off portal
