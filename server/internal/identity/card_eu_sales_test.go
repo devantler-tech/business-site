@@ -295,10 +295,22 @@ func TestCardEURefusedOrderLeavesNoContact(t *testing.T) {
 			setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-card-billing", "portal-eu-sales", "portal-order-intake-paused"),
 				[]any{true, true, true, true, true, true, true, true, true, true})
 		},
-		"another order took the yearly room": func(t *testing.T, b *browserFixture) {
-			fixtureExec(t, migrationDB(t), `BEGIN; SET LOCAL session_replication_role=replica;
+		"another order took the yearly room": func(t *testing.T, _ *browserFixture) {
+			owner := migrationDB(t)
+			// The other customer's request and quote don't matter here, so the order comes without them.
+			fixtureExec(t, owner, `ALTER TABLE portal_orders DROP CONSTRAINT portal_orders_acceptance_id_fkey,
+  DROP CONSTRAINT portal_orders_request_id_client_id_fkey, DISABLE TRIGGER portal_service_order;
  INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from,vat_treatment,vat_country)
- VALUES(repeat('E',26),repeat('E',26),'other-client',repeat('E',26),'https://fixture.invalid','other','card',8750000,0,'2027-01-01','eu-private','DE'); COMMIT`)
+ VALUES(repeat('E',26),repeat('E',26),'other-client',repeat('E',26),'https://fixture.invalid','other','card',8750000,0,'2027-01-01','eu-private','DE');
+ ALTER TABLE portal_orders ENABLE TRIGGER portal_service_order,
+  ADD CONSTRAINT portal_orders_acceptance_id_fkey FOREIGN KEY(acceptance_id) REFERENCES portal_proposal_acceptances(id) NOT VALID,
+  ADD CONSTRAINT portal_orders_request_id_client_id_fkey FOREIGN KEY(request_id,client_id) REFERENCES portal_requests(id,client_id) NOT VALID`)
+			t.Cleanup(func() {
+				if _, err := owner.Exec(context.Background(), `DELETE FROM portal_orders WHERE client_id='other-client';
+ ALTER TABLE portal_orders VALIDATE CONSTRAINT portal_orders_acceptance_id_fkey, VALIDATE CONSTRAINT portal_orders_request_id_client_id_fkey`); err != nil {
+					t.Error(err)
+				}
+			})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
