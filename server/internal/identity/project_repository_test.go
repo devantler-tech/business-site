@@ -3,10 +3,14 @@ package identity
 // cspell:words bageri bygges
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const repositoryPath = progressOperatorPath + "/repository"
@@ -93,12 +97,18 @@ func TestARepositoryThatCannotBelongToTheProjectIsRefused(t *testing.T) {
 	}
 }
 
-func TestAnotherCustomersRepositoryIsRefusedUntilItIsCorrected(t *testing.T) {
-	b, customer := deliveredWithoutRepository(t)
-	owner := migrationDB(t)
+// addOtherCustomersProject adds a project that belongs to another customer.
+func addOtherCustomersProject(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
 	fixtureExec(t, owner, `INSERT INTO portal_workspaces(id) VALUES('other-workspace') ON CONFLICT DO NOTHING`)
 	fixtureExec(t, owner, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
  VALUES($1,'other-workspace',$1,'website','Other site','Fictional request',clock_timestamp())`, otherFixtureRequest)
+}
+
+func TestAnotherCustomersRepositoryIsRefusedUntilItIsCorrected(t *testing.T) {
+	b, customer := deliveredWithoutRepository(t)
+	owner := migrationDB(t)
+	addOtherCustomersProject(t, owner)
 	other := func(repository string) {
 		fixtureExec(t, owner, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
  VALUES($1,'other-workspace',$2,'fixture','operator')`, otherFixtureRequest, repository)
@@ -115,6 +125,47 @@ func TestAnotherCustomersRepositoryIsRefusedUntilItIsCorrected(t *testing.T) {
 	b.client = customer
 	if !strings.Contains(mustPage(t, b, codeCustomerPath+"?lang=en"), codeOffer) {
 		t.Error("the earlier mistake still keeps the customer from their code")
+	}
+}
+
+func TestTwoCustomersCannotGetTheSameRepositoryAtOnce(t *testing.T) {
+	b, _ := deliveredWithoutRepository(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	owner := migrationDB(t)
+	addOtherCustomersProject(t, owner)
+	form := workNativeForm(t, mustPage(t, b, progressOperatorPath+"?lang=en"), "repository")
+	form.Set("repository", "fictional-project")
+	// Another operator has just recorded it for the other customer, and hasn't committed yet.
+	const repository = "devantler-tech/fictional-project"
+	first, err := owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Rollback(ctx) }()
+	if _, err := first.Exec(ctx, `SELECT pg_advisory_xact_lock($1,hashtext($2))`, projectRepositoryLock, repository); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.Exec(ctx, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
+ VALUES($1,'other-workspace',$2,'fixture','operator')`, otherFixtureRequest, repository); err != nil {
+		t.Fatal(err)
+	}
+	second := make(chan int, 1)
+	go func() {
+		status, _, _ := b.request(http.MethodPost, repositoryPath, form, b.site.URL)
+		second <- status
+	}()
+	waitForFixtureDatabaseLock(ctx, t, b.pool, `SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory'
+ AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND classid=$2::oid
+ AND objid=hashtext($1)::oid AND objsubid=2 AND NOT granted)`, repository, projectRepositoryLock)
+	if err := first.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status := <-second; status != http.StatusConflict {
+		t.Errorf("the second entry returned %d", status)
+	}
+	if got := projectRepositories(t); got != "" {
+		t.Errorf("both customers have the repository: %q", got)
 	}
 }
 

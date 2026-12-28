@@ -16,11 +16,15 @@ func (d projectProposal) AlreadyRuns() bool {
 	return d.Service.Kind == proposalServiceSoftware && d.OneTimeMinor == 0 && d.MonthlyMinor > 0 && d.Service.DeliveryDays == 0
 }
 
+// allowsAddon keeps work with a one-time price out of an offer to host an application
+// that already runs. That offer has no delivery time, so new work needs its own offer.
+func (d projectProposal) allowsAddon(kind string) bool { return kind == "monthly" || !d.AlreadyRuns() }
+
 // alreadyRunsOffer is AlreadyRuns for the row p of portal_proposals.
 const alreadyRunsOffer = `coalesce(p.service_kind='software' AND p.one_time_minor=0 AND p.monthly_minor>0 AND p.delivery_days IS NULL,false)`
 
-// takenOverOrder reports that the order o only takes over an application. An add-on
-// with its own price is work that we deliver, so that order is not one.
+// takenOverOrder reports that the order o only takes over an application. An order with
+// a one-time price is work that we deliver, so it is never one.
 const takenOverOrder = `(o.one_time_minor=0 AND EXISTS (SELECT 1 FROM portal_proposal_acceptances a
   JOIN portal_proposals p ON (p.request_id,p.client_id,p.version)=(a.request_id,a.client_id,a.proposal_version)
   WHERE a.id=o.acceptance_id AND ` + alreadyRunsOffer + `))`

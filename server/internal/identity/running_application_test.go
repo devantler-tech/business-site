@@ -39,9 +39,9 @@ func runningOffer(t *testing.T, b *browserFixture, lang string) url.Values {
 	return form
 }
 
-// orderRunningApplication brings the offer to an order, and returns what the customer
-// read on the page they ordered from.
-func orderRunningApplication(t *testing.T, b *browserFixture, lang string) string {
+// acceptRunningApplication brings the offer to the customer's order form, and returns the
+// form with the page around it.
+func acceptRunningApplication(t *testing.T, b *browserFixture, lang string) (url.Values, string) {
 	t.Helper()
 	saveFixtureProposal(t, b, runningOffer(t, b, lang))
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
@@ -57,6 +57,14 @@ func orderRunningApplication(t *testing.T, b *browserFixture, lang string) strin
 	insertFixtureClientContact(t, b)
 	order, page := orderFormFields(t, b, lang)
 	order.Set("collection", "invoice")
+	return order, page
+}
+
+// orderRunningApplication orders the offer, and returns what the customer read on the
+// page they ordered from.
+func orderRunningApplication(t *testing.T, b *browserFixture, lang string) string {
+	t.Helper()
+	order, page := acceptRunningApplication(t, b, lang)
 	if status, _, _ := b.request(http.MethodPost, runningCustomerPath+"/orders", order, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("ordering without a delivery time returned %d", status)
 	}
@@ -127,6 +135,33 @@ func TestARunningApplicationIsOrderedAndTakenOverWithoutADelivery(t *testing.T) 
 				t.Error("the customer's page speaks of a delivery")
 			}
 		})
+	}
+}
+
+func TestATakeoverOffersNoNewWorkBesideIt(t *testing.T) {
+	b := proposalFixture(t)
+	runningFlags(t, b)
+	order, _ := acceptRunningApplication(t, b, "en")
+	page := mustPage(t, b, runningCustomerPath+"?lang=en&edit-addons=1")
+	if !strings.Contains(page, `name="addon" value="email"`) || strings.Contains(page, `name="addon" value="language"`) {
+		t.Error("the order form offers new work, or lost the monthly add-ons")
+	}
+	work, known := findAddon("language")
+	if !known {
+		t.Fatal("the catalogue lost its one-time add-on")
+	}
+	price := orderAddon{ID: work.ID, Kind: work.Kind, Quantity: 1, UnitMinor: work.Price * 100}
+	order.Set("addon", price.Value())
+	if status, _, _ := b.request(http.MethodPost, runningCustomerPath+"/orders", order, b.site.URL); status == http.StatusSeeOther {
+		t.Error("new work was ordered without a delivery time")
+	}
+	var orders int
+	if err := migrationDB(t).QueryRow(t.Context(), `SELECT count(*) FROM portal_orders`).Scan(&orders); err != nil || orders != 0 {
+		t.Errorf("%d orders were recorded: %v", orders, err)
+	}
+	page = mustPage(t, b, runningCustomerPath+"?lang=en&addon=language")
+	if !strings.Contains(page, "That combination of add-ons is unavailable") {
+		t.Error("a link with new work leads to an order form")
 	}
 }
 

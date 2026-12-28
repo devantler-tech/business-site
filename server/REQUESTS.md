@@ -80,8 +80,8 @@ delivery time is otherwise required. The customer still asks for the hosting to 
 at once, because the right to withdraw applies to it as well. The operator records the
 application as taken over with the same step as a delivery (`closeout`). The customer
 then gets no email about a delivery, no question about one and no invitation to review
-it, and the weekly numbers don't count it as delivered. An order with an add-on that
-has a one-time price is a delivery as usual.
+it, and the weekly numbers don't count it as delivered. Add-ons with a monthly price can
+be ordered with it. New work can't, because it needs an offer with its own delivery time.
 
 ## Operator review
 
