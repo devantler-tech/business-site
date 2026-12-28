@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "parse5";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { listedJournalPaths } from "../../src/data/journal.mjs";
+import { danishListPaths, listedJournalPaths } from "../../src/data/journal.mjs";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
 import { identityEntries, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased, websiteOfferEntries, websiteOfferReleased } from "../src/public-routes.ts";
 
@@ -82,7 +82,7 @@ export function assertSitemap(candidate, baseline) {
     ...(integrationOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_INTEGRATION_OFFER_PAGE) ? integrationOfferEntries : []),
     ...(webAppOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_WEB_APP_OFFER_PAGE) ? webAppOfferEntries : []),
     ...(websiteOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE) ? websiteOfferEntries : []),
-    ...listedJournalPaths(), ...readingPaths(),
+    ...listedJournalPaths(), ...danishListPaths(), ...readingPaths(),
   ].map(path => origin + path);
   assert.ok(expected.length > 10,"Public discovery baseline must contain real route coverage");
   assert.equal(new Set(actual).size,actual.length,"Public discovery duplicate sitemap entry");

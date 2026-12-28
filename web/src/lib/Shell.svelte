@@ -68,7 +68,9 @@
   let portal = $derived(portalCopy[locale]);
   let home = $derived(locale === "da" ? "/da/" : "/");
   let publishedHome = $derived(`https://devantler.tech${home}`);
-  // Journal pages are in English, except a post that also has a Danish version.
+  // The Danish list opens with the first Danish post. Until then the menu leads to the English one.
+  let danishList = $derived(locale === "da" && business.danishJournal);
+  // Journal pages are in English, except the list and the posts that also have a Danish version.
   let englishOnly = $derived(page === "journal" && !translated);
   let suffix = $derived(page === "home" ? "" : page === "journal" ? `blog/${journalSlug ? `${journalSlug}/` : journalPage > 1 ? `${journalPage}/` : ""}` : `${page}/`);
 </script>
@@ -115,7 +117,7 @@
       <a href={`${home}#services`}>{t.services}</a><a href={`${home}projects/`} aria-current={page === "projects" ? "page" : undefined}>{t.projects}</a><a
         href={locale === "da" ? "/da/about/" : "/about/"}
         aria-current={page === "about" ? "page" : undefined}>{t.about}</a
-      ><a href="/blog/" aria-current={page === "journal" ? "page" : undefined}>{t.journal}</a><a href={`${home}#contact`} {...track(statisticsEvents.contact, { location: "header" })}>{t.contact}</a>
+      ><a href={danishList ? "/da/blog/" : "/blog/"} aria-current={page === "journal" ? "page" : undefined}>{danishList ? "Journal" : t.journal}</a><a href={`${home}#contact`} {...track(statisticsEvents.contact, { location: "header" })}>{t.contact}</a>
       <a class="client-login" href={portal.href} {...track(statisticsEvents.login, { location: "header" })}>{portal.login}</a>
     </nav>
     <div class="controls">
