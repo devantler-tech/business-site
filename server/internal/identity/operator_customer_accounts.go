@@ -27,6 +27,8 @@ type customerAccountRow struct {
 	Deadline                  *time.Time
 	Delete                    bool       // nobody uses the account, and the portal knows it only as a customer's
 	DeleteBy                  *time.Time // its last day, or nil when the portal has no record of it
+	Unfinished                bool       // the person signed up without an invitation and never signed in
+	EmptyWorkspace            string     // the workspace that sign-up opened, until it is closed
 }
 
 type customerAccountWorkspace struct {
@@ -433,6 +435,8 @@ type customerWorkspaceAccess struct {
 	Deadline, WorkspaceCreated        *time.Time
 	Delete                            bool
 	DeleteBy                          *time.Time
+	Unfinished                        bool
+	EmptyWorkspace                    string
 }
 
 // The accounts to delete and their last days come from the same facts as the daily
@@ -460,9 +464,17 @@ const customerAccountAccessSQL = `WITH facts AS (` + customerRetentionFactsSQL +
   WHERE h.issuer=$1 AND h.subject=person.subject
  ) THEN person.last_day END, w.created_at,
  person.unused AND NOT EXISTS (SELECT 1 FROM portal_customer_deletions d WHERE d.issuer=$1 AND d.subject=person.subject) AND` + retentionCustomerOnlySQL + `,
- person.last_day
+ person.last_day,
+ person.unused AND NOT person.former AND signed_up.workspace_id IS NOT NULL,
+ CASE WHEN person.unused AND NOT person.former AND signed_up.closed_at IS NULL THEN COALESCE(signed_up.workspace_id,'') ELSE '' END
  FROM facts AS person
  LEFT JOIN open_access a ON a.subject=person.subject
+ LEFT JOIN LATERAL (
+  SELECT s.workspace_id,s.closed_at FROM portal_invitations i
+  JOIN portal_workspace_settings s ON s.workspace_id=i.client_id
+  WHERE i.issuer=$1 AND i.subject=person.subject AND s.signed_up_at IS NOT NULL
+  ORDER BY s.signed_up_at DESC LIMIT 1
+ ) signed_up ON true
  LEFT JOIN portal_workspaces w ON w.id=a.client_id
  WHERE NOT EXISTS (SELECT 1 FROM portal_memberships op WHERE op.issuer=$1 AND op.subject=person.subject AND op.role='operator')
  ORDER BY a.name,a.client_id`
@@ -513,7 +525,8 @@ func accountRow(account customeridentity.Account, access []customerWorkspaceAcce
 			name = "Kunde uden navn"
 		}
 	}
-	row := customerAccountRow{Subject: access[0].Subject, Name: name, Email: email, Delete: access[0].Delete, DeleteBy: access[0].DeleteBy}
+	row := customerAccountRow{Subject: access[0].Subject, Name: name, Email: email, Delete: access[0].Delete, DeleteBy: access[0].DeleteBy,
+		Unfinished: access[0].Unfinished, EmptyWorkspace: access[0].EmptyWorkspace}
 	var member, invited, revoked bool
 	for _, record := range access {
 		if record.Workspace == "" {

@@ -63,12 +63,14 @@
         <a class="operator-workspace-row" href="{{.URL}}">
           {{template "operator-person" .}}
           <span class="operator-workspace-counts">
+            {{if .Unfinished}}<span>{{if eq $.Lang "da"}}Bad selv om kontoen, men blev aldrig færdig{{else}}Signed up, but never finished{{end}}</span>{{end}}
             {{if .Overdue}}<span class="operator-status">{{if eq $.Lang "da"}}Overskredet{{else}}Overdue{{end}}</span>{{end}}
             {{if .DeleteBy}}<span>{{if eq $.Lang "da"}}Sidste dag{{else}}Last day{{end}} <time datetime="{{.DeletionDate}}">{{.DeletionDate}}</time></span>
             {{else}}<span>{{if eq $.Lang "da"}}Ingen dato. Tjek først, at kontoen er en kundes.{{else}}No date. First check that it is a customer's.{{end}}</span>{{end}}
           </span>
           <span class="operator-workspace-chevron" aria-hidden="true">›</span>
         </a>
+        {{with .EmptyWorkspace}}<a class="operator-secondary" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{.}}&amp;view=close">{{if eq $.Lang "da"}}Luk det tomme arbejdsområde{{else}}Close the empty workspace{{end}}</a>{{end}}
       </li>
       {{end}}
     </ul>
