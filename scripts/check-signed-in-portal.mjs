@@ -1277,6 +1277,16 @@ async function ownView(page, request) {
   return page.locator("main").innerText();
 }
 
+async function openAfterPortalRestart(page, url) {
+  try {
+    return await page.goto(url);
+  } catch (error) {
+    // Docker can notify Chromium of a network change as the old container goes away.
+    if (!(error instanceof Error) || !error.message.includes("net::ERR_NETWORK_CHANGED")) throw error;
+  }
+  return page.goto(url);
+}
+
 const workspaceOf = (request) =>
   sql(`\\connect portal\nSELECT client_id FROM portal_requests WHERE id='${request}';\n`).toString().trim();
 
@@ -1479,9 +1489,9 @@ async function strangers(browser, office, restart) {
   await deliversProject(office, sara, dan);
 
   await restart(false);
-  assert.equal((await visitor.goto(`${portal}/sign-up`)).status(), 404, "sign-up is still open");
+  assert.equal((await openAfterPortalRestart(visitor, `${portal}/sign-up`)).status(), 404, "sign-up is still open");
   for (const person of [sara, dan]) {
-    const answer = await person.page.goto(`${portal}/requests/${person.request}?lang=${person.lang}`);
+    const answer = await openAfterPortalRestart(person.page, `${portal}/requests/${person.request}?lang=${person.lang}`);
     assert.equal(answer.status(), 200, "switching sign-up off signed a customer out");
     assert.ok((await person.page.locator("main").innerText()).includes(person.title));
   }
