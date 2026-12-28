@@ -149,6 +149,6 @@ than scaling another PNG.
 
 `editorial/journal-website-handover.webp` was generated with OpenAI ImageGen on 2026-12-28 and resized
 and encoded to an opaque 1440 × 810 WebP with Sharp 0.35.6. The English and Danish supplier handover
-articles use the same cover. The prompt requested a photoreal editorial still life with a plain blue
+articles use the same cover. The prompt requested a lifelike editorial still life with a plain blue
 envelope, an unlabelled checklist, brass paper clips and a pen on a dark oak desk in soft afternoon
 light, with no logos or lettering.
