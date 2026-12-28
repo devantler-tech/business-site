@@ -164,3 +164,68 @@ for (const [lang, question] of [['en', 'Did you mean'], ['da', 'Mente du']]) {
     }
   });
 }
+
+test('a photo is drawn again, small enough for the website and the right way up', async () => {
+  const drawn = [];
+  const canvas = {
+    getContext: () => ({
+      fillRect: () => {},
+      drawImage: (_, x, y, width, height) => drawn.push([x, y, width, height]),
+    }),
+    toBlob: (done, type) => done(new Blob(['a smaller picture'], { type })),
+  };
+  class DataTransfer {
+    files = [];
+    items = { add: file => this.files.push(file) };
+  }
+  const photo = new File(['a large photo'], 'IMG_0001.jpg', { type: 'image/jpeg' });
+  for (const [width, height, want] of [
+    [4032, 3024, [1280, 960]],
+    [3024, 4032, [960, 1280]],
+    [640, 480, [640, 480]],
+    [9000, 1, [1280, 1]],
+  ]) {
+    const page = vm.createContext({
+      createImageBitmap: async () => ({ width, height, close: () => {} }),
+      DataTransfer,
+      document: { createElement: () => canvas, querySelector: () => null, querySelectorAll: () => [] },
+      File,
+    });
+    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
+    const [sent] = await page.smallerPicture(photo, 1280);
+    assert.deepEqual([canvas.width, canvas.height], want);
+    assert.deepEqual(drawn.at(-1), [0, 0, ...want]);
+    assert.equal(sent.name, 'IMG_0001.jpg');
+    assert.equal(sent.type, 'image/jpeg');
+    assert.equal(await sent.text(), 'a smaller picture');
+  }
+});
+
+test('a chosen file is sent only when it became a picture', async () => {
+  for (const [broken, message] of [[false, ''], [true, 'Choose a JPEG or PNG picture.']]) {
+    let change;
+    const field = {
+      addEventListener: (_, listener) => { change = listener; },
+      dataset: { pictureSide: '1280' },
+      files: [new File(['chosen'], 'chosen.png')],
+      setCustomValidity: said => { field.said = said; },
+    };
+    const page = vm.createContext({
+      createImageBitmap: async () => { if (broken) throw new Error('not a picture'); return { width: 10, height: 10, close: () => {} }; },
+      DataTransfer: class { files = []; items = { add: file => this.files.push(file) }; },
+      document: {
+        createElement: () => ({ getContext: () => ({ fillRect: () => {}, drawImage: () => {} }), toBlob: done => done(new Blob(['drawn'])) }),
+        documentElement: { lang: 'en' },
+        querySelector: () => null,
+        querySelectorAll: wanted => wanted.includes('data-picture-side') ? [field] : [],
+      },
+      File,
+    });
+    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
+    const ready = change();
+    assert.equal(field.said, 'Wait a moment while the picture is made smaller.');
+    await ready;
+    assert.equal(field.said, message);
+    assert.equal(await field.files[0].text(), broken ? 'chosen' : 'drawn');
+  }
+});

@@ -200,8 +200,14 @@ the posts and never writes to the website's repository.
   post, the newest first. It needs no sign-in, because the posts are public. The texts are plain text, so the website
   must escape them. A post without a text in every language is left out until it has one.
 - **Who can write:** a current member of the project's workspace. A closed workspace has no news page and no list.
+- **A picture:** each post can have one, with words of up to 150 characters for what it shows in each language
+  (migration v136). The page draws the chosen photo again in the browser, at most 1,280 pixels across and down, so a
+  large photo is never sent. The portal opens only a JPEG or PNG of that size and keeps a new JPEG of at most 200 kB.
+  Nothing else in the file is kept, such as where the photo was taken. The list names the picture in `picture`, and the
+  website fetches it at `GET /portal/news/{address}/{picture}`. The name ends with the start of the picture's
+  SHA-256, so the website can refuse a damaged one, and another picture gets another name. A picture goes with its post.
 
-Pictures and the website's own part, which fetches the list, are still to come (business-site#1987).
+The website's own part is in the application template (business-site#1987).
 
 ## Download the code of a delivered project
 
