@@ -494,6 +494,7 @@ func (v *customerViews) finish() {
 	v.open("/requests/" + website + "?lang=en&addon=" + addon[1])
 	v.submit("/requests/{id}/orders", website, func(form url.Values) { form.Set("collection", "invoice") })
 	v.withdrawPaceChange(website)
+	v.answerQuestion(website)
 	v.deliver(website)
 	v.open("/requests/" + website + "?lang=da")
 	v.open("/requests/" + website + "?lang=en")
@@ -611,6 +612,21 @@ func (v *customerViews) acknowledgePaceChange(website string) {
 	delete(v.todo, pattern)
 	if status := v.each(http.MethodGet, v.target, nil); status != http.StatusOK {
 		v.t.Fatalf("read the confirmed Pace change: %d", status)
+	}
+}
+
+// answerQuestion answers what the project waits for.
+func (v *customerViews) answerQuestion(id string) {
+	v.t.Helper()
+	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		fixtureExec(v.t, owner, `INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject,recorded_at)
+ SELECT id,client_id,1,$2,'awaiting-input','fixture','operator','2026-01-05T13:15:00Z' FROM portal_requests WHERE id=$1`, id, secret())
+	}
+	v.open("/requests/" + id + "?lang=da")
+	v.open("/requests/" + id + "?lang=en")
+	v.submit("/requests/{id}/progress-answer", id, func(form url.Values) { form.Set("details", "Fictional opening hours.") })
+	if !strings.Contains(v.page[0], "Fictional opening hours.") {
+		v.t.Fatal("the customer could not read their answer")
 	}
 }
 

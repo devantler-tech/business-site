@@ -1005,3 +1005,9 @@ permissions don't change. Apply v129 to both stores before deploying the runtime
 The migration gives the list from v115 room for an offer without an answer and a request without an offer. Nothing is
 backfilled, but what has waited for less than two weeks is announced. The runtime's permissions don't change. Apply v130
 to both stores before deploying the runtime.
+
+## v131 saves what the customer answers when their project waits
+
+The migration adds a table with one answer per shared status, and gives the list from v115 room for the email about it.
+An answer keeps the version of the text the customer saw, and goes with its status and its request. Nothing is
+backfilled. The runtime may read and add rows, never change them. Apply v131 to both stores before deploying the runtime.

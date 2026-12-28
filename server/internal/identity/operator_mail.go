@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words svaret annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning venter ventet arbejdsdage venligt spørgsmål hjælpe videre
+// cspell:words svaret ventede annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning venter ventet arbejdsdage venligt spørgsmål hjælpe videre
 
 import (
 	"context"
@@ -41,6 +41,7 @@ var operatorMailTexts = map[string][2]string{
 	"order":           {"Ny bestilling i portalen", "En kunde har afgivet en bestilling."},
 	"withdrawal":      {"En kunde har fortrudt en aftale", "En kunde har fortrudt en aftale."},
 	"feedback":        {"En kunde har svaret på en levering", "En kunde har svaret på en levering og har brug for dig."},
+	"answer":          {"En kunde har svaret i et projekt", "Et projekt ventede på en kunde, og kunden har nu svaret."},
 	"cancelled":       {"En kunde har annulleret en forespørgsel", "En kunde har annulleret sin forespørgsel."},
 	"hosting-ended":   {"En kunde har opsagt hosting", "En kunde har opsagt hosting."},
 	"pace-ended":      {"En kunde har opsagt Pace", "En kunde har opsagt Pace."},
@@ -76,6 +77,8 @@ var queueOperatorMail = `INSERT INTO portal_operator_mails(kind,request_id,versi
  SELECT 'withdrawal',o.request_id,0 FROM portal_order_withdrawals w JOIN portal_orders o ON o.id=w.order_id WHERE w.withdrawn_at>clock_timestamp()-interval '7 days'
  UNION ALL
  SELECT 'feedback',request_id,0 FROM portal_project_feedback WHERE outcome<>'works' AND received_at>clock_timestamp()-interval '7 days'
+ UNION ALL
+ SELECT 'answer',request_id,revision::integer FROM portal_project_progress_answers WHERE received_at>clock_timestamp()-interval '7 days'
  ON CONFLICT DO NOTHING`
 
 // queueReportMail finds the reports that have no email yet. The reports that arrive
