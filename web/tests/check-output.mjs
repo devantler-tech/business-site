@@ -7,6 +7,7 @@ import { parse } from "parse5";
 import { readerText } from "../../scripts/reader-text.mjs";
 import { launchOffered } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
+import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
 /** @param {import("parse5").DefaultTreeAdapterTypes.Element} element @param {string} name */
 const attributeOf = (element, name) => element.attrs.find(value => value.name === name)?.value;
@@ -124,30 +125,22 @@ for (const [path, locale, title] of pages) {
 
 /**
  * Read one localized offer page and check its language, heading, title, addresses and price card link.
- * @param {boolean} released @param {string} locale @param {string} route @param {string} title @param {string} priceCard
+ * @param {boolean} released @param {"en"|"da"} locale @param {keyof typeof serviceEnquiries} route @param {string} priceCard
  */
-async function readOfferPage(released, locale, route, title, priceCard) {
+async function readOfferPage(released, locale, route, priceCard) {
   const home = locale === "da" ? "/da/" : "/";
   const path = `${home}${route}/`;
   const html = await readOutputPage(`${path.slice(1)}index.html`, released, `missing localized offer: ${path}`);
   if (html === null) return null;
-  assert.ok(html.includes(`<html lang="${locale}">`));
-  assert.equal(html.match(/<h1\b[^>]*>([^<]+)<\/h1>/)?.[1], title, `${path} has its own localized heading`);
+  const offer = serviceEnquiries[route][locale];
+  const inquiry = checkServiceEnquiry(html, path, locale, offer);
+  const { title } = offer;
   assert.ok(html.includes(`<title>${title} | Devantler Tech</title>`));
   assert.ok(html.includes(`rel="canonical" href="https://devantler.tech${path}"`));
   assert.ok(html.includes(`hreflang="en" href="https://devantler.tech/${route}/"`));
   assert.ok(html.includes(`hreflang="da" href="https://devantler.tech/da/${route}/"`));
   assert.ok(html.includes(`href="${home}#${priceCard}"`), "the offer opens the local price card");
-  return html;
-}
-
-/** The offer's email inquiry, addressed to the company. @param {string} html */
-function offerInquiry(html) {
-  const href = html.match(/href="(mailto:[^"]+\?subject=[^"]+)"/)?.[1];
-  assert.ok(href, "the offer has a native email inquiry");
-  const inquiry = new URL(href.replaceAll("&amp;", "&"));
-  assert.equal(inquiry.pathname, "ned@devantler.tech");
-  return inquiry;
+  return { html, inquiry };
 }
 
 /**
@@ -169,14 +162,13 @@ async function assertHomepagePrice(pricing, locale, id) {
   return card;
 }
 
-for (const locale of ["en", "da"]) {
+for (const locale of /** @type {const} */ (["en", "da"])) {
   const home = locale === "da" ? "/da/" : "/";
-  const html = await readOfferPage(integrationOffer, locale, "integrations", locale === "da" ? "Systemintegration til fast pris" : "Fixed-price systems integration", "offer-service");
-  if (html === null) continue;
+  const page = await readOfferPage(integrationOffer, locale, "integrations", "offer-service");
+  if (page === null) continue;
+  const { html, inquiry } = page;
   assert.equal(html.includes(`href="${home}projects/#bookkeeper-integration"`), process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true", "the example links only to a released case");
 
-  const inquiry = offerInquiry(html);
-  assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Forespørgsel om systemintegration" : "Systems integration enquiry");
   assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
     "Hvordan foregår arbejdet i dag?", "Hvilke systemer skal sende og modtage oplysningerne?", "Hvornår skal det være klar? (Valgfrit)",
   ] : [
@@ -184,17 +176,16 @@ for (const locale of ["en", "da"]) {
   ]);
 }
 
-for (const locale of ["en", "da"]) {
+for (const locale of /** @type {const} */ (["en", "da"])) {
   const home = locale === "da" ? "/da/" : "/";
-  const html = await readOfferPage(webAppOffer, locale, "web-apps", locale === "da" ? "Få lavet en webapp til fast pris" : "Fixed-price web app development", "offer-web-app");
-  if (html === null) continue;
+  const page = await readOfferPage(webAppOffer, locale, "web-apps", "offer-web-app");
+  if (page === null) continue;
+  const { html, inquiry } = page;
   assert.equal(html.includes(`href="${home}projects/#workshop-demo"`), process.env.FEATURE_WORKSHOP_CASE_STUDY === "true", "the demo links only to a released case");
   assert.match(html, /CSV/);
 
   await assertHomepagePrice(html.match(/<section\b[^>]*data-web-app-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "app");
 
-  const inquiry = offerInquiry(html);
-  assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Forespørgsel om webapp til fast pris" : "Fixed-price web app enquiry");
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
 }
 
@@ -212,10 +203,11 @@ function questionsIn(html) {
   });
 }
 
-for (const locale of ["en", "da"]) {
+for (const locale of /** @type {const} */ (["en", "da"])) {
   const home = locale === "da" ? "/da/" : "/";
-  const html = await readOfferPage(websiteOffer, locale, "websites", locale === "da" ? "Få lavet en hjemmeside til fast pris" : "Fixed-price website development", "services");
-  if (html === null) continue;
+  const page = await readOfferPage(websiteOffer, locale, "websites", "services");
+  if (page === null) continue;
+  const { html, inquiry } = page;
   const card = await assertHomepagePrice(html.match(/data-website-price[\s\S]*?data-website-answers/)?.[0] ?? "", locale, "website");
   /** The text of each list item, as a reader sees it. @param {string} source */
   const items = source => [...source.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map(([, item]) => readerText(item));
@@ -230,8 +222,6 @@ for (const locale of ["en", "da"]) {
   for (const entry of shown) assert.ok(questionsIn(homePage).includes(entry), `Home gives the same answer: ${entry.slice(0, 60)}`);
   assert.equal(html.includes(`href="${home}projects/#as-coaching-og-vaner"`), process.env.FEATURE_COACHING_CASE_STUDY === "true", "the example links only to a released case");
 
-  const inquiry = offerInquiry(html);
-  assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Forespørgsel om hjemmeside til fast pris" : "Fixed-price website enquiry");
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
 }
 
