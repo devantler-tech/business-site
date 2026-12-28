@@ -58,6 +58,11 @@ export interface OfferInquiry {
   withoutApp: string
 }
 
+/** An email to me with a subject and questions in it. */
+export function draftOf (subject: string, questions: readonly string[]): string {
+  return `${business.inquiryUrl}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(questions.join('\r\n\r\n'))}`
+}
+
 /** The end of an offer page. The email draft has its own subject, so enquiries from each page can be told apart. */
 export function inquiryOf (locale: 'en' | 'da', copy: { closingTitle: string, inquiryLabel: string, subject: string, questions: readonly string[] }): OfferInquiry {
   const { closingTitle: title, inquiryLabel: label, subject, questions } = copy
@@ -67,7 +72,7 @@ export function inquiryOf (locale: 'en' | 'da', copy: { closingTitle: string, in
     intro,
     questions,
     label,
-    href: `${business.inquiryUrl}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(questions.join('\r\n\r\n'))}`,
+    href: draftOf(subject, questions),
     withoutApp: withoutApp(business.inquiryUrl.replace('mailto:', ''))
   }
 }
