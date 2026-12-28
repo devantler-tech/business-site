@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { scheduledMoments } from "../src/data/journal.mjs";
-import { parseMoment } from "../src/data/schedule.mjs";
+import { scheduledMoments, scheduledPosts } from "../src/data/journal.mjs";
+import { parseMoment, siteMoment } from "../src/data/schedule.mjs";
 
 /** @param {string} root */
 const files = root => readdirSync(root, { recursive: true, encoding: "utf8" }).filter(name => statSync(join(root, name)).isFile());
@@ -29,9 +29,43 @@ export function addScheduled(later, site, moment) {
   return changed;
 }
 
+/** Every later version in the package with the pages it adds or changes, oldest first. @param {string} site */
+const versions = site => {
+  const root = join(site, ".scheduled");
+  return (existsSync(root) ? readdirSync(root).sort() : []).map(folder => ({ folder, root: join(root, folder) }));
+};
+
+/** Stop a package that shows a post before its time, or does not show it from then on.
+ * @param {string} site @param {{id:string,title:string,cover:string,from:string}[]} posts @param {number} at */
+export function checkScheduled(site, posts, at) {
+  const waiting = posts.filter(({ from }) => Date.parse(from) > at);
+  const later = versions(site);
+  for (const { id, from } of waiting) assert.ok(later.some(({ folder }) => folder === folderOf(from)), `No version for ${folderOf(from)}, when the post ${id} appears`);
+  for (const { root, folder } of [{ folder: "", root: site }, ...later]) {
+    const own = files(root).filter(name => folder || !name.startsWith(".scheduled/"));
+    const label = folder || "The ordinary site";
+    for (const { id, title, cover, from } of waiting) {
+      const page = `blog/${id}/index.html`;
+      if (folder >= folderOf(from)) {
+        assert.ok(own.includes(page), `${label} lacks the post ${id}`);
+        if (folder === folderOf(from)) for (const name of ["blog/index.html", "blog/rss.xml", "sitemap-0.xml"]) {
+          assert.ok(own.includes(name) && readFileSync(join(root, name)).includes(id), `${label}: ${name} does not name the post ${id}`);
+        }
+        continue;
+      }
+      for (const name of own) {
+        const body = readFileSync(join(root, name));
+        for (const sign of [id, title, cover]) assert.ok(!name.includes(sign) && !body.includes(sign), `${label} shows the post ${id} before its time: ${name} contains "${sign}"`);
+      }
+    }
+  }
+  return waiting.length;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [action, later, site, moment] = process.argv.slice(2);
   if (action === "moments") for (const value of scheduledMoments()) console.log(value);
   else if (action === "add" && later && site && moment) console.log(`Scheduled for ${moment}: ${addScheduled(later, site, moment).length} files`);
-  else throw new Error("Use: moments | add <later build> <packaged site> <moment>");
+  else if (action === "check" && later && !site) console.log(`Hidden until their time: ${checkScheduled(later, scheduledPosts(), siteMoment())} posts`);
+  else throw new Error("Use: moments | add <later build> <packaged site> <moment> | check <packaged site>");
 }

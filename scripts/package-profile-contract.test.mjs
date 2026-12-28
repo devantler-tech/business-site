@@ -74,6 +74,7 @@ test('only the published package builds the site for later moments too', () => {
 --version) echo v24.19.0 ;;
 "scripts/scheduled-site.mjs moments") printf "2027-01-05T06:00:00Z\\n2027-01-26T06:00:00Z\\n" ;;
 "scripts/scheduled-site.mjs add "*) echo "added $5" >> "$BUILDS" ;;
+"scripts/scheduled-site.mjs check "*) test -n "$PUBLIC_SITE_AT" && echo "checked" >> "$BUILDS" ;;
 esac`);
     executable('npm', 'if [ "$1" = --version ]; then echo 11.19.1; exit; fi\nmkdir -p dist\necho "built $PUBLIC_SITE_AT" >> "$BUILDS"');
     const builds = path.join(root, 'builds');
@@ -91,6 +92,7 @@ esac`);
     assert.deepEqual(run('--default'), []);
     assert.deepEqual(run('--production-template'), [
       'built 2027-01-05T06:00:00Z', 'added 2027-01-05T06:00:00Z', 'built 2027-01-26T06:00:00Z', 'added 2027-01-26T06:00:00Z',
+      'checked',
     ]);
   } finally { rmSync(root, { recursive: true }); }
 });
