@@ -99,13 +99,13 @@ func TestRetentionPurgesFormerClientsAfterThreeYears(t *testing.T) {
 	}
 	for _, table := range []string{"portal_memberships", "portal_membership_transitions", "portal_invitations", "portal_contacts", "portal_requests", "portal_proposals",
 		"portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_invoices", "portal_credit_transfers", "portal_credit_revisions",
-		"portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_orders", "portal_numina_contacts", "portal_request_closures"} {
+		"portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_orders", "portal_numina_contacts", "portal_request_closures", "portal_asked_kinds", "portal_project_progress_answers"} {
 		var left int
 		if err := migrator.QueryRow(ctx, "SELECT count(*) FROM public."+table+" WHERE client_id=$1", client).Scan(&left); err != nil || left != 0 {
 			t.Errorf("%s kept %d of the former client's records: %v", table, left, err)
 		}
 	}
-	for _, table := range []string{"portal_order_charges", "portal_invoice_mails", "portal_card_checkouts", "portal_order_ends", "portal_card_cancellations", "portal_charge_reversals",
+	for _, table := range []string{"portal_order_charges", "portal_invoice_mails", "portal_card_checkouts", "portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_card_money",
 		"portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_order_addons", "portal_addon_ends", "portal_addon_removals"} {
 		var left int
 		if err := migrator.QueryRow(ctx, "SELECT count(*) FROM public."+table).Scan(&left); err != nil || left != 0 {

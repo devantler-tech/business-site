@@ -62,26 +62,26 @@ func reviewBillingEnd(o projectOrder, addon *orderAddon, last time.Time, lang st
 		name := addon.Title(lang)
 		r.Summary = "Review ending " + name
 		r.Timing = fmt.Sprintf("%s runs through %s.", name, month)
-		r.Effect = "Hosting and your other add-ons continue under their current terms. You keep delivered work, and existing invoices and payments still apply."
+		r.Effect = "Hosting and any other add-ons continue under their current terms. You keep delivered work, and existing invoices and payments still apply."
 		r.Acknowledgment = "I agree to end this add-on as shown above."
 		r.Button = "End this add-on after " + month
 		if lang == "da" {
 			r.Summary = "Gennemgå opsigelse af " + name
 			r.Timing = fmt.Sprintf("%s fortsætter til og med %s.", name, month)
-			r.Effect = "Hosting og dine øvrige tilvalg fortsætter på de nuværende vilkår. Du beholder leveret arbejde, og eksisterende fakturaer og betalinger gælder fortsat."
+			r.Effect = "Hosting og eventuelle øvrige tilvalg fortsætter på de nuværende vilkår. Du beholder leveret arbejde, og eksisterende fakturaer og betalinger gælder fortsat."
 			r.Acknowledgment = "Jeg accepterer at opsige dette tilvalg som beskrevet ovenfor."
 			r.Button = "Opsig tilvalget efter " + month
 		}
 	}
-	r.Price = fmt.Sprintf("%d DKK per month stops after %s.", amount, month)
+	r.Price = fmt.Sprintf("%s per month stops after %s.", dkk(lang, amount), month)
 	if lang == "da" {
-		r.Price = fmt.Sprintf("%d DKK om måneden bortfalder efter %s.", amount, month)
+		r.Price = fmt.Sprintf("%s om måneden bortfalder efter %s.", dkk(lang, amount), month)
 	}
 	if addon != nil {
 		if lang == "da" {
-			r.Price += fmt.Sprintf(" Det resterende månedsbeløb er %d DKK.", current-amount)
+			r.Price += fmt.Sprintf(" Det resterende månedsbeløb er %s.", dkk(lang, current-amount))
 		} else {
-			r.Price += fmt.Sprintf(" The remaining monthly amount is %d DKK.", current-amount)
+			r.Price += fmt.Sprintf(" The remaining monthly amount is %s.", dkk(lang, current-amount))
 		}
 	}
 	if o.Collection != "internal" && o.MonthlyFrom.After(last) {
@@ -92,12 +92,12 @@ func reviewBillingEnd(o projectOrder, addon *orderAddon, last time.Time, lang st
 		}
 	}
 	if o.Collection == "internal" {
-		r.Price = fmt.Sprintf("Your payment is 0 DKK. The monthly list price for the services ending is %d DKK.", amount)
+		r.Price = fmt.Sprintf("Your payment is 0 DKK. The monthly list price for the services ending is %s.", dkk(lang, amount))
 		if addon == nil {
 			r.Summary, r.Acknowledgment, r.Button = "Review ending monthly services", "I agree to end these services as shown above.", "End monthly services"
 		}
 		if lang == "da" {
-			r.Price = fmt.Sprintf("Du betaler 0 DKK. Den månedlige listepris for de ydelser, der ophører, er %d DKK.", amount)
+			r.Price = fmt.Sprintf("Du betaler 0 DKK. Den månedlige listepris for de ydelser, der ophører, er %s.", dkk(lang, amount))
 			if addon == nil {
 				r.Summary, r.Acknowledgment, r.Button = "Gennemgå opsigelse af månedlige ydelser", "Jeg accepterer at opsige disse ydelser som beskrevet ovenfor.", "Opsig månedlige ydelser"
 			}

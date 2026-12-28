@@ -39,8 +39,8 @@ const endPaceID = "pace-none"
 var endPace = addonOffer{
 	ID: endPaceID,
 	Text: map[string]addonText{
-		"en": {Title: "End Pace", Description: "Hosting and your other add-ons continue. Your previous invoices stay as issued."},
-		"da": {Title: "Opsig Pace", Description: "Hosting og dine øvrige tilvalg fortsætter. Dine tidligere fakturaer ændres ikke."},
+		"en": {Title: "End Pace", Description: "Hosting and any other add-ons continue. Your previous invoices stay as issued."},
+		"da": {Title: "Opsig Pace", Description: "Hosting og eventuelle øvrige tilvalg fortsætter. Dine tidligere fakturaer ændres ikke."},
 	},
 }
 

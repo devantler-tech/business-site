@@ -15,11 +15,12 @@ import (
 )
 
 // orderEnd is an order's last billed month (#591) and, for a card order, the
-// subscription end Stripe has confirmed.
+// subscription end Stripe has confirmed. EndedAt is when Stripe really ended it.
 type orderEnd struct {
 	LastMonth time.Time
 	Source    string
 	CancelAt  *time.Time
+	EndedAt   *time.Time
 }
 
 // Last is the last billed month, as YYYY-MM.
@@ -48,13 +49,13 @@ func billingLocation(collection string) *time.Location {
 // ends a monthly amount. The checkout, each monthly amount and the confirmation
 // all read them here, so no second text can drift from the rule.
 type monthlyWording struct {
-	lead, cancel, cancelWithAddon, last, unchanged string
-	invoiceStart, cardStart                        string
+	lead, last, unchanged   string
+	invoiceStart, cardStart string
 	// Each monthly amount: when it starts (firstOfNextMonth), that it runs until
 	// ended, and where and to when it ends (the client's order-end and addon-end
 	// routes, effective after the billing month of clientLastBilledMonth).
 	// An email has no "this request", so the confirmation names where it is.
-	starts, endHere, endAddon, endInMail, endAddonInMail, addonFollows string
+	starts, endHere, endAddon, endInMail, endEitherInMail, endAddonInMail, addonFollows string
 	// A later Pace end is quoted on the request before the buyer confirms.
 	paceUntil, paceEnd, paceEndInMail string
 }
@@ -62,8 +63,6 @@ type monthlyWording struct {
 var monthlyWordings = map[string]monthlyWording{
 	"en": {
 		lead:            "Monthly billing continues until you end it.",
-		cancel:          "Cancel from this request",
-		cancelWithAddon: "Cancel all monthly billing or an individual monthly add-on from this request",
 		last:            "Billing ends after the month in which you end it.",
 		unchanged:       "Existing invoices and payments stay as they are.",
 		invoiceStart:    "For invoices, the billing month starts on the 1st at ",
@@ -72,6 +71,7 @@ var monthlyWordings = map[string]monthlyWording{
 		endHere:         "You can end it on this request.",
 		endAddon:        "You can end this add-on on its own on this request.",
 		endInMail:       `You can end it on the request for this order under "Your project requests".`,
+		endEitherInMail: `You can end all monthly billing or an individual monthly add-on on the request for this order under "Your project requests".`,
 		endAddonInMail:  `You can end this add-on on its own on the request for this order under "Your project requests".`,
 		addonFollows:    "It also ends when you end monthly billing.",
 		paceUntil:       "This Pace level runs until you end or change it.",
@@ -80,8 +80,6 @@ var monthlyWordings = map[string]monthlyWording{
 	},
 	"da": {
 		lead:            "Månedlig betaling fortsætter, indtil du opsiger den.",
-		cancel:          "Opsig fra denne forespørgsel",
-		cancelWithAddon: "Opsig hele den månedlige betaling eller et enkelt månedligt tilvalg fra denne forespørgsel",
 		last:            "Betalingen stopper efter den måned, hvor du opsiger.",
 		unchanged:       "Fakturaer og betalinger ændres ikke.",
 		invoiceStart:    "Ved faktura begynder måneden den 1. ved ",
@@ -90,6 +88,7 @@ var monthlyWordings = map[string]monthlyWording{
 		endHere:         "Du kan opsige her på forespørgslen.",
 		endAddon:        "Du kan opsige tilvalget for sig her på forespørgslen.",
 		endInMail:       `Du kan opsige på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
+		endEitherInMail: `Du kan opsige hele den månedlige betaling eller et enkelt månedligt tilvalg på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
 		endAddonInMail:  `Du kan opsige tilvalget for sig på forespørgslen for denne ordre under "Dine projektforespørgsler".`,
 		addonFollows:    "Det ophører også, når du opsiger den månedlige betaling.",
 		paceUntil:       "Dette Pace-niveau løber, indtil du opsiger eller ændrer det.",
@@ -109,11 +108,11 @@ func monthlyWordingFor(lang string) monthlyWording {
 // method in the order confirmation.
 func monthlyBillingNotice(lang string, invoice, card bool, addons []orderAddon) string {
 	w := monthlyWordingFor(lang)
-	cancel := w.cancel
+	end := w.endInMail
 	if slices.ContainsFunc(addons, orderAddon.Monthly) {
-		cancel = w.cancelWithAddon
+		end = w.endEitherInMail
 	}
-	return w.lead + " " + cancel + ". " + w.last + " " + monthlyBillingCutoffs(lang, invoice, card)
+	return w.lead + " " + end + " " + w.last + " " + monthlyBillingCutoffs(lang, invoice, card)
 }
 
 func monthlyBillingCutoffs(lang string, invoice, card bool) string {
@@ -277,9 +276,16 @@ func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, i
 		if !confirmation.matches(o.ID, review) {
 			return errBillingEndChanged
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject,client_confirmation)
-VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p.issuer, p.subject, review.statement()); err != nil {
+		tag, err := tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject,client_confirmation)
+VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p.issuer, p.subject, review.statement())
+		if err != nil {
 			return errTriageStorage
+		}
+		// Stripe may have ended it meanwhile and told the customer.
+		if tag.RowsAffected() == 1 {
+			if err = (endingMail{order: o, last: last, byClient: true}).queue(ctx, tx, confirmation.lang); err != nil {
+				return err
+			}
 		}
 	}
 	if err = s.commitOrder(ctx, p, tx, s.pathReady(o.Collection)); err != nil {
@@ -343,7 +349,8 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 		// Earlier months may already be invoiced or charged.
 		return errProposalConflict
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject) VALUES($1,$2,'operator',$3,$4) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p.issuer, p.subject); err != nil {
+	tag, err := tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject) VALUES($1,$2,'operator',$3,$4) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p.issuer, p.subject)
+	if err != nil {
 		return errTriageStorage
 	}
 	var recorded time.Time
@@ -352,6 +359,11 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 	}
 	if !recorded.Equal(last) {
 		return errProposalConflict
+	}
+	if tag.RowsAffected() == 1 {
+		if err = (endingMail{order: o, last: last}).queue(ctx, tx, ""); err != nil {
+			return err
+		}
 	}
 	if err = commitProposalWrite(ctx, p, tx, ready); err != nil {
 		return err
@@ -411,7 +423,8 @@ func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
 // readOrderEnd adds the order's end, if any, to an order read in tx.
 func readOrderEnd(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 	var e orderEnd
-	err := tx.QueryRow(ctx, `SELECT e.last_month,e.source,(SELECT max(x.cancel_at) FROM portal_card_cancellations x WHERE x.order_id=e.order_id) FROM portal_order_ends e WHERE e.order_id=$1`, o.ID).Scan(&e.LastMonth, &e.Source, &e.CancelAt)
+	err := tx.QueryRow(ctx, `SELECT e.last_month,e.source,(SELECT max(x.cancel_at) FROM portal_card_cancellations x WHERE x.order_id=e.order_id),
+ (SELECT max(c.subscription_ended_at) FROM portal_card_checkouts c WHERE c.order_id=e.order_id) FROM portal_order_ends e WHERE e.order_id=$1`, o.ID).Scan(&e.LastMonth, &e.Source, &e.CancelAt, &e.EndedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

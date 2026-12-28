@@ -33,6 +33,28 @@ func withdraw(t *testing.T, b *browserFixture) {
 	}
 }
 
+// TestAPartialRefundStillPromisesTheRest: 3,750 DKK is paid and 750 DKK is owed for the
+// work done, so the customer is told about the rest until 3,000 DKK has been returned.
+func TestAPartialRefundStillPromisesTheRest(t *testing.T) {
+	b, fake := withdrawnPaidOrder(t)
+	promised := func(want bool) {
+		t.Helper()
+		for lang, texts := range map[string][2]string{
+			"en": {"You pay 750 DKK for the work done", "the rest is refunded without undue delay"},
+			"da": {"Du betaler 750 DKK for det udførte arbejde", "resten tilbagebetales uden unødig forsinkelse"},
+		} {
+			if body := receipt(t, b, lang); !strings.Contains(body, texts[0]) || strings.Contains(body, texts[1]) != want {
+				t.Errorf("%s: the page promises the rest: %t, want %t", lang, !want, want)
+			}
+		}
+	}
+	promised(true)
+	refundSession(t, b, fake, "evt_part", 375000, 100000)
+	promised(true)
+	refundSession(t, b, fake, "evt_rest", 375000, 300000)
+	promised(false)
+}
+
 // stripeCancels copies the subscription end requests Stripe has received.
 func stripeCancels(fake *fakeStripe) []url.Values {
 	fake.mu.Lock()
@@ -91,6 +113,10 @@ func TestInvoiceBillingClientWithdraws(t *testing.T) {
 	if !strings.Contains(body, "The client withdrew from the agreement on") || !strings.Contains(body, `name="owed_dkk"`) ||
 		!strings.Contains(body, "refund only what was paid beyond it, without undue delay and within 14 days") {
 		t.Fatal("the operator page does not show the withdrawal and proportional settlement")
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_order_withdrawals SET withdrawn_at='2027-01-05T23:30:00Z'`)
+	if body = mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang=en"); !strings.Contains(body, ">2027-01-06 00:30 (Danish time, UTC&#43;01:00)</time>.") {
+		t.Error("the operator page names another day for the withdrawal than the receipt")
 	}
 }
 

@@ -50,13 +50,60 @@ func (d ProcessingAgreement) Valid() bool {
 // filling the model form with its already-confined trader disclosure. It never
 // fetches a mutable website or exposes private partial content on failure (#654).
 func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
-	var result TermsSnapshot
 	if a == nil {
-		return result, ErrArtifact
+		return TermsSnapshot{}, ErrArtifact
 	}
+	result, err := orderTerms(a.files)
+	if err != nil {
+		return TermsSnapshot{}, err
+	}
+	if !a.sameTerms(result) {
+		return TermsSnapshot{}, ErrArtifact
+	}
+	return result, nil
+}
+
+// sameTerms reports whether every scheduled version has exactly these terms.
+// Orders copy the terms once at start, so terms may never change by the clock.
+func (a *Artifact) sameTerms(terms TermsSnapshot) bool {
+	for _, site := range a.scheduled {
+		// An unreadable page yields empty terms, which equal only empty terms.
+		if later, _ := orderTerms(site.files); later != terms {
+			return false
+		}
+	}
+	return true
+}
+
+// CheckScheduledTerms refuses a package whose terms, processing agreement, address
+// or phone change at a set moment. It runs while the package is built, because a
+// running server would otherwise only stop taking orders. The address is still a
+// placeholder then, so every version gets the same stand-in first.
+func (a *Artifact) CheckScheduledTerms() error {
+	if len(a.scheduled) == 0 {
+		return nil
+	}
+	checked := a
+	if a.HasCompanySlots() {
+		var err error
+		if checked, err = a.WithCompanyDisclosure("Address line 1\nAddress line 2"); err != nil {
+			return err
+		}
+	}
+	// A site without published terms takes no orders, and then no version may have them.
+	terms, _ := orderTerms(checked.files)
+	if !checked.sameTerms(terms) {
+		return ErrArtifact
+	}
+	return nil
+}
+
+// orderTerms reads the terms of one version of the site.
+func orderTerms(files map[string][]byte) (TermsSnapshot, error) {
+	var result TermsSnapshot
 	var businessPhone string
 	for i, prefix := range []string{"", "da/"} {
-		page, err := agreementPage(a.files[prefix+"terms/index.html"])
+		page, err := agreementPage(files[prefix+"terms/index.html"])
 		if err != nil {
 			return TermsSnapshot{}, ErrArtifact
 		}
@@ -69,7 +116,7 @@ func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
 			return TermsSnapshot{}, ErrArtifact
 		}
 		result.PaceOffer = pace
-		company, err := agreementPage(a.files[prefix+"company/index.html"])
+		company, err := agreementPage(files[prefix+"company/index.html"])
 		if err != nil {
 			return TermsSnapshot{}, ErrArtifact
 		}
@@ -98,16 +145,16 @@ func (a *Artifact) OrderTerms() (TermsSnapshot, error) {
 			return TermsSnapshot{}, ErrArtifact
 		}
 	}
-	result.ProcessingAgreement = a.processingAgreement()
+	result.ProcessingAgreement = processingAgreement(files)
 	result.Phone = businessPhone
 	return result, nil
 }
 
 // Incomplete hosting terms leave standalone checkout available.
-func (a *Artifact) processingAgreement() ProcessingAgreement {
+func processingAgreement(files map[string][]byte) ProcessingAgreement {
 	var agreement ProcessingAgreement
 	for i, path := range []string{"processing-agreement/index.html", "da/processing-agreement/index.html"} {
-		page, err := agreementPage(a.files[path])
+		page, err := agreementPage(files[path])
 		if err != nil {
 			return ProcessingAgreement{}
 		}
@@ -208,6 +255,10 @@ func publishedCompanyPhone(doc *xhtml.Node) (string, error) {
 	return phone, nil
 }
 
+// siteOrigin completes the site's own links in copied text, where a path alone
+// leads nowhere.
+const siteOrigin = "https://devantler.tech"
+
 // documentText retains every paragraph/list item and link destination in plain
 // text. Active content and control characters refuse the whole document.
 func documentText(root *xhtml.Node) (string, bool) {
@@ -245,7 +296,11 @@ func documentText(root *xhtml.Node) (string, bool) {
 		if n.Type == xhtml.ElementNode && n.Data == "a" {
 			for _, attr := range n.Attr {
 				if attr.Key == "href" {
-					out.WriteString(" (" + attr.Val + ") ")
+					target := attr.Val
+					if strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "//") {
+						target = siteOrigin + target
+					}
+					out.WriteString(" (" + target + ") ")
 				}
 			}
 		}

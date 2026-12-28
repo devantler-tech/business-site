@@ -1,8 +1,7 @@
 import { error } from '@sveltejs/kit'
 import posts from 'virtual:journal'
 import archives from 'virtual:journal-archives'
-import { browseJournal } from '../../../../../../src/components/business/journal-pages.js'
-import { journalDescription } from '../../../../../../src/components/business/journal-config.js'
+import { browseJournal, describeJournalList } from '../../../../../../src/components/business/journal-pages.js'
 
 /** Admit only an actual complete topic/author archive; unknown categories and slugs are 404. */
 export const load = ({ params }: { params: { kind: string, slug: string } }) => {
@@ -18,8 +17,7 @@ export const load = ({ params }: { params: { kind: string, slug: string } }) => 
     next: null,
     slug: `${params.kind}/${params.slug}`,
     heading: archive.label,
-    title: archive.label,
-    description: journalDescription,
+    ...describeJournalList({ posts: archive.posts, archive }),
     intro: archive.kind === 'tags'
       ? `${archive.posts.length} ${archive.posts.length === 1 ? 'post' : 'posts'} tagged with “${archive.label}”.`
       : `${archive.posts.length} ${archive.posts.length === 1 ? 'post' : 'posts'} by ${archive.label}.`

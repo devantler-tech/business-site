@@ -15,6 +15,9 @@ import (
 
 var errOrderConfirmation = errors.New("order confirmation is unavailable")
 
+// danishTermsNote stands above the Danish copy, on the page and in the email.
+const danishTermsNote = "This is the Danish version of the terms and withdrawal form above, for your records."
+
 // orderTermsCopy is the approved set shown at checkout and frozen in the email.
 // English orders include Danish as well, since these services are marketed in Danish.
 type orderTermsCopy struct {
@@ -27,10 +30,14 @@ type orderTermsCopy struct {
 	Phone string
 }
 
+// DanishNote gives the page the same note as the email.
+func (orderTermsCopy) DanishNote() string { return danishTermsNote }
+
 func (t orderTermsCopy) body() string {
 	body := t.Primary
 	if t.Danish != "" {
-		body += "\n\nDanish terms and withdrawal form\n\n" + t.Danish
+		body += "\n\nDanish terms and withdrawal form\n\n" +
+			danishTermsNote + "\n\n" + t.Danish
 	}
 	return body + t.processingSection()
 }

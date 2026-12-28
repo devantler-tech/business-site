@@ -25,7 +25,7 @@ func TestCustomerRequestListShowsRecordedStage(t *testing.T) {
 		if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
 			t.Fatalf("decline returned %d", status)
 		}
-		assertRequestListStage(t, b, "en", "Offer declined")
+		assertRequestListStage(t, b, "en", "Proposal declined")
 		assertRequestListStage(t, b, "da", "Tilbud afvist")
 
 		customer := b.client
@@ -33,10 +33,10 @@ func TestCustomerRequestListShowsRecordedStage(t *testing.T) {
 		saveVisibility(t, b, visibilityForm(t, b, "1", "1", "1", "withdraw"))
 		operator := b.client
 		b.client = customer
-		assertRequestListStage(t, b, "en", "Offer withdrawn")
+		assertRequestListStage(t, b, "en", "Proposal withdrawn")
 		assertRequestListStage(t, b, "da", "Tilbud trukket tilbage")
 		details := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en")
-		if !strings.Contains(details, "<h2>Offer withdrawn</h2>") {
+		if !strings.Contains(details, "<h2>Proposal withdrawn</h2>") {
 			t.Fatal("the request details did not show the withdrawn offer")
 		}
 
@@ -116,8 +116,8 @@ func TestCustomerRequestStatusFollowsTheCurrentRevision(t *testing.T) {
 		previousLabel string
 		previousEvent string
 	}{
-		{name: "declined", previousLabel: "Offer declined", previousEvent: "1"},
-		{name: "withdrawn", previousLabel: "Offer withdrawn", previousEvent: "2"},
+		{name: "declined", previousLabel: "Proposal declined", previousEvent: "1"},
+		{name: "withdrawn", previousLabel: "Proposal withdrawn", previousEvent: "2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := acceptanceFixture(t)
@@ -160,5 +160,23 @@ func TestCustomerRequestStatusFollowsTheCurrentRevision(t *testing.T) {
 			b.client = customer
 			assertRequestListStage(t, b, "en", "Proposal ready for review")
 		})
+	}
+}
+
+// TestOrderShowsACompletedProject covers the home page, the request list and the order page.
+func TestOrderShowsACompletedProject(t *testing.T) {
+	b, _, _ := danishOrderFixture(t)
+	if _, err := b.pool.Exec(t.Context(), `INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject)
+ SELECT id,'https://fixture.invalid','fixture-operator' FROM portal_orders`); err != nil {
+		t.Fatal(err)
+	}
+	for lang, label := range map[string]string{"en": "Project completed", "da": "Projekt afsluttet"} {
+		assertRequestListStage(t, b, lang, label)
+		for _, path := range []string{"/portal/", "/portal/requests/" + proposalRequestID} {
+			page := mustPage(t, b, path+"?lang="+lang)
+			if !strings.Contains(page, label) || strings.Contains(page, "Order recorded") || strings.Contains(page, "Bestilling registreret") {
+				t.Errorf("%s in %s does not say that the project is completed", path, lang)
+			}
+		}
 	}
 }

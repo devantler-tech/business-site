@@ -49,11 +49,28 @@ const invitationCleanupLimit = 50
 const closedWorkspacePageSize = 25
 const staleInvitations = `issuer=$1 AND client_id=$2 AND role='client' AND (revoked OR expires_at<=now())`
 const customerWorkspacePath = "/portal/operator/customers"
+const signedUpOrigin, invitedOrigin = "signed-up", "invited"
+
+func (w workspaceView) signedUp() bool { return w.SignedUpAt != nil }
+
+// SignedUpDate is the day a customer opened the workspace without an invitation.
+func (w workspaceView) SignedUpDate() string {
+	return w.SignedUpAt.In(copenhagen).Format(time.DateOnly)
+}
+
+// CreatedDate is the day we created the workspace.
+func (w workspaceView) CreatedDate() string {
+	return w.CreatedAt.In(copenhagen).Format(time.DateOnly)
+}
 
 func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managementPage, query url.Values) error {
 	workspace, view := query.Get("workspace"), query.Get("view")
 	page.Query = strings.TrimSpace(query.Get("q"))
 	if utf8.RuneCountInString(page.Query) > 100 || !utf8.ValidString(page.Query) || strings.ContainsFunc(page.Query, unicode.IsControl) {
+		return errOperatorInput
+	}
+	page.Origin = query.Get("origin")
+	if page.Origin != "" && (page.Origin != signedUpOrigin && page.Origin != invitedOrigin || view != "" || workspace != "") {
 		return errOperatorInput
 	}
 	switch view {
@@ -79,7 +96,7 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 		page.View = view
 		page.Intro = ""
 		return b.readStaleWorkspaces(ctx, page)
-	case "", "close", "remove", "support", "pace-usage":
+	case "", "close", "remove", "support", "pace-usage", startProjectView:
 	default:
 		return errOperatorInput
 	}
@@ -101,6 +118,10 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 		if view == "pace-usage" {
 			page.Detail = &page.Workspaces[0]
 			return b.readPaceUsage(ctx, page, query["month"])
+		}
+		if view == startProjectView {
+			page.Detail = &page.Workspaces[0]
+			return b.openProjectForm(ctx, page)
 		}
 	} else if view != "" {
 		return errOperatorInput

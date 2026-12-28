@@ -162,7 +162,7 @@ func TestCustomerPagesKeepTheSharedOfferReviewableDuringPrivateEdits(t *testing.
 	for _, locale := range []struct {
 		lang, unavailable, ready, action string
 	}{
-		{"en", "Offer unavailable for review", "Proposal ready for review", "Review your offer"},
+		{"en", "Offer unavailable for review", "Proposal ready for review", "Review your proposal"},
 		{"da", "Tilbud kan ikke gennemgås", "Tilbud klar til gennemgang", "Gennemgå dit tilbud"},
 	} {
 		for _, route := range []string{"/portal/", "/portal/requests", path} {
@@ -226,7 +226,7 @@ func TestCustomerHomeOfferFollowsWorkspaceSwitch(t *testing.T) {
 			t.Fatal("could not switch workspaces", status)
 		}
 		status, body, _ := b.request(http.MethodGet, "/portal/?lang=en", nil, "")
-		if status != http.StatusOK || strings.Contains(body, "Review your offer") != step.showOffer {
+		if status != http.StatusOK || strings.Contains(body, "Review your proposal") != step.showOffer {
 			t.Fatal("home did not show the offer for the selected workspace only", status)
 		}
 	}
@@ -259,7 +259,7 @@ func TestCustomerHomeRechecksMembershipBeforeRevealingAnOffer(t *testing.T) {
 	release()
 	select {
 	case got := <-response:
-		if got.status != http.StatusForbidden || strings.Contains(got.body, "Review your offer") ||
+		if got.status != http.StatusForbidden || strings.Contains(got.body, "Review your proposal") ||
 			strings.Contains(got.body, "Fictional proposal request") {
 			t.Fatal("home exposed an offer after access was removed", got.status)
 		}

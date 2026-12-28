@@ -21,8 +21,9 @@
     journalPage = 1,
     journalSlug = "",
     customSocialMetadata = false,
+    listed = true,
     children,
-  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; children: Snippet } = $props();
+  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "websites" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; listed?:boolean; children: Snippet } = $props();
   const frame = getContext<() => BusinessFrame>(businessFrameContext);
   let business = $derived(frame());
   // Click events for contact and sign-in links; no attributes while statistics are off. The
@@ -72,6 +73,7 @@
 
 <svelte:head>
   <title>{title} | Devantler Tech</title><meta name="description" content={description} />
+  {#if !listed}<meta name="robots" content="noindex" />{/if}
   {#if !customSocialMetadata}
     <meta property="og:title" content={`${title} | Devantler Tech`} /><meta property="og:description" content={description} />
     <meta property="og:type" content="website" /><meta property="og:url" content={`${publishedHome}${suffix}`} />
@@ -93,7 +95,7 @@
 <a class="skip" href="#main">{t.skip}</a>
 {#if business.statistics}
   <!-- The privacy page asks in its own statistics section instead of a banner. -->
-  {#if page !== "privacy"}<StatisticsConsent {locale} variant="banner" />{/if}
+  {#if page !== "privacy"}<StatisticsConsent {locale} variant="banner" ask={business.statisticsQuestion} />{/if}
   <!-- Inert until a yes: template content is never fetched or run. Attributes are written out:
        a spread would add inline load handlers to the element. -->
   <template data-statistics-tracker><script defer src={trackerAttributes.src} data-website-id={trackerAttributes["data-website-id"]}
@@ -141,6 +143,7 @@
     <div class="footer-links">
       <a href={`${home}about/`}>{business.footer.about}</a>
       <a href={`${home}projects/`}>{business.footer.projects}</a>
+      {#if business.websiteOffer}<a href={`${home}websites/`}>{locale === "da" ? "Hjemmesider" : "Websites"}</a>{/if}
       {#if business.identity}
         <a href={`${home}company/`}>{locale === "da" ? "Virksomhedsoplysninger" : "Company information"}</a>
         <a href={`${home}terms/`}>{locale === "da" ? "Handelsbetingelser" : "Terms"}</a>

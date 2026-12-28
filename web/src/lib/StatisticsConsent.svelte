@@ -1,33 +1,34 @@
 <script lang="ts">
   import { statisticsConsentCopy } from "../../../src/components/business/visitor-statistics";
-  // The footer opens the banner on request. The privacy notice shows the current choice.
-  let { locale, variant }: { locale: "en" | "da"; variant: "banner" | "settings" } = $props();
+  // The footer opens the banner. With `ask` (FEATURE_STATISTICS_QUESTION) it also asks a visitor who has not answered. The privacy notice shows the current choice.
+  let { locale, variant, ask = false }: { locale: "en" | "da"; variant: "banner" | "settings"; ask?: boolean } = $props();
   let c = $derived(statisticsConsentCopy[locale]);
   let home = $derived(locale === "da" ? "/da/" : "/");
   const statuses = ["yes", "no", "none", "dnt"] as const;
 </script>
 
+{#snippet choices()}
+  <div class="choices">
+    <button type="button" class="choice" data-statistics-choice="yes">{c.yes}</button>
+    <button type="button" class="choice" data-statistics-choice="no">{c.no}</button>
+  </div>
+{/snippet}
+
 {#if variant === "banner"}
-  <section class="statistics-consent banner" data-statistics-consent="banner" aria-labelledby="statistics-consent-title" tabindex="-1" hidden>
+  <section class="statistics-consent banner" data-statistics-consent="banner" data-statistics-ask={ask ? "" : undefined} aria-labelledby="statistics-consent-title" tabindex="-1" hidden>
     <div class="container">
       <div class="banner-heading">
         <h2 id="statistics-consent-title">{c.title}</h2>
         <button type="button" class="dismiss" data-statistics-close>{c.close}</button>
       </div>
       <p>{c.text} <a href={`${home}privacy/#statistics`}>{c.more}</a></p>
-      <div class="choices">
-        <button type="button" class="choice" data-statistics-choice="yes">{c.yes}</button>
-        <button type="button" class="choice" data-statistics-choice="no">{c.no}</button>
-      </div>
+      {@render choices()}
     </div>
   </section>
 {:else}
   <div class="statistics-consent settings" data-statistics-consent="settings" hidden>
     <p aria-live="polite">{#each statuses as status (status)}<span data-statistics-status={status} hidden>{c.status[status]}</span>{/each}</p>
-    <div class="choices">
-      <button type="button" class="choice" data-statistics-choice="yes">{c.yes}</button>
-      <button type="button" class="choice" data-statistics-choice="no">{c.no}</button>
-    </div>
+    {@render choices()}
   </div>
 {/if}
 
@@ -41,6 +42,8 @@
     border-top: 1px solid var(--line);
     box-shadow: 0 -8px 24px rgb(0 0 0 / 25%);
   }
+  /* Room to scroll the end of the page clear of the question. */
+  :global(body:has([data-statistics-ask]:not([hidden]))) { padding-bottom: 20rem; }
   .banner:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
   .banner h2 { font-size: 1.1rem; }
   .banner-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }

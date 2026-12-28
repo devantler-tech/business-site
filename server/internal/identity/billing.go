@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/devantler-tech/business-site/server/internal/mail"
 	"github.com/devantler-tech/business-site/server/internal/numina"
 	"github.com/jackc/pgx/v5"
 )
@@ -540,7 +541,7 @@ func invoiceLine(scope string) string {
 func uniqueBillingContactID(contacts []numina.Contact, email string) (string, error) {
 	var id string
 	for _, contact := range contacts {
-		if contact.ID == "" || !strings.EqualFold(strings.TrimSpace(contact.Email), strings.TrimSpace(email)) {
+		if contact.ID == "" || !mail.SameAddress(contact.Email, email) {
 			continue
 		}
 		if id != "" {

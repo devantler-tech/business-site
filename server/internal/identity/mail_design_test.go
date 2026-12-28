@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -48,7 +49,7 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, lang := range []string{"da", "en"} {
-		portal := "https://portal.devantler.tech/sign-in?lang=" + lang
+		portal := "https://portal.devantler.tech/sign-in?lang=" + lang + "&request=" + proposalRequestID
 		order := orderMail{
 			OrderID: reference, Placed: danishTime(time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC), lang), Collection: "card", CardPaymentMethods: "Visa/Mastercard, MobilePay",
 			BaseOneTimeDKK: 6000, OneTimeDKK: 6000, BaseMonthlyDKK: 300, MonthlyDKK: 300, MonthlyStart: "2027-01-01", VATSuffix: saleVAT{Treatment: vatDanish}.mailSuffix(lang, false),
@@ -64,13 +65,41 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 			"hosting-statement": hostingNoticeRecipient{Workspace: "Fictional Workspace", Email: "x@example.invalid"}.statement(reference, lang,
 				hostingNoticeDecision{Revision: 1, Measure: "Page removed.", Facts: "Fictional facts.", Basis: "Fictional term.", Redress: "Reply to this decision."}),
 		}
+		offer := offerMail{Request: reference, Lang: lang, Event: 1}
+		messages["offer"] = offer.message("https://portal.devantler.tech", "x@example.invalid")
+		offer.Updated = true
+		messages["offer-update"] = offer.message("https://portal.devantler.tech", "x@example.invalid")
+		for kind := range progressMailTexts {
+			messages["progress-"+kind] = progressMail{Request: reference, Lang: lang, Kind: kind}.message("https://portal.devantler.tech", "x@example.invalid")
+		}
+		if lang == "da" { // The operator's emails are only in Danish.
+			for kind := range operatorMailTexts {
+				messages["operator-"+kind] = operatorMail{Kind: kind, Request: reference}.message("https://portal.devantler.tech", "x@example.invalid")
+			}
+			for _, reports := range [][]string{{reference}, {reference, reference}} {
+				for _, kind := range []reportKind{problemReport, hostingReport} {
+					messages["operator-"+string(kind)+"-"+strconv.Itoa(len(reports))] = reportMail{Kind: kind, Reports: reports}.message("https://portal.devantler.tech", "x@example.invalid")
+				}
+			}
+		}
+		messages["sign-up"] = signUpMail{ID: reference, Lang: lang, Email: "x@example.invalid", Code: proposalRequestID}.message("https://portal.devantler.tech")
+		messages["sign-up-known"] = signUpMail{ID: reference, Lang: lang, Email: "x@example.invalid"}.message("https://portal.devantler.tech")
 		invoice := invoiceMail{Order: reference, Period: "2027-02", Request: reference, GrossMinor: 30000, Danish: lang == "da", Treatment: vatDanish}
 		messages["invoice"] = invoiceMessage(invoice, "DT-0001", "x@example.invalid", "https://portal.devantler.tech", []byte("%PDF-1.4"))
 		slow, _ := findAddon("pace-slow")
 		pace := paceChangeReview{Selected: &addonChoice{addonOffer: slow, Selected: true, Quantity: 1}, EffectiveMonth: time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC), NewMinor: 80000, Terms: &orderTermsCopy{Primary: "Fictional terms."}}
 		ending := pace
 		ending.Selected = &addonChoice{addonOffer: addonOffer{ID: endPaceID}}
+		december := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+		statistics := orderAddon{ID: "statistics", Kind: "monthly", Quantity: 1, UnitMinor: 7500}
+		ended := endingMail{last: december, byClient: true, order: projectOrder{ID: reference, Collection: "invoice", MonthlyMinor: 37500,
+			MonthlyFrom: december.AddDate(0, -2, 0), Addons: []orderAddon{statistics}, VAT: saleVAT{Treatment: vatDanish}}}
+		endedAddon := ended
+		endedAddon.addon = &statistics
 		for kind, compose := range map[string]func() (string, string){
+			"ending-services": func() (string, string) { return ended.text(lang, december) },
+			"ending-addon":    func() (string, string) { return endedAddon.text(lang, december) },
+			"ending-card":     func() (string, string) { return stripeEndText(reference, lang) },
 			"pace-change": func() (string, string) {
 				return paceConfirmationMail(pace, saleVAT{Treatment: vatDanish}, lang, "https://portal.devantler.tech", reference)
 			},
@@ -78,11 +107,14 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 				return paceConfirmationMail(ending, saleVAT{Treatment: vatDanish}, lang, "https://portal.devantler.tech", reference)
 			},
 			"pace-withdrawal": func() (string, string) {
-				return paceWithdrawalMail("Slow Pace", reference, "Fictional Client", time.Date(2027, 1, 5, 23, 30, 0, 0, time.UTC), true, lang)
+				return paceWithdrawalMail("Slow Pace", reference, "Fictional Client", time.Date(2027, 1, 5, 23, 30, 0, 0, time.UTC), true, "Note.", lang)
 			},
 			"pace-start": func() (string, string) { return paceStartMail(pace, lang, "https://portal.devantler.tech", reference) },
 		} {
 			subject, body := compose()
+			if strings.HasPrefix(kind, "ending-") {
+				body = signedEndingMail(lang, body)
+			}
 			messages[kind] = mail.Message{ID: kind, To: "x@example.invalid", Subject: subject, Body: body}
 		}
 		for _, kind := range []string{"order-confirmation", "withdrawal-receipt"} {
@@ -101,13 +133,14 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 				t.Errorf("%s-%s: wrong language or unescaped text", name, lang)
 			}
 			hasButton := strings.Contains(designed, `class="button"`)
-			if wants := !strings.Contains(name, "withdrawal") && !strings.HasPrefix(name, "hosting-"); hasButton != wants {
+			toOperator := strings.HasPrefix(name, "operator-")
+			if wants := toOperator || !strings.Contains(name, "withdrawal") && !strings.HasPrefix(name, "hosting-") && !strings.HasPrefix(name, "ending-"); hasButton != wants {
 				t.Errorf("%s-%s: button shown is %t, want %t", name, lang, hasButton, wants)
 			}
 			if label := map[string]string{"da": "Open the portal", "en": "Åbn portalen"}[lang]; strings.Contains(designed, label) {
 				t.Errorf("%s-%s: the button is in the other language", name, lang)
 			}
-			if !strings.HasPrefix(name, "hosting-") && !strings.Contains(text, "ned@devantler.tech") {
+			if !toOperator && !strings.Contains(text, "ned@devantler.tech") {
 				t.Errorf("%s-%s: does not say where to write", name, lang)
 			}
 			if previews != "" {
@@ -125,8 +158,8 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 func TestDesignedOrderConfirmationShowsTheAgreedDiscount(t *testing.T) {
 	send := designedMail(t)
 	for lang, rows := range map[string][]string{
-		"da": {"Engangspris:|%d DKK inkl. moms (normalpris 6000 DKK, rabat −%d DKK)", "Månedspris:|200 DKK inkl. moms (normalpris 300 DKK, rabat −100 DKK) forud den 1. i hver måned fra 2027-01-01"},
-		"en": {"One-time price:|%d DKK including VAT (list price 6000 DKK, discount −%d DKK)", "Monthly price:|200 DKK including VAT (list price 300 DKK, discount −100 DKK) in advance on the 1st of each month from 2027-01-01"},
+		"da": {"Engangspris:|%s inkl. moms (normalpris 6.000 DKK, rabat −%s)", "Månedspris:|200 DKK inkl. moms (normalpris 300 DKK, rabat −100 DKK) forud den 1. i hver måned fra 2027-01-01"},
+		"en": {"One-time price:|%s including VAT (list price 6,000 DKK, discount −%s)", "Monthly price:|200 DKK including VAT (list price 300 DKK, discount −100 DKK) in advance on the 1st of each month from 2027-01-01"},
 	} {
 		for _, oneTime := range []int64{0, 4500} {
 			var body strings.Builder
@@ -139,7 +172,7 @@ func TestDesignedOrderConfirmationShowsTheAgreedDiscount(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, designed := send(mail.Message{ID: "discount", To: "x@example.invalid", Subject: mailSubjects["order-confirmation-"+lang], Body: body.String()})
-			for _, want := range []string{fmt.Sprintf(rows[0], oneTime, 6000-oneTime), rows[1]} {
+			for _, want := range []string{fmt.Sprintf(rows[0], dkk(lang, oneTime), dkk(lang, 6000-oneTime)), rows[1]} {
 				label, value, _ := strings.Cut(want, "|")
 				if _, row, found := strings.Cut(designed, ">"+label+"</td>"); !found || !strings.Contains(strings.SplitN(row, "</tr>", 2)[0], ">"+value) {
 					t.Errorf("%s: the designed view lacks the row %s %s", lang, label, value)

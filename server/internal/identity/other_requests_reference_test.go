@@ -66,7 +66,7 @@ const ordinaryRequestFormExpectation = `<main id="main"><div class="intro" data-
 func ordinaryRequestExpectation(lang, selected string, invalid bool) string {
 	words := []string{
 		"@LANG@", "en", "@TITLE@", "Your project requests",
-		"@HEADING@", "Request an offer", "@INTRO@", "Tell us about your project. You can decide when you receive an offer.",
+		"@HEADING@", "Request a proposal", "@INTRO@", "Tell us about your project. You can decide when you receive a proposal.",
 		"@DETAILS@", "Your project", "@OFFER@", "Hosting and add-ons (optional)", "@LOCATION@", "Location",
 		"@HELP@", "Help me decide", "@MANAGED@", "Managed hosting", "@STANDALONE@", "No hosting", "@LATER@", "Decide later",
 		"@PACE_HINT@", "Optional capacity for ongoing development with managed hosting. Pace starts, and costs money, only from the 1st of the month after the project is complete.", "@ADDONS@", "Common add-ons",
@@ -113,21 +113,21 @@ func requestFeatureReference(lang string) string {
 	var markup strings.Builder
 	for _, offer := range []struct {
 		id, products, en, da string
-		price                int
+		price                string
 	}{
-		{"language", "website app", "Extra language", "Ekstra sprog", 1500},
-		{"contact-form", "website app", "Contact form", "Kontaktformular", 1500},
-		{"payments", "website app", "Online payments", "Onlinebetaling", 3000},
-		{"news", "website", "News section", "Nyhedssektion", 2500},
-		{"accounts", "app", "User accounts and sign-in", "Brugerkonti og login", 4000},
-		{"migration", "website", "Content move", "Flytning af indhold", 1500},
-		{"seo", "website app", "Search engine setup", "Opsætning til søgemaskiner", 1000},
+		{"language", "website app", "Extra language", "Ekstra sprog", "1,500"},
+		{"contact-form", "website app", "Contact form", "Kontaktformular", "1,500"},
+		{"payments", "website app", "Online payments", "Onlinebetaling", "3,000"},
+		{"news", "website", "News section", "Nyhedssektion", "2,500"},
+		{"accounts", "app", "User accounts and sign-in", "Brugerkonti og login", "4,000"},
+		{"migration", "website", "Content move", "Flytning af indhold", "1,500"},
+		{"seo", "website app", "Search engine setup", "Opsætning til søgemaskiner", "1,000"},
 	} {
-		title := offer.en
+		title, price := offer.en, offer.price
 		if lang == "da" {
-			title = offer.da
+			title, price = offer.da, strings.Replace(offer.price, ",", ".", 1)
 		}
-		fmt.Fprintf(&markup, "<label data-request-products=%q><input type=\"checkbox\" name=\"request_addon\" value=%q><span>%s</span><span class=\"request-feature-price\">%d DKK</span></label>\n", offer.products, offer.id, title, offer.price)
+		fmt.Fprintf(&markup, "<label data-request-products=%q><input type=\"checkbox\" name=\"request_addon\" value=%q><span>%s</span><span class=\"request-feature-price\">%s DKK</span></label>\n", offer.products, offer.id, title, price)
 	}
 	return markup.String()
 }
@@ -143,7 +143,7 @@ const ordinaryAcceptedReceipt = `<main id="main"><div class="intro"><h1>Fictiona
 <p>@NOTICE@</p><p>@RECORDED@ (UTC): <time datetime="2026-10-01T12:00:00Z">2026-10-01 12:00</time></p><dl class="request-receipt">
   <dt>@SCOPE@</dt><dd class="request-brief">Fictional scope</dd>
   <dt>@DELIVERABLES@</dt><dd class="request-brief">Fictional deliverables</dd>
-  <dt>@ONCE@</dt><dd>2995 DKK</dd><dd class="request-brief">One iteration</dd><dt>@MONTHLY@</dt><dd>99 DKK</dd><dd class="request-brief">Hosting</dd></dl></section><details class="offer-original-request"><summary>@ORIGINAL@</summary>
+  <dt>@ONCE@</dt><dd>@PRICE@</dd><dd class="request-brief">One iteration</dd><dt>@MONTHLY@</dt><dd>99 DKK</dd><dd class="request-brief">Hosting</dd></dl></section><details class="offer-original-request"><summary>@ORIGINAL@</summary>
 <dl class="request-receipt"><dt>@PROJECT@</dt><dd>Fictional request</dd><dt>@OFFERING@</dt><dd>@SERVICE@</dd><dt>@BRIEF@</dt><dd class="request-brief">Synthetic link-validation content</dd><dt>@RECEIVED@ (UTC)</dt><dd><time datetime="2026-10-01T12:00:00Z">2026-10-01 12:00</time></dd></dl>
 </details>
 
@@ -155,7 +155,7 @@ func ordinaryAcceptedReceiptExpectation(lang string) string {
 		"@LANG@", "en", "@TITLE@", "Your project requests", "@RECEIPT@", "Recorded acceptance",
 		"@ACCEPTED@", "Acceptance recorded", "@NOTICE@", "This is the currently shared proposal. This receipt does not approve work or payment.",
 		"@RECORDED@", "Recorded", "@SCOPE@", "Scope", "@DELIVERABLES@", "Deliverables",
-		"@ONCE@", "One-time price", "@MONTHLY@", "Monthly price", "@ORIGINAL@", "Your original request",
+		"@ONCE@", "One-time price", "@PRICE@", "2,995 DKK", "@MONTHLY@", "Monthly price", "@ORIGINAL@", "Your original request",
 		"@PROJECT@", "Project", "@OFFERING@", "Offering", "@SERVICE@", "Service or integration", "@BRIEF@", "Brief",
 		"@RECEIVED@", "Received", "@REQUESTS@", "Your requests", "@BACK@", "Back to your workspace",
 	}
@@ -164,7 +164,7 @@ func ordinaryAcceptedReceiptExpectation(lang string) string {
 			"@LANG@", "da", "@TITLE@", "Dine projektforespørgsler", "@RECEIPT@", "Registreret accept",
 			"@ACCEPTED@", "Accept registreret", "@NOTICE@", "Dette er det aktuelt delte tilbud. Arbejde og betaling er ikke godkendt af denne kvittering.",
 			"@RECORDED@", "Registreret", "@SCOPE@", "Omfang", "@DELIVERABLES@", "Leverancer",
-			"@ONCE@", "Engangspris", "@MONTHLY@", "Månedspris", "@ORIGINAL@", "Din oprindelige forespørgsel",
+			"@ONCE@", "Engangspris", "@PRICE@", "2.995 DKK", "@MONTHLY@", "Månedspris", "@ORIGINAL@", "Din oprindelige forespørgsel",
 			"@PROJECT@", "Projekt", "@OFFERING@", "Type", "@SERVICE@", "Service eller integration", "@BRIEF@", "Forespørgsel",
 			"@RECEIVED@", "Modtaget", "@REQUESTS@", "Dine forespørgsler", "@BACK@", "Tilbage til dit arbejdsområde",
 		}
@@ -203,11 +203,11 @@ func ordinaryRequestReferences() []string {
 	result[3] = "5e4e04c2af50a258d5ac2ccea201eed26bf4d30a893ee46623e83aaabc0fe3f1"
 	result[7] = "70bb9e326afb373e93fe9bb6c51974d6abf2363d17b476095626d72fe0d6ba13"
 	result[11] = "84f3f594737777036a8d6f03dbc7ce783374bb37f03e5ae29ebd1b30e52c97fd"
-	result[15] = "9889131ca1b1715727e3b8da53492ca81acc7179425c7737bad3f41793421df7"
+	result[15] = "fccb22a95aa5c9689a0bfdae757b5492a0d22c30a43d656c316c475e64e6f3a6"
 	result[22] = "1fd9fe9a876f73e607941b306f12b34513250c640e536043509e33fada4f9965"
 	result[26] = "3f3927e2b7bc9f78fcc60f7bcd8d57532526d0b970099aa347d0605123fb24fd"
 	result[30] = "9d63764ab004190d803134e85807355fcfc7d4678f5f8b13b048b7e59dec4fb1"
-	result[34] = "6e30a9f5a3d8c6242787f0f9aae8e75b0c3929a74d585bdcea216355dea7ca80"
+	result[34] = "6933775ea4c9fcd39a405690bd0e17939f8e9030d782181fab52a134fd3b02fc"
 	return result
 }
 

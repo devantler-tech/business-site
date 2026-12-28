@@ -85,6 +85,21 @@ example when its case is available. The production-template package enables the 
 company identity enabled. The homepage web-app card links to the page, and the workshop case links
 to the card. The production-template package enables the offer.
 
+`FEATURE_WEBSITE_OFFER_PAGE=true` adds `/websites/` and `/da/websites/` to a local build with company
+identity and `FEATURE_OFFER_COPY` enabled. Its price, scope and answers are the homepage's own, and the
+footer of every page links to it. The production-template package enables the offer.
+
+`FEATURE_PORTAL_SIGN_UP=true` shows visitors that they can create a portal account themselves: a link on the
+home page and the matching text in the privacy notice. Every package keeps it off. It belongs to the portal's own
+`PORTAL_SIGN_UP_FLAG`, and only the maintainer opens sign-up (#904). To open it, release the
+website with this setting and that day as the date of the privacy notice, then switch the portal on right after, so
+the notice is public before anybody signs up. To close it, switch the portal off, which ends sign-up at once, and
+release the website without the setting right after.
+
+`FEATURE_STATISTICS_QUESTION=true` lets pages ask about visitor statistics after one screen of
+scrolling, when company identity and `FEATURE_VISITOR_STATISTICS` are enabled. Only the production package
+enables it.
+
 `FEATURE_INDEXNOW=true` publishes the public ownership file that search engines read before they accept
 an [IndexNow](https://www.indexnow.org/documentation) update notice. The production-template package
 publishes it; other packages do not. Publishing the file sends nothing. After an approved page has

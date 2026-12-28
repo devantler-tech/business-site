@@ -1,5 +1,7 @@
 package mail
 
+// cspell:words stoppet færdigt ændring begrænsning
+
 import (
 	"bytes"
 	"encoding/base64"
@@ -38,8 +40,8 @@ Afgivet: 22. december 2026 kl. 12.00 (UTC)
 
 Betaling og næste trin
 ----------------------
-Se ordren under "Dine projektforespørgsler":
-https://portal.devantler.tech/sign-in?lang=da
+Se ordren her:
+https://portal.devantler.tech/sign-in?lang=da&request=ABCDEFGHIJKLMNOPQRSTUVWXYZ
 
 Priser
 ------
@@ -74,7 +76,7 @@ func TestDesignedViewHasTheSameWordsAndEscapesCustomerText(t *testing.T) {
 	}
 	designed := brandedHTML("Ordrebekræftelse fra Devantler Tech", designedBody)
 	for _, want := range []string{
-		`<html lang="da">`, `>Åbn portalen</a>`, `href="https://portal.devantler.tech/sign-in?lang=da"`,
+		`<html lang="da">`, `>Åbn portalen</a>`, `href="https://portal.devantler.tech/sign-in?lang=da&amp;request=ABCDEFGHIJKLMNOPQRSTUVWXYZ"`,
 		`&lt;script&gt;`, `<strong>Omfang:</strong>`, `@media(prefers-color-scheme:dark)`,
 	} {
 		if !strings.Contains(designed, want) {
@@ -174,5 +176,21 @@ func TestSendAttachesAFileAfterTheDesignedMessage(t *testing.T) {
 	data, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, second))
 	if err != nil || !bytes.Equal(data, file) || second.FileName() != "faktura.pdf" || second.Header.Get("Content-Type") != "application/pdf" {
 		t.Fatalf("the attachment is %q with %d bytes: %v", second.FileName(), len(data), err)
+	}
+}
+
+// TestDanishSubjectsMarkTheEmailAsDanish: a screen reader picks its voice from the
+// document's language. Add every new Danish subject here.
+func TestDanishSubjectsMarkTheEmailAsDanish(t *testing.T) {
+	for _, subject := range []string{
+		"Ordrebekræftelse fra Devantler Tech", "Kvittering for din fortrydelse",
+		"Dine månedlige ydelser stopper", "Dit månedlige tilvalg stopper", "Din månedlige kortbetaling er stoppet",
+		"Din faktura fra Devantler Tech", "Dit projekt er færdigt, og Pace begynder",
+		"Bekræftelse af ændring af Pace", "Bekræftelse af opsigelse af Pace", "Kvittering for fortrydelse af Pace",
+		"Vi har modtaget din indberetning", "Beslutning om din indberetning", "Begrundelse for en begrænsning af hosting",
+	} {
+		if !strings.Contains(brandedHTML(subject, "Fixture"), `<html lang="da">`) {
+			t.Errorf("%q is not marked as Danish", subject)
+		}
 	}
 }

@@ -36,8 +36,8 @@ func TestOrderConfirmationStatesVATOnEveryAmount(t *testing.T) {
 	pace := orderAddon{ID: "pace-slow", Kind: "monthly", Quantity: 1, UnitMinor: 50000}
 	danish, reverse := saleVAT{Treatment: vatDanish}, saleVAT{Treatment: vatEUReverse, Country: "SE", Number: "SE556677889901"}
 	for lang, lines := range map[string][]string{
-		"da": {"Engangspris: 6000 DKK inkl. moms\n", "Månedspris: 300 DKK inkl. moms forud", "1500 DKK engang inkl. moms\n", "75 DKK om måneden inkl. moms\n", "I alt: 7500 DKK engang og 375 DKK om måneden inkl. moms\n", "500 DKK om måneden inkl. moms, ud over", "begyndt: 875 DKK inkl. moms\n"},
-		"en": {"One-time price: 6000 DKK including VAT\n", "Monthly price: 300 DKK including VAT in advance", "1500 DKK once including VAT\n", "75 DKK a month including VAT\n", "Total: 7500 DKK once and 375 DKK a month including VAT\n", "500 DKK a month including VAT, on top", "started: 875 DKK including VAT\n"},
+		"da": {"Engangspris: 6.000 DKK inkl. moms\n", "Månedspris: 300 DKK inkl. moms forud", "1.500 DKK engang inkl. moms\n", "75 DKK om måneden inkl. moms\n", "I alt: 7.500 DKK engang og 375 DKK om måneden inkl. moms\n", "500 DKK om måneden inkl. moms, ud over", "begyndt: 875 DKK inkl. moms\n"},
+		"en": {"One-time price: 6,000 DKK including VAT\n", "Monthly price: 300 DKK including VAT in advance", "1,500 DKK once including VAT\n", "75 DKK a month including VAT\n", "Total: 7,500 DKK once and 375 DKK a month including VAT\n", "500 DKK a month including VAT, on top", "started: 875 DKK including VAT\n"},
 	} {
 		render := func(sale saleVAT, internal bool) string {
 			var body strings.Builder

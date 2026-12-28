@@ -65,6 +65,15 @@ func TestInvitingAnNotYetActiveCustomerSendsOnlyTheSetupEmail(t *testing.T) {
 	if setups.Load() != 1 || portalMails != 0 {
 		t.Fatalf("%d setup emails and %d portal emails, want 1 and 0", setups.Load(), portalMails)
 	}
+	// cspell:words logintjenesten vælge adgangskode
+	for lang, want := range map[string]string{
+		"da": "Logintjenesten er bedt om at sende en e-mail med et link til at vælge adgangskode.",
+		"en": "The sign-in service was asked to email a link for choosing a password.",
+	} {
+		if status, page, _ := b.request("GET", "/portal/operator/customers?lang="+lang+"&workspace=client-b", nil, ""); status != http.StatusOK || !strings.Contains(page, want) {
+			t.Errorf("the %s workspace page does not say who sends the email: %d", lang, status)
+		}
+	}
 }
 
 func linkDirectory(t *testing.T, b *browserFixture, provider http.HandlerFunc) {

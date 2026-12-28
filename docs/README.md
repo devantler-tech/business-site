@@ -10,7 +10,24 @@ The devantler-tech platform serves devantler.tech from this repository's signed 
 CI builds its production image from each `main` revision, and a runtime release
 (`release-runtime.yaml`, then `publish-runtime.yaml`) hands that image to the platform.
 GitHub Pages publication is retired; former publishers remain only at historical immutable
-Git revisions. The runtime keeps the private portal off.
+Git revisions. The same runtime serves the customer portal.
+
+Use the [new service checklist](new-service-checklist.md) when deciding whether to offer another
+kind of software.
+
+## When a release gets stuck
+
+[How to release](../AGENTS.md#maintenance) is part of the agent instructions.
+
+- **The site doesn't change within 15 minutes of a good release:** look at its `publish-runtime.yaml` run.
+  Rerun it if it failed. If it succeeded, the delivery to the platform is stuck. Look there, and don't
+  release again.
+- **A portal test job is cancelled at its time limit and no test failed:** GitHub was slow. Rerun the
+  failed jobs and change no code (#1705).
+- **The database migration fails:** follow
+  [the recovery steps](../deploy/README.md#recovery-after-an-additive-migration).
+- **A change has to go away again:** revert it, and title both the commit and the pull request
+  `revert: …`. Git's own title, `Revert "…"`, makes no release. Leave a released migration in place.
 
 ## Develop
 
@@ -101,7 +118,7 @@ Built-page checks verify the website example, its thumbnail, the readable full c
 localized visit action.
 
 Home puts plain-language quality and security highlights before prices and one compact public website example.
-Projects leads with up to six curated, maintained public tools, followed by the compact website example and hosting.
+Projects leads with selected work and hosting, followed by up to six curated, maintained public tools.
 Home states that optional hosting runs in the EU on Hetzner servers, scoped to where the project runs;
 domains, email, backups and other connected services can use other providers and locations.
 Earlier project references stay in a closed native disclosure outside the section index.
@@ -147,8 +164,8 @@ checkout. Svelte emits the sole public application. Run `scripts/build-journal-r
 before standalone frontend builds; `npm run build` prepares it automatically. The retained
 `/_astro/` image URLs are compatibility paths without an Astro compiler or runtime.
 
-Projects presents up to six curated, stars-ranked maintained tools, followed by one compact public
-website example and a hosting card that links to the hosting offer on Home. KSail's product introduction explains setup, deployment and operation rather
+Projects presents selected work first: one compact public website example, further examples and a hosting
+card that links to the hosting offer on Home. Up to six curated, stars-ranked maintained tools follow. KSail's product introduction explains setup, deployment and operation rather
 than leading with a dashboard. The real desktop cluster-overview capture is an optional link,
 with private details masked and the redaction disclosed in both languages. Historical English
 references and the data-space diagram appear in the closed “Earlier research” disclosure.
@@ -260,9 +277,17 @@ With statistics enabled, every business-layout page loads one local controller,
 `src/components/business/statistics-consent.js`, which sends nothing itself. The reviewed tracker
 element (`src/components/business/visitor-statistics.ts`: devantler.tech only, Do Not Track honoured,
 no query strings or fragments) waits inert in a `<template data-statistics-tracker>`; the controller
-copies it into the page only after a yes. The footer opens the settings panel with equal Yes and
-No buttons, and the privacy notice includes the same choices. The only value this controller stores
-is `devantler-statistics-consent` in `localStorage`: the answer and its date, expiring after 12 months.
+copies it into the page only after a yes. The footer opens a panel with equal Yes and No buttons,
+and the privacy notice includes the same choices.
+
+The default-off `FEATURE_STATISTICS_QUESTION` also asks a visitor who has not answered, one screen
+down so that the panel never covers the first contact button; closing it then counts as a no. It is
+not shown when the browser sends Do Not Track or storage is blocked. The same flag switches the
+privacy notice to the text that describes this. `scripts/package-runtime.sh` enables it only in the
+production template.
+
+The only value this controller stores is `devantler-statistics-consent` in `localStorage`: the answer
+and its date, expiring after 12 months.
 The tracker rechecks consent before each event. Saving a withdrawal reloads the page when the
 tracker was running. If the browser rejects the save, the controller stops sending on the current
 page and tries to clear the old answer. If that also fails, the tab can remember the refusal until
@@ -273,8 +298,8 @@ it can replace the old answer. Contact and sign-in links carry the click events 
 and only in a released build; it also inspects template content. `web/tests/check-statistics-output.mjs`
 and the `statistics` modes of `scripts/check-svelte-company.sh` check the built pages both ways.
 `web/tests/visitor-statistics.test.ts` runs the controller against a minimal page, and
-`web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium: no
-automatic prompt or tracker request before a yes, a yes loads the tracker, and a no and a withdrawal
+`web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium with
+the question released: asking after one screen, no tracker request before a yes, a yes loads the tracker, and a no and a withdrawal
 stop it. The settings panel opens and closes by keyboard and its answers look the same. That check needs Playwright, which the site does not
 install: set `PLAYWRIGHT_MODULE` (and `PLAYWRIGHT_CHROMIUM` if its own browser is missing).
 
@@ -341,6 +366,32 @@ New posts and material updates to existing posts follow the same quality bar:
   Preview the result across mobile, tablet, and desktop, then run `npm run build` from the repository root before
   opening the draft PR.
 
+### Show a post from a set time
+
+Give the post `visibleFrom` next to its `date`, as quoted text with a time and an offset:
+
+```yaml
+date: 2027-01-05
+visibleFrom: "2027-01-05T07:00:00+01:00"
+```
+
+Merge and release it before then. The site hides it until that time and then shows it without
+a merge, a release or a restart, together with the lists, topics, feed and sitemap. The published
+package holds one extra, fully checked build for every such time, and the server picks the right one
+for each request. Each of them adds about half a minute to the package check in CI. A future `date` without `visibleFrom` stops the build, as does a time that can't be read or
+falls on another day. A `draft: true` post is never built. The post's text is public in this
+repository from the day it is pushed. Leave `visibleFrom` in place afterwards: a
+build made after the time simply includes the post. The front page's availability line follows
+`openForProjectsFrom` in `src/data/schedule.mjs` in the same way, and the introductory offer leaves
+the prices and answers at `launchOfferEnds`. The terms keep it, because they state its last day and
+orders placed before then still count. To see a later version locally, build with `PUBLIC_SITE_AT` set to a time.
+
+Before CI accepts the package, it checks every post that is still hidden. No page, file name, feed or
+sitemap may name the post, its title or its cover before its time. At its time the post must open, and
+the Journal, the feed and the sitemap must name it. If the check fails, its message names the post, the
+version of the site and the file. Look at what your change made that file say. Never move `visibleFrom`
+to get past it.
+
 Publication cadence is a prompt to review opportunities, never a reason to create filler. Record the
 intended reader outcome before publishing and revisit privacy-safe aggregate signals after the chosen
 measurement window to improve, redistribute, update, or retire the content.
@@ -348,7 +399,8 @@ measurement window to improve, redistribute, update, or retire the content.
 For a substantive publication or refresh, keep one experiment issue open with the audience, evidence,
 hypothesis, success proxy, measurement window, and follow-up date. Close its delivery child when the
 post merges; close the experiment only after recording the measured outcome and resulting decision.
-Keep this lane single-flight—maintain or measure the current post before starting another.
+A post that is still being measured never stops the next one. Publish at most one a week, so that each
+can be measured by itself.
 
 ## Public product catalogue
 

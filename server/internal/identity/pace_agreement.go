@@ -120,6 +120,27 @@ func (s *Foundation) pacePurchasesReady(ctx context.Context) bool {
 	return err == nil && enabled && ctx.Err() == nil
 }
 
+// Only an original contact can prove that a blank country was never cleared.
+// Every contact edit increments the revision, even when the address is removed.
+const paceBillingColumns = `c.billing_country,c.vat_number,
+ c.revision=1 AND EXISTS (SELECT 1 FROM portal_numina_contacts n WHERE n.client_id=c.client_id)`
+
+func (v saleVAT) allowsPace(country, number string, originalLinked bool) bool {
+	return !v.Abroad() && v.matches(country, number) && (country == countryDenmark || country == "" && originalLinked)
+}
+
+func (s *Foundation) customerPaceCountryAllowed(ctx context.Context, p Principal, sale saleVAT) bool {
+	client, err := s.requestClient(ctx, p)
+	if err != nil {
+		return false
+	}
+	var country, number string
+	var originalLinked bool
+	err = s.pool.QueryRow(ctx, `SELECT `+paceBillingColumns+` FROM portal_contacts c WHERE c.client_id=$1`, client).
+		Scan(&country, &number, &originalLinked)
+	return err == nil && sale.allowsPace(country, number, originalLinked)
+}
+
 func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request, order, addon, fingerprint, lang, portal string, termsAccepted, earlyStart bool) error {
 	tx, o, err := s.orderWrite(ctx, p, request, order, s.beginClientProposalWrite, false)
 	if err != nil {
@@ -146,13 +167,6 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		}
 	}
 	ending := addon == endPaceID
-	// After the replay above: a recorded change keeps its own consent.
-	if !ending && !termsAccepted {
-		return errTermsNotAccepted
-	}
-	if !ending && !earlyStart {
-		return errProjectStartRequired
-	}
 	if !ready(ctx) {
 		return ErrDenied
 	}
@@ -165,10 +179,28 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if o.End != nil || o.Withdrawn != nil || !waiting && !o.paceChangeableAt(now) || !ending && o.Completed == nil {
 		return errProposalConflict
 	}
-	var product, recipient string
-	if err = tx.QueryRow(ctx, `SELECT r.product,coalesce((SELECT nullif(c.email,'') FROM portal_contacts c
- WHERE c.client_id=r.client_id FOR SHARE),'') FROM portal_requests r WHERE r.id=$1`, request).Scan(&product, &recipient); err != nil {
+	// Keep the address used for this new agreement stable until commit. Ending
+	// Pace and replaying a recorded decision do not require a Danish address.
+	var product, recipient, country, number string
+	var originalLinked bool
+	err = tx.QueryRow(ctx, `SELECT r.product,c.email,`+paceBillingColumns+`
+ FROM portal_requests r JOIN portal_contacts c ON c.client_id=r.client_id
+ WHERE r.id=$1 FOR SHARE OF c`, request).Scan(&product, &recipient, &country, &number, &originalLinked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errOrderConfirmation
+	}
+	if err != nil {
 		return errTriageStorage
+	}
+	// Only direct the customer to a consent field if the review is available.
+	if !ending && !o.VAT.allowsPace(country, number, originalLinked) {
+		return errVATChanged
+	}
+	if !ending && !termsAccepted {
+		return errTermsNotAccepted
+	}
+	if !ending && !earlyStart {
+		return errPaceStartRequired
 	}
 	quote := quotePaceChange(o, product, now, []string{addon}, canPurchase, canOrder || waiting || o.latestPaceChange() != nil)
 	quote.Terms, quote.TermsHash = s.termsForPace(lang, o)
@@ -177,6 +209,9 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	}
 	if (!ending && quote.Terms == nil) || quote.Selected == nil || quote.Fingerprint(order, lang) != fingerprint {
 		return errPaceReviewChanged
+	}
+	if !ending && recipient != "" && !contactEmail(recipient) {
+		return errContactDetailsRequired
 	}
 	subject, body := paceConfirmationMail(quote, o.VAT, lang, portal, request)
 	if (!ending && s.sender() == nil) || recipient == "" || portal == "" || utf8.RuneCountInString(body) > orderConfirmationMaxRunes {
@@ -233,9 +268,22 @@ func (b *browser) confirmPaceChange(w http.ResponseWriter, r *http.Request) {
 func (b *browser) paceMutationResult(w http.ResponseWriter, r *http.Request, addon string, err error) {
 	query := url.Values{"lang": {language(r)}}
 	switch {
+	case errors.Is(err, errTermsNotAccepted):
+		b.renderRequests(w, r, http.StatusConflict, "pace-change-terms", projectRequest{ID: r.PathValue("id")}, nil, "")
+		return
+	case errors.Is(err, errPaceStartRequired):
+		b.renderRequests(w, r, http.StatusConflict, "pace-change-start", projectRequest{ID: r.PathValue("id")}, nil, "")
+		return
 	case errors.Is(err, errPaceReviewChanged):
 		query.Set("pace", addon)
 		query.Set("pace-review", "changed")
+	case errors.Is(err, errContactDetailsRequired):
+		// The page says what to correct before the customer can buy Pace.
+		http.Redirect(w, r, "/portal/contact?lang="+language(r), http.StatusSeeOther)
+		return
+	case errors.Is(err, errVATChanged):
+		b.renderRequests(w, r, http.StatusConflict, "pace-country", projectRequest{ID: r.PathValue("id")}, nil, "")
+		return
 	case err == nil:
 	default:
 		b.clientOrderResult(w, r, err)
@@ -250,21 +298,21 @@ func paceConfirmationMail(quote paceChangeReview, sale saleVAT, lang, portal, re
 	if quote.Ending() {
 		if lang == "da" {
 			return "Bekræftelse af opsigelse af Pace", fmt.Sprintf(
-				"Pace ophører fra %s. Hosting og dine øvrige tilvalg fortsætter. Din samlede månedspris fra da af er %d DKK %s.\n\n%s\n\n%s",
-				quote.StartsLabel(lang), quote.NewDKK(), sale.AmountVAT(lang), project, mailContact(lang))
+				"Pace ophører fra %s. Hosting og eventuelle øvrige tilvalg fortsætter. Din samlede månedspris fra da af er %s %s.\n\n%s\n\n%s",
+				quote.StartsLabel(lang), dkk(lang, quote.NewDKK()), sale.AmountVAT(lang), project, mailContact(lang))
 		}
 		return "Pace cancellation confirmation", fmt.Sprintf(
-			"Pace ends from %s. Hosting and your other add-ons continue. Your monthly total from then is %d DKK %s.\n\n%s\n\n%s",
-			quote.StartsLabel(lang), quote.NewDKK(), sale.AmountVAT(lang), project, mailContact(lang))
+			"Pace ends from %s. Hosting and any other add-ons continue. Your monthly total from then is %s %s.\n\n%s\n\n%s",
+			quote.StartsLabel(lang), dkk(lang, quote.NewDKK()), sale.AmountVAT(lang), project, mailContact(lang))
 	}
 	if lang == "da" {
 		return "Bekræftelse af ændring af Pace", fmt.Sprintf(
-			"%s koster %d DKK om måneden inkl. moms. Med dine nuværende tilvalg er den samlede månedspris %d DKK inkl. moms.\n\n"+
+			"%s koster %s om måneden inkl. moms. Med dine nuværende tilvalg er den samlede månedspris %s inkl. moms.\n\n"+
 				"Aftalen begynder i %s. Du har bedt om, at den begynder, selv om fortrydelsesfristen ikke er udløbet. Indtil da fortsætter din nuværende aftale. Du kan fortryde i portalen. Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da, og får resten af betalingen for Pace tilbage. Bekræft i portalen, at du har modtaget denne e-mail.\n\n%s\n%s\n\n%s\n\n%s",
-			quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
+			quote.Selected.Title(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
 	}
 	return "Pace change confirmation", fmt.Sprintf(
-		"%s costs %d DKK a month including VAT. With your current add-ons, the monthly total is %d DKK including VAT.\n\n"+
+		"%s costs %s a month including VAT. With your current add-ons, the monthly total is %s including VAT.\n\n"+
 			"The agreement begins in %s. You asked for it to begin even if the withdrawal period has not ended. Your current plan continues until then. You can withdraw in the portal. If you withdraw after Pace has begun, you pay for the work done before then and get back the rest of what you paid for Pace. Confirm in the portal that you received this email.\n\n%s\n%s\n\n%s\n\n%s",
-		quote.Selected.Title(lang), quote.Selected.Price, quote.NewDKK(), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
+		quote.Selected.Title(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
 }

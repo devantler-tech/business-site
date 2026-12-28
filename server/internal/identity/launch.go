@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -13,7 +14,7 @@ import (
 const launchLock = 1869820522
 
 // errLaunchChanged refuses an order whose launch discount changed after the
-// client saw the price: the last place went in between.
+// client saw the price: the last place went, or the offer ended, in between.
 var errLaunchChanged = errors.New("launch discount changed")
 
 // launchPlace is a launch place: taken by an order, or the one an order
@@ -54,10 +55,14 @@ func launchDiscount(oneTimeMinor, monthlyMinor int64) int64 {
 	return discount
 }
 
+// ended reports whether the offer no longer counts at the given moment.
+func (o launchOffer) ended(at time.Time) bool { return !at.Before(o.Until) }
+
 // openLaunchPlace returns the place an order of the client at these prices
 // would take now, or nil: the prices do not qualify, the client already has
-// a place, or every place is taken. Only an order holding launchLock may act
-// on the answer.
+// a place, every place is taken, or the offer has ended. The time is the database's
+// at the read, not at the start of tx: an order that waited for launchLock past the
+// end gets the normal price. Only an order holding launchLock may act on the answer.
 func openLaunchPlace(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, client string, oneTimeMinor, monthlyMinor int64) (*launchPlace, error) {
@@ -67,7 +72,8 @@ func openLaunchPlace(ctx context.Context, q interface {
 	}
 	var taken int
 	var held bool
-	if err := q.QueryRow(ctx, `SELECT count(*),coalesce(bool_or(client_id=$1),false) FROM portal_launch_places`, client).Scan(&taken, &held); err != nil {
+	var now time.Time
+	if err := q.QueryRow(ctx, `SELECT count(*),coalesce(bool_or(client_id=$1),false),clock_timestamp() FROM portal_launch_places`, client).Scan(&taken, &held, &now); err != nil {
 		return nil, errTriageStorage
 	}
 	// The places are the portal's. The operator's customer view shows what is left of
@@ -77,7 +83,7 @@ func openLaunchPlace(ctx context.Context, q interface {
 			return nil, errTriageStorage
 		}
 	}
-	if held || int64(taken) >= offerings.LaunchDiscount.Limit {
+	if held || offerings.LaunchDiscount.ended(now) || int64(taken) >= offerings.LaunchDiscount.Limit {
 		return nil, nil
 	}
 	return &launchPlace{Place: taken + 1, Percent: offerings.LaunchDiscount.Percent, ListMinor: oneTimeMinor, DiscountMinor: discount}, nil

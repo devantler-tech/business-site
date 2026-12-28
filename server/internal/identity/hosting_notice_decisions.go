@@ -20,6 +20,10 @@ type hostingNoticeDecision struct {
 	Outcome, Facts, Basis, Measure           string
 	Redress, DeliveryStatus, StatementStatus string
 	Recorded                                 time.Time
+	// The days and notes the operator recorded afterwards; an empty day means none.
+	ReporterToldOn, ReporterToldNote string
+	CustomerToldOn, CustomerToldNote string
+	ComplaintOn, ComplaintNote       string
 }
 
 func (d hostingNoticeDecision) Date() string {
@@ -168,16 +172,22 @@ func (b *browser) hostingNoticeDecisions(ctx context.Context, id string) ([]host
            WHERE later.report_id=d.report_id AND later.revision>d.revision) THEN 'superseded'
       WHEN s.state='blocked' THEN 'blocked'
       WHEN s.state='unconfirmed' OR s.attempt_count>=3 THEN 'follow-up'
-      ELSE 'pending' END
+      ELSE 'pending' END,
+ coalesce(rt.happened_on::text,''),coalesce(rt.note,''),coalesce(ct.happened_on::text,''),coalesce(ct.note,''),
+ coalesce(c.happened_on::text,''),coalesce(c.note,'')
  FROM portal_hosting_notice_decisions d LEFT JOIN portal_hosting_notice_outcomes o USING(report_id,revision)
  LEFT JOIN portal_hosting_notice_statements s USING(report_id,revision)
+ LEFT JOIN portal_hosting_notice_follow_ups rt ON rt.report_id=d.report_id AND rt.revision=d.revision AND rt.kind='reporter-told'
+ LEFT JOIN portal_hosting_notice_follow_ups ct ON ct.report_id=d.report_id AND ct.revision=d.revision AND ct.kind='customer-told'
+ LEFT JOIN portal_hosting_notice_follow_ups c ON c.report_id=d.report_id AND c.revision=d.revision AND c.kind='complaint'
  WHERE d.report_id=$1 ORDER BY d.revision DESC`, id)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (hostingNoticeDecision, error) {
 		var d hostingNoticeDecision
-		err := row.Scan(&d.Revision, &d.Outcome, &d.Facts, &d.Basis, &d.Measure, &d.Redress, &d.Recorded, &d.DeliveryStatus, &d.StatementStatus)
+		err := row.Scan(&d.Revision, &d.Outcome, &d.Facts, &d.Basis, &d.Measure, &d.Redress, &d.Recorded, &d.DeliveryStatus, &d.StatementStatus,
+			&d.ReporterToldOn, &d.ReporterToldNote, &d.CustomerToldOn, &d.CustomerToldNote, &d.ComplaintOn, &d.ComplaintNote)
 		return d, err
 	})
 }

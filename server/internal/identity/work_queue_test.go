@@ -27,10 +27,11 @@ func TestWorkLeaseClaimServesTheOneOrder(t *testing.T) {
 		lease.Instruction != "" || len(lease.Notes) != 0 || lease.Title == "" || lease.Brief == "" {
 		t.Fatalf("the fix has the wrong brief: %+v", lease)
 	}
-	if left := time.Until(lease.TurnEnds); left < 4*time.Hour-time.Minute || left > 4*time.Hour {
+	// The database sets the end, and its clock can be slightly ahead of this one.
+	if left := time.Until(lease.TurnEnds); left < 4*time.Hour-time.Minute || left > 4*time.Hour+time.Second {
 		t.Fatalf("the turn ends in %s", left)
 	}
-	if left := time.Until(lease.Expires); left < 29*time.Minute || left > 30*time.Minute {
+	if left := time.Until(lease.Expires); left < 29*time.Minute || left > 30*time.Minute+time.Second {
 		t.Fatalf("the window ends in %s", left)
 	}
 	q.release(t, lease, "ready")
@@ -1299,7 +1300,7 @@ func TestWorkLeaseNeedsNoViewer(t *testing.T) {
 // An item that nobody has read is not open, so its customer's next item goes first.
 func TestWorkLeaseUnreadItemsWaitForTheOperator(t *testing.T) {
 	now := otherSent.Add(time.Hour)
-	for class, open := range map[workClass]bool{workProject: true, workFix: true, workFeature: false, "support": false, "": false} {
+	for class, open := range map[workClass]bool{workProject: true, workFix: true, workFeature: true, "support": false, "": false} {
 		if item := (queuedWork{class: class, request: "r", client: "c", sent: otherSent}).item(); item.Open != open || item.Class != class || item.Request != "r" ||
 			item.Client != "c" || !item.Sent.Equal(otherSent) || !item.Approved.IsZero() || !item.Resumed.IsZero() || !item.LastTurn.IsZero() {
 			t.Errorf("a %q reads %+v", class, item)
@@ -1313,7 +1314,7 @@ func TestWorkLeaseUnreadItemsWaitForTheOperator(t *testing.T) {
 	unread := queuedFeature("unread", "fast", otherSent, now, 0)
 	read := queuedFeature("read", "fast", otherSent.Add(time.Minute), now, 0)
 	unread.Client = read.Client
-	unread.Open = queuedWork{class: workFeature}.item().Open
+	unread.Open = queuedWork{class: "support"}.item().Open
 	expectOrder(t, "read", now, workSettings{}, unread, read)
 }
 

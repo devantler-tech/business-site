@@ -202,7 +202,7 @@ KSail is actively developed with a focus on:
 - **Enhanced GitOps workflows**: Better reconciliation and debugging tools
 - **Enhanced SOPS integration**: More secret management features for e.g. GitOps.
 
-The project is open source under the Apache 2.0 license. You can find:
+KSail's source code is public under the [PolyForm Shield License 1.0.0](https://devantler.tech/blog/why-i-chose-the-polyform-shield-license-for-ksail/). You can find:
 
 - **Repository**: [github.com/devantler-tech/ksail](https://github.com/devantler-tech/ksail)
 - **Documentation**: [ksail.devantler.tech](https://ksail.devantler.tech)

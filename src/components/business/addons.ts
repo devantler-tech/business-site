@@ -143,16 +143,22 @@ export const standardAddons: readonly AddOn[] = [
 export const addonsCopy = {
   en: {
     title: 'Add-ons',
-    intro: 'Choose standard add-ons at fixed prices when you order. Monthly add-ons require hosting, and the launch discount applies only to the project price. For ongoing feature development, choose one Pace tier. It starts, and costs money, only from the 1st of the month after the project is complete.',
+    intro: (launchOffered: boolean): string => `Choose standard add-ons at fixed prices when you order. Monthly add-ons require hosting${launchOffered ? ', and the introductory discount applies only to the project price' : ''}. For ongoing feature development, choose one Pace tier. It starts, and costs money, only from the 1st of the month after the project is complete.`,
     perMonth: 'a month',
     each: 'each'
   },
   da: {
     title: 'Tilvalg',
-    intro: 'Vælg standardtilvalg til faste priser, når du bestiller. Månedlige tilvalg kræver hosting, og introduktionsrabatten gælder kun projektprisen. Til løbende udvikling af nye funktioner kan du vælge ét Pace-niveau. Det begynder og koster først noget fra den 1. i måneden efter, at projektet er færdigt.',
+    intro: (launchOffered: boolean): string => `Vælg standardtilvalg til faste priser, når du bestiller. Månedlige tilvalg kræver hosting${launchOffered ? ', og introduktionsrabatten gælder kun projektprisen' : ''}. Til løbende udvikling af nye funktioner kan du vælge ét Pace-niveau. Det begynder og koster først noget fra den 1. i måneden efter, at projektet er færdigt.`,
     perMonth: 'om måneden',
     each: 'pr. stk.'
   }
+} as const
+
+/** Who can order Pace: the portal refuses it for customers outside Denmark. */
+export const paceAvailability = {
+  en: 'For now, only customers in Denmark can order Pace.',
+  da: 'Pace kan indtil videre kun bestilles af kunder i Danmark.'
 } as const
 
 export const paceHostingCopy = {

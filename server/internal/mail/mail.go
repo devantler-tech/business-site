@@ -25,6 +25,9 @@ const DefaultAddr = "email-smtp.eu-central-1.amazonaws.com:587"
 // DefaultFrom is the only address the sender may use.
 const DefaultFrom = "no-reply@devantler.tech"
 
+// replyTo is where a customer's reply goes. The emails name the same address in their text.
+const replyTo = "ned@devantler.tech"
+
 // ErrDeliveryUnconfirmed means the server may have accepted the message.
 // Callers that need to avoid duplicates should reconcile before resending.
 var ErrDeliveryUnconfirmed = errors.New("mail: delivery unconfirmed")
@@ -67,14 +70,17 @@ func (s *Sender) Send(ctx context.Context, m Message) error {
 }
 
 func (s *Sender) submit(ctx context.Context, m Message, content []byte) error {
-	to, err := mail.ParseAddress(m.To)
-	if err != nil || to.Name != "" || m.ID == "" || strings.ContainsAny(m.ID+m.Subject, "\r\n<>") || m.Subject == "" || m.Body == "" {
+	to, err := DeliveryAddress(m.To)
+	if errors.Is(err, ErrAddressLetters) {
+		return err
+	}
+	if err != nil || m.ID == "" || strings.ContainsAny(m.ID+m.Subject, "\r\n<>") || m.Subject == "" || m.Body == "" {
 		return errors.New("mail: invalid message")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if s.ses != nil {
-		return s.ses.send(ctx, s.from.String(), to.Address, s.format(to.Address, m, content))
+		return s.ses.send(ctx, s.from.String(), to, s.format(to, m, content))
 	}
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", s.addr)
@@ -104,14 +110,14 @@ func (s *Sender) submit(ctx context.Context, m Message, content []byte) error {
 	if err = c.Mail(s.from.Address); err != nil {
 		return errors.New("mail: sender refused")
 	}
-	if err = c.Rcpt(to.Address); err != nil {
+	if err = c.Rcpt(to); err != nil {
 		return errors.New("mail: recipient refused")
 	}
 	w, err := c.Data()
 	if err != nil {
 		return errors.New("mail: message refused")
 	}
-	if _, err = w.Write(s.format(to.Address, m, content)); err != nil {
+	if _, err = w.Write(s.format(to, m, content)); err != nil {
 		return errors.New("mail: message not sent")
 	}
 	if err = w.Close(); err != nil {
@@ -129,8 +135,8 @@ func (s *Sender) submit(ctx context.Context, m Message, content []byte) error {
 // format renders the headers before the message content, which starts with its own.
 func (s *Sender) format(to string, m Message, content []byte) []byte {
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "From: %s\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@devantler.tech>\r\nMIME-Version: 1.0\r\n",
-		s.from.String(), to, mime.QEncoding.Encode("UTF-8", m.Subject), time.Now().UTC().Format(time.RFC1123Z), m.ID)
+	fmt.Fprintf(&b, "From: %s\r\nReply-To: <%s>\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@devantler.tech>\r\nMIME-Version: 1.0\r\n",
+		s.from.String(), replyTo, to, mime.QEncoding.Encode("UTF-8", m.Subject), time.Now().UTC().Format(time.RFC1123Z), m.ID)
 	b.Write(content)
 	return b.Bytes()
 }

@@ -30,7 +30,7 @@
 {{else}}
 <p>{{if eq .Lang "da"}}Du har endnu ingen aftaler.{{else}}You have no appointments yet.{{end}}</p>
 {{end}}
-{{if .PastAppointments}}{{/* cspell:words aflyste */}}
+{{if .PastAppointments}}{{/* cspell:words aflyste åbent enten findes */}}
 <details class="appointment-history">
   <summary>{{if eq .Lang "da"}}Tidligere og aflyste aftaler{{else}}Past and cancelled appointments{{end}}</summary>
   <ol class="request-list" role="list">
@@ -102,7 +102,7 @@
 <p><a href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Se efter invitationer{{else}}Check for invitations{{end}}</a></p>
 {{template "email-preferences-link" .}}
 <form method="post" action="{{root}}/logout?lang={{.Lang}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{.Logout}}</button></form>
-{{else if eq .Kind `no-access`}}<p role="alert">{{if eq .Lang `da`}}Portalen kræver en invitation, og den konto, du loggede ind med, er ikke inviteret. Kontakt Devantler Tech, hvis du havde ventet adgang.{{else}}The portal is invitation-only, and the account you signed in with has not been invited. Contact Devantler Tech if you expected access.{{end}}</p>
+{{else if eq .Kind `no-access`}}<p role="alert">{{if .SignUpOffered}}{{if eq .Lang `da`}}Den konto, du loggede ind med, har ikke adgang til portalen. Kontakt Devantler Tech, hvis du havde ventet adgang.{{else}}The account you signed in with has no access to the portal. Contact Devantler Tech if you expected access.{{end}}{{else}}{{if eq .Lang `da`}}Portalen kræver en invitation, og den konto, du loggede ind med, er ikke inviteret. Kontakt Devantler Tech, hvis du havde ventet adgang.{{else}}The portal is invitation-only, and the account you signed in with has not been invited. Contact Devantler Tech if you expected access.{{end}}{{end}}</p>
 {{if .CSRF}}<form method="post" action="{{root}}/sign-in/retry?lang={{.Lang}}">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <button class="button" type="submit">{{if eq .Lang `da`}}Log ind med en anden konto{{else}}Sign in with another account{{end}}</button>
@@ -116,16 +116,18 @@
 </details>{{end}}
 {{else if or (eq .Kind `sign-out-handoff`) (eq .Kind `broker-handoff`)}}<p>{{if eq .Kind `sign-out-handoff`}}{{if eq .Lang `da`}}Du bliver logget ud.{{else}}Signing you out.{{end}}{{else if eq .Lang `da`}}Du bliver sendt videre til dit login.{{else}}Continuing to your sign-in.{{end}}</p><a id="broker-continue" href="{{.BrokerURL}}">{{if ne .Kind `sign-out-handoff`}}{{.Action}}{{else if eq .Lang `da`}}Fortsæt{{else}}Continue{{end}}</a>
 {{else if eq .Kind `operator`}}<h2>{{.Operator}}</h2>
-<p>{{if eq .Lang `da`}}Dit arbejdsområde{{else}}Your workspace{{end}}: <strong>{{.Client}}</strong></p><p><a href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Inviter en kunde{{else}}Invite a customer{{end}}</a></p><p><a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Kunder og arbejdsområder{{else}}Customers and workspaces{{end}}</a></p><p><a href="{{root}}/operator/audit?lang={{.Lang}}">{{if eq .Lang `da`}}Revisionslog{{else}}Audit log{{end}}</a></p><p>{{.Boundary}}</p><form method="post" action="{{root}}/logout?lang={{.Lang}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{.Logout}}</button></form>
+<p>{{if eq .Lang `da`}}Dit arbejdsområde{{else}}Your workspace{{end}}: <strong>{{.Client}}</strong></p><p><a href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Inviter en kunde{{else}}Invite a customer{{end}}</a></p><p><a href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Kunder og arbejdsområder{{else}}Customers and workspaces{{end}}</a></p><p><a href="{{root}}/operator/audit?lang={{.Lang}}">{{if eq .Lang `da`}}Revisionslog{{else}}Audit log{{end}}</a></p>{{with .Boundary}}<p>{{.}}</p>{{end}}<form method="post" action="{{root}}/logout?lang={{.Lang}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{.Logout}}</button></form>
 {{else if or (eq .Kind `sign-in-required`) (eq .Kind `operator-sign-in-required`)}}
-<a class="button" href="{{root}}/sign-in?lang={{.Lang}}">{{.Action}}</a>
+<a class="button" href="{{root}}/sign-in?lang={{.Lang}}{{with .SignInRequest}}&amp;request={{.}}{{end}}">{{.Action}}</a>
 {{else if eq .Kind `operator-access-denied`}}
 <a class="button" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til portalen{{else}}Back to the portal{{end}}</a>
 {{else if eq .Kind `operator-workspace-billing-error`}}<p role="alert">{{if eq .Lang `da`}}Afslut den løbende fakturering, før du sletter arbejdsområdet.{{else}}End active billing before deleting this workspace.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Kunder og arbejdsområder{{else}}Customers and workspaces{{end}}</a>
 {{else if eq .Kind `operator-workspace-purge-error`}}<p role="alert">{{if eq .Lang `da`}}Sletningen blev ikke gennemført. Gå tilbage til listen, og kontrollér arbejdsområdets status og navn.{{else}}Deletion did not go through. Return to the list and check the workspace’s status and name.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang `da`}}Tilbage til lukkede arbejdsområder{{else}}Back to closed workspaces{{end}}</a>
 {{else if eq .Kind `operator-billing-contact-error`}}<p role="alert">{{if eq .Lang `da`}}Kontakten kunne ikke tilknyttes. Kontrollér, at arbejdsområdets kontaktmail matcher præcis én ledig kontakt i Numina.{{else}}The contact could not be linked. Check that the workspace contact email matches exactly one available contact in Numina.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til arbejdsområder{{else}}Back to workspaces{{end}}</a>
+{{else if eq .Kind `operator-project-error`}}<p role="alert">{{if eq .Lang `da`}}Projektet blev ikke oprettet. Gå tilbage, og kontrollér type, navn og beskrivelse. Andre opgaver kan ikke have hosting, og arbejdsområdet skal være åbent.{{else}}The project was not created. Go back and check the type, title and description. Other requests cannot have hosting, and the workspace must be open.{{end}}</p><a class="button" href="{{root}}/operator/customers?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til arbejdsområder{{else}}Back to workspaces{{end}}</a>
+{{else if eq .Kind `operator-project-exists-error`}}<p role="alert">{{if eq .Lang `da`}}Projektet blev ikke oprettet. Enten findes det allerede, eller også har kunden et andet projekt, der ikke er leveret endnu.{{else}}The project was not created. Either it already exists, or the customer has another project that has not been delivered yet.{{end}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Se forespørgsler{{else}}View requests{{end}}</a>
 {{else if eq .Kind `operator-invitation-error`}}
-<p role="alert">{{if .InviteWorkspace}}{{if eq .Lang `da`}}Kontrollér kundens fulde navn og e-mail til login, og se, om kunden allerede har adgang til dette arbejdsområde.{{else}}Check the customer’s full name and sign-in email, and whether the customer already has access to this workspace.{{end}}{{else if eq .Lang `da`}}Vælg et aktivt arbejdsområde, og kontrollér kundens fulde navn og e-mail til login.{{else}}Choose an active workspace and check the customer’s full name and sign-in email.{{end}}</p>
+<p role="alert">{{if .InviteEmail}}{{range .InviteEmail}}{{.Text $.Lang}}{{end}}{{else if .InviteWorkspace}}{{if eq .Lang `da`}}Kontrollér kundens fulde navn og e-mail til login, og se, om kunden allerede har adgang til dette arbejdsområde.{{else}}Check the customer’s full name and sign-in email, and whether the customer already has access to this workspace.{{end}}{{else if eq .Lang `da`}}Vælg et aktivt arbejdsområde, og kontrollér kundens fulde navn og e-mail til login.{{else}}Choose an active workspace and check the customer’s full name and sign-in email.{{end}}</p>
 <div class="operator-actions">
   <a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}{{with .InviteWorkspace}}&amp;workspace={{.}}{{end}}">{{if eq .Lang `da`}}Tilbage til invitation{{else}}Back to invitation{{end}}</a>
   {{if .InviteWorkspace}}<a href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang `da`}}Vælg et andet arbejdsområde{{else}}Choose another workspace{{end}}</a>{{end}}
@@ -144,11 +146,26 @@
 {{else if eq .Kind `project-progress-conflict`}}
 <p role="alert">{{if eq .Lang `da`}}Åbn forespørgslen for at se projektets aktuelle status.{{else}}Open the request to see the current project status.{{end}}</p>
 <a class="button" href="{{root}}/operator/requests/{{.RequestID}}?lang={{.Lang}}#project-progress">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
+{{else if or (eq .Kind `project-code-unavailable`) (eq .Kind `project-code-limit`)}}{{/* cspell:words koden hentet mange gange døgn morgen bliver ved */}}
+<p role="alert">{{if eq .Kind `project-code-limit`}}{{if eq .Lang `da`}}Koden er hentet mange gange det seneste døgn. Prøv igen i morgen.{{else}}The code was downloaded many times in the last 24 hours. Try again tomorrow.{{end}}{{else}}{{if eq .Lang `da`}}Prøv igen om lidt. Skriv til <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>, hvis det bliver ved.{{else}}Try again in a moment. If it keeps happening, write to <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.{{end}}{{end}}</p>
+<a class="button" href="{{root}}/requests/{{.RequestID}}?lang={{.Lang}}#project-progress">{{if eq .Lang `da`}}Tilbage til projektet{{else}}Back to the project{{end}}</a>
 {{else if eq .Kind `project-feedback-conflict`}}
 <a class="button" href="{{root}}/requests/{{.RequestID}}?lang={{.Lang}}#project-feedback">{{if eq .Lang `da`}}Se feedback{{else}}View feedback{{end}}</a>
 {{else if eq .Kind `project-feedback-invalid`}}
 <p role="alert">{{if eq .Lang `da`}}Vælg et svar. Beskriv kort dit problem eller spørgsmål.{{else}}Choose an answer. Briefly describe any problem or question.{{end}}</p>
 <a class="button" href="{{root}}/requests/{{.RequestID}}?lang={{.Lang}}#project-feedback">{{if eq .Lang `da`}}Tilbage til feedback{{else}}Back to feedback{{end}}</a>
+{{else if eq .Kind `progress-answer-outdated`}}{{/* cspell:words nøjes rigtigt */}}
+<p role="alert">{{if eq .Lang `da`}}Projektet er ændret, siden du åbnede siden. Læs det nye først, og svar så, hvis vi stadig venter på dig.{{else}}The project has changed since you opened the page. Read what is new first, then answer if we are still waiting for you.{{end}}</p>
+{{template "unsent-texts" .}}
+<a class="button" href="{{root}}/requests/{{.RequestID}}?lang={{.Lang}}#project-progress">{{if eq .Lang `da`}}Læs det nye{{else}}Read what is new{{end}}</a>
+{{else if eq .Kind `progress-answer-conflict`}}
+<p role="alert">{{if eq .Lang `da`}}Dit første svar er gemt. Det nye svar er ikke sendt.{{else}}Your first answer is saved. The new answer was not sent.{{end}}</p>
+{{template "unsent-texts" .}}
+<a class="button" href="{{root}}/requests/{{.RequestID}}?lang={{.Lang}}#project-progress">{{if eq .Lang `da`}}Se dit svar{{else}}View your answer{{end}}</a>
+{{else if eq .Kind `progress-answer-invalid`}}
+<p role="alert">{{if eq .Lang `da`}}Skriv dit svar med højst 1.000 tegn. Du kan nøjes med at vælge, at det ser rigtigt ud.{{else}}Write your answer in up to 1,000 characters. If it looks right, choosing that is enough.{{end}}</p>
+{{template "unsent-texts" .}}
+<a class="button" href="{{root}}/requests/{{.RequestID}}?lang={{.Lang}}#project-progress">{{if eq .Lang `da`}}Tilbage til projektet{{else}}Back to the project{{end}}</a>
 {{else if eq .Kind `triage-invalid`}}<p role="alert">{{if eq .Lang `da`}}Denne side med forespørgsler kunne ikke åbnes. Gå tilbage til oversigten for at starte igen.{{else}}This inbox page could not be opened. Return to requests to start again.{{end}}</p><a class="button" href="{{template `request-inbox` .}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
 {{else if or (eq .Kind `proposal-invalid`) (eq .Kind `proposal-conflict`)}}<p role="alert">{{if eq .Lang `da`}}{{if eq .Kind `proposal-conflict`}}Udkastet er ændret eller historikken er fuld. Intet er overskrevet. Åbn forespørgslen igen og sammenlign de gemte versioner.{{else}}Udkastet kunne ikke gemmes. Brug de angivne tegngrænser og hele DKK, og prøv igen fra forespørgslen.{{end}}{{else}}{{if eq .Kind `proposal-conflict`}}The draft has changed or its history is full. Nothing was overwritten. Reopen the request and compare saved versions.{{else}}The draft could not be saved. Use the stated character limits and whole DKK, and try again from the request.{{end}}{{end}}</p><a class="button" href="{{if .InboxReturnURL}}{{.InboxReturnURL}}{{else}}{{template `request-inbox` .}}?lang={{.Lang}}{{end}}">{{if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>
 {{else if eq .Kind `pace-review-conflict`}}
@@ -176,9 +193,9 @@
 {{else if eq .Kind `preview-unavailable`}}<p role="alert">{{if eq .Lang `da`}}Kundevisningen er ikke tilgængelig. Prøv igen senere.{{else}}The customer view is temporarily unavailable.{{end}}</p>
 {{else if eq .Kind `preview-outside`}}<p>{{if eq .Lang `da`}}Her forlader kunden portalen, for eksempel for at betale eller bekræfte en e-mail. I kundevisningen sker der ikke mere.{{else}}Here the customer leaves the portal, for example to pay or to confirm an email address. Nothing more happens in the customer view.{{end}}</p><a class="button" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a>
 {{else if eq .Kind `order-refused`}}
-{{/* cspell:words afgivet bestilt gennemgå været bestillingen fortsætte Ellers bestille bedt opstod teknisk sikkert tvivl ændring Adressen forkert måske midlertidig lidt */}}
+{{/* cspell:words afgivet bestilt gennemgå været bestillingen fortsætte Ellers bestille bedt opstod teknisk sikkert tvivl ændring Adressen forkert måske midlertidig lidt tabt */}}
 <p role="alert">{{if eq .Lang `da`}}Siden kan have været åben for længe, eller noget kan være ændret, siden du åbnede den.{{else}}The page may have been open too long, or something may have changed since you opened it.{{end}}</p>
-<p>{{if eq .Lang `da`}}Åbn forespørgslen først. Har du allerede bestilt, kan du se bestillingen der og fortsætte derfra. Ellers kan du gennemgå tilbuddet og bestille. Log ind, hvis du bliver bedt om det. Kontakt Devantler Tech, hvis det sker igen.{{else}}Open the request first. If you have already ordered, you can see the order there and continue from it. If not, review the offer and place your order. Sign in if you are asked to. Contact Devantler Tech if it happens again.{{end}}</p>
+<p>{{if eq .Lang `da`}}Åbn forespørgslen først. Har du allerede bestilt, kan du se bestillingen der og fortsætte derfra. Ellers kan du gennemgå tilbuddet og bestille. Log ind, hvis du bliver bedt om det. Kontakt Devantler Tech, hvis det sker igen.{{else}}Open the request first. If you have already ordered, you can see the order there and continue from it. If not, review the proposal and place your order. Sign in if you are asked to. Contact Devantler Tech if it happens again.{{end}}</p>
 <a class="button" href="{{.RetryURL}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
 {{else if eq .Kind `order-unconfirmed`}}
 <p role="alert">{{if eq .Lang `da`}}Der opstod en teknisk fejl. Det er ikke sikkert, om din bestilling blev afgivet.{{else}}Something went wrong. It is not certain whether your order was placed.{{end}}</p>
@@ -187,6 +204,7 @@
 {{else if eq .Kind `form-refused`}}
 <p role="alert">{{if eq .Lang `da`}}Formularen kunne ikke behandles. Siden kan have været åben for længe, eller noget kan være ændret, siden du åbnede den.{{else}}The form could not be processed. The page may have been open too long, or something may have changed since you opened it.{{end}}</p>
 <p>{{if eq .Lang `da`}}Åbn siden igen, og se, om din ændring er gemt, før du prøver igen. Log ind, hvis du bliver bedt om det.{{else}}Open the page again and check whether your change was saved before you retry. Sign in if you are asked to.{{end}}</p>
+{{template "unsent-texts" . -}}
 <a class="button" href="{{.RetryURL}}">{{if eq .Lang `da`}}Fortsæt{{else}}Continue{{end}}</a>
 {{else if eq .Kind `page-refused`}}
 <p role="alert">{{if eq .Lang `da`}}Du har måske ikke adgang til siden, eller der kan være en midlertidig fejl.{{else}}You may not have access to the page, or there may be a temporary fault.{{end}}</p>
@@ -213,7 +231,7 @@
   {{with .NextOffer -}}
   <ul class="workspace-actions" role="list" aria-label="{{if eq $.Lang `da`}}Næste handling{{else}}Next action{{end}}">
     <li class="workspace-primary-action"><a href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
-      <strong>{{if eq $.Lang `da`}}Gennemgå dit tilbud{{else}}Review your offer{{end}}</strong>
+      <strong>{{if eq $.Lang `da`}}Gennemgå dit tilbud{{else}}Review your proposal{{end}}</strong>
       <span>{{.Title}}</span>
     </a></li>
   </ul>
@@ -227,7 +245,7 @@
     <ul class="request-list client-request-history" role="list">
       {{range . -}}
       <li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}{{if .ProjectProgress}}#project-progress{{end}}">
-        <span><strong>{{.Title}}</strong><span class="request-list-status">{{.Stage}}</span></span>
+        <span><strong>{{.Title}}</strong>{{with .ProjectTitle}}<span class="request-list-status">Pace · {{.}}</span>{{end}}<span class="request-list-status">{{.Stage}}</span></span>
       </a></li>
       {{end -}}
     </ul>
@@ -423,7 +441,7 @@
   {{if .ClientTasks.Workspaces}}<a class="client-task-link client-workspaces-link" href="{{root}}/workspaces?lang={{.Lang}}">{{if eq .Lang `da`}}Arbejdsområder{{else}}Workspaces{{end}}</a>{{end}}
 </nav>{{end}}{{end}}
 
-{{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{.Net}} DKK</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{.VAT}} DKK</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}
+{{define "invoice-tax"}}{{if .Recorded}}<dl class="request-receipt"><dt>{{if eq .Lang `da`}}Nettobeløb{{else}}Net amount{{end}}</dt><dd>{{dkk .Lang .Net}}</dd><dt>{{if eq .Lang `da`}}Moms på fakturaen{{else}}VAT on invoice{{end}}</dt><dd>{{dkk .Lang .VAT}}</dd></dl>{{else}}<p>{{if eq .Lang `da`}}Momsopdeling er ikke registreret.{{else}}Tax breakdown not recorded.{{end}}</p>{{end}}{{end}}
 
 {{define "email-preferences"}}
 <div class="intro"><h1>{{.Title}}</h1>
@@ -461,6 +479,14 @@
 </footer>
 <script src="{{root}}/assets/portal.js" defer></script>
 </body></html>{{end}}
+{{define "unsent-texts" -}}
+{{if .UnsentTexts}}<section class="unsent-texts" aria-labelledby="unsent-title"><h2 id="unsent-title">{{if eq .Lang `da`}}Din tekst{{else}}Your text{{end}}</h2>
+<p>{{if eq .Lang `da`}}Kopiér den, før du fortsætter, så den ikke går tabt.{{else}}Copy it before you continue, so it is not lost.{{end}}</p>
+{{range .UnsentTexts}}<textarea readonly rows="4" aria-labelledby="unsent-title">
+{{.}}</textarea>
+{{end}}</section>
+{{end -}}
+{{- end -}}
 {{define "trustpilot-link" -}}
 <a class="trustpilot-link" href="/trustpilot/" rel="noreferrer"><span>{{if eq .Lang `da`}}Anmeldelser på{{else}}Reviews on{{end}} <strong>Trustpilot</strong></span><span class="trustpilot-link-arrow" aria-hidden="true">↗</span></a>
 {{- end -}}

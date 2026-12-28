@@ -40,6 +40,7 @@ type Config struct {
 	// operators are the optional exact customer Dex operator subjects.
 	operators       string
 	customers       customerDirectoryConfig
+	codeIdentity    string // the file with the identity that the token broker takes
 	customerRemoval customerRemovalConfig
 	// Machine policy contains public identities and action grants, never credentials.
 	agentAudience, agentSubjects string
@@ -213,6 +214,10 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, ErrConfig
 	}
+	codeIdentity := getenv("PORTAL_PROJECT_CODE_IDENTITY_PROJECTION_FILE")
+	if codeIdentity != "" && (count == 0 || !filepath.IsAbs(codeIdentity)) {
+		return Config{}, ErrConfig
+	}
 	agentAudience, agentSubjects := getenv("PORTAL_AGENT_AUDIENCE"), getenv("PORTAL_AGENT_SUBJECTS")
 	if identity.ValidateAgents(c.issuer, c.client, agentAudience, agentSubjects) != nil {
 		return Config{}, ErrConfig
@@ -231,7 +236,7 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	c.companyStripeRequired = profile == "production"
 	c.endSession, c.endSessionClient = endSession, endSessionClient
 	c.operators = operators
-	c.customers = customers
+	c.customers, c.codeIdentity = customers, codeIdentity
 	c.customerRemoval = removal
 	c.agentAudience, c.agentSubjects = agentAudience, agentSubjects
 	issuer, err := url.Parse(c.issuer)
@@ -327,6 +332,10 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		pool.Close()
 		return nil, closed, ErrConfig
 	}
+	if err := linkProjectCode(foundation, c.codeIdentity); err != nil {
+		pool.Close()
+		return nil, closed, ErrConfig
+	}
 	if err := linkCustomerRemoval(foundation, c.customers, c.customerRemoval); err != nil {
 		pool.Close()
 		return nil, closed, ErrConfig
@@ -377,7 +386,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	serving = true
 	stopCalendar := startIntroductionCalendar(ctx, foundation, calendarFile)
 	stopCardPace := startCardPace(ctx, foundation, c.cards)
-	return handler, func() {
+	return foundation.StatusPage(handler), func() {
 		stopCalendar()
 		stopCardPace()
 		stopMail()

@@ -1,13 +1,16 @@
 package identity
 
-// cspell:words behandlingsbilag databehandleraftalen oplysninger tilbuddet
+// cspell:words behandlingsbilag databehandleraftalen oplysninger tilbuddet tabindex
 
 import (
 	"html"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
+
+	xhtml "golang.org/x/net/html"
 )
 
 // orderPageText reads the request as the customer sees it.
@@ -23,6 +26,105 @@ func fixtureOrderCount(t *testing.T, b *browserFixture) int {
 		t.Fatal(err)
 	}
 	return orders
+}
+
+// A change while the order form is open requires another review. The customer
+// can switch languages without losing the explanation or eligible choices.
+func TestPriceChangeKeepsEligibleCheckoutChoices(t *testing.T) {
+	for _, trial := range []struct {
+		change, value, en, da string
+	}{
+		{"launch", "ended", "The price below no longer includes the discount.", "Prisen herunder er nu uden rabat."},
+		{"vat", "changed", "Your order was not placed.", "Ordren blev ikke afgivet."},
+	} {
+		for lang, other := range map[string]string{"en": "da", "da": "en"} {
+			t.Run(trial.change+"/"+lang, func(t *testing.T) {
+				b, stripe, _, _ := euOrderFixture(t)
+				mustSaveBilling(t, b, nil)
+				launch := trial.change == "launch"
+				if launch {
+					withLaunch(t, 1)
+				}
+				path := "/portal/requests/" + proposalRequestID
+				review := mustPage(t, b, path+"?lang="+lang+"&pace=pace-medium&addon=language&units-language=2&addon=statistics")
+				stale := workNativeForm(t, review, "orders")
+				stale.Set("collection", "card")
+				if stale.Has("launch") != launch || !stale.Has("pace_early_start") || len(stale["addon"]) != 3 {
+					t.Fatal("the initial review is missing a choice or has the wrong discount")
+				}
+				if launch {
+					fillLaunchPlaces(t, 1, 1)
+				} else {
+					mustSaveBilling(t, b, germanCompany)
+				}
+
+				status, _, headers := b.request(http.MethodPost, path+"/orders", stale, b.site.URL)
+				back, err := url.Parse(headers.Get("Location"))
+				if status != http.StatusSeeOther || err != nil || back.IsAbs() || back.Host != "" || back.Path != path || back.Fragment != "portal-order" {
+					t.Fatalf("the stale order did not return to its review (%d)", status)
+				}
+				want := url.Values{"lang": {lang}, trial.change: {trial.value}, "addon": {"language", "pace-medium", "statistics"},
+					"units-language": {"2"}, "units-pace-medium": {"1"}, "units-statistics": {"1"}}
+				query := back.Query()
+				slices.Sort(query["addon"])
+				if query.Encode() != want.Encode() {
+					t.Error("only the language, reason, catalogue choices and quantities should return")
+				}
+				page := mustPage(t, b, back.RequestURI())
+				reason := map[string]string{"en": trial.en, "da": trial.da}
+				checkRepricedOrder(t, page, lang, reason[lang], launch)
+				link := checkoutContactLink(t, page, map[string]string{"da": "Dansk", "en": "English"}[other])
+				if !strings.HasSuffix(link, "#portal-order") {
+					t.Error("the language switch lost the order review destination")
+				}
+				if !launch && strings.Contains(link, "pace-medium") {
+					t.Error("the language switch restored a plan no longer offered")
+				}
+				checkRepricedOrder(t, mustPage(t, b, link), other, reason[other], launch)
+				noOrders(t, b)
+				if len(stripe.sessions()) != 0 {
+					t.Fatal("a stale order started payment")
+				}
+			})
+		}
+	}
+}
+
+func checkRepricedOrder(t *testing.T, page, lang, reason string, keepPace bool) {
+	t.Helper()
+	form := workNativeForm(t, page, "orders")
+	if form.Get("lang") != lang || !strings.Contains(page, reason) {
+		t.Errorf("%s: missing explanation for the new price", lang)
+	}
+	if !strings.Contains(page, `<h2 id="portal-order" tabindex="-1">`) {
+		t.Error("the order review heading must receive focus before the price change notice")
+	}
+	addons := []string{"language:2:1500", "statistics:1:75"}
+	if keepPace {
+		addons = append(addons, "pace-medium:1:1500")
+	} else if form.Get("vat") != "eu-reverse:DE:DE123456789" {
+		t.Error("the VAT treatment was not refreshed")
+	}
+	slices.Sort(form["addon"])
+	slices.Sort(addons)
+	if form.Has("launch") || form.Has("pace_early_start") != keepPace || !slices.Equal(form["addon"], addons) {
+		t.Errorf("%s: the new review did not keep just the eligible choices", lang)
+	}
+	doc, err := xhtml.Parse(strings.NewReader(page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	controls := serviceQuoteControls(doc)
+	for _, field := range []string{"terms_accepted", "early_start", "pace_early_start"} {
+		if field == "pace_early_start" && !keepPace {
+			continue
+		}
+		input := controls[field]
+		if len(input) != 1 || serviceQuoteAttr(input[0], "type") != "checkbox" ||
+			!serviceQuoteHasAttr(input[0], "required") || serviceQuoteHasAttr(input[0], "checked") {
+			t.Errorf("%s: the new review needs fresh consent for %s", lang, field)
+		}
+	}
 }
 
 // TestOrderPageAsksForMissingContactDetails covers #1709: the confirmation needs
@@ -93,24 +195,30 @@ func TestOrderPageAsksForMissingContactDetails(t *testing.T) {
 	}
 }
 
-// A workspace the operator linked to a Numina contact already has its billing
-// details there, so only the confirmation's recipient is needed.
-func TestOrderNeedsNoAddressForALinkedNuminaContact(t *testing.T) {
+// A workspace the operator linked to a Numina contact can be outside Denmark and
+// the EU, which only the saved country tells. It gives the same details as anyone else.
+func TestOrderNeedsTheCountryOfALinkedNuminaContact(t *testing.T) {
 	b := billingFixture(t)
-	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',street='',zip='',city=''`)
 	fixtureExec(t, b.pool, `INSERT INTO portal_numina_contacts(client_id,contact_id) VALUES('private-client-key','fixture-linked')`)
 	form := orderForm(t, b, "en")
-	fixtureExec(t, b.pool, `DELETE FROM portal_contacts`)
-	if page := orderPageText(t, b, "lang=en"); !strings.Contains(page, "Before you can order, add your name and email.") {
-		t.Fatal("a linked customer was not asked for just a name and email")
+	order := func() int {
+		status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL)
+		return status
 	}
-	if page := orderPageText(t, b, "lang=da"); !strings.Contains(page, "Udfyld navn og e-mail, før du kan bestille.") {
-		t.Fatal("en tilknyttet kunde blev ikke bedt om navn og e-mail")
-	}
-	insertFixtureClientContact(t, b)
 	fixtureExec(t, b.pool, `UPDATE portal_contacts SET billing_country='',street='',zip='',city=''`)
-	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/orders", form, b.site.URL); status != http.StatusSeeOther || fixtureOrderCount(t, b) != 1 {
-		t.Fatalf("a linked customer could not order: %d", status)
+	if page := orderPageText(t, b, "lang=en"); !strings.Contains(page, "Before you can order, add your country and address.") {
+		t.Fatal("a linked customer was not asked for a country and address")
+	}
+	if page := orderPageText(t, b, "lang=da"); !strings.Contains(page, "Udfyld land og adresse, før du kan bestille.") {
+		t.Fatal("en tilknyttet kunde blev ikke bedt om land og adresse")
+	}
+	if order(); fixtureOrderCount(t, b) != 0 {
+		t.Fatal("a linked customer ordered without a country")
+	}
+	fixtureExec(t, b.pool, `DELETE FROM portal_contacts`)
+	insertFixtureClientContact(t, b)
+	if status := order(); status != http.StatusSeeOther || fixtureOrderCount(t, b) != 1 {
+		t.Fatalf("a linked customer could not order with a country: %d", status)
 	}
 }
 
@@ -182,7 +290,7 @@ func acceptHostingOfferWithoutSchedule(t *testing.T) *browserFixture {
 // offers shared, and possibly accepted, before the requirement.
 func TestSharedHostingOfferWithoutScheduleSaysWhatHappensNext(t *testing.T) {
 	notices := []struct{ lang, notice, action string }{
-		{"en", "Devantler Tech needs to finish the data processing agreement in this offer before you can order.", "Update the offer"},
+		{"en", "Devantler Tech needs to finish the data processing agreement in this proposal before you can order.", "Update the offer"},
 		{"da", "Devantler Tech skal gøre databehandleraftalen i tilbuddet færdig, før du kan bestille.", "Opdater tilbuddet"},
 	}
 	check := func(t *testing.T, b *browserFixture) {

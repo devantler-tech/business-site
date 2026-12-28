@@ -117,11 +117,32 @@ Do not substitute fixtures for the aggregator's cross-product validation or weak
 Exercise English/Danish Home, About and Projects, journal navigation, old project and
 retired-guide redirects/bookmarks, the CV, keyboard disclosures, mobile layouts and synchronized
 System/Light/Dark appearance before promotion. Stop any local preview server after checking it.
+Run `npm run check:changes` before every push: it finds unknown words, repeated code and unformatted Go
+in seconds, which CI needs 20 minutes for.
 `CI - Required Checks` aggregates every applicable CI job with `always()`. Merge is squash,
 pinned to the reviewed head, after the repository's ordered review lanes and complete readiness
 preflight; a source merge is not publication. Visitors see a change only after a runtime release
 (`release-runtime.yaml`, then `publish-runtime.yaml`) and the platform's rollout of it. GitHub
 Pages publication is retired; see docs/adr/0003-source-owned-publication.md.
+
+**Release what you merge.** A change that visitors, customers or the operator notice is finished when
+it is live. A release of reviewed work needs no approval, and one release may carry several changes.
+Any agent can do this from GitHub:
+
+1. Check that no release is running, and that the `CI` push run of the newest commit on `main` succeeded.
+2. Run `gh workflow run release-runtime.yaml --ref main -f mode=dry-run`. Go on only when its log says
+   "The next release version is …". A green run alone is not enough: without a new `feat` or `fix` there
+   is nothing to release.
+3. Start the release for that commit: `-f mode=release -f expected_source=<full commit>`.
+   `publish-runtime.yaml` then starts by itself. Production takes the new version and migrates its
+   database by itself.
+4. Look at the changed pages on the live site. After a change to the portal, also run
+   `gh workflow run check-signed-in-portal.yaml --ref main -f version=<version>`. It walks the released
+   portal with made-up people and never touches production.
+5. Write the version on the issue.
+
+If a release breaks something, correct it on `main` and release again. Content with a fixed date keeps
+that date in every release. [What to do when a release gets stuck](docs/README.md#when-a-release-gets-stuck).
 
 ## Content boundaries
 
@@ -161,6 +182,9 @@ home page stays behind the default-off `FEATURE_ADDONS` until portal ordering is
 flips its `false` pin in `scripts/package-runtime.sh` and `scripts/vat-activation.test.mjs`.
 They link to the address rather than repeat it. Change them with any change to hosting, providers, retention, prices or terms
 (#19); never call the business compliant.
+When a change to the terms matters to customers who have already ordered, email each of them what
+changes and from when. Nothing sends this by itself, so prepare the text in English and Danish and
+ask the maintainer to send it. Correcting a typo doesn't count (#905).
 Publish the maintainer's fixed VAT-inclusive prices (15 November 2026): DKK 6,000 plus optional
 hosting 300/month for a website, 15,000 plus 800/month for a focused first app version, and
 9,500 plus 500/month for a service. Each total includes 25% Danish VAT; never add VAT again.

@@ -120,12 +120,15 @@ jobs:
         run: bash scripts/check-svelte-frontend.sh
       - name: Verify native content and publication refusals
         run: |
-          node --test scripts/public-build.test.mjs scripts/public-build-contract.test.mjs scripts/package-profile-contract.test.mjs
+          node --test scripts/public-build.test.mjs scripts/public-build-contract.test.mjs scripts/package-profile-contract.test.mjs scripts/scheduled-site.test.mjs
           node --test scripts/theme.test.mjs scripts/visitor-privacy.test.mjs scripts/journal-navigation.test.mjs
           node --test scripts/customer-scope-rollout.test.mjs scripts/vat-prices-retirement.test.mjs scripts/proposal-offerings.test.mjs
           node --test scripts/vat-activation.test.mjs scripts/fresh-publication.test.mjs
           node --test scripts/public-tools.test.mjs scripts/public-products.test.mjs scripts/submit-indexnow.test.mjs
           bash scripts/journal-history.test.sh
+          bash scripts/check-launch-day.test.sh
+          bash scripts/launch-day-recorded.test.sh
+          bash scripts/check-changes.test.sh
       - name: Build
         working-directory: .
         env:
@@ -391,7 +394,10 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
+          # A cache of its own: the shared one is saved by the fastest job, which compiles almost nothing.
+          cache-dependency-path: |
+            server/go.sum
+            scripts/identity-cohorts.mjs
       - name: Setup Node.js for cohort verification
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -415,31 +421,31 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet ./...
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test core runtime behavior
         shell: bash
         run: "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip
-          '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch)\
+          '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch)\
           |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention\
           |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation\
           |ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription\
-          |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-core.jsonl"
-      - name: Test broker, browser sessions and membership boundaries
+          |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-core.jsonl"
+      - name: Test broker, browser sessions, membership boundaries, hosting and status
         shell: bash
-        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Workspace(Picker|Switch))' | tee test-broker.jsonl
+        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch))' | tee test-broker.jsonl
       - name: Verify every core and broker test ran exactly once
         run: node ../scripts/identity-cohorts.mjs core broker
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
-  # Operators and preview journeys each have a separate fixture and job budget.
+  # Billing, operators and preview journeys each have a separate fixture and job budget.
   test-portal-flows:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        cohort: [flows, operator, preview]
+        cohort: [flows, billing, operator, preview]
     permissions:
       contents: read
     defaults:
@@ -473,7 +479,10 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
+          # A cache of its own: the shared one is saved by the fastest job, which compiles almost nothing.
+          cache-dependency-path: |
+            server/go.sum
+            scripts/identity-cohorts.mjs
       - name: Setup Node.js for cohort verification
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -491,7 +500,7 @@ jobs:
         working-directory: .
         run: bash scripts/check-go-contact.sh
       - name: List the complete compiled ordinary test inventory
-        run: go test -race -cover -p=1 ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+        run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test work approval and review boundary
         if: matrix.cohort == 'flows'
         shell: bash
@@ -504,32 +513,43 @@ jobs:
         if: matrix.cohort == 'flows'
         shell: bash
         run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Sharing)' | tee test-private.jsonl
-      - name: Test offers, consent and billing evidence
+      - name: Verify every test assigned to the flows runner ran exactly once
         if: matrix.cohort == 'flows'
+        run: node ../scripts/identity-cohorts.mjs work leases private
+      - name: Test offers, consent and billing evidence
+        if: matrix.cohort == 'billing'
         shell: bash
         run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
       - name: Test privacy retention
-        if: matrix.cohort == 'flows'
+        if: matrix.cohort == 'billing'
         shell: bash
         run: go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl
-      - name: Verify every test assigned to the flows runner ran exactly once
-        if: matrix.cohort == 'flows'
-        run: node ../scripts/identity-cohorts.mjs work leases private agreements retention
+      - name: Test payments
+        if: matrix.cohort == 'billing'
+        shell: bash
+        run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
+      - name: Test offers, project progress and project code
+        if: matrix.cohort == 'billing'
+        shell: bash
+        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
+      - name: Verify every agreement, retention, payment and project test ran exactly once
+        if: matrix.cohort == 'billing'
+        run: node ../scripts/identity-cohorts.mjs payments projects agreements retention
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
-        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperatorCustomerView' | tee test-operator.jsonl
+        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(CustomerView|Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
+      - name: Test operator requests and offers
+        if: matrix.cohort == 'operator'
+        shell: bash
+        run: go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl
       - name: Test contact and migration flows
         if: matrix.cohort == 'operator'
         shell: bash
         run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-      - name: Test payments
+      - name: Verify every operator, contact and migration test ran exactly once
         if: matrix.cohort == 'operator'
-        shell: bash
-        run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
-      - name: Verify every operator, contact, migration and payment test ran exactly once
-        if: matrix.cohort == 'operator'
-        run: node ../scripts/identity-cohorts.mjs payments operator contact-migration
+        run: node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration
       - name: Test orders and Pace
         if: matrix.cohort == 'preview'
         shell: bash
@@ -567,7 +587,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: devantler-tech/platform
-          ref: 78b675a429ccc509be1374ec5fcd0615c870a2cf # Platform #8444
+          ref: f07f7445823cfc80f31188b709ec0f0e54cab52b # Platform #8708
           path: .tenant-policy-source
           persist-credentials: false
       - name: Setup Go for the Platform WebApp compiler
@@ -653,7 +673,10 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
-          cache-dependency-path: server/go.sum
+          # A cache of its own, so it keeps the release build of the server.
+          cache-dependency-path: |
+            server/go.sum
+            scripts/package-runtime.sh
       - name: Setup Node.js for combined package
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -776,6 +799,20 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  lint-repository:
+    name: Lint the whole repository
+    # The merge queue only takes pull requests that already passed this scan.
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@2ba0511185299381907475ab926034324e0248ef # v28.1.0
+    with:
+      flavor: cupcake
+      validate-workflow-queues: true
+      # This one still has old findings (#1405). Every other linter must be clean. Remove
+      # it when its findings are gone; the check gives a notice when they are.
+      linters-with-open-findings: TYPESCRIPT_STANDARD
+
   # Required checks report every validator and the signed-image publication.
   status:
     name: CI - Required Checks
@@ -796,10 +833,11 @@ jobs:
       - test-portal-quality
       - test-tenant-admission
       - test-combined-runtime
+      - lint-repository
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@ec3f8c93253b92d0211a23b2e562c63824fff71e # v27.3.3
+        uses: devantler-tech/.github/actions/aggregate-job-checks@f5aaec85abc35059317b5063d8657817b54f4321 # v28.0.3
         with:
           check-workflow-startup: "true"
           job-results: >-
@@ -815,6 +853,7 @@ jobs:
             ${{ needs.test-portal-quality.result }}
             ${{ needs.test-tenant-admission.result }}
             ${{ needs.test-combined-runtime.result }}
+            ${{ needs.lint-repository.result }}
             ${{ needs.publish-container.result }}
       - name: Require actual main-push container publication
         if: >-
@@ -954,8 +993,17 @@ jobs:
             -a "devantler.run-attempt=$RUN_ATTEMPT"
             -a "devantler.workflow-sha=$WORKFLOW_SHA"
           )
+          # The registry can list a new signature or attestation a moment late, so look again before failing.
+          verify_when_listed() {
+            local delay
+            for delay in 2 5 10 20; do
+              if "$@"; then return; fi
+              sleep "$delay"
+            done
+            "$@"
+          }
           cosign sign --yes "${annotations[@]}" "$PUBLISHED_IMAGE"
-          cosign verify --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "${annotations[@]}" "$PUBLISHED_IMAGE" > runtime-dist/container-publication/signature.json
+          verify_when_listed cosign verify --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "${annotations[@]}" "$PUBLISHED_IMAGE" > runtime-dist/container-publication/signature.json
           jq -n --arg identity "$WORKFLOW_IDENTITY" --arg sha "$SOURCE_SHA" \
             --arg ci "$CI_RUN_ID" --arg attempt "$CI_RUN_ATTEMPT" --arg run "$RUN_ID" --arg digest "$public_digest" '{
               builder: {id: $identity},
@@ -978,7 +1026,7 @@ jobs:
               materials: [{uri: "git+https://github.com/devantler-tech/business-site", digest: {sha1: $sha}}]
             }' > runtime-dist/container-publication/provenance.json
           cosign attest --yes --type slsaprovenance --predicate runtime-dist/container-publication/provenance.json "$PUBLISHED_IMAGE"
-          cosign verify-attestation --type slsaprovenance --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$PUBLISHED_IMAGE" > runtime-dist/container-publication/attestation.json
+          verify_when_listed cosign verify-attestation --type slsaprovenance --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$PUBLISHED_IMAGE" > runtime-dist/container-publication/attestation.json
           # Check the signed statement's actual subject and source, not only that
           # some statement exists under this publisher's identity.
           jq -es --arg sha "$SOURCE_SHA" --arg digest "${digest#sha256:}" '[.[] | .payload | @base64d | fromjson | select(.predicateType == "https://slsa.dev/provenance/v0.2" and .predicate.invocation.configSource.digest.sha1 == $sha and any(.subject[]; .digest.sha256 == $digest))] | length > 0' runtime-dist/container-publication/attestation.json

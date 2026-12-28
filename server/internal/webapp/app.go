@@ -21,7 +21,11 @@ import (
 
 // Artifact holds a validated, bounded snapshot. Requests never open mutable files.
 type Artifact struct {
-	files       map[string][]byte
+	files map[string][]byte
+	// scheduled holds the later versions of the site, earliest first.
+	scheduled []scheduledSite
+	// now is replaced only by tests.
+	now         func() time.Time
 	digest      string
 	releaseLink []byte
 }
@@ -60,7 +64,8 @@ func Load(source fs.FS) (*Artifact, error) {
 	if source == nil {
 		return nil, ErrArtifact
 	}
-	a := &Artifact{files: make(map[string][]byte)}
+	a := &Artifact{files: make(map[string][]byte), now: time.Now}
+	later := make(map[string]map[string][]byte)
 	hash := sha256.New()
 	var total int64
 	err := fs.WalkDir(source, ".", func(name string, entry fs.DirEntry, walkErr error) error {
@@ -70,7 +75,8 @@ func Load(source fs.FS) (*Artifact, error) {
 		if name == "." {
 			return nil
 		}
-		if !publicPath(name) || entry.Type()&fs.ModeSymlink != 0 {
+		folder, served, valid := scheduledPath(name)
+		if !valid || entry.Type()&fs.ModeSymlink != 0 {
 			return ErrArtifact
 		}
 		if entry.IsDir() {
@@ -97,7 +103,14 @@ func Load(source fs.FS) (*Artifact, error) {
 				return ErrArtifact
 			}
 		}
-		a.files[name] = data
+		if folder == "" {
+			a.files[name] = data
+		} else {
+			if later[folder] == nil {
+				later[folder] = make(map[string][]byte)
+			}
+			later[folder][served] = data
+		}
 		// hash.Hash.Write always consumes the input and returns a nil error.
 		_, _ = fmt.Fprintf(hash, "%s\x00%d\x00", name, len(data))
 		hash.Write(data)
@@ -105,6 +118,9 @@ func Load(source fs.FS) (*Artifact, error) {
 	})
 	if err != nil || len(a.files["index.html"]) == 0 || len(a.files["da/index.html"]) == 0 {
 		return nil, ErrArtifact
+	}
+	if a.scheduled, err = layOver(a.files, later); err != nil {
+		return nil, err
 	}
 	a.digest = hex.EncodeToString(hash.Sum(nil))
 	return a, nil
@@ -266,20 +282,21 @@ func (a *Artifact) serves(p string) bool {
 	if name == danishNotFoundPath || !publicPath(name) {
 		return false
 	}
-	if _, found := a.files[name]; found {
+	files := a.current()
+	if _, found := files[name]; found {
 		return true
 	}
-	_, folder := a.files[name+"/index.html"]
+	_, folder := files[name+"/index.html"]
 	return folder && !strings.HasSuffix(p, "/")
 }
 
 // notFound answers a public miss with the built error document for that locale.
 // Older public artifacts fall back to the English document.
-func (a *Artifact) notFound(w http.ResponseWriter, r *http.Request) {
-	page, found := a.files["404.html"]
+func notFound(w http.ResponseWriter, r *http.Request, files map[string][]byte) {
+	page, found := files["404.html"]
 	lang := "en"
 	if strings.HasPrefix(r.URL.Path, "/da/") {
-		if localized, ok := a.files[danishNotFoundPath]; ok {
+		if localized, ok := files[danishNotFoundPath]; ok {
 			page, found, lang = localized, true, "da"
 		}
 	}
@@ -359,16 +376,18 @@ func (a *Artifact) Handler(portal http.Handler) http.Handler {
 			miss(w, r)
 			return
 		}
-		data, found := a.files[name]
+		// One request sees one version of the site, also at the moment it changes.
+		files := a.current()
+		data, found := files[name]
 		if !found && !strings.HasSuffix(p, "/") {
-			if _, folder := a.files[name+"/index.html"]; folder {
+			if _, folder := files[name+"/index.html"]; folder {
 				// p passed unsafePath, so it is one absolute path on this host.
 				redirect(w, r, p+"/", http.StatusMovedPermanently)
 				return
 			}
 		}
 		if !found || name == danishNotFoundPath {
-			a.notFound(w, r)
+			notFound(w, r, files)
 			return
 		}
 		if len(a.releaseLink) != 0 && strings.HasSuffix(name, ".html") && bytes.Contains(data, []byte(releaseMarker)) {

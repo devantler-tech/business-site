@@ -38,6 +38,7 @@ func seedEveryRelation(t *testing.T) (*browserFixture, string) {
 		`INSERT INTO portal_order_ends(order_id,last_month,source) VALUES($1,'2026-12-01','stripe')`,
 		`INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES('sub_reset',$1,clock_timestamp())`,
 		`INSERT INTO portal_charge_reversals(order_id,period,reason,reference) VALUES($1,'acceptance','refunded','ch_reset')`,
+		`INSERT INTO portal_card_money(order_id,reference,kind,amount_minor) VALUES($1,'cs_test_reset','returned',1)`,
 		`INSERT INTO portal_invoice_mails(order_id,period) VALUES($1,'acceptance')`,
 		`INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject) VALUES($1,'https://fixture.invalid','reset-client')`,
 		`INSERT INTO portal_withdrawal_cancellations(subscription_id,order_id,cancel_at) VALUES('sub_reset_withdrawal',$1,clock_timestamp())`,
@@ -51,6 +52,9 @@ func seedEveryRelation(t *testing.T) (*browserFixture, string) {
 		`INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject) SELECT request_id,client_id,'https://fixture.invalid','reset-operator' FROM portal_orders WHERE id=$1`,
 		`INSERT INTO portal_order_addons(order_id,addon_id,kind,quantity,unit_minor) VALUES($1,'contact-form','one-time',1,150000)`,
 		`INSERT INTO portal_launch_places(place,client_id,order_id,percent,list_minor,discount_minor) SELECT 1,client_id,id,25,400000,100000 FROM portal_orders WHERE id=$1`,
+		`INSERT INTO portal_asked_kinds(id,client_id,kind) SELECT request_id,client_id,'shop' FROM portal_orders WHERE id=$1`,
+		`INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject) SELECT request_id,client_id,1,'AAAAAAAAAAAAAAAAAAAAAAAAAA','awaiting-input','https://fixture.invalid','reset-operator' FROM portal_orders WHERE id=$1`,
+		`INSERT INTO portal_project_progress_answers(request_id,client_id,revision,note_version,outcome,details) SELECT request_id,client_id,1,0,'answer','Fictional answer' FROM portal_orders WHERE id=$1`,
 	} {
 		if _, err := migrator.Exec(t.Context(), seed, order); err != nil {
 			t.Fatal("fixture billing row unavailable", err)
@@ -74,7 +78,7 @@ func TestFixtureResetClearsEveryRelation(t *testing.T) {
 		"portal_invoices", "portal_credit_transfers", "portal_credit_revisions",
 		"portal_membership_transitions", "portal_work_approvals", "portal_work_revocations", "portal_work_current",
 		"portal_orders", "portal_order_charges", "portal_invoice_mails", "portal_numina_contacts", "portal_card_checkouts", "portal_stripe_events",
-		"portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals",
+		"portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_card_money", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_launch_places", "portal_asked_kinds", "portal_project_progress_answers", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals",
 	}
 	for _, table := range tables {
 		var count int

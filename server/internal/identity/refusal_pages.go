@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words fundet
+// cspell:words fundet ændring
 
 import (
 	"net/http"
@@ -9,7 +9,8 @@ import (
 
 const (
 	// orderRefused answers an attempt that was refused before it saved an order.
-	orderRefused = "order-refused"
+	orderRefused      = "order-refused"
+	paceChangeRefused = "pace-change-refused"
 	// orderUnconfirmed answers an order whose outcome the portal cannot know.
 	orderUnconfirmed = "order-unconfirmed"
 	// formRefused answers any other form that was refused, such as an expired one.
@@ -70,16 +71,19 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 		}
 	case formRefused:
 		// The public report is open to people without an invitation.
-		if r.URL.Path == issueReportPath || r.URL.Path == hostingNoticePath {
+		if r.URL.Path == issueReportPath || r.URL.Path == hostingNoticePath || r.URL.Path == signUpPath {
 			path = r.URL.Path
 		}
 		title, danish = "Open the page again", "Åbn siden igen"
+		d.UnsentTexts = b.unsentTexts(r)
 	case pageRefused:
 		path = "/portal/"
 		title, danish = "The page could not be opened", "Siden kunne ikke åbnes"
 	case pageMissing:
 		path = "/portal/"
 		title, danish = "Page not found", "Siden blev ikke fundet"
+	case paceChangeRefused:
+		title, danish = "Your Pace change was not saved", "Din ændring af Pace blev ikke gemt"
 	default:
 		return
 	}
@@ -89,7 +93,31 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 		d.Title, other = danish, "en"
 	}
 	d.RetryURL = b.visible(path) + "?lang=" + d.Lang
+	if kind == pageMissing {
+		// Stay on the missing page without copying the unknown address into the HTML.
+		d.LanguageURL = "?lang=" + other
+		return
+	}
 	d.LanguageURL = b.visible(path) + "?lang=" + other
+}
+
+// customerTextFields are the customer form fields that take time to write.
+var customerTextFields = []string{"title", "brief", "reason", "details"}
+
+// unsentTexts returns what a customer wrote in a refused form. A sign-in lasts 30
+// minutes, and a form sent after that would otherwise lose the text. Only the
+// portal's own pages get it back, so another site cannot put words on this page.
+func (b *browser) unsentTexts(r *http.Request) []string {
+	if r.Header.Get("Origin") != b.origin || strings.HasPrefix(r.URL.Path, "/portal/operator/") {
+		return nil
+	}
+	var texts []string
+	for _, field := range customerTextFields {
+		if text := strings.TrimSpace(r.PostForm.Get(field)); text != "" {
+			texts = append(texts, text)
+		}
+	}
+	return texts
 }
 
 // missingPages shows a person a page where a handler answers with the plain-text
@@ -131,9 +159,6 @@ func (m *missingPages) WriteHeader(status int) {
 		// The form names the language, and may not have been read or limited yet.
 		r.Body = http.MaxBytesReader(m.ResponseWriter, r.Body, 8192)
 		_ = r.ParseForm()
-	}
-	if r.URL.Query().Get("lang") == "" && r.PostForm.Get("lang") == "" && strings.HasPrefix(strings.ToLower(r.Header.Get("Accept-Language")), "da") {
-		r = withLanguage(r, "da")
 	}
 	m.b.renderPortalPage(m.ResponseWriter, status, m.b.data(r, kind, "", ""))
 }

@@ -36,6 +36,16 @@ rate from Stripe and verifies that the rate is active, inclusive, 25% and in
 Test mode with a single read-only API request. A successful checkout and signed
 webhook are verified under Platform #7239.
 
+The standalone `--verify-company-stripe-pace-projection` takes the same file and proves the
+portal's Pace changes against Stripe itself. It creates a Stripe test clock with one test customer
+and three hosting subscriptions, moves the clock past three renewals, and calls the same code as
+the portal to start, repeat, withdraw and end Pace. Every renewal must be charged once, at the
+agreed price with 25% VAT included. The check deletes the clock at the end, and Stripe then deletes
+the customer and subscriptions. Two test prices stay for the next check. The key also needs write
+access to test clocks, customers, prices and subscriptions, and read access to invoices; a missing
+permission is named by its step. If everything passes except a start in the month right after the
+order, the check fails with exactly that reason.
+
 ## Orders: one collection path
 
 Paths below are as the portal serves them at the root of its own host, `portal.devantler.tech`.
@@ -140,8 +150,12 @@ again. Nobody has to prepare anything in Numina. Viewing pages never writes to N
 An existing contact is taken over only when the customer's sign-in has verified the same email.
 Another customer's CVR number, two contacts with the same email, an unverified match, a contact
 of another workspace and a country outside Denmark are left to the operator, and checkout does
-not offer card payment for them. Without confirmation, a new
-order offers invoice payment when enabled. The portal reads the linked contact when showing the
+not offer card payment for them. When the details are complete but
+cannot be confirmed, checkout says so and does not ask for them again. Without confirmation, a new
+order offers invoice payment when enabled. A customer who chose a country outside Denmark and the EU
+cannot order in either way: checkout says that the project needs a separate assessment first, and the
+operator sees the country before sharing an offer. The portal records no assessment, so such a project
+is agreed outside it. The portal reads the linked contact when showing the
 choice, placing a card order and creating each Checkout Session. A missing contact or an unavailable
 lookup blocks those actions. The portal hides payable links and the retry action on an
 existing order while confirmation is unavailable, and continues processing signed events
@@ -211,7 +225,9 @@ invoices only for orders on the invoice collection path.
   - `checkout.session.expired` and `checkout.session.async_payment_failed` never fund; they
     close the session.
   - The paid amount and currency must equal the order's amount for that period exactly.
-    A browser return to the receipt is never proof of payment.
+    A browser return to the receipt is never proof of payment. The success address only makes the
+    page say that a payment just made is waiting for confirmation; the link stays until Stripe's event
+    arrives.
 
 ## Agreed discount
 
@@ -232,7 +248,7 @@ never changes an amount: the order still stores the offer's own prices.
 
 The published launch offer (`launchDiscount` in `internal/identity/offerings.json`, which
 mirrors the public site) takes 25% off the one-time price for the first 50 customers who order
-with hosting. The portal applies exactly that rule and refuses to start with any other
+with hosting, until and including 31 March 2027. The portal applies exactly that rule and refuses to start with any other
 `appliesTo` or `requiresHosting`:
 
 - An order qualifies when it has both a one-time and a monthly (hosting) price. The discount is
@@ -243,15 +259,17 @@ with hosting. The portal applies exactly that rule and refuses to start with any
 - The order takes its place in the same transaction that inserts it, under a transaction-scoped
   advisory lock, so two orders never take the same place and the 51st order finds none
   (`portal_launch_places`, migration v24, with a unique place number as a second guard).
+- The offer ends at `until`, even when places are left. The database's clock decides, read after
+  the order has the lock, so the time of the order counts and not the time of the offer.
 - The order stores the discounted one-time price, so invoices, card payments, work funding,
   withdrawals and settlements use it unchanged.
 - The shared proposal, the order summary before the button and the order receipt show the
   discount as its own line, with the offer's sentence. The order form carries whether it
-  showed the discount. If the last place went in between, the order is refused and the receipt
+  showed the discount. If the last place went or the offer ended in between, the order is refused and the receipt
   shows the full price with the reason, so nobody is charged a price they did not see.
 - The Numina invoice line and the Stripe Checkout line carry the discounted unit price, and
   their description names the full price and the discount, for example
-  `… — normalpris 6000 DKK, lanceringsrabat 25 % −1500 DKK`. A unit price that already includes
+  `… — normalpris 6000 DKK, introduktionsrabat 25 % −1500 DKK`. A unit price that already includes
   the discount is valid on a Danish invoice. No Stripe coupon or negative Numina line is needed.
 - The order confirmation email names the discount, and the operator's page shows the place.
 
@@ -328,8 +346,8 @@ the sale of paces (#891).
   paid. A removal that misses its renewal, for example while Stripe is unavailable, stays due until
   Stripe has the earlier bill; the customer cannot order Pace again before that. Refunding at most
   the withdrawn Pace of a card month leaves the rest of that month funded; a larger refund reverses
-  the month. The portal does not record such a partial refund, so subtract it by hand if the customer
-  later withdraws from the whole order. The amount owed after a withdrawal is capped at the charges
+  the month. Such a partial refund is counted if the customer later withdraws from the whole order;
+  subtract one made before v111 by hand. The amount owed after a withdrawal is capped at the charges
   that were not reversed, or the price of the order if that is higher. On an invoice order, a month
   already recorded with the withdrawn Pace but not yet invoiced is held for the operator to invoice.
 - **Withdrawing from Pace.** The project page has a separate withdrawal function for each Pace
@@ -352,15 +370,16 @@ the sale of paces (#891).
   Pace item before the first agreed renewal, without changing the amount of an existing invoice.
   After a lost Stripe reply, the portal checks that the new renewal follows the previous invoice
   before it records the change. The signed renewal event only funds the changed plan after that
-  confirmation. This path requires `PORTAL_CARD_PACE_FLAG`, which is off by default, and active monthly Stripe prices
-  under `devantler-portal-<add-on>-dkk-<minor-units>`. The portal checks each price against the agreed
-  tier and amount.
+  confirmation. This path requires `PORTAL_CARD_PACE_FLAG`, which is off by default. Each agreed
+  price is a monthly Stripe price under `devantler-portal-<add-on>-dkk-<minor-units>`. The portal
+  creates it the first time a customer agrees to it, uses it again after that, and checks it against
+  the agreed tier and amount every time.
 - **Fair use.** A client with hosting has one request in progress at a time. A new request is
   refused (409, with the reason) while another of theirs is still in progress. The check
   runs in the request's own transaction under a per-client advisory lock, so two at once
   cannot both pass. A retry of the same submission is not a second request.
 - **Finished.** An operator-verified handoff or closeout lets the client send the next request.
-  The operator can also mark a request finished or confirm it will not go ahead
+  The operator can also close a request ("Close this request") or confirm it will not go ahead
   (`POST /operator/requests/{id}/finished`, `portal_request_closures`, migration v26).
   Without hosting there is no limit on requests for quotes.
 - Both need the order gates. With them off there are no orders and no limit.
@@ -417,6 +436,8 @@ the sale of paces (#891).
     end back. If Stripe does not confirm, the operator's page says so, to finish in the Stripe
     Dashboard. A renewal after it never funds a month, and a withdrawn order funds no work
     approval.
+  - The portal asks Stripe to close the order's open payment pages. A page that was just
+    paid cannot be closed; that payment then has to go back.
   - Refunds stay with the operator, whose page shows the withdrawal. They refund what was paid
     without undue delay and within 14 days by the same payment method: a Stripe refund, or a
     Numina credit note. They also confirm the withdrawal to the client by email. The client's
@@ -436,7 +457,7 @@ the sale of paces (#891).
   - Existing orders retain their recorded timing on retry. Where there was no request to
     start early, work approval waits for the withdrawal period to end (`WORK-APPROVALS.md`).
     Customer receipts explain that rule without inferring the date from the order timestamp.
-  - With it, the operator marks the work **completely finished** once it is
+  - With it, the operator uses **Mark the whole project complete** once the work is finished
     (`portal_order_completions`). That ends the right of withdrawal for an order without
     monthly services: the receipt says so, and a withdrawal is refused. Hosting and Pace are
     not finished with the project (section 18(2)(2)), so an order with them keeps the right. An order without it can be marked finished once its withdrawal
@@ -458,6 +479,24 @@ the sale of paces (#891).
   ended it. The last billed month is the one the subscription had paid in advance when it
   ended. An end that arrives before the subscription's Checkout completion answers `500` when
   it carries the portal's order marker, so Stripe retries it.
+- **Keeping hosting without the card.** A customer who withdraws the permission for card
+  payments, or wants another card, can keep the hosting. The portal cannot change how an
+  order is paid, so a new order takes over. `keep_hosting_test.go` follows these steps:
+  1. Cancel the subscription in the Stripe Dashboard, at once and without a refund. The portal
+     records this month as the last billed one and emails the customer that no more monthly
+     amounts are charged. Don't end the monthly billing in the portal here: that email says
+     that hosting ends.
+  2. Ask the customer to send a new request of the kind **Andre opgaver** / **Other requests**
+     before the month is over. The portal accepts it once the project is handed over or its
+     request is closed.
+  3. Offer the hosting with 0 DKK one time and the price per month the customer has today. This
+     kind of request has no add-ons in the checkout, so count the ones the customer keeps
+     into that price and name them in the offer.
+  4. The customer accepts and orders by invoice or with another card, under the same rules as
+     any order. It is billed from the month after it is placed. Placed a month later, it leaves
+     a month unpaid between the two: waive it, or invoice it in Numina by hand.
+  5. Keep the site running, and record the hosting on the new request. The customer gets a new
+     order confirmation and a new right of withdrawal with it.
 - **Refunds and disputes.** `charge.refunded` (any refunded amount) and
   `charge.dispute.created` record a reversal against the funded charge
   (`portal_charge_reversals`). The charge keeps its settlement, but no longer funds the order,
@@ -468,7 +507,26 @@ the sale of paces (#891).
   - A refund or dispute of one of the portal's own payments that is not funded yet answers
     `500`, so Stripe retries it after the payment event: a one-time Checkout Session the portal
     stored, or an invoice of one of its subscriptions, known or carrying its order marker.
-  - A won dispute is not restored automatically; the operator decides.
+  - A lost dispute counts its amount as returned. `charge.dispute.closed` reports the loss,
+    unless the dispute was lost as it opened.
+  - A won dispute is not restored automatically; the operator decides. The same goes for a
+    refund that fails later at Stripe: its line in the operator's list does not come back.
+- **Payments that need the operator.** The operator's request list and the request itself say
+  what to do (`payment_attention.go`). The lines are read from the records, so they end when
+  the records are in order. Nothing is refunded automatically:
+  - A withdrawn order holds more than is owed for the work done, also when the customer paid
+    after withdrawing. The line names the last day for the refund, 14 days after the
+    withdrawal, and counts what Stripe has already refunded. The portal cannot see a bank
+    transfer back, so an invoice's line ends after 60 days.
+  - A card payment pays for nothing: a wrong amount or currency, or a renewal after the order's
+    end or withdrawal. It is kept in `portal_card_money` until all of it is refunded or lost in
+    a dispute.
+    A full refund of a one-time payment closes its session, so the customer can pay again.
+    A month paid with a wrong amount is still unpaid after its refund, but is not listed.
+  - A dispute does not end either line, because an inquiry moves no money and a won dispute
+    gives it back. The line then asks the operator to check the case in Stripe first.
+  - Monthly billing has ended here, but Stripe has not confirmed that its subscription has.
+    Ending it in the Stripe Dashboard clears the line.
 - **Numina credit notes stay manual.** The operator issues a credit note in Numina by hand.
 
 ## Emails
@@ -487,7 +545,24 @@ The portal sends these emails about an order itself, in the language the client 
   number that the copied terms already state (`LinkOrderTerms` refuses a phone they do not). The original acceptance ID,
   proposal version/content reference and terms reference are retained with it;
 - a **withdrawal receipt** when the client withdraws (section 20 a), with what happens to
-  what they paid.
+  what they paid;
+- a **note that a monthly service ends** (`ending_mail.go`, migration v114): one when all monthly
+  billing ends, and one for each add-on that ends on its own. It names the last month the client
+  pays for, unless a card payment for it is missing, and what continues. It is sent whether the client
+  or the operator ends it. When Stripe ends a subscription by itself, for example after failed
+  payments, or before the agreed last month, a separate note only says that no more is charged and asks
+  the client to write if they want to continue. Ending Pace through its own form keeps its own
+  confirmation. A late note does not count as a fault on the status page.
+
+The law does not require the last note: it asks that an agreement can be ended where it was made
+(section 28 a). It is service and proof. A problem report gets no email, because the page shows
+that it was received.
+
+A **failed monthly card payment** is Stripe's email, not the portal's: the portal neither receives
+that event nor holds the card. The email links to Stripe's page for a new card. It is switched on for the
+whole account with *Send emails when card payments fail* under
+[revenue recovery](https://docs.stripe.com/billing/revenue-recovery/customer-emails#failed-payment-notifications).
+Stripe's documentation does not say in which language it is sent, so try it in a sandbox with a Danish customer first.
 
 The time of an order or withdrawal is Danish time with the UTC offset, because the receipt proves the day.
 Each price in the confirmation says that it includes VAT; a reverse charge order explains its prices in one
@@ -498,8 +573,8 @@ Each is queued in the same transaction as the order or withdrawal that causes it
 New orders require a configured sender, complete terms and a contact address;
 otherwise the order and its side effects roll back. Until a customer has saved a name, email and country
 (Denmark and EU countries are saved only with an address), the order page names what is missing and links to the contact details in place of the
-order button; saving them returns to the same order and add-ons. A workspace already linked to a
-Numina contact needs only the name and email. The server refuses an order without these details. The client can read the full
+order button; saving them returns to the same order and add-ons. A workspace already linked to a Numina contact needs them too.
+The server refuses an order without these details. The client can read the full
 terms before ordering, and a changed terms reference requires a fresh review. For a new customer order with hosting, checkout requires both the approved standard processing agreement and the project schedule from the accepted offer. The confirmation freezes both in the language used at checkout.
 An existing order's retry acknowledges the original order without replacing its
 frozen confirmation, even after the terms or contact change. Withdrawal itself
@@ -525,6 +600,79 @@ is sent.
   refusal are tried again after one minute, later up to one hour. An unconfirmed attempt is never
   repeated, so accounting software does not get the same invoice twice. The operator's page shows it.
 
+### Emails that come back
+
+A mail server can accept an email and send it back later. The portal does not hear about that; the returned email
+reaches our own mailbox. The operator records it on the customer's workspace page: the kind of email and the day
+(`portal_returned_emails`, migration v122). Until it is settled, that page and the request list show it.
+It goes away when the customer corrects the address, or when the operator chooses *Handled*. The audit page says who
+recorded and handled it. An invoice has its own address when the customer entered one, so only that address settles it.
+Customers never see it. An email that nobody can match to a customer stays in the mailbox.
+
+### What a project waits for
+
+A status tells the customer what to do (`portal_project_progress_notes`, migration v127):
+
+- *Waiting for your input* needs a message about what is missing.
+- *Ready for review* needs an https link to what is ready, and can have a message.
+- *Work in progress* has neither.
+
+The customer reads both on the project's page. The operator can correct them. That keeps the status and its time, and
+sends no new email. Earlier versions stay in the database.
+
+The customer answers there (`portal_project_progress_answers`, migration v131): a text when the project waits for their
+input, and *It looks right* or *Please change something* when it is ready for review. A change needs a text.
+
+- A status takes one answer. It changes no status, price or agreement, and both sides can read it afterwards.
+- An answer belongs to the text the customer saw. If the operator corrected it meanwhile, the answer is refused, and
+  the customer gets their words back and is asked to read the new text first. So is an answer to a project that moved
+  on, was delivered or was closed.
+- The operator cannot correct a text that has been answered. To ask again, they choose another status first.
+
+### Emails about a project
+
+The customer gets a short email when the operator says that the project waits for their input or is ready for their
+review, and when it is delivered in full or in part. It links to the request and holds nothing from the project. It
+uses the language and the address of the [offer email](PROPOSALS.md#email-when-an-offer-is-shared), and is tried
+again in the same way.
+
+- The email is queued in the transaction that changes the project (`portal_progress_mails`, migration v124), once per
+  change. The change never waits for the email. A portal without a mail sender, and the practice workspace, queue nothing.
+- An email that no longer helps is not sent: the status moved on, the customer has answered it, the order was withdrawn,
+  the request or workspace was closed, nobody has access, or three days have passed.
+- A project with Pace is marked complete after the customer has answered on the delivery. That gives its own email
+  about when Pace starts, and a delivery email that hasn't gone out by then is dropped.
+- The operator's page says how the email went, and the request list names one that keeps failing.
+
+### Emails to the operator
+
+With `PORTAL_OPERATOR_MAIL` set, the operator gets a short Danish email for each new request, accepted or
+declined offer, order and withdrawal. It says what happened and links to the request. It holds nothing
+from the customer, not even a name. New reports of problems and of illegal content are announced the same
+way. Without the setting nothing is recorded or sent.
+
+- The mail worker finds the events itself (`portal_operator_mails`, migration v115). What the customer does
+  never waits for the email and cannot fail because of it.
+- One event gives one email. A definite failure is tried again after one minute, later up to one hour. An
+  uncertain attempt is never repeated.
+- Events older than seven days are not announced, so turning the emails on does not send the portal's history.
+  The request list stays the complete overview.
+- Reports that arrive close together share one email per kind (migration v116). The next email about that kind
+  comes an hour after the last one at the earliest, with everything reported since.
+- Customers who open a workspace themselves share one email as well (migration v121): it says how many they are and
+  how many requests they sent before their first order. The next one comes an hour later at the earliest.
+- A customer who answers that a delivery has a problem, or that they have a question, gives one email (migration
+  v125). An answer that it works gives none. The request list marks the request and can show only these, until the
+  operator chooses *Mark the answer as dealt with* on the request (`portal_feedback_follow_ups`).
+- A customer who ends hosting, an add-on or Pace, withdraws from a Pace agreement or cancels a request gives one email
+  (migration v129). It names what ended and, once monthly payments have begun, the month it stops after. What the
+  operator or Stripe ended gives none, and the customer is asked nothing extra.
+- A sale that goes quiet gives one email (`operator_waiting_mail.go`, migration v130): when a shared offer has had no
+  answer for seven days, and when a request has waited two working days for its offer. Saturdays and Sundays don't
+  count. Each version of an offer or a request gives one. What has waited for more than two weeks gives none, and
+  neither does our own workspace. The customer gets no reminder, because one can need their permission first.
+- An answer to a project that waits for the customer gives one email (migration v131).
+
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
 terms and complete body have separate SHA256 references. The shared
@@ -548,7 +696,8 @@ has no setting for the invoice design or the email text: both belong to Numina's
 
 The portal sends email through its send-only SES sender. The [deployment settings](../deploy/README.md#portal-email-inputs)
 select the SES API using workload identity or SMTP submission with STARTTLS. Both transports
-use a fixed From address, which defaults to `no-reply@devantler.tech`. The outbox
+use a fixed From address, which defaults to `no-reply@devantler.tech`. A reply goes to
+`ned@devantler.tech`, the address the emails name in their text. The outbox
 retries definite failures and requires reconciliation when acceptance is uncertain.
 While SES is in its sandbox, it delivers only to verified addresses.
 
@@ -636,14 +785,14 @@ Stripe secrets belong in the OpenBao KV-v2 `secret` mount at `apps/business-site
 
 - property `api-key`: a **restricted** key (`rk_live_…`) with write access to Checkout Sessions,
   Subscriptions and, for companies in other EU countries, Customers, and read access to Invoices and
-  Tax Rates. Card Pace also needs Prices read
-  access. Use an `rk_test_…` key from a Stripe sandbox for development;
+  Tax Rates. Card Pace also needs write access to Prices, for a price nobody has agreed to before.
+  Use an `rk_test_…` key from a Stripe sandbox for development;
 - property `webhook-secret`: the `whsec_…` signing secret of a webhook endpoint at
   `https://portal.devantler.tech/stripe/webhook`, created with API version
   `2026-10-28.endive` and the events `checkout.session.completed`,
   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
   `checkout.session.expired`, `invoice.paid`, `customer.subscription.deleted`,
-  `charge.refunded` and `charge.dispute.created`.
+  `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`.
 
 For the invoice, the maintainer also sets up the Stripe account; none of this is a secret:
 
@@ -669,7 +818,7 @@ unchanged v1–v15. Migration v17 adds `portal_card_checkouts` (SELECT/INSERT/UP
 and `portal_stripe_events` (SELECT/INSERT). The migration grants exactly these to the runtime
 role. Migration v18 adds `portal_order_ends`, `portal_card_cancellations` and
 `portal_charge_reversals` (SELECT/INSERT each). Migration v108 adds `portal_invoice_mails` (SELECT/INSERT/UPDATE, for the
-state of each email). Migration v110 adds columns only. The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
+state of each email). Migration v110 adds columns only. Migration v111 adds `portal_card_money` (SELECT/INSERT). The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
 or delete, truncate or pass on access to any billing table, directly or through another role.
 Until a gate is switched on, the tables stay empty.
 
@@ -704,6 +853,9 @@ order (`portal_orders.vat_treatment`, migration v110):
   subscription, and logs a warning from three quarters. To sell more, register for the EU One Stop
   Shop and build VAT for each country first. Sales outside the portal are not counted.
   An unpaid one-time price holds its room until it is paid or withdrawn, because the customer can still pay it.
+  After a withdrawal or the end of monthly billing, the room stays taken while Stripe can still charge: until it
+  closes the payment page, or confirms the end of the subscription. After a withdrawal, one month stays taken for
+  two more days, because a renewal can already be on its way.
 - **Prices without VAT** must be whole kroner. A quote that does not divide, or whose terms mention
   VAT without excluding it, tells the customer to write instead.
 - **Stripe** gets a customer with `tax_exempt=reverse`, the VAT number and an invoice footer with the
@@ -712,8 +864,13 @@ order (`portal_orders.vat_treatment`, migration v110):
   order's country, and for a company with its VAT number.
 - **The form** carries the treatment the customer saw. If it changed since, nothing is ordered and the
   page shows the new prices.
-- Appointments, invoices and buying Pace stay for customers in Denmark. Ending Pace
-  works for everyone.
+- Appointments, invoices and buying Pace stay for customers in Denmark. For Pace on an
+  existing order, the project page and the purchase both check the current billing country
+  against the order. A linked billing contact can cover a missing country on an older
+  Danish order only while the original contact is at revision one. After any edit, a
+  blank country could mean a customer cleared a previous address. The customer must
+  then save Denmark as the billing country before buying a new plan.
+  Customers can still end Pace or retry a decision already recorded.
 
 A sale to an EU company is reported each month in *EU-salg uden moms*, as a service (rubrik B), with
 Numina's VAT code `UEUY`. The bookkeeping of card payments does this, not the portal.
@@ -777,6 +934,7 @@ paid card charge, with UPDATE for its state. Send it only as the customer chose,
 before making it, and never send the API key with the PDF download. v110 records each order's VAT
 treatment. Decide it only from the saved billing details, take 25% VAT out only after VIES confirmed
 the exact VAT number, keep that check with the order, refuse the order when VIES does not answer, and
-never let an order use a treatment the customer was not shown. The exclusive
+never let an order use a treatment the customer was not shown. v111 records card payments that pay for
+nothing and what Stripe has refunded, SELECT/INSERT only; they tell the operator what to return and never fund an order. The exclusive
 `--retention-purge` job deletes a former client's records 3 years after their last membership
 ended (`identity.RetentionYears`), as the migration role; never give the runtime DELETE for it.

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestOperatorMonthlyDeliveryTimingUsesCompletedWorkspaceMilestones(t *testing.T) {
@@ -112,9 +114,9 @@ func monthlyDeliveryFixture(t *testing.T) *browserFixture {
 	fixtureExec(t, owner, `UPDATE portal_work_events SET recorded_at=$2 WHERE request_id=$1 AND kind='ready'`, proposalRequestID, march.Add(9*time.Hour))
 	fixtureExec(t, owner, `UPDATE portal_project_handoffs SET verified_at=$2 WHERE request_id=$1`, proposalRequestID, march.Add(10*time.Hour))
 
-	seedMonthlyDeliveryShare(t, "private-client-key", march.Add(24*time.Hour), 5*time.Hour)
-	seedMonthlyDeliveryShare(t, "private-client-key", march.Add(-time.Second), 50*time.Hour)
-	seedMonthlyDeliveryShare(t, "other-workspace", march.Add(time.Hour), 20*time.Hour)
+	seedSharedOffer(t, owner, "private-client-key", march.Add(24*time.Hour), 5*time.Hour)
+	seedSharedOffer(t, owner, "private-client-key", march.Add(-time.Second), 50*time.Hour)
+	seedSharedOffer(t, owner, "other-workspace", march.Add(time.Hour), 20*time.Hour)
 	fixtureExec(t, owner, `INSERT INTO portal_workspace_settings(workspace_id,display_name)
  VALUES('private-client-key','Fictional Bakery')`)
 
@@ -131,9 +133,8 @@ func monthlyDeliverySection(html string) (string, bool) {
 	return strings.Join(strings.Fields(section), " "), ok
 }
 
-func seedMonthlyDeliveryShare(t *testing.T, workspace string, shared time.Time, duration time.Duration) {
+func seedSharedOffer(t *testing.T, owner *pgxpool.Pool, workspace string, shared time.Time, duration time.Duration) {
 	t.Helper()
-	owner := migrationDB(t)
 	id := secret()
 	fixtureExec(t, owner, `INSERT INTO portal_workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, workspace)
 	fixtureExec(t, owner, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)

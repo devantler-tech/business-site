@@ -516,6 +516,8 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	if !cancelledAt.Equal(after) {
 		t.Fatal("the test subscription did not end at the last month's renewal")
 	}
+	assertPaceFunding(t, b, feature, operatorWorkspace, now, "slow", lastMonth)
+	assertProjectRenewal(t, b, operatorWorkspace, order, after)
 	now = after.Add(time.Hour)
 	bill("in_fixture_after_end", "subscription_cycle", after, total, http.StatusOK)
 	checkCycles(2)
