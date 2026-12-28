@@ -691,12 +691,12 @@ for (const input of ["", "null\n", "apiVersion: v1\napiVersion: v2\n", "---\n", 
 
 /** The real CI execution must be unconditional and gate publication. */
 function assertCI(workflow) {
-  const job = workflow.jobs["test-combined-runtime"];
-  assert.equal(job.if, undefined);
-  for (const command of [
-    "node --test scripts/tenant-package.test.mjs",
-    "node scripts/tenant-runtime-smoke.test.mjs business-site:production-test",
+  for (const [name, command] of [
+    ["test-combined-runtime", "node --test scripts/tenant-package.test.mjs"],
+    ["test-production-runtime", "node scripts/tenant-runtime-smoke.test.mjs business-site:production-test"],
   ]) {
+    const job = workflow.jobs[name];
+    assert.equal(job.if, undefined);
     const steps = job.steps.filter((step) => step.run === command);
     assert.equal(steps.length, 1);
     assert.equal(steps[0].if, undefined);
@@ -704,9 +704,11 @@ function assertCI(workflow) {
     assert.equal(steps[0]["working-directory"], ".");
   }
   const publisher = workflow.jobs["publish-container"];
-  assert.ok(publisher.needs.includes("test-combined-runtime"));
-  assert.ok(publisher.if.includes("needs.test-combined-runtime.result == 'success'"));
-  assert.ok(workflow.jobs.status.needs.includes("test-combined-runtime"));
+  for (const name of ["test-combined-runtime", "test-production-runtime"]) {
+    assert.ok(publisher.needs.includes(name));
+    assert.ok(publisher.if.includes(`needs.${name}.result == 'success'`));
+    assert.ok(workflow.jobs.status.needs.includes(name));
+  }
   assert.equal(workflow.jobs.status.if, "always()");
 }
 
@@ -715,12 +717,12 @@ test("actual tenant package and image checks cannot silently become optional in 
   assertCI(workflow);
   for (const field of ["if", "continue-on-error", "working-directory"]) {
     const changed = structuredClone(workflow);
-    const step = changed.jobs["test-combined-runtime"].steps.find((s) => s.run?.startsWith("node scripts/tenant-runtime-smoke"));
+    const step = changed.jobs["test-production-runtime"].steps.find((s) => s.run?.startsWith("node scripts/tenant-runtime-smoke"));
     step[field] = field === "working-directory" ? "server" : true;
     assert.throws(() => assertCI(changed));
   }
   const missing = structuredClone(workflow);
-  missing.jobs["test-combined-runtime"].steps = missing.jobs["test-combined-runtime"].steps.filter((s) => !s.run?.includes("tenant-runtime-smoke"));
+  missing.jobs["test-production-runtime"].steps = missing.jobs["test-production-runtime"].steps.filter((s) => !s.run?.includes("tenant-runtime-smoke"));
   assert.throws(() => assertCI(missing));
 });
 

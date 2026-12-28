@@ -12,7 +12,7 @@ import { load } from 'js-yaml';
 const ci = load(readFileSync(new URL('../.github/workflows/ci.yaml', import.meta.url), 'utf8'));
 const production = 'bash scripts/package-runtime.sh --release --production-template';
 const valid = workflow => {
-  const job = workflow.jobs?.['test-combined-runtime'];
+  const job = workflow.jobs?.['test-production-runtime'];
   const steps = job?.steps ?? [];
   const indices = predicate => steps.flatMap((step, index) => predicate(step) ? [index] : []);
   const packaged = indices(step => step.run === production);
@@ -32,7 +32,7 @@ for (const mode of ['missing', 'skipped', 'ignored', 'after-image', 'wrong-direc
   test(`fresh production package rejects ${mode}`, () => {
     const workflow = structuredClone(ci);
     assert.ok(valid(workflow), 'controls start from the real valid CI workflow');
-    const job = workflow.jobs['test-combined-runtime'];
+    const job = workflow.jobs['test-production-runtime'];
     const step = job.steps.find(candidate => candidate.run === production);
     if (mode === 'missing') job.steps = job.steps.filter(candidate => candidate !== step);
     if (mode === 'skipped') step.if = 'false';

@@ -14,8 +14,11 @@ function assertStages(w) {
   const flows = w.jobs['test-portal-flows'];
   const quality = w.jobs['test-portal-quality'];
   const runtime = w.jobs['test-combined-runtime'];
-  assert.ok(identity && flows && quality && runtime, 'quality, both database tests and packaging need separate budgets');
+  const production = w.jobs['test-production-runtime'];
+  assert.ok(identity && flows && quality && runtime && production, 'quality, both database tests and both packages need separate budgets');
   assert.equal(runtime.needs, undefined, 'packaging can start alongside portal validation');
+  assert.equal(production.needs, undefined, 'the production package can start alongside the other one');
+  assert.equal(runtime.steps.some(s => s.run?.includes('--production-template')), false, 'the production package needs a budget of its own');
   assert.equal(w.jobs.status['runs-on'], 'ubuntu-24.04-arm', 'use the standard Arm runner for the final verdict');
   assert.equal(quality.services, undefined, 'quality observers do not need a database');
   assert.equal(quality.needs, undefined, 'quality checks run independently of database tests');
@@ -27,7 +30,7 @@ function assertStages(w) {
   for (const shared of ['runs-on', 'services', 'env', 'defaults']) assert.deepEqual(flows[shared], identity[shared], 'both database stages need the same isolated fixture');
   assert.ok(quality.steps.some(s => s.run === 'npm ci'));
   assert.ok(quality.steps.some(s => s.run === 'node --test scripts/identity-cohorts.test.mjs'));
-  for (const [name, job] of [['test-portal-quality', quality], ['test-portal-identity', identity], ['test-portal-flows', flows], ['test-combined-runtime', runtime]]) {
+  for (const [name, job] of [['test-portal-quality', quality], ['test-portal-identity', identity], ['test-portal-flows', flows], ['test-combined-runtime', runtime], ['test-production-runtime', production]]) {
     assert.equal(job.if, undefined);
     assert.ok(job['continue-on-error'] == null || job['continue-on-error'] === false);
     assert.equal(job['timeout-minutes'], 10, 'do not extend the existing job budget');
@@ -35,7 +38,7 @@ function assertStages(w) {
     const publisher = w.jobs['publish-container'];
     const status = w.jobs.status;
     const result = 'needs.' + name + '.result';
-    const publicationRequirement = name === 'test-combined-runtime'
+    const publicationRequirement = ['test-combined-runtime', 'test-production-runtime'].includes(name)
       ? `${result} == 'success'`
       : `contains(fromJSON('["success","skipped"]'), ${result})`;
     assert.ok(publisher.needs.includes(name));
@@ -43,19 +46,6 @@ function assertStages(w) {
     assert.ok(status.needs.includes(name));
     assert.ok(status.steps[0].with['job-results'].includes('${{ ' + result + ' }}'));
   }
-  assert.equal(runtime.services, undefined, 'packaging does not provision the identity database again');
-  const checkout = runtime.steps.find(s => s.uses?.startsWith('actions/checkout@'));
-  assert.equal(checkout?.with?.['fetch-depth'], 0);
-  assert.equal(checkout?.with?.['persist-credentials'], false);
-  const node = runtime.steps.find(s => s.uses?.startsWith('actions/setup-node@'));
-  assert.equal(node?.with?.['node-version-file'], '.node-version');
-  assert.equal(node?.with?.cache, 'npm');
-  assert.deepEqual(node?.with?.['cache-dependency-path']?.trim().split(/\s+/), ['package-lock.json', 'web/package-lock.json']);
-  const go = runtime.steps.find(s => s.uses?.startsWith('actions/setup-go@'));
-  assert.equal(go?.with?.['go-version-file'], 'server/go.mod');
-  assert.deepEqual(go?.with?.['cache-dependency-path']?.trim().split(/\s+/), ['server/go.sum', 'scripts/package-runtime.sh'], 'the shared cache lacks the release build');
-  const build = runtime.steps.findIndex(s => s.run === 'bash scripts/package-runtime.sh --release');
-  assert.ok(build >= 0);
   const preparations = runtime.steps.filter(s => s.id === 'tenant-renderer');
   assert.equal(preparations.length, 1, 'renderer CLI startup must be prepared independently of package assertions');
   assert.deepEqual(preparations[0], {
@@ -68,13 +58,28 @@ function assertStages(w) {
   const packageAssertions = runtime.steps.findIndex(s => s.run === 'node --test scripts/tenant-package.test.mjs');
   assert.ok(packageAssertions >= 0);
   assert.ok(runtime.steps.indexOf(preparations[0]) < packageAssertions, 'prepare the CLI before the first bounded render');
-  for (const command of ['npm ci', 'npm --prefix web ci']) {
-    const installs = runtime.steps.filter(s => s.run === command);
-    assert.equal(installs.length, 1);
-    assert.ok(runtime.steps.indexOf(installs[0]) < build);
-    assert.equal(installs[0]['working-directory'], '.');
-    assert.equal(installs[0].if, undefined);
-    assert.ok(installs[0]['continue-on-error'] == null || installs[0]['continue-on-error'] === false);
+  for (const [job, command] of [[runtime, 'bash scripts/package-runtime.sh --release'], [production, 'bash scripts/package-runtime.sh --release --production-template']]) {
+    assert.equal(job.services, undefined, 'packaging does not provision the identity database again');
+    const checkout = job.steps.find(s => s.uses?.startsWith('actions/checkout@'));
+    assert.equal(checkout?.with?.['fetch-depth'], 0);
+    assert.equal(checkout?.with?.['persist-credentials'], false);
+    const node = job.steps.find(s => s.uses?.startsWith('actions/setup-node@'));
+    assert.equal(node?.with?.['node-version-file'], '.node-version');
+    assert.equal(node?.with?.cache, 'npm');
+    assert.deepEqual(node?.with?.['cache-dependency-path']?.trim().split(/\s+/), ['package-lock.json', 'web/package-lock.json']);
+    const go = job.steps.find(s => s.uses?.startsWith('actions/setup-go@'));
+    assert.equal(go?.with?.['go-version-file'], 'server/go.mod');
+    assert.deepEqual(go?.with?.['cache-dependency-path']?.trim().split(/\s+/), ['server/go.sum', 'scripts/package-runtime.sh'], 'the shared cache lacks the release build');
+    const build = job.steps.findIndex(s => s.run === command);
+    assert.ok(build >= 0);
+    for (const install of ['npm ci', 'npm --prefix web ci']) {
+      const installs = job.steps.filter(s => s.run === install);
+      assert.equal(installs.length, 1);
+      assert.ok(job.steps.indexOf(installs[0]) < build);
+      assert.equal(installs[0]['working-directory'], '.');
+      assert.equal(installs[0].if, undefined);
+      assert.ok(installs[0]['continue-on-error'] == null || installs[0]['continue-on-error'] === false);
+    }
   }
 }
 
@@ -111,13 +116,13 @@ test('the actual renderer startup command propagates failure even after plausibl
 // Hosted execution is still required to prove the real commands finish in time.
 function delayedSetup(w, failingStage = '') {
   const results = {};
-  for (const name of ['test-portal-quality', 'test-portal-identity', 'test-portal-flows', 'test-combined-runtime']) {
+  for (const name of ['test-portal-quality', 'test-portal-identity', 'test-portal-flows', 'test-combined-runtime', 'test-production-runtime']) {
     const job = w.jobs[name];
     if (!job) continue;
     const identity = job.steps.some(s => s.run?.startsWith('go test -race -coverprofile='));
     const quality = job.steps.some(s => s.run?.includes('portal-quality-provisioning.test.mjs'));
     const compiler = job.steps.some(s => s.run === 'npm --prefix web ci');
-    const packageBuild = job.steps.some(s => s.run === 'bash scripts/package-runtime.sh --release');
+    const packageBuild = job.steps.some(s => s.run?.startsWith('bash scripts/package-runtime.sh --release'));
     const milliseconds = Number(identity) * 600 + Number(quality) * 600 + Number(compiler) * 300 + Number(packageBuild) * 300;
     const result = spawnSync(process.execPath, ['-e',
       'setTimeout(() => process.exit(Number(process.argv[2])), Number(process.argv[1]))',
@@ -145,6 +150,7 @@ test('delayed setup exhausts a collapsed budget but fits independently bounded s
     'test-portal-identity': 'success',
     'test-portal-flows': 'success',
     'test-combined-runtime': 'success',
+    'test-production-runtime': 'success',
   });
 });
 
@@ -154,6 +160,7 @@ test('successful packaging does not replace a failed observer result', () => {
     'test-portal-identity': 'success',
     'test-portal-flows': 'success',
     'test-combined-runtime': 'success',
+    'test-production-runtime': 'success',
   });
 });
 
@@ -167,6 +174,12 @@ for (const [name, mutate] of [
   ['frontend setup inside database stage', w => { w.jobs['test-portal-identity'].steps.push({run: 'npm ci'}); }],
   ['quality waits for database tests', w => { w.jobs['test-portal-quality'].needs = ['test-portal-identity']; }],
   ['missing package stage', w => { delete w.jobs['test-combined-runtime']; }],
+  ['missing production package stage', w => { delete w.jobs['test-production-runtime']; }],
+  ['production package waits for the other one', w => { w.jobs['test-production-runtime'].needs = ['test-combined-runtime']; }],
+  ['both packages in one stage', w => { w.jobs['test-combined-runtime'].steps.push(...w.jobs['test-production-runtime'].steps.filter(s => s.run?.includes('--production-template'))); }],
+  ['ignored production package failure', w => { w.jobs['test-production-runtime']['continue-on-error'] = true; }],
+  ['extended production package budget', w => { w.jobs['test-production-runtime']['timeout-minutes'] = 15; }],
+  ['shallow production package checkout', w => { w.jobs['test-production-runtime'].steps.find(s => s.uses?.startsWith('actions/checkout@')).with['fetch-depth'] = 1; }],
   ['conditional package stage', w => { w.jobs['test-combined-runtime'].if = 'false'; }],
   ['ignored package stage failure', w => { w.jobs['test-combined-runtime']['continue-on-error'] = true; }],
   ['final verdict uses the x64 runner pool', w => { w.jobs.status['runs-on'] = 'ubuntu-latest'; }],
@@ -196,7 +209,7 @@ for (const [name, mutate] of [
     runtime.steps = runtime.steps.filter(s => s.id !== 'tenant-renderer');
     runtime.steps.push(setup);
   }],
-  ...['test-portal-quality', 'test-portal-identity', 'test-portal-flows', 'test-combined-runtime'].flatMap(stage => [
+  ...['test-portal-quality', 'test-portal-identity', 'test-portal-flows', 'test-combined-runtime', 'test-production-runtime'].flatMap(stage => [
     ...['publish-container', 'status'].map(gate => [
       `${gate} omits ${stage}`,
       w => { w.jobs[gate].needs = w.jobs[gate].needs.filter(n => n !== stage); },

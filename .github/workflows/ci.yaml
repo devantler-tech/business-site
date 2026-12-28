@@ -759,6 +759,69 @@ jobs:
           mkdir -p runtime-dist/container
           docker save business-site:test | gzip > runtime-dist/container/image.tar.gz
           cp runtime-dist/business-site-runtime.tar.gz runtime-dist/container/
+      - name: Upload tested container
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: business-site-container
+          path: runtime-dist/container
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload reviewed runtime package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: business-site-runtime
+          path: runtime-dist/business-site-runtime.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  # The image that the platform serves. It is built once now and once more for each post that waits for its
+  # date, so it has ten minutes of its own (#1995).
+  test-production-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      LC_ALL: C
+      GOTOOLCHAIN: local
+    steps:
+      - name: Checkout complete source history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          # A cache of its own, so it keeps the release build of the server.
+          cache-dependency-path: |
+            server/go.sum
+            scripts/package-runtime.sh
+      - name: Setup Node.js for production package
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: .
+        run: npm ci
+      - name: Install candidate frontend dependencies
+        working-directory: .
+        run: npm --prefix web ci
+      - name: Setup Cosign for the base image check
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Verify the base image signature
+        working-directory: .
+        run: |
+          # Docker takes FROM in any case, after spaces or tabs, and over several lines. It drops
+          # comments and empty lines before it joins them.
+          base="$(sed -E '/^[[:blank:]]*(#|$)/d' Dockerfile | sed -e ':a' -e '/\\[[:blank:]]*$/{N;s/\\[[:blank:]]*\n//;ba' -e '}' | sed -nE 's/^[[:blank:]]*from[[:blank:]]+//Ip')"
+          [[ "$base" =~ ^gcr\.io/distroless/static-debian[0-9]+:nonroot@sha256:[0-9a-f]{64}$ ]]
+          cosign verify --certificate-identity keyless@distroless.iam.gserviceaccount.com --certificate-oidc-issuer https://accounts.google.com "$base" >/dev/null
       - name: Build the production public-content template
         working-directory: .
         env:
@@ -793,20 +856,14 @@ jobs:
       - name: Archive the tested production container and package
         working-directory: .
         run: |
-          docker save business-site:production-test | gzip > runtime-dist/container/production-image.tar.gz
-          cp runtime-production-dist/business-site-runtime.tar.gz runtime-dist/container/business-site-production-runtime.tar.gz
-      - name: Upload tested container
+          mkdir -p runtime-production-dist/container
+          docker save business-site:production-test | gzip > runtime-production-dist/container/production-image.tar.gz
+          cp runtime-production-dist/business-site-runtime.tar.gz runtime-production-dist/container/business-site-production-runtime.tar.gz
+      - name: Upload tested production container
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: business-site-container
-          path: runtime-dist/container
-          if-no-files-found: error
-          retention-days: 7
-      - name: Upload reviewed runtime package
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: business-site-runtime
-          path: runtime-dist/business-site-runtime.tar.gz
+          name: business-site-production-container
+          path: runtime-production-dist/container
           if-no-files-found: error
           retention-days: 7
 
@@ -844,6 +901,7 @@ jobs:
       - test-portal-quality
       - test-tenant-admission
       - test-combined-runtime
+      - test-production-runtime
       - lint-repository
       - publish-container
     steps:
@@ -864,6 +922,7 @@ jobs:
             ${{ needs.test-portal-quality.result }}
             ${{ needs.test-tenant-admission.result }}
             ${{ needs.test-combined-runtime.result }}
+            ${{ needs.test-production-runtime.result }}
             ${{ needs.lint-repository.result }}
             ${{ needs.publish-container.result }}
       - name: Require actual main-push container publication
@@ -891,6 +950,7 @@ jobs:
       - test-portal-quality
       - test-tenant-admission
       - test-combined-runtime
+      - test-production-runtime
     if: >-
       !cancelled() &&
       contains(fromJSON('["success","skipped"]'), needs.changes.result) &&
@@ -905,6 +965,7 @@ jobs:
       contains(fromJSON('["success","skipped"]'), needs.test-portal-quality.result) &&
       contains(fromJSON('["success","skipped"]'), needs.test-tenant-admission.result) &&
       needs.test-combined-runtime.result == 'success' &&
+      needs.test-production-runtime.result == 'success' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'devantler-tech/business-site'
@@ -935,6 +996,13 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: business-site-container
+          path: runtime-dist/container
+          run-id: ${{ github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download only this successful CI run's tested production image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: business-site-production-container
           path: runtime-dist/container
           run-id: ${{ github.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}

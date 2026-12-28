@@ -10,7 +10,7 @@ const ci = load(readFileSync('.github/workflows/ci.yaml', 'utf8'));
 // The served production image is CI's production-template package. Its packager,
 // not the workflow, selects the presentation, so CI passes none of these settings.
 const presentation = ['FEATURE_COMPANY_IDENTITY', 'FEATURE_OFFER_COPY', 'FEATURE_PORTAL_PRIVACY', 'FEATURE_ADDONS', 'FEATURE_VAT_PRICES', 'FEATURE_CUSTOMER_SCOPE'];
-const runtimeJob = workflow => workflow.jobs?.['test-combined-runtime'];
+const runtimeJob = workflow => workflow.jobs?.['test-production-runtime'];
 const productionPackages = workflow => runtimeJob(workflow)?.steps?.filter(step => step.run === 'bash scripts/package-runtime.sh --release --production-template') ?? [];
 const currentRuntimeCI = workflow => {
   const packages = productionPackages(workflow);
