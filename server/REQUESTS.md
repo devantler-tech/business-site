@@ -201,7 +201,7 @@ the posts and never writes to the website's repository.
   must escape them. A post without a text in every language is left out until it has one.
 - **Who can write:** a current member of the project's workspace. A closed workspace has no news page and no list.
 - **A picture:** each post can have one, with words of up to 150 characters for what it shows in each language
-  (migration v135). The page draws the chosen photo again in the browser, at most 1,280 pixels across and down, so a
+  (migration v136). The page draws the chosen photo again in the browser, at most 1,280 pixels across and down, so a
   large photo is never sent. The portal opens only a JPEG or PNG of that size and keeps a new JPEG of at most 200 kB.
   Nothing else in the file is kept, such as where the photo was taken. The list names the picture in `picture`, and the
   website fetches it at `GET /portal/news/{address}/{picture}`. The name ends with the start of the picture's
