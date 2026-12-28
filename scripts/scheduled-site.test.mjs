@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -80,6 +80,16 @@ for (const [name, file] of [["the Journal", "blog/index.html"], ["the feed", "bl
     packed(site => assert.throws(() => checkScheduled(site, [post], before), new RegExp(`20270101T080000Z: ${file} does not name the post open-now`)), {}, { [file]: "nothing new" });
   });
 }
+test("a package without a version for the time of a post is refused", () => {
+  packed(site => {
+    rmSync(join(site, ".scheduled"), { recursive: true });
+    assert.throws(() => checkScheduled(site, [post], before), /No version for 20270101T080000Z, when the post open-now appears/);
+  });
+  packed(site => {
+    renameSync(join(site, ".scheduled/20270101T080000Z"), join(site, ".scheduled/20270105T060000Z"));
+    assert.throws(() => checkScheduled(site, [post], before), /No version for 20270101T080000Z, when the post open-now appears/);
+  });
+});
 test("a post without a page is refused, at its time and in every later version", () => {
   packed(site => {
     rmSync(join(site, ".scheduled/20270101T080000Z/blog/open-now"), { recursive: true });

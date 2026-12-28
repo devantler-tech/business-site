@@ -39,8 +39,9 @@ const versions = site => {
  * @param {string} site @param {{id:string,title:string,cover:string,from:string}[]} posts @param {number} at */
 export function checkScheduled(site, posts, at) {
   const waiting = posts.filter(({ from }) => Date.parse(from) > at);
-  const ordinary = { folder: "", root: site };
-  for (const { root, folder } of [ordinary, ...versions(site)]) {
+  const later = versions(site);
+  for (const { id, from } of waiting) assert.ok(later.some(({ folder }) => folder === folderOf(from)), `No version for ${folderOf(from)}, when the post ${id} appears`);
+  for (const { root, folder } of [{ folder: "", root: site }, ...later]) {
     const own = files(root).filter(name => folder || !name.startsWith(".scheduled/"));
     const label = folder || "The ordinary site";
     for (const { id, title, cover, from } of waiting) {
