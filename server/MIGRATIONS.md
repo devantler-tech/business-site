@@ -1011,3 +1011,9 @@ to both stores before deploying the runtime.
 The migration adds a table with one answer per shared status, and gives the list from v115 room for the email about it.
 An answer keeps the version of the text the customer saw, and goes with its status and its request. Nothing is
 backfilled. The runtime may read and add rows, never change them. Apply v131 to both stores before deploying the runtime.
+
+## v132 tells the operator when a closed sign-in is due for deletion
+
+The migration gives the list from v115 room for a closed sign-in and its last day. Nothing is backfilled, but every closed
+sign-in that is already due is announced, in one email. A row goes with the portal's own history of that person. The
+runtime's permissions don't change. Apply v132 to both stores before deploying the runtime.
