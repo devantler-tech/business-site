@@ -231,9 +231,10 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 	return saved, nil
 }
 
-// resentRequestKey returns the key of an open request without an order that the
-// client already sent with the same content, so that Back and a second send give
-// one request and not two. Every other request keeps its own key. The workspace's admission
+// resentRequestKey returns the key of a request that is still as the client sent
+// it, with the same content, so that Back and a second send give one request and
+// not two. Once a request is edited, ordered or closed, it is no longer the one
+// that was sent, and the same words are a new request. The workspace's admission
 // lock makes two sends at the same time wait for each other.
 func resentRequestKey(ctx context.Context, tx pgx.Tx, client string, d projectRequest) (string, error) {
 	if err := lockRequestIntake(ctx, tx, client); err != nil {
@@ -247,6 +248,7 @@ func resentRequestKey(ctx context.Context, tx pgx.Tx, client string, d projectRe
  AND NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
  AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
+ AND NOT EXISTS (SELECT 1 FROM portal_request_revisions e WHERE (e.request_id,e.client_id)=(q.id,q.client_id))
  ORDER BY q.submitted_at DESC LIMIT 1`, client, d.Key, d.Product, d.Title, d.Brief,
 		d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons).Scan(&key)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {

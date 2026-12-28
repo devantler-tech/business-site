@@ -330,13 +330,23 @@ func TestSendingARequestAgainFromAFreshFormKeepsOne(t *testing.T) {
 	if send(other) == receipt {
 		t.Fatal("a request with other words was taken for the first one")
 	}
+	path, _, _ := strings.Cut(send(other), "?")
+	edit := revisionForm(t, b, path+"/edit")
+	if status, _, _ := b.request("POST", path+"/edit", edit, b.site.URL); status != 303 {
+		t.Fatalf("edit=%d", status)
+	}
+	again := requestForm(t, b)
+	again.Set("brief", other.Get("brief"))
+	if send(again) == path+"?lang=en" {
+		t.Fatal("the first words opened a request that was edited since")
+	}
 	fixtureExec(t, b.pool, `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject)
  SELECT id,client_id,'fixture','operator' FROM portal_requests WHERE brief<>$1`, other.Get("brief"))
 	if send(requestForm(t, b)) == receipt {
 		t.Fatal("a closed request was opened again instead of saving a new one")
 	}
 	var saved int
-	if err := b.pool.QueryRow(b.f.ctx, "SELECT count(*) FROM portal_requests").Scan(&saved); err != nil || saved != 3 {
+	if err := b.pool.QueryRow(b.f.ctx, "SELECT count(*) FROM portal_requests").Scan(&saved); err != nil || saved != 4 {
 		t.Fatalf("%d requests were saved: %v", saved, err)
 	}
 }
