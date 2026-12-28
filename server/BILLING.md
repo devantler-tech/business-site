@@ -520,7 +520,7 @@ the sale of paces (#891).
     transfer back, so an invoice's line ends after 60 days.
   - A card payment pays for nothing: a wrong amount or currency, or a renewal after the order's
     end or withdrawal. It is kept in `portal_card_money` until all of it is refunded or lost in
-    a dispute.
+    a dispute. A renewal that already funds its month stays settled when Stripe reports it again.
     A full refund of a one-time payment closes its session, so the customer can pay again.
     A month paid with a wrong amount is still unpaid after its refund, but is not listed.
   - A dispute does not end either line, because an inquiry moves no money and a won dispute

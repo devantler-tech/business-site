@@ -468,9 +468,15 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	}
 	created := time.Unix(invoice.Created, 0)
 	period := monthPeriod(billingMonth("card", created))
-	var after bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_order_ends WHERE order_id=$1 AND to_char(last_month,'YYYY-MM') < $2) OR EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, period).Scan(&after); err != nil {
+	var settled, after bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_order_charges WHERE order_id=$1 AND provider_ref=$3 AND state='settled'),
+ EXISTS (SELECT 1 FROM portal_order_ends WHERE order_id=$1 AND to_char(last_month,'YYYY-MM') < $2) OR EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, period, invoice.ID).Scan(&settled, &after); err != nil {
 		return errTriageStorage
+	}
+	if settled {
+		// Stripe can report one payment in several events. It already funds its
+		// month, also when the order has ended or been withdrawn since.
+		return nil
 	}
 	if after {
 		// Stripe should not charge after the end or a withdrawal; such a month
