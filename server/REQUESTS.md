@@ -170,11 +170,13 @@ v126). No agent takes part.
   records the download before it sends anything. A project's code can be downloaded ten times in 24 hours.
 - **Which repository:** the one the operator recorded for the project. A repository that two workspaces share is
   never offered.
-- **The token:** `PORTAL_PROJECT_CODE_TOKEN_PROJECTION_FILE` is the absolute path of a projected file with a GitHub
-  token. Give it read access to the contents of customers' project repositories only. Every export reads the file
-  again, so a short-lived token works. Without the setting the page offers nothing.
+- **The login:** `PORTAL_PROJECT_CODE_IDENTITY_PROJECTION_FILE` is the absolute path of a projected file with the pod's
+  own short-lived identity for our token broker, in production `/run/ses-identity/broker-token`. Every export reads the
+  file again and exchanges it for a GitHub token that is used once and never stored. The policy `portal-project-code`
+  in devantler-tech/.github lists the repositories it can read, so a new customer project is added there. Without the
+  setting the page offers nothing.
 
-Keep it off until the terms say who owns what. Unfinished work and downloads after a cancellation are not covered
+The terms say who owns the code. Unfinished work and downloads after a cancellation are not covered
 yet (business-site#901).
 
 ## Features for an existing project

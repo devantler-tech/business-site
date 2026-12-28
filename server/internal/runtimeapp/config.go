@@ -40,7 +40,7 @@ type Config struct {
 	// operators are the optional exact customer Dex operator subjects.
 	operators       string
 	customers       customerDirectoryConfig
-	codeToken       string // the file with the token that reads project repositories
+	codeIdentity    string // the file with the identity that the token broker takes
 	customerRemoval customerRemovalConfig
 	// Machine policy contains public identities and action grants, never credentials.
 	agentAudience, agentSubjects string
@@ -214,8 +214,8 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, ErrConfig
 	}
-	codeToken := getenv("PORTAL_PROJECT_CODE_TOKEN_PROJECTION_FILE")
-	if codeToken != "" && (count == 0 || !filepath.IsAbs(codeToken)) {
+	codeIdentity := getenv("PORTAL_PROJECT_CODE_IDENTITY_PROJECTION_FILE")
+	if codeIdentity != "" && (count == 0 || !filepath.IsAbs(codeIdentity)) {
 		return Config{}, ErrConfig
 	}
 	agentAudience, agentSubjects := getenv("PORTAL_AGENT_AUDIENCE"), getenv("PORTAL_AGENT_SUBJECTS")
@@ -236,7 +236,7 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	c.companyStripeRequired = profile == "production"
 	c.endSession, c.endSessionClient = endSession, endSessionClient
 	c.operators = operators
-	c.customers, c.codeToken = customers, codeToken
+	c.customers, c.codeIdentity = customers, codeIdentity
 	c.customerRemoval = removal
 	c.agentAudience, c.agentSubjects = agentAudience, agentSubjects
 	issuer, err := url.Parse(c.issuer)
@@ -332,7 +332,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		pool.Close()
 		return nil, closed, ErrConfig
 	}
-	if err := linkProjectCode(foundation, c.codeToken); err != nil {
+	if err := linkProjectCode(foundation, c.codeIdentity); err != nil {
 		pool.Close()
 		return nil, closed, ErrConfig
 	}
