@@ -1,5 +1,7 @@
 package projectcode
 
+// cspell:words serviceaccount
+
 import (
 	"bytes"
 	"context"
