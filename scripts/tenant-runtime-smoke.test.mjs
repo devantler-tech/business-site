@@ -78,6 +78,7 @@ test("the image accepts the arguments of both migration jobs and the daily jobs"
     ...migrations,
     [daily("business-site-portal-retention"), "portal retention purge failed\n"],
     [daily("business-site-weekly-numbers"), "weekly-numbers/v1 unknown\nweekly business numbers failed\n"],
+    [daily("business-site-project-code-check"), "project code download: failed at login\n"],
   ]) {
     const result = expectRuntimeRefusal(args);
     assert.equal(result.stdout + result.stderr, failure, args.join(" "));

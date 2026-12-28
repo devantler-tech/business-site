@@ -14,6 +14,7 @@ resources:
   - cronjob-portal-retention.yaml
   - cronjob-weekly-numbers.yaml
   - cronjob-customer-retention.yaml
+  - cronjob-project-code-check.yaml
 patches:
   - target:
       group: batch
@@ -72,7 +73,7 @@ patches:
       - op: add
         path: /spec/secretProjections/0/items/-
         value: {key: stripe-webhook-secret, path: stripe-webhook-secret}
-# Both migrations and both retention CronJobs run the image the publisher pins
+# Both migrations and every daily CronJob of the site run the image the publisher pins
 # for the WebApp.
 replacements:
   - source:
@@ -111,6 +112,13 @@ replacements:
       - select:
           kind: CronJob
           name: business-site-customer-retention
+        fieldPaths:
+          - spec.jobTemplate.spec.template.spec.containers.[name=check].image
+        options:
+          create: true
+      - select:
+          kind: CronJob
+          name: business-site-project-code-check
         fieldPaths:
           - spec.jobTemplate.spec.template.spec.containers.[name=check].image
         options:
