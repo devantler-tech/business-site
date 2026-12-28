@@ -57,10 +57,11 @@ customer examples or product screenshots. The real founder photograph, KSail int
 and authored research/process diagrams retain their evidential role. Covers are compressed to
 1440-pixel-wide WebP. The site build generates responsive delivery assets.
 
-`editorial/journal-gitops-checks.webp` is the exception. It is a flat vector illustration drawn by
-hand in SVG on 2026-12-16 (Claude Code, #1462), in the series palette, and rendered to WebP with
-`sharp`. It contains no generated imagery, text or logos. An image-tool cover in the series style
-may replace it.
+`editorial/journal-gitops-checks.webp` was generated with the built-in image tool on
+2026-12-28 using `editorial/workflows.webp` as a style reference. It replaces the flat
+illustration drawn by hand on 2026-12-16 (#1462). The opaque 1440×810 WebP shows blank
+sheets on a workshop rail, with one sheet diverted into a tray. The gate and tray fit
+in the 1200×630 sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-gitops-checkswebp)
 
 `editorial/journal-open-for-customers.webp` was generated with the built-in image tool on
 2026-12-20 using `editorial/workflows.webp` as the workshop style reference. The artwork is an
