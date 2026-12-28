@@ -84,9 +84,9 @@ type projectProgressPage struct {
 	Repository          string // where the project is built
 	Mail                string // the email about the current status or the delivery, for the operator
 	RepositoryEditable  bool   // the operator can record or correct it
-	TakenOver           bool   // the order is for an application that already ran
 	open                bool   // the project can still get a status and an answer
 	Answerable          bool   // the customer is asked to answer the newest status
+	TakenOver           bool   // the order is for an application that already ran
 }
 
 type projectQueueStatus string
