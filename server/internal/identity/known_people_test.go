@@ -16,7 +16,8 @@ func TestKnownPeople(t *testing.T) {
 		}
 		contact("signed-in", "Curious@example.invalid", "")
 		contact("ordered", "Buyer@example.invalid", "Invoices@example.invalid")
-		s.order("ordered", "card", 9900, weeklyDay(1))
+		order := s.order("ordered", "card", 9900, weeklyDay(1))
+		s.exec(`INSERT INTO portal_mail_outbox(id,order_id,kind,recipient,subject,body) VALUES($1,$2,'order-confirmation','Before@example.invalid','s','b')`, secret(), order)
 		contact("accepted", "accepted@example.invalid", "")
 		s.exec(`INSERT INTO portal_proposal_acceptances(id,request_id,client_id,client_issuer,client_subject,context_key,proposal_version,visibility_event,content_hash,recorded_at)
  VALUES($1,$2,'accepted','https://fixture.invalid','Fictional Freja',$3,1,1,encode(sha256('offer'),'hex'),$4)`, secret(), secret(), secret(), weeklyDay(7))
@@ -28,6 +29,7 @@ func TestKnownPeople(t *testing.T) {
 		want := map[string]bool{
 			"curious@example.invalid": false, "buyer@example.invalid": true,
 			"invoices@example.invalid": true, "accepted@example.invalid": true,
+			"before@example.invalid": true,
 		}
 		if !maps.Equal(known, want) {
 			t.Errorf("the portal knows %v instead of %v", known, want)
