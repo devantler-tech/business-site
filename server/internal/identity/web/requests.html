@@ -750,6 +750,12 @@
     {{end}}
   </div>
   {{end}}
+  {{if .NewsOffered}}{{/* cspell:words nyheder nyhederne hjemmeside */}}
+  <div id="project-news">
+    <h3>{{if eq .Lang `da`}}Nyheder på din hjemmeside{{else}}News on your website{{end}}</h3>
+    <p><a href="{{root}}/requests/{{.Request.ID}}/news?lang={{.Lang}}">{{if eq .Lang `da`}}Skriv, ret og fjern nyhederne{{else}}Write, correct and remove posts{{end}}</a></p>
+  </div>
+  {{end}}
   {{if .CodeOffered}}{{/* cspell:words hent koden færdige filer kun bruges hos zip */}}
   <div id="project-code">
     <h3>{{if eq .Lang `da`}}Hent koden{{else}}Download the code{{end}}</h3>

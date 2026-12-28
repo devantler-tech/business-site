@@ -183,6 +183,26 @@ refused. A correction adds an entry, and the newest one counts. The customer isn
 
 For the download, add the repository to the broker policy `portal-project-code` as well (see below).
 
+## News on a customer's website
+
+With `portal-news` on (`PORTAL_NEWS_FLAG`, off by default), a customer can write the news of their own website from the
+project's page (`/portal/requests/{id}/news`, migration v134). It is for a website with a news section. The portal keeps
+the posts and never writes to the website's repository.
+
+- **Opening it:** the operator chooses the languages of the website on the project's page (`POST
+  /portal/operator/requests/{id}/news`) once the customer has ordered. The page then shows the address the website
+  fetches its posts from. Another choice of languages keeps the address and the posts.
+- **A post:** a day, and a title of up to 60 characters and a text of up to 10,000 for each language. The day can't be
+  in the future. A website can have 200 posts.
+- **Correcting and removing:** a correction keeps the post's address on the website. A form that was open while the post
+  changed is refused, and the page keeps what the customer wrote. A removed post is deleted.
+- **What the website gets:** `GET /portal/news/{address}` returns a JSON list with `id`, `date` and `texts` for each
+  post, the newest first. It needs no sign-in, because the posts are public. The texts are plain text, so the website
+  must escape them. A post without a text in every language is left out until it has one.
+- **Who can write:** a current member of the project's workspace. A closed workspace has no news page and no list.
+
+Pictures and the website's own part, which fetches the list, are still to come (business-site#1987).
+
 ## Download the code of a delivered project
 
 With `portal-project-code` on (`PORTAL_PROJECT_CODE_FLAG`), a customer can download the finished code of a

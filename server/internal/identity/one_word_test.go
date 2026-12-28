@@ -17,6 +17,7 @@ func TestCustomersReadOneWordForTheProposal(t *testing.T) {
 		"portal.html":         {"You can still view the saved offers on the request.", "Open offer draft"},
 		"contact.html":        nil,
 		"included-tasks.html": nil,
+		"project-news.html":   nil,
 		"issue-report.html":   nil,
 		"sign-up.html":        nil,
 		"work-review.html":    nil,

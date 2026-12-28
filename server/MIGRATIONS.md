@@ -1023,3 +1023,10 @@ runtime's permissions don't change. Apply v132 to both stores before deploying t
 The migration lets only the newest repository of another customer's project keep a code download back, so a mistake that
 was corrected no longer does. Nothing is backfilled. The runtime may now read and add rows in the table from v58, never
 change them. Apply v133 to both stores before deploying the runtime.
+
+## v134 keeps the news a customer writes for their website
+
+The migration adds two tables: one with the languages of a website and the address it fetches its news from, and one
+with a row per post. A correction replaces the row and a removed post is deleted. Both go with their request. Nothing is
+backfilled. The runtime may read and add rows, change the languages and the content of a post, and remove posts. Apply
+v134 to both stores before deploying the runtime.

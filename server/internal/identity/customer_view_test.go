@@ -499,6 +499,7 @@ func (v *customerViews) finish() {
 	v.open("/requests/" + website + "?lang=da")
 	v.open("/requests/" + website + "?lang=en")
 	v.submit("/requests/{id}/code", website, nil)
+	v.writeNews(website)
 	v.open("/requests/" + website + "?lang=en")
 	v.submit("/requests/{id}/feedback", website, func(form url.Values) {
 		form.Set("outcome", "problem")
@@ -628,6 +629,29 @@ func (v *customerViews) answerQuestion(id string) {
 	if !strings.Contains(v.page[0], "Fictional opening hours.") {
 		v.t.Fatal("the customer could not read their answer")
 	}
+}
+
+// writeNews opens the news of the website as the operator would, and writes and removes a post.
+func (v *customerViews) writeNews(id string) {
+	v.t.Helper()
+	address := secret()
+	for _, owner := range []*pgxpool.Pool{migrationDB(v.t), v.demoOwner} {
+		fixtureExec(v.t, owner, `INSERT INTO portal_news_sites(request_id,client_id,address,languages)
+ SELECT id,client_id,$2,'da,en' FROM portal_requests WHERE id=$1`, id, address)
+	}
+	v.open("/requests/" + id + "/news?lang=da")
+	v.open("/requests/" + id + "/news?lang=en")
+	v.submit("/requests/{id}/news", id, func(form url.Values) {
+		for _, language := range []string{"da", "en"} {
+			form.Set("title-"+language, "Fictional news")
+			form.Set("text-"+language, "Fictional text of the news.")
+		}
+	})
+	if !strings.Contains(v.page[0], "?post=fictional-news") {
+		v.t.Fatal("the customer could not read their post")
+	}
+	v.open("/requests/" + id + "/news?lang=en&post=fictional-news")
+	v.submit("/requests/{id}/news/removal", id, nil)
 }
 
 // Neither actor in the walk is acting as a business operator. Seed the same
