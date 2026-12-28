@@ -67,6 +67,22 @@ Client agreement and the order lifecycle remain monorepo#3937; versioned worker
 API and a thin MCP adapter remain business-site#20. UI and future adapters must
 share this same server-owned authority rather than trust GitHub issue state.
 
+## Applications that already run
+
+An offer can be for an application that already runs: a monthly price, a one-time
+price of 0 and no delivery time. The offer editor has a box for it and a link to a
+draft with the right texts. No new field is stored, because the signed offer already
+says all three. New work at no charge has a delivery time, and the portal refuses to
+save it without one unless the box is ticked.
+
+Such an offer shows no discount on the work, and the customer can order it although a
+delivery time is otherwise required. The customer still asks for the hosting to start
+at once, because the right to withdraw applies to it as well. The operator records the
+application as taken over with the same step as a delivery (`closeout`). The customer
+then gets no email about a delivery, no question about one and no invitation to review
+it, and the weekly numbers don't count it as delivered. An order with an add-on that
+has a one-time price is a delivery as usual.
+
 ## Operator review
 
 The operator workspace links to `/portal/operator/requests` only when all three

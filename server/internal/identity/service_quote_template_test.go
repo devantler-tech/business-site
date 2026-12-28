@@ -457,6 +457,10 @@ func serviceQuoteFormValues(form *html.Node) url.Values {
 	values := url.Values{}
 	for name, controls := range serviceQuoteControls(form) {
 		for _, control := range controls {
+			// A browser leaves out a box that nobody ticked.
+			if serviceQuoteAttr(control, "type") == "checkbox" && !serviceQuoteHasAttr(control, "checked") {
+				continue
+			}
 			values.Add(name, serviceQuoteValue(control))
 		}
 	}
