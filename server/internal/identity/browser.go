@@ -206,7 +206,9 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			editID, editPath := strings.CutSuffix(requestPath, "/edit")
 			requestEdit := r.Method == http.MethodPost && requestPrefix && editPath && opaqueRequestID.MatchString(editID)
 			if r.URL.Path == "/portal/requests" || r.URL.Path == startProjectPath || requestEdit ||
-				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) {
+				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) ||
+				// A status has a message of 1,000 characters and a link of 2,000 bytes.
+				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/progress")) {
 				limit = 20000
 			}
 			if r.URL.Path == hostingNoticePath || r.URL.Path == issueReportPath {
