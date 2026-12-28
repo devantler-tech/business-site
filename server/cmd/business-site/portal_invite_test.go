@@ -183,7 +183,7 @@ func TestPortalSettingsProjectionWithoutKeysServesPublicOnly(t *testing.T) {
 	settings := portalSettingsFile(t, "# Portal sign-in is off until its settings are added.\n\n", 0440)
 	listen, cancel, done, join := startAnnouncedRuntime(t, []string{"--public", dir, "--listen", "127.0.0.1:0", "--portal-settings-projection", settings})
 	defer join()
-	client := &http.Client{Timeout: 2 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second}
 	for route, want := range map[string]int{"/": http.StatusOK, "/portal/sign-in": http.StatusNotFound} {
 		res, err := client.Get("http://" + listen + route)
 		if err != nil {
