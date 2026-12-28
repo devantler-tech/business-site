@@ -76,6 +76,74 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedWorkspaceMilestones(t *testin
 	}
 }
 
+func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
+	b := monthlyDeliveryFixture(t)
+	owner := migrationDB(t)
+	april := copenhagenAt(t, "2026-04-01 00:00:00")
+	for _, event := range []struct {
+		kind, reason string
+		offset       time.Duration
+	}{
+		{"held", "operator", -2 * time.Hour},
+		{"held", "operator", -time.Hour},
+		{"resumed", "", time.Hour},
+		{"held", "technology", 2 * time.Hour},
+		{"resumed", "", 3 * time.Hour},
+		{"held", "operator", 4 * time.Hour},
+	} {
+		fixtureExec(t, owner, `INSERT INTO portal_work_events
+ (request_id,client_id,submission_key,kind,reason,operator_issuer,operator_subject,recorded_at)
+ SELECT id,client_id,$2,$3,nullif($4,''),'fixture','operator',$5 FROM portal_requests WHERE id=$1`,
+			proposalRequestID, secret(), event.kind, event.reason, april.Add(event.offset))
+	}
+
+	path := customerWorkspacePath + "?workspace=private-client-key&view=pace-usage"
+	for _, localized := range []struct{ lang, label, duration string }{
+		{"en", "Wait for operator action", "3 h 00 min"},
+		{"da", "Ventetid hos os", "3 t 00 min"},
+	} {
+		report, _ := monthlyDeliverySection(mustPage(t, b, path+"&month=2026-04&lang="+localized.lang))
+		row := `<th scope="row">` + localized.label + "</th> <td>" + localized.duration + "</td> <td>1</td>"
+		if !strings.Contains(report, row) {
+			t.Errorf("the %s April report does not show one completed operator wait", localized.lang)
+		}
+	}
+	march, _ := monthlyDeliverySection(mustPage(t, b, path+"&month=2026-03&lang=en"))
+	if strings.Contains(march, "Wait for operator action") {
+		t.Fatal("the report assigned the wait to the month it started in")
+	}
+	otherPath := customerWorkspacePath + "?workspace=other-workspace&view=pace-usage&month=2026-04&lang=en"
+	other, _ := monthlyDeliverySection(mustPage(t, b, otherPath))
+	if strings.Contains(other, "Wait for operator action") {
+		t.Fatal("the report showed a hold from another workspace")
+	}
+
+	testOperatorWaitTimingAuthority(t, b, owner, april)
+}
+
+func testOperatorWaitTimingAuthority(t *testing.T, b *browserFixture, owner *pgxpool.Pool, april time.Time) {
+	t.Helper()
+	const query = `SELECT count(*) FROM public.portal_operator_wait_timing(
+ 'private-client-key',$1,$2,$3,$4,$5::uuid)`
+	for _, role := range []string{"client", "operator"} {
+		var issuer, subject, incarnation string
+		err := owner.QueryRow(t.Context(), `SELECT issuer,subject,incarnation::text FROM portal_memberships
+ WHERE role=$1 AND NOT revoked ORDER BY issuer,subject LIMIT 1`, role).Scan(&issuer, &subject, &incarnation)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if role == "operator" {
+			fixtureExec(t, owner, "UPDATE portal_memberships SET revoked=true WHERE incarnation=$1::uuid", incarnation)
+		}
+
+		var count int
+		err = b.pool.QueryRow(t.Context(), query, april, april.AddDate(0, 1, 0), issuer, subject, incarnation).Scan(&count)
+		if err != nil || count != 0 {
+			t.Fatalf("%s read %d operator wait rows, want none: %v", role, count, err)
+		}
+	}
+}
+
 func monthlyDeliveryFixture(t *testing.T) *browserFixture {
 	t.Helper()
 	b := billingFixture(t)
