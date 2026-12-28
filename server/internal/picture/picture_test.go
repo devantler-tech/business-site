@@ -1,6 +1,6 @@
 package picture
 
-// cspell:words exif nolint
+// cspell:words exif gosec nolint
 
 import (
 	"bytes"

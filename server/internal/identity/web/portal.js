@@ -249,6 +249,7 @@ if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {
 // cspell:words øjeblik gøres billedet billede formatet
 // A photo from a phone is often 20 times larger than a website needs, and it says where it was
 // taken. Drawing it again makes it small before it is sent. The server remains authoritative.
+/* global createImageBitmap, DataTransfer */
 async function smallerPicture (file, side) {
   const opened = await createImageBitmap(file)
   const scale = Math.min(1, side / Math.max(opened.width, opened.height))
