@@ -58,6 +58,9 @@ func TestTheOperatorIsToldWhenAnOfferHasNoAnswer(t *testing.T) {
 	}
 }
 
+const closeFixtureRequests = `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject)
+ SELECT id,client_id,'https://operator.invalid','operator' FROM portal_requests`
+
 func TestAnAnsweredOrWithdrawnOfferIsNotWaiting(t *testing.T) {
 	t.Run("declined", func(t *testing.T) {
 		b := sharedOfferFixture(t, "8 days")
@@ -72,9 +75,9 @@ func TestAnAnsweredOrWithdrawnOfferIsNotWaiting(t *testing.T) {
 		waitingMails(t, b)
 	})
 	for name, change := range map[string]string{
-		"closed request": `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject)
- SELECT id,client_id,'https://operator.invalid','operator' FROM portal_requests`,
-		"closed workspace": `INSERT INTO portal_workspace_settings(workspace_id,closed_at) SELECT client_id,clock_timestamp() FROM portal_requests
+		"closed request": closeFixtureRequests,
+		"closed workspace": `INSERT INTO portal_workspaces(id) SELECT client_id FROM portal_requests ON CONFLICT DO NOTHING;
+ INSERT INTO portal_workspace_settings(workspace_id,closed_at) SELECT client_id,clock_timestamp() FROM portal_requests
  ON CONFLICT(workspace_id) DO UPDATE SET closed_at=excluded.closed_at`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -83,6 +86,28 @@ func TestAnAnsweredOrWithdrawnOfferIsNotWaiting(t *testing.T) {
 			waitingMails(t, b)
 		})
 	}
+}
+
+func TestAQueuedReminderIsDroppedWhenTheSaleMovesOn(t *testing.T) {
+	b := sharedOfferFixture(t, "8 days")
+	if err := b.svc.EnableOperatorMail(operatorFixtureAddress); err != nil {
+		t.Fatal(err)
+	}
+	m := mailFixture(t, b)
+	m.fail = true
+	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
+		t.Fatal("a refused email was not reported")
+	}
+	m.fail = false
+	owner := migrationDB(t)
+	var queued int
+	if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM portal_operator_mails WHERE kind='offer-waiting' AND state='queued'`).Scan(&queued); err != nil || queued != 1 {
+		t.Fatalf("%d reminders wait for another attempt, want 1: %v", queued, err)
+	}
+	fixtureExec(t, owner, `UPDATE portal_operator_mails SET retry_at=clock_timestamp()-interval '1 second'`)
+	fixtureExec(t, owner, closeFixtureRequests)
+	deliverFixtureMail(t, b, m)
+	assertOperatorSubjects(t, m)
 }
 
 func TestTheOperatorIsToldWhenARequestHasNoOffer(t *testing.T) {

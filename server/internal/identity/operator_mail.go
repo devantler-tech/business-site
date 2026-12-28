@@ -110,9 +110,12 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 		s.sendNewCustomerMail(ctx, conn, m, *portal, *to))
 }
 
+// sendOperatorEvents leaves out a sale that stopped waiting after its email was queued.
 func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
 	rows, err := conn.Query(ctx, `SELECT kind,request_id,version,last_month FROM portal_operator_mails
- WHERE request_id IS NOT NULL AND kind<>'new-customer' AND state='queued' AND retry_at<=statement_timestamp() ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch)
+ WHERE request_id IS NOT NULL AND kind<>'new-customer' AND state='queued' AND retry_at<=statement_timestamp()
+ AND (kind NOT IN ('request-waiting','offer-waiting') OR (kind,request_id,version) IN (`+waitingSales+`))
+ ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch)
 	if err != nil {
 		return errTriageStorage
 	}
