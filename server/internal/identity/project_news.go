@@ -5,9 +5,13 @@ package identity
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +19,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/devantler-tech/business-site/server/internal/picture"
 	"github.com/jackc/pgx/v5"
 	"github.com/justinas/nosurf"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -25,6 +30,7 @@ const (
 	newsTitleLimit = 60
 	newsTextLimit  = 10000
 	newsPostLimit  = 200
+	newsWordsLimit = 150
 	// newsNameLimit leaves room for a number when two posts have the same title.
 	newsNameLimit = 60
 )
@@ -38,15 +44,19 @@ var (
 // newsLanguages are the choices for the languages of a website, in the order a form shows them.
 var newsLanguages = []string{"da", "en", "da,en"}
 
-// newsText is a post in one language.
+// newsPicture is the address of a picture: its post, and a name that changes with the picture.
+var newsPicture = regexp.MustCompile(`^([a-z0-9-]{1,70})-([0-9a-f]{12})\.jpg$`)
+
+// newsText is a post in one language. Words say what its picture shows.
 type newsText struct {
-	Language, Title, Text string
-	BadTitle, BadText     bool
+	Language, Title, Text, Words string
+	BadTitle, BadText, BadWords  bool
 }
 
 // newsPost is a post as the customer sees it. Its ID is the last part of its address.
 type newsPost struct {
 	ID, Day, Version string
+	Picture          string // the last part of its address, when the post has one
 	Texts            []newsText
 	Complete         bool // it has a text in every language of the website, so the website shows it
 }
@@ -66,17 +76,29 @@ func (p newsPost) Title(lang string) string {
 	return p.ID
 }
 
+// Words says what the picture shows, in the reader's language or the first one of the website.
+func (p newsPost) Words(lang string) string {
+	for _, text := range p.Texts {
+		if text.Language == lang {
+			return text.Words
+		}
+	}
+	return p.Texts[0].Words
+}
+
 // storedNewsText is a post in one language, as the website's own list of posts names it.
 type storedNewsText struct {
-	Title string `json:"title"`
-	Text  string `json:"text"`
+	Title   string `json:"title"`
+	Text    string `json:"text"`
+	Picture string `json:"picture,omitempty"`
 }
 
 // publicNewsPost is one entry of the list that a website fetches.
 type publicNewsPost struct {
-	ID    string                    `json:"id"`
-	Date  string                    `json:"date"`
-	Texts map[string]storedNewsText `json:"texts"`
+	ID      string                    `json:"id"`
+	Date    string                    `json:"date"`
+	Picture string                    `json:"picture,omitempty"`
+	Texts   map[string]storedNewsText `json:"texts"`
 }
 
 func (s *Foundation) newsReady(ctx context.Context) bool {
@@ -106,7 +128,7 @@ func readNewsLanguages(ctx context.Context, db newsQuery, id, client string) (st
 
 // readNewsPosts gives the posts with the newest day first.
 func readNewsPosts(ctx context.Context, db newsQuery, id, client, languages string) ([]newsPost, error) {
-	rows, err := db.Query(ctx, `SELECT post,to_char(day,'YYYY-MM-DD'),version,texts FROM portal_news_posts
+	rows, err := db.Query(ctx, `SELECT post,to_char(day,'YYYY-MM-DD'),version,coalesce(post||'-'||picture_name||'.jpg',''),texts FROM portal_news_posts
  WHERE (request_id,client_id)=($1,$2) ORDER BY day DESC,saved_at DESC,post`, id, client)
 	if err != nil {
 		return nil, errTriageStorage
@@ -114,14 +136,14 @@ func readNewsPosts(ctx context.Context, db newsQuery, id, client, languages stri
 	posts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (newsPost, error) {
 		var post newsPost
 		var stored map[string]storedNewsText
-		if err := row.Scan(&post.ID, &post.Day, &post.Version, &stored); err != nil {
+		if err := row.Scan(&post.ID, &post.Day, &post.Version, &post.Picture, &stored); err != nil {
 			return newsPost{}, err
 		}
 		post.Complete = true
 		for _, language := range strings.Split(languages, ",") {
 			text, written := stored[language]
 			post.Complete = post.Complete && written
-			post.Texts = append(post.Texts, newsText{Language: language, Title: text.Title, Text: text.Text})
+			post.Texts = append(post.Texts, newsText{Language: language, Title: text.Title, Text: text.Text, Words: text.Picture})
 		}
 		return post, nil
 	})
@@ -160,31 +182,43 @@ func freeNewsName(title string, taken []string) string {
 type newsInput struct {
 	Key, Post, Version, Day string
 	BadDay                  bool
+	Picture                 []byte // the new picture, ready for the website
+	PictureSent             bool   // the browser has to be given the picture again
+	RemovePicture           bool
+	PictureProblem          string
 	Texts                   []newsText
 }
 
 // parseNews reads the form for a website in these languages. It returns what was
 // written also when something is wrong with it, so that nobody has to write it again.
 func parseNews(r *http.Request, languages string, today time.Time) (newsInput, error) {
-	fields := []string{"csrf_token", "lang", "submission_key", "post", "version", "day"}
+	fields := []string{"csrf_token", "lang", "submission_key", "post", "version", "day", "picture", "remove-picture"}
 	codes := strings.Split(languages, ",")
 	for _, code := range codes {
-		fields = append(fields, "title-"+code, "text-"+code)
+		fields = append(fields, "title-"+code, "text-"+code, "words-"+code)
 	}
 	if !singleFormFields(r, fields...) {
 		return newsInput{}, ErrDenied
 	}
-	input := newsInput{Key: r.PostForm.Get("submission_key"), Post: r.PostForm.Get("post"), Version: r.PostForm.Get("version"), Day: r.PostForm.Get("day")}
+	input := newsInput{Key: r.PostForm.Get("submission_key"), Post: r.PostForm.Get("post"), Version: r.PostForm.Get("version"), Day: r.PostForm.Get("day"),
+		RemovePicture: r.PostForm.Get("remove-picture") == "yes"}
 	if !opaqueRequestID.MatchString(input.Key) || (input.Post == "") != (input.Version == "") {
 		return newsInput{}, ErrDenied
 	}
 	// A post is on the website as soon as the website fetches it, so it can't be from tomorrow.
 	day, err := time.Parse(time.DateOnly, input.Day)
 	input.BadDay = err != nil || day.Year() < 2000 || day.After(today)
-	invalid := input.BadDay
+	if input.Picture, input.PictureSent, err = readNewsPicture(r); err != nil {
+		input.PictureProblem = "unknown"
+		if errors.Is(err, picture.ErrLarge) {
+			input.PictureProblem = "large"
+		}
+	}
+	invalid := input.BadDay || input.PictureProblem != ""
 	for _, code := range codes {
 		text := newsText{Language: code, Title: strings.TrimSpace(r.PostForm.Get("title-" + code)),
-			Text: strings.TrimSpace(strings.ReplaceAll(r.PostForm.Get("text-"+code), "\r\n", "\n"))}
+			Text:  strings.TrimSpace(strings.ReplaceAll(r.PostForm.Get("text-"+code), "\r\n", "\n")),
+			Words: strings.TrimSpace(r.PostForm.Get("words-" + code))}
 		// The website counts an emoji in a title as two characters, as a browser does.
 		text.BadTitle = !validRequestText(text.Title, newsTitleLimit, false) || len(utf16.Encode([]rune(text.Title))) > newsTitleLimit
 		text.BadText = !validRequestText(text.Text, newsTextLimit, true)
@@ -197,13 +231,46 @@ func parseNews(r *http.Request, languages string, today time.Time) (newsInput, e
 	return input, nil
 }
 
+// readNewsPicture makes the chosen file ready for the website. A form without a file sends an
+// empty one, or none at all.
+func readNewsPicture(r *http.Request) (published []byte, sent bool, err error) {
+	if r.MultipartForm == nil || len(r.MultipartForm.File["picture"]) == 0 {
+		return nil, false, nil
+	}
+	file, err := r.MultipartForm.File["picture"][0].Open()
+	if err != nil {
+		return nil, true, err
+	}
+	defer func() { _ = file.Close() }()
+	raw, err := io.ReadAll(file)
+	if err != nil {
+		return nil, true, err
+	}
+	published, err = picture.Publish(raw)
+	return published, true, err
+}
+
+// describePicture checks the words for a picture. A post without one has no words either.
+func (input *newsInput) describePicture(shown bool) error {
+	var err error
+	for i := range input.Texts {
+		text := &input.Texts[i]
+		if !shown {
+			text.Words = ""
+		} else if !validRequestText(text.Words, newsWordsLimit, false) {
+			text.BadWords, err = true, errNewsInvalid
+		}
+	}
+	return err
+}
+
 func (input newsInput) stored() (string, error) {
 	texts := map[string]storedNewsText{}
 	for _, text := range input.Texts {
-		if !utf8.ValidString(text.Title + text.Text) {
+		if !utf8.ValidString(text.Title + text.Text + text.Words) {
 			return "", errNewsInvalid
 		}
-		texts[text.Language] = storedNewsText{Title: text.Title, Text: text.Text}
+		texts[text.Language] = storedNewsText{Title: text.Title, Text: text.Text, Picture: text.Words}
 	}
 	data, err := json.Marshal(texts)
 	return string(data), err
@@ -237,38 +304,73 @@ func (s *Foundation) changeNews(ctx context.Context, p Principal, id, languages 
 
 // saveNews adds a post or replaces the version the customer had in front of them. The
 // same new form sent twice adds one post. A text in a language that the website no longer
-// has stays, because the form can't show it.
-func (s *Foundation) saveNews(ctx context.Context, p Principal, id, languages string, input newsInput, check workResponseCheck) error {
+// has stays, because the form can't show it. A post keeps its picture until the form has
+// another one or removes it.
+func (s *Foundation) saveNews(ctx context.Context, p Principal, id, languages string, input *newsInput, check workResponseCheck) error {
+	return s.changeNews(ctx, p, id, languages, check, func(tx pgx.Tx, client string) error {
+		name := ""
+		if len(input.Picture) != 0 {
+			sum := sha256.Sum256(input.Picture)
+			name = hex.EncodeToString(sum[:6])
+		}
+		if input.Post != "" {
+			return replaceNews(ctx, tx, id, client, name, input)
+		}
+		return addNews(ctx, tx, id, client, name, input)
+	})
+}
+
+func addNews(ctx context.Context, tx pgx.Tx, id, client, name string, input *newsInput) error {
+	if err := input.describePicture(name != ""); err != nil {
+		return err
+	}
 	texts, err := input.stored()
 	if err != nil {
 		return errNewsInvalid
 	}
-	return s.changeNews(ctx, p, id, languages, check, func(tx pgx.Tx, client string) error {
-		if input.Post != "" {
-			tag, err := tx.Exec(ctx, `UPDATE portal_news_posts SET day=$5::text::date,texts=texts||$6::text::jsonb,version=$7,saved_at=clock_timestamp()
- WHERE (request_id,client_id,post)=($1,$2,$3) AND version=$4`, id, client, input.Post, input.Version, input.Day, texts, secret())
-			return newsChange(tag.RowsAffected(), err)
-		}
-		var taken []string
-		var again, same bool
-		if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(post),'{}'),coalesce(bool_or(submission_key=$3),false),
-  coalesce(bool_or(submission_key=$3 AND day=$4::text::date AND texts=$5::text::jsonb),false) FROM portal_news_posts
- WHERE (request_id,client_id)=($1,$2)`, id, client, input.Key, input.Day, texts).Scan(&taken, &again, &same); err != nil {
-			return errTriageStorage
-		}
-		if same {
-			return nil
-		}
-		if again {
-			return errNewsChanged
-		}
-		if len(taken) >= newsPostLimit {
-			return errNewsFull
-		}
-		tag, err := tx.Exec(ctx, `INSERT INTO portal_news_posts(request_id,client_id,post,submission_key,day,texts,version) VALUES($1,$2,$3,$4,$5::text::date,$6::text::jsonb,$7)`,
-			id, client, freeNewsName(input.Texts[0].Title, taken), input.Key, input.Day, texts, secret())
-		return newsChange(tag.RowsAffected(), err)
-	})
+	var taken []string
+	var again, same bool
+	if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(post),'{}'),coalesce(bool_or(submission_key=$3),false),
+  coalesce(bool_or(submission_key=$3 AND day=$4::text::date AND texts=$5::text::jsonb AND coalesce(picture_name,'')=$6),false) FROM portal_news_posts
+ WHERE (request_id,client_id)=($1,$2)`, id, client, input.Key, input.Day, texts, name).Scan(&taken, &again, &same); err != nil {
+		return errTriageStorage
+	}
+	if same {
+		return nil
+	}
+	if again {
+		return errNewsChanged
+	}
+	if len(taken) >= newsPostLimit {
+		return errNewsFull
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO portal_news_posts(request_id,client_id,post,submission_key,day,texts,version,picture,picture_name)
+ VALUES($1,$2,$3,$4,$5::text::date,$6::text::jsonb,$7,$8,nullif($9,''))`,
+		id, client, freeNewsName(input.Texts[0].Title, taken), input.Key, input.Day, texts, secret(), input.Picture, name)
+	return newsChange(tag.RowsAffected(), err)
+}
+
+func replaceNews(ctx context.Context, tx pgx.Tx, id, client, name string, input *newsInput) error {
+	var kept bool
+	err := tx.QueryRow(ctx, `SELECT picture_name IS NOT NULL FROM portal_news_posts WHERE (request_id,client_id,post)=($1,$2,$3)`, id, client, input.Post).Scan(&kept)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errNewsChanged
+	}
+	if err != nil {
+		return errTriageStorage
+	}
+	replaced := name != "" || input.RemovePicture
+	if err := input.describePicture(name != "" || kept && !replaced); err != nil {
+		return err
+	}
+	texts, err := input.stored()
+	if err != nil {
+		return errNewsInvalid
+	}
+	tag, err := tx.Exec(ctx, `UPDATE portal_news_posts SET day=$5::text::date,texts=texts||$6::text::jsonb,version=$7,saved_at=clock_timestamp(),
+  picture=CASE WHEN $8 THEN $9 ELSE picture END,picture_name=CASE WHEN $8 THEN nullif($10,'') ELSE picture_name END
+ WHERE (request_id,client_id,post)=($1,$2,$3) AND version=$4`, id, client, input.Post, input.Version, input.Day, texts, secret(), replaced, input.Picture, name)
+	return newsChange(tag.RowsAffected(), err)
 }
 
 func (s *Foundation) removeNews(ctx context.Context, p Principal, id, languages, post, version string, check workResponseCheck) error {
@@ -292,9 +394,19 @@ func newsChange(rows int64, err error) error {
 type newsPageData struct {
 	pageData
 	Path, Back, Today string
+	Pictures          string // where the website fetches the pictures
 	Problem           string // why the form was not saved
 	Posts             []newsPost
 	Form              newsInput
+	Shown             newsPost // the post that the form corrects
+}
+
+// PictureSide is the most pixels a picture may have across and down.
+func (newsPageData) PictureSide() int { return picture.Side }
+
+// PictureLost tells a customer whose form was refused that the browser forgot the file.
+func (p newsPageData) PictureLost() bool {
+	return p.Problem != "" && p.Form.PictureSent && p.Form.PictureProblem == ""
 }
 
 func newsToday() time.Time {
@@ -360,7 +472,13 @@ func (b *browser) writeNews(w http.ResponseWriter, r *http.Request, status int, 
 		http.NotFound(w, r)
 		return
 	}
+	site, err := readNewsSite(ctx, b.foundation.pool, id, client)
+	if err != nil {
+		b.triageError(w, r, err)
+		return
+	}
 	page := b.newsFrame(r, id)
+	page.Pictures = b.visible("/portal/news/" + site.Address + "/")
 	if page.Posts, err = readNewsPosts(ctx, b.foundation.pool, id, client, languages); err != nil {
 		b.triageError(w, r, err)
 		return
@@ -372,6 +490,9 @@ func (b *browser) writeNews(w http.ResponseWriter, r *http.Request, status int, 
 	if !fill(&page) {
 		http.NotFound(w, r)
 		return
+	}
+	if at := slices.IndexFunc(page.Posts, func(post newsPost) bool { return post.ID == page.Form.Post }); at >= 0 {
+		page.Shown = page.Posts[at]
 	}
 	var html bytes.Buffer
 	if b.templates().ExecuteTemplate(&html, "project-news.html", page) != nil || !b.foundation.newsReady(ctx) {
@@ -403,7 +524,7 @@ func (b *browser) submitNews(w http.ResponseWriter, r *http.Request) {
 		if input, err = parseNews(r, languages, newsToday()); err != nil {
 			return err
 		}
-		return b.foundation.saveNews(ctx, p, id, languages, input, check)
+		return b.foundation.saveNews(ctx, p, id, languages, &input, check)
 	})
 }
 
@@ -477,20 +598,49 @@ func (b *browser) publicNews(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-func (s *Foundation) publicNews(ctx context.Context, address string) ([]publicNewsPost, error) {
-	var id, client string
+// publicNewsPicture sends the picture of a post, at an address that the list of posts gives.
+func (b *browser) publicNewsPicture(w http.ResponseWriter, r *http.Request) {
+	name := newsPicture.FindStringSubmatch(r.PathValue("picture"))
+	if !b.foundation.newsReady(r.Context()) || !opaqueRequestID.MatchString(r.PathValue("address")) || name == nil {
+		http.NotFound(w, r)
+		return
+	}
+	id, client, _, err := b.foundation.newsSiteAt(r.Context(), r.PathValue("address"))
+	var file []byte
+	if err == nil {
+		err = b.foundation.pool.QueryRow(r.Context(), `SELECT picture FROM portal_news_posts WHERE (request_id,client_id,post,picture_name)=($1,$2,$3,$4)`, id, client, name[1], name[2]).Scan(&file)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	_, _ = w.Write(file)
+}
+
+// newsSiteAt finds the website that fetches its news from an address, unless it is closed.
+func (s *Foundation) newsSiteAt(ctx context.Context, address string) (id, client, languages string, err error) {
 	if err := s.pool.QueryRow(ctx, `SELECT request_id,client_id FROM portal_news_sites WHERE address=$1`, address).Scan(&id, &client); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, err
+			return "", "", "", err
 		}
-		return nil, errTriageStorage
+		return "", "", "", errTriageStorage
 	}
-	languages, err := readNewsLanguages(ctx, s.pool, id, client)
+	languages, err = readNewsLanguages(ctx, s.pool, id, client)
+	if err == nil && languages == "" {
+		err = pgx.ErrNoRows
+	}
+	return id, client, languages, err
+}
+
+func (s *Foundation) publicNews(ctx context.Context, address string) ([]publicNewsPost, error) {
+	id, client, languages, err := s.newsSiteAt(ctx, address)
 	if err != nil {
 		return nil, err
-	}
-	if languages == "" {
-		return nil, pgx.ErrNoRows
 	}
 	posts, err := readNewsPosts(ctx, s.pool, id, client, languages)
 	if err != nil {
@@ -501,9 +651,9 @@ func (s *Foundation) publicNews(ctx context.Context, address string) ([]publicNe
 		if !post.Complete {
 			continue
 		}
-		entry := publicNewsPost{ID: post.ID, Date: post.Day, Texts: map[string]storedNewsText{}}
+		entry := publicNewsPost{ID: post.ID, Date: post.Day, Picture: post.Picture, Texts: map[string]storedNewsText{}}
 		for _, text := range post.Texts {
-			entry.Texts[text.Language] = storedNewsText{Title: text.Title, Text: text.Text}
+			entry.Texts[text.Language] = storedNewsText{Title: text.Title, Text: text.Text, Picture: text.Words}
 		}
 		list = append(list, entry)
 	}
@@ -513,9 +663,9 @@ func (s *Foundation) publicNews(ctx context.Context, address string) ([]publicNe
 // newsSite is what the operator sees about the news of a project.
 type newsSite struct{ Languages, Address string }
 
-func readNewsSite(ctx context.Context, tx pgx.Tx, id, client string) (newsSite, error) {
+func readNewsSite(ctx context.Context, db newsQuery, id, client string) (newsSite, error) {
 	var site newsSite
-	err := tx.QueryRow(ctx, `SELECT languages,address FROM portal_news_sites WHERE (request_id,client_id)=($1,$2)`, id, client).Scan(&site.Languages, &site.Address)
+	err := db.QueryRow(ctx, `SELECT languages,address FROM portal_news_sites WHERE (request_id,client_id)=($1,$2)`, id, client).Scan(&site.Languages, &site.Address)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return newsSite{}, errTriageStorage
 	}

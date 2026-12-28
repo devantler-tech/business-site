@@ -45,6 +45,13 @@
         <p class="actions"><a href="https://ascoachingogvaner.dk/">{data.example.visit}</a><a href={data.example.href}>{data.example.label}</a></p>
       </section>
     {/if}
+    {#if data.check}
+      <section aria-labelledby="check-title" data-website-check>
+        <h2 id="check-title">{data.check.title}</h2>
+        {#each data.check.text as text (text)}<p>{text}</p>{/each}
+        <p><a class="inquiry" href={data.check.href}>{data.check.label}</a></p>
+      </section>
+    {/if}
     <OfferInquiry inquiry={data.inquiry} />
   </main>
 </Shell>

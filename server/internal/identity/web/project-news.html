@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words egen gammel herfra hjemmesidens højeste kopiere lidt ligge linje skrevet står ændring nyhed nyheder nyheden nyhederne hjemmeside hjemmesiden titlen teksten fjerner rettelsen mellemtiden tomme linjer afsnit feltet ændrede vist kladde vises udfyld rettes langt fremtiden slettes tekster dagens skrive højst passer henter */}}
+<!doctype html>{{/* cspell:words meget filen formatet billede billedet billeder vælger gemmer taget oplysninger mindre fylder egen gammel herfra hjemmesidens højeste kopiere lidt ligge linje skrevet står ændring nyhed nyheder nyheden nyhederne hjemmeside hjemmesiden titlen teksten fjerner rettelsen mellemtiden tomme linjer afsnit feltet ændrede vist kladde vises udfyld rettes langt fremtiden slettes tekster dagens skrive højst passer henter */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1"><div class="intro">
@@ -6,10 +6,13 @@
   <p>{{.Intro}}</p></div>
 <section aria-labelledby="write">
   <h2 id="write">{{if .Form.Post}}{{if eq .Lang `da`}}Ret nyheden{{else}}Correct the post{{end}}{{else}}{{if eq .Lang `da`}}Skriv en nyhed{{else}}Write a post{{end}}{{end}}</h2>
-  {{if eq .Problem `invalid`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Nyheden blev ikke gemt. Ret felterne nedenfor, og prøv igen.{{else}}The post was not saved. Correct the fields below and try again.{{end}}</p>
+  {{if eq .Problem `invalid`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Nyheden blev ikke gemt. Ret felterne nedenfor, og prøv igen.{{else}}The post was not saved. Correct the fields below and try again.{{end}}
+    {{if eq .Form.PictureProblem `large`}}{{if eq .Lang `da`}}Billedet fylder for meget. Vælg et mindre.{{else}}The picture is too large. Choose a smaller one.{{end}}
+    {{else if .Form.PictureProblem}}{{if eq .Lang `da`}}Filen er ikke et billede, vi kan bruge. Vælg et billede i formatet JPEG eller PNG.{{else}}The file is not a picture we can use. Choose a JPEG or PNG picture.{{end}}{{end}}</p>
   {{else if eq .Problem `changed`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Nyheden blev ikke gemt, fordi den er ændret eller fjernet i mellemtiden. Åbn den igen fra listen. Din egen tekst står stadig i felterne, så du kan kopiere den.{{else}}The post was not saved, because it was changed or removed meanwhile. Open it again from the list. Your own text is still in the fields, so you can copy it.{{end}}</p>
   {{else if eq .Problem `full`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har 200 nyheder, og det er det højeste antal. Fjern en gammel nyhed først.{{else}}You have 200 posts, which is the most you can have. Remove an old post first.{{end}}</p>{{end}}
-  <form class="contact-form request-form" method="post" action="{{.Path}}">
+  {{if .PictureLost}}<p>{{if eq .Lang `da`}}Vælg billedet igen, før du gemmer.{{else}}Choose the picture again before you save.{{end}}</p>{{end}}
+  <form class="contact-form request-form" method="post" enctype="multipart/form-data" action="{{.Path}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="lang" value="{{.Lang}}">
     <input type="hidden" name="submission_key" value="{{.Form.Key}}">
@@ -27,6 +30,17 @@
     <textarea name="text-{{.Language}}" lang="{{.Language}}" rows="10" maxlength="20000" data-character-limit="10000" required aria-describedby="news-limits" aria-invalid="{{if $bad_text}}true{{else}}false{{end}}">
 {{.Text}}</textarea></label>
     {{end}}
+    <p id="news-picture-help" class="field-limit">{{if eq .Lang `da`}}Et billede er valgfrit. Vi gør det mindre og fjerner oplysninger om, hvor det er taget.{{else}}A picture is optional. We make it smaller and remove the details of where it was taken.{{end}}</p>
+    {{if .Shown.Picture}}<img class="news-picture" src="{{.Pictures}}{{.Shown.Picture}}" alt="{{.Shown.Words .Lang}}">
+    <label>{{if .Form.RemovePicture}}<input name="remove-picture" type="checkbox" value="yes" checked>{{else}}<input name="remove-picture" type="checkbox" value="yes">{{end}} {{if eq .Lang `da`}}Fjern billedet{{else}}Remove the picture{{end}}</label>{{end}}
+    <label>{{if .Shown.Picture}}{{if eq .Lang `da`}}Et andet billede{{else}}Another picture{{end}}{{else}}{{if eq .Lang `da`}}Billede{{else}}Picture{{end}}{{end}}
+    <input name="picture" type="file" accept="image/jpeg,image/png" data-picture-side="{{.PictureSide}}" aria-describedby="news-picture-help" aria-invalid="{{if .Form.PictureProblem}}true{{else}}false{{end}}"></label>
+    <p id="news-words-help" class="field-limit">{{if eq .Lang `da`}}Skriv også, hvad billedet viser, til dem, der ikke kan se det. Brug højst 150 tegn.{{else}}Also write what the picture shows, for people who can’t see it. Use up to 150 characters.{{end}}</p>
+    {{range .Form.Texts}}
+    {{$bad_words := .BadWords}}
+    <label>{{if eq $.Lang `da`}}Hvad viser billedet?{{else}}What does the picture show?{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
+    <input name="words-{{.Language}}" value="{{.Words}}" lang="{{.Language}}" maxlength="300" data-character-limit="150" aria-describedby="news-words-help" aria-invalid="{{if $bad_words}}true{{else}}false{{end}}"></label>
+    {{end}}
     <button type="submit">{{if .Form.Post}}{{if eq .Lang `da`}}Gem rettelsen{{else}}Save the correction{{end}}{{else}}{{if eq .Lang `da`}}Gem nyheden{{else}}Save the post{{end}}{{end}}</button>
     {{if .Form.Post}}<a href="{{.Path}}?lang={{.Lang}}">{{if eq .Lang `da`}}Skriv en ny nyhed i stedet{{else}}Write a new post instead{{end}}</a>{{end}}
   </form>
@@ -38,6 +52,7 @@
   <article class="work-history-item">
     <h3>{{.Title $.Lang}}</h3>
     <p><time datetime="{{.Day}}">{{.Day}}</time>{{if not .Complete}} <strong>{{if eq $.Lang `da`}}Vises ikke på hjemmesiden, før den har tekst på alle hjemmesidens sprog.{{else}}Not shown on the website until it has a text in every language of the website.{{end}}</strong>{{end}}</p>
+    {{if .Picture}}<img class="news-picture" loading="lazy" src="{{$.Pictures}}{{.Picture}}" alt="{{.Words $.Lang}}">{{end}}
     <p><a href="{{$.Path}}?post={{.ID}}&amp;lang={{$.Lang}}" aria-label="{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}</a></p>
     <details>
       <summary aria-label="{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}</summary>

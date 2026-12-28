@@ -201,6 +201,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			limit := int64(8192)
+			withFile := false
 			// A 1,200-character Unicode brief can expand under native form encoding, and
 			// so can an answer of 1,000 characters.
 			requestPath, requestPrefix := strings.CutPrefix(r.URL.Path, "/portal/requests/")
@@ -215,8 +216,10 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			}
 			if newsID, newsForm := strings.CutSuffix(requestPath, "/news"); r.Method == http.MethodPost && requestPrefix && newsForm && opaqueRequestID.MatchString(newsID) {
 				// A post has a text of 10,000 characters in up to two languages, and a form can
-				// encode each as four percent-escaped UTF-8 bytes.
-				limit = 256 * 1024
+				// encode each as four percent-escaped UTF-8 bytes. The page makes a picture
+				// smaller than 2 MB before it sends it.
+				limit = (256 + 2048) * 1024
+				withFile = strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
 			}
 			if r.URL.Path == hostingNoticePath || r.URL.Path == issueReportPath {
 				// The explanation and the exact address may contain encoded Unicode.
@@ -245,6 +248,14 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				_ = r.ParseForm()
 				b.render(w, r, 403, "error", "", "")
 				return
+			}
+			// Only the news of a website can come with a file. The CSRF check reads its token from
+			// the parsed form.
+			if withFile {
+				if err := r.ParseMultipartForm(limit); err != nil {
+					b.render(w, r, http.StatusBadRequest, "error", "", "")
+					return
+				}
 			}
 			// Session and CSRF middleware copy the request and consume its body.
 			// Keep the bounded form on the copy used by the missing-page handler too.
@@ -434,6 +445,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(sharedAudience, "POST "+hostingNoticePath, b.submitIssueReport)
 	// A customer's website fetches its own news, without a sign-in.
 	routes.handle(sharedAudience, "GET /portal/news/{address}", b.publicNews)
+	routes.handle(sharedAudience, "GET /portal/news/{address}/{picture}", b.publicNewsPicture)
 	routes.handle(sharedAudience, "GET "+issueReportPath, b.issueReportPageHandler)
 	routes.handle(sharedAudience, "POST "+issueReportPath, b.submitIssueReport)
 	routes.handle(companyCustomerAudience, "GET /portal/{$}", b.home)

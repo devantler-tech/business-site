@@ -5,7 +5,7 @@ import { readingPaths } from "../../src/data/journal-reading.mjs";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
 import { readerText } from "../../scripts/reader-text.mjs";
-import { launchOffered } from "../../src/data/schedule.mjs";
+import { isVisible, launchOffered, websiteCheckFrom } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
@@ -173,6 +173,7 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   if (page === null) continue;
   const { html, inquiry } = page;
   assert.equal(html.includes(`href="${home}projects/#bookkeeper-integration"`), process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true", "the example links only to a released case");
+  assert.match(html, /id="numina-title"[^>]*>[^<]+ Numina\?</, "Numina users see what has been built for them");
 
   assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
     "Hvordan foregår arbejdet i dag?", "Hvilke systemer skal sende og modtage oplysningerne?", "Hvornår skal det være klar? (Valgfrit)",
@@ -228,6 +229,18 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   assert.equal(html.includes(`href="${home}projects/#as-coaching-og-vaner"`), process.env.FEATURE_COACHING_CASE_STUDY === "true", "the example links only to a released case");
 
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
+
+  // The free check has an email of its own, so its enquiries can be counted. Before its time no part of it is in the page.
+  const subject = { en: "Free website check", da: "Gratis gennemgang af hjemmeside" }[locale];
+  const check = elementsIn(parse(html), "section").find(section => attributeOf(section, "aria-labelledby") === "check-title");
+  assert.equal(check !== undefined, isVisible(websiteCheckFrom), "the free website check is shown from its moment on");
+  if (check === undefined) assert.ok(!html.includes(subject) && !html.includes(encodeURIComponent(subject)), "the hidden check is not in the page's data either");
+  else {
+    const draft = new URL(attributeOf(elementsIn(check, "a")[0], "href") ?? "");
+    assert.equal(draft.pathname, inquiry.pathname, "the check is asked for by email to the company");
+    assert.equal(draft.searchParams.get("subject"), subject, "the check has its own subject");
+    assert.equal(draft.searchParams.get("body")?.split("\r\n\r\n").length, 2, "the email asks for the address of the website");
+  }
 }
 
 /** The website, web-app and integration pages lead to the posts for their buyers, in the page's own language, once they are visible. */

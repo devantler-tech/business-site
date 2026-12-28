@@ -3145,3 +3145,12 @@ main:has(> .intro[data-project-flow]) {
     padding: 1.25rem;
   }
 }
+
+.news-picture {
+  display: block;
+  max-width: min(100%, 24rem);
+  height: auto;
+  margin-block: 0.75rem;
+  border-radius: 0.4rem;
+}
+.work-history-item .news-picture { max-width: min(100%, 12rem); }
