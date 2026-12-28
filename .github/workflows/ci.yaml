@@ -122,13 +122,12 @@ jobs:
         run: |
           node --test scripts/public-build.test.mjs scripts/public-build-contract.test.mjs scripts/package-profile-contract.test.mjs scripts/scheduled-site.test.mjs
           node --test scripts/theme.test.mjs scripts/visitor-privacy.test.mjs scripts/journal-navigation.test.mjs
-          node --test scripts/journal-rollout.test.mjs scripts/editorial-assets.test.mjs scripts/reader-text.test.mjs
+          node --test scripts/every-test-runs.test.mjs scripts/journal-rollout.test.mjs scripts/editorial-assets.test.mjs scripts/reader-text.test.mjs
           node --test scripts/customer-scope-rollout.test.mjs scripts/vat-prices-retirement.test.mjs scripts/proposal-offerings.test.mjs
           node --test scripts/customer-scope-vat.test.mjs scripts/vat-prices.test.mjs scripts/customer-copy.test.mjs
           node --test scripts/company-address.test.mjs scripts/public-profile.test.mjs
           node --test scripts/vat-activation.test.mjs scripts/fresh-publication.test.mjs
           node --test scripts/public-tools.test.mjs scripts/public-products.test.mjs scripts/submit-indexnow.test.mjs
-          bash scripts/every-test-runs.test.sh
           bash scripts/package-go-notices.test.sh
           bash scripts/refresh-public-stars.test.sh
           bash scripts/journal-history.test.sh
