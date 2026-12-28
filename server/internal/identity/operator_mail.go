@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words svaret annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning
+// cspell:words svaret annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning venter ventet arbejdsdage venligt spørgsmål hjælpe videre
 
 import (
 	"context"
@@ -35,16 +35,18 @@ type reportMail struct {
 
 // operatorMailTexts are the subject and first line of each kind. The operator reads Danish.
 var operatorMailTexts = map[string][2]string{
-	"request":        {"Ny forespørgsel i portalen", "En kunde har sendt en ny forespørgsel."},
-	"accepted":       {"Et tilbud er accepteret", "En kunde har accepteret dit tilbud."},
-	"declined":       {"Et tilbud er afvist", "En kunde har afvist dit tilbud."},
-	"order":          {"Ny bestilling i portalen", "En kunde har afgivet en bestilling."},
-	"withdrawal":     {"En kunde har fortrudt en aftale", "En kunde har fortrudt en aftale."},
-	"feedback":       {"En kunde har svaret på en levering", "En kunde har svaret på en levering og har brug for dig."},
-	"cancelled":      {"En kunde har annulleret en forespørgsel", "En kunde har annulleret sin forespørgsel."},
-	"hosting-ended":  {"En kunde har opsagt hosting", "En kunde har opsagt hosting."},
-	"pace-ended":     {"En kunde har opsagt Pace", "En kunde har opsagt Pace."},
-	"pace-withdrawn": {"En kunde har fortrudt en Pace-aftale", "En kunde har fortrudt en Pace-aftale."},
+	"request":         {"Ny forespørgsel i portalen", "En kunde har sendt en ny forespørgsel."},
+	"accepted":        {"Et tilbud er accepteret", "En kunde har accepteret dit tilbud."},
+	"declined":        {"Et tilbud er afvist", "En kunde har afvist dit tilbud."},
+	"order":           {"Ny bestilling i portalen", "En kunde har afgivet en bestilling."},
+	"withdrawal":      {"En kunde har fortrudt en aftale", "En kunde har fortrudt en aftale."},
+	"feedback":        {"En kunde har svaret på en levering", "En kunde har svaret på en levering og har brug for dig."},
+	"cancelled":       {"En kunde har annulleret en forespørgsel", "En kunde har annulleret sin forespørgsel."},
+	"hosting-ended":   {"En kunde har opsagt hosting", "En kunde har opsagt hosting."},
+	"pace-ended":      {"En kunde har opsagt Pace", "En kunde har opsagt Pace."},
+	"pace-withdrawn":  {"En kunde har fortrudt en Pace-aftale", "En kunde har fortrudt en Pace-aftale."},
+	"request-waiting": {"En forespørgsel venter på et tilbud", "En forespørgsel har ventet to arbejdsdage på et tilbud."},
+	"offer-waiting":   {"Et tilbud venter på svar", "Et tilbud har ventet en uge på svar. Et venligt spørgsmål kan hjælpe kunden videre."},
 }
 
 // EnableOperatorMail emails the operator at to about customers' actions. Without it
@@ -95,6 +97,9 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 	if _, err := conn.Exec(ctx, queueLeavingMail); err != nil {
 		return errTriageStorage
 	}
+	if _, err := conn.Exec(ctx, queueWaitingMail); err != nil {
+		return errTriageStorage
+	}
 	if _, err := conn.Exec(ctx, queueReportMail); err != nil {
 		return errTriageStorage
 	}
@@ -105,9 +110,12 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 		s.sendNewCustomerMail(ctx, conn, m, *portal, *to))
 }
 
+// sendOperatorEvents leaves out a sale that stopped waiting after its email was queued.
 func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
 	rows, err := conn.Query(ctx, `SELECT kind,request_id,version,last_month FROM portal_operator_mails
- WHERE request_id IS NOT NULL AND kind<>'new-customer' AND state='queued' AND retry_at<=statement_timestamp() ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch)
+ WHERE request_id IS NOT NULL AND kind<>'new-customer' AND state='queued' AND retry_at<=statement_timestamp()
+ AND (kind NOT IN ('request-waiting','offer-waiting') OR (kind,request_id,version) IN (`+waitingSales+`))
+ ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch)
 	if err != nil {
 		return errTriageStorage
 	}
