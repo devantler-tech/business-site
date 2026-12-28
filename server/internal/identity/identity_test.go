@@ -173,7 +173,7 @@ GRANT SELECT,INSERT ON portal_feedback_follow_ups,portal_code_downloads TO porta
 GRANT EXECUTE ON FUNCTION public.portal_project_code(text,text,text,text,uuid) TO portal_runtime;
 GRANT SELECT,INSERT ON portal_review_invitation_opt_outs TO portal_runtime;
 GRANT SELECT,INSERT ON portal_issue_reports TO portal_runtime;
-GRANT SELECT,INSERT,DELETE ON portal_returned_emails TO portal_runtime;
+GRANT SELECT,INSERT,DELETE ON portal_returned_emails,portal_asked_kinds TO portal_runtime;
 GRANT SELECT,INSERT,DELETE,UPDATE(code_digest,confirmed_at,state,failed_attempts,retry_at) ON portal_sign_up_requests TO portal_runtime;
 GRANT SELECT,INSERT ON portal_hosting_notice_receipts,portal_hosting_notice_decisions,portal_hosting_notice_outcomes,portal_hosting_notice_statements,portal_hosting_notice_follow_ups TO portal_runtime;
 GRANT UPDATE(attempt_count,last_attempt_at,submission_unconfirmed,sent_at) ON portal_hosting_notice_receipts TO portal_runtime;
@@ -234,6 +234,7 @@ DELETE FROM portal_preview_receipts;
 DELETE FROM portal_operator_audit;
 DELETE FROM portal_issue_reports;
 DELETE FROM portal_returned_emails;
+DELETE FROM portal_asked_kinds;
 DELETE FROM portal_sign_up_requests;
 DELETE FROM portal_review_invitation_queue;
 DELETE FROM portal_review_invitation_opt_outs;

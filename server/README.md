@@ -344,6 +344,9 @@ kubectl -n business-site get pods -l app.kubernetes.io/component=weekly-numbers 
   wishes for a project that already exists. An offer shared again after a change counts again.
   An order is delivered when its full delivery is verified or its work is marked finished,
   whichever comes first.
+- **What we don't build yet.** `asked-phone-app`, `asked-desktop`, `asked-shop` and `asked-other` count the
+  requests an operator marked with that kind, in the week they came. Questions by email or the contact
+  form count in the week the operator added them on the request list (#1916).
 - **Hosting and Pace.** `running` is the number at the end of the week. An ending counts on the
   day it was decided, although the customer pays to the end of the month. Something that starts
   and stops within the same week appears in neither `started` nor `ended`.
