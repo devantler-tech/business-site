@@ -36,4 +36,4 @@ Bed om en samlet pris for det første år og for det næste år med de nuværend
 4. Hvordan bestiller jeg en ændring, og hvordan bliver den prissat?
 5. Hvad får jeg med, hvis jeg skifter leverandør?
 
-[Se det aktuelle tilbud og priserne på hjemmesider](/da/websites/) for et eksempel på en fast pris. Har du noget i tankerne, så [skriv om din hjemmeside](/da/websites/#closing-title) med de sider, du har brug for, hvad kunden skal kunne på siden, og om du allerede har et domæne.
+[Se det aktuelle tilbud og priserne på hjemmesider](https://devantler.tech/da/websites/) for et eksempel på en fast pris. Har du noget i tankerne, så [skriv om din hjemmeside](https://devantler.tech/da/websites/#closing-title) med de sider, du har brug for, hvad kunden skal kunne på siden, og om du allerede har et domæne.
