@@ -20,13 +20,13 @@ type CheckError string
 func (e CheckError) Error() string { return string(e) }
 
 const (
-	// StepLogin: the broker gave no token for the portal's identity.
+	// StepLogin means that the broker gave no token for the portal's identity.
 	StepLogin CheckError = "login"
-	// StepList: the reviewed list of projects can't be read.
+	// StepList means that the reviewed list of projects can't be read.
 	StepList CheckError = "list"
-	// StepAccess: the token reaches another set of repositories than the reviewed list.
+	// StepAccess means that the token reaches another set of repositories than the reviewed list.
 	StepAccess CheckError = "access"
-	// StepCode: the code of a listed project can't be downloaded.
+	// StepCode means that the code of a listed project can't be downloaded.
 	StepCode CheckError = "code"
 
 	policyFolder = "/repos/devantler-tech/.github/contents/.github/chainguard/"
