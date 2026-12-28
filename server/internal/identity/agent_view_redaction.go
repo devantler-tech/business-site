@@ -88,6 +88,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	},
 	// The target names a workspace, a request or a customer; the actor can name a person.
 	reflect.TypeFor[auditDisplayEvent](): {"Action": agentSafe, "Actor": agentName, "Outcome": agentSafe, "Target": agentFreeText},
+	reflect.TypeFor[askedKindCount]():    {"Kind": agentSafe},
 	reflect.TypeFor[auditSearch](): {
 		"Actor": agentIdentifier, "From": agentSafe, "Outcome": agentSafe, "Query": agentFreeText, "To": agentSafe,
 	},
@@ -151,7 +152,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	},
 	reflect.TypeFor[monthlyDeliveryStage](): {"Label": agentSafe, "Typical": agentSafe},
 	reflect.TypeFor[offerCorrection]():      {"Field": agentSafe},
-	reflect.TypeFor[operatorInboxStatus]():  {"Stage": agentSafe, "Workspace": agentName},
+	reflect.TypeFor[operatorInboxStatus]():  {"AskedKind": agentSafe, "Stage": agentSafe, "Workspace": agentName},
 	reflect.TypeFor[operatorIssueReportsPage](): {
 		"CustomerWorkspace": agentName, "Next": agentSafe, "NoticeLanguage": agentSafe,
 		"OutcomeEmailBody": agentFreeText, "OutcomeEmailSubject": agentFreeText, "StatementApproval": agentSafe,
@@ -242,7 +243,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	},
 	reflect.TypeFor[triagePageData](): {
 		"CustomerCountry": agentSafe, "HostingPeriodID": agentSafe, "LanguageURL": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
-		"ProposalKey": agentSafe, "SharingKey": agentSafe,
+		"ProposalKey": agentSafe, "QuestionKey": agentSafe, "SharingKey": agentSafe,
 	},
 	reflect.TypeFor[workApprovalInput](): {"Acceptance": agentSafe, "EvidenceHash": agentSafe, "Key": agentSafe, "Order": agentSafe},
 	reflect.TypeFor[workApprovalReceipt](): {

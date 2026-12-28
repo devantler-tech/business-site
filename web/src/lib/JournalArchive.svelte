@@ -18,7 +18,7 @@
   <script src={navigation}></script>
 </svelte:head>
 
-<Shell locale="en" title={data.title} description={data.description} page="journal" journalPage={data.page} journalSlug={data.slug}>
+<Shell locale="en" title={data.title} description={data.description} page="journal" journalPage={data.page} journalSlug={data.slug} listed={data.listed}>
   <main id="main" tabindex="-1" class="container journal">
     <nav class="wayfinding" aria-label="Journal navigation"><a href="/blog/">All articles</a><a href="/blog/rss.xml">Subscribe via RSS</a></nav>
     <header class="intro"><h1>{data.heading}</h1><p>{data.intro}</p></header>

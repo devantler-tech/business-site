@@ -56,6 +56,12 @@ var weeklyEvents = []struct{ name, events string }{
 	{"card-lost-dkk", `SELECT m.recorded_at,m.amount_minor FROM portal_card_money m JOIN ` + weeklyOrders + ` ON o.id=m.order_id WHERE m.kind='lost' AND ` + weeklyFunded},
 }
 
+// weeklyAsked is one kind of software we don't build yet. A request counts when it came,
+// and a question from an email or the contact form when the operator counted it.
+const weeklyAsked = `SELECT submitted_at,1 FROM portal_requests WHERE ` + weeklyCustomer + `
+  AND (id,client_id) IN (SELECT id,client_id FROM portal_asked_kinds WHERE kind='$kind')
+ UNION ALL SELECT counted_at,1 FROM portal_asked_kinds WHERE client_id IS NULL AND kind='$kind'`
+
 const weeklyEventTotals = `SELECT coalesce(sum(n) FILTER (WHERE at>=$2 AND at<$3),0)::bigint,coalesce(sum(n) FILTER (WHERE at>=$1 AND at<$2),0)::bigint
  FROM (%s) event(at,n)`
 
@@ -106,6 +112,9 @@ func ReadWeeklyNumbers(ctx context.Context, db interface {
 	}
 	for _, total := range weeklyEvents {
 		read(fmt.Sprintf(weeklyEventTotals, total.events), total.name)
+	}
+	for _, kind := range askedKinds {
+		read(fmt.Sprintf(weeklyEventTotals, strings.ReplaceAll(weeklyAsked, "$kind", string(kind))), "asked-"+string(kind))
 	}
 	for _, running := range []struct{ name, at string }{{"hosting", hostingAt}, {"pace", paceAt}} {
 		at := func(moment string) string { return strings.ReplaceAll(running.at, "$at", moment) }

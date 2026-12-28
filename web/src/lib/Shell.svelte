@@ -21,8 +21,9 @@
     journalPage = 1,
     journalSlug = "",
     customSocialMetadata = false,
+    listed = true,
     children,
-  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; children: Snippet } = $props();
+  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; listed?:boolean; children: Snippet } = $props();
   const frame = getContext<() => BusinessFrame>(businessFrameContext);
   let business = $derived(frame());
   // Click events for contact and sign-in links; no attributes while statistics are off. The
@@ -72,6 +73,7 @@
 
 <svelte:head>
   <title>{title} | Devantler Tech</title><meta name="description" content={description} />
+  {#if !listed}<meta name="robots" content="noindex" />{/if}
   {#if !customSocialMetadata}
     <meta property="og:title" content={`${title} | Devantler Tech`} /><meta property="og:description" content={description} />
     <meta property="og:type" content="website" /><meta property="og:url" content={`${publishedHome}${suffix}`} />

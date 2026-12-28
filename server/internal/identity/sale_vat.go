@@ -347,22 +347,33 @@ func (v saleVAT) matches(country, number string) bool {
 	return v.Country == country && v.Number == number
 }
 
+// lateRenewal finds an ended or withdrawn order o whose subscription can still charge one
+// more month: Stripe has not confirmed the end, or a renewal from just before the end may
+// still be on its way.
+const lateRenewal = `EXISTS (SELECT 1 FROM portal_card_checkouts k WHERE k.order_id=o.id AND k.subscription_id IS NOT NULL
+  AND coalesce(k.subscription_ended_at > now()-interval '2 days',true)
+  AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=k.subscription_id)
+  AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations x WHERE x.subscription_id=k.subscription_id AND x.recorded_at < now()-interval '2 days'))`
+
 // euPrivateRoom reports whether one more order keeps private EU sales under the
 // limit. It counts more than a year can hold: every one-time price ordered or paid in
 // the last twelve months or still payable, a full year of every running monthly price,
 // or what was paid if that is more, and every month an ended order was billed or still
-// will be, paid or not.
+// will be, paid or not. An order that was withdrawn or ended keeps its room while Stripe
+// can still take a payment for it.
 func euPrivateRoom(ctx context.Context, db queryRower, oneTime, monthly int64) error {
 	var committed int64
 	if err := db.QueryRow(ctx, `SELECT coalesce(sum(
   CASE WHEN o.placed_at > now()-interval '1 year' OR EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period='acceptance' AND c.settled_at > now()-interval '1 year')
-    OR NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period='acceptance' AND c.settled_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
+    OR NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period='acceptance' AND c.settled_at IS NOT NULL)
+      AND (NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) OR EXISTS (SELECT 1 FROM portal_card_checkouts k WHERE k.order_id=o.id AND k.purpose='one-time' AND k.state IN ('open','processing')))
     THEN o.one_time_minor ELSE 0 END
   + CASE WHEN EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id) OR EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
     THEN coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0)
       + CASE WHEN EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) THEN 0
         ELSE o.monthly_minor * coalesce((SELECT count(*) FROM portal_order_ends e, generate_series(greatest(o.monthly_from::timestamp,date_trunc('month',now()::timestamp)-interval '1 year'),e.last_month::timestamp,interval '1 month') AS m(month)
           WHERE e.order_id=o.id AND NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period=to_char(m.month,'YYYY-MM') AND c.settled_at IS NOT NULL)),0) END
+      + CASE WHEN `+lateRenewal+` THEN o.monthly_minor ELSE 0 END
     ELSE greatest(12*o.monthly_minor,
       coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0)) END),0)::bigint
  FROM portal_orders o WHERE o.vat_treatment='eu-private'`).Scan(&committed); err != nil {
