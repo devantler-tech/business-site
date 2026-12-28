@@ -309,8 +309,18 @@ func TestPrivateCardWithdrawalOverridesALaterEnd(t *testing.T) {
 		t.Fatal("the earlier end was changed or the withdrawal's end not recorded", err)
 	}
 	b.client = operator
-	if _, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(body, "Stripe ends the subscription on "+from.Format("2006-01-02")) {
-		t.Fatal("the operator page does not show the withdrawal's end")
+	page := "/portal/operator/requests/" + proposalRequestID + "?lang="
+	if body := mustPage(t, b, page+"en"); !strings.Contains(body, "Stripe ends the subscription on "+from.Format("2006-01-02")) ||
+		strings.Count(body, "Stripe ends the subscription on ") != 1 || strings.Contains(body, "Monthly billing ends") {
+		t.Fatal("the operator page does not show the withdrawal's end alone")
+	}
+	if body := mustPage(t, b, page+"da"); strings.Count(body, "Stripe afslutter abonnementet den ") != 1 || strings.Contains(body, "Månedlig betaling slutter") {
+		t.Fatal("the Danish operator page does not show the withdrawal's end alone")
+	}
+	stopped := time.Now().Truncate(time.Second)
+	mustSend(t, b, "evt_gone", "customer.subscription.deleted", map[string]any{"id": "sub_1", "ended_at": stopped.Unix()})
+	if body := html.UnescapeString(mustPage(t, b, page+"en")); !strings.Contains(body, "Stripe ended the subscription on "+danishTime(stopped, "en")) || strings.Contains(body, "Stripe ends the subscription on ") {
+		t.Fatal("the operator page does not show when the subscription ended")
 	}
 }
 

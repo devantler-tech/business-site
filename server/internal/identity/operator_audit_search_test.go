@@ -270,6 +270,12 @@ func TestOperatorAuditFiltersAndPages(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(second, "North 01") || strings.Contains(second, "North 31") {
 		t.Fatalf("second audit page repeated or lost tied events: %d", status)
 	}
+	danish := auditLanguageLink(t, second)
+	if page := mustPage(t, b, danish); !strings.Contains(page, `<html lang="da"`) || !strings.Contains(page, "North 01") || strings.Contains(page, "North 31") {
+		t.Fatal("changing the language left the second audit page")
+	} else if back := mustPage(t, b, auditLanguageLink(t, page)); !strings.Contains(back, "North 01") || strings.Contains(back, "North 31") {
+		t.Fatal("changing the language back left the second audit page")
+	}
 	newer := auditPaginationLink(t, second, "Newer events")
 	if !strings.HasSuffix(newer, "#audit-events") {
 		t.Fatal("newer audit events must open at the results")
@@ -277,6 +283,9 @@ func TestOperatorAuditFiltersAndPages(t *testing.T) {
 	status, returned, _ := b.request("GET", newer, nil, "")
 	if status != http.StatusOK || !strings.Contains(returned, "North 31") || strings.Contains(returned, "North 01") {
 		t.Fatalf("returning to newer events lost the filters: %d", status)
+	}
+	if page := mustPage(t, b, auditLanguageLink(t, returned)); !strings.Contains(page, "North 31") || strings.Contains(page, "North 01") {
+		t.Fatal("changing the language lost the newer audit events")
 	}
 	for _, invalid := range []string{"?before=bad", "?actor=admin", "?to=2026-02-30", "?q=x&q=y"} {
 		if status, _, _ := b.request("GET", "/portal/operator/audit"+invalid, nil, ""); status != http.StatusBadRequest {
@@ -495,6 +504,15 @@ func auditPageLink(t *testing.T, body, label string) string {
 		t.Fatalf("missing audit page link %q", label)
 	}
 	return html.UnescapeString(match[1])
+}
+
+func auditLanguageLink(t *testing.T, body string) string {
+	t.Helper()
+	link := regexp.MustCompile(`href="(/portal/operator/audit\?[^"]*)" lang="`).FindStringSubmatch(body)
+	if len(link) != 2 {
+		t.Fatal("the audit page has no language link")
+	}
+	return html.UnescapeString(link[1])
 }
 
 func auditPaginationLink(t *testing.T, body, label string) string {

@@ -110,6 +110,11 @@ func (s projectQueueStatus) Label(lang string) string {
 	return en
 }
 
+// Delivered reports that everything agreed was verified as delivered.
+func (p projectProgressPage) Delivered() bool {
+	return p.Handoff != nil && p.Handoff.Outcome == "complete"
+}
+
 func (p projectProgressPage) HasActivity() bool {
 	return p.Handoff != nil || p.Status != "" || len(p.Updates) > 0
 }

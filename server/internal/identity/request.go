@@ -208,6 +208,9 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 			return projectRequest{}, err
 		}
 	} else {
+		if d.Key, err = resentRequestKey(ctx, tx, client, d); err != nil {
+			return projectRequest{}, err
+		}
 		if err = checkSignUpRequestLimit(ctx, tx, client, d.Key); err != nil {
 			return projectRequest{}, err
 		}
@@ -226,6 +229,32 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		return projectRequest{}, err
 	}
 	return saved, nil
+}
+
+// resentRequestKey returns the key of a request that is still as the client sent
+// it, with the same content, so that Back and a second send give one request and
+// not two. Once a request is edited, ordered or closed, it is no longer the one
+// that was sent, and the same words are a new request. The workspace's admission
+// lock makes two sends at the same time wait for each other.
+func resentRequestKey(ctx context.Context, tx pgx.Tx, client string, d projectRequest) (string, error) {
+	if err := lockRequestIntake(ctx, tx, client); err != nil {
+		return "", err
+	}
+	key := d.Key
+	err := tx.QueryRow(ctx, `SELECT q.submission_key FROM portal_requests q
+ WHERE q.client_id=$1 AND q.product=$3 AND q.title=$4 AND q.brief=$5
+ AND q.request_hosting=$6 AND q.request_pace=$7 AND q.request_addons=coalesce($8,'{}'::text[])
+ AND q.project_order_id IS NULL AND NOT q.started_by_operator
+ AND NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
+ AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
+ AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
+ AND NOT EXISTS (SELECT 1 FROM portal_request_revisions e WHERE (e.request_id,e.client_id)=(q.id,q.client_id))
+ ORDER BY q.submitted_at DESC LIMIT 1`, client, d.Key, d.Product, d.Title, d.Brief,
+		d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons).Scan(&key)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", errTriageStorage
+	}
+	return key, nil
 }
 
 // saveRequest stores a request once for its retry key. A repeated key returns the

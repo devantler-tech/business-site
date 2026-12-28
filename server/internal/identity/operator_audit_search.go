@@ -182,7 +182,24 @@ func (f auditSearch) values(lang string) url.Values {
 
 func (f auditSearch) pageLink(path, lang, direction string, entry auditSearchEvent) string {
 	params := f.values(lang)
-	params.Set(direction, entry.At.UTC().Format(time.RFC3339Nano)+","+entry.ID)
+	params.Set(direction, auditCursor(entry.At, entry.ID))
+	return path + "?" + params.Encode()
+}
+
+func auditCursor(at time.Time, id string) string {
+	return at.UTC().Format(time.RFC3339Nano) + "," + id
+}
+
+// languageLink opens the same results, on the same page, in another language.
+func (f auditSearch) languageLink(path, lang string) string {
+	params := f.values(lang)
+	if f.ID.Valid {
+		direction := "before"
+		if f.Newer {
+			direction = "after"
+		}
+		params.Set(direction, auditCursor(f.Cursor, f.ID.String()))
+	}
 	return path + "?" + params.Encode()
 }
 
@@ -253,7 +270,7 @@ func (b *browser) populateAuditPage(ctx context.Context, page *auditSearchPage) 
 		return ErrDenied
 	}
 	path := b.visible("/portal/operator/audit")
-	page.LanguageURL = path + "?" + page.Search.values(auditLabel(page.Lang, "da", "en")).Encode()
+	page.LanguageURL = page.Search.languageLink(path, auditLabel(page.Lang, "da", "en"))
 	other := page.Search
 	other.HideRoutine = !other.HideRoutine
 	page.ActivityURL = path + "?" + other.values(page.Lang).Encode()
