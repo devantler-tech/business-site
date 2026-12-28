@@ -115,7 +115,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Pending": agentSafe, "Save": agentSafe, "VerificationHelp": agentSafe, "Verify": agentSafe, "Workspace": agentSafe,
 	},
 	reflect.TypeFor[customerAccountRow](): {
-		"Email": agentEmail, "Name": agentName, "Status": agentSafe, "Subject": agentIdentifier, "URL": agentIdentifier,
+		"Email": agentEmail, "EmptyWorkspace": agentSafe, "Name": agentName, "Status": agentSafe, "Subject": agentIdentifier, "URL": agentIdentifier,
 	},
 	reflect.TypeFor[customerAccountWorkspace](): {"ID": agentSafe, "Name": agentName, "RemoveURL": agentIdentifier},
 	reflect.TypeFor[customerAccountsPage](): {
