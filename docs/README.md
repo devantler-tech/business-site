@@ -19,6 +19,9 @@ kind of software.
 
 [How to release](../AGENTS.md#maintenance) is part of the agent instructions.
 
+- **The release run is green, but there is no new version:** `main` got a new commit while it ran, and the
+  log says "The local branch main is behind the remote one". Start again from the newest commit when its
+  `CI` run has succeeded, and leave the merge queue empty until the new version is there.
 - **The site doesn't change within 15 minutes of a good release:** look at its `publish-runtime.yaml` run.
   Rerun it if it failed. If it succeeded, the delivery to the platform is stuck. Look there, and don't
   release again.
