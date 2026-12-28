@@ -1,5 +1,4 @@
 import { error } from "@sveltejs/kit";
-import { FEATURE_ADDONS } from "$app/env/private";
 import { business } from "#lib/business.server.ts";
 import { draftOf, guideOf, inquiryOf, publishedOfferOf } from "#lib/offer-page.server.ts";
 import { standardAddons } from "../../../../../src/components/business/addons";
@@ -16,9 +15,9 @@ export const load: PageServerLoad = ({ params }) => {
   const home = locale === "da" ? "/da/" : "/";
   const t = business.copy[locale];
   const { check, news, ...offer } = websiteCopy[locale];
-  // The name and the price are the ones in the price list.
+  // The name and the price are the ones the portal sells.
   const section = standardAddons.find(({ id }) => id === "news");
-  if (!section) throw new Error("The price list has no news section");
+  if (!section) throw new Error("The portal sells no news section");
   // The homepage answers, so a changed price or term changes both places.
   const { entries } = websiteFaq(locale, business.launchOffered);
   const answers = (...ids: string[]) => ids.map((id) => {
@@ -43,10 +42,10 @@ export const load: PageServerLoad = ({ params }) => {
       href: `${home}projects/#${coachingCaseId}`,
       label: coachingCase[locale].link,
     } : null,
-    news: FEATURE_ADDONS ? {
+    news: {
       ...news,
       price: news.price.replace("{name}", section.text[locale].title).replace("{price}", `${formatDkk(locale, section.price)} ${business.vatMarker(locale)}`),
-    } : null,
+    },
     check: isVisible(websiteCheckFrom) ? { title: check.title, text: check.text, label: check.label, href: draftOf(check.subject, check.questions) } : null,
     pricingHref: `${home}#services`,
     inquiry: inquiryOf(locale, offer),

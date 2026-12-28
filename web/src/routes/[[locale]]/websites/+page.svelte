@@ -38,15 +38,13 @@
       <h2 id="process-title">{data.processTitle}</h2>
       <ol>{#each data.steps as step (step.title)}<li><b>{step.title}.</b> {step.text}</li>{/each}</ol>
     </section>
-    {#if data.news}
-      <section aria-labelledby="news-title" data-website-news>
-        <h2 id="news-title">{data.news.title}</h2>
-        <p>{data.news.intro}</p>
-        <ol>{#each data.news.steps as step (step)}<li>{step}</li>{/each}</ol>
-        <p>{data.news.after}</p>
-        <p>{data.news.price}</p>
-      </section>
-    {/if}
+    <section aria-labelledby="news-title" data-website-news>
+      <h2 id="news-title">{data.news.title}</h2>
+      <p>{data.news.intro}</p>
+      <ol>{#each data.news.steps as step (step)}<li>{step}</li>{/each}</ol>
+      <p>{data.news.after}</p>
+      <p>{data.news.price}</p>
+    </section>
     {#if data.example}
       <section aria-labelledby="example-title">
         <h2 id="example-title">{data.offer.exampleTitle}</h2>
