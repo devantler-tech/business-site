@@ -47,7 +47,7 @@ test('a build made after the moment includes the post without any tidying up', (
 function withDanish (danish: Record<string, string>, english: Record<string, string>, check: (danish: URL, english: URL) => void): void {
   withPosts(danish, folder => withPosts(english, posts => check(folder, posts)))
 }
-const danishPost = (extra = ''): string => `---\ntitle: Senere\ndescription: En beskrivelse.\ncoverAlt: Illustration af et værksted\n${extra}---\n\nTekst.\n`
+const danishPost = (extra = ''): string => `---\ntitle: Senere\ndescription: En beskrivelse.\ncoverAlt: Illustration af en løsning\n${extra}---\n\nTekst.\n`
 
 test('a Danish version appears together with its English post', () => {
   withDanish({ later: danishPost() }, { later: post('Later', '2100-01-01', `visibleFrom: ${moment}\n`) }, (danish, english) => {

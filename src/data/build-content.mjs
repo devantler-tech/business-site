@@ -90,7 +90,7 @@ export async function buildContent() {
     const alt = locale === "da" ? frontmatter.coverAlt : frontmatter.cover.alt;
     const cover = await image(coverFile);
     const preview = {...await sharingImage(coverFile),alt};
-    // The topics and the neighbouring posts are in English, so only the English post lists them.
+    // The topics and the next and previous posts are in English, so only the English post lists them.
     const footer = locale === "da" ? "" : `<div class="sl-blog-post-footer"><div class="sl-blog-tags"><b>Tags:</b><ul class="sl-blog-tags-list">${post.tags.map(tag=>`<li><a href="${e(tag.href)}">${e(tag.label)}</a></li>`).join("")}</ul></div><div class="sl-blog-pagination"><div class="card-grid">${neighbours(path,posts)}</div></div></div>`;
     body = `<figure class="sl-blog-cover"><img${attributes({...cover,loading:"eager",alt})}></figure>` +
       `<div class="sl-blog-metadata"><time datetime="${post.date}">${post.dateLabel}</time><div class="sl-blog-metadata-authors">`+
