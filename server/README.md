@@ -297,6 +297,12 @@ the client's memberships, one chain of events from its creation across renames a
 last change is also 3 years old. A chain stays while it names another client that still has
 records (so that client can still be found) or while a remaining work approval cites it.
 
+The same job deletes a person's queued review invitation and their choice not to get one on the
+last day of their sign-in, by the rule behind the operator's list of sign-ins to delete
+(CUSTOMER-IDENTITY.md). It doesn't wait until somebody deletes the sign-in by hand. Both stay for
+a member, a suspended customer and somebody with an open invitation. Nobody who has left is sent
+a review invitation, whatever these entries say.
+
 The same job deletes a report of illegal content, with its decisions and message records,
 `identity.HostingReportRetentionYears` (1) year after its case closed, so that a complaint about
 the decision can be answered until then. A case is closed once its newest decision is recorded,
