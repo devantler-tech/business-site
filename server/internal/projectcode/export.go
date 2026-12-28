@@ -41,21 +41,21 @@ var ours = []string{".claude", ".github", "deploy"}
 // Client reads project repositories with a credential that can only read them.
 type Client struct {
 	base, archives string
-	token          func() (string, error)
+	token          func(context.Context) (string, error)
 	http           *http.Client
 	turn           chan struct{} // one export at a time
 }
 
 // New makes a client without reading the credential or contacting the provider.
-func New(base string, token func() (string, error), client *http.Client) (*Client, error) {
-	u, err := url.Parse(base)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" || token == nil {
+func New(base string, token func(context.Context) (string, error), client *http.Client) (*Client, error) {
+	origin, err := safeOrigin(base)
+	if err != nil || token == nil {
 		return nil, ErrUnavailable
 	}
 	if client == nil {
 		client = http.DefaultClient
 	}
-	c := &Client{base: strings.TrimSuffix(base, "/"), archives: archiveHost, token: token, turn: make(chan struct{}, 1)}
+	c := &Client{base: origin, archives: archiveHost, token: token, turn: make(chan struct{}, 1)}
 	bounded := *client
 	bounded.Timeout = time.Minute
 	// The archive's address carries its own short-lived authority, and Go leaves the
@@ -70,6 +70,20 @@ func New(base string, token func() (string, error), client *http.Client) (*Clien
 	return c, nil
 }
 
+// safeOrigin accepts the plain HTTPS address of a host.
+func safeOrigin(base string) (string, error) {
+	u, err := url.Parse(base)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		return "", ErrUnavailable
+	}
+	return "https://" + u.Host, nil
+}
+
+// credential reports that a value can be sent as one bearer credential.
+func credential(value string) bool {
+	return value != "" && !strings.ContainsAny(value, " \t\r\n")
+}
+
 // Export returns the code on the repository's default branch and its revision. The same
 // revision always gives the same files.
 func (c *Client) Export(ctx context.Context, repository string) ([]byte, string, error) {
@@ -82,12 +96,17 @@ func (c *Client) Export(ctx context.Context, repository string) ([]byte, string,
 	case <-ctx.Done():
 		return nil, "", ErrUnavailable
 	}
-	head, err := c.get(ctx, "/repos/"+repository+"/commits/HEAD", "application/vnd.github.sha", 64)
+	// One token serves the whole export.
+	token, err := c.token(ctx)
+	if err != nil || !credential(token) {
+		return nil, "", ErrUnavailable
+	}
+	head, err := c.get(ctx, token, "/repos/"+repository+"/commits/HEAD", "application/vnd.github.sha", 64)
 	if err != nil || !revisionName.Match(head) {
 		return nil, "", ErrUnavailable
 	}
 	revision := string(head)
-	archive, err := c.get(ctx, "/repos/"+repository+"/zipball/"+revision, "application/vnd.github+json", maxArchive)
+	archive, err := c.get(ctx, token, "/repos/"+repository+"/zipball/"+revision, "application/vnd.github+json", maxArchive)
 	if err != nil {
 		return nil, "", ErrUnavailable
 	}
@@ -99,11 +118,7 @@ func (c *Client) Export(ctx context.Context, repository string) ([]byte, string,
 	return packed, revision, nil
 }
 
-func (c *Client) get(ctx context.Context, path, accept string, limit int64) ([]byte, error) {
-	token, err := c.token()
-	if err != nil || token == "" || strings.ContainsAny(token, " \t\r\n") {
-		return nil, ErrUnavailable
-	}
+func (c *Client) get(ctx context.Context, token, path, accept string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
 		return nil, ErrUnavailable
