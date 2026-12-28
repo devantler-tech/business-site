@@ -14,18 +14,20 @@ for tool in cspell jscpd htmlhint secretlint; do
 done
 base="$(git merge-base "${1:-origin/main}" HEAD)"
 
+# Read here, so that a failure of git stops the check.
+changed="$(git -c core.quotePath=false diff --name-only --diff-filter=d "$base")"
+untracked="$(git -c core.quotePath=false ls-files --others --exclude-standard)"
 all=() go=() html=()
-while IFS= read -r -d '' file; do
+while IFS= read -r file; do
   [[ -f "$file" && ! -L "$file" ]] || continue
   all+=("$file")
   case "$file" in
   *.go) go+=("$file") ;;
+  web/src/app.html) ;; # .mega-linter.yml leaves it out too: each page brings its own title.
   *.html) html+=("$file") ;;
   esac
-done < <(
-  git diff -z --name-only --diff-filter=d "$base"
-  git ls-files -z --others --exclude-standard
-)
+done <<<"$changed
+$untracked"
 ((${#all[@]})) || {
   echo 'check-changes: nothing differs from the base.'
   exit 0
@@ -44,18 +46,25 @@ spelling=("$tools/cspell" lint --config .cspell.public.json --no-config-search -
 names() { printf '%s\n' "${all[@]}" | tr '/._-' ' ' | "${spelling[@]}" stdin; }
 unformatted() {
   local found
-  found="$(gofmt -l "${go[@]}")"
+  found="$(gofmt -l "${go[@]}")" || return 1
   [[ -z "$found" ]] || {
     printf 'Run gofmt -w on:\n%s\n' "$found"
     return 1
   }
 }
+# The files and limits of MegaLinter's own settings, which CI uses.
+repeated() {
+  local report
+  report="$("$tools/jscpd" --reporters console --threshold 0 --ignore \
+    '**/node_modules/**,**/dist/**,**/*cache*/**,**/*.json,**/*.yaml,**/*.yml,**/*.md,**/*.html,**/*.xml,**/*.svg' . 2>&1)" && return 0
+  # Say where it is, without the table of all file types.
+  grep -vF -e '│' -e '─' <<<"$report"
+  return 1
+}
 
 check spelling "${spelling[@]}" "${all[@]}"
 check 'spelling of file names' names
-# The files and limits of MegaLinter's own settings, which CI uses.
-check 'repeated code' "$tools/jscpd" --silent --reporters console --threshold 0 --ignore \
-  '**/node_modules/**,**/dist/**,**/*cache*/**,**/*.json,**/*.yaml,**/*.yml,**/*.md,**/*.html,**/*.xml,**/*.svg' .
+check 'repeated code' repeated
 check secrets "$tools/secretlint" "${all[@]}"
 ((${#go[@]} == 0)) || check 'Go formatting' unformatted
 ((${#html[@]} == 0)) || check 'HTML rules' "$tools/htmlhint" --config .htmlhintrc "${html[@]}"

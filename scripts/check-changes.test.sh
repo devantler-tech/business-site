@@ -41,6 +41,11 @@ expect() {
     printf 'FAIL: %s was named more than once\n%s\n' "$3" "$output" >&2
     exit 1
   }
+  # The file, or for a name the misspelled word itself.
+  grep -qF -e "${2##*/}" -e "${2%%/*}" <<<"$output" || {
+    printf 'FAIL: the output does not say where %s is\n%s\n' "$3" "$output" >&2
+    exit 1
+  }
   git checkout -q -- .
   git clean -q -f -d
 }
@@ -54,6 +59,27 @@ expect 'Go formatting' third.go 'unformatted Go' <<<$'package example\n\nvar  an
 expect 'HTML rules' pages/hello.html 'an HTML fault' <<<'<p id="one">Hello</p><p id="one">again</p>'
 # Joined here, so that this file holds no such address itself.
 expect secrets settings.txt 'a password' <<<"postgres:""//someone:example-only@db.example.com/app"
+
+# CI leaves the page frame out, because its title comes from each page.
+mkdir -p "$work/web/src"
+printf '<!doctype html>\n<html lang="en">\n  <head></head>\n</html>\n' >"$work/web/src/app.html"
+run || {
+  printf 'FAIL: the page frame was refused\n%s\n' "$output" >&2
+  exit 1
+}
+rm -r "$work/web"
+
+# A formatter that breaks is a fault and never a pass.
+mkdir "$work/broken"
+printf '#!/bin/sh\nexit 3\n' >"$work/broken/gofmt"
+chmod +x "$work/broken/gofmt"
+printf '\n// Changed.\n' >>"$work/first.go"
+if PATH="$work/broken:$PATH" run || ! grep -qxF 'check-changes: found a fault in: Go formatting' <<<"$output"; then
+  echo 'FAIL: a broken formatter looked like a pass' >&2
+  exit 1
+fi
+rm -r "$work/broken"
+git checkout -q -- .
 
 # A committed fault counts too, and a deleted or good file does not.
 echo 'This is a mispeled word.' >"$work/notes.txt"
