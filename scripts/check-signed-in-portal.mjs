@@ -1277,8 +1277,53 @@ async function ownView(page, request) {
   return page.locator("main").innerText();
 }
 
+async function openAfterPortalRestart(page, url) {
+  try {
+    return await page.goto(url);
+  } catch (error) {
+    // Docker can notify Chromium of a network change as the old container goes away.
+    if (!(error instanceof Error) || !error.message.includes("net::ERR_NETWORK_CHANGED")) throw error;
+  }
+  return page.goto(url);
+}
+
 const workspaceOf = (request) =>
   sql(`\\connect portal\nSELECT client_id FROM portal_requests WHERE id='${request}';\n`).toString().trim();
+
+/** Declining lets the customer edit the request and accept only the new offer. */
+async function declinesOffer(office, customer) {
+  const { page, request, offer } = customer;
+  const path = `/requests/${request}?lang=en`;
+  await page.goto(portal + path);
+  await press(page, "Review before accepting");
+  await page.check("#confirm-proposal");
+  const ways = new Map();
+  await remember(page, request, ways);
+  const stale = [...ways.values()].find((way) => way.post && way.path.endsWith("/proposal-acceptance"));
+  assert.ok(stale, "the check did not find the original proposal's acceptance form");
+  await press(page, "Yes, decline this proposal");
+  assert.equal(await page.getByText("Proposal declined", { exact: true }).count(), 1);
+  assert.equal(await page.getByRole("button", { name: "Review before accepting", exact: true }).count(), 0);
+
+  await page.getByRole("link", { name: "Edit request", exact: true }).click();
+  const revisedBrief = "Add a page for seasonal bicycle repairs.";
+  await page.fill("#request-brief", revisedBrief);
+  await press(page, "Save changes");
+  assert.equal(await page.getByText(revisedBrief, { exact: true }).count(), 1);
+  const revisedScope = "Four pages, including seasonal repairs.";
+  await shareOffer(office, request, 2, { ...offer, scope: revisedScope });
+
+  const old = await answerTo(page, stale);
+  assert.equal(old.status, 409, "the declined proposal was still available for acceptance");
+  await acceptOffer(page, request);
+  await page.goto(portal + path);
+  await unfold(page);
+  const agreement = page.getByRole("region", { name: "Recorded acceptance", exact: true });
+  assert.equal(await agreement.count(), 1, "there is more than one recorded acceptance");
+  assert.match(await agreement.innerText(), /Version 2/);
+  assert.equal(await agreement.getByText(revisedScope, { exact: true }).count(), 1);
+  step("The customer declines an offer, edits the request and accepts only the revised version.");
+}
 
 /** Record a delivery by hand, then read the customer's single response from both sides. */
 async function deliversProject(office, customer, other) {
@@ -1423,7 +1468,7 @@ async function strangers(browser, office, restart) {
   );
 
   await acceptOffer(sara.page, sara.request);
-  await acceptOffer(dan.page, dan.request);
+  await declinesOffer(office, dan);
   await orderByInvoice(sara.page, sara, sara.request, () => remember(sara.page, sara.request, sara.ways));
   await sara.page.goto(`${portal}/requests/${sara.request}?lang=en`);
   await remember(sara.page, sara.request, sara.ways);
@@ -1444,9 +1489,9 @@ async function strangers(browser, office, restart) {
   await deliversProject(office, sara, dan);
 
   await restart(false);
-  assert.equal((await visitor.goto(`${portal}/sign-up`)).status(), 404, "sign-up is still open");
+  assert.equal((await openAfterPortalRestart(visitor, `${portal}/sign-up`)).status(), 404, "sign-up is still open");
   for (const person of [sara, dan]) {
-    const answer = await person.page.goto(`${portal}/requests/${person.request}?lang=${person.lang}`);
+    const answer = await openAfterPortalRestart(person.page, `${portal}/requests/${person.request}?lang=${person.lang}`);
     assert.equal(answer.status(), 200, "switching sign-up off signed a customer out");
     assert.ok((await person.page.locator("main").innerText()).includes(person.title));
   }
