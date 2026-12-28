@@ -31,7 +31,7 @@
     <section aria-labelledby="ready-title">
       <h2 id="ready-title">{data.offer.readyTitle}</h2>
       {@render answers(data.readyAnswers)}
-      {#if data.guide}<p><a href={data.guide.href}>{data.guide.title}</a></p>{/if}
+      {#each data.guides as guide (guide.href)}<p><a href={guide.href}>{guide.title}</a></p>{/each}
     </section>
     <section aria-labelledby="process-title">
       <h2 id="process-title">{data.processTitle}</h2>
