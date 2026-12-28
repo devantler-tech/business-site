@@ -95,6 +95,11 @@ sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-spread
 blank quote sheets and pencil share a cover across both languages.
 [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-website-costwebp)
 
+`editorial/journal-fix-or-replace-website.webp` was generated with the built-in image tool on
+2026-12-28 and resized to an opaque 1440×810 WebP with `sharp`. The paper browser frame,
+screwdriver and cream sheet form the shared cover for the two language versions.
+[Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-fix-or-replace-websitewebp)
+
 ## `ascoaching-homepage.jpg`
 
 Real desktop screenshot of the public [AS Coaching og Vaner homepage](https://ascoachingogvaner.dk/),
