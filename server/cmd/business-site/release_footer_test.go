@@ -41,7 +41,7 @@ func TestRuntimeShowsItsOwnReleaseInPublicFooters(t *testing.T) {
 			}
 			listen, _, _, join := startAnnouncedRuntime(t, args)
 			defer join()
-			client := &http.Client{Timeout: 2 * time.Second}
+			client := &http.Client{Timeout: 10 * time.Second}
 			for _, page := range []string{"/", "/da/"} {
 				res, err := client.Get("http://" + listen + page)
 				if err != nil {

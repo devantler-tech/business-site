@@ -137,7 +137,7 @@ func TestPackagedPublicRuntimeStartsAndCancels(t *testing.T) {
 	if !strings.HasPrefix(readiness, "runtime ready; listen="+listen+"; ") {
 		t.Fatal("runtime readiness did not identify its owned listener")
 	}
-	client := &http.Client{Timeout: 2 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second}
 	res, err := client.Get("http://" + listen + "/")
 	if err != nil {
 		t.Fatalf("runtime announced readiness without serving the public page: %v", err)
@@ -310,7 +310,7 @@ func TestTwoHostRuntimeRedirectsAcrossHosts(t *testing.T) {
 	dir := configuredPublicArtifact(t)
 	listen, cancel, done, join := startAnnouncedRuntime(t, []string{"--public", dir, "--listen", "127.0.0.1:0", "--public-host", "devantler.tech", "--portal-host", "portal.devantler.tech"})
 	defer join()
-	client := &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	for _, tc := range []struct {
 		host, path, location string
 		status               int

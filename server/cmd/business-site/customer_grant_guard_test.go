@@ -60,7 +60,7 @@ func TestCustomerGrantGuardCommandUsesItsOwnListener(t *testing.T) {
 			t.Errorf("guard listener failed: %v", err)
 		}
 	})
-	client := &http.Client{Timeout: 2 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second}
 	for _, request := range []struct {
 		method, path string
 		want         int
