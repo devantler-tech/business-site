@@ -48,3 +48,5 @@ Ask for the total for the first year and for the following year at today's price
 5. What can I take with me if I move to another supplier?
 
 [See the current website offer and prices](https://devantler.tech/websites/) for a fixed-price example. If you have a project in mind, [send a website enquiry](https://devantler.tech/websites/#closing-title) with a short list of pages, anything visitors need to do, and whether you already have a domain.
+
+Already have a website? [See what the free website check covers](https://devantler.tech/websites/#check-title) before deciding whether to replace it.
