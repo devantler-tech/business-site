@@ -17,7 +17,7 @@ cover:
 
 Your new website is live. A month later, a visitor fills in the contact form and sees a thank-you message. The email never arrives. From the visitor's side, everything looks fine. From your side, there is nothing to see.
 
-That is one reason to decide who looks after a site when the work to build it is done. A [one-off website price](/blog/what-a-small-website-costs/) pays for getting to launch. A monthly fee should tell you what happens after that.
+That is one reason to decide who looks after a site when the work to build it is done. A one-off website price pays for getting to launch. A monthly fee should tell you what happens after that.
 
 ## What someone needs to do
 
@@ -40,8 +40,6 @@ A site that takes bookings, payments or enquiries has more to lose when an ordin
 3. Which small changes are included, and what costs extra?
 4. If I leave, how do I take my domain, site and data with me?
 
-If the last question is the hard one, see [what to check about website ownership](/blog/who-owns-the-website-you-pay-for/).
-
 ## What Devantler Tech covers
 
-Our hosted service covers hosting, monitoring, backups, security updates and minor fixes. The [website offer](/websites/) shows the current price, and the [terms](/terms/) explain what is included. If you already have a website, [write to us](/websites/#closing-title) with what you need it to do and who looks after it today.
+Our hosted service covers hosting, monitoring, backups, security updates and minor fixes. The [website offer](https://devantler.tech/websites/) shows the current price, and the [terms](https://devantler.tech/terms/) explain what is included. If you already have a website, [write to us](https://devantler.tech/websites/#closing-title) with what you need it to do and who looks after it today.

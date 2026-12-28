@@ -6,7 +6,7 @@ coverAlt: Illustration af en bærbar computer, en grøn tjekliste og en messings
 
 Din nye hjemmeside er i luften. En måned senere udfylder en kunde kontaktformularen og får en tak på skærmen. Mailen når aldrig frem. Kunden tror, at alt er i orden. Du opdager ingenting.
 
-Derfor er det værd at aftale, hvem der passer hjemmesiden, når den er færdig. [Prisen for at få den lavet](/da/blog/what-a-small-website-costs/) dækker arbejdet frem til lanceringen. En månedlig pris skal gøre det klart, hvad der sker derefter.
+Derfor er det værd at aftale, hvem der passer hjemmesiden, når den er færdig. Prisen for at få den lavet dækker arbejdet frem til lanceringen. En månedlig pris skal gøre det klart, hvad der sker derefter.
 
 ## Det skal nogen sørge for
 
@@ -29,8 +29,6 @@ Har du bookinger, betalinger eller mange henvendelser på siden, kan en fejl få
 3. Hvilke små ændringer er med i prisen, og hvad koster ekstra?
 4. Hvordan får jeg domænet, hjemmesiden og mine data med, hvis jeg skifter leverandør?
 
-Læs også [hvad du skal spørge om, når det gælder ejerskab](/da/blog/who-owns-the-website-you-pay-for/).
-
 ## Det dækker Devantler Tech
 
-Vores hosting dækker drift, overvågning, sikkerhedskopier, sikkerhedsopdateringer og mindre rettelser. På [hjemmesidetilbuddet](/da/websites/) står den aktuelle pris, og [vilkårene](/da/terms/) forklarer, hvad der er med. Har du allerede en hjemmeside, kan du [skrive til os](/da/websites/#closing-title) om, hvad den skal kunne, og hvem der passer den i dag.
+Vores hosting dækker drift, overvågning, sikkerhedskopier, sikkerhedsopdateringer og mindre rettelser. På [hjemmesidetilbuddet](https://devantler.tech/da/websites/) står den aktuelle pris, og [vilkårene](https://devantler.tech/da/terms/) forklarer, hvad der er med. Har du allerede en hjemmeside, kan du [skrive til os](https://devantler.tech/da/websites/#closing-title) om, hvad den skal kunne, og hvem der passer den i dag.
