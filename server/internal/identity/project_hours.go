@@ -112,7 +112,7 @@ func parseOpeningHours(r *http.Request) (openingWeek, string, string) {
 			if period == (openingPeriod{}) {
 				continue
 			}
-			if !openingClock(period.Start) || !(openingClock(period.End) || period.End == "24:00") {
+			if !openingClock(period.Start) || (!openingClock(period.End) && period.End != "24:00") {
 				return hours, revision, "time"
 			}
 			if period.Start >= period.End {
