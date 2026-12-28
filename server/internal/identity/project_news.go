@@ -211,11 +211,14 @@ func (input newsInput) stored() (string, error) {
 
 // changeNews runs one change while the project is locked, for a member of its workspace.
 func (s *Foundation) changeNews(ctx context.Context, p Principal, id, languages string, check workResponseCheck, change func(pgx.Tx, string) error) error {
-	tx, client, _, err := s.beginClientServiceRequest(ctx, p, id, s.newsReady)
+	tx, client, viewer, err := s.beginClientServiceRequest(ctx, p, id, s.newsReady)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
+	if err := requireWorkViewer(ctx, tx, viewer); err != nil {
+		return err
+	}
 	now, err := readNewsLanguages(ctx, tx, id, client)
 	if err != nil {
 		return err
@@ -233,7 +236,8 @@ func (s *Foundation) changeNews(ctx context.Context, p Principal, id, languages 
 }
 
 // saveNews adds a post or replaces the version the customer had in front of them. The
-// same new form sent twice adds one post.
+// same new form sent twice adds one post. A text in a language that the website no longer
+// has stays, because the form can't show it.
 func (s *Foundation) saveNews(ctx context.Context, p Principal, id, languages string, input newsInput, check workResponseCheck) error {
 	texts, err := input.stored()
 	if err != nil {
@@ -241,18 +245,22 @@ func (s *Foundation) saveNews(ctx context.Context, p Principal, id, languages st
 	}
 	return s.changeNews(ctx, p, id, languages, check, func(tx pgx.Tx, client string) error {
 		if input.Post != "" {
-			tag, err := tx.Exec(ctx, `UPDATE portal_news_posts SET day=$5::text::date,texts=$6::text::jsonb,version=$7,saved_at=clock_timestamp()
+			tag, err := tx.Exec(ctx, `UPDATE portal_news_posts SET day=$5::text::date,texts=texts||$6::text::jsonb,version=$7,saved_at=clock_timestamp()
  WHERE (request_id,client_id,post)=($1,$2,$3) AND version=$4`, id, client, input.Post, input.Version, input.Day, texts, secret())
 			return newsChange(tag.RowsAffected(), err)
 		}
 		var taken []string
-		var again bool
-		if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(post),'{}'),coalesce(bool_or(submission_key=$3),false) FROM portal_news_posts
- WHERE (request_id,client_id)=($1,$2)`, id, client, input.Key).Scan(&taken, &again); err != nil {
+		var again, same bool
+		if err := tx.QueryRow(ctx, `SELECT coalesce(array_agg(post),'{}'),coalesce(bool_or(submission_key=$3),false),
+  coalesce(bool_or(submission_key=$3 AND day=$4::text::date AND texts=$5::text::jsonb),false) FROM portal_news_posts
+ WHERE (request_id,client_id)=($1,$2)`, id, client, input.Key, input.Day, texts).Scan(&taken, &again, &same); err != nil {
 			return errTriageStorage
 		}
-		if again {
+		if same {
 			return nil
+		}
+		if again {
+			return errNewsChanged
 		}
 		if len(taken) >= newsPostLimit {
 			return errNewsFull

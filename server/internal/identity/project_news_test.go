@@ -179,6 +179,40 @@ func TestAnOldFormDoesNotReplaceANewerPost(t *testing.T) {
 	}
 }
 
+func TestAnotherTextInAFormAlreadySentIsNotLost(t *testing.T) {
+	b, _, feed := newsFixture(t, "da")
+	form := newsForm(t, b, "", "Kursus", "Vi mødes på torvet.")
+	postNews(t, b, form, http.StatusSeeOther)
+	// The customer goes back in the browser, writes something else and saves again.
+	form.Set("text-da", "Vi mødes i skolen.")
+	if page := postNews(t, b, form, http.StatusConflict); !strings.Contains(page, "Vi mødes i skolen.") {
+		t.Error("the page lost what the customer wrote the second time")
+	}
+	if posts := fetchedNews(t, b, feed); len(posts) != 1 || posts[0].Texts["da"].Text != "Vi mødes på torvet." {
+		t.Fatalf("the website got %+v", posts)
+	}
+}
+
+func TestALanguageThatComesBackStillHasItsTexts(t *testing.T) {
+	b, operator, feed := newsFixture(t, "da,en")
+	form := newsForm(t, b, "", "Kursus", "Vi mødes på torvet.")
+	form.Set("title-en", "Course")
+	form.Set("text-en", "We meet in the square.")
+	postNews(t, b, form, http.StatusSeeOther)
+	customer := b.client
+	for _, languages := range []string{"da", "da,en"} {
+		b.client = operator
+		openFixtureNews(t, b, languages)
+		b.client = customer
+		if languages == "da" {
+			postNews(t, b, newsForm(t, b, "&post=kursus", "Kursus", "Vi mødes i skolen."), http.StatusSeeOther)
+		}
+	}
+	if posts := fetchedNews(t, b, feed); len(posts) != 1 || posts[0].Texts["da"].Text != "Vi mødes i skolen." || posts[0].Texts["en"].Text != "We meet in the square." {
+		t.Fatalf("the website got %+v", posts)
+	}
+}
+
 func TestAPostWaitsForItsTextInEveryLanguage(t *testing.T) {
 	b, operator, feed := newsFixture(t, "da")
 	postNews(t, b, newsForm(t, b, "", "Kursus", "Vi mødes på torvet."), http.StatusSeeOther)
