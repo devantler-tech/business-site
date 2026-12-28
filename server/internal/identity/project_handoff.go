@@ -92,8 +92,22 @@ func (s *Foundation) reviewInvitationQueueReady(ctx context.Context) bool {
 	return on && err == nil && s.reviewInvitationPreferencesReady(ctx)
 }
 
-func (s *Foundation) confirmProjectHandoff(ctx context.Context, p Principal, id string, input projectHandoffInput, check workResponseCheck) error {
+// beginProjectDelivery holds the workspace until the delivery is stored. A deletion of
+// the workspace then sees the delivery, and that its code has not been collected.
+func (s *Foundation) beginProjectDelivery(ctx context.Context, p Principal, id string) (*workReview, error) {
 	review, err := s.beginProjectProgress(ctx, p, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockWorkspace(review.ctx, review.tx, review.client); err != nil {
+		review.close()
+		return nil, errTriageStorage
+	}
+	return review, nil
+}
+
+func (s *Foundation) confirmProjectHandoff(ctx context.Context, p Principal, id string, input projectHandoffInput, check workResponseCheck) error {
+	review, err := s.beginProjectDelivery(ctx, p, id)
 	if err != nil {
 		return err
 	}

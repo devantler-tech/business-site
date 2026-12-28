@@ -349,6 +349,30 @@ func TestCustomerDeadlineSurvivesAnInvitationWithoutMembership(t *testing.T) {
 	}
 }
 
+// waitForWorkspaceLock returns once the deletion waits for a transaction that holds the workspace.
+func waitForWorkspaceLock(ctx context.Context, t *testing.T, b *browserFixture, deleted <-chan int) {
+	t.Helper()
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var waiting bool
+		if err := b.pool.QueryRow(ctx, `SELECT EXISTS (
+ SELECT 1 FROM pg_locks WHERE locktype='advisory' AND classid=$1::oid AND NOT granted)`, workspaceLock).Scan(&waiting); err != nil {
+			t.Fatal("the wait for the workspace lock could not be read", err)
+		}
+		if waiting {
+			return
+		}
+		select {
+		case status := <-deleted:
+			t.Fatalf("workspace deletion bypassed the workspace lock: %d", status)
+		case <-tick.C:
+		case <-ctx.Done():
+			t.Fatal("workspace deletion did not reach the workspace lock")
+		}
+	}
+}
+
 func TestOperatorWorkspaceDeletionSerializesWithInvitation(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
 	b.invite("existing-customer", "fixture-workspace", "client")
@@ -372,25 +396,7 @@ func TestOperatorWorkspaceDeletionSerializesWithInvitation(t *testing.T) {
 		status, _, _ := b.request("POST", operatorAPIRoot+"/workspaces/delete", form, b.site.URL)
 		deleted <- status
 	}()
-	tick := time.NewTicker(10 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		var waiting bool
-		if err := b.pool.QueryRow(ctx, `SELECT EXISTS (
- SELECT 1 FROM pg_locks WHERE locktype='advisory' AND classid=$1::oid AND NOT granted)`, workspaceLock).Scan(&waiting); err != nil {
-			t.Fatal("workspace deletion did not wait for the invitation", err)
-		}
-		if waiting {
-			break
-		}
-		select {
-		case status := <-deleted:
-			t.Fatalf("workspace deletion bypassed the invitation lock: %d", status)
-		case <-tick.C:
-		case <-ctx.Done():
-			t.Fatal("workspace deletion did not reach the invitation lock")
-		}
-	}
+	waitForWorkspaceLock(ctx, t, b, deleted)
 	resume()
 	select {
 	case err := <-inviteDone:

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -249,6 +250,46 @@ func TestWorkspaceStaysOpenUntilTheCodeIsCollected(t *testing.T) {
 				t.Errorf("the customer's access is %t: %v", member, err)
 			}
 		})
+	}
+}
+
+// A deletion waits for a delivery that is being stored, and then keeps the workspace open.
+func TestWorkspaceDeletionWaitsForADelivery(t *testing.T) {
+	b, _ := projectCodeFixture(t, false)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date '2020-01-01','stripe' FROM portal_orders`)
+	b.signOut()
+	configureOperatorBrowser(t, b)
+	setCodeFlags(t, b, true)
+	path := "/portal/operator/requests/" + proposalRequestID
+	delivery := projectHandoffForm(t, b, path, mustPage(t, b, path))
+	deletion := url.Values{"workspace": {"private-client-key"}, "confirm": {"private-client-key"}, "csrf_token": {b.csrf("/portal/")}}
+	pause := installCompletedRead(t, b, "portal_confirm_project_handoff")
+	resume := onceRelease(pause.release)
+	defer resume()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	send := func(path string, form url.Values) <-chan int {
+		answered := make(chan int, 1)
+		go func() {
+			status, _, _ := b.request(http.MethodPost, path, form, b.site.URL)
+			answered <- status
+		}()
+		return answered
+	}
+	delivered := send(path+"/handoff", delivery)
+	select {
+	case <-pause.blocked:
+	case <-ctx.Done():
+		t.Fatal("the delivery did not reach the database")
+	}
+	deleted := send(operatorAPIRoot+"/workspaces/delete", deletion)
+	waitForWorkspaceLock(ctx, t, b, deleted)
+	resume()
+	if status := <-delivered; status != http.StatusSeeOther {
+		t.Errorf("the delivery returned %d", status)
+	}
+	if status := <-deleted; status != http.StatusConflict {
+		t.Errorf("deleting the workspace returned %d", status)
 	}
 }
 
