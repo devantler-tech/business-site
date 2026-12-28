@@ -247,7 +247,7 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
 for (const [released, route, ...ids] of /** @type {[boolean, string, ...string[]][]} */ ([
   [websiteOffer, "websites", "what-a-small-website-costs", "what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"],
   [webAppOffer, "web-apps", "when-a-web-app-beats-a-shared-spreadsheet"],
-  [integrationOffer, "integrations", "when-to-connect-two-systems"],
+  [integrationOffer, "integrations", "when-to-connect-two-systems", "connect-to-e-conomic-or-dinero-cost"],
 ])) for (const locale of ["", "da/"]) {
   const html = await readOutputPage(`${locale}${route}/index.html`, released, "missing offer page");
   if (html === null) continue;
