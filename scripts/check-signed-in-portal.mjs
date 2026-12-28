@@ -4,6 +4,7 @@
 //
 // Usage: PLATFORM=<platform checkout> node scripts/check-signed-in-portal.mjs <portal version>
 // cspell:words addext axllent Acreateserial configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
+// cspell:words adgangskode cykelværksted Dans Dansker Linket værkstedet
 // cspell:words forespørgsel portalen tilbud accepteret bestilling mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -83,16 +84,22 @@ const sessionLength = 30 * 60 * 1000;
 const contactSetting = "PORTAL_CONTACT_VERIFICATION_FLAG";
 const contactAdded = !runtime["portal-settings"].includes(`${contactSetting}=`);
 
+// Only the maintainer opens sign-up in production. Here it goes on for two strangers, and off again.
+const signUpSetting = "PORTAL_SIGN_UP_FLAG";
+const signUpClosed = !runtime["portal-settings"].includes(`${signUpSetting}=`);
+
+const switchedOn = (setting) => `${setting}={"defaultVariant":"on","variants":[{"name":"on","value":true}]}`;
+
 /** Production's portal settings with the invoice block, but without its card and preview
  * blocks. Anything else that production fills in has to be listed here, or the check stops. */
-function portalSettings(values) {
+function portalSettings(values, signUp) {
   let depth = 0;
   const lines = [];
   for (const line of runtime["portal-settings"].split("\n")) {
     const opens = line.match(/\{\{-? *if /g)?.length ?? 0;
     const closes = line.match(/\{\{-? *end/g)?.length ?? 0;
     const wanted = depth === 0 ? /^PORTAL_(?!CLIENT_PREVIEW_)/ : /^PORTAL_(NUMINA|INVOICE_BILLING)_/;
-    if (opens === 0 && wanted.test(line)) {
+    if (opens === 0 && wanted.test(line) && !line.startsWith(`${signUpSetting}=`)) {
       const name = line.slice(0, line.indexOf("="));
       lines.push(
         name in values
@@ -103,9 +110,8 @@ function portalSettings(values) {
     depth += opens - closes;
   }
   // Production leaves this off, and the check has to be able to pass before it goes on.
-  if (contactAdded) {
-    lines.push(`${contactSetting}={"defaultVariant":"on","variants":[{"name":"on","value":true}]}`);
-  }
+  if (contactAdded) lines.push(switchedOn(contactSetting));
+  if (signUp) lines.push(switchedOn(signUpSetting));
   const settings = `${lines.join("\n")}\n`;
   assert.equal(depth, 0, "production's portal settings have an unclosed block");
   assert.ok(!settings.includes("{{"), "production fills in a portal setting that this check does not know");
@@ -553,18 +559,19 @@ function subject(userId) {
   return Buffer.concat([field(1, userId), field(2, "customer-zitadel")]).toString("base64url");
 }
 
-async function startPortal({ client, customers, directory, operator }, passwords, portalSecret) {
+const limits = [
+  "--read-only",
+  "--cap-drop=ALL",
+  "--security-opt=no-new-privileges",
+  "--user=65532:65532",
+  "--tmpfs",
+  "/tmp:uid=65532,gid=65532,mode=0700",
+];
+
+function migratePortal(passwords) {
   const ca = readFileSync(path.join(work, "ca.crt"), "utf8");
   const migration = new URL(`postgres://portal_migrator:${passwords.migrator}@${databaseHosts[1]}:5432/portal`);
   migration.search = "sslmode=verify-full&sslrootcert=/run/portal-migration/ca.crt";
-  const limits = [
-    "--read-only",
-    "--cap-drop=ALL",
-    "--security-opt=no-new-privileges",
-    "--user=65532:65532",
-    "--tmpfs",
-    "/tmp:uid=65532,gid=65532,mode=0700",
-  ];
   docker(
     "run",
     "--rm",
@@ -582,6 +589,12 @@ async function startPortal({ client, customers, directory, operator }, passwords
     "--runtime-role",
     "portal_web",
   );
+}
+
+/** Start the portal, or replace the running one, as a changed setting does in production. */
+async function startPortal({ client, customers, directory, operator }, passwords, portalSecret, signUp) {
+  if (containers.portal) docker("rm", "--force", "--volumes", containers.portal);
+  const ca = readFileSync(path.join(work, "ca.crt"), "utf8");
   const { args } = readYaml("deploy/base/webapp.yaml").spec;
   start(
     "portal",
@@ -592,12 +605,15 @@ async function startPortal({ client, customers, directory, operator }, passwords
       ...limits,
       ...environment({ SSL_CERT_FILE: "/run/webapp-inputs/portal-database-ca" }),
       ...projection("/run/webapp-inputs", {
-        "portal-settings": portalSettings({
-          password: passwords.web,
-          PORTAL_OPERATOR_SUBJECTS: subject(operator.userId),
-          PORTAL_UPSTREAM_CLIENT_ID: client.clientId,
-          PORTAL_ZITADEL_ORG_ID: customers,
-        }),
+        "portal-settings": portalSettings(
+          {
+            password: passwords.web,
+            PORTAL_OPERATOR_SUBJECTS: subject(operator.userId),
+            PORTAL_UPSTREAM_CLIENT_ID: client.clientId,
+            PORTAL_ZITADEL_ORG_ID: customers,
+          },
+          signUp,
+        ),
         "portal-client-secret": portalSecret,
         "portal-zitadel-token": directory,
         "portal-database-ca": ca,
@@ -702,8 +718,8 @@ async function tryPassword(browser, person, password) {
 }
 
 let lastPage;
-async function visit(browser) {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: "en-GB" });
+async function visit(browser, screen = {}) {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, locale: "en-GB", ...screen });
   context.setDefaultTimeout(20000);
   lastPage = await context.newPage();
   return lastPage;
@@ -909,14 +925,20 @@ async function acceptOffer(page, request) {
   await press(page, "Confirm this proposal");
 }
 
-async function acceptedTerms(office, page) {
-  await page.goto(`${portal}/requests/new?lang=en`);
+/** The customer asks for a website, and the page they come to names the new request. */
+async function sendRequest(page, lang, title, brief) {
+  await page.goto(`${portal}/requests/new?lang=${lang}`);
   await page.selectOption("#request-product", "website");
-  await page.fill("#request-title", "Clara's new website");
-  await page.fill("#request-brief", "A website that shows the opening hours.");
-  await press(page, "Send request");
+  await page.fill("#request-title", title);
+  await page.fill("#request-brief", brief);
+  await press(page, lang === "da" ? "Send forespørgsel" : "Send request");
   const request = new URL(page.url()).pathname.match(/\/requests\/([A-Z2-7]{26})$/)?.[1];
   assert.ok(request, `sending a request led to ${page.url()}`);
+  return request;
+}
+
+async function acceptedTerms(office, page) {
+  const request = await sendRequest(page, "en", "Clara's new website", "A website that shows the opening hours.");
   const agreed = { scope: "Five pages.", deliverables: "The opening hours.", oneTime: 23456, monthly: 678 };
   await shareOffer(office, request, 1, agreed);
 
@@ -956,17 +978,16 @@ async function acceptedTerms(office, page) {
   return request;
 }
 
-/** The customer orders the shared offer by invoice. */
-async function placesOrder(page, customer, request) {
-  const offer = await emailed(customer.email, "Your proposal has been updated");
-  const shown = `${portal}/requests/${request}?lang=en`;
-  assert.ok(offer.Text.includes(shown), "the email about the new offer does not lead to it");
-  await acceptOffer(page, request);
+/** The customer orders the accepted offer by invoice. Before is called on the page with the order form. */
+async function orderByInvoice(page, customer, request, before = async () => {}) {
   // The invoice needs an address, so the order waits for it.
   const order = page.getByRole("button", { name: "Order with obligation to pay", exact: true });
   await page.goto(`${portal}/requests/${request}?lang=en`);
   assert.equal(await order.count(), 0, "the customer can order without an address for the invoice");
   await Promise.all([page.waitForEvent("load"), page.locator("#missing-contact-details a.button").click()]);
+  // Somebody who has just signed up has saved no contact details yet.
+  await page.fill("#contact-name", customer.name);
+  await page.fill("#contact-email", customer.email);
   await page.selectOption("#contact-country", "DK");
   await page.fill("#contact-street", "Example Street 1");
   await page.fill("#contact-zip", "8000");
@@ -979,21 +1000,35 @@ async function placesOrder(page, customer, request) {
     assert.equal(await order.isDisabled(), true, "the customer can order before every box is ticked");
     await box.check();
   }
+  await before();
   await press(page, "Order with obligation to pay");
   const number = (await page.locator(".recorded-order code").first().innerText()).trim();
   assert.match(number, /^\S{10,}$/, "the order page shows no order number");
 
   const mail = await emailed(customer.email, "Order confirmation");
   assert.ok(mail.Text.includes(number), "the order confirmation does not name the order");
+}
+
+async function placesOrder(page, customer, request) {
+  const offer = await emailed(customer.email, "Your proposal has been updated");
+  const shown = `${portal}/requests/${request}?lang=en`;
+  assert.ok(offer.Text.includes(shown), "the email about the new offer does not lead to it");
+  await acceptOffer(page, request);
+  await orderByInvoice(page, customer, request);
   step("The customer adds an address and orders by invoice. The confirmation arrives by email with the order number.");
 
   const operator = runtime["portal-settings"].match(/^PORTAL_OPERATOR_MAIL=(\S+)$/m)[1];
   for (const subject of ["Ny forespørgsel i portalen", "Et tilbud er accepteret", "Ny bestilling i portalen"]) {
     const { Text: text } = await emailed(operator, subject);
-    assert.ok(text.includes(`${portal}/operator/requests/${request}?lang=da`), `"${subject}" does not lead to the request`);
+    assert.ok(
+      text.includes(`${portal}/operator/requests/${request}?lang=da`),
+      `"${subject}" does not lead to the request`,
+    );
     assert.doesNotMatch(text, /clara|opening hours/i, `"${subject}" shows something from the customer`);
   }
-  step("The operator gets an email about the request, the accepted offer and the order, with nothing from the customer.");
+  step(
+    "The operator gets an email about the request, the accepted offer and the order, with nothing from the customer.",
+  );
 }
 
 /** The terms say that customers can follow their project in the portal. */
@@ -1063,9 +1098,7 @@ async function closedAccount(browser, { api, customers, operator }) {
   const days = Math.round((Date.parse(deadline) - Date.now()) / 86400000);
   assert.ok(days >= 29 && days <= 31, `the account is kept until ${deadline}`);
   assert.equal(await passwordTaken(browser, customer), true, "the password must still work before the deletion");
-  step(
-    "Removed from the workspace, the customer is a former customer with 30 days left. The password still works.",
-  );
+  step("Removed from the workspace, the customer is a former customer with 30 days left. The password still works.");
 
   const { result } = await api("POST", "/v2/users", { queries: [{ emailQuery: { emailAddress: customer.email } }] });
   assert.equal(result.length, 1);
@@ -1078,6 +1111,301 @@ async function closedAccount(browser, { api, customers, operator }) {
   );
   assert.equal(await passwordTaken(browser, customer), false, "the password of a deleted account was accepted");
   step("After the sign-in account is deleted, the portal no longer finds the email and the old password is refused.");
+  return office;
+}
+
+// --- Two strangers who sign up by themselves ----------------------------------
+
+const computer = { viewport: { width: 1280, height: 900 } };
+const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+
+/** One page has to be in this language, have this heading, and fit the screen. */
+async function readable(page, lang, heading) {
+  assert.equal(await page.locator("html").getAttribute("lang"), lang, `${page.url()} is in another language`);
+  assert.equal((await page.locator("h1").innerText()).trim(), heading);
+  const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(wider <= 0, `"${heading}" is ${wider} pixels wider than the screen`);
+}
+
+const signUpWords = {
+  en: {
+    ask: "Ask for an account",
+    asked: "Check your email",
+    subject: "Confirm your email address",
+    confirm: "Confirm your email address",
+    ready: "Choose a password",
+    expired: "This link no longer works",
+  },
+  da: {
+    ask: "Få en konto",
+    asked: "Se din e-mail",
+    subject: "Din e-mailadresse skal bekræftes",
+    confirm: "Bekræft din e-mailadresse",
+    ready: "Vælg en adgangskode",
+    expired: "Linket virker ikke længere",
+  },
+};
+
+const send = (page) =>
+  Promise.all([page.waitForEvent("load"), page.locator("main form button[type=submit]").first().click()]);
+
+/** Fill in the form like a person: the portal refuses one that is sent within three seconds. */
+async function askForAccount(page, person) {
+  await page.goto(`${portal}/sign-up?lang=${person.lang}`);
+  await readable(page, person.lang, signUpWords[person.lang].ask);
+  const [first, last] = person.name.split(" ");
+  await page.fill("#sign-up-first-name", first);
+  await page.fill("#sign-up-last-name", last);
+  await page.fill("#sign-up-email", person.email);
+  await pause(3500);
+  await send(page);
+  await readable(page, person.lang, signUpWords[person.lang].asked);
+  return page.locator("main").innerText();
+}
+
+/** The form, the page behind the emailed link and a link that has ended, in each language and on each screen. */
+async function signUpPages(browser, link) {
+  for (const [lang, words] of Object.entries(signUpWords)) {
+    for (const screen of [computer, phone]) {
+      const page = await visit(browser, screen);
+      await page.goto(`${portal}/sign-up?lang=${lang}`);
+      await readable(page, lang, words.ask);
+      const confirm = new URL(link);
+      confirm.searchParams.set("lang", lang);
+      await page.goto(confirm.href);
+      await readable(page, lang, words.confirm);
+      confirm.searchParams.set("code", "A".repeat(26));
+      await page.goto(confirm.href);
+      await readable(page, lang, words.expired);
+      await page.context().close();
+    }
+  }
+}
+
+/** A stranger asks for an account and comes to an empty workspace of their own. */
+async function signsUp(browser, person) {
+  const words = signUpWords[person.lang];
+  const page = await visit(browser, person.screen);
+  await askForAccount(page, person);
+  const mail = await emailed(person.email, words.subject);
+  const link = mail.Text.match(/https:\/\/\S+\/sign-up\/confirm\?\S+/)?.[0];
+  assert.ok(link?.startsWith(`${portal}/`), "the email has no link that confirms the address");
+  if (person.looksAround) await signUpPages(browser, link);
+  await page.goto(link);
+  await readable(page, person.lang, words.confirm);
+  await send(page);
+  await readable(page, person.lang, words.ready);
+  const choose = await page.locator("main a.button").getAttribute("href");
+  assert.ok(choose.startsWith(`${accounts}/ui/login/user/invite?`), "the page does not lead to a password");
+  await page.goto(choose);
+  await page.fill("#password", person.password);
+  await page.fill("#passwordconfirm", person.password);
+  await submit(page);
+  await page.goto(`${portal}/sign-in?lang=${person.lang}`);
+  await signIn(page, person);
+  assert.ok(person.authenticator, "the new customer got in without a second factor");
+  assert.equal((await page.goto(`${portal}/requests?lang=${person.lang}`)).status(), 200);
+  assert.equal(await page.locator(requestLinks).count(), 0, "a new workspace already has a request");
+  return page;
+}
+
+const requestLinks = "main a[href*='/requests/']:not([href*='/requests/new'])";
+
+/** Remember every link and form on this page that belongs to the request, with the form filled in. */
+async function remember(page, request, ways) {
+  await unfold(page);
+  const found = await page.evaluate((id) => {
+    const own = (url) => new URL(url, location.href);
+    const links = [...document.querySelectorAll("a[href]")].map((link) => ({ at: own(link.href) }));
+    const forms = [...document.querySelectorAll("form")].map((form) => {
+      const fields = new URLSearchParams();
+      for (const field of form.elements) {
+        if (!field.name || field.name === "csrf_token") continue;
+        if (field.type === "radio" && !field.checked) continue;
+        fields.append(field.name, field.value || "made up");
+      }
+      const at = own(form.getAttribute("action") ?? "");
+      return { at, fields: [...fields], post: form.method === "post" };
+    });
+    return [...links, ...forms]
+      .filter(({ at }) => at.origin === location.origin && at.pathname.includes(id))
+      .map(({ at, fields, post }) => ({ path: at.pathname + at.search, fields, post: Boolean(post) }));
+  }, request);
+  for (const way of found) ways.set(`${way.post ? "POST" : "GET"} ${way.path}`, way);
+}
+
+/** What the portal answers when this customer opens one address or sends one form. */
+async function answerTo(page, { path: at, fields, post }) {
+  let response;
+  if (post) {
+    await page.goto(`${portal}/contact?lang=en`);
+    [response] = await Promise.all([
+      page.waitForResponse((answer) => answer.request().method() === "POST"),
+      page.waitForEvent("load"),
+      page.evaluate(
+        ([action, values]) => {
+          const form = Object.assign(document.createElement("form"), { method: "post", action });
+          const token = document.querySelector("input[name=csrf_token]").value;
+          for (const [name, value] of [["csrf_token", token], ...values]) {
+            form.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
+          }
+          document.body.append(form);
+          form.submit();
+        },
+        [at, fields],
+      ),
+    ]);
+  } else response = await page.goto(portal + at);
+  return { status: response.status(), text: await page.locator("body").innerText() };
+}
+
+/** Try everything the owner can do with a request as somebody else. It has to look like a request that isn't there. */
+async function keptOut(page, request, ways) {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const guess = [...randomBytes(26)].map((byte) => letters[byte % 32]).join("");
+  for (const [name, way] of ways) {
+    const theirs = await answerTo(page, way);
+    const missing = await answerTo(page, JSON.parse(JSON.stringify(way).replaceAll(request, guess)));
+    assert.ok(theirs.status >= 400, `another customer got ${theirs.status} for ${name}`);
+    assert.deepEqual(theirs, missing, `the answer shows another customer that the request exists: ${name}`);
+  }
+}
+
+/** Everything the owner sees on their own request, to notice a change that somebody else made. */
+async function ownView(page, request) {
+  await page.goto(`${portal}/requests/${request}?lang=en`);
+  return page.locator("main").innerText();
+}
+
+const workspaceOf = (request) =>
+  sql(`\\connect portal\nSELECT client_id FROM portal_requests WHERE id='${request}';\n`).toString().trim();
+
+async function strangers(browser, office, restart) {
+  const visitor = await visit(browser);
+  const nowhere = (await visitor.goto(`${portal}/no-such-page`)).status();
+  assert.equal(nowhere, 404);
+  assert.equal((await visitor.goto(`${portal}/sign-up`)).status(), 404, "sign-up is open before it is switched on");
+  await restart(true);
+  assert.equal((await visitor.goto(`${portal}/sign-up`)).status(), 200);
+
+  const sara = {
+    email: "sara.stranger@example.com",
+    name: "Sara Stranger",
+    password: secret(),
+    lang: "en",
+    screen: computer,
+    looksAround: true,
+    title: "Sara's bakery website",
+    brief: "A website for the bakery.",
+    offer: { scope: "Four bakery pages.", deliverables: "The bakery's menu.", oneTime: 21345, monthly: 567 },
+  };
+  const dan = {
+    email: "dan.dansker@example.com",
+    name: "Dan Dansker",
+    password: secret(),
+    lang: "da",
+    screen: phone,
+    title: "Dans nye cykelværksted",
+    brief: "En hjemmeside til værkstedet.",
+    offer: { scope: "Three workshop pages.", deliverables: "The workshop's prices.", oneTime: 19876, monthly: 456 },
+  };
+  sara.page = await signsUp(browser, sara);
+  step(
+    "Sign-up is switched on. A stranger asks for an account, confirms the address, chooses a password, adds a second factor and reaches an empty workspace.",
+  );
+  dan.page = await signsUp(browser, dan);
+  step(
+    "A second stranger does the same in Danish on a phone. The sign-up pages fit a phone and a computer in both languages.",
+  );
+
+  const answers = [];
+  for (const email of [sara.email, "somebody.new@example.com"]) {
+    const page = await visit(browser);
+    answers.push(await askForAccount(page, { ...sara, email }));
+    await page.context().close();
+  }
+  assert.equal(answers[0], answers[1], "the page tells who already has an account");
+  const known = await emailed(sara.email, "Your account at Devantler Tech");
+  assert.ok(known.Text.includes(`${portal}/sign-in?lang=en`), "the email does not lead to the sign-in");
+  step(
+    "Asking again with an address that has an account gives the same page as a new one. The email leads to the sign-in.",
+  );
+
+  for (const person of [sara, dan]) {
+    person.request = await sendRequest(person.page, person.lang, person.title, person.brief);
+    await shareOffer(office, person.request, 1, person.offer);
+    person.ways = new Map();
+    const own = `${portal}/requests/${person.request}`;
+    for (const page of ["", "/edit", "/cancellation", "/agreement", "/invoices/acceptance"]) {
+      const at = new URL(own + page).pathname;
+      person.ways.set(`GET ${at}`, { path: at, post: false });
+    }
+    for (const page of ["/edit", "/cancellation", ""]) {
+      await person.page.goto(`${own}${page}?lang=en`);
+      await remember(person.page, person.request, person.ways);
+    }
+    await press(person.page, "Review before accepting");
+    await remember(person.page, person.request, person.ways);
+    assert.ok(
+      [...person.ways.keys()].some((name) => name.endsWith("/proposal-acceptance")),
+      "the check did not find the form that accepts an offer",
+    );
+  }
+  const pairs = [
+    [sara, dan],
+    [dan, sara],
+  ];
+  for (const [owner, other] of pairs) {
+    const before = await ownView(owner.page, owner.request);
+    assert.ok(before.includes(owner.offer.scope), "the owner does not see their own offer");
+    await keptOut(other.page, owner.request, owner.ways);
+    const workspace = workspaceOf(owner.request);
+    assert.notEqual(workspace, workspaceOf(other.request), "both customers share one workspace");
+    const open = (id) => ({ path: "/workspaces/open?lang=en", fields: [["workspace", id]], post: true });
+    const theirs = await answerTo(other.page, open(workspace));
+    assert.equal(theirs.status, 403, "a customer opened somebody else's workspace");
+    assert.deepEqual(theirs, await answerTo(other.page, open(`ws-${"a".repeat(26)}`)));
+    for (const page of ["/", "/requests", "/contact"]) {
+      const { text } = await answerTo(other.page, { path: `${page}?lang=en` });
+      for (const part of [owner.title, owner.name, owner.email, owner.request]) {
+        assert.ok(!text.includes(part), `${page} shows another customer's ${part}`);
+      }
+    }
+    assert.equal(await ownView(owner.page, owner.request), before, "another customer changed the request");
+  }
+  step(
+    "Each customer sends a request and gets an offer. Neither can open, change, accept or decline the other's, and a guess gets the same answer.",
+  );
+
+  await acceptOffer(sara.page, sara.request);
+  await acceptOffer(dan.page, dan.request);
+  await orderByInvoice(sara.page, sara, sara.request, () => remember(sara.page, sara.request, sara.ways));
+  await sara.page.goto(`${portal}/requests/${sara.request}?lang=en`);
+  await remember(sara.page, sara.request, sara.ways);
+  for (const wanted of ["/orders", "/agreement"]) {
+    assert.ok(
+      [...sara.ways.keys()].some((name) => name.includes(wanted)),
+      `the check did not find ${wanted} on the order`,
+    );
+  }
+  const ordered = await sara.page.locator(".recorded-order code").first().innerText();
+  await keptOut(dan.page, sara.request, sara.ways);
+  await sara.page.goto(`${portal}/requests/${sara.request}?lang=en`);
+  assert.equal(await sara.page.locator(".recorded-order code").first().innerText(), ordered);
+  step(
+    "Both accept their offers, and the first one orders by invoice. The other customer can't open or change the order or download its confirmation.",
+  );
+
+  await restart(false);
+  assert.equal((await visitor.goto(`${portal}/sign-up`)).status(), 404, "sign-up is still open");
+  for (const person of [sara, dan]) {
+    const answer = await person.page.goto(`${portal}/requests/${person.request}?lang=${person.lang}`);
+    assert.equal(answer.status(), 200, "switching sign-up off signed a customer out");
+    assert.ok((await person.page.locator("main").innerText()).includes(person.title));
+  }
+  step(
+    "The one setting is switched off again. Sign-up is gone, and both customers are still signed in to their own requests.",
+  );
 }
 
 async function main() {
@@ -1085,14 +1413,16 @@ async function main() {
   const portalSecret = secret();
   const setup = await provision(await startZitadel(passwords.zitadel));
   await startDex(setup.client, passwords.dex, portalSecret);
-  await startPortal(setup, passwords, portalSecret);
+  migratePortal(passwords);
+  const restart = (signUp) => startPortal(setup, passwords, portalSecret, signUp);
+  await restart(false);
   // Every name leads to the front door, so the browser cannot reach production either.
   const browser = await chromium.launch({
     channel: "chrome",
     args: [`--host-resolver-rules=MAP *.devantler.tech 127.0.0.1:${port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
   });
   cleanup.unshift(() => browser.close());
-  await closedAccount(browser, setup);
+  await strangers(browser, await closedAccount(browser, setup), restart);
 }
 
 let failure;
@@ -1130,6 +1460,7 @@ const summary = [
   ...(failure ? ["- ❌ The next step failed. The job log says why."] : []),
   "",
   ...(contactAdded ? ["Production has contact confirmation switched off. This check switched it on.", ""] : []),
+  ...(signUpClosed ? ["Production has sign-up switched off. This check switched it on, and off again.", ""] : []),
   `The sign-in proof lasted ${proof} seconds here, and lasts five minutes in production.`,
   "",
   `Portal ${portalVersion}, sign-in service ${zitadel.image.tag.split("@")[0]},`,

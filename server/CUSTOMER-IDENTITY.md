@@ -644,6 +644,20 @@ and each step that passed. A real Chrome browser then walks these steps:
     with 30 days until the account has to be deleted, and the password still works.
 15. The sign-in account is deleted. The portal no longer finds the email, and the sign-in service
     refuses the old password.
+16. Sign-up is switched on. A stranger asks for an account in English on a computer, confirms the address,
+    chooses a password, adds a second factor and reaches an empty workspace.
+17. A second stranger does the same in Danish on a phone. The sign-up pages fit a phone and a computer in
+    both languages.
+18. Asking again with an address that has an account gives the same page as a new address.
+19. Both send a request and get an offer. Each of them then tries every link and form of the other's
+    request, and the other's workspace. Each answer is a refusal, the same one as for a request that isn't
+    there, and nothing changes.
+20. Both accept their offers and the first one orders by invoice. The other can't open or change the order
+    or download its confirmation.
+21. Sign-up is switched off again with the same setting. The page is gone, and both are still signed in.
+
+The check can't show a customer's paid card invoices, because card payments are left out. Tests in
+`server/internal/identity` cover who can open those.
 
 These parts differ from production: card payments and the staff sign-in are left out, the accounting
 service only confirms a made-up key and takes no invoice, the emails end in a local inbox, and the
