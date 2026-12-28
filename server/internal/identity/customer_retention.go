@@ -210,18 +210,21 @@ const customerRetentionFactsSQL = `WITH ended AS (
  ) h ON true
  LEFT JOIN ended e ON e.subject=person.subject`
 
+// A person whose history may involve staff or another sign-in service is never a
+// candidate. The daily check and the Customers page share this rule.
+const retentionCustomerOnlySQL = ` NOT EXISTS (SELECT 1 FROM portal_membership_transitions h WHERE h.subject=person.subject AND (h.issuer<>$1 OR h.role<>'client' OR h.client_id IN ($3,$4)))
+ AND NOT EXISTS (SELECT 1 FROM portal_invitations i WHERE i.subject=person.subject AND (i.issuer<>$1 OR i.role<>'client' OR i.client_id IN ($3,$4)))
+ AND NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.subject=person.subject AND m.issuer<>$1)`
+
 // Suppress requests already under way and histories that may involve staff.
 // A confirmed identity reappearing after restore invalidates the run. Only
 // the latest stored closure can clear a former member, never a display estimate.
 const retentionCandidatesSQL = `WITH inventory AS (` + customerRetentionFactsSQL + `)
- SELECT a.subject, CASE WHEN a.former THEN a.deadline ELSE a.last_day END, d.confirmed_at IS NOT NULL AS reappeared
- FROM inventory a
- LEFT JOIN portal_customer_deletions d ON d.issuer=$1 AND d.subject=a.subject
- WHERE d.confirmed_at IS NOT NULL OR (a.unused AND d.subject IS NULL
- AND NOT EXISTS (SELECT 1 FROM portal_membership_transitions h WHERE h.subject=a.subject AND (h.issuer<>$1 OR h.role<>'client' OR h.client_id IN ($3,$4)))
- AND NOT EXISTS (SELECT 1 FROM portal_invitations i WHERE i.subject=a.subject AND (i.issuer<>$1 OR i.role<>'client' OR i.client_id IN ($3,$4)))
- AND NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.subject=a.subject AND m.issuer<>$1))
- ORDER BY a.subject`
+ SELECT person.subject, CASE WHEN person.former THEN person.deadline ELSE person.last_day END, d.confirmed_at IS NOT NULL AS reappeared
+ FROM inventory AS person
+ LEFT JOIN portal_customer_deletions d ON d.issuer=$1 AND d.subject=person.subject
+ WHERE d.confirmed_at IS NOT NULL OR (person.unused AND d.subject IS NULL AND` + retentionCustomerOnlySQL + `)
+ ORDER BY person.subject`
 
 func (f *Foundation) checkRetentionPage(ctx context.Context, tx pgx.Tx, reader CustomerRetentionReader, page []customeridentity.Account, today string, result *CustomerRetention) error {
 	subjects := make([]string, 0, len(page))

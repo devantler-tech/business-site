@@ -331,6 +331,50 @@ instead of an incomplete list. JSON and audit-page responses are buffered, then 
 the original durable session and current operator membership after all rendering and SDK waits.
 Each displayed audit entry includes the actor's subject as well as their kind.
 
+### Delete sign-in accounts by hand
+
+A sign-in account is deleted within 30 days after the customer's access has been closed for good,
+or after an unused invitation expires or is withdrawn. Until the portal's own account deletion is
+enabled, the operator does this by hand, once a week. The Customers page lists the accounts to
+delete. The daily `business-site-customer-retention` check ends with `action` when one is due. The
+portal sends no reminder.
+
+1. When an agreement has ended and the customer no longer needs the portal, close the workspace
+   or remove the customer from it. An ended agreement does not close access by itself, and a
+   workspace with active recurring billing cannot be closed. The 30 days start when you close it.
+2. Open Customers in the portal. "Sign-in accounts to delete" at the top covers every page. Accounts
+   without a date come first, then the soonest last day. If the list cannot be loaded, reload the
+   page. Note the sign-in email of each account. When a customer has no name, the email is shown as
+   the name.
+   - **Last day:** 30 days after the access was removed or an unused invitation expired. The portal
+     does not record when an invitation was withdrawn, so that day can be up to a week early, never
+     late. You can delete the account at once. If a former customer was invited again and never
+     signed in, the day still counts from the removal, so it can already have passed.
+   - **No date:** the portal has no record of this person. Check in step 3 that the account belongs
+     to a customer. Then delete it, unless you are inviting that person at this moment. A later
+     invitation creates a new one.
+   - **Not on the list:** members, customers with an open invitation, and customers whose access is
+     only suspended. Leave those accounts.
+3. In the ZITADEL console, select the Customers organization and open Users. Find each noted
+   account and check that the email matches. Look under Authorizations and Memberships: an account
+   with a role belongs to staff, so leave it. The portal cannot see those roles. Delete the others.
+   Deactivating the user is not enough. The administrator's organization owner role allows this.
+4. Reload Customers in the portal and search for each email you noted. The account must be gone. An
+   empty list is not enough: a new invitation also takes an account off it.
+
+If a customer asks for an earlier deletion, remove their access and delete the account the same
+day.
+
+For every deletion, and every time you close access, keep a private note of the user ID, the
+workspace and the date until the 30-day backups have expired. After the sign-in or portal
+database is restored from a backup, deleted accounts and closed access can return. Close the
+access again for each noted user and workspace, delete the accounts you had deleted, and then
+repeat the steps, before customers sign in again.
+
+Deleting a user does not delete ZITADEL's event history, which can hold the name, email address,
+IP address and browser details. ZITADEL v4.23.2 has no supported way to delete those events:
+`AuditLogRetention` only limits which events a query returns.
+
 The native invitation form at `/operator/invitations/new` posts to the same
 `invitations.create` API action. It accepts a first and last name, email and workspace;
 unknown or repeated form fields are refused. A new user is created only in the configured

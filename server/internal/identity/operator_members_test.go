@@ -22,6 +22,10 @@ func (*managementDirectory) SearchAccounts(context.Context, string, uint64) ([]c
 	return nil, false, ErrDenied
 }
 
+func (*managementDirectory) ListAccounts(context.Context, uint64) ([]customeridentity.Account, bool, error) {
+	return nil, false, ErrDenied
+}
+
 func (*managementDirectory) Account(context.Context, string) (customeridentity.Account, error) {
 	return customeridentity.Account{}, ErrDenied
 }
