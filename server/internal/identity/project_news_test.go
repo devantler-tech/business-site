@@ -149,6 +149,18 @@ func TestARefusedPostKeepsWhatTheCustomerWrote(t *testing.T) {
 	}
 }
 
+func TestTheLongestPostReachesTheWebsite(t *testing.T) {
+	b, _, feed := newsFixture(t, "da,en")
+	longest := strings.Repeat("🎉", newsTextLimit)
+	form := newsForm(t, b, "", "Kursus", longest)
+	form.Set("title-en", "Course")
+	form.Set("text-en", longest)
+	postNews(t, b, form, http.StatusSeeOther)
+	if posts := fetchedNews(t, b, feed); len(posts) != 1 || posts[0].Texts["da"].Text != longest || posts[0].Texts["en"].Text != longest {
+		t.Fatal("the website did not get the whole text in both languages")
+	}
+}
+
 func TestAnOldFormDoesNotReplaceANewerPost(t *testing.T) {
 	b, _, feed := newsFixture(t, "da")
 	postNews(t, b, newsForm(t, b, "", "Kursus", "Første tekst."), http.StatusSeeOther)

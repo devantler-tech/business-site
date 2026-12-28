@@ -411,10 +411,9 @@ func (b *browser) submitNewsRemoval(w http.ResponseWriter, r *http.Request) {
 // changeNewsForm runs one change and shows the page again. A refused form keeps what the
 // customer wrote.
 func (b *browser) changeNewsForm(w http.ResponseWriter, r *http.Request, written *newsInput, change func(context.Context, Principal, string, string, workResponseCheck) error) {
-	ctx, cancel, p, check, ok := b.captureProposalResponse(r, "client")
+	ctx, cancel, p, check, ok := b.beginDecision(w, r, b.foundation.newsReady)
 	defer cancel()
 	if !ok {
-		b.triageError(w, r, ErrDenied)
 		return
 	}
 	id := r.PathValue("id")

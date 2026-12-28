@@ -213,6 +213,11 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/progress")) {
 				limit = 20000
 			}
+			if newsID, newsForm := strings.CutSuffix(requestPath, "/news"); r.Method == http.MethodPost && requestPrefix && newsForm && opaqueRequestID.MatchString(newsID) {
+				// A post has a text of 10,000 characters in up to two languages, and a form can
+				// encode each as four percent-escaped UTF-8 bytes.
+				limit = 256 * 1024
+			}
 			if r.URL.Path == hostingNoticePath || r.URL.Path == issueReportPath {
 				// The explanation and the exact address may contain encoded Unicode.
 				limit = 54 * 1024
