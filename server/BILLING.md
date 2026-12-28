@@ -620,7 +620,7 @@ A status tells the customer what to do (`portal_project_progress_notes`, migrati
 The customer reads both on the project's page. The operator can correct them. That keeps the status and its time, and
 sends no new email. Earlier versions stay in the database.
 
-The customer answers there (`portal_project_progress_answers`, migration v130): a text when the project waits for their
+The customer answers there (`portal_project_progress_answers`, migration v131): a text when the project waits for their
 input, and *It looks right* or *Please change something* when it is ready for review. A change needs a text.
 
 - A status takes one answer. It changes no status, price or agreement, and both sides can read it afterwards.
@@ -665,9 +665,13 @@ way. Without the setting nothing is recorded or sent.
   v125). An answer that it works gives none. The request list marks the request and can show only these, until the
   operator chooses *Mark the answer as dealt with* on the request (`portal_feedback_follow_ups`).
 - A customer who ends hosting, an add-on or Pace, withdraws from a Pace agreement or cancels a request gives one email
-  (migration v129). It names what ended and the last month that is paid for, if there is one. What the operator or
-  Stripe ended gives none, and the customer is asked nothing extra.
-- An answer to a project that waits for the customer gives one email (migration v130).
+  (migration v129). It names what ended and, once monthly payments have begun, the month it stops after. What the
+  operator or Stripe ended gives none, and the customer is asked nothing extra.
+- A sale that goes quiet gives one email (`operator_waiting_mail.go`, migration v130): when a shared offer has had no
+  answer for seven days, and when a request has waited two working days for its offer. Saturdays and Sundays don't
+  count. Each version of an offer or a request gives one. What has waited for more than two weeks gives none, and
+  neither does our own workspace. The customer gets no reminder, because one can need their permission first.
+- An answer to a project that waits for the customer gives one email (migration v131).
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The

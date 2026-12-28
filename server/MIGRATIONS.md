@@ -996,12 +996,18 @@ deploying the runtime.
 
 ## v129 tells the operator when a customer leaves something
 
-The migration gives the list from v115 room for what a customer ends, withdraws from or cancels, and for the last
-month that is paid for. Nothing is backfilled, but events from the last seven days are announced. The runtime's
+The migration gives the list from v115 room for what a customer ends, withdraws from or cancels, and for the month
+it stops after. Nothing is backfilled, but events from the last seven days are announced. The runtime's
 permissions don't change. Apply v129 to both stores before deploying the runtime.
 
-## v130 saves what the customer answers when their project waits
+## v130 tells the operator when a sale goes quiet
+
+The migration gives the list from v115 room for an offer without an answer and a request without an offer. Nothing is
+backfilled, but what has waited for less than two weeks is announced. The runtime's permissions don't change. Apply v130
+to both stores before deploying the runtime.
+
+## v131 saves what the customer answers when their project waits
 
 The migration adds a table with one answer per shared status, and gives the list from v115 room for the email about it.
 An answer keeps the version of the text the customer saw, and goes with its status and its request. Nothing is
-backfilled. The runtime may read and add rows, never change them. Apply v130 to both stores before deploying the runtime.
+backfilled. The runtime may read and add rows, never change them. Apply v131 to both stores before deploying the runtime.
