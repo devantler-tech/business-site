@@ -73,6 +73,11 @@ sharing crop. [Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-open-f
 to WebP with `sharp`. It contains no generated imagery, text or logos. An image-tool cover in the
 series style may replace it.
 
+`editorial/journal-fix-or-replace-website.webp` was generated with the built-in image tool on
+2026-12-28 and resized to an opaque 1440×810 WebP with `sharp`. The paper browser frame,
+screwdriver and cream sheet form the shared cover for the two language versions.
+[Journal cover prompt](editorial/JOURNAL-PROMPTS.md#journal-fix-or-replace-websitewebp)
+
 `editorial/journal-who-owns-it.webp` was made on 2026-12-28 (Claude Code) in the same way as
 `editorial/journal-connect-two-systems.webp` below: a key with a tag on a sheet of paper, drawn by
 hand in SVG and rendered to an opaque 1440×810 WebP with `sharp`. It contains no generated

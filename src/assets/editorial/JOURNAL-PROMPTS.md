@@ -221,6 +221,20 @@ remain spacious. Soft side lighting, tactile screen-print-like grain, real paper
 Full opaque background with wide composition. No lettering, numbers, logos, people, screenshots, fake UI,
 watermarks or neon.
 
+## journal-fix-or-replace-website.webp
+
+Create one original landscape cover for a bilingual Devantler Tech editorial guide about whether
+a small business should fix its website, move it to a new host, or rebuild it. Charcoal and
+forest-green workshop series, understated illustration with realistic objects and tactile
+fine-grained paper. Overhead still life on a dark textured workbench. Center an abstract olive-green
+browser-frame shape cut from card, a small precision screwdriver crossing its corner, and a second
+clean unmarked sheet peeking out beneath, suggesting an existing thing worth repairing beside a
+possible fresh start. Three cohesive objects, not a split image or infographic. Warm off-white paper,
+restrained moss green, faint natural sidelight and soft shadows. Quiet professional Danish editorial
+art direction. Landscape 16:9 composition, key shapes kept together inside the central 70 percent
+so they survive a 1200 by 630 sharing crop. Opaque background. No text, letters, numbers, logos,
+people, brand marks, watermark, actual website screenshots, UI controls or neon.
+
 ## journal-gitops-checks.webp
 
 Create one original 16:9 landscape editorial cover in the handcrafted workshop series of
