@@ -67,11 +67,12 @@ func purgeReviewInvitations(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 // signInsPastLastDay returns those of subjects that nobody uses any more and
-// whose last day is today or earlier. A sign-in without a known last day isn't
-// among them.
+// whose last day is today or earlier. Like the operator's list, it leaves out
+// everybody with a history as staff. A sign-in without a known last day isn't among
+// them either.
 func signInsPastLastDay(ctx context.Context, tx pgx.Tx, issuer string, subjects []string) ([]string, error) {
-	rows, err := tx.Query(ctx, `SELECT subject,last_day,now() FROM (`+customerRetentionFactsSQL+`) facts
- WHERE unused AND last_day IS NOT NULL ORDER BY subject`, issuer, subjects, operatorWorkspace, previewWorkspace)
+	rows, err := tx.Query(ctx, `SELECT subject,last_day,now() FROM (`+customerRetentionFactsSQL+`) person
+ WHERE unused AND last_day IS NOT NULL AND`+retentionCustomerOnlySQL+` ORDER BY subject`, issuer, subjects, operatorWorkspace, previewWorkspace)
 	if err != nil {
 		return nil, err
 	}

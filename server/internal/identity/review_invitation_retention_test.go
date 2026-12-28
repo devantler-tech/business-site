@@ -59,12 +59,16 @@ func TestRetentionPurgesReviewInvitationsOnASignInsLastDay(t *testing.T) {
 	member("member", "client-a", "client", false)
 	member("suspended", "client-a", "client", true)
 	member("operator", operatorWorkspace, "operator", false)
-	everybody := []string{"back", "day-before", "gone", "invited-again", "last-day", "member", "never-came", "operator", "suspended", "unknown"}
+	// Somebody who was also staff is never on the list of sign-ins to delete.
+	left("past-staff", -45)
+	member("past-staff", operatorWorkspace, "operator", false)
+	fixtureExec(t, pool, `DELETE FROM portal_memberships WHERE subject=$1`, subject("past-staff"))
+	everybody := []string{"back", "day-before", "gone", "invited-again", "last-day", "member", "never-came", "operator", "past-staff", "suspended", "unknown"}
 	for _, id := range everybody {
 		fixtureExec(t, owner, `INSERT INTO portal_review_invitation_queue(issuer,subject,verified_at) VALUES($1,$2,now())`, retentionIssuer, subject(id))
 		fixtureExec(t, owner, `INSERT INTO portal_review_invitation_opt_outs(issuer,subject) VALUES($1,$2)`, retentionIssuer, subject(id))
 	}
-	kept := []string{"back", "day-before", "invited-again", "member", "operator", "suspended", "unknown"}
+	kept := []string{"back", "day-before", "invited-again", "member", "operator", "past-staff", "suspended", "unknown"}
 	for _, run := range []string{"first", "second"} {
 		if _, err := PurgeExpiredClients(ctx, owner, time.Now()); err != nil {
 			t.Fatal(run, err)
