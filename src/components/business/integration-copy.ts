@@ -6,6 +6,11 @@ export const integrationCopy = {
     scopeTitle: "Start with one workflow",
     scope: "A website enquiry can go straight to the system your team uses to follow up. A supplier invoice attachment can go from a shared inbox into your accounting workflow. We start by agreeing which information needs to move and who uses it next.",
     exampleLabel: "See how Bookkeeper moves invoices into Numina",
+    numinaTitle: "Do you keep your books in Numina?",
+    numina: [
+      "I have built two connections to Numina already. One sends supplier invoices from a mailbox to the books. The other turns payments from Stripe into drafts with VAT and fees, for you to approve.",
+      "Orders from a webshop, bookings or hours could reach Numina in the same way. Look at Numina’s own list of integrations first. If the one you need is there, use it. If it isn’t, write to me.",
+    ],
     priceTitle: "Agree on scope and price first",
     priceBody: "In the free first conversation, we identify the systems involved and the result you need. The written proposal sets the scope, price and payment terms before you decide.",
     priceLink: "See the current web service prices",
@@ -22,6 +27,11 @@ export const integrationCopy = {
     scopeTitle: "Start med én arbejdsgang",
     scope: "En henvendelse fra hjemmesiden kan lande direkte i det system, hvor teamet følger op. En vedhæftet leverandørfaktura kan flyttes fra en fælles indbakke til regnskabet. Vi starter med at aftale, hvilke oplysninger der skal flyttes, og hvem der skal bruge dem bagefter.",
     exampleLabel: "Se, hvordan Bookkeeper sender fakturaer til Numina",
+    numinaTitle: "Har I regnskabet i Numina?",
+    numina: [
+      "Jeg har allerede bygget to forbindelser til Numina. Den ene sender leverandørfakturaer fra mailen til regnskabet. Den anden gør betalinger fra Stripe til kladder med moms og gebyrer, som I selv godkender.",
+      "Ordrer fra en webshop, bookinger eller timer kan komme ind i Numina på samme måde. Kig først på Numinas egen liste over integrationer. Findes den, I mangler, så brug den. Gør den ikke, så skriv til mig.",
+    ],
     priceTitle: "Aftal omfang og pris først",
     priceBody: "I den gratis første samtale afklarer vi, hvilke systemer der er involveret, og hvad I vil opnå. Det skriftlige tilbud beskriver omfang, pris og betalingsvilkår, før I beslutter jer.",
     priceLink: "Se de aktuelle priser på webservices",
