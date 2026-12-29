@@ -12,7 +12,9 @@
   {{template "appointment-time" .}}
   <div><span>{{.Status}}</span>
     {{with .Cancellation}}<details class="appointment-cancellation">
-      <summary>{{if eq $.Lang `da`}}Aflys samtalen{{else}}Cancel introduction{{end}}</summary>
+      {{/* cspell:words aflyse booke flyt flytte */ -}}
+      <summary>{{if eq $.Lang `da`}}Flyt eller aflys samtalen{{else}}Move or cancel your call{{end}}</summary>
+      <p>{{if eq $.Lang `da`}}Hvis du vil flytte samtalen, skal du først aflyse den. Du kan kun booke igen, hvis “Book en indledende samtale” vises bagefter. Der er måske ingen andre ledige tider.{{else}}To move your call, cancel it first. You can only book again if “Book an introduction” appears afterwards. There may be no other times available.{{end}}</p>
       <p>{{if eq $.Lang `da`}}Aflys senest{{else}}Cancel by{{end}} <time datetime="{{.Deadline}}">{{.DeadlineText}}</time>.</p>
       <form method="post" action="{{root}}/appointments/cancel">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
@@ -239,12 +241,9 @@
     </a></li>
   </ul>
   {{end -}}
-  {{with .RecentRequests -}}
+  {{with .OtherRequests -}}
   <section class="home-requests" aria-labelledby="home-requests-heading">
-    <div class="home-requests-heading">
-      <h2 id="home-requests-heading">{{if eq $.Lang `da`}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>
-      <a class="button" href="{{root}}/requests/new?lang={{$.Lang}}">{{if eq $.Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>
-    </div>
+    <h2 id="home-requests-heading">{{if eq $.Lang `da`}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>
     <ul class="request-list client-request-history" role="list">
       {{range . -}}
       <li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}{{if .ProjectProgress}}#project-progress{{end}}">
@@ -252,11 +251,7 @@
       </a></li>
       {{end -}}
     </ul>
-    <a class="home-all-requests" href="{{root}}/requests?lang={{$.Lang}}">{{template "client-requests-label" $}}</a>
   </section>
-  {{end -}}
-  {{if and .RequestsEnabled (not .RecentRequests) -}}
-  <p><a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a></p>
   {{end -}}
   {{with .NextAppointment -}}
   <ul class="workspace-actions" role="list">
@@ -266,6 +261,17 @@
       <span class="appointment-times">{{.Date}} · <time datetime="{{.Start}}">{{.StartTime}}</time>–<time datetime="{{.End}}">{{.EndTime}}</time></span>
     </a></li>
   </ul>
+  {{end -}}
+  {{if .RequestsEnabled -}}
+  {{$new := "New request" -}}
+  {{if eq .Lang "da"}}{{$new = "Ny forespørgsel"}}{{end -}}
+  {{if or .NextOffer .RecentRequests .NextAppointment -}}
+  <p><a class="home-all-requests" href="{{root}}/requests/new?lang={{.Lang}}">{{$new}}</a></p>
+  {{else -}}
+  {{/* cspell:words følge */ -}}
+  <p>{{if eq .Lang "da"}}Fortæl os om dit projekt. Du kan følge det under Forespørgsler.{{else}}Tell us about your project. You can follow it under Requests.{{end}}</p>
+  <p><a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{$new}}</a></p>
+  {{end -}}
   {{end -}}
   {{if and .Boundary (not .CompanyClient) -}}
   <p>{{.Boundary}}</p>

@@ -14,25 +14,17 @@ import (
 func TestCustomerHomeShowsRecentRequestsForTheCurrentWorkspace(t *testing.T) {
 	b := acceptanceFixture(t)
 	requestPath := "/portal/requests/" + proposalRequestID
-	for _, trial := range []struct {
-		lang, heading, stage, requests string
-	}{
-		{"en", "Recent requests", "Proposal ready for review", "Your project requests"},
-		{"da", "Seneste forespørgsler", "Tilbud klar til gennemgang", "Dine projektforespørgsler"},
-	} {
-		status, body, _ := b.request(http.MethodGet, "/portal/?lang="+trial.lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, trial.heading) ||
-			!strings.Contains(body, trial.stage) || !strings.Contains(body, requestPath+"?lang="+trial.lang) ||
-			!strings.Contains(body, "/portal/requests/new?lang="+trial.lang) ||
-			!strings.Contains(body, `href="/portal/requests?lang=`+trial.lang+`">`+trial.requests+`</a>`) ||
-			strings.Contains(body, "A fictional first iteration") {
-			t.Fatalf("the overview did not give the workspace's request status and actions in %s: %d", trial.lang, status)
-		}
-		linkStart := `<a class="request-history-row" href="` + requestPath + "?lang=" + trial.lang + `">`
-		_, afterLink, linked := strings.Cut(body, linkStart)
+	for lang, action := range map[string]string{"en": "Review your proposal", "da": "Gennemgå dit tilbud"} {
+		status, body, _ := b.request(http.MethodGet, "/portal/?lang="+lang, nil, "")
+		link := `href="` + requestPath + "?lang=" + lang + `">`
+		_, afterLink, linked := strings.Cut(body, link)
 		row, _, closed := strings.Cut(afterLink, "</a>")
-		if !linked || !closed || !strings.Contains(row, "Fictional proposal request") || !strings.Contains(row, trial.stage) {
-			t.Fatalf("the recent request link did not contain both its title and status in %s", trial.lang)
+		if status != http.StatusOK || !linked || !closed || strings.Count(body, link) != 1 ||
+			!strings.Contains(row, "Fictional proposal request") || !strings.Contains(row, action) ||
+			!strings.Contains(body, "/portal/requests/new?lang="+lang) ||
+			strings.Count(body, `href="/portal/requests?lang=`+lang+`"`) != 1 ||
+			strings.Contains(body, "A fictional first iteration") {
+			t.Fatalf("the overview did not give one review action, a new request and the request list in %s: %d", lang, status)
 		}
 	}
 
@@ -167,7 +159,11 @@ func TestCustomerPagesKeepTheSharedOfferReviewableDuringPrivateEdits(t *testing.
 	} {
 		for _, route := range []string{"/portal/", "/portal/requests", path} {
 			body := mustPage(t, b, route+"?lang="+locale.lang)
-			if strings.Contains(body, locale.unavailable) || !strings.Contains(body, locale.ready) ||
+			ready := locale.ready
+			if route == "/portal/" {
+				ready = locale.action
+			}
+			if strings.Contains(body, locale.unavailable) || !strings.Contains(body, ready) ||
 				strings.Contains(body, draft.Get("scope")) {
 				t.Fatalf("%s %s did not keep the shared offer available without exposing the replacement", locale.lang, route)
 			}
@@ -192,7 +188,11 @@ func TestCustomerPagesKeepTheSharedOfferReviewableDuringPrivateEdits(t *testing.
 	saveVisibility(t, b, visibilityForm(t, b, "1", "2", "2", "share"))
 	changeAccount("consent-client")
 	for _, route := range []string{"/portal/", "/portal/requests", path} {
-		if body := mustPage(t, b, route+"?lang=en"); !strings.Contains(body, "Proposal ready for review") ||
+		ready := "Proposal ready for review"
+		if route == "/portal/" {
+			ready = "Review your proposal"
+		}
+		if body := mustPage(t, b, route+"?lang=en"); !strings.Contains(body, ready) ||
 			strings.Contains(body, "Offer unavailable for review") {
 			t.Fatalf("%s did not stay reviewable after the operator shared the replacement", route)
 		}
