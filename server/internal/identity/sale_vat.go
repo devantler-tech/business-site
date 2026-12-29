@@ -474,7 +474,7 @@ func (s *Foundation) chargeVAT(ctx context.Context, cfg *CardBilling, client str
 	}
 	checkout.TaxRate, checkout.CustomerEmail = "", ""
 	checkout.InvoiceFooter = o.VAT.invoiceFooter(lang)
-	profile, err := s.billingProfile(ctx, client)
+	profile, err := readBillingProfile(ctx, s.pool, client)
 	if err != nil {
 		return err
 	}
