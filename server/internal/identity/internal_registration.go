@@ -167,8 +167,8 @@ func (s *Foundation) internalRegistrationActors(ctx context.Context) (operator, 
 // internalRegistration is how far one application has come.
 type internalRegistration struct {
 	Request, Order, Acceptance, Repository string
-	Closed, TakenOver                      bool
-	Proposal, Event, Shared                int
+	Closed, TakenOver, Changed             bool // Changed: a person made, shared or withdrew an offer.
+	Proposal, Event                        int
 }
 
 func (s *Foundation) readInternalRegistration(ctx context.Context, application internalApplication) (internalRegistration, error) {
@@ -179,14 +179,17 @@ func (s *Foundation) readInternalRegistration(ctx context.Context, application i
   OR EXISTS(SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id),
  EXISTS(SELECT 1 FROM portal_project_handoffs h WHERE (h.request_id,h.client_id)=(q.id,q.client_id)),
  coalesce((SELECT max(p.version) FROM portal_proposals p WHERE (p.request_id,p.client_id)=(q.id,q.client_id)),0),
- coalesce(v.event,0),CASE WHEN v.action='share' THEN v.proposal_version ELSE 0 END
+ coalesce(v.event,0),
+ EXISTS(SELECT 1 FROM portal_proposals p WHERE (p.request_id,p.client_id)=(q.id,q.client_id) AND p.submission_key<>$3)
+  OR EXISTS(SELECT 1 FROM portal_proposal_visibility s WHERE (s.request_id,s.client_id)=(q.id,q.client_id) AND s.submission_key<>$4)
  FROM portal_requests q
  LEFT JOIN portal_orders o ON (o.request_id,o.client_id)=(q.id,q.client_id)
- LEFT JOIN LATERAL (SELECT event,action,proposal_version FROM portal_proposal_visibility
+ LEFT JOIN LATERAL (SELECT event,proposal_version FROM portal_proposal_visibility
   WHERE (request_id,client_id)=(q.id,q.client_id) ORDER BY event DESC LIMIT 1) v ON true
  LEFT JOIN portal_proposal_acceptances a ON (a.request_id,a.client_id,a.proposal_version,a.visibility_event)=(q.id,q.client_id,v.proposal_version,v.event)
- WHERE q.client_id=$1 AND q.submission_key=$2`, operatorWorkspace, application.submissionKey("request")).
-		Scan(&r.Request, &r.Order, &r.Acceptance, &r.Repository, &r.Closed, &r.TakenOver, &r.Proposal, &r.Event, &r.Shared)
+ WHERE q.client_id=$1 AND q.submission_key=$2`, operatorWorkspace, application.submissionKey("request"),
+		application.submissionKey("offer"), application.submissionKey("share")).
+		Scan(&r.Request, &r.Order, &r.Acceptance, &r.Repository, &r.Closed, &r.TakenOver, &r.Proposal, &r.Event, &r.Changed)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return r, errTriageStorage
 	}
@@ -261,6 +264,9 @@ func (s *Foundation) requestInternalApplication(ctx context.Context, application
 }
 
 func (s *Foundation) orderInternalApplication(ctx context.Context, operator, client Principal, application internalApplication, state internalRegistration) error {
+	if state.Changed {
+		return errRegistrationWaits // That person finishes the order too.
+	}
 	if state.Proposal == 0 {
 		offer, ok := runningApplicationProposal(projectRequest{Product: application.Product, Title: application.Title}, "en", s.usesPaceOffer())
 		if !ok {
@@ -270,7 +276,6 @@ func (s *Foundation) orderInternalApplication(ctx context.Context, operator, cli
 		if err := s.persistProposalChecked(ctx, operator, state.Request, offer, s.registrationStillOn); err != nil {
 			return err
 		}
-		state.Proposal = 1
 	}
 	if state.Event == 0 {
 		if err := s.persistVisibilityChecked(ctx, operator, state.Request, visibilityDecision{
@@ -278,10 +283,6 @@ func (s *Foundation) orderInternalApplication(ctx context.Context, operator, cli
 		}, s.registrationStillOn); err != nil {
 			return err
 		}
-		state.Shared = 1
-	}
-	if state.Proposal != 1 || state.Shared != 1 {
-		return errRegistrationWaits // A person changed or withdrew the offer, and finishes the order too.
 	}
 	if state.Acceptance == "" {
 		review, err := s.prepareProposalReview(ctx, client, state.Request)

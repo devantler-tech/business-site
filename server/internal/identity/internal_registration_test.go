@@ -210,12 +210,27 @@ func TestInternalOrderRegistrationAcceptsOnlyItsOwnOffer(t *testing.T) {
 		}
 	}
 	// What the registration read before a person shared the second version.
-	before.Proposal, before.Event, before.Shared = 1, 1, 1
+	before.Proposal, before.Event = 1, 1
 	if err := b.svc.orderInternalApplication(t.Context(), operator, client, application, before); !errors.Is(err, errRegistrationWaits) {
 		t.Fatalf("the registration went on with another offer: %v", err)
 	}
-	if state := registered(t, b); state.Acceptance != "" || state.Order != "" || state.Shared != 2 {
+	if state := registered(t, b); state.Acceptance != "" || state.Order != "" || state.Event != 2 || !state.Changed {
 		t.Fatalf("an offer that a person shared was accepted: %+v", state)
+	}
+}
+
+func TestInternalOrderRegistrationNeverSharesAPersonsDraft(t *testing.T) {
+	b := registrationFixture(t)
+	operator, _, application, before := requestedRegistration(t, b)
+	allowOrderConfirmation(t, b)
+	offer, _ := runningApplicationProposal(projectRequest{Product: application.Product, Title: application.Title}, "en", false)
+	offer.Key = secret()
+	if err := b.svc.persistProposal(t.Context(), operator, before.Request, offer); err != nil {
+		t.Fatal(err)
+	}
+	expectRegistration(t, b, errRegistrationWaits)
+	if state := registered(t, b); state.Event != 0 || state.Acceptance != "" || state.Order != "" {
+		t.Fatalf("the registration went on with a person's draft: %+v", state)
 	}
 }
 
