@@ -5,6 +5,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "parse5";
 import { publicEntries } from "../web/public-selection.ts";
+import { htmlAttribute as attr, htmlNodes as nodes } from "./html-tree.mjs";
 import { assertVisitorPrivacy, statisticsReleased } from "./visitor-privacy.mjs";
 
 /** Snapshot only regular files, never follow a substituted directory or symlink. @param {string} root */
@@ -31,10 +32,6 @@ function files(root) {
   visit(root);
   return result;
 }
-/** @param {any} node @returns {any[]} */
-const nodes = node => [node,...(node.childNodes ?? []).flatMap(nodes)];
-/** @param {any} node @param {string} name */
-const attr = (node,name) => node.attrs?.find((/** @type {any} */ item) => item.name === name)?.value;
 /** @param {Buffer} bytes */
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 /** Capture the adapter's completed, freshly replaced output outside the public tree.

@@ -6,15 +6,11 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "parse5";
 import { indexNowKey } from "../web/src/public-routes.ts";
+import { htmlAttribute as attr, htmlNodes as nodes } from "./html-tree.mjs";
 
 const origin = "https://devantler.tech";
 const endpoint = "https://api.indexnow.org/indexnow";
 export const approvedPages = ["/", "/da/", "/projects/", "/da/projects/", "/integrations/", "/da/integrations/"].map(path => origin + path);
-
-/** @param {any} node @returns {any[]} */
-const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];
-/** @param {any} node @param {string} name */
-const attr = (node, name) => node.attrs?.find((/** @type {any} */ item) => item.name === name)?.value;
 
 /** Check every page before anything is sent; one failure stops the whole submission.
  * @param {string[]} pages @param {{submit?:boolean,request?:typeof fetch}} options */
