@@ -556,17 +556,17 @@ jobs:
         if: matrix.cohort == 'operator'
         shell: bash
         run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-      - name: Verify every operator, contact and migration test ran exactly once
+      - name: Test the flows whose names start with "A"
         if: matrix.cohort == 'operator'
-        run: node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration
+        shell: bash
+        run: go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
+      - name: Verify every operator, contact, migration and "A" test ran exactly once
+        if: matrix.cohort == 'operator'
+        run: node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration statements
       - name: Test orders and Pace
         if: matrix.cohort == 'preview'
         shell: bash
         run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
-      - name: Test the flows whose names start with "A"
-        if: matrix.cohort == 'preview'
-        shell: bash
-        run: go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
       - name: Test requests and appointments
         if: matrix.cohort == 'preview'
         shell: bash
@@ -579,9 +579,9 @@ jobs:
         if: matrix.cohort == 'preview'
         shell: bash
         run: go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-      - name: Verify every order, request, appointment, preview, journey and "A" test ran exactly once
+      - name: Verify every order, request, appointment, preview and journey test ran exactly once
         if: matrix.cohort == 'preview'
-        run: node ../scripts/identity-cohorts.mjs commerce statements requests-appointments preview journeys
+        run: node ../scripts/identity-cohorts.mjs commerce requests-appointments preview journeys
 
   test-tenant-admission:
     runs-on: ubuntu-latest

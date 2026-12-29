@@ -756,9 +756,9 @@ including browser sessions and membership boundaries. The flows job uses four
 independent runners with separate disposable databases and ten-minute budgets.
 Its flows runner verifies work, work leases and private access in separate processes.
 The billing runner verifies agreements with billing evidence, privacy retention, payments, and offers with project
-progress and code in separate processes. Tests named "The …" run with the last of these. The operator runner verifies operator tests, operator requests and offers, and contact and migration
-tests in separate processes. The preview runner runs orders with Pace in one process, tests named "A …" in
-another and requests and appointments in a third, alongside service and operator preview parity, portal
+progress and code in separate processes. Tests named "The …" run with the last of these. The operator runner verifies operator tests, operator requests and offers, contact and migration
+tests, and tests named "A …" in separate processes. The preview runner runs orders with Pace in one process and requests and
+appointments in another, alongside service and operator preview parity, portal
 journeys, invitations and review delivery. The cohort
 verifier checks each runner's results against the complete compiled inventory. Packaging and
 both required checks depend on every runner succeeding.
