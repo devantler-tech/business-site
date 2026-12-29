@@ -20,7 +20,7 @@ Derfor er det værd at aftale, hvem der passer hjemmesiden, når den er færdig.
 
 Et almindeligt webhotel kan være fint til en lille side, der sjældent ændrer sig, hvis du selv vil stå for driften. Sæt datoer for fornyelse i kalenderen, gem en kopi, du kan få fat på, og prøv at gendanne den, før du får brug for det. Aftal også, hvem der opdager et problem, når du har fri.
 
-Har du bookinger, betalinger eller mange henvendelser på siden, kan en fejl få større betydning. Tænk over, hvad en dag uden henvendelser ville koste dig, og hvor meget tid du selv vil bruge på at holde øje. Så har du noget at holde månedsprisen op imod.
+Har du bookinger, betalinger eller henvendelser på siden, kan en fejl få større betydning. Tænk over, hvad en dag uden henvendelser ville koste dig, og hvor meget tid du selv vil bruge på at holde øje. Så har du noget at holde månedsprisen op imod.
 
 ## Fire spørgsmål til leverandøren
 
@@ -31,5 +31,5 @@ Har du bookinger, betalinger eller mange henvendelser på siden, kan en fejl få
 
 ## Det dækker Devantler Tech
 
-Vores hosting dækker drift, overvågning, sikkerhedskopier, sikkerhedsopdateringer og mindre rettelser. På [hjemmesidetilbuddet](https://devantler.tech/da/websites/) står den aktuelle pris, og [vilkårene](https://devantler.tech/da/terms/) forklarer, hvad der er med.
+Valgfri hosting dækker drift, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse til en fast månedspris. På [hjemmesidetilbuddet](https://devantler.tech/da/websites/) står den aktuelle pris, og [vilkårene](https://devantler.tech/da/terms/) forklarer, hvad der er med.
 Har du allerede en hjemmeside, kan du [skrive til os](https://devantler.tech/da/websites/#closing-title) om, hvad den skal kunne, og hvem der passer den i dag.

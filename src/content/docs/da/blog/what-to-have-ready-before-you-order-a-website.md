@@ -42,7 +42,7 @@ Noget er ikke med i en almindelig hjemmeside. Det er bedre at vide, før du best
 - **Kontaktformular, booking og onlinebetaling.** Alle tre dele kan lade sig gøre, og alle tre koster ekstra. Har du brug for noget af det, står prisen i dit tilbud, før du siger ja.
 - **Dit domæne og værktøjer fra andre.** Et domænenavn, en mailtjeneste eller et bookingsystem betaler du til den, der leverer det. Det er kun med i min pris, hvis det står i dit tilbud.
 
-Tilbuddet er skriftligt. Der står, hvad du får, hvornår du får det, og hvad det koster, før arbejdet begynder.
+Du får et skriftligt tilbud, før arbejdet begynder. Her står, hvad du får, og hvornår du får det. Du kan også se projektets pris og en eventuel månedspris.
 
 ## Tag stilling til hosting tidligt
 
@@ -55,13 +55,14 @@ Ingen af valgene er forkerte. Men det er godt at vælge tidligt, for det afgør,
 ## Det sker der, når du har skrevet
 
 1. **En gratis første samtale.** Vi gennemgår dine fem svar på mail.
-2. **Et skriftligt tilbud.** Du får omfang, tidsplan og fast pris.
-3. **Du læser det og siger ja.** Tilbuddet ligger i kundeportalen, og intet går i gang, før du har accepteret det.
-4. **Du følger med.** Du ser hjemmesiden tage form og kan sige til undervejs.
+2. **Et skriftligt tilbud.** Du ser projektets pris og en eventuel månedspris.
+3. **Du gennemgår tilbuddet.** Passer det dig, kan du acceptere det i kundeportalen.
+4. **Du bestiller.** Gennemgå bestillingen i portalen, og vælg “Bestil med betalingspligt”.
+5. **Du følger med.** Du ser hjemmesiden tage form og kan sige til undervejs.
 
 ## Næste skridt
 
-Skriv dine fem svar ned, og send dem. Den første samtale er gratis, og du binder dig ikke til noget.
+Vælg “Skriv om din hjemmeside på mail” på siden om hjemmesider. Mailen åbner med andre spørgsmål. Sæt dine fem svar ind under dem. Den første samtale er gratis, og du binder dig ikke til noget.
 
 Du kan også se [alt om en hjemmeside til fast pris](https://devantler.tech/da/websites/) først.
 

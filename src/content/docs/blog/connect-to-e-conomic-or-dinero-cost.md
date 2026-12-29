@@ -33,7 +33,7 @@ If it does the job, you are done.
 
 ## Then: does your plan allow it?
 
-A connection needs access to your accounts, and the cheapest plans don't give it. This is how it was in December 2026:
+A connection needs access to your accounts. The cheapest plans may limit that access. Here is how it worked in December 2026.
 
 - **e-conomic:** apps that create invoices or entries need [Plus or a larger plan](https://www.e-conomic.dk/support/artikler/priser-og-pakker-i-e-conomic-ny). On Basis, apps can only read, apart from payroll and year-end tools.
 - **Dinero:** you need [Pro or Total](https://developer.dinero.dk/documentation/personal-integration/), and Dinero has to approve the request for access.
@@ -74,6 +74,6 @@ The questions above come from that work. The code is public in [Bookkeeper](http
 
 Write down which system the information comes from, what should end up in the accounts, and how many there are in a normal month. Tell me which plan you have as well.
 
-The first conversation is free. If a ready-made app is enough, I'll say so. If not, you get a written proposal with a fixed price before you decide.
+The first conversation is free. If a ready-made app is enough, I'll say so. If I can take on your project, I'll send you a written proposal with a fixed price before you decide.
 
 [See how I work and find the current prices](https://devantler.tech/integrations/)
