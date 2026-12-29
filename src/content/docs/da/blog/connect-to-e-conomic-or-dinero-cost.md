@@ -12,7 +12,7 @@ Det afhænger af, om nogen allerede har lavet den forbindelse, du mangler. Så b
 
 Begge systemer har en liste over apps og integrationer, som andre har lavet. Søg efter navnet på din webshop, dit bookingsystem eller dit timesystem på [e-conomics liste](https://www.e-conomic.dk/apps-og-udvidelser) eller [Dineros liste](https://dinero.dk/integrationer/).
 
-Findes den, så prøv den, før du beder nogen om at bygge noget. Du betaler som regel et fast beløb om måneden, og leverandøren passer den. Undersøg tre ting i prøveperioden:
+Findes den, så prøv den, før du beder nogen om at bygge noget. Du betaler som regel hver måned, og leverandøren passer den. Undersøg tre ting i prøveperioden:
 
 - Flytter den det, du har brug for, også refusioner og kreditnotaer?
 - Lander momsen det rigtige sted? Prøv også et salg til udlandet, hvis du har den slags.
@@ -22,7 +22,7 @@ Løser den opgaven, er du færdig.
 
 ## Så: Giver din pakke lov til det?
 
-En forbindelse skal have adgang til dit regnskab, og det får den ikke på de billigste pakker. Sådan var det i december 2026:
+En forbindelse skal have adgang til dit regnskab. De billigste pakker kan begrænse adgangen. Sådan var det i december 2026.
 
 - **e-conomic:** Apps, der opretter fakturaer eller posteringer, kræver [Plus eller en større pakke](https://www.e-conomic.dk/support/artikler/priser-og-pakker-i-e-conomic-ny). På Basis kan apps kun læse, bortset fra løn- og årsafslutningsprogrammer.
 - **Dinero:** Du skal have [Pro eller Total](https://developer.dinero.dk/documentation/personal-integration/), og Dinero skal godkende, at du får adgang.
@@ -63,6 +63,6 @@ Spørgsmålene ovenfor kommer fra det arbejde. Koden ligger åbent i [Bookkeeper
 
 Skriv ned, hvilket system oplysningerne kommer fra, hvad der skal ende i regnskabet, og hvor mange der er på en almindelig måned. Skriv også, hvilken pakke du har.
 
-Den første samtale er gratis. Er en færdig app nok, siger jeg det. Er den ikke, får du et skriftligt tilbud med en fast pris, før du beslutter dig.
+Den første samtale er gratis. Er en færdig app nok, siger jeg det. Kan jeg tage opgaven, får du et skriftligt tilbud med en fast pris, før du beslutter dig.
 
 [Se, hvordan jeg arbejder, og find de aktuelle priser](https://devantler.tech/da/integrations/)

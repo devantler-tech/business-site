@@ -61,6 +61,6 @@ På [siden om integrationer](https://devantler.tech/da/integrations/) kan du se,
 
 ## Næste skridt
 
-Beskriv opgaven på tre linjer: hvad der sker i dag, hvilke to systemer det drejer sig om, og hvor tit du gør det. Send dem til mig. Den første samtale er gratis, og hvis en indstilling eller en færdig forbindelse er nok, siger jeg det.
+Skriv, hvordan arbejdet foregår i dag, og hvilke systemer der skal sende og modtage oplysningerne. Du kan også skrive, hvornår det skal være klar. Den første samtale er gratis. Hvis en indstilling eller en færdig forbindelse er nok, siger jeg det.
 
 [Beskriv din arbejdsgang](https://devantler.tech/da/integrations/)
