@@ -128,12 +128,16 @@ func (s *Foundation) SyncCardPace(ctx context.Context) error {
 func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candidate cardPaceCandidate) error {
 	args := func() []any { return cardPaceMonthArgs(cfg.Now(), candidate.Order) }
 	return s.changeDueCardPace(ctx, candidate, dueCardPace, args, "portal_card_pace_applications", func(tx pgx.Tx, o projectOrder) (bool, error) {
-		if o.ID != candidate.Order || o.Withdrawn != nil || o.End != nil {
+		if o.ID != candidate.Order || o.Withdrawn != nil || o.End != nil && o.End.EndedAt != nil {
 			return false, nil
 		}
 		job, err := readCardPaceJob(ctx, tx, o, candidate.Change, cfg.TaxRate)
-		if err != nil {
+		if err != nil || !o.billsIn(job.RenewAt) {
 			return false, err
+		}
+		// During notice, keep the agreed renewal and Stripe's cancellation date.
+		if o.End != nil && o.End.CancelAt != nil {
+			job.CancelAt = *o.End.CancelAt
 		}
 		if !s.cardPaceReady(ctx) || s.cardBilling() != cfg {
 			return false, nil

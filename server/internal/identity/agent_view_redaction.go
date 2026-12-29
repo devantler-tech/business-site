@@ -163,7 +163,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Identity": agentSafe, "InvoiceCurrency": agentFreeText, "Period": agentSafe, "Reference": agentSafe, "Reversal": agentSafe, "State": agentSafe,
 	},
 	// A checkout link is a live payment page for the customer.
-	reflect.TypeFor[orderCheckout]():  {"Purpose": agentSafe, "State": agentSafe, "URL": agentIdentifier},
+	reflect.TypeFor[orderCheckout]():  {"Purpose": agentSafe, "State": agentSafe, "URL": agentIdentifier, "MonthlyPeriod": agentSafe},
 	reflect.TypeFor[orderEnd]():       {"Source": agentSafe},
 	reflect.TypeFor[orderMailState](): {"Kind": agentSafe, "Period": agentSafe},
 	reflect.TypeFor[orderPaceChange](): {

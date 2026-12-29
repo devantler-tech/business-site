@@ -93,6 +93,16 @@ func (o projectOrder) BaseMonthlyDKK() int64 {
 func (o projectOrder) OneTimeDKK() int64 { return o.OneTimeMinor / 100 }
 func (o projectOrder) MonthlyDKK() int64 { return o.MonthlyMinor / 100 }
 
+// CardMonthlyDKK shows the subscription's price for the payment on the receipt.
+// The original order keeps the amount agreed at checkout.
+func (o projectOrder) CardMonthlyDKK(period string) int64 {
+	if period == "" {
+		return o.MonthlyDKK()
+	}
+	gross, _ := o.monthlyPricing(period)
+	return gross / 100
+}
+
 // monthlyAmount is what an order charges a month from Month on.
 type monthlyAmount struct {
 	Month string
@@ -446,6 +456,10 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	if pace != nil && !mc.PaceEarlyStart {
 		return projectOrder{}, errPaceStartRequired
+	}
+	if pace != nil && collection == "card" {
+		baseReady := ready
+		ready = func(ctx context.Context) bool { return baseReady(ctx) && s.offersCardPace(ctx) }
 	}
 	// The order takes the client's launch place, if one is open, at the price
 	// the client was shown; if the last place went or the offer ended in between, the client
