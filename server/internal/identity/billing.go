@@ -479,7 +479,7 @@ func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now 
 // invoiceContact is the customer's Numina contact. Customers abroad pay by card only,
 // so an invoice never sends their details there: it uses a linked contact or is held.
 func (s *Foundation) invoiceContact(ctx context.Context, api NuminaAPI, client string) (string, error) {
-	id, err := s.numinaContact(ctx, api, client, func(b billingDetails) bool { return !euCountry(b.Country) }, s.invoiceBillingReady, nil)
+	id, err := numinaContact(ctx, s.pool, api, client, func(b billingDetails) bool { return !euCountry(b.Country) }, s.invoiceBillingReady, nil)
 	if !errors.Is(err, errDetailsNotPermitted) {
 		return id, err
 	}

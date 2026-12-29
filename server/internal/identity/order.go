@@ -250,40 +250,6 @@ func namesPace(addonValues []string) bool {
 	})
 }
 
-// acceptedQuote is the quote behind this acceptance of the customer's own request, if it is current:
-// the quote is still shared and the request is not cancelled.
-func (s *Foundation) acceptedQuote(ctx context.Context, p Principal, request, acceptance string) (projectProposal, bool) {
-	client, err := s.requestClient(ctx, p)
-	if err != nil {
-		return projectProposal{}, false
-	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return projectProposal{}, false
-	}
-	defer rollbackProposalWrite(ctx, tx)
-	history, _, err := proposalAcceptanceHistory(ctx, tx, request, client)
-	if err != nil {
-		return projectProposal{}, false
-	}
-	i := slices.IndexFunc(history, func(a proposalAcceptance) bool { return a.ID == acceptance && a.Current })
-	if i < 0 {
-		return projectProposal{}, false
-	}
-	return history[i].Proposal, true
-}
-
-// orderFromAbroadFits reports that an order from another EU country can still be placed,
-// so the customer's details may go to Numina first. A launch discount lowers the price, so
-// then only the order itself knows whether the yearly limit has room.
-func (s *Foundation) orderFromAbroadFits(ctx context.Context, p Principal, request, acceptance string, sale saleVAT, launch bool) bool {
-	quote, ok := s.acceptedQuote(ctx, p, request, acceptance)
-	if !ok || sale.Treatment != vatEUPrivate || launch {
-		return ok
-	}
-	return euPrivateRoom(ctx, s.pool, quote.OneTimeMinor, quote.MonthlyMinor) == nil
-}
-
 // placeOrder binds the client's current acceptance to one collection path. An
 // identical retry returns the existing order; a different path conflicts.
 func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance, collection string, earlyStart, launch, updateAcknowledged bool, addonValues []string, mc mailContext, selection appointmentOrderSelection) (projectOrder, error) {
@@ -307,10 +273,6 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			return projectOrder{}, err
 		}
 		sale, saleErr = s.saleFor(ctx, client)
-	}
-	// An order that cannot be placed must not leave details in Numina.
-	if saleErr == nil && sale.Key() == mc.VAT && s.orderIntakeReady(ctx) && (!sale.Abroad() || (collection == "card" && !appointment && !namesPace(addonValues) && s.orderFromAbroadFits(ctx, p, id, acceptance, sale, launch))) {
-		s.prepareBillingContact(ctx, p, collection, sale)
 	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
 	if err != nil {
@@ -422,14 +384,11 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		}
 	}
 	if sale.Abroad() {
-		if collection != "card" || appointment {
+		if collection != "card" || appointment || namesPace(addonValues) {
 			return projectOrder{}, ErrDenied
 		}
 		baseReady := ready
 		ready = func(ctx context.Context) bool { return baseReady(ctx) && s.euSalesReady(ctx) }
-	}
-	if collection == "card" && !s.cardCountryConfirmed(ctx, tx, client, sale) {
-		return projectOrder{}, ErrDenied
 	}
 	proposalHash, err := proposalContentHash(current.Proposal)
 	if err != nil {
@@ -470,9 +429,6 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	var pace *orderAddon
 	if !internal {
 		addons, pace = splitPaceChoice(addons)
-	}
-	if pace != nil && sale.Abroad() {
-		return projectOrder{}, errProposalConflict
 	}
 	if pace != nil && !mc.PaceEarlyStart {
 		return projectOrder{}, errPaceStartRequired
@@ -601,7 +557,19 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if err != nil {
 		return projectOrder{}, errTriageStorage
 	}
-	return saved, s.commitNewOrder(ctx, p, tx, ready, heldUntil)
+	var prepare func() error
+	if collection == "card" {
+		prepare = func() error { return s.prepareCardOrderContact(ctx, tx, p, client, sale) }
+	}
+	if err = s.commitNewOrder(ctx, p, tx, ready, heldUntil, prepare); err != nil {
+		return saved, err
+	}
+	if collection == "invoice" {
+		// Invoices can be held for missing billing details, so contact
+		// preparation can follow the commit on this path.
+		logOrderContactError(collection, s.prepareBillingContact(ctx, s.pool, p, client, collection, sale))
+	}
+	return saved, nil
 }
 
 // readOrderTx reads the request's order and its charges inside a scoped,
@@ -721,9 +689,24 @@ func (s *Foundation) commitOrder(ctx context.Context, p Principal, tx pgx.Tx, re
 
 // A new order and its confirmation need open intake and, for appointments,
 // a live hold. A retry of a committed order uses commitOrder.
-func (s *Foundation) commitNewOrder(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool, heldUntil *time.Time) error {
-	return s.commitOrderGuarded(ctx, p, tx, ready, func() error {
+func (s *Foundation) commitNewOrder(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool, heldUntil *time.Time, prepare func() error) error {
+	checkpoint := func() error {
+		if !s.orderIntakeReady(ctx) {
+			return errOrderIntakePaused
+		}
+		if !ready(ctx) {
+			return ErrDenied
+		}
 		return checkPaidOrderHold(ctx, tx, heldUntil)
+	}
+	return s.commitClientProposalGuarded(ctx, p, tx, time.Time{}, func() error {
+		if err := checkpoint(); err != nil || prepare == nil {
+			return err
+		}
+		if err := prepare(); err != nil {
+			return err
+		}
+		return checkpoint()
 	})
 }
 
