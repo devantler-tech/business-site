@@ -47,3 +47,37 @@ func TestStoppedProjectCodeWithoutDelivery(t *testing.T) {
 		}
 	}
 }
+
+func TestOperatorCodeHandoff(t *testing.T) {
+	for _, lang := range []string{"en", "da"} {
+		page := triagePageData{pageData: pageData{Lang: lang}, Detail: true, Requests: []projectRequest{{ID: proposalRequestID, Ordered: true}}}
+		for _, tc := range []struct{ state, en, da string }{
+			{"missing-repository", "Record the repository", "Gem projektets repository"},
+			{"pending", "Check the payment", "Kontrollér betalingen"},
+			{"unavailable", "Check access", "Kontrollér adgangen"},
+			{"ready", "ready to download", "klar til at hente"},
+			{"omitted", "left out", "udeladt"},
+			{"collected", "Code handed over", "Koden er overdraget"},
+			{"", "", ""},
+		} {
+			page.Progress.CodeHandoff = nil
+			if tc.state != "" {
+				page.Progress.CodeHandoff = &projectCodeHandoff{State: tc.state}
+			}
+			var out strings.Builder
+			if err := browserPage.ExecuteTemplate(&out, "triage.html", page); err != nil {
+				t.Fatal(err)
+			}
+			want := tc.en
+			if lang == "da" {
+				want = tc.da
+			}
+			body := out.String()
+			if strings.Contains(body, `id="project-code-handoff"`) != (tc.state != "") || !strings.Contains(body, want) ||
+				strings.Contains(body, `id="project-repository"`) != (tc.state == "missing-repository") ||
+				strings.Contains(body, codeOffer) || strings.Contains(body, `id="project-news"`) {
+				t.Errorf("%s/%s: expected one operator handover status and no customer download", lang, tc.state)
+			}
+		}
+	}
+}

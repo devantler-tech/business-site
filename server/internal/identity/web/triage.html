@@ -183,9 +183,30 @@
 {{if and .Boundary (not .PracticeRequests) (not .OfferOrdered)}}<p>{{.Boundary}}. {{if eq .Lang `da`}}At læse en forespørgsel godkender ikke arbejde.{{else}}Reading a request does not approve work.{{end}}</p>{{end}}
 {{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}
 {{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}
-{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable .Progress.RepositoryEditable}}
+{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable .Progress.RepositoryEditable .Progress.CodeHandoff}}
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
+  {{with .Progress.CodeHandoff}}{{/* cspell:words overdraget overdragelsen stoppede hentet udeladt kender hentes */}}
+  <div id="project-code-handoff">
+    <h3>{{if eq .State "collected"}}{{if eq $.Lang "da"}}Koden er overdraget{{else}}Code handed over{{end}}{{else}}{{if eq $.Lang "da"}}Overdragelsen af koden er ikke færdig{{else}}Code handover incomplete{{end}}{{end}}</h3>
+    <p>
+    {{if eq .State "missing-repository"}}
+      {{if eq $.Lang "da"}}Gem projektets repository.{{else}}Record the repository for this project.{{end}}
+    {{else if eq .State "pending"}}
+      {{if eq $.Lang "da"}}Kontrollér betalingen for det arbejde, der blev udført, før projektet stoppede.{{else}}Check the payment for the work done before the project stopped.{{end}}
+    {{else if eq .State "ready"}}
+      {{if eq $.Lang "da"}}Koden er klar til at hente. Ingen har hentet den endnu.{{else}}The code is ready to download. No download has been recorded yet.{{end}}
+    {{else if eq .State "omitted"}}
+      {{if eq $.Lang "da"}}Koden er hentet, men noget arbejde blev udeladt. Kontrollér, hvilke ændringer der hører til projektet, og hvad kunden har betalt for.{{else}}Some work was left out of the download. Check which changes belong to this project and what the customer paid for.{{end}}
+    {{else if eq .State "collected"}}
+      {{if eq $.Lang "da"}}Koden er hentet. Vi kender ikke til noget, der mangler.{{else}}A download was recorded with no known omissions.{{end}}
+    {{else}}
+      {{if eq $.Lang "da"}}Kontrollér adgangen til projektets repository og kundens arbejdsområde.{{else}}Check access to the project repository and the customer’s workspace.{{end}}
+    {{end}}
+    </p>
+    {{if and .Until (or (eq .State "ready") (eq .State "omitted") (eq .State "collected"))}}{{template "code-collection-date" $}}{{end}}
+  </div>
+  {{end}}
   {{if .Progress.HasActivity}}{{template "project-progress-entries" .}}{{end}}
   {{if .Progress.DeliveryLate}}<p class="form-error" role="status">{{if eq .Lang `da`}}Leveringsfristen er overskredet. Skriv til kunden, hvornår projektet er klar.{{else}}The agreed delivery date has passed. Write to the customer and say when the project will be ready.{{end}}</p>{{end}}
   {{with .Progress.Mail}}<p>{{if eq . `sent`}}{{if eq $.Lang `da`}}Kunden har fået en e-mail om det.{{else}}The customer has been emailed about this.{{end}}{{else if eq . `queued`}}{{if eq $.Lang `da`}}E-mailen til kunden er på vej.{{else}}The email to the customer is on its way.{{end}}{{else if eq . `retrying`}}{{if eq $.Lang `da`}}E-mailen til kunden kunne ikke sendes. Portalen prøver igen.{{else}}The email to the customer could not be sent. The portal will try again.{{end}}{{else if eq . `unconfirmed`}}{{if eq $.Lang `da`}}Det er usikkert, om e-mailen til kunden nåede frem. Skriv selv til kunden.{{else}}It is uncertain whether the email reached the customer. Write to them yourself.{{end}}{{else}}{{if eq $.Lang `da`}}Kunden har ikke fået en e-mail om det.{{else}}The customer was not emailed about this.{{end}}{{end}}</p>{{end}}
@@ -270,9 +291,9 @@
   </details>
   {{end}}
   {{end}}
-  {{- if .Progress.RepositoryEditable}}{{/* cspell:words agenterne arbejder hente koden udfyldt herfra */}}
+  {{- if or .Progress.RepositoryEditable (and .Progress.CodeHandoff (eq .Progress.CodeHandoff.State "missing-repository"))}}{{/* cspell:words agenterne arbejder hente koden udfyldt herfra */}}
   <h3 id="project-repository">{{if eq .Lang `da`}}Projektets repository{{else}}Project repository{{end}}</h3>
-  <p>{{if .Progress.Repository}}{{if eq .Lang `da`}}Agenterne arbejder her, og kunden kan hente koden herfra, når projektet er leveret.{{else}}Agents work here, and the customer can download the code from here once the project is delivered.{{end}}{{else}}{{if eq .Lang `da`}}Agenterne kan først begynde på projektet, når feltet er udfyldt.{{else}}Agents can’t start on the project until this is filled in.{{end}}{{end}} {{if eq .Lang `da`}}Kunden får ikke besked.{{else}}The customer isn’t told.{{end}}</p>
+  <p>{{if .Progress.CodeHandoff}}{{if eq .Lang `da`}}Koden hentes herfra.{{else}}This is the source for the code download.{{end}}{{else if .Progress.Repository}}{{if eq .Lang `da`}}Agenterne arbejder her, og kunden kan hente koden herfra, når projektet er leveret.{{else}}Agents work here, and the customer can download the code from here once the project is delivered.{{end}}{{else}}{{if eq .Lang `da`}}Agenterne kan først begynde på projektet, når feltet er udfyldt.{{else}}Agents can’t start on the project until this is filled in.{{end}}{{end}} {{if eq .Lang `da`}}Kunden får ikke besked.{{else}}The customer isn’t told.{{end}}</p>
   <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/repository">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="lang" value="{{.Lang}}">

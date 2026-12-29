@@ -74,11 +74,20 @@ func (s *Foundation) recordProjectRepository(ctx context.Context, p Principal, i
 		return errRepositoryRefused
 	}
 	if repository != current {
+		// Once work stops, a missing repository can still be supplied for collection.
+		var missing bool
+		if current == "" && s.projectCodeReady(review.ctx) && s.collectionEnabled(review.ctx) {
+			_, status, err := readCollection(review.ctx, review.tx, p, review.client, id, true)
+			if err != nil {
+				return err
+			}
+			missing = status != nil && status.State == "missing-repository"
+		}
 		tag, err := review.tx.Exec(review.ctx, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
  SELECT $1,$2,$3,$4,$5 WHERE EXISTS(SELECT 1 FROM portal_orders WHERE (request_id,client_id)=($1,$2))
-  AND NOT EXISTS(SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))
+  AND ($6 OR NOT EXISTS(SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2)))
   AND NOT EXISTS(SELECT 1 FROM portal_workspace_settings WHERE workspace_id=$2 AND closed_at IS NOT NULL)`,
-			id, review.client, repository, p.issuer, p.subject)
+			id, review.client, repository, p.issuer, p.subject, missing)
 		if err != nil {
 			return errTriageStorage
 		}

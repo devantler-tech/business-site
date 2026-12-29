@@ -285,6 +285,10 @@ read-only login. Apply [migration v138](MIGRATIONS.md#v138-records-the-code-a-cu
   the credential formats listed above and refuses the download if it finds one or a private
   settings file. Keep credentials out of the repository. The checks cannot recognize every
   possible secret or look inside nested archives.
+- The operator sees what is missing under **Project updates** or **Status for projektet**.
+  The portal records all included revisions and whether it left work out. An older download
+  or a download with omissions does not count as a complete handover. The receipt records
+  the portal sending the download, not the customer opening it.
 - The workspace stays open for at least 30 days from the latest delivery, stop or hosting end
   while eligible code remains uncollected. A member can still download afterwards while the
   workspace stays open. This exports source code only. It does not move a repository, end

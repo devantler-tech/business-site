@@ -328,6 +328,12 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 	if page.Repository, err = readProjectRepository(review.ctx, review.tx, id, review.client); err != nil {
 		return projectProgressPage{}, err
 	}
+	if s.projectCodeReady(review.ctx) && s.collectionEnabled(review.ctx) {
+		_, page.CodeHandoff, err = readCollection(review.ctx, review.tx, p, review.client, id, true)
+		if err != nil {
+			return projectProgressPage{}, err
+		}
+	}
 	if page.NewsAvailable = s.newsReady(review.ctx); page.NewsAvailable {
 		if page.News, err = readNewsSite(review.ctx, review.tx, id, review.client); err != nil {
 			return projectProgressPage{}, err

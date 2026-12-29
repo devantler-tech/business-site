@@ -108,6 +108,47 @@ func TestCodeCollectionRechecksThePaidWork(t *testing.T) {
 	}
 }
 
+func TestCodeCollectionProtectsAStoppedWorkspace(t *testing.T) {
+	b, code := paidCollection(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, endProject)
+	customer := b.client
+	operator := triageSignIn(t, b, "collection-operator", "operator-workspace", "operator")
+	verify := func(owed bool, want string) {
+		t.Helper()
+		tx, err := b.pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rollbackProposalWrite(t.Context(), tx)
+		if got, err := b.svc.codeStillOwed(t.Context(), tx, "private-client-key"); err != nil || got != owed {
+			t.Fatalf("collection wait = %v, want %v (%v)", got, owed, err)
+		}
+		b.client = operator
+		if body := mustPage(t, b, progressOperatorPath+"?lang=en"); !strings.Contains(body, want) || strings.Contains(body, codeOffer) {
+			t.Fatalf("unexpected operator handover state, expected %q", want)
+		}
+		b.client = customer
+	}
+	verify(true, "ready to download")
+	for _, omitted := range []bool{true, false} {
+		code.omitted = omitted
+		collectDeliveredCode(t, b)
+		if omitted {
+			verify(true, "left out")
+		} else {
+			verify(false, "Code handed over")
+		}
+	}
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())::date,'stripe' FROM portal_orders`)
+	verify(true, "ready to download")
+	fixtureExec(t, owner, `DELETE FROM portal_order_ends;
+ DELETE FROM portal_code_downloads;
+ UPDATE portal_request_closures SET closed_at=now()-interval '31 days'`)
+	verify(false, "ready to download")
+	collectDeliveredCode(t, b)
+}
+
 func TestCodeCollectionOnlyForThePaidProject(t *testing.T) {
 	b, code := paidCollection(t)
 	owner := migrationDB(t)
@@ -129,6 +170,18 @@ func TestCodeCollectionOnlyForThePaidProject(t *testing.T) {
 	b.client = customer
 	fixtureExec(t, owner, `UPDATE portal_order_charges SET state='booked',settled_at=NULL`)
 	denied()
+}
+
+func TestCodeCollectionCanSupplyAMissingRepositoryAfterClosure(t *testing.T) {
+	b, _ := paidCollection(t)
+	fixtureExec(t, migrationDB(t), endProject+"; DELETE FROM portal_work_targets")
+	customer := b.client
+	b.client = triageSignIn(t, b, "stopped-project-operator", "operator-workspace", "operator")
+	if status := submitRepository(t, b, "fictional-project"); status != http.StatusSeeOther {
+		t.Fatal("could not supply a missing repository", status)
+	}
+	b.client = customer
+	collectDeliveredCode(t, b)
 }
 
 func TestCodeCollectionAfterPartialDelivery(t *testing.T) {
