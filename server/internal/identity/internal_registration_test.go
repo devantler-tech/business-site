@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -8,6 +9,10 @@ import (
 	"testing"
 	"time"
 )
+
+// internalApplications is what khoistApplicationFile lists.
+var internalApplications = []internalApplication{{Key: "khoist-documentation", Title: "KHoist documentation", Product: "website",
+	Address: "https://khoist.devantler.tech/", Repository: "devantler-tech/khoist", Pace: "pace-slow"}}
 
 func registrationFlags(t *testing.T, b *browserFixture, registration bool) {
 	t.Helper()
@@ -96,12 +101,27 @@ func TestInternalOrderRegistersAnApplicationWithoutAnyoneOrCost(t *testing.T) {
 		t.Fatal("the registration started while it was off")
 	}
 	registrationFlags(t, b, true)
-	expectRegistration(t, b, nil)
+	// The portal reads the file again and again, so the second time nothing is new.
+	run, stop := context.WithCancel(t.Context())
+	defer stop()
+	reads := 0
+	if err := b.svc.LinkApplicationFiles(fixtureFiles{
+		names: []string{"devantler-tech/khoist"},
+		files: map[string]string{"devantler-tech/khoist": khoistApplicationFile},
+		read: func() {
+			if reads++; reads == 3 {
+				stop()
+			}
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b.svc.RunInternalRegistration(run, time.Millisecond)
 	state := registered(t, b)
 	if state.Order == "" || !state.TakenOver || state.Repository != "devantler-tech/khoist" {
 		t.Fatalf("the application is not registered: %+v", state)
 	}
-	b.svc.RunInternalRegistration(t.Context(), time.Hour) // stops by itself, because everything is registered
+	expectRegistration(t, b, nil)
 	if again := registered(t, b); again != state {
 		t.Fatalf("a second run changed the registration: %+v", again)
 	}
@@ -231,25 +251,6 @@ func TestInternalOrderRegistrationNeverSharesAPersonsDraft(t *testing.T) {
 	expectRegistration(t, b, errRegistrationWaits)
 	if state := registered(t, b); state.Event != 0 || state.Acceptance != "" || state.Order != "" {
 		t.Fatalf("the registration went on with a person's draft: %+v", state)
-	}
-}
-
-func TestInternalApplicationsAreComplete(t *testing.T) {
-	seen := map[string]bool{}
-	for _, a := range internalApplications {
-		if seen[a.Key] || a.Key == "" {
-			t.Errorf("%q is not the key of one application", a.Key)
-		}
-		seen[a.Key] = true
-		if _, ok := generatedProposal(a.Product, a.Title, "en", false); !ok || !validRequestText(a.Title, 120, false) {
-			t.Errorf("%s has no title or product that the portal offers", a.Key)
-		}
-		if !projectRepositoryName.MatchString(a.Repository) || !strings.HasPrefix(a.Address, "https://") {
-			t.Errorf("%s has no repository of ours or no address", a.Key)
-		}
-		if pace, known := findAddon(a.Pace); a.Pace != "" && (!known || pace.Tier == "") {
-			t.Errorf("%s has the unknown Pace %q", a.Key, a.Pace)
-		}
 	}
 }
 

@@ -26,7 +26,7 @@ func TestAnApplicationFileNamesWhatItsRepositoryHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The first one is what the portal registers from its own list today.
+	// The first one is what the registration tests expect.
 	want := []internalApplication{internalApplications[0], {Key: "guide", Title: "Guide: the short one", Product: "app",
 		Address: "https://guide.example.test:8443/start", Repository: "devantler-tech/khoist"}}
 	if !slices.Equal(got, want) {

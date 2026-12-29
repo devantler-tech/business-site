@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"testing"
 )
 
@@ -78,6 +79,22 @@ func TestFileRefusesWhatItCannotName(t *testing.T) {
 	for _, path := range []string{"", ".", "/" + fixturePath, "../" + fixturePath, ".github/../" + fixturePath} {
 		if _, _, err := client.File(t.Context(), fixtureRepository, path); !errors.Is(err, ErrUnavailable) {
 			t.Errorf("path %q gave %v", path, err)
+		}
+	}
+}
+
+func TestRepositoriesNamesWhatThePolicyReaches(t *testing.T) {
+	got, err := checked(t, nil, fixturePolicy, fixtureReached).Repositories(t.Context())
+	if err != nil || !slices.Equal(got, []string{fixtureRepository}) {
+		t.Errorf("reached %v: %v", got, err)
+	}
+	for name, answer := range map[string]string{
+		"no answer":                    "",
+		"no list":                      "<html>",
+		"more repositories than shown": `{"total_count":101,"repositories":[{"id":7,"full_name":"` + fixtureRepository + `"}]}`,
+	} {
+		if got, err := checked(t, nil, fixturePolicy, answer).Repositories(t.Context()); !errors.Is(err, ErrUnavailable) || got != nil {
+			t.Errorf("%s gave %v: %v", name, got, err)
 		}
 	}
 }
