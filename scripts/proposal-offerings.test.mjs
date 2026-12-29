@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { launchOfferEnds } from '../src/data/schedule.mjs';
 import { createBusinessCopy, launchDiscount, launchEnds, vatInclusiveOffers } from '../src/components/business/business-copy.ts';
-import { paceHostingCopy, standardAddons } from '../src/components/business/addons.ts';
+import { addonsCopy, paceHostingCopy, standardAddons } from '../src/components/business/addons.ts';
 import { legalPage, revisedOfferPublished, termsUpdated } from '../src/components/business/legal-copy.ts';
 
 // The portal generates proposals from server/internal/identity/offerings.json
@@ -50,6 +50,21 @@ test('generated proposals carry the published launch offer and the free first co
 
 test('the portal sells exactly the published add-ons at the published prices', () => {
   assert.deepEqual(catalogue.addons, JSON.parse(JSON.stringify(standardAddons)));
+});
+
+// cspell:words månedens højeste niveau
+test('the Pace catalogue explains priority and separate payments across projects', () => {
+  for (const [lang, wait, share, payment, level] of [
+    ['en', 'seven days', 'monthly share', 'separately for each Pace plan', 'highest paid level'],
+    ['da', 'syv dage', 'månedens andel', 'hvert Pace-abonnement for sig', 'højeste betalte niveau'],
+  ]) {
+    for (const addon of standardAddons.filter(addon => addon.tier)) {
+      const { description } = addon.text[lang];
+      assert.ok(description.includes(wait) && description.includes(share), `${lang} ${addon.id} omits the priority exception`);
+    }
+    const intro = addonsCopy[lang].intro(false);
+    assert.ok(intro.includes(payment) && intro.includes(level), `${lang} omits how plans work across projects`);
+  }
 });
 
 test('proposals for the revised offer agree with both published languages', () => {

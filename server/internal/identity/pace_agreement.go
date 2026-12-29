@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/devantler-tech/business-site/server/internal/stripe"
 	"github.com/jackc/pgx/v5"
 	"github.com/open-feature/go-sdk/openfeature"
 )
@@ -238,7 +239,11 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 		now, p.issuer, p.subject, lang, fingerprint, quote.TermsHash, recipient, subject, body, !ending); err != nil {
 		return errTriageStorage
 	}
-	if o.Collection == "card" && !waiting {
+	// If Stripe is already preparing the last hosting bill, there is no
+	// future renewal to change. Reconcile any excess on the paid invoice.
+	finalBill := ending && !o.billsIn(quote.EffectiveMonth.AddDate(0, 1, 0)) &&
+		!now.Before(quote.EffectiveMonth.Add(-stripe.PaceRenewalLeadTime))
+	if o.Collection == "card" && !waiting && !finalBill {
 		if err := s.recordCardPaceIntent(ctx, tx, order, changeID, quote, now); err != nil {
 			return err
 		}
@@ -328,11 +333,11 @@ func paceConfirmationMail(quote paceChangeReview, sale saleVAT, lang, portal, re
 	if lang == "da" {
 		return "Bekræftelse af ændring af Pace", fmt.Sprintf(
 			"%s koster %s om måneden inkl. moms. Med dine nuværende tilvalg er den samlede månedspris %s inkl. moms.\n\n"+
-				"Aftalen begynder i %s. Du har bedt om, at den begynder, selv om fortrydelsesfristen ikke er udløbet. Indtil da fortsætter din nuværende aftale. Du kan fortryde i portalen. Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da, og får resten af betalingen for Pace tilbage. Bekræft i portalen, at du har modtaget denne e-mail.\n\n%s\n%s\n\n%s\n\n%s",
-			quote.Selected.Title(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
+				"Aftalen begynder i %s. Du har bedt om, at den begynder, selv om fortrydelsesfristen ikke er udløbet. Indtil da fortsætter din nuværende aftale. Du kan fortryde i portalen. Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da, og får resten af betalingen for Pace tilbage.\n\n%s\n\n%s\n%s\n\n%s\n\n%s",
+			quote.Selected.Title(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), quote.StartsLabel(lang), paceReceiptNote(lang, true), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
 	}
 	return "Pace change confirmation", fmt.Sprintf(
 		"%s costs %s a month including VAT. With your current add-ons, the monthly total is %s including VAT.\n\n"+
-			"The agreement begins in %s. You asked for it to begin even if the withdrawal period has not ended. Your current plan continues until then. You can withdraw in the portal. If you withdraw after Pace has begun, you pay for the work done before then and get back the rest of what you paid for Pace. Confirm in the portal that you received this email.\n\n%s\n%s\n\n%s\n\n%s",
-		quote.Selected.Title(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), quote.StartsLabel(lang), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
+			"The agreement begins in %s. You asked for it to begin even if the withdrawal period has not ended. Your current plan continues until then. You can withdraw in the portal. If you withdraw after Pace has begun, you pay for the work done before then and get back the rest of what you paid for Pace.\n\n%s\n\n%s\n%s\n\n%s\n\n%s",
+		quote.Selected.Title(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), quote.StartsLabel(lang), paceReceiptNote(lang, true), paceChangeTerm(lang, true), project, mailContact(lang), quote.Terms.body())
 }

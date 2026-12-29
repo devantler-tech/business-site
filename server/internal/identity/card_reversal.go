@@ -72,10 +72,11 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 	if err != nil {
 		return nil, err
 	}
-	// Refunding withdrawn Pace leaves the rest of its month paid.
+	// Refunding withdrawn or ended Pace leaves the rest of its month paid.
 	err = s.pool.QueryRow(ctx, `SELECT c.order_id,c.period,c.provider_ref,CASE WHEN $2::bigint>0 AND EXISTS (
- SELECT 1 FROM portal_pace_agreements p JOIN portal_pace_withdrawals w ON w.change_id=p.id
- WHERE p.order_id=c.order_id AND p.early_start_at IS NOT NULL AND c.period<>'acceptance' AND to_char(p.effective_month,'YYYY-MM')<=c.period)
+ SELECT 1 FROM portal_pace_agreements p LEFT JOIN portal_pace_withdrawals w ON w.change_id=p.id
+ WHERE p.order_id=c.order_id AND (p.addon_id='pace-none' OR p.early_start_at IS NOT NULL AND w.change_id IS NOT NULL)
+ AND c.period<>'acceptance' AND to_char(p.effective_month,'YYYY-MM')<=c.period)
  THEN greatest(c.gross_minor-(SELECT gross_minor FROM public.portal_pace_pricing(c.order_id,c.period,clock_timestamp())),0) ELSE 0 END
  FROM portal_order_charges c JOIN portal_orders o ON o.id=c.order_id
  WHERE o.collection='card' AND c.state='settled' AND c.provider_ref=ANY($1) ORDER BY c.period LIMIT 1`, refs, refunded).Scan(&r.Order, &r.Period, &r.Payment, &r.PaceRefundLimit)

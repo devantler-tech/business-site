@@ -1453,6 +1453,10 @@
       "words": ["tabular-nums"]
     },
     {
+      "filename": "server/internal/identity/{offerings.json,web/requests.html,pace_text_test.go,payment_attention_test.go}",
+      "words": ["andel", "foran", "højeste", "leveringsdato", "mislykkedes", "månedens", "niveau", "normalt", "projekter", "rækkefølgen", "tilbagebetalingen"]
+    },
+    {
       "filename": "server/internal/identity/offerings.json",
       "words": [
         "aftalen",

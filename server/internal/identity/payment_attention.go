@@ -111,6 +111,7 @@ const returnedCardMoney = `refunds AS (
 //     is returned. A dispute ends neither line before it is lost: an inquiry moves no
 //     money, and a won dispute gives it back.
 //   - subscription: monthly billing has ended here, but Stripe has not confirmed it.
+//   - pace-end: Stripe billed Pace after its end. Only the excess goes back.
 //
 // The one-row tables are read as subqueries, not joined: they are too small to get
 // statistics, and the planner then expects so many joined rows that PostgreSQL spends
@@ -140,6 +141,15 @@ const paymentAttentionRows = `WITH orders AS (
   EXISTS (SELECT 1 FROM portal_card_money d WHERE d.reference=u.reference AND d.dispute<>''),false,coalesce(r.failure_reason,'')
  FROM orders o JOIN portal_card_money u ON u.order_id=o.id AND u.kind='unfunded' LEFT JOIN returned r ON r.reference=u.reference
  WHERE u.amount_minor>coalesce(r.minor,0)
+ UNION ALL
+ SELECT 'pace-end',o.*,c.provider_ref,c.period,c.gross_minor-price.gross_minor-coalesce(r.minor,0),'dkk',false,
+  EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period AND v.reason='disputed'),
+  false,coalesce(r.failure_reason,'')
+ FROM orders o JOIN portal_order_charges c ON c.order_id=o.id LEFT JOIN returned r ON r.reference=c.provider_ref
+ CROSS JOIN LATERAL public.portal_pace_pricing(c.order_id,c.period,clock_timestamp()) price
+ WHERE o.collection='card' AND o.withdrawn_at IS NULL AND c.period<>'acceptance' AND c.state='settled'
+ AND EXISTS (SELECT 1 FROM portal_pace_agreements p WHERE p.order_id=o.id AND p.addon_id='pace-none' AND to_char(p.effective_month,'YYYY-MM')<=c.period)
+ AND price.addon_id IS NULL AND c.gross_minor>price.gross_minor+coalesce(r.minor,0)
  UNION ALL
  SELECT 'subscription',o.*,c.subscription_id,CASE WHEN o.withdrawn_at IS NULL THEN to_char(o.last_month,'YYYY-MM') ELSE '' END,0,'',false,false,false,''
  FROM orders o JOIN portal_card_checkouts c ON c.order_id=o.id AND c.subscription_id IS NOT NULL

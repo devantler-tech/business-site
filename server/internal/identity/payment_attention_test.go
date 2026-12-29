@@ -641,3 +641,30 @@ func TestAWithdrawalAfterTheSubscriptionEndedAsksForNothing(t *testing.T) {
 		t.Error("the operator is asked to end a subscription that has already ended")
 	}
 }
+
+func TestCardRefundFailureChangesBothCustomerPaymentRows(t *testing.T) {
+	b, fake := cardOrderFixture(t, 375000, 0)
+	placeCardOrder(t, b)
+	mustSend(t, b, "evt_paid", "checkout.session.completed", paidSession(375000, "dkk"))
+	refundSession(t, b, fake, "evt_all", 375000, 375000)
+	owner := migrationDB(t)
+	for _, tc := range []struct {
+		event  string
+		amount int64
+		en, da string
+	}{
+		{"evt_failed", 0, "refund failed", "tilbagebetalingen mislykkedes"},
+		{"evt_partial", 100000, "1,000 DKK refunded", "1.000 DKK refunderet"},
+		{"evt_replaced", 375000, "refunded", "refunderet"},
+	} {
+		fixtureExec(t, owner, `WITH e AS (INSERT INTO portal_stripe_events(id,type) VALUES($1,'refund.failed') RETURNING id)
+ INSERT INTO portal_card_refund_observations(event_id,order_id,reference,charge,amount_minor,failure_reason)
+ SELECT e.id,c.order_id,c.provider_ref,'ch_one',$2,'declined' FROM e,portal_order_charges c WHERE c.period='acceptance'`, tc.event, tc.amount)
+		for lang, want := range map[string]string{"en": tc.en, "da": tc.da} {
+			page := strings.ToLower(receipt(t, b, lang))
+			if strings.Count(page, strings.ToLower(want)) < 2 {
+				t.Errorf("%s: the charge and checkout should both say %q after %s", lang, want, tc.event)
+			}
+		}
+	}
+}

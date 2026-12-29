@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/stripe"
 )
 
 func TestCardPaceEndsBeforeTheLastHostingRenewal(t *testing.T) {
@@ -51,6 +53,77 @@ func TestCardPaceEndsBeforeTheLastHostingRenewal(t *testing.T) {
 				t.Fatalf("the last renewal did not keep just hosting and its end date: %+v", got)
 			}
 			payFixtureMonth(t, b, clock, order, last, 12500)
+		})
+	}
+}
+
+func TestCardPaceEndInTheLastMinutes(t *testing.T) {
+	for _, lead := range []time.Duration{6 * time.Minute, stripe.PaceRenewalLeadTime + time.Second, stripe.PaceRenewalLeadTime, time.Minute, time.Second} {
+		t.Run(lead.String(), func(t *testing.T) {
+			b, recorder, clock, start, order := startedCardPaceFixture(t)
+			payFixtureMonth(t, b, clock, order, start, 62500)
+			next := start.AddDate(0, 1, 0)
+			missed := lead == stripe.PaceRenewalLeadTime+time.Second
+			lastBill := lead == time.Second || missed
+			if lastBill {
+				giveHostingNotice(t, b, next)
+			}
+			*clock = next.Add(-lead)
+			for lang, note := range map[string]string{"en": "you get that amount back", "da": "får du beløbet for Pace tilbage"} {
+				expectText(t, mustPage(t, b, invoicePacePath+"?lang="+lang+"&pace="+endPaceID), note)
+			}
+			form := paceInvoiceForm(t, b, endPaceID)
+			submitPaceChange(t, b, form)
+			var end time.Time
+			if err := b.pool.QueryRow(t.Context(), `SELECT effective_month FROM portal_pace_agreements WHERE order_id=$1 AND addon_id=$2`, order, endPaceID).Scan(&end); err != nil || !end.Equal(next) {
+				t.Fatalf("the agreement charged an extra month of Pace: %v, %v", end, err)
+			}
+			// A worker can first see the end just as the safe window closes.
+			if missed {
+				*clock = next.Add(-stripe.PaceRenewalLeadTime)
+			}
+			syncCardPaceTwice(t, b)
+			if next.Sub(*clock) > stripe.PaceRenewalLeadTime {
+				if len(recorder.calls) != 2 || !recorder.calls[1].RenewAt.Equal(next) {
+					t.Fatal("missed a renewal Stripe could still change")
+				}
+				payFixtureMonth(t, b, clock, order, next, 12500)
+				return
+			}
+			if len(recorder.calls) != 1 {
+				t.Fatal("attempted to change an invoice inside the Stripe safety window")
+			}
+			// The invoice is already on its way. Only its Pace line must go back.
+			if lead == stripe.PaceRenewalLeadTime {
+				// The worker can also run before the payment event arrives.
+				*clock = next.Add(time.Minute)
+				syncCardPaceTwice(t, b)
+			}
+			payFixtureMonth(t, b, clock, order, next, 62500)
+			syncCardPaceTwice(t, b)
+			if lastBill {
+				if len(recorder.calls) != 1 || strings.Contains(receipt(t, b, "en"), "Your Pace change is awaiting confirmation from Stripe.") {
+					t.Fatal("an end on the final bill has no later Stripe renewal to change")
+				}
+			} else if len(recorder.calls) != 2 || !recorder.calls[1].RenewAt.Equal(next.AddDate(0, 1, 0)) || len(recorder.calls[1].After) != 1 || recorder.calls[1].After[0].AmountMinor != 12500 {
+				t.Fatal("Stripe did not keep just hosting for the following renewal")
+			}
+			// The refund check uses the database clock, not the simulated renewal.
+			fixtureExec(t, migrationDB(t), `UPDATE portal_pace_agreements SET accepted_at=clock_timestamp()-interval '1 second' WHERE addon_id='pace-none'`)
+			operatorFixturePage(t, b)
+			mustTellOperator(t, b, map[string]string{"en": "Refund 500 DKK for Pace", "da": "Tilbagebetal 500 DKK for Pace"})
+			period := next.Format("200601")
+			recorder.server.mu.Lock()
+			recorder.server.intents["pi_late"] = "in_plan_renewal_" + period
+			recorder.server.mu.Unlock()
+			charge := map[string]any{"id": "ch_late", "payment_intent": "pi_late", "amount_refunded": 50000}
+			if status := sendEventAt(t, b, "/portal/stripe/webhook", "evt_late_refund", "charge.refunded", charge, webhookSecret, *clock); status != http.StatusOK {
+				t.Fatal(status)
+			}
+			var reversed bool
+			if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM portal_charge_reversals WHERE order_id=$1)`, order).Scan(&reversed); err != nil || reversed || strings.Contains(operatorInbox(t, b, "en"), "Refund 500 DKK for Pace") {
+				t.Fatal("refunding Pace must clear the notice and keep hosting funded")
+			}
 		})
 	}
 }

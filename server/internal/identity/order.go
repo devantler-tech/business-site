@@ -157,6 +157,7 @@ type orderCharge struct {
 	Sent                               bool
 	Reversal                           string // refunded or disputed: no longer funds the order
 	ReturnedMinor                      int64  // what Stripe has refunded so far, if recorded
+	RefundFailed                       bool   // the bank returned none of it
 }
 
 // InvoiceTotal shows the operator which amount differs from the charge.
@@ -659,16 +660,22 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
 			return projectOrder{}, errTriageStorage
 		}
 	}
-	rows, err := tx.Query(ctx, `SELECT c.period,c.state,coalesce(c.provider_ref,''),c.identity,c.provider_number,c.gross_minor,c.sent,coalesce((SELECT min(r.reason) FROM portal_charge_reversals r WHERE r.order_id=c.order_id AND r.period=c.period),''),coalesce((SELECT max(m.amount_minor) FROM portal_card_money m WHERE m.reference=c.provider_ref AND m.kind='returned'),0) FROM portal_order_charges c WHERE c.order_id=$1 ORDER BY c.period='acceptance' DESC,c.period DESC LIMIT 120`, o.ID)
+	rows, err := tx.Query(ctx, `WITH `+returnedCardMoney+`
+ SELECT c.period,c.state,coalesce(c.provider_ref,''),c.identity,c.provider_number,c.gross_minor,c.sent,
+  coalesce((SELECT min(v.reason) FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period),''),
+  coalesce(r.minor,0),coalesce(r.minor=0 AND r.failure_reason<>'',false)
+ FROM portal_order_charges c LEFT JOIN returned r ON r.reference=c.provider_ref
+ WHERE c.order_id=$1 ORDER BY c.period='acceptance' DESC,c.period DESC LIMIT 120`, o.ID)
 	if err != nil {
 		return projectOrder{}, errTriageStorage
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var c orderCharge
-		if err = rows.Scan(&c.Period, &c.State, &c.Reference, &c.Identity, &c.Number, &c.GrossMinor, &c.Sent, &c.Reversal, &c.ReturnedMinor); err != nil {
+		if err = rows.Scan(&c.Period, &c.State, &c.Reference, &c.Identity, &c.Number, &c.GrossMinor, &c.Sent, &c.Reversal, &c.ReturnedMinor, &c.RefundFailed); err != nil {
 			return projectOrder{}, errTriageStorage
 		}
+		c.RefundFailed = c.RefundFailed && c.Reversal != "disputed"
 		o.Charges = append(o.Charges, c)
 	}
 	if rows.Err() != nil {

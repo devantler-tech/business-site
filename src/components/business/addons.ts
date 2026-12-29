@@ -13,6 +13,11 @@ export interface AddOn {
   text: { en: AddOnText, da: AddOnText }
 }
 
+const paceWait = {
+  en: 'After seven days without a turn, your request takes priority if you have some of your monthly share left. No fixed delivery date.',
+  da: 'Har dit ønske ventet syv dage på sin næste tur, kommer det foran, hvis du har noget af månedens andel tilbage. Ingen fast leveringsdato.'
+}
+
 export const standardAddons: readonly AddOn[] = [
   {
     id: 'pace-slow',
@@ -21,8 +26,8 @@ export const standardAddons: readonly AddOn[] = [
     offerings: ['website', 'app', 'service'],
     tier: 'slow',
     text: {
-      en: { title: 'Slow Pace', description: 'New features of any size, worked on one at a time. Medium and Fast Pace are served first. No delivery time is promised.' },
-      da: { title: 'Slow Pace', description: 'Nye funktioner af enhver størrelse, én ad gangen. Medium Pace og Fast Pace kommer før. Der loves ingen leveringstid.' }
+      en: { title: 'Slow Pace', description: `New features of any size, one at a time. Medium and Fast Pace usually come first. ${paceWait.en}` },
+      da: { title: 'Slow Pace', description: `Nye funktioner af enhver størrelse, én ad gangen. Medium Pace og Fast Pace kommer normalt først. ${paceWait.da}` }
     }
   },
   {
@@ -32,8 +37,8 @@ export const standardAddons: readonly AddOn[] = [
     offerings: ['website', 'app', 'service'],
     tier: 'medium',
     text: {
-      en: { title: 'Medium Pace', description: 'New features of any size, worked on one at a time. Served before Slow Pace and after Fast Pace. No delivery time is promised.' },
-      da: { title: 'Medium Pace', description: 'Nye funktioner af enhver størrelse, én ad gangen. Kommer før Slow Pace og efter Fast Pace. Der loves ingen leveringstid.' }
+      en: { title: 'Medium Pace', description: `New features of any size, one at a time. Medium Pace usually comes before Slow Pace and after Fast Pace. ${paceWait.en}` },
+      da: { title: 'Medium Pace', description: `Nye funktioner af enhver størrelse, én ad gangen. Medium Pace kommer normalt før Slow Pace og efter Fast Pace. ${paceWait.da}` }
     }
   },
   {
@@ -43,8 +48,8 @@ export const standardAddons: readonly AddOn[] = [
     offerings: ['website', 'app', 'service'],
     tier: 'fast',
     text: {
-      en: { title: 'Fast Pace', description: 'New features of any size, worked on one at a time. Served before Medium and Slow Pace. No delivery time is promised.' },
-      da: { title: 'Fast Pace', description: 'Nye funktioner af enhver størrelse, én ad gangen. Kommer før Medium Pace og Slow Pace. Der loves ingen leveringstid.' }
+      en: { title: 'Fast Pace', description: `New features of any size, one at a time. Fast Pace usually comes first. ${paceWait.en}` },
+      da: { title: 'Fast Pace', description: `Nye funktioner af enhver størrelse, én ad gangen. Fast Pace kommer normalt først. ${paceWait.da}` }
     }
   },
   {
@@ -143,13 +148,13 @@ export const standardAddons: readonly AddOn[] = [
 export const addonsCopy = {
   en: {
     title: 'Add-ons',
-    intro: (launchOffered: boolean): string => `Choose standard add-ons at fixed prices when you order. Monthly add-ons require hosting${launchOffered ? ', and the introductory discount applies only to the project price' : ''}. For ongoing feature development, choose one Pace tier. It starts, and costs money, only from the 1st of the month after the project is complete.`,
+    intro: (launchOffered: boolean): string => `Choose standard add-ons at fixed prices when you order. Monthly add-ons require hosting${launchOffered ? ', and the introductory discount applies only to the project price' : ''}. You can choose one Pace plan per project. It starts, and you start paying, no earlier than the 1st of the month after the project is marked complete. You pay separately for each Pace plan. Your highest paid level sets the priority across all projects in the workspace. We work on one feature at a time.`,
     perMonth: 'a month',
     each: 'each'
   },
   da: {
     title: 'Tilvalg',
-    intro: (launchOffered: boolean): string => `Vælg standardtilvalg til faste priser, når du bestiller. Månedlige tilvalg kræver hosting${launchOffered ? ', og introduktionsrabatten gælder kun projektprisen' : ''}. Til løbende udvikling af nye funktioner kan du vælge ét Pace-niveau. Det begynder og koster først noget fra den 1. i måneden efter, at projektet er færdigt.`,
+    intro: (launchOffered: boolean): string => `Vælg standardtilvalg til faste priser, når du bestiller. Månedlige tilvalg kræver hosting${launchOffered ? ', og introduktionsrabatten gælder kun projektprisen' : ''}. Du kan vælge ét Pace-abonnement pr. projekt. Det begynder og betales tidligst fra den 1. i måneden efter, at projektet er markeret som færdigt. Du betaler for hvert Pace-abonnement for sig. Dit højeste betalte niveau afgør rækkefølgen på tværs af alle projekter i arbejdsområdet. Vi arbejder på én funktion ad gangen.`,
     perMonth: 'om måneden',
     each: 'pr. stk.'
   }

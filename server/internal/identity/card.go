@@ -517,8 +517,11 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	}
 	// Match portal_pace_pricing at the invoice's creation time. An agreement
 	// without an early start also needs its receipt by then.
-	if err := tx.QueryRow(ctx, `SELECT gross_minor,coalesce((
- SELECT CASE WHEN a.change_id IS NULL THEN i.change_id END
+	var ended *time.Time
+	if err := tx.QueryRow(ctx, `SELECT price.gross_minor,coalesce(latest.pending,''),latest.ended
+ FROM public.portal_pace_pricing($1,$2,$3) price LEFT JOIN LATERAL (
+ SELECT CASE WHEN a.change_id IS NULL THEN i.change_id END AS pending,
+  CASE WHEN p.addon_id='pace-none' THEN p.accepted_at END AS ended
  FROM portal_pace_agreements p
  LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
  LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
@@ -528,9 +531,21 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
  AND to_char(CASE WHEN p.early_start_at IS NULL THEN coalesce(n.effective_month,p.effective_month) ELSE p.effective_month END,'YYYY-MM')<=$2
  AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id AND w.withdrawn_at<=$3)
  ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC LIMIT 1
- ),'') FROM public.portal_pace_pricing($1,$2,$3)`,
-		o.ID, period, observed).Scan(&expected, &pendingPace); err != nil {
+ ) latest ON true`,
+		o.ID, period, observed).Scan(&expected, &pendingPace, &ended); err != nil {
 		return errTriageStorage
+	}
+	// Stripe can issue the old bill before it processes an end. Only that
+	// exact bill can fund hosting. The operator returns its Pace line.
+	if ended != nil && withdrawn == nil && invoice.AmountPaid > expected {
+		var before int64
+		if err := tx.QueryRow(ctx, `SELECT gross_minor FROM public.portal_pace_pricing($1,$2,$3)`,
+			o.ID, period, ended.Add(-time.Microsecond)).Scan(&before); err != nil {
+			return errTriageStorage
+		}
+		if invoice.AmountPaid == before {
+			expected, pendingPace = before, ""
+		}
 	}
 	if withdrawn != nil || pendingPace != "" {
 		// Stripe charged the month with the withdrawn change or, when only the

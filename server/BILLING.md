@@ -380,6 +380,11 @@ the sale of paces (#891).
   price is a monthly Stripe price under `devantler-portal-<add-on>-dkk-<minor-units>`. The portal
   creates it the first time a customer agrees to it, uses it again after that, and checks it against
   the agreed tier and amount every time.
+- **Ending Pace by card.** The current billing month is the last one with Pace. Starts and
+  level changes need seven minutes before renewal. An end can still reach Stripe while more
+  than five minutes remain. After that, the worker waits for the next billing cycle and removes
+  Pace from future renewals. If the paid invoice matches the exact previous bill, hosting stays
+  paid. The operator returns the extra amount for Pace immediately in the Stripe Dashboard.
 - **Fair use.** A client with hosting has one request in progress at a time. A new request is
   refused (409, with the reason) while another of theirs is still in progress. The check
   runs in the request's own transaction under a per-client advisory lock, so two at once
@@ -524,6 +529,8 @@ the sale of paces (#891).
     or canceled attempts. The amount still owed returns to the operator's list with the
     Stripe failure reason. Later `charge.refunded` deliveries for that payment read the
     same list so a delayed event can't hide a failed refund or double-count a replacement.
+    The customer and the operator see the same total. The customer sees when a refund failed.
+    Only the operator sees the reason.
 - **Payments that need the operator.** The operator's request list and the request itself say
   what to do (`payment_attention.go`). The lines are read from the records, so they end when
   the records are in order. Nothing is refunded automatically:

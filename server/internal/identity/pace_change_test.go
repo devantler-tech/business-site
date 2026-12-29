@@ -132,7 +132,7 @@ func TestPaceChangeQuotePreservesRecordedMonthsAndOtherAddons(t *testing.T) {
 	}
 }
 
-func TestCardPaceQuoteAllowsTimeToApplyTheAgreedEnding(t *testing.T) {
+func TestCardPaceEndingKeepsTheNextRenewal(t *testing.T) {
 	renewal := time.Date(2027, 5, 1, 0, 0, 0, 0, time.UTC)
 	o := projectOrder{
 		Collection: "card", MonthlyMinor: 59900,
@@ -143,7 +143,8 @@ func TestCardPaceQuoteAllowsTimeToApplyTheAgreedEnding(t *testing.T) {
 		wantMonth         string
 	}{
 		{15 * time.Minute, "2027-05"},
-		{4 * time.Minute, "2027-06"},
+		{cardPaceConfirmationLeadTime, "2027-05"},
+		{4 * time.Minute, "2027-05"},
 	} {
 		quote := quotePaceChange(o, "website", renewal.Add(-tc.timeBeforeRenewal), []string{endPaceID}, false, true)
 		if !quote.Ending() || quote.Starts() != tc.wantMonth || quote.NewMinor != 9900 {

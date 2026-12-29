@@ -34,7 +34,8 @@ type paceChangeReview struct {
 // A running plan and the next one can both still be withdrawn.
 type paceNotice struct {
 	*orderPaceChange
-	Started, CanAcknowledge bool
+	Started, CanAcknowledge      bool
+	ReceiptNote, AfterWithdrawal string
 }
 
 const endPaceID = "pace-none"
@@ -123,11 +124,16 @@ func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, term
 		if change == nil || change.Ending() || !now.Before(change.withdrawalDeadline(o.Collection)) {
 			continue
 		}
-		review.Notices = append(review.Notices, paceNotice{
+		index := slices.IndexFunc(o.PaceChanges, func(c orderPaceChange) bool { return c.ID == change.ID })
+		notice := paceNotice{
 			orderPaceChange: change, Started: change != review.Pending,
-			CanAcknowledge: change.AwaitingReceipt() && change.ConfirmationSent &&
-				change.Issuer == buyer.issuer && change.Subject == buyer.subject && o.End == nil,
-		})
+			AfterWithdrawal: o.paceNoteWithout(index, now, p.Lang),
+		}
+		if change.AwaitingReceipt() && o.End == nil {
+			notice.ReceiptNote = paceReceiptNote(p.Lang, change.EarlyStart != nil)
+			notice.CanAcknowledge = change.ConfirmationSent && change.Issuer == buyer.issuer && change.Subject == buyer.subject
+		}
+		review.Notices = append(review.Notices, notice)
 	}
 	if review.Pending == nil && len(review.Notices) == 0 && len(review.Options) == 0 && !cardAttention && !review.AwaitingCompletion && review.Chosen == nil {
 		return
@@ -155,8 +161,17 @@ func (o projectOrder) cardPaceNeedsConfirmation(now time.Time) bool {
 	month := o.renewalMonth(now)
 	next := month.AddDate(0, 1, 0)
 	change := o.paceChangeAt(month)
-	return o.billsIn(month) && change != nil && change.AwaitingCardUpdate || slices.ContainsFunc(o.PaceChanges, func(c orderPaceChange) bool {
+	pending := change != nil && change.AwaitingCardUpdate && !(change.Ending() && o.lastBillSettled())
+	return o.billsIn(month) && pending || slices.ContainsFunc(o.PaceChanges, func(c orderPaceChange) bool {
 		return c.RevertMonth != nil && !c.Reverted && !c.RevertMonth.After(next) && o.billsIn(next)
+	})
+}
+
+// Once the final hosting bill has settled, there is no renewal left to change.
+// Any extra Pace charge still needs a refund, even without a Stripe update.
+func (o projectOrder) lastBillSettled() bool {
+	return o.End != nil && slices.ContainsFunc(o.Charges, func(c orderCharge) bool {
+		return c.Period == o.End.Last() && c.State == "settled"
 	})
 }
 
@@ -251,8 +266,8 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 	return review
 }
 
-// Pace ends before the first eligible renewal, which can move past the
-// operator's last month if Stripe is already preparing the next charge.
+// A customer can end Pace during notice if another hosting bill remains.
+// Stripe's preparation time does not extend the customer's agreement.
 func (o projectOrder) canEndPace(now time.Time) bool {
 	return o.canEndEarlier(o.nextPaceRenewal(now).AddDate(0, -1, 0))
 }
@@ -265,6 +280,13 @@ func (o projectOrder) nextPaceRenewal(now time.Time) time.Time {
 			next = recorded.AddDate(0, 1, 0)
 		}
 	}
+	return next
+}
+
+// Starts, changes and reversions need time to reach Stripe. Ending Pace
+// still takes effect after the current month, even if the invoice is on its way.
+func (o projectOrder) nextEditableRenewal(now time.Time) time.Time {
+	next := o.nextPaceRenewal(now)
 	if o.Collection == "card" && !now.Before(next.Add(-cardPaceConfirmationLeadTime)) {
 		next = next.AddDate(0, 1, 0)
 	}
@@ -274,7 +296,7 @@ func (o projectOrder) nextPaceRenewal(now time.Time) time.Time {
 // paceStart is the earliest month a new Pace can start: the next renewal, and
 // after the Danish month of completion. Cards renew at midnight UTC.
 func (o projectOrder) paceStart(now time.Time) time.Time {
-	next := o.nextPaceRenewal(now)
+	next := o.nextEditableRenewal(now)
 	if o.Completed != nil {
 		if after := firstOfNextMonth(*o.Completed); after.After(next) {
 			return after
@@ -314,7 +336,7 @@ func (c orderPaceChange) startedBy(o projectOrder, at time.Time) bool {
 }
 
 func (o projectOrder) paceRenewalAfter(now, deadline time.Time) time.Time {
-	next := o.nextPaceRenewal(now)
+	next := o.nextEditableRenewal(now)
 	lead := time.Duration(0)
 	if o.Collection == "card" {
 		lead = cardPaceConfirmationLeadTime
