@@ -394,22 +394,25 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 		return s.endCompanyCheckouts(ctx, o.ID)
 	}
 	if o.Collection == "card" {
-		return s.scheduleCardEnd(ctx, o.ID)
+		// The notice was saved. Show the retry form on a provider refusal.
+		if err := s.scheduleCardEnd(ctx, o.ID); !errors.Is(err, errCardEndUnconfirmed) {
+			return err
+		}
 	}
 	return nil
 }
 
-// The customer can shorten the notice or withdraw while Stripe is answering.
-// A caller that finds this lock taken leaves that work to the holder. Check
-// again after releasing the lock, so a change cannot fall between the check
-// and the release. A failed call for the same date waits for an explicit retry.
+var errCardEndUnconfirmed = errors.New("card billing: subscription end not confirmed")
+
+// A caller that finds the lock busy has already committed its checkout, end
+// or withdrawal. Recheck after releasing the lock so the holder also sees
+// work committed between its last read and the release.
 func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
 	for {
 		if !s.cardBillingReady(ctx) {
 			return ErrDenied
 		}
 		var locked bool
-		var attempted *monthlyCardEnd
 		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 			if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1,1869820539))`, order).Scan(&locked); err != nil {
 				return errTriageStorage
@@ -417,20 +420,19 @@ func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
 			if !locked {
 				return nil
 			}
-			var err error
-			attempted, err = pendingMonthlyEnd(ctx, tx, order)
-			if err != nil || attempted == nil {
+			end, err := pendingMonthlyEnd(ctx, tx, order)
+			if err != nil || end == nil {
 				return err
 			}
-			return s.scheduleMonthlyEnd(ctx, tx, order, *attempted)
+			return s.scheduleMonthlyEnd(ctx, tx, order, *end)
 		})
 		if !locked {
 			return err
 		}
-		if err == nil && (attempted == nil || !attempted.earlier) {
+		if err == nil {
 			var next *monthlyCardEnd
 			next, err = pendingMonthlyEnd(ctx, s.pool, order)
-			if next != nil && (attempted == nil || next.earlier) {
+			if next != nil {
 				continue
 			}
 		}
@@ -441,16 +443,12 @@ func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
 type monthlyCardEnd struct {
 	subscription string
 	last         time.Time
-	earlier      bool
 }
 
 func pendingMonthlyEnd(ctx context.Context, db queryRower, order string) (*monthlyCardEnd, error) {
 	var end monthlyCardEnd
-	err := db.QueryRow(ctx, `SELECT c.subscription_id,e.last_month,e.earlier FROM `+effectiveOrderEnds+` e
- JOIN portal_card_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
- WHERE e.order_id=$1 AND NOT EXISTS (SELECT 1 FROM `+effectiveCardCancellations+` x WHERE x.subscription_id=c.subscription_id)
- AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id)
- ORDER BY c.attempt DESC LIMIT 1`, order).Scan(&end.subscription, &end.last, &end.earlier)
+	err := db.QueryRow(ctx, `SELECT c.subscription_id,e.last_month FROM portal_order_ends e JOIN portal_card_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
+ WHERE e.order_id=$1 AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=c.subscription_id) AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id) ORDER BY c.attempt DESC LIMIT 1`, order).Scan(&end.subscription, &end.last)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -480,14 +478,9 @@ func (s *Foundation) scheduleMonthlyEnd(ctx context.Context, tx pgx.Tx, order st
 	if err != nil || scheduled && confirmed.After(at) {
 		// The operator page keeps offering to ask again.
 		log.Print("portal: card subscription end not confirmed")
-		return nil
+		return errCardEndUnconfirmed
 	}
-	// Match the reply to the request we made, even if a shorter end now exists.
-	insert := `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`
-	if end.earlier {
-		insert = `INSERT INTO portal_earlier_card_cancellations(subscription_id,order_id,cancel_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`
-	}
-	if _, err = tx.Exec(ctx, insert, end.subscription, order, confirmed); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, end.subscription, order, confirmed); err != nil {
 		return errTriageStorage
 	}
 	return nil

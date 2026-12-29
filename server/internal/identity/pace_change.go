@@ -115,7 +115,7 @@ func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, term
 		}
 	}
 	review.Chosen = chosen
-	review.AwaitingCompletion = review.Chosen == nil && canOrder && o.Completed == nil
+	review.AwaitingCompletion = review.Chosen == nil && open && purchasesReady && o.Completed == nil
 	if review.Pending == nil && review.Started == nil && len(review.Options) == 0 && !cardAttention && !review.AwaitingCompletion && review.Chosen == nil {
 		return
 	}

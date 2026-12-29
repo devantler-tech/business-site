@@ -1041,14 +1041,3 @@ them for a period. The runtime may only call it. Apply v135 to both stores befor
 The migration adds the picture of a post and a short name for it to the table of posts. Both are empty for the posts that
 are there. The runtime may change both when a customer corrects a post. Apply v136 to both stores before deploying the
 runtime.
-
-## v137 lets a customer end monthly billing before the operator's scheduled date
-
-`portal_earlier_order_ends` records the customer's last month and confirmation alongside the original operator decision.
-The month must be earlier than the one the operator recorded. `portal_earlier_card_cancellations` keeps Stripe's reply
-for that order and subscription. The original decision and Stripe reply stay intact. The runtime may only read and
-append to the two new tables. The outbox can hold a separate confirmation of the earlier end.
-
-Pace funding and work leases use the earlier end, and both records advance the work queue revision. Apply v137 to both
-stores before deploying the runtime. Once a customer chooses an earlier end, use a release that reads it for billing
-and retention, including during recovery.
