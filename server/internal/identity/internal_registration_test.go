@@ -1,0 +1,187 @@
+package identity
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+)
+
+func registrationFlags(t *testing.T, b *browserFixture, registration bool) {
+	t.Helper()
+	// The settings of the real portal, where a company order goes through a Stripe test checkout.
+	names := append(acceptanceFlagNames(), "portal-project-progress", "portal-invoice-billing", "portal-delivery-window",
+		"portal-review-preferences", "portal-review-invitations", "portal-internal-ordering", "portal-company-stripe-test", "portal-internal-registration")
+	values := make([]any, len(names))
+	for i := range values {
+		values[i] = true
+	}
+	values[len(values)-1] = registration
+	setFixturePortalFlags(t, b, names, values)
+}
+
+func registrationFixture(t *testing.T) *browserFixture {
+	t.Helper()
+	b := newCompanyOperatorFixture(t)
+	b.svc.RequireCompanyStripeCheckout()
+	registrationFlags(t, b, true)
+	return b
+}
+
+// allowOrderConfirmation gives the terms, the mail sender and the company's address.
+func allowOrderConfirmation(t *testing.T, b *browserFixture) {
+	t.Helper()
+	confirmationFixture(t, b)
+	fixtureExec(t, b.pool, `INSERT INTO portal_workspaces(id) VALUES ('devantler-tech') ON CONFLICT DO NOTHING`)
+	fixtureExec(t, b.pool, `INSERT INTO portal_contacts(client_id,name,email,revision) VALUES('devantler-tech','Fictional Company','company@example.invalid',1)`)
+}
+
+// registered reads the one registration, or an empty one.
+func registered(t *testing.T, b *browserFixture) internalRegistration {
+	t.Helper()
+	state, err := b.svc.readInternalRegistration(t.Context(), internalApplications[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
+func expectRegistration(t *testing.T, b *browserFixture, want error) {
+	t.Helper()
+	if err := b.svc.registerInternalApplications(t.Context(), internalApplications); !errors.Is(err, want) || (err == nil) != (want == nil) {
+		t.Fatalf("the registration gave %v, want %v", err, want)
+	}
+}
+
+func TestInternalOrderRegistersAnApplicationWithoutAnyoneOrCost(t *testing.T) {
+	b := registrationFixture(t)
+	allowOrderConfirmation(t, b)
+
+	expectRegistration(t, b, errRegistrationWaits) // no approval of the company workspace
+	if err := GrantCompanyWorkspace(t.Context(), migrationDB(t)); err != nil {
+		t.Fatal(err)
+	}
+	registrationFlags(t, b, false)
+	expectRegistration(t, b, errRegistrationWaits)
+	if registered(t, b).Request != "" {
+		t.Fatal("the registration started while it was off")
+	}
+	registrationFlags(t, b, true)
+	expectRegistration(t, b, nil)
+	state := registered(t, b)
+	if state.Order == "" || !state.TakenOver || state.Repository != "devantler-tech/khoist" {
+		t.Fatalf("the application is not registered: %+v", state)
+	}
+	b.svc.RunInternalRegistration(t.Context(), time.Hour) // stops by itself, because everything is registered
+	if again := registered(t, b); again != state {
+		t.Fatalf("a second run changed the registration: %+v", again)
+	}
+
+	var requests, orders, payments int
+	if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_requests),
+ (SELECT count(*) FROM portal_orders WHERE collection='internal' AND NOT company_test_checkout AND one_time_minor=0 AND monthly_minor=80000),
+ (SELECT count(*) FROM portal_order_charges)+(SELECT count(*) FROM portal_card_checkouts)+(SELECT count(*) FROM portal_company_stripe_checkouts)+
+ (SELECT count(*) FROM portal_numina_contacts)+(SELECT count(*) FROM portal_launch_places)`).Scan(&requests, &orders, &payments); err != nil ||
+		requests != 1 || orders != 1 || payments != 0 {
+		t.Fatalf("expected one free order: requests=%d orders=%d payments=%d err=%v", requests, orders, payments, err)
+	}
+	var invitations int
+	if err := migrationDB(t).QueryRow(t.Context(), `SELECT count(*) FROM portal_review_invitation_queue`).Scan(&invitations); err != nil || invitations != 0 {
+		t.Fatalf("the company is asked to review itself: %d, %v", invitations, err)
+	}
+
+	page := mustPage(t, b, "/portal/operator/requests/"+state.Request+"?lang=en")
+	for _, want := range []string{"KHoist documentation", "Taken over by Devantler Tech", "devantler-tech/khoist"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the operator's page lacks %q", want)
+		}
+	}
+	const overview = "/portal/operator?lang=en"
+	if status, _, _ := b.request(http.MethodPost, companyEnterPath+"?lang=en", url.Values{"csrf_token": {b.csrf(overview)}}, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the operator could not open the company workspace: %d", status)
+	}
+	page = mustPage(t, b, "/portal/requests/"+state.Request+"?lang=en")
+	for _, want := range []string{"0 DKK to pay", "Slow"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the company's page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, "checkout.stripe.com") || strings.Contains(page, "company-checkout") {
+		t.Error("the company is asked to pay")
+	}
+
+	// From the next month, a feature request for the application has the Pace.
+	feature := secret()
+	fixtureExec(t, b.pool, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,project_order_id)
+ VALUES($1,'devantler-tech',$1,'website','A feature','A feature for the documentation',$2)`, feature, state.Order)
+	var tier string
+	if err := migrationDB(t).QueryRow(t.Context(), `SELECT tier FROM portal_pace_funding($1,'devantler-tech',$2)`,
+		feature, firstOfNextMonth(time.Now()).AddDate(0, 0, 3)).Scan(&tier); err != nil || tier != "slow" {
+		t.Fatalf("the application's Pace is %q: %v", tier, err)
+	}
+}
+
+func TestInternalOrderRegistrationContinuesAfterAnInterruption(t *testing.T) {
+	b := registrationFixture(t)
+	grantCompanyWorkspaceFixture(t)
+	// Without terms and a mail sender, no order can be confirmed.
+	expectRegistration(t, b, errOrderConfirmation)
+	state := registered(t, b)
+	if state.Acceptance == "" || state.Order != "" {
+		t.Fatalf("the registration did not stop before its order: %+v", state)
+	}
+	allowOrderConfirmation(t, b)
+	expectRegistration(t, b, nil)
+	after := registered(t, b)
+	if after.Request != state.Request || after.Acceptance != state.Acceptance || after.Order == "" || !after.TakenOver {
+		t.Fatalf("the registration did not continue: %+v, then %+v", state, after)
+	}
+}
+
+func TestInternalOrderRegistrationLeavesWhatAPersonDecided(t *testing.T) {
+	b := registrationFixture(t)
+	grantCompanyWorkspaceFixture(t)
+	expectRegistration(t, b, errOrderConfirmation)
+	allowOrderConfirmation(t, b)
+	id := registered(t, b).Request
+	operator, _, err := b.svc.internalRegistrationActors(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.persistVisibilityChecked(t.Context(), operator, id, visibilityDecision{
+		Action: "withdraw", ExpectedEvent: 1, Proposal: 1, ExpectedProposal: 1, Key: secret(),
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	expectRegistration(t, b, errRegistrationWaits)
+	if state := registered(t, b); state.Order != "" || state.Event != 2 {
+		t.Fatalf("a withdrawn offer was ordered: %+v", state)
+	}
+	fixtureExec(t, b.pool, `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject) VALUES($1,'devantler-tech',$2,$3)`,
+		id, operator.issuer, operator.subject)
+	expectRegistration(t, b, nil)
+	if state := registered(t, b); state.Order != "" || !state.Closed {
+		t.Fatalf("a closed project was ordered: %+v", state)
+	}
+}
+
+func TestInternalApplicationsAreComplete(t *testing.T) {
+	seen := map[string]bool{}
+	for _, a := range internalApplications {
+		if seen[a.Key] || a.Key == "" {
+			t.Errorf("%q is not the key of one application", a.Key)
+		}
+		seen[a.Key] = true
+		if _, ok := generatedProposal(a.Product, a.Title, "en", false); !ok || !validRequestText(a.Title, 120, false) {
+			t.Errorf("%s has no title or product that the portal offers", a.Key)
+		}
+		if !projectRepositoryName.MatchString(a.Repository) || !strings.HasPrefix(a.Address, "https://") {
+			t.Errorf("%s has no repository of ours or no address", a.Key)
+		}
+		if pace, known := findAddon(a.Pace); a.Pace != "" && (!known || pace.Tier == "") {
+			t.Errorf("%s has the unknown Pace %q", a.Key, a.Pace)
+		}
+	}
+}

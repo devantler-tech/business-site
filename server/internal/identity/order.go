@@ -360,8 +360,10 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if !s.orderIntakeReady(ctx) {
 		return projectOrder{}, errOrderIntakePaused
 	}
-	companyTestCheckout := internal && s.companyStripeEnabled(ctx)
-	if internal {
+	companyTestCheckout := internal && !mc.Registration && s.companyStripeEnabled(ctx)
+	if internal && mc.Registration {
+		ready = func(ctx context.Context) bool { return s.internalRegistrationReady(ctx) && s.orderIntakeReady(ctx) }
+	} else if internal {
 		if !s.companyOrderIntakeReady(ctx) {
 			return projectOrder{}, errOrderIntakePaused
 		}

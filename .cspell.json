@@ -1851,6 +1851,10 @@
       "words": ["Eksempelvej", "Klip", "klipogkroller", "Krøller"]
     },
     {
+      "filename": ["server/BILLING.md", "server/internal/identity/internal*"],
+      "words": ["khoist"]
+    },
+    {
       "filename": "server/processing-schedules/*.txt",
       "words": ["EMEA", "SARL"]
     }
