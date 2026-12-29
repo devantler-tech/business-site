@@ -13,7 +13,7 @@ import (
 )
 
 func (s *Foundation) websiteReady(ctx context.Context) bool {
-	if s.isCustomerView() || s.flags == nil {
+	if s.flags == nil {
 		return false
 	}
 	on, err := s.flags.BooleanValue(ctx, "portal-hosted-website-check", false, openfeature.NewEvaluationContext("", nil))

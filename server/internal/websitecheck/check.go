@@ -22,8 +22,11 @@ import (
 type Result string
 
 const (
-	Answered  Result = "answered"
-	Failed    Result = "failed"
+	// Answered means the website returned a successful response.
+	Answered Result = "answered"
+	// Failed means a visitor could not get the website.
+	Failed Result = "failed"
+	// Unchecked means the check could not tell, so it says nothing about the website.
 	Unchecked Result = "unchecked"
 )
 
