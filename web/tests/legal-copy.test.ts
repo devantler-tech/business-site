@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
+import { latestPrivacyUpdateLabel, legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
 import { hostedProcessorLines } from '../../src/components/business/processors.ts'
 import { launchEnds } from '../../src/components/business/business-copy.ts'
 import { websiteFaq } from '../../src/components/business/faq-copy.ts'
@@ -11,6 +11,14 @@ import { homePortalCopy } from '../../src/components/business/portal-copy.ts'
 
 const flat = (page: LegalPage): string => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
   typeof block === 'string' ? [block] : 'list' in block ? [...block.list] : block.links.map(link => link.label))])].join('\n')
+
+void test('the privacy notice uses the newest visible revision', () => {
+  const portal = '2026-12-27'
+  const hosting = '2027-01-03'
+  assert.equal(latestPrivacyUpdateLabel('en', '2026-12-17', portal, hosting), 'Last updated 3 January 2027.')
+  assert.equal(latestPrivacyUpdateLabel('da', '2026-12-17', portal, false), 'Senest opdateret 27. december 2026.')
+  assert.equal(latestPrivacyUpdateLabel('en', '2027-01-04', portal, hosting), 'Last updated 4 January 2027.')
+})
 
 void test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on", () => {
   for (const locale of ['en', 'da'] as const) {
