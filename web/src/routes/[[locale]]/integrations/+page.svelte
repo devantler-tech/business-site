@@ -1,6 +1,7 @@
 <script lang="ts">
   import OfferInquiry from "#lib/OfferInquiry.svelte";
   import OfferIntro from "#lib/OfferIntro.svelte";
+  import OfferLinks from "#lib/OfferLinks.svelte";
   import Shell from "#lib/Shell.svelte";
   import "#lib/offer-page.css";
   import type { PageProps } from "./$types";
@@ -14,10 +15,7 @@
     <section aria-labelledby="scope-title">
       <h2 id="scope-title">{data.offer.scopeTitle}</h2>
       <p>{data.offer.scope}</p>
-      {#if data.exampleHref}
-        <p><a href={data.exampleHref}>{data.offer.exampleLabel}</a></p>
-      {/if}
-      {#if data.guide}<p><a href={data.guide.href}>{data.guide.title}</a></p>{/if}
+      <OfferLinks guides={data.guides} example={data.exampleHref ? { href: data.exampleHref, title: data.offer.exampleLabel } : null} />
     </section>
     <section aria-labelledby="numina-title">
       <h2 id="numina-title">{data.offer.numinaTitle}</h2>

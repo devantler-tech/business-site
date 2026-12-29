@@ -160,10 +160,10 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	},
 	reflect.TypeFor[orderAddon](): {"ID": agentSafe, "Kind": agentSafe},
 	reflect.TypeFor[orderCharge](): {
-		"Identity": agentSafe, "Period": agentSafe, "Reference": agentSafe, "Reversal": agentSafe, "State": agentSafe,
+		"Identity": agentSafe, "InvoiceCurrency": agentFreeText, "Period": agentSafe, "Reference": agentSafe, "Reversal": agentSafe, "State": agentSafe,
 	},
 	// A checkout link is a live payment page for the customer.
-	reflect.TypeFor[orderCheckout]():  {"Purpose": agentSafe, "State": agentSafe, "URL": agentIdentifier},
+	reflect.TypeFor[orderCheckout]():  {"Purpose": agentSafe, "State": agentSafe, "URL": agentIdentifier, "MonthlyPeriod": agentSafe},
 	reflect.TypeFor[orderEnd]():       {"Source": agentSafe},
 	reflect.TypeFor[orderMailState](): {"Kind": agentSafe, "Period": agentSafe},
 	reflect.TypeFor[orderPaceChange](): {
@@ -197,7 +197,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[mailAttention](): {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[returnedEmail](): {"Kind": agentSafe, "Name": agentName, "Workspace": agentSafe},
 	reflect.TypeFor[paymentAttention](): {
-		"Collection": agentSafe, "Currency": agentSafe, "Kind": agentSafe, "Period": agentSafe, "Reference": agentIdentifier, "Request": agentSafe, "Title": agentFreeText,
+		"Collection": agentSafe, "Currency": agentSafe, "Kind": agentSafe, "Period": agentSafe, "Reference": agentIdentifier, "RefundFailure": agentSafe, "Request": agentSafe, "Title": agentFreeText,
 	},
 	reflect.TypeFor[pendingCustomerDeletion](): {"Subject": agentIdentifier},
 	reflect.TypeFor[pendingInvitation](): {
@@ -207,7 +207,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[projectFeedback]():         {"Answer": agentSafe, "Details": agentFreeText},
 	reflect.TypeFor[projectHandoff]():          {"Outcome": agentSafe},
 	reflect.TypeFor[projectHandoffCandidate](): {"Key": agentSafe, "Reference": agentIdentifier},
-	reflect.TypeFor[projectOrder]():            {"Acceptance": agentSafe, "Collection": agentSafe, "ID": agentSafe},
+	reflect.TypeFor[projectOrder]():            {"Acceptance": agentSafe, "Collection": agentSafe, "FirstPaidCardMonth": agentSafe, "ID": agentSafe},
 	reflect.TypeFor[newsSite]():                {"Address": agentIdentifier, "Languages": agentSafe, "Website": agentIdentifier},
 	reflect.TypeFor[projectProgressPage]():     {"CloseoutNote": agentFreeText, "Key": agentSafe, "Mail": agentSafe, "Repository": agentIdentifier, "Status": agentSafe},
 	reflect.TypeFor[projectProgressUpdate]():   {"Link": agentIdentifier, "Note": agentFreeText, "Stage": agentSafe},

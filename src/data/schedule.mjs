@@ -4,6 +4,9 @@ export const openForProjectsFrom = "2027-01-01T09:00:00+01:00";
 /** The website page offers a free check of the website an owner already has from here on (#1990). */
 export const websiteCheckFrom = "2027-01-05T09:00:00+01:00";
 
+/** The page about websites for coaches and therapists appears from here on (#2067). */
+export const coachPageFrom = "2027-01-12T09:00:00+01:00";
+
 /** The public pages stop showing the introductory offer from here on, when the portal stops giving it. */
 export const launchOfferEnds = "2027-04-01T00:00:00+02:00";
 

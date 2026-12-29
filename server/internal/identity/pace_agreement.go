@@ -36,6 +36,19 @@ func (c orderPaceChange) Title(lang string) string { return (orderAddon{ID: c.Ad
 func (c orderPaceChange) MonthlyDKK() int64        { return c.MonthlyMinor / 100 }
 func (c orderPaceChange) PaceDKK() int64           { return c.AddonMinor / 100 }
 
+// WithinBillingPeriod excludes changes after the last bill. An older plan
+// still awaiting receipt cannot be confirmed once monthly billing has an end.
+func (c orderPaceChange) WithinBillingPeriod(o projectOrder) bool {
+	month := c.billingMonth()
+	return o.End == nil || !month.IsZero() && o.billsIn(month)
+}
+
+// AfterEndDKK leaves out any other add-ons ended since the Pace confirmation.
+func (c orderPaceChange) AfterEndDKK(o projectOrder) int64 {
+	gross, _ := o.monthlyPricing(monthPeriod(c.billingMonth()))
+	return gross / 100
+}
+
 func (c orderPaceChange) StartsLabel(lang string) string {
 	month := c.billingMonth()
 	if month.IsZero() {
@@ -77,10 +90,7 @@ func (c orderPaceChange) WithdrawByLabel(lang string) string {
 	if lastDay == nil {
 		return ""
 	}
-	if lang == "da" {
-		return lastDay.Format("2. ") + paceMonthLabel(*lastDay, lang)
-	}
-	return lastDay.Format("2 January 2006")
+	return longDate(*lastDay, lang)
 }
 
 func (c orderPaceChange) AwaitingReceipt() bool {
@@ -183,9 +193,9 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	// Pace and replaying a recorded decision do not require a Danish address.
 	var product, recipient, country, number string
 	var originalLinked bool
-	err = tx.QueryRow(ctx, `SELECT r.product,c.email,`+paceBillingColumns+`
- FROM portal_requests r JOIN portal_contacts c ON c.client_id=r.client_id
- WHERE r.id=$1 FOR SHARE OF c`, request).Scan(&product, &recipient, &country, &number, &originalLinked)
+	err = tx.QueryRow(ctx, `SELECT `+requestCurrentProduct+`,c.email,`+paceBillingColumns+`
+ FROM portal_requests q`+requestLatestRevision+` JOIN portal_contacts c ON c.client_id=q.client_id
+ WHERE q.id=$1 FOR SHARE OF c`, request).Scan(&product, &recipient, &country, &number, &originalLinked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errOrderConfirmation
 	}

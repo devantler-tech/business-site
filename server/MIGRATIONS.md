@@ -1042,8 +1042,15 @@ The migration adds the picture of a post and a short name for it to the table of
 are there. The runtime may change both when a customer corrects a post. Apply v136 to both stores before deploying the
 runtime.
 
-## v137 follows a customer's news to their website
+## v137 records Stripe refund observations
+
+The operator's payment list uses these observations after a card refund fails. Each observation records the
+current amount returning to the customer and a Stripe failure code for the payment. The runtime can select
+and insert observations. The migration does not backfill events. Apply v137 to both stores before deploying
+the runtime.
+
+## v138 follows a customer's news to their website
 
 The migration adds the website's own address and the time of the newest post it shows to the table of websites with news,
 and gives the list from v115 room for the email about a post that waits too long. Both columns are empty for the websites
-that are there. The runtime may change both. Apply v137 to both stores before deploying the runtime.
+that are there. The runtime may change both. Apply v138 to both stores before deploying the runtime.

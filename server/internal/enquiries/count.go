@@ -26,6 +26,7 @@ var subjects = []string{
 	"Systems integration enquiry", "Forespørgsel om systemintegration",
 	"Fixed-price web app enquiry", "Forespørgsel om webapp til fast pris",
 	"Free website check", "Gratis gennemgang af hjemmeside",
+	"Website for a coach or therapist", "Hjemmeside til coach eller terapeut",
 	"Fixed-price website enquiry", "Forespørgsel om hjemmeside til fast pris",
 	"Website enquiry from the AS Coaching case study", "Hjemmeside på Fyn", "Hjemmeside – AS Coaching og Vaner",
 	"Integration enquiry from Bookkeeper", "Integrationsprojekt via Bookkeeper",

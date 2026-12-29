@@ -1,5 +1,6 @@
 <script lang="ts">
   import OfferInquiry from "#lib/OfferInquiry.svelte";
+  import OfferLinks from "#lib/OfferLinks.svelte";
   import OfferPrice from "#lib/OfferPrice.svelte";
   import Shell from "#lib/Shell.svelte";
   import "#lib/offer-page.css";
@@ -28,11 +29,10 @@
     <section aria-labelledby="examples-title">
       <h2 id="examples-title">{data.offer.examplesTitle}</h2>
       <ul>{#each data.offer.examples as example}<li><b>{example.title}.</b> {example.text}</li>{/each}</ul>
-      {#if data.demoHref}
-        <p>{data.offer.demoText}</p>
-        <p><a href={data.demoHref}>{data.offer.demoLabel}</a></p>
-      {/if}
-      {#if data.guide}<p><a href={data.guide.href}>{data.guide.title}</a></p>{/if}
+      <OfferLinks
+        guides={data.guides}
+        example={data.demoHref ? { href: data.demoHref, title: data.offer.demoLabel, text: data.offer.demoText } : null}
+      />
     </section>
     <OfferInquiry inquiry={data.inquiry} />
   </main>

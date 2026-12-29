@@ -157,3 +157,11 @@ and encoded to an opaque 1440 × 810 WebP with Sharp 0.35.6. The English and Dan
 articles use the same cover. The prompt requested a lifelike editorial still life with a plain blue
 envelope, an unlabelled checklist, brass paper clips and a pen on a dark oak desk in soft afternoon
 light, with no logos or lettering.
+
+`editorial/journal-accounting-connection.webp` was drawn for this repository as an SVG by an AI coding
+agent on 2026-12-28 and encoded to an opaque 1440 × 810 WebP with Sharp. The English and Danish articles
+about connecting a system to e-conomic or Dinero use the same cover. It shows no product, logo or lettering.
+
+`editorial/journal-web-app-cost.webp` was drawn for this repository as an SVG by an AI coding agent on
+2026-12-29 and encoded to an opaque 1440 × 810 WebP with Sharp. The English and Danish articles about
+what a web app costs use the same cover. It shows no product, logo or lettering.

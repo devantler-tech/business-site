@@ -10,6 +10,10 @@
   ],
   "overrides": [
     {
+      "filename": ".jscpd.json",
+      "words": ["hardis", "venv"]
+    },
+    {
       "filename": [
         "scripts/portal-spelling-quality.test.mjs",
         "web/tests/legal-copy.test.ts",
@@ -130,6 +134,7 @@
         "ascoaching",
         "damm",
         "dotnet",
+        "khoist",
         "ksail",
         "mindmap",
         "nikolai",

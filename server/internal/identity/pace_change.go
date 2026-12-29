@@ -20,11 +20,8 @@ type paceChangeReview struct {
 	Pending        *orderPaceChange
 	Changed        bool
 	Withdrawn      bool
-	CanWithdraw    bool
-	CanAcknowledge bool
+	Notices        []paceNotice
 	CardAttention  bool
-	// Started is running Pace the customer can still withdraw from.
-	Started *orderPaceChange
 	// AwaitingCompletion explains why Pace cannot be ordered yet.
 	AwaitingCompletion bool
 	// Chosen is the Pace from checkout that waits for the completed project.
@@ -32,6 +29,12 @@ type paceChangeReview struct {
 	Previous string
 	// earliest stays put when the customer selects an ending, which moves EffectiveMonth.
 	earliest time.Time
+}
+
+// A running plan and the next one can both still be withdrawn.
+type paceNotice struct {
+	*orderPaceChange
+	Started, CanAcknowledge bool
 }
 
 const endPaceID = "pace-none"
@@ -106,7 +109,17 @@ func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, term
 	review := quotePaceChange(*o, p.Request.Product, now, query["pace"], open && purchasesReady && o.Completed != nil, canEnd)
 	review.Chosen = chosen
 	review.AwaitingCompletion = review.Chosen == nil && open && purchasesReady && o.Completed == nil
-	if review.Pending == nil && review.Started == nil && len(review.Options) == 0 && !cardAttention && !review.AwaitingCompletion && review.Chosen == nil {
+	for _, change := range []*orderPaceChange{review.Pending, o.withdrawableStartedPace(now)} {
+		if change == nil || change.Ending() || !now.Before(change.withdrawalDeadline(o.Collection)) {
+			continue
+		}
+		review.Notices = append(review.Notices, paceNotice{
+			orderPaceChange: change, Started: change != review.Pending,
+			CanAcknowledge: change.AwaitingReceipt() && change.ConfirmationSent &&
+				change.Issuer == buyer.issuer && change.Subject == buyer.subject && o.End == nil,
+		})
+	}
+	if review.Pending == nil && len(review.Notices) == 0 && len(review.Options) == 0 && !cardAttention && !review.AwaitingCompletion && review.Chosen == nil {
 		return
 	}
 	review.Terms, review.TermsHash = terms, termsHash
@@ -115,10 +128,6 @@ func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, term
 	}
 	review.Changed = query.Get("pace-review") == "changed"
 	review.CardAttention = cardAttention
-	if notice := review.Notice(); notice != nil {
-		review.CanAcknowledge = notice.AwaitingReceipt() && notice.ConfirmationSent &&
-			notice.Issuer == buyer.issuer && notice.Subject == buyer.subject && o.End == nil
-	}
 	p.PaceChange = &review
 	if review.Selected != nil {
 		p.LanguageURL += "&" + url.Values{"pace": {review.Selected.ID}}.Encode() + "#pace-review"
@@ -136,13 +145,13 @@ func (o projectOrder) cardPaceNeedsConfirmation(now time.Time) bool {
 	month := o.renewalMonth(now)
 	next := month.AddDate(0, 1, 0)
 	change := o.paceChangeAt(month)
-	return o.End == nil && change != nil && change.AwaitingCardUpdate || slices.ContainsFunc(o.PaceChanges, func(c orderPaceChange) bool {
+	return o.billsIn(month) && change != nil && change.AwaitingCardUpdate || slices.ContainsFunc(o.PaceChanges, func(c orderPaceChange) bool {
 		return c.RevertMonth != nil && !c.Reverted && !c.RevertMonth.After(next) && o.billsIn(next)
 	})
 }
 
-// overchargedFrom reports that a month from first was paid at more than its
-// price today, for example because Stripe still charged withdrawn Pace.
+// overchargedFrom reports whether a month still holds more than its price
+// without the withdrawn Pace, after any refunds Stripe has reported.
 func (o projectOrder) overchargedFrom(first time.Time) bool {
 	return slices.ContainsFunc(o.Charges, func(c orderCharge) bool {
 		month, err := time.Parse("2006-01", c.Period)
@@ -150,7 +159,7 @@ func (o projectOrder) overchargedFrom(first time.Time) bool {
 			return false
 		}
 		price, _ := o.monthlyPricing(c.Period)
-		return c.GrossMinor > price
+		return c.GrossMinor-c.ReturnedMinor > price
 	})
 }
 
@@ -170,18 +179,6 @@ func (o projectOrder) paceChangeableAt(now time.Time) bool {
 	return o.MonthlyMinor > 0 && !o.MonthlyFrom.After(first)
 }
 
-// Notice is the paid change whose written confirmation the customer handles:
-// the one still to start, otherwise the running one.
-func (r paceChangeReview) Notice() *orderPaceChange {
-	if r.Pending != nil && !r.Pending.Ending() {
-		return r.Pending
-	}
-	return r.Started
-}
-
-// NoticeStarted reports that the customer handles running Pace, not a coming change.
-func (r paceChangeReview) NoticeStarted() bool { return r.Started != nil && r.Notice() == r.Started }
-
 // quotePaceChange preserves every already-recorded charge and the current month.
 // The monthly total removes only Pace and includes all other recurring add-ons
 // still due in the first eligible month.
@@ -199,10 +196,6 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 			review.earliest = pending.EffectiveMonth
 		}
 		canOrder = false
-	}
-	review.Started = o.withdrawableStartedPace(now)
-	if notice := review.Notice(); notice != nil {
-		review.CanWithdraw = now.Before(notice.withdrawalDeadline(o.Collection))
 	}
 	current, _ := o.monthlyPricing(monthPeriod(month))
 	if o.MonthlyFrom.After(month) {
@@ -286,10 +279,17 @@ func (o projectOrder) withdrawableStartedPace(now time.Time) *orderPaceChange {
 	return nil
 }
 
-// PaceRefunds are the withdrawn Pace changes the customer already paid for.
+// PaceRefunds are the withdrawals that may still need a refund.
 func (o projectOrder) PaceRefunds() []orderPaceChange {
 	return slices.DeleteFunc(slices.Clone(o.PaceChanges), func(c orderPaceChange) bool {
-		return c.Withdrawn == nil || !c.startedBy(o, *c.Withdrawn) && (c.RevertMonth == nil || !c.RevertMonth.After(c.EffectiveMonth)) && !o.overchargedFrom(c.EffectiveMonth)
+		if c.Withdrawn == nil {
+			return true
+		}
+		// The portal cannot see a bank transfer back to the customer.
+		if o.Collection == "invoice" && c.startedBy(o, *c.Withdrawn) {
+			return false
+		}
+		return !o.overchargedFrom(c.EffectiveMonth)
 	})
 }
 
@@ -315,7 +315,8 @@ func (o projectOrder) paceRenewalAfter(now, deadline time.Time) time.Time {
 }
 
 func (c orderPaceChange) pendingAt(o projectOrder, now time.Time) bool {
-	if c.AwaitingReceipt() && c.EarlyStart == nil {
+	// A plan that cannot start stays available for withdrawal, never as running Pace.
+	if c.AwaitingReceipt() && c.EarlyStart == nil || c.EarlyStart != nil && !c.WithinBillingPeriod(o) {
 		return now.Before(c.withdrawalDeadline(o.Collection))
 	}
 	return c.billingMonth().After(o.renewalMonth(now))

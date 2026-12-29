@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"bytes"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -289,5 +290,33 @@ func TestPackageCheckComparesTheProcessingAgreement(t *testing.T) {
 	}
 	if a.CheckScheduledTerms() == nil {
 		t.Fatal("a changed processing agreement was accepted")
+	}
+}
+
+// Versions next to each other repeat nearly every file, so only distinct content may count
+// towards the limit. Otherwise every scheduled date brings the site closer to it.
+func TestRepeatedFilesCountOnce(t *testing.T) {
+	large := bytes.Repeat([]byte("a"), maxArtifactBytes/5*2)
+	files := scheduledFixture()
+	for _, folder := range []string{"", firstMoment, secondMoment} {
+		files[folder+"assets/film.webm"] = &fstest.MapFile{Data: large}
+	}
+	artifact, err := Load(files)
+	if err != nil {
+		t.Fatalf("the same file in three versions was refused: %v", err)
+	}
+	kept := &artifact.files["assets/film.webm"][0]
+	for _, version := range artifact.scheduled {
+		if &version.files["assets/film.webm"][0] != kept {
+			t.Error("a repeated file is kept twice in memory")
+		}
+	}
+	for i, folder := range []string{firstMoment, secondMoment} {
+		other := bytes.Clone(large)
+		other[0] = byte('b' + i)
+		files[folder+"assets/film.webm"] = &fstest.MapFile{Data: other}
+	}
+	if _, err := Load(files); err == nil {
+		t.Fatal("more distinct content than the limit was accepted")
 	}
 }

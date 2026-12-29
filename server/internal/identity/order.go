@@ -40,6 +40,7 @@ type projectOrder struct {
 	CompanyTestCheckout        bool
 	OneTimeMinor, MonthlyMinor int64
 	MonthlyFrom, Placed        time.Time
+	FirstPaidCardMonth         string
 	Charges                    []orderCharge
 	End                        *orderEnd
 	Subscribed                 bool       // a card order's monthly subscription exists
@@ -93,6 +94,26 @@ func (o projectOrder) BaseMonthlyDKK() int64 {
 func (o projectOrder) OneTimeDKK() int64 { return o.OneTimeMinor / 100 }
 func (o projectOrder) MonthlyDKK() int64 { return o.MonthlyMinor / 100 }
 
+// CardMonthlyDKK shows the subscription's price for the payment on the receipt.
+// The original order keeps the amount agreed at checkout.
+func (o projectOrder) CardMonthlyDKK(c orderCheckout) int64 {
+	if c.Open() {
+		// An open session still has its creation timestamp and its original lines.
+		gross := o.MonthlyMinor
+		for _, a := range o.Addons {
+			if a.Monthly() && a.EndedAt != nil && !a.EndedAt.After(c.UpdatedAt) {
+				gross -= a.TotalMinor()
+			}
+		}
+		return gross / 100
+	}
+	if c.MonthlyPeriod == "" {
+		return o.MonthlyDKK()
+	}
+	gross, _ := o.monthlyPricing(c.MonthlyPeriod)
+	return gross / 100
+}
+
 // monthlyAmount is what an order charges a month from Month on.
 type monthlyAmount struct {
 	Month string
@@ -123,17 +144,31 @@ func (o projectOrder) MonthlyAfterEnds() []monthlyAmount {
 // PlacedDay is the local calendar date on which the client placed the order.
 func (o projectOrder) PlacedDay() string { return o.Placed.In(copenhagen).Format(time.DateOnly) }
 
-// MonthlyStart is the first billed month, as YYYY-MM.
+// MonthlyStart is the earliest billing month agreed in the order, as YYYY-MM.
 func (o projectOrder) MonthlyStart() string { return o.MonthlyFrom.Format("2006-01") }
 
 // orderCharge is one billing period's funding record.
 type orderCharge struct {
 	Period, State, Reference, Identity string
 	Number                             *int
+	InvoiceMinor                       int64
+	InvoiceCurrency                    string
 	GrossMinor                         int64
 	Sent                               bool
 	Reversal                           string // refunded or disputed: no longer funds the order
 	ReturnedMinor                      int64  // what Stripe has refunded so far, if recorded
+}
+
+// InvoiceTotal shows the operator which amount differs from the charge.
+func (c orderCharge) InvoiceTotal(lang string) string {
+	switch c.InvoiceCurrency {
+	case "":
+		return ""
+	case "DKK":
+		return dkkMinor(lang, c.InvoiceMinor)
+	default:
+		return moneyText(c.InvoiceMinor, c.InvoiceCurrency)
+	}
 }
 
 // PartRefund is what was refunded of a charge the client still paid the rest of, or empty.
@@ -250,40 +285,6 @@ func namesPace(addonValues []string) bool {
 	})
 }
 
-// acceptedQuote is the quote behind this acceptance of the customer's own request, if it is current:
-// the quote is still shared and the request is not cancelled.
-func (s *Foundation) acceptedQuote(ctx context.Context, p Principal, request, acceptance string) (projectProposal, bool) {
-	client, err := s.requestClient(ctx, p)
-	if err != nil {
-		return projectProposal{}, false
-	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return projectProposal{}, false
-	}
-	defer rollbackProposalWrite(ctx, tx)
-	history, _, err := proposalAcceptanceHistory(ctx, tx, request, client)
-	if err != nil {
-		return projectProposal{}, false
-	}
-	i := slices.IndexFunc(history, func(a proposalAcceptance) bool { return a.ID == acceptance && a.Current })
-	if i < 0 {
-		return projectProposal{}, false
-	}
-	return history[i].Proposal, true
-}
-
-// orderFromAbroadFits reports that an order from another EU country can still be placed,
-// so the customer's details may go to Numina first. A launch discount lowers the price, so
-// then only the order itself knows whether the yearly limit has room.
-func (s *Foundation) orderFromAbroadFits(ctx context.Context, p Principal, request, acceptance string, sale saleVAT, launch bool) bool {
-	quote, ok := s.acceptedQuote(ctx, p, request, acceptance)
-	if !ok || sale.Treatment != vatEUPrivate || launch {
-		return ok
-	}
-	return euPrivateRoom(ctx, s.pool, quote.OneTimeMinor, quote.MonthlyMinor) == nil
-}
-
 // placeOrder binds the client's current acceptance to one collection path. An
 // identical retry returns the existing order; a different path conflicts.
 func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance, collection string, earlyStart, launch, updateAcknowledged bool, addonValues []string, mc mailContext, selection appointmentOrderSelection) (projectOrder, error) {
@@ -307,10 +308,6 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 			return projectOrder{}, err
 		}
 		sale, saleErr = s.saleFor(ctx, client)
-	}
-	// An order that cannot be placed must not leave details in Numina.
-	if saleErr == nil && sale.Key() == mc.VAT && s.orderIntakeReady(ctx) && (!sale.Abroad() || (collection == "card" && !appointment && !namesPace(addonValues) && s.orderFromAbroadFits(ctx, p, id, acceptance, sale, launch))) {
-		s.prepareBillingContact(ctx, p, collection, sale)
 	}
 	tx, client, err := s.beginClientProposalWrite(ctx, p, id)
 	if err != nil {
@@ -422,14 +419,11 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		}
 	}
 	if sale.Abroad() {
-		if collection != "card" || appointment {
+		if collection != "card" || appointment || namesPace(addonValues) {
 			return projectOrder{}, ErrDenied
 		}
 		baseReady := ready
 		ready = func(ctx context.Context) bool { return baseReady(ctx) && s.euSalesReady(ctx) }
-	}
-	if collection == "card" && !s.cardCountryConfirmed(ctx, tx, client, sale) {
-		return projectOrder{}, ErrDenied
 	}
 	proposalHash, err := proposalContentHash(current.Proposal)
 	if err != nil {
@@ -471,11 +465,12 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if !internal {
 		addons, pace = splitPaceChoice(addons)
 	}
-	if pace != nil && sale.Abroad() {
-		return projectOrder{}, errProposalConflict
-	}
 	if pace != nil && !mc.PaceEarlyStart {
 		return projectOrder{}, errPaceStartRequired
+	}
+	if pace != nil && collection == "card" {
+		baseReady := ready
+		ready = func(ctx context.Context) bool { return baseReady(ctx) && s.offersCardPace(ctx) }
 	}
 	// The order takes the client's launch place, if one is open, at the price
 	// the client was shown; if the last place went or the offer ended in between, the client
@@ -601,7 +596,19 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	if err != nil {
 		return projectOrder{}, errTriageStorage
 	}
-	return saved, s.commitNewOrder(ctx, p, tx, ready, heldUntil)
+	var prepare func() error
+	if collection == "card" {
+		prepare = func() error { return s.prepareCardOrderContact(ctx, tx, p, client, sale) }
+	}
+	if err = s.commitNewOrder(ctx, p, tx, ready, heldUntil, prepare); err != nil {
+		return saved, err
+	}
+	if collection == "invoice" {
+		// Invoices can be held for missing billing details, so contact
+		// preparation can follow the commit on this path.
+		logOrderContactError(collection, s.prepareBillingContact(ctx, s.pool, p, client, collection, sale))
+	}
+	return saved, nil
 }
 
 // readOrderTx reads the request's order and its charges inside a scoped,
@@ -615,13 +622,16 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
  EXISTS (SELECT 1 FROM portal_project_feedback f WHERE (f.request_id,f.client_id)=(o.request_id,o.client_id) AND f.outcome='works'),l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0),
  coalesce(o.appointment_reservation_id::text,''),coalesce(o.appointment_revision,0),o.update_terms_acknowledged_at IS NOT NULL,o.company_test_checkout,
  EXISTS (SELECT 1 FROM portal_card_checkouts c WHERE c.order_id=o.id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL),
+ coalesce((SELECT min(c.period COLLATE "C") FROM portal_order_charges c
+   WHERE o.collection='card' AND c.order_id=o.id AND c.state='settled' AND c.period<>'acceptance'
+     AND c.period COLLATE "C" >= to_char(o.monthly_from,'YYYY-MM')),''),
  COALESCE(p.processing_schedule_en,''),COALESCE(p.processing_schedule_da,''),
  COALESCE(p.service_kind,''),COALESCE(p.catalogue_one_time_minor,0),p.one_time_minor,COALESCE(p.catalogue_monthly_minor,0),p.monthly_minor,
  o.vat_treatment,o.vat_country,o.vat_number,o.vat_name,o.vat_checked_at,o.vat_check_reference
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id AND a.request_id=o.request_id AND a.client_id=o.client_id
  JOIN portal_proposals p ON p.request_id=a.request_id AND p.client_id=a.client_id AND p.version=a.proposal_version
  LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.request_id=$1 AND o.client_id=$2`, id, client).
-		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &o.Approved, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed, &o.processing.English, &o.processing.Danish,
+		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &o.Approved, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed, &o.FirstPaidCardMonth, &o.processing.English, &o.processing.Danish,
 			&quote.Service.Kind, &quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor,
 			&o.VAT.Treatment, &o.VAT.Country, &o.VAT.Number, &o.VAT.Name, &o.VAT.Checked, &o.VAT.Reference)
 	o.OneTimeDiscount, o.MonthlyDiscount = o.agreedDiscount(quote.OneTimeDiscount()), o.agreedDiscount(quote.MonthlyDiscount())
@@ -709,6 +719,10 @@ func (s *Foundation) readOperatorOrder(ctx context.Context, p Principal, id stri
 		}
 		return commitProposalWrite(ctx, p, tx, s.portalOrdersReady)
 	})
+	if err == nil && o != nil && o.Collection == "invoice" {
+		s.heldInvoiceTotals(ctx, o.Charges)
+		err = s.proposalOperator(ctx, p)
+	}
 	return o, feature, err
 }
 
@@ -721,9 +735,24 @@ func (s *Foundation) commitOrder(ctx context.Context, p Principal, tx pgx.Tx, re
 
 // A new order and its confirmation need open intake and, for appointments,
 // a live hold. A retry of a committed order uses commitOrder.
-func (s *Foundation) commitNewOrder(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool, heldUntil *time.Time) error {
-	return s.commitOrderGuarded(ctx, p, tx, ready, func() error {
+func (s *Foundation) commitNewOrder(ctx context.Context, p Principal, tx pgx.Tx, ready func(context.Context) bool, heldUntil *time.Time, prepare func() error) error {
+	checkpoint := func() error {
+		if !s.orderIntakeReady(ctx) {
+			return errOrderIntakePaused
+		}
+		if !ready(ctx) {
+			return ErrDenied
+		}
 		return checkPaidOrderHold(ctx, tx, heldUntil)
+	}
+	return s.commitClientProposalGuarded(ctx, p, tx, time.Time{}, func() error {
+		if err := checkpoint(); err != nil || prepare == nil {
+			return err
+		}
+		if err := prepare(); err != nil {
+			return err
+		}
+		return checkpoint()
 	})
 }
 

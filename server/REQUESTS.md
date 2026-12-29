@@ -104,6 +104,11 @@ alone leaves payment tasks visible to authorized operators during delivery revie
 Delivery review uses the current handoff candidate and drops a delivery after
 the operator confirms it. Reopened requests return to offer preparation. A private draft
 leaves the shared offer awaiting the customer's decision.
+
+While a project is under way, the customer and the operator see the agreed delivery date
+on its page: the day of the order in Denmark plus the calendar days in the ordered offer.
+The operator is also told when that date has passed. An order without a delivery time shows
+no date, and a recorded delivery, a withdrawal or a closed request removes it.
 Timestamp/opaque-ID keyset pagination uses microsecond precision and fixed
 `C` text collation. The filters and page position survive changing language,
 opening a request, saving or sharing its offer and returning to the inbox.
@@ -238,15 +243,18 @@ after the delivery, or after the end of the hosting when that is later.
 - **The daily check:** once a day `business-site-project-code-check` proves in production that the download still
   works, before a customer finds out that it does not. It logs in as the portal does, with
   `--verify-project-code-projection`, compares the repositories GitHub gives it with the reviewed policy
-  `portal-project-code`, and downloads and opens the code of each one. It keeps no code and names no project. A
-  passing run says `project code download: clear`. A failing one names the step:
+  `portal-project-code`, and opens the same archive a customer would get. It checks each file for private key
+  headers, GitHub tokens, Stripe keys and database URLs with passwords. The scan reads the files directly
+  from the zip and reports only the step. It checks these text formats in the delivered files, with no
+  recursion into nested archives. A passing run says `project code download: clear`. A failing one names the step:
 
-  | Step     | What to look at                                                           |
-  |----------|---------------------------------------------------------------------------|
-  | `login`  | The identity file, our token broker, or its trust in the portal's account |
-  | `list`   | The policy can't be read or lists no repository                           |
-  | `access` | GitHub gives more or fewer repositories than the policy lists             |
-  | `code`   | A repository on the list can't be downloaded or opened                    |
+  | Step          | What to look at                                                           |
+  |---------------|---------------------------------------------------------------------------|
+  | `login`       | The identity file, our token broker, or its trust in the portal's account |
+  | `list`        | The policy can't be read or lists no repository                           |
+  | `access`      | GitHub gives more or fewer repositories than the policy lists             |
+  | `code`        | A repository on the list can't be downloaded or opened                    |
+  | `credentials` | A file in a delivered archive matches a credential format                 |
 
   A failed run alerts like any other failed job in the cluster.
 

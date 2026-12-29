@@ -22,6 +22,7 @@ type StripeAPI interface {
 	ExpireCheckout(ctx context.Context, session string) error
 	SaveReverseChargeCustomer(ctx context.Context, key, id string, customer stripe.ReverseChargeCustomer) (string, error)
 	PaymentReferences(ctx context.Context, paymentIntent string) ([]string, error)
+	ListChargeRefunds(ctx context.Context, charge string) ([]stripe.Refund, error)
 	CancelSubscriptionAt(ctx context.Context, subscription string, at time.Time) (time.Time, error)
 	CancelSubscriptionNow(ctx context.Context, subscription string) (time.Time, error)
 	GetInvoice(ctx context.Context, id string) (stripe.Invoice, error)
@@ -88,6 +89,8 @@ func (s *Foundation) cardBillingReady(ctx context.Context) bool {
 // "one-time" (card or MobilePay, paid now) or "monthly" (a card subscription).
 type orderCheckout struct {
 	Purpose, URL, State string
+	MonthlyPeriod       string
+	UpdatedAt           time.Time
 }
 
 // Open reports a Checkout the client can still complete.
@@ -132,7 +135,7 @@ func cardPaymentMethods(lang string, oneTime, monthly int64) string {
 func (s *Foundation) latestCheckout(ctx context.Context, order, purpose string) (orderCheckout, int, error) {
 	c := orderCheckout{Purpose: purpose}
 	var attempt int
-	err := s.pool.QueryRow(ctx, `SELECT url,state,attempt FROM portal_card_checkouts WHERE order_id=$1 AND purpose=$2 ORDER BY attempt DESC LIMIT 1`, order, purpose).Scan(&c.URL, &c.State, &attempt)
+	err := s.pool.QueryRow(ctx, `SELECT url,state,attempt,updated_at FROM portal_card_checkouts WHERE order_id=$1 AND purpose=$2 ORDER BY attempt DESC LIMIT 1`, order, purpose).Scan(&c.URL, &c.State, &attempt, &c.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return orderCheckout{Purpose: purpose, State: "closed"}, 0, nil
 	}
@@ -153,6 +156,9 @@ func (s *Foundation) readCheckouts(ctx context.Context, o projectOrder) ([]order
 		if purpose == "monthly" && o.End != nil && c.State != "paid" {
 			// An ended order offers no new subscription.
 			continue
+		}
+		if purpose == "monthly" && c.State == "paid" && o.End == nil {
+			c.MonthlyPeriod = monthPeriod(o.renewalMonth(s.orderBillingNow(o)))
 		}
 		result = append(result, c)
 	}
@@ -300,7 +306,8 @@ func (b *browser) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 // is first matched to its charge through Stripe, outside the transaction.
 func (s *Foundation) handleStripeEvent(ctx context.Context, event stripe.Event) error {
 	var reversal *cardReversal
-	if event.Type == "charge.refunded" || event.Type == "charge.dispute.created" || event.Type == "charge.dispute.closed" {
+	switch event.Type {
+	case "charge.refunded", "refund.failed", "charge.dispute.created", "charge.dispute.closed":
 		var err error
 		if reversal, err = s.resolveReversal(ctx, event); err != nil {
 			return err
@@ -335,7 +342,16 @@ func (s *Foundation) handleStripeEvent(ctx context.Context, event stripe.Event) 
 		err = applySubscriptionInvoicePaid(ctx, tx, event.Data.Object)
 	case "customer.subscription.deleted":
 		err = applySubscriptionDeleted(ctx, tx, event.Data.Object)
-	case "charge.refunded", "charge.dispute.created", "charge.dispute.closed":
+	case "charge.refunded", "refund.failed":
+		if reversal != nil {
+			var amount int64
+			amount, err = s.reconcileCardRefund(ctx, tx, event.ID, reversal)
+			if err == nil && event.Type == "charge.refunded" && amount > 0 {
+				reversal.Minor = amount
+				err = applyReversal(ctx, tx, reversal)
+			}
+		}
+	case "charge.dispute.created", "charge.dispute.closed":
 		err = applyReversal(ctx, tx, reversal)
 	}
 	if err != nil {

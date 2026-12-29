@@ -55,8 +55,7 @@ unformatted() {
 # The files and limits of MegaLinter's own settings, which CI uses.
 repeated() {
   local report
-  report="$("$tools/jscpd" --reporters console --threshold 0 --ignore \
-    '**/node_modules/**,**/dist/**,**/*cache*/**,**/*.json,**/*.yaml,**/*.yml,**/*.md,**/*.html,**/*.xml,**/*.svg' . 2>&1)" && return 0
+  report="$("$tools/jscpd" --reporters console --config .jscpd.json . 2>&1)" && return 0
   # Say where it is, without the table of all file types.
   grep -vF -e '│' -e '─' <<<"$report"
   return 1

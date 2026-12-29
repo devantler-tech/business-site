@@ -1,0 +1,25 @@
+{
+  "threshold": 0,
+  "reporters": ["html", "markdown"],
+  "ignore": [
+    "**/.git/**",
+    "**/.rbenv/**",
+    "**/.venv/**",
+    "**/hardis-report/**",
+    "**/megalinter-reports/**",
+    "**/node_modules/**",
+    "**/report/**",
+    "**/*cache*/**",
+    "**/*.bin",
+    "**/*.html",
+    "**/*.jpg",
+    "**/*.json",
+    "**/*.md",
+    "**/*.png",
+    "**/*.svg",
+    "**/*.xml",
+    "**/*.yaml",
+    "**/*.yml",
+    "**/*.zip"
+  ]
+}

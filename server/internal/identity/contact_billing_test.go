@@ -2,6 +2,7 @@ package identity
 
 import (
 	"cmp"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -221,17 +222,68 @@ func TestCardOrderCanBeRepeatedAfterARefusal(t *testing.T) {
 		t.Fatalf("saving billing details returned %d", status)
 	}
 	form, _ := orderFormFields(t, b, "en")
-	terms := form.Get("terms_hash")
-	form.Set("terms_hash", strings.Repeat("0", 64))
-	if status := postCardOrder(t, b, form); status != http.StatusConflict {
-		t.Fatalf("an order on outdated terms returned %d", status)
+	for _, invalid := range []struct{ field, value string }{
+		{field: "acceptance", value: strings.Repeat("A", 26)},
+		{field: "terms_hash", value: strings.Repeat("0", 64)},
+	} {
+		current := form.Get(invalid.field)
+		form.Set(invalid.field, invalid.value)
+		if status := postCardOrder(t, b, form); status != http.StatusConflict {
+			t.Fatalf("an order with outdated %s returned %d", invalid.field, status)
+		}
+		provider.mu.Lock()
+		writes := provider.contactWrites
+		provider.mu.Unlock()
+		if writes != 0 {
+			t.Fatalf("an order with outdated %s wrote to Numina", invalid.field)
+		}
+		assertNoOrderIntakeEffects(t, b)
+		form.Set(invalid.field, current)
 	}
-	form.Set("terms_hash", terms)
 	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
 		t.Fatalf("the repeated order returned %d", status)
 	}
 	if len(provider.contacts) != 1 || provider.contactCreates != 1 {
 		t.Fatalf("the two attempts left %d contacts", len(provider.contacts))
+	}
+}
+
+func TestCardOrderConcurrentRetriesPrepareOneContact(t *testing.T) {
+	b, stripe, provider := cardWithNumina(t)
+	mustSaveBilling(t, b, nil)
+	form, _ := orderFormFields(t, b, "en")
+
+	start := make(chan struct{})
+	statuses := make(chan int, 2)
+	for range 2 {
+		go func() {
+			status := 0
+			defer func() { statuses <- status }()
+			retry := maps.Clone(form)
+			<-start
+			status = postCardOrder(t, b, retry)
+		}()
+	}
+	close(start)
+	for range 2 {
+		if status := <-statuses; status != http.StatusSeeOther {
+			t.Errorf("the identical checkout returned %d", status)
+		}
+	}
+
+	var orders, confirmations int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_orders`).Scan(&orders); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_mail_outbox WHERE kind='order-confirmation'`).Scan(&confirmations); err != nil {
+		t.Fatal(err)
+	}
+	provider.mu.Lock()
+	writes, contacts := provider.contactWrites, len(provider.contacts)
+	provider.mu.Unlock()
+	if orders != 1 || confirmations != 1 || writes != 1 || contacts != 1 || len(stripe.sessions()) != 2 {
+		t.Fatalf("the retries left %d orders, %d confirmations, %d contact writes and %d contacts, with %d checkouts",
+			orders, confirmations, writes, contacts, len(stripe.sessions()))
 	}
 }
 
