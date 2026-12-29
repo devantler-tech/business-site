@@ -509,8 +509,12 @@ the sale of paces (#891).
     stored, or an invoice of one of its subscriptions, known or carrying its order marker.
   - A lost dispute counts its amount as returned. `charge.dispute.closed` reports the loss,
     unless the dispute was lost as it opened.
-  - A won dispute is not restored automatically; the operator decides. The same goes for a
-    refund that fails later at Stripe: its line in the operator's list does not come back.
+  - A won dispute is not restored automatically; the operator decides.
+  - `refund.failed` matches the same payment and reads the charge's refund list in Stripe.
+    The portal counts each succeeded or still-in-flight refund once and excludes failed
+    or canceled attempts. The amount still owed returns to the operator's list with the
+    Stripe failure reason. Later `charge.refunded` deliveries for that payment read the
+    same list so a delayed event can't hide a failed refund or double-count a replacement.
 - **Payments that need the operator.** The operator's request list and the request itself say
   what to do (`payment_attention.go`). The lines are read from the records, so they end when
   the records are in order. Nothing is refunded automatically:
@@ -795,7 +799,10 @@ Stripe secrets belong in the OpenBao KV-v2 `secret` mount at `apps/business-site
   `2026-10-28.endive` and the events `checkout.session.completed`,
   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
   `checkout.session.expired`, `invoice.paid`, `customer.subscription.deleted`,
-  `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`.
+  `charge.refunded`, `refund.failed`, `charge.dispute.created` and `charge.dispute.closed`.
+  For an existing endpoint, deploy the release with migration v137 first. Confirm the
+  restricted key can list refunds with read access to Charges and Refunds, then enable
+  `refund.failed` on the webhook in Stripe.
 
 For the invoice, the maintainer also sets up the Stripe account; none of this is a secret:
 

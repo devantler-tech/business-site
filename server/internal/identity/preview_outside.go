@@ -151,6 +151,10 @@ func (outsideStripe) SaveReverseChargeCustomer(context.Context, string, string, 
 
 func (outsideStripe) PaymentReferences(context.Context, string) ([]string, error) { return nil, nil }
 
+func (outsideStripe) ListChargeRefunds(context.Context, string) ([]stripe.Refund, error) {
+	return nil, errOutside
+}
+
 func (outsideStripe) CancelSubscriptionAt(_ context.Context, _ string, at time.Time) (time.Time, error) {
 	return at, nil
 }

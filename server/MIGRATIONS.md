@@ -1041,3 +1041,10 @@ them for a period. The runtime may only call it. Apply v135 to both stores befor
 The migration adds the picture of a post and a short name for it to the table of posts. Both are empty for the posts that
 are there. The runtime may change both when a customer corrects a post. Apply v136 to both stores before deploying the
 runtime.
+
+## v137 records Stripe refund observations
+
+The operator's payment list uses these observations after a card refund fails. Each observation records the
+current amount returning to the customer and a Stripe failure code for the payment. The runtime can select
+and insert observations. The migration does not backfill events. Apply v137 to both stores before deploying
+the runtime.

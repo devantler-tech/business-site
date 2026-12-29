@@ -22,6 +22,7 @@ type StripeAPI interface {
 	ExpireCheckout(ctx context.Context, session string) error
 	SaveReverseChargeCustomer(ctx context.Context, key, id string, customer stripe.ReverseChargeCustomer) (string, error)
 	PaymentReferences(ctx context.Context, paymentIntent string) ([]string, error)
+	ListChargeRefunds(ctx context.Context, charge string) ([]stripe.Refund, error)
 	CancelSubscriptionAt(ctx context.Context, subscription string, at time.Time) (time.Time, error)
 	CancelSubscriptionNow(ctx context.Context, subscription string) (time.Time, error)
 	GetInvoice(ctx context.Context, id string) (stripe.Invoice, error)
@@ -300,7 +301,8 @@ func (b *browser) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 // is first matched to its charge through Stripe, outside the transaction.
 func (s *Foundation) handleStripeEvent(ctx context.Context, event stripe.Event) error {
 	var reversal *cardReversal
-	if event.Type == "charge.refunded" || event.Type == "charge.dispute.created" || event.Type == "charge.dispute.closed" {
+	switch event.Type {
+	case "charge.refunded", "refund.failed", "charge.dispute.created", "charge.dispute.closed":
 		var err error
 		if reversal, err = s.resolveReversal(ctx, event); err != nil {
 			return err
@@ -335,7 +337,16 @@ func (s *Foundation) handleStripeEvent(ctx context.Context, event stripe.Event) 
 		err = applySubscriptionInvoicePaid(ctx, tx, event.Data.Object)
 	case "customer.subscription.deleted":
 		err = applySubscriptionDeleted(ctx, tx, event.Data.Object)
-	case "charge.refunded", "charge.dispute.created", "charge.dispute.closed":
+	case "charge.refunded", "refund.failed":
+		if reversal != nil {
+			var amount int64
+			amount, err = s.reconcileCardRefund(ctx, tx, event.ID, reversal)
+			if err == nil && event.Type == "charge.refunded" && amount > 0 {
+				reversal.Minor = amount
+				err = applyReversal(ctx, tx, reversal)
+			}
+		}
+	case "charge.dispute.created", "charge.dispute.closed":
 		err = applyReversal(ctx, tx, reversal)
 	}
 	if err != nil {
