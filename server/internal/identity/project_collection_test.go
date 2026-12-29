@@ -172,9 +172,11 @@ func TestCodeCollectionOnlyForThePaidProject(t *testing.T) {
 		t.Fatal("a corrected mistake still keeps the customer from their code")
 	}
 	tx := beginFixtureTransaction(t.Context(), t, owner)
-	fixtureExec(t, tx, withoutSelection+`, DISABLE TRIGGER portal_admit_active_work_lease`)
+	const untimed = withoutSelection + `, DISABLE TRIGGER portal_admit_active_work_lease`
+	fixtureExec(t, tx, untimed)
 	fixtureExec(t, tx, `INSERT INTO portal_work_leases(class,request_id,client_id,order_id,addon_id,charge_period,repository,queue_revision,actor_key,submission_key,acquired_at,expires_at)
  VALUES('pace',$1,'other-workspace','fictional-order','pace-slow','2026-03','devantler-tech/fictional-project',0,repeat('a',64),$2,now(),now()+interval '1 hour')`, otherFixtureRequest, secret())
+	fixtureExec(t, tx, strings.ReplaceAll(untimed, "DISABLE", "ENABLE"))
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}

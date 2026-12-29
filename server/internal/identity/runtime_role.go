@@ -215,7 +215,9 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)'::regprocedure)
     AND has_function_privilege(current_user,p.oid,'EXECUTE')
     AND p.proowner=w.relowner AND p.prokind='f' AND p.prosecdef
-    AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp']
+    AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp']||
+        CASE WHEN p.oid='public.portal_project_collection(text,text,text,text,uuid,boolean)'::regprocedure
+             THEN ARRAY['jit=off'] ELSE ARRAY[]::text[] END
     AND NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
                     WHERE acl.grantee=0 AND acl.privilege_type='EXECUTE')
     AND NOT EXISTS (SELECT 1 FROM pg_roles r
