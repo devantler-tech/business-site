@@ -1048,3 +1048,13 @@ The operator's payment list uses these observations after a card refund fails. E
 current amount returning to the customer and a Stripe failure code for the payment. The runtime can select
 and insert observations. The migration does not backfill events. Apply v137 to both stores before deploying
 the runtime.
+
+## v140 checks a hosted website
+
+`portal_hosted_websites` keeps the public address the operator recorded, the last check and when a run of failures
+began. It keeps no page content. An address correction starts a new check history. The incident number continues so
+`portal_operator_mails` can hold one alert and one recovery email per incident. Both go with the request.
+
+The runtime may read and add rows and update the address, revision, check result, times and incident state. It cannot
+move a row to another project or workspace or delete it. No address is filled in for existing projects. Apply the
+migration to both stores before deploying the runtime.

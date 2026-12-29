@@ -356,6 +356,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	// Emails about earlier orders are still retried when ordering is off, so the operator
 	// sees them then too. One order page shows its own emails.
 	if id == "" && !b.practice {
+		if b.foundation.websiteReady(r.Context()) {
+			if page.WebsiteAlerts, err = b.foundation.websiteAlerts(r.Context(), p); err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 		if page.FailingMail, err = b.foundation.readMailAttention(r.Context(), p); err != nil {
 			b.triageError(w, r, err)
 			return
@@ -488,8 +494,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		page.OfferCorrection = correction
 		page.ProposalKey = correction.draft.Key
 	}
-	if hostingEnabled {
-		b.showHostingReview(w, r, id, page)
+	if hostingEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 {
+		b.showHostingReview(w, r, id, page, hostingEnabled)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -661,6 +667,7 @@ type triagePageData struct {
 	SignUpOpen        bool
 	Payments          []paymentAttention
 	FailingMail       []mailAttention // on the request list
+	WebsiteAlerts     []hostedWebsite
 	ReturnedMail      []returnedEmail // on the request list
 	AskedKinds        []askedKindCount
 	QuestionKey       string // counts one question once

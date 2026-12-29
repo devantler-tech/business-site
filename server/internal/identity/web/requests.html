@@ -73,6 +73,12 @@
 <p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{if eq .Lang `da`}}Rediger forespørgsel{{else}}Edit request{{end}}</a></p>
 {{end -}}
 {{if .PaceAgreementID}}<p><a href="{{root}}/requests/{{.Request.ID}}/pace-change/{{.PaceAgreementID}}/agreement">{{if eq .Lang `da`}}Hent din seneste Pace-bekræftelse{{else}}Download your latest Pace confirmation{{end}}</a></p>{{end -}}
+{{if .Progress.Website}}<section id="hosted-website" aria-labelledby="website-title">
+  <h2 id="website-title">{{if eq .Lang `da`}}Din hjemmeside{{else}}Your website{{end}}</h2>
+  <p><a href="{{.Progress.Website.Address}}" rel="noreferrer">{{.Progress.Website.Address}}</a></p>
+  {{template "website-status" .}}
+</section>
+{{end -}}
 {{if and .PaceProject .Request.Ordered}}
 <section id="pace-queue" aria-labelledby="pace-queue-title">
   <div class="request-history-heading">
@@ -724,6 +730,15 @@
 {{if eq . `da`}}0 DKK at betale{{else}}0 DKK to pay{{end}}
 {{- end -}}
 
+{{define "website-status" -}}{{/* cspell:words hjemmeside hjemmesiden svarer svaret siden besked fået tjekket sidst tjekker igen snart */}}
+{{with .Progress.Website}}
+<p role="status">{{if eq .Result `unchecked`}}{{if eq $.Lang `da`}}Ikke tjekket.{{else}}Not checked.{{end}}
+{{else if .Down}}{{if eq $.Lang `da`}}Hjemmesiden har ikke svaret siden{{else}}The website has not answered since{{end}} <time datetime="{{.FailedSince.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .FailedSince.UTC $.Lang}}</time>. {{if eq $.Lang `da`}}Vi har fået besked.{{else}}We’ve been told.{{end}}
+{{else if eq .Result `answered`}}{{if eq $.Lang `da`}}Hjemmesiden svarer.{{else}}The website answers.{{end}}
+{{else}}{{if eq $.Lang `da`}}Vi tjekker igen om lidt.{{else}}We’ll check again shortly.{{end}}
+{{end}}{{if ne .Result `unchecked`}}{{if eq $.Lang `da`}}Sidst tjekket{{else}}Last checked{{end}} <time datetime="{{.CheckedAt.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .CheckedAt.UTC $.Lang}}</time>.{{end}}</p>
+{{end}}
+{{- end -}}
 {{define "project-progress-section"}}
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>

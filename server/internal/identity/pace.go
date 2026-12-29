@@ -166,7 +166,9 @@ func (s *Foundation) confirmedPaceFunding(ctx context.Context, p Principal, requ
 }
 
 // monthlyOrderBeforeEnd compares the order's end with a supplied billing month.
-const monthlyOrderBeforeEnd = `o.client_id=$1 AND o.monthly_minor>0
+const monthlyOrderBeforeEnd = `o.client_id=$1 AND ` + monthlyBeforeEnd
+
+const monthlyBeforeEnd = `o.monthly_minor>0
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
  AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<`
 
@@ -174,7 +176,9 @@ const monthlyOrderBeforeEnd = `o.client_id=$1 AND o.monthly_minor>0
 const renewsInUTC = `o.collection='card' OR o.company_test_checkout`
 
 // billsMonthly evaluates hosting against the current month of its payment method.
-const billsMonthly = monthlyOrderBeforeEnd +
+const billsMonthly = `o.client_id=$1 AND ` + currentlyBilling
+
+const currentlyBilling = monthlyBeforeEnd +
 	`date_trunc('month',now() AT TIME ZONE (CASE WHEN ` + renewsInUTC + ` THEN 'UTC' ELSE 'Europe/Copenhagen' END))::date)`
 
 // featureState is how the operator's page shows a client's feature requests:

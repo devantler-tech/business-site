@@ -28,7 +28,14 @@
         {{else if .PracticeAvailable}}<a class="operator-secondary" href="{{root}}/operator/practice/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}Practice requests{{end}}</a>{{end}}
       {{- end}}
     </div>
-{{with .Payments}}<section class="payment-attention" aria-labelledby="payment-attention-title">
+{{with .WebsiteAlerts}}{{/* cspell:words hjemmesider hjemmesiden svaret siden tjekket */}}<section class="mail-attention" id="hosted-websites" aria-labelledby="website-alerts-title">
+  <h2 id="website-alerts-title">{{if eq $.Lang `da`}}Hjemmesider, du skal se på{{else}}Websites that need attention{{end}}</h2>
+  <ul>{{range .}}<li>
+    <a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#hosted-website">{{.Address}}</a>
+    {{if eq .Result `unchecked`}}{{if eq $.Lang `da`}}Ikke tjekket.{{else}}Not checked.{{end}}
+    {{else}}{{if eq $.Lang `da`}}Hjemmesiden har ikke svaret siden{{else}}The website has not answered since{{end}} <time datetime="{{.FailedSince.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .FailedSince.UTC $.Lang}}</time>.{{end}}
+  </li>{{end}}</ul>
+</section>{{end}}{{with .Payments}}<section class="payment-attention" aria-labelledby="payment-attention-title">
   <h2 id="payment-attention-title">{{if eq $.Lang `da`}}Betalinger, du skal tage dig af{{else}}Payments that need you{{end}}</h2>
   <ul>
   {{range .}}<li>{{if not $.Detail}}<a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a>: {{end}}{{if eq $.Lang `da`}}{{template "payment-attention-da" .}}{{else}}{{template "payment-attention-en" .}}{{end}}</li>
@@ -258,6 +265,17 @@
   </details>
   {{end}}
   {{end}}
+  {{- with .Progress.Website}}{{/* cspell:words hjemmeside hjemmesidens offentlige adresse gem adressen */}}
+  <h3 id="hosted-website">{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}</h3>
+  {{if .Address}}{{template "website-status" $}}{{end}}
+  <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{.Request}}/website">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <label for="website-address">{{if eq $.Lang `da`}}Hjemmesidens offentlige adresse (https://){{else}}Public website address (https://){{end}}</label>
+    <input id="website-address" type="url" name="address" value="{{.Address}}" maxlength="2048" placeholder="https://example.org/" autocomplete="off" required>
+    <button type="submit">{{if eq $.Lang `da`}}Gem adressen{{else}}Save address{{end}}</button>
+  </form>
+  {{- end}}
   {{- if .Progress.RepositoryEditable}}{{/* cspell:words agenterne arbejder hente koden udfyldt herfra */}}
   <h3 id="project-repository">{{if eq .Lang `da`}}Projektets repository{{else}}Project repository{{end}}</h3>
   <p>{{if .Progress.Repository}}{{if eq .Lang `da`}}Agenterne arbejder her, og kunden kan hente koden herfra, når projektet er leveret.{{else}}Agents work here, and the customer can download the code from here once the project is delivered.{{end}}{{else}}{{if eq .Lang `da`}}Agenterne kan først begynde på projektet, når feltet er udfyldt.{{else}}Agents can’t start on the project until this is filled in.{{end}}{{end}} {{if eq .Lang `da`}}Kunden får ikke besked.{{else}}The customer isn’t told.{{end}}</p>

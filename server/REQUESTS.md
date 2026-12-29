@@ -188,6 +188,34 @@ refused. A correction adds an entry, and the newest one counts. The customer isn
 
 For the download, add the repository to the broker policy `portal-project-code` as well (see below).
 
+## Check a hosted website
+
+`portal-hosted-website-check` (`PORTAL_HOSTED_WEBSITE_CHECK_FLAG`) defaults off. Keep it off through
+the database rollout. It uses project updates, operator review, the mail sender and `PORTAL_OPERATOR_MAIL`.
+The practice workspace makes no checks.
+
+1. Get the exact public hostname approved for HTTPS in the Platform network policy. Start with one of
+   our own applications. The policy must allow DNS and TCP 443 to that host.
+2. With the flag on, open the operator's project page at
+   `/operator/requests/{id}?website=edit#hosted-website`. Use `/portal` before the path on a shared host.
+   Save the public HTTPS address visitors use. The form is only for a project with monthly hosting.
+   Until the first address is saved, the ordinary pages stay as they were.
+3. After the next five-minute check, compare the result and time on the project with a request to
+   the same address. Confirm the operator inbox and both emails on the company project before adding
+   a customer's address. To correct an address, use the form now shown on the operator's project.
+   The new address starts unchecked. Saving the same address again keeps its result.
+
+Each check requests the page and discards what it reads. A successful response after at most three
+redirects on the same host counts as an answer. One failure gets a second check before anyone is
+alerted. The second consecutive failure puts the website in the operator inbox and queues one email.
+The customer sees when the first request failed. The first answer after that clears the alert and
+queues one recovery email. Both emails link to the project and contain no website address or page text.
+
+A check that cannot start, including one without a public DNS answer, is shown as *Not checked*.
+The same applies when the last result is ten minutes old. A missed check breaks a pair of failures
+and leaves an existing alert open until an answer arrives. Checks stop on withdrawal, after the last
+billed month or when the workspace closes. The check changes no terms.
+
 ## News on a customer's website
 
 With `portal-news` on (`PORTAL_NEWS_FLAG`, off by default), a customer can write the news of their own website from the

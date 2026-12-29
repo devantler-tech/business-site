@@ -86,6 +86,7 @@ type projectProgressPage struct {
 	RepositoryEditable  bool   // the operator can record or correct it
 	NewsAvailable       bool   // the operator can open the news of the website
 	News                newsSite
+	Website             *hostedWebsite
 	deliverBy           *time.Time
 	open                bool // the project can still get a status and an answer
 	Answerable          bool // the customer is asked to answer the newest status
@@ -324,6 +325,11 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 			return projectProgressPage{}, err
 		}
 	}
+	if s.websiteReady(review.ctx) {
+		if page.Website, err = readHostedWebsite(review.ctx, review.tx, id, review.client, p, true); err != nil {
+			return projectProgressPage{}, err
+		}
+	}
 	if page.Handoff == nil {
 		page.Confirmable, err = readProjectHandoffCandidate(review, id)
 		if err != nil {
@@ -366,6 +372,9 @@ func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id s
 		progress.Key = secret()
 	}
 	progress.RepositoryEditable = page.Requests[0].Closed == nil
+	if progress.Website != nil && progress.Website.Address == "" && r.URL.Query().Get("website") != "edit" {
+		progress.Website = nil
+	}
 	page.Progress = progress
 	return nil
 }

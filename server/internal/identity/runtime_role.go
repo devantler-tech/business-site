@@ -79,6 +79,17 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_agent_offer_drafts','INSERT')
  AND has_table_privilege(current_user,'portal_project_progress','SELECT')
  AND has_table_privilege(current_user,'portal_project_progress','INSERT')
+ AND has_table_privilege(current_user,'portal_hosted_websites','SELECT')
+ AND has_table_privilege(current_user,'portal_hosted_websites','INSERT')
+ AND (SELECT bool_and(has_column_privilege(current_user,'portal_hosted_websites',field,'UPDATE'))
+      FROM unnest(ARRAY['address','revision','checked_at','result','failed_since','down','incident']) fields(field))
+ AND NOT EXISTS (
+   SELECT 1 FROM pg_roles role
+   WHERE (role.rolname=current_user OR pg_has_role(current_user,role.oid,'MEMBER')) AND (
+     has_any_column_privilege(role.oid,'portal_hosted_websites','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+     OR has_table_privilege(role.oid,'portal_hosted_websites','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+     OR has_column_privilege(role.oid,'portal_hosted_websites','request_id','UPDATE')
+     OR has_column_privilege(role.oid,'portal_hosted_websites','client_id','UPDATE')))
  AND has_table_privilege(current_user,'portal_project_handoffs','SELECT')
  AND has_table_privilege(current_user,'portal_project_feedback','SELECT')
  AND NOT EXISTS (

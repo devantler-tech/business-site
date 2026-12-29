@@ -56,6 +56,7 @@ func seedEveryRelation(t *testing.T) (*browserFixture, string) {
 		`INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject) SELECT request_id,client_id,1,'AAAAAAAAAAAAAAAAAAAAAAAAAA','awaiting-input','https://fixture.invalid','reset-operator' FROM portal_orders WHERE id=$1`,
 		`INSERT INTO portal_project_progress_answers(request_id,client_id,revision,note_version,outcome,details) SELECT request_id,client_id,1,0,'answer','Fictional answer' FROM portal_orders WHERE id=$1`,
 		`INSERT INTO portal_news_sites(request_id,client_id,address,languages) SELECT request_id,client_id,'AAAAAAAAAAAAAAAAAAAAAAAAAA','da' FROM portal_orders WHERE id=$1`,
+		`INSERT INTO portal_hosted_websites(request_id,client_id,address) SELECT request_id,client_id,'https://fictional.example.invalid' FROM portal_orders WHERE id=$1`,
 		`INSERT INTO portal_news_posts(request_id,client_id,post,submission_key,version,day,texts) SELECT request_id,client_id,'fictional','AAAAAAAAAAAAAAAAAAAAAAAAAA','AAAAAAAAAAAAAAAAAAAAAAAAAA','2026-01-05','{}' FROM portal_orders WHERE id=$1`,
 	} {
 		if _, err := migrator.Exec(t.Context(), seed, order); err != nil {
@@ -76,6 +77,7 @@ func TestFixtureResetClearsEveryRelation(t *testing.T) {
 	tables := []string{
 		"portal_login_attempts", "portal_invitations", "portal_memberships",
 		"portal_sessions", "portal_contacts", "portal_requests", "portal_proposals",
+		"portal_hosted_websites",
 		"portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances",
 		"portal_invoices", "portal_credit_transfers", "portal_credit_revisions",
 		"portal_membership_transitions", "portal_work_approvals", "portal_work_revocations", "portal_work_current",
