@@ -18,7 +18,7 @@ import (
 // A seed always gives the same steps. Run more of them, one range at a time, on
 // the disposable fixture to stay inside the ordinary 90s test bound, e.g.
 //
-//	go test -p=1 -count=1 -timeout=90s -run '^TestBillingModel$' . -args -billing-seed=128 -billing-count=32
+//	go test -p=1 -count=1 -timeout=90s -run '^TestCustomerBillingHistories$' . -args -billing-seed=128 -billing-count=32
 var (
 	billingSeed    = flag.Uint64("billing-seed", 0, "first billing sequence")
 	billingCount   = flag.Int("billing-count", 0, "number of consecutive sequences (default: small mixed sample)")
@@ -229,7 +229,7 @@ func (c billingCase) generate(seed uint64) (*billingModel, []string) {
 	return m, actions
 }
 
-func TestBillingModel(t *testing.T) {
+func TestCustomerBillingHistories(t *testing.T) {
 	if *billingCount < 0 {
 		t.Fatal("negative sequence count")
 	}
