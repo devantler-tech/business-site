@@ -55,9 +55,9 @@ var newsWebsite = regexp.MustCompile(`^https://[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 // hours after it was saved, the website still doesn't have it. A website fetches every hour.
 const lateNewsPost = `(s.website IS NOT NULL AND p.saved_at>coalesce(s.shown_at,'-infinity') AND p.saved_at<=clock_timestamp()-interval '6 hours')`
 
-// lateNews finds the websites with a late post. The version is the minute the oldest one was saved in, so the next post
-// to wait that long is announced again.
-const lateNews = `SELECT 'news-late',request_id,(extract(epoch FROM min(p.saved_at))/60)::integer
+// lateNews finds the websites with a late post. The version is the second the oldest one was saved in, so the next post
+// to wait that long is announced again. It counts from 2026 to fit in the column.
+const lateNews = `SELECT 'news-late',request_id,extract(epoch FROM min(p.saved_at)-'2026-01-01 00:00Z'::timestamptz)::integer
  FROM portal_news_posts p JOIN portal_news_sites s USING (request_id,client_id)
  WHERE ` + lateNewsPost + ` AND p.texts ?& string_to_array(s.languages,',')
   AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings x WHERE x.workspace_id=s.client_id AND x.closed_at IS NOT NULL)

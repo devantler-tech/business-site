@@ -579,6 +579,26 @@ func TestNobodyIsToldAboutAPostTheWebsiteCannotHave(t *testing.T) {
 	}
 }
 
+func TestAPostSavedRightAfterAnotherIsAnnouncedToo(t *testing.T) {
+	b, _, owner := lateNewsFixture(t)
+	postNews(t, b, newsForm(t, b, "", "Anden", "Tekst."), http.StatusSeeOther)
+	fixtureExec(t, owner, `UPDATE portal_news_posts SET saved_at=date_trunc('minute',clock_timestamp())-interval '7 hours'
+ +CASE post WHEN 'nyhed' THEN interval '5 seconds' ELSE interval '8 seconds' END`)
+	announced := func(want int) {
+		t.Helper()
+		var queued int
+		for range 2 { // The second run finds nothing new.
+			fixtureExec(t, owner, queueLateNewsMail)
+		}
+		if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM portal_operator_mails WHERE kind='news-late'`).Scan(&queued); err != nil || queued != want {
+			t.Errorf("%d emails are queued, want %d: %v", queued, want, err)
+		}
+	}
+	announced(1)
+	fixtureExec(t, owner, `UPDATE portal_news_sites SET shown_at=(SELECT min(saved_at) FROM portal_news_posts)`)
+	announced(2)
+}
+
 func TestALateNoticeIsDroppedWhenThePostArrives(t *testing.T) {
 	b, feed, owner := lateNewsFixture(t)
 	fixtureExec(t, owner, queueLateNewsMail)
