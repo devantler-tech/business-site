@@ -239,8 +239,10 @@ after the delivery, or after the end of the hosting when that is later.
 - **The daily check:** once a day `business-site-project-code-check` proves in production that the download still
   works, before a customer finds out that it does not. It logs in as the portal does, with
   `--verify-project-code-projection`, compares the repositories GitHub gives it with the reviewed policy
-  `portal-project-code`, and downloads and opens the code of each one. It keeps no code and names no project. A
-  passing run says `project code download: clear`. A failing one names the step:
+  `portal-project-code`, and opens the same archive a customer would get. It checks each file for private key
+  headers, GitHub tokens, Stripe keys and database URLs with passwords. The scan reads the files directly
+  from the zip and reports only the step. It checks these text formats in the delivered files, with no
+  recursion into nested archives. A passing run says `project code download: clear`. A failing one names the step:
 
   | Step     | What to look at                                                           |
   |----------|---------------------------------------------------------------------------|
@@ -248,6 +250,7 @@ after the delivery, or after the end of the hosting when that is later.
   | `list`   | The policy can't be read or lists no repository                           |
   | `access` | GitHub gives more or fewer repositories than the policy lists             |
   | `code`   | A repository on the list can't be downloaded or opened                    |
+  | `credentials` | A file in a delivered archive matches a credential format            |
 
   A failed run alerts like any other failed job in the cluster.
 
