@@ -244,13 +244,13 @@ after the delivery, or after the end of the hosting when that is later.
   from the zip and reports only the step. It checks these text formats in the delivered files, with no
   recursion into nested archives. A passing run says `project code download: clear`. A failing one names the step:
 
-  | Step     | What to look at                                                           |
-  |----------|---------------------------------------------------------------------------|
-  | `login`  | The identity file, our token broker, or its trust in the portal's account |
-  | `list`   | The policy can't be read or lists no repository                           |
-  | `access` | GitHub gives more or fewer repositories than the policy lists             |
-  | `code`   | A repository on the list can't be downloaded or opened                    |
-  | `credentials` | A file in a delivered archive matches a credential format            |
+  | Step          | What to look at                                                           |
+  |---------------|---------------------------------------------------------------------------|
+  | `login`       | The identity file, our token broker, or its trust in the portal's account |
+  | `list`        | The policy can't be read or lists no repository                           |
+  | `access`      | GitHub gives more or fewer repositories than the policy lists             |
+  | `code`        | A repository on the list can't be downloaded or opened                    |
+  | `credentials` | A file in a delivered archive matches a credential format                 |
 
   A failed run alerts like any other failed job in the cluster.
 
