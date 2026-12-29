@@ -267,6 +267,10 @@ func (s *Foundation) beginOperatorRequestWrite(ctx context.Context, p Principal,
 // persistProposal serializes per-request revisions without requesting UPDATE on
 // immutable intake. Membership stays locked through commit, ordering revocation.
 func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string, d projectProposal) error {
+	return s.persistProposalChecked(ctx, p, id, d, nil)
+}
+
+func (s *Foundation) persistProposalChecked(ctx context.Context, p Principal, id string, d projectProposal, check workResponseCheck) error {
 	d, err := prepareProposalContract(d)
 	if err != nil {
 		return err
@@ -340,7 +344,7 @@ func (s *Foundation) persistProposal(ctx context.Context, p Principal, id string
 			return err
 		}
 	}
-	return commitProposalWrite(ctx, p, tx, s.proposalsReady)
+	return s.finishWorkResponse(ctx, p, tx, s.proposalsReady, time.Time{}, client, check)
 }
 
 func (s *Foundation) reviewedCataloguePrices(ctx context.Context, tx pgx.Tx, id, client string, draft projectProposal) (*int64, *int64, error) {

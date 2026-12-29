@@ -540,7 +540,7 @@ jobs:
       - name: Test offers, project progress and project code
         if: matrix.cohort == 'billing'
         shell: bash
-        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
+        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
       - name: Verify every agreement, retention, payment and project test ran exactly once
         if: matrix.cohort == 'billing'
         run: node ../scripts/identity-cohorts.mjs payments projects agreements retention
@@ -556,9 +556,13 @@ jobs:
         if: matrix.cohort == 'operator'
         shell: bash
         run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-      - name: Verify every operator, contact and migration test ran exactly once
+      - name: Test the flows whose names start with "A"
         if: matrix.cohort == 'operator'
-        run: node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration
+        shell: bash
+        run: go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
+      - name: Verify every operator, contact, migration and "A" test ran exactly once
+        if: matrix.cohort == 'operator'
+        run: node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration statements
       - name: Test orders and Pace
         if: matrix.cohort == 'preview'
         shell: bash

@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words Betales hvilken løber niveau også
+// cspell:words Betales hashtextextended hvilken løber niveau også
 
 import (
 	"context"
@@ -372,49 +372,93 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 		return s.endCompanyCheckouts(ctx, o.ID)
 	}
 	if o.Collection == "card" {
-		return s.scheduleCardEnd(ctx, o.ID)
+		// The notice was saved. Show the retry form on a provider refusal.
+		if err := s.scheduleCardEnd(ctx, o.ID); !errors.Is(err, errCardEndUnconfirmed) {
+			return err
+		}
 	}
 	return nil
 }
 
-// scheduleCardEnd asks Stripe to end the order's subscription at 00:00 UTC on
-// the 1st after the last billed month, exactly when it would renew, and records
-// Stripe's confirmation. It is safe to repeat, and does nothing for an order
-// that is not ended, has no subscription yet or was withdrawn: a withdrawal
-// keeps its own, earlier end (endWithdrawnSubscription).
+var errCardEndUnconfirmed = errors.New("card billing: subscription end not confirmed")
+
+// A caller that finds the lock busy has already committed its checkout, end
+// or withdrawal. Recheck after releasing the lock so the holder also sees
+// work committed between its last read and the release.
 func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
-	if !s.cardBillingReady(ctx) {
-		return ErrDenied
+	for {
+		if !s.cardBillingReady(ctx) {
+			return ErrDenied
+		}
+		var locked bool
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1,1869820539))`, order).Scan(&locked); err != nil {
+				return errTriageStorage
+			}
+			if !locked {
+				return nil
+			}
+			end, err := pendingMonthlyEnd(ctx, tx, order)
+			if err != nil || end == nil {
+				return err
+			}
+			return s.scheduleMonthlyEnd(ctx, tx, order, *end)
+		})
+		if !locked {
+			return err
+		}
+		if err == nil {
+			var next *monthlyCardEnd
+			next, err = pendingMonthlyEnd(ctx, s.pool, order)
+			if next != nil {
+				continue
+			}
+		}
+		return errors.Join(err, s.endWithdrawnSubscription(ctx, order))
 	}
-	var subscription string
-	var last time.Time
-	err := s.pool.QueryRow(ctx, `SELECT c.subscription_id,e.last_month FROM portal_order_ends e JOIN portal_card_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
- WHERE e.order_id=$1 AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=c.subscription_id) AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id) ORDER BY c.attempt DESC LIMIT 1`, order).Scan(&subscription, &last)
+}
+
+type monthlyCardEnd struct {
+	subscription string
+	last         time.Time
+}
+
+func pendingMonthlyEnd(ctx context.Context, db queryRower, order string) (*monthlyCardEnd, error) {
+	var end monthlyCardEnd
+	err := db.QueryRow(ctx, `SELECT c.subscription_id,e.last_month FROM portal_order_ends e JOIN portal_card_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
+ WHERE e.order_id=$1 AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=c.subscription_id) AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id) ORDER BY c.attempt DESC LIMIT 1`, order).Scan(&end.subscription, &end.last)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return errTriageStorage
+		return nil, errTriageStorage
 	}
+	return &end, nil
+}
+
+// End at the first renewal after the agreed last month, without proration.
+func (s *Foundation) scheduleMonthlyEnd(ctx context.Context, tx pgx.Tx, order string, end monthlyCardEnd) error {
 	// The renewal is on Stripe's clock, 00:00 UTC, an hour or two after
 	// Copenhagen's month begins. An end whose last month has just ended in
 	// Copenhagen still ends at that renewal, which then charges nothing.
 	cfg := s.cardBilling()
-	at := last.AddDate(0, 1, 0)
+	at := end.last.AddDate(0, 1, 0)
 	var confirmed time.Time
-	if at.After(cfg.Now()) {
-		confirmed, err = cfg.Stripe.CancelSubscriptionAt(ctx, subscription, at)
+	var err error
+	scheduled := at.After(cfg.Now())
+	if scheduled {
+		confirmed, err = cfg.Stripe.CancelSubscriptionAt(ctx, end.subscription, at)
 	} else {
 		// The renewal after the last month has passed unconfirmed: end now.
 		// A month it charged never funds the order and is refunded by hand.
-		confirmed, err = cfg.Stripe.CancelSubscriptionNow(ctx, subscription)
+		confirmed, err = cfg.Stripe.CancelSubscriptionNow(ctx, end.subscription)
 	}
-	if err != nil {
+	if err != nil || scheduled && confirmed.After(at) {
 		// The operator page keeps offering to ask again.
 		log.Print("portal: card subscription end not confirmed")
-		return nil
+		return errCardEndUnconfirmed
 	}
-	if _, err = s.pool.Exec(ctx, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, subscription, order, confirmed); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, end.subscription, order, confirmed); err != nil {
 		return errTriageStorage
 	}
 	return nil

@@ -13,8 +13,9 @@ const operatorFamily = /^TestOperator/;
 const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
 const commerceFamily = /^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)/;
 const paymentsFamily = /^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)/;
-// New tests are named as sentences ("A …", "The …"), so they run here and don't slow the core tests down.
-const projectsFamily = /^Test(An?[A-Z]|The[A-Z]|Code|Offer|Progress)/;
+// New tests are named as sentences ("A …", "The …"). They run here and don't slow the core tests down.
+const statementsFamily = /^TestAn?[A-Z]/;
+const projectsFamily = /^Test(The[A-Z]|Code|Offer|Progress)/;
 const requestsAppointmentsFamily = /^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)/;
 const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
 const brokerFamily = /^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch))/;
@@ -63,7 +64,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "payments", "projects", "requests-appointments", "work", "leases", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "preview", "journeys", "broker"];
+const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "leases", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "preview", "journeys", "broker"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -89,6 +90,7 @@ function familyOf(test) {
   if (commerceFamily.test(test)) return "commerce";
   if (paymentsFamily.test(test)) return "payments";
   if (projectsFamily.test(test)) return "projects";
+  if (statementsFamily.test(test)) return "statements";
   if (requestsAppointmentsFamily.test(test)) return "requests-appointments";
   if (journeysFamily.test(test)) return "journeys";
   return brokerFamily.test(test) ? "broker" : "core";

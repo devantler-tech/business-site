@@ -40,6 +40,7 @@ var productionFlags = map[string]string{
 	"portal-review-invitation-dispatch": "PORTAL_REVIEW_INVITATION_DISPATCH_FLAG",
 	"portal-invoice-billing":            "PORTAL_INVOICE_BILLING_FLAG",
 	"portal-internal-ordering":          "PORTAL_INTERNAL_ORDERING_FLAG",
+	"portal-internal-registration":      "PORTAL_INTERNAL_REGISTRATION_FLAG",
 	"portal-company-stripe-test":        "PORTAL_COMPANY_STRIPE_TEST_FLAG",
 	"portal-card-billing":               "PORTAL_CARD_BILLING_FLAG",
 	"portal-eu-sales":                   "PORTAL_EU_SALES_FLAG",
