@@ -30,7 +30,6 @@ export const customerScopeCopy = {
     steps: [
       { title: 'Tell me about your idea', text: 'We’ll talk it through by email. The first conversation is free.' },
       { title: 'Review your proposal', text: 'I’ll invite you to the client portal, where you can review and accept your proposal.' },
-      { title: 'Place your order', text: 'Accepting the proposal does not place an order. To order, select “Order with obligation to pay”.' },
       { title: 'Follow your project', text: 'Track progress, review what I deliver and send further requests in the portal.' }
     ],
     principle: 'You get a chance to try the result and a practical handover. The technical choices serve what you need to get done.'
@@ -44,7 +43,6 @@ export const customerScopeCopy = {
     steps: [
       { title: 'Fortæl om din idé', text: 'Vi taler om den på e-mail. Den første samtale er gratis.' },
       { title: 'Gennemgå dit tilbud', text: 'Jeg inviterer dig til kundeportalen, hvor du kan gennemgå og acceptere dit tilbud.' },
-      { title: 'Afgiv din bestilling', text: 'Du bestiller først, når du har accepteret tilbuddet og valgt “Bestil med betalingspligt” i portalen.' },
       { title: 'Følg projektet', text: 'Følg arbejdet, gennemgå leverancer og send nye forespørgsler i portalen.' }
     ],
     principle: 'Du får mulighed for at afprøve resultatet og en praktisk overdragelse. De tekniske valg skal understøtte det, du har brug for at få gjort.'

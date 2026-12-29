@@ -244,7 +244,7 @@
   .portfolio-bridge { display: flex; align-items: center; justify-content: space-between; gap: 1rem 3rem; padding-top: 1.5rem; scroll-margin-top: 1.5rem; }
   .portfolio-bridge p { max-width: 650px; font-size: .9rem; }
   .portfolio-bridge a { flex-shrink: 0; }
-  .process ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3rem; list-style: none; counter-reset: steps; margin: 0; padding: 0; }
+  .process ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3rem; list-style: none; counter-reset: steps; margin: 0; padding: 0; }
   .process li { border-top: 1px solid var(--line); padding-top: 1.3rem; counter-increment: steps; }
   .process li::before { content: counter(steps); display: block; color: var(--accent); font-size: .9rem; margin-bottom: 1rem; }
   .process h3 { font-size: 1.15rem; }
