@@ -30,6 +30,10 @@ func TestCheckoutContactReturnsToTheSameOrderReview(t *testing.T) {
 				t.Fatal("order review unavailable", status)
 			}
 			contactPath := checkoutContactLink(t, body, trial.edit)
+			correction := map[string]string{"en": "edit your contact details", "da": "ret dine kontaktoplysninger"}[trial.lang]
+			if checkoutContactLink(t, body, correction) != contactPath {
+				t.Fatal("the correction link loses the checkout selection")
+			}
 			location, err := url.Parse(contactPath)
 			if err != nil || location.IsAbs() || location.Host != "" || location.Path != trial.prefix+"/contact" ||
 				location.Query().Get("checkout") != proposalRequestID || location.Query().Get("units-language") != "2" {

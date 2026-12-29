@@ -83,7 +83,7 @@ func (category reportCategory) Label(lang string, problem bool) string {
 	case "sign-in":
 		english, danish = "Sign-in or access", "Login eller adgang"
 	case "child-safety":
-		english, danish = "Child sexual abuse or exploitation", "Seksuelle overgreb mod børn"
+		english, danish = "Child sexual abuse or exploitation", "Seksuelle overgreb mod eller seksuel udnyttelse af børn"
 	default:
 		if problem {
 			english, danish = "Other problem", "Andet problem"
