@@ -10,6 +10,8 @@ The SES client and credential provider use the same reviewed AWS SDK revision.
 The STS, SES and credential modules, the SDK modules that moved with them, smithy-go
 and go-webdav were re-reviewed on 22 December 2026 at the revisions of their releases;
 the license texts are unchanged.
+The YAML reader was reviewed on 29 December 2026, when the portal first read a file from a
+repository. The part that came from libyaml is MIT, the rest is Apache-2.0.
 Packaging verifies this table against the executable before distributing it. The last
 column is a checksum over the license, notice, copying and patent files in the module's
 root folder, so a new version passes while those files are unchanged. An added or removed
@@ -50,6 +52,7 @@ its repository's own terms. No hosted service or paid enrollment is introduced.
 | github.com/open-feature/go-sdk                                | [Apache-2.0](https://raw.githubusercontent.com/open-feature/go-sdk/d8e05596565e44a06eeb0a733fd3df160aae9b88/LICENSE)                            | 0cc0abd999ea8aa23d213db3d5a35212bbf08d2c5dacb91817bca0ccea2c86fa |
 | github.com/open-feature/go-sdk-contrib/providers/from-env     | [Apache-2.0](https://raw.githubusercontent.com/open-feature/go-sdk-contrib/dacb8a2a27cb125cfc9449a4c4b7b27808bf6637/providers/from-env/LICENSE) | 0cc0abd999ea8aa23d213db3d5a35212bbf08d2c5dacb91817bca0ccea2c86fa |
 | github.com/teambition/rrule-go                                | [MIT](https://raw.githubusercontent.com/teambition/rrule-go/429348ca4477691b08edb0200b7f837edd32414c/LICENSE)                                   | 81dc2bd2be543a1a86048c76fbf68a0d6275017e02c7e198c81f9069865d9006 |
+| go.yaml.in/yaml/v3                                            | [MIT and Apache-2.0](https://raw.githubusercontent.com/yaml/go-yaml/5a62aba63b773192cd10ab954e21e143d7b00c7a/LICENSE)                           | da85291f82ed65b17493561eebb1b4f938ec3a22d0bb01dabe40b663ea64dd49 |
 | golang.org/x/net                                              | [BSD-3-Clause](https://raw.githubusercontent.com/golang/net/e573c118f8a9bddf68306f814cd38dbe11bf7b10/LICENSE)                                   | 69f14fd4828c07766b8d50017af205ed153189e16f167f0598e9c04047707d57 |
 | golang.org/x/oauth2                                           | [BSD-3-Clause](https://raw.githubusercontent.com/golang/oauth2/0f01e8215572819016fac21b005f5f32ba407798/LICENSE)                                | 8e4f9ed8d623d776966bdaf9b44d458ea2cbf86dafb343c9d259066d2d8b6c1b |
 | golang.org/x/sync                                             | [BSD-3-Clause](https://raw.githubusercontent.com/golang/sync/1f920df1e8fcf601d1aaf0f2ea500e1d2ccce105/LICENSE)                                  | 69f14fd4828c07766b8d50017af205ed153189e16f167f0598e9c04047707d57 |

@@ -22,6 +22,10 @@ import (
 // ErrUnavailable omits the provider's response, the credential and the project.
 var ErrUnavailable = errors.New("project code is unavailable")
 
+// errNotFound stays in this package. It alone can't tell a missing file from a repository
+// that is out of reach.
+var errNotFound = errors.New("not found")
+
 const (
 	// maxArchive bounds the memory that one export uses for the archive and its copy.
 	maxArchive = 64 << 20
@@ -131,6 +135,9 @@ func (c *Client) get(ctx context.Context, token, path, accept string, limit int6
 		return nil, ErrUnavailable
 	}
 	defer func() { _ = res.Body.Close() }() // The bounded body is already read or refused.
+	if res.StatusCode == http.StatusNotFound {
+		return nil, errNotFound
+	}
 	if res.StatusCode != http.StatusOK {
 		return nil, ErrUnavailable
 	}
