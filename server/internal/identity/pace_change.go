@@ -118,7 +118,7 @@ func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, term
 		}
 	}
 	review.Chosen = chosen
-	review.AwaitingCompletion = review.Chosen == nil && open && purchasesReady && o.Completed == nil
+	review.AwaitingCompletion = review.Chosen == nil && canOrder && o.Completed == nil
 	for _, change := range []*orderPaceChange{review.Pending, o.withdrawableStartedPace(now)} {
 		if change == nil || change.Ending() || !now.Before(change.withdrawalDeadline(o.Collection)) {
 			continue

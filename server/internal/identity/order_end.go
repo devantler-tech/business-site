@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Both queries are also part of migration v137's checksum.
+// Both queries are also part of migration v138's checksum.
 // The original notice and its Stripe reply stay on file. Once the customer
 // shortens that notice, only the new month and its own confirmation apply.
 const effectiveOrderEnds = `(SELECT e.order_id,coalesce(x.last_month,e.last_month) AS last_month,
@@ -413,6 +413,7 @@ func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
 			return ErrDenied
 		}
 		var locked bool
+		var attempted *monthlyCardEnd
 		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 			if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1,1869820539))`, order).Scan(&locked); err != nil {
 				return errTriageStorage
@@ -420,19 +421,22 @@ func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
 			if !locked {
 				return nil
 			}
-			end, err := pendingMonthlyEnd(ctx, tx, order)
-			if err != nil || end == nil {
+			var err error
+			attempted, err = pendingMonthlyEnd(ctx, tx, order)
+			if err != nil || attempted == nil {
 				return err
 			}
-			return s.scheduleMonthlyEnd(ctx, tx, order, *end)
+			return s.scheduleMonthlyEnd(ctx, tx, order, *attempted)
 		})
 		if !locked {
 			return err
 		}
-		if err == nil {
-			var next *monthlyCardEnd
-			next, err = pendingMonthlyEnd(ctx, s.pool, order)
-			if next != nil {
+		// Never retry a refused date in this loop. A shorter notice that
+		// arrived during the refused call still needs its own request.
+		if err == nil || errors.Is(err, errCardEndUnconfirmed) {
+			next, readErr := pendingMonthlyEnd(ctx, s.pool, order)
+			err = errors.Join(err, readErr)
+			if next != nil && (err == nil || next.last.Before(attempted.last)) {
 				continue
 			}
 		}
@@ -443,12 +447,16 @@ func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
 type monthlyCardEnd struct {
 	subscription string
 	last         time.Time
+	earlier      bool
 }
 
 func pendingMonthlyEnd(ctx context.Context, db queryRower, order string) (*monthlyCardEnd, error) {
 	var end monthlyCardEnd
-	err := db.QueryRow(ctx, `SELECT c.subscription_id,e.last_month FROM portal_order_ends e JOIN portal_card_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
- WHERE e.order_id=$1 AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=c.subscription_id) AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id) ORDER BY c.attempt DESC LIMIT 1`, order).Scan(&end.subscription, &end.last)
+	err := db.QueryRow(ctx, `SELECT c.subscription_id,e.last_month,e.earlier FROM `+effectiveOrderEnds+` e
+ JOIN portal_card_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
+ WHERE e.order_id=$1 AND NOT EXISTS (SELECT 1 FROM `+effectiveCardCancellations+` x WHERE x.subscription_id=c.subscription_id)
+ AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id)
+ ORDER BY c.attempt DESC LIMIT 1`, order).Scan(&end.subscription, &end.last, &end.earlier)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -480,7 +488,12 @@ func (s *Foundation) scheduleMonthlyEnd(ctx context.Context, tx pgx.Tx, order st
 		log.Print("portal: card subscription end not confirmed")
 		return errCardEndUnconfirmed
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, end.subscription, order, confirmed); err != nil {
+	// Match the reply to the request we made, even if a shorter end now exists.
+	insert := `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`
+	if end.earlier {
+		insert = `INSERT INTO portal_earlier_card_cancellations(subscription_id,order_id,cancel_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`
+	}
+	if _, err = tx.Exec(ctx, insert, end.subscription, order, confirmed); err != nil {
 		return errTriageStorage
 	}
 	return nil

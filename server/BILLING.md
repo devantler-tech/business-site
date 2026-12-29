@@ -418,7 +418,7 @@ the sale of paces (#891).
   Until the operator's last month, the client can still end the whole order, a monthly
   add-on or Pace earlier. The order's own path must be on. A shorter whole-order notice
   and Stripe's confirmation are appended separately (`portal_earlier_order_ends` and
-  `portal_earlier_card_cancellations`, v137). Neither replaces the original record.
+  `portal_earlier_card_cancellations`, v138). Neither replaces the original record.
   An equal or later month cannot extend the order. If Stripe does not confirm the card
   subscription's end, the client's end still stands and the operator's page offers to ask
   Stripe again.
@@ -839,7 +839,7 @@ and `portal_stripe_events` (SELECT/INSERT). The migration grants exactly these t
 role. Migration v18 adds `portal_order_ends`, `portal_card_cancellations` and
 `portal_charge_reversals` (SELECT/INSERT each). Migration v108 adds `portal_invoice_mails` (SELECT/INSERT/UPDATE, for the
 state of each email). Migration v110 adds columns only. Migration v111 adds `portal_card_money` (SELECT/INSERT).
-Migration v137 adds `portal_earlier_order_ends` and `portal_earlier_card_cancellations` (SELECT/INSERT each).
+Migration v138 adds `portal_earlier_order_ends` and `portal_earlier_card_cancellations` (SELECT/INSERT each).
 The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
 or delete, truncate or pass on access to any billing table, directly or through another role.
 Until a gate is switched on, the tables stay empty.

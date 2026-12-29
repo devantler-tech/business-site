@@ -811,7 +811,7 @@ func rewindEarlierOrderEndsFixture(t *testing.T, owner *pgxpool.Pool) {
 	fixtureExec(t, owner, endingEmailsSchema+`
  DROP TABLE public.portal_earlier_card_cancellations,public.portal_earlier_order_ends;
  ALTER TABLE public.portal_order_ends DROP CONSTRAINT portal_order_end_original;
- DELETE FROM portal_schema_version WHERE version=137;`)
+ DELETE FROM portal_schema_version WHERE version=138;`)
 }
 
 func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
@@ -836,7 +836,7 @@ func TestEarlierOrderEndMigrationKeepsTheOriginalAndBindsTheSubscription(t *test
  VALUES($1,'2027-12-01','operator','https://fixture.invalid','operator')`, order)
 	fixtureExec(t, b.pool, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at)
  VALUES('sub_1',$1,'2028-01-01T00:00:00Z')`, order)
-	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 136)
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 137)
 	if err := CheckRuntimeRole(ctx, b.pool); err != nil {
 		t.Fatal(err)
 	}
