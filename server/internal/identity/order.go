@@ -40,6 +40,7 @@ type projectOrder struct {
 	CompanyTestCheckout        bool
 	OneTimeMinor, MonthlyMinor int64
 	MonthlyFrom, Placed        time.Time
+	FirstPaidCardMonth         string
 	Charges                    []orderCharge
 	End                        *orderEnd
 	Subscribed                 bool       // a card order's monthly subscription exists
@@ -133,7 +134,7 @@ func (o projectOrder) MonthlyAfterEnds() []monthlyAmount {
 // PlacedDay is the local calendar date on which the client placed the order.
 func (o projectOrder) PlacedDay() string { return o.Placed.In(copenhagen).Format(time.DateOnly) }
 
-// MonthlyStart is the first billed month, as YYYY-MM.
+// MonthlyStart is the earliest billing month agreed in the order, as YYYY-MM.
 func (o projectOrder) MonthlyStart() string { return o.MonthlyFrom.Format("2006-01") }
 
 // orderCharge is one billing period's funding record.
@@ -611,13 +612,16 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
  EXISTS (SELECT 1 FROM portal_project_feedback f WHERE (f.request_id,f.client_id)=(o.request_id,o.client_id) AND f.outcome='works'),l.place,coalesce(l.percent,0),coalesce(l.list_minor,0),coalesce(l.discount_minor,0),
  coalesce(o.appointment_reservation_id::text,''),coalesce(o.appointment_revision,0),o.update_terms_acknowledged_at IS NOT NULL,o.company_test_checkout,
  EXISTS (SELECT 1 FROM portal_card_checkouts c WHERE c.order_id=o.id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL),
+ coalesce((SELECT min(c.period COLLATE "C") FROM portal_order_charges c
+   WHERE o.collection='card' AND c.order_id=o.id AND c.state='settled' AND c.period<>'acceptance'
+     AND c.period COLLATE "C" >= to_char(o.monthly_from,'YYYY-MM')),''),
  COALESCE(p.processing_schedule_en,''),COALESCE(p.processing_schedule_da,''),
  COALESCE(p.service_kind,''),COALESCE(p.catalogue_one_time_minor,0),p.one_time_minor,COALESCE(p.catalogue_monthly_minor,0),p.monthly_minor,
  o.vat_treatment,o.vat_country,o.vat_number,o.vat_name,o.vat_checked_at,o.vat_check_reference
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id AND a.request_id=o.request_id AND a.client_id=o.client_id
  JOIN portal_proposals p ON p.request_id=a.request_id AND p.client_id=a.client_id AND p.version=a.proposal_version
  LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.request_id=$1 AND o.client_id=$2`, id, client).
-		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &o.Approved, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed, &o.processing.English, &o.processing.Danish,
+		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &o.Approved, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed, &o.FirstPaidCardMonth, &o.processing.English, &o.processing.Danish,
 			&quote.Service.Kind, &quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor,
 			&o.VAT.Treatment, &o.VAT.Country, &o.VAT.Number, &o.VAT.Name, &o.VAT.Checked, &o.VAT.Reference)
 	o.OneTimeDiscount, o.MonthlyDiscount = o.agreedDiscount(quote.OneTimeDiscount()), o.agreedDiscount(quote.MonthlyDiscount())

@@ -418,6 +418,9 @@
       {{if eq .Purpose "monthly"}}
       <strong id="checkout-amount-monthly">{{if eq $.Lang "da"}}Månedsbeløb{{else}}Monthly amount{{end}} · {{dkk $.Lang ($.Order.CardMonthlyDKK .MonthlyPeriod)}}</strong>
       {{if ne .State "paid"}}<div>{{template "monthly-card-timing" $.Lang}}</div>{{end}}
+      {{with $.Order.FirstPaidCardMonth}}
+      <div>{{if eq $.Lang "da"}}Første betaling var for{{else}}The first monthly payment covered{{end}} <time datetime="{{.}}">{{.}}</time>.</div>
+      {{end}}
       {{else}}
       <strong id="checkout-amount-one-time">{{if eq $.Lang "da"}}Engangsbeløb{{else}}One-time amount{{end}} · {{dkk $.Lang $.Order.OneTimeDKK}}</strong>
       {{end}}
