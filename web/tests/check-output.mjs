@@ -269,7 +269,7 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
 /** The website, web-app and integration pages lead to the posts for their buyers, in the page's own language, once they are visible. */
 for (const [released, route, ...ids] of /** @type {[boolean, string, ...string[]][]} */ ([
   [websiteOffer, "websites", "what-a-small-website-costs", "what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"],
-  [webAppOffer, "web-apps", "when-a-web-app-beats-a-shared-spreadsheet"],
+  [webAppOffer, "web-apps", "when-a-web-app-beats-a-shared-spreadsheet", "what-a-web-app-costs"],
   [integrationOffer, "integrations", "when-to-connect-two-systems", "connect-to-e-conomic-or-dinero-cost"],
 ])) for (const locale of ["", "da/"]) {
   const html = await readOutputPage(`${locale}${route}/index.html`, released, "missing offer page");
