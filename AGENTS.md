@@ -119,6 +119,9 @@ retired-guide redirects/bookmarks, the CV, keyboard disclosures, mobile layouts 
 System/Light/Dark appearance before promotion. Stop any local preview server after checking it.
 Run `npm run check:changes` before every push: it finds unknown words, repeated code, unformatted Go
 and spaces at the end of a line in seconds, which CI needs 20 minutes for.
+The local duplicate check and MegaLinter read `.jscpd.json`. Check the package lock and the installed
+MegaLinter detector when updating either version. Run the duplicate fixture and compare both scans on the
+same source before making a detector upgrade required. Review the additional findings before adopting it.
 `CI - Required Checks` aggregates every applicable CI job with `always()`. Merge is squash,
 pinned to the reviewed head, after the repository's ordered review lanes and complete readiness
 preflight; a source merge is not publication. Visitors see a change only after a runtime release

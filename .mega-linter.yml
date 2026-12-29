@@ -41,6 +41,11 @@ SPELL_CSPELL_PRE_COMMANDS:
     cwd: workspace
     continue_if_failed: false
 REPOSITORY_SECRETLINT_RULES_PATH: /github/workspace
+# Run the same duplicate fixture as the changed-file check with the hosted detector.
+COPYPASTE_JSCPD_PRE_COMMANDS:
+  - command: bash /github/workspace/scripts/check-changes.test.sh --duplicates jscpd
+    cwd: workspace
+    continue_if_failed: false
 # Private forms have mixed methods and authentication. The adapter retains every
 # target in explicit method-aware coverage; ordinary documents stay byte-identical.
 # Whole-repository scans must use the same exact compiler as the server gate.
