@@ -2,14 +2,16 @@
 // a private Docker network with no way out. No person signs in, and production is
 // never contacted. See "Check the signed-in portal" in server/CUSTOMER-IDENTITY.md.
 //
-// Usage: PLATFORM=<platform checkout> node scripts/check-signed-in-portal.mjs <portal version>
+// Usage: PLATFORM=<platform checkout> WEBSITE=<website starter with its packages installed> \
+//   node scripts/check-signed-in-portal.mjs <portal version>
 // cspell:words addext axllent Acreateserial configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
 // cspell:words adgangskode cykelværksted Dans Dansker Linket værkstedet
+// cspell:words bager brød disken Exif forbi klokken nyheder
 // cspell:words forespørgsel portalen tilbud accepteret bestilling mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Agent, request } from "node:https";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -88,6 +90,10 @@ const contactAdded = !runtime["portal-settings"].includes(`${contactSetting}=`);
 const signUpSetting = "PORTAL_SIGN_UP_FLAG";
 const signUpClosed = !runtime["portal-settings"].includes(`${signUpSetting}=`);
 
+// Production leaves the news off until this check has passed with them.
+const newsSetting = "PORTAL_NEWS_FLAG";
+const newsAdded = !runtime["portal-settings"].includes(`${newsSetting}=`);
+
 const switchedOn = (setting) => `${setting}={"defaultVariant":"on","variants":[{"name":"on","value":true}]}`;
 
 /** Production's portal settings with the invoice block, but without its card and preview
@@ -111,6 +117,7 @@ function portalSettings(values, signUp) {
   }
   // Production leaves this off, and the check has to be able to pass before it goes on.
   if (contactAdded) lines.push(switchedOn(contactSetting));
+  if (newsAdded) lines.push(switchedOn(newsSetting));
   if (signUp) lines.push(switchedOn(signUpSetting));
   const settings = `${lines.join("\n")}\n`;
   assert.equal(depth, 0, "production's portal settings have an unclosed block");
@@ -1370,6 +1377,147 @@ async function deliversProject(office, customer, other) {
   step("The operator records delivery, the customer gives feedback once, and only the right people can read it.");
 }
 
+// The website a customer gets from us: the starter, with the packages it is built with.
+const website = path.join(process.env.WEBSITE, "stacks/svelte-site");
+const websiteImage = readFileSync(path.join(website, "Dockerfile"), "utf8").match(/^FROM (node:\S+@sha256:\S+) /m)[1];
+
+/** Fetch the news with the website's own command, on the closed network, and build the website with it. */
+function buildWebsite(address) {
+  docker(
+    "run",
+    "--rm",
+    "--network",
+    run,
+    "--read-only",
+    "--cap-drop=ALL",
+    `--user=${process.getuid()}:${process.getgid()}`,
+    ...environment({ NODE_EXTRA_CA_CERTS: "/ca.crt" }),
+    ...bind(path.join(work, "ca.crt"), "/ca.crt"),
+    "--mount",
+    `type=bind,source=${website},target=/website`,
+    websiteImage,
+    "node",
+    "/website/src/lib/fetch-news.ts",
+    address,
+  );
+  execFileSync("npm", ["run", "build"], { cwd: website, stdio: "pipe", timeout: 120000 });
+}
+
+/** A file of the built website, or undefined when it has none at that address. */
+function websiteFile(address) {
+  const file = path.join(website, "build", address);
+  return existsSync(file) ? readFileSync(file) : undefined;
+}
+
+const websitePage = (address) => websiteFile(`${address}/index.html`)?.toString();
+
+/** A large photo that was taken sideways and says where, as a phone makes one. */
+async function photo(page) {
+  const drawn = await page.evaluate(async () => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 4032, height: 3024 });
+    const paper = canvas.getContext("2d");
+    const pixels = paper.createImageData(canvas.width, canvas.height);
+    // Grain makes the file as heavy as a real photo.
+    const shades = new Uint32Array(pixels.data.buffer);
+    for (let at = 0; at < shades.length; at++) {
+      shades[at] = 0xff000000 + 0x010101 * (80 + Math.floor(Math.random() * 96));
+    }
+    paper.putImageData(pixels, 0, 0);
+    const file = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 1));
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.readAsDataURL(file);
+    });
+  });
+  const jpeg = Buffer.from(drawn, "base64");
+  // Exif: turn the picture a quarter, and it was taken at 55° 40' north.
+  const where = Buffer.from(
+    [
+      "ffe10064457869660000" + "4d4d002a00000008",
+      "0002" + "011200030000000100060000" + "882500040000000100000026" + "00000000",
+      "0002" + "0001000200000002" + "4e000000" + "000200050000000300000044" + "00000000",
+      "0000003700000001" + "0000002800000001" + "0000000000000001",
+    ].join(""),
+    "hex",
+  );
+  return Buffer.concat([jpeg.subarray(0, 2), where, jpeg.subarray(2)]);
+}
+
+/** How wide and high a JPEG is, from the header of its first frame. */
+function sides(jpeg) {
+  let at = 2;
+  while (jpeg[at + 1] < 0xc0 || jpeg[at + 1] > 0xc2) at += 2 + jpeg.readUInt16BE(at + 2);
+  return [jpeg.readUInt16BE(at + 7), jpeg.readUInt16BE(at + 5)];
+}
+
+/** What the customer writes in the portal is on their website, and goes again, without anybody touching it. */
+async function writesNews(office, { page, request }, other) {
+  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
+  await office.locator("#project-news-languages").selectOption("da,en");
+  await press(office, "Open the news");
+  const address = new URL(await office.locator("#project-news + p code").innerText(), portal).href;
+  buildWebsite(address);
+  assert.equal(websitePage("nyheder"), undefined, "a website without posts has a news page");
+
+  const news = `${portal}/requests/${request}/news?lang=en`;
+  assert.equal((await page.goto(news)).status(), 200);
+  const taken = await photo(page);
+  assert.ok(taken.length > 5_000_000, `the photo is only ${taken.length} bytes`);
+  await page.fill("input[name=title-da]", "Nyt brød hver dag");
+  await page.fill("textarea[name=text-da]", "Vi bager fra klokken 6.\n\nKom forbi.");
+  await page.fill("input[name=title-en]", "New bread every day");
+  await page.fill("textarea[name=text-en]", "We bake from 6 o'clock.\n\nCome by.");
+  const chosen = page.locator("input[name=picture]");
+  await chosen.setInputFiles({ name: "IMG_0001.jpg", mimeType: "image/jpeg", buffer: taken });
+  const sent = await until("a smaller picture", () =>
+    chosen.evaluate((field) => field.validity.valid && field.files[0].size < 2_000_000 && field.files[0].size),
+  );
+  await page.fill("input[name=words-da]", "Et brød på disken");
+  await page.fill("input[name=words-en]", "A loaf on the counter");
+  await press(page, "Save the post");
+  assert.equal(await page.getByRole("heading", { name: "New bread every day", exact: true }).count(), 1);
+  const ways = new Map();
+  await remember(page, request, ways);
+  assert.ok([...ways.keys()].some((name) => name.endsWith("/news/removal")), "the check did not find the removal");
+  await keptOut(other.page, request, ways);
+
+  const [post] = JSON.parse(await call("GET", address));
+  const answer = await page.goto(`${address}/${post.picture}`);
+  const picture = await answer.body();
+  assert.deepEqual(sides(picture), [960, 1280], "the picture is not the right way up, or has another size");
+  assert.ok(picture.length <= 200_000, `the picture is ${picture.length} bytes`);
+  assert.ok(!picture.includes("Exif"), "the picture still says where it was taken");
+  step(
+    `The operator opens the news of a website. The customer writes a post in two languages with a sideways photo of ${taken.length} bytes. The browser sends ${sent}, and the portal keeps an upright picture of ${picture.length} without the place. The other customer can't open, change or remove the post.`,
+  );
+
+  buildWebsite(address);
+  for (const [folder, title, text, words] of [
+    ["nyheder", "Nyt brød hver dag", "Vi bager fra klokken 6.", "Et brød på disken"],
+    ["en/news", "New bread every day", "Come by.", "A loaf on the counter"],
+  ]) {
+    assert.ok(websitePage(folder)?.includes(title), `the website doesn't list the post in ${folder}`);
+    const own = websitePage(`${folder}/${post.id}`);
+    assert.ok(own?.includes(title) && own.includes(text), `the website doesn't show the post in ${folder}`);
+    assert.ok(
+      own.includes(`src="/nyheder/${post.picture}"`) && own.includes(`alt="${words}"`),
+      `the website doesn't show the picture and its words in ${folder}`,
+    );
+  }
+  assert.deepEqual(websiteFile(`nyheder/${post.picture}`), picture, "the website has another picture than the portal");
+  await page.goto(news);
+  await unfold(page);
+  await press(page, "Remove the post");
+  buildWebsite(address);
+  assert.equal(websitePage("nyheder"), undefined, "the website still has news");
+  assert.equal(websitePage(`nyheder/${post.id}`), undefined, "the website still shows the removed post");
+  assert.equal(websiteFile(`nyheder/${post.picture}`), undefined, "the website still has the removed picture");
+  step(
+    "The website fetches the post with its own command and shows it in both languages, with its picture. When the customer removes it, both are gone from the website too.",
+  );
+}
+
 /** An accepted offer can still be cancelled until the customer orders it. */
 async function cancelsRequest({ page, request }) {
   const requestPath = `/requests/${request}?lang=en`;
@@ -1635,6 +1783,7 @@ async function strangers(browser, office, restart) {
   );
 
   await deliversProject(office, sara, dan);
+  await writesNews(office, sara, dan);
 
   await restart(false);
   assert.equal((await openAfterPortalRestart(visitor, `${portal}/sign-up`)).status(), 404, "sign-up is still open");
@@ -1705,6 +1854,7 @@ const summary = [
   ...(failure ? ["- ❌ The next step failed. The job log says why."] : []),
   "",
   ...(contactAdded ? ["Production has contact confirmation switched off. This check switched it on.", ""] : []),
+  ...(newsAdded ? ["Production has news on a customer's website switched off. This check switched it on.", ""] : []),
   ...(signUpClosed ? ["Production has sign-up switched off. This check switched it on, and off again.", ""] : []),
   `The sign-in proof lasted ${proof} seconds here, and lasts five minutes in production.`,
   "",
