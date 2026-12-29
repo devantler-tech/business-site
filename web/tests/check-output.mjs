@@ -276,6 +276,7 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   if (html === null || websites === null) continue;
   assert.ok(html.includes(`<html lang="${locale}">`));
   assert.ok(html.includes({ en: "<h1>A website for coaches and therapists</h1>", da: "<h1>Hjemmeside til coach og terapeut</h1>" }[locale]));
+  assert.doesNotMatch(readerText(html), /family project|family member|member of my family|familieprojekt|familiemedlem/i, "the example describes the website without referring to family");
   await assertHomepagePrice(html.match(/data-website-price[\s\S]*?data-website-more/)?.[0] ?? "", locale, "website");
   /** What the price includes, as a reader sees it. @param {string} source */
   const scopeOf = source => readerText(source.match(/<section\b[^>]*data-website-scope[^>]*>([\s\S]*?)<\/section>/)?.[1].replace(/<h2[\s\S]*?<\/h2>/, "") ?? "");

@@ -11,7 +11,7 @@ export const coachWebsiteCopy = {
     subject: "Website for a coach or therapist",
     questions: ["What do you help people with, and who comes to you?", "How do people book with you today?", "When would you like it ready? (Optional)"],
     needsTitle: "What your visitors want to know",
-    exampleIntro: "AS Coaching og Vaner is a coach’s website that I made for a member of my family. It isn’t a paid client commission. This is how it answers the four questions:",
+    exampleIntro: "AS Coaching og Vaner is a coach’s website that I built. This is how it answers the four questions:",
     needsIntro: "Four questions decide whether they write to you:",
     needs: [
       { question: "Can you help with my problem?", advice: "Name the problems in the words your clients use, not only the name of your method.", example: "Stress, anxiety, habits and overeating each have their own card with a short text and what you work on together." },
@@ -50,7 +50,7 @@ export const coachWebsiteCopy = {
     subject: "Hjemmeside til coach eller terapeut",
     questions: ["Hvad hjælper du folk med, og hvem kommer hos dig?", "Hvordan booker folk tid hos dig i dag?", "Hvornår skal den være klar? (Valgfrit)"],
     needsTitle: "Det vil dine besøgende vide",
-    exampleIntro: "AS Coaching og Vaner er en coachs hjemmeside, som jeg har lavet til et familiemedlem. Det er ikke en betalt kundeopgave. Sådan svarer den på de fire spørgsmål:",
+    exampleIntro: "AS Coaching og Vaner er en coachs hjemmeside, som jeg har bygget. Sådan svarer den på de fire spørgsmål:",
     needsIntro: "Fire spørgsmål afgør, om de skriver til dig:",
     needs: [
       { question: "Kan du hjælpe med mit problem?", advice: "Nævn problemerne med de ord, dine klienter selv bruger, og ikke kun navnet på din metode.", example: "Stress, angst, vaner og overspisning har hver sit kort med en kort tekst og det, man arbejder med sammen." },
