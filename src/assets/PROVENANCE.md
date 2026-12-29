@@ -165,3 +165,7 @@ about connecting a system to e-conomic or Dinero use the same cover. It shows no
 `editorial/journal-web-app-cost.webp` was drawn for this repository as an SVG by an AI coding agent on
 2026-12-29 and encoded to an opaque 1440 × 810 WebP with Sharp. The English and Danish articles about
 what a web app costs use the same cover. It shows no product, logo or lettering.
+
+`editorial/journal-digital-grant.webp` was drawn for this repository as an SVG by an AI coding agent on
+2026-12-29 and encoded to an opaque 1440 × 810 WebP with Sharp. The English and Danish articles about
+grants for a digital project use the same cover. It shows no product, logo or lettering.
