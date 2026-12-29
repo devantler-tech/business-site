@@ -157,8 +157,14 @@ func (s *Foundation) readCheckouts(ctx context.Context, o projectOrder) ([]order
 			// An ended order offers no new subscription.
 			continue
 		}
-		if purpose == "monthly" && c.State == "paid" && o.End == nil {
-			c.MonthlyPeriod = monthPeriod(o.renewalMonth(s.orderBillingNow(o)))
+		if purpose == "monthly" && c.State == "paid" {
+			// Giving notice does not undo earlier changes of price.
+			// Once billing stops, keep showing the final month's amount.
+			month := o.renewalMonth(s.orderBillingNow(o))
+			if o.End != nil && month.After(o.End.LastMonth) {
+				month = o.End.LastMonth
+			}
+			c.MonthlyPeriod = monthPeriod(month)
 		}
 		result = append(result, c)
 	}
@@ -397,11 +403,23 @@ func settleCardCharge(ctx context.Context, tx pgx.Tx, sale saleVAT, order, perio
 	if !ok {
 		return errors.New("card billing: amount has no exact net")
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor,state,provider_ref,settled_at) VALUES($1,$2,$3,$4,$5,$6,'settled',$7,clock_timestamp())
+	tag, err := tx.Exec(ctx, `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor,state,provider_ref,settled_at) VALUES($1,$2,$3,$4,$5,$6,'settled',$7,clock_timestamp())
 ON CONFLICT(order_id,period) DO UPDATE SET state='settled',provider_ref=excluded.provider_ref,settled_at=coalesce(portal_order_charges.settled_at,excluded.settled_at),updated_at=clock_timestamp() WHERE portal_order_charges.state<>'settled'`,
 		order, period, "portal-"+order+"-"+period, want, net, vat, reference)
 	if err != nil {
 		return errTriageStorage
+	}
+	if tag.RowsAffected() == 0 {
+		// The conflicting charge is locked by the upsert. A second event
+		// for its payment is harmless, but another payment must go back.
+		var same bool
+		if err := tx.QueryRow(ctx, `SELECT provider_ref=$3 FROM portal_order_charges WHERE order_id=$1 AND period=$2`, order, period, reference).Scan(&same); err != nil {
+			return errTriageStorage
+		}
+		if !same {
+			return recordUnfunded(ctx, tx, order, reference, "", paid, currency)
+		}
+		return nil
 	}
 	return queueInvoiceMail(ctx, tx, order, period)
 }
@@ -451,6 +469,15 @@ func applyCheckoutEvent(ctx context.Context, tx pgx.Tx, kind string, session str
 		}
 	}
 	if purpose != "one-time" || session.Mode != "payment" || session.PaymentStatus != "paid" {
+		return nil
+	}
+	// A second event for the same payment can arrive after it was
+	// returned. Keep the closed session replaceable in that case.
+	var recorded bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_card_money WHERE reference=$1 AND kind='unfunded')`, session.ID).Scan(&recorded); err != nil {
+		return errTriageStorage
+	}
+	if recorded {
 		return nil
 	}
 	if err := setState("paid", "", "open", "processing", "closed"); err != nil {

@@ -217,10 +217,11 @@ func applyReversal(ctx context.Context, tx pgx.Tx, r *cardReversal) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_money(order_id,reference,kind,amount_minor,dispute) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, r.Order, r.Payment, r.Kind, r.Minor, dispute); err != nil {
 		return errTriageStorage
 	}
-	// A wrong one-time payment that is fully returned leaves room for the right one.
+	// A returned one-time payment leaves room for the right one only
+	// when the acceptance is unpaid. An extra payment has no period.
 	if _, err := tx.Exec(ctx, `WITH `+returnedCardMoney+` UPDATE portal_card_checkouts c SET state='closed',updated_at=clock_timestamp()
  FROM portal_card_money m JOIN returned r USING (reference)
- WHERE c.session_id=$1 AND c.state='paid' AND m.reference=c.session_id AND m.kind='unfunded' AND m.amount_minor<=r.minor`, r.Payment); err != nil {
+ WHERE c.session_id=$1 AND c.state='paid' AND m.reference=c.session_id AND m.kind='unfunded' AND m.period='acceptance' AND m.amount_minor<=r.minor`, r.Payment); err != nil {
 		return errTriageStorage
 	}
 	if r.Period == "" || r.Kind == "returned" && r.Minor <= r.PaceRefundLimit {

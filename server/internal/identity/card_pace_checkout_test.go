@@ -53,6 +53,21 @@ func TestCardPaceActiveMonthlyAmount(t *testing.T) {
 	check("625")
 }
 
+func TestCardFinalMonthKeepsPaidPaceAmount(t *testing.T) {
+	b, _, clock, renewal, order := startedCardPaceFixture(t)
+	payFixtureMonth(t, b, clock, order, renewal, 62500)
+	form := clientEndForm(t, b, "en", renewal.Format("2006-01"))
+	if code, _, _ := b.request(http.MethodPost, clientEndPath, form, b.site.URL); code != http.StatusSeeOther {
+		t.Fatalf("ending hosting returned %d", code)
+	}
+	for lang, label := range map[string]string{"en": "Monthly amount", "da": "Månedsbeløb"} {
+		page := orderPageText(t, b, "lang="+lang)
+		if !strings.Contains(page, `id="checkout-amount-monthly">`+label+" · 625 DKK</strong>") {
+			t.Errorf("%s: ending hosting lost the 625 DKK paid for the final month", lang)
+		}
+	}
+}
+
 func TestCheckoutCardPaceStart(t *testing.T) {
 	for lang, exception := range map[string]string{
 		"en": "If you pay by card, Pace starts one month later if the project is marked complete in the month you order it or just before the 1st.",
