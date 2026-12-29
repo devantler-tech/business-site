@@ -50,7 +50,7 @@ The grant isn't certain either. The pool is limited, and the best applications g
 
 If you want to apply, start with these:
 
-1. **Read the conditions** on [Virksomhedsguiden's page about the grant](https://virksomhedsguiden.dk/content/ydelser/faa-mere-ud-af-din-digitalisering/00f2ddc0-76bb-4cb8-b15c-989ed1228c3d/). They decide, and they can change after I wrote this.
+1. **Read the conditions** on [the grant's page at Virksomhedsguiden](https://virksomhedsguiden.dk/content/ydelser/faa-mere-ud-af-din-digitalisering/00f2ddc0-76bb-4cb8-b15c-989ed1228c3d/). They decide, and they can change after I wrote this.
 2. **Write down the problem, not the solution.** "We type every order twice" is better than "we need an app".
 3. **Find an adviser** who is approved in the scheme's own database. You have to choose the adviser in the application system before the work starts.
 4. **Ask the adviser what you get in the end.** A list of requirements that any supplier can price is worth more than a report.
