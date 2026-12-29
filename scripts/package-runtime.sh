@@ -34,7 +34,9 @@ node_line="$(cat .node-version)"
 export GOTOOLCHAIN=local LC_ALL=C GOWORK=off GOFLAGS=-mod=readonly
 mkdir -p "$output"
 inputs=""
+later=""
 cleanup_inputs() {
+  if [[ -n "$later" ]]; then rm -rf -- "$later"; fi
   if [[ -n "$inputs" ]]; then
     rm -f -- "$inputs/stars.json"
     rmdir -- "$inputs"
@@ -84,12 +86,45 @@ moments=""
 if [[ "$profile" == production-template ]]; then
   moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
 fi
-while IFS= read -r moment; do
-  [[ -n "$moment" ]] || continue
-  "${build_env[@]}" "PUBLIC_SITE_AT=$moment" npm run build </dev/null
-  bash scripts/check-portal-artifacts.sh dist
-  node scripts/scheduled-site.mjs add dist "$package/public" "$moment"
-done <<<"$moments"
+# Most steps of a build use one processor core, so up to four run side by side. Each has a copy
+# of the checkout, because a build writes its files next to the source. Only the history is shared.
+build_later() {
+  local number=0 moment copy="$later/copy-$1"
+  mkdir "$copy"
+  tar -cf - --exclude=./.git --exclude="./$output" . | tar -xf - -C "$copy"
+  ln -s "$PWD/.git" "$copy/.git"
+  cd "$copy"
+  export GIT_OPTIONAL_LOCKS=0
+  while IFS= read -r moment; do
+    number=$((number + 1))
+    [[ $((number % builders)) -eq "$1" ]] || continue
+    "${build_env[@]}" "PUBLIC_SITE_AT=$moment" npm run build </dev/null
+    bash scripts/check-portal-artifacts.sh dist
+    mv dist "$later/$moment"
+  done <<<"$moments"
+}
+if [[ -n "$moments" ]]; then
+  later="$(mktemp -d)"
+  builders="$(grep -c . <<<"$moments")"
+  [[ "$builders" -le 4 ]] || builders=4
+  running=()
+  for ((builder = 0; builder < builders; builder++)); do
+    build_later "$builder" >"$later/$builder.log" 2>&1 &
+    running+=("$!")
+  done
+  failed=0
+  for builder in "${!running[@]}"; do
+    wait "${running[$builder]}" || failed=1
+    cat "$later/$builder.log"
+  done
+  [[ "$failed" -eq 0 ]] || {
+    printf '%s\n' 'A later version of the site did not build. Its log is above.' >&2
+    exit 1
+  }
+  while IFS= read -r moment; do
+    node scripts/scheduled-site.mjs add "$later/$moment" "$package/public" "$moment"
+  done <<<"$moments"
+fi
 if [[ "$profile" == production-template ]]; then
   PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs check "$package/public"
 fi
