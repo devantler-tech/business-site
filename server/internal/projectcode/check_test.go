@@ -101,6 +101,8 @@ func TestCheckScansTheDeliveredArchive(t *testing.T) {
 		{"GitHub token", "ghp_" + strings.Repeat("x", 36)},
 		{"Stripe secret", "sk_live_" + strings.Repeat("x", 24)},
 		{"database password", "postgresql://" + "fictional:fixture-only@db.example.invalid/project"},
+		{"Redis password without username", "redis://" + ":fixture-only@cache.example.invalid:6379/0"},
+		{"TLS Redis password without username", "rediss://" + ":fixture-only@cache.example.invalid:6379/0"},
 	} {
 		t.Run(trial.name, func(t *testing.T) {
 			archive := fixtureArchive(t,
@@ -117,6 +119,7 @@ func TestCheckScansTheDeliveredArchive(t *testing.T) {
 	archive := fixtureArchive(t,
 		fixtureFile{"top/deploy/ignored.txt", privateKey},
 		fixtureFile{"top/README.md", "-----BEGIN CERTIFICATE-----\nA public certificate\n"},
+		fixtureFile{"top/src/config.txt", "redis://cache.example.invalid:6379/0\n"},
 	)
 	if err := checked(t, archive, fixturePolicy, fixtureReached).Check(t.Context(), "fictional-policy"); err != nil {
 		t.Fatal("the check refused a clean customer archive")

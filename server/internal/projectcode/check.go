@@ -113,7 +113,8 @@ var archiveCredential = regexp.MustCompile(
 		`|\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{70,})\b` +
 		`|\b(ghs_[0-9]+_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b` +
 		`|\b(sk|rk)_(live|test)_[A-Za-z0-9]{24,}\b` +
-		`|(?i)\b(postgres(ql)?|mysql|mongodb(\+srv)?|redis(s)?)://[^\s:/@'"]+:[^\s/@'"]+@[a-z0-9\[]`,
+		`|(?i)\b((postgres(ql)?|mysql|mongodb(\+srv)?)://[^\s:/@'"]+` +
+		`|redis(s)?://[^\s:/@'"]*):[^\s/@'"]+@[a-z0-9\[]`,
 )
 
 func checkArchive(ctx context.Context, archive []byte) error {
