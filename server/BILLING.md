@@ -87,7 +87,14 @@ applications:
 
 The policy `portal-application-files` in `devantler-tech/.github` names the repositories that the portal may
 read, and only our own belong there. A file with a mistake registers nothing, and neither does a key that two
-repositories use. The server's log says which repository and which line. The other repositories go on.
+repositories use. The operator's request list says which repository and which line, and so does the server's log.
+The other repositories go on.
+
+To register a new application:
+
+1. Add its repository to the policy, unless it is already there.
+2. Merge the file in that repository.
+3. Within ten minutes the project is on the request list, or the list says what to correct.
 
 The portal reads the files in the background when it starts and every ten minutes, and registers what
 is new through the same functions as the pages: a project started by the operator, the offer for an
@@ -103,8 +110,10 @@ counts as a customer or a sale.
 - It reads what is there before each step, so it continues after an interruption, and a restart or a
   second server registers nothing twice.
 - It leaves what a person decided. It doesn't order an offer that someone changed or withdrew, and it
-  doesn't touch a project that was closed or withdrawn. Removing an entry doesn't end its order,
-  and a changed title, address or Pace doesn't reach a project that is already there.
+  doesn't touch a project that was closed or withdrawn. Removing an entry doesn't end its order:
+  the request list names the application until the operator ends the project or the entry is back. While any
+  file has a mistake, the list shows only the mistakes, as nobody can then say what is missing.
+  A changed title, address or Pace doesn't reach a project that is already there.
 - The records name the operator whose access it uses. The project and the record of the takeover say that
   the portal did it automatically.
 

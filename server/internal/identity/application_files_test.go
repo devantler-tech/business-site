@@ -60,9 +60,12 @@ func TestApplicationFilesAreReadFromEveryRepository(t *testing.T) {
 	if !slices.Equal(keys(got), []string{"devantler-tech/khoist khoist-documentation", "devantler-tech/guide guide"}) {
 		t.Errorf("read %v", keys(got))
 	}
-	const want = "devantler-tech/broken: the file must hold one list named applications, and nothing else\n" +
-		"devantler-tech/silent: the file can't be read\na repository isn't one of ours"
-	if mistakes == nil || mistakes.Error() != want {
+	want := []applicationMistake{
+		{"devantler-tech/broken", "the file must hold one list named applications, and nothing else"},
+		{"devantler-tech/silent", "the file can't be read"},
+		{"", "a repository isn't one of ours"},
+	}
+	if !slices.Equal(mistakes, want) {
 		t.Errorf("the mistakes are %v", mistakes)
 	}
 
@@ -70,7 +73,10 @@ func TestApplicationFilesAreReadFromEveryRepository(t *testing.T) {
 	files.names = []string{"devantler-tech/khoist", "devantler-tech/copy", "devantler-tech/guide"}
 	files.files["devantler-tech/copy"] = khoistApplicationFile
 	got, mistakes = readApplicationFiles(t.Context(), files)
-	if !slices.Equal(keys(got), []string{"devantler-tech/guide guide"}) || mistakes == nil || strings.Count(mistakes.Error(), "same key") != 2 {
+	if !slices.Equal(keys(got), []string{"devantler-tech/guide guide"}) || !slices.Equal(mistakes, []applicationMistake{
+		{"devantler-tech/khoist", "another repository has an application with the same key"},
+		{"devantler-tech/copy", "another repository has an application with the same key"},
+	}) {
 		t.Errorf("read %v with %v", keys(got), mistakes)
 	}
 

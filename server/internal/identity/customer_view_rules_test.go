@@ -154,7 +154,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 		// The view reads the portal's own decision, so it withholds what the portal withholds.
 		"invoiceBillingWithheld": standIn, "pool": own, "vatRate": own, "portal": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
-		"companyTransactions": notShown, "applicationFiles": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown, "operatorMail": notShown, "signInMailChecked": notShown,
+		"companyTransactions": notShown, "applicationFiles": notShown, "applicationReading": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown, "operatorMail": notShown, "signInMailChecked": notShown,
 		// Only the production worker may reconcile against the real calendar.
 		"introCalendar": notShown,
 	}

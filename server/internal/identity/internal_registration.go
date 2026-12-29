@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/base32"
 	"errors"
-	"fmt"
 	"log"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -29,8 +29,11 @@ func (a internalApplication) submissionKey(step string) string {
 	return base32.StdEncoding.EncodeToString(digest("internal-application/" + a.Key + "/" + step))[:26]
 }
 
+// internalApplicationBrief begins the brief of every application that the portal registered.
+const internalApplicationBrief = "Registered automatically by the portal, because Devantler Tech runs this application for itself."
+
 func (a internalApplication) brief() string {
-	return "Registered automatically by the portal, because Devantler Tech runs this application for itself.\n\n" + a.Address
+	return internalApplicationBrief + "\n\n" + a.Address
 }
 
 // internalRegistrationLock lets one server at a time register.
@@ -59,21 +62,23 @@ func (s *Foundation) RunInternalRegistration(ctx context.Context, every time.Dur
 	if s.applicationFiles == nil {
 		return
 	}
-	var logged string
+	var logged []applicationMistake
 	for {
 		if s.internalRegistrationReady(ctx) {
 			applications, mistakes := readApplicationFiles(ctx, s.applicationFiles)
+			if ctx.Err() != nil {
+				return
+			}
+			s.applicationReading.Store(newApplicationReading(applications, mistakes))
 			err := s.registerInternalApplications(ctx, applications)
 			if ctx.Err() != nil {
 				return
 			}
 			// A mistake stays until someone changes the file, so it is logged once.
-			if now := fmt.Sprint(mistakes); mistakes != nil && now != logged {
-				logged = now
-				log.Printf("portal: some applications can't be registered: %q", now)
-			} else if mistakes == nil {
-				logged = ""
+			if len(mistakes) > 0 && !slices.Equal(mistakes, logged) {
+				log.Printf("portal: some applications can't be registered: %q", mistakes)
 			}
+			logged = mistakes
 			if err != nil && !errors.Is(err, errRegistrationWaits) {
 				log.Print("portal: an internal application is not registered yet")
 			}
