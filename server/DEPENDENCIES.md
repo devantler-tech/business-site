@@ -11,7 +11,7 @@ The STS, SES and credential modules, the SDK modules that moved with them, smith
 and go-webdav were re-reviewed on 22 December 2026 at the revisions of their releases;
 the license texts are unchanged.
 The YAML reader was reviewed on 29 December 2026, when the portal first read a file from a
-repository. The part that came from libyaml is MIT, the rest is Apache-2.0.
+repository. The files that came from a C library are MIT, the rest is Apache-2.0.
 Packaging verifies this table against the executable before distributing it. The last
 column is a checksum over the license, notice, copying and patent files in the module's
 root folder, so a new version passes while those files are unchanged. An added or removed
