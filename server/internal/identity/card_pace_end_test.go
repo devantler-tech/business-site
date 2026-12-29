@@ -127,3 +127,53 @@ func TestCardPaceEndInTheLastMinutes(t *testing.T) {
 		})
 	}
 }
+
+// Stripe bills the change it last received, which need not be the one the customer
+// last accepted. An amount Stripe can't have billed never funds the month.
+func TestCardPaceLateEndFundsTheBillStripeIssued(t *testing.T) {
+	small := map[string]string{"en": "Refund 500 DKK for Pace", "da": "Tilbagebetal 500 DKK for Pace"}
+	large := map[string]string{"en": "Refund 1,500 DKK for Pace", "da": "Tilbagebetal 1.500 DKK for Pace"}
+	for name, tc := range map[string]struct {
+		confirmed   bool // the portal knows that Stripe has the upgrade
+		workerFirst bool // Stripe confirms the end before the payment event arrives
+		bill        int64
+		refund      map[string]string
+	}{
+		"upgrade never reached Stripe":            {bill: 62500, refund: small},
+		"upgrade never reached Stripe, end first": {workerFirst: true, bill: 62500, refund: small},
+		"reply to the upgrade was lost":           {workerFirst: true, bill: 162500, refund: large},
+		"bill from before a confirmed upgrade":    {confirmed: true, workerFirst: true, bill: 62500},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, recorder, clock, start, order := startedCardPaceFixture(t)
+			payFixtureMonth(t, b, clock, order, start, 62500)
+			next := start.AddDate(0, 1, 0)
+			*clock = next.Add(-time.Hour)
+			submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-medium"))
+			if !tc.confirmed {
+				recorder.err = errors.New("the provider did not confirm")
+			}
+			if err := b.svc.SyncCardPace(t.Context()); (err == nil) != tc.confirmed || len(recorder.calls) != 2 {
+				t.Fatalf("the upgrade was not sent once: %v, %d calls", err, len(recorder.calls))
+			}
+			recorder.err = nil
+			*clock = next.Add(-time.Minute)
+			submitPaceChange(t, b, paceInvoiceForm(t, b, endPaceID))
+			*clock = next.Add(time.Hour)
+			if tc.workerFirst {
+				syncCardPaceTwice(t, b)
+			}
+			status := cardPaceInvoice(t, b, order, next, *clock, tc.bill)
+			if settled := chargeStates(t, b)[monthPeriod(next)] == "settled"; status != http.StatusOK || settled != (tc.refund != nil) {
+				t.Fatalf("the bill returned %d and settled=%t", status, settled)
+			}
+			if tc.refund == nil {
+				return
+			}
+			// The refund check uses the database clock, not the simulated renewal.
+			fixtureExec(t, migrationDB(t), `UPDATE portal_pace_agreements SET accepted_at=clock_timestamp()-interval '1 second' WHERE addon_id='pace-none'`)
+			operatorFixturePage(t, b)
+			mustTellOperator(t, b, tc.refund)
+		})
+	}
+}
