@@ -349,10 +349,12 @@ func TestInternalOrderRegistrationKeepsTheRepositoryAPersonChose(t *testing.T) {
 func TestInternalOrderRegistrationWaitsWhileSomeoneWorksOnTheProject(t *testing.T) {
 	b, _, _, state := orderedRegistration(t)
 	tx := beginFixtureTransaction(t.Context(), t, migrationDB(t))
-	fixtureExec(t, tx, withoutSelection+`, DISABLE TRIGGER portal_admit_active_work_lease`)
+	const unguarded = withoutSelection + `, DISABLE TRIGGER portal_admit_active_work_lease`
+	fixtureExec(t, tx, unguarded)
 	fixtureExec(t, tx, `INSERT INTO portal_work_leases(class,request_id,client_id,order_id,addon_id,charge_period,queue_revision,actor_key,submission_key,acquired_at,expires_at)
  VALUES('pace',$1,'devantler-tech',$2,'pace-slow',to_char(now(),'YYYY-MM'),0,repeat('a',64),$3,now(),now()+interval '1 hour')`,
 		state.Request, state.Order, secret())
+	fixtureExec(t, tx, strings.ReplaceAll(unguarded, "DISABLE", "ENABLE"))
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
