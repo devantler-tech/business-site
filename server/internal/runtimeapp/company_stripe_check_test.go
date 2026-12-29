@@ -75,6 +75,37 @@ func TestCompanyStripeVerificationChecksOnlyTheSandboxTaxRate(t *testing.T) {
 	}
 }
 
+func TestCompanyStripeCheckoutRefusesNonTestProjections(t *testing.T) {
+	for _, projection := range []string{
+		`{"apiKey":"rk_live_fixture","taxRate":"txr_fixture"}`,
+		`{"apiKey":"sk_test_fixture","taxRate":"txr_fixture"}`,
+		`{"apiKey":"rk_test_fixture","taxRate":"txr_fixture","extra":true}`,
+	} {
+		err := verifyCompanyStripeCheckout(t.Context(), stripeProjectionFile(t, projection), stripeCheckTransport(func(*http.Request) (*http.Response, error) {
+			t.Fatal("sent a request with an invalid projection")
+			return nil, nil
+		}))
+		if !errors.Is(err, ErrCompanyStripeCheckoutVerification) || strings.Contains(err.Error(), "fixture") {
+			t.Fatal("projection was accepted or disclosed")
+		}
+	}
+}
+
+func TestCompanyStripeCheckoutReportsEveryRefusal(t *testing.T) {
+	file := stripeProjectionFile(t, `{"apiKey":"rk_test_fixture","taxRate":"txr_fixture"}`)
+	err := verifyCompanyStripeCheckout(t.Context(), file, stripeCheckTransport(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 403, Body: io.NopCloser(strings.NewReader(`{"error":{"code":"private_detail"}}`))}, nil
+	}))
+	if !errors.Is(err, ErrCompanyStripeCheckoutVerification) || strings.Contains(err.Error(), "private_detail") {
+		t.Fatal("expected a safe checkout failure")
+	}
+	for _, step := range []string{"tax rate", "private payment: create", "business subscription: create", "EU company customer"} {
+		if !strings.Contains(err.Error(), step) {
+			t.Errorf("missing refusal for %s", step)
+		}
+	}
+}
+
 func TestCompanyStripePaceVerificationNamesAMissingPermission(t *testing.T) {
 	for name, test := range map[string]struct{ projection, want string }{
 		"live key":         {`{"apiKey":"rk_live_fixture","taxRate":"txr_fixture"}`, "restricted test key rejected"},

@@ -24,7 +24,13 @@ func (c *Client) SaveReverseChargeCustomer(ctx context.Context, key, id string, 
 		return "", errors.New("stripe: invalid reverse charge customer")
 	}
 	if id == "" {
-		id = c.orderCustomer(ctx, customer)
+		var err error
+		id, err = c.orderCustomer(ctx, customer)
+		// The check must report missing read access. An ordinary payment
+		// can still go ahead with a new customer if the lookup failed.
+		if err != nil && c.sandbox {
+			return "", err
+		}
 	}
 	f := url.Values{
 		"name": {customer.Name}, "email": {customer.Email},
@@ -46,23 +52,24 @@ func (c *Client) SaveReverseChargeCustomer(ctx context.Context, key, id string, 
 	var saved struct {
 		ID        string `json:"id"`
 		TaxExempt string `json:"tax_exempt"`
+		LiveMode  *bool  `json:"livemode"`
 	}
 	if err := c.call(ctx, http.MethodPost, path, f, key, &saved); err != nil {
 		return "", err
 	}
-	if !customerID.MatchString(saved.ID) || (id != "" && saved.ID != id) || saved.TaxExempt != "reverse" {
+	if !customerID.MatchString(saved.ID) || (id != "" && saved.ID != id) || saved.TaxExempt != "reverse" ||
+		c.sandbox && (saved.LiveMode == nil || *saved.LiveMode) {
 		return "", errors.New("stripe: response malformed")
 	}
 	return saved.ID, nil
 }
 
 // orderCustomer finds the reverse charge customer an earlier attempt created for the
-// same order. Stripe's list is current at once, unlike its search. A failed lookup
-// returns "": an unused extra customer is better than a refused payment.
-func (c *Client) orderCustomer(ctx context.Context, customer ReverseChargeCustomer) string {
+// same order. Stripe's list is current at once, unlike its search.
+func (c *Client) orderCustomer(ctx context.Context, customer ReverseChargeCustomer) (string, error) {
 	order := customer.Metadata["portal_order"]
 	if order == "" || customer.Email == "" {
-		return ""
+		return "", nil
 	}
 	var list struct {
 		Data []struct {
@@ -72,12 +79,12 @@ func (c *Client) orderCustomer(ctx context.Context, customer ReverseChargeCustom
 		} `json:"data"`
 	}
 	if err := c.call(ctx, http.MethodGet, "/v1/customers", url.Values{"email": {customer.Email}, "limit": {"100"}}, "", &list); err != nil {
-		return ""
+		return "", err
 	}
 	for _, found := range list.Data {
 		if found.Metadata["portal_order"] == order && found.TaxExempt == "reverse" && customerID.MatchString(found.ID) {
-			return found.ID
+			return found.ID, nil
 		}
 	}
-	return ""
+	return "", nil
 }

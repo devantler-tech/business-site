@@ -36,6 +36,22 @@ rate from Stripe and verifies that the rate is active, inclusive, 25% and in
 Test mode with a single read-only API request. A successful checkout and signed
 webhook are verified under Platform #7239.
 
+The standalone `--verify-company-stripe-checkout-projection` takes the same file.
+It opens test payment pages for private and business customers in Danish and English.
+It checks one-time prices and monthly hosting with and without add-ons. For a company
+in another EU country it sends the reverse charge invoice footer. The fictional customer
+stays in Stripe's sandbox after the check. The email address uses `example.com`.
+
+The check reads each open session back from Stripe. It checks the reference, Test mode,
+currency, payment type and amount due. Hosting costs nothing at checkout, so it checks
+the monthly prices separately. It closes each page even after a failure or cancellation.
+It makes no payment, opens no browser and sends no email.
+
+The restricted test key needs read access to Tax Rates and read and write access to
+Checkout Sessions and Customers. A refusal names the step. The check tries the other
+orders and reports all failures, including any page it could not close. It has 90 seconds
+and prints one receipt line on success.
+
 The standalone `--verify-company-stripe-pace-projection` takes the same file and proves the
 portal's Pace changes against Stripe itself. It creates a Stripe test clock with one test customer
 and three hosting subscriptions, moves the clock past three renewals, and calls the same code as
@@ -797,8 +813,9 @@ orders and answers the webhook with `404`, so Stripe retries until it is on agai
 Stripe secrets belong in the OpenBao KV-v2 `secret` mount at `apps/business-site/stripe`:
 
 - property `api-key`: a **restricted** key (`rk_live_…`) with write access to Checkout Sessions,
-  Subscriptions and, for companies in other EU countries, Customers, and read access to Invoices and
-  Tax Rates. Card Pace also needs write access to Prices, for a price nobody has agreed to before.
+  Subscriptions and, for companies in other EU countries, Customers. It needs read access to
+  Invoices, Tax Rates, Charges and Refunds. The last two let the portal check `refund.failed`.
+  Card Pace also needs write access to Prices, for a price nobody has agreed to before.
   Use an `rk_test_…` key from a Stripe sandbox for development;
 - property `webhook-secret`: the `whsec_…` signing secret of a webhook endpoint at
   `https://portal.devantler.tech/stripe/webhook`, created with API version
