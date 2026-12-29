@@ -167,6 +167,40 @@ func TestInternalOrderRegistrationLeavesWhatAPersonDecided(t *testing.T) {
 	}
 }
 
+func TestInternalOrderRegistrationAcceptsOnlyItsOwnOffer(t *testing.T) {
+	b := registrationFixture(t)
+	grantCompanyWorkspaceFixture(t)
+	application := internalApplications[0]
+	operator, client, err := b.svc.internalRegistrationActors(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.requestInternalApplication(t.Context(), application); err != nil {
+		t.Fatal(err)
+	}
+	before := registered(t, b)
+	offer, _ := runningApplicationProposal(projectRequest{Product: application.Product, Title: application.Title}, "en", false)
+	for version := range 2 {
+		offer.Key, offer.Expected = secret(), version
+		if err := b.svc.persistProposal(t.Context(), operator, before.Request, offer); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.svc.persistVisibilityChecked(t.Context(), operator, before.Request, visibilityDecision{
+			Action: "share", ExpectedEvent: version, Proposal: version + 1, ExpectedProposal: version + 1, Key: secret(),
+		}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// What the registration read before a person shared the second version.
+	before.Proposal, before.Event, before.Shared = 1, 1, 1
+	if err := b.svc.orderInternalApplication(t.Context(), operator, client, application, before); !errors.Is(err, errRegistrationWaits) {
+		t.Fatalf("the registration went on with another offer: %v", err)
+	}
+	if state := registered(t, b); state.Acceptance != "" || state.Order != "" || state.Shared != 2 {
+		t.Fatalf("an offer that a person shared was accepted: %+v", state)
+	}
+}
+
 func TestInternalApplicationsAreComplete(t *testing.T) {
 	seen := map[string]bool{}
 	for _, a := range internalApplications {

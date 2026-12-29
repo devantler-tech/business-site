@@ -263,6 +263,10 @@ func (s *Foundation) orderInternalApplication(ctx context.Context, operator, cli
 		if err != nil {
 			return err
 		}
+		// The acceptance is bound to this review, so an offer that a person shared in the meantime is never accepted.
+		if review.Proposal.Version != 1 || review.Event != 1 {
+			return errRegistrationWaits
+		}
 		accepted, err := s.acceptProposalChecked(ctx, client, state.Request, review.Key, nil)
 		if err != nil {
 			return err
