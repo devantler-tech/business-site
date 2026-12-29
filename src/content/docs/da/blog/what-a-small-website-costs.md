@@ -37,3 +37,5 @@ Bed om en samlet pris for det første år og for det næste år med de nuværend
 5. Hvad får jeg med, hvis jeg skifter leverandør?
 
 [Se det aktuelle tilbud og priserne på hjemmesider](https://devantler.tech/da/websites/) for et eksempel på en fast pris. Har du noget i tankerne, så [skriv om din hjemmeside](https://devantler.tech/da/websites/#closing-title) med de sider, du har brug for, hvad kunden skal kunne på siden, og om du allerede har et domæne.
+
+Har du allerede en hjemmeside? [Se, hvad det gratis tjek omfatter](https://devantler.tech/da/websites/#check-title), før du beslutter, om den skal skiftes ud.

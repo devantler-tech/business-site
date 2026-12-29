@@ -14,7 +14,7 @@ export const load: PageServerLoad = ({ params }) => {
     offer,
     pricingHref: `${home}#offer-service`,
     exampleHref: business.bookkeeperCaseEnabled ? `${home}projects/#bookkeeper-integration` : null,
-    guide: guideOf(locale, "when-to-connect-two-systems"),
+    guides: ["when-to-connect-two-systems", "connect-to-e-conomic-or-dinero-cost"].flatMap((id) => guideOf(locale, id) ?? []),
     inquiry: inquiryOf(locale, offer),
   };
 };

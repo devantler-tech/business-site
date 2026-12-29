@@ -17,7 +17,9 @@ export const previewSupporting = {
       { title: 'Something you can understand and use', text: 'You get a chance to try the result and a practical handover. The technical choices serve the work your business needs to get done.' }
     ],
     backgroundTitle: 'Background & public work',
-    backgroundText: 'My background spans software development, developer tools and running applications. The CV contains the professional detail; the public projects and journal show the work itself.',
+    backgroundBeforeProjects: 'My background spans software development, developer tools and running applications. The CV contains the professional detail; the ',
+    backgroundProjects: 'public projects',
+    backgroundAfterProjects: ' and journal show the work itself.',
     cv: 'Download Nikolai’s CV (English PDF)',
     github: 'Explore Nikolai’s public code',
     projectsTitle: 'Projects by Devantler Tech',
@@ -60,7 +62,9 @@ export const previewSupporting = {
       { title: 'Noget, du kan forstå og bruge', text: 'Du får mulighed for at afprøve resultatet og en praktisk overdragelse. De tekniske valg skal understøtte det arbejde, din virksomhed har brug for at få gjort.' }
     ],
     backgroundTitle: 'Baggrund og offentlige projekter',
-    backgroundText: 'Min baggrund omfatter softwareudvikling, udviklerværktøjer og drift af applikationer. CV’et indeholder de faglige detaljer; de offentlige projekter og journalen viser selve arbejdet.',
+    backgroundBeforeProjects: 'Min baggrund omfatter softwareudvikling, udviklerværktøjer og drift af applikationer. CV’et indeholder de faglige detaljer; de ',
+    backgroundProjects: 'offentlige projekter',
+    backgroundAfterProjects: ' og journalen viser selve arbejdet.',
     cv: 'Hent Nikolais CV (engelsk PDF)',
     github: 'Se Nikolais offentlige kode',
     projectsTitle: 'Projekter fra Devantler Tech',

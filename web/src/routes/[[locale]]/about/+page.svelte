@@ -34,7 +34,7 @@
     </section>
     <section class="background" aria-labelledby="background-title">
       <h2 id="background-title">{data.about.backgroundTitle}</h2>
-      <p>{data.about.backgroundText}</p>
+      <p>{data.about.backgroundBeforeProjects}<a href={data.locale === "da" ? "/da/projects/" : "/projects/"}>{data.about.backgroundProjects}</a>{data.about.backgroundAfterProjects}</p>
       <div class="links">
         <a href="/pdfs/nikolai-emil-damm-cv.pdf" download>{data.about.cv}</a><a
           href="/blog/">{data.locale === "da" ? "Læs journalen (engelsk)" : "Read the Journal"}</a
@@ -103,11 +103,16 @@
     margin-top: 1.25rem;
   }
   a {
+    color: var(--accent);
+    text-underline-offset: 0.2em;
+  }
+  .background > p a {
+    text-decoration: underline;
+  }
+  .links a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-    color: var(--accent);
-    text-underline-offset: 0.2em;
   }
   @media (max-width: 760px) {
     .supporting-page {

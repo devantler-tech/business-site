@@ -104,6 +104,11 @@ alone leaves payment tasks visible to authorized operators during delivery revie
 Delivery review uses the current handoff candidate and drops a delivery after
 the operator confirms it. Reopened requests return to offer preparation. A private draft
 leaves the shared offer awaiting the customer's decision.
+
+While a project is under way, the customer and the operator see the agreed delivery date
+on its page: the day of the order in Denmark plus the calendar days in the ordered offer.
+The operator is also told when that date has passed. An order without a delivery time shows
+no date, and a recorded delivery, a withdrawal or a closed request removes it.
 Timestamp/opaque-ID keyset pagination uses microsecond precision and fixed
 `C` text collation. The filters and page position survive changing language,
 opening a request, saving or sharing its offer and returning to the inbox.

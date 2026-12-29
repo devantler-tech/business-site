@@ -704,9 +704,15 @@ and each step that passed. A real Chrome browser then walks these steps:
 21. Sign-up is switched off again with the same setting. The page is gone, and both are still signed in.
 22. After an order, the operator records the delivery. The customer answers once, and nobody else can read it.
     A customer who declined an offer accepts a new one, and cancels a request that was never ordered.
-23. The operator marks the project complete. The customer orders a Pace by invoice, changes it and ends it.
+23. The operator opens the news of the customer's website. The customer writes a post in two languages with a
+    large, sideways photo. The portal keeps a small, upright picture that doesn't say where it was taken. The
+    other customer can't reach the post.
+24. The website starter from devantler-tech/application-template fetches the post with its own command and
+    shows it in both languages, with its picture. When the customer removes the post, both are gone from the
+    website too.
+25. The operator marks the project complete. The customer orders a Pace by invoice, changes it and ends it.
     The page shows the new monthly total before each choice, and the emails show the same.
-24. The customer ends hosting. The warning, the receipt and the email name the same last month.
+26. The customer ends hosting. The warning, the receipt and the email name the same last month.
 
 The check can't show a customer's paid card invoices, because card payments are left out. Tests in
 `server/internal/identity` cover who can open those.
