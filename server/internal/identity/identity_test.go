@@ -206,6 +206,7 @@ GRANT SELECT,INSERT ON portal_order_pace_choices,portal_card_pace_intents,portal
 GRANT EXECUTE ON FUNCTION public.portal_pace_pricing(text,text,timestamptz) TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE ON portal_order_charges,portal_card_checkouts,portal_invoice_mails,portal_offer_mails,portal_progress_mails,portal_operator_mails TO portal_runtime;
 GRANT SELECT,INSERT ON portal_stripe_events TO portal_runtime;
+GRANT SELECT,INSERT ON portal_card_refund_observations TO portal_runtime;
 GRANT SELECT, INSERT(order_id,purpose,attempt,stripe_key,selection,expected_minor) ON portal_company_stripe_checkout_intents TO portal_runtime;
 GRANT SELECT ON portal_company_stripe_checkouts TO portal_runtime;
 GRANT SELECT ON portal_company_stripe_invoices TO portal_runtime;
@@ -270,6 +271,7 @@ DELETE FROM portal_withdrawal_settlements;
 DELETE FROM portal_order_completions;
 DELETE FROM portal_withdrawal_cancellations;
 DELETE FROM portal_order_withdrawals;
+DELETE FROM portal_card_refund_observations;
 DELETE FROM portal_stripe_events;
 DELETE FROM portal_company_stripe_invoices;
 DELETE FROM portal_company_stripe_checkouts;

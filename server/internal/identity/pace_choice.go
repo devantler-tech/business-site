@@ -198,12 +198,30 @@ func paceStartMail(quote paceChangeReview, lang, portal, request string) (string
 
 // paceChoiceTerm states, beside the price of a Pace chosen at checkout, when it
 // starts, how long it runs and how it ends.
-func paceChoiceTerm(lang string, inMail bool) string {
+func paceChoiceTerm(lang string, inMail, card bool) string {
+	return paceChoiceStart(lang, card) + " " + paceChangeTerm(lang, inMail)
+}
+
+func paceChoiceStart(lang string, card bool) string {
 	starts := "It starts, and is paid for, from the 1st of the month after the project is marked complete. Until then it costs nothing."
 	if lang == "da" {
 		starts = "Pace begynder og betales fra den 1. i måneden efter, at projektet er markeret som færdigt. Indtil da koster det ikke noget."
 	}
-	return starts + " " + paceChangeTerm(lang, inMail)
+	if card {
+		if lang == "da" {
+			return starts + " Betaler du med kort, begynder Pace en måned senere, hvis projektet bliver markeret som færdigt i den måned, du bestiller det, eller lige før den 1."
+		}
+		return starts + " If you pay by card, Pace starts one month later if the project is marked complete in the month you order it or just before the 1st."
+	}
+	return starts
+}
+
+func (p requestPageData) PaceChoiceStart() string {
+	card := p.CardOption
+	if p.Order != nil {
+		card = p.Order.Collection == "card"
+	}
+	return paceChoiceStart(p.Lang, card)
 }
 
 // MonthlyWithPaceDKK is the monthly total once the chosen Pace runs.

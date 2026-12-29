@@ -19,6 +19,9 @@ type cardPaceRecorder struct {
 }
 
 func (s *cardPaceRecorder) ResolvePacePrice(_ context.Context, name, tier string, amount int64) (string, error) {
+	if name == "Medium Pace" && tier == "pace-medium" && amount == 150_000 {
+		return "price_medium", nil
+	}
 	if name != "Slow Pace" || tier != "pace-slow" || amount != 50_000 {
 		return "", errors.New("unexpected fixture price")
 	}

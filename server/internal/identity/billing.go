@@ -309,17 +309,56 @@ func (s *Foundation) setCharge(ctx context.Context, c billingCharge, set string,
 	return nil
 }
 
+// A reference on a pending charge identifies the draft. Only 'created'
+// records that we attempted to book it, so a lost reply still leaves sending
+// to us. Check for withdrawal in the same statement as that handoff.
+func (s *Foundation) beginBooking(ctx context.Context, c billingCharge) error {
+	if !s.invoiceBillingReady(ctx) {
+		return errBillingPaused
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE portal_order_charges SET state='created',sent=false,updated_at=clock_timestamp()
+ WHERE order_id=$1 AND period=$2 AND provider_ref=$3
+ AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, c.Order.ID, c.Period, c.Reference)
+	if err != nil {
+		return errTriageStorage
+	}
+	if tag.RowsAffected() == 0 {
+		return errBillingPaused
+	}
+	return nil
+}
+
+// Check the committed withdrawal again after every provider wait.
+func (s *Foundation) invoiceAllowed(ctx context.Context, order string) error {
+	if !s.invoiceBillingReady(ctx) {
+		return errBillingPaused
+	}
+	var withdrawn bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, order).Scan(&withdrawn); err != nil {
+		return errTriageStorage
+	}
+	if withdrawn {
+		return errBillingPaused
+	}
+	return nil
+}
+
+func invoiceMatches(invoice numina.Invoice, gross int64) bool {
+	total, ok := numina.Minor(invoice.Total)
+	return ok && total == gross && invoice.Currency == "DKK"
+}
+
 // driveCharge advances one charge by every step that is still missing. Each
 // step is safe to repeat: an invoice is found by its memo identity before one
 // is created, booking is idempotent at Numina, and sending carries its own key.
 // The gate is rechecked before every call that changes something at Numina.
 func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now time.Time, c billingCharge) error {
-	if c.Withdrawn && c.State != "booked" {
-		// Nothing is invoiced after a withdrawal. A booked invoice is only
-		// followed to its payment, for the operator's refund or credit note.
+	// After withdrawal only read an attached invoice. It may have been
+	// booked even if the previous pass lost the reply.
+	if c.Withdrawn && c.Reference == "" {
 		return nil
 	}
-	if c.Reference == "" || c.State == "held" {
+	if !c.Withdrawn && (c.Reference == "" || c.State == "held") {
 		err := s.attachInvoice(ctx, cfg, now, &c)
 		if errors.Is(err, errChargeHeld) {
 			return s.holdCharge(ctx, c)
@@ -335,7 +374,10 @@ func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now ti
 	if err != nil {
 		return err
 	}
-	if invoice.Type != "invoice" {
+	if c.Withdrawn && invoice.Status == "draft" {
+		return nil
+	}
+	if invoice.Type != "invoice" || !invoiceMatches(invoice, c.GrossMinor) {
 		return s.holdCharge(ctx, c)
 	}
 	if invoice.Cancelled() {
@@ -349,12 +391,6 @@ func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now ti
 	}
 	if c.State != "booked" {
 		if invoice.Status == "draft" {
-			// Book only a Danish customer's draft whose total is exactly the
-			// charge. Anything else (another VAT treatment, a typo) waits for
-			// the operator.
-			if total, ok := numina.Minor(invoice.Total); !ok || total != c.GrossMinor || invoice.Currency != "DKK" {
-				return s.holdCharge(ctx, c)
-			}
 			dk, err := s.danishCustomer(ctx, s.pool, cfg.Numina, c.Order.Client, invoice.ContactID)
 			if err != nil {
 				return err
@@ -362,31 +398,34 @@ func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now ti
 			if !dk {
 				return s.holdCharge(ctx, c)
 			}
-			if !s.invoiceBillingReady(ctx) {
-				return nil
+			if err = s.beginBooking(ctx, c); err != nil {
+				return err
 			}
+			c.State = "created"
 			if invoice, err = cfg.Numina.BookInvoice(ctx, c.Reference); err != nil {
+				// A refused booking leaves the draft to the operator. A lost
+				// reply leaves the attempt in place until the next read.
+				var refusal *numina.Error
+				if errors.As(err, &refusal) && refusal.Status >= 400 && refusal.Status < 500 && refusal.Status != 408 {
+					return errors.Join(err, s.setCharge(ctx, c, `state='held'`))
+				}
 				return err
 			}
-			if err = s.setCharge(ctx, c, `state='booked',provider_number=$3`, invoice.InvoiceNumber); err != nil {
-				return err
+			if !invoiceMatches(invoice, c.GrossMinor) {
+				return s.holdCharge(ctx, c)
 			}
-		} else if c.State == "held" {
-			// Booked by the operator: follow its payment, leave sending to them.
-			if err = s.setCharge(ctx, c, `state='booked',provider_number=$3,sent=true`, invoice.InvoiceNumber); err != nil {
-				return err
-			}
-			c.Sent = true
-		} else if err = s.setCharge(ctx, c, `state='booked',provider_number=$3`, invoice.InvoiceNumber); err != nil {
-			// Booked by this sync, but its reply or record was lost: it still
-			// needs sending, under the same idempotency key.
+			c.Sent = false
+		} else {
+			// A booking we never attempted belongs to the operator.
+			c.Sent = c.State != "created"
+		}
+		if err = s.setCharge(ctx, c, `state='booked',provider_number=$3,sent=$4`, invoice.InvoiceNumber, c.Sent); err != nil {
 			return err
 		}
-		c.State = "booked"
 	}
 	if !c.Sent && !c.Withdrawn {
-		if !s.invoiceBillingReady(ctx) {
-			return nil
+		if err := s.invoiceAllowed(ctx, c.Order.ID); err != nil {
+			return err
 		}
 		// A sandbox company cannot send email (403); polling still proceeds.
 		switch err := cfg.Numina.SendInvoice(ctx, c.Identity+"-send", c.Reference); {
@@ -403,6 +442,33 @@ func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now ti
 		return s.setCharge(ctx, c, `state='settled',settled_at=clock_timestamp()`)
 	}
 	return nil
+}
+
+// The charge keeps the agreed amount. Read the other amount from Numina
+// only for the operator, outside the order transaction and with one deadline.
+func (s *Foundation) heldInvoiceTotals(ctx context.Context, charges []orderCharge) {
+	api, ok := s.billingContactReader().(NuminaAPI)
+	if !ok {
+		return
+	}
+	check, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	for i := range charges {
+		c := &charges[i]
+		if c.State != "held" || c.Reference == "" {
+			continue
+		}
+		if !s.invoiceBillingReady(check) {
+			return
+		}
+		invoice, err := api.GetInvoice(check, c.Reference)
+		if err != nil || invoice.ID != c.Reference || invoice.Type != "invoice" || invoiceMatches(invoice, c.GrossMinor) {
+			continue
+		}
+		if total, ok := numina.Minor(invoice.Total); ok {
+			c.InvoiceMinor, c.InvoiceCurrency = total, invoice.Currency
+		}
+	}
 }
 
 // holdCharge marks a charge the operator must finish by hand and reports it.
@@ -435,10 +501,13 @@ func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now 
 	switch {
 	case ok && found.Status != "draft":
 		c.Reference, c.State, c.Sent = found.ID, "booked", true
-		return s.setCharge(ctx, *c, `state='booked',provider_ref=$3,provider_number=$4,sent=true`, found.ID, found.InvoiceNumber)
+		if !invoiceMatches(found, c.GrossMinor) {
+			c.State = "held"
+		}
+		return s.setCharge(ctx, *c, `state=$3,provider_ref=$4,provider_number=$5,sent=true`, c.State, found.ID, found.InvoiceNumber)
 	case ok && c.Reference == "":
-		c.Reference, c.State = found.ID, "created"
-		return s.setCharge(ctx, *c, `state='created',provider_ref=$3`, found.ID)
+		c.Reference, c.State = found.ID, "pending"
+		return s.setCharge(ctx, *c, `state='pending',provider_ref=$3`, found.ID)
 	case c.Reference != "":
 		return nil
 	}
@@ -449,11 +518,11 @@ func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now 
 	if !dk {
 		return errChargeHeld
 	}
-	if !s.invoiceBillingReady(ctx) {
-		return errBillingPaused
-	}
 	items, err := s.invoiceItems(ctx, cfg, *c)
 	if err != nil {
+		return err
+	}
+	if err := s.invoiceAllowed(ctx, c.Order.ID); err != nil {
 		return err
 	}
 	created, err := cfg.Numina.CreateInvoice(ctx, c.Identity, numina.NewInvoice{
@@ -472,8 +541,8 @@ func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now 
 	if created.ID == "" {
 		return errors.New("numina: created invoice has no id")
 	}
-	c.Reference, c.State = created.ID, "created"
-	return s.setCharge(ctx, *c, `state='created',provider_ref=$3`, created.ID)
+	c.Reference, c.State = created.ID, "pending"
+	return s.setCharge(ctx, *c, `state='pending',provider_ref=$3`, created.ID)
 }
 
 // invoiceContact is the customer's Numina contact. Customers abroad pay by card only,

@@ -25,6 +25,9 @@ inside the request transaction:
 - The client's order for that acceptance, with its collection path and agreed
   prices. Invoice and card orders require the first charge for the exact agreed
   amount, with net and VAT. The charge must be settled and free of reversals. An
+  order with only a monthly card payment uses the first recorded monthly charge
+  on or after the agreed start month, since card setup may move the first charge
+  to a later month. A later renewal cannot replace a reversed first charge. An
   internal order instead binds the approval to the same order and the
   migration-owned workspace grant. It records zero due and creates no charge.
   A failed funding read makes the order ineligible.

@@ -119,7 +119,9 @@ profile yet, two Numina contacts share the client's email, an existing contact h
 unverified email or belongs to another workspace, another Numina contact has the client's CVR number
 and no contact is linked yet (a linked contact is invoiced without that number), the client has chosen another country or the Numina contact's country is not
 confirmed as Denmark (another country needs reverse charge or another VAT treatment), or a
-draft's total or currency differs from the charge. A charge is also held when
+draft or booked invoice differs from the charge in total or currency. The operator sees
+the agreed amount and the different invoice total when Numina is available. The portal
+leaves the payment and any refund on that invoice to the operator. A charge is also held when
 Numina closed its invoice without that payment: credited, written off, reversed or closed with
 a difference. Numina shows such an invoice as paid with nothing outstanding, but it never
 funds the order, and the portal never books or sends it again. To resume, book a replacement
@@ -132,7 +134,9 @@ sending to whoever booked it, and it records that together with the reference, s
 afterwards never sends it again. A draft is booked only for a contact confirmed as Denmark and
 only when its total is exactly the charge in DKK. Each pass tries held charges again, so fixing
 the contact or the draft resumes them, and no second invoice is created once one carries the
-reference.
+reference. Before booking, the portal checks for withdrawal and records the booking
+attempt together. It checks again before sending. If the customer withdraws during
+booking, the operator handles the credit note and the portal sends nothing.
 
 The client's receipt shows each invoice as being prepared, invoiced and awaiting payment, or
 paid. The operator's request page shows the order, each charge's state, Numina invoice number
@@ -183,7 +187,9 @@ invoices only for orders on the invoice collection path.
     its billing anchor at 00:00 UTC on the 1st of the first billed month (01:00 or 02:00 in
     Copenhagen). Nothing is charged before the anchor; Stripe then charges on the 1st of each
     month, and renews on the anchor's UTC day. If that month has already begun, the anchor is
-    the next 1st.
+    the next 1st. The order and its confirmation retain the earliest agreed
+    month. After settlement, the receipt identifies the first month actually
+    charged and the invoice email names the period it covers.
   - The two are separate sessions because Stripe refuses one-time prices in a subscription
     without proration. Payment methods come from the Stripe Dashboard: no session sets
     `payment_method_types`, and Stripe offers MobilePay only for one-off payments.
@@ -512,8 +518,12 @@ the sale of paces (#891).
     stored, or an invoice of one of its subscriptions, known or carrying its order marker.
   - A lost dispute counts its amount as returned. `charge.dispute.closed` reports the loss,
     unless the dispute was lost as it opened.
-  - A won dispute is not restored automatically; the operator decides. The same goes for a
-    refund that fails later at Stripe: its line in the operator's list does not come back.
+  - A won dispute is not restored automatically; the operator decides.
+  - `refund.failed` matches the same payment and reads the charge's refund list in Stripe.
+    The portal counts each succeeded or still-in-flight refund once and excludes failed
+    or canceled attempts. The amount still owed returns to the operator's list with the
+    Stripe failure reason. Later `charge.refunded` deliveries for that payment read the
+    same list so a delayed event can't hide a failed refund or double-count a replacement.
 - **Payments that need the operator.** The operator's request list and the request itself say
   what to do (`payment_attention.go`). The lines are read from the records, so they end when
   the records are in order. Nothing is refunded automatically:
@@ -799,7 +809,10 @@ Stripe secrets belong in the OpenBao KV-v2 `secret` mount at `apps/business-site
   `2026-10-28.endive` and the events `checkout.session.completed`,
   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
   `checkout.session.expired`, `invoice.paid`, `customer.subscription.deleted`,
-  `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`.
+  `charge.refunded`, `refund.failed`, `charge.dispute.created` and `charge.dispute.closed`.
+  For an existing endpoint, deploy the release with migration v137 first. Confirm the
+  restricted key can list refunds with read access to Charges and Refunds, then enable
+  `refund.failed` on the webhook in Stripe.
 
 For the invoice, the maintainer also sets up the Stripe account; none of this is a secret:
 

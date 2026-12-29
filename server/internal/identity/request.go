@@ -613,6 +613,13 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), *proposal)
+				if cardOption && !b.foundation.offersCardPace(ctx) {
+					if !page.InvoiceOption {
+						page.withoutPace()
+					} else if page.CheckoutPace() != nil {
+						page.CardOption = false
+					}
+				}
 				if saleShown && page.OrderProposal != nil {
 					page.VATChanged = r.URL.Query().Get("vat") == "changed"
 				}
@@ -659,7 +666,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
-	if page.Order != nil && (page.Order.Withdrawable() || page.PaceChange != nil && page.PaceChange.CanWithdraw) {
+	if page.Order != nil && (page.Order.Withdrawable() || page.PaceChange != nil && len(page.PaceChange.Notices) > 0) {
 		// A missing contact name must not prevent a customer from withdrawing.
 		if contact, scopedClient, err := b.foundation.readContactScoped(ctx, p); err == nil && scopedClient == client {
 			page.WithdrawalName = contact.Name
@@ -1161,6 +1168,7 @@ func (b *browser) requestRefusal(r *http.Request, page *requestPageData) {
 		case "project-start-required":
 			anchor = "#early-start"
 		case "checkout-pace-start":
+			page.CardOption = r.PostForm.Get("collection") == "card"
 			anchor = "#checkout-pace-early-start"
 		}
 	} else if page.View == "pace-change-terms" || page.View == "pace-change-start" {
