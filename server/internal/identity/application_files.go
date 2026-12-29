@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/devantler-tech/business-site/server/internal/projectcode"
 )
@@ -26,20 +25,34 @@ func (s *Foundation) LinkApplicationFiles(files ApplicationFiles) error {
 	return nil
 }
 
+// applicationMistake is why a repository's applications can't be registered. It never
+// repeats what the file says.
+type applicationMistake struct {
+	Repository string // empty when the mistake is about no single repository of ours
+	Problem    string
+}
+
+func (m applicationMistake) String() string {
+	if m.Repository == "" {
+		return m.Problem
+	}
+	return m.Repository + ": " + m.Problem
+}
+
 // readApplicationFiles gives the applications that the repositories list, and what is wrong
 // with the rest. A repository that has a mistake or gives no answer adds nothing and holds
 // no other one back.
-func readApplicationFiles(ctx context.Context, files ApplicationFiles) ([]internalApplication, error) {
+func readApplicationFiles(ctx context.Context, files ApplicationFiles) ([]internalApplication, []applicationMistake) {
 	repositories, err := files.Repositories(ctx)
 	if err != nil {
-		return nil, errors.New("the list of repositories can't be read")
+		return nil, []applicationMistake{{Problem: "the list of repositories can't be read"}}
 	}
 	var listed []internalApplication
-	var mistakes error
+	var mistakes []applicationMistake
 	holders := map[string]int{}
 	for _, repository := range repositories {
 		if !projectRepositoryName.MatchString(repository) {
-			mistakes = errors.Join(mistakes, errors.New("a repository isn't one of ours"))
+			mistakes = append(mistakes, applicationMistake{Problem: "a repository isn't one of ours"})
 			continue
 		}
 		raw, _, err := files.File(ctx, repository, applicationFilePath)
@@ -47,12 +60,12 @@ func readApplicationFiles(ctx context.Context, files ApplicationFiles) ([]intern
 			continue
 		}
 		if err != nil {
-			mistakes = errors.Join(mistakes, fmt.Errorf("%s: the file can't be read", repository))
+			mistakes = append(mistakes, applicationMistake{repository, "the file can't be read"})
 			continue
 		}
 		applications, err := parseApplicationFile(repository, raw)
 		if err != nil {
-			mistakes = errors.Join(mistakes, fmt.Errorf("%s: %w", repository, err))
+			mistakes = append(mistakes, applicationMistake{repository, err.Error()})
 			continue
 		}
 		for _, application := range applications {
@@ -64,7 +77,7 @@ func readApplicationFiles(ctx context.Context, files ApplicationFiles) ([]intern
 	var applications []internalApplication
 	for _, application := range listed {
 		if holders[application.Key] > 1 {
-			mistakes = errors.Join(mistakes, fmt.Errorf("%s: another repository has an application with the same key", application.Repository))
+			mistakes = append(mistakes, applicationMistake{application.Repository, "another repository has an application with the same key"})
 			continue
 		}
 		applications = append(applications, application)

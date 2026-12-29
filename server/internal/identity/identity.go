@@ -164,7 +164,9 @@ type Foundation struct {
 	// code is the optional export of a delivered project's code.
 	code ProjectCode
 	// applicationFiles are the optional files that name our own applications.
-	applicationFiles        ApplicationFiles
+	applicationFiles ApplicationFiles
+	// applicationReading is what this server last read in them.
+	applicationReading      atomic.Pointer[applicationReading]
 	customerDeletion        CustomerAccountDeletion
 	customerDeletionJournal CustomerAccountDeletionJournal
 	// agents is immutable policy and a distinct verifier, installed at startup.

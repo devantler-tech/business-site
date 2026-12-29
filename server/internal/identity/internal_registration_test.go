@@ -87,6 +87,26 @@ func orderedRegistration(t *testing.T) (*browserFixture, Principal, internalAppl
 	return b, operator, application, registered(t, b)
 }
 
+// registerFromFile lets the running portal read KHoist's file that many times.
+func registerFromFile(t *testing.T, b *browserFixture, content string, times int) {
+	t.Helper()
+	run, stop := context.WithCancel(t.Context())
+	defer stop()
+	reads := 0
+	if err := b.svc.LinkApplicationFiles(fixtureFiles{
+		names: []string{"devantler-tech/khoist"},
+		files: map[string]string{"devantler-tech/khoist": content},
+		read: func() {
+			if reads++; reads > times {
+				stop()
+			}
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b.svc.RunInternalRegistration(run, time.Millisecond)
+}
+
 func TestInternalOrderRegistersAnApplicationWithoutAnyoneOrCost(t *testing.T) {
 	b := registrationFixture(t)
 	allowOrderConfirmation(t, b)
@@ -102,21 +122,7 @@ func TestInternalOrderRegistersAnApplicationWithoutAnyoneOrCost(t *testing.T) {
 	}
 	registrationFlags(t, b, true)
 	// The portal reads the file again and again, so the second time nothing is new.
-	run, stop := context.WithCancel(t.Context())
-	defer stop()
-	reads := 0
-	if err := b.svc.LinkApplicationFiles(fixtureFiles{
-		names: []string{"devantler-tech/khoist"},
-		files: map[string]string{"devantler-tech/khoist": khoistApplicationFile},
-		read: func() {
-			if reads++; reads == 3 {
-				stop()
-			}
-		},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	b.svc.RunInternalRegistration(run, time.Millisecond)
+	registerFromFile(t, b, khoistApplicationFile, 2)
 	state := registered(t, b)
 	if state.Order == "" || !state.TakenOver || state.Repository != "devantler-tech/khoist" {
 		t.Fatalf("the application is not registered: %+v", state)
