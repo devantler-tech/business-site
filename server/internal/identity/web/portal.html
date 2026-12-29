@@ -195,6 +195,9 @@
 {{else if eq .Kind `preview-refused`}}<p role="alert">{{if eq .Lang `da`}}Denne handling hører ikke til kundens portal.{{else}}This is not part of the customer’s portal.{{end}}</p>
 {{else if eq .Kind `preview-unavailable`}}<p role="alert">{{if eq .Lang `da`}}Kundevisningen er ikke tilgængelig. Prøv igen senere.{{else}}The customer view is temporarily unavailable.{{end}}</p>
 {{else if eq .Kind `preview-outside`}}<p>{{if eq .Lang `da`}}Her forlader kunden portalen, for eksempel for at betale eller bekræfte en e-mail. I kundevisningen sker der ikke mere.{{else}}Here the customer leaves the portal, for example to pay or to confirm an email address. Nothing more happens in the customer view.{{end}}</p><a class="button" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til kundeportalen{{else}}Back to the client portal{{end}}</a>
+{{else if eq .Kind `invoice-unavailable`}}
+<p role="alert">{{if eq .Lang `da`}}Gå tilbage til din ordre, og vælg “Hent faktura (PDF)” igen om lidt.{{else}}Go back to your order and try “Get invoice (PDF)” again in a moment.{{end}}</p>
+<a class="button" href="{{.RetryURL}}#order-payment">{{if eq .Lang `da`}}Tilbage til din ordre{{else}}Back to your order{{end}}</a>
 {{else if eq .Kind `order-refused`}}
 {{/* cspell:words afgivet bestilt gennemgå været bestillingen fortsætte Ellers bestille bedt opstod teknisk sikkert tvivl ændring Adressen forkert måske midlertidig lidt tabt */}}
 <p role="alert">{{if eq .Lang `da`}}Siden kan have været åben for længe, eller noget kan være ændret, siden du åbnede den.{{else}}The page may have been open too long, or something may have changed since you opened it.{{end}}</p>

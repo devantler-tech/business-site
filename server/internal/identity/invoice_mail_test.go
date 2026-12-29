@@ -201,3 +201,26 @@ func TestInvoiceOpensFromTheOrder(t *testing.T) {
 		t.Fatalf("another customer's invoice returned %d", status)
 	}
 }
+
+func TestUnavailableInvoiceReturnsToPayment(t *testing.T) {
+	b, fake := subscribedCardOrder(t)
+	period := renewal(t, b, fake, "in_waiting", nextMonth())
+	fake.mu.Lock()
+	fake.invoices["in_waiting"]["invoice_pdf"] = ""
+	fake.mu.Unlock()
+	order := "/portal/requests/" + proposalRequestID
+	for _, trial := range []struct{ lang, heading, action string }{
+		{"en", "We could not open your invoice", "Back to your order"},
+		{"da", "Vi kunne ikke åbne din faktura", "Tilbage til din ordre"},
+	} {
+		status, body, _ := b.request(http.MethodGet, order+"/invoices/"+period+"?lang="+trial.lang, nil, "")
+		back := order + "?lang=" + trial.lang + "#order-payment"
+		if status != http.StatusServiceUnavailable || !strings.Contains(body, "<h1>"+trial.heading+"</h1>") ||
+			!strings.Contains(body, `href="`+back+`">`+trial.action+"</a>") || strings.Contains(body, "/sign-in") {
+			t.Errorf("%s: invoice failure did not lead back to payment (%d)", trial.lang, status)
+		}
+		if !strings.Contains(mustPage(t, b, back), `id="order-payment"`) {
+			t.Errorf("%s: the order has no payment section", trial.lang)
+		}
+	}
+}
