@@ -161,7 +161,7 @@ func (o projectOrder) cardPaceNeedsConfirmation(now time.Time) bool {
 	month := o.renewalMonth(now)
 	next := month.AddDate(0, 1, 0)
 	change := o.paceChangeAt(month)
-	pending := change != nil && change.AwaitingCardUpdate && !(change.Ending() && o.lastBillSettled())
+	pending := change != nil && change.AwaitingCardUpdate && (!change.Ending() || !o.lastBillSettled())
 	return o.billsIn(month) && pending || slices.ContainsFunc(o.PaceChanges, func(c orderPaceChange) bool {
 		return c.RevertMonth != nil && !c.Reverted && !c.RevertMonth.After(next) && o.billsIn(next)
 	})

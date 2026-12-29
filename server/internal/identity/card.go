@@ -538,13 +538,22 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	// Stripe can issue the old bill before it processes an end. Only that
 	// exact bill can fund hosting. The operator returns its Pace line.
 	if ended != nil && withdrawn == nil && invoice.AmountPaid > expected {
-		var before int64
-		if err := tx.QueryRow(ctx, `SELECT gross_minor FROM public.portal_pace_pricing($1,$2,$3)`,
-			o.ID, period, ended.Add(-time.Microsecond)).Scan(&before); err != nil {
+		// An accepted change may never have reached Stripe, or Stripe has it and the
+		// reply was lost. The old bill therefore has the last change that Stripe
+		// confirmed, or one accepted between that change and the end.
+		var billed bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_pace_agreements next,
+ LATERAL public.portal_pace_pricing($1,$2,next.accepted_at-interval '1 microsecond') previous
+ WHERE next.order_id=$1 AND next.accepted_at<=$3 AND previous.gross_minor=$4
+ AND next.accepted_at>coalesce((SELECT max(p.accepted_at) FROM portal_pace_agreements p
+  JOIN portal_card_pace_applications a ON a.change_id=p.id
+  WHERE p.order_id=$1 AND p.accepted_at<$3
+  AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id AND w.withdrawn_at<=$5)),'-infinity'))`,
+			o.ID, period, ended, invoice.AmountPaid, created).Scan(&billed); err != nil {
 			return errTriageStorage
 		}
-		if invoice.AmountPaid == before {
-			expected, pendingPace = before, ""
+		if billed {
+			expected, pendingPace = invoice.AmountPaid, ""
 		}
 	}
 	if withdrawn != nil || pendingPace != "" {
