@@ -5,7 +5,7 @@ import { readingPaths } from "../../src/data/journal-reading.mjs";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
 import { readerText } from "../../scripts/reader-text.mjs";
-import { isVisible, launchOffered, websiteCheckFrom } from "../../src/data/schedule.mjs";
+import { coachPageFrom, isVisible, launchOffered, websiteCheckFrom } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
@@ -264,6 +264,30 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   const drafts = elementsIn(parse(html), "a").map(link => attributeOf(link, "href") ?? "").filter(href => href.startsWith("mailto:") && href.includes("?subject="));
   assert.deepEqual(drafts, [checkedByEmail.get(locale), checkedByEmail.get(locale)], "both buttons open the email of the block");
   for (const target of ["privacy/", "websites/"]) assert.ok(html.includes(`href="${home}${target}"`), `the page leads to ${home}${target}`);
+}
+
+// The page for coaches and therapists shows the published price and scope, and its email has a subject of its own.
+for (const locale of /** @type {const} */ (["en", "da"])) {
+  const home = locale === "da" ? "/da/" : "/";
+  const released = websiteOffer && process.env.FEATURE_COACHING_CASE_STUDY === "true" && isVisible(coachPageFrom);
+  const websites = await readOutputPage(`${home.slice(1)}websites/index.html`, websiteOffer, "missing website page");
+  if (websites !== null) assert.equal(websites.includes(`href="${home}websites/coaches-and-therapists/"`), released, "the website page links to the page for coaches only when it is there");
+  const html = await readOutputPage(`${home.slice(1)}websites/coaches-and-therapists/index.html`, released, "the page for coaches and therapists");
+  if (html === null || websites === null) continue;
+  assert.ok(html.includes(`<html lang="${locale}">`));
+  assert.ok(html.includes({ en: "<h1>A website for coaches and therapists</h1>", da: "<h1>Hjemmeside til coach og terapeut</h1>" }[locale]));
+  assert.doesNotMatch(readerText(html), /family project|family member|member of my family|familieprojekt|familiemedlem/i, "the example describes the website without referring to family");
+  await assertHomepagePrice(html.match(/data-website-price[\s\S]*?data-website-more/)?.[0] ?? "", locale, "website");
+  /** What the price includes, as a reader sees it. @param {string} source */
+  const scopeOf = source => readerText(source.match(/<section\b[^>]*data-website-scope[^>]*>([\s\S]*?)<\/section>/)?.[1].replace(/<h2[\s\S]*?<\/h2>/, "") ?? "");
+  assert.ok(scopeOf(html).length > 0);
+  assert.equal(scopeOf(html), scopeOf(websites), "the page includes exactly what the website page includes");
+  const drafts = elementsIn(parse(html), "a").map(link => attributeOf(link, "href") ?? "").filter(href => href.startsWith("mailto:") && href.includes("?subject="));
+  assert.equal(drafts.length, 2, "a button at the top and one at the end");
+  assert.equal(drafts[0], drafts[1], "both buttons open the same email");
+  assert.equal(new URL(drafts[0]).searchParams.get("subject"), { en: "Website for a coach or therapist", da: "Hjemmeside til coach eller terapeut" }[locale]);
+  assert.ok(!websites.includes(drafts[0]), "enquiries from this page can be counted on their own");
+  for (const target of ["projects/#as-coaching-og-vaner", "websites/"]) assert.ok(html.includes(`href="${home}${target}"`), `the page leads to ${home}${target}`);
 }
 
 /** The website, web-app and integration pages lead to the posts for their buyers, in the page's own language, once they are visible. */

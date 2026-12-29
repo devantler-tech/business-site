@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseBooleanRelease, frontendEntries, checkUnseenRoutes, websiteCheckReleased } from '../src/public-routes.ts'
-import { websiteCheckFrom } from '../../src/data/schedule.mjs'
+import { parseBooleanRelease, frontendEntries, checkUnseenRoutes, coachPageReleased, websiteCheckReleased } from '../src/public-routes.ts'
+import { coachPageFrom, websiteCheckFrom } from '../../src/data/schedule.mjs'
 
 void test('the integration offer follows its independent switch and company identity', () => {
   const route = '/[[locale]]/integrations'
@@ -58,6 +58,18 @@ void test('the page about the free check follows the website offer and its own m
   assert.equal(websiteCheckReleased('true', 'true', 'false', from), false)
   assert.equal(websiteCheckReleased('false', 'true', 'true', from), false)
   assert.doesNotThrow(() => { checkUnseenRoutes(['/[[locale]]/website-check']) })
+})
+
+void test('the page for coaches follows the website offer, the example it shows and its own moment', () => {
+  const from = Date.parse(coachPageFrom)
+  assert.equal(coachPageReleased('true', 'true', 'true', 'true', from - 1), false)
+  assert.equal(coachPageReleased('true', 'true', 'true', 'true', from), true)
+  assert.equal(coachPageReleased('true', 'true', 'true', 'false', from), false)
+  assert.equal(coachPageReleased('true', 'true', 'true', undefined, from), false)
+  assert.equal(coachPageReleased('true', 'true', 'false', 'true', from), false)
+  assert.equal(coachPageReleased('false', 'true', 'true', 'true', from), false)
+  assert.throws(() => coachPageReleased('true', 'true', 'true', 'invalid', from), /true or false/)
+  assert.doesNotThrow(() => { checkUnseenRoutes(['/[[locale]]/websites/coaches-and-therapists']) })
 })
 
 void test('ordinary builds admit the complete public site with company identity separately controlled', () => {

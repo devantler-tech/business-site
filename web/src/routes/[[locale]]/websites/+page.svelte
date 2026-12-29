@@ -2,6 +2,7 @@
   import OfferInquiry from "#lib/OfferInquiry.svelte";
   import OfferIntro from "#lib/OfferIntro.svelte";
   import OfferPrice from "#lib/OfferPrice.svelte";
+  import OfferScope from "#lib/OfferScope.svelte";
   import Shell from "#lib/Shell.svelte";
   import "#lib/offer-page.css";
   import type { PageProps } from "./$types";
@@ -16,11 +17,7 @@
 <Shell locale={data.locale} title={data.offer.title} description={data.offer.description} page="websites">
   <main id="main" tabindex="-1" class="container offer-page">
     <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} />
-    <section aria-labelledby="scope-title" data-website-scope>
-      <h2 id="scope-title">{data.offer.scopeTitle}</h2>
-      <ul>{#each data.includes as item (item)}<li>{item}</li>{/each}</ul>
-      <p>{data.boundary}</p>
-    </section>
+    <OfferScope title={data.offer.scopeTitle} includes={data.includes} boundary={data.boundary} />
     <section aria-labelledby="pricing-title">
       <h2 id="pricing-title">{data.offer.priceTitle}</h2>
       <p>{data.offer.priceIntro}</p>
@@ -50,6 +47,7 @@
         <h2 id="example-title">{data.offer.exampleTitle}</h2>
         <p>{data.example.text}</p>
         <p class="actions"><a href="https://ascoachingogvaner.dk/">{data.example.visit}</a><a href={data.example.href}>{data.example.label}</a></p>
+        {#if data.coaches}<p>{data.coaches.title} {data.coaches.text} <a href={data.coaches.href}>{data.coaches.label}</a></p>{/if}
       </section>
     {/if}
     {#if data.check}
