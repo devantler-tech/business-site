@@ -444,27 +444,32 @@ func (b *browser) showNews(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (b *browser) captureWebsiteEditor(r *http.Request) (context.Context, context.CancelFunc, durableResponseSnapshot, string, error) {
+// beginWebsiteEditor checks that the editor is available and captures the session
+// and workspace used to authorize its response.
+func (b *browser) beginWebsiteEditor(w http.ResponseWriter, r *http.Request, id string, ready func(context.Context) bool) (context.Context, context.CancelFunc, durableResponseSnapshot, string, bool) {
+	if !opaqueRequestID.MatchString(id) || !ready(r.Context()) {
+		http.NotFound(w, r)
+		return r.Context(), func() {}, durableResponseSnapshot{}, "", false
+	}
 	ctx, cancel, snapshot, ok := b.captureWorkResponse(r)
 	if !ok {
-		return ctx, cancel, snapshot, "", ErrDenied
+		b.triageError(w, r, ErrDenied)
+		return ctx, cancel, snapshot, "", false
 	}
 	client, err := b.foundation.requestClient(ctx, snapshot.original.principal)
-	return ctx, cancel, snapshot, client, err
+	if err != nil {
+		b.triageError(w, r, err)
+	}
+	return ctx, cancel, snapshot, client, err == nil
 }
 
 // writeNews reads the page for a member of the project's workspace. Nothing is sent when
 // the session or the access ended meanwhile.
 func (b *browser) writeNews(w http.ResponseWriter, r *http.Request, status int, fill func(*newsPageData) bool) {
 	id := r.PathValue("id")
-	if !b.foundation.newsReady(r.Context()) || !opaqueRequestID.MatchString(id) {
-		http.NotFound(w, r)
-		return
-	}
-	ctx, cancel, snapshot, client, err := b.captureWebsiteEditor(r)
+	ctx, cancel, snapshot, client, ok := b.beginWebsiteEditor(w, r, id, b.foundation.newsReady)
 	defer cancel()
-	if err != nil {
-		b.triageError(w, r, err)
+	if !ok {
 		return
 	}
 	languages, err := readNewsLanguages(ctx, b.foundation.pool, id, client)

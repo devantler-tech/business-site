@@ -165,14 +165,9 @@ func (b *browser) showOpeningHours(w http.ResponseWriter, r *http.Request) {
 
 func (b *browser) writeOpeningHours(w http.ResponseWriter, r *http.Request, status int, problem string, submitted *openingWeek, revision string) {
 	id := r.PathValue("id")
-	if !opaqueRequestID.MatchString(id) || !b.foundation.hoursReady(r.Context()) {
-		http.NotFound(w, r)
-		return
-	}
-	ctx, cancel, snapshot, client, err := b.captureWebsiteEditor(r)
+	ctx, cancel, snapshot, client, ok := b.beginWebsiteEditor(w, r, id, b.foundation.hoursReady)
 	defer cancel()
-	if err != nil {
-		b.triageError(w, r, err)
+	if !ok {
 		return
 	}
 	hours, currentRevision, err := readOpeningHours(ctx, b.foundation.pool, id, client)
