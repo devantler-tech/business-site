@@ -38,9 +38,7 @@ func TestCardWithdrawalWinsDuringAnOrderEnd(t *testing.T) {
  SELECT id,monthly_from+interval '2 months','operator','https://fixture.invalid','owner' FROM portal_orders`)
 	cfg := *b.svc.cardBilling()
 	cfg.Stripe = &delayedCardEnd{cfg.Stripe, func() { withdraw(t, b) }}
-	if err := b.svc.EnableCardBilling(cfg); err != nil {
-		t.Fatal(err)
-	}
+	b.svc.cards.Store(&cfg)
 	if err := b.svc.scheduleCardEnd(t.Context(), orderID(t, b)); err != nil {
 		t.Fatal(err)
 	}
