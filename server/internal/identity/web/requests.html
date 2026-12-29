@@ -416,7 +416,7 @@
   {{range .Checkouts}}<li>
     <div>
       {{if eq .Purpose "monthly"}}
-      <strong id="checkout-amount-monthly">{{if eq $.Lang "da"}}Månedsbeløb{{else}}Monthly amount{{end}} · {{dkk $.Lang ($.Order.CardMonthlyDKK .MonthlyPeriod)}}</strong>
+      <strong id="checkout-amount-monthly">{{if eq $.Lang "da"}}Månedsbeløb{{else}}Monthly amount{{end}} · {{dkk $.Lang ($.Order.CardMonthlyDKK .)}}</strong>
       {{if ne .State "paid"}}<div>{{template "monthly-card-timing" $.Lang}}</div>{{end}}
       {{else}}
       <strong id="checkout-amount-one-time">{{if eq $.Lang "da"}}Engangsbeløb{{else}}One-time amount{{end}} · {{dkk $.Lang $.Order.OneTimeDKK}}</strong>

@@ -95,11 +95,21 @@ func (o projectOrder) MonthlyDKK() int64 { return o.MonthlyMinor / 100 }
 
 // CardMonthlyDKK shows the subscription's price for the payment on the receipt.
 // The original order keeps the amount agreed at checkout.
-func (o projectOrder) CardMonthlyDKK(period string) int64 {
-	if period == "" {
+func (o projectOrder) CardMonthlyDKK(c orderCheckout) int64 {
+	if c.Open() {
+		// An open session still has its creation timestamp and its original lines.
+		gross := o.MonthlyMinor
+		for _, a := range o.Addons {
+			if a.Monthly() && a.EndedAt != nil && !a.EndedAt.After(c.UpdatedAt) {
+				gross -= a.TotalMinor()
+			}
+		}
+		return gross / 100
+	}
+	if c.MonthlyPeriod == "" {
 		return o.MonthlyDKK()
 	}
-	gross, _ := o.monthlyPricing(period)
+	gross, _ := o.monthlyPricing(c.MonthlyPeriod)
 	return gross / 100
 }
 

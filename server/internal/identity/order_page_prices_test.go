@@ -9,13 +9,25 @@ import (
 
 func TestNewMonthlyPaymentLinkOmitsEndedAddon(t *testing.T) {
 	b, stripe := emailCardOrder(t)
-	if !strings.Contains(orderPageText(t, b, "lang=en"), "Monthly amount · 400 DKK") {
-		t.Fatal("original payment link lacks the email add-on")
+	checkLink := func(want string) {
+		t.Helper()
+		for lang, label := range map[string]string{"en": "Monthly amount", "da": "Månedsbeløb"} {
+			if !strings.Contains(orderPageText(t, b, "lang="+lang), `id="checkout-amount-monthly">`+label+" · "+want+" DKK</strong>") {
+				t.Errorf("%s payment link does not show the %s DKK sent to Stripe", lang, want)
+			}
+		}
 	}
+	original := stripe.sessions()
+	if len(original) != 2 || original[1].Get("line_items[0][price_data][unit_amount]") != "30000" ||
+		original[1].Get("line_items[1][price_data][unit_amount]") != "10000" {
+		t.Fatal("expected a subscription for hosting and email")
+	}
+	checkLink("400")
 	end, _ := addonEndForm(t, b, "email")
 	if status, _, _ := b.request(http.MethodPost, invoicePacePath+"/addon-end", end, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("ending email returned %d", status)
 	}
+	checkLink("400") // Stripe still shows the original session until it expires.
 	session := map[string]any{"id": "cs_test_2", "mode": "subscription"}
 	if sendEvent(t, b, "evt_expired", "checkout.session.expired", session, webhookSecret) != http.StatusOK {
 		t.Fatal("subscription session expiry refused")
@@ -29,11 +41,7 @@ func TestNewMonthlyPaymentLinkOmitsEndedAddon(t *testing.T) {
 		sessions[2].Get("line_items[0][price_data][unit_amount]") != "30000" || sessions[2].Has("line_items[1][quantity]") {
 		t.Fatal("expected a replacement subscription for hosting alone")
 	}
-	for lang, label := range map[string]string{"en": "Monthly amount", "da": "Månedsbeløb"} {
-		if !strings.Contains(orderPageText(t, b, "lang="+lang), label+" · 300 DKK") {
-			t.Errorf("%s payment link does not show the 300 DKK sent to Stripe", lang)
-		}
-	}
+	checkLink("300")
 }
 
 func TestSharedOfferShowsPaceOnlyInDenmark(t *testing.T) {
