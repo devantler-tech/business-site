@@ -511,8 +511,11 @@ func (v *customerViews) finish() {
 	v.submit("/requests/{id}/addon-end", website, nil)
 	v.submit("/requests/{id}/order-end", website, nil)
 
-	// One that is ordered by card and withdrawn from.
-	v.open("/requests/" + app + "?lang=en")
+	// One that is ordered with Pace by card and withdrawn from.
+	v.open("/requests/" + app + "?lang=en&pace=pace-slow")
+	if !strings.Contains(v.page[1], `name="pace_early_start"`) {
+		v.t.Fatal("the customer view did not offer Pace at checkout")
+	}
 	v.submit("/requests/{id}/orders", app, func(form url.Values) { form.Set("collection", "card") })
 	if !strings.Contains(v.page[1], `class="checkout-link" href="`+v.b.site.URL+rootPath(outsidePath)+`?lang=en"`) {
 		v.t.Error("the payment link in the customer view doesn't stay in the view")

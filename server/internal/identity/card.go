@@ -160,6 +160,9 @@ func (s *Foundation) readCheckouts(ctx context.Context, o projectOrder) ([]order
 			// An ended order offers no new subscription.
 			continue
 		}
+		if purpose == "monthly" && c.State == "paid" && o.End == nil {
+			c.MonthlyPeriod = monthPeriod(o.renewalMonth(s.orderBillingNow(o)))
+		}
 		result = append(result, c)
 	}
 	return result, nil
