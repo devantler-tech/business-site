@@ -93,7 +93,7 @@ func TestCompanyStripeCheckoutRefusesNonTestProjections(t *testing.T) {
 
 func TestCompanyStripeCheckoutReportsEveryRefusal(t *testing.T) {
 	file := stripeProjectionFile(t, `{"apiKey":"rk_test_fixture","taxRate":"txr_fixture"}`)
-	err := verifyCompanyStripeCheckout(t.Context(), file, stripeCheckTransport(func(r *http.Request) (*http.Response, error) {
+	err := verifyCompanyStripeCheckout(t.Context(), file, stripeCheckTransport(func(_ *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 403, Body: io.NopCloser(strings.NewReader(`{"error":{"code":"private_detail"}}`))}, nil
 	}))
 	if !errors.Is(err, ErrCompanyStripeCheckoutVerification) || strings.Contains(err.Error(), "private_detail") {

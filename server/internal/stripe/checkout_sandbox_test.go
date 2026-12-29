@@ -239,7 +239,7 @@ func TestSandboxCheckout(t *testing.T) {
 func TestSandboxCheckoutRefusals(t *testing.T) {
 	t.Run("customer lookup", func(t *testing.T) {
 		s := fakeCheckout(t)
-		s.change = func(step string, body map[string]any) int {
+		s.change = func(step string, _ map[string]any) int {
 			if step == "lookup" {
 				return 403
 			}
@@ -250,7 +250,7 @@ func TestSandboxCheckoutRefusals(t *testing.T) {
 		}
 	})
 	s := fakeCheckout(t)
-	s.change = func(step string, body map[string]any) int {
+	s.change = func(step string, _ map[string]any) int {
 		if s.calls[step] == 1 {
 			switch step {
 			case "rate", "read":
@@ -326,7 +326,7 @@ func TestSandboxCheckoutCancelled(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			s := fakeCheckout(t)
-			s.change = func(step string, body map[string]any) int {
+			s.change = func(step string, _ map[string]any) int {
 				if step == during {
 					cancel()
 				}
