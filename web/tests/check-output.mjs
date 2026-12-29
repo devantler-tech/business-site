@@ -16,6 +16,8 @@ const enabled = outputEnabled(process.argv[2]);
 const integrationOffer = enabled && process.env.FEATURE_INTEGRATION_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const webAppOffer = enabled && process.env.FEATURE_WEB_APP_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const websiteOffer = enabled && process.env.FEATURE_WEBSITE_OFFER_PAGE === "true" && process.env.FEATURE_OFFER_COPY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+/** @type {{ addons: { id: string, price: number }[] }} What the portal sells, and for how much. */
+const { addons: soldAddons } = JSON.parse(await readFile(new URL("../../server/internal/identity/offerings.json", import.meta.url), "utf8"));
 const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
 if (danishNotFound !== null) {
   assert.match(danishNotFound, /<html lang="da">/);
@@ -229,6 +231,11 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   assert.equal(html.includes(`href="${home}projects/#as-coaching-og-vaner"`), process.env.FEATURE_COACHING_CASE_STUDY === "true", "the example links only to a released case");
 
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
+
+  // The news section costs what the portal charges for it.
+  const newsPrice = soldAddons.find(({ id }) => id === "news")?.price;
+  const news = readerText(html.match(/<section\b[^>]*data-website-news[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "");
+  assert.ok(newsPrice && news.replaceAll(/[.,]/g, "").includes(String(newsPrice)), "the news section has the portal's price");
 
   // The free check has an email of its own, so its enquiries can be counted. Before its time no part of it is in the page.
   const subject = { en: "Free website check", da: "Gratis gennemgang af hjemmeside" }[locale];
