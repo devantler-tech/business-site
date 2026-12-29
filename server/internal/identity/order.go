@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -241,6 +242,14 @@ func firstOfNextMonth(t time.Time) time.Time {
 	return time.Date(local.Year(), local.Month()+1, 1, 0, 0, 0, 0, time.UTC)
 }
 
+// namesPace reports whether an order form chooses Pace.
+func namesPace(addonValues []string) bool {
+	return slices.ContainsFunc(addonValues, func(value string) bool {
+		id, _, _ := strings.Cut(value, ":")
+		return isPaceAddon(orderAddon{ID: id})
+	})
+}
+
 // placeOrder binds the client's current acceptance to one collection path. An
 // identical retry returns the existing order; a different path conflicts.
 func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance, collection string, earlyStart, launch, updateAcknowledged bool, addonValues []string, mc mailContext, selection appointmentOrderSelection) (projectOrder, error) {
@@ -375,7 +384,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 		}
 	}
 	if sale.Abroad() {
-		if collection != "card" || appointment {
+		if collection != "card" || appointment || namesPace(addonValues) {
 			return projectOrder{}, ErrDenied
 		}
 		baseReady := ready
@@ -420,9 +429,6 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	var pace *orderAddon
 	if !internal {
 		addons, pace = splitPaceChoice(addons)
-	}
-	if pace != nil && sale.Abroad() {
-		return projectOrder{}, errProposalConflict
 	}
 	if pace != nil && !mc.PaceEarlyStart {
 		return projectOrder{}, errPaceStartRequired
