@@ -9,8 +9,8 @@ import (
 
 func TestInternalOrderRegistrationTellsTheOperatorWhatToCorrect(t *testing.T) {
 	b := registrationFixture(t)
-	allowOrderConfirmation(t, b)
 	grantCompanyWorkspaceFixture(t)
+	allowOrderConfirmation(t, b)
 	const mistakes, unlisted = `id="application-mistakes-title"`, `id="unlisted-applications-title"`
 	quiet := func(why string) {
 		t.Helper()
