@@ -19,9 +19,10 @@ test("operator validation gets its own database runner and checks its complete i
     "Test operator flows",
     "Test operator requests and offers",
     "Test contact and migration flows",
-    'Test the flows whose names start with "A"', 'Verify every operator, contact, migration and "A" test ran exactly once',
+    'Test the flows whose names start with "A"',
+    'Verify every operator, contact, migration and "A" test ran exactly once',
   ]);
-  assert.equal(operator[3].run, "node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration");
+  assert.equal(operator[4].run, "node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration statements");
 });
 const commands = [
   "node --test scripts/identity-cohorts.test.mjs",
