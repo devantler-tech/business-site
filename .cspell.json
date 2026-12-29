@@ -1728,7 +1728,7 @@
       "words": ["almindelige", "ordrer", "projektkø", "tilgængeligt"]
     },
     {
-      "filename": "server/internal/{identity/company_stripe_browser_test.go,stripe/sandbox_test.go,stripe/stripe.go}",
+      "filename": "server/internal/{identity/company_stripe_browser_test.go,stripe/sandbox_test.go,stripe/stripe.go,stripe/customer.go,stripe/checkout_sandbox.go,stripe/checkout_sandbox_test.go}",
       "words": ["livemode"]
     },
     {
