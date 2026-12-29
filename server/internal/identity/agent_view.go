@@ -70,6 +70,7 @@ var agentViewExclusions = map[string]string{
 	"GET " + practiceRequestInbox + "/{id}": "the practice inbox reads a separate fictional store bound to an operator session",
 	"GET /portal/requests/{id}/agreement":   "a downloaded agreement carries the customer's legal details and is not a page",
 	"GET /portal/requests/{id}/news":        "the posts are the customer's own words, and the website shows the public ones",
+	"GET /portal/requests/{id}/hours":       "the hours editor contains the customer's unpublished schedule",
 }
 
 // agentViewSearches are query parameters that search customer records. Even
