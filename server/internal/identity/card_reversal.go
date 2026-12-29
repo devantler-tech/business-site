@@ -308,8 +308,5 @@ func (s *Foundation) scheduleSubscriptionEnd(ctx context.Context, subscription s
 	if err != nil {
 		return errTriageStorage
 	}
-	if err = s.scheduleCardEnd(ctx, order); err != nil {
-		return err
-	}
-	return s.endWithdrawnSubscription(ctx, order)
+	return s.scheduleCardEnd(ctx, order)
 }
