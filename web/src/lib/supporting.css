@@ -12,6 +12,17 @@ body:has(main.container) .controls {
   flex-wrap: wrap;
 }
 
+main.container :is(.wayfinding, .contents, .browse, .sl-blog-tags-list) a {
+  display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+body:has(main.container) .languages a {
+  min-width: 24px;
+  justify-content: center;
+}
+
 body:has(main.container) .business-header nav a {
   white-space: normal;
   min-width: 24px;
@@ -24,11 +35,6 @@ body:has(main.container) .business-header nav [aria-current] {
 body:has(main.container) .controls,
 body:has(main.container) [data-business-footer] > div {
   max-width: 100%;
-}
-
-body:has(main.container) .languages a {
-  min-width: 24px;
-  justify-content: center;
 }
 
 body:has(main.container) .skip {
@@ -49,12 +55,6 @@ body:has(main.container) [data-statistics-consent="banner"] {
 
 html:has(main.container):has([data-statistics-consent="banner"]:not([hidden])) {
   scroll-padding-bottom: 50dvh;
-}
-
-main.container :is(.wayfinding, .contents, .browse, .sl-blog-tags-list) a {
-  display: inline-block;
-  min-width: 24px;
-  min-height: 24px;
 }
 
 /* Add hit area without turning links inside a sentence into separate boxes. */
