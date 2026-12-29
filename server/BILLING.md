@@ -52,14 +52,14 @@ order, the check fails with exactly that reason.
 portal registers each one in the company workspace, so nobody has to click through a request, an
 offer and an order. Add an entry to register another application:
 
-| Field        | Meaning                                                                        |
-|--------------|--------------------------------------------------------------------------------|
-| `key`        | A name that never changes. A new key registers the application again.           |
-| `title`      | The project's name in the portal                                               |
-| `product`    | The kind of application, from `offerings.json`                                 |
-| `address`    | Where it runs                                                                  |
-| `repository` | Its repository, such as `devantler-tech/khoist`                                |
-| `pace`       | A Pace add-on such as `pace-slow` for new features, or an empty text for none    |
+| Field        | Meaning                                                                       |
+|--------------|-------------------------------------------------------------------------------|
+| `key`        | A name that never changes. A new key registers the application again.         |
+| `title`      | The project's name in the portal                                              |
+| `product`    | The kind of application, from `offerings.json`                                |
+| `address`    | Where it runs                                                                 |
+| `repository` | Its repository, such as `devantler-tech/khoist`                               |
+| `pace`       | A Pace add-on such as `pace-slow` for new features, or an empty text for none |
 
 The portal does it in the background after it starts, through the same functions as the pages: a
 project started by the operator, the offer for an application that already runs, its acceptance, an
