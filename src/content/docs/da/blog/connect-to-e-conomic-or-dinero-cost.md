@@ -51,7 +51,7 @@ Bed hver leverandør om at få dette på skrift:
 - hvordan du kan prøve den, før den rører dit rigtige regnskab
 - hvad du beholder, hvis du skifter leverandør
 
-Sammenlign det så med, [hvad det koster dig at taste selv](https://devantler.tech/da/blog/when-to-connect-two-systems/). Få fakturaer om måneden er sjældent nok til, at en integration betaler sig.
+Sammenlign det så med, hvad det koster dig at taste selv. Få fakturaer om måneden er sjældent nok til, at en integration betaler sig.
 
 ## Det har jeg selv bygget
 

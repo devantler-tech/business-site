@@ -62,7 +62,7 @@ Ask each supplier for this in writing:
 - how you can try it before it touches your real accounts
 - what you keep if you change supplier
 
-Then compare it with [what typing by hand costs you today](https://devantler.tech/blog/when-to-connect-two-systems/). A few invoices a month are rarely worth an integration.
+Then compare it with what typing by hand costs you today. A few invoices a month are rarely worth an integration.
 
 ## What I have built myself
 
