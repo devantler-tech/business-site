@@ -33,7 +33,7 @@
   <ul>
   {{range .}}<li>{{if not $.Detail}}<a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a>: {{end}}{{if eq $.Lang `da`}}{{template "payment-attention-da" .}}{{else}}{{template "payment-attention-en" .}}{{end}}</li>
   {{end}}</ul>
-</section>{{end}}{{- /* cspell:words håndteret mangler retur markér mailen løst disse forkert frem kopi rette stående */ -}}{{with .FailingMail}}<section class="mail-attention" aria-labelledby="mail-attention-title">
+</section>{{end}}{{- /* cspell:words overskredet hvornår håndteret mangler retur markér mailen løst disse forkert frem kopi rette stående */ -}}{{with .FailingMail}}<section class="mail-attention" aria-labelledby="mail-attention-title">
   <h2 id="mail-attention-title">{{if eq $.Lang `da`}}E-mails, der ikke når frem{{else}}Email that does not arrive{{end}}</h2>
   <p>{{if eq $.Lang `da`}}Vi prøver igen hver time. Er kundens adresse forkert, så bed kunden om at rette den. Fakturaer, tilbud og nyt om projektet sendes så til den nye adresse. Send selv en kopi af de andre e-mails; de bliver stående på listen.{{else}}We try again every hour. If the customer’s address is wrong, ask them to correct it. Invoices, offers and project news then go to the new address. Send a copy of the other emails yourself; they stay on this list.{{end}}</p>
   <ul>
@@ -175,6 +175,7 @@
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
   {{if .Progress.HasActivity}}{{template "project-progress-entries" .}}{{end}}
+  {{if .Progress.DeliveryLate}}<p class="form-error" role="status">{{if eq .Lang `da`}}Leveringsfristen er overskredet. Skriv til kunden, hvornår projektet er klar.{{else}}The agreed delivery date has passed. Write to the customer and say when the project will be ready.{{end}}</p>{{end}}
   {{with .Progress.Mail}}<p>{{if eq . `sent`}}{{if eq $.Lang `da`}}Kunden har fået en e-mail om det.{{else}}The customer has been emailed about this.{{end}}{{else if eq . `queued`}}{{if eq $.Lang `da`}}E-mailen til kunden er på vej.{{else}}The email to the customer is on its way.{{end}}{{else if eq . `retrying`}}{{if eq $.Lang `da`}}E-mailen til kunden kunne ikke sendes. Portalen prøver igen.{{else}}The email to the customer could not be sent. The portal will try again.{{end}}{{else if eq . `unconfirmed`}}{{if eq $.Lang `da`}}Det er usikkert, om e-mailen til kunden nåede frem. Skriv selv til kunden.{{else}}It is uncertain whether the email reached the customer. Write to them yourself.{{end}}{{else}}{{if eq $.Lang `da`}}Kunden har ikke fået en e-mail om det.{{else}}The customer was not emailed about this.{{end}}{{end}}</p>{{end}}
   {{if .Progress.CloseoutNote}}
   <h3>{{if eq .Lang `da`}}Note om leveringen{{else}}Delivery note{{end}}</h3>

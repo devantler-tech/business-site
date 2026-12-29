@@ -222,6 +222,25 @@ for mutation in '.repository.full_name="foreign/site"' '.head_repository.full_na
   if grep -q '/attempts/' "$scratch/calls"; then fail 'invalid current CI was forwarded to an attempt request'; fi
 done
 reset_fixture
+# A verified run identity can distinguish waiting from a failed build.
+for state in queued in_progress; do
+  reset_fixture
+  jq --arg state "$state" '.status=$state | .conclusion=null' "$scratch/run.json" >"$scratch/changed"
+  mv "$scratch/changed" "$scratch/run.json"
+  jq -n '{inputs:{mode:"dry-run"}}' >"$scratch/event.json"
+  refused RELEASE_MODE=dry-run
+  grep -Fq 'Wait for main CI to pass: https://github.com/devantler-tech/business-site/actions/runs/123' "$scratch/stderr" ||
+    fail 'pending original CI did not point to the run to wait for'
+  if grep -Eq '/attempts/|/artifacts' "$scratch/calls"; then fail 'pending original CI reached the attempt or archive'; fi
+done
+reset_fixture
+jq '.conclusion="failure"' "$scratch/run.json" >"$scratch/changed"
+mv "$scratch/changed" "$scratch/run.json"
+refused
+grep -Fq 'main CI did not pass: https://github.com/devantler-tech/business-site/actions/runs/123' "$scratch/stderr" ||
+  fail 'failed original CI did not point to the run to diagnose'
+if grep -Eq '/attempts/|/artifacts' "$scratch/calls"; then fail 'failed original CI reached the attempt or archive'; fi
+reset_fixture
 jq '.run_attempt=3' "$scratch/run.json" >"$scratch/run-attempt.json"
 refused
 [[ ! -f "$scratch/downloaded" ]] || fail 'mismatched immutable attempt allowed download'

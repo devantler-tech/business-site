@@ -1,4 +1,4 @@
-/* Shared by the fixed-price offer pages: /integrations/, /web-apps/ and /websites/. */
+/* Shared by the offer pages: /integrations/, /web-apps/, /websites/ and /website-check/. */
 .offer-page { padding-block: clamp(2.5rem, 7vw, 5rem); }
 
 .offer-page h1 {

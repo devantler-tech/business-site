@@ -86,6 +86,7 @@ type projectProgressPage struct {
 	RepositoryEditable  bool   // the operator can record or correct it
 	NewsAvailable       bool   // the operator can open the news of the website
 	News                newsSite
+	deliverBy           *time.Time
 	open                bool // the project can still get a status and an answer
 	Answerable          bool // the customer is asked to answer the newest status
 	TakenOver           bool // the order is for an application that already ran
@@ -121,7 +122,7 @@ func (p projectProgressPage) Delivered() bool {
 }
 
 func (p projectProgressPage) HasActivity() bool {
-	return p.Handoff != nil || p.Status != "" || len(p.Updates) > 0
+	return p.Handoff != nil || p.Status != "" || len(p.Updates) > 0 || p.DeliverBy("en") != ""
 }
 
 func (p projectProgressPage) Revision() int64 {
@@ -233,13 +234,13 @@ func readProjectProgressPage(ctx context.Context, db projectProgressReader, id, 
 	var event *int64
 	var response, details *string
 	err = db.QueryRow(ctx, `SELECT h.outcome,h.verified_at,h.finished_event,f.outcome,f.details,f.received_at,u.handled_at,
- CASE WHEN h.request_id IS NULL THEN public.portal_project_queue_status(p.id,p.client,$3,$4,$5::uuid) ELSE '' END,`+projectProgressOpen+`,
+ CASE WHEN h.request_id IS NULL THEN public.portal_project_queue_status(p.id,p.client,$3,$4,$5::uuid) ELSE '' END,`+projectProgressOpen+`,`+agreedDeliveryDate+`,
  EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=($1,$2) AND `+takenOverOrder+`)
  FROM (VALUES ($1::text,$2::text)) p(id,client)
  LEFT JOIN portal_project_handoffs h ON (h.request_id,h.client_id)=(p.id,p.client)
  LEFT JOIN portal_project_feedback f ON (f.request_id,f.client_id)=(h.request_id,h.client_id)
  LEFT JOIN portal_feedback_follow_ups u ON (u.request_id,u.client_id)=(f.request_id,f.client_id)`,
-		id, client, p.issuer, p.subject, p.membershipIncarnation).Scan(&outcome, &verifiedAt, &event, &response, &details, &receivedAt, &handledAt, &page.Status, &page.open, &page.TakenOver)
+		id, client, p.issuer, p.subject, p.membershipIncarnation).Scan(&outcome, &verifiedAt, &event, &response, &details, &receivedAt, &handledAt, &page.Status, &page.open, &page.deliverBy, &page.TakenOver)
 	if err != nil || (page.Status != "" && page.Status.Label("en") == "") {
 		return projectProgressPage{}, errTriageStorage
 	}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -60,6 +60,7 @@ exit 42
 
 test('only the published package builds the site for later moments too', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'package-moments-'));
+  const temporary = mkdtempSync(path.join(tmpdir(), 'package-later-'));
   try {
     for (const folder of ['scripts', 'bin', 'server']) mkdirSync(path.join(root, folder));
     cpSync('scripts/package-runtime.sh', path.join(root, 'scripts/package-runtime.sh'));
@@ -72,27 +73,36 @@ test('only the published package builds the site for later moments too', () => {
     executable('go', 'echo "go version go1.27.5 linux/amd64"');
     executable('node', `case "$*" in
 --version) echo v24.19.0 ;;
-"scripts/scheduled-site.mjs moments") printf "2027-01-05T06:00:00Z\\n2027-01-26T06:00:00Z\\n" ;;
-"scripts/scheduled-site.mjs add "*) echo "added $5" >> "$BUILDS" ;;
+"scripts/scheduled-site.mjs moments") printf "%s\\n" 2027-01-05T06:00:00Z 2027-01-26T06:00:00Z 2027-02-09T06:00:00Z 2027-02-23T06:00:00Z 2027-03-09T06:00:00Z ;;
+"scripts/scheduled-site.mjs add "*) test "$(cat "$3/moment")" = "$5" && echo "added $5" >> "$BUILDS" ;;
 "scripts/scheduled-site.mjs check "*) test -n "$PUBLIC_SITE_AT" && echo "checked" >> "$BUILDS" ;;
 esac`);
-    executable('npm', 'if [ "$1" = --version ]; then echo 11.19.1; exit; fi\nmkdir -p dist\necho "built $PUBLIC_SITE_AT" >> "$BUILDS"');
+    executable('npm', 'if [ "$1" = --version ]; then echo 11.19.1; exit; fi\nmkdir -p dist\necho "$PUBLIC_SITE_AT" > dist/moment\necho "built $PUBLIC_SITE_AT" >> "$BUILDS"\n[ "$PUBLIC_SITE_AT" != "$BROKEN" ] || { echo "broken build" >&2; exit 7; }');
     const builds = path.join(root, 'builds');
+    const pack = (/** @type {string} */ variant, broken = '') => {
+      writeFileSync(builds, '');
+      return spawnSync('bash', ['scripts/package-runtime.sh', '--development', variant], {
+        cwd: root, timeout: 10000, encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, BUILDS: builds, BROKEN: broken, TMPDIR: temporary },
+      });
+    };
     /** @param {string} variant */
     const run = variant => {
-      writeFileSync(builds, '');
-      const result = spawnSync('bash', ['scripts/package-runtime.sh', '--development', variant], {
-        cwd: root, timeout: 10000, encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, BUILDS: builds },
-      });
+      const result = pack(variant);
       assert.match(result.stderr, /did not return a digest/, 'the packager reached the end of its builds');
       const [now, ...later] = readFileSync(builds, 'utf8').trim().split('\n');
       assert.match(now, /^built 20\d\d-/);
       return later;
     };
     assert.deepEqual(run('--default'), []);
-    assert.deepEqual(run('--production-template'), [
-      'built 2027-01-05T06:00:00Z', 'added 2027-01-05T06:00:00Z', 'built 2027-01-26T06:00:00Z', 'added 2027-01-26T06:00:00Z',
-      'checked',
-    ]);
-  } finally { rmSync(root, { recursive: true }); }
+    // The builds run side by side, so only what goes into the package has an order.
+    const moments = ['2027-01-05', '2027-01-26', '2027-02-09', '2027-02-23', '2027-03-09'].map(day => `${day}T06:00:00Z`);
+    const later = run('--production-template');
+    assert.deepEqual(later.slice(0, 5).sort(), moments.map(moment => `built ${moment}`));
+    assert.deepEqual(later.slice(5), [...moments.map(moment => `added ${moment}`), 'checked']);
+    const stopped = pack('--production-template', moments[4]);
+    assert.equal(stopped.status, 1, 'a later version that does not build stops the package');
+    assert.match(stopped.stdout, /broken build/, 'the log says why');
+    assert.doesNotMatch(readFileSync(builds, 'utf8'), /added|checked/);
+    assert.deepEqual(readdirSync(temporary), [], 'the copies are removed');
+  } finally { for (const folder of [root, temporary]) rmSync(folder, { recursive: true }); }
 });

@@ -79,6 +79,9 @@
                 {#if product.repository === "ksail"}<p class="terms">{data.text.sourceAvailable}</p>{/if}
                 {#if product.terms}<p class="terms">{product.terms}</p>{/if}
                 {#if product.repository === "ksail"}<a href="https://ksail.devantler.tech">{t.productVisit}<span aria-hidden="true">↗</span></a>{/if}
+                {#if product.repository === "khoist"}
+                  <a href="https://khoist.devantler.tech/">{data.text.khoistDocs}<span aria-hidden="true">↗</span></a>
+                {/if}
                 <a href={`https://github.com/devantler-tech/${product.repository}`}>{data.text.project}: {product.name}<span aria-hidden="true">↗</span></a>
               </div>
               {#if product.repository === "ksail"}

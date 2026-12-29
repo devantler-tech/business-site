@@ -48,3 +48,5 @@ Keep what still helps people. A familiar page address, a useful service descript
 - The pages, content and tools you want to keep, plus any date the work needs to fit.
 
 Ask for an estimate for the smallest change that solves the problem. If a replacement looks like the better fit, the [Devantler Tech website offer](https://devantler.tech/websites/#closing-title) explains what we build and how to get in touch.
+
+If you are unsure where to start, [see what the free website check covers](https://devantler.tech/websites/#check-title) before asking for a quote.

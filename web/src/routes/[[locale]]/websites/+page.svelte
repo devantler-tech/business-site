@@ -38,6 +38,13 @@
       <h2 id="process-title">{data.processTitle}</h2>
       <ol>{#each data.steps as step (step.title)}<li><b>{step.title}.</b> {step.text}</li>{/each}</ol>
     </section>
+    <section aria-labelledby="news-title" data-website-news>
+      <h2 id="news-title">{data.news.title}</h2>
+      <p>{data.news.intro}</p>
+      <ol>{#each data.news.steps as step (step)}<li>{step}</li>{/each}</ol>
+      <p>{data.news.after}</p>
+      <p>{data.news.price}</p>
+    </section>
     {#if data.example}
       <section aria-labelledby="example-title">
         <h2 id="example-title">{data.offer.exampleTitle}</h2>
@@ -49,7 +56,7 @@
       <section aria-labelledby="check-title" data-website-check>
         <h2 id="check-title">{data.check.title}</h2>
         {#each data.check.text as text (text)}<p>{text}</p>{/each}
-        <p><a class="inquiry" href={data.check.href}>{data.check.label}</a></p>
+        <p class="actions"><a class="inquiry" href={data.check.href}>{data.check.label}</a><a href={data.check.moreHref}>{data.check.more}</a></p>
       </section>
     {/if}
     <OfferInquiry inquiry={data.inquiry} />

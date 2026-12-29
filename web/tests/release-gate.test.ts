@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseBooleanRelease, frontendEntries, checkUnseenRoutes } from '../src/public-routes.ts'
+import { parseBooleanRelease, frontendEntries, checkUnseenRoutes, websiteCheckReleased } from '../src/public-routes.ts'
+import { websiteCheckFrom } from '../../src/data/schedule.mjs'
 
 void test('the integration offer follows its independent switch and company identity', () => {
   const route = '/[[locale]]/integrations'
@@ -48,6 +49,15 @@ void test('the website offer needs its own switch, company identity and the revi
   assert.deepEqual(pages('true', 'true', 'true'), ['/websites/', '/da/websites/'])
   assert.throws(() => { checkUnseenRoutes([route], 'true', 'true', undefined, undefined, undefined, 'true') }, /Unexpected/)
   assert.throws(() => pages('false', undefined, 'invalid'), /true or false/)
+})
+
+void test('the page about the free check follows the website offer and its own moment', () => {
+  const from = Date.parse(websiteCheckFrom)
+  assert.equal(websiteCheckReleased('true', 'true', 'true', from - 1), false)
+  assert.equal(websiteCheckReleased('true', 'true', 'true', from), true)
+  assert.equal(websiteCheckReleased('true', 'true', 'false', from), false)
+  assert.equal(websiteCheckReleased('false', 'true', 'true', from), false)
+  assert.doesNotThrow(() => { checkUnseenRoutes(['/[[locale]]/website-check']) })
 })
 
 void test('ordinary builds admit the complete public site with company identity separately controlled', () => {

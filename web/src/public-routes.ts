@@ -1,5 +1,6 @@
 import { danishListPaths, danishPosts, journalPaths } from '../../src/data/journal.mjs'
 import { readingPaths } from '../../src/data/journal-reading.mjs'
+import { isVisible, websiteCheckFrom } from '../../src/data/schedule.mjs'
 import { retiredGuidePaths } from './retired-guides.ts'
 
 /** Independent, default-off business release settings remain strict. */
@@ -51,6 +52,14 @@ export function websiteOfferReleased (identity?: string, offer?: string, website
   return agreementReleased && websiteReleased
 }
 
+export const websiteCheckEntries = ['/website-check/', '/da/website-check/'] as const
+const websiteCheckRoute = '/[[locale]]/website-check'
+
+/** The free check is part of the website offer, from its own moment on (#1990). */
+export function websiteCheckReleased (identity?: string, offer?: string, website?: string, at?: number): boolean {
+  return websiteOfferReleased(identity, offer, website) && isVisible(websiteCheckFrom, at)
+}
+
 /** Public proof of site ownership for IndexNow, never a secret. */
 export const indexNowKey = 'devantler-tech-indexnow'
 const indexNowRoute = `/${indexNowKey}.txt` as const
@@ -67,6 +76,7 @@ export function frontendEntries (identity?: string, offer?: string, integration?
     ...(integrationOfferReleased(identity, integration) ? integrationOfferEntries : []),
     ...(webAppOfferReleased(identity, webApp) ? webAppOfferEntries : []),
     ...(websiteOfferReleased(identity, offer, website) ? websiteOfferEntries : []),
+    ...(websiteCheckReleased(identity, offer, website) ? websiteCheckEntries : []),
     ...(parseBooleanRelease(indexNow) ? [indexNowRoute] : []),
     '/projects/active/', '/projects/completed/', ...retiredGuidePaths, '/blog/rss.xml',
     '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt',
@@ -81,6 +91,7 @@ export function checkUnseenRoutes (routes: string[], identity?: string, offer?: 
     if (route === integrationOfferRoute) return integrationOfferReleased(identity, integration)
     if (route === webAppOfferRoute) return webAppOfferReleased(identity, webApp)
     if (route === websiteOfferRoute) return websiteOfferReleased(identity, offer, website)
+    if (route === websiteCheckRoute) return websiteCheckReleased(identity, offer, website)
     if (danishPostRoutes.includes(route)) return danishPosts().length > 0
     if (route === indexNowRoute) return parseBooleanRelease(indexNow)
     return !identityRoutes.includes(route) || parseBooleanRelease(identity)

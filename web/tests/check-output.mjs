@@ -16,6 +16,8 @@ const enabled = outputEnabled(process.argv[2]);
 const integrationOffer = enabled && process.env.FEATURE_INTEGRATION_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const webAppOffer = enabled && process.env.FEATURE_WEB_APP_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const websiteOffer = enabled && process.env.FEATURE_WEBSITE_OFFER_PAGE === "true" && process.env.FEATURE_OFFER_COPY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+/** @type {{ addons: { id: string, price: number }[] }} What the portal sells, and for how much. */
+const { addons: soldAddons } = JSON.parse(await readFile(new URL("../../server/internal/identity/offerings.json", import.meta.url), "utf8"));
 const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
 if (danishNotFound !== null) {
   assert.match(danishNotFound, /<html lang="da">/);
@@ -209,6 +211,8 @@ function questionsIn(html) {
   });
 }
 
+/** The email the free website check opens, for each language that shows the check. @type {Map<string, string>} */
+const checkedByEmail = new Map();
 for (const locale of /** @type {const} */ (["en", "da"])) {
   const home = locale === "da" ? "/da/" : "/";
   const page = await readOfferPage(websiteOffer, locale, "websites", "services");
@@ -230,6 +234,11 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
 
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
 
+  // The news section costs what the portal charges for it.
+  const newsPrice = soldAddons.find(({ id }) => id === "news")?.price;
+  const news = readerText(html.match(/<section\b[^>]*data-website-news[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "");
+  assert.ok(newsPrice && news.replaceAll(/[.,]/g, "").includes(String(newsPrice)), "the news section has the portal's price");
+
   // The free check has an email of its own, so its enquiries can be counted. Before its time no part of it is in the page.
   const subject = { en: "Free website check", da: "Gratis gennemgang af hjemmeside" }[locale];
   const check = elementsIn(parse(html), "section").find(section => attributeOf(section, "aria-labelledby") === "check-title");
@@ -240,14 +249,28 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
     assert.equal(draft.pathname, inquiry.pathname, "the check is asked for by email to the company");
     assert.equal(draft.searchParams.get("subject"), subject, "the check has its own subject");
     assert.equal(draft.searchParams.get("body")?.split("\r\n\r\n").length, 2, "the email asks for the address of the website");
+    checkedByEmail.set(locale, draft.href);
+    assert.equal(attributeOf(elementsIn(check, "a")[1], "href"), `${home}website-check/`, "the block leads to the page about the check");
   }
+}
+
+// The page about the free check appears with its block and opens the same email, so the enquiries are counted together.
+for (const locale of /** @type {const} */ (["en", "da"])) {
+  const home = locale === "da" ? "/da/" : "/";
+  const html = await readOutputPage(`${home.slice(1)}website-check/index.html`, checkedByEmail.has(locale), "the page about the free check");
+  if (html === null) continue;
+  assert.ok(html.includes(`<html lang="${locale}">`));
+  assert.ok(html.includes({ en: "<h1>Free check of your website</h1>", da: "<h1>Gratis tjek af din hjemmeside</h1>" }[locale]));
+  const drafts = elementsIn(parse(html), "a").map(link => attributeOf(link, "href") ?? "").filter(href => href.startsWith("mailto:") && href.includes("?subject="));
+  assert.deepEqual(drafts, [checkedByEmail.get(locale), checkedByEmail.get(locale)], "both buttons open the email of the block");
+  for (const target of ["privacy/", "websites/"]) assert.ok(html.includes(`href="${home}${target}"`), `the page leads to ${home}${target}`);
 }
 
 /** The website, web-app and integration pages lead to the posts for their buyers, in the page's own language, once they are visible. */
 for (const [released, route, ...ids] of /** @type {[boolean, string, ...string[]][]} */ ([
   [websiteOffer, "websites", "what-a-small-website-costs", "what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"],
   [webAppOffer, "web-apps", "when-a-web-app-beats-a-shared-spreadsheet"],
-  [integrationOffer, "integrations", "when-to-connect-two-systems"],
+  [integrationOffer, "integrations", "when-to-connect-two-systems", "connect-to-e-conomic-or-dinero-cost"],
 ])) for (const locale of ["", "da/"]) {
   const html = await readOutputPage(`${locale}${route}/index.html`, released, "missing offer page");
   if (html === null) continue;
