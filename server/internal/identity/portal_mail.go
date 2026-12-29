@@ -103,7 +103,7 @@ Priser
 {{with .VATNote}}{{.}}
 
 {{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{dkk "da" .BaseOneTimeDKK}}{{.VATSuffix}}{{with .OneTimeDiscount}} (normalpris {{dkk "da" .ListDKK}}, rabat −{{dkk "da" .DiscountDKK}}{{with $.Launch}}, introduktionsrabat {{.Percent}} % −{{dkk "da" .DiscountDKK}}{{end}}){{else}}{{with .Launch}} (normalpris {{dkk "da" .ListDKK}}, introduktionsrabat {{.Percent}} % −{{dkk "da" .DiscountDKK}}){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{dkk "da" .BaseMonthlyDKK}}{{.VATSuffix}}{{with .MonthlyDiscount}} (normalpris {{dkk "da" .ListDKK}}, rabat −{{dkk "da" .DiscountDKK}}){{end}}{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{dkk "da" .BaseMonthlyDKK}}{{.VATSuffix}}{{with .MonthlyDiscount}} (normalpris {{dkk "da" .ListDKK}}, rabat −{{dkk "da" .DiscountDKK}}){{end}}{{if eq .Collection "card"}} forud den 1. i hver måned, tidligst fra {{.MonthlyStart}}{{else if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
 {{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{dkk "da" .TotalDKK}}{{if .Monthly}} om måneden{{else}} engang{{end}}{{$.VATSuffix}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
@@ -180,7 +180,7 @@ Prices
 {{with .VATNote}}{{.}}
 
 {{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{dkk "en" .BaseOneTimeDKK}}{{.VATSuffix}}{{with .OneTimeDiscount}} (list price {{dkk "en" .ListDKK}}, discount −{{dkk "en" .DiscountDKK}}{{with $.Launch}}, {{.Percent}}% introductory discount −{{dkk "en" .DiscountDKK}}{{end}}){{else}}{{with .Launch}} (list price {{dkk "en" .ListDKK}}, {{.Percent}}% introductory discount −{{dkk "en" .DiscountDKK}}){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{dkk "en" .BaseMonthlyDKK}}{{.VATSuffix}}{{with .MonthlyDiscount}} (list price {{dkk "en" .ListDKK}}, discount −{{dkk "en" .DiscountDKK}}){{end}}{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{dkk "en" .BaseMonthlyDKK}}{{.VATSuffix}}{{with .MonthlyDiscount}} (list price {{dkk "en" .ListDKK}}, discount −{{dkk "en" .DiscountDKK}}){{end}}{{if eq .Collection "card"}} in advance on the 1st of each month, starting no earlier than {{.MonthlyStart}}{{else if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
 {{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{dkk "en" .TotalDKK}}{{if .Monthly}} a month{{else}} once{{end}}{{$.VATSuffix}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}

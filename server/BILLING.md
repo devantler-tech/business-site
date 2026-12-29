@@ -183,7 +183,9 @@ invoices only for orders on the invoice collection path.
     its billing anchor at 00:00 UTC on the 1st of the first billed month (01:00 or 02:00 in
     Copenhagen). Nothing is charged before the anchor; Stripe then charges on the 1st of each
     month, and renews on the anchor's UTC day. If that month has already begun, the anchor is
-    the next 1st.
+    the next 1st. The order and its confirmation retain the earliest agreed
+    month. After settlement, the receipt identifies the first month actually
+    charged and the invoice email names the period it covers.
   - The two are separate sessions because Stripe refuses one-time prices in a subscription
     without proration. Payment methods come from the Stripe Dashboard: no session sets
     `payment_method_types`, and Stripe offers MobilePay only for one-off payments.
