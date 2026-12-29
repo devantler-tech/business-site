@@ -17,7 +17,9 @@ export const load = ({ params }: { params: { locale?: string } }) => {
       approachTitle: t.approachTitle,
       principles: t.principles,
       backgroundTitle: t.backgroundTitle,
-      backgroundText: t.backgroundText,
+      backgroundBeforeProjects: t.backgroundBeforeProjects,
+      backgroundProjects: t.backgroundProjects,
+      backgroundAfterProjects: t.backgroundAfterProjects,
       cv: t.cv,
       contact: t.contact
     }
