@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -34,6 +35,39 @@ func TestOnlyWebsiteAddressesOnHTTPS(t *testing.T) {
 	}
 	if Check(t.Context(), "http://example.com") != Unchecked {
 		t.Error("an invalid address should remain unchecked")
+	}
+}
+
+func TestDNSLookupResults(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		answers []netip.Addr
+		err     error
+		want    Result
+	}{
+		{"missing name", nil, &net.DNSError{IsNotFound: true}, Failed},
+		{"timeout", nil, &net.DNSError{IsTimeout: true}, Unchecked},
+		{"refused", nil, &net.DNSError{Err: "query refused"}, Unchecked},
+		{"temporary", nil, &net.DNSError{IsTemporary: true}, Unchecked},
+		{"missing with timeout", nil, &net.DNSError{IsNotFound: true, IsTimeout: true}, Unchecked},
+		{"missing with temporary error", nil, &net.DNSError{IsNotFound: true, IsTemporary: true}, Unchecked},
+		{"empty answer", nil, nil, Unchecked},
+		{"too many addresses", slices.Repeat([]netip.Addr{netip.MustParseAddr("1.1.1.1")}, 33), nil, Unchecked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n := network{
+				lookup: func(context.Context, string, string) ([]netip.Addr, error) {
+					return tc.answers, tc.err
+				},
+				dial: func(context.Context, string, string) (net.Conn, error) {
+					t.Error("unexpected connection after DNS lookup")
+					return nil, errors.New("unexpected connection")
+				},
+			}
+			if got := WithTransport(t.Context(), site, n.transport()); got != tc.want {
+				t.Errorf("got %s, want %s", got, tc.want)
+			}
+		})
 	}
 }
 

@@ -211,10 +211,14 @@ alerted. The second consecutive failure puts the website in the operator inbox a
 The customer sees when the first request failed. The first answer after that clears the alert and
 queues one recovery email. Both emails link to the project and contain no website address or page text.
 
-A check that cannot start, including one without a public DNS answer, is shown as *Not checked*.
-The same applies when the last result is ten minutes old. A missed check breaks a pair of failures
-and leaves an existing alert open until an answer arrives. Checks stop on withdrawal, after the last
-billed month or when the workspace closes. The check changes no terms.
+If DNS reports that the domain does not exist or has no A or AAAA records, the check counts as a
+failure. It still takes two failures in a row to alert the operator.
+
+The page shows *Not checked* if the DNS lookup times out, is refused or fails temporarily, or if
+the answer is empty, lists more than 32 addresses or includes a non-public address. The same applies
+when the last result is ten minutes old. A missed check breaks a pair of failures and leaves an
+existing alert open until an answer arrives. Checks stop on withdrawal, after the last billed month
+or when the workspace closes. The check changes no terms.
 
 ## News on a customer's website
 

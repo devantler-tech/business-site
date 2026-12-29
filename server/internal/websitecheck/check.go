@@ -115,7 +115,16 @@ func (n network) connect(ctx context.Context, protocol, destination string) (net
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	answers, err := n.lookup(ctx, "ip", host+".")
-	if err != nil || len(answers) == 0 || len(answers) > 32 {
+	if err != nil {
+		// Go also sets IsNotFound when the name exists but has no A or AAAA
+		// records. Visitors cannot reach the website in either case.
+		var dns *net.DNSError
+		if errors.As(err, &dns) && dns.IsNotFound && !dns.IsTimeout && !dns.IsTemporary {
+			return nil, err
+		}
+		return nil, errUnchecked
+	}
+	if len(answers) == 0 || len(answers) > 32 {
 		return nil, errUnchecked
 	}
 	for _, ip := range answers {
