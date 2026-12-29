@@ -16,6 +16,44 @@ import (
 
 const orderEndPath = "/portal/operator/requests/" + proposalRequestID + "/order-end"
 
+// The older request reaches Stripe only after the customer has withdrawn.
+type delayedCardEnd struct {
+	StripeAPI
+	before func()
+}
+
+func (d *delayedCardEnd) CancelSubscriptionAt(ctx context.Context, subscription string, at time.Time) (time.Time, error) {
+	if f := d.before; f != nil {
+		d.before = nil
+		f()
+	}
+	return d.StripeAPI.CancelSubscriptionAt(ctx, subscription, at)
+}
+
+func TestCardWithdrawalWinsDuringAnOrderEnd(t *testing.T) {
+	b, fake := subscribedCardOrder(t)
+	_, _, first := withdrawal(t, b)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends
+ (order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,monthly_from+interval '2 months','operator','https://fixture.invalid','owner' FROM portal_orders`)
+	cfg := *b.svc.cardBilling()
+	cfg.Stripe = &delayedCardEnd{cfg.Stripe, func() { withdraw(t, b) }}
+	if err := b.svc.EnableCardBilling(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.scheduleCardEnd(t.Context(), orderID(t, b)); err != nil {
+		t.Fatal(err)
+	}
+	calls := stripeCancels(fake)
+	if len(calls) == 0 || calls[len(calls)-1].Get("cancel_at") != strconv.FormatInt(first.Unix(), 10) {
+		t.Fatalf("the later end won at Stripe: %v", calls)
+	}
+	var confirmed time.Time
+	if err := b.pool.QueryRow(t.Context(), `SELECT cancel_at FROM portal_withdrawal_cancellations WHERE subscription_id='sub_1'`).Scan(&confirmed); err != nil || !confirmed.Equal(first) {
+		t.Fatal("the withdrawal end was not confirmed", err)
+	}
+}
+
 // operatorEndForm signs in an operator and reads the request page's own end
 // form: its CSRF token and order.
 func operatorEndForm(t *testing.T, b *browserFixture, subject string) (url.Values, string) {
