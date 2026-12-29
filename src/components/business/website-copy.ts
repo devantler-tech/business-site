@@ -14,6 +14,17 @@ export const websiteCopy = {
     readyTitle: "Before we start",
     exampleTitle: "An example you can visit",
     closingTitle: "Tell me about your website",
+    news: {
+      title: "Write the news yourself",
+      intro: "New opening hours, a new product or a day you are closed: you tell your visitors yourself. You don’t have to learn a program or write to me first.",
+      steps: [
+        "Sign in to the customer portal, on your phone or your computer, and write a title and a text.",
+        "Add a photo if you like. The portal makes it smaller and removes the details of where it was taken.",
+        "Save. Your website fetches the post and puts it up by itself, usually within a couple of hours.",
+      ],
+      after: "You correct and remove a post the same way. If your website is in two languages, you write the post in both.",
+      price: "Choose “{name}” for your new website. It costs {price}, paid once.",
+    },
     check: {
       title: "Already have a website?",
       text: [
@@ -39,6 +50,17 @@ export const websiteCopy = {
     readyTitle: "Før vi går i gang",
     exampleTitle: "Et eksempel, du kan besøge",
     closingTitle: "Fortæl om din hjemmeside",
+    news: {
+      title: "Skriv selv nyhederne",
+      intro: "Nye åbningstider, en ny vare eller en dag, hvor du holder lukket: Du fortæller det selv til dine besøgende. Du skal ikke lære et program at kende eller skrive til mig først.",
+      steps: [
+        "Log ind i kundeportalen på din telefon eller computer, og skriv en titel og en tekst.",
+        "Tilføj et billede, hvis du vil. Portalen gør det mindre og fjerner oplysninger om, hvor det er taget.",
+        "Gem. Din hjemmeside henter selv nyheden og viser den, normalt inden for et par timer.",
+      ],
+      after: "Du retter og fjerner en nyhed på samme måde. Er din hjemmeside på to sprog, skriver du nyheden på begge.",
+      price: "Vælg »{name}« til din nye hjemmeside. Den koster {price}, som du betaler én gang.",
+    },
     check: {
       title: "Har du allerede en hjemmeside?",
       text: [
