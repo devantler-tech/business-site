@@ -70,6 +70,28 @@ for (const [name, file, body] of [["its address", "sitemap-0.xml", "/blog/open-n
 }
 const danish = { ...post, danishTitle: "Bestille bagefter" };
 const danishFiles = { "da/blog/open-now/index.html": "Bestille bagefter", "sitemap-0.xml": "/blog/open-now/ /da/blog/open-now/", "da/blog/index.html": "/da/blog/open-now/" };
+const websiteCheck = '<h2 id="check-title">Website check</h2>';
+const englishCheckLink = '<a href="https://devantler.tech/websites/#check-title">Website check</a>';
+const danishCheckLink = '<a href="/da/websites/#check-title">Hjemmesidetjek</a>';
+
+test("each Journal link reaches the website check visible in its language", () => {
+  packed(site => assert.equal(checkScheduled(site, [danish], before), 1),
+    { "websites/index.html": websiteCheck, "da/websites/index.html": "Coming later" },
+    { ...danishFiles, "blog/open-now/index.html": `We are open ${englishCheckLink}`,
+      "da/blog/open-now/index.html": `Bestille bagefter ${danishCheckLink}`, "da/websites/index.html": websiteCheck });
+});
+
+test("a link to a website check that has not opened yet is refused", () => {
+  packed(site => assert.throws(() => checkScheduled(site, [post], before), /links to a website check that is missing/),
+    { "websites/index.html": "Coming later" }, { "blog/open-now/index.html": `We are open ${englishCheckLink}` });
+});
+
+test("a Danish post cannot send readers to the English website check", () => {
+  packed(site => assert.throws(() => checkScheduled(site, [danish], before), /links to the wrong website check/),
+    { "websites/index.html": websiteCheck, "da/websites/index.html": websiteCheck },
+    { ...danishFiles, "da/blog/open-now/index.html": `Bestille bagefter ${englishCheckLink}` });
+});
+
 test("a Danish version follows the schedule of its English post", () => {
   packed(site => assert.equal(checkScheduled(site, [danish], before), 1), {}, danishFiles);
   packed(site => assert.throws(() => checkScheduled(site, [danish], before), /lacks the Danish version of the post open-now/));

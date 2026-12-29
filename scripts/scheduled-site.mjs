@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse } from "parse5";
 import { danishPosts, scheduledMoments, scheduledPosts } from "../src/data/journal.mjs";
 import { parseMoment, siteMoment } from "../src/data/schedule.mjs";
+import { all, attr } from "../web/tests/markup.mjs";
 
 /** @param {string} root */
 const files = root => readdirSync(root, { recursive: true, encoding: "utf8" }).filter(name => statSync(join(root, name)).isFile());
@@ -41,15 +43,46 @@ const scheduledVersions = () => {
   return scheduledPosts().map(post => ({ ...post, danishTitle: danish.get(`/da/blog/${post.id}/`) }));
 };
 
+/** Journal links and their targets must be available together in each packaged version.
+ * @param {string} site @param {string} root @param {string[]} base @param {string[]} own @param {string} label */
+function checkWebsiteCheckLinks(site, root, base, own, label) {
+  const siteOrigin = "https://devantler.tech";
+  const checkTarget = new Set(["/websites/", "/da/websites/"]);
+  const shown = new Map(base.map(name => [name, join(site, name)]));
+  for (const name of own) shown.set(name, join(root, name));
+  const checked = new Set();
+  for (const [page, file] of shown) {
+    if (!/^(?:da\/)?blog\/[^/]+\/index\.html$/.test(page)) continue;
+    const nodes = all(parse(readFileSync(file, "utf8")));
+    const articleUrl = `${siteOrigin}/${page.slice(0, -"index.html".length)}`;
+    const expected = page.startsWith("da/") ? "/da/websites/" : "/websites/";
+    for (const node of nodes) {
+      if (node.tagName !== "a") continue;
+      const destination = URL.parse(attr(node, "href") ?? "", articleUrl);
+      if (destination?.hash !== "#check-title") continue;
+      const path = destination.pathname.replace(/\/?$/, "/");
+      if (!checkTarget.has(path)) continue;
+      assert.equal(destination.origin + path, siteOrigin + expected, `${label}: ${page} links to the wrong website check`);
+      if (checked.has(path)) continue;
+      const target = shown.get(`${path.slice(1)}index.html`);
+      assert.ok(target && all(parse(readFileSync(target, "utf8"))).some(node => attr(node, "id") === "check-title"),
+        `${label}: ${page} links to a website check that is missing from ${path}`);
+      checked.add(path);
+    }
+  }
+}
+
 /** Stop a package that shows a post before its time, or does not show it from then on.
  * @param {string} site @param {{id:string,title:string,cover:string,from:string,danishTitle?:string}[]} posts @param {number} at */
 export function checkScheduled(site, posts, at) {
   const waiting = posts.filter(({ from }) => Date.parse(from) > at);
   const later = versions(site);
+  const base = files(site).filter(name => !name.startsWith(".scheduled/"));
   for (const { id, from } of waiting) assert.ok(later.some(({ folder }) => folder === folderOf(from)), `No version for ${folderOf(from)}, when the post ${id} appears`);
   for (const { root, folder } of [{ folder: "", root: site }, ...later]) {
-    const own = files(root).filter(name => folder || !name.startsWith(".scheduled/"));
+    const own = folder ? files(root) : base;
     const label = folder || "The ordinary site";
+    checkWebsiteCheckLinks(site, root, base, own, label);
     for (const { id, title, cover, from, danishTitle } of waiting) {
       const pages = [`blog/${id}/index.html`, ...(danishTitle ? [`da/blog/${id}/index.html`] : [])];
       if (folder >= folderOf(from)) {
