@@ -1048,3 +1048,11 @@ The operator's payment list uses these observations after a card refund fails. E
 current amount returning to the customer and a Stripe failure code for the payment. The runtime can select
 and insert observations. The migration does not backfill events. Apply v137 to both stores before deploying
 the runtime.
+
+## v138 records the code a customer collects
+
+Apply v138 to both stores before deploying the runtime. It adds the work revisions and an omission
+flag to each new handover receipt. Both stay null for older or default-branch-only downloads made
+through the original setting. No receipt is rewritten. The runtime keeps SELECT and INSERT on
+`portal_code_downloads` and gets EXECUTE on `portal_project_collection`. It gains no direct access
+to work events. The migration turns on no feature.
