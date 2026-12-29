@@ -77,10 +77,7 @@ func (c orderPaceChange) WithdrawByLabel(lang string) string {
 	if lastDay == nil {
 		return ""
 	}
-	if lang == "da" {
-		return lastDay.Format("2. ") + paceMonthLabel(*lastDay, lang)
-	}
-	return lastDay.Format("2 January 2006")
+	return longDate(*lastDay, lang)
 }
 
 func (c orderPaceChange) AwaitingReceipt() bool {
