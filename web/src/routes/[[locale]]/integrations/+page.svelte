@@ -17,7 +17,7 @@
       {#if data.exampleHref}
         <p><a href={data.exampleHref}>{data.offer.exampleLabel}</a></p>
       {/if}
-      {#if data.guide}<p><a href={data.guide.href}>{data.guide.title}</a></p>{/if}
+      {#each data.guides as guide (guide.href)}<p><a href={guide.href}>{guide.title}</a></p>{/each}
     </section>
     <section aria-labelledby="numina-title">
       <h2 id="numina-title">{data.offer.numinaTitle}</h2>
