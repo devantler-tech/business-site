@@ -1,6 +1,7 @@
 <script lang="ts">
   import OfferInquiry from "#lib/OfferInquiry.svelte";
   import OfferIntro from "#lib/OfferIntro.svelte";
+  import OfferLinks from "#lib/OfferLinks.svelte";
   import OfferPrice from "#lib/OfferPrice.svelte";
   import OfferScope from "#lib/OfferScope.svelte";
   import Shell from "#lib/Shell.svelte";
@@ -29,7 +30,7 @@
     <section aria-labelledby="ready-title">
       <h2 id="ready-title">{data.offer.readyTitle}</h2>
       {@render answers(data.readyAnswers)}
-      {#each data.guides as guide (guide.href)}<p><a href={guide.href}>{guide.title}</a></p>{/each}
+      <OfferLinks guides={data.guides} />
     </section>
     <section aria-labelledby="process-title">
       <h2 id="process-title">{data.processTitle}</h2>
