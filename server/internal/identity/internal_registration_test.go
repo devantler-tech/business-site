@@ -219,3 +219,107 @@ func TestInternalApplicationsAreComplete(t *testing.T) {
 		}
 	}
 }
+
+func TestInternalOrderRegistrationStopsWhenItIsTurnedOff(t *testing.T) {
+	b := registrationFixture(t)
+	grantCompanyWorkspaceFixture(t)
+	allowOrderConfirmation(t, b)
+	application := internalApplications[0]
+	operator, client, err := b.svc.internalRegistrationActors(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.requestInternalApplication(t.Context(), application); err != nil {
+		t.Fatal(err)
+	}
+	state := registered(t, b)
+	order := func() error {
+		return b.svc.orderInternalApplication(t.Context(), operator, client, application, state)
+	}
+	repository := func() error {
+		return b.svc.recordProjectRepository(t.Context(), operator, state.Request, application.Repository, b.svc.firstRepository(state.Request))
+	}
+	takeover := func() error {
+		return b.svc.takeOverInternalApplication(t.Context(), operator, application, state.Request)
+	}
+	for _, step := range []struct {
+		name string
+		take func() error
+	}{{"order", order}, {"repository", repository}, {"takeover", takeover}} {
+		before := registered(t, b)
+		registrationFlags(t, b, false)
+		if err := step.take(); !errors.Is(err, errRegistrationWaits) {
+			t.Fatalf("%s: the registration went on while it was off: %v", step.name, err)
+		}
+		if after := registered(t, b); after != before {
+			t.Fatalf("%s: the registration wrote while it was off: %+v", step.name, after)
+		}
+		registrationFlags(t, b, true)
+		if err := step.take(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+	}
+	if state := registered(t, b); state.Order == "" || state.Repository == "" || !state.TakenOver {
+		t.Fatalf("the application is not registered: %+v", state)
+	}
+}
+
+func TestInternalOrderRegistrationKeepsTheRepositoryAPersonChose(t *testing.T) {
+	b := registrationFixture(t)
+	grantCompanyWorkspaceFixture(t)
+	allowOrderConfirmation(t, b)
+	application := internalApplications[0]
+	operator, client, err := b.svc.internalRegistrationActors(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.requestInternalApplication(t.Context(), application); err != nil {
+		t.Fatal(err)
+	}
+	state := registered(t, b)
+	if err := b.svc.orderInternalApplication(t.Context(), operator, client, application, state); err != nil {
+		t.Fatal(err)
+	}
+	const chosen = "devantler-tech/chosen-by-a-person"
+	if err := b.svc.recordProjectRepository(t.Context(), operator, state.Request, chosen, nil); err != nil {
+		t.Fatal(err)
+	}
+	// The registration read the project before that choice.
+	if err := b.svc.recordProjectRepository(t.Context(), operator, state.Request, application.Repository, b.svc.firstRepository(state.Request)); !errors.Is(err, errRegistrationWaits) {
+		t.Fatalf("the registration replaced the repository: %v", err)
+	}
+	expectRegistration(t, b, nil)
+	if state := registered(t, b); state.Repository != chosen || !state.TakenOver {
+		t.Fatalf("the choice was not kept: %+v", state)
+	}
+}
+
+func TestInternalOrderRegistrationWaitsWhileSomeoneWorksOnTheProject(t *testing.T) {
+	b := registrationFixture(t)
+	grantCompanyWorkspaceFixture(t)
+	allowOrderConfirmation(t, b)
+	application := internalApplications[0]
+	operator, client, err := b.svc.internalRegistrationActors(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.requestInternalApplication(t.Context(), application); err != nil {
+		t.Fatal(err)
+	}
+	state := registered(t, b)
+	if err := b.svc.orderInternalApplication(t.Context(), operator, client, application, state); err != nil {
+		t.Fatal(err)
+	}
+	tx := beginFixtureTransaction(t.Context(), t, migrationDB(t))
+	fixtureExec(t, tx, withoutSelection+`, DISABLE TRIGGER portal_admit_active_work_lease`)
+	fixtureExec(t, tx, `INSERT INTO portal_work_leases(class,request_id,client_id,order_id,addon_id,charge_period,queue_revision,actor_key,submission_key,acquired_at,expires_at)
+ VALUES('pace',$1,'devantler-tech',$2,'pace-slow',to_char(now(),'YYYY-MM'),0,repeat('a',64),$3,now(),now()+interval '1 hour')`,
+		state.Request, registered(t, b).Order, secret())
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	expectRegistration(t, b, errRegistrationWaits)
+	if registered(t, b).TakenOver {
+		t.Fatal("the application was taken over while someone worked on it")
+	}
+}

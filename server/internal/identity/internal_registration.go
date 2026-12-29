@@ -59,6 +59,15 @@ func (s *Foundation) internalRegistrationReady(ctx context.Context) bool {
 		s.pool.Stat().MaxConns() >= 2 && !s.isCustomerView()
 }
 
+// registrationStillOn is the last check of every write that the registration makes, inside
+// that write's transaction. Turning the registration off so also stops one that has begun.
+func (s *Foundation) registrationStillOn(ctx context.Context, _ pgx.Tx, _ string) error {
+	if !s.internalRegistrationReady(ctx) {
+		return errRegistrationWaits
+	}
+	return nil
+}
+
 // RunInternalRegistration registers the applications, and tries again until every one of
 // them is. It needs an operator who has signed in, so a new portal waits for that.
 func (s *Foundation) RunInternalRegistration(ctx context.Context, every time.Duration) {
@@ -206,7 +215,7 @@ func (s *Foundation) registerInternalApplication(ctx context.Context, operator, 
 		}
 	}
 	if state.Repository == "" {
-		if err = s.recordProjectRepository(ctx, operator, state.Request, application.Repository, nil); err != nil {
+		if err = s.recordProjectRepository(ctx, operator, state.Request, application.Repository, s.firstRepository(state.Request)); err != nil {
 			return err
 		}
 	}
@@ -214,6 +223,21 @@ func (s *Foundation) registerInternalApplication(ctx context.Context, operator, 
 		return nil
 	}
 	return s.takeOverInternalApplication(ctx, operator, application, state.Request)
+}
+
+// firstRepository also refuses the write when a person chose a repository since the
+// registration read the project. The next run finds that choice and keeps it.
+func (s *Foundation) firstRepository(id string) workResponseCheck {
+	return func(ctx context.Context, tx pgx.Tx, client string) error {
+		var chosen int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM portal_work_targets WHERE request_id=$1 AND client_id=$2`, id, operatorWorkspace).Scan(&chosen); err != nil {
+			return errTriageStorage
+		}
+		if chosen != 1 {
+			return errRegistrationWaits
+		}
+		return s.registrationStillOn(ctx, tx, client)
+	}
 }
 
 func (s *Foundation) requestInternalApplication(ctx context.Context, application internalApplication) error {
@@ -228,10 +252,7 @@ func (s *Foundation) requestInternalApplication(ctx context.Context, application
 		}); err != nil {
 			return err
 		}
-		if !s.internalRegistrationReady(ctx) {
-			return ErrDenied
-		}
-		return nil
+		return s.registrationStillOn(ctx, tx, operatorWorkspace)
 	})
 }
 
@@ -242,7 +263,7 @@ func (s *Foundation) orderInternalApplication(ctx context.Context, operator, cli
 			return errProposalConflict
 		}
 		offer.Key = application.submissionKey("offer")
-		if err := s.persistProposal(ctx, operator, state.Request, offer); err != nil {
+		if err := s.persistProposalChecked(ctx, operator, state.Request, offer, s.registrationStillOn); err != nil {
 			return err
 		}
 		state.Proposal = 1
@@ -250,7 +271,7 @@ func (s *Foundation) orderInternalApplication(ctx context.Context, operator, cli
 	if state.Event == 0 {
 		if err := s.persistVisibilityChecked(ctx, operator, state.Request, visibilityDecision{
 			Action: "share", Proposal: 1, ExpectedProposal: 1, Key: application.submissionKey("share"),
-		}, nil); err != nil {
+		}, s.registrationStillOn); err != nil {
 			return err
 		}
 		state.Shared = 1
@@ -267,7 +288,7 @@ func (s *Foundation) orderInternalApplication(ctx context.Context, operator, cli
 		if review.Proposal.Version != 1 || review.Event != 1 {
 			return errRegistrationWaits
 		}
-		accepted, err := s.acceptProposalChecked(ctx, client, state.Request, review.Key, nil)
+		accepted, err := s.acceptProposalChecked(ctx, client, state.Request, review.Key, s.registrationStillOn)
 		if err != nil {
 			return err
 		}
@@ -302,11 +323,14 @@ func (s *Foundation) takeOverInternalApplication(ctx context.Context, operator P
 		candidate, err = readProjectCloseoutCandidate(review, id)
 	}
 	review.close()
-	if err != nil || candidate == nil {
+	if err != nil {
 		return err
+	}
+	if candidate == nil {
+		return errRegistrationWaits // For example while someone works on the project.
 	}
 	return s.recordProjectCloseout(ctx, operator, id, projectCloseoutInput{
 		Key: application.submissionKey("takeover"), Outcome: "complete", Seen: candidate.Seen,
 		Evidence: "Registered automatically. The application already runs at " + application.Address,
-	}, nil)
+	}, s.registrationStillOn)
 }
