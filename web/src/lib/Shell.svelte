@@ -117,7 +117,7 @@
       <a href={`${home}#services`}>{t.services}</a><a href={`${home}projects/`} aria-current={page === "projects" ? "page" : undefined}>{t.projects}</a><a
         href={locale === "da" ? "/da/about/" : "/about/"}
         aria-current={page === "about" ? "page" : undefined}>{t.about}</a
-      ><a href={danishList ? "/da/blog/" : "/blog/"} aria-current={page === "journal" ? "page" : undefined}>{danishList ? "Journal" : t.journal}</a><a href={`${home}#contact`} {...track(statisticsEvents.contact, { location: "header" })}>{t.contact}</a>
+      ><a href={danishList ? "/da/blog/" : "/blog/"} aria-current={page === "journal" ? (journalSlug || journalPage > 1 ? "location" : "page") : undefined}>{danishList ? "Journal" : t.journal}</a><a href={`${home}#contact`} {...track(statisticsEvents.contact, { location: "header" })}>{t.contact}</a>
       <a class="client-login" href={portal.href} {...track(statisticsEvents.login, { location: "header" })}>{portal.login}</a>
     </nav>
     <div class="controls">
@@ -131,7 +131,7 @@
       <div class="languages" role="group" aria-label={locale === "da" ? "Vælg sprog" : "Choose language"}>
         <a href={`/${suffix}`} lang="en" aria-current={locale === "en" ? "page" : undefined}>EN</a><span aria-hidden="true"
           >/</span
-        ><a href={`/da/${englishOnly ? "" : suffix}`} lang="da" aria-label={englishOnly ? "Danish business homepage" : undefined} aria-current={locale === "da" ? "page" : undefined}>DA</a>
+        ><a href={`/da/${englishOnly ? "" : suffix}`} lang={englishOnly ? "en" : "da"} aria-label={englishOnly ? "DA (Danish business homepage)" : undefined} aria-current={locale === "da" ? "page" : undefined}>DA</a>
       </div>
     </div>
   </div>

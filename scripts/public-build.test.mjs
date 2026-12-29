@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { validateSelection, promoteSelection } from "./public-build.mjs";
+import { companyRedirect, validateSelection, promoteSelection } from "./public-build.mjs";
 
 test("selection rejects an empty or partial artifact rather than reusing the reference", () => {
   const root = mkdtempSync(join(tmpdir(), "public-selection-"));
@@ -25,6 +25,16 @@ test("selection rejects an empty or partial artifact rather than reusing the ref
     assert.throws(check, /missing/);
     for (const [name,bytes] of Object.entries(files)) put(candidate,name,bytes);
     check();
+    for (const prefix of ["", "da/"]) {
+      const file = prefix + "company/index.html";
+      const html = companyRedirect(prefix);
+      assert.ok(html.includes(`<meta http-equiv="refresh" content="0;url=/${prefix}">`));
+      assert.ok(html.includes(`<a href="/${prefix}">Devantler Tech</a>`));
+      put(reference,file,html.replace("0;url=", "2;url="));
+      assert.throws(check,/refresh/, "do not impose a time limit on the way home");
+      put(reference,file,html);
+      assert.equal(check().get(file).toString(),html);
+    }
     for (const [name,bytes,pattern] of [["publication-source.json","{}",/receipt/],["CNAME","devantler.tech\n",/Pages/],["portal/index.html","private",/private/],["stale.html","stale",/unexpected/]]) {
       put(candidate,name,bytes);
       assert.throws(check,pattern);

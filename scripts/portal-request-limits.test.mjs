@@ -229,3 +229,62 @@ test('a chosen file is sent only when it became a picture', async () => {
     assert.equal(await field.files[0].text(), broken ? 'chosen' : 'drawn');
   }
 });
+
+test('the error summary receives focus after a form submission', () => {
+  let focused = false;
+  const summary = { focus() { focused = this.tabIndex === -1; } };
+  const document = {
+    querySelector: selector => selector.includes('[role="alert"]') ? summary : null,
+    querySelectorAll: () => [],
+  };
+  vm.runInNewContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), { document });
+  assert.equal(focused, true);
+});
+
+test('delivery feedback and project reviews require details only for corrections and questions', () => {
+  const events = {};
+  const outcome = { value: 'works', addEventListener(type, fn) { events[type] = fn; } };
+  const details = {
+    value: '',
+    dataset: { characterLimit: '1000' },
+    maxLength: 2000,
+    addEventListener(type, fn) { events[type] = fn; },
+    setCustomValidity(text) { this.error = text; },
+    setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { delete this[name]; },
+  };
+  const form = {
+    elements: { outcome, details },
+    querySelector: () => ({ textContent: 'Explain what should change.' }),
+  };
+  const document = {
+    querySelector: () => null,
+    querySelectorAll: selector => selector === '.project-feedback-form' ? [form] : [],
+    documentElement: { lang: 'en' },
+  };
+  const window = { addEventListener(type, fn) { events[type] = fn; } };
+  vm.runInNewContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), { document, window });
+  assert.equal(details.required, false);
+  for (const choice of ['problem', 'question', 'change']) {
+    outcome.value = choice;
+    details.value = '   ';
+    events.change();
+    assert.equal(details.required, true);
+    assert.equal(details.error, 'Explain what should change.');
+    events.invalid();
+    assert.equal(details['aria-invalid'], 'true');
+    details.value = 'a'.repeat(1001);
+    events.input();
+    assert.equal(details.error, 'Use up to 1000 characters.');
+    assert.equal(details['aria-invalid'], 'true');
+    details.value = 'A correction';
+    events.input();
+    assert.equal(details.error, '');
+    assert.equal(details['aria-invalid'], undefined);
+  }
+  outcome.value = 'looks-right';
+  details.value = '';
+  events.pageshow();
+  assert.equal(details.required, false);
+  assert.equal(details.error, '');
+});
