@@ -54,6 +54,14 @@ func (s *Foundation) cardBilling() *CardBilling {
 	return &CardBilling{Stripe: outsideStripe{}, TaxRate: "txr_fictional", Now: time.Now}
 }
 
+// The practice checkout shows the same choices without using the real Stripe client.
+func (s *Foundation) offersCardPace(ctx context.Context) bool {
+	if s.isCustomerView() {
+		return s.previewAuthority.cardPaceReady(ctx)
+	}
+	return s.cardPaceReady(ctx)
+}
+
 // invoiceBillingIsWithheld reports whether the portal withheld the invoice
 // path. The customer view follows the portal, so it shows what a customer sees.
 func (s *Foundation) invoiceBillingIsWithheld() bool {
