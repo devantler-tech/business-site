@@ -3,10 +3,18 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-// Run the actual served asset. Unrelated DOM/theme setup is inert here;
-// assertions exercise the production character counter, not mock callbacks.
-const context = vm.createContext({ document: { querySelector: () => null, querySelectorAll: () => [] } });
-vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), context);
+// Run the actual served asset with separate browser state for each fixture.
+const portalScript = new vm.Script(
+  readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'),
+);
+
+function portalContext (globals) {
+  const context = vm.createContext(globals);
+  portalScript.runInContext(context);
+  return context;
+}
+
+const context = portalContext({ document: { querySelector: () => null, querySelectorAll: () => [] } });
 for (const [name, value, limit, lang, want] of [
   ['title ASCII at boundary', 'a'.repeat(120), 120, 'en', ''],
   ['title supplementary characters at boundary', '🚀'.repeat(120), 120, 'en', ''],
@@ -37,7 +45,7 @@ test('changing projects suggests their work type and preserves subsequent edits'
     querySelector: () => ({}),
   };
   const options = { closest: () => form, querySelector: () => ({ querySelectorAll: () => [] }) };
-  const page = vm.createContext({
+  portalContext({
     document: {
       querySelector: selector => selector === '[data-request-options]' ? options : null,
       querySelectorAll: () => [],
@@ -45,7 +53,6 @@ test('changing projects suggests their work type and preserves subsequent edits'
     },
     window: { addEventListener: (type, listener) => { listeners[type] = listener; } },
   });
-  vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
   for (const type of ['app', 'website']) {
     project.value = 'fictional-' + type;
     project.selectedOptions = [{ dataset: { projectProduct: type } }];
@@ -75,11 +82,10 @@ test('a button stays disabled until every required consent is checked', () => {
     querySelectorAll: (selector) => selector === 'input[type="checkbox"][required]' ? consents : [],
     addEventListener: (type, listener) => { listeners[type] = listener; },
   };
-  const page = vm.createContext({
+  portalContext({
     document: { querySelector: () => null, querySelectorAll: (selector) => selector === '[data-consent]' ? [form] : [] },
     window: { addEventListener: (type, listener) => { listeners[type] = listener; } },
   });
-  vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
   assert.equal(button.disabled, true, 'the button starts disabled');
   assert.equal(hint.hidden, false, 'the page says why the button is disabled');
   consents[0].checked = true;
@@ -102,11 +108,10 @@ for (const [path, want] of [
 ]) {
   test(`the back button ${want ? 'opens the request instead of' : 'is left alone on'} ${path}`, () => {
     let address;
-    const page = vm.createContext({
+    portalContext({
       document: { documentElement: { lang: 'da' }, location: { pathname: path }, querySelector: () => null, querySelectorAll: () => [] },
       window: { history: { replaceState: (state, title, url) => { address = url; } } },
     });
-    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
     assert.equal(address, want);
   });
 }
@@ -128,7 +133,7 @@ for (const [lang, want] of [['en', /^We can’t send email .* Use another addres
     let typed;
     const field = { value: '', message: null, setCustomValidity (text) { this.message = text; }, addEventListener: (type, listener) => { if (type === 'input') typed = listener; } };
     const document = emailDocument(lang, field);
-    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), vm.createContext({ document }));
+    portalContext({ document });
     assert.equal(field.message, '');
     for (const value of ['ned@example.com', 'kontakt@blåbærgård.example', 'ø', 'ned']) {
       field.value = value;
@@ -148,7 +153,7 @@ for (const [lang, question] of [['en', 'Did you mean'], ['da', 'Mente du']]) {
   test(`a common misspelling gets a suggestion that does not block saving (${lang})`, () => {
     let typed;
     const field = { value: 'anna@gmial.com', message: null, setCustomValidity (text) { this.message = text; }, addEventListener: (type, listener) => { if (type === 'input') typed = listener; } };
-    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), vm.createContext({ document: emailDocument(lang, field) }));
+    portalContext({ document: emailDocument(lang, field) });
     assert.equal(field.hint.textContent, `${question} anna@gmail.com?`, 'a saved address is checked too');
     assert.equal(field.hint.attributes.role, 'status', 'screen readers hear the suggestion');
     for (const [value, meant] of [['Anna.B@Hotmial.com', 'Anna.B@hotmail.com'], [' anna@iclould.com ', 'anna@icloud.com']]) {
@@ -185,13 +190,12 @@ test('a photo is drawn again, small enough for the website and the right way up'
     [640, 480, [640, 480]],
     [9000, 1, [1280, 1]],
   ]) {
-    const page = vm.createContext({
+    const page = portalContext({
       createImageBitmap: async () => ({ width, height, close: () => {} }),
       DataTransfer,
       document: { createElement: () => canvas, querySelector: () => null, querySelectorAll: () => [] },
       File,
     });
-    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
     const [sent] = await page.smallerPicture(photo, 1280);
     assert.deepEqual([canvas.width, canvas.height], want);
     assert.deepEqual(drawn.at(-1), [0, 0, ...want]);
@@ -210,7 +214,7 @@ test('a chosen file is sent only when it became a picture', async () => {
       files: [new File(['chosen'], 'chosen.png')],
       setCustomValidity: said => { field.said = said; },
     };
-    const page = vm.createContext({
+    portalContext({
       createImageBitmap: async () => { if (broken) throw new Error('not a picture'); return { width: 10, height: 10, close: () => {} }; },
       DataTransfer: class { files = []; items = { add: file => this.files.push(file) }; },
       document: {
@@ -221,7 +225,6 @@ test('a chosen file is sent only when it became a picture', async () => {
       },
       File,
     });
-    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
     const ready = change();
     assert.equal(field.said, 'Wait a moment while the picture is made smaller.');
     await ready;
