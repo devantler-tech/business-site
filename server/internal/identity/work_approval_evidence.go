@@ -172,24 +172,30 @@ func readSettledOrderFunding(ctx context.Context, tx pgx.Tx, o fundingOrder) (wo
 	f := workFunding{Period: "acceptance"}
 	want := o.OneTimeMinor
 	if want == 0 {
-		// The first month charges less once the client ended an add-on before it.
-		addons, err := readOrderAddons(ctx, tx, o.ID)
-		if err != nil {
-			return workFunding{}, err
-		}
 		f.Period = monthPeriod(o.MonthlyFrom)
-		want = periodMonthly(o.MonthlyMinor, addons, f.Period)
 	}
 	// Lock the charge first and read it in a new statement: a settlement change
 	// or a reversal (applyReversal locks the charge for update) committed while
 	// this waited is then seen, and none can commit until this decision does.
-	var locked bool
-	err := tx.QueryRow(ctx, `SELECT true FROM portal_order_charges WHERE order_id=$1 AND period=$2 FOR SHARE`, o.ID, f.Period).Scan(&locked)
+	// A monthly-only card order might start at a later anchor. Select the first
+	// recorded charge before checking reversals so renewals cannot replace it.
+	monthlyCard := o.Collection == "card" && want == 0
+	err := tx.QueryRow(ctx, `SELECT period FROM portal_order_charges
+ WHERE order_id=$1 AND (period=$2 OR ($3 AND period<>'acceptance' AND period COLLATE "C" > $2))
+ ORDER BY period COLLATE "C" LIMIT 1 FOR SHARE`, o.ID, f.Period, monthlyCard).Scan(&f.Period)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return workFunding{}, errProposalConflict
 	}
 	if err != nil {
 		return workFunding{}, errTriageStorage
+	}
+	if want == 0 {
+		// Ended add-ons are excluded at the month actually charged.
+		addons, err := readOrderAddons(ctx, tx, o.ID)
+		if err != nil {
+			return workFunding{}, err
+		}
+		want = periodMonthly(o.MonthlyMinor, addons, f.Period)
 	}
 	var settled *time.Time
 	err = tx.QueryRow(ctx, `SELECT c.gross_minor,c.net_minor,c.vat_minor,coalesce(c.provider_ref,''),c.settled_at FROM portal_order_charges c

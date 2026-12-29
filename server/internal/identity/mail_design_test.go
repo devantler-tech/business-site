@@ -158,8 +158,8 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 func TestDesignedOrderConfirmationShowsTheAgreedDiscount(t *testing.T) {
 	send := designedMail(t)
 	for lang, rows := range map[string][]string{
-		"da": {"Engangspris:|%s inkl. moms (normalpris 6.000 DKK, rabat −%s)", "Månedspris:|200 DKK inkl. moms (normalpris 300 DKK, rabat −100 DKK) forud den 1. i hver måned fra 2027-01-01"},
-		"en": {"One-time price:|%s including VAT (list price 6,000 DKK, discount −%s)", "Monthly price:|200 DKK including VAT (list price 300 DKK, discount −100 DKK) in advance on the 1st of each month from 2027-01-01"},
+		"da": {"Engangspris:|%s inkl. moms (normalpris 6.000 DKK, rabat −%s)", "Månedspris:|200 DKK inkl. moms (normalpris 300 DKK, rabat −100 DKK) forud den 1. i hver måned, tidligst fra 2027-01-01"},
+		"en": {"One-time price:|%s including VAT (list price 6,000 DKK, discount −%s)", "Monthly price:|200 DKK including VAT (list price 300 DKK, discount −100 DKK) in advance on the 1st of each month, starting no earlier than 2027-01-01"},
 	} {
 		for _, oneTime := range []int64{0, 4500} {
 			var body strings.Builder
