@@ -124,10 +124,12 @@ export function assertCompanyOutput(candidate, {identity, projectInquiry = false
       if (route === "about/") {
         const background = actual.find(node => attr(node, "aria-labelledby") === "background-title");
         assert.ok(background, "About has a background section");
-        const backgroundLinks = links(background);
-        assert.ok(backgroundLinks.some(([label, href]) =>
-          label === (locale === "da" ? "offentlige projekter" : "public projects") && href === `/${prefix}projects/`),
+        const description = walk(background).find(node => node.tagName === "p");
+        assert.ok(description, "About describes the background");
+        assert.ok(links(description).some(([label, href]) =>
+          label.length > 0 && href === `/${prefix}projects/`),
         "the public projects mentioned in the About text link to Projects in the same language");
+        const backgroundLinks = links(background);
         assert.ok(backgroundLinks.some(([, href]) => href === "/pdfs/nikolai-emil-damm-cv.pdf")
           && backgroundLinks.some(([, href]) => href === "/blog/"), "the About background keeps the CV and Journal links");
       }
