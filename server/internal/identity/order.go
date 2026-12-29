@@ -445,7 +445,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	if pace != nil && collection == "card" {
 		baseReady := ready
-		ready = func(ctx context.Context) bool { return baseReady(ctx) && s.cardPaceReady(ctx) }
+		ready = func(ctx context.Context) bool { return baseReady(ctx) && s.offersCardPace(ctx) }
 	}
 	// The order takes the client's launch place, if one is open, at the price
 	// the client was shown; if the last place went or the offer ended in between, the client

@@ -65,6 +65,10 @@ func TestCheckoutCardPaceStart(t *testing.T) {
 			if !strings.Contains(page, exception) {
 				t.Error("the order review omits the later card start")
 			}
+			consent := map[string]string{"en": "to start as described above,", "da": "begynder som beskrevet ovenfor,"}
+			if !strings.Contains(page, consent[lang]) {
+				t.Error("the early start consent should refer to the rule above it")
+			}
 			form := workNativeForm(t, page, "orders")
 			form.Set("collection", "card")
 			form.Del("pace_early_start")
