@@ -93,6 +93,16 @@ func (o projectOrder) BaseMonthlyDKK() int64 {
 func (o projectOrder) OneTimeDKK() int64 { return o.OneTimeMinor / 100 }
 func (o projectOrder) MonthlyDKK() int64 { return o.MonthlyMinor / 100 }
 
+// CardMonthlyDKK shows the subscription's price for the payment on the receipt.
+// The original order keeps the amount agreed at checkout.
+func (o projectOrder) CardMonthlyDKK(period string) int64 {
+	if period == "" {
+		return o.MonthlyDKK()
+	}
+	gross, _ := o.monthlyPricing(period)
+	return gross / 100
+}
+
 // monthlyAmount is what an order charges a month from Month on.
 type monthlyAmount struct {
 	Month string

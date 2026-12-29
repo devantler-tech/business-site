@@ -616,6 +616,9 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				if saleShown && page.OrderProposal != nil {
 					page.VATChanged = r.URL.Query().Get("vat") == "changed"
 				}
+				if sale.Abroad() {
+					page.withoutPace()
+				}
 				if saleShown && page.OrderProposal != nil && page.CardHold == "" {
 					if err := page.applyVAT(ctx, b.foundation, sale); err != nil {
 						page.CardOption, page.CardHold = false, saleHold(err)

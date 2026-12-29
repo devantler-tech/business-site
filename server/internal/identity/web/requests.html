@@ -416,7 +416,7 @@
   {{range .Checkouts}}<li>
     <div>
       {{if eq .Purpose "monthly"}}
-      <strong id="checkout-amount-monthly">{{if eq $.Lang "da"}}Månedsbeløb{{else}}Monthly amount{{end}} · {{dkk $.Lang $.Order.MonthlyDKK}}</strong>
+      <strong id="checkout-amount-monthly">{{if eq $.Lang "da"}}Månedsbeløb{{else}}Monthly amount{{end}} · {{dkk $.Lang ($.Order.CardMonthlyDKK .MonthlyPeriod)}}</strong>
       {{if ne .State "paid"}}<div>{{template "monthly-card-timing" $.Lang}}</div>{{end}}
       {{else}}
       <strong id="checkout-amount-one-time">{{if eq $.Lang "da"}}Engangsbeløb{{else}}One-time amount{{end}} · {{dkk $.Lang $.Order.OneTimeDKK}}</strong>
@@ -837,9 +837,9 @@
   <h3 id="pace-plan-review-title">Pace</h3>
   {{if .CardAttention}}<p role="status">{{if eq $.Lang "da"}}Din ændring af Pace afventer bekræftelse fra Stripe.{{else}}Your Pace change is awaiting confirmation from Stripe.{{end}}</p>{{end}}
   {{if .Changed}}<p role="status">{{if eq $.Lang "da"}}Prisen eller startdatoen er ændret. Gennemgå dit valg igen.{{else}}The price or start date changed. Review your selection again.{{end}}</p>{{end}}
-  {{if .Pending}}
+  {{if and .Pending (.Pending.WithinBillingPeriod $.Order)}}
   {{if .Pending.Ending}}
-  <p>{{if eq $.Lang "da"}}Pace ophører fra {{.Pending.StartsLabel $.Lang}}. Den samlede månedspris fra da af er {{dkk $.Lang .Pending.MonthlyDKK}} {{$.Order.VAT.AmountVAT $.Lang}}.{{else}}Pace ends from {{.Pending.StartsLabel $.Lang}}. Your monthly total from then is {{dkk $.Lang .Pending.MonthlyDKK}} {{$.Order.VAT.AmountVAT $.Lang}}.{{end}}</p>
+  <p>{{if eq $.Lang "da"}}Pace ophører fra {{.Pending.StartsLabel $.Lang}}. Den samlede månedspris fra da af er {{dkk $.Lang (.Pending.AfterEndDKK $.Order)}} {{$.Order.VAT.AmountVAT $.Lang}}.{{else}}Pace ends from {{.Pending.StartsLabel $.Lang}}. Your monthly total from then is {{dkk $.Lang (.Pending.AfterEndDKK $.Order)}} {{$.Order.VAT.AmountVAT $.Lang}}.{{end}}</p>
   {{else if .Pending.EarlyStart}}
   <p>{{if eq $.Lang "da"}}{{.Pending.Title $.Lang}} starter i {{.Pending.StartsLabel $.Lang}} og koster {{dkk $.Lang .Pending.PaceDKK}} om måneden inkl. moms.{{else}}{{.Pending.Title $.Lang}} starts in {{.Pending.StartsLabel $.Lang}} at {{dkk $.Lang .Pending.PaceDKK}} a month including VAT.{{end}}</p>
   {{else if .Pending.AwaitingReceipt}}

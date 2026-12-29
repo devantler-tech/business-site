@@ -89,6 +89,7 @@ func (s *Foundation) cardBillingReady(ctx context.Context) bool {
 // "one-time" (card or MobilePay, paid now) or "monthly" (a card subscription).
 type orderCheckout struct {
 	Purpose, URL, State string
+	MonthlyPeriod       string
 }
 
 // Open reports a Checkout the client can still complete.
@@ -139,6 +140,10 @@ func (s *Foundation) latestCheckout(ctx context.Context, order, purpose string) 
 	}
 	if err != nil {
 		return orderCheckout{}, 0, errTriageStorage
+	}
+	if purpose == "monthly" && c.Open() {
+		// Use the same add-ons as the subscription link in ensureCheckouts.
+		c.MonthlyPeriod = purpose
 	}
 	return c, attempt, nil
 }
