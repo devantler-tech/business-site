@@ -255,6 +255,12 @@ func stripePaceChanges(ctx context.Context, tx pgx.Tx, o projectOrder, also stri
 
 // RunCardPace bounds each provider call and stops with the portal's background workers.
 func (s *Foundation) RunCardPace(ctx context.Context) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.runCardRecovery(ctx)
+	}()
+	defer func() { <-done }()
 	timer := time.NewTicker(cardPaceWorkerInterval)
 	defer timer.Stop()
 	for {
