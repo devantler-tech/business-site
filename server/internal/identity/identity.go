@@ -162,7 +162,9 @@ type Foundation struct {
 	// customers is the optional organization-scoped provider for operator actions.
 	customers CustomerDirectory
 	// code is the optional export of a delivered project's code.
-	code                    ProjectCode
+	code ProjectCode
+	// applicationFiles are the optional files that name our own applications.
+	applicationFiles        ApplicationFiles
 	customerDeletion        CustomerAccountDeletion
 	customerDeletionJournal CustomerAccountDeletionJournal
 	// agents is immutable policy and a distinct verifier, installed at startup.

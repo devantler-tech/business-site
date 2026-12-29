@@ -2,10 +2,9 @@ package identity
 
 import (
 	"context"
-	_ "embed"
 	"encoding/base32"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"time"
 
@@ -13,30 +12,16 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 )
 
-// internalApplications are the applications that Devantler Tech runs for itself. The
-// portal registers each one in the company workspace, so nobody has to click through an
-// order. Removing an entry leaves its order as it is.
-//
-//go:embed internal-applications.json
-var internalApplicationsJSON []byte
-
+// internalApplication is an application that Devantler Tech runs for itself. The portal
+// registers it in the company workspace, so nobody has to click through an order. Its
+// repository says so in a file, and removing it there leaves its order as it is.
 type internalApplication struct {
-	Key        string `json:"key"`   // stays the same for as long as the application is registered
-	Title      string `json:"title"` // as the portal shows it
-	Product    string `json:"product"`
-	Address    string `json:"address"`
-	Repository string `json:"repository"`
-	Pace       string `json:"pace"` // a monthly add-on, or empty
-}
-
-var internalApplications = mustInternalApplications(internalApplicationsJSON)
-
-func mustInternalApplications(raw []byte) []internalApplication {
-	var applications []internalApplication
-	if err := json.Unmarshal(raw, &applications); err != nil {
-		panic("invalid internal applications")
-	}
-	return applications
+	Key        string // stays the same for as long as the application is registered
+	Title      string // as the portal shows it
+	Product    string
+	Address    string
+	Repository string
+	Pace       string // a monthly add-on, or empty
 }
 
 // submissionKey names one step of the registration, so a repeated run finds the same record.
@@ -68,16 +53,30 @@ func (s *Foundation) registrationStillOn(ctx context.Context, _ pgx.Tx, _ string
 	return nil
 }
 
-// RunInternalRegistration registers the applications, and tries again until every one of
-// them is. It needs an operator who has signed in, so a new portal waits for that.
+// RunInternalRegistration reads the applications from their repositories and registers what is
+// new, again and again. It needs an operator who has signed in, so a new portal waits for that.
 func (s *Foundation) RunInternalRegistration(ctx context.Context, every time.Duration) {
+	if s.applicationFiles == nil {
+		return
+	}
+	var logged string
 	for {
-		err := s.registerInternalApplications(ctx, internalApplications)
-		if err == nil || ctx.Err() != nil {
-			return
-		}
-		if !errors.Is(err, errRegistrationWaits) {
-			log.Print("portal: an internal application is not registered yet")
+		if s.internalRegistrationReady(ctx) {
+			applications, mistakes := readApplicationFiles(ctx, s.applicationFiles)
+			err := s.registerInternalApplications(ctx, applications)
+			if ctx.Err() != nil {
+				return
+			}
+			// A mistake stays until someone changes the file, so it is logged once.
+			if now := fmt.Sprint(mistakes); mistakes != nil && now != logged {
+				logged = now
+				log.Printf("portal: some applications can't be registered: %q", now)
+			} else if mistakes == nil {
+				logged = ""
+			}
+			if err != nil && !errors.Is(err, errRegistrationWaits) {
+				log.Print("portal: an internal application is not registered yet")
+			}
 		}
 		select {
 		case <-ctx.Done():

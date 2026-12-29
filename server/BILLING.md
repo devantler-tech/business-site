@@ -48,32 +48,47 @@ order, the check fails with exactly that reason.
 
 ## Our own applications
 
-`internal/identity/internal-applications.json` lists the applications that Devantler Tech runs for itself. The
-portal registers each one in the company workspace, so nobody has to click through a request, an
-offer and an order. Add an entry to register another application:
+A repository says for itself which applications it holds, in `.github/devantler-tech.yaml` on its default
+branch. The portal registers each one in the company workspace, so nobody has to click through a request,
+an offer and an order:
 
-| Field        | Meaning                                                                       |
-|--------------|-------------------------------------------------------------------------------|
-| `key`        | A name that never changes. A new key registers the application again.         |
-| `title`      | The project's name in the portal                                              |
-| `product`    | The kind of application, from `offerings.json`                                |
-| `address`    | Where it runs                                                                 |
-| `repository` | Its repository, such as `devantler-tech/khoist`                               |
-| `pace`       | A Pace add-on such as `pace-slow` for new features, or an empty text for none |
+```yaml
+applications:
+  - key: khoist-documentation
+    title: KHoist documentation
+    product: website
+    address: https://khoist.devantler.tech/
+    pace: pace-slow
+```
 
-The portal does it in the background after it starts, through the same functions as the pages: a
-project started by the operator, the offer for an application that already runs, its acceptance, an
-internal order with 0 DKK to pay, the repository, and the record that we took the application over.
+| Field     | Meaning                                                                    |
+|-----------|----------------------------------------------------------------------------|
+| `key`     | A name that never changes. A new key registers the application again.      |
+| `title`   | The project's name in the portal                                           |
+| `product` | The kind of application, from `offerings.json`                             |
+| `address` | Where it runs                                                              |
+| `pace`    | A Pace add-on such as `pace-slow` for new features. Leave it out for none. |
+
+The policy `portal-application-files` in `devantler-tech/.github` names the repositories that the portal may
+read, and only our own belong there. A file with a mistake registers nothing, and neither does a key that two
+repositories use. The server's log says which repository and which line. The other repositories go on.
+
+The portal reads the files in the background when it starts and every ten minutes, and registers what
+is new through the same functions as the pages: a project started by the operator, the offer for an
+application that already runs, its acceptance, an internal order with 0 DKK to pay, the repository, and
+the record that we took the application over.
 The order keeps the list prices. It has no Stripe test checkout, no invoice and no charge, and it never
 counts as a customer or a sale.
 
+- It needs `PORTAL_PROJECT_CODE_IDENTITY_PROJECTION_FILE`, the identity that the token broker takes.
 - It needs `PORTAL_INTERNAL_REGISTRATION_FLAG` besides the settings for internal orders, the approval of
   the company workspace, an operator who has signed in, and a contact on the company workspace for the
   order confirmation. Until then it tries again every ten minutes. The portal serves in the meantime.
 - It reads what is there before each step, so it continues after an interruption, and a restart or a
   second server registers nothing twice.
 - It leaves what a person decided. It doesn't order an offer that someone changed or withdrew, and it
-  doesn't touch a project that was closed or withdrawn. Removing an entry doesn't end its order.
+  doesn't touch a project that was closed or withdrawn. Removing an entry doesn't end its order,
+  and a changed title, address or Pace doesn't reach a project that is already there.
 - The records name the operator whose access it uses. The project and the record of the takeover say that
   the portal did it automatically.
 
