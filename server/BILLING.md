@@ -509,8 +509,10 @@ the sale of paces (#891).
   4. The customer accepts and orders by invoice or with another card, under the same rules as
      any order. It is billed from the month after it is placed. Placed a month later, it leaves
      a month unpaid between the two: waive it, or invoice it in Numina by hand.
-  5. Keep the site running, and record the hosting on the new request. The customer gets a new
-     order confirmation and a new right of withdrawal with it.
+  5. Keep the site running. Before the old hosting ends, record the same repository on both
+     requests in the same workspace. This keeps the project's news and open feature requests
+     through the change. A different project in that workspace has its own end date.
+     The customer gets a new order confirmation and a new right of withdrawal with it.
 - **Refunds and disputes.** `charge.refunded` (any refunded amount) and
   `charge.dispute.created` record a reversal against the funded charge
   (`portal_charge_reversals`). The charge keeps its settlement, but no longer funds the order,

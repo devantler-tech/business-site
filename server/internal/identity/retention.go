@@ -186,6 +186,15 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
 	if err := purgeReviewInvitations(ctx, pool); err != nil {
 		return 0, err
 	}
+	// Individual projects can end while their workspace remains active.
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := purgeExpiredNews(ctx, tx, now); err != nil {
+			return err
+		}
+		return closeWaitingFeatures(ctx, tx, now)
+	}); err != nil {
+		return 0, errTriageStorage
+	}
 	rows, err := pool.Query(ctx, retentionDue, cutoff, "")
 	if err != nil {
 		return 0, errTriageStorage
@@ -233,6 +242,14 @@ func purgeOne(ctx context.Context, pool *pgxpool.Pool, client string, cutoff tim
 		return false, nil
 	} else if err != nil {
 		return false, errors.Join(errTriageStorage, err)
+	}
+	// A long-closed membership can predate the end of hosting. Leave the
+	// workspace intact until the project purge has finished its handover.
+	var collecting bool
+	if err = tx.QueryRow(ctx, `WITH `+projectHosting+`
+ SELECT EXISTS(SELECT 1 FROM portal_news_posts p JOIN hosting h USING (request_id,client_id)
+ WHERE p.client_id=$1 AND h.ends_at IS NOT NULL)`, client).Scan(&collecting); err != nil || collecting {
+		return false, err
 	}
 	var deleted int64
 	for _, statement := range purgeRecords {

@@ -807,6 +807,16 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
 
 func rewindEarlierOrderEndsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	_, actor, found := strings.Cut(requestCancellationsSchema, "ADD CONSTRAINT portal_request_closure_actor")
+	actor, _, ended := strings.Cut(actor, ";")
+	if !found || !ended {
+		t.Fatal("could not find the v60 closure check")
+	}
+	fixtureExec(t, owner, `DELETE FROM portal_request_closures WHERE ended_project_order IS NOT NULL;
+ ALTER TABLE portal_request_closures DROP COLUMN ended_project_order;
+ ALTER TABLE portal_requests DROP CONSTRAINT portal_feature_order;
+ DELETE FROM portal_schema_version WHERE version=139;
+ ALTER TABLE portal_request_closures ADD CONSTRAINT portal_request_closure_actor`+actor)
 	fixtureExec(t, owner, buildPaceEarlyStartFunding()+paceLeaseRoutine(paceLeaseAuthoritySchema, "portal_pace_work_authority"))
 	fixtureExec(t, owner, endingEmailsSchema+`
  DROP TABLE public.portal_earlier_card_cancellations,public.portal_earlier_order_ends;

@@ -115,15 +115,32 @@ type newsQuery interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// readNewsLanguages gives the languages of the project's website, or none when the
-// operator hasn't opened its news or the workspace is closed.
-func readNewsLanguages(ctx context.Context, db newsQuery, id, client string) (string, error) {
-	var languages string
-	if err := db.QueryRow(ctx, `SELECT coalesce((SELECT languages FROM portal_news_sites WHERE (request_id,client_id)=($1,$2)
-  AND NOT EXISTS(SELECT 1 FROM portal_workspace_settings WHERE workspace_id=$2 AND closed_at IS NOT NULL)),'')`, id, client).Scan(&languages); err != nil {
-		return "", errTriageStorage
+// The website, the editor and the operator's form all stop at the same time.
+// During notice the customer can still publish, even in the last billed month.
+const newsProject = `WITH ` + projectHosting + `, news_project AS (
+ SELECT request_id,client_id FROM hosting WHERE (request_id,client_id)=($1,$2)
+ AND (ends_at IS NULL OR ends_at>statement_timestamp())
+ AND NOT EXISTS(SELECT 1 FROM portal_workspace_settings WHERE workspace_id=$2 AND closed_at IS NOT NULL)) `
+
+// Keep the posts and their pictures for handover for 30 days after hosting ends.
+// The nightly job runs as the migration role. Only it can remove the feed address.
+func purgeExpiredNews(ctx context.Context, tx pgx.Tx, now time.Time) error {
+	_, err := tx.Exec(ctx, `WITH `+projectHosting+`, expired AS (
+ DELETE FROM portal_news_sites s USING hosting h
+ WHERE (s.request_id,s.client_id)=(h.request_id,h.client_id) AND h.ends_at<=$1
+ RETURNING s.request_id,s.client_id)
+ DELETE FROM portal_news_posts p USING expired e WHERE (p.request_id,p.client_id)=(e.request_id,e.client_id)`,
+		now.UTC().AddDate(0, 0, -30))
+	if err != nil {
+		return errTriageStorage
 	}
-	return languages, nil
+	return nil
+}
+
+// readNewsLanguages gives the languages of the project's website while its news is open.
+func readNewsLanguages(ctx context.Context, db newsQuery, id, client string) (string, error) {
+	site, err := readNewsSite(ctx, db, id, client)
+	return site.Languages, err
 }
 
 // readNewsPosts gives the posts with the newest day first.
@@ -463,28 +480,23 @@ func (b *browser) writeNews(w http.ResponseWriter, r *http.Request, status int, 
 		b.triageError(w, r, err)
 		return
 	}
-	languages, err := readNewsLanguages(ctx, b.foundation.pool, id, client)
-	if err != nil {
-		b.triageError(w, r, err)
-		return
-	}
-	if languages == "" {
-		http.NotFound(w, r)
-		return
-	}
 	site, err := readNewsSite(ctx, b.foundation.pool, id, client)
 	if err != nil {
 		b.triageError(w, r, err)
 		return
 	}
+	if site.Languages == "" {
+		http.NotFound(w, r)
+		return
+	}
 	page := b.newsFrame(r, id)
 	page.Pictures = b.visible("/portal/news/" + site.Address + "/")
-	if page.Posts, err = readNewsPosts(ctx, b.foundation.pool, id, client, languages); err != nil {
+	if page.Posts, err = readNewsPosts(ctx, b.foundation.pool, id, client, site.Languages); err != nil {
 		b.triageError(w, r, err)
 		return
 	}
 	page.Form = newsInput{Key: secret(), Day: page.Today}
-	for _, code := range strings.Split(languages, ",") {
+	for _, code := range strings.Split(site.Languages, ",") {
 		page.Form.Texts = append(page.Form.Texts, newsText{Language: code})
 	}
 	if !fill(&page) {
@@ -661,14 +673,19 @@ func (s *Foundation) publicNews(ctx context.Context, address string) ([]publicNe
 }
 
 // newsSite is what the operator sees about the news of a project.
-type newsSite struct{ Languages, Address string }
+type newsSite struct {
+	Languages, Address string
+	available          bool // the operator may open the news even before it has an address
+}
 
 func readNewsSite(ctx context.Context, db newsQuery, id, client string) (newsSite, error) {
 	var site newsSite
-	err := db.QueryRow(ctx, `SELECT languages,address FROM portal_news_sites WHERE (request_id,client_id)=($1,$2)`, id, client).Scan(&site.Languages, &site.Address)
+	err := db.QueryRow(ctx, newsProject+`SELECT coalesce(languages,''),coalesce(address,'')
+ FROM news_project LEFT JOIN portal_news_sites USING (request_id,client_id)`, id, client).Scan(&site.Languages, &site.Address)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return newsSite{}, errTriageStorage
 	}
+	site.available = err == nil
 	return site, nil
 }
 
@@ -691,10 +708,9 @@ func (s *Foundation) openNews(ctx context.Context, p Principal, id, languages st
 		return err
 	}
 	defer review.close()
-	tag, err := review.tx.Exec(review.ctx, `INSERT INTO portal_news_sites(request_id,client_id,address,languages)
- SELECT $1,$2,$3,$4 WHERE EXISTS(SELECT 1 FROM portal_orders WHERE (request_id,client_id)=($1,$2))
-  AND NOT EXISTS(SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))
-  AND NOT EXISTS(SELECT 1 FROM portal_workspace_settings WHERE workspace_id=$2 AND closed_at IS NOT NULL)
+	tag, err := review.tx.Exec(review.ctx, newsProject+`INSERT INTO portal_news_sites(request_id,client_id,address,languages)
+ SELECT request_id,client_id,$3,$4 FROM news_project
+ WHERE NOT EXISTS(SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))
  ON CONFLICT (request_id) DO UPDATE SET languages=excluded.languages`, id, review.client, secret(), languages)
 	if err != nil {
 		return errTriageStorage

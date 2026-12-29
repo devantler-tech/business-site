@@ -441,3 +441,117 @@ func TestARefusedPictureLeavesThePostAlone(t *testing.T) {
 		t.Fatalf("a refused picture reached the website: %+v", posts)
 	}
 }
+
+func TestNewsAfterHostingEnds(t *testing.T) {
+	for _, end := range []string{"last month", "shorter notice", "withdrawal"} {
+		t.Run(end, func(t *testing.T) {
+			b, operator, feed := newsFixture(t, "da")
+			owner := migrationDB(t)
+			form := newsForm(t, b, "", "Kursus", "Vi mødes på torvet.")
+			form.Set("words-da", "Torvet")
+			postNewsPicture(t, b, form, newsPhoto(t, color.Black), http.StatusSeeOther)
+			edit := newsForm(t, b, "&post=kursus", "Kursus", "Anden tekst.")
+			customer := b.client
+			b.client = operator
+			open := workNativeForm(t, mustPage(t, b, progressOperatorPath+"?lang=en"), "news")
+			open.Set("languages", "en")
+			b.client = customer
+
+			// A scheduled end doesn't take the website down.
+			month := currentMonth(time.Now())
+			fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,$1,'operator','fixture','operator' FROM portal_orders`, month.AddDate(0, 1, 0))
+			posts := fetchedNews(t, b, feed)
+			if len(posts) != 1 || posts[0].Picture == "" {
+				t.Fatal("news disappeared during notice")
+			}
+			picture := feed + "/" + posts[0].Picture
+			if status, _, _ := b.request(http.MethodGet, picture, nil, ""); status != http.StatusOK {
+				t.Fatalf("picture during notice returned %d", status)
+			}
+
+			var ended time.Time
+			if end == "withdrawal" {
+				if err := owner.QueryRow(t.Context(), `INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject)
+ SELECT id,client_issuer,client_subject FROM portal_orders RETURNING withdrawn_at`).Scan(&ended); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=$1,monthly_from=$2`, month.AddDate(0, -2, 0), month.AddDate(0, -1, 0))
+				if end == "shorter notice" {
+					fixtureExec(t, owner, shortenHostingNotice, month.AddDate(0, -1, 0))
+				} else {
+					fixtureExec(t, owner, `UPDATE portal_order_ends SET last_month=$1`, month.AddDate(0, -1, 0))
+				}
+				ended = time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, copenhagen)
+			}
+			for _, path := range []string{feed, picture, newsPath} {
+				if status, _, _ := b.request(http.MethodGet, path, nil, ""); status != http.StatusNotFound {
+					t.Errorf("news after hosting ended returned %d", status)
+				}
+			}
+			if status, _, _ := b.request(http.MethodPost, newsPath, edit, b.site.URL); status != http.StatusNotFound {
+				t.Errorf("an old editing form returned %d", status)
+			}
+			b.client = operator
+			if strings.Contains(mustPage(t, b, progressOperatorPath+"?lang=en"), `id="project-news"`) {
+				t.Error("the operator can still open the news")
+			}
+			until := ended.UTC().AddDate(0, 0, 30)
+			for _, at := range []time.Time{until.Add(-time.Microsecond), until, until} {
+				if _, err := PurgeExpiredClients(t.Context(), owner, at); err != nil {
+					t.Fatal(err)
+				}
+				var sites, posts, pictures int
+				err := owner.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_news_sites),count(*),count(picture) FROM portal_news_posts`).Scan(&sites, &posts, &pictures)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := 0
+				if at.Before(until) {
+					want = 1
+				}
+				if sites != want || posts != want || pictures != want {
+					t.Errorf("at %s: %d sites, %d posts and %d pictures", at, sites, posts, pictures)
+				}
+			}
+			if status, _, _ := b.request(http.MethodPost, progressOperatorPath+"/news", open, b.site.URL); status != http.StatusConflict {
+				t.Errorf("an old form reopening the news returned %d", status)
+			}
+		})
+	}
+}
+
+func TestNewsHandoverSurvivesFormerClientPurge(t *testing.T) {
+	b, _, _ := newsFixture(t, "da")
+	postNews(t, b, newsForm(t, b, "", "Kursus", "Vi mødes på torvet."), http.StatusSeeOther)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject)
+ SELECT id,client_issuer,client_subject FROM portal_orders`)
+	fixtureExec(t, owner, `UPDATE portal_memberships SET revoked=true WHERE client_id IN (SELECT client_id FROM portal_orders)`)
+	if n := purgeAged(t, owner); n != 0 {
+		t.Fatal("the former client lost their news during handover")
+	}
+}
+
+func TestNewsForAnInternalOrderWithoutPayment(t *testing.T) {
+	b := internalOrderFixture(t, "devantler-tech")
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_internal_funding_workspaces(workspace_id) VALUES ('devantler-tech')`)
+	feature, _ := placePaceOrder(t, b, "internal")
+	setNewsFlags(t, b, true)
+	address := secret()
+	fixtureExec(t, owner, `INSERT INTO portal_news_sites(request_id,client_id,address,languages)
+ SELECT request_id,client_id,$1,'da' FROM portal_orders`, address)
+	postNews(t, b, newsForm(t, b, "", "Kursus", "Vi mødes på torvet."), http.StatusSeeOther)
+	if _, err := PurgeExpiredClients(t.Context(), owner, time.Now().AddDate(0, 1, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if len(fetchedNews(t, b, "/portal/news/"+address)) != 1 {
+		t.Error("the internal project lost its news")
+	}
+	var closed bool
+	if err := owner.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM portal_request_closures WHERE request_id=$1)`, feature).Scan(&closed); err != nil || closed {
+		t.Fatal("the internal project's request must stay open", err)
+	}
+}

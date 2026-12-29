@@ -183,7 +183,11 @@ func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID
 		if err = tx.QueryRow(ctx, `SELECT client_id FROM portal_orders WHERE id=$1`, o.ID).Scan(&client); err != nil {
 			return errTriageStorage
 		}
-		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, orderMail{OrderID: o.ID, Withdrawn: danishTime(at, mc.Lang), WithdrawalName: name, EarlyStart: o.EarlyStart != nil, Collection: o.Collection}); err != nil {
+		receipt := orderMail{OrderID: o.ID, Withdrawn: danishTime(at, mc.Lang), WithdrawalName: name, EarlyStart: o.EarlyStart != nil, Collection: o.Collection}
+		if o.MonthlyMinor > 0 {
+			receipt.FeatureEndNotice = featureEndNotice(mc.Lang)
+		}
+		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, receipt); err != nil {
 			return err
 		}
 	}

@@ -65,6 +65,7 @@ type orderMail struct {
 	VATSuffix                                                            string // follows each amount: " inkl. moms", or nothing when VATNote says it
 	MonthlyAmountTerm, AddonMonthlyTerm, Phone                           string
 	Placed, Withdrawn, WithdrawalName                                    string
+	FeatureEndNotice                                                     string
 	EarlyStart, CompanyTestCheckout                                      bool
 	BaseOneTimeDKK, BaseMonthlyDKK                                       int64
 	Addons                                                               []orderAddon
@@ -236,6 +237,8 @@ Agreement terms and model withdrawal form
 {{end}}
 {{define "withdrawal-receipt-da"}}Vi har modtaget din fortrydelse af ordre {{.OrderID}} den {{.Withdrawn}}.
 {{if .WithdrawalName}}Navn: {{.WithdrawalName}}
+{{end}}{{with .FeatureEndNotice}}
+{{.}}
 {{end}}
 {{if eq .Collection "internal"}}Aftalen er ophørt. 0 DKK at betale.{{else}}Aftalen er ophørt, og der kommer ingen nye betalinger. {{if .EarlyStart}}Du betaler for det arbejde, der er udført, indtil du fortrød, og du får resten af det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{else}}Du får det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{end}}{{end}}
 
@@ -244,6 +247,8 @@ Devantler Tech · CVR 46830385 · ned@devantler.tech
 {{end}}
 {{define "withdrawal-receipt-en"}}We have received your withdrawal from order {{.OrderID}} on {{.Withdrawn}}.
 {{if .WithdrawalName}}Name: {{.WithdrawalName}}
+{{end}}{{with .FeatureEndNotice}}
+{{.}}
 {{end}}
 {{if eq .Collection "internal"}}The agreement has ended. 0 DKK to pay.{{else}}The agreement has ended and nothing more is charged. {{if .EarlyStart}}You pay for the work done until you withdrew, and you get back the rest of what you have paid without undue delay and within 14 days, by the same payment method.{{else}}You get back what you have paid without undue delay and within 14 days, by the same payment method.{{end}}{{end}}
 

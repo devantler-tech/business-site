@@ -1059,3 +1059,10 @@ append to the two new tables. The outbox can hold a separate confirmation of the
 Pace funding and work leases use the earlier end, and both records advance the work queue revision. Apply v138 to both
 stores before deploying the runtime. Once a customer chooses an earlier end, use a release that reads it for billing
 and retention, including during recovery.
+
+## v139 records feature requests closed when hosting ends
+
+An automatic closure names the hosting order linked to that feature in the same workspace. It records
+no customer or operator decision. Existing closures and runtime permissions stay the same. Apply v139
+to both stores before deploying the retention job. Its first run also closes requests for features that
+nobody started before hosting ended.

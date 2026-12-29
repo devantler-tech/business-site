@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words opsagt opsigelsen eventuelle findes stoppet Kortabonnementet beholde hurtigst muligt ydelser ydelserne månedlige beløb derefter tilvalget kortabonnement afsluttet trukket beholder leveret gælder
+// cspell:words ændringsønsker gået opsagt opsigelsen eventuelle findes stoppet Kortabonnementet beholde hurtigst muligt ydelser ydelserne månedlige beløb derefter tilvalget kortabonnement afsluttet trukket beholder leveret gælder
 
 import (
 	"context"
@@ -109,6 +109,8 @@ func (m endingMail) text(lang string, now time.Time) (subject, body string) {
 		body += fmt.Sprintf("\n\nThe last month you pay for is %s. After that, you no longer pay %s%s a month for it.", month, dkk(lang, amount), vat)
 	}
 	switch {
+	case m.addon == nil:
+		body += "\n\n" + featureEndNotice(lang)
 	case m.addon != nil && o.Collection == "internal" && danish:
 		body += "\n\nHosting og eventuelle øvrige tilvalg fortsætter."
 	case m.addon != nil && o.Collection == "internal":
@@ -126,13 +128,20 @@ func (m endingMail) text(lang string, now time.Time) (subject, body string) {
 	return subject, body
 }
 
+func featureEndNotice(lang string) string {
+	if lang == "da" {
+		return "Når hostingen ophører, annullerer vi de ændringsønsker til projektet, som vi ikke er gået i gang med."
+	}
+	return "When hosting ends, we cancel feature requests for this project that we have not started."
+}
+
 // stripeEndText is for a subscription that Stripe ended, for example after failed
 // payments. It names no paid month, because the last one may be unpaid.
 func stripeEndText(order, lang string) (subject, body string) {
 	if lang == "da" {
-		return "Din månedlige kortbetaling er stoppet", fmt.Sprintf("Kortabonnementet på ordre %s er afsluttet. Der bliver ikke trukket flere månedlige beløb på dit kort.\n\nVil du beholde hosting og eventuelle månedlige tilvalg, eller er det en fejl, så skriv til os hurtigst muligt.", order)
+		return "Din månedlige kortbetaling er stoppet", fmt.Sprintf("Kortabonnementet på ordre %s er afsluttet. Der bliver ikke trukket flere månedlige beløb på dit kort.\n\nVil du beholde hosting og eventuelle månedlige tilvalg, eller er det en fejl, så skriv til os hurtigst muligt.", order) + "\n\n" + featureEndNotice(lang)
 	}
-	return "Your monthly card payment has stopped", fmt.Sprintf("The card subscription on order %s has ended. No more monthly amounts will be charged to your card.\n\nIf you want to keep hosting and any monthly add-ons, or if this is a mistake, please write to us as soon as you can.", order)
+	return "Your monthly card payment has stopped", fmt.Sprintf("The card subscription on order %s has ended. No more monthly amounts will be charged to your card.\n\nIf you want to keep hosting and any monthly add-ons, or if this is a mistake, please write to us as soon as you can.", order) + "\n\n" + featureEndNotice(lang)
 }
 
 // orderLanguage is the language the customer ordered in.
