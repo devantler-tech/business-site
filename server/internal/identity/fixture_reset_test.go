@@ -35,8 +35,14 @@ func seedEveryRelation(t *testing.T) (*browserFixture, string) {
 	}
 	for _, seed := range []string{
 		`INSERT INTO portal_card_checkouts(order_id,purpose,session_id,url,expires_at,attempt) VALUES($1,'one-time','cs_test_reset','https://checkout.stripe.invalid/reset',clock_timestamp(),1)`,
-		`INSERT INTO portal_order_ends(order_id,last_month,source) VALUES($1,'2026-12-01','stripe')`,
-		`INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES('sub_reset',$1,clock_timestamp())`,
+		`INSERT INTO portal_card_checkouts(order_id,purpose,session_id,url,expires_at,attempt,state,subscription_id)
+ VALUES($1,'monthly','cs_test_reset_monthly','https://checkout.stripe.invalid/monthly',clock_timestamp(),1,'paid','sub_reset')`,
+		`INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ VALUES($1,'2026-12-01','operator','https://fixture.invalid','reset-operator')`,
+		`INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES('sub_reset',$1,'2027-01-01T00:00:00Z')`,
+		`INSERT INTO portal_earlier_order_ends(order_id,original_last_month,last_month,client_issuer,client_subject,client_confirmation)
+ VALUES($1,'2026-12-01','2026-01-01','https://fixture.invalid','reset-client','End after January')`,
+		`INSERT INTO portal_earlier_card_cancellations(subscription_id,order_id,cancel_at) VALUES('sub_reset',$1,'2026-02-01T00:00:00Z')`,
 		`INSERT INTO portal_charge_reversals(order_id,period,reason,reference) VALUES($1,'acceptance','refunded','ch_reset')`,
 		`INSERT INTO portal_card_money(order_id,reference,kind,amount_minor) VALUES($1,'cs_test_reset','returned',1)`,
 		`INSERT INTO portal_invoice_mails(order_id,period) VALUES($1,'acceptance')`,
@@ -80,6 +86,7 @@ func TestFixtureResetClearsEveryRelation(t *testing.T) {
 		"portal_invoices", "portal_credit_transfers", "portal_credit_revisions",
 		"portal_membership_transitions", "portal_work_approvals", "portal_work_revocations", "portal_work_current",
 		"portal_orders", "portal_order_charges", "portal_invoice_mails", "portal_numina_contacts", "portal_card_checkouts", "portal_stripe_events",
+		"portal_earlier_order_ends", "portal_earlier_card_cancellations",
 		"portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_card_money", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_launch_places", "portal_asked_kinds", "portal_project_progress_answers", "portal_news_sites", "portal_news_posts", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals",
 	}
 	for _, table := range tables {

@@ -805,8 +805,18 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version=108;`)
 }
 
+func rewindEarlierOrderEndsFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, buildPaceEarlyStartFunding()+paceLeaseRoutine(paceLeaseAuthoritySchema, "portal_pace_work_authority"))
+	fixtureExec(t, owner, endingEmailsSchema+`
+ DROP TABLE public.portal_earlier_card_cancellations,public.portal_earlier_order_ends;
+ ALTER TABLE public.portal_order_ends DROP CONSTRAINT portal_order_end_original;
+ DELETE FROM portal_schema_version WHERE version=137;`)
+}
+
 func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindEarlierOrderEndsFixture(t, owner)
 	restoreFixtureFunction(t, owner, paceQueueCandidateFactsSchema, "public.portal_pace_work_candidate")
 	fixtureExec(t, owner, "ALTER FUNCTION "+pacePricingFunction+" ROWS 1000")
 	fixtureExec(t, owner, "DROP FUNCTION "+operatorWaitTimingFunction+"; DROP FUNCTION "+paceReleaseFunctions+`,public.portal_pace_released_at(text,text),public.portal_pace_hosting_clear(text,text),public.portal_request_text_revision(text,text);
@@ -816,6 +826,73 @@ func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
  ALTER TABLE public.portal_requests DROP COLUMN started_by_operator;
  ALTER TABLE public.portal_workspace_settings DROP COLUMN signed_up_at;
  DELETE FROM portal_schema_version WHERE version IN (113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136);`)
+}
+
+func TestEarlierOrderEndMigrationKeepsTheOriginalAndBindsTheSubscription(t *testing.T) {
+	b, _ := subscribedCardOrderWith(t, 0)
+	ctx, owner, order := t.Context(), migrationDB(t), orderID(t, b)
+	rewindEarlierOrderEndsFixture(t, owner)
+	fixtureExec(t, b.pool, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ VALUES($1,'2027-12-01','operator','https://fixture.invalid','operator')`, order)
+	fixtureExec(t, b.pool, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at)
+ VALUES('sub_1',$1,'2028-01-01T00:00:00Z')`, order)
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 136)
+	if err := CheckRuntimeRole(ctx, b.pool); err != nil {
+		t.Fatal(err)
+	}
+	const earlier = `INSERT INTO portal_earlier_order_ends
+ (order_id,original_source,original_last_month,last_month,client_issuer,client_subject,client_confirmation)
+ VALUES($1,$2,$3::text::date,$4::text::date,'https://fixture.invalid','client',$5)`
+	const receipt = `INSERT INTO portal_earlier_card_cancellations(subscription_id,order_id,cancel_at)
+ VALUES($2,$1,'2027-03-01T00:00:00Z')`
+	refuse := func(code, query string, args ...any) {
+		t.Helper()
+		_, err := b.pool.Exec(ctx, query, args...)
+		var failure *pgconn.PgError
+		if !errors.As(err, &failure) || failure.Code != code {
+			t.Fatalf("wanted PostgreSQL error %s, got %v", code, err)
+		}
+	}
+	refuse("23503", receipt, order, "sub_1")
+	refuse("23514", earlier, order, "client", "2027-12-01", "2027-02-01", "Agreed")
+	refuse("23503", earlier, order, "operator", "2027-11-01", "2027-02-01", "Agreed")
+	for _, invalid := range []string{"2027-12-01", "2028-01-01", "2027-02-02"} {
+		refuse("23514", earlier, order, "operator", "2027-12-01", invalid, "Agreed")
+	}
+	refuse("23514", earlier, order, "operator", "2027-12-01", "2027-02-01", "")
+	fixtureExec(t, b.pool, earlier, order, "operator", "2027-12-01", "2027-02-01", "Agreed")
+	refuse("23505", earlier, order, "operator", "2027-12-01", "2027-01-01", "Agreed")
+	refuse("23503", receipt, order, "sub_unknown")
+	fixtureExec(t, b.pool, receipt, order, "sub_1")
+	refuse("23505", receipt, order, "sub_1")
+	var intact bool
+	if err := b.pool.QueryRow(ctx, `SELECT e.source='operator' AND e.last_month='2027-12-01'
+ AND x.cancel_at='2028-01-01T00:00:00Z' AND c.last_month='2027-02-01' AND r.cancel_at='2027-03-01T00:00:00Z'
+ FROM portal_order_ends e JOIN portal_card_cancellations x USING(order_id)
+ JOIN portal_earlier_order_ends c USING(order_id)
+ JOIN portal_earlier_card_cancellations r USING(order_id,subscription_id)
+ WHERE e.order_id=$1`, order).Scan(&intact); err != nil || !intact {
+		t.Fatal("the customer end did not preserve the operator end and both Stripe confirmations", err)
+	}
+}
+
+func TestEarlierOrderEndStopsPaceFundingAfterTheCustomersLastMonth(t *testing.T) {
+	q := newPaceQueueFixture(t)
+	const workspace = "earlier-end-workspace"
+	order := q.paceCustomer(t, workspace, "slow", 50_000)
+	now := time.Now()
+	feature := q.feature(t, order, now.Add(-time.Hour))
+	last := currentMonth(now)
+	next := last.AddDate(0, 1, 0)
+	fixtureExec(t, q.pool, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ VALUES($1,$2,'operator','https://fixture.invalid','operator')`, order, next)
+	// With the original end, this month's settlement also covers the renewal grace period.
+	assertPaceFunding(t, q.browserFixture, feature, workspace, next, "slow", monthPeriod(last))
+	fixtureExec(t, q.pool, `INSERT INTO portal_earlier_order_ends
+ (order_id,original_last_month,last_month,client_issuer,client_subject,client_confirmation)
+ VALUES($1,$2,$3,'https://fixture.invalid','client','Agreed')`, order, next, last)
+	assertPaceFunding(t, q.browserFixture, feature, workspace, now, "slow", monthPeriod(last))
+	assertPaceFunding(t, q.browserFixture, feature, workspace, next, "", "")
 }
 
 func TestMigrationKeepsExistingFeaturesWaitingForReview(t *testing.T) {

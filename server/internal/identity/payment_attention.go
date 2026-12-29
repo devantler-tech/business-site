@@ -111,8 +111,8 @@ const paymentAttentionRows = `WITH orders AS (
  SELECT o.id,o.request_id,o.collection,o.early_start_at,o.placed_at,` + requestCurrentTitle + ` AS title,
   (SELECT w.withdrawn_at FROM portal_order_withdrawals w WHERE w.order_id=o.id) AS withdrawn_at,
   (SELECT s.owed_minor FROM portal_withdrawal_settlements s WHERE s.order_id=o.id) AS owed_minor,
-  (SELECT e.last_month FROM portal_order_ends e WHERE e.order_id=o.id) AS last_month,
-  (SELECT e.source FROM portal_order_ends e WHERE e.order_id=o.id) AS source
+  (SELECT e.last_month FROM ` + effectiveOrderEnds + ` e WHERE e.order_id=o.id) AS last_month,
+  (SELECT e.source FROM ` + effectiveOrderEnds + ` e WHERE e.order_id=o.id) AS source
  FROM portal_orders o JOIN portal_requests q ON q.id=o.request_id` + requestLatestRevision + `
  WHERE o.collection IN ('card','invoice') AND NOT o.company_test_checkout AND ($4='' OR o.request_id=$4)
   AND EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($3='' OR m.incarnation::text=$3))
@@ -136,7 +136,7 @@ const paymentAttentionRows = `WITH orders AS (
  FROM orders o JOIN portal_card_checkouts c ON c.order_id=o.id AND c.subscription_id IS NOT NULL
  WHERE o.source IS DISTINCT FROM 'stripe' AND (
   o.withdrawn_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations x WHERE x.subscription_id=c.subscription_id)
-  OR o.withdrawn_at IS NULL AND o.last_month IS NOT NULL AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=c.subscription_id))
+  OR o.withdrawn_at IS NULL AND o.last_month IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ` + effectiveCardCancellations + ` x WHERE x.subscription_id=c.subscription_id))
 )
 SELECT kind,request_id,title,reference,period,collection,minor,currency,after_withdrawal,disputed,settled,withdrawn_at
 FROM attention ORDER BY withdrawn_at,placed_at,request_id COLLATE "C",kind,reference`

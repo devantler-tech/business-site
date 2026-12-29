@@ -352,7 +352,7 @@ func (v saleVAT) matches(country, number string) bool {
 // still be on its way.
 const lateRenewal = `EXISTS (SELECT 1 FROM portal_card_checkouts k WHERE k.order_id=o.id AND k.subscription_id IS NOT NULL
   AND coalesce(k.subscription_ended_at > now()-interval '2 days',true)
-  AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=k.subscription_id)
+  AND NOT EXISTS (SELECT 1 FROM ` + effectiveCardCancellations + ` x WHERE x.subscription_id=k.subscription_id)
   AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations x WHERE x.subscription_id=k.subscription_id AND x.recorded_at < now()-interval '2 days'))`
 
 // euPrivateRoom reports whether one more order keeps private EU sales under the
@@ -371,7 +371,7 @@ func euPrivateRoom(ctx context.Context, db queryRower, oneTime, monthly int64) e
   + CASE WHEN EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id) OR EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
     THEN coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0)
       + CASE WHEN EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) THEN 0
-        ELSE o.monthly_minor * coalesce((SELECT count(*) FROM portal_order_ends e, generate_series(greatest(o.monthly_from::timestamp,date_trunc('month',now()::timestamp)-interval '1 year'),e.last_month::timestamp,interval '1 month') AS m(month)
+        ELSE o.monthly_minor * coalesce((SELECT count(*) FROM `+effectiveOrderEnds+` e, generate_series(greatest(o.monthly_from::timestamp,date_trunc('month',now()::timestamp)-interval '1 year'),e.last_month::timestamp,interval '1 month') AS m(month)
           WHERE e.order_id=o.id AND NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period=to_char(m.month,'YYYY-MM') AND c.settled_at IS NOT NULL)),0) END
       + CASE WHEN `+lateRenewal+` THEN o.monthly_minor ELSE 0 END
     ELSE greatest(12*o.monthly_minor,

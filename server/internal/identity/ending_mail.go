@@ -23,6 +23,9 @@ func (m endingMail) kind() string {
 	if m.addon != nil {
 		return "addon-end:" + m.addon.ID
 	}
+	if m.byClient && m.order.End != nil {
+		return "earlier-billing-end"
+	}
 	return "billing-end"
 }
 

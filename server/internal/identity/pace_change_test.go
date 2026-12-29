@@ -187,7 +187,7 @@ func TestPaceChangeTermStatesTheQuotedRule(t *testing.T) {
 		}
 		other := quote
 		other.EffectiveMonth = quote.EffectiveMonth.AddDate(0, 1, 0)
-		if quote.Fingerprint("o1", lang) == other.Fingerprint("o1", lang) {
+		if quote.Fingerprint("o1", lang, o.VAT) == other.Fingerprint("o1", lang, o.VAT) {
 			t.Errorf("%s: the review fingerprint ignores the start month", lang)
 		}
 	}

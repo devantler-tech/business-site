@@ -74,11 +74,10 @@ func (r paceChangeReview) EarliestLabel(lang string) string {
 	return paceMonthLabel(r.earliest, lang)
 }
 
-func (r paceChangeReview) Fingerprint(order, lang string) string {
-	// The run-and-end sentence is part of what the customer reviewed.
-	term := ""
-	if !r.Ending() {
-		term = r.Term(lang)
+func (r paceChangeReview) Fingerprint(order, lang string, sale saleVAT) string {
+	term := r.Term(lang)
+	if r.Ending() {
+		term = r.EndConfirmation(lang, sale)
 	}
 	facts := fmt.Sprintf("pace-v3\x00%s\x00%s\x00%s\x00%d\x00%d\x00%d\x00%s\x00%s\x00%s\x00%s\x00%s",
 		order, lang, r.Selected.ID, r.Selected.Price, r.CurrentMinor, r.NewMinor, r.Starts(), r.TermsHash, r.Selected.Description(lang), r.Previous, term)
@@ -101,11 +100,22 @@ func (p *requestPageData) reviewPaceChange(now time.Time, query url.Values, term
 		return
 	}
 	cardAttention := o.cardPaceNeedsConfirmation(now)
-	open := o.End == nil && ready && terms != nil && !cardAttention
-	canEnd := o.End == nil && (chosen != nil || ready && (open || o.latestPaceChange() != nil))
-	review := quotePaceChange(*o, p.Request.Product, now, query["pace"], open && purchasesReady && o.Completed != nil, canEnd)
+	open := ready && terms != nil && !cardAttention
+	canOrder := o.End == nil && open && purchasesReady
+	canEnd := o.canEndPace(now) && (chosen != nil || ready && (open || o.latestPaceChange() != nil))
+	review := quotePaceChange(*o, p.Request.Product, now, query["pace"], canOrder && o.Completed != nil, canEnd)
+	// A later cancellation during notice can reduce or remove the first
+	// hosting bill without Pace. Keep the original agreement unchanged.
+	if pending := review.Pending; o.End != nil && pending != nil && pending.Ending() {
+		review.Pending = nil
+		if o.billsIn(pending.EffectiveMonth) {
+			ending := *pending
+			ending.MonthlyMinor, _ = o.monthlyPricing(monthPeriod(ending.EffectiveMonth))
+			review.Pending = &ending
+		}
+	}
 	review.Chosen = chosen
-	review.AwaitingCompletion = review.Chosen == nil && open && purchasesReady && o.Completed == nil
+	review.AwaitingCompletion = review.Chosen == nil && canOrder && o.Completed == nil
 	if review.Pending == nil && review.Started == nil && len(review.Options) == 0 && !cardAttention && !review.AwaitingCompletion && review.Chosen == nil {
 		return
 	}
@@ -136,7 +146,7 @@ func (o projectOrder) cardPaceNeedsConfirmation(now time.Time) bool {
 	month := o.renewalMonth(now)
 	next := month.AddDate(0, 1, 0)
 	change := o.paceChangeAt(month)
-	return o.End == nil && change != nil && change.AwaitingCardUpdate || slices.ContainsFunc(o.PaceChanges, func(c orderPaceChange) bool {
+	return o.billsIn(month) && change != nil && change.AwaitingCardUpdate || slices.ContainsFunc(o.PaceChanges, func(c orderPaceChange) bool {
 		return c.RevertMonth != nil && !c.Reverted && !c.RevertMonth.After(next) && o.billsIn(next)
 	})
 }
@@ -246,6 +256,12 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 		}
 	}
 	return review
+}
+
+// Pace ends before the first eligible renewal, which can move past the
+// operator's last month if Stripe is already preparing the next charge.
+func (o projectOrder) canEndPace(now time.Time) bool {
+	return o.canEndEarlier(o.nextPaceRenewal(now).AddDate(0, -1, 0))
 }
 
 func (o projectOrder) nextPaceRenewal(now time.Time) time.Time {

@@ -388,7 +388,8 @@ the sale of paces (#891).
 
 - **Ending monthly billing.** On the request page, an operator chooses an order's last billed
   month, from the current month on, and records it once (`portal_order_ends`). The same month
-  again is a retry; a different one is refused.
+  again is a retry. The operator cannot replace that month. If the customer has since
+  shortened the notice, a retry asks Stripe for the earlier end.
   - On the invoice path, the Numina sync creates no monthly charge after that month.
   - On the card path, the portal asks Stripe to end the subscription at 00:00 UTC on the 1st
     after that month, exactly when it would renew, without proration. Stripe's confirmed date
@@ -407,10 +408,12 @@ the sale of paces (#891).
   unchecked acknowledgment and a separate confirmation button for either billing end. The
   request lock binds the confirmation to current membership and the exact reviewed details.
   If the month or amounts change, the receipt asks the customer to review again. The end
-  records the client's identity and agreed text (`client_confirmation`, migration v83). It then
-  works exactly like an operator's end on
-  both paths. An end that is already recorded stands, and the form is shown only while no end
-  is recorded and the order's own path is on. If Stripe does not confirm the card
+  records the client's identity and agreed text (`client_confirmation`, migration v83).
+  Until the operator's last month, the client can still end the whole order, a monthly
+  add-on or Pace earlier. The order's own path must be on. A shorter whole-order notice
+  and Stripe's confirmation are appended separately (`portal_earlier_order_ends` and
+  `portal_earlier_card_cancellations`, v137). Neither replaces the original record.
+  An equal or later month cannot extend the order. If Stripe does not confirm the card
   subscription's end, the client's end still stands and the operator's page offers to ask
   Stripe again.
 - **The client withdraws.** The ordinary 14-day period starts when the customer receives the
@@ -547,7 +550,8 @@ The portal sends these emails about an order itself, in the language the client 
 - a **withdrawal receipt** when the client withdraws (section 20 a), with what happens to
   what they paid;
 - a **note that a monthly service ends** (`ending_mail.go`, migration v114): one when all monthly
-  billing ends, and one for each add-on that ends on its own. It names the last month the client
+  billing ends, a separate confirmation if the customer shortens the notice, and one for each
+  add-on that ends on its own. It names the last month the client
   pays for, unless a card payment for it is missing, and what continues. It is sent whether the client
   or the operator ends it. When Stripe ends a subscription by itself, for example after failed
   payments, or before the agreed last month, a separate note only says that no more is charged and asks
@@ -821,7 +825,9 @@ unchanged v1–v15. Migration v17 adds `portal_card_checkouts` (SELECT/INSERT/UP
 and `portal_stripe_events` (SELECT/INSERT). The migration grants exactly these to the runtime
 role. Migration v18 adds `portal_order_ends`, `portal_card_cancellations` and
 `portal_charge_reversals` (SELECT/INSERT each). Migration v108 adds `portal_invoice_mails` (SELECT/INSERT/UPDATE, for the
-state of each email). Migration v110 adds columns only. Migration v111 adds `portal_card_money` (SELECT/INSERT). The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
+state of each email). Migration v110 adds columns only. Migration v111 adds `portal_card_money` (SELECT/INSERT).
+Migration v137 adds `portal_earlier_order_ends` and `portal_earlier_card_cancellations` (SELECT/INSERT each).
+The runtime refuses to start if it can change orders, the contact map, Stripe events, order ends, cancellations or reversals,
 or delete, truncate or pass on access to any billing table, directly or through another role.
 Until a gate is switched on, the tables stay empty.
 

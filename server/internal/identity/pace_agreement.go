@@ -173,7 +173,10 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if !ending && !canPurchase {
 		return ErrDenied
 	}
-	if o.End != nil || o.Withdrawn != nil || !waiting && !o.paceChangeableAt(now) || !ending && o.Completed == nil {
+	if o.End != nil && (!ending || !o.canEndPace(now)) {
+		return errProposalConflict
+	}
+	if o.Withdrawn != nil || !waiting && !o.paceChangeableAt(now) || !ending && o.Completed == nil {
 		return errProposalConflict
 	}
 	// Keep the address used for this new agreement stable until commit. Ending
@@ -204,7 +207,7 @@ func (s *Foundation) confirmOrderPace(ctx context.Context, p Principal, request,
 	if ending {
 		quote.TermsHash = endPaceTermsHash
 	}
-	if (!ending && quote.Terms == nil) || quote.Selected == nil || quote.Fingerprint(order, lang) != fingerprint {
+	if (!ending && quote.Terms == nil) || quote.Selected == nil || quote.Fingerprint(order, lang, o.VAT) != fingerprint {
 		return errPaceReviewChanged
 	}
 	if !ending && recipient != "" && !contactEmail(recipient) {
@@ -289,18 +292,25 @@ func (b *browser) paceMutationResult(w http.ResponseWriter, r *http.Request, add
 	http.Redirect(w, r, "/portal/requests/"+r.PathValue("id")+"?"+query.Encode()+"#pace-review", http.StatusSeeOther)
 }
 
+// EndConfirmation is shown before the customer submits and stored verbatim
+// in the agreement's confirmation email.
+func (r paceChangeReview) EndConfirmation(lang string, sale saleVAT) string {
+	wording := "Pace ends from %s. %s Your monthly total from then is %s %s."
+	if lang == "da" {
+		wording = "Pace ophører fra %s. %s Din samlede månedspris fra da af er %s %s."
+	}
+	return fmt.Sprintf(wording, r.StartsLabel(lang), endPace.text(lang).Description, dkk(lang, r.NewDKK()), sale.AmountVAT(lang))
+}
+
 // cspell:words fornyelse modtagelsen mulige bedt begyndt
 func paceConfirmationMail(quote paceChangeReview, sale saleVAT, lang, portal, request string) (string, string) {
 	project := strings.TrimRight(portal, "/") + "/requests/" + request + "?lang=" + lang + "#pace-review"
 	if quote.Ending() {
+		subject := "Pace cancellation confirmation"
 		if lang == "da" {
-			return "Bekræftelse af opsigelse af Pace", fmt.Sprintf(
-				"Pace ophører fra %s. Hosting og eventuelle øvrige tilvalg fortsætter. Din samlede månedspris fra da af er %s %s.\n\n%s\n\n%s",
-				quote.StartsLabel(lang), dkk(lang, quote.NewDKK()), sale.AmountVAT(lang), project, mailContact(lang))
+			subject = "Bekræftelse af opsigelse af Pace"
 		}
-		return "Pace cancellation confirmation", fmt.Sprintf(
-			"Pace ends from %s. Hosting and any other add-ons continue. Your monthly total from then is %s %s.\n\n%s\n\n%s",
-			quote.StartsLabel(lang), dkk(lang, quote.NewDKK()), sale.AmountVAT(lang), project, mailContact(lang))
+		return subject, quote.EndConfirmation(lang, sale) + "\n\n" + project + "\n\n" + mailContact(lang)
 	}
 	if lang == "da" {
 		return "Bekræftelse af ændring af Pace", fmt.Sprintf(

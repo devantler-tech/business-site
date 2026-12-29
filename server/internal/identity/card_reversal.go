@@ -185,13 +185,15 @@ func applySubscriptionDeleted(ctx context.Context, tx pgx.Tx, raw json.RawMessag
 	if _, err = tx.Exec(ctx, `UPDATE portal_card_checkouts SET subscription_ended_at=$2 WHERE subscription_id=$1 AND subscription_ended_at IS NULL`, sub.ID, ended); err != nil {
 		return errTriageStorage
 	}
+	// Only the month calculation looks back across the renewal boundary.
+	// Keep the actual Stripe time on every confirmation.
+	last := billingMonth("card", ended)
 	if sub.EndedAt > 0 {
-		ended = ended.Add(-time.Second) // A renewal at midnight belongs to the month before.
+		last = billingMonth("card", ended.Add(-time.Second))
 	}
-	last := time.Date(ended.Year(), ended.Month(), 1, 0, 0, 0, 0, time.UTC)
 	var unexpected bool // no end was agreed, or Stripe stopped before the agreed one
 	err = tx.QueryRow(ctx, `WITH ended AS (INSERT INTO portal_order_ends(order_id,last_month,source) VALUES($1,$2,'stripe') ON CONFLICT(order_id) DO NOTHING RETURNING order_id)
- SELECT (EXISTS (SELECT 1 FROM ended) OR EXISTS (SELECT 1 FROM portal_order_ends WHERE order_id=$1 AND last_month>$2))
+ SELECT (EXISTS (SELECT 1 FROM ended) OR EXISTS (SELECT 1 FROM `+effectiveOrderEnds+` e WHERE e.order_id=$1 AND e.last_month>$2))
   AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, last).Scan(&unexpected)
 	if err != nil {
 		return errTriageStorage
@@ -208,7 +210,12 @@ func applySubscriptionDeleted(ctx context.Context, tx pgx.Tx, raw json.RawMessag
 	}
 	// An end or withdrawal the portal asked for is now confirmed, also when the
 	// operator had to do it in the Stripe Dashboard.
-	if _, err = tx.Exec(ctx, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) SELECT $1,order_id,$3::timestamptz FROM portal_order_ends WHERE order_id=$2 AND source<>'stripe' ON CONFLICT DO NOTHING`, sub.ID, o.ID, ended); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at)
+ SELECT $1,e.order_id,$3::timestamptz FROM `+effectiveOrderEnds+` e WHERE e.order_id=$2 AND e.source<>'stripe' AND NOT e.earlier ON CONFLICT DO NOTHING`, sub.ID, o.ID, ended); err != nil {
+		return errTriageStorage
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_earlier_card_cancellations(subscription_id,order_id,cancel_at)
+ SELECT $1,order_id,$3::timestamptz FROM portal_earlier_order_ends WHERE order_id=$2 ON CONFLICT DO NOTHING`, sub.ID, o.ID, ended); err != nil {
 		return errTriageStorage
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO portal_withdrawal_cancellations(subscription_id,order_id,cancel_at) SELECT $1,order_id,$3::timestamptz FROM portal_order_withdrawals WHERE order_id=$2 ON CONFLICT DO NOTHING`, sub.ID, o.ID, ended); err != nil {

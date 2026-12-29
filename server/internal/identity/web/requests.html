@@ -919,7 +919,7 @@
   </form>
   {{end}}
   {{if .Selected}}
-  <p>{{.Selected.Description $.Lang}}</p>
+  <p>{{if .Ending}}{{.EndConfirmation $.Lang $.Order.VAT}}{{else}}{{.Selected.Description $.Lang}}{{end}}</p>
   <dl class="pace-plan-prices">
     <div>
       <dt>{{if eq $.Lang "da"}}Denne måned {{if $.Order.VAT.Reverse}}uden{{else}}inkl.{{end}} moms{{else}}This month {{if $.Order.VAT.Reverse}}excl.{{else}}incl.{{end}} VAT{{end}}</dt>
@@ -956,7 +956,7 @@
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="order" value="{{$.Order.ID}}">
     <input type="hidden" name="pace" value="{{.Selected.ID}}">
-    <input type="hidden" name="pace_review" value="{{.Fingerprint $.Order.ID $.Lang}}">
+    <input type="hidden" name="pace_review" value="{{.Fingerprint $.Order.ID $.Lang $.Order.VAT}}">
     <input type="hidden" name="confirmation" value="yes">
     {{if not .Ending}}<p class="order-consent">
       <label for="pace-terms-accepted">

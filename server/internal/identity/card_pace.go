@@ -86,6 +86,7 @@ const dueCardPace = `SELECT latest.order_id,o.request_id,o.client_id,latest.chan
  ORDER BY p.order_id,p.accepted_at DESC,p.id COLLATE "C" DESC
 ) latest JOIN portal_orders o ON o.id=latest.order_id
 WHERE o.collection='card' AND NOT o.company_test_checkout AND latest.effective_month>=$1 AND latest.ready_at<=$4
+AND NOT EXISTS (SELECT 1 FROM ` + effectiveOrderEnds + ` e WHERE e.order_id=latest.order_id AND e.last_month<latest.effective_month)
 AND NOT EXISTS (SELECT 1 FROM portal_card_pace_applications a WHERE a.change_id=latest.change_id)
 AND NOT EXISTS (SELECT 1 FROM portal_card_pace_reversions r JOIN portal_pace_withdrawals w ON w.change_id=r.change_id
  JOIN portal_pace_agreements e ON e.id=r.change_id WHERE e.order_id=latest.order_id AND w.withdrawn_at<=latest.accepted_at
@@ -128,12 +129,15 @@ func (s *Foundation) SyncCardPace(ctx context.Context) error {
 func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candidate cardPaceCandidate) error {
 	args := func() []any { return cardPaceMonthArgs(cfg.Now(), candidate.Order) }
 	return s.changeDueCardPace(ctx, candidate, dueCardPace, args, "portal_card_pace_applications", func(tx pgx.Tx, o projectOrder) (bool, error) {
-		if o.ID != candidate.Order || o.Withdrawn != nil || o.End != nil {
+		if o.ID != candidate.Order || o.Withdrawn != nil {
 			return false, nil
 		}
 		job, err := readCardPaceJob(ctx, tx, o, candidate.Change, cfg.TaxRate)
 		if err != nil {
 			return false, err
+		}
+		if o.End != nil && o.End.CancelAt != nil {
+			job.CancelAt = *o.End.CancelAt
 		}
 		if !s.cardPaceReady(ctx) || s.cardBilling() != cfg {
 			return false, nil

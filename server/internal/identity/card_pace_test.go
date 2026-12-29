@@ -64,6 +64,49 @@ func openCardPaceFixture(t *testing.T) (*browserFixture, *cardPaceRecorder, *tim
 	return b, recorder, &tierClock, renewal
 }
 
+func TestCardPaceEndDuringHostingNotice(t *testing.T) {
+	b, recorder, clock, renewal, order := startedCardPaceFixture(t)
+	payFixtureMonth(t, b, clock, order, renewal, 62500)
+	upgrade := paceInvoiceForm(t, b, "pace-medium")
+	last := renewal.AddDate(0, 1, 0)
+	giveHostingNotice(t, b, last)
+	for _, lang := range []string{"en", "da"} {
+		page := receipt(t, b, lang)
+		if !strings.Contains(page, "pace=pace-none#pace-review") || strings.Contains(page, `id="pace-plan"`) {
+			t.Fatalf("%s: only ending Pace should be available during notice", lang)
+		}
+	}
+	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", upgrade, b.site.URL); status != 409 {
+		t.Fatal("an old upgrade form should conflict with the hosting notice", status)
+	}
+	end := paceInvoiceForm(t, b, endPaceID)
+	review := mustPage(t, b, invoicePacePath+"?lang=en&pace="+endPaceID)
+	for range 2 {
+		submitPaceChange(t, b, end)
+	}
+	var body string
+	if err := b.pool.QueryRow(t.Context(), `SELECT p.mail_body FROM portal_pace_agreements p JOIN portal_orders o ON o.id=p.order_id
+ WHERE p.order_id=$1 AND p.addon_id=$2 AND (p.issuer,p.subject)=(o.client_issuer,o.client_subject)`, order, endPaceID).Scan(&body); err != nil {
+		t.Fatal("missing Pace end or customer identity", err)
+	}
+	statement, _, _ := strings.Cut(body, "\n\n")
+	if !strings.Contains(statement, last.Format("January 2006")) || !strings.Contains(statement, "125 DKK") || !strings.Contains(review, statement) {
+		t.Fatal("the recorded Pace end differs from the customer's review")
+	}
+	syncCardPaceTwice(t, b)
+	if len(recorder.calls) != 2 {
+		t.Fatalf("Stripe received %d changes, want one start and one end", len(recorder.calls))
+	}
+	job := recorder.calls[1]
+	if !job.RenewAt.Equal(last) || !job.CancelAt.Equal(last.AddDate(0, 1, 0)) || len(job.After) != 1 || job.After[0].AmountMinor != 12500 {
+		t.Fatalf("ending Pace changed the hosting schedule: %+v", job)
+	}
+	payFixtureMonth(t, b, clock, order, last, 12500)
+	if page := receipt(t, b, "en"); strings.Contains(page, "pace=pace-none#pace-review") || strings.Contains(page, ">End monthly billing</button>") {
+		t.Fatal("the last month still offers a later end")
+	}
+}
+
 func TestCardPacePurchaseRechecksRolloutBeforeCommit(t *testing.T) {
 	b, recorder, _, _ := openCardPaceFixture(t)
 	fields := paceInvoiceForm(t, b, "pace-slow")

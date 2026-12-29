@@ -102,12 +102,12 @@ type monthlyAmount struct {
 // MonthlyAfterEnds lists the monthly amounts that follow each add-on the client ended,
 // as they are billed. MonthlyDKK stays the amount the client ordered.
 func (o projectOrder) MonthlyAfterEnds() []monthlyAmount {
-	if o.End != nil || o.Withdrawn != nil || o.Collection == "internal" {
+	if o.Withdrawn != nil || o.Collection == "internal" {
 		return nil
 	}
 	var months []string
 	for _, a := range o.Addons {
-		if a.Monthly() && a.LastMonth != nil {
+		if a.Monthly() && a.LastMonth != nil && o.canEndEarlier(*a.LastMonth) {
 			months = append(months, monthPeriod(a.LastMonth.AddDate(0, 1, 0)))
 		}
 	}
