@@ -16,7 +16,7 @@ export type LegalBlock = string | { list: readonly string[] } | { links: Readonl
 export interface LegalSection { title: string, blocks: readonly LegalBlock[] }
 export interface LegalPage { title: string, description: string, intro: string, updated: string, sections: readonly LegalSection[], offerProfile?: 'pace', version?: string }
 
-const updated = { en: 'Last updated 17 December 2026.', da: 'Senest opdateret 17. december 2026.' } as const
+const privacyPublished = '2026-12-17'
 
 /**
  * The day the revised offer goes live (#891): the release whose production-template
@@ -32,15 +32,24 @@ const published = /^(\d{4})-(\d{2})-(\d{2})$/.exec(revisedOfferPublished)
 if ((published == null) || new Date(Date.UTC(+published[1], +published[2] - 1, +published[3])).toISOString().slice(0, 10) !== revisedOfferPublished) {
   throw new Error('revisedOfferPublished must be a calendar date written YYYY-MM-DD')
 }
-/** The "last updated" line of the pages the revised offer changes. */
-const revisedUpdated = {
-  en: `Last updated ${+published[3]} ${months.en[+published[2] - 1]} ${published[1]}.`,
-  da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`
-} as const
+/** Publication dates use YYYY-MM-DD. A hidden section contributes no date. */
+export function latestPrivacyUpdateLabel (locale: Locale, initial: string, ...visibleChanges: Array<string | false>): string {
+  const latest = visibleChanges.reduce<string>((date, change) => change && change > date ? change : date, initial)
+  const [year, month, day] = latest.split('-').map(Number)
+  const monthName = months[locale][month - 1]
+  return locale === 'da'
+    ? `Senest opdateret ${day}. ${monthName} ${year}.`
+    : `Last updated ${day} ${monthName} ${year}.`
+}
 /** The terms' own date. MERGE STEP: the day the changed terms are published. */
 export const termsUpdated = { en: 'Last updated 27 December 2026.', da: 'Senest opdateret 27. december 2026.' } as const
-const portalUpdated = { en: 'Last updated 27 December 2026.', da: 'Senest opdateret 27. december 2026.' } as const
-const statisticsUpdated = { en: 'Last updated 20 December 2026.', da: 'Senest opdateret 20. december 2026.' } as const
+const portalPrivacyPublished = '2026-12-27'
+const statisticsPrivacyPublished = '2026-12-20'
+
+function privacyUpdateLabel (locale: Locale, portal: boolean, hosting: boolean, statistics: boolean): string {
+  return latestPrivacyUpdateLabel(locale, privacyPublished, portal && portalPrivacyPublished,
+    hosting && revisedOfferPublished, statistics && statisticsPrivacyPublished)
+}
 /** The AI services in running text, named as in the processor list. */
 const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const
 const companyPath = { en: '/company/', da: '/da/company/' } as const
@@ -75,7 +84,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
     intro: `This page explains which personal data Devantler Tech handles, why, for how long, and what your rights are. It covers this website, email enquiries${portal ? ', customer agreements and the customer portal' : ' and customer agreements'}.`,
-    updated: portal ? portalUpdated.en : statistics ? statisticsUpdated.en : hosting ? revisedUpdated.en : updated.en,
+    updated: privacyUpdateLabel('en', portal, hosting, statistics),
     sections: [
       {
         title: 'Who is responsible',
@@ -211,7 +220,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
     title: 'Privatliv og cookies',
     description: 'Sådan behandler Devantler Tech personoplysninger, hvad hjemmesiden gemmer på din enhed, og dine rettigheder.',
     intro: `Her kan du læse, hvilke personoplysninger Devantler Tech behandler, hvorfor, hvor længe, og hvilke rettigheder du har. Det gælder hjemmesiden, henvendelser på e-mail${portal ? ', kundeaftaler og kundeportalen' : ' og kundeaftaler'}.`,
-    updated: portal ? portalUpdated.da : statistics ? statisticsUpdated.da : hosting ? revisedUpdated.da : updated.da,
+    updated: privacyUpdateLabel('da', portal, hosting, statistics),
     sections: [
       {
         title: 'Hvem er ansvarlig',
