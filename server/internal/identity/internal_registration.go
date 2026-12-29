@@ -114,6 +114,10 @@ func (s *Foundation) registerInternalApplications(ctx context.Context, applicati
 	if err != nil {
 		return err
 	}
+	// Held until every step is done, so a revoked operator can't order or accept anything.
+	if err := s.lockCompanyOperator(ctx, guard, operator); err != nil {
+		return err
+	}
 	var result error
 	for _, application := range applications {
 		result = errors.Join(result, s.registerInternalApplication(ctx, operator, client, application))

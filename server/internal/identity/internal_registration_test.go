@@ -273,6 +273,41 @@ func TestInternalOrderRegistrationStopsWhenItIsTurnedOff(t *testing.T) {
 	}
 }
 
+func TestInternalOrderRegistrationHoldsTheOperatorsMembership(t *testing.T) {
+	b := registrationFixture(t)
+	grantCompanyWorkspaceFixture(t)
+	operator, _, err := b.svc.internalRegistrationActors(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectRegistration(t, b, errOrderConfirmation)
+	allowOrderConfirmation(t, b)
+	before := registered(t, b)
+	// The registration goes on with its order, which needs this project's row and,
+	// by itself, holds only the company's own customer.
+	project := beginFixtureTransaction(t.Context(), t, migrationDB(t))
+	fixtureExec(t, project, `SELECT 1 FROM portal_requests WHERE id=$1 FOR UPDATE`, before.Request)
+	result := make(chan error, 1)
+	go func() { result <- b.svc.registerInternalApplications(t.Context(), internalApplications) }()
+	waitForFixtureDatabaseLock(t.Context(), t, migrationDB(t), `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)))`,
+		project.Conn().PgConn().PID())
+
+	revocation := beginFixtureTransaction(t.Context(), t, b.pool)
+	fixtureExec(t, revocation, `SET LOCAL lock_timeout='200ms'`)
+	_, err = revocation.Exec(t.Context(), `UPDATE portal_memberships SET revoked=true WHERE issuer=$1 AND subject=$2`, operator.issuer, operator.subject)
+	requireLeaseDatabaseError(t, err, "55P03")
+
+	if err := project.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	if state := registered(t, b); !state.TakenOver {
+		t.Fatalf("the application is not registered: %+v", state)
+	}
+}
+
 func TestInternalOrderRegistrationKeepsTheRepositoryAPersonChose(t *testing.T) {
 	b, operator, application, state := orderedRegistration(t)
 	const chosen = "devantler-tech/chosen-by-a-person"
