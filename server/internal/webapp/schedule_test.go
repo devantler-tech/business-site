@@ -293,7 +293,7 @@ func TestPackageCheckComparesTheProcessingAgreement(t *testing.T) {
 	}
 }
 
-// Neighbouring versions repeat nearly every file, so only distinct content may count
+// Versions next to each other repeat nearly every file, so only distinct content may count
 // towards the limit. Otherwise every scheduled date brings the site closer to it.
 func TestRepeatedFilesCountOnce(t *testing.T) {
 	large := bytes.Repeat([]byte("a"), maxArtifactBytes/5*2)
