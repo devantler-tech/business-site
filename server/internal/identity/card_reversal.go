@@ -114,6 +114,7 @@ func (s *Foundation) resolveReversal(ctx context.Context, event stripe.Event) (*
 // has been reported. The old charge total alone cannot say which attempts it
 // includes. Serialize each payment's observations, including later charge
 // webhooks, so delayed deliveries cannot restore a failed refund to the total.
+// cspell:words hashtextextended
 func (s *Foundation) reconcileCardRefund(ctx context.Context, tx pgx.Tx, eventID string, r *cardReversal) (int64, error) {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('portal-card-refund:' || $1,0))`, r.Payment); err != nil {
 		return 0, errTriageStorage
