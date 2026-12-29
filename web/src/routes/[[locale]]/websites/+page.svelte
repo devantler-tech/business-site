@@ -56,7 +56,7 @@
       <section aria-labelledby="check-title" data-website-check>
         <h2 id="check-title">{data.check.title}</h2>
         {#each data.check.text as text (text)}<p>{text}</p>{/each}
-        <p><a class="inquiry" href={data.check.href}>{data.check.label}</a></p>
+        <p class="actions"><a class="inquiry" href={data.check.href}>{data.check.label}</a><a href={data.check.moreHref}>{data.check.more}</a></p>
       </section>
     {/if}
     <OfferInquiry inquiry={data.inquiry} />

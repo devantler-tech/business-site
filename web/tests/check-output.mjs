@@ -211,6 +211,8 @@ function questionsIn(html) {
   });
 }
 
+/** The email the free website check opens, for each language that shows the check. @type {Map<string, string>} */
+const checkedByEmail = new Map();
 for (const locale of /** @type {const} */ (["en", "da"])) {
   const home = locale === "da" ? "/da/" : "/";
   const page = await readOfferPage(websiteOffer, locale, "websites", "services");
@@ -247,7 +249,21 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
     assert.equal(draft.pathname, inquiry.pathname, "the check is asked for by email to the company");
     assert.equal(draft.searchParams.get("subject"), subject, "the check has its own subject");
     assert.equal(draft.searchParams.get("body")?.split("\r\n\r\n").length, 2, "the email asks for the address of the website");
+    checkedByEmail.set(locale, draft.href);
+    assert.equal(attributeOf(elementsIn(check, "a")[1], "href"), `${home}website-check/`, "the block leads to the page about the check");
   }
+}
+
+// The page about the free check appears with its block and opens the same email, so the enquiries are counted together.
+for (const locale of /** @type {const} */ (["en", "da"])) {
+  const home = locale === "da" ? "/da/" : "/";
+  const html = await readOutputPage(`${home.slice(1)}website-check/index.html`, checkedByEmail.has(locale), "the page about the free check");
+  if (html === null) continue;
+  assert.ok(html.includes(`<html lang="${locale}">`));
+  assert.ok(html.includes({ en: "<h1>Free check of your website</h1>", da: "<h1>Gratis tjek af din hjemmeside</h1>" }[locale]));
+  const drafts = elementsIn(parse(html), "a").map(link => attributeOf(link, "href") ?? "").filter(href => href.startsWith("mailto:") && href.includes("?subject="));
+  assert.deepEqual(drafts, [checkedByEmail.get(locale), checkedByEmail.get(locale)], "both buttons open the email of the block");
+  for (const target of ["privacy/", "websites/"]) assert.ok(html.includes(`href="${home}${target}"`), `the page leads to ${home}${target}`);
 }
 
 /** The website, web-app and integration pages lead to the posts for their buyers, in the page's own language, once they are visible. */
