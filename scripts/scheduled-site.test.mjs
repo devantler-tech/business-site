@@ -72,7 +72,7 @@ const danish = { ...post, danishTitle: "Bestille bagefter" };
 const danishFiles = { "da/blog/open-now/index.html": "Bestille bagefter", "sitemap-0.xml": "/blog/open-now/ /da/blog/open-now/", "da/blog/index.html": "/da/blog/open-now/" };
 const websiteCheck = '<h2 id="check-title">Website check</h2>';
 const englishCheckLink = '<a href="https://devantler.tech/websites/#check-title">Website check</a>';
-const danishCheckLink = '<a href="/da/websites/#check-title">Hjemmesidetjek</a>';
+const danishCheckLink = '<a href="/da/websites/#check-title">Website check</a>';
 
 test("each Journal link reaches the website check visible in its language", () => {
   packed(site => assert.equal(checkScheduled(site, [danish], before), 1),
