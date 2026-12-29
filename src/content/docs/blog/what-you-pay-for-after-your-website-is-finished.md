@@ -42,4 +42,5 @@ A site that takes bookings, payments or enquiries has more to lose when an ordin
 
 ## What Devantler Tech covers
 
-Optional hosting covers operation, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price. The [website offer](https://devantler.tech/websites/) shows the current price, and the [terms](https://devantler.tech/terms/) explain what is included. If you already have a website, [write to us](https://devantler.tech/websites/#closing-title) with what you need it to do and who looks after it today.
+Optional hosting covers operation, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price. The [website offer](https://devantler.tech/websites/) shows the current price, and the [terms](https://devantler.tech/terms/) explain what is included.
+If you already have a website, [write to us](https://devantler.tech/websites/#closing-title) with what you need it to do and who looks after it today.
