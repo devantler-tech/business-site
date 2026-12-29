@@ -82,8 +82,8 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 	}
 	deadline := withdrawn.In(copenhagen).AddDate(0, 0, 14).Format(time.DateOnly)
 	for lang, want := range map[string][]string{
-		"en": {"The customer paid after withdrawing.", "Record the amount for the work done, and refund the rest of the 3,750 DKK not yet refunded in the Stripe Dashboard by " + deadline + "."},
-		"da": {"Kunden betalte efter at have fortrudt.", "Registrér beløbet for det udførte arbejde, og tilbagebetal resten af de 3.750 DKK, der ikke er betalt tilbage, i Stripe Dashboard senest " + deadline + "."},
+		"en": {"The portal recorded a payment after the withdrawal.", "Record the amount for the work done, and refund the rest of the 3,750 DKK not yet refunded in the Stripe Dashboard by " + deadline + "."},
+		"da": {"Portalen registrerede en betaling efter fortrydelsen.", "Registrér beløbet for det udførte arbejde, og tilbagebetal resten af de 3.750 DKK, der ikke er betalt tilbage, i Stripe Dashboard senest " + deadline + "."},
 	} {
 		page := operatorInbox(t, b, lang)
 		_, detail, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")

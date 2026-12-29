@@ -331,7 +331,8 @@ func (o projectOrder) paceRenewalAfter(now, deadline time.Time) time.Time {
 }
 
 func (c orderPaceChange) pendingAt(o projectOrder, now time.Time) bool {
-	if c.AwaitingReceipt() && c.EarlyStart == nil {
+	// A plan that cannot start stays available for withdrawal, never as running Pace.
+	if c.AwaitingReceipt() && c.EarlyStart == nil || c.EarlyStart != nil && !c.WithinBillingPeriod(o) {
 		return now.Before(c.withdrawalDeadline(o.Collection))
 	}
 	return c.billingMonth().After(o.renewalMonth(now))

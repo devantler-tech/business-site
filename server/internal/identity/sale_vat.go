@@ -518,7 +518,7 @@ func (o projectOrder) namedBy(values []string) bool {
 	return sameAddons(listed, values)
 }
 
-// withoutPace drops Pace from the order form. It serves customers in Denmark.
+// withoutPace drops Pace from the offer and order form. It serves customers in Denmark.
 func (p *requestPageData) withoutPace() {
 	p.AddonChoices = slices.DeleteFunc(slices.Clone(p.AddonChoices), func(c addonChoice) bool { return c.Tier != "" })
 	p.OrderAddons, _ = splitPaceChoice(p.OrderAddons)
@@ -528,9 +528,6 @@ func (p *requestPageData) withoutPace() {
 
 // applyVAT shows the order at the prices the VAT treatment gives it.
 func (p *requestPageData) applyVAT(ctx context.Context, s *Foundation, sale saleVAT) error {
-	if sale.Abroad() {
-		p.withoutPace()
-	}
 	switch {
 	case sale.Treatment == vatEUPrivate:
 		p.VAT = sale

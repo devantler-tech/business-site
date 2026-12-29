@@ -90,6 +90,7 @@ func (s *Foundation) cardBillingReady(ctx context.Context) bool {
 type orderCheckout struct {
 	Purpose, URL, State string
 	MonthlyPeriod       string
+	UpdatedAt           time.Time
 }
 
 // Open reports a Checkout the client can still complete.
@@ -134,7 +135,7 @@ func cardPaymentMethods(lang string, oneTime, monthly int64) string {
 func (s *Foundation) latestCheckout(ctx context.Context, order, purpose string) (orderCheckout, int, error) {
 	c := orderCheckout{Purpose: purpose}
 	var attempt int
-	err := s.pool.QueryRow(ctx, `SELECT url,state,attempt FROM portal_card_checkouts WHERE order_id=$1 AND purpose=$2 ORDER BY attempt DESC LIMIT 1`, order, purpose).Scan(&c.URL, &c.State, &attempt)
+	err := s.pool.QueryRow(ctx, `SELECT url,state,attempt,updated_at FROM portal_card_checkouts WHERE order_id=$1 AND purpose=$2 ORDER BY attempt DESC LIMIT 1`, order, purpose).Scan(&c.URL, &c.State, &attempt, &c.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return orderCheckout{Purpose: purpose, State: "closed"}, 0, nil
 	}
