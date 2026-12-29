@@ -11,6 +11,7 @@ export const portfolioText = {
     checked: 'Rangering kontrolleret',
     wider: 'Udforsk resten af mit offentlige arbejde',
     project: 'Udforsk projektet',
+    khoistDocs: 'Læs KHoist-dokumentationen (engelsk)',
     sponsor: 'Støt vores arbejde på GitHub',
     hostingAction: 'Se hosting og priser'
   },
@@ -26,6 +27,7 @@ export const portfolioText = {
     checked: 'Ranking checked',
     wider: 'Explore the rest of my public work',
     project: 'Explore the project',
+    khoistDocs: 'Read the KHoist documentation',
     sponsor: 'Sponsor our work on GitHub',
     hostingAction: 'See hosting and prices'
   }
