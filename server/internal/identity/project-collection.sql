@@ -11,10 +11,11 @@ ALTER TABLE public.portal_code_downloads
 
 -- The web role cannot read work events. Give a member only the numbers
 -- reported for this project's paid work, never notes or free-form links.
+-- One project has a few rows. Compiling the query first took most of a second.
 CREATE FUNCTION public.portal_project_collection(
     project text, workspace text, viewer_issuer text, viewer_subject text, viewer_incarnation uuid, reviewing boolean
 ) RETURNS TABLE (repository text, collect_from timestamptz, state text, paid text[], pulls integer[])
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp SET jit=off AS $$
 WITH stopped AS (
     SELECT o.id, o.one_time_minor, o.early_start_at, w.withdrawn_at, s.owed_minor,
         h.outcome='complete' AND w.order_id IS NULL AS delivered,
