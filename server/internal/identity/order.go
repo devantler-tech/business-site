@@ -130,10 +130,24 @@ func (o projectOrder) MonthlyStart() string { return o.MonthlyFrom.Format("2006-
 type orderCharge struct {
 	Period, State, Reference, Identity string
 	Number                             *int
+	InvoiceMinor                       int64
+	InvoiceCurrency                    string
 	GrossMinor                         int64
 	Sent                               bool
 	Reversal                           string // refunded or disputed: no longer funds the order
 	ReturnedMinor                      int64  // what Stripe has refunded so far, if recorded
+}
+
+// InvoiceTotal shows the operator which amount differs from the charge.
+func (c orderCharge) InvoiceTotal(lang string) string {
+	switch c.InvoiceCurrency {
+	case "":
+		return ""
+	case "DKK":
+		return dkkMinor(lang, c.InvoiceMinor)
+	default:
+		return moneyText(c.InvoiceMinor, c.InvoiceCurrency)
+	}
 }
 
 // PartRefund is what was refunded of a charge the client still paid the rest of, or empty.
@@ -677,6 +691,10 @@ func (s *Foundation) readOperatorOrder(ctx context.Context, p Principal, id stri
 		}
 		return commitProposalWrite(ctx, p, tx, s.portalOrdersReady)
 	})
+	if err == nil && o != nil && o.Collection == "invoice" {
+		s.heldInvoiceTotals(ctx, o.Charges)
+		err = s.proposalOperator(ctx, p)
+	}
 	return o, feature, err
 }
 
