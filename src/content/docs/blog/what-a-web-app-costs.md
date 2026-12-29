@@ -23,7 +23,7 @@ So the useful question is not what an app costs. It is what you have asked them 
 
 Look for something ready-made before you ask for a price. Booking, memberships and time tracking are problems that many others have had, and a subscription is cheaper than an app of your own.
 
-If you mostly collect answers, a form that fills in a spreadsheet can be enough. I have written about [when a shared spreadsheet is still the right tool](https://devantler.tech/blog/when-a-web-app-beats-a-shared-spreadsheet/).
+If you mostly collect answers, a form that fills in a spreadsheet can be enough.
 
 An app of your own makes sense when your way of working is the point, and nothing you can buy fits it.
 

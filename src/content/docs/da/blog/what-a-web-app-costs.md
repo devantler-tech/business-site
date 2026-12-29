@@ -12,7 +12,7 @@ Så det nyttige spørgsmål er ikke, hvad en app koster. Det er, hvad du har bed
 
 Se efter noget færdigt, før du beder om en pris. Booking, medlemskaber og timeregistrering er opgaver, mange andre har haft, og et abonnement er billigere end din egen app.
 
-Samler du mest svar ind, kan en formular, der fylder et regneark ud, være nok. Jeg har skrevet om, [hvornår et delt regneark stadig er det rigtige](https://devantler.tech/da/blog/when-a-web-app-beats-a-shared-spreadsheet/).
+Samler du mest svar ind, kan en formular, der fylder et regneark ud, være nok.
 
 Din egen app giver mening, når det er din måde at arbejde på, der er det særlige, og intet af det, du kan købe, passer til den.
 
