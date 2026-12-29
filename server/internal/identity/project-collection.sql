@@ -16,7 +16,7 @@ CREATE FUNCTION public.portal_project_collection(
 ) RETURNS TABLE (repository text, collect_from timestamptz, state text, paid text[], pulls integer[])
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 WITH stopped AS (
-    SELECT o.id, o.one_time_minor, w.withdrawn_at, s.owed_minor,
+    SELECT o.id, o.one_time_minor, o.early_start_at, w.withdrawn_at, s.owed_minor,
         h.outcome='complete' AND w.order_id IS NULL AS delivered,
         greatest(h.verified_at,q.closed_at,w.withdrawn_at,c.completed_at,
             (e.last_month+interval '1 month') AT TIME ZONE 'Europe/Copenhagen') AS since,
@@ -41,10 +41,11 @@ WITH stopped AS (
 ), paid_work AS (
     -- This is evidence of money kept for work already made. It never
     -- authorizes more work. A partial return need not erase that evidence.
+    -- A withdrawal without an early start owes nothing, even before the refund.
     SELECT project AS item
     FROM stopped o JOIN public.portal_order_charges c ON c.order_id=o.id AND c.period='acceptance'
     WHERE c.state='settled' AND c.gross_minor=o.one_time_minor AND c.settled_at<=statement_timestamp()
-      AND (o.withdrawn_at IS NULL OR (c.settled_at<=o.withdrawn_at AND coalesce(o.owed_minor,c.gross_minor)>0))
+      AND (o.withdrawn_at IS NULL OR (o.early_start_at IS NOT NULL AND c.settled_at<=o.withdrawn_at AND coalesce(o.owed_minor,c.gross_minor)>0))
       AND NOT EXISTS (SELECT 1 FROM public.portal_charge_reversals r
           WHERE (r.order_id,r.period)=(c.order_id,c.period) AND
              (r.reason='disputed' OR c.gross_minor<=coalesce(
@@ -68,8 +69,13 @@ WITH stopped AS (
         CASE
         WHEN NOT coalesce(o.delivered,false) AND NOT EXISTS (SELECT 1 FROM paid_work) THEN 'pending'
         WHEN o.target IS NULL THEN 'missing-repository'
+        -- Another project keeps the repository back while it has it, and for good once
+        -- work was done for it there. A corrected mistake alone doesn't.
         WHEN EXISTS (SELECT 1 FROM public.portal_work_targets t WHERE t.repository=o.target
-                     AND (t.request_id,t.client_id)<>(project,workspace)) THEN 'unavailable'
+                     AND (t.request_id,t.client_id)<>(project,workspace)
+                     AND (public.portal_work_repository(t.request_id,t.client_id)=o.target
+                       OR EXISTS (SELECT 1 FROM public.portal_work_leases l WHERE l.repository=o.target
+                                  AND l.client_id=t.client_id AND (l.client_id<>workspace OR l.request_id=t.request_id)))) THEN 'unavailable'
         WHEN NOT EXISTS (SELECT 1 FROM public.portal_memberships m
                         WHERE m.role='client' AND m.client_id=workspace AND NOT m.revoked) THEN 'unavailable'
         ELSE coalesce((SELECT CASE WHEN d.work_omitted THEN 'omitted' ELSE 'collected' END

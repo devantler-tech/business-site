@@ -42,12 +42,14 @@ func paidCollection(t *testing.T) (*browserFixture, *collectionFixture) {
 	return b, code
 }
 
+const withdrawProject = "UPDATE portal_orders SET early_start_at=placed_at; INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject) SELECT id,client_issuer,client_subject FROM portal_orders"
+
 const endProject = "INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject) SELECT request_id,client_id,'fixture','operator' FROM portal_orders"
 
 func TestCodeCollectionStartsWhenPaidWorkStops(t *testing.T) {
 	for name, stop := range map[string]string{
 		"closed":        endProject,
-		"withdrawn":     "INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject) SELECT id,client_issuer,client_subject FROM portal_orders",
+		"withdrawn":     withdrawProject,
 		"hosting ended": "INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())-interval '1 month','stripe' FROM portal_orders",
 		"completion":    "INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject) SELECT id,'fixture','operator' FROM portal_orders",
 	} {
@@ -163,6 +165,21 @@ func TestCodeCollectionOnlyForThePaidProject(t *testing.T) {
 		}
 	}
 	denied()
+	// The other project moves on. Until work was done for it here, that was only a mistake.
+	fixtureExec(t, owner, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
+ VALUES($1,'other-workspace','devantler-tech/other-project','fixture','operator')`, otherFixtureRequest)
+	if !strings.Contains(mustPage(t, b, codeCustomerPath+"?lang=en"), codeOffer) {
+		t.Fatal("a corrected mistake still keeps the customer from their code")
+	}
+	tx := beginFixtureTransaction(t.Context(), t, owner)
+	fixtureExec(t, tx, withoutSelection+`, DISABLE TRIGGER portal_admit_active_work_lease`)
+	fixtureExec(t, tx, `INSERT INTO portal_work_leases(class,request_id,client_id,order_id,addon_id,charge_period,repository,queue_revision,actor_key,submission_key,acquired_at,expires_at)
+ VALUES('pace',$1,'other-workspace','fictional-order','pace-slow','2026-03','devantler-tech/fictional-project',0,repeat('a',64),$2,now(),now()+interval '1 hour')`, otherFixtureRequest, secret())
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	denied()
+	fixtureExec(t, owner, `DELETE FROM portal_work_leases WHERE client_id='other-workspace'`)
 	fixtureExec(t, owner, `DELETE FROM portal_work_targets WHERE client_id='other-workspace'`)
 	customer := b.client
 	b.client = triageSignIn(t, b, "other-collection", "other-workspace", "client")
@@ -170,6 +187,15 @@ func TestCodeCollectionOnlyForThePaidProject(t *testing.T) {
 	b.client = customer
 	fixtureExec(t, owner, `UPDATE portal_order_charges SET state='booked',settled_at=NULL`)
 	denied()
+}
+
+// Nothing was made for an order that was withdrawn before the work could start.
+func TestCodeCollectionNeedsAnEarlyStartAfterAWithdrawal(t *testing.T) {
+	b, code := paidCollection(t)
+	fixtureExec(t, migrationDB(t), withdrawProject+"; UPDATE portal_orders SET early_start_at=NULL")
+	if status, _, _ := requestCode(t, b, b.csrf(codeTokenPath)); status == http.StatusOK || len(code.exports) != 0 {
+		t.Fatal("a withdrawal that owes nothing gave a download", status)
+	}
 }
 
 func TestCodeCollectionCanSupplyAMissingRepositoryAfterClosure(t *testing.T) {
