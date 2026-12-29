@@ -6,7 +6,7 @@
 {{$ordering := and .OrderAcceptance .OrderTerms .BillingEnabled (or .InvoiceOption .CardOption .InternalOption) -}}
 {{$composing := or (eq .View "new") (eq .View "edit") -}}
 {{$declined := .LeadWithDecline -}}
-{{$tracking := or .Progress.Handoff .Progress.Status (and .Order (not .Order.Withdrawn) .Progress.Updates)}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and (not $declined) .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$picker := and (eq .View `new`) .ProjectOptions}}{{$guided := or $composing $offerReady .Review $ordering -}}
+{{$tracking := or .Progress.Handoff .Progress.Status (.Progress.DeliverBy .Lang) (and .Order (not .Order.Withdrawn) .Progress.Updates)}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and (not $declined) .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$picker := and (eq .View `new`) .ProjectOptions}}{{$guided := or $composing $offerReady .Review $ordering -}}
 {{$ordered := .Order -}}
 <main id="main" tabindex="-1"><div class="intro" {{- if $guided}} data-project-flow{{end}}>{{if $guided}}
 <nav class="project-breadcrumb" aria-label="{{if eq .Lang `da`}}Placering{{else}}Location{{end}}"><a href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang "da"}}Dine forespørgsler{{else}}Your requests{{end}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1 {{- if $picker}} id="request-heading" {{end}}>{{if $picker}}{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}{{else if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request a proposal{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $ordered $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}
@@ -778,6 +778,7 @@
 
 {{define "project-progress-entries" -}}
 {{if .Progress.Status}}<p><strong>{{.Progress.Status.Label .Lang}}</strong></p>{{end -}}
+{{with .Progress.DeliverBy .Lang}}<p id="agreed-delivery">{{if eq $.Lang `da`}}Aftalt levering: senest {{.}}{{else}}Agreed delivery: by {{.}}{{end}}</p>{{end -}}
 {{if or .Progress.Updates .Progress.Handoff -}}
 <ol class="request-list">
   {{with .Progress.Handoff}}
