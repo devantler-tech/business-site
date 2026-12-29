@@ -1,6 +1,6 @@
 package projectcode
 
-// cspell:words serviceaccount
+// cspell:words rediss serviceaccount
 
 import (
 	"bytes"
