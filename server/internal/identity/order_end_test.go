@@ -103,6 +103,100 @@ func TestCardEndReturnsOnStripeRefusal(t *testing.T) {
 	}
 }
 
+func TestPrivateCardEarlierEndDuringOperatorCall(t *testing.T) {
+	for _, response := range []string{"confirmed", "failed"} {
+		t.Run(response, func(t *testing.T) {
+			b, fake := subscribedCardOrder(t)
+			last := billingMonth("card", time.Now())
+			fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends
+ (order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,$1,'operator','https://fixture.invalid','owner' FROM portal_orders`, last.AddDate(0, 3, 0))
+			cfg := *b.svc.cardBilling()
+			cfg.Stripe = &delayedCardEnd{cfg.Stripe, func() {
+				confirmEarlierCardEnd(t, b, last)
+				fake.mu.Lock()
+				fake.failCancel = response == "failed"
+				fake.mu.Unlock()
+			}}
+			if err := b.svc.EnableCardBilling(cfg); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				if err := b.svc.scheduleCardEnd(t.Context(), orderID(t, b)); err != nil {
+					t.Fatal(err)
+				}
+				calls := stripeCancels(fake)
+				if len(calls) != 2 || calls[1].Get("cancel_at") != strconv.FormatInt(last.AddDate(0, 1, 0).Unix(), 10) {
+					t.Fatalf("the customer's date must win on the first pass and stay on retry: %v", calls)
+				}
+			}
+			// A withdrawal before the first payment can use this same confirmation.
+			withdraw(t, b)
+			var reused bool
+			if err := b.pool.QueryRow(t.Context(), `SELECT x.cancel_at=w.cancel_at FROM portal_earlier_card_cancellations x
+ JOIN portal_withdrawal_cancellations w USING(subscription_id) WHERE x.subscription_id='sub_1'`).Scan(&reused); err != nil || !reused || len(stripeCancels(fake)) != 2 {
+				t.Fatalf("withdrawal missed the earlier confirmed end: %v", err)
+			}
+		})
+	}
+}
+
+func confirmEarlierCardEnd(t *testing.T, b *browserFixture, last time.Time) {
+	t.Helper()
+	form := clientEndForm(t, b, "en", monthPeriod(last))
+	if status, _, h := b.request("POST", clientEndPath, form, b.site.URL); status != 303 || strings.Contains(h.Get("Location"), "changed") {
+		t.Fatalf("earlier customer end returned %d, %s", status, h.Get("Location"))
+	}
+}
+
+func TestPrivateCardEarlierEndNeedsItsOwnConfirmation(t *testing.T) {
+	for _, resolution := range []string{"operator retry", "Stripe Dashboard"} {
+		t.Run(resolution, func(t *testing.T) {
+			b, fake := subscribedCardOrder(t)
+			last := billingMonth("card", time.Now())
+			renewal := last.AddDate(0, 1, 0)
+			later := last.AddDate(0, 3, 0)
+			client := b.client
+			form, _ := operatorEndForm(t, b, "future-end-operator")
+			if status, _, _ := b.request("POST", orderEndPath, endForm(form, later), b.site.URL); status != 303 {
+				t.Fatalf("operator end returned %d", status)
+			}
+			operator := b.client
+			b.client = client
+			fake.mu.Lock()
+			fake.failCancel = true
+			fake.mu.Unlock()
+			confirmEarlierCardEnd(t, b, last)
+			b.client = operator
+			page := "/portal/operator/requests/" + proposalRequestID + "?lang=en"
+			body := mustPage(t, b, page)
+			if !strings.Contains(body, "Ask Stripe again") || !strings.Contains(operatorInbox(t, b, "en"), "Stripe has not confirmed that the monthly payment ends after "+monthPeriod(last)) {
+				t.Fatal("the old Stripe confirmation hid the failed earlier cancellation")
+			}
+			if resolution == "operator retry" {
+				retry := workNativeForm(t, body, "operator/requests/"+proposalRequestID+"/order-end")
+				if status, _, _ := b.request("POST", orderEndPath, retry, b.site.URL); status != 303 {
+					t.Fatalf("earlier end retry returned %d", status)
+				}
+				if !strings.Contains(mustPage(t, b, page), "Stripe ends the subscription on "+renewal.Format(time.DateOnly)) {
+					t.Fatal("the retry did not confirm the customer's earlier end")
+				}
+			}
+			mustSend(t, b, "evt_stop", "customer.subscription.deleted", map[string]any{"id": "sub_1", "ended_at": renewal.Unix()})
+			if strings.Contains(operatorInbox(t, b, "en"), "payment-attention") || strings.Contains(mustPage(t, b, page), "Ask Stripe again") {
+				t.Fatal("the operator is still asked to cancel a subscription that has ended")
+			}
+			var correct bool
+			if err := b.pool.QueryRow(t.Context(), `SELECT c.cancel_at=$1 AND x.cancel_at=$2
+ AND NOT EXISTS (SELECT 1 FROM portal_mail_outbox WHERE kind='card-stopped')
+ FROM portal_card_cancellations c JOIN portal_earlier_card_cancellations x USING(subscription_id)
+ WHERE c.subscription_id='sub_1'`, later.AddDate(0, 1, 0), renewal).Scan(&correct); err != nil || !correct {
+				t.Fatalf("expected both original and revised dates, without an unexpected-stop email: %v", err)
+			}
+		})
+	}
+}
+
 // operatorEndForm signs in an operator and reads the request page's own end
 // form: its CSRF token and order.
 func operatorEndForm(t *testing.T, b *browserFixture, subject string) (url.Values, string) {
