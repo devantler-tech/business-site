@@ -39,3 +39,5 @@ Tag det gode med videre. Det kan være adresser, kunderne kender, gode billeder 
 - Hvilket indhold og hvilke funktioner du gerne vil beholde, og om du har en vigtig dato.
 
 Bed om et bud på den mindste ændring, der løser opgaven. Hvis en ny side er det rigtige valg, kan du læse [hvad en hjemmeside fra Devantler Tech kan indeholde](https://devantler.tech/da/websites/#closing-title) og skrive til os derfra.
+
+Er du i tvivl om, hvor du skal begynde, kan du [se, hvad det gratis hjemmesidetjek omfatter](https://devantler.tech/da/websites/#check-title), før du beder om et tilbud.
