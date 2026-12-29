@@ -119,7 +119,9 @@ profile yet, two Numina contacts share the client's email, an existing contact h
 unverified email or belongs to another workspace, another Numina contact has the client's CVR number
 and no contact is linked yet (a linked contact is invoiced without that number), the client has chosen another country or the Numina contact's country is not
 confirmed as Denmark (another country needs reverse charge or another VAT treatment), or a
-draft's total or currency differs from the charge. A charge is also held when
+draft or booked invoice differs from the charge in total or currency. The operator sees
+the agreed amount and the different invoice total when Numina is available. The portal
+leaves the payment and any refund on that invoice to the operator. A charge is also held when
 Numina closed its invoice without that payment: credited, written off, reversed or closed with
 a difference. Numina shows such an invoice as paid with nothing outstanding, but it never
 funds the order, and the portal never books or sends it again. To resume, book a replacement
@@ -132,7 +134,9 @@ sending to whoever booked it, and it records that together with the reference, s
 afterwards never sends it again. A draft is booked only for a contact confirmed as Denmark and
 only when its total is exactly the charge in DKK. Each pass tries held charges again, so fixing
 the contact or the draft resumes them, and no second invoice is created once one carries the
-reference.
+reference. Before booking, the portal checks for withdrawal and records the booking
+attempt together. It checks again before sending. If the customer withdraws during
+booking, the operator handles the credit note and the portal sends nothing.
 
 The client's receipt shows each invoice as being prepared, invoiced and awaiting payment, or
 paid. The operator's request page shows the order, each charge's state, Numina invoice number
