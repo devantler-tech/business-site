@@ -2,6 +2,7 @@
 
 action aggregate-job-checks
 action check-ci-run-budget
+action check-installed-skills
 action create-issues-from-todos
 action dependency-review
 action diagnose-flux
@@ -20,6 +21,7 @@ action validate-shell-pipelines
 
 workflow apply-signed-fixes
 workflow apply-signed-fixes-ci
+workflow check-installed-skills
 workflow create-release
 workflow create-release-offline
 workflow dependency-review
