@@ -56,7 +56,7 @@ var errRegistrationWaits = errors.New("the internal registration has to wait")
 func (s *Foundation) internalRegistrationReady(ctx context.Context) bool {
 	enabled, err := s.flags.BooleanValue(ctx, "portal-internal-registration", false, openfeature.NewEvaluationContext("", nil))
 	return err == nil && enabled && s.internalOrderingReady(ctx) && s.operatorProjectProgressReady(ctx) &&
-		s.pool.Stat().MaxConns() >= 2 && !s.isCustomerView()
+		s.pool.Stat().MaxConns() >= 2
 }
 
 // registrationStillOn is the last check of every write that the registration makes, inside

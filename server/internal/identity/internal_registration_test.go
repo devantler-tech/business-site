@@ -55,6 +55,33 @@ func expectRegistration(t *testing.T, b *browserFixture, want error) {
 	}
 }
 
+// requestedRegistration stops the registration after its first step.
+func requestedRegistration(t *testing.T, b *browserFixture) (operator, client Principal, application internalApplication, state internalRegistration) {
+	t.Helper()
+	grantCompanyWorkspaceFixture(t)
+	application = internalApplications[0]
+	operator, client, err := b.svc.internalRegistrationActors(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.requestInternalApplication(t.Context(), application); err != nil {
+		t.Fatal(err)
+	}
+	return operator, client, application, registered(t, b)
+}
+
+// orderedRegistration stops the registration after its order.
+func orderedRegistration(t *testing.T) (*browserFixture, Principal, internalApplication, internalRegistration) {
+	t.Helper()
+	b := registrationFixture(t)
+	operator, client, application, state := requestedRegistration(t, b)
+	allowOrderConfirmation(t, b)
+	if err := b.svc.orderInternalApplication(t.Context(), operator, client, application, state); err != nil {
+		t.Fatal(err)
+	}
+	return b, operator, application, registered(t, b)
+}
+
 func TestInternalOrderRegistersAnApplicationWithoutAnyoneOrCost(t *testing.T) {
 	b := registrationFixture(t)
 	allowOrderConfirmation(t, b)
@@ -169,16 +196,7 @@ func TestInternalOrderRegistrationLeavesWhatAPersonDecided(t *testing.T) {
 
 func TestInternalOrderRegistrationAcceptsOnlyItsOwnOffer(t *testing.T) {
 	b := registrationFixture(t)
-	grantCompanyWorkspaceFixture(t)
-	application := internalApplications[0]
-	operator, client, err := b.svc.internalRegistrationActors(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.requestInternalApplication(t.Context(), application); err != nil {
-		t.Fatal(err)
-	}
-	before := registered(t, b)
+	operator, client, application, before := requestedRegistration(t, b)
 	offer, _ := runningApplicationProposal(projectRequest{Product: application.Product, Title: application.Title}, "en", false)
 	for version := range 2 {
 		offer.Key, offer.Expected = secret(), version
@@ -222,17 +240,8 @@ func TestInternalApplicationsAreComplete(t *testing.T) {
 
 func TestInternalOrderRegistrationStopsWhenItIsTurnedOff(t *testing.T) {
 	b := registrationFixture(t)
-	grantCompanyWorkspaceFixture(t)
+	operator, client, application, state := requestedRegistration(t, b)
 	allowOrderConfirmation(t, b)
-	application := internalApplications[0]
-	operator, client, err := b.svc.internalRegistrationActors(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.requestInternalApplication(t.Context(), application); err != nil {
-		t.Fatal(err)
-	}
-	state := registered(t, b)
 	order := func() error {
 		return b.svc.orderInternalApplication(t.Context(), operator, client, application, state)
 	}
@@ -265,21 +274,7 @@ func TestInternalOrderRegistrationStopsWhenItIsTurnedOff(t *testing.T) {
 }
 
 func TestInternalOrderRegistrationKeepsTheRepositoryAPersonChose(t *testing.T) {
-	b := registrationFixture(t)
-	grantCompanyWorkspaceFixture(t)
-	allowOrderConfirmation(t, b)
-	application := internalApplications[0]
-	operator, client, err := b.svc.internalRegistrationActors(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.requestInternalApplication(t.Context(), application); err != nil {
-		t.Fatal(err)
-	}
-	state := registered(t, b)
-	if err := b.svc.orderInternalApplication(t.Context(), operator, client, application, state); err != nil {
-		t.Fatal(err)
-	}
+	b, operator, application, state := orderedRegistration(t)
 	const chosen = "devantler-tech/chosen-by-a-person"
 	if err := b.svc.recordProjectRepository(t.Context(), operator, state.Request, chosen, nil); err != nil {
 		t.Fatal(err)
@@ -295,26 +290,12 @@ func TestInternalOrderRegistrationKeepsTheRepositoryAPersonChose(t *testing.T) {
 }
 
 func TestInternalOrderRegistrationWaitsWhileSomeoneWorksOnTheProject(t *testing.T) {
-	b := registrationFixture(t)
-	grantCompanyWorkspaceFixture(t)
-	allowOrderConfirmation(t, b)
-	application := internalApplications[0]
-	operator, client, err := b.svc.internalRegistrationActors(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.requestInternalApplication(t.Context(), application); err != nil {
-		t.Fatal(err)
-	}
-	state := registered(t, b)
-	if err := b.svc.orderInternalApplication(t.Context(), operator, client, application, state); err != nil {
-		t.Fatal(err)
-	}
+	b, _, _, state := orderedRegistration(t)
 	tx := beginFixtureTransaction(t.Context(), t, migrationDB(t))
 	fixtureExec(t, tx, withoutSelection+`, DISABLE TRIGGER portal_admit_active_work_lease`)
 	fixtureExec(t, tx, `INSERT INTO portal_work_leases(class,request_id,client_id,order_id,addon_id,charge_period,queue_revision,actor_key,submission_key,acquired_at,expires_at)
  VALUES('pace',$1,'devantler-tech',$2,'pace-slow',to_char(now(),'YYYY-MM'),0,repeat('a',64),$3,now(),now()+interval '1 hour')`,
-		state.Request, registered(t, b).Order, secret())
+		state.Request, state.Order, secret())
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}

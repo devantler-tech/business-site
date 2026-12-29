@@ -61,6 +61,7 @@
     "beskrivelse",
     "drejer",
     "forventede",
+    "khoist",
     "kategori",
     "problemet",
     "problemindberetninger",
@@ -1849,10 +1850,6 @@
     {
       "filename": "server/processing-schedules/sample-web-app.{en,da}.txt",
       "words": ["Eksempelvej", "Klip", "klipogkroller", "Krøller"]
-    },
-    {
-      "filename": ["server/BILLING.md", "server/internal/identity/internal*"],
-      "words": ["khoist"]
     },
     {
       "filename": "server/processing-schedules/*.txt",
