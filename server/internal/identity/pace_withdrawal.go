@@ -54,7 +54,13 @@ func (s *Foundation) withdrawOrderPace(ctx context.Context, p Principal, request
 			return errTriageStorage
 		}
 	}
-	return s.commitClientProposalGuarded(ctx, p, tx, deadline, nil)
+	// The last check reads the same clock as the first one.
+	return s.commitClientProposalGuarded(ctx, p, tx, time.Time{}, func() error {
+		if !s.orderBillingNow(o).Before(deadline) {
+			return ErrDenied
+		}
+		return nil
+	})
 }
 
 // beginPaceOrderWrite locks the client's request and loads the matching order.
