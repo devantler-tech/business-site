@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { danishPosts, readJournal, scheduledMoments } from '../../src/data/journal.mjs'
-import { isVisible, launchOffered, launchOfferEnds, openForProjectsFrom, parseMoment, siteMoment, websiteCheckFrom } from '../../src/data/schedule.mjs'
+import { coachPageFrom, isVisible, launchOffered, launchOfferEnds, openForProjectsFrom, parseMoment, siteMoment, websiteCheckFrom } from '../../src/data/schedule.mjs'
 
 const post = (title: string, date: string, extra = ''): string => `---\ntitle: ${title}\ndate: ${date}\nexcerpt: A summary.\ndescription: A description.\nauthors: [devantler]\ntags: [Kubernetes]\ncover:\n  image: ../../../assets/editorial/journal-welcome.webp\n  alt: Illustration of a workshop\n${extra}---\n\nBody.\n`
 const moment = '"2100-01-01T09:00:00+01:00"'
@@ -29,10 +29,11 @@ test('a scheduled post is left out until its exact moment', () => {
     assert.deepEqual(readJournal(folder, from).map(item => item.date), ['2100-01-01T08:00:00.000Z', '2026-01-01T00:00:00.000Z'], 'the feed and search data give the moment the post appears')
     const open = Date.parse(openForProjectsFrom)
     const check = Date.parse(websiteCheckFrom)
+    const coaches = Date.parse(coachPageFrom)
     const ended = Date.parse(launchOfferEnds)
     const moments = (...times: number[]): string[] => times.map(time => new Date(time).toISOString().replace('.000Z', 'Z'))
-    assert.deepEqual(scheduledMoments(folder, open - 1), moments(open, check, ended, from))
-    assert.deepEqual(scheduledMoments(folder, open), moments(check, ended, from), 'a moment that has come is part of the ordinary site')
+    assert.deepEqual(scheduledMoments(folder, open - 1), moments(open, check, coaches, ended, from))
+    assert.deepEqual(scheduledMoments(folder, open), moments(check, coaches, ended, from), 'a moment that has come is part of the ordinary site')
     assert.deepEqual(scheduledMoments(folder, from), [])
   })
 })

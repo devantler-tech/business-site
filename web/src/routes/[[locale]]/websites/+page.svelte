@@ -50,6 +50,7 @@
         <h2 id="example-title">{data.offer.exampleTitle}</h2>
         <p>{data.example.text}</p>
         <p class="actions"><a href="https://ascoachingogvaner.dk/">{data.example.visit}</a><a href={data.example.href}>{data.example.label}</a></p>
+        {#if data.coaches}<p>{data.coaches.title} {data.coaches.text} <a href={data.coaches.href}>{data.coaches.label}</a></p>{/if}
       </section>
     {/if}
     {#if data.check}
