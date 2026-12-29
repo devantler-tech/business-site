@@ -89,7 +89,8 @@ to the card. The production-template package enables the offer.
 identity and `FEATURE_OFFER_COPY` enabled. Its price, scope and answers are the homepage's own, and the
 footer of every page links to it. The production-template package enables the offer. From `websiteCheckFrom` in
 `src/data/schedule.mjs` the page also offers a free website check, and `/website-check/` and
-`/da/website-check/` describe it.
+`/da/website-check/` describe it. From `coachPageFrom`, with `FEATURE_COACHING_CASE_STUDY` enabled too,
+`/websites/coaches-and-therapists/` and `/da/websites/coaches-and-therapists/` show what a coach needs, with a real website.
 
 `FEATURE_PORTAL_SIGN_UP=true` shows visitors that they can create a portal account themselves: a link on the
 home page and the matching text in the privacy notice. Every package keeps it off. It belongs to the portal's own

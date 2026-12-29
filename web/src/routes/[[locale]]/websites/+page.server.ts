@@ -4,10 +4,11 @@ import { draftOf, guideOf, inquiryOf, publishedOfferOf } from "#lib/offer-page.s
 import { standardAddons } from "../../../../../src/components/business/addons";
 import { formatDkk } from "../../../../../src/components/business/business-copy";
 import { websiteFaq } from "../../../../../src/components/business/faq-copy";
+import { coachWebsiteCopy } from "../../../../../src/components/business/coach-website-copy";
 import { coachingCase, coachingCaseId, professionalWork } from "../../../../../src/components/business/professional-work";
 import { websiteCheckCopy } from "../../../../../src/components/business/website-check-copy";
 import { websiteCopy } from "../../../../../src/components/business/website-copy";
-import { isVisible, websiteCheckFrom } from "../../../../../src/data/schedule.mjs";
+import { coachPageFrom, isVisible, websiteCheckFrom } from "../../../../../src/data/schedule.mjs";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = ({ params }) => {
@@ -48,6 +49,7 @@ export const load: PageServerLoad = ({ params }) => {
       price: news.price.replace("{name}", section.text[locale].title).replace("{price}", `${formatDkk(locale, section.price)} ${business.vatMarker(locale)}`),
     },
     check: isVisible(websiteCheckFrom) ? { title: check.title, text: check.text, label: check.label, href: draftOf(check.subject, check.questions), more: websiteCheckCopy[locale].blockLink, moreHref: `${home}website-check/` } : null,
+    coaches: business.coachingCaseEnabled && isVisible(coachPageFrom) ? { title: coachWebsiteCopy[locale].blockTitle, text: coachWebsiteCopy[locale].blockText, label: coachWebsiteCopy[locale].blockLink, href: `${home}websites/coaches-and-therapists/` } : null,
     pricingHref: `${home}#services`,
     inquiry: inquiryOf(locale, offer),
   };
