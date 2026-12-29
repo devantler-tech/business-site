@@ -84,6 +84,11 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
       continue_if_failed: false,
     }],
     REPOSITORY_SECRETLINT_RULES_PATH: '/github/workspace',
+    COPYPASTE_JSCPD_PRE_COMMANDS: [{
+      command: 'bash /github/workspace/scripts/check-changes.test.sh --duplicates jscpd',
+      cwd: 'workspace',
+      continue_if_failed: false,
+    }],
     SPELL_LYCHEE_CLI_EXECUTABLE: ['env', 'GOTOOLCHAIN=go1.27.5', 'bash', '/github/workspace/scripts/check-portal-links.sh'],
     SPELL_LYCHEE_TIMEOUT_SECONDS: 480,
     SPELL_LYCHEE_FILTER_REGEX_EXCLUDE:
