@@ -127,7 +127,7 @@ export function assertCompanyOutput(candidate, {identity, projectInquiry = false
         const description = walk(background).find(node => node.tagName === "p");
         assert.ok(description, "About describes the background");
         assert.ok(links(description).some(([label, href]) =>
-          label.length > 0 && href === `/${prefix}projects/`),
+          Boolean(label) && href === `/${prefix}projects/`),
         "the public projects mentioned in the About text link to Projects in the same language");
         const backgroundLinks = links(background);
         assert.ok(backgroundLinks.some(([, href]) => href === "/pdfs/nikolai-emil-damm-cv.pdf")
