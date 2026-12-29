@@ -197,7 +197,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[mailAttention](): {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[returnedEmail](): {"Kind": agentSafe, "Name": agentName, "Workspace": agentSafe},
 	reflect.TypeFor[paymentAttention](): {
-		"Collection": agentSafe, "Currency": agentSafe, "Kind": agentSafe, "Period": agentSafe, "Reference": agentIdentifier, "Request": agentSafe, "Title": agentFreeText,
+		"Collection": agentSafe, "Currency": agentSafe, "Kind": agentSafe, "Period": agentSafe, "Reference": agentIdentifier, "RefundFailure": agentSafe, "Request": agentSafe, "Title": agentFreeText,
 	},
 	reflect.TypeFor[pendingCustomerDeletion](): {"Subject": agentIdentifier},
 	reflect.TypeFor[pendingInvitation](): {

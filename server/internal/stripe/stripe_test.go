@@ -43,6 +43,33 @@ func TestSignatureVerification(t *testing.T) {
 	}
 }
 
+func TestListChargeRefundsReadsEachPage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/refunds" || query.Get("charge") != "ch_fixture" || query.Get("limit") != "100" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		switch query.Get("starting_after") {
+		case "":
+			_, _ = w.Write([]byte(`{"data":[{"id":"re_failed","charge":"ch_fixture","amount":100,"status":"failed"}],"has_more":true}`))
+		case "re_failed":
+			_, _ = w.Write([]byte(`{"data":[{"id":"re_paid","charge":"ch_fixture","amount":200,"status":"succeeded"}],"has_more":false}`))
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(server.Close)
+	c, err := New(server.URL, "rk_test_fixture", server.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refunds, err := c.ListChargeRefunds(t.Context(), "ch_fixture")
+	if err != nil || len(refunds) != 2 || refunds[0].Status != "failed" || refunds[1].Status != "succeeded" {
+		t.Fatalf("refunds = %+v, error = %v", refunds, err)
+	}
+}
+
 func TestCheckoutRequestShape(t *testing.T) {
 	var form url.Values
 	var headers http.Header

@@ -296,6 +296,8 @@ func (c *Client) CloseSandboxCheckout(ctx context.Context, id, order string) (Se
 
 var (
 	paymentIntentID = regexp.MustCompile(`^pi_[A-Za-z0-9_]{1,250}$`)
+	chargeID        = regexp.MustCompile(`^ch_[A-Za-z0-9_]{1,250}$`)
+	refundID        = regexp.MustCompile(`^re_[A-Za-z0-9_]{1,250}$`)
 	subscriptionID  = regexp.MustCompile(`^sub_[A-Za-z0-9_]{1,250}$`)
 	invoiceID       = regexp.MustCompile(`^in_[A-Za-z0-9_]{1,250}$`)
 	taxRateID       = regexp.MustCompile(`^txr_[A-Za-z0-9_]{1,250}$`)
@@ -667,6 +669,53 @@ type Charge struct {
 	ID             string `json:"id"`
 	PaymentIntent  string `json:"payment_intent"`
 	AmountRefunded int64  `json:"amount_refunded"`
+}
+
+// Refund is the subset shared by refund.failed and the charge's refund list.
+type Refund struct {
+	ID            string `json:"id"`
+	Charge        string `json:"charge"`
+	PaymentIntent string `json:"payment_intent"`
+	Amount        int64  `json:"amount"`
+	Currency      string `json:"currency"`
+	Status        string `json:"status"`
+	FailureReason string `json:"failure_reason"`
+}
+
+// ListChargeRefunds reads the refund objects of one charge, including the
+// amounts that are still in flight and attempts that failed later.
+func (c *Client) ListChargeRefunds(ctx context.Context, charge string) ([]Refund, error) {
+	if !chargeID.MatchString(charge) {
+		return nil, errors.New("stripe: invalid charge")
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.http.Timeout)
+	defer cancel()
+	query := url.Values{"charge": {charge}, "limit": {"100"}}
+	var refunds []Refund
+	seen := make(map[string]bool)
+	for {
+		var page struct {
+			Data    []Refund `json:"data"`
+			HasMore bool     `json:"has_more"`
+		}
+		if err := c.call(ctx, http.MethodGet, "/v1/refunds", query, "", &page); err != nil {
+			return nil, err
+		}
+		if page.Data == nil || page.HasMore && len(page.Data) == 0 {
+			return nil, errors.New("stripe: malformed refund list")
+		}
+		for _, refund := range page.Data {
+			if !refundID.MatchString(refund.ID) || seen[refund.ID] || refund.Charge != charge || refund.Amount <= 0 {
+				return nil, errors.New("stripe: malformed refund list")
+			}
+			seen[refund.ID] = true
+		}
+		refunds = append(refunds, page.Data...)
+		if !page.HasMore {
+			return refunds, nil
+		}
+		query.Set("starting_after", page.Data[len(page.Data)-1].ID)
+	}
 }
 
 // Dispute is the subset of a dispute the portal reads.
