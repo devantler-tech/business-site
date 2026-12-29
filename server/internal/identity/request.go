@@ -711,7 +711,15 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				page.Progress.Status = ""
 			}
 			page.Progress.Answerable = page.Progress.awaitsAnswer()
-			if page.Progress.Handoff != nil {
+			if b.foundation.projectCodeReady(ctx) && b.foundation.collectionEnabled(ctx) {
+				var selected codeSelection
+				selected, page.Progress.CodeHandoff, err = readCollection(ctx, b.foundation.pool, p, client, id, false)
+				if err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+				page.CodeOffered = selected.repository != ""
+			} else if page.Progress.Handoff != nil {
 				if page.CodeOffered, err = b.foundation.projectCodeOffered(ctx, p, client, id); err != nil {
 					b.triageError(w, r, err)
 					return

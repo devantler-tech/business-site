@@ -6,7 +6,7 @@
 {{$ordering := and .OrderAcceptance .OrderTerms .BillingEnabled (or .InvoiceOption .CardOption .InternalOption) -}}
 {{$composing := or (eq .View "new") (eq .View "edit") -}}
 {{$declined := .LeadWithDecline -}}
-{{$tracking := or .Progress.Handoff .Progress.Status (.Progress.DeliverBy .Lang) (and .Order (not .Order.Withdrawn) .Progress.Updates)}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and (not $declined) .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$picker := and (eq .View `new`) .ProjectOptions}}{{$guided := or $composing $offerReady .Review $ordering -}}
+{{$tracking := or .CodeOffered .Progress.Handoff .Progress.Status (.Progress.DeliverBy .Lang) (and .Order (not .Order.Withdrawn) .Progress.Updates)}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and (not $declined) .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$picker := and (eq .View `new`) .ProjectOptions}}{{$guided := or $composing $offerReady .Review $ordering -}}
 {{$ordered := .Order -}}
 <main id="main" tabindex="-1"><div class="intro" {{- if $guided}} data-project-flow{{end}}>{{if $guided}}
 <nav class="project-breadcrumb" aria-label="{{if eq .Lang `da`}}Placering{{else}}Location{{end}}"><a href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang "da"}}Dine forespørgsler{{else}}Your requests{{end}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1 {{- if $picker}} id="request-heading" {{end}}>{{if $picker}}{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}{{else if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request a proposal{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $ordered $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}
@@ -763,7 +763,13 @@
   {{if .CodeOffered}}{{/* cspell:words hent koden færdige filer kun bruges hos zip */}}
   <div id="project-code">
     <h3>{{if eq .Lang `da`}}Hent koden{{else}}Download the code{{end}}</h3>
-    <p id="project-code-help">{{if eq .Lang `da`}}Du får den færdige kode til dit projekt i en zip-fil. Filer, der kun bruges til hosting hos os, er ikke med.{{else}}You get the finished code for your project in a zip file. Files that are only used for hosting with us are left out.{{end}}</p>
+    <p id="project-code-help">{{with .Progress.CodeHandoff}}{{/* cspell:words mappen ligger ufærdigt filen fundet kopi egen hentes */}}
+      {{if eq $.Lang `da`}}I zip-filen ligger projektets kode i mappen <code>default</code>.{{else}}Open <code>default</code> in the zip file for your project’s code.{{end}}
+      {{if .IncludeWork}}{{if eq $.Lang `da`}}Har vi fundet ufærdigt arbejde, som du har betalt for, ligger det i <code>unfinished</code>. Hver kopi har sin egen <code>README.txt</code>.{{else}}We put any unfinished work we can verify you paid for in a separate folder called <code>unfinished</code>. Each copy has a <code>README.txt</code>.{{end}}{{end}}
+    {{else}}
+    {{if eq .Lang `da`}}Du får den færdige kode til dit projekt i en zip-fil. Filer, der kun bruges til hosting hos os, er ikke med.{{else}}You get the finished code for your project in a zip file. Files that are only used for hosting with us are left out.{{end}}
+    {{end}}</p>
+    {{if and .Progress.CodeHandoff .Progress.CodeHandoff.Until}}{{template "code-collection-date" .}}{{end}}
     <form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/code">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="lang" value="{{.Lang}}">
@@ -772,6 +778,11 @@
   </div>
   {{end}}
 </section>{{end -}}
+
+{{define "code-collection-date" -}}
+<p>{{if eq .Lang `da`}}Koden kan hentes mindst indtil{{else}}Available to download until at least{{end}}
+<time datetime="{{.Progress.CodeHandoff.Until.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Progress.CodeHandoff.Until .Lang}}</time>.</p>
+{{- end -}}
 
 {{define "recorded-project-feedback" -}}
 {{with .Progress.Feedback}}

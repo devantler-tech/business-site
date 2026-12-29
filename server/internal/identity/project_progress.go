@@ -70,6 +70,14 @@ func (u projectProgressUpdate) Date(lang string) string {
 	return u.At.In(copenhagen).Format("2 Jan 2006")
 }
 
+// projectCodeHandoff holds the facts shown alongside the project's code.
+// Only the operator sees State. A download still needs its own access check.
+type projectCodeHandoff struct {
+	State       string
+	IncludeWork bool
+	Until       *time.Time
+}
+
 type projectProgressPage struct {
 	CloseoutNote        string
 	Updates             []projectProgressUpdate
@@ -77,6 +85,7 @@ type projectProgressPage struct {
 	FirstWorkAt         *time.Time
 	HandoffReadyAt      *time.Time
 	Handoff             *projectHandoff
+	CodeHandoff         *projectCodeHandoff
 	Feedback            *projectFeedback
 	Confirmable         *projectHandoffCandidate
 	Status              projectQueueStatus

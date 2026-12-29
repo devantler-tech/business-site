@@ -206,6 +206,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Notice": agentSafe, "Role": agentSafe, "Subject": agentIdentifier, "Workspace": agentSafe,
 	},
 	reflect.TypeFor[processingSchedule]():      {"Danish": agentFreeText, "English": agentFreeText},
+	reflect.TypeFor[projectCodeHandoff]():      {"State": agentSafe},
 	reflect.TypeFor[projectFeedback]():         {"Answer": agentSafe, "Details": agentFreeText},
 	reflect.TypeFor[projectHandoff]():          {"Outcome": agentSafe},
 	reflect.TypeFor[projectHandoffCandidate](): {"Key": agentSafe, "Reference": agentIdentifier},
