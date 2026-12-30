@@ -89,6 +89,13 @@ func TestTheOperatorMarksWhatARequestAsksFor(t *testing.T) {
 
 func TestTheOperatorCountsAQuestionWithoutSavingWhoAsked(t *testing.T) {
 	b, _, _ := askedKindFixture(t)
+	for _, lang := range []string{"en", "da"} {
+		_, after, found := strings.Cut(operatorInbox(t, b, lang), `<details id="asked-kinds"><summary>`)
+		inside, outside, closed := strings.Cut(after, "</details>")
+		if !found || !closed || !strings.Contains(inside, countAskedKindPath) || strings.Contains(outside, countAskedKindPath) {
+			t.Error("the question form must stay folded until the operator opens it")
+		}
+	}
 	// A question from an earlier month is not in this month's number.
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_asked_kinds(id,kind,counted_at) VALUES($1,'shop',now()-interval '32 days')`, secret())
 	expectText(t, operatorInbox(t, b, "en"), "Counted this month: Phone app 0, Desktop program 0, Online shop 0, Something else 0<")

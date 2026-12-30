@@ -53,14 +53,15 @@ func TestClientOrderCancellationRechecksBothTabs(t *testing.T) {
 	month := currentMonth(time.Now()).Format("2006-01")
 	stale := clientEndForm(t, b, "da", month)
 	_, english := addonEndForm(t, b, "statistics")
-	withdrawal := strings.Index(english, "Withdraw from contract</summary>")
-	review := strings.Index(english, "Review ending hosting</summary>")
+	first := mustPage(t, b, invoicePacePath+"?lang=en")
+	withdrawal := strings.Index(first, "Withdraw from contract</summary>")
+	review := strings.Index(first, "Review ending hosting</a>")
 	if withdrawal < 0 || review <= withdrawal ||
 		!strings.Contains(english, "75 DKK per month stops") || !strings.Contains(english, "remaining monthly amount is 99 DKK") ||
 		!strings.Contains(english, `type="checkbox" name="confirmation" value="yes" required>`) {
 		t.Fatal("the receipt does not offer withdrawal first and an unchecked cancellation review")
 	}
-	danish, _ := receiptOrderForm(t, b, "da")
+	danish := mustPage(t, b, invoicePacePath+"?lang=da&end=statistics")
 	if !strings.Contains(danish, "Det resterende månedsbeløb er 99 DKK.") || strings.Contains(danish, "The remaining monthly amount") {
 		t.Fatal("the Danish add-on review does not use a Danish remaining amount")
 	}
@@ -128,7 +129,7 @@ func TestClientOrderCancellationShortensAnOperatorEnd(t *testing.T) {
 	if statement != want.statement() || pending.Get("billing_review") != want.Fingerprint(pending.Get("order"), "en") {
 		t.Fatal("the stored wording differs from the confirmed review")
 	}
-	if body := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=da"); !strings.Contains(body, "efter "+monthPeriod(now)) || strings.Contains(body, "Opsig månedlig betaling") {
+	if body := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=da"); !strings.Contains(body, "efter "+monthPeriod(now)) || strings.Contains(body, "Opsig månedlig betaling") || strings.Contains(body, "end=hosting") {
 		t.Fatal("the receipt does not show the earlier end")
 	}
 	b.client = owner
@@ -161,8 +162,12 @@ func receiptOrderForm(t *testing.T, b *browserFixture, lang string) (string, url
 // button that names the action and the last month.
 func clientEndForm(t *testing.T, b *browserFixture, lang, lastMonth string) url.Values {
 	t.Helper()
-	body, _ := receiptOrderForm(t, b, lang)
-	label := map[string]string{"da": "Opsig månedlig betaling", "en": "End monthly billing"}[lang]
+	body := mustPage(t, b, invoicePacePath+"?lang="+lang+"&end=hosting")
+	month, err := time.Parse("2006-01", lastMonth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	label := endHostingLabel(month, lang)
 	if !strings.Contains(body, ">"+label+"</button>") || !strings.Contains(body, " "+lastMonth+".") {
 		t.Fatal("receipt offers the client no end form")
 	}
@@ -212,7 +217,7 @@ func TestInvoiceBillingClientEndsMonthlyBilling(t *testing.T) {
 		t.Fatalf("billing continued after the client's last month (%s): %v", month, states)
 	}
 	_, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=da", nil, "")
-	if !strings.Contains(body, "Månedlig betaling slutter") || !strings.Contains(body, "efter "+now.Format("2006-01")) || strings.Contains(body, "Opsig månedlig betaling") {
+	if !strings.Contains(body, "Månedlig betaling slutter") || !strings.Contains(body, "efter "+now.Format("2006-01")) || strings.Contains(body, "Opsig månedlig betaling") || strings.Contains(body, "end=hosting") {
 		t.Fatal("the receipt does not show the client's end")
 	}
 }
@@ -228,7 +233,7 @@ func TestPrivateCardClientEndsTheSubscription(t *testing.T) {
 	b.svc.cards.Store(&cfg)
 	f := clientEndForm(t, b, "en", now.Format("2006-01"))
 	cardFlags(t, b, false)
-	if _, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); strings.Contains(body, "End monthly billing") {
+	if _, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); strings.Contains(body, "End monthly billing") || strings.Contains(body, "end=hosting") {
 		t.Fatal("a closed card gate offers the end form")
 	}
 	if status, _, _ := b.request("POST", clientEndPath, f, b.site.URL); status != 403 {
@@ -272,7 +277,7 @@ func TestPrivateCardClientEndsTheSubscription(t *testing.T) {
 	if source, _, operator := clientEnd(t, b); source != "client" || operator {
 		t.Fatalf("end recorded as %s", source)
 	}
-	if _, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(body, "Monthly billing ends") || strings.Contains(body, "End monthly billing") {
+	if _, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, ""); !strings.Contains(body, "Monthly billing ends") || strings.Contains(body, "End monthly billing") || strings.Contains(body, "end=hosting") {
 		t.Fatal("the receipt does not show the client's end")
 	}
 }
@@ -312,12 +317,13 @@ func TestCardCancellationUsesTheSameCutoffForHostingAndAddOns(t *testing.T) {
 
 			month := tc.lastMonth.Format("2006-01")
 			for _, lang := range []string{"en", "da"} {
-				body, _ := receiptOrderForm(t, b, lang)
+				body := mustPage(t, b, invoicePacePath+"?lang="+lang+"&end=hosting")
+				addonPage := mustPage(t, b, invoicePacePath+"?lang="+lang+"&end=email")
 				hosting, addon := "Hosting and monthly add-ons run through "+month+".", ">End this add-on after "+month+"</button>"
 				if lang == "da" {
 					hosting, addon = "Hosting og månedlige tilvalg fortsætter til og med "+month+".", ">Opsig tilvalget efter "+month+"</button>"
 				}
-				if !strings.Contains(body, hosting) || !strings.Contains(body, addon) {
+				if !strings.Contains(body, hosting) || !strings.Contains(addonPage, addon) {
 					t.Errorf("%s receipt does not give hosting and its add-on the same last month %s", lang, month)
 				}
 			}

@@ -196,9 +196,16 @@ func TestOperatorManagementPageUsesNativeActions(t *testing.T) {
 		if !strings.Contains(closePage, labels.closing) || !strings.Contains(removal.String(), labels.removing) {
 			t.Fatalf("closing access does not say when to delete the sign-in account in %s", lang)
 		}
-		if strings.Contains(body, "<details") || strings.Contains(detail, "<details") || strings.Contains(detail, "data-workspace-create") ||
+		for _, page := range []string{body, detail} {
+			menu, rows, found := strings.Cut(page, `<div class="operator-content" id="main"`)
+			if !found || strings.Count(menu, "<details") != 2 || !strings.Contains(menu, `<details class="workspace-toggle">`) ||
+				!strings.Contains(menu, "<details open>") || strings.Contains(rows, "<details") {
+				t.Fatal("only the phone menu and More can use disclosures")
+			}
+		}
+		if strings.Contains(detail, "data-workspace-create") ||
 			!strings.Contains(detail, "&amp;workspace=client-a") {
-			t.Fatal("workspace management still hides rows in disclosures")
+			t.Fatal("workspace details lost their scope or contain the creation form")
 		}
 	}
 }

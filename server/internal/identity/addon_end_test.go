@@ -13,7 +13,7 @@ import (
 // addonEndForm reads the receipt's form that ends one add-on.
 func addonEndForm(t *testing.T, b *browserFixture, addon string) (url.Values, string) {
 	t.Helper()
-	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, "")
+	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en&end="+addon, nil, "")
 	csrf := csrfInput.FindStringSubmatch(body)
 	order := regexp.MustCompile(`name="order" value="([A-Z2-7]{26})"><input type="hidden" name="addon" value="` + regexp.QuoteMeta(addon) + `">\s*<input type="hidden" name="billing_review" value="([0-9a-f]{64})"`).FindStringSubmatch(body)
 	if status != 200 || len(csrf) != 2 || len(order) != 3 {
@@ -39,7 +39,7 @@ func TestAddonEndDuringHostingNotice(t *testing.T) {
 	last := now.AddDate(0, 1, 0)
 	giveHostingNotice(t, b, last)
 	form, page := addonEndForm(t, b, "statistics")
-	if !strings.Contains(page, ">End monthly billing</button>") || !strings.Contains(page, "remaining monthly amount is 99 DKK") {
+	if !strings.Contains(mustPage(t, b, invoicePacePath+"?lang=en&end=hosting"), ">"+endHostingLabel(now, "en")+"</button>") || !strings.Contains(page, "remaining monthly amount is 99 DKK") {
 		t.Fatal("the customer cannot review both choices during notice")
 	}
 	for range 2 {
@@ -56,7 +56,7 @@ func TestAddonEndDuringHostingNotice(t *testing.T) {
 	if gross := monthCharge(t, b, last); gross != 9900 {
 		t.Fatalf("last hosting month costs %d, want 9900", gross)
 	}
-	if da := receipt(t, b, "da"); !strings.Contains(da, "Månedsbeløb fra "+monthPeriod(last)+"</dt><dd>99 DKK") || strings.Contains(da, `name="addon" value="statistics"`) {
+	if da := receipt(t, b, "da"); !strings.Contains(da, "Månedsbeløb fra "+monthPeriod(last)+"</dt><dd>99 DKK") || strings.Contains(da, `end=statistics"`) {
 		t.Fatal("the receipt does not reflect the add-on end during notice")
 	}
 }
@@ -87,7 +87,7 @@ func TestAddonEndOnTheInvoicePath(t *testing.T) {
 		t.Fatalf("an add-on the order does not bill monthly was ended: %d", status)
 	}
 	_, receipt, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, "")
-	if !strings.Contains(receipt, "Visitor statistics: 75 DKK a month, included above, ended after "+this) || strings.Contains(receipt, `name="addon" value="statistics"`) {
+	if !strings.Contains(receipt, "Visitor statistics: 75 DKK a month, included above, ended after "+this) || strings.Contains(receipt, `end=statistics"`) {
 		t.Fatal("the receipt does not show the ended add-on, or still offers to end it")
 	}
 	var order string

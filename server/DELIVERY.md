@@ -111,9 +111,9 @@ host, check that the robots setting and sitemap match that choice.
 
 | On the request                    | Action and result                                                                                                                                                                                                                                                                                                                             |
 |-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Customer handoff**              | Record only work received and usable. For full delivery choose **All of the work**, describe it privately and choose **Record delivered work**. For a [linked change](../docs/adr/0032-client-work-queue.md#stops), review the pull request and use **Confirm customer handoff**. Verify **Delivered to you**.                                |
+| **Review delivery**               | Record only work received and usable. Review the [linked pull request](../docs/adr/0032-client-work-queue.md#stops) or describe the delivery privately. For part of the work, choose **Only part of the work was delivered**, then **Record partial delivery**.                                                                               |
+| **Mark as delivered**             | This also records [completion of the order][end]. Without **It works**, tick the final decision first. It binds businesses only. Withdrawal ends for fully performed early-start work. Hosting and Pace keep their own rights. Verify **Delivered, hosting runs** for hosted work.                                                            |
 | **Give feedback on the delivery** | Ask for confirmation and final polish. **Send feedback** works once. Verify **Your feedback was received** and **Customer feedback** in the [two views](CUSTOMER-IDENTITY.md#check-the-signed-in-portal). For **There is a problem** or **I have a question**, get details, resolve it and **Mark the answer as dealt with**. Check the date. |
-| **Order and billing**             | Once all agreed work is delivered, choose [Mark the whole project complete][end]. Without **It works**, tick the final decision first. It binds businesses only. Check the completion date. Withdrawal ends for fully performed early-start work. Hosting and Pace keep their own rights.                                                     |
 | **Download the code**             | Check [Download zip file][code] from full handoff onward. It gives source only. Payment transfers our rights in custom code and design under the [terms]. Open source keeps its license.                                                                                                                                                      |
 
 ## 8. Follow up on hosting
@@ -123,11 +123,14 @@ Bill in advance from the first of the month after ordering. In Denmark,
 [Pace](BILLING.md#pace-and-fair-use) ordered with the project starts the month
 after completion. Check the emailed month as cards may start later. For later
 orders use **Review monthly price**, then **Order with obligation to pay**.
-[Add a feature][features] carries no fixed date. Agree any higher hosting
+[Ask for a change][features] carries no fixed date. Agree any higher hosting
 price before work or billing changes.
 
-Under **Review ending hosting**, confirm and choose **End monthly billing**.
-Check the receipt. [Billing ends][end] after the current billing month.
+Under **End or cancel**, the customer chooses **Review ending hosting**.
+Check the last day shown on the confirmation button. Check the receipt.
+[Billing ends][end] after the current billing month. To end hosting ourselves,
+choose **End hosting and monthly payments**, select the last billed month
+and **Review the end date**. Check the notice period and email before confirming.
 Verify that charges stop and, for cards, that Stripe confirms the end.
 If we end hosting, give agreed written notice and refund overpayment at once.
 Pace ends with hosting. Cancel features yet to start. Send the agreed free

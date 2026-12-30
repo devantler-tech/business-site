@@ -55,6 +55,10 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
 		!strings.Contains(body, `href="/portal/operator/customers?lang=en&amp;workspace=fixture-client"`) {
 		t.Fatalf("support did not show the selected workspace state: %d %s", status, body)
 	}
+	checkWorkspaceMenu(t, body, "en", true)
+	if strings.Count(body, "<form") != 1 || strings.Contains(body, "client-task-navigation") {
+		t.Error("read-only support must allow only operator sign out")
+	}
 	if !strings.Contains(body, "<strong>Other requests</strong>") {
 		t.Errorf("support did not show the English label for an other request")
 	}
@@ -80,6 +84,7 @@ func TestOperatorSupportViewKeepsOperatorAndCustomerBoundaries(t *testing.T) {
 	if status != http.StatusOK || !strings.Contains(body, "<strong>Andre opgaver</strong>") {
 		t.Errorf("support did not show the Danish label for an other request: %d", status)
 	}
+	checkWorkspaceMenu(t, body, "da", true)
 	if status, body, _ := b.request("GET", "/portal/", nil, ""); status != http.StatusOK || !strings.Contains(body, "Operator workspace") {
 		t.Fatal("support changed the operator session")
 	}

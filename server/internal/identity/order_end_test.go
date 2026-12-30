@@ -209,7 +209,7 @@ func TestPrivateCardEarlierEndNeedsItsOwnConfirmation(t *testing.T) {
 func operatorEndForm(t *testing.T, b *browserFixture, subject string) (url.Values, string) {
 	t.Helper()
 	_, body, f := operatorOrderForm(t, b, subject)
-	if !strings.Contains(body, "End monthly billing") {
+	if !strings.Contains(body, "end=choose") || strings.Contains(body, `action="`+orderEndPath+`"`) {
 		t.Fatal("operator page offers no end form")
 	}
 	return f, body
@@ -222,6 +222,7 @@ func endForm(f url.Values, month time.Time) url.Values {
 		g[k] = v
 	}
 	g.Set("last_month", month.Format("2006-01"))
+	g.Set("confirmation", month.Format("2006-01"))
 	return g
 }
 
@@ -499,7 +500,7 @@ func TestPrivateCardSubscriptionEndedByStripe(t *testing.T) {
 	}
 	triageSignIn(t, b, "stripe-end-operator", "operator-workspace", "operator")
 	_, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
-	if !strings.Contains(body, "Monthly billing ends after 2027-03 · Stripe ended the subscription") || strings.Contains(body, "End monthly billing") || strings.Contains(body, "Ask Stripe again") {
+	if !strings.Contains(body, "Monthly billing ends after 2027-03 · Stripe ended the subscription") || strings.Contains(body, "End monthly billing") || strings.Contains(body, "end=hosting") || strings.Contains(body, "Ask Stripe again") {
 		t.Fatal("operator page does not show Stripe's end")
 	}
 }

@@ -214,6 +214,8 @@ func (b *browser) writeOpeningHours(w http.ResponseWriter, r *http.Request, stat
 		return
 	}
 	page := b.hoursFrame(r, id)
+	page.ClientTasks = b.clientTasks(ctx, "requests")
+	page.ClientTasks.Current = "location"
 	page.Hours, page.Revision, page.Saved = hours, currentRevision, currentRevision != ""
 	page.Other, page.OtherForm = comingOtherDays(days), newOtherDayForm(languages)
 	page.Today, page.LastOtherDay = newsToday().Format(time.DateOnly), newsToday().AddDate(2, 0, 0).Format(time.DateOnly)

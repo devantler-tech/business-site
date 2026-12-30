@@ -196,6 +196,8 @@ func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	page := b.websiteMaterialsFrame(r, id)
+	page.ClientTasks = b.clientTasks(ctx, "requests")
+	page.ClientTasks.Current = "location"
 	page.Photos = websitePhotosForPage(r, page.Path, problem, photos)
 	page.websiteMaterials, page.Revision, page.Completed = materials.websiteMaterials, materials.revision, materials.completed
 	page.HasLogo = materials.hasLogo
