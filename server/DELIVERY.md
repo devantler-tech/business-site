@@ -11,13 +11,13 @@ Use [a local post][post] and the starter's test mailbox. Skip remote steps.
 
 ## 1. Check when work can begin
 
-| On the request | Check before starting |
-| --- | --- |
-| **Client acceptance** | Match **Current acceptance** to the **Offer version** in **Order reference**. Check the agreed pages, hosting and extras against the [offer](https://devantler.tech/websites/). |
-| **Order and billing** | Look for an **Order ID** after [Order with obligation to pay](BILLING.md#orders-one-collection-path). Check **Order confirmation** shows **sent** for the [original agreement](WORK-ELIGIBILITY.md#current-evidence) with terms and withdrawal form. This confirms acceptance by the mail service. |
-| **Accepted proposal** | Verify the first required charge is **paid** in full with no refund, dispute or withdrawal. Resolve any [VAT check](BILLING.md#customers-in-other-eu-countries). |
-| Start | Respect the schedule and [advertised start](https://devantler.tech/). New orders require an express request to start within the withdrawal period. With it, work can begin once these checks pass. For an older **No early start** order, wait for [eligibility](WORK-APPROVALS.md#exact-evidence-and-lifetime) after that period. |
-| **Agreed delivery** | Check both pages for the [order date in Denmark plus agreed calendar days](REQUESTS.md#operator-review). Waiting for payment or input does not reset it. If late, tell the customer when to expect the site. |
+| On the request        | Check before starting                                                                                                                                                                                                                                                                                                              |
+|-----------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Client acceptance** | Match **Current acceptance** to the **Offer version** in **Order reference**. Check the agreed pages, hosting and extras against the [offer](https://devantler.tech/websites/).                                                                                                                                                    |
+| **Order and billing** | Look for an **Order ID** after [Order with obligation to pay](BILLING.md#orders-one-collection-path). Check **Order confirmation** shows **sent** for the [original agreement](WORK-ELIGIBILITY.md#current-evidence) with terms and withdrawal form. This confirms acceptance by the mail service.                                 |
+| **Accepted proposal** | Verify the first required charge is **paid** in full with no refund, dispute or withdrawal. Resolve any [VAT check](BILLING.md#customers-in-other-eu-countries).                                                                                                                                                                   |
+| Start                 | Respect the schedule and [advertised start](https://devantler.tech/). New orders require an express request to start within the withdrawal period. With it, work can begin once these checks pass. For an older **No early start** order, wait for [eligibility](WORK-APPROVALS.md#exact-evidence-and-lifetime) after that period. |
+| **Agreed delivery**   | Check both pages for the [order date in Denmark plus agreed calendar days](REQUESTS.md#operator-review). Waiting for payment or input does not reset it. If late, tell the customer when to expect the site.                                                                                                                       |
 
 ## 2. Create and record the repository
 
@@ -46,19 +46,19 @@ Match the [order](BILLING.md#add-ons). Monthly extras require hosting.
 Resolve gaps before counting an extra as delivered. For a payment site,
 finish the text and turn off draft mode before generating the sharing image.
 
-| Add-on | Where to start and what to verify |
-| --- | --- |
-| `contact-form` | [svelte-site-form](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site-form/docs/CONTACT-FORM.md) sends to the agreed mailbox. Check receipt. An outside host needs Node and its own sender. |
-| `payments` | [svelte-site-payments](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site-payments/docs/PAYMENTS.md#setup) includes the form. It needs the seller's terms and Stripe account. Check a sandbox purchase and the seller's email. |
-| `language` | Keep `['da', 'en']` in `src/lib/text.ts` for English with Danish. Use `['da']` for Danish alone. [Add the supplied texts](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md#add-a-language) under `src/lib/text/<language>/`. Check every page and form reply. |
-| `news` | Connect [portal news](REQUESTS.md#news-on-a-customers-website) to the [news workflow](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/NEWS.md#fetch-them-every-hour). Outside hosts must deploy merged posts. Check a picture post and its removal in every language. |
-| `migration` | [Move the approved content](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/MOVE.md#move-a-website) and check the old addresses reach the right pages. |
-| `seo` | Once live and searchable, follow [search registration][search]. Verify Google ownership and sitemap, and Bing submission. Never promise a ranking. |
-| `statistics` | Check the [processing schedule](https://github.com/devantler-tech/business-site/issues/1501). [Site support](https://github.com/devantler-tech/application-template/issues/480) and [platform setup](https://github.com/devantler-tech/platform/issues/8573) are still open. |
-| `email` | The [platform sender](https://github.com/devantler-tech/platform/blob/main/docs/TENANTS.md#11-sending-email) reaches one owner mailbox. Other recipients need [domain mail](https://github.com/devantler-tech/platform/issues/8949). |
-| `pace-slow` | Verify Slow [Pace](BILLING.md#pace-and-fair-use) on the order. |
-| `pace-medium` | Verify Medium [Pace](BILLING.md#pace-and-fair-use) on the order. |
-| `pace-fast` | Verify Fast [Pace](BILLING.md#pace-and-fair-use) on the order. |
+| Add-on         | Where to start and what to verify                                                                                                                                                                                                                                                                                |
+|----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `contact-form` | [svelte-site-form](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site-form/docs/CONTACT-FORM.md) sends to the agreed mailbox. Check receipt. An outside host needs Node and its own sender.                                                                                     |
+| `payments`     | [svelte-site-payments](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site-payments/docs/PAYMENTS.md#setup) includes the form. It needs the seller's terms and Stripe account. Check a sandbox purchase and the seller's email.                                                  |
+| `language`     | Keep `['da', 'en']` in `src/lib/text.ts` for English with Danish. Use `['da']` for Danish alone. [Add the supplied texts](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md#add-a-language) under `src/lib/text/<language>/`. Check every page and form reply. |
+| `news`         | Connect [portal news](REQUESTS.md#news-on-a-customers-website) to the [news workflow](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/NEWS.md#fetch-them-every-hour). Outside hosts must deploy merged posts. Check a picture post and its removal in every language.   |
+| `migration`    | [Move the approved content](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/MOVE.md#move-a-website) and check the old addresses reach the right pages.                                                                                                                  |
+| `seo`          | Once live and searchable, follow [search registration][search]. Verify Google ownership and sitemap, and Bing submission. Never promise a ranking.                                                                                                                                                               |
+| `statistics`   | Check the [processing schedule](https://github.com/devantler-tech/business-site/issues/1501). [Site support](https://github.com/devantler-tech/application-template/issues/480) and [platform setup](https://github.com/devantler-tech/platform/issues/8573) are still open.                                     |
+| `email`        | The [platform sender](https://github.com/devantler-tech/platform/blob/main/docs/TENANTS.md#11-sending-email) reaches one owner mailbox. Other recipients need [domain mail](https://github.com/devantler-tech/platform/issues/8949).                                                                             |
+| `pace-slow`    | Verify Slow [Pace](BILLING.md#pace-and-fair-use) on the order.                                                                                                                                                                                                                                                   |
+| `pace-medium`  | Verify Medium [Pace](BILLING.md#pace-and-fair-use) on the order.                                                                                                                                                                                                                                                 |
+| `pace-fast`    | Verify Fast [Pace](BILLING.md#pace-and-fair-use) on the order.                                                                                                                                                                                                                                                   |
 
 Portal news supports Danish, English or both. Under **News on the website**,
 set **Languages of the website** and **Address of the website**, then **Open
@@ -95,12 +95,12 @@ After review, match the build to the scope. Help connect the
 
 ## 7. Record delivery and complete the order
 
-| On the request | Action and result |
-| --- | --- |
-| **Customer handoff** | Record only work received and usable. For full delivery choose **All of the work**, describe it privately and choose **Record delivered work**. For a [linked change](../docs/adr/0032-client-work-queue.md#stops), review the pull request and use **Confirm customer handoff**. Verify **Delivered to you**. |
+| On the request                    | Action and result                                                                                                                                                                                                                                                                                                                             |
+|-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Customer handoff**              | Record only work received and usable. For full delivery choose **All of the work**, describe it privately and choose **Record delivered work**. For a [linked change](../docs/adr/0032-client-work-queue.md#stops), review the pull request and use **Confirm customer handoff**. Verify **Delivered to you**.                                |
 | **Give feedback on the delivery** | Ask for confirmation and final polish. **Send feedback** works once. Verify **Your feedback was received** and **Customer feedback** in the [two views](CUSTOMER-IDENTITY.md#check-the-signed-in-portal). For **There is a problem** or **I have a question**, get details, resolve it and **Mark the answer as dealt with**. Check the date. |
-| **Order and billing** | Once all agreed work is delivered, choose [Mark the whole project complete][end]. Without **It works**, tick the final decision first. It binds businesses only. Check the completion date. Withdrawal ends for fully performed early-start work. Hosting and Pace keep their own rights. |
-| **Download the code** | Check [Download zip file][code] from full handoff onward. It gives source only. Payment transfers our rights in custom code and design under the [terms]. Open source keeps its license. |
+| **Order and billing**             | Once all agreed work is delivered, choose [Mark the whole project complete][end]. Without **It works**, tick the final decision first. It binds businesses only. Check the completion date. Withdrawal ends for fully performed early-start work. Hosting and Pace keep their own rights.                                                     |
+| **Download the code**             | Check [Download zip file][code] from full handoff onward. It gives source only. Payment transfers our rights in custom code and design under the [terms]. Open source keeps its license.                                                                                                                                                      |
 
 ## 8. Follow up on hosting
 
