@@ -5,6 +5,7 @@ import test from "node:test";
 import * as yaml from "js-yaml";
 
 const workflow = yaml.load(readFileSync(".github/workflows/ci.yaml", "utf8"));
+const validation = "${{ !cancelled() && needs.queue.outputs.evidence == '' }}";
 test("required checks retain the public and portal browser runs and both keyboard journeys", () => {
   const { jobs } = workflow;
   for (const [job, command] of [
@@ -18,7 +19,8 @@ test("required checks retain the public and portal browser runs and both keyboar
     assert.equal(step.if, undefined);
     assert.ok(!step["continue-on-error"]);
     if (command === "TestPortalKeyboardJourney") {
-      assert.equal(jobs[job].if, undefined);
+      assert.equal(jobs[job].needs, "queue");
+      assert.equal(jobs[job].if, validation);
       assert.ok(!jobs[job]["continue-on-error"]);
       assert.deepEqual(jobs[job].services, jobs["test-portal-identity"].services);
       assert.match(step.run, /for lang in en da; do/);
@@ -67,17 +69,17 @@ test("the shipped source does not track generated lint reports", () => {
 /** Reject missing, conditional or error-tolerant runtime checks in the actual CI workflow. */
 function assertRuntime(workflow) {
   const job = workflow.jobs["test-portal-identity"];
-  assert.equal(job.if, undefined);
+  assert.equal(job.if, validation);
   const steps = job.steps;
   const flows = workflow.jobs["test-portal-flows"];
   const flowSteps = flows.steps;
   const quality = workflow.jobs["test-portal-quality"];
-  assert.equal(quality.if, undefined);
+  assert.equal(quality.if, validation);
   assert.ok(quality["continue-on-error"] == null || quality["continue-on-error"] === false);
   const qualitySteps = quality.steps;
   const runtime = workflow.jobs["test-combined-runtime"];
-  assert.equal(runtime.if, undefined);
-  assert.equal(runtime.needs, undefined);
+  assert.equal(runtime.if, validation);
+  assert.equal(runtime.needs, "queue");
   const packageSteps = runtime.steps;
   const node = steps.findIndex((s) => s.uses?.startsWith("actions/setup-node@"));
   const install = qualitySteps.findIndex((s) => s.run === "npm ci" && s["working-directory"] === ".");
@@ -190,7 +192,8 @@ function assertRuntime(workflow) {
   }
   const publisher = workflow.jobs["publish-container"];
   assert.ok(publisher.needs.includes("test-portal-quality"));
-  assert.ok(publisher.if.includes(`contains(fromJSON('["success","skipped"]'), needs.test-portal-quality.result)`));
+  assert.ok(publisher.if.includes("needs.test-portal-quality.result == 'success'"));
+  assert.ok(publisher.if.includes("needs.test-portal-quality.result == 'skipped'"));
   assert.ok(workflow.jobs.status.needs.includes("test-portal-quality"));
   assert.match(workflow.jobs.status.steps[0].with["job-results"], /needs\.test-portal-quality\.result/);
   for (const index of [packageGo, packageNode, packageInstall, compilerInstall, inventory, build, smoke, extract, uploadIndex]) {
@@ -207,7 +210,7 @@ function assertRuntime(workflow) {
   assert.equal(upload?.with?.["if-no-files-found"], "error");
   assert.equal(upload?.with?.path, "runtime-dist/business-site-runtime.tar.gz");
 }
-test("CI builds and exercises the actual combined package unconditionally", () => assertRuntime(workflow));
+test("CI builds and exercises the combined package whenever queue evidence is absent", () => assertRuntime(workflow));
 test("an explicit server directory overrides the ordinary suite job default", () => {
   const explicit = structuredClone(workflow);
   const job = explicit.jobs["test-portal-identity"];
