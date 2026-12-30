@@ -1149,3 +1149,11 @@ existing operator mail queue accepts one confirmation notice per request. The
 customer's confirmation writes both records in the same transaction. The
 migration sends no mail and turns on no feature. Apply v150 to both stores before
 deploying the runtime.
+
+## v151 stores one private logo with the website materials
+
+`portal_website_materials.logo` starts empty. It holds a normalized PNG up to
+512 KiB. The web role can replace it alongside the other materials fields. The
+existing withdrawal, delivery retention and order deletion remove the same
+materials row, including its logo. The migration turns on no feature. Apply
+v151 to both stores before deploying the runtime.

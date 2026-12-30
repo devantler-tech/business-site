@@ -205,6 +205,8 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			// A 1,200-character Unicode brief can expand under native form encoding, and
 			// so can an answer of 1,000 characters.
 			requestPath, requestPrefix := strings.CutPrefix(r.URL.Path, "/portal/requests/")
+			logoID, logoForm := strings.CutSuffix(requestPath, "/materials/logo")
+			logoUpload := r.Method == http.MethodPost && requestPrefix && logoForm && opaqueRequestID.MatchString(logoID)
 			editID, editPath := strings.CutSuffix(requestPath, "/edit")
 			answerID, answerPath := strings.CutSuffix(requestPath, "/progress-answer")
 			requestText := r.Method == http.MethodPost && requestPrefix && (editPath && opaqueRequestID.MatchString(editID) || answerPath && opaqueRequestID.MatchString(answerID))
@@ -219,6 +221,14 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				// encode each as four percent-escaped UTF-8 bytes. The page makes a picture
 				// smaller than 2 MB before it sends it.
 				limit = (256 + 2048) * 1024
+				withFile = strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
+			}
+			if logoUpload {
+				if !s.websiteMaterialsReady(r.Context()) {
+					http.NotFound(w, r)
+					return
+				}
+				limit = websiteLogoUploadLimit + 4096
 				withFile = strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
 			}
 			if materialsID, materialsForm := strings.CutSuffix(requestPath, "/materials"); r.Method == http.MethodPost && requestPrefix && materialsForm && opaqueRequestID.MatchString(materialsID) {
@@ -253,10 +263,14 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				b.render(w, r, 403, "error", "", "")
 				return
 			}
-			// Only the news of a website can come with a file. The CSRF check reads its token from
-			// the parsed form.
+			// The CSRF check reads its token from the parsed upload form.
 			if withFile {
 				if err := r.ParseMultipartForm(limit); err != nil {
+					var tooLarge *http.MaxBytesError
+					if logoUpload && errors.As(err, &tooLarge) {
+						writeLogoUploadTooLarge(w, r)
+						return
+					}
 					b.render(w, r, http.StatusBadRequest, "error", "", "")
 					return
 				}
@@ -565,6 +579,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/materials", b.showWebsiteMaterials)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/materials", b.submitWebsiteMaterials)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/materials/complete", b.completeWebsiteMaterials)
+	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/materials/logo", b.showWebsiteLogo)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/materials/logo", b.submitWebsiteLogo)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/edit", b.editRequest)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/edit", b.submitRequestRevision)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/agreement", b.downloadOrderAgreement)

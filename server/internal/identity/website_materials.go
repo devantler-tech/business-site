@@ -28,8 +28,8 @@ type websiteMaterials struct {
 
 type storedWebsiteMaterials struct {
 	websiteMaterials
-	order, revision string
-	completed       bool
+	order, revision    string
+	completed, hasLogo bool
 }
 
 func (s *Foundation) websiteMaterialsReady(ctx context.Context) bool {
@@ -61,13 +61,21 @@ func websiteMaterialsOffered(ctx context.Context, db queryRower, id, client stri
 	return offered, nil
 }
 
+func requireWebsiteMaterials(ctx context.Context, db queryRower, id, client string) error {
+	offered, err := websiteMaterialsOffered(ctx, db, id, client)
+	if err == nil && !offered {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+
 func readWebsiteMaterials(ctx context.Context, db queryRower, id, client string) (storedWebsiteMaterials, error) {
 	var stored storedWebsiteMaterials
 	err := db.QueryRow(ctx, websiteMaterialsOrder+`SELECT o.id,coalesce(m.revision,''),
  coalesce(m.business,''),coalesce(m.services,''),coalesce(m.contact,''),coalesce(m.other,''),
- EXISTS (SELECT 1 FROM portal_website_materials_completions c WHERE c.order_id=o.id)
+ EXISTS (SELECT 1 FROM portal_website_materials_completions c WHERE c.order_id=o.id),m.logo IS NOT NULL
  FROM materials_order o LEFT JOIN portal_website_materials m ON m.order_id=o.id`, id, client).
-		Scan(&stored.order, &stored.revision, &stored.Business, &stored.Services, &stored.Contact, &stored.Other, &stored.completed)
+		Scan(&stored.order, &stored.revision, &stored.Business, &stored.Services, &stored.Contact, &stored.Other, &stored.completed, &stored.hasLogo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return stored, err
 	}
@@ -139,19 +147,15 @@ func (s *Foundation) finishWebsiteMaterials(ctx context.Context, p Principal, tx
 				return err
 			}
 		}
-		offered, err := websiteMaterialsOffered(ctx, tx, id, client)
-		if err == nil && !offered {
-			return pgx.ErrNoRows
-		}
-		return err
+		return requireWebsiteMaterials(ctx, tx, id, client)
 	})
 }
 
 type websiteMaterialsPage struct {
 	pageData
 	websiteMaterials
-	Path, Back, Revision, Problem, CompletionProblem string
-	Saved, GuidePublished, Completed                 bool
+	Path, Back, Revision, Problem, CompletionProblem, LogoProblem string
+	Saved, GuidePublished, Completed, HasLogo, LogoSaved          bool
 }
 
 func (b *browser) websiteMaterialsFrame(r *http.Request, id string) websiteMaterialsPage {
@@ -188,11 +192,15 @@ func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, 
 	}
 	page := b.websiteMaterialsFrame(r, id)
 	page.websiteMaterials, page.Revision, page.Completed = materials.websiteMaterials, materials.revision, materials.completed
+	page.HasLogo = materials.hasLogo
 	if problem == "completion" {
 		page.CompletionProblem = problem
+	} else if logoProblem, isLogoError := strings.CutPrefix(problem, "logo-"); isLogoError {
+		page.LogoProblem = logoProblem
 	} else {
 		page.Problem = problem
 	}
+	page.LogoSaved = page.HasLogo && page.LogoProblem == "" && r.URL.Query().Get("logo") == "saved"
 	if submitted != nil {
 		page.websiteMaterials, page.Revision = *submitted, revision
 	}
@@ -202,27 +210,21 @@ func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, 
 		b.triageError(w, r, ErrDenied)
 		return
 	}
-	offered, err := websiteMaterialsOffered(ctx, b.foundation.pool, id, client)
-	if err != nil {
-		b.triageError(w, r, err)
-		return
-	}
-	if !offered {
-		http.NotFound(w, r)
+	if b.websiteEditorReadFailed(w, r, requireWebsiteMaterials(ctx, b.foundation.pool, id, client)) {
 		return
 	}
 	b.writeRequestDocument(w, r.WithContext(ctx), status, &document, snapshot, client)
 }
 
 func (b *browser) submitWebsiteMaterials(w http.ResponseWriter, r *http.Request) {
-	b.websiteMaterialsDecision(w, r, false)
+	b.websiteMaterialsDecision(w, r, b.saveWebsiteMaterialsForm)
 }
 
 func (b *browser) completeWebsiteMaterials(w http.ResponseWriter, r *http.Request) {
-	b.websiteMaterialsDecision(w, r, true)
+	b.websiteMaterialsDecision(w, r, b.confirmWebsiteMaterials)
 }
 
-func (b *browser) websiteMaterialsDecision(w http.ResponseWriter, r *http.Request, complete bool) {
+func (b *browser) websiteMaterialsDecision(w http.ResponseWriter, r *http.Request, apply func(context.Context, http.ResponseWriter, *http.Request, string, Principal, workResponseCheck)) {
 	id := r.PathValue("id")
 	if !opaqueRequestID.MatchString(id) {
 		http.NotFound(w, r)
@@ -233,11 +235,7 @@ func (b *browser) websiteMaterialsDecision(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	if complete {
-		b.confirmWebsiteMaterials(ctx, w, r, id, principal, check)
-		return
-	}
-	b.saveWebsiteMaterialsForm(ctx, w, r, id, principal, check)
+	apply(ctx, w, r, id, principal, check)
 }
 
 func (b *browser) saveWebsiteMaterialsForm(ctx context.Context, w http.ResponseWriter, r *http.Request, id string, principal Principal, check workResponseCheck) {
