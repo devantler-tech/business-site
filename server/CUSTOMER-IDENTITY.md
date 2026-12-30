@@ -725,7 +725,7 @@ and each step that passed. A real Chrome browser then walks these steps:
    number.
 10. The operator gets an email about the request, the accepted offer and the order. The emails show
     nothing from the customer.
-11. The operator publishes an update, and the customer sees it on the order.
+11. The operator publishes an update. The customer sees it on the order, with the delivery date from the accepted offer.
 12. After too many wrong passwords the customer's account is locked. Once it is unlocked, the same
     password and authenticator work again.
 13. The customer has lost their phone. Once the old authenticator is removed, they add a new one
