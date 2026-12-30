@@ -221,7 +221,7 @@ func (b *browser) openInvoice(w http.ResponseWriter, r *http.Request) {
 	}
 	invoice, err := paidInvoice(ctx, b.foundation.cardBilling().Stripe, reference)
 	if err != nil || !stripe.OwnURL(invoice.PDF) {
-		b.triageError(w, r, errTriageStorage)
+		b.render(w, r, http.StatusServiceUnavailable, invoiceUnavailable, "", "")
 		return
 	}
 	if !b.foundation.requestsReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, client, "client", b.foundation.pool) {
