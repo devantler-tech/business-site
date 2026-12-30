@@ -1231,9 +1231,23 @@ A rollback closes the delivery gate. Preserve checks, answers and work events.
 Old readers do not know that a finished Pace feature can free a place. Keep
 the queue off on older runtimes until open features have been reconciled.
 
-## v158 reserves an order while its card payment pages are prepared
+## v158 records questions on a lease
 
-Apply v158 to the live and practice stores before deploying the runtime.
+Apply to the live and practice stores after v157 and before the runtime.
+The three empty tables for drafts, reviews and replies follow the lease and
+work events on deletion. They contain private text. The runtime has no direct
+table access. It can execute `portal_ask_work`, `portal_pending_question`,
+`portal_review_question`, `portal_question_history` and `portal_answer_question`.
+Only owner routines can invoke the new overload of
+`portal_release_work_checked` to validate a draft or make a checked hold.
+The web signature stays the same. Notices reuse the v157 queue.
+
+Turning questions off hides the conversation and stops new emails. Reconcile
+existing holds from the operator view before rolling back. Keep the records.
+
+## v159 reserves an order while its card payment pages are prepared
+
+Apply v159 to the live and practice stores before deploying the runtime.
 `portal_card_checkout_preparations` starts empty. It stores one temporary
 reservation per order, so a customer request and a recovery worker can share
 the same saved checkout pages. Reservations expire if a process stops. The

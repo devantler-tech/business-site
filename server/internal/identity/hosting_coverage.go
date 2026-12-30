@@ -104,11 +104,13 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 	}
 	if (page.AcceptanceEnabled && !b.foundation.acceptanceReady(ctx)) ||
 		(len(page.Deliveries) > 0 && (!b.foundation.deliveryReady(ctx) || !b.foundation.triageReady(ctx))) ||
+		(len(page.Questions.Rows) > 0 && (!b.foundation.questionsReady(ctx) || !b.foundation.triageReady(ctx))) ||
 		(periods && !b.foundation.hostingCoverageReady(ctx)) ||
 		(page.HostedDomain != nil && !b.foundation.hostedDomainReady(ctx)) ||
 		((page.Progress.Website != nil || len(page.WebsiteAlerts) > 0) && !b.foundation.websiteReady(ctx)) ||
 		((page.Progress.Key != "" || len(page.Progress.Updates) > 0) && !b.foundation.projectProgressReady(ctx)) ||
 		!b.foundation.workStopsCurrent(ctx, &page) ||
+		!b.foundation.inboxStopsCurrent(ctx, operator, page.InboxStops) ||
 		!b.durableSnapshotAllowed(ctx, snapshot, client, "operator", b.foundation.pool) {
 		b.triageError(w, r, ErrDenied)
 		return

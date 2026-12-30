@@ -793,9 +793,16 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			b.triageError(w, r, err)
 			return
 		}
-		if page.AwaitingDelivery() {
-			// A reply to an earlier update cannot confirm this delivery.
-			page.Progress.Status = "awaiting-input"
+		page.Questions, err = b.foundation.questionViews(ctx, p, id, client, false)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		if page.AwaitingDelivery() || page.AwaitingQuestion() {
+			// An earlier update must not compete with the current question or delivery.
+			if page.Order != nil {
+				page.Progress.Status = "awaiting-input"
+			}
 			page.Progress.Answerable = false
 		}
 	}
@@ -811,6 +818,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
 		!b.foundation.workRepliesCurrent(ctx, &page) ||
 		(len(page.Deliveries) > 0 && !b.foundation.deliveryReady(ctx)) ||
+		(len(page.Questions.Rows) > 0 && !b.foundation.questionsReady(ctx)) ||
 		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
 		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
@@ -880,6 +888,7 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 type requestPageData struct {
 	pageData
 	Deliveries        []deliveryView
+	Questions         questionHistory
 	Progress          projectProgressPage
 	CodeOffered       bool // the customer can download the project's code
 	NewsOffered       bool // the customer can write news for the website
@@ -1058,6 +1067,12 @@ func (p requestPageData) requests(cancelled bool) []projectRequest {
 func (p requestPageData) AwaitingDelivery() bool {
 	return slices.ContainsFunc(p.Deliveries, func(d deliveryView) bool {
 		return d.Class == "project" && d.State == "waiting"
+	})
+}
+
+func (p requestPageData) AwaitingQuestion() bool {
+	return slices.ContainsFunc(p.Questions.Rows, func(q questionView) bool {
+		return q.State == "waiting" && q.Question != "" && q.Answer == "" && q.Answered == nil
 	})
 }
 

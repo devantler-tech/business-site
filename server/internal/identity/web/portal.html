@@ -248,10 +248,11 @@
   {{$url := printf "%s/requests/%s?lang=%s" root .ID $.Lang}}
   <section class="project-next" aria-label="{{.Title}}">
     <div>
-      <h2><a href="{{$url}}{{if .AwaitingDelivery}}#work-delivery{{else if .ProjectProgress}}#project-progress{{end}}">{{if $single}}{{.Stage}}{{else}}{{.Title}}{{end}}</a></h2>
+      <h2><a href="{{$url}}{{if .AwaitingDelivery}}#work-delivery{{else if .AwaitingQuestion}}#work-questions{{else if .ProjectProgress}}#project-progress{{end}}">{{if $single}}{{.Stage}}{{else}}{{.Title}}{{end}}</a></h2>
       {{if not $single}}<p>{{.Stage}}</p>{{end}}
     </div>
-    {{$waiting := .AwaitingDelivery}}{{if $waiting}}<a class="button" href="{{$url}}#work-delivery">{{$.Words "Check your project" "Tjek dit projekt"}}</a>
+    {{$waiting := or .AwaitingDelivery .AwaitingQuestion}}{{if .AwaitingDelivery}}<a class="button" href="{{$url}}#work-delivery">{{$.Words "Check your project" "Tjek dit projekt"}}</a>
+    {{else if .AwaitingQuestion}}<a class="button" href="{{$url}}#work-questions">{{$.Words "Answer the question" "Svar på spørgsmålet"}}</a>
     {{end}}{{with .Website}}<a {{if not $waiting}}class="button" {{end}}href="{{.Address}}" rel="noreferrer">{{$.Words "Visit website" "Se hjemmeside"}}</a>{{end}}
     {{if .CanChange}}<a {{if not $waiting}}class="button operator-secondary" {{end}}href="{{root}}/requests/new?lang={{$.Lang}}&amp;project={{.ID}}">{{template "ask-for-change" $.Lang}}</a>{{end}}
     {{if and .Ordered (not .Payment)}}<a {{if not $waiting}}class="button operator-secondary" {{end}}href="{{$url}}#order-payment">{{$.Words "See payments" "Se betalinger"}}</a>{{end}}
@@ -272,7 +273,7 @@
   {{if or .NextOffer .RecentRequests .NextAppointment -}}
   <p><a class="button operator-secondary" href="{{root}}/requests/new?lang={{.Lang}}">{{$new}}</a></p>
   {{else -}}
-  {{/* cspell:words følge */ -}}
+  {{/* cspell:words følge spørgsmålet */ -}}
   <p>{{.Words "Tell us about your project. You can follow it under Projects." "Fortæl os om dit projekt. Du kan følge det under Projekter."}}</p>
   <p><a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{$new}}</a></p>
   {{end -}}

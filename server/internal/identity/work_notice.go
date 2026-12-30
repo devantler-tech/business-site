@@ -50,14 +50,20 @@ type workNotice struct {
 
 // A fix can still be delivered on a project the operator closed. Work on
 // a cancelled request or a withdrawn order is never announced.
-const currentDeliveryNotice = ` FROM public.portal_delivery_history() d
- WHERE (d.request_id,d.client_id)=(q.request_id,r.client_id)
- AND (q.event=d.ready_event OR q.event=-d.ready_event AND d.state='waiting')
- AND d.reason='' AND d.details='' AND (d.state='waiting' OR d.state='finished' AND d.class<>'project')
+const activeWorkNotice = `(d.request_id,d.client_id)=(q.request_id,r.client_id)
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=q.request_id
     AND (c.client_subject IS NOT NULL OR d.class<>'maintenance'))
  AND NOT EXISTS (SELECT 1 FROM portal_orders o JOIN portal_order_withdrawals v ON v.order_id=o.id
     WHERE o.client_id=r.client_id AND (o.request_id=r.id OR o.id=r.project_order_id))`
+
+const staleWorkNotice = `q.queued_at<clock_timestamp()-interval '3 days'
+ OR EXISTS (SELECT 1 FROM portal_workspace_settings w WHERE w.workspace_id=r.client_id AND w.closed_at IS NOT NULL)
+ OR NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.client_id=r.client_id AND m.role='client' AND NOT m.revoked)`
+
+const currentDeliveryNotice = ` FROM public.portal_delivery_history() d
+ WHERE ` + activeWorkNotice + `
+ AND (q.event=d.ready_event OR q.event=-d.ready_event AND d.state='waiting')
+ AND d.reason='' AND d.details='' AND (d.state='waiting' OR d.state='finished' AND d.class<>'project')`
 
 // Check the exact attempt again in the UPDATE that claims the email. A
 // replacement, a problem report or an answer while reading contacts wins.
@@ -69,9 +75,7 @@ func (s *Foundation) sendWorkNotices(ctx context.Context, conn *pgx.Conn, m Mail
 		return err
 	}
 	queue := requestMailQueue{table: "portal_work_notices", recordSentAt: true, ready: s.deliveryReady,
-		outdated: `(q.kind='delivery' AND (q.queued_at<clock_timestamp()-interval '3 days'
- OR EXISTS (SELECT 1 FROM portal_workspace_settings w WHERE w.workspace_id=r.client_id AND w.closed_at IS NOT NULL)
- OR NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.client_id=r.client_id AND m.role='client' AND NOT m.revoked)
+		outdated: `(q.kind='delivery' AND (` + staleWorkNotice + `
  OR NOT EXISTS (SELECT 1` + currentDeliveryNotice + `)))`}
 	return sendRequestMails[workNotice](ctx, s, conn, m, queue, progressMailBatch, `SELECT q.request_id,r.client_id,coalesce(r.language,'da'),q.event,
  eligible.project,eligible.summary,eligible.url

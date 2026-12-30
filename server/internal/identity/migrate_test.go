@@ -823,11 +823,16 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
 
 func rewindHostedDomainsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	fixtureExec(t, owner, `DROP TABLE public.portal_card_checkout_preparations;
+ DELETE FROM portal_schema_version WHERE version=159;`)
+	fixtureExec(t, owner, paceLeaseRoutine(workStops, "portal_work_stops")+
+		paceLeaseRoutine(buildRequestReviewSchema(), "portal_release_work_checked")+`DROP FUNCTION `+questionCalls+","+questionRelease+`;
+ DROP TABLE public.portal_work_replies,public.portal_question_reviews,public.portal_question_drafts;
+ DELETE FROM portal_schema_version WHERE version=158;`)
 	fixtureExec(t, owner, reviewAnswerSchema()+`DROP FUNCTION `+deliveryCalls+","+deliveryEventWriter+`;
  ALTER TABLE public.portal_work_events DROP COLUMN release_transaction;
- DROP TABLE public.portal_delivery_answers,public.portal_delivery_checks,public.portal_work_notices,
-  public.portal_card_checkout_preparations;
- DELETE FROM portal_schema_version WHERE version IN (157,158);`)
+ DROP TABLE public.portal_delivery_answers,public.portal_delivery_checks,public.portal_work_notices;
+ DELETE FROM portal_schema_version WHERE version=157;`)
 	rewindRequestReviewFixture(t, owner)
 	rewindProjectApprovalFixture(t, owner)
 	fixtureExec(t, owner, `DROP FUNCTION public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text);

@@ -42,7 +42,7 @@ func (s requestStage) Label(lang string) string {
 		en, da = "Delivered, hosting runs", "Leveret, hosting kører"
 	case "order-recorded":
 		en, da = "Order recorded", "Bestilling registreret"
-	case "delivery-waiting":
+	case "delivery-waiting", "question-waiting":
 		return progressAwaitInput.Label(lang)
 	case "proposal-accepted":
 		en, da = "Proposal accepted", "Tilbud accepteret"
@@ -107,11 +107,20 @@ func (s *Foundation) readRequestStages(ctx context.Context, client string, reque
 	billing := acceptance && s.orderReady(ctx)
 	progress := billing && s.projectProgressReady(ctx)
 	delivery := s.deliveryReady(ctx)
+	questions := s.questionsReady(ctx)
 	ids := make([]string, 0, len(requests))
 	for _, d := range requests {
 		ids = append(ids, d.ID)
 	}
 	stage := requestStageCase("$5", progress)
+	if questions && progress {
+		// Hosted work can continue after an operator closed the original request.
+		// Use the same closure rule as the customer question history.
+		stage = `CASE WHEN o.id IS NOT NULL AND c.client_subject IS NULL AND w.order_id IS NULL AND EXISTS (
+ SELECT 1 FROM public.portal_question_history() h WHERE (h.request_id,h.client_id)=(q.id,q.client_id)
+ AND (c.request_id IS NULL OR h.class='maintenance')
+ AND h.state='waiting' AND h.reason='' AND h.question<>'') THEN 'question-waiting' ELSE ` + stage + ` END`
+	}
 	if delivery && progress {
 		// Home and Projects only need to know whether a reply is due.
 		// The receipt reads the actual change and its current event.
@@ -139,7 +148,8 @@ func (s *Foundation) readRequestStages(ctx context.Context, client string, reque
 	}
 	if len(stages) != len(requests) || sharing && !s.sharingReady(ctx) ||
 		acceptance && !s.acceptanceReady(ctx) || billing && !s.orderReady(ctx) ||
-		progress && !s.projectProgressReady(ctx) || delivery && !s.deliveryReady(ctx) || !s.requestsReady(ctx) {
+		progress && !s.projectProgressReady(ctx) || delivery && !s.deliveryReady(ctx) ||
+		questions && !s.questionsReady(ctx) || !s.requestsReady(ctx) {
 		return nil, ErrDenied
 	}
 	return stages, nil

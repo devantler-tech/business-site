@@ -707,6 +707,37 @@ const deliveryCalls = "public.portal_delivery_history(timestamptz)," +
 
 const deliveryTables = "portal_delivery_checks,portal_delivery_answers,portal_work_notices"
 
+//go:embed work-questions.sql
+var workQuestionsSchema string
+
+const questionCalls = "public.portal_pending_question(text),public.portal_review_question(text,bigint,text,text,text,bigint)," +
+	"public.portal_question_history()," +
+	"public.portal_ask_work(text,bigint,text,bigint,text,text,bigint,text)," +
+	"public.portal_answer_question(text,text,text,text,uuid,bigint,text,boolean,text)"
+
+const questionRelease = "public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint,boolean)"
+
+// A draft only validates a window. A pass or stop uses the same checked
+// release. The web signature always selects the ordinary release path.
+func questionMigration() string {
+	const write = "  BEGIN\n    UPDATE public.portal_work_leases l SET released_at=at"
+	release := paceLeaseRoutine(buildRequestReviewSchema(), "portal_release_work_checked",
+		"SECURITY DEFINER", "SECURITY INVOKER",
+		"observed_revision bigint", "observed_revision bigint, validate_only boolean",
+		write, "  IF validate_only THEN RETURN 'recorded'; END IF;\n"+write,
+		"IF event_kind='ready' THEN", "IF event_kind='ready' OR validate_only IS NOT NULL THEN")
+	return release + "REVOKE ALL ON FUNCTION " + questionRelease + ` FROM PUBLIC;
+CREATE OR REPLACE FUNCTION public.portal_release_work_checked(
+  worker text, held_fence bigint, release_key text, seen bigint, outcome text,
+  release_note text, pull_request text, observed_revision bigint
+) RETURNS text LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+  SELECT public.portal_release_work_checked(worker,held_fence,release_key,seen,outcome,
+    release_note,pull_request,observed_revision,NULL::boolean)
+$$;
+` + workQuestionsSchema + paceLeaseRoutine(workStops, "portal_work_stops",
+		"WHERE s.kind='held'", "WHERE s.kind='held' AND NOT EXISTS (SELECT 1 FROM public.portal_question_reviews v WHERE v.event=s.seq)")
+}
+
 // runtimeGrants is the web role's complete object privilege set after the
 // migrations above, as MIGRATIONS.md documents. A migration that adds
 // or changes runtime access updates this list in the same change; web startup's
@@ -784,6 +815,7 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + maintenanceCalls,
 	"EXECUTE ON FUNCTION " + workQueueCalls,
 	"EXECUTE ON FUNCTION " + deliveryCalls,
+	"EXECUTE ON FUNCTION " + questionCalls,
 	"SELECT,INSERT,UPDATE ON portal_work_notices",
 	"EXECUTE ON FUNCTION " + paceFundedTimeFunction,
 	"EXECUTE ON FUNCTION " + workReadyReleaseFunction,
@@ -857,6 +889,7 @@ var workLeaseFunctions = []string{
 	"public.portal_reported_fix(text,text,timestamptz)",
 	"public.portal_reported_fix_current(public.portal_work_leases,timestamptz)",
 	deliveryEventWriter,
+	questionRelease,
 	"public.portal_assign_work_lease_fence()",
 	"public.portal_require_active_work_lease()",
 	"public.portal_validate_work_lease_selection()",
@@ -977,7 +1010,7 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(beforeDelivery(), deliveryMigration(), cardCheckoutPreparationsSchema)
+	return append(beforeDelivery(), deliveryMigration(), questionMigration(), cardCheckoutPreparationsSchema)
 }
 
 func beforeDelivery() []string {
@@ -1058,6 +1091,8 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 	statements := []string{
 		"REVOKE ALL ON " + managedTables + "," + deliveryTables + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + deliveryCalls + " FROM " + grantee,
+		"REVOKE ALL ON portal_question_drafts,portal_question_reviews,portal_work_replies FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + questionCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_lock_work_queue_revision(bigint) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_workspace_purge_state(text),public.portal_purge_closed_workspace(text,timestamptz,text,text,text) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_operator_hosting_coverage(text,text,text,text,uuid) FROM " + grantee,
