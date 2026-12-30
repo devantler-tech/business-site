@@ -774,6 +774,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					return
 				}
 			}
+			if page.Domain, err = b.foundation.readDomainConnection(ctx, p, id, client); err != nil {
+				b.triageError(w, r, err)
+				return
+			}
 			if b.foundation.projectCodeReady(ctx) && b.foundation.collectionEnabled(ctx) {
 				var selected codeSelection
 				selected, page.Progress.CodeHandoff, err = readCollection(ctx, b.foundation.pool, p, client, id, false)
@@ -848,6 +852,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		(len(page.Deliveries) > 0 && !b.foundation.deliveryReady(ctx)) ||
 		(len(page.Questions.Rows) > 0 && !b.foundation.questionsReady(ctx)) ||
 		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
+		(page.Domain != nil && !b.foundation.hostedDomainReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
 		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
 		(page.HoursOffered && !b.foundation.hoursReady(ctx)) ||
@@ -926,6 +931,7 @@ type requestPageData struct {
 	NewsOffered       bool // the customer can write news for the website
 	HoursOffered      bool // the customer can change the website opening hours
 	MaterialsOffered  bool // the customer can save materials for the website order
+	Domain            *domainConnection
 	View, FormError   string
 	InputErrors       requestInputErrors
 	Request           projectRequest

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -69,6 +70,17 @@ func (s *Foundation) invoiceBillingIsWithheld() bool {
 		return s.previewAuthority.invoiceBillingIsWithheld()
 	}
 	return s.invoiceBillingWithheld.Load()
+}
+
+// domainAddresses are what customers' domains point at, or nil. The customer view follows the portal.
+func (s *Foundation) domainAddresses() []netip.Addr {
+	if s.isCustomerView() {
+		return s.previewAuthority.domainAddresses()
+	}
+	if addresses := s.hostedAddresses.Load(); addresses != nil {
+		return *addresses
+	}
+	return nil
 }
 
 // billingContactReader supplies an isolated contact for the practice workspace.

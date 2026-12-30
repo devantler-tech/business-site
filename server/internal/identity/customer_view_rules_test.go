@@ -152,7 +152,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 		"broker": shared, "flags": shared, "site": shared, "releaseVersion": shared, "endSession": shared, "endSessionClient": shared, "operators": shared,
 		"cards": standIn, "billingContacts": standIn, "vatChecks": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn, "code": standIn,
 		// The view reads the portal's own decision, so it withholds what the portal withholds.
-		"invoiceBillingWithheld": standIn, "pool": own, "vatRate": own, "portal": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
+		"invoiceBillingWithheld": standIn, "hostedAddresses": standIn, "pool": own, "vatRate": own, "portal": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
 		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown, "workers": notShown,
 		"companyTransactions": notShown, "applicationFiles": notShown, "applicationReading": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown, "operatorMail": notShown, "signInMailChecked": notShown,
 		// Only the production worker may reconcile against the real calendar.
@@ -205,6 +205,9 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 	b.svc.WithholdInvoiceBilling()
 	if !svc.invoiceBillingIsWithheld() || svc.invoiceBillingWithheld.Load() {
 		t.Error("the customer view does not follow the portal's withheld invoice ordering")
+	}
+	if err := b.svc.EnableHostedAddresses("192.0.2.7"); err != nil || len(svc.domainAddresses()) != 1 || svc.hostedAddresses.Load() != nil {
+		t.Errorf("the customer view does not follow the portal's addresses: %v", err)
 	}
 	b.svc.LinkBillingContactReader(fixtureBillingContact{country: "SE"})
 	reader := svc.billingContactReader()

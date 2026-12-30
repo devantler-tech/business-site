@@ -8,7 +8,7 @@
 {{$declined := .LeadWithDecline -}}
 {{$tracking := or .CodeOffered .Progress.Handoff .Progress.Status (.Progress.DeliverBy .Lang) (and .Order (not .Order.Withdrawn) .Progress.Updates)}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and (not $declined) .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$picker := and (eq .View `new`) .ProjectOptions}}{{$guided := or $composing $offerReady .Review $ordering -}}
 {{$ordered := .Order -}}
-{{$website := or .Progress.Website .NewsOffered .HoursOffered .MaterialsOffered -}}
+{{$website := or .Progress.Website .NewsOffered .HoursOffered .MaterialsOffered (and $ordered .Domain) -}}
 <main id="main" tabindex="-1"><div class="intro" {{- if $guided}} data-project-flow{{end}}>{{if $guided}}
 <nav class="project-breadcrumb" aria-label="{{.Words `Location` `Placering`}}"><a href="{{root}}/requests?lang={{.Lang}}">{{.Words "Your requests" "Dine forespørgsler"}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1 {{- if $picker}} id="request-heading" {{end}}>{{if $picker}}{{.Words "New request" "Ny forespørgsel"}}{{else if eq .View `new`}}{{.Words "Request a proposal" "Bed om et tilbud"}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $ordered $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}{{if ne .ClientTasks.Area `payments`}}
 <a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{.Words "New request" "Ny forespørgsel"}}</a>{{end}}</div>{{end}}{{if .Client}}{{template "client-workspace-name" .}}{{end}}
@@ -137,8 +137,10 @@
     <p><a href="{{root}}/requests/{{.Request.ID}}/hours?lang={{.Lang}}">{{.Words "Edit weekly opening hours" "Ret ugens åbningstider"}}</a></p>
   </div>
   {{end}}
+  {{if $ordered}}{{template "request-connect-domain" .}}{{end}}
 </section>
 {{end -}}
+{{if not $ordered}}{{template "request-connect-domain" .}}{{end -}}
 {{if and .PaceProject .Request.Ordered}}
 <section class="project-pane" id="pace-queue" tabindex="-1" aria-labelledby="pace-queue-title">
   <div class="request-history-heading">
@@ -434,6 +436,42 @@
 {{end}}
 {{end}}
 </section>{{if and (ne .View `list`) (not $guided)}}<a class="back" href="{{root}}/requests?lang={{.Lang}}">{{.Words "Your requests" "Dine forespørgsler"}}</a>{{end}}<br><a class="back" href="{{root}}/?lang={{.Lang}}">{{.Words "Back to your workspace" "Tilbage til dit arbejdsområde"}}</a></main>{{template "portal-footer" .}}
+{{define "request-connect-domain" -}}
+{{with .Domain}}{{/* cspell:words domæne domænet Knyt adgangskode Kopieret nogle gammel hvilken tvivl hjemmeside hjemmesiden beholder købte indstillingerne indstillinger udbyder udbydere mailserver mailudbyder erstat gamle oplysninger kopi hverken nyttig navneservere stå tomt kun viderestilling proxy certifikatet sikkerhedscertifikatet timer sørger peger */}}
+<section id="connect-domain" class="connect-domain" aria-labelledby="{{if $.Order}}connect-domain-tab-title{{else}}connect-domain-title{{end}}">
+  {{$title := printf ($.Words "Connect %s to your website" "Knyt %s til din hjemmeside") .Name -}}
+  {{if $.Order}}
+    <h3 id="connect-domain-tab-title">{{$title}}</h3>
+  {{else}}
+    <h2 id="connect-domain-title">{{$title}}</h2>
+  {{end}}
+  <p>{{if eq $.Lang `da`}}Du beholder domænet, hvor du købte det. Vi skal hverken have adgang til din konto eller din adgangskode.{{else}}You keep the domain where you bought it. We never need access to your account or your password.{{end}}</p>
+  <ol>
+    <li>{{if eq $.Lang `da`}}Log ind, hvor du købte domænet, og åbn DNS-indstillingerne. Gem en kopi af dem, før du ændrer noget.{{else}}Sign in where you bought the domain and open the DNS settings. Save a copy of them before you change anything.{{end}}</li>
+    <li>{{if eq $.Lang `da`}}Erstat de gamle oplysninger om hjemmesiden med disse:{{else}}Replace the old website records with these:{{end}}
+      <dl>
+        <dt><label for="domain-a">{{if eq $.Lang `da`}}Navn{{else}}Name{{end}} <strong>{{.Host}}</strong>, type <strong>A</strong></label></dt>
+        <dd><input id="domain-a" value="{{.IPv4}}" readonly>
+          <button type="button" class="operator-secondary" data-copy="domain-a" data-copied="{{if eq $.Lang `da`}}Kopieret{{else}}Copied{{end}}" aria-label="{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}} {{.Host}} A" hidden>{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}}</button></dd>
+        {{if .IPv6}}
+        <dt><label for="domain-aaaa">{{if eq $.Lang `da`}}Navn{{else}}Name{{end}} <strong>{{.Host}}</strong>, type <strong>AAAA</strong></label></dt>
+        <dd><input id="domain-aaaa" value="{{.IPv6}}" readonly>
+          <button type="button" class="operator-secondary" data-copy="domain-aaaa" data-copied="{{if eq $.Lang `da`}}Kopieret{{else}}Copied{{end}}" aria-label="{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}} {{.Host}} AAAA" hidden>{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}}</button></dd>
+        {{end}}
+        <dt><label for="domain-www">{{if eq $.Lang `da`}}Navn{{else}}Name{{end}} <strong>{{.WWW}}</strong>, type <strong>CNAME</strong></label></dt>
+        <dd><input id="domain-www" value="{{.Domain}}" readonly>
+          <button type="button" class="operator-secondary" data-copy="domain-www" data-copied="{{if eq $.Lang `da`}}Kopieret{{else}}Copied{{end}}" aria-label="{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}} {{.WWW}} CNAME" hidden>{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}}</button></dd>
+      </dl>
+      <p>{{if eq .Host "@"}}{{if eq $.Lang `da`}}Hos nogle udbydere skal feltet stå tomt i stedet for <strong>@</strong>.{{else}}Some providers want the field left blank instead of <strong>@</strong>.{{end}}{{end}}
+        {{if not .IPv6}}{{if eq $.Lang `da`}}Fjern en gammel AAAA-post for hjemmesiden, hvis der er en ved <strong>{{.Host}}</strong>.{{else}}Remove an old AAAA record for the website if there is one at <strong>{{.Host}}</strong>.{{end}}{{end}}
+        {{if eq $.Lang `da`}}Slå viderestilling fra, og vælg <strong>Kun DNS</strong>, hvis du kan vælge en proxy.{{else}}Turn forwarding off, and choose <strong>DNS only</strong> if there is a proxy.{{end}}</p></li>
+    <li>{{if eq $.Lang `da`}}Gem. Der kan gå nogle timer, før alle kan se ændringen. Vi sørger selv for sikkerhedscertifikatet.{{else}}Save. The change can take a few hours to reach everyone. We set up the security certificate ourselves.{{end}}</li>
+    <li>{{if eq $.Lang `da`}}Åbn hjemmesiden på {{.Name}} både med og uden <strong>www</strong>. Hvis det ikke virker, så skriv til os, hvilken adresse du prøvede, og hvad du så.{{else}}Open the website at {{.Name}}, both with and without <strong>www</strong>. If it doesn’t work, tell us which address you tried and what you saw.{{end}}</li>
+  </ol>
+  <p>{{if eq $.Lang `da`}}<strong>Lad mail og alt andet være.</strong> Ret ikke navneservere, MX eller TXT. Er {{.Name}} også adressen på din mailserver, eller er du i tvivl, så spørg din mailudbyder først.{{else}}<strong>Leave mail and everything else alone.</strong> Don’t change nameservers, MX or TXT. If {{.Name}} is also the address of your mail server, or you are unsure, ask your mail provider first.{{end}}</p>
+</section>
+{{end -}}
+{{end -}}
 {{define "order-confirmation-download" -}}
 {{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{.Words "Download your order confirmation" "Hent din ordrebekræftelse"}}</a></p>
 {{else if .OtherBuyer}}<p>{{.Words "Only the person who ordered can download the order confirmation." "Kun den, der bestilte, kan hente ordrebekræftelsen."}}</p>{{end -}}
