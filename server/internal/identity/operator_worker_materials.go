@@ -29,6 +29,7 @@ func (s *Foundation) heldMaterials(ctx context.Context, p Principal, check workC
 		if held == nil || held.Class != workProject {
 			return nil, workLost
 		}
+		call.answerWhileHeld(ctx, held.Fence)
 		if err := read(ctx, tx, held); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
@@ -36,6 +37,24 @@ func (s *Foundation) heldMaterials(ctx context.Context, p Principal, check workC
 		return held, nil
 	})
 	return err
+}
+
+// answerWhileHeld gives the answer of this call only while the caller still holds the window.
+// The call can wait after its transaction, for its audit record, and its worker can give
+// the order back meanwhile.
+func (c workCall) answerWhileHeld(ctx context.Context, fence int64) {
+	bound, _ := ctx.Value(operatorAuthorityKey{}).(*operatorAuthority)
+	if bound == nil {
+		return
+	}
+	current := bound.current
+	bound.current = func(ctx context.Context, query privateResponseQuery) bool {
+		if !current(ctx, query) {
+			return false
+		}
+		held, err := readWorkLease(ctx, query, c.worker)
+		return err == nil && held != nil && held.Fence == fence
+	}
 }
 
 func (b *browser) materialsForWorker(ctx context.Context, _ *http.Request) (any, error) {

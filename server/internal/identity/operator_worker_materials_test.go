@@ -168,3 +168,44 @@ func TestOperatorWorkerOnAFixReadsNoMaterials(t *testing.T) {
 		t.Fatalf("a worker on a fix got %v", err)
 	}
 }
+
+// A released window stops an answer that still waits for its audit record.
+func TestOperatorWorkerMaterialsStopWithTheirWindow(t *testing.T) {
+	q, token, _, _ := workerMaterialsFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	for _, path := range []string{workerMaterialsPath, workerMaterialsPath + "/logo"} {
+		lease := claimWorkerMaterials(t, q, token)
+		holder := beginFixtureTransaction(ctx, t, q.owner)
+		fixtureExec(t, holder, `LOCK TABLE portal_operator_audit IN SHARE MODE`)
+		answered := make(chan int, 1)
+		go func() {
+			answered <- workerStatus(ctx, q, path, token)
+		}()
+		q.waiting(ctx, t, 1)
+		fixtureExec(t, q.owner, `UPDATE portal_work_leases SET released_at=clock_timestamp() WHERE fence=$1`, lease.Fence)
+		if err := holder.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if status := <-answered; status != http.StatusServiceUnavailable {
+			t.Fatalf("%s answered %d after its window was given back", path, status)
+		}
+	}
+}
+
+// workerStatus reads one path away from the test's own goroutine.
+func workerStatus(ctx context.Context, q *queueFixture, path, token string) int {
+	r, err := http.NewRequestWithContext(ctx, http.MethodGet, q.site.URL+operatorAPIRoot+path, http.NoBody)
+	if err != nil {
+		return 0
+	}
+	r.Header.Set("Authorization", "Bearer "+token)
+	res, err := q.site.Client().Do(r)
+	if err != nil {
+		return 0
+	}
+	if err := res.Body.Close(); err != nil {
+		return 0
+	}
+	return res.StatusCode
+}
