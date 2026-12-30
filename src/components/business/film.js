@@ -19,7 +19,13 @@
   }
   button.addEventListener('click', () => { wanted = video.paused; visible = true; update() })
   for (const name of ['play', 'pause']) video.addEventListener(name, show)
-  video.addEventListener('playing', () => stage.classList.add('started'), { once: true })
+  video.addEventListener('playing', () => stage.classList.add('started'))
+  // A turned phone or a resized window gets the film that fits its new shape.
+  window.matchMedia('(min-width: 641px)').addEventListener('change', () => {
+    stage.classList.remove('started')
+    video.load()
+    update()
+  })
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; update() }, { threshold: 0.35 }).observe(video)
   video.controls = false
   button.hidden = false
