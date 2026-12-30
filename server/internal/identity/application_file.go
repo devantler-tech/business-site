@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -21,8 +22,8 @@ const (
 
 var applicationKey = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$`)
 
-// applicationFields are the fields of one application, and whether each must be there.
-var applicationFields = map[string]bool{"key": true, "title": true, "product": true, "address": true, "pace": false}
+var applicationRequiredFields = []string{"key", "title", "product", "address"}
+var applicationOptionalFields = []string{"pace"}
 
 // parseApplicationFile reads .github/devantler-tech.yaml, where a repository says which
 // applications it holds. The file is data that anyone with write access there can change, so
@@ -70,10 +71,10 @@ func parseApplication(repository string, entry *yaml.Node) (internalApplication,
 	if entry.Kind != yaml.MappingNode {
 		return none, fmt.Errorf("line %d: an application must have named fields", entry.Line)
 	}
-	fields := make(map[string]string, len(applicationFields))
+	fields := make(map[string]string, len(applicationRequiredFields)+len(applicationOptionalFields))
 	for i := 0; i+1 < len(entry.Content); i += 2 {
 		name, value := entry.Content[i], entry.Content[i+1]
-		if _, known := applicationFields[name.Value]; !known || name.Kind != yaml.ScalarNode {
+		if name.Kind != yaml.ScalarNode || (!slices.Contains(applicationRequiredFields, name.Value) && !slices.Contains(applicationOptionalFields, name.Value)) {
 			return none, fmt.Errorf("line %d: this field is not known", name.Line)
 		}
 		if _, twice := fields[name.Value]; twice {
@@ -84,7 +85,7 @@ func parseApplication(repository string, entry *yaml.Node) (internalApplication,
 		}
 		fields[name.Value] = value.Value
 	}
-	for _, name := range []string{"key", "title", "product", "address"} {
+	for _, name := range applicationRequiredFields {
 		if fields[name] == "" {
 			return none, fmt.Errorf("line %d: the application has no %s", entry.Line, name)
 		}
