@@ -109,7 +109,9 @@ counts as a customer or a sale.
   second server registers nothing twice.
 - It leaves what a person decided. It doesn't order an offer that someone changed or withdrew, and it
   doesn't touch a project that was closed or withdrawn.
-  A changed title, address or Pace doesn't reach a project that is already there.
+- After automatic takeover, a title or address change in the same repository updates the request page
+  for the company and the operator. The original offer, acceptance and order still show the agreed terms.
+  The application keeps its existing Pace.
 - The records name the operator whose access it uses. The project and the record of the takeover say that
   the portal did it automatically.
 

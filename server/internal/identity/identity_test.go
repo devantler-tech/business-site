@@ -252,6 +252,9 @@ GRANT SELECT,INSERT,UPDATE(languages,website,shown_at,weekly_hours,hours_revisio
 GRANT SELECT,INSERT,UPDATE(revision,business,services,contact,other,logo) ON portal_website_materials TO portal_runtime;
 GRANT SELECT,DELETE,INSERT(id,order_id,photo,description),UPDATE(photo,description) ON portal_website_photos TO portal_runtime;
 GRANT SELECT,INSERT(order_id) ON portal_website_materials_completions TO portal_runtime;
+REVOKE ALL ON portal_application_details FROM portal_runtime;
+GRANT SELECT ON portal_application_details TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text) TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(address,revision,checked_at,result,failed_since,down,incident) ON portal_hosted_websites TO portal_runtime;
 REVOKE ALL ON portal_hosted_domains FROM portal_runtime;
 GRANT SELECT,INSERT,UPDATE(domain) ON portal_hosted_domains TO portal_runtime;
