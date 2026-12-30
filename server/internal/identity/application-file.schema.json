@@ -21,21 +21,12 @@
           },
           "pace": {
             "description": "The requested Pace. Omit it or use an empty string if no Pace is requested.",
-            "enum": [
-              "",
-              "pace-slow",
-              "pace-medium",
-              "pace-fast"
-            ],
+            "enum": ["", "pace-slow", "pace-medium", "pace-fast"],
             "type": "string"
           },
           "product": {
             "description": "The product offered by Devantler Tech.",
-            "enum": [
-              "website",
-              "app",
-              "service"
-            ],
+            "enum": ["website", "app", "service"],
             "type": "string"
           },
           "title": {
@@ -44,21 +35,14 @@
             "type": "string"
           }
         },
-        "required": [
-          "key",
-          "title",
-          "product",
-          "address"
-        ],
+        "required": ["key", "title", "product", "address"],
         "type": "object"
       },
       "maxItems": 20,
       "type": "array"
     }
   },
-  "required": [
-    "applications"
-  ],
+  "required": ["applications"],
   "title": "Devantler Tech repository applications",
   "type": "object"
 }

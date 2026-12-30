@@ -73,18 +73,28 @@ func TestApplicationFileSchemaTracksParser(t *testing.T) {
 			},
 		},
 	}
-	want, err := json.MarshalIndent(root, "", "  ")
+	want, err := json.Marshal(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = append(want, '\n')
 	if os.Getenv(update) == "1" {
-		if err := os.WriteFile(path, want, 0644); err != nil {
+		var formatted bytes.Buffer
+		if err := json.Indent(&formatted, want, "", "  "); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, append(formatted.Bytes(), '\n'), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(got, want) {
-		t.Fatalf("%s is missing or stale (%v). Rerun %s with %s=1 to regenerate it", path, err, t.Name(), update)
+	source, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got bytes.Buffer
+	if err := json.Compact(&got, source); err != nil {
+		t.Fatalf("invalid JSON in %s: %v", path, err)
+	}
+	if !bytes.Equal(got.Bytes(), want) {
+		t.Fatalf("%s is stale. Rerun %s with %s=1, then run Prettier 3.9.10 --write %s", path, t.Name(), update, path)
 	}
 }

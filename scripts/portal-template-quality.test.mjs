@@ -97,6 +97,9 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
       '--preprocess', '/github/workspace/scripts/portal-links-preprocess.sh',
       '--host-concurrency', '2', '--host-request-interval', '500ms',
       '--remap',
+      '^https://devantler\\.tech/schemas/devantler-tech\\.schema\\.json$ ' +
+        'file:///github/workspace/server/internal/identity/application-file.schema.json',
+      '--remap',
       '^https://github\\.com/devantler-tech/business-site/blob/([a-f0-9]{40})/(server/[A-Za-z0-9._/-]+\\.md)$ ' +
         'https://raw.githubusercontent.com/devantler-tech/business-site/$1/$2',
       '--remap',
@@ -143,7 +146,7 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
   });
 });
 
-test('plain GitHub references keep the same record in the API checker', () => {
+test('links map to the corresponding GitHub record or unpublished schema source', () => {
   const args = mega.SPELL_LYCHEE_ARGUMENTS;
   const remaps = args.flatMap((flag, index) => {
     if (flag !== '--remap') return [];
@@ -151,6 +154,8 @@ test('plain GitHub references keep the same record in the API checker', () => {
     return [{ pattern: new RegExp(pattern), target }];
   });
   for (const [url, expected] of [
+    ['https://devantler.tech/schemas/devantler-tech.schema.json', 'file:///github/workspace/server/internal/identity/application-file.schema.json'],
+    ['https://devantler.tech/schemas/another.schema.json'],
     ['https://github.com/devantler-tech/business-site/issues/659', 'https://api.github.com/repos/devantler-tech/business-site/issues/659'],
     ['https://github.com/devantler-tech/monorepo/issues/3981', 'https://api.github.com/repos/devantler-tech/monorepo/issues/3981'],
     ['https://github.com/devantler-tech/business-site/pull/621', 'https://api.github.com/repos/devantler-tech/business-site/pulls/621'],

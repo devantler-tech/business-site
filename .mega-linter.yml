@@ -64,6 +64,12 @@ SPELL_LYCHEE_ARGUMENTS:
   - "2"
   - "--host-request-interval"
   - "500ms"
+  # Check the schema source before publication. The build independently checks
+  # that its public path contains those exact bytes.
+  - "--remap"
+  - >-
+    ^https://devantler\.tech/schemas/devantler-tech\.schema\.json$
+    file:///github/workspace/server/internal/identity/application-file.schema.json
   # Check the same public file and ref through the content endpoint when the
   # rendered blob page is unreliable. Leave fragments and moving branches alone.
   - "--remap"
