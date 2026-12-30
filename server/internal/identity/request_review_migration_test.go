@@ -11,7 +11,7 @@ import (
 // upgrades. Restore every replaced routine, including the operator checks.
 func rewindRequestReviewFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	rewindCustomerApprovalsFixture(t, owner)
+	rewindCustomerIntroductionsFixture(t, owner)
 	_, current, _ := strings.Cut(requestCancellationsSchema, "RENAME TO portal_work_item_unfinished;")
 	fixtureExec(t, owner, paceLeaseRoutine(current, "portal_work_item_open")+
 		paceLeaseRoutine(projectApprovalSchema, "portal_work_candidates")+

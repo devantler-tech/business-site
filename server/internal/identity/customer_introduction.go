@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/open-feature/go-sdk/openfeature"
 )
 
 // errIntroductionMissing asks a new customer who they are before a first request is saved.
@@ -98,29 +99,41 @@ func readIntroduction(ctx context.Context, db queryRower, client string) (*custo
 	return &i, nil
 }
 
-// introductionNeeded reports whether a request from this client waits for the answers.
-// Only a customer whom nobody has approved is asked, and only once.
+// customerIntroductionSetting also returns a failed evaluation, so a first request can stop
+// instead of being saved without the answers.
+func (s *Foundation) customerIntroductionSetting(ctx context.Context) (bool, error) {
+	result, err := s.flags.BooleanValueDetails(ctx, "portal-customer-introduction", false, openfeature.NewEvaluationContext("", nil))
+	if result.ErrorCode == openfeature.FlagNotFoundCode {
+		return false, nil
+	}
+	return result.Value, err
+}
+
+func (s *Foundation) customerIntroductionReady(ctx context.Context) bool {
+	enabled, err := s.customerIntroductionSetting(ctx)
+	return err == nil && enabled
+}
+
+// customerUnknown finds a workspace that has not answered. A customer who ever ordered has
+// given their contact details, and our own workspace and the preview are not customers.
+const customerUnknown = `SELECT $1<>$2
+ AND NOT EXISTS (SELECT 1 FROM portal_customer_introductions n WHERE n.client_id=$1)
+ AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=$1)
+ AND NOT EXISTS (SELECT 1 FROM portal_internal_funding_workspaces i WHERE i.workspace_id=$1)`
+
+// introductionNeeded reports whether a request from this client waits for the answers. It asks
+// the store nothing while the setting is off. A setting that can't be read stops only the
+// customers who have not answered.
 func (s *Foundation) introductionNeeded(ctx context.Context, db queryRower, client string) (bool, error) {
-	return s.newCustomer(ctx, db, client, customerAwaitsApproval+` AND NOT EXISTS (SELECT 1 FROM portal_customer_introductions i WHERE i.client_id=$1)`)
-}
-
-// awaitsCustomerApproval lets the customer's own page say that we approve new customers first.
-func (s *Foundation) awaitsCustomerApproval(ctx context.Context, client string) (bool, error) {
-	return s.newCustomer(ctx, s.pool, client, customerAwaitsApproval)
-}
-
-// newCustomer asks the store nothing while the setting is off. A setting that can't be read
-// stops new customers only.
-func (s *Foundation) newCustomer(ctx context.Context, db queryRower, client, condition string) (bool, error) {
-	enabled, settingErr := s.customerApprovalSetting(ctx)
+	enabled, settingErr := s.customerIntroductionSetting(ctx)
 	if settingErr == nil && !enabled {
 		return false, nil
 	}
-	var found bool
-	if err := db.QueryRow(ctx, condition, client, previewWorkspace).Scan(&found); err != nil || (found && settingErr != nil) {
+	var needed bool
+	if err := db.QueryRow(ctx, customerUnknown, client, previewWorkspace).Scan(&needed); err != nil || (needed && settingErr != nil) {
 		return false, errTriageStorage
 	}
-	return found, nil
+	return needed, nil
 }
 
 // saveIntroduction keeps the answers with the first request that needs them, in its transaction.

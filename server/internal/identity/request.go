@@ -461,16 +461,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	page := b.requestPage(r, kind, receipt, rows, "")
 	page.ClientTasks = tasks
 	page.HistoryNewer, page.HistoryOlder = newer, older
-	if id != "" && receipt.Closed == nil && receipt.ProjectOrder == "" {
-		client, err := b.foundation.requestClient(ctx, p)
-		if err == nil {
-			page.AwaitsApproval, err = b.foundation.awaitsCustomerApproval(ctx, client)
-		}
-		if err != nil {
-			b.triageError(w, r, err)
-			return
-		}
-	}
+	page.SaysWhatIsNext = id != "" && b.foundation.customerIntroductionReady(ctx)
 	if position.ID != "" {
 		other := "da"
 		if lang == "da" {
@@ -871,7 +862,7 @@ type requestPageData struct {
 	View, FormError   string
 	InputErrors       requestInputErrors
 	Introduction      *customerIntroduction // a new customer is asked who they are
-	AwaitsApproval    bool                  // we have not approved this new customer yet
+	SaysWhatIsNext    bool                  // the receipt says that we look at the project first
 	Request           projectRequest
 	Requests          []projectRequest
 	HistoryNewer      string
@@ -1046,6 +1037,11 @@ func (p requestPageData) ReceiptStage() string {
 	return p.receiptStage().Label(p.Lang)
 }
 
+// AwaitsDecision tells the customer what happens after a request has been sent.
+func (p requestPageData) AwaitsDecision() bool {
+	return p.SaysWhatIsNext && p.View == "receipt" && (p.receiptStage() == "request-received" || p.receiptStage() == "request-updated")
+}
+
 func (p requestPageData) LeadWithAcceptance() bool {
 	return p.View == "receipt" && p.receiptStage() == "proposal-accepted"
 }
@@ -1176,11 +1172,10 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	page := b.requestPage(r, "new", draft, nil, problem)
 	page.InputErrors = inputErrors
 	page.ClientTasks = tasks
-	if page.Introduction, err = b.foundation.draftIntroduction(ctx, p, client, draft.introduction); err != nil {
-		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
-		return
+	page.Introduction, err = b.foundation.draftIntroduction(ctx, p, client, draft.introduction)
+	if err == nil {
+		page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
 	}
-	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
 	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return

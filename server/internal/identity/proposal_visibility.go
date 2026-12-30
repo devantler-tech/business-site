@@ -123,33 +123,23 @@ func (s *Foundation) readVisibility(ctx context.Context, p Principal, id string)
 	return v, nil
 }
 
-// beginSharingWrite holds the operator's own membership and the request until the caller ends the transaction.
-func (s *Foundation) beginSharingWrite(ctx context.Context, p Principal, id string) (pgx.Tx, string, workMember, error) {
-	if err := s.sharingOperator(ctx, p); err != nil {
-		return nil, "", workMember{}, err
-	}
-	tx, client, err := s.beginProposalWrite(ctx, p, id)
-	if err != nil {
-		return nil, "", workMember{}, err
-	}
-	viewer, err := heldProposalViewer(ctx, tx, p, "operator")
-	if err != nil {
-		rollbackProposalWrite(ctx, tx)
-		return nil, "", workMember{}, err
-	}
-	return tx, client, viewer, nil
-}
-
 // persistVisibilityChecked shares the revision writer's per-request lock.
 // It holds the membership lock through commit and binds retries to content and actor.
 func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, id string, d visibilityDecision, check workResponseCheck) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	tx, client, viewer, err := s.beginSharingWrite(ctx, p, id)
+	if err := s.sharingOperator(ctx, p); err != nil {
+		return err
+	}
+	tx, client, err := s.beginProposalWrite(ctx, p, id)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
+	viewer, err := heldProposalViewer(ctx, tx, p, "operator")
+	if err != nil {
+		return err
+	}
 	var saved visibilityDecision
 	var issuer, subject string
 	ready := s.sharingReady
@@ -231,12 +221,6 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 				return errProposalConflict
 			}
 			operatorClient, operatorIncarnation, contentHash = viewer.Client, viewer.Incarnation, hash
-		}
-		if d.Action == "share" {
-			// Last, so that the final check also covers a setting that changes while the others are read.
-			if ready, err = s.approvedCustomerGate(ctx, tx, client, ready); err != nil {
-				return err
-			}
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO portal_proposal_visibility(request_id,client_id,event,expected_event,proposal_version,expected_proposal,action,submission_key,operator_issuer,operator_subject,operator_client,operator_incarnation,content_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, id, client, state.Event+1, d.ExpectedEvent, d.Proposal, d.ExpectedProposal, d.Action, d.Key, p.issuer, p.subject, operatorClient, operatorIncarnation, contentHash); err != nil {
 			return errTriageStorage
@@ -329,11 +313,6 @@ func (b *browser) submitVisibility(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, errUpdateTermsRequired) {
 		b.renderDeliveryDraftError(w, r, http.StatusConflict, "update-terms-share")
-		return
-	}
-	if errors.Is(err, errCustomerNotApproved) {
-		// The project page shows who the customer is and asks for the approval.
-		http.Redirect(w, r, filter.url(b.requestInbox()+"/"+r.PathValue("id"), language(r))+"#approve-customer", http.StatusSeeOther)
 		return
 	}
 	if err != nil {

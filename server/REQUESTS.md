@@ -3,9 +3,8 @@
 For an approved website order, follow [Deliver a website](DELIVERY.md).
 
 An invited client can send a free website, web-app, service or other brief, revisit its
-receipt and see up to 50 recent requests. Older receipt links remain usable.
-This is source functionality behind **two closed release gates**, not live
-customer intake. The public website and static Pages output contain no briefs.
+receipt and see up to 50 recent requests. Older receipt links remain usable while requests
+are enabled. The public website and its static output contain no briefs.
 
 “Other requests” / “Andre opgaver” covers work outside the three standard
 categories. Devantler Tech first assesses whether it can help; any work, price
@@ -15,10 +14,23 @@ quote, payment, work approval, queue claim or agent execution.
 
 `portal-identity` and `portal-requests` are OpenFeature booleans, evaluated with
 false defaults on every request operation. Missing flags, wrong types and errors
-deny access. The production executable's no-op provider enables neither; there
-is no environment-variable activation path. Real-data collection remains held by
-business-site#19/#21 and monorepo#3936/#3939. The request release switch is reviewed
-by 12 November 2026 under [#57](https://github.com/devantler-tech/business-site/issues/57).
+deny access. The [production identity profile](README.md#explicit-production-identity-profile)
+can enable requests separately. Turning on requests grants no invitation or workspace
+membership. The requirements for handling real customer data are tracked in business-site#19/#21
+and monorepo#3936/#3939. The review of the request setting is tracked in
+[#57](https://github.com/devantler-tech/business-site/issues/57).
+
+## Pause and restore requests
+
+Turn off `PORTAL_REQUESTS_FLAG` in the portal's production settings and roll out the settings
+through the normal Platform change. This pauses new submissions and hides existing receipts
+and the operator's request inbox. Leave the separate sign-in setting on to keep the workspace
+available. Restoring the request setting makes existing receipts available again.
+
+Use the [signed-in portal check](CUSTOMER-IDENTITY.md#check-the-signed-in-portal) on the
+released version to verify retry, pause and restore with fictional accounts. The check expects
+an identical retry to return one receipt, the paused portal to hide the form and receipt, and
+the restored portal to show that same receipt.
 
 ## Client path and authority
 
@@ -130,36 +142,25 @@ tracked in [#62](https://github.com/devantler-tech/business-site/issues/62) for
 12 November 2026, and real intake retains the parent launch prerequisites.
 See [the inbox decision](../docs/adr/0006-private-operator-request-inbox.md).
 
-### Approving a new customer
+### Who is asking
 
-The separate `portal-customer-approval` flag (`PORTAL_CUSTOMER_APPROVAL_FLAG`) is
-off. While it is on, an operator approves a new customer once, before the first
-offer is shared. The project page then begins with **New customer: approve first?**
-It shows a summary to copy, and one button that approves the customer. The request
-list begins with **New customers to approve**: each new customer once, with the
-oldest open request first.
+The separate `portal-customer-introduction` flag (`PORTAL_CUSTOMER_INTRODUCTION_FLAG`) is
+off. While it is on, a customer answers **Who are you?** in the same form as the first
+request, once. The server refuses a first request without the answers, and the form says
+beside each field what is missing. The answers fill in contact details that were never
+saved, so nothing is typed twice when ordering. The customer saves the contact details
+themselves. After sending, the request says that we look at the project first.
 
-The server refuses to share an offer until the customer is approved. No answer is
-never an approval, and neither is a flag that can't be read, a wrong value in it or a
-store that can't be read. A flag that was never set counts as off. Only an
-operator's own session can approve: agents and schedules have no way to do it.
+Three kinds of workspace are not asked: a customer who has ordered before, the company's
+own workspaces, and the preview.
 
-A new customer answers **Who are you?** in the same form as the first request, once.
-The server refuses a first request without the answers, and the form says beside each
-field what is missing. The answers stand in the summary, and they fill in contact details
-that were never saved, so nothing is typed twice when ordering. The customer saves the
-contact details themselves. After sending, the request says that a new customer is
-approved first.
+The operator approves a project, never a customer. While a project waits for an offer, its
+page begins with **Who is asking?**: what we know about the customer, what is missing, and
+one text to copy with the customer and the project. Sharing the offer is the approval.
 
-These count as approved already:
-
-- a customer who has ordered before
-- the company's own workspaces for internal projects
-- the preview workspace
-
-The step where customers say who they are, and declining a customer, are not built
-yet. [#2188](https://github.com/devantler-tech/business-site/issues/2188) tracks
-them, and the flag stays off until they and their privacy text are ready.
+[#2188](https://github.com/devantler-tech/business-site/issues/2188) tracks what is left:
+declining a project with an email, and the privacy text. The flag stays off until the
+maintainer has approved that text.
 
 ## Migration and verification
 

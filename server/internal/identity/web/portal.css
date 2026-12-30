@@ -3213,14 +3213,14 @@ main:has(> .intro[data-project-flow]) {
 }
 .materials-photo-remove { margin-block-start: 0.75rem; }
 
-.customer-approval {
+.request-customer {
   display: grid;
   gap: 0.75rem;
   margin-block-end: 2rem;
 }
-.customer-approval :where(textarea) { width: 100%; }
-.customer-approval :where(button) { justify-self: start; }
-.customer-approval :where([hidden]) { display: none; }
+.request-customer :where(textarea) { width: 100%; }
+.request-customer :where(button) { justify-self: start; }
+.request-customer :where([hidden]) { display: none; }
 
 /* Without CSS support for :has both fields stay visible, and a private person leaves them empty. */
 .request-introduction { margin-block: 0 2rem; }

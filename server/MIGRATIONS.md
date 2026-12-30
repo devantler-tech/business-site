@@ -1212,16 +1212,7 @@ job and startup checks together. No direct event or lease grants are needed.
 Recovery after the first review requires a version that understands the new
 events and lease bindings. No setting is enabled by the migration.
 
-## v157 records which new customers the operator approved
-
-`portal_customer_approvals` starts empty. A row holds the operator's yes to one
-workspace and when it was given. A missing row means that nobody has answered,
-which is never an approval. The runtime may read and add rows. It cannot change
-or delete them. Removing the workspace also removes its row. The migration turns
-on no feature and approves nobody. Apply v157 to both stores before deploying the
-runtime.
-
-## v158 keeps a new customer's answer to "Who are you?"
+## v157 keeps a new customer's answer to "Who are you?"
 
 `portal_customer_introductions` starts empty. A row holds what one new customer
 answered with the first request: private or company, name, company, CVR number,
@@ -1229,5 +1220,5 @@ website and one sentence about what they do. The runtime may read and add rows. 
 cannot change or delete them, and it cannot choose the date. Removing the workspace
 also removes its row, both for an early deletion and at the end of the retention
 time. The migration asks nobody anything: the question follows
-`portal-customer-approval`, which is off. Apply v158 to both stores before deploying
-the runtime.
+`portal-customer-introduction`, which is off. Apply v157 to both stores before
+deploying the runtime.

@@ -302,7 +302,6 @@ GRANT SELECT,INSERT ON portal_workspace_invitation_notices,portal_workspace_invi
 GRANT UPDATE(last_attempt_at,attempt_count,submission_unconfirmed,operator_retry) ON portal_workspace_invitation_notices TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspaces TO portal_runtime;
 GRANT SELECT ON portal_internal_funding_workspaces TO portal_runtime;
-GRANT SELECT,INSERT(client_id,operator_issuer,operator_subject) ON portal_customer_approvals TO portal_runtime;
 GRANT SELECT,INSERT(client_id,kind,name,company,cvr,website,about) ON portal_customer_introductions TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(display_name,closed_at) ON portal_workspace_settings TO portal_runtime;
 GRANT SELECT,INSERT ON portal_service_fulfillments,portal_service_consumers TO portal_runtime;

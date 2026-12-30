@@ -155,7 +155,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[customerIntroduction](): {
 		"About": agentFreeText, "CVR": agentIdentifier, "Company": agentName, "Kind": agentSafe, "Name": agentName, "Website": agentFreeText,
 	},
-	reflect.TypeFor[customerApproval]():    {"About": agentFreeText, "Website": agentFreeText, "CVR": agentIdentifier, "Company": agentName, "Email": agentEmail, "Name": agentName, "Summary": agentFreeText},
+	reflect.TypeFor[requestCustomer]():     {"About": agentFreeText, "Website": agentFreeText, "CVR": agentIdentifier, "Company": agentName, "Email": agentEmail, "Name": agentName, "Summary": agentFreeText},
 	reflect.TypeFor[operatorInboxStatus](): {"AskedKind": agentSafe, "Stage": agentSafe, "Workspace": agentName},
 	reflect.TypeFor[operatorIssueReportsPage](): {
 		"CustomerWorkspace": agentName, "Next": agentSafe, "NoticeLanguage": agentSafe,
@@ -204,7 +204,6 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	},
 	reflect.TypeFor[mailAttention]():       {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[codeAttention]():       {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
-	reflect.TypeFor[waitingCustomer]():     {"Name": agentName, "Request": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[applicationMistake]():  {"Problem": agentSafe, "Repository": agentIdentifier},
 	reflect.TypeFor[unlistedApplication](): {"Request": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[returnedEmail]():       {"Kind": agentSafe, "Name": agentName, "Workspace": agentSafe},

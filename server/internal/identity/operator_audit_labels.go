@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words bygger løst markér retur besked klage godkend
+// cspell:words bygger løst markér retur besked klage
 
 import (
 	"slices"
@@ -19,7 +19,7 @@ var auditWorkspaceActions = []string{
 var auditOfferActions = []string{auditOfferDraft, auditOfferShare, auditOfferWithdraw}
 
 var auditRequestActions = append([]string{
-	customerApproveAction, markAskedKindAction, startProjectAction, agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
+	markAskedKindAction, startProjectAction, agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
 }, auditOfferActions...)
 
 var auditPersonTargetActions = []string{
@@ -106,7 +106,6 @@ var auditActions = map[string][2]string{
 	"company.enter":             {"Open company workspace", "Åbn virksomhedens arbejdsområde"},
 	"company.leave":             {"Return from company workspace", "Forlad virksomhedens arbejdsområde"},
 	"calendar.conflicts.view":   {"Review calendar conflicts", "Se kalenderkonflikter"},
-	customerApproveAction:       {"Approve customer", "Godkend kunde"},
 	"customers.view":            {"View workspaces", "Se arbejdsområder"},
 	"customers.accounts.view":   {"View customer accounts", "Se kundekonti"},
 	"customers.accounts.delete": {"Delete customer account", "Slet kundekonto"},

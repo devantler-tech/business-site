@@ -295,7 +295,6 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		deliveryWindowRequired = enabled || settingErr != nil
 		deliveryShareReady = settingErr == nil && enabled
 	}
-	approvalEnabled := !b.practice && sharingEnabled && b.foundation.customerApprovalReady(r.Context())
 	updatesEnabled := false
 	if proposalsEnabled {
 		updatesEnabled, _ = b.foundation.updateTermsSetting(r.Context())
@@ -357,10 +356,6 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	// Emails about earlier orders are still retried when ordering is off, so the operator
 	// sees them then too. One order page shows its own emails.
 	if id == "" && !b.practice {
-		if page.WaitingCustomers, err = b.foundation.readWaitingCustomers(r.Context(), p); err != nil {
-			b.triageError(w, r, err)
-			return
-		}
 		if b.foundation.websiteReady(r.Context()) {
 			if page.WebsiteAlerts, err = b.foundation.websiteAlerts(r.Context(), p); err != nil {
 				b.triageError(w, r, err)
@@ -464,8 +459,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			}
 			page.SharingEnabled = true
 			page.SharingKey = secret()
-			if approvalEnabled && rows[0].Closed == nil {
-				if page.Approval, err = b.foundation.readCustomerApproval(r.Context(), p, rows[0], page.Lang); err != nil {
+			if !b.practice && !rows[0].Inbox.Internal && rows[0].awaitsOffer(page.Visibility) && b.foundation.customerIntroductionReady(r.Context()) {
+				if page.Customer, err = b.foundation.readRequestCustomer(r.Context(), p, rows[0], page.Lang); err != nil {
 					b.triageError(w, r, err)
 					return
 				}
@@ -686,7 +681,6 @@ type triagePageData struct {
 	triageListQuery
 	FilterUnavailable bool
 	SignUpOpen        bool
-	WaitingCustomers  []waitingCustomer // on the request list
 	Payments          []paymentAttention
 	FailingMail       []mailAttention      // on the request list
 	CodeAttention     []codeAttention      // on the request list
@@ -724,8 +718,8 @@ type triagePageData struct {
 	SharingEnabled       bool
 	SharingKey           string
 	Visibility           proposalVisibility
-	Approval             *customerApproval // a new customer the operator has not approved
-	CustomerCountry      string            // where the customer is billed, shown before an offer is shared
+	Customer             *requestCustomer // who asks, while the project waits for an offer
+	CustomerCountry      string           // where the customer is billed, shown before an offer is shared
 	AcceptanceEnabled    bool
 	Acceptances          []proposalAcceptance
 	BillingEnabled       bool

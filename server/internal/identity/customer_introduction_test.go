@@ -7,14 +7,27 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const newRequestPage = "/portal/requests/new"
 
-func introductionFixture(t *testing.T, approval any) *browserFixture {
+func customerIntroductionFlags(t *testing.T, b *browserFixture, setting any) {
+	t.Helper()
+	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-requests", "portal-triage", "portal-proposals", "portal-proposal-sharing", "portal-customer-introduction"},
+		[]any{true, true, true, true, true, setting})
+}
+
+func rewindCustomerIntroductionsFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, "DROP TABLE public.portal_customer_introductions; DELETE FROM portal_schema_version WHERE version>=157;")
+}
+
+func introductionFixture(t *testing.T, setting any) *browserFixture {
 	t.Helper()
 	b := newBrowserFixture(t)
-	customerApprovalFlags(t, b, approval)
+	customerIntroductionFlags(t, b, setting)
 	b.finish(b.startInvited("client-a", "client-a", "client"))
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspaces(id) VALUES('client-a') ON CONFLICT DO NOTHING`)
 	return b
@@ -55,8 +68,8 @@ func TestANewCustomerSaysWhoTheyAreOnce(t *testing.T) {
 		t.Fatalf("a complete first request returned %d", status)
 	}
 	receipt, _, _ := strings.Cut(header.Get("Location"), "?")
-	if page := mustPage(t, b, receipt+"?lang=en"); !strings.Contains(page, "so we approve you first") {
-		t.Error("the receipt does not say that a new customer is approved first")
+	if page := mustPage(t, b, receipt+"?lang=en"); !strings.Contains(page, "We look at your project first") {
+		t.Error("the receipt does not say what happens next")
 	}
 	if strings.Contains(mustPage(t, b, newRequestPage+"?lang=en"), "Who are you?") {
 		t.Error("the question came back")
@@ -72,21 +85,12 @@ func TestANewCustomerSaysWhoTheyAreOnce(t *testing.T) {
 	}
 
 	operator := enroll(t, b.svc, b.f, "introduction-operator", operatorWorkspace, "operator")
-	waiting, err := b.svc.readWaitingCustomers(t.Context(), operator)
-	if err != nil || len(waiting) != 1 || waiting[0].Name != "Et bageri" {
-		t.Fatalf("the operator's list shows %v: %v", waiting, err)
+	customer, err := b.svc.readRequestCustomer(t.Context(), operator, projectRequest{ID: strings.TrimPrefix(receipt, "/portal/requests/"), Title: "T", Brief: "B"}, "en")
+	if err != nil || customer.Missing("en") != "email address" {
+		t.Fatalf("the operator reads %+v: %v", customer, err)
 	}
-	approval, err := b.svc.readCustomerApproval(t.Context(), operator, projectRequest{ID: waiting[0].Request, Title: "T", Brief: "B"}, "en")
-	if err != nil || approval == nil {
-		t.Fatalf("the operator is not asked: %v", err)
-	}
-	if want := "Name: Ada <b>Example</b>\nCompany: Et bageri\nCVR: 12345678\nWebsite: bageri.example\nAbout: We bake bread for schools.\nRequest: T\n\nB"; approval.Summary != want {
-		t.Errorf("the summary is %q", approval.Summary)
-	}
-
-	fixtureExec(t, migrationDB(t), `INSERT INTO portal_customer_approvals(client_id,operator_issuer,operator_subject) SELECT client_id,'i','s' FROM portal_requests`)
-	if strings.Contains(mustPage(t, b, receipt+"?lang=en"), "customer-approval-pending") {
-		t.Error("the receipt still waits after the approval")
+	if want := "Name: Ada <b>Example</b>\nCompany: Et bageri\nCVR: 12345678\nWebsite: bageri.example\nAbout: We bake bread for schools.\nRequest: T\n\nB"; customer.Summary != want {
+		t.Errorf("the summary is %q", customer.Summary)
 	}
 }
 
@@ -159,22 +163,43 @@ func TestOnlyNewCustomersAreAskedWhoTheyAre(t *testing.T) {
 			t.Errorf("a request returned %d while the setting is off", status)
 		}
 	})
-	t.Run("approved", func(t *testing.T) {
+	t.Run("answered before", func(t *testing.T) {
 		b := introductionFixture(t, true)
-		fixtureExec(t, migrationDB(t), `INSERT INTO portal_customer_approvals(client_id,operator_issuer,operator_subject) VALUES('client-a','i','s')`)
+		fixtureExec(t, migrationDB(t), `INSERT INTO portal_customer_introductions(client_id,kind,name,company,cvr,website,about) VALUES('client-a','private','Ada','','','','I bake')`)
 		if status, _, _ := b.request(http.MethodPost, "/portal/requests", requestForm(t, b), b.site.URL); status != http.StatusSeeOther {
-			t.Errorf("an approved customer's request returned %d", status)
+			t.Errorf("a request after the answers returned %d", status)
 		}
 	})
 	t.Run("unreadable setting", func(t *testing.T) {
 		b := introductionFixture(t, true)
 		f := answeredRequest(t, b)
-		customerApprovalFlags(t, b, "wrong")
+		customerIntroductionFlags(t, b, "wrong")
 		if status, _, _ := b.request(http.MethodPost, "/portal/requests", f, b.site.URL); status != http.StatusServiceUnavailable {
 			t.Errorf("an unreadable setting returned %d", status)
 		}
 	})
-	if fixtureCount(t, "portal_customer_introductions") != 0 {
-		t.Error("answers were saved for a customer nobody asked")
+}
+
+func TestALongFirstRequestFits(t *testing.T) {
+	b := introductionFixture(t, true)
+	f := answeredRequest(t, b)
+	for field, length := range map[string]int{"title": 120, "brief": 1200, "introduction_name": 120, "introduction_company": 160, "introduction_website": 200, "introduction_about": 300} {
+		f.Set(field, strings.Repeat("𠀋", length))
+	}
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests", f, b.site.URL); status != http.StatusSeeOther {
+		t.Errorf("a request within every limit returned %d", status)
+	}
+}
+
+func TestCustomersWeKnowAreNotAsked(t *testing.T) {
+	b, _ := cardOrderFixture(t, 375000, 0)
+	placeCardOrder(t, b)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, operatorWorkspace)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_internal_funding_workspaces(workspace_id) VALUES($1) ON CONFLICT DO NOTHING`, operatorWorkspace)
+	for workspace, asked := range map[string]bool{"private-client-key": false, previewWorkspace: false, operatorWorkspace: false, "somebody-new": true} {
+		var got bool
+		if err := b.pool.QueryRow(t.Context(), customerUnknown, workspace, previewWorkspace).Scan(&got); err != nil || got != asked {
+			t.Errorf("%s is asked = %t, want %t: %v", workspace, got, asked, err)
+		}
 	}
 }

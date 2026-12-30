@@ -324,5 +324,6 @@ for (const button of document.querySelectorAll('button[data-copy]')) {
   button.addEventListener('click', async () => {
     await navigator.clipboard.writeText(document.getElementById(button.dataset.copy).value)
     button.textContent = button.dataset.copied
+    button.removeAttribute('aria-label')
   })
 }

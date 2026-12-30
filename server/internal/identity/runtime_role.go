@@ -191,16 +191,6 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
   WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
    has_any_column_privilege(r.oid,'portal_project_content_inventory','SELECT,UPDATE,REFERENCES,INSERT WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_project_content_inventory','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
- AND has_table_privilege(current_user,'portal_customer_approvals','SELECT')
- AND NOT EXISTS (
-  SELECT 1 FROM unnest(ARRAY['client_id','operator_issuer','operator_subject']) col
-  WHERE NOT has_column_privilege(current_user,'portal_customer_approvals',col,'INSERT'))
- AND NOT EXISTS (
-  SELECT 1 FROM pg_roles r
-  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
-   has_column_privilege(r.oid,'portal_customer_approvals','approved_at','INSERT')
-   OR has_any_column_privilege(r.oid,'portal_customer_approvals','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
-   OR has_table_privilege(r.oid,'portal_customer_approvals','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
  AND has_table_privilege(current_user,'portal_customer_introductions','SELECT')
  AND NOT EXISTS (
   SELECT 1 FROM unnest(ARRAY['client_id','kind','name','company','cvr','website','about']) col
