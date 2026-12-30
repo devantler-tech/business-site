@@ -188,6 +188,42 @@ refused. A correction adds an entry, and the newest one counts. The customer isn
 
 For the download, add the repository to the broker policy `portal-project-code` as well (see below).
 
+## Check a hosted website
+
+`portal-hosted-website-check` (`PORTAL_HOSTED_WEBSITE_CHECK_FLAG`) defaults off. Keep it off through
+the database rollout. It uses project updates, operator review, the mail sender and `PORTAL_OPERATOR_MAIL`.
+The practice workspace makes no checks.
+
+1. Get the exact public hostname approved for HTTPS in the Platform network policy. Start with one of
+   our own applications. The policy must allow DNS and TCP 443 to that host.
+2. With the flag on, open the operator's project page at
+   `/operator/requests/{id}?website=edit#hosted-website`. Use `/portal` before the path on a shared host.
+   Save the public HTTPS address visitors use. The form is only for a project with monthly hosting.
+   Until the first address is saved, the ordinary pages stay as they were.
+3. After the next five-minute check, compare the result and time on the project with a request to
+   the same address. Confirm the operator inbox and both emails on the company project before adding
+   a customer's address. To correct an address, use the form now shown on the operator's project.
+   The new address starts unchecked. Saving the same address again keeps its result.
+
+Each check requests the page and discards what it reads. A successful response after at most three
+redirects on the same host counts as an answer. One failure gets a second check before anyone is
+alerted. The second consecutive failure puts the website in the operator inbox and queues one email.
+The customer sees when the first request failed. The first answer after that clears the alert and
+queues one recovery email. Both emails link to the project and contain no website address or page text.
+
+If DNS reports that the domain does not exist or has no A or AAAA records, the check counts as a
+failure. It still takes two failures in a row to alert the operator.
+
+The check can't tell a website that is down from a connection that we block or have lost ourselves. If
+several websites fail together, or a new one fails from the start, look at the Platform network policy
+and our own connection first.
+
+The page shows *Not checked* if the DNS lookup times out, is refused or fails temporarily, or if
+the answer is empty, lists more than 32 addresses or includes a non-public address. The same applies
+when the last result is ten minutes old. A missed check breaks a pair of failures and leaves an
+existing alert open until an answer arrives. Checks stop on withdrawal, after the last billed month
+or when the workspace closes. The check changes no terms.
+
 ## News on a customer's website
 
 With `portal-news` on (`PORTAL_NEWS_FLAG`, off by default), a customer can write the news of their own website from the
@@ -197,12 +233,16 @@ the posts and never writes to the website's repository.
 - **Opening it:** the operator chooses the languages of the website on the project's page (`POST
   /portal/operator/requests/{id}/news`) once the customer has ordered. The page then shows the address the website
   fetches its posts from. Another choice of languages keeps the address and the posts.
+- **On the website or not:** with the website's own address filled in, each post says if it is on the website, with a
+  link to it (migration v141). Every post in the list has `saved`, and the website sends the newest one it already
+  shows back as `?shown=` the next time it fetches. A post that changed after that is still on its way. When a post
+  has waited six hours, the operator gets one email, and the page tells the customer that we know.
 - **A post:** a day, and a title of up to 60 characters and a text of up to 10,000 for each language. The day can't be
   in the future. A website can have 200 posts.
 - **Correcting and removing:** a correction keeps the post's address on the website. A form that was open while the post
   changed is refused, and the page keeps what the customer wrote. A removed post is deleted.
-- **What the website gets:** `GET /portal/news/{address}` returns a JSON list with `id`, `date` and `texts` for each
-  post, the newest first. It needs no sign-in, because the posts are public. The texts are plain text, so the website
+- **What the website gets:** `GET /portal/news/{address}` returns a JSON list with `id`, `date`, `saved` and `texts` for
+  each post, the newest first. It needs no sign-in, because the posts are public. The texts are plain text, so the website
   must escape them. A post without a text in every language is left out until it has one.
 - **Who can write:** a current member of the project's workspace. A closed workspace has no news page and no list.
 - **A picture:** each post can have one, with words of up to 150 characters for what it shows in each language
@@ -217,6 +257,16 @@ pictures for at least 30 days so the customer can ask for a copy. The nightly re
 then removes them and the feed address, even while the workspace stays open.
 
 The website's own part is in the application template (business-site#1987).
+
+## Weekly opening hours
+
+The project page links to an opening-hours form when the operator has opened the website
+for news and both the news and opening-hours flags are enabled. The opening-hours flag
+is `portal-opening-hours` (`PORTAL_OPENING_HOURS_FLAG`) and defaults to off. A member can
+save up to two periods per day. Leaving a day blank marks it as closed. A stale form
+cannot replace another member’s changes.
+
+The schedule stays in the portal until the website fetch and display are implemented.
 
 ## Download the code of a delivered project
 

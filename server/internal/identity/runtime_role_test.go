@@ -44,6 +44,13 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 	}
 	cases := []privilegeCase{
 		{"restricted", "SET ROLE portal_runtime", true},
+		{"missing website read", "REVOKE SELECT ON portal_hosted_websites FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"missing website insert", "REVOKE INSERT ON portal_hosted_websites FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"missing website result update", "REVOKE UPDATE(result) ON portal_hosted_websites FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"editable website project", "GRANT UPDATE(request_id) ON portal_hosted_websites TO portal_runtime; SET ROLE portal_runtime", false},
+		{"deletable website", "GRANT DELETE ON portal_hosted_websites TO portal_runtime; SET ROLE portal_runtime", false},
+		{"delegated website address", "GRANT UPDATE(address) ON portal_hosted_websites TO portal_runtime WITH GRANT OPTION; SET ROLE portal_runtime", false},
+		{"assumable website workspace", "CREATE ROLE portal_fixture_website_editor NOLOGIN; GRANT UPDATE(client_id) ON portal_hosted_websites TO portal_fixture_website_editor; GRANT portal_fixture_website_editor TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
 		{"readable Pace releases", "GRANT SELECT ON portal_pace_releases TO portal_runtime; SET ROLE portal_runtime", false},
 		{"writable Pace releases", "GRANT INSERT ON portal_pace_releases TO portal_runtime; SET ROLE portal_runtime", false},
 		{"missing Pace release state", "REVOKE EXECUTE ON FUNCTION portal_pace_release_state(text,text,text,uuid) FROM portal_runtime; SET ROLE portal_runtime", false},

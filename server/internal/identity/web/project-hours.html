@@ -1,0 +1,36 @@
+<!doctype html>{{/* cspell:words åbningstiderne tiderne slutte dagens overlappe lukker åbningstider hjemmesiden lukket perioder klokkeslæt midnat slutter overlapper åbner igen nyeste ændret felter udfyld åbent spar */}}
+{{template "portal-head" .}}
+{{template "portal-header" .}}
+<main id="main" tabindex="-1">
+  <div class="intro">
+    <h1>{{.Title}}</h1>
+    <p>{{.Intro}}</p>
+  </div>
+  {{if .Problem}}<p role="alert" class="form-error">
+    {{if eq .Problem "changed"}}{{if eq .Lang "da"}}Åbningstiderne er ændret. Du ser den nyeste uge her. Ret tiderne, og prøv igen.{{else}}The hours changed while this form was open. Review the current week below before saving again.{{end}}
+    {{else if eq .Problem "order"}}{{if eq .Lang "da"}}En periode skal slutte efter den åbner.{{else}}The closing time must be after the opening time.{{end}}
+    {{else if eq .Problem "overlap"}}{{if eq .Lang "da"}}Dagens to perioder må ikke overlappe.{{else}}The two periods on the same day must not overlap.{{end}}
+    {{else}}{{if eq .Lang "da"}}Udfyld begge klokkeslæt for hver periode, eller lad begge felter stå tomme.{{else}}Enter both times for each period, or leave both fields blank.{{end}}{{end}}
+  </p>{{end}}
+  <p id="hours-help">{{if eq .Lang "da"}}Brug 24-timers tid, f.eks. 09:00. Skriv 24:00, hvis en periode slutter ved midnat. Lad alle felter stå tomme, hvis der er lukket den dag.{{else}}Use 24-hour times such as 09:00. Enter 24:00 for a period that ends at midnight. Leave every field blank on a closed day.{{end}}</p>
+  <form class="contact-form request-form" method="post" action="{{.Path}}" aria-describedby="hours-help">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="revision" value="{{.Revision}}">
+    {{range $day, $periods := .Hours}}
+    <fieldset>
+      <legend>{{index $.Days $day}}</legend>
+      {{range $period, $times := $periods}}
+      <label>{{if eq $.Lang "da"}}Åbner{{else}}Opens{{end}} {{if eq $period 0}}1{{else}}2{{end}}
+        <input type="text" name="start-{{$day}}-{{$period}}" value="{{$times.Start}}" maxlength="5" pattern="[0-9]{2}:[0-9]{2}" placeholder="09:00">
+      </label>
+      <label>{{if eq $.Lang "da"}}Lukker{{else}}Closes{{end}} {{if eq $period 0}}1{{else}}2{{end}}
+        <input type="text" name="end-{{$day}}-{{$period}}" value="{{$times.End}}" maxlength="5" pattern="[0-9]{2}:[0-9]{2}" placeholder="17:00">
+      </label>
+      {{end}}
+    </fieldset>
+    {{end}}
+    <button type="submit">{{if eq .Lang "da"}}Gem åbningstider{{else}}Save opening hours{{end}}</button>
+  </form>
+  <a class="back" href="{{.Back}}?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til projektet{{else}}Back to the project{{end}}</a>
+</main>{{template "portal-footer" .}}
