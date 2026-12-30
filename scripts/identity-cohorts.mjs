@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 
 const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)/;
 const leasesFamily = /^TestWorkLease/;
-const privateFamily = /^Test(Private|Sharing)/;
+const privateFamily = /^Test(HostedWebsite|Private|Sharing|Website)/;
 const agreementsFamily = /^Test(Proposal|Consent|Acceptance|Invoice|Credit)/;
 // Card changes to Pace run beside the short retention tests, so payments stay within their time.
 const retentionFamily = /^Test(Retention|RestoredCustomerRemoval|CardPace)/;
