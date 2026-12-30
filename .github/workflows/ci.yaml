@@ -879,6 +879,18 @@ jobs:
       - name: Install candidate frontend dependencies
         working-directory: .
         run: npm --prefix web ci
+      - name: Keep the resized pictures between runs
+        # The packager finds a picture here by its source and settings, so an old one is never used for
+        # a changed one. New versions of the image tools start again from nothing. GitHub lets a pull
+        # request read what main saved, but never the other way round.
+        # cspell:words vite
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            node_modules/.cache/content-images
+            web/node_modules/.cache/imagetools
+          key: resized-pictures-${{ hashFiles('package-lock.json', 'web/package-lock.json') }}-${{ hashFiles('src/assets/**', 'src/data/build-content.mjs', 'web/vite.config.ts') }}
+          restore-keys: resized-pictures-${{ hashFiles('package-lock.json', 'web/package-lock.json') }}-
       - name: Setup Cosign for the base image check
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Verify the base image signature

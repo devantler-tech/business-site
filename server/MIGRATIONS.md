@@ -1211,12 +1211,3 @@ The four agreement and coverage helpers are owner-only. Use the runtime grant
 job and startup checks together. No direct event or lease grants are needed.
 Recovery after the first review requires a version that understands the new
 events and lease bindings. No setting is enabled by the migration.
-
-## v157 records which new customers the operator approved
-
-`portal_customer_approvals` starts empty. A row holds the operator's yes to one
-workspace and when it was given. A missing row means that nobody has answered,
-which is never an approval. The runtime may read and add rows. It cannot change
-or delete them. Removing the workspace also removes its row. The migration turns
-on no feature and approves nobody. Apply v157 to both stores before deploying the
-runtime.

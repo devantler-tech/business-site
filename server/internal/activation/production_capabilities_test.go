@@ -42,7 +42,6 @@ var capabilityCases = []struct{ key, setting string }{
 	{"portal-hosted-website-check", "PORTAL_HOSTED_WEBSITE_CHECK_FLAG"},
 	{"portal-hosted-domain", "PORTAL_HOSTED_DOMAIN_FLAG"},
 	{"portal-opening-hours", "PORTAL_OPENING_HOURS_FLAG"},
-	{"portal-customer-approval", "PORTAL_CUSTOMER_APPROVAL_FLAG"},
 	{"portal-website-materials", "PORTAL_WEBSITE_MATERIALS_FLAG"},
 	{"portal-issue-reports", "PORTAL_ISSUE_REPORTS_FLAG"},
 	{"portal-sign-up", "PORTAL_SIGN_UP_FLAG"},
