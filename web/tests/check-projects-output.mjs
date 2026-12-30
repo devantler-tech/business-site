@@ -6,7 +6,9 @@ import catalogue from "../../src/data/public-products.json" with { type: "json" 
 import { publicStarSnapshot, selectPublicTools } from "../../src/data/public-products.ts";
 
 const enabled = outputEnabled(process.argv[2]);
-const expected = selectPublicTools(catalogue, publicStarSnapshot);
+// KSail is the main product and leads the page. The other tools follow their stars.
+const ranked = selectPublicTools(catalogue, publicStarSnapshot);
+const expected = [...ranked.filter(({ repository }) => repository === "ksail"), ...ranked.filter(({ repository }) => repository !== "ksail")];
 for (const locale of ["en", "da"]) {
   const prefix = locale === "da" ? "da/" : "";
   const path = `${prefix}projects/index.html`;

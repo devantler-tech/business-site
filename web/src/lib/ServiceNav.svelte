@@ -22,5 +22,6 @@
   a:hover { color: var(--accent); }
   [aria-current] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
   .prices { margin-left: auto; }
-  @media (max-width: 520px) { ul { gap: 0 1.25rem; } .prices { margin-left: 0; } }
+  /* The menu has the prices too, so the bar stays on one line on a phone. */
+  @media (max-width: 520px) { ul { gap: 0 1.25rem; } .prices { display: none; } }
 </style>

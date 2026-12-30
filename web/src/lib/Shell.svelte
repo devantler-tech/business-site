@@ -127,7 +127,7 @@
         class="brand-logo brand-logo-light" src={logoLight} alt="" width="573" height="108" /></a
     >
     <button type="button" class="menu-button" popovertarget="site-menu">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>{t.menu}
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg><span>{t.menu}</span>
     </button>
     <!-- One navigation for every screen: a row on a computer, and a panel the button opens on a phone. The browser's popover opens and closes it without a script. -->
     <nav id="site-menu" popover aria-label={t.navigation}>
@@ -216,6 +216,7 @@
   .brand {
     display: inline-flex;
     align-items: center;
+    min-height: 44px;
     flex-shrink: 0;
     font-size: 1.25rem;
     font-weight: 600;
@@ -461,12 +462,15 @@
   .footer-links ul { margin: 0; padding: 0; list-style: none; }
   .footer-links li[aria-hidden] { padding-block: .35rem; font-size: .85rem; font-weight: 600; }
   @media (max-width: 1000px) {
+    header {
+      anchor-name: --site-header;
+    }
     .business-header {
-      gap: 1rem;
+      flex-wrap: wrap;
+      gap: 0 1rem;
       min-height: 72px;
     }
-    .menu-button { display: inline-flex; order: 3; }
-    .languages { margin-left: auto; }
+    .menu-button { display: inline-flex; margin-left: auto; }
     #site-menu:not(:popover-open) { display: none; }
     #site-menu:popover-open {
       position: absolute;
@@ -482,6 +486,10 @@
       box-shadow: 0 24px 60px -20px #00000059;
       overflow-y: auto;
       animation: appear 0.18s ease-out;
+    }
+    /* With large text the header has two lines, and the menu opens under both. */
+    @supports (top: anchor(bottom)) {
+      #site-menu:popover-open { position-anchor: --site-header; inset-block-start: anchor(bottom); }
     }
     #site-menu > a { min-height: 48px; font-size: 1rem; }
     #site-menu .client-login { justify-content: center; margin-block: .75rem; }
@@ -500,5 +508,12 @@
     .brand-logo {
       height: 26px;
     }
+  }
+  @media (max-width: 400px) {
+    .business-header { gap: 0 .75rem; }
+    .brand-logo { height: 23px; }
+    .menu-button { padding-inline: .75rem; }
+    /* The button keeps its name for screen readers and shows only its icon. */
+    .menu-button span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
 </style>

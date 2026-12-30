@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
 import { consentStorageKey } from "../src/components/business/visitor-statistics.ts";
+import { inspectPage } from "./accessibility.mjs";
 
 // The shared Chromium checks cover reflow, language, target sizes and axe rules.
 // These assertions exercise the visitor frame and the generated Journal controls.
 export async function checkPublic(page, route, keyboard = false) {
-  if (keyboard && route.endsWith("/about/")) await checkAboutKeyboard(page);
+  const menuErrors = [];
+  if (keyboard && route.endsWith("/about/")) {
+    await checkAboutKeyboard(page);
+    menuErrors.push(...await checkMenus(page, route.startsWith("/da/") ? "da" : "en"));
+  }
   if (keyboard && route.endsWith("/404.html")) await press(page, "Tab", "nav a");
-  return page.evaluate(({ path, keyboard }) => {
+  const pageErrors = await page.evaluate(({ path, keyboard }) => {
     const errors = new Set();
     for (const element of document.querySelectorAll("h1, .business-header nav a, .ksail-story li, .journal-pagination")) {
       if (element.scrollWidth > element.clientWidth + 1) errors.add("text overlaps its column in " + element.localName);
@@ -27,7 +32,8 @@ export async function checkPublic(page, route, keyboard = false) {
     for (const link of document.querySelectorAll(".business-header nav [aria-current]")) {
       const current = link.pathname === path ? "page" : "location";
       if (link.getAttribute("aria-current") !== current) errors.add("incorrect current navigation destination");
-      if (!getComputedStyle(link).textDecorationLine.includes("underline")) errors.add("navigation relies on colour alone");
+      // In the services menu only the name is underlined, not the line that explains it.
+      if (!getComputedStyle(link.querySelector("b") ?? link).textDecorationLine.includes("underline")) errors.add("navigation relies on colour alone");
     }
     const fallback = document.querySelector('.languages a[href="/da/"][aria-label]');
     if (fallback && fallback.lang !== "en") errors.add("English language switch label announced in Danish");
@@ -63,15 +69,34 @@ export async function checkPublic(page, route, keyboard = false) {
     }
     return [...errors];
   }, { path: route, keyboard });
+  return [...menuErrors, ...pageErrors];
 }
 
-// At phone width the theme control sits above the navigation. Follow the
-// visible order, use the skip link and keep tabbing as the question opens.
+// Open both menus with the keyboard and inspect them while they are open: the whole menu on a
+// phone, and the services on a computer. Every page has the same menus, so one page is enough.
+async function checkMenus(page, language) {
+  const errors = [];
+  for (const [width, opener, first] of [[320, ".menu-button", "#services-menu a"], [1280, ".services-button", "#services-menu a"]]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(() => { scrollTo(0, 0); document.querySelector(".business-header .brand").focus(); });
+    await press(page, "Tab", opener);
+    await page.keyboard.press("Enter");
+    await press(page, "Tab", first);
+    errors.push(...(await inspectPage(page, language, true)).map(error => "open menu: " + error));
+    await press(page, "Escape", opener);
+    assert.equal(await page.locator("[popover]:popover-open").count(), 0, "Escape closes the menu");
+  }
+  await page.setViewportSize({ width: 320, height: 800 });
+  return errors;
+}
+
+// At phone width one button opens the whole menu. Follow the visible order,
+// use the skip link and keep tabbing as the question opens.
 async function checkAboutKeyboard(page) {
   await page.evaluate(key => localStorage.removeItem(key), consentStorageKey);
   await press(page, "Tab", ".skip");
   await press(page, "Tab", ".business-header .brand");
-  await press(page, "Tab", "#theme-select");
+  await press(page, "Tab", ".menu-button");
   await press(page, "Shift+Tab", ".business-header .brand");
   await press(page, "Shift+Tab", ".skip");
   await page.keyboard.press("Enter");
