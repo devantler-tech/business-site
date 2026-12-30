@@ -37,6 +37,7 @@ var capabilityCases = []struct{ key, setting string }{
 	{"portal-project-code", "PORTAL_PROJECT_CODE_FLAG"},
 	{"portal-project-handover", "PORTAL_PROJECT_HANDOVER_FLAG"},
 	{"portal-project-content-inventory", "PORTAL_PROJECT_CONTENT_INVENTORY_FLAG"},
+	{"portal-project-snapshot", "PORTAL_PROJECT_SNAPSHOT_FLAG"},
 	{"portal-news", "PORTAL_NEWS_FLAG"},
 	{"portal-hosted-website-check", "PORTAL_HOSTED_WEBSITE_CHECK_FLAG"},
 	{"portal-opening-hours", "PORTAL_OPENING_HOURS_FLAG"},

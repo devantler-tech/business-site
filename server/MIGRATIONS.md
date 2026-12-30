@@ -1111,3 +1111,10 @@ append-only revision for an existing hosting entitlement. The runtime can insert
 the operator-scoped read function. It gets no direct read, update or deletion grant on the inventory
 table. If the entitlement is removed, its inventory is removed with it. The migration turns on no
 feature.
+
+## v146 records the code a customer is owed
+
+`portal_code_snapshots` keeps the revisions a customer can collect after paid work stopped, one row per stop. It
+holds revision numbers, a fixed word for the purpose of each change and what they belong to, but no code, names or
+messages. The rows go with the request. The runtime may read and add rows, but not change or delete them. Nothing
+is filled in by the migration, and it turns on no feature. Apply v146 to both stores before deploying the runtime.

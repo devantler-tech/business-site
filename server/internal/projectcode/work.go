@@ -209,12 +209,7 @@ func (s *workSource) unmerged(ctx context.Context, sha string) (bool, error) {
 	return false, errNotFound
 }
 
-type change struct {
-	revision, purpose string
-	review            bool
-}
-
-func (s *workSource) selectWork(ctx context.Context, paidIDs []string, pulls []int) ([]change, bool, error) {
+func (s *workSource) selectWork(ctx context.Context, paidIDs []string, pulls []int) ([]Work, bool, error) {
 	names, err := s.branches(ctx)
 	if err != nil {
 		return nil, false, ErrUnavailable
@@ -236,25 +231,25 @@ func (s *workSource) selectWork(ctx context.Context, paidIDs []string, pulls []i
 		}
 		proposed[head] = true
 	}
-	var selected []change
+	var selected []Work
 	for _, sha := range slices.Sorted(maps.Keys(names)) {
 		if delivered[sha] {
 			continue // Its branch can stay after the merge.
 		}
 		name := names[sha]
-		item := change{revision: sha, review: proposed[sha]}
+		item := Work{Revision: sha, Review: proposed[sha]}
 		if strings.HasPrefix(name, "work/") {
 			id, purpose, _ := strings.Cut(strings.TrimPrefix(name, "work/"), "/")
 			if purpose == "" || workPurposes[purpose] == "" || !slices.Contains(paidIDs, id) {
 				omitted = true
 				continue
 			}
-			item.purpose = purpose
-		} else if !item.review || name == "" {
+			item.Purpose = purpose
+		} else if !item.Review || name == "" {
 			omitted = true
 			continue
 		}
-		if !item.review {
+		if !item.Review {
 			ahead, err := s.unmerged(ctx, sha)
 			if err != nil && !errors.Is(err, errNotFound) {
 				return nil, false, ErrUnavailable

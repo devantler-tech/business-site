@@ -13,41 +13,28 @@ import (
 	"path"
 	"regexp"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
 // ExportWithWork adds only work the caller has linked to this paid project.
 // The default revision and ordered work revisions form the download receipt.
 func (c *Client) ExportWithWork(ctx context.Context, repository string, paidIDs []string, pulls []int) (archive []byte, revision string, workRevisions []string, omitted bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, exportTime)
 	defer cancel()
-	if ctx.Err() != nil || !repositoryName.MatchString(repository) || (len(paidIDs) == 0 && len(pulls) > 0) {
-		return nil, "", nil, false, ErrUnavailable
-	}
-	for _, id := range paidIDs {
-		if !workID.MatchString(id) {
-			return nil, "", nil, false, ErrUnavailable
-		}
-	}
-	if !c.takeTurn(ctx) {
-		return nil, "", nil, false, ErrUnavailable
-	}
-	defer c.releaseTurn()
-	token, head, err := c.begin(ctx, repository)
+	source, done, err := c.openWork(ctx, repository, paidIDs, pulls)
 	if err != nil {
-		return nil, "", nil, false, ErrUnavailable
+		return nil, "", nil, false, err
 	}
-	source := workSource{c, token, "/repos/" + repository + "/", head, maxArchive}
-	work, omitted, err := source.selectWork(ctx, paidIDs, pulls)
+	defer done()
+	selection, err := source.selection(ctx, paidIDs, pulls)
 	if err != nil {
-		return nil, "", nil, false, ErrUnavailable
+		return nil, "", nil, false, err
 	}
-	archive, workRevisions, omitted, err = source.pack(ctx, work, omitted)
+	archive, workRevisions, omitted, err = source.pack(ctx, selection.Work, selection.Omitted)
 	if err != nil || ctx.Err() != nil {
 		return nil, "", nil, false, ErrUnavailable
 	}
-	return archive, head, workRevisions, omitted, nil
+	return archive, selection.Revision, workRevisions, omitted, nil
 }
 
 // Limit the result while writing, including ZIP headers and the directory.
@@ -290,7 +277,7 @@ const handoverIntro = "The default folder holds the code on the default branch. 
 const handoverOmissions = "Finished code is in default/. We left out some unfinished changes.\n" +
 	"Den færdige kode ligger i default/. Nogle ufærdige ændringer er udeladt.\n"
 
-func (s *workSource) pack(ctx context.Context, work []change, omitted bool) ([]byte, []string, bool, error) {
+func (s *workSource) pack(ctx context.Context, work []Work, omitted bool) ([]byte, []string, bool, error) {
 	finished, err := s.snapshot(ctx, "default/", s.base, "", maxArchive)
 	if err != nil {
 		return nil, nil, false, err
@@ -324,7 +311,7 @@ func (s *workSource) pack(ctx context.Context, work []change, omitted bool) ([]b
 			continue
 		}
 		folder := fmt.Sprintf("unfinished/%03d/", len(revisions)+1)
-		part, err := s.snapshot(ctx, folder, item.revision, item.note(), maxArchive-reserved.plain)
+		part, err := s.snapshot(ctx, folder, item.Revision, item.note(), maxArchive-reserved.plain)
 		if err != nil || !reserved.add(part.size).fits() {
 			omitted = true
 			parts[0] = withOmissions
@@ -332,7 +319,7 @@ func (s *workSource) pack(ctx context.Context, work []change, omitted bool) ([]b
 		}
 		total = total.add(part.size)
 		parts = append(parts, part)
-		revisions = append(revisions, item.revision)
+		revisions = append(revisions, item.Revision)
 	}
 	if !total.add(parts[0].size).fits() || ctx.Err() != nil {
 		return nil, nil, false, StepCode
@@ -363,10 +350,10 @@ var workPurposes = map[string]string{
 	"":        "make a requested change to the project.\nMålet var at udføre en ønsket ændring af projektet.",
 }
 
-func (c change) note() string {
+func (w Work) note() string {
 	progress := "Work has started on a separate branch.\nArbejdet er begyndt på en separat gren."
-	if c.review {
+	if w.Review {
 		progress = "The change was submitted for review.\nÆndringen er sendt til gennemgang."
 	}
-	return "The aim was to " + workPurposes[c.purpose] + "\n\n" + progress + "\n"
+	return "The aim was to " + workPurposes[w.Purpose] + "\n\n" + progress + "\n"
 }

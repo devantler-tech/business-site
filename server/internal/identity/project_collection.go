@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/projectcode"
 	"github.com/jackc/pgx/v5"
 	"github.com/open-feature/go-sdk/openfeature"
 )
@@ -26,6 +27,9 @@ type codeSelection struct {
 	extended   bool
 	paid       []string
 	pulls      []int
+	// recorded holds the revisions from when the work stopped, or nil. It isn't part of the
+	// comparison below: a download that began before they were recorded is still complete.
+	recorded *projectcode.Selection
 }
 
 func (c codeSelection) matches(other codeSelection) bool {
@@ -86,14 +90,17 @@ func (c codeSelection) pack(ctx context.Context, exporter ProjectCode) ([]byte, 
 	var data []byte
 	var err error
 	if c.extended {
-		work, ok := exporter.(workExporter)
-		if !ok {
-			return nil, receipt, ErrDenied
-		}
 		ctx, cancel := context.WithTimeout(ctx, codeDownloadTime)
 		defer cancel()
 		var omitted bool
-		data, receipt.revision, receipt.work, omitted, err = work.ExportWithWork(ctx, c.repository, c.paid, c.pulls)
+		if stopped, ok := exporter.(snapshotExporter); ok && c.recorded != nil {
+			receipt.revision = c.recorded.Revision
+			data, receipt.work, omitted, err = stopped.ExportSelection(ctx, c.repository, *c.recorded)
+		} else if work, ok := exporter.(workExporter); ok {
+			data, receipt.revision, receipt.work, omitted, err = work.ExportWithWork(ctx, c.repository, c.paid, c.pulls)
+		} else {
+			return nil, receipt, ErrDenied
+		}
 		receipt.omitted = &omitted
 		if receipt.work == nil {
 			receipt.work = []string{}
@@ -117,7 +124,11 @@ func (s *Foundation) projectCodeStep(ctx context.Context, p Principal, id string
 	defer rollbackProposalWrite(ctx, tx)
 	var selection codeSelection
 	if s.collectionEnabled(ctx) {
-		selection, _, err = readCollection(ctx, tx, p, client, id, false)
+		var info *projectCodeHandoff
+		selection, info, err = readCollection(ctx, tx, p, client, id, false)
+		if err == nil && info != nil && s.codeSnapshotsReady(ctx) {
+			selection.recorded, err = readCodeSnapshot(ctx, tx, client, id, selection, info.Until)
+		}
 	} else {
 		err = tx.QueryRow(ctx, `SELECT `+projectCodeRepository, id, client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&selection.repository)
 	}

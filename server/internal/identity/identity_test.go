@@ -239,7 +239,7 @@ GRANT SELECT,INSERT ON portal_earlier_order_ends,portal_earlier_card_cancellatio
 GRANT SELECT,INSERT ON portal_request_revisions,portal_agent_offer_drafts,portal_project_progress,portal_project_progress_notes,portal_project_progress_answers TO portal_runtime;
 GRANT SELECT ON portal_project_handoffs TO portal_runtime;
 GRANT SELECT ON portal_project_feedback TO portal_runtime;
-GRANT SELECT,INSERT ON portal_feedback_follow_ups,portal_code_downloads,portal_work_targets TO portal_runtime;
+GRANT SELECT,INSERT ON portal_feedback_follow_ups,portal_code_downloads,portal_code_snapshots,portal_work_targets TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_code(text,text,text,text,uuid) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_collection(text,text,text,text,uuid,boolean) TO portal_runtime;
 GRANT INSERT ON portal_project_content_inventory TO portal_runtime;

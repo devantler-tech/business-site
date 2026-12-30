@@ -399,7 +399,9 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	stopCalendar := startIntroductionCalendar(ctx, foundation, calendarFile)
 	stopCardPace := startCardPace(ctx, foundation, c.cards)
 	stopRegistration := startInternalRegistration(ctx, foundation)
+	stopSnapshots := startCodeSnapshots(ctx, foundation)
 	return foundation.StatusPage(handler), func() {
+		stopSnapshots()
 		stopRegistration()
 		stopCalendar()
 		stopCardPace()
@@ -413,11 +415,20 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 // startInternalRegistration registers our own applications beside the serving portal, which
 // never waits for it. The returned function stops it.
 func startInternalRegistration(ctx context.Context, foundation *identity.Foundation) func() {
+	return startWorker(ctx, foundation.RunInternalRegistration)
+}
+
+// startCodeSnapshots records what the customers of stopped projects are owed.
+func startCodeSnapshots(ctx context.Context, foundation *identity.Foundation) func() {
+	return startWorker(ctx, foundation.RunCodeSnapshots)
+}
+
+func startWorker(ctx context.Context, work func(context.Context, time.Duration)) func() {
 	run, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		foundation.RunInternalRegistration(run, 10*time.Minute)
+		work(run, 10*time.Minute)
 	}()
 	return func() { cancel(); <-done }
 }
