@@ -363,34 +363,20 @@ func assertMachineCannotEndOrder(t *testing.T, b *browserFixture, fake *fakeStri
 	t.Helper()
 	subject := linkFixtureAgent(t, b, []string{agentPortalView})
 	token := fixtureAgentToken(t, b, subject)
-	machine := agentClient(b)
-	if status, _, _ := agentRequest(t, b, machine, http.MethodGet, operatorAPIRoot+"/openapi.json", token); status != http.StatusOK {
-		t.Fatalf("the agent's permitted read returned %d", status)
+	principal, err := b.svc.agents.verifyMachine(t.Context(), token)
+	if err != nil || !b.svc.agentAllowed(t.Context(), principal, agentPortalView, "") {
+		t.Fatalf("the machine lacks its own portal view access: %v", err)
 	}
 
 	for _, caller := range []struct {
 		client *http.Client
 		want   int
 	}{
-		{machine, http.StatusForbidden},
+		{agentClient(b), http.StatusForbidden},
 		{b.client, http.StatusUnauthorized},
 	} {
-		request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, b.site.URL+orderEndPath, strings.NewReader(form.Encode()))
-		if err != nil {
-			t.Fatal(err)
-		}
-		request.Header.Set("Authorization", "Bearer "+token)
-		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		request.Header.Set("Origin", b.site.URL)
-		response, err := caller.client.Do(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := response.Body.Close(); err != nil {
-			t.Fatal(err)
-		}
-		if response.StatusCode != caller.want {
-			t.Errorf("agent's agreement end returned %d, want %d", response.StatusCode, caller.want)
+		if status := postAgentForm(t, b, caller.client, orderEndPath, token, form); status != caller.want {
+			t.Errorf("agent's agreement end returned %d, want %d", status, caller.want)
 		}
 	}
 
