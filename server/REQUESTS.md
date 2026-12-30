@@ -50,7 +50,7 @@ customer can order. Existing-project and other requests have no catalogue option
 The browser's native constraint message uses the same count; its UTF-16 hard
 bound leaves room for supplementary characters rather than cutting emoji in half.
 Server validation remains mandatory without JavaScript. The intake-only encoded body bound
-is 20,000 bytes; other private forms retain their existing 8,192-byte bound.
+is 32 KiB; other private forms retain their existing 8,192-byte bound.
 No browser field can choose an owner, role, timestamp, agreement or payment state.
 
 Ownership comes from current issuer/subject membership. A membership row lock
