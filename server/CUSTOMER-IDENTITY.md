@@ -517,15 +517,15 @@ Give the reviewer these instructions.
 Use these reasons for both review and a worker's stop during a turn. A worker
 sends the reason as the `outcome` of `work.release` with its private note.
 
-| Reason | When to stop |
-| --- | --- |
-| `unsupported` | Something outside the current offer or supported services, including a new project |
-| `technology` | New infrastructure, technology, provider, service or account, extra capacity or work outside the project |
-| `money` | A refund, discount, different price or changed terms |
-| `legal` | Possible illegality or a new kind of personal data |
-| `security` | Weaker protection or access to another customer's data |
-| `irreversible` | Deleting customer data or ending a project the customer has not ended |
-| `doubt` | Uncertainty, disagreement between agents or two failed attempts at the same work |
+| Reason         | When to stop                                                                                             |
+|----------------|----------------------------------------------------------------------------------------------------------|
+| `unsupported`  | Something outside the current offer or supported services, including a new project                       |
+| `technology`   | New infrastructure, technology, provider, service or account, extra capacity or work outside the project |
+| `money`        | A refund, discount, different price or changed terms                                                     |
+| `legal`        | Possible illegality or a new kind of personal data                                                       |
+| `security`     | Weaker protection or access to another customer's data                                                   |
+| `irreversible` | Deleting customer data or ending a project the customer has not ended                                    |
+| `doubt`        | Uncertainty, disagreement between agents or two failed attempts at the same work                         |
 
 Always use `hosting-price` when the work would increase the hosting price. The
 customer must agree to the new total. A maintainer's answer cannot replace

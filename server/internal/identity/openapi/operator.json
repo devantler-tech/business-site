@@ -593,8 +593,19 @@
                 "outcome": {
                   "description": "Use failed for a failed attempt. Two failures on one item since the last decision stop it for doubt.",
                   "enum": [
-                    "paused", "failed", "ready", "customer", "operator", "hosting-price",
-                    "unsupported", "technology", "money", "legal", "security", "irreversible", "doubt"
+                    "paused",
+                    "failed",
+                    "ready",
+                    "customer",
+                    "operator",
+                    "hosting-price",
+                    "unsupported",
+                    "technology",
+                    "money",
+                    "legal",
+                    "security",
+                    "irreversible",
+                    "doubt"
                   ]
                 },
                 "note": { "type": "string", "minLength": 1, "maxLength": 1000 },
@@ -806,9 +817,24 @@
           "class": { "enum": ["fix", "feature"] },
           "reason": {
             "description": "One reason to stop, or an explicit empty string for work within scope",
-            "enum": ["", "unsupported", "technology", "money", "legal", "security", "irreversible", "doubt", "hosting-price"]
+            "enum": [
+              "",
+              "unsupported",
+              "technology",
+              "money",
+              "legal",
+              "security",
+              "irreversible",
+              "doubt",
+              "hosting-price"
+            ]
           },
-          "explanation": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Private, trimmed text without control characters" }
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Private, trimmed text without control characters"
+          }
         }
       },
       "WorkerKey": {
