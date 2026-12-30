@@ -88,6 +88,7 @@
   {{else if .AwaitingQuestion}}<a class="button" href="#work-questions">{{.Words "Answer the question" "Svar på spørgsmålet"}}</a>
   {{else if and .BillingEnabled (eq .Progress.Status "awaiting-payment")}}<a class="button" href="#order-payment">{{.Words "See payments" "Se betalinger"}}</a>
   {{else if .Progress.Answerable}}<a class="button" href="#project-progress">{{.Words "Reply" "Svar"}}</a>
+  {{else if .AwaitingSuggestion}}<a class="button" href="#work-suggestions">{{.Words "Review the suggestion" "Se forslaget"}}</a>
   {{else if .Progress.Website}}<a class="button" href="{{.Progress.Website.Address}}" rel="noreferrer">{{.Words "Visit website" "Se hjemmeside"}}</a>
   {{else if and $feedback (not .Progress.Feedback)}}<a class="button" href="#project-feedback">{{.Words "Give feedback" "Giv feedback"}}</a>
   {{else if $tracking}}<a class="button" href="#project-progress">{{.Words "See updates" "Se status"}}</a>
@@ -101,7 +102,8 @@
   {{if $feedback}}<a href="#project-feedback">Feedback</a>{{end}}
   {{if $website}}<a href="#hosted-website">{{.Words "Website" "Hjemmeside"}}</a>{{end}}
   {{if .CodeOffered}}<a href="#project-code">{{.Words "Code" "Kode"}}</a>{{end}}
-  {{if .PaceProject}}<a href="#pace-queue">{{.Words "Changes" "Ændringer"}}</a>{{end}}
+  {{if .PaceProject}}<a href="#pace-queue">{{.Words "Changes" "Ændringer"}}</a>{{end}}{{if and .Suggestions.Owner .Suggestions.Visible}}
+  <a href="#work-suggestions">{{.Words "Suggestions" "Forslag"}}</a>{{end}}
   {{if .BillingEnabled}}<a href="#order-payment">{{.Words "Payments" "Betalinger"}}</a>{{end}}
   {{if .PaceChange}}<a href="#pace-review">Pace</a>{{end}}
   <a href="#project-details">{{if and .BillingEnabled .Order.Withdrawable}}{{.Words "Agreement and withdrawal" "Aftale og fortrydelse"}}{{else}}{{.Words "Agreement" "Aftale"}}{{end}}</a>
@@ -163,6 +165,7 @@
   {{else}}<p>{{if .ReportFaults}}{{.Words "This project has no open requests." "Der er ingen åbne forespørgsler til dette projekt."}}{{else}}{{.Words "This project has no open feature requests." "Der er ingen åbne ændringsønsker til dette projekt."}}{{end}}</p>{{end}}
 </section>
 {{end -}}
+{{if and .Suggestions.Owner .Suggestions.Visible}}{{template "work-suggestions" .}}{{end -}}
 {{if $ordered}}
 <div class="project-pane" id="project-details" tabindex="-1">
 {{if .PaceAgreementID}}<p><a href="{{root}}/requests/{{.Request.ID}}/pace-change/{{.PaceAgreementID}}/agreement">{{.Words "Download your latest Pace confirmation" "Hent din seneste Pace-bekræftelse"}}</a></p>{{end -}}
@@ -180,7 +183,7 @@
 {{template "billing-end-reviews" .}}
 {{end}}
 <div class="project-pane" id="project" tabindex="-1" data-first="{{if not (or $pay $pace)}}yes{{end}}">
-{{template "work-replies" .}}{{if and .PaceProject (not .AwaitingDelivery) (not .AwaitingQuestion)}}<p>{{template "project-change" .}}</p>{{end}}
+{{template "work-replies" .}}{{if and .PaceProject (not .AwaitingDelivery) (not .AwaitingQuestion) (not .AwaitingSuggestion)}}<p>{{template "project-change" .}}</p>{{end}}
 {{template "order-material" .}}
 <details class="order-history order-terms"><summary>{{.Words "Request and proposal history" "Forespørgsel og tidligere tilbud"}}</summary>
 {{end -}}
@@ -1278,4 +1281,95 @@
     </li>
   {{end}}</ol>
 </section>
+{{end -}}
+
+{{define "work-suggestions" -}}
+{{/* cspell:words forslag projektet opgaver kommer først højst halvdelen måned finde bygge tjekke ekstra online stopper næste færdigt nyeste udgave slået prøv tak valgfrit ændre trækker påmindelse afslag brugt afvist siger slår derfor hjælper forslaget adgangen mister trukket grund uden undervejs træk */ -}}
+{{$da := eq .Lang "da"}}
+{{$customer := .Suggestions.Owner}}<section {{if $customer}}class="project-pane" tabindex="-1" {{end}}id="work-suggestions" aria-labelledby="suggestions-title">
+  <h2 id="suggestions-title">{{if $da}}Forslag til projektet{{else}}Suggestions for this project{{end}}</h2>
+  <p role="status">{{if .Suggestions.Enabled}}{{if $da}}Forslag er slået til.{{else}}Suggestions are on.{{end}}{{else if $da}}Forslag er slået fra.{{else}}Suggestions are off.{{end}}</p>
+  {{if .Suggestions.Owner}}
+  <p>{{if $da}}Dine egne opgaver kommer først. Vores AI-agenter kan bruge op til halvdelen af din tid med Pace hver måned på at finde, bygge og tjekke nye funktioner. Det koster ikke ekstra.{{else}}Your requests come first. Our AI agents can use up to half your monthly Pace time to find, build and check new features. It costs nothing extra.{{end}}</p>
+  <p>{{if $da}}Du kan prøve ét forslag ad gangen. Det kommer kun online, hvis du siger ja. Slår du forslag fra, stopper vi før næste trin. Du kan stadig svare på et færdigt forslag.{{else}}You can try one suggestion at a time. It only goes live if you say yes. If you turn suggestions off, we stop before the next step. You can still answer a finished suggestion.{{end}}</p>
+  <p>{{if $da}}Efter to afslag i træk venter vi til næste måned. Hvis den, der slog forslag til, mister adgangen, skal en anden slå dem til igen.{{else}}After two refusals in a row, we wait until next month. If the person who turned suggestions on loses access, someone must turn them on again.{{end}}</p>
+  {{if or .Suggestions.Paid .Suggestions.Enabled}}
+  <form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/progress-answer">
+    {{template "suggestion-fields" .}}
+    {{if .Suggestions.Enabled}}
+    <button type="submit" name="outcome" value="disable">{{if $da}}Slå forslag fra{{else}}Turn suggestions off{{end}}</button>
+    {{else}}
+    <button type="submit" name="outcome" value="enable">{{if $da}}Slå forslag til{{else}}Turn suggestions on{{end}}</button>
+    {{end}}
+  </form>
+  {{end}}
+  {{end}}
+  {{if not .Suggestions.Paid}}<p>{{if $da}}Nye forslag kræver et aktivt, betalt Pace-abonnement.{{else}}New suggestions need an active, paid Pace plan.{{end}}</p>{{end}}
+  {{if .Suggestions.Items}}
+  <ol class="request-list">{{range .Suggestions.Items}}
+    <li>
+      <time datetime="{{.Created.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Created.UTC $.Lang}}</time>
+      {{if eq .State "build"}}
+      <p>{{if $da}}Et forslag er undervejs.{{else}}A suggestion is in progress.{{end}}</p>
+      {{else}}
+      {{$copy := .Copy $.Lang}}
+      {{if $copy.What}}
+      <h3>{{$copy.What}}</h3>
+      <dl>
+        <dt>{{if $da}}Derfor hjælper det{{else}}Why it helps{{end}}</dt><dd>{{$copy.Why}}</dd>
+        <dt>{{if $da}}Før{{else}}Before{{end}}</dt><dd>{{$copy.Before}}</dd>
+        <dt>{{if $da}}Efter{{else}}After{{end}}</dt><dd>{{$copy.After}}</dd>
+        <dt>{{if $da}}Det har vi brugt{{else}}What we used{{end}}</dt><dd>{{.Sources $.Lang}}</dd>
+      </dl>
+      {{end}}
+      {{if eq .State "ready"}}
+        <p>{{if $da}}Forslaget er klart til at prøve.{{else}}The suggestion is ready to try.{{end}}</p>
+        {{if and .Preview.URL $copy.What}}
+        <a href="{{.Preview.URL}}" rel="noreferrer">{{if $da}}Prøv forslaget{{else}}Try the suggestion{{end}}</a>
+        {{if $.Suggestions.Owner}}{{template "suggestion-answers" $}}{{end}}
+        {{end}}
+      {{else if eq .State "accepted"}}<p>{{if $da}}Godkendt. Vi tjekker forslaget igen, før det kommer online.{{else}}Approved. We’ll check the suggestion again before it goes live.{{end}}</p>
+      {{else if eq .State "refused"}}<p>{{if $da}}Afvist.{{else}}Declined.{{end}}</p>
+      {{else if eq .State "changed"}}<p>{{if $da}}Ændringen er oprettet som en opgave.{{else}}The change is now a request.{{end}}</p>
+      {{else if eq .State "withdrawn"}}<p>{{if $da}}Forslaget er trukket tilbage.{{else}}The suggestion was withdrawn.{{end}}</p>
+      {{else if eq .State "live"}}<p><a href="{{.URL}}" rel="noreferrer">{{if $da}}Se den nye funktion{{else}}See the new feature{{end}}</a></p>{{end}}
+      {{if and .Reason (or (eq .State "refused") (eq .State "changed"))}}<p class="request-brief">{{.Reason}}</p>{{end}}
+      {{end}}
+    </li>
+  {{end}}</ol>
+  {{end}}
+</section>
+{{end -}}
+
+{{define "suggestion-fields" -}}
+<input type="hidden" name="csrf_token" value="{{.CSRF}}">
+<input type="hidden" name="lang" value="{{.Lang}}">
+<input type="hidden" name="suggestion_event" value="{{.Suggestions.Event}}">
+{{end -}}
+
+{{define "suggestion-answers" -}}
+{{$da := eq .Lang "da"}}
+{{if .Suggestions.Paid}}
+<p>{{if $da}}Siger du ja, tjekker vi forslaget på den nyeste udgave af projektet først.{{else}}If you say yes, we’ll check it against the latest version of the project first.{{end}}</p>
+<p>{{if $da}}Vi sender en påmindelse efter 14 dage. Efter 30 dage uden svar trækker vi forslaget tilbage og slår forslag fra.{{else}}We’ll send a reminder after 14 days. After 30 days without a reply, we’ll withdraw the suggestion and turn suggestions off.{{end}}</p>
+<form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/progress-answer">
+  {{template "suggestion-fields" .}}
+  <button type="submit" name="outcome" value="accept">{{if $da}}Sæt den nye funktion online{{else}}Put it live{{end}}</button>
+</form>
+{{end}}
+<form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/progress-answer">
+  {{template "suggestion-fields" .}}
+  <label>{{if $da}}Grund (valgfrit, højst 1.000 tegn){{else}}Reason (optional, up to 1,000 characters){{end}}
+  <textarea name="details" rows="2" maxlength="2000" data-character-limit="1000"></textarea></label>
+  <button type="submit" class="operator-secondary" name="outcome" value="refuse">{{if $da}}Nej tak{{else}}No thanks{{end}}</button>
+</form>
+{{if .Suggestions.Paid}}
+<form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/progress-answer">
+  {{template "suggestion-fields" .}}
+  <label>{{if $da}}Hvad skal vi ændre? (højst 1.000 tegn){{else}}What should we change? (up to 1,000 characters){{end}}
+  <textarea name="details" required rows="3" maxlength="2000" data-character-limit="1000"></textarea></label>
+  <p>{{if $da}}Dit svar bliver til en ny opgave.{{else}}Your reply becomes a new request.{{end}}</p>
+  <button type="submit" class="operator-secondary" name="outcome" value="change">{{if $da}}Bed om en ændring{{else}}Change something{{end}}</button>
+</form>
+{{end}}
 {{end -}}

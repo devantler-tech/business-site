@@ -220,7 +220,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    OR has_any_column_privilege(r.oid,'portal_website_materials_completions','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_website_materials_completions','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_function_privilege(r.oid,'public.portal_remove_withdrawn_website_materials()','EXECUTE')))
- AND (SELECT count(*)=62
+ AND (SELECT count(*)=67
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -233,6 +233,11 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_revoke_maintenance(text,text,text,uuid,text)'::regprocedure,
                  'public.portal_client_hosting_periods(text,text,text,uuid,integer)'::regprocedure,
                  'public.portal_client_maintenance_authorizations(text,text,text,uuid,integer)'::regprocedure,
+                 'public.portal_suggestion_paid(text,text)'::regprocedure,
+                 'public.portal_suggestion_enabled(text,text)'::regprocedure,
+                 'public.portal_suggestion_window(text,timestamptz)'::regprocedure,
+                 'public.portal_suggestion_pause(text,bigint,text)'::regprocedure,
+                 'public.portal_suggestion_notice_current(bigint,boolean)'::regprocedure,
                  'public.portal_question_history()'::regprocedure,
                  'public.portal_pending_question(text)'::regprocedure,
                  'public.portal_review_question(text,bigint,text,text,text,bigint)'::regprocedure,
@@ -398,7 +403,7 @@ func checkBillingRole(ctx context.Context, pool queryRower) error {
    OR EXISTS (SELECT 1 FROM unnest($2::text[]) state(table_name)
     WHERE has_any_column_privilege(role.oid,state.table_name,'REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION'))
    OR EXISTS (SELECT 1 FROM unnest($1::text[]||$2::text[]) billing(table_name)
-    WHERE has_table_privilege(role.oid,billing.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))`, billingFixedTables, append(billingStateTables, "portal_agent_mails")).Scan(&allowed)
+    WHERE has_table_privilege(role.oid,billing.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))`, append(billingFixedTables, "portal_suggestion_events"), append(billingStateTables, "portal_agent_mails")).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied
 	}

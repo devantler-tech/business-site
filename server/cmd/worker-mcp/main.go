@@ -30,6 +30,7 @@ func workerOptions(flags *flag.FlagSet) *workermcp.Options {
 	var options workermcp.Options
 	flags.BoolVar(&options.AtRoot, "at-root", true, "portal has its own host (use -at-root=false on a shared host)")
 	flags.BoolVar(&options.WorkProof, "work-proof", false, "let work_release pass on a signed delivery receipt")
+	flags.BoolVar(&options.Suggestions, "suggestions", false, "accept Pace suggestions and pass signed previews with -work-proof")
 	flags.BoolVar(&options.Questions, "questions", false, "enable work_ask to submit a customer question for review")
 	flags.BoolVar(&options.ReviewQuestions, "review-questions", false, "enable only the independent question reviewer tools")
 	return &options
@@ -41,8 +42,9 @@ func run(ctx context.Context, args []string, transport mcp.Transport) error {
 	origin := flags.String("origin", "", "HTTPS origin of the worker API")
 	bearerFile := flags.String("bearer-file", "", "absolute path to the calling worker's proof file")
 	options := workerOptions(flags)
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || options.ReviewQuestions && (options.Questions || options.WorkProof) {
-		return errors.New("usage: worker-mcp -origin https://portal.example -bearer-file /path/to/proof [-at-root=false] [[-work-proof] [-questions] | -review-questions]")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || options.Suggestions && !options.WorkProof ||
+		options.ReviewQuestions && (options.Questions || options.WorkProof) {
+		return errors.New("usage: worker-mcp -origin https://portal.example -bearer-file /path/to/proof [-at-root=false] [[-work-proof [-suggestions]] [-questions] | -review-questions]")
 	}
 	base, err := url.Parse(*origin)
 	if err != nil || base.Scheme != "https" || base.Hostname() == "" || base.User != nil ||

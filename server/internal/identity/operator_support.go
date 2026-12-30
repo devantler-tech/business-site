@@ -158,7 +158,7 @@ func (b *browser) supportRequests(ctx context.Context, authority *operatorAuthor
  WHERE v.client_id=q.client_id AND v.request_id=q.id ORDER BY v.event DESC LIMIT 1),false)
  ELSE false END,c.request_id IS NOT NULL,public.portal_customer_work_paused(q.id,$3,$4,$5::uuid) FROM portal_requests q`+requestLatestRevision+`
  LEFT JOIN portal_request_closures c ON c.request_id=q.id AND c.client_id=q.client_id AND c.client_subject IS NOT NULL
- WHERE q.client_id=$1 ORDER BY q.submitted_at DESC,q.id LIMIT 20`, authority.support.workspace, sharing, authority.principal.issuer, authority.support.subject, authority.support.incarnation)
+ WHERE q.client_id=$1 AND NOT `+suggestionFeature+` ORDER BY q.submitted_at DESC,q.id LIMIT 20`, authority.support.workspace, sharing, authority.principal.issuer, authority.support.subject, authority.support.incarnation)
 	if err != nil {
 		return nil, err
 	}

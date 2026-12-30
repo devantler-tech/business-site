@@ -76,21 +76,25 @@ func workRequestDigest(lease *workLease) string {
 		fields = append(fields, "customer-answers")
 		fields = append(fields, lease.Answers...)
 	}
+	if task := lease.Suggestion; task != nil {
+		fields = append(fields, task.Project, task.Step, task.Preview, task.Reference, task.Goals)
+		fields = append(fields, task.History...)
+	}
 	body, _ := json.Marshal(fields) // A slice of strings always encodes.
 	return workProofDigest(string(body))
 }
 
 const workProofDomain = "portal-delivery-v1."
 
-func (v workProofVerifier) decode(raw string) (workReceipt, bool) {
-	var receipt workReceipt
+func decodeWorkReceipt[T any](v workProofVerifier, domain, raw string) (T, bool) {
+	var receipt T
 	if len(raw) > workerapi.ProofLimit || len(v.key) != ed25519.PublicKeySize || strings.ContainsAny(raw, "\r\n") {
 		return receipt, false
 	}
 	body, signed, ok := strings.Cut(raw, ".")
 	encoding := base64.RawURLEncoding.Strict()
 	signature, err := encoding.DecodeString(signed)
-	if !ok || err != nil || !ed25519.Verify(v.key, []byte(workProofDomain+body), signature) {
+	if !ok || err != nil || !ed25519.Verify(v.key, []byte(domain+body), signature) {
 		return receipt, false
 	}
 	data, err := encoding.DecodeString(body)
@@ -150,7 +154,7 @@ func (s *Foundation) verifyWorkProof(ctx context.Context, held *workLease, worke
 		return verifiedWork{}, "unreadable"
 	}
 	v := s.workers.proof
-	r, ok := v.decode(input.Proof)
+	r, ok := v.deliveryReceipt(held, input.Proof)
 	if !ok {
 		return verifiedWork{}, "unreadable"
 	}

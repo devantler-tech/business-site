@@ -29,7 +29,7 @@ type agentProject struct {
 
 type agentEvent struct{ Date, Text string }
 
-type agentSources struct{ project, task, report, progress, website, delivery, questions bool }
+type agentSources struct{ project, task, report, progress, website, delivery, questions, suggestions bool }
 
 // The project, an included task and a linked report have the same gates as
 // their individual decisions. The progress feed and live address are optional.
@@ -40,6 +40,7 @@ func (s *Foundation) agentActivityCurrent(ctx context.Context, p Principal, a *a
 		(!gates.report || s.stopReady(ctx, true, false)) &&
 		(!gates.delivery || s.deliveryReady(ctx)) &&
 		(!gates.questions || s.questionsReady(ctx)) &&
+		(!gates.suggestions || s.suggestionsReady(ctx)) &&
 		(!gates.progress || s.operatorProjectProgressReady(ctx)) &&
 		(!gates.website || s.websiteReady(ctx)) &&
 		s.triageReady(ctx) && s.workPauseReady(ctx) && s.canAnswerWork(p) && ctx.Err() == nil
@@ -61,18 +62,20 @@ type agentFact struct {
 // its original project, never the order that happens to pay for its Pace.
 // Only the overview drops withdrawals and customer cancellations. Closing
 // the build as an operator leaves hosting and maintenance in view.
-const agentFacts = `SELECT f.*,coalesce(w.address,''),
+const agentFacts = `SELECT ` + activityColumns + `,coalesce(w.address,''),
  (o.id IS NOT NULL AND (` + currentlyBilling + ` OR $7 AND EXISTS
    (WITH ` + continuingHosting + ` SELECT 1 FROM running WHERE order_id=o.id))),statement_timestamp()
  FROM public.portal_agent_history($1,$2,$3,$4::uuid) f
  LEFT JOIN portal_orders o ON o.request_id=f.project
  LEFT JOIN portal_hosted_websites w ON w.request_id=o.request_id AND w.client_id=o.client_id AND $5 AND ` + liveHostedProject + `
- WHERE f.source=ANY($6::text[])
+ ` + activitySuggestions + `
+ WHERE (b.feature IS NULL OR ($10 AND (b.project,b.client_id)=(f.project,o.client_id) AND f.kind NOT IN ('request','brief')))
+ AND f.source=ANY($6::text[])
  AND ($8 OR f.kind NOT LIKE 'delivery-%') AND ($9 OR f.kind NOT LIKE 'question-%')
  AND ($1<>'' OR (
   NOT EXISTS (SELECT 1 FROM portal_order_withdrawals v WHERE v.order_id=o.id)
   AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=f.request_key AND c.client_subject IS NOT NULL)))
- ORDER BY f.project COLLATE "C",f.happened DESC,f.seq DESC,f.request_key COLLATE "C",f.kind`
+ ORDER BY f.project COLLATE "C",happened DESC,f.seq DESC,f.request_key COLLATE "C",kind`
 
 func (s *Foundation) readAgentActivity(ctx context.Context, p Principal, lang, request string) (*agentActivity, error) {
 	if !s.canAnswerWork(p) || !s.workPauseReady(ctx) || request != "" && !opaqueRequestID.MatchString(request) {
@@ -82,7 +85,7 @@ func (s *Foundation) readAgentActivity(ctx context.Context, p Principal, lang, r
 		return nil, err
 	}
 	g := agentSources{project: s.stopReady(ctx, false, false), task: s.stopReady(ctx, false, true), report: s.stopReady(ctx, true, false),
-		delivery: s.deliveryReady(ctx), questions: s.questionsReady(ctx),
+		delivery: s.deliveryReady(ctx), questions: s.questionsReady(ctx), suggestions: s.suggestionsReady(ctx),
 		progress: s.operatorProjectProgressReady(ctx), website: s.websiteReady(ctx)}
 	var sources []string
 	for source, visible := range map[string]bool{"project": g.project, "maintenance": g.task, "pace": g.report, "progress": g.progress} {
@@ -90,7 +93,7 @@ func (s *Foundation) readAgentActivity(ctx context.Context, p Principal, lang, r
 			sources = append(sources, source)
 		}
 	}
-	rows, err := s.pool.Query(ctx, agentFacts, request, p.issuer, p.subject, p.membershipIncarnation, g.website, sources, g.progress, g.delivery, g.questions)
+	rows, err := s.pool.Query(ctx, agentFacts, request, p.issuer, p.subject, p.membershipIncarnation, g.website, sources, g.progress, g.delivery, g.questions, g.suggestions)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -212,7 +215,7 @@ func (a *agentActivity) addProject(facts []agentFact, lang string) {
 		switch {
 		case f.Kind == "stop" || f.Kind == "delivery-stop" || f.Kind == "question-blocked" || f.Kind == "question-referred":
 			rank = 4
-		case done || f.Kind == "refused" || f.Kind == "revoked" || f.Kind == "answered" || f.Kind == "answer" && f.Reason == "works":
+		case done || f.suggestionClosed() || f.Kind == "refused" || f.Kind == "revoked" || f.Kind == "answered" || f.Kind == "answer" && f.Reason == "works":
 			rank = 0
 		case f.Kind == "working":
 			rank = 3
@@ -225,7 +228,7 @@ func (a *agentActivity) addProject(facts []agentFact, lang string) {
 		best = rank
 		project.Delayed = rank > 0 && age >= workWait
 		project.Now, project.Next = f.status(lang, rank == 0)
-		if f.Human && !done {
+		if f.Human && !done && !f.suggestionEvent() {
 			project.Now = f.Title
 		}
 	}
@@ -247,7 +250,7 @@ func (f agentFact) status(lang string, done bool) (string, string) {
 	now := f.Title
 	if f.Kind == "note" && f.Detail != "" {
 		now = f.Detail
-	} else if f.Request == f.Project && f.Task == "" && f.Kind != "stop" {
+	} else if f.suggestionEvent() || f.Request == f.Project && f.Task == "" && f.Kind != "stop" {
 		now = f.text(lang)
 	}
 	switch {
@@ -257,7 +260,7 @@ func (f agentFact) status(lang string, done bool) (string, string) {
 		return f.text(lang), auditLabel(lang, "No work waiting", "Intet arbejde venter")
 	case f.Reason == "payment" || f.Reason == "hosting-price":
 		return now, projectQueueStatus("awaiting-payment").Label(lang)
-	case f.Kind == "delivery-review" || f.Kind == "question-asked" || f.Reason == "customer" || f.Kind == "awaiting-input" || f.Kind == "ready-for-review":
+	case f.Kind == "suggestion-ready" || f.Kind == "delivery-review" || f.Kind == "question-asked" || f.Reason == "customer" || f.Kind == "awaiting-input" || f.Kind == "ready-for-review":
 		return now, auditLabel(lang, "Waiting for the customer", "Afventer kunden")
 	case f.Kind == "delivery-stop" || f.Kind == "question-blocked" || f.Kind == "question-referred" || f.Kind == "stop" || f.Kind == "held" || f.Kind == "ready" || f.Kind == "partial" || f.Kind == "answer":
 		return now, auditLabel(lang, "Waiting for you", "Afventer dig")
@@ -270,6 +273,9 @@ func (f agentFact) status(lang string, done bool) (string, string) {
 // Keep recorded statements as text. A reviewer's reason does not imply
 // acceptance or delivery, and a submitted change is not a verified result.
 func (f agentFact) text(lang string) string {
+	if f.suggestionEvent() {
+		return f.suggestionText(lang)
+	}
 	words := func(en, da string) string { return auditLabel(lang, en, da) }
 	var line string
 	switch f.Kind {

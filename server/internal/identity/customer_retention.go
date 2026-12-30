@@ -226,11 +226,11 @@ const retentionCandidatesSQL = `WITH inventory AS (` + customerRetentionFactsSQL
  WHERE d.confirmed_at IS NOT NULL OR (person.unused AND d.subject IS NULL AND` + retentionCustomerOnlySQL + `)
  ORDER BY person.subject`
 
-func (f *Foundation) checkRetentionPage(ctx context.Context, tx pgx.Tx, reader CustomerRetentionReader, page []customeridentity.Account, today string, result *CustomerRetention) error {
+func (s *Foundation) checkRetentionPage(ctx context.Context, tx pgx.Tx, reader CustomerRetentionReader, page []customeridentity.Account, today string, result *CustomerRetention) error {
 	subjects := make([]string, 0, len(page))
 	for _, account := range page {
 		subject := customeridentity.DexSubject(account.ID, customeridentity.ZitadelConnectorID)
-		if f.isCustomerSignIn(subject) {
+		if s.isCustomerSignIn(subject) {
 			subjects = append(subjects, subject)
 		}
 	}
@@ -238,7 +238,7 @@ func (f *Foundation) checkRetentionPage(ctx context.Context, tx pgx.Tx, reader C
 	if len(subjects) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, retentionCandidatesSQL, f.broker.issuer, subjects, operatorWorkspace, previewWorkspace)
+	rows, err := tx.Query(ctx, retentionCandidatesSQL, s.broker.issuer, subjects, operatorWorkspace, previewWorkspace)
 	if err != nil {
 		return ErrDenied
 	}

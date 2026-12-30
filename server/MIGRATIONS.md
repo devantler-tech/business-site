@@ -1275,3 +1275,28 @@ SELECT, INSERT and UPDATE on the new queue and may call the notice reader.
 Neither migration enables a setting or sends an email. Keep the migration
 grants and startup checks together. Use a release that understands active
 pauses and pending batches for recovery.
+
+## v162 records Pace suggestions
+
+Apply v162 after v161 on both the live and practice stores. Keep all earlier
+checksums unchanged. Update the migration command and runtime grants together.
+
+The empty `portal_suggestion_events` history follows the project and feature
+when either is removed. The runtime can select and insert. It can execute
+`portal_suggestion_paid`, `portal_suggestion_enabled`, `portal_suggestion_window`,
+`portal_suggestion_pause` and `portal_suggestion_notice_current`. Only the owner
+runs the funding helper. The runtime has no access to the pause table.
+A pause stops discovery and publication. After a restart, skip notices and
+reminders that were due before work resumed. A later reminder stays on time.
+A preview uses the existing checked release. The worker must still hold the
+same repository, payer, tier and billing month.
+The queue revision now tracks handoffs, delivery checks and answers as well as
+suggestion events. Close a linked repair when it is finished. A separate
+maintenance task still leaves its parent project alone.
+The mail queue accepts a suggestion notice. Existing leases, grants for
+review and payment records stay in place. Rerun the grant job. Check that
+startup refuses a missing grant, update access or direct funding access.
+
+Leave the switch off. Before returning to an older runtime, stop the queue
+and reconcile open suggestions. Keep the history. An older reader cannot
+distinguish a suggestion from an ordinary request.

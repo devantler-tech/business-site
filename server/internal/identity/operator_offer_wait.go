@@ -170,8 +170,8 @@ func formatTurnaroundMinutes(minutes int64, lang string) string {
 	return fmt.Sprintf("%d %s %02d min", hours, hourLabel, minutes%60)
 }
 
-func (p pageData) Words(en, da string) string {
-	if p.Lang == "da" {
+func (d pageData) Words(en, da string) string {
+	if d.Lang == "da" {
 		return da
 	}
 	return en

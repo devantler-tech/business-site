@@ -87,6 +87,10 @@ ON CONFLICT DO NOTHING`, id, client, input.Revision, input.Note, input.Answer.St
 func (b *browser) submitProgressAnswer(w http.ResponseWriter, r *http.Request) {
 	// The browser already parsed the CSRF-protected form. Keep one answer
 	// route. Each parser rejects mixed forms and repeated event fields.
+	if r.PostForm.Has("suggestion_event") {
+		b.submitWorkResponse("client", "suggestion")(w, r)
+		return
+	}
 	if r.PostForm.Has("delivery_event") && r.PostForm.Has("question_event") {
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return

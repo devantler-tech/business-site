@@ -3416,6 +3416,7 @@ main:has(> .intro[data-project-flow]) {
 .operator-content:has(#agent-history:target, #work-pause:target) .project-tabs [href="#agent-history"],
 :where(.intro + section):has(#project:target) .project-tabs [href="#project"],
 :where(.intro + section):has(#work-questions:target) .project-tabs [href="#work-questions"],
+:where(.intro + section):has(#work-suggestions:target) .project-tabs [href="#work-suggestions"],
 :where(.intro + section):has(#work-delivery:target) .project-tabs [href="#work-delivery"],
 :where(.intro + section):has(#project-progress:target) .project-tabs [href="#project-progress"],
 :where(.intro + section):has(#project-feedback:target) .project-tabs [href="#project-feedback"],

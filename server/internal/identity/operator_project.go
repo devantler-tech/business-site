@@ -111,7 +111,7 @@ func (p triagePageData) hasOpenDelivery() bool {
 
 func (p triagePageData) HasProjectWork() bool {
 	w := p.Progress
-	return len(p.Questions.Rows) > 0 || len(p.Deliveries) > 0 || p.CanDeliver() || p.WorkReviewEnabled || p.IncludedTasksEnabled || w.Key != "" || w.HasActivity() || w.Confirmable != nil || w.RepositoryEditable || w.CodeHandoff != nil || w.ContentStatus != "" || w.Website != nil || w.Feedback != nil
+	return p.Suggestions.Visible() || len(p.Questions.Rows) > 0 || len(p.Deliveries) > 0 || p.CanDeliver() || p.WorkReviewEnabled || p.IncludedTasksEnabled || w.Key != "" || w.HasActivity() || w.Confirmable != nil || w.RepositoryEditable || w.CodeHandoff != nil || w.ContentStatus != "" || w.Website != nil || w.Feedback != nil
 }
 
 // Only select from the stops the maintainer may still answer. An old link

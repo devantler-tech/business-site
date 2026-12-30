@@ -84,8 +84,11 @@ func (s *Foundation) inspectCancellation(ctx context.Context, tx pgx.Tx, id, cli
 	if err := tx.QueryRow(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
  EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
  FROM portal_requests q`+requestLatestRevision+` LEFT JOIN `+requestClosures(s.deliveryReady(ctx), false)+` c
- ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.id=$1 AND q.client_id=$2`, id, client).
+ ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.id=$1 AND q.client_id=$2 AND NOT `+suggestionFeature, id, client).
 		Scan(&q.ID, &q.Product, &q.Title, &q.Brief, &q.Submitted, &q.Closed, &q.ByCustomer, &q.Ordered); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return requestCancellation{}, err
+		}
 		return requestCancellation{}, errTriageStorage
 	}
 	if q.Cancelled() != nil {

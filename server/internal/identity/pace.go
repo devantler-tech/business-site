@@ -82,7 +82,7 @@ func (s *Foundation) loadProjectQueue(ctx context.Context, p Principal, client s
 	return err
 }
 
-func (page *requestPageData) selectPaceProject(query url.Values) bool {
+func (p *requestPageData) selectPaceProject(query url.Values) bool {
 	ids, supplied := query["project"]
 	if !supplied {
 		return true
@@ -90,10 +90,10 @@ func (page *requestPageData) selectPaceProject(query url.Values) bool {
 	if len(ids) != 1 || !opaqueRequestID.MatchString(ids[0]) {
 		return false
 	}
-	for _, project := range page.ProjectOptions {
+	for _, project := range p.ProjectOptions {
 		if project.Request == ids[0] {
-			page.Request.ProjectOrder, page.Request.Product = project.Order, project.Product
-			page.LanguageURL += "&project=" + url.QueryEscape(project.Request)
+			p.Request.ProjectOrder, p.Request.Product = project.Order, project.Product
+			p.LanguageURL += "&project=" + url.QueryEscape(project.Request)
 			return true
 		}
 	}
@@ -282,6 +282,10 @@ func requestClosures(delivery, monthly bool) string {
    WHERE (c.request_id,c.client_id)=(d.request_id,d.client_id)` + before + "))"
 }
 
+// The queue uses a feature ID for a suggestion. Only a separate request
+// from the customer, including a change to that suggestion, counts as intake.
+const suggestionFeature = `EXISTS (SELECT 1 FROM portal_suggestion_events s WHERE s.feature=q.id)`
+
 // checkPaceRequestLimit holds one workspace's admission lock through commit.
 // An existing key still reaches content comparison and the original receipt.
 func checkPaceRequestLimit(ctx context.Context, tx pgx.Tx, client, key string, delivery ...bool) error {
@@ -290,6 +294,7 @@ func checkPaceRequestLimit(ctx context.Context, tx pgx.Tx, client, key string, d
  SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
  AND (SELECT count(*) FROM (
    SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.project_order_id IS NOT NULL
+   AND NOT `+suggestionFeature+`
    AND NOT EXISTS (SELECT 1 FROM `+closures+` c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
    LIMIT $3
  ) AS open_features) = $3`, client, key, paceRequestLimit)

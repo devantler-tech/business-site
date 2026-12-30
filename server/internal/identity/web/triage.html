@@ -252,6 +252,7 @@
   <h2 id="project-progress-title">{{$.Words "Project updates" "Status for projektet"}}</h2>
   {{- if .Deliveries}}{{template "operator-deliveries" .}}{{end}}
   {{- if .Questions.Rows}}{{template "work-questions" .}}{{end}}
+  {{- if .Suggestions.Visible}}{{template "work-suggestions" .}}{{end}}
   <div class="project-tools">
     {{if .Progress.Key}}<a class="operator-secondary" href="#update-status">{{.Words "Update status" "Opdater status"}}</a>{{end}}
     {{if .CanDeliver}}<a class="operator-secondary" href="#review-delivery">{{if .Progress.TakenOver}}{{.Words "Review takeover" "Gennemgå overtagelsen"}}{{else}}{{.Words "Review delivery" "Gennemgå leveringen"}}{{end}}</a>{{end}}

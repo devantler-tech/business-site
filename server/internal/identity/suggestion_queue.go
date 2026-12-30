@@ -1,0 +1,245 @@
+package identity
+
+// cspell:words Find forbedring aftalte rammer forslag pris
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// A worker that exhausted the ordinary queue can leave one discovery
+// request for independent review. The review never gives a worker a lease.
+// The first lease pays for discovery as well as implementation and checks.
+const nextSuggestion = `WITH choices AS (
+ SELECT DISTINCT ON (project) * FROM portal_suggestion_events WHERE feature IS NULL ORDER BY project,seq DESC
+)
+SELECT c.project,c.client_id FROM choices c
+WHERE c.state='enable' AND public.portal_suggestion_enabled(c.project,c.client_id)
+ AND NOT EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE e.project=c.project
+    AND e.state IN ('build','ready','accepted') AND NOT EXISTS (
+      SELECT 1 FROM portal_suggestion_events done WHERE done.feature=e.feature AND done.seq>e.seq))
+ AND NOT (SELECT count(*)=2 AND bool_and(state='refused') AND
+    max(recorded_at)>=date_trunc('month',statement_timestamp() AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen'
+    FROM (SELECT e.state,e.recorded_at FROM portal_suggestion_events e WHERE e.project=c.project
+      AND e.state IN ('refused','accepted','changed') ORDER BY e.seq DESC LIMIT 2) decisions)
+ ORDER BY (SELECT max(recorded_at) FROM portal_suggestion_events b WHERE b.project=c.project AND b.state='build') NULLS FIRST,c.seq
+ LIMIT 50`
+
+func (c workCall) queueSuggestion(ctx context.Context, tx pgx.Tx) error {
+	if err := withdrawSuggestions(ctx, tx); err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, nextSuggestion)
+	if err != nil {
+		return errTriageStorage
+	}
+	type candidate struct{ Project, Client string }
+	candidates, err := pgx.CollectRows(rows, pgx.RowToStructByPos[candidate])
+	if err != nil {
+		return errTriageStorage
+	}
+	for _, candidate := range candidates {
+		trial, err := tx.Begin(ctx)
+		if err != nil {
+			return errTriageStorage
+		}
+		created, err := startSuggestion(ctx, trial, candidate.Project, candidate.Client)
+		if err != nil {
+			return err
+		}
+		if created {
+			if !c.suggestionsReady(ctx) {
+				return workStopped
+			}
+			if trial.Commit(ctx) != nil {
+				return errTriageStorage
+			}
+			return nil
+		}
+		if trial.Rollback(ctx) != nil {
+			return errTriageStorage
+		}
+	}
+	return nil
+}
+
+func startSuggestion(ctx context.Context, tx pgx.Tx, project, client string) (bool, error) {
+	if err := lockProposalRequest(ctx, tx, project); err != nil {
+		return false, err
+	}
+	// A parallel claim may already have used this choice.
+	var current bool
+	var revision int64
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM (`+nextSuggestion+`) x WHERE x.project=$1 AND x.client_id=$2),
+ revision FROM portal_work_queue_revision WHERE singleton`, project, client).Scan(&current, &revision); err != nil {
+		return false, errTriageStorage
+	}
+	if !current {
+		return false, nil
+	}
+	o, err := readSuggestionOrder(ctx, tx, project, client)
+	if err != nil {
+		return false, err
+	}
+	if !o.paid || !o.enabled {
+		return false, nil
+	}
+	d := projectRequest{Key: secret(), ProjectOrder: o.id, Product: o.product, lang: o.lang, Title: "Pace suggestion",
+		Brief: "Find one improvement within the agreed scope. Keep the same price."}
+	if o.lang == "da" {
+		d.Title = "Forslag med Pace"
+		d.Brief = "Find en forbedring inden for de aftalte rammer. Behold samme pris."
+	}
+	if err := checkPaceRequestLimit(ctx, tx, client, d.Key, true); err != nil {
+		if errors.Is(err, errPaceRequestLimit) {
+			return false, nil
+		}
+		return false, err
+	}
+	saved, err := saveRequest(ctx, tx, client, d)
+	if err != nil {
+		return false, err
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_suggestion_events(project,client_id,feature,state) VALUES($1,$2,$3,'build')`, project, client, saved.ID); err != nil {
+		return false, errTriageStorage
+	}
+	var enough bool
+	if err := tx.QueryRow(ctx, `SELECT coalesce(public.portal_suggestion_window($1,clock_timestamp())>clock_timestamp()+interval '1 second',false)`, saved.ID).Scan(&enough); err != nil {
+		return false, errTriageStorage
+	}
+	if !enough {
+		return false, nil
+	}
+	// A pause or a change to the paying order can commit during discovery.
+	// Use the queue's final revision check before keeping the new request.
+	if err := tx.QueryRow(ctx, "SELECT public.portal_lock_work_queue_revision($1)", revision).Scan(&current); err != nil {
+		return false, errTriageStorage
+	}
+	if !current {
+		return false, workStale
+	}
+	return true, nil
+}
+
+// The same lock orders a reply, withdrawal and explicit opt-in. Time on
+// its own can close an unanswered preview, never approve one.
+func withdrawSuggestions(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `SELECT e.project FROM portal_suggestion_events e WHERE state='ready'
+ AND recorded_at<=statement_timestamp()-interval '720 hours' AND NOT EXISTS
+ (SELECT 1 FROM portal_suggestion_events x WHERE x.feature=e.feature AND x.seq>e.seq)
+ ORDER BY project LIMIT 20`)
+	if err != nil {
+		return errTriageStorage
+	}
+	projects, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return errTriageStorage
+	}
+	for _, id := range projects {
+		if err := lockProposalRequest(ctx, tx, id); err != nil {
+			return err
+		}
+		if err := withdrawProjectSuggestion(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// The project lock also protects a fresh opt-in before the next sweep.
+func withdrawProjectSuggestion(ctx context.Context, tx pgx.Tx, id string) error {
+	_, err := tx.Exec(ctx, `WITH expired AS (
+ INSERT INTO portal_suggestion_events(project,client_id,feature,state)
+ SELECT project,client_id,feature,'withdrawn' FROM portal_suggestion_events e WHERE project=$1 AND state='ready'
+ AND recorded_at<=clock_timestamp()-interval '720 hours'
+ AND NOT EXISTS (SELECT 1 FROM portal_suggestion_events x WHERE x.feature=e.feature AND x.seq>e.seq)
+ RETURNING project,client_id)
+ INSERT INTO portal_suggestion_events(project,client_id,state) SELECT project,client_id,'disable' FROM expired`, id)
+	if err != nil {
+		return errTriageStorage
+	}
+	return nil
+}
+
+func attachSuggestion(ctx context.Context, db queryRower, l *workLease, answers bool) error {
+	var task suggestionTask
+	var enabled bool
+	var preview suggestionPreview
+	err := db.QueryRow(ctx, `SELECT x.project,x.state='accepted',coalesce(r.preview,'{}'::jsonb),q.brief,
+ ARRAY(SELECT 'request: '||left(f.title||': '||f.brief,400) FROM portal_requests f
+ WHERE f.project_order_id=o.id AND f.client_id=x.client_id
+ AND NOT EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE e.feature=f.id)
+ ORDER BY f.submitted_at DESC LIMIT 5) ||
+ ARRAY(SELECT 'answer: '||left(a.question||' '||a.answer,400) FROM public.portal_question_history() a
+ JOIN portal_requests prior ON (a.request_id,a.client_id)=(prior.id,prior.client_id)
+ WHERE $3 AND a.state='answered' AND a.client_id=x.client_id AND (prior.id=x.project OR prior.project_order_id=o.id)
+ ORDER BY a.event DESC LIMIT 5)
+ FROM (SELECT * FROM portal_suggestion_events WHERE feature=$1 AND client_id=$2 ORDER BY seq DESC LIMIT 1) x
+ JOIN portal_requests q ON (x.project,x.client_id)=(q.id,q.client_id)
+ JOIN portal_orders o ON (o.request_id,o.client_id)=(x.project,x.client_id)
+ LEFT JOIN portal_suggestion_events r ON r.feature=x.feature AND r.state='ready'`, l.Request, l.Client, answers).
+		Scan(&task.Project, &enabled, &preview, &task.Goals, &task.History)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return errTriageStorage
+	}
+	task.Step = "build"
+	if enabled {
+		task.Step = "publish"
+		task.Preview = preview.Fingerprint
+		task.Reference = preview.Reference
+	}
+	l.Suggestion = &task
+	return nil
+}
+
+func (s *Foundation) suggestionCurrent(ctx context.Context, db queryRower, l *workLease) bool {
+	if l == nil || l.Suggestion == nil {
+		return true
+	}
+	if !s.suggestionsReady(ctx) || l.Class != workFeature {
+		return false
+	}
+	var current bool
+	return db.QueryRow(ctx, `SELECT public.portal_suggestion_window($1,clock_timestamp()) IS NOT NULL`, l.Request).Scan(&current) == nil && current
+}
+
+func recordSuggestionPreview(ctx context.Context, tx pgx.Tx, lease *workLease, worker string, input workRelease, preview suggestionPreview) error {
+	if lease == nil || lease.Suggestion == nil {
+		return workLost
+	}
+	var event int64
+	err := tx.QueryRow(ctx, `INSERT INTO portal_suggestion_events(project,client_id,feature,state,idea,preview,work_event)
+ SELECT $1,$2,$3,'ready',$4,$5,public.portal_suggestion_pause($6,$7,$8)
+ WHERE NOT EXISTS (SELECT 1 FROM portal_suggestion_events WHERE project=$1 AND state='refused' AND idea=$4)
+ AND public.portal_suggestion_window($3,clock_timestamp()) IS NOT NULL RETURNING work_event`,
+		lease.Suggestion.Project, lease.Client, lease.Request, preview.Idea, preview, worker, input.Fence, input.Key).Scan(&event)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return workStopped
+	}
+	if err != nil {
+		return errTriageStorage
+	}
+	return enqueueWorkNotice(ctx, tx, lease.Suggestion.Project, event, "suggestion")
+}
+
+func recordSuggestionLive(ctx context.Context, tx pgx.Tx, lease *workLease, event int64, proof verifiedWork) error {
+	if !time.Now().Before(lease.Expires) {
+		return workLost
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO portal_suggestion_events(project,client_id,feature,state,work_event,url)
+ SELECT $1,$2,$3,'live',$4,$5 WHERE (SELECT state FROM portal_suggestion_events WHERE feature=$3 ORDER BY seq DESC LIMIT 1)='accepted'`,
+		lease.Suggestion.Project, lease.Client, lease.Request, event, proof.URL)
+	if err != nil {
+		return errTriageStorage
+	}
+	if tag.RowsAffected() != 1 {
+		return workStopped
+	}
+	return nil
+}

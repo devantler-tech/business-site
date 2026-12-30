@@ -271,6 +271,8 @@ GRANT EXECUTE ON FUNCTION public.portal_project_queue_status(text,text,text,text
 GRANT EXECUTE ON FUNCTION `+paceReviewFunctions+` TO portal_runtime;
 GRANT EXECUTE ON FUNCTION `+requestReviewCalls+` TO portal_runtime;
 GRANT EXECUTE ON FUNCTION `+agentCalls+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+suggestionCalls+` TO portal_runtime;
+GRANT SELECT,INSERT ON portal_suggestion_events TO portal_runtime;
 GRANT EXECUTE ON FUNCTION `+paceReleaseFunctions+` TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_order_work_start(text,text,text,text,text,uuid) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION `+operatorWaitTimingFunction+` TO portal_runtime;

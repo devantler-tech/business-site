@@ -228,7 +228,10 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 func (d *pageData) deliveryTasks(deliveries []deliveryView) {
 	for _, delivery := range deliveries {
 		en, da := "We still need the customer’s answer.", "Vi mangler stadig kundens svar."
-		if delivery.State == "stopped" {
+		switch delivery.State {
+		case "reopened":
+			en, da = "Work reopened.", "Opgaven er åbnet igen."
+		case "stopped":
 			en, da = "Work stopped after two failed attempts.", "Arbejdet er stoppet efter to mislykkede forsøg."
 		}
 		d.alert(delivery.Request, "#work-delivery", en, da, "Check delivery", "Tjek levering")

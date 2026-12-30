@@ -72,6 +72,7 @@ func (b *browser) workerCall(ctx context.Context, action string) (Principal, wor
 }
 
 type workerLeaseView = workerapi.Lease
+type suggestionTask = workerapi.SuggestionTask
 
 // workerLeaseResponse exposes an explicit allowlist. It omits the workspace and
 // all other fields the lease reader may need for its own decisions.
@@ -87,8 +88,8 @@ func workerLeaseResponse(lease *workLease) *workerLeaseView {
 		Item: item, Class: string(lease.Class), Fence: lease.Fence, Event: lease.Event,
 		Expires: lease.Expires, TurnEnds: lease.TurnEnds, Repository: lease.Repository,
 		Language: lease.Language, CustomerTitle: lease.Title, CustomerBrief: lease.Brief,
-		CustomerAnswers: lease.Answers,
-		Scope:           lease.Scope, Deliverables: lease.Deliverables, TaskKind: lease.Kind, Task: lease.Fix,
+		CustomerAnswers: lease.Answers, Suggestion: lease.Suggestion,
+		Scope: lease.Scope, Deliverables: lease.Deliverables, TaskKind: lease.Kind, Task: lease.Fix,
 		Instruction: lease.Instruction, Notes: nonNil(lease.Notes),
 		DeliveryProblem: lease.DeliveryProblem,
 	}
@@ -231,24 +232,38 @@ func (b *browser) renewWorkForWorker(ctx context.Context, r *http.Request) (any,
 	return workerLeaseResponse(lease), err
 }
 
+func decodeWorkerRelease(r *http.Request) (workRelease, error) {
+	var raw, proof, preview json.RawMessage
+	var position workerPositionInput
+	var input workRelease
+	if decodeWorkerInput(r, &raw) != nil || decodeWorkerFields(raw, map[string]any{
+		"fence": &position.Fence, "event": &position.Event, "key": &position.Key,
+		"outcome": &input.Outcome, "note": &input.Note, "reference": &input.Reference,
+		"proof": &proof, "preview": &preview,
+	}, "reference", "proof", "preview") != nil || !position.valid() || input.Outcome == "" || input.Note == "" {
+		return workRelease{}, errOperatorInput
+	}
+	if proof != nil && json.Unmarshal(proof, &input.Proof) != nil {
+		return workRelease{}, errOperatorInput
+	}
+	if preview != nil && (proof != nil || json.Unmarshal(preview, &input.Preview) != nil || input.Preview == "") {
+		return workRelease{}, errOperatorInput
+	}
+	if !workerapi.ReceiptsFit(input.Outcome, input.Proof, input.Preview) {
+		return workRelease{}, errOperatorInput
+	}
+	input.Fence, input.Event, input.Key = position.Fence, *position.Event, position.Key
+	return input, nil
+}
+
 func (b *browser) releaseWorkForWorker(ctx context.Context, r *http.Request) (any, error) {
 	p, check, err := b.workerCall(ctx, workerReleaseAction)
 	if err != nil {
 		return nil, err
 	}
-	var input struct {
-		workerPositionInput
-		Outcome   string `json:"outcome"`
-		Note      string `json:"note"`
-		Reference string `json:"reference"`
-		Proof     string `json:"proof"`
+	input, err := decodeWorkerRelease(r)
+	if err != nil {
+		return nil, err
 	}
-	if decodeWorkerInput(r, &input) != nil || !input.valid() || input.Outcome == "" || input.Note == "" ||
-		len(input.Proof) > workerapi.ProofLimit || (input.Proof != "" && input.Outcome != "ready") {
-		return nil, errOperatorInput
-	}
-	return nil, b.foundation.releaseWork(ctx, p, workRelease{
-		Fence: input.Fence, Event: *input.Event, Key: input.Key,
-		Outcome: input.Outcome, Note: input.Note, Reference: input.Reference, Proof: input.Proof,
-	}, check)
+	return nil, b.foundation.releaseWork(ctx, p, input, check)
 }

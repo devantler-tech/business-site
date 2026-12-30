@@ -33,6 +33,7 @@ type projectRequest struct {
 	DeclinedVersions               []int32
 	Revision                       int
 	Editable                       bool
+	suggestion                     bool   // only the delivery receipt can be opened by the customer
 	StartedByOperator              bool   // the operator started it for the customer
 	lang                           string // the language it was written in
 }
@@ -352,6 +353,8 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	if selection.ordersOnly {
 		cursor += " AND EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))"
 	}
+	// A delivery email links to the live change so the customer can report
+	// a problem. The original project holds the preview and its decisions.
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,`+requestDisplayBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
  EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),
@@ -361,6 +364,8 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
  LEFT JOIN `+requestClosures(s.deliveryReady(ctx), false)+` c ON (c.request_id,c.client_id)=(q.id,q.client_id)
  WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked
  AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5)
+ AND (NOT `+suggestionFeature+` OR ($4<>'' AND EXISTS (
+   SELECT 1 FROM portal_suggestion_events s WHERE s.feature=q.id AND s.state='live')))
  AND (NOT $8::boolean OR c.request_id IS NULL) AND ($10='' OR q.project_order_id=$10) `+cursor+order+` LIMIT $9`,
 		client, p.issuer, p.subject, id, p.membershipIncarnation, position.ID, position.Submitted, selection.openOnly, selection.limit, selection.projectOrder)
 	if err != nil {
@@ -707,7 +712,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 	}
-	page.Cancellable = cancellable && receipt.Closed == nil && !receipt.Ordered
+	page.Cancellable = cancellable && receipt.Closed == nil && !receipt.Ordered && !receipt.suggestion
 	// The complete page is buffered, so a customer who signed out or left while
 	// the last release check waited receives none of it.
 	client, err := b.foundation.requestClient(ctx, p)
@@ -836,6 +841,13 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 			page.Progress.Answerable = false
 		}
+		if receipt.Ordered && receipt.ProjectOrder == "" && p.viewer == nil && b.foundation.suggestionsReady(ctx) {
+			page.Suggestions, err = b.foundation.readSuggestions(ctx, p, id)
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 	}
 	if err = b.foundation.loadProjectQueue(ctx, p, client, &page); err != nil {
 		b.triageError(w, r, err)
@@ -851,6 +863,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		!b.foundation.workRepliesCurrent(ctx, &page) ||
 		(len(page.Deliveries) > 0 && !b.foundation.deliveryReady(ctx)) ||
 		(len(page.Questions.Rows) > 0 && !b.foundation.questionsReady(ctx)) ||
+		(page.Suggestions.Visible() && !b.foundation.suggestionsReady(ctx)) ||
 		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
 		(page.Domain != nil && !b.foundation.hostedDomainReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
@@ -926,6 +939,7 @@ type requestPageData struct {
 	pageData
 	Deliveries        []deliveryView
 	Questions         questionHistory
+	Suggestions       suggestionPanel
 	Progress          projectProgressPage
 	CodeOffered       bool // the customer can download the project's code
 	NewsOffered       bool // the customer can write news for the website
@@ -1115,6 +1129,14 @@ func (p requestPageData) AwaitingDelivery() bool {
 func (p requestPageData) AwaitingQuestion() bool {
 	return slices.ContainsFunc(p.Questions.Rows, func(q questionView) bool {
 		return q.State == "waiting" && q.Question != "" && q.Answer == "" && q.Answered == nil
+	})
+}
+
+// A ready preview may be declined even after the paid period ends.
+// Never prompt for an unverified preview or a choice already recorded.
+func (p requestPageData) AwaitingSuggestion() bool {
+	return p.Suggestions.Owner && slices.ContainsFunc(p.Suggestions.Items, func(item suggestionView) bool {
+		return item.State == "ready" && item.Preview.URL != "" && item.Copy(p.Lang).What != ""
 	})
 }
 
