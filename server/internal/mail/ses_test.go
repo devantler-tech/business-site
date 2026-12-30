@@ -40,9 +40,7 @@ func TestSESUsesProjectedIdentityAndPreservesMIME(t *testing.T) {
 				r.Form.Get("WebIdentityToken") != string(token) || r.Header.Get("Authorization") != "" {
 				t.Error("STS request did not use the intended workload role and token")
 			}
-			xml := fmt.Sprintf(`<AssumeRoleWithWebIdentityResponse><AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>fixture-access-key</AccessKeyId><SecretAccessKey>fixture-signing-value</SecretAccessKey><SessionToken>%s</SessionToken><Expiration>%s</Expiration></Credentials></AssumeRoleWithWebIdentityResult></AssumeRoleWithWebIdentityResponse>`,
-				credentialSession, time.Now().Add(time.Hour).UTC().Format(time.RFC3339))
-			return sesResponse(http.StatusOK, "text/xml", xml), nil
+			return stsCredentialsResponse(credentialSession), nil
 		}
 		uploads++
 		if r.URL.Host != "email.eu-central-1.amazonaws.com" || r.URL.Path != "/v2/email/outbound-emails" ||
@@ -132,7 +130,7 @@ func TestSESRetriesOnlyWhatWasNeverSubmitted(t *testing.T) {
 		token := sesTestToken("fixture-projection")
 		sender, err := newSES("eu-central-1", "arn:aws:iam::123456789012:role/test-sender", DefaultFrom, &token, sesHTTPClient(func(r *http.Request) (*http.Response, error) {
 			if strings.HasPrefix(r.URL.Host, "sts.") {
-				return sesResponse(http.StatusOK, "text/xml", `<AssumeRoleWithWebIdentityResponse><AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>fixture-access-key</AccessKeyId><SecretAccessKey>fixture-signing-value</SecretAccessKey><SessionToken>fixture</SessionToken><Expiration>`+time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`</Expiration></Credentials></AssumeRoleWithWebIdentityResult></AssumeRoleWithWebIdentityResponse>`), nil
+				return stsCredentialsResponse("fixture"), nil
 			}
 			return nil, &url.Error{Op: "Post", URL: r.URL.String(), Err: &net.OpError{Op: operation, Net: "tcp", Err: errors.New("fixture")}}
 		}))
@@ -144,6 +142,15 @@ func TestSESRetriesOnlyWhatWasNeverSubmitted(t *testing.T) {
 			t.Errorf("a failed %s became %v", operation, err)
 		}
 	}
+}
+
+func stsCredentialsResponse(sessionToken string) *http.Response {
+	expiration := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	body := fmt.Sprintf(`<AssumeRoleWithWebIdentityResponse><AssumeRoleWithWebIdentityResult><Credentials>`+
+		`<AccessKeyId>fixture-access-key</AccessKeyId><SecretAccessKey>fixture-signing-value</SecretAccessKey>`+
+		`<SessionToken>%s</SessionToken><Expiration>%s</Expiration>`+
+		`</Credentials></AssumeRoleWithWebIdentityResult></AssumeRoleWithWebIdentityResponse>`, sessionToken, expiration)
+	return sesResponse(http.StatusOK, "text/xml", body)
 }
 
 func sesResponse(status int, contentType, body string) *http.Response {
