@@ -125,7 +125,7 @@ func (s *Foundation) answerDelivery(ctx context.Context, p Principal, id string,
 		if err := lockWorkspace(ctx, tx, client); err != nil {
 			return errTriageStorage
 		}
-		authority, deadline, err = inspectWorkEligibility(ctx, tx, id, client, &viewer)
+		authority, deadline, err = inspectWorkEligibility(ctx, tx, id, client, &viewer, s.projectApprover())
 		if err != nil {
 			return err
 		}

@@ -79,6 +79,10 @@ func (b *browser) reviewInvitationPreferences(w http.ResponseWriter, r *http.Req
 		return
 	}
 	page := b.data(r, "email-preferences", "", nosurf.Token(r))
+	if b.principal(ctx).membershipIncarnation != "" {
+		page.ClientTasks = b.clientTasks(ctx, "contact")
+		page.ClientTasks.Current = "location"
+	}
 	page.ReviewInvitationsOptedOut = optedOut
 	page.Title, page.Intro = "Email preferences", ""
 	if page.Lang == "da" {

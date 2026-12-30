@@ -203,7 +203,6 @@ func TestCompletedProjectWithPaceSendsOneEmail(t *testing.T) {
 	setFixtureHandoffProgress(t, b, true)
 	m := mailFixture(t, b)
 	recordDelivery(t, b, "complete")
-	completeFixtureOrder(t)
 	if count := startedPaceChoices(t, b); count != 1 {
 		t.Fatalf("%d Pace agreements started", count)
 	}

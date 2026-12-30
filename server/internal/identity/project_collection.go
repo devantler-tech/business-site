@@ -46,7 +46,8 @@ const movedHosting = ` LEFT JOIN hosting x ON (x.request_id,x.client_id)=(q.requ
   WHERE (d.request_id,d.client_id,d.repository)=(q.request,q.client,x.repository) AND d.downloaded_at>=since.at
    AND d.work_revisions IS NOT NULL) THEN 'ready' ELSE a.state END AS state) handover`
 
-const collectionQuery = `WITH ` + projectHosting + ` SELECT coalesce(a.repository,''),handover.state,since.at+interval '30 days',a.paid,a.pulls
+const collectionQuery = `WITH ` + projectHosting + ` SELECT coalesce(a.repository,''),handover.state,since.at+interval '30 days',a.paid,a.pulls,
+ coalesce(x.monthly_minor>0 AND (x.ends_at IS NULL OR x.ends_at>statement_timestamp()),false)
  FROM (SELECT $1::text AS request,$2::text AS client) q
  CROSS JOIN LATERAL public.portal_project_collection(q.request,q.client,$3,$4,$5::uuid,$6) a` + movedHosting
 
@@ -54,7 +55,7 @@ func readCollection(ctx context.Context, db projectProgressReader, p Principal, 
 	selection := codeSelection{extended: true}
 	var info projectCodeHandoff
 	err := db.QueryRow(ctx, collectionQuery, id, client, p.issuer, p.subject, p.membershipIncarnation, reviewing).
-		Scan(&selection.repository, &info.State, &info.Until, &selection.paid, &selection.pulls)
+		Scan(&selection.repository, &info.State, &info.Until, &selection.paid, &selection.pulls, &info.Hosting)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return selection, nil, nil
 	}

@@ -15,8 +15,19 @@ type homeOfferAction struct {
 }
 
 type homeRequestSummary struct {
-	ID, Title, Stage, ProjectTitle string
-	ProjectProgress                bool
+	ID, Title, Stage                    string
+	ProjectProgress, Ordered, CanChange bool
+	AwaitingDelivery                    bool
+	Website                             *hostedWebsite
+	Payment                             *monthlyAmount
+}
+
+// SingleProject keeps the pending offer prominent when it belongs to another request.
+func (p pageData) SingleProject() *homeRequestSummary {
+	if len(p.RecentRequests) == 1 && (p.NextOffer == nil || p.NextOffer.ID == p.RecentRequests[0].ID) {
+		return &p.RecentRequests[0]
+	}
+	return nil
 }
 
 // OtherRequests leaves the featured offer out of the list without changing
@@ -32,7 +43,7 @@ func (p pageData) OtherRequests() []homeRequestSummary {
 
 func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, client, lang string) ([]homeRequestSummary, error) {
 	const overviewLimit = 3
-	recent, err := s.readRequestRows(ctx, p, "", requestSelection{limit: overviewLimit, openOnly: true})
+	recent, err := s.readRequestRows(ctx, p, "", requestSelection{limit: overviewLimit, home: true})
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +56,8 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 	}
 	var ordered []string
 	for _, request := range recent {
-		if stages[request.ID] == "order-recorded" {
+		switch stages[request.ID] {
+		case "order-recorded", "order-hosted", "order-completed", "delivery-waiting":
 			ordered = append(ordered, request.ID)
 		}
 	}
@@ -56,11 +68,31 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 	summaries := make([]homeRequestSummary, 0, len(recent))
 	for _, request := range recent {
 		summary := homeRequestSummary{
-			ID: request.ID, Title: request.Title, ProjectTitle: request.ProjectTitle,
-			Stage: stages[request.ID].forRequest(request).Label(lang),
+			ID: request.ID, Title: request.Title, Ordered: slices.Contains(ordered, request.ID),
+			Stage:            stages[request.ID].forRequest(request).Label(lang),
+			AwaitingDelivery: stages[request.ID] == "delivery-waiting",
 		}
 		if stage := progress[request.ID]; stage != "" {
-			summary.Stage, summary.ProjectProgress = stage, true
+			summary.ProjectProgress = true
+			if stages[request.ID] == "order-recorded" {
+				summary.Stage = stage
+			}
+		}
+		if summary.Ordered {
+			order, err := s.readClientOrder(ctx, p, request.ID)
+			if err != nil {
+				return nil, err
+			}
+			if order != nil {
+				summary.Payment = order.NextMonthlyPayment()
+				summary.CanChange = order.HostingRuns() && s.paceWorkEnabled(ctx)
+				if s.projectProgressReady(ctx) && s.websiteReady(ctx) {
+					summary.Website, err = readHostedWebsite(ctx, s.pool, request.ID, client, p, false)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
 		}
 		summaries = append(summaries, summary)
 	}
@@ -135,11 +167,17 @@ func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page 
 			page.NextAppointment = &appointments[0]
 		}
 	}
-	showsProgress := slices.ContainsFunc(page.RecentRequests, func(request homeRequestSummary) bool { return request.ProjectProgress })
+	unavailable := func(project homeRequestSummary) bool {
+		return project.Ordered && !b.foundation.orderReady(ctx) ||
+			project.AwaitingDelivery && !b.foundation.deliveryReady(ctx) ||
+			project.ProjectProgress && !b.foundation.projectProgressReady(ctx) ||
+			project.Website != nil && !b.foundation.websiteReady(ctx) ||
+			project.CanChange && !b.foundation.paceWorkEnabled(ctx)
+	}
 	var body bytes.Buffer
 	if b.templates().ExecuteTemplate(&body, "portal.html", page) != nil ||
 		(len(page.RecentRequests) > 0 && !b.foundation.requestsReady(ctx)) ||
-		(showsProgress && (!b.foundation.projectProgressReady(ctx) || !b.foundation.orderReady(ctx))) ||
+		slices.ContainsFunc(page.RecentRequests, unavailable) ||
 		(page.NextAppointment != nil && !b.foundation.appointmentHistoryReady(ctx)) ||
 		(page.NextOffer != nil && !b.foundation.acceptanceReady(ctx)) {
 		b.render(w, r, http.StatusForbidden, "error", "", "")

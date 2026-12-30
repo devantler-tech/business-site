@@ -13,6 +13,7 @@ import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 const attributeOf = (element, name) => element.attrs.find(value => value.name === name)?.value;
 
 const enabled = outputEnabled(process.argv[2]);
+const readings = readingPaths();
 const integrationOffer = enabled && process.env.FEATURE_INTEGRATION_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const webAppOffer = enabled && process.env.FEATURE_WEB_APP_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const homeFilm = enabled && process.env.FEATURE_HOME_FILM === "true";
@@ -328,14 +329,14 @@ for (const [released, route, ...ids] of /** @type {[boolean, string, ...string[]
   const html = await readOutputPage(`${locale}${route}/index.html`, released, "missing offer page");
   if (html === null) continue;
   const links = [...html.matchAll(/href="(\/(?:da\/)?blog\/[^"]+)"/g)].map(([, href]) => href);
-  const guides = ids.map(id => `/${locale}blog/${id}/`).filter(guide => readingPaths().includes(guide));
+  const guides = ids.map(id => `/${locale}blog/${id}/`).filter(guide => readings.includes(guide));
   assert.deepEqual(links, guides, `the ${locale}${route} page leads to its posts only once they are visible`);
 }
 
 /** A post for buyers ends at the enquiry on its offer page, where the email gets the subject that is counted. */
 if (websiteOffer) for (const locale of ["", "da/"]) for (const id of ["what-a-small-website-costs", "what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"]) {
   const post = `/${locale}blog/${id}/`;
-  if (!readingPaths().includes(post)) continue;
+  if (!readings.includes(post)) continue;
   const target = `/${locale}websites/#closing-title`;
   const page = await readOutputPage(`${post.slice(1)}index.html`, true, "missing post") ?? "";
   assert.ok(page.includes(`href="https://devantler.tech${target}"`), `${post} ends at ${target}`);

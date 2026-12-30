@@ -20,7 +20,7 @@ func TestCustomerHomeShowsRecentRequestsForTheCurrentWorkspace(t *testing.T) {
 		_, afterLink, linked := strings.Cut(body, link)
 		row, _, closed := strings.Cut(afterLink, "</a>")
 		if status != http.StatusOK || !linked || !closed || strings.Count(body, link) != 1 ||
-			!strings.Contains(row, "Fictional proposal request") || !strings.Contains(row, action) ||
+			!strings.Contains(body, "<h1>Fictional proposal request</h1>") || !strings.Contains(row, action) ||
 			!strings.Contains(body, "/portal/requests/new?lang="+lang) ||
 			strings.Count(body, `href="/portal/requests?lang=`+lang+`"`) != 1 ||
 			strings.Contains(body, "A fictional first iteration") {
@@ -168,7 +168,7 @@ func TestCustomerPagesKeepTheSharedOfferReviewableDuringPrivateEdits(t *testing.
 				t.Fatalf("%s %s did not keep the shared offer available without exposing the replacement", locale.lang, route)
 			}
 			if route == "/portal/" {
-				action := `<li class="workspace-primary-action"><a href="` + path + "?lang=" + locale.lang + `">`
+				action := `<a class="button" href="` + path + "?lang=" + locale.lang + `">`
 				_, content, found := strings.Cut(body, action)
 				link, _, closed := strings.Cut(content, "</a>")
 				if !found || !closed || !strings.Contains(link, locale.action) {

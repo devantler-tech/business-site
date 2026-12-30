@@ -1121,6 +1121,8 @@ type pageData struct {
 	AppointmentBookingEnabled                                                                                                        bool
 	CalendarConflictsEnabled                                                                                                         bool
 	TriageEnabled                                                                                                                    bool
+	OperatorMenu                                                                                                                     bool
+	OperatorTasks                                                                                                                    []operatorTask
 	ClientPreview                                                                                                                    bool
 	Workspaces                                                                                                                       []customerWorkspaceChoice
 	ClientTasks                                                                                                                      clientTaskNavigation
@@ -1260,6 +1262,10 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	d.RequestsEnabled = kind == "home" && b.foundation.requestsReady(r.Context())
 	d.AppointmentsEnabled = kind == "home" && !d.CompanyClient && b.foundation.appointmentHistoryReady(r.Context())
+	switch kind {
+	case "triage", "work-review", "included-tasks":
+		d.CalendarConflictsEnabled = b.foundation.calendarConflictReviewReady(r.Context())
+	}
 	d.TriageEnabled = kind == "operator" && b.foundation.triageReady(r.Context())
 	d.HostingNoticesEnabled = b.foundation.hostingNoticesReady(r.Context())
 	d.IssueReportsEnabled = b.foundation.issueReportsReady(r.Context())

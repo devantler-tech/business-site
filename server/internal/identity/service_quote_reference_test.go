@@ -73,6 +73,15 @@ func checkTriageOfferEditor(markup string, expected bool) (string, error) {
 		return "", errors.New("triage processing schedule needs a legend and instructions")
 	}
 	for _, lang := range []string{"en", "da"} {
+		// Native language tags must survive a disabled or blocked script.
+		// Check both controls before comparing with the original editor.
+		for _, prefix := range []string{"appointment_terms_", "processing_schedule_"} {
+			fields := controls[prefix+lang]
+			if len(fields) != 1 || linkAttribute(fields[0], "lang") != lang {
+				return "", errors.New("wrong language for offer terms")
+			}
+			fields[0].Attr = slices.DeleteFunc(fields[0].Attr, func(a html.Attribute) bool { return a.Key == "lang" })
+		}
 		id := "processing-schedule-" + lang
 		fields := controls["processing_schedule_"+lang]
 		if len(fields) != 1 || fields[0].Data != "textarea" || linkAttribute(fields[0], "id") != id ||

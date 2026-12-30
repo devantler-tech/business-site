@@ -163,6 +163,7 @@ func (b *browser) includedTasksFrame(r *http.Request, project string) includedTa
 	page := includedTasksPageData{pageData: b.data(r, "included-tasks", "", nosurf.Token(r)),
 		Base: b.visible("/portal/operator/requests/" + project), Kinds: includedTaskKinds}
 	page.Path, page.TriageEnabled = page.Base+"/included-tasks", true
+	page.OperatorMenu = true
 	page.Title, page.Intro = "Included maintenance", "Record that one described task is covered by the agreed hosting period. Recording starts no work."
 	other := "da"
 	if page.Lang == "da" {

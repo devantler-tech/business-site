@@ -57,11 +57,12 @@ for (const path of readdirSync(root, {recursive:true})) if (path.endsWith('.html
   } else assert.ok(!text(footer).includes(company.cvr) && !text(footer).includes(company.email), `${path}: unreleased registration remains absent`);
 }
 
+const danishList = danishListPaths().length > 0;
 function navigation(nodes, locale) {
   const nav = nodes.find(node => node.tagName === 'nav' && attr(node, 'aria-label') === (locale === 'da' ? 'Hovednavigation' : 'Main navigation'));
   assert.ok(nav, 'Every business and supporting page must expose the shared business navigation');
   const prefix = locale === 'da' ? '/da' : '';
-  for (const href of [`${prefix}/about/`, `${prefix}/projects/`, locale === 'da' && danishListPaths().length > 0 ? '/da/blog/' : '/blog/']) assert.ok(all(nav).some(node => node.tagName === 'a' && attr(node, 'href') === href), `Visitors can reach ${href}`);
+  for (const href of [`${prefix}/about/`, `${prefix}/projects/`, locale === 'da' && danishList ? '/da/blog/' : '/blog/']) assert.ok(all(nav).some(node => node.tagName === 'a' && attr(node, 'href') === href), `Visitors can reach ${href}`);
   assert.equal(nodes.filter(node => node.tagName === 'select').length, 1, 'One shared appearance picker');
   assert.ok(nodes.some(node => node.tagName === 'select' && attr(node, 'id') === 'theme-select'));
   assert.ok(nodes.some(node => attr(node, 'data-business-footer') !== undefined));

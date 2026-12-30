@@ -384,7 +384,11 @@ func (s *Foundation) checkFeatureWrite(ctx context.Context, tx pgx.Tx, id, clien
 
 // finishRequest is the operator's form to mark a request finished.
 func (b *browser) finishRequest(w http.ResponseWriter, r *http.Request) {
-	if !onlyFields(r) {
+	if err := b.foundation.proposalOperator(r.Context(), b.principal(r.Context())); err != nil {
+		b.triageError(w, r, err)
+		return
+	}
+	if !onlyFields(r, "confirmation") || r.PostForm.Get("confirmation") != "yes" {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}

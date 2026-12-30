@@ -287,6 +287,11 @@ jobs:
         run: bash scripts/runtime-verification.test.sh
       - name: Verify default-off release authority and immutable caller wiring
         run: bash scripts/runtime-publisher-contract.test.sh
+      - name: Verify automatic releases and portal checks
+        run: |
+          bash scripts/runtime-admission.test.sh
+          bash scripts/runtime-release-start.test.sh
+          bash scripts/portal-release.test.sh
 
   # Tool installation and quality observers have no database dependency.
   test-portal-quality:
@@ -439,12 +444,27 @@ jobs:
           |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention\
           |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation\
           |ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription\
-          |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-core.jsonl"
-      - name: Test broker, sign-in, browser sessions, membership boundaries, hosting, news and status
+          |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress\
+          |StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
+          |Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-core.jsonl"
+      - name: Test broker, sign-in, browser sessions, membership boundaries and status
         shell: bash
-        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
-      - name: Verify every core and broker test ran exactly once
-        run: node ../scripts/identity-cohorts.mjs core broker
+        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
+      - name: Test project delivery, endings, hosting and news
+        shell: bash
+        run: "go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run
+          '^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
+          |Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-project-lifecycle.jsonl"
+      - name: Verify every core, broker and project lifecycle test ran exactly once
+        run: node ../scripts/identity-cohorts.mjs core broker project-lifecycle
+      - name: Summarize portal identity package times
+        shell: bash
+        run: |
+          # cspell:words endswith ltrimstr rtrimstr
+          echo '### Portal identity package times (60-second target)' >> "$GITHUB_STEP_SUMMARY"
+          jq -r 'select(.Action == "pass" and .Test == null and (.Package | endswith("/internal/identity")))
+            | "- \(.Elapsed) seconds for \(input_filename | ltrimstr("test-") | rtrimstr(".jsonl"))"' \
+            test-{core,broker,project-lifecycle}.jsonl >> "$GITHUB_STEP_SUMMARY"
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
@@ -859,6 +879,18 @@ jobs:
       - name: Install candidate frontend dependencies
         working-directory: .
         run: npm --prefix web ci
+      - name: Keep the resized pictures between runs
+        # The packager finds a picture here by its source and settings, so an old one is never used for
+        # a changed one. New versions of the image tools start again from nothing. GitHub lets a pull
+        # request read what main saved, but never the other way round.
+        # cspell:words vite
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            node_modules/.cache/content-images
+            web/node_modules/.cache/imagetools
+          key: resized-pictures-${{ hashFiles('package-lock.json', 'web/package-lock.json') }}-${{ hashFiles('src/assets/**', 'src/data/build-content.mjs', 'web/vite.config.ts') }}
+          restore-keys: resized-pictures-${{ hashFiles('package-lock.json', 'web/package-lock.json') }}-
       - name: Setup Cosign for the base image check
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Verify the base image signature
@@ -924,6 +956,8 @@ jobs:
     with:
       flavor: cupcake
       validate-workflow-queues: true
+      use-current-actionlint: true
+      use-current-zizmor: true
       # This one still has old findings (#1405). Every other linter must be clean. Remove
       # it when its findings are gone; the check gives a notice when they are.
       linters-with-open-findings: TYPESCRIPT_STANDARD

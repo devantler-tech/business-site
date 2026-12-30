@@ -21,20 +21,23 @@ import (
 )
 
 const (
-	workerClaimAction    = "work.claim"
-	workerCurrentAction  = "work.current"
-	workerRenewAction    = "work.renew"
-	workerReleaseAction  = "work.release"
-	reviewerReadAction   = "work.review.read"
-	reviewerRecordAction = "work.review.record"
-	workerTokenLifetime  = 5 * time.Minute
+	workerClaimAction     = "work.claim"
+	workerCurrentAction   = "work.current"
+	workerRenewAction     = "work.renew"
+	workerReleaseAction   = "work.release"
+	workerMaterialsAction = "work.materials"
+	workerPictureAction   = "work.materials.picture"
+	reviewerReadAction    = "work.review.read"
+	reviewerRecordAction  = "work.review.record"
+	workerTokenLifetime   = 5 * time.Minute
 )
 
 // All work API calls require a registered signing key. A reviewer has its
 // own identity and both review grants, without any access to a lease.
 func isWorkerAction(action string) bool {
 	switch action {
-	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, reviewerReadAction, reviewerRecordAction:
+	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerMaterialsAction, workerPictureAction,
+		reviewerReadAction, reviewerRecordAction:
 		return true
 	}
 	return false

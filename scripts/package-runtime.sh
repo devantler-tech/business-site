@@ -89,15 +89,19 @@ if [[ "$profile" == production-template ]]; then
   moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
 fi
 # Most steps of a build use one processor core, so up to four run side by side. Each worker
-# writes its own build files. Workers share Git history and the atomically written image cache,
-# whose keys depend on source bytes and the encoder, regardless of publication time.
+# writes its own build files. Workers share Git history and both caches of resized pictures, the
+# site's own and the framework's for covers. A picture appears there only when it is complete, under a
+# name made from its source and settings, so the moment of a build never changes it.
 build_later() {
-  local number=0 moment copy="$later/copy-$1" image_cache="node_modules/.cache/content-images"
+  local number=0 moment copy="$later/copy-$1" picture_cache
+  local picture_caches=(node_modules/.cache/content-images web/node_modules/.cache/imagetools)
   mkdir "$copy"
-  mkdir -p "$image_cache"
-  tar -cf - --exclude=./.git --exclude="./$output" --exclude="./$image_cache" . | tar -xf - -C "$copy"
-  mkdir -p "$copy/$(dirname "$image_cache")"
-  ln -s "$PWD/$image_cache" "$copy/$image_cache"
+  mkdir -p "${picture_caches[@]}"
+  tar -cf - --exclude=./.git --exclude="./$output" "${picture_caches[@]/#/--exclude=./}" . | tar -xf - -C "$copy"
+  for picture_cache in "${picture_caches[@]}"; do
+    mkdir -p "$copy/$(dirname "$picture_cache")"
+    ln -s "$PWD/$picture_cache" "$copy/$picture_cache"
+  done
   ln -s "$PWD/.git" "$copy/.git"
   cd "$copy"
   export GIT_OPTIONAL_LOCKS=0

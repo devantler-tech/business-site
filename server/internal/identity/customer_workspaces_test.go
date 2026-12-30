@@ -84,9 +84,15 @@ func TestWorkspaceInvitationStaysPendingWhenCustomerSignsOutDuringRedemption(t *
 func TestWorkspacePickerReturnsToCurrentWorkspaceWithoutSwitching(t *testing.T) {
 	b := newBrowserFixture(t)
 	fixtureNamedWorkspaces(t, b, "workspace-picker-customer")
+	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-requests", "portal-appointment-history"}, []any{true, true, true})
 	cookie := b.cookie().Value
 	for _, lang := range []string{"en", "da"} {
-		doc, err := html.Parse(strings.NewReader(mustPage(t, b, "/portal/workspaces?lang="+lang)))
+		body := mustPage(t, b, "/portal/workspaces?lang="+lang)
+		checkWorkspaceMenu(t, body, lang, false)
+		if strings.Count(body, "/logout?lang=") != 1 || !strings.Contains(body, `/workspaces?lang=`+lang+`" aria-current="page"`) {
+			t.Error("workspace picker needs one sign out and its own current link")
+		}
+		doc, err := html.Parse(strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,6 +119,22 @@ func TestWorkspacePickerReturnsToCurrentWorkspaceWithoutSwitching(t *testing.T) 
 		}
 		if page := mustPage(t, b, returnPath); !strings.Contains(page, "First Studio") || b.cookie().Value != cookie {
 			t.Fatal("returning to the selected workspace changed the workspace or session")
+		}
+	}
+}
+
+func TestWorkspacePickerOmitsMenuUntilAWorkspaceIsOpen(t *testing.T) {
+	b := newBrowserFixture(t)
+	subject := customeridentity.DexSubject("picker-invitation", customeridentity.ZitadelConnectorID)
+	b.as(subject)
+	b.finish(b.start())
+	for _, name := range []string{"", "first-workspace"} {
+		if name != "" {
+			b.invite(subject, name, "client")
+		}
+		page := mustPage(t, b, "/portal/workspaces?lang=en")
+		if strings.Contains(page, "workspace-menu") || strings.Count(page, "/logout?lang=") != 1 || !strings.Contains(page, name) {
+			t.Error("show only workspace choices and sign out before opening a workspace")
 		}
 	}
 }

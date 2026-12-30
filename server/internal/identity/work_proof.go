@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -68,6 +69,9 @@ func workProofDigest(input string) string {
 // the accepted scope or the maintenance task. Notes cannot redefine it.
 func workRequestDigest(lease *workLease) string {
 	fields := []string{lease.Title, lease.Brief, lease.Scope, lease.Deliverables, lease.Kind, lease.Fix, lease.Instruction}
+	if problem := lease.DeliveryProblem; problem != nil {
+		fields = append(fields, "delivery-problem", strconv.FormatInt(problem.Event, 10), problem.Details)
+	}
 	body, _ := json.Marshal(fields) // A slice of strings always encodes.
 	return workProofDigest(string(body))
 }

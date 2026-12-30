@@ -3,46 +3,29 @@
 :root {
   color-scheme: light dark;
 
-  --bg: #101914;
-  --ink: #edf6ef;
-  --muted: #b9c9bf;
-  --line: #365241;
-  --control-line: light-dark(#7a9080, #628772);
-  --accent: #7aff6e;
-  --button-ink: #102415;
+  /* Same palette as web/src/theme.css, including the system preference. */
+  --bg: light-dark(#f6faf7, #080d0b);
+  --paper: light-dark(#edf4ee, #101a15);
+  --card: light-dark(#fff, #0c1510);
+  --ink: light-dark(#152b1c, #eef6f0);
+  --muted: light-dark(#53655a, #b1c1b6);
+  --line: light-dark(#c4d5c8, #314539);
+  --control-line: light-dark(#718578, #628772);
+  --accent: light-dark(#146a34, #39ff14);
+  --button-ink: light-dark(#fff, #08220d);
   --request-composer-width: 67rem;
   --booking-calendar-width: 58rem;
+  --operator-surface: var(--card);
+  --operator-subtle: var(--paper);
+  --operator-rule: var(--line);
 
-  font-family:
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+  font-family: "Studio Inter", Inter, system-ui, sans-serif;
   background: var(--bg);
   color: var(--ink);
 }
 
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    --bg: #fff;
-    --ink: #1c2520;
-    --muted: #486151;
-    --line: #b7cebe;
-    --accent: #15803d;
-    --button-ink: #fff;
-  }
-}
-
 :root[data-theme="light"] {
   color-scheme: light;
-
-  --bg: #fff;
-  --ink: #1c2520;
-  --muted: #486151;
-  --line: #b7cebe;
-  --accent: #15803d;
-  --button-ink: #fff;
 }
 
 :root[data-theme="dark"] {
@@ -532,6 +515,11 @@ main {
   padding: 0 2rem;
 }
 
+h1, h2, h3 {
+  font-weight: 600;
+  text-wrap: balance;
+}
+
 h1 {
   font-size: clamp(2.3rem, 6vw, 3.8rem);
   letter-spacing: -0.04em;
@@ -616,15 +604,16 @@ button,
 .checkout-link {
   display: inline-block;
   border: 0;
-  border-radius: 0.4rem;
+  border-radius: 6px;
   background: var(--accent);
   color: var(--button-ink);
-  padding: 0.9rem 1.2rem;
+  padding: 0.6rem 1.25rem;
   font: inherit;
-  font-weight: 650;
+  font-weight: 600;
+  line-height: 1.65;
   text-decoration: none;
   cursor: pointer;
-  min-height: 44px;
+  min-height: 48px;
 }
 
 button:hover,
@@ -669,13 +658,6 @@ main:focus-visible {
   padding-inline: 0.9rem;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
-}
-
-.billing-end-review summary {
-  padding-block: 0.7rem;
-  font-weight: 650;
-  line-height: 1.45;
-  cursor: pointer;
 }
 
 .billing-end-review p {
@@ -2030,13 +2012,6 @@ footer .trustpilot-link {
   top: 1rem;
 }
 
-.operator-page,
-.client-home {
-  --operator-surface: light-dark(#fff, #17251d);
-  --operator-subtle: light-dark(#eff6f1, #1c3024);
-  --operator-rule: light-dark(#d9e6db, #365241);
-}
-
 .operator-page {
   display: grid;
   grid-template-columns: minmax(9rem, 11rem) minmax(0, 1fr);
@@ -2052,10 +2027,6 @@ footer .trustpilot-link {
 .operator-menu-links {
   display: grid;
   gap: 0.75rem;
-}
-
-.operator-menu-toggle {
-  display: none;
 }
 
 .operator-navigation ul,
@@ -2083,6 +2054,7 @@ footer .trustpilot-link {
 }
 
 .operator-secondary,
+.operator-tasks li + li .button,
 :where(.project-handoff-form) ~ .project-progress-form button,
 .portal-account-actions button {
   padding: 0.55rem 0.8rem;
@@ -2101,7 +2073,6 @@ a.operator-secondary {
 
 a.operator-secondary:hover {
   border-color: var(--accent);
-  text-decoration: underline;
 }
 
 .operator-content {
@@ -2180,21 +2151,43 @@ a.operator-secondary:hover {
   cursor: pointer;
 }
 
-.operator-summary {
-  margin-block-end: 1.25rem;
-  padding: 0.8rem 1rem;
-  border-inline-start: 3px solid var(--accent);
-  border-radius: 0 0.55rem 0.55rem 0;
+.operator-tasks {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+  margin: 0;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: 1.5rem;
   background: var(--operator-subtle);
 }
 
-.operator-summary p {
+@media (width <= 44rem) {
+  .operator-tasks {
+    padding: 0;
+    background: transparent;
+  }
+}
+
+.operator-tasks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  padding: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--operator-surface);
+}
+
+.operator-tasks h2,
+.operator-tasks p {
   margin: 0;
 }
 
-.operator-summary strong {
-  margin-inline-start: 0.3rem;
-  color: var(--ink);
+.operator-summary {
+  padding-inline: 0.8rem;
+  color: var(--muted);
 }
 
 .workspace-actions {
@@ -2222,16 +2215,6 @@ a.operator-secondary:hover {
   text-decoration: none;
 }
 
-.workspace-actions .workspace-primary-action {
-  grid-column: 1 / -1;
-  max-width: none;
-}
-
-.workspace-primary-action a {
-  border-color: var(--accent);
-  overflow-wrap: anywhere;
-}
-
 .workspace-actions strong {
   text-decoration: underline;
   text-underline-offset: 0.18em;
@@ -2247,22 +2230,6 @@ main:has(> .client-home) {
   margin-block: clamp(1.5rem, 5vw, 3.5rem) 3rem;
 }
 
-.client-task-navigation {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 0.25rem;
-  width: 100%;
-  max-width: 76rem;
-  margin: 1rem auto 0;
-  padding-inline: clamp(1.25rem, 4vw, 2rem);
-}
-
-@media (width >= 52rem) {
-  .client-workspaces-link {
-    margin-inline-start: auto;
-  }
-}
-
 .client-task-link {
   display: inline-flex;
   align-items: center;
@@ -2276,11 +2243,6 @@ main:has(> .client-home) {
 }
 
 @media (width <= 39rem) {
-  .client-task-navigation {
-    column-gap: 0.125rem;
-    padding-inline: 1rem;
-  }
-
   .client-task-link {
     padding-inline: 0.25rem;
   }
@@ -2308,6 +2270,28 @@ main:has(> .client-home) {
   overflow-wrap: anywhere;
 }
 
+.project-next,
+.project-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.25rem;
+}
+
+.project-next {
+  padding: clamp(1rem, 3vw, 1.4rem);
+  background: var(--operator-subtle);
+  border-radius: 24px;
+}
+
+.project-next > div {
+  flex: 1 1 19rem;
+}
+
+.project-next strong {
+  font-size: 1.2rem;
+}
+
 .client-workspace {
   margin: 0 0 1.5rem;
   overflow-wrap: anywhere;
@@ -2318,30 +2302,57 @@ main:has(> .client-home) {
   color: var(--ink);
 }
 
-.home-requests {
-  margin-block: 1.5rem;
+.client-home .project-next {
+  gap: 0.65rem;
+  margin-block: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  overflow-wrap: anywhere;
 }
 
-.home-requests-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+@media (width <= 40rem) {
+  .client-home .project-next {
+    align-items: stretch;
+  }
+
+  .client-home .project-next .button {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 0.65rem;
+    text-align: center;
+  }
 }
 
-.home-requests-heading h2 {
+.project-next h2,
+.project-next p {
   margin: 0;
 }
 
-.home-requests .request-list {
-  margin-block: 0.75rem 0.25rem;
+.home-payment {
+  position: relative;
+  flex-basis: 100%;
+  font-size: 0.9375rem;
+  padding-inline-end: 1.2em;
+  padding-block: 0.8rem 0.2rem;
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
 }
 
-.home-all-requests {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
+.home-payment::after {
+  content: "→" / "";
+  position: absolute;
+  inset-inline-end: 0;
+}
+
+.home-payment:hover {
+  color: var(--accent);
+  text-decoration: underline;
 }
 
 :where(.client-home) .workspace-actions li {
@@ -2400,6 +2411,11 @@ main:has(> .client-home) {
 
 .issue-report-form fieldset p {
   margin: 0;
+  color: var(--muted);
+}
+
+.operator-tasks p:not(:last-child) {
+  font-size: 0.92em;
   color: var(--muted);
 }
 
@@ -2823,6 +2839,12 @@ main:has(> .client-home) {
   color: light-dark(#a62621, #ffb4aa);
 }
 
+button.end-service {
+  border: 1px solid currentcolor;
+  background: transparent;
+  color: light-dark(#a62621, #ffb4aa);
+}
+
 .danger-button,
 .operator-danger-button {
   border-color: light-dark(#a62621, #ffb4aa);
@@ -2899,21 +2921,6 @@ main:has(> .client-home) {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-}
-
-.operator-navigation a:hover,
-.operator-navigation [aria-current]:not([aria-current="false"]) {
-  background: var(--operator-subtle, var(--bg));
-  color: var(--ink);
-  text-decoration: underline;
-}
-
-.operator-navigation [aria-current]:not([aria-current="false"]) {
-  box-shadow: inset 3px 0 var(--accent);
-}
-
-.workspace-actions a:hover {
-  border-color: var(--accent);
 }
 
 .operator-events time {
@@ -3011,6 +3018,36 @@ main:has(> .client-home) {
   border-radius: 0.5rem;
 }
 
+/* The native disclosure also works without the theme and keyboard enhancements. */
+.workspace-toggle {
+  display: none;
+}
+
+.workspace-toggle summary,
+.operator-navigation summary,
+.operator-navigation [aria-disabled] {
+  display: block;
+  padding: 0.6rem 0.8rem;
+  font-weight: 600;
+  min-height: 44px;
+}
+
+.operator-navigation [aria-disabled] {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.workspace-toggle summary,
+.operator-navigation summary {
+  display: list-item;
+  cursor: pointer;
+}
+
+.workspace-toggle summary {
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+}
+
 .order-history > summary,
 :where(main:has(> .intro[data-project-flow])) .order-terms > summary,
 .offer-decline > summary,
@@ -3051,6 +3088,13 @@ main:has(> .intro[data-project-flow]) {
   gap: 0.75rem;
 }
 
+
+.project-pane,
+.project-pane > section {
+  margin-block: 0;
+  padding-block: 0;
+  border: 0;
+}
 
 .intro[data-project-flow] + section {
   margin-block-start: 0;
@@ -3098,37 +3142,92 @@ main:has(> .intro[data-project-flow]) {
 }
 
 
+.client-task-navigation {
+  display: grid;
+  align-items: stretch;
+  justify-content: stretch;
+  gap: 0.25rem;
+  padding-inline: 1rem;
+}
+
+.client-task-navigation form {
+  margin-block-start: 0.5rem;
+  padding-block-start: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (width > 44rem) {
+  body:has(.client-task-navigation) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) min(17rem, 26%) minmax(0, min(49rem, 70%)) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    align-items: start;
+  }
+
+  body:has(.client-task-navigation) > footer {
+    grid-row: 4;
+  }
+
+  body:has(.client-task-navigation) > :is(header, footer, .preview-mode) {
+    grid-column: 1 / -1;
+  }
+
+  .client-task-navigation {
+    grid-column: 2;
+    grid-row: 3;
+    margin-top: clamp(1.25rem, 4vw, 2.5rem);
+    padding-inline: 1.5rem;
+  }
+
+  .client-task-navigation + main {
+    grid-column: 3;
+    grid-row: 3;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .operator-navigation,
+  .client-task-navigation {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100dvh - 2rem);
+    overflow: auto;
+    padding-block: 0.5rem;
+    scroll-padding-block: 0.7rem;
+  }
+}
+
 @media (width <= 44rem) {
+  header:has(.workspace-toggle) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.75rem 1rem;
+  }
+
+  .workspace-toggle {
+    display: block;
+  }
+
+  .workspace-toggle + nav {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+
+  .workspace-toggle:not([open]) + nav,
+  body:has(.workspace-toggle:not([open])) :is(.operator-navigation, .client-task-navigation) {
+    display: none;
+  }
+
   .operator-page {
     grid-template-columns: minmax(0, 1fr);
+    margin-block-start: 1.25rem;
   }
 
   .operator-navigation {
     justify-content: stretch;
-  }
-
-  .operator-menu-toggle:not([hidden]) {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
-  .operator-menu-toggle::after {
-    content: "";
-    inline-size: 0.5rem;
-    block-size: 0.5rem;
-    margin-inline-end: 0.25rem;
-    border-inline-end: 2px solid currentcolor;
-    border-block-end: 2px solid currentcolor;
-    rotate: 45deg;
-  }
-
-  .operator-menu-toggle[aria-expanded="true"]::after {
-    rotate: 225deg;
-  }
-
-  .operator-menu-toggle:not([hidden])[aria-expanded="false"] + .operator-menu-links {
-    display: none;
   }
 }
 
@@ -3212,3 +3311,92 @@ main:has(> .intro[data-project-flow]) {
   list-style: none;
 }
 .materials-photo-remove { margin-block-start: 0.75rem; }
+
+/* Fragment links also reveal a field reached by a saved bookmark or error.
+   Without :has, every section remains reachable in document order. */
+.project-tabs {
+  justify-content: flex-start;
+  gap: 0 clamp(0.75rem, 3vw, 1.25rem);
+  margin: 1.25rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.project-tabs a,
+.project-tools a,
+.project-pane details[name] > summary {
+  padding-block: 0.7rem;
+  min-height: 44px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.project-endings a {
+  color: var(--muted);
+}
+
+.operator-navigation a:hover,
+.operator-navigation [aria-current]:not([aria-current="false"]) {
+  background: var(--operator-subtle, var(--bg));
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.operator-navigation [aria-current]:not([aria-current="false"]) {
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.workspace-actions a:hover {
+  border-color: var(--accent);
+}
+
+.project-tabs a:not(:hover) {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.project-next h2 a:not(:hover) {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.project-pane,
+.project-pane :target {
+  scroll-margin-block-start: 6rem;
+}
+
+.project-views:not(:has(:target)) > .project-pane:not([data-first="yes"]),
+.project-views:has(:target) > .project-pane:not(:target, :has(:target)) {
+  display: none;
+}
+
+.operator-content:not(:has(.project-views :target)):has(#project[data-first="yes"]) .project-tabs a:first-child,
+.operator-content:has(#project:target, #project :target, #asked-kind:target, #pace-review-title:target, #work-answer:target) :where(.project-tabs) [href="#project"],
+:where(.intro + section):has(#project:target) .project-tabs [href="#project"],
+:where(.intro + section):has(#work-delivery:target) .project-tabs [href="#work-delivery"],
+:where(.intro + section):has(#project-progress:target) .project-tabs [href="#project-progress"],
+:where(.intro + section):has(#project-feedback:target) .project-tabs [href="#project-feedback"],
+:where(.intro + section):has(#hosted-website:target) .project-tabs [href="#hosted-website"],
+:where(.intro + section):has(#project-code:target) .project-tabs [href="#project-code"],
+:where(.intro + section):has(#pace-queue:target) .project-tabs [href="#pace-queue"],
+:where(.intro + section):has(#order-payment:target) .project-tabs [href="#order-payment"],
+:where(.intro + section):has(#pace-review:target) .project-tabs [href="#pace-review"],
+:where(.intro + section):has(#project-details:target) .project-tabs [href="#project-details"],
+:where(.intro + section):not(:has(.project-views :target)):has(#project[data-first="yes"]) .project-tabs [href="#project"],
+.operator-content:has(#project-progress:target, #project-progress :target, #update-status:target, #review-delivery:target, #project-repository:target, #project-content-inventory:target, #project-news:target) .project-tabs [href="#project-progress"],
+.operator-content:has(#offer:target, #offer :target, .offer-editor :target) .project-tabs [href^="#offer"],
+.operator-content:not(:has(.project-views :target)):has([data-first="yes"]:not(#project)) .project-tabs [href^="#offer"],
+.operator-content:has(#hosted-website:target, #hosted-domain:target, #hosting-coverage:target) .project-tabs [href="#hosted-website"],
+.operator-content:has(#hosting-coverage:target) .project-tabs [href="#hosting-coverage"],
+.operator-content:is(:has(#work-current:target), :not(:has(.project-views :target)):has([data-first="yes"] > #work-current)) .project-tabs [href="#work-current"],
+.operator-content:is(:has(#work-review:target), :not(:has(.project-views :target)):has([data-first="yes"] > #work-review)) .project-tabs [href="#work-review"],
+.operator-content:is(:has(#work-history:target), :not(:has(.project-views :target)):has([data-first="yes"] > #work-history)) .project-tabs [href="#work-history"],
+.operator-content:has(#order-heading:target) .project-tabs [href="#order-heading"] {
+  box-shadow: inset 0 -3px var(--accent);
+  color: var(--ink);
+}
+
+.operator-content .project-endings {
+  padding-block: 1.1rem;
+  margin-block-start: 1.6rem;
+  border-top: 1px solid var(--line);
+}

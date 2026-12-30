@@ -144,6 +144,9 @@ func checkTaskNavigationMarkup(t *testing.T, markup, lang, area, currentKind str
 	var want []string
 	for _, dest := range destinations {
 		want = append(want, dest+"?lang="+lang)
+		if strings.HasSuffix(dest, "/requests") {
+			want = append(want, dest+"?lang="+lang+"&view=payments")
+		}
 	}
 	if !slices.Equal(paths, want) || !slices.Equal(current, []string{area + "?lang=" + lang + " " + currentKind}) {
 		t.Fatalf("customer task navigation paths=%v, current=%v; want %v with %s current", paths, current, want, area)

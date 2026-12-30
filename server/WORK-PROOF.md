@@ -56,6 +56,12 @@ existing 8,192-byte request limit.
 | `url`, `pageSHA256`                                        | Public HTTPS page where the live acceptance test passed, without query or fragment, and lower-case SHA-256 hex of its complete uncompressed HTML.                                                            |
 | `summaryEN`, `summaryDA`                                   | Reviewed English and Danish plain text. One line each, 1 to 180 characters.                                                                                                                                  |
 
+When the lease has `deliveryProblem`, append three strings to the array before
+hashing. Use `delivery-problem`, the decimal `deliveryProblem.event` without
+leading zeros, and the exact `deliveryProblem.details`. The independent signer
+must test the reported problem on the live site within the agreed scope.
+Keep this untrusted customer text out of summaries and logs.
+
 The portal verifies the signature, exact window, reference, identities,
 request digest and matching commits. It fetches the signed page directly
 with public-address checks, a five-second timeout and no redirects. A fresh

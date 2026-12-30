@@ -475,7 +475,7 @@ do not prove that the platform has provisioned or activated a machine identity.
 
 ### Client-work callers
 
-The four worker actions live under `/operator/api/work/v1` on the portal host
+Worker actions live under `/operator/api/work/v1` on the portal host
 and `/portal/operator/api/work/v1` on a shared host. They use the same
 audit admission and response checks as the operator API. A worker signs a JWT with
 its own Ed25519 key. The server verifies the exact issuer, sole audience, subject
@@ -485,7 +485,8 @@ The optional setting is a JSON list of `issuer`, `audience`, `subject`,
 an issuer distinct from the portal broker and an audience distinct from browser
 sign-in. Removing a registration and restarting revokes that identity.
 
-Grant `work.claim`, `work.current`, `work.renew` and `work.release` separately.
+Grant `work.claim`, `work.current`, `work.renew`, `work.release`, `work.materials` and
+`work.materials.picture` separately.
 Browser sessions and administrative JWTs cannot use these calls. Worker JWTs
 cannot use administrative routes. Claims let the server choose the next item.
 Renewal and release name the returned fence, latest event and an idempotency
@@ -493,6 +494,13 @@ key. Notes stay private. A readiness report alone still needs operator
 verification. With `-work-proof`, the adapter also forwards an independent
 [signed receipt](WORK-PROOF.md) for a ready release. Neither a key nor the API enables
 the default-off queue or any of its work classes.
+
+`GET /materials` returns the texts that the customer sent for a website order and
+names its pictures. `GET /materials/{picture}` returns the logo or one photo, with
+its bytes as base64. Both answer only while the worker has an open window on that
+project, and the worker names no order. They also need `portal-website-materials`.
+The audit log names the order, and the picture, of each read. The local MCP adapter
+does not have these two calls yet.
 
 #### Independent request review
 
@@ -746,6 +754,9 @@ Start it by hand, and name a portal version or leave the field empty for the lat
 ```sh
 gh workflow run check-signed-in-portal.yaml --repo devantler-tech/business-site -f version=3.133.6
 ```
+
+A pull request that changes the walk gets it on the portal that its own checks build, so new pages and
+their walk are proven together before a release. A new walk doesn't have to understand older portals.
 
 It starts the portal, the sign-in broker and the sign-in service on a closed Docker network, and
 reads their versions and settings from the platform repository. The run's summary names the versions

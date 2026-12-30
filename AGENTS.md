@@ -102,6 +102,9 @@ bash scripts/publishing-contract.test.sh
 bash scripts/runtime-release.test.sh
 bash scripts/runtime-verification.test.sh
 bash scripts/runtime-publisher-contract.test.sh
+bash scripts/runtime-admission.test.sh
+bash scripts/runtime-release-start.test.sh
+bash scripts/portal-release.test.sh
 node --test scripts/tenant-package.test.mjs
 # Actual Docker runtime check; CI supplies its newly built production image:
 node scripts/tenant-runtime-smoke.test.mjs
@@ -124,28 +127,27 @@ MegaLinter detector when updating either version. Run the duplicate fixture and 
 same source before making a detector upgrade required. Review the additional findings before adopting it.
 `CI - Required Checks` aggregates every applicable CI job with `always()`. Merge is squash,
 pinned to the reviewed head, after the repository's ordered review lanes and complete readiness
-preflight; a source merge is not publication. Visitors see a change only after a runtime release
-(`release-runtime.yaml`, then `publish-runtime.yaml`) and the platform's rollout of it. GitHub
-Pages publication is retired; see docs/adr/0003-source-owned-publication.md.
+preflight. The platform serves the signed runtime. GitHub Pages is retired.
 
-**Release what you merge.** A change that visitors, customers or the operator notice is finished when
-it is live. A release of reviewed work needs no approval, and one release may carry several changes.
-Any agent can do this from GitHub:
+**Follow your change through rollout.** When `RUNTIME_AUTO_RELEASE_ENABLED=true`,
+`auto-release-runtime.yaml` looks every ten minutes for a new `feat` or `fix` since the last
+stable version. It takes the newest signed commit on `main` once its own push CI succeeds.
+Several merges can ship together. Keep work that has to wait behind a switch that is off or
+in a pull request labelled `blocked`. Keep the dates on scheduled content.
 
-1. Check that no release is running, and that the `CI` push run of the newest commit on `main` succeeded.
-2. Run `gh workflow run release-runtime.yaml --ref main -f mode=dry-run`. Go on only when its log says
-   "The next release version is …". A green run alone is not enough: without a new `feat` or `fix` there
-   is nothing to release.
-3. Start the release for that commit: `-f mode=release -f expected_source=<full commit>`.
-   `publish-runtime.yaml` then starts by itself. Production takes the new version and migrates its
-   database by itself.
-4. Look at the changed pages on the live site. After a change to the portal, also run
-   `gh workflow run check-signed-in-portal.yaml --ref main -f version=<version>`. It walks the released
-   portal with made-up people and never touches production.
-5. Write the version on the issue.
+Set the repository variable `RUNTIME_RELEASE_PAUSED=true` before server work. Let work already
+in the queue finish. Set it to `false` afterwards. The next check picks up outstanding work,
+including changes held during the 03:00–05:30 Copenhagen backup. Leave
+`RUNTIME_PUBLICATION_ENABLED=true` for publication.
 
-If a release breaks something, correct it on `main` and release again. Content with a fixed date keeps
-that date in every release. [What to do when a release gets stuck](docs/README.md#when-a-release-gets-stuck).
+1. Watch `publish-runtime.yaml` and check its receipt for the source and version. Production
+   takes that version and migrates the database. Check the changed pages on the live site.
+2. For server or portal changes, check the signed-in walk for that version. It uses made-up
+   people on a closed network. Watch the issue **Signed-in portal check failed** for failures.
+3. Write the live version on the issue. If something breaks, fix it on `main`.
+
+Automatic starts are off by default. For manual releases, recovery and the checks before
+turning them on, see [When a release gets stuck](docs/README.md#when-a-release-gets-stuck).
 
 ## Content boundaries
 

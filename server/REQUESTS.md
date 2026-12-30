@@ -3,9 +3,8 @@
 For an approved website order, follow [Deliver a website](DELIVERY.md).
 
 An invited client can send a free website, web-app, service or other brief, revisit its
-receipt and see up to 50 recent requests. Older receipt links remain usable.
-This is source functionality behind **two closed release gates**, not live
-customer intake. The public website and static Pages output contain no briefs.
+receipt and see up to 50 recent requests. Older receipt links remain usable while requests
+are enabled. The public website and its static output contain no briefs.
 
 “Other requests” / “Andre opgaver” covers work outside the three standard
 categories. Devantler Tech first assesses whether it can help; any work, price
@@ -15,10 +14,23 @@ quote, payment, work approval, queue claim or agent execution.
 
 `portal-identity` and `portal-requests` are OpenFeature booleans, evaluated with
 false defaults on every request operation. Missing flags, wrong types and errors
-deny access. The production executable's no-op provider enables neither; there
-is no environment-variable activation path. Real-data collection remains held by
-business-site#19/#21 and monorepo#3936/#3939. The request release switch is reviewed
-by 12 November 2026 under [#57](https://github.com/devantler-tech/business-site/issues/57).
+deny access. The [production identity profile](README.md#explicit-production-identity-profile)
+can enable requests separately. Turning on requests grants no invitation or workspace
+membership. The requirements for handling real customer data are tracked in business-site#19/#21
+and monorepo#3936/#3939. The review of the request setting is tracked in
+[#57](https://github.com/devantler-tech/business-site/issues/57).
+
+## Pause and restore requests
+
+Turn off `PORTAL_REQUESTS_FLAG` in the portal's production settings and roll out the settings
+through the normal Platform change. This pauses new submissions and hides existing receipts
+and the operator's request inbox. Leave the separate sign-in setting on to keep the workspace
+available. Restoring the request setting makes existing receipts available again.
+
+Use the [signed-in portal check](CUSTOMER-IDENTITY.md#check-the-signed-in-portal) on the
+released version to verify retry, pause and restore with fictional accounts. The check expects
+an identical retry to return one receipt, the paused portal to hide the form and receipt, and
+the restored portal to show that same receipt.
 
 ## Client path and authority
 
@@ -47,7 +59,13 @@ actual record to that client's current membership; operator membership is not a
 client impersonation permission. The receipt route uses an opaque server-created
 ID, escapes client text and carries `no-store`. IDs are not access credentials.
 
-List and receipt reads evaluate independent release gates before a final current
+Home shows the newest three projects, with running hosting first. A change stays
+with its project. It cannot push the project out of view. If only one project
+is visible, its name and status lead the page. A customer with a website can
+visit it directly. The next payment opens that project’s payment details.
+The full history remains under Projects.
+
+Home, list and receipt reads evaluate independent release gates before a final current
 membership check. Revocation, a changed role or a different client binding denies
 the result with no private rows. Membership SQL completion also checks identity
 expiry and cancellation; a successful query alone does not authorize release.
@@ -407,8 +425,8 @@ monthly in their current workspace. They can also choose a new project and use
 the quote flow. The form names the existing projects and the receipt names the
 project the customer selected.
 
-Open the project in **Your project requests** and select **Add a feature** in its
-**Pace queue**. The form selects that project and its type of work. Switching
+Choose **Ask for a change** on Home or in the project’s **Changes** tab.
+The form selects that project and its type of work. Switching
 language keeps the selection. A link to an unavailable project cannot start
 a request for a new project. Each feature receipt links back to the project's
 open requests while the project still bills monthly. Finished and cancelled
@@ -479,6 +497,9 @@ most 150 characters. A photo may be 2,400 pixels on each side, so it can fill a
 front page. The page makes a larger one smaller before it sends it. The portal
 stores a new JPEG without the details of where the photo was taken. A refused
 upload keeps the saved photos and says what to change.
+
+A worker that holds the order can read the texts and fetch the pictures through the
+[worker API](CUSTOMER-IDENTITY.md#client-work-callers).
 
 Text, logo and photos are removed on withdrawal or 30 days after full handoff or
 project completion, whichever comes first. Apply the migrations up to
