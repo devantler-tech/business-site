@@ -53,6 +53,7 @@ const dueSnapshots = `WITH ` + projectHosting + ` SELECT DISTINCT q.request,q.cl
    WHERE client_id=q.client AND role='client' AND NOT revoked LIMIT 1) m
  CROSS JOIN LATERAL public.portal_project_collection(q.request,q.client,m.issuer,m.subject,m.incarnation,false) a` + movedHosting + `
  WHERE a.repository IS NOT NULL AND since.at<=statement_timestamp() AND since.at>statement_timestamp()-interval '30 days'
+ AND NOT EXISTS (SELECT 1 FROM hosting h WHERE (h.request_id,h.client_id)=(q.request,q.client) AND h.monthly_minor>0 AND h.ends_at IS NULL)
  AND NOT EXISTS (SELECT 1 FROM portal_code_snapshots n
    WHERE (n.request_id,n.client_id,n.repository,n.collect_until,n.paid,n.pulls)=(q.request,q.client,a.repository,since.at+interval '30 days',a.paid,a.pulls))`
 

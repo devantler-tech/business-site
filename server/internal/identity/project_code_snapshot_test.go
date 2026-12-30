@@ -12,6 +12,8 @@ import (
 
 const stoppedRevision = "2222222222222222222222222222222222222222"
 
+const endHosting = "INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())-interval '1 month','stripe' FROM portal_orders"
+
 // stoppedProject answers with the revision its default branch has at the moment.
 type stoppedProject struct {
 	collectionFixture
@@ -77,6 +79,11 @@ func TestStoppedProjectKeepsItsCode(t *testing.T) {
 	}
 	owner := migrationDB(t)
 	fixtureExec(t, owner, endProject)
+	recordStop(t, b)
+	if code.reads != 0 {
+		t.Fatal("recorded a project whose hosting still runs")
+	}
+	fixtureExec(t, owner, endHosting)
 	snapshotFlags(t, b, false)
 	recordStop(t, b)
 	if code.reads != 0 {
@@ -100,9 +107,8 @@ func TestStoppedProjectKeepsItsCode(t *testing.T) {
 		t.Fatal("the receipt doesn't name the recorded revisions", err)
 	}
 
-	// Hosting that ends later starts a new period, with the code from that day.
-	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())-interval '1 month','stripe' FROM portal_orders;
- UPDATE portal_request_closures SET closed_at=now()-interval '29 days'`)
+	// Another stop starts a new period, with the code from that day.
+	fixtureExec(t, owner, `UPDATE portal_request_closures SET closed_at=closed_at-interval '1 hour'`)
 	recordStop(t, b)
 	if code.reads != 2 || snapshots(t) != 2 {
 		t.Fatalf("a later stop gave %d reads and %d records", code.reads, snapshots(t))
@@ -116,7 +122,7 @@ func TestStoppedProjectKeepsItsCode(t *testing.T) {
 func TestStoppedProjectIsReadAgainAfterAProblem(t *testing.T) {
 	b, code := stoppedCollection(t)
 	owner := migrationDB(t)
-	fixtureExec(t, owner, endProject)
+	fixtureExec(t, owner, endProject+"; "+endHosting)
 	code.problem = projectcode.ErrUnavailable
 	if err := b.svc.recordCodeSnapshots(t.Context()); !errors.Is(err, projectcode.ErrUnavailable) || snapshots(t) != 0 {
 		t.Fatal("a failed read was recorded or hidden", err)

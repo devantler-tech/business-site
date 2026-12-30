@@ -15,7 +15,7 @@ const projectHosting = `periods AS NOT MATERIALIZED (
          FROM ` + effectiveOrderEnds + ` e WHERE e.order_id=o.id)) AS ends_at
  FROM portal_orders o
 ), hosting AS (
- SELECT p.order_id,p.request_id,p.client_id,p.repository,
+ SELECT p.order_id,p.request_id,p.client_id,p.repository,p.monthly_minor,
   CASE WHEN p.ends_at IS NULL OR p.ends_at<=p.placed_at OR p.monthly_minor=0 OR p.repository IS NULL THEN p.ends_at
   ELSE (SELECT upper(span) FROM unnest((
     SELECT range_agg(tstzrange(r.placed_at,r.ends_at,'[)')) FROM periods r
