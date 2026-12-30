@@ -175,7 +175,9 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Danish": agentSafe, "Phone": agentSafe, "Primary": agentSafe, "ProcessingAgreement": agentFreeText,
 		"ProcessingTitle": agentSafe,
 	},
-	reflect.TypeFor[paceChangeReview]():  {"Previous": agentSafe, "TermsHash": agentSafe},
+	reflect.TypeFor[paceChangeReview](): {"Previous": agentSafe, "TermsHash": agentSafe},
+	// Both notes are the portal's own sentences about a published plan and its months.
+	reflect.TypeFor[paceNotice]():        {"AfterWithdrawal": agentSafe, "ReceiptNote": agentSafe},
 	reflect.TypeFor[paceProjectOption](): {"Order": agentSafe, "Request": agentSafe, "Product": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[paceReview]():        {"Key": agentSafe, "Kind": agentSafe, "Reason": agentFreeText},
 	reflect.TypeFor[paceRelease]():       {"Key": agentSafe},
@@ -206,6 +208,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Notice": agentSafe, "Role": agentSafe, "Subject": agentIdentifier, "Workspace": agentSafe,
 	},
 	reflect.TypeFor[processingSchedule]():      {"Danish": agentFreeText, "English": agentFreeText},
+	reflect.TypeFor[projectCodeHandoff]():      {"State": agentSafe},
 	reflect.TypeFor[projectFeedback]():         {"Answer": agentSafe, "Details": agentFreeText},
 	reflect.TypeFor[projectHandoff]():          {"Outcome": agentSafe},
 	reflect.TypeFor[projectHandoffCandidate](): {"Key": agentSafe, "Reference": agentIdentifier},

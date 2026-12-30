@@ -535,7 +535,7 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	period := monthPeriod(billingMonth("card", created))
 	var settled, after bool
 	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_order_charges WHERE order_id=$1 AND provider_ref=$3 AND state='settled'),
- EXISTS (SELECT 1 FROM portal_order_ends WHERE order_id=$1 AND to_char(last_month,'YYYY-MM') < $2) OR EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, period, invoice.ID).Scan(&settled, &after); err != nil {
+ EXISTS (SELECT 1 FROM `+effectiveOrderEnds+` WHERE order_id=$1 AND to_char(last_month,'YYYY-MM') < $2) OR EXISTS (SELECT 1 FROM portal_order_withdrawals WHERE order_id=$1)`, o.ID, period, invoice.ID).Scan(&settled, &after); err != nil {
 		return errTriageStorage
 	}
 	if settled {
@@ -566,8 +566,11 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
 	}
 	// Match portal_pace_pricing at the invoice's creation time. An agreement
 	// without an early start also needs its receipt by then.
-	if err := tx.QueryRow(ctx, `SELECT gross_minor,coalesce((
- SELECT CASE WHEN a.change_id IS NULL THEN i.change_id END
+	var ended *time.Time
+	if err := tx.QueryRow(ctx, `SELECT price.gross_minor,coalesce(latest.pending,''),latest.ended
+ FROM public.portal_pace_pricing($1,$2,$3) price LEFT JOIN LATERAL (
+ SELECT CASE WHEN a.change_id IS NULL THEN i.change_id END AS pending,
+  CASE WHEN p.addon_id='pace-none' THEN p.accepted_at END AS ended
  FROM portal_pace_agreements p
  LEFT JOIN portal_pace_notice_receipts n ON n.change_id=p.id
  LEFT JOIN portal_card_pace_intents i ON i.change_id=p.id
@@ -577,9 +580,30 @@ func applySubscriptionInvoicePaid(ctx context.Context, tx pgx.Tx, raw json.RawMe
  AND to_char(CASE WHEN p.early_start_at IS NULL THEN coalesce(n.effective_month,p.effective_month) ELSE p.effective_month END,'YYYY-MM')<=$2
  AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id AND w.withdrawn_at<=$3)
  ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC LIMIT 1
- ),'') FROM public.portal_pace_pricing($1,$2,$3)`,
-		o.ID, period, observed).Scan(&expected, &pendingPace); err != nil {
+ ) latest ON true`,
+		o.ID, period, observed).Scan(&expected, &pendingPace, &ended); err != nil {
 		return errTriageStorage
+	}
+	// Stripe can issue the old bill before it processes an end. Only that
+	// exact bill can fund hosting. The operator returns its Pace line.
+	if ended != nil && withdrawn == nil && invoice.AmountPaid > expected {
+		// An accepted change may never have reached Stripe, or Stripe has it and the
+		// reply was lost. The old bill therefore has the last change that Stripe
+		// confirmed, or one accepted between that change and the end.
+		var billed bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_pace_agreements next,
+ LATERAL public.portal_pace_pricing($1,$2,next.accepted_at-interval '1 microsecond') previous
+ WHERE next.order_id=$1 AND next.accepted_at<=$3 AND previous.gross_minor=$4
+ AND next.accepted_at>coalesce((SELECT max(p.accepted_at) FROM portal_pace_agreements p
+  JOIN portal_card_pace_applications a ON a.change_id=p.id
+  WHERE p.order_id=$1 AND p.accepted_at<$3
+  AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id AND w.withdrawn_at<=$5)),'-infinity'))`,
+			o.ID, period, ended, invoice.AmountPaid, created).Scan(&billed); err != nil {
+			return errTriageStorage
+		}
+		if billed {
+			expected, pendingPace = invoice.AmountPaid, ""
+		}
 	}
 	if withdrawn != nil || pendingPace != "" {
 		// Stripe charged the month with the withdrawn change or, when only the

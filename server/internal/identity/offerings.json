@@ -205,11 +205,11 @@
       "text": {
         "en": {
           "title": "Slow Pace",
-          "description": "New features of any size, worked on one at a time. Medium and Fast Pace are served first. No delivery time is promised."
+          "description": "New features of any size, one at a time. Medium and Fast Pace usually come first. After seven days without a turn, your request takes priority if you have some of your monthly share left. No fixed delivery date."
         },
         "da": {
           "title": "Slow Pace",
-          "description": "Nye funktioner af enhver størrelse, én ad gangen. Medium Pace og Fast Pace kommer før. Der loves ingen leveringstid."
+          "description": "Nye funktioner af enhver størrelse, én ad gangen. Medium Pace og Fast Pace kommer normalt først. Har dit ønske ventet syv dage på sin næste tur, kommer det foran, hvis du har noget af månedens andel tilbage. Ingen fast leveringsdato."
         }
       }
     },
@@ -222,11 +222,11 @@
       "text": {
         "en": {
           "title": "Medium Pace",
-          "description": "New features of any size, worked on one at a time. Served before Slow Pace and after Fast Pace. No delivery time is promised."
+          "description": "New features of any size, one at a time. Medium Pace usually comes before Slow Pace and after Fast Pace. After seven days without a turn, your request takes priority if you have some of your monthly share left. No fixed delivery date."
         },
         "da": {
           "title": "Medium Pace",
-          "description": "Nye funktioner af enhver størrelse, én ad gangen. Kommer før Slow Pace og efter Fast Pace. Der loves ingen leveringstid."
+          "description": "Nye funktioner af enhver størrelse, én ad gangen. Medium Pace kommer normalt før Slow Pace og efter Fast Pace. Har dit ønske ventet syv dage på sin næste tur, kommer det foran, hvis du har noget af månedens andel tilbage. Ingen fast leveringsdato."
         }
       }
     },
@@ -239,11 +239,11 @@
       "text": {
         "en": {
           "title": "Fast Pace",
-          "description": "New features of any size, worked on one at a time. Served before Medium and Slow Pace. No delivery time is promised."
+          "description": "New features of any size, one at a time. Fast Pace usually comes first. After seven days without a turn, your request takes priority if you have some of your monthly share left. No fixed delivery date."
         },
         "da": {
           "title": "Fast Pace",
-          "description": "Nye funktioner af enhver størrelse, én ad gangen. Kommer før Medium Pace og Slow Pace. Der loves ingen leveringstid."
+          "description": "Nye funktioner af enhver størrelse, én ad gangen. Fast Pace kommer normalt først. Har dit ønske ventet syv dage på sin næste tur, kommer det foran, hvis du har noget af månedens andel tilbage. Ingen fast leveringsdato."
         }
       }
     },

@@ -295,7 +295,7 @@ func (s *Foundation) recordCompanyStripeInvoice(ctx context.Context, payload jso
 		var monthly int64
 		var allowed bool
 		err := tx.QueryRow(ctx, `SELECT c.session_id,c.order_id,c.state,o.monthly_minor,
- o.monthly_from<=$2 AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<$2)
+ o.monthly_from<=$2 AND NOT EXISTS (SELECT 1 FROM `+effectiveOrderEnds+` e WHERE e.order_id=o.id AND e.last_month<$2)
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
  FROM portal_company_stripe_checkouts c JOIN portal_orders o ON o.id=c.order_id
  WHERE c.purpose='monthly' AND c.subscription_id=$1 FOR UPDATE OF c`, subscription, month).Scan(&session, &order, &state, &monthly, &allowed)

@@ -1,4 +1,4 @@
-// Package projectcode packs the finished code of a customer's project as a zip.
+// Package projectcode packs a customer's project as a zip.
 package projectcode
 
 // cspell:words zipball
@@ -155,17 +155,16 @@ func (c *Client) get(ctx context.Context, token, path, accept string, limit int6
 	return body, nil
 }
 
-// repack copies the files into one folder named after the project, in a fixed order and
-// without the parts that are ours. The files stay compressed, so an archive never
-// unpacks to more memory than it has.
-func repack(archive []byte, folder string) ([]byte, error) {
+type entry struct {
+	name string
+	file *zip.File
+}
+
+// Both downloads use the same path checks, platform exclusions and file order.
+func productFiles(archive []byte) ([]entry, error) {
 	source, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
 		return nil, ErrUnavailable
-	}
-	type entry struct {
-		name string
-		file *zip.File
 	}
 	var entries []entry
 	for _, file := range source.File {
@@ -188,6 +187,17 @@ func repack(archive []byte, folder string) ([]byte, error) {
 		return nil, ErrUnavailable
 	}
 	slices.SortFunc(entries, func(a, b entry) int { return cmp.Compare(a.name, b.name) })
+	return entries, nil
+}
+
+// repack copies the files into one folder named after the project, in a fixed order and
+// without the parts that are ours. The files stay compressed, so an archive never
+// unpacks to more memory than it has.
+func repack(archive []byte, folder string) ([]byte, error) {
+	entries, err := productFiles(archive)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
 	var packed bytes.Buffer
 	target := zip.NewWriter(&packed)
 	for _, e := range entries {

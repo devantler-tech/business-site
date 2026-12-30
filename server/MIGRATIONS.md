@@ -1048,3 +1048,29 @@ The operator's payment list uses these observations after a card refund fails. E
 current amount returning to the customer and a Stripe failure code for the payment. The runtime can select
 and insert observations. The migration does not backfill events. Apply v137 to both stores before deploying
 the runtime.
+
+## v138 lets a customer end monthly billing before the operator's scheduled date
+
+`portal_earlier_order_ends` records the customer's last month and confirmation alongside the original operator decision.
+The month must be earlier than the one the operator recorded. `portal_earlier_card_cancellations` keeps Stripe's reply
+for that order and subscription. The original decision and Stripe reply stay intact. The runtime may only read and
+append to the two new tables. The outbox can hold a separate confirmation of the earlier end.
+
+Pace funding and work leases use the earlier end, and both records advance the work queue revision. Apply v138 to both
+stores before deploying the runtime. Once a customer chooses an earlier end, use a release that reads it for billing
+and retention, including during recovery.
+
+## v139 records feature requests closed when hosting ends
+
+An automatic closure names the hosting order linked to that feature in the same workspace. It records
+no customer or operator decision. Existing closures and runtime permissions stay the same. Apply v139
+to both stores before deploying the retention job. Its first run also closes requests for features that
+nobody started before hosting ended.
+
+## v140 records the code a customer collects
+
+Apply v140 to both stores before deploying the runtime. It adds the work revisions and an omission
+flag to each new handover receipt. Both stay null for older or default-branch-only downloads made
+through the original setting. No receipt is rewritten. The runtime keeps SELECT and INSERT on
+`portal_code_downloads` and gets EXECUTE on `portal_project_collection`. It gains no direct access
+to work events. The migration turns on no feature.

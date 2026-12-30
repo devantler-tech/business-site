@@ -70,6 +70,14 @@ func (u projectProgressUpdate) Date(lang string) string {
 	return u.At.In(copenhagen).Format("2 Jan 2006")
 }
 
+// projectCodeHandoff holds the facts shown alongside the project's code.
+// Only the operator sees State. A download still needs its own access check.
+type projectCodeHandoff struct {
+	State       string
+	IncludeWork bool
+	Until       *time.Time
+}
+
 type projectProgressPage struct {
 	CloseoutNote        string
 	Updates             []projectProgressUpdate
@@ -77,6 +85,7 @@ type projectProgressPage struct {
 	FirstWorkAt         *time.Time
 	HandoffReadyAt      *time.Time
 	Handoff             *projectHandoff
+	CodeHandoff         *projectCodeHandoff
 	Feedback            *projectFeedback
 	Confirmable         *projectHandoffCandidate
 	Status              projectQueueStatus
@@ -319,10 +328,17 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 	if page.Repository, err = readProjectRepository(review.ctx, review.tx, id, review.client); err != nil {
 		return projectProgressPage{}, err
 	}
-	if page.NewsAvailable = s.newsReady(review.ctx); page.NewsAvailable {
+	if s.projectCodeReady(review.ctx) && s.collectionEnabled(review.ctx) {
+		_, page.CodeHandoff, err = readCollection(review.ctx, review.tx, p, review.client, id, true)
+		if err != nil {
+			return projectProgressPage{}, err
+		}
+	}
+	if s.newsReady(review.ctx) {
 		if page.News, err = readNewsSite(review.ctx, review.tx, id, review.client); err != nil {
 			return projectProgressPage{}, err
 		}
+		page.NewsAvailable = page.News.available
 	}
 	if page.Handoff == nil {
 		page.Confirmable, err = readProjectHandoffCandidate(review, id)

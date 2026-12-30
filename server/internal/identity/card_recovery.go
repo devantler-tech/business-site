@@ -52,7 +52,7 @@ func (s *Foundation) retryCardEnds(ctx context.Context, timeout time.Duration) e
      SELECT 1 FROM portal_withdrawal_cancellations y WHERE y.subscription_id=c.subscription_id))))
  OR (w.order_id IS NULL AND c.subscription_id IS NOT NULL AND c.subscription_ended_at IS NULL AND (
    (EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=c.order_id)
-    AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=c.subscription_id))
+    AND NOT EXISTS (SELECT 1 FROM `+effectiveCardCancellations+` x WHERE x.subscription_id=c.subscription_id))
    OR EXISTS (SELECT 1 FROM portal_addon_ends a WHERE a.order_id=c.order_id
      AND NOT EXISTS (SELECT 1 FROM portal_addon_removals r WHERE r.order_id=a.order_id AND r.addon_id=a.addon_id))))
  ORDER BY c.order_id`, s.cardBilling().Now())

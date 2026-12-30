@@ -234,14 +234,36 @@ func (s *Foundation) vatChecker() *vatChecks {
 type outsideProjectCode struct{}
 
 func (outsideProjectCode) Export(context.Context, string) ([]byte, string, error) {
+	return exampleArchive("README.md")
+}
+
+func (outsideProjectCode) ExportWithWork(_ context.Context, _ string, paid []string, _ []int) ([]byte, string, []string, bool, error) {
+	files := []string{"README.txt", "default/README.md"}
+	var work []string
+	if len(paid) > 0 {
+		files = append(files, "unfinished/001/README.txt", "unfinished/001/files/README.md")
+		work = []string{strings.Repeat("1", 40)}
+	}
+	data, revision, err := exampleArchive(files...)
+	return data, revision, work, false, err
+}
+
+// cspell:words Eksempelprojekt
+func exampleArchive(files ...string) ([]byte, string, error) {
 	var archive bytes.Buffer
 	pack := zip.NewWriter(&archive)
-	file, err := pack.Create("README.md")
-	if err != nil {
-		return nil, "", err
-	}
-	if _, err := file.Write([]byte("# Example project\n")); err != nil {
-		return nil, "", err
+	for _, name := range files {
+		file, err := pack.Create(name)
+		if err != nil {
+			return nil, "", err
+		}
+		label := "# Example project\n"
+		if strings.HasSuffix(name, ".txt") {
+			label = "Example project / Eksempelprojekt\n"
+		}
+		if _, err := file.Write([]byte(label)); err != nil {
+			return nil, "", err
+		}
 	}
 	if err := pack.Close(); err != nil {
 		return nil, "", err

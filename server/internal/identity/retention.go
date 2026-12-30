@@ -20,9 +20,9 @@ const RetentionYears = 3
 // Card subscriptions must have a confirmed end at the provider.
 const activeWorkspaceBilling = `o.monthly_minor>0 AND (
   NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
-    AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<date_trunc('month',now() AT TIME ZONE 'Europe/Copenhagen')::date)
+    AND NOT EXISTS (SELECT 1 FROM ` + effectiveOrderEnds + ` e WHERE e.order_id=o.id AND e.last_month<date_trunc('month',now() AT TIME ZONE 'Europe/Copenhagen')::date)
   OR EXISTS (SELECT 1 FROM portal_card_checkouts k WHERE k.order_id=o.id AND k.subscription_id IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now())
+    AND NOT EXISTS (SELECT 1 FROM ` + effectiveCardCancellations + ` c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now())
     AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now())))`
 
 // retentionDue lists the clients due for purging; with a nonempty $2, only that
@@ -64,6 +64,8 @@ var purgeRecords = []string{
 	`DELETE FROM portal_work_approvals WHERE client_id=$1`,
 	`DELETE FROM portal_card_money WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_charge_reversals WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
+	`DELETE FROM portal_earlier_card_cancellations WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
+	`DELETE FROM portal_earlier_order_ends WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_card_cancellations WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_order_ends WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_card_checkouts WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
@@ -184,6 +186,15 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
 	if err := purgeReviewInvitations(ctx, pool); err != nil {
 		return 0, err
 	}
+	// Individual projects can end while their workspace remains active.
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := purgeExpiredNews(ctx, tx, now); err != nil {
+			return err
+		}
+		return closeWaitingFeatures(ctx, tx, now)
+	}); err != nil {
+		return 0, errTriageStorage
+	}
 	rows, err := pool.Query(ctx, retentionDue, cutoff, "")
 	if err != nil {
 		return 0, errTriageStorage
@@ -231,6 +242,14 @@ func purgeOne(ctx context.Context, pool *pgxpool.Pool, client string, cutoff tim
 		return false, nil
 	} else if err != nil {
 		return false, errors.Join(errTriageStorage, err)
+	}
+	// A long-closed membership can predate the end of hosting. Leave the
+	// workspace intact until the project purge has finished its handover.
+	var collecting bool
+	if err = tx.QueryRow(ctx, `WITH `+projectHosting+`
+ SELECT EXISTS(SELECT 1 FROM portal_news_posts p JOIN hosting h USING (request_id,client_id)
+ WHERE p.client_id=$1 AND h.ends_at IS NOT NULL)`, client).Scan(&collecting); err != nil || collecting {
+		return false, err
 	}
 	var deleted int64
 	for _, statement := range purgeRecords {

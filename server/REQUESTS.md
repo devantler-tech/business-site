@@ -212,6 +212,10 @@ the posts and never writes to the website's repository.
   website fetches it at `GET /portal/news/{address}/{picture}`. The name ends with the start of the picture's
   SHA-256, so the website can refuse a damaged one, and another picture gets another name. A picture goes with its post.
 
+When hosting ends, the public list and pictures stop working. The portal keeps the posts and
+pictures for at least 30 days so the customer can ask for a copy. The nightly retention job
+then removes them and the feed address, even while the workspace stays open.
+
 The website's own part is in the application template (business-site#1987).
 
 ## Download the code of a delivered project
@@ -254,8 +258,45 @@ after the delivery, or after the end of the hosting when that is later.
 
   A failed run alerts like any other failed job in the cluster.
 
-The terms say who owns the code. Unfinished work and downloads after a cancellation are not covered
-yet (business-site#901).
+The terms say who owns the code.
+
+### Collecting code when work stops
+
+<!-- cspell:words koden -->
+
+`PORTAL_PROJECT_HANDOVER_FLAG` (`portal-project-handover`, off by default) extends this download.
+It needs the existing project progress and code settings, a recorded repository and the same
+read-only login. Apply [migration v140](MIGRATIONS.md#v140-records-the-code-a-customer-collects) first.
+
+- A member opens the project and chooses **Download the code** or **Hent koden**. The download
+  is available as soon as paid work stops, including partial delivery, a closed request with
+  an order, withdrawal, completion or the actual end of hosting. Scheduling a future end does
+  not release an unfinished project. A refund alone does not stop work.
+- A complete delivery keeps its original download eligibility. For unfinished work the portal
+  looks for the settled project charge, or a paid feature linked to that order and the
+  repository where the work ran. A partial return can leave paid work. A full return, a
+  disputed charge or a withdrawal with nothing owed cannot supply payment evidence. This
+  check never starts work, changes a bill or decides a refund.
+- The zip has the default branch in `default/`. Each verified change has a numbered folder
+  under `unfinished/` with its files and a short explanation in English and Danish. A change
+  reported for review needs a matching branch in this repository and a current GitHub merge
+  reference for the two revisions. A work branch without a report uses
+  `work/<request ID>/<purpose>`, where the purpose is `feature`, `fix`, `design`, `tests` or
+  `docs`. Use the paid request's full ID. The branch must have changes beyond the default
+  branch. The portal leaves out uncertain work and says so in the zip. It copies no discussion,
+  commit messages or author details. Source files keep their contents.
+- The whole export shares the two-minute deadline and 64 MiB limit. It checks the files for
+  the credential formats listed above and refuses the download if it finds one or a private
+  settings file. Keep credentials out of the repository. The checks cannot recognize every
+  possible secret or look inside nested archives.
+- The operator sees what is missing under **Project updates** or **Status for projektet**.
+  The portal records all included revisions and whether it left work out. An older download
+  or a download with omissions does not count as a complete handover. The receipt records
+  the portal sending the download, not the customer opening it.
+- The workspace stays open for at least 30 days from the latest delivery, stop or hosting end
+  while eligible code remains uncollected. A member can still download afterwards while the
+  workspace stays open. This exports source code only. It does not move a repository, end
+  billing, shut down hosting or copy a running application's database.
 
 ## Features for an existing project
 
@@ -282,6 +323,12 @@ Feature requests and existing receipts remain visible in the workspace.
 A workspace can have ten open feature requests across its projects. A finished
 or cancelled feature frees a place for the next one. Accepted submissions keep
 their receipts when every place is taken.
+When hosting ends, the nightly retention job closes requests for features that nobody has started.
+Notice alone leaves them open until the last billing month has passed. If the customer
+shortens the operator’s notice, the earlier month counts. Withdrawal ends
+hosting at once. Even a released or expired work lease counts as a start. The operator's
+permission to start does not. A [replacement order](BILLING.md#ending-and-reversing-orders)
+for the same repository and workspace keeps both features and news while hosting continues.
 The project queue lists open features oldest first. A receipt confirms submission
 and links back to the project. When an operator closes the request, its receipt
 and history say that it is closed. A closure alone does not verify delivery.

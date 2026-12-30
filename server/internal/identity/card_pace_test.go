@@ -16,6 +16,7 @@ type cardPaceRecorder struct {
 	err        error
 	afterPrice func()
 	server     *fakeStripe
+	applied    string
 }
 
 func (s *cardPaceRecorder) ResolvePacePrice(_ context.Context, name, tier string, amount int64) (string, error) {
@@ -34,6 +35,13 @@ func (s *cardPaceRecorder) ResolvePacePrice(_ context.Context, name, tier string
 func (s *cardPaceRecorder) ApplyPaceChange(_ context.Context, change stripe.PaceChange, _ func() time.Time) error {
 	s.calls = append(s.calls, change)
 	return s.err
+}
+
+func (s *cardPaceRecorder) AppliedPaceChange(_ context.Context, subscription, _ string) (string, error) {
+	if subscription != "sub_pace_fixture" {
+		return "", errors.New("unexpected fixture subscription")
+	}
+	return s.applied, nil
 }
 
 func openCardPaceFixture(t *testing.T) (*browserFixture, *cardPaceRecorder, *time.Time, time.Time) {
@@ -65,6 +73,49 @@ func openCardPaceFixture(t *testing.T) (*browserFixture, *cardPaceRecorder, *tim
 		t.Fatal(err)
 	}
 	return b, recorder, &tierClock, renewal
+}
+
+func TestCardPaceEndDuringHostingNotice(t *testing.T) {
+	b, recorder, clock, renewal, order := startedCardPaceFixture(t)
+	payFixtureMonth(t, b, clock, order, renewal, 62500)
+	upgrade := paceInvoiceForm(t, b, "pace-medium")
+	last := renewal.AddDate(0, 1, 0)
+	giveHostingNotice(t, b, last)
+	for _, lang := range []string{"en", "da"} {
+		page := receipt(t, b, lang)
+		if !strings.Contains(page, "pace=pace-none#pace-review") || strings.Contains(page, `id="pace-plan"`) {
+			t.Fatalf("%s: only ending Pace should be available during notice", lang)
+		}
+	}
+	if status, _, _ := b.request("POST", invoicePacePath+"/pace-change", upgrade, b.site.URL); status != 409 {
+		t.Fatal("an old upgrade form should conflict with the hosting notice", status)
+	}
+	end := paceInvoiceForm(t, b, endPaceID)
+	review := mustPage(t, b, invoicePacePath+"?lang=en&pace="+endPaceID)
+	for range 2 {
+		submitPaceChange(t, b, end)
+	}
+	var body string
+	if err := b.pool.QueryRow(t.Context(), `SELECT p.mail_body FROM portal_pace_agreements p JOIN portal_orders o ON o.id=p.order_id
+ WHERE p.order_id=$1 AND p.addon_id=$2 AND (p.issuer,p.subject)=(o.client_issuer,o.client_subject)`, order, endPaceID).Scan(&body); err != nil {
+		t.Fatal("missing Pace end or customer identity", err)
+	}
+	statement, _, _ := strings.Cut(body, "\n\n")
+	if !strings.Contains(statement, last.Format("January 2006")) || !strings.Contains(statement, "125 DKK") || !strings.Contains(review, statement) {
+		t.Fatal("the recorded Pace end differs from the customer's review")
+	}
+	syncCardPaceTwice(t, b)
+	if len(recorder.calls) != 2 {
+		t.Fatalf("Stripe received %d changes, want one start and one end", len(recorder.calls))
+	}
+	job := recorder.calls[1]
+	if !job.RenewAt.Equal(last) || !job.CancelAt.Equal(last.AddDate(0, 1, 0)) || len(job.After) != 1 || job.After[0].AmountMinor != 12500 {
+		t.Fatalf("ending Pace changed the hosting schedule: %+v", job)
+	}
+	payFixtureMonth(t, b, clock, order, last, 12500)
+	if page := receipt(t, b, "en"); strings.Contains(page, "pace=pace-none#pace-review") || strings.Contains(page, ">End monthly billing</button>") {
+		t.Fatal("the last month still offers a later end")
+	}
 }
 
 func TestCardPacePurchaseRechecksRolloutBeforeCommit(t *testing.T) {
@@ -179,6 +230,49 @@ func TestCardPaceEndingSupersedesAnUpgradeScheduledForALaterMonth(t *testing.T) 
 	*clock = renewal.AddDate(0, 1, 0).Add(time.Hour)
 	if err := b.svc.SyncCardPace(t.Context()); err != nil || len(recorder.calls) != 1 {
 		t.Fatalf("the superseded upgrade reached Stripe: %v, %d calls", err, len(recorder.calls))
+	}
+}
+
+// Stripe can apply a change although the portal never got the reply. Ending Pace
+// before the retry must still remove it from later bills.
+func TestCardPaceEndAfterALostReply(t *testing.T) {
+	for name, lastBill := range map[string]bool{"hosting goes on": false, "last bill": true} {
+		t.Run(name, func(t *testing.T) {
+			b, recorder, clock, renewal := openCardPaceFixture(t)
+			order := orderID(t, b)
+			submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+			recorder.err = errors.New("the provider reply was lost")
+			if err := b.svc.SyncCardPace(t.Context()); err == nil || len(recorder.calls) != 1 {
+				t.Fatal("expected one change without a reply", err)
+			}
+			started := recorder.calls[0].Agreement
+			recorder.applied, recorder.err = started, nil
+			assertCardPaceApplication(t, b, started, false)
+			if lastBill {
+				giveHostingNotice(t, b, renewal)
+			}
+			*clock = renewal.Add(-time.Minute)
+			submitPaceChange(t, b, paceInvoiceForm(t, b, endPaceID))
+			syncCardPaceTwice(t, b)
+			assertCardPaceApplication(t, b, started, true)
+			payFixtureMonth(t, b, clock, order, renewal, 62500)
+			syncCardPaceTwice(t, b)
+			if len(recorder.calls) != 2 {
+				t.Fatalf("Stripe received %d changes, want 2", len(recorder.calls))
+			}
+			last := recorder.calls[1]
+			if lastBill {
+				// No later renewal needs the end, so the first change confirms itself.
+				if last.Agreement != started {
+					t.Fatalf("changed the subscription after its last bill: %+v", last)
+				}
+				return
+			}
+			if !last.Undo || !last.RenewAt.Equal(renewal.AddDate(0, 1, 0)) || len(last.Before) != 2 ||
+				last.Before[0].AmountMinor+last.Before[1].AmountMinor != 62500 || len(last.After) != 1 || last.After[0].AmountMinor != 12500 {
+				t.Fatalf("the end does not start from the bill Stripe has: %+v", last)
+			}
+		})
 	}
 }
 

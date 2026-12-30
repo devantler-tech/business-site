@@ -17,7 +17,7 @@ const dueCardPaceReversions = `SELECT o.id,o.request_id,o.client_id,r.change_id
  FROM portal_card_pace_reversions r JOIN portal_pace_agreements p ON p.id=r.change_id JOIN portal_orders o ON o.id=p.order_id
  WHERE r.renew_month<=$1 AND ($2::text='' OR r.change_id=$2)
  AND NOT EXISTS (SELECT 1 FROM portal_card_pace_reversion_applications a WHERE a.change_id=r.change_id)
- AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<$1)
+ AND NOT EXISTS (SELECT 1 FROM ` + effectiveOrderEnds + ` e WHERE e.order_id=o.id AND e.last_month<$1)
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
  ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC`
 

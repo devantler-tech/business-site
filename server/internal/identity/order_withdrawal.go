@@ -183,7 +183,11 @@ func (s *Foundation) withdrawOrder(ctx context.Context, p Principal, id, orderID
 		if err = tx.QueryRow(ctx, `SELECT client_id FROM portal_orders WHERE id=$1`, o.ID).Scan(&client); err != nil {
 			return errTriageStorage
 		}
-		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, orderMail{OrderID: o.ID, Withdrawn: danishTime(at, mc.Lang), WithdrawalName: name, EarlyStart: o.EarlyStart != nil, Collection: o.Collection}); err != nil {
+		receipt := orderMail{OrderID: o.ID, Withdrawn: danishTime(at, mc.Lang), WithdrawalName: name, EarlyStart: o.EarlyStart != nil, Collection: o.Collection}
+		if o.MonthlyMinor > 0 {
+			receipt.FeatureEndNotice = featureEndNotice(mc.Lang)
+		}
+		if err = s.queueOrderMail(ctx, tx, client, "withdrawal-receipt", mc, receipt); err != nil {
 			return err
 		}
 	}
@@ -221,9 +225,9 @@ func (s *Foundation) endWithdrawnSubscription(ctx context.Context, order string)
 	var subscription string
 	var from time.Time
 	var scheduled *time.Time
-	err := s.pool.QueryRow(ctx, `SELECT c.subscription_id,least(o.monthly_from,(e.last_month+interval '1 month')::date),(SELECT x.cancel_at FROM portal_card_cancellations x WHERE x.subscription_id=c.subscription_id)
+	err := s.pool.QueryRow(ctx, `SELECT c.subscription_id,least(o.monthly_from,(e.last_month+interval '1 month')::date),(SELECT x.cancel_at FROM `+effectiveCardCancellations+` x WHERE x.subscription_id=c.subscription_id)
  FROM portal_order_withdrawals w JOIN portal_orders o ON o.id=w.order_id JOIN portal_card_checkouts c ON c.order_id=w.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
- LEFT JOIN portal_order_ends e ON e.order_id=w.order_id
+ LEFT JOIN `+effectiveOrderEnds+` e ON e.order_id=w.order_id
  WHERE w.order_id=$1 AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations y WHERE y.subscription_id=c.subscription_id) ORDER BY c.attempt DESC LIMIT 1`, order).Scan(&subscription, &from, &scheduled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil

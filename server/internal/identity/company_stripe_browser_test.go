@@ -378,6 +378,7 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	const subscriptionID = "sub_company_monthly"
 	const total int64 = 62500
 	var cancelledAt time.Time
+	var duringNotice func()
 	enableCompanyMonthlyCheckoutFixture(t, b, func() time.Time { return now }, func(r *http.Request) (*http.Response, error) {
 		if r.Header.Get("Authorization") != "Bearer rk_test_fixture" {
 			t.Error("company subscription used another Stripe key")
@@ -410,6 +411,10 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 			at, err := strconv.ParseInt(r.PostForm.Get("cancel_at"), 10, 64)
 			if err != nil {
 				t.Error(err)
+			}
+			if duringNotice != nil {
+				duringNotice()
+				duringNotice = nil
 			}
 			cancelledAt = time.Unix(at, 0)
 			response, err := json.Marshal(map[string]any{"id": subscriptionID, "livemode": false, "cancel_at": at})
@@ -538,7 +543,13 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	action("/portal/company/leave?lang=en", url.Values{"csrf_token": {b.csrf(receipt)}})
 	detail := "/portal/operator/requests/" + request
 	end := workNativeForm(t, mustPage(t, b, detail+"?lang=en"), "order-end")
-	end.Set("last_month", monthPeriod(next))
+	// The customer ends earlier while Stripe is accepting the operator's notice.
+	end.Set("last_month", monthPeriod(next.AddDate(0, 1, 0)))
+	duringNotice = func() {
+		fixtureExec(t, migrationDB(t), `INSERT INTO portal_earlier_order_ends
+ (order_id,original_last_month,last_month,client_issuer,client_subject,client_confirmation)
+ SELECT id,$2,$3,client_issuer,client_subject,'End monthly services' FROM portal_orders WHERE id=$1`, order, next.AddDate(0, 1, 0), next)
+	}
 	action(detail+"/order-end", end)
 	after := next.AddDate(0, 1, 0)
 	if !cancelledAt.Equal(after) {
@@ -557,6 +568,12 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 }
 
 func TestCompanyOperatorRetriesPendingAddonRemovalInSandbox(t *testing.T) {
+	t.Run("with notice", func(t *testing.T) { companyAddonRemovalRetry(t, true) })
+	t.Run("without notice", func(t *testing.T) { companyAddonRemovalRetry(t, false) })
+}
+
+func companyAddonRemovalRetry(t *testing.T, notice bool) {
+	t.Helper()
 	b := newCompanyMonthlyCheckoutFixture(t)
 	now := time.Now().UTC()
 	const session = "cs_test_company_addon_retry"
@@ -611,6 +628,11 @@ func TestCompanyOperatorRetriesPendingAddonRemovalInSandbox(t *testing.T) {
 	}
 	if status, _, _ := b.request(http.MethodPost, receipt+"/addon-end", end, b.site.URL); status != http.StatusServiceUnavailable || removals.Load() != 1 {
 		t.Fatalf("expected one unconfirmed removal, got HTTP %d and %d attempts", status, removals.Load())
+	}
+	if notice {
+		fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,$1,'operator','https://fixture.invalid','notice-operator' FROM portal_orders WHERE request_id=$2`,
+			billingMonth("card", now).AddDate(0, 1, 0), request)
 	}
 	action("/portal/company/leave?lang=en", url.Values{"csrf_token": {b.csrf(receipt)}})
 	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-internal-ordering", "portal-invoice-billing", "portal-company-stripe-test"),
