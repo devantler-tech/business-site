@@ -1,3 +1,4 @@
+// cspell:words forsiden
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
