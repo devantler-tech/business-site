@@ -147,9 +147,9 @@ func (s *Foundation) sendHostingNoticeOutcome(ctx context.Context, conn *pgx.Con
 	if sendErr == nil {
 		state = "sent"
 	}
-	if _, err := conn.Exec(ctx, `UPDATE portal_hosting_notice_outcomes SET state=$3,state_changed_at=clock_timestamp()
+	if err := recordMailOutcome(ctx, conn, `UPDATE portal_hosting_notice_outcomes SET state=$3,state_changed_at=clock_timestamp()
  WHERE report_id=$1 AND revision=$2 AND state='unconfirmed'`, outcome.reportID, outcome.revision, state); err != nil {
-		return errTriageStorage
+		return err
 	}
 	return sendErr
 }

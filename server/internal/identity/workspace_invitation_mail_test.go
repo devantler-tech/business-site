@@ -223,15 +223,19 @@ func TestWorkspaceInvitationHoldsUnconfirmedMail(t *testing.T) {
 }
 
 func TestWorkspaceInvitationHoldsInterruptedDelivery(t *testing.T) {
-	delivery, cancel := context.WithCancel(t.Context())
-	defer cancel()
 	attempts := 0
-	b := queueReturningCustomerNotice(t, func(context.Context, mail.Message) error {
+	var b *browserFixture
+	b = queueReturningCustomerNotice(t, func(context.Context, mail.Message) error {
 		attempts++
-		cancel() // SMTP accepted the message, then the worker lost its transaction.
+		// SMTP accepted the message, then the worker lost its database connection.
+		var ended bool
+		if err := b.pool.QueryRow(t.Context(), `SELECT bool_and(pg_terminate_backend(pid)) FROM pg_stat_activity
+ WHERE datname=current_database() AND usename=current_user AND state='idle in transaction'`).Scan(&ended); err != nil || !ended {
+			t.Errorf("the worker's connection was not ended: %t, %v", ended, err)
+		}
 		return nil
 	})
-	if err := b.svc.SendQueuedMail(delivery); err == nil || attempts != 1 {
+	if err := b.svc.SendQueuedMail(t.Context()); err == nil || attempts != 1 {
 		t.Fatalf("the interrupted attempt did not occur: attempts=%d err=%v", attempts, err)
 	}
 	if err := b.svc.SendQueuedMail(t.Context()); err != nil || attempts != 1 {

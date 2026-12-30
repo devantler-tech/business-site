@@ -682,8 +682,11 @@ has been removed. One replica at a time (an
 advisory lock) sends the queue every minute and records each delivery
 (`portal_mail_deliveries`). Failed submissions receive their own retry time while the
 worker continues with other mail. The delays increase from one minute to at most
-one hour and survive a restart. A retry preserves the original message ID. A message
-whose delivery record was lost may arrive twice. The operator sees whether an email
+one hour and survive a restart. A retry preserves the original message ID. When the
+portal stops, for example for a new release, it first finishes the email it is sending
+and saves the outcome, so the next start does not send that email again. A message can
+still arrive twice when the program is killed in that moment or the mail server's answer
+is lost. The operator sees whether an email
 is queued, scheduled for retry, or accepted by the relay.
 
 After each paid card charge the portal also emails **Stripe's invoice as a PDF**, in the language of

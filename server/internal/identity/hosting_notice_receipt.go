@@ -76,10 +76,10 @@ func (s *Foundation) sendHostingNoticeReceipt(ctx context.Context, conn *pgx.Con
 	if errors.Is(sendErr, mail.ErrDeliveryUnconfirmed) {
 		return sendErr
 	}
-	if _, err := conn.Exec(ctx, `UPDATE portal_hosting_notice_receipts
+	if err := recordMailOutcome(ctx, conn, `UPDATE portal_hosting_notice_receipts
  SET sent_at=CASE WHEN $2 THEN clock_timestamp() ELSE NULL END,submission_unconfirmed=false
  WHERE report_id=$1 AND submission_unconfirmed`, receipt.reportID, sendErr == nil); err != nil {
-		return errTriageStorage
+		return err
 	}
 	return sendErr
 }
