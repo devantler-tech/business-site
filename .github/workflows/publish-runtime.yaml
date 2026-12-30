@@ -162,6 +162,7 @@ jobs:
     name: Portal
     needs: [admit, verify]
     permissions:
+      actions: read
       contents: read
       packages: read
     uses: $/.github/workflows/check-signed-in-portal.yaml

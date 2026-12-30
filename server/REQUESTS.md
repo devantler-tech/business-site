@@ -59,7 +59,13 @@ actual record to that client's current membership; operator membership is not a
 client impersonation permission. The receipt route uses an opaque server-created
 ID, escapes client text and carries `no-store`. IDs are not access credentials.
 
-List and receipt reads evaluate independent release gates before a final current
+Home shows the newest three projects, with running hosting first. A change stays
+with its project. It cannot push the project out of view. If only one project
+is visible, its name and status lead the page. A customer with a website can
+visit it directly. The next payment opens that project’s payment details.
+The full history remains under Projects.
+
+Home, list and receipt reads evaluate independent release gates before a final current
 membership check. Revocation, a changed role or a different client binding denies
 the result with no private rows. Membership SQL completion also checks identity
 expiry and cancellation; a successful query alone does not authorize release.
@@ -419,8 +425,8 @@ monthly in their current workspace. They can also choose a new project and use
 the quote flow. The form names the existing projects and the receipt names the
 project the customer selected.
 
-Open the project in **Your project requests** and select **Add a feature** in its
-**Pace queue**. The form selects that project and its type of work. Switching
+Choose **Ask for a change** on Home or in the project’s **Changes** tab.
+The form selects that project and its type of work. Switching
 language keeps the selection. A link to an unavailable project cannot start
 a request for a new project. Each feature receipt links back to the project's
 open requests while the project still bills monthly. Finished and cancelled

@@ -9,8 +9,8 @@ import (
 
 func TestCustomerHomeShowsEachTaskOnce(t *testing.T) {
 	for lang, guidance := range map[string]string{
-		"en": "Tell us about your project. You can follow it under Requests.",
-		"da": "Fortæl os om dit projekt. Du kan følge det under Forespørgsler.",
+		"en": "Tell us about your project. You can follow it under Projects.",
+		"da": "Fortæl os om dit projekt. Du kan følge det under Projekter.",
 	} {
 		page := pageData{Lang: lang, RequestsEnabled: true, ClientTasks: clientTaskNavigation{Area: "home", Requests: true}}
 		render := func() string {

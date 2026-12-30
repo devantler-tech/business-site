@@ -751,6 +751,9 @@ Start it by hand, and name a portal version or leave the field empty for the lat
 gh workflow run check-signed-in-portal.yaml --repo devantler-tech/business-site -f version=3.133.6
 ```
 
+A pull request that changes the walk gets it on the portal that its own checks build, so new pages and
+their walk are proven together before a release. A new walk doesn't have to understand older portals.
+
 It starts the portal, the sign-in broker and the sign-in service on a closed Docker network, and
 reads their versions and settings from the platform repository. The run's summary names the versions
 and each step that passed. A real Chrome browser then walks these steps:

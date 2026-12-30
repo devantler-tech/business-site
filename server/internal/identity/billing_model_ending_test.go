@@ -53,10 +53,10 @@ func (m *billingModel) end(step string) error {
 		form.Set("owed_dkk", strconv.FormatInt(m.owed/100, 10))
 	case "end-statistics", "end-email":
 		id := strings.TrimPrefix(step, "end-")
-		if !strings.Contains(page, `name="addon" value="`+id+`"`) {
+		if !strings.Contains(page, `&amp;end=`+id+`"`) {
 			return fmt.Errorf("missing %s end", id)
 		}
-		form, _ = addonEndForm(m.t, b, id)
+		form, page = addonEndForm(m.t, b, id)
 		path += "/addon-end"
 		m.ends[id] = last
 		amount := m.amount(7500)
@@ -69,17 +69,19 @@ func (m *billingModel) end(step string) error {
 		}
 		m.endMail["addon-end:"+id] = append(m.lastPayment(last, amount), "continue at "+modelMoney(left))
 	case "customer-end", "operator-end", "operator-notice":
+		query := "?lang=en&end=hosting"
+		if step == "operator-notice" {
+			last = last.AddDate(0, 1, 0)
+		}
+		if step != "customer-end" {
+			query += "&last_month=" + monthPeriod(last)
+		}
+		page = mustPage(m.t, b, path+query)
 		path += "/order-end"
 		if !strings.Contains(page, path+`"`) {
 			return fmt.Errorf("missing end form")
 		}
 		form = workNativeForm(m.t, page, "requests/"+proposalRequestID+"/order-end")
-		if step == "operator-notice" {
-			last = last.AddDate(0, 1, 0)
-		}
-		if step != "customer-end" {
-			form.Set("last_month", last.Format("2006-01"))
-		}
 		m.last = last
 		amount := m.price(last.AddDate(0, 1, 0).Format("2006-01"))
 		if step == "customer-end" && !strings.Contains(page, modelMoney(amount)+" per month stops after "+last.Format("2006-01")) {

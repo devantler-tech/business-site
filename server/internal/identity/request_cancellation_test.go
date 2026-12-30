@@ -105,7 +105,7 @@ func TestRequestCancellationShowsWhatItMeans(t *testing.T) {
 			"da": {stage.da, "intet at betale og intet at få tilbage", "kan ikke fortrydes", "forsvinder fra listen", "Jeg forstår dette og vil annullere forespørgslen", "Behold forespørgslen", "Annuller forespørgslen?"},
 		} {
 			body := cancellationPage(t, b, lang)
-			for _, text := range append(want, "Fictional proposal request", `type="checkbox" name="confirm" value="yes" required aria-describedby="cancellation-notice"`, `<button class="danger-button" type="submit">`) {
+			for _, text := range append(want, "Fictional proposal request", `type="checkbox" name="confirm" value="yes" required aria-describedby="cancellation-notice"`, `<button class="end-service" type="submit">`) {
 				if !strings.Contains(body, text) {
 					t.Fatalf("the %s page does not say %q", lang, text)
 				}

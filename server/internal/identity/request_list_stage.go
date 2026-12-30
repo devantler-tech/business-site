@@ -37,7 +37,9 @@ func (s requestStage) Label(lang string) string {
 	case "order-withdrawn":
 		en, da = "Order withdrawn", "Fortrydelse registreret"
 	case "order-completed":
-		en, da = "Project completed", "Projekt afsluttet"
+		en, da = "Delivered", "Leveret"
+	case "order-hosted":
+		en, da = "Delivered, hosting runs", "Leveret, hosting kører"
 	case "order-recorded":
 		en, da = "Order recorded", "Bestilling registreret"
 	case "proposal-accepted":
@@ -57,11 +59,17 @@ func (s requestStage) Label(lang string) string {
 	return en
 }
 
-func requestStageCase(acceptanceEnabled string) string {
+func requestStageCase(acceptanceEnabled string, progress bool) string {
+	delivered := "EXISTS(SELECT 1 FROM portal_order_completions x WHERE x.order_id=o.id)"
+	hosted := currentlyBilling
+	if progress {
+		hosted += " OR EXISTS (WITH " + continuingHosting + " SELECT 1 FROM running WHERE order_id=o.id)"
+		delivered += " OR EXISTS(SELECT 1 FROM portal_project_handoffs h WHERE (h.request_id,h.client_id)=(q.id,q.client_id) AND h.outcome='complete')"
+	}
 	return `CASE
  WHEN c.client_subject IS NOT NULL THEN 'request-cancelled'
  WHEN w.order_id IS NOT NULL THEN 'order-withdrawn'
- WHEN o.id IS NOT NULL AND EXISTS(SELECT 1 FROM portal_order_completions x WHERE x.order_id=o.id) THEN 'order-completed'
+ WHEN o.id IS NOT NULL AND (` + delivered + `) THEN CASE WHEN ` + hosted + ` THEN 'order-hosted' ELSE 'order-completed' END
  WHEN o.id IS NOT NULL THEN 'order-recorded'
  WHEN c.request_id IS NOT NULL THEN 'request-closed'
  WHEN q.project_order_id IS NOT NULL THEN 'feature-received'
@@ -95,11 +103,12 @@ func (s *Foundation) readRequestStages(ctx context.Context, client string, reque
 	sharing := s.sharingReady(ctx)
 	acceptance := sharing && s.acceptanceReady(ctx)
 	billing := acceptance && s.orderReady(ctx)
+	progress := billing && s.projectProgressReady(ctx)
 	ids := make([]string, 0, len(requests))
 	for _, d := range requests {
 		ids = append(ids, d.ID)
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestStageCase("$5")+` FROM portal_requests q`+
+	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestStageCase("$5", progress)+` FROM portal_requests q`+
 		requestLatestRevision+requestStageJoins("$3", "$4")+` WHERE q.client_id=$1 AND q.id=ANY($2)`, client, ids, billing, sharing, acceptance)
 	if err != nil {
 		return nil, fmt.Errorf("read request list stages: %w", err)
@@ -118,7 +127,8 @@ func (s *Foundation) readRequestStages(ctx context.Context, client string, reque
 		return nil, fmt.Errorf("read request list stages: %w", err)
 	}
 	if len(stages) != len(requests) || sharing && !s.sharingReady(ctx) ||
-		acceptance && !s.acceptanceReady(ctx) || billing && !s.orderReady(ctx) || !s.requestsReady(ctx) {
+		acceptance && !s.acceptanceReady(ctx) || billing && !s.orderReady(ctx) ||
+		progress && !s.projectProgressReady(ctx) || !s.requestsReady(ctx) {
 		return nil, ErrDenied
 	}
 	return stages, nil

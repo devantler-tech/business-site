@@ -113,7 +113,7 @@ func TestCardPaceEndDuringHostingNotice(t *testing.T) {
 		t.Fatalf("ending Pace changed the hosting schedule: %+v", job)
 	}
 	payFixtureMonth(t, b, clock, order, last, 12500)
-	if page := receipt(t, b, "en"); strings.Contains(page, "pace=pace-none#pace-review") || strings.Contains(page, ">End monthly billing</button>") {
+	if page := receipt(t, b, "en"); strings.Contains(page, "pace=pace-none#pace-review") || strings.Contains(page, ">End monthly billing</button>") || strings.Contains(page, "end=hosting") {
 		t.Fatal("the last month still offers a later end")
 	}
 }

@@ -55,6 +55,19 @@ func (m endingMail) lastPayment(now time.Time) string {
 	return "unknown"
 }
 
+func endingSubject(lang string, addon bool) string {
+	switch {
+	case addon && lang == "da":
+		return "Dit månedlige tilvalg stopper"
+	case addon:
+		return "Your monthly add-on is ending"
+	case lang == "da":
+		return "Dine månedlige ydelser stopper"
+	default:
+		return "Your monthly services are ending"
+	}
+}
+
 func (m endingMail) text(lang string, now time.Time) (subject, body string) {
 	o, danish := m.order, lang == "da"
 	gross, items := o.monthlyPricing(m.last.AddDate(0, 1, 0).Format("2006-01"))
@@ -73,20 +86,15 @@ func (m endingMail) text(lang string, now time.Time) (subject, body string) {
 		what, amount = m.addon.Title(lang), m.addon.TotalDKK()
 	}
 
-	subject, body = "Your monthly services are ending", fmt.Sprintf("We have recorded the end of %s on order %s.", what, o.ID)
+	subject = endingSubject(lang, m.addon != nil)
+	body = fmt.Sprintf("We have recorded the end of %s on order %s.", what, o.ID)
 	if m.byClient {
 		body = fmt.Sprintf("You have ended %s on order %s.", what, o.ID)
 	}
 	if danish {
-		subject, body = "Dine månedlige ydelser stopper", fmt.Sprintf("Vi har registreret opsigelsen af %s på ordre %s.", what, o.ID)
+		body = fmt.Sprintf("Vi har registreret opsigelsen af %s på ordre %s.", what, o.ID)
 		if m.byClient {
 			body = fmt.Sprintf("Du har opsagt %s på ordre %s.", what, o.ID)
-		}
-	}
-	if m.addon != nil {
-		subject = "Your monthly add-on is ending"
-		if danish {
-			subject = "Dit månedlige tilvalg stopper"
 		}
 	}
 	payment := m.lastPayment(now)

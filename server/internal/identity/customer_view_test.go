@@ -530,7 +530,9 @@ func (v *customerViews) finish() {
 	if !strings.Contains(v.page[0], "Fictional feedback for this delivery.") {
 		v.t.Fatal("the customer could not read their recorded feedback")
 	}
+	v.open("/requests/" + website + "?lang=en&end=" + addon[1])
 	v.submit("/requests/{id}/addon-end", website, nil)
+	v.open("/requests/" + website + "?lang=en&end=hosting")
 	v.submit("/requests/{id}/order-end", website, nil)
 
 	// One that is ordered with Pace by card and withdrawn from.

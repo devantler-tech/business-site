@@ -296,6 +296,8 @@ type requestSelection struct {
 	position     requestHistoryPosition
 	limit        int
 	openOnly     bool
+	ordersOnly   bool
+	home         bool
 	projectOrder string
 }
 
@@ -310,12 +312,25 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	cursor := `AND ($6='' OR q.submitted_at<$7 OR (q.submitted_at=$7 AND q.id>$6))`
 	order := ` ORDER BY q.submitted_at DESC,q.id`
 	position := selection.position
-	if selection.projectOrder != "" {
+	switch {
+	case selection.home:
+		// New changes belong under their project. A hosting order still
+		// belongs on Home even if someone closed the original request.
+		live := "false"
+		if s.orderReady(ctx) {
+			live = `EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id) AND ` + currentlyBilling + `)`
+			order = " ORDER BY " + live + " DESC,q.submitted_at DESC,q.id"
+		}
+		cursor += " AND q.project_order_id IS NULL AND (c.request_id IS NULL OR " + live + ")"
+	case selection.projectOrder != "":
 		// A project's open features fit on one page. Show the oldest first.
 		order = ` ORDER BY q.submitted_at,q.id`
-	} else if position.Newer {
+	case position.Newer:
 		cursor = `AND (q.submitted_at>$7 OR (q.submitted_at=$7 AND q.id<$6))`
 		order = ` ORDER BY q.submitted_at,q.id DESC`
+	}
+	if selection.ordersOnly {
+		cursor += " AND EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))"
 	}
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,`+requestDisplayBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
@@ -365,12 +380,19 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	var position requestHistoryPosition
 	limit := 1
 	listPath := b.visible("/portal/requests")
+	payments := id == "" && r.URL.Query().Get("view") == "payments"
+	listURL := func(path string) string {
+		if payments && path != "" {
+			return path + "&view=payments"
+		}
+		return path
+	}
 	lang := language(r)
 	if id == "" {
 		var valid bool
 		position, valid = parseRequestHistoryPosition(r.URL.RawQuery)
 		if !valid {
-			http.Redirect(w, r, requestHistoryURL(listPath, lang, false, projectRequest{}), http.StatusSeeOther)
+			http.Redirect(w, r, listURL(requestHistoryURL(listPath, lang, false, projectRequest{})), http.StatusSeeOther)
 			return
 		}
 		limit = requestHistoryPageSize + 1
@@ -382,6 +404,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	if id != "" {
 		tasks.Current = "location"
 	}
+	// Existing receipts remain readable when payment collection alone is paused.
+	paymentHistory := payments && b.foundation.acceptanceReady(ctx)
 	sharing := id != "" && b.foundation.sharingReady(r.Context())
 	acceptance := id != "" && b.foundation.acceptanceReady(r.Context())
 	billing := acceptance && b.foundation.orderReady(r.Context())
@@ -401,7 +425,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	hosting := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	included := hosting && b.foundation.includedTasksReady(r.Context())
 	cancellable := id != "" && b.foundation.cancellationReady(r.Context())
-	rows, err := b.foundation.readRequestRows(ctx, b.principal(ctx), id, requestSelection{position: position, limit: limit})
+	rows, err := b.foundation.readRequestRows(ctx, b.principal(ctx), id, requestSelection{position: position, limit: limit, ordersOnly: payments})
 	if missingProjectRequest(id, rows, err) {
 		http.NotFound(w, r)
 		return
@@ -413,7 +437,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	var newer, older string
 	if id == "" {
 		if len(rows) == 0 && position.ID != "" {
-			http.Redirect(w, r, requestHistoryURL(listPath, lang, false, projectRequest{}), http.StatusSeeOther)
+			http.Redirect(w, r, listURL(requestHistoryURL(listPath, lang, false, projectRequest{})), http.StatusSeeOther)
 			return
 		}
 		rows, newer, older = position.page(listPath, lang, rows)
@@ -454,13 +478,20 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		(!internalOption || b.foundation.companyOrderIntakeReady(ctx))
 	page := b.requestPage(r, kind, receipt, rows, "")
 	page.ClientTasks = tasks
-	page.HistoryNewer, page.HistoryOlder = newer, older
-	if position.ID != "" {
+	page.HistoryNewer, page.HistoryOlder = listURL(newer), listURL(older)
+	if position.ID != "" || payments {
 		other := "da"
 		if lang == "da" {
 			other = "en"
 		}
 		page.LanguageURL = requestHistoryURL(listPath, other, position.Newer, projectRequest{ID: position.ID, Submitted: position.Submitted})
+	}
+	if payments {
+		page.ClientTasks.Area = "payments"
+		page.Title = page.Words("Payments", "Betalinger")
+		page.AcceptanceEnabled = paymentHistory
+		page.Intro = ""
+		page.LanguageURL = listURL(page.LanguageURL)
 	}
 	if sharing {
 		page.SharedProposal, err = b.foundation.readSharedProposal(r.Context(), b.principal(r.Context()), id)
@@ -759,6 +790,9 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.triageError(w, r, err)
 		return
 	}
+	if page.View == "receipt" {
+		page.selectBillingEnd(r.URL.Query().Get("end"))
+	}
 	var html bytes.Buffer
 	page.ReportFaults = (page.PaceProject != nil || receipt.ProjectOrder != "") && b.foundation.workReviewReady(ctx)
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
@@ -893,6 +927,7 @@ type requestPageData struct {
 	EditingAddons     bool          // show the add-on editor without the order action
 	ContactEditURL    string
 	BillingEndReviews []billingEndReview
+	EndReview         *billingEndReview
 	BillingEndChanged bool
 	PaceChange        *paceChangeReview
 	Hosting           *clientHosting
@@ -1006,10 +1041,14 @@ func (p requestPageData) requests(cancelled bool) []projectRequest {
 // ReceiptStage describes the recorded commercial step using this page's
 // authorized records. Payment and delivery have separate evidence.
 func (p requestPageData) ReceiptStage() string {
-	if p.ReportFaults && p.receiptStage() == "feature-received" {
+	stage := p.receiptStage()
+	if p.ReportFaults && stage == "feature-received" {
 		return requestStage("request-received").Label(p.Lang)
 	}
-	return p.receiptStage().Label(p.Lang)
+	if stage == "order-recorded" && p.Progress.Status != "" {
+		return p.Progress.Status.Label(p.Lang)
+	}
+	return stage.Label(p.Lang)
 }
 
 func (p requestPageData) LeadWithAcceptance() bool {
@@ -1030,8 +1069,8 @@ func (p requestPageData) receiptStage() requestStage {
 		return "feature-received"
 	case p.Order != nil && p.Order.Withdrawn != nil:
 		return "order-withdrawn"
-	case p.Order != nil && p.Order.Completed != nil:
-		return "order-completed"
+	case p.Order.DeliveryStage(p.Progress) != "":
+		return p.Order.DeliveryStage(p.Progress)
 	case p.Order != nil:
 		return "order-recorded"
 	case slices.ContainsFunc(p.Acceptances, func(a proposalAcceptance) bool { return a.Current }):
