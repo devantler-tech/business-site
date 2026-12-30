@@ -65,15 +65,16 @@ func (s *workSource) pullRef(ctx context.Context, ref string) (string, error) {
 // The portal records the pull request against paid work. GitHub's temporary
 // merge ref must join the exact default and proposed revisions we observed.
 // A closed, conflicting or changing request may lack that proof. Never use
-// the temporary merge commit as the customer's code.
-func (s *workSource) proposed(ctx context.Context, number int) (string, error) {
+// the temporary merge commit as the customer's code. A delivered change is
+// already part of the default revision.
+func (s *workSource) proposed(ctx context.Context, number int) (head string, delivered bool, err error) {
 	if number <= 0 || number > 999_999_999 {
-		return "", ErrUnavailable
+		return "", false, ErrUnavailable
 	}
 	ref := "pull/" + strconv.Itoa(number) + "/"
-	head, err := s.pullRef(ctx, ref+"head")
+	head, err = s.pullRef(ctx, ref+"head")
 	if err != nil || head == s.base {
-		return head, err
+		return head, err == nil, err
 	}
 	merge, err := s.pullRef(ctx, ref+"merge")
 	if errors.Is(err, errNotFound) {
@@ -81,26 +82,26 @@ func (s *workSource) proposed(ctx context.Context, number int) (string, error) {
 		// An ancestor of the default revision is already accounted for.
 		ahead, compareErr := s.unmerged(ctx, head)
 		if compareErr != nil {
-			return "", compareErr
+			return "", false, compareErr
 		}
 		if !ahead {
-			return s.base, nil
+			return head, true, nil
 		}
 	}
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	var test struct {
 		commit
 		Parents []commit `json:"parents"`
 	}
 	if err := s.read(ctx, "git/commits/"+merge, &test); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if test.SHA != merge || len(test.Parents) != 2 || test.Parents[0].SHA != s.base || test.Parents[1].SHA != head {
-		return "", errNotFound
+		return "", false, errNotFound
 	}
-	return head, nil
+	return head, false, nil
 }
 
 type branch struct {
@@ -175,11 +176,12 @@ func (s *workSource) selectWork(ctx context.Context, paidIDs []string, pulls []i
 	if err != nil {
 		return nil, false, ErrUnavailable
 	}
-	proposed := map[string]bool{}
+	proposed, delivered := map[string]bool{}, map[string]bool{}
 	omitted := false
 	for _, number := range pulls {
-		head, err := s.proposed(ctx, number)
-		if err == nil && head == s.base {
+		head, done, err := s.proposed(ctx, number)
+		if done {
+			delivered[head] = true
 			continue
 		}
 		if err != nil && !errors.Is(err, errNotFound) {
@@ -193,6 +195,9 @@ func (s *workSource) selectWork(ctx context.Context, paidIDs []string, pulls []i
 	}
 	var selected []change
 	for _, sha := range slices.Sorted(maps.Keys(names)) {
+		if delivered[sha] {
+			continue // Its branch can stay after the merge.
+		}
 		name := names[sha]
 		item := change{revision: sha, review: proposed[sha]}
 		if strings.HasPrefix(name, "work/") {

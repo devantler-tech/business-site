@@ -5,7 +5,11 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
 const workRevision = "1111111111111111111111111111111111111111"
@@ -214,6 +218,41 @@ func TestCodeCollectionCanSupplyAMissingRepositoryAfterClosure(t *testing.T) {
 	}
 	b.client = customer
 	collectDeliveredCode(t, b)
+}
+
+// handoverOffAtCommit answers yes to the first question after the form was opened.
+type handoverOffAtCommit struct {
+	openfeature.FeatureProvider
+	opened atomic.Bool
+	reads  atomic.Int32
+}
+
+func (p *handoverOffAtCommit) BooleanEvaluation(ctx context.Context, flag string, fallback bool, data openfeature.FlattenedContext) openfeature.BoolResolutionDetail {
+	if flag == "portal-project-handover" && p.opened.Load() {
+		return openfeature.BoolResolutionDetail{Value: p.reads.Add(1) == 1}
+	}
+	return p.FeatureProvider.BooleanEvaluation(ctx, flag, fallback, data)
+}
+
+func TestCodeCollectionOffAtCommitKeepsAClosedProjectClosed(t *testing.T) {
+	b, _ := paidCollection(t)
+	fixtureExec(t, migrationDB(t), endProject+"; DELETE FROM portal_work_targets")
+	flags := map[string]memprovider.InMemoryFlag{}
+	for _, key := range append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress", "portal-project-code", "portal-project-handover") {
+		flags[key] = memprovider.InMemoryFlag{Key: key, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+	}
+	p := &handoverOffAtCommit{FeatureProvider: memprovider.NewInMemoryProvider(flags)}
+	if err := b.flags.SetProviderAndWait(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	b.client = triageSignIn(t, b, "stopped-project-operator", "operator-workspace", "operator")
+	form := workNativeForm(t, mustPage(t, b, progressOperatorPath+"?lang=en"), "repository")
+	form.Set("repository", "fictional-project")
+	p.opened.Store(true)
+	status, _, _ := b.request(http.MethodPost, repositoryPath, form, b.site.URL)
+	if got := projectRepositories(t); status == http.StatusSeeOther || got != "" || p.reads.Load() < 2 {
+		t.Fatalf("a repository was recorded after the handover was turned off: %d, %q, %d reads", status, got, p.reads.Load())
+	}
 }
 
 func TestCodeCollectionAfterPartialDelivery(t *testing.T) {
