@@ -692,8 +692,10 @@ and each step that passed. A real Chrome browser then walks these steps:
 5. The customer opts out of review emails, signs out and signs in again. The choice is still there.
 6. Requests still opens after the sign-in proof has expired. When the session has ended, it asks the
    customer to sign in again, and then it opens.
-7. The customer sends a request, and the operator prepares an offer and shares it. The customer
-   accepts it, and the recorded agreement shows the scope, the prices and the time of acceptance.
+7. The customer sends a request and retries the same submission. Both submissions lead to one
+   receipt. The operator shares an offer, and the recorded agreement shows the scope, the prices
+   and the time of acceptance. In the isolated portal, switching requests off hides both the
+   receipt and the intake form. Restoring the setting brings the same receipt back.
 8. The operator shares a new offer with another scope and other prices. The agreement still shows
    what the customer accepted.
 9. The customer gets an email about the new offer, accepts it, adds an address for the invoice and

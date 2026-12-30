@@ -190,7 +190,7 @@
 {{if and .Boundary (not .PracticeRequests) (not .OfferOrdered)}}<p>{{.Boundary}}. {{if eq .Lang `da`}}At læse en forespørgsel godkender ikke arbejde.{{else}}Reading a request does not approve work.{{end}}</p>{{end}}
 {{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}
 {{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}
-{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable .Progress.RepositoryEditable .Progress.CodeHandoff}}
+{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable .Progress.RepositoryEditable .Progress.CodeHandoff .Progress.ContentStatus}}
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
   {{with .Progress.CodeHandoff}}{{/* cspell:words overdraget overdragelsen stoppede hentet udeladt kender hentes */}}
@@ -318,6 +318,23 @@
     <label for="project-repository-name">{{if eq .Lang `da`}}Navn eller adresse på GitHub{{else}}Name or address on GitHub{{end}}</label>
     <input id="project-repository-name" name="repository" value="{{.Progress.Repository}}" maxlength="200" placeholder="devantler-tech/" autocomplete="off" autocapitalize="none" spellcheck="false" required>
     <button type="submit">{{if eq .Lang `da`}}Gem repository{{else}}Save repository{{end}}</button>
+  </form>
+  {{- end}}
+  {{- if .Progress.ContentStatus}}{{/* cspell:words gemte indsamles indsamle registrerer eventuel eksport sletning håndteres særskilt afklaret */}}
+  {{$content := .Progress.ContentStatus}}
+  <h3 id="project-content-inventory">{{if eq .Lang `da`}}Gemte data{{else}}Hosted records{{end}}</h3>
+  <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/content-inventory">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="expected" value="{{.Progress.ContentRevision}}">
+    <label for="project-content-choice">{{if eq .Lang `da`}}Skal data fra projektets hosting indsamles?{{else}}Do hosted records need to be collected?{{end}}</label>
+    <select id="project-content-choice" name="content" aria-describedby="project-content-note" required>
+      <option value="undecided" {{if eq $content `undecided`}}selected{{end}}>{{if eq .Lang `da`}}Ikke afklaret{{else}}Not yet determined{{end}}</option>
+      <option value="none" {{if eq $content `none`}}selected{{end}}>{{if eq .Lang `da`}}Ingen data at indsamle{{else}}No records to collect{{end}}</option>
+      <option value="records" {{if eq $content `records`}}selected{{end}}>{{if eq .Lang `da`}}Data skal indsamles{{else}}Records need to be collected{{end}}</option>
+    </select>
+    <p id="project-content-note">{{if eq .Lang `da`}}Når du gemmer, registrerer du kun dit svar. En eventuel eksport eller sletning håndteres særskilt.{{else}}Saving only records your answer. Any export or removal would happen separately.{{end}}</p>
+    <button type="submit">{{if eq .Lang `da`}}Gem svar{{else}}Save answer{{end}}</button>
   </form>
   {{- end}}
   {{- if and .Progress.RepositoryEditable .Progress.NewsAvailable}}{{/* cspell:words hjemmesidens købt nyheder nyhederne hjemmeside hjemmesiden henter hvornår nyhed seks tilføjet engelsk */}}

@@ -215,7 +215,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[projectOrder]():            {"Acceptance": agentSafe, "Collection": agentSafe, "FirstPaidCardMonth": agentSafe, "ID": agentSafe},
 	reflect.TypeFor[newsSite]():                {"Address": agentIdentifier, "Languages": agentSafe, "Website": agentIdentifier},
 	reflect.TypeFor[hostedWebsite]():           {"Address": agentIdentifier, "Request": agentSafe, "Result": agentSafe},
-	reflect.TypeFor[projectProgressPage]():     {"CloseoutNote": agentFreeText, "Key": agentSafe, "Mail": agentSafe, "Repository": agentIdentifier, "Status": agentSafe},
+	reflect.TypeFor[projectProgressPage]():     {"CloseoutNote": agentFreeText, "ContentStatus": agentSafe, "Key": agentSafe, "Mail": agentSafe, "Repository": agentIdentifier, "Status": agentSafe},
 	reflect.TypeFor[projectProgressUpdate]():   {"Link": agentIdentifier, "Note": agentFreeText, "Stage": agentSafe},
 	reflect.TypeFor[proposalVisibility]():      {"Mail": agentSafe},
 	reflect.TypeFor[projectProposal](): {
