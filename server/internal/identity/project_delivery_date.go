@@ -32,8 +32,8 @@ func longDate(day time.Time, lang string) string {
 }
 
 // lateDeliveries finds the projects whose agreed date is at most three days away or has
-// passed. A date that passed more than two weeks ago is old news. The customer gets
-// nothing: only the operator knows when the project will be ready.
+// passed, however long ago. The customer gets nothing: only the operator knows when the
+// project will be ready.
 const lateDeliveries = `SELECT CASE WHEN due<today THEN 'delivery-late' ELSE 'delivery-near' END,request_id,0
  FROM (SELECT o.request_id,(o.placed_at AT TIME ZONE 'Europe/Copenhagen')::date+offer.delivery_days AS due,
    (clock_timestamp() AT TIME ZONE 'Europe/Copenhagen')::date AS today
@@ -45,7 +45,7 @@ const lateDeliveries = `SELECT CASE WHEN due<today THEN 'delivery-late' ELSE 'de
    AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
    AND NOT EXISTS (SELECT 1 FROM portal_order_completions c WHERE c.order_id=o.id)
    AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings x WHERE x.workspace_id=o.client_id AND x.closed_at IS NOT NULL)) open_orders
- WHERE due BETWEEN today-14 AND today+3`
+ WHERE due<=today+3`
 
 // queueDeliveryMail queues one email when the date comes close and one when it has passed.
 const queueDeliveryMail = `INSERT INTO portal_operator_mails(kind,request_id,version)

@@ -35,10 +35,12 @@ func (c codeSelection) matches(other codeSelection) bool {
 
 // movedHosting follows the hosting of the project q. Hosting that moved to a new order for the
 // same project ends with that order, so an earlier download of the collection a wasn't the last.
+// Only one with the receipt for the whole collection counts, as in portal_project_collection.
 const movedHosting = ` LEFT JOIN hosting x ON (x.request_id,x.client_id)=(q.request,q.client)
  CROSS JOIN LATERAL (SELECT greatest(a.collect_from,x.ends_at) AS at) since
  CROSS JOIN LATERAL (SELECT CASE WHEN a.state='collected' AND NOT EXISTS (SELECT 1 FROM portal_code_downloads d
-  WHERE (d.request_id,d.client_id)=(q.request,q.client) AND d.downloaded_at>=since.at) THEN 'ready' ELSE a.state END AS state) handover`
+  WHERE (d.request_id,d.client_id,d.repository)=(q.request,q.client,x.repository) AND d.downloaded_at>=since.at
+   AND d.work_revisions IS NOT NULL) THEN 'ready' ELSE a.state END AS state) handover`
 
 const collectionQuery = `WITH ` + projectHosting + ` SELECT coalesce(a.repository,''),handover.state,since.at+interval '30 days',a.paid,a.pulls
  FROM (SELECT $1::text AS request,$2::text AS client) q

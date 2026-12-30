@@ -117,7 +117,8 @@ func (n network) connect(ctx context.Context, protocol, destination string) (net
 		return nil, errUnchecked
 	}
 	// The HTTP transport can detach the dial from the request deadline.
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	deadline := time.Now().Add(3 * time.Second)
+	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	answers, err := n.lookup(ctx, "ip", host+".")
 	if err != nil {
@@ -137,9 +138,12 @@ func (n network) connect(ctx context.Context, protocol, destination string) (net
 			return nil, errUnchecked
 		}
 	}
-	for _, ip := range answers {
+	for i, ip := range answers {
 		target := netip.AddrPortFrom(ip.Unmap(), 443)
-		conn, err := n.dial(ctx, protocol, target.String())
+		// An address that never answers must leave time for the ones after it.
+		attempt, stop := context.WithTimeout(ctx, time.Until(deadline)/time.Duration(len(answers)-i))
+		conn, err := n.dial(attempt, protocol, target.String())
+		stop()
 		if err != nil {
 			continue
 		}

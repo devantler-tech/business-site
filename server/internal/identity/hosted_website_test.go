@@ -356,3 +356,16 @@ func TestHostedWebsiteNeedsMonthlyHosting(t *testing.T) {
 	}
 	noWebsiteCheck(t, b)
 }
+
+// A lock of its own for each job that runs alone. The same key twice doesn't compile.
+var _ = map[int64]string{
+	1869820517:                  "migrations",
+	mailLock:                    "email",
+	invoiceBillingLock:          "invoices",
+	launchLock:                  "launch",
+	euPrivateLock:               "sales to other EU countries",
+	internalRegistrationLock:    "internal registration",
+	websiteRunLock:              "website checks",
+	introductionCalendarRunLock: "calendar",
+	appointmentCalendarLock:     "appointments",
+}

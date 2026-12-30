@@ -1,12 +1,15 @@
 package identity
 
-// cspell:words aftalt levering senest januar leveringsfristen overskredet projekt snart leveres leveringsfrist
+// cspell:words aftalt levering senest januar leveringsfristen overskredet projekt snart leveres leveringsfrist tilbud accepteret
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/mail"
 )
 
 // orderWithDeliveryDate places an order with 21 days of delivery time.
@@ -120,12 +123,11 @@ func TestTheOperatorIsToldAboutAnAgreedDeliveryDate(t *testing.T) {
 		placed int // days ago, with 21 days of delivery time
 		want   []string
 	}{
-		"four days before":       {placed: 17},
-		"three days before":      {placed: 18, want: []string{deliveryNearSubject}},
-		"on the day":             {placed: 21, want: []string{deliveryNearSubject}},
-		"the day after":          {placed: 22, want: []string{deliveryLateSubject}},
-		"two weeks after":        {placed: 35, want: []string{deliveryLateSubject}},
-		"more than two weeks on": {placed: 36},
+		"four days before":  {placed: 17},
+		"three days before": {placed: 18, want: []string{deliveryNearSubject}},
+		"on the day":        {placed: 21, want: []string{deliveryNearSubject}},
+		"the day after":     {placed: 22, want: []string{deliveryLateSubject}},
+		"long after":        {placed: 80, want: []string{deliveryLateSubject}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := orderWithDeliveryDate(t)
@@ -142,6 +144,28 @@ func TestTheOperatorIsToldAboutAnAgreedDeliveryDate(t *testing.T) {
 		placeDaysAgo(t, 23)
 		waitingMails(t, b, deliveryLateSubject)
 	})
+}
+
+func TestAFeatureTurnedOffHoldsBackTheEmailsThatAreLeft(t *testing.T) {
+	b := orderWithDeliveryDate(t)
+	fixtureExec(t, migrationDB(t), `UPDATE portal_requests SET submitted_at=clock_timestamp()-interval '90 days'`)
+	placeDaysAgo(t, 22)
+	const acceptedSubject = "Et tilbud er accepteret"
+	m := &refusingOrderMailer{refuse: func(message mail.Message) bool {
+		if message.Subject == acceptedSubject {
+			setFixtureHandoffProgress(t, b, false)
+		}
+		return false
+	}}
+	if err := errors.Join(b.svc.EnableOperatorMail(operatorFixtureAddress), b.svc.EnableMail(m), b.svc.SendQueuedMail(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+	assertOperatorSubjects(t, &m.fakeMailer, acceptedSubject)
+	setFixtureHandoffProgress(t, b, true)
+	if err := b.svc.SendQueuedMail(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	assertOperatorSubjects(t, &m.fakeMailer, acceptedSubject, deliveryLateSubject)
 }
 
 func TestADeliveredOrStoppedProjectGivesNoDeliveryEmail(t *testing.T) {

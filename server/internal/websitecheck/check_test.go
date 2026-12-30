@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -95,6 +96,29 @@ func TestNoConnectionWithoutPublicAnswers(t *testing.T) {
 type testConnection struct{ net.Conn }
 
 func (testConnection) RemoteAddr() net.Addr { return &net.TCPAddr{IP: net.IPv4(1, 1, 1, 1), Port: 443} }
+
+func TestAnAddressThatNeverAnswersLeavesTimeForTheNext(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var tried int
+		n := network{
+			lookup: func(context.Context, string, string) ([]netip.Addr, error) {
+				return []netip.Addr{netip.MustParseAddr("8.8.8.8"), netip.MustParseAddr("9.9.9.9"), netip.MustParseAddr("1.0.0.1"), netip.MustParseAddr("1.1.1.1")}, nil
+			},
+			dial: func(ctx context.Context, _, destination string) (net.Conn, error) {
+				tried++
+				if destination == "1.1.1.1:443" {
+					return testConnection{}, ctx.Err()
+				}
+				<-ctx.Done()
+				return nil, ctx.Err()
+			},
+		}
+		start := time.Now()
+		if _, err := n.connect(t.Context(), "tcp", "example.com:443"); err != nil || tried != 4 || time.Since(start) >= 3*time.Second {
+			t.Errorf("the last address was not reached in time: %v after %d attempts and %s", err, tried, time.Since(start))
+		}
+	})
+}
 
 func TestVerifiedDestinationAndRedirects(t *testing.T) {
 	for _, tc := range []struct {

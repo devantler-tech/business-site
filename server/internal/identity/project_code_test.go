@@ -465,4 +465,16 @@ func TestTheEndOfMovedHostingGivesTimeToCollectTheCode(t *testing.T) {
 	if !fixtureCodeOwed(t, b) || !strings.Contains(mustPage(t, b, codeCustomerPath+"?lang=en"), until.UTC().Format("2006-01-02T15:04:05Z")) {
 		t.Error("the customer isn't told that the code can be collected for 30 days after the moved hosting ends")
 	}
+	// Only a download of the whole collection counts after that.
+	for _, receipt := range []struct {
+		columns string
+		owed    bool
+	}{{"NULL,NULL", true}, {"'{}',false", false}} {
+		fixtureExec(t, owner, `INSERT INTO portal_code_downloads(request_id,client_id,client_issuer,client_subject,repository,revision,downloaded_at,work_revisions,work_omitted)
+ VALUES($1,'private-client-key','fixture','customer','devantler-tech/fictional-project',$2,$3,`+receipt.columns+")",
+			proposalRequestID, codeRevision, until.AddDate(0, 0, -29))
+		if owed := fixtureCodeOwed(t, b); owed != receipt.owed {
+			t.Errorf("after a download with the receipt %s, the code waits = %t", receipt.columns, owed)
+		}
+	}
 }

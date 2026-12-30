@@ -220,6 +220,34 @@ func TestCardPaceWithdrawalRefundsLaterMonthsInFull(t *testing.T) {
 	}
 }
 
+// A withdrawn upgrade brings the earlier Pace back. When the customer withdraws from that one too in the
+// month Stripe billed, they can owe for work done, so the operator gets no exact amount for it.
+func TestAnEarlierPaceWithdrawnInTheBilledMonthHasNoExactRefund(t *testing.T) {
+	b, _, clock, month, order := startedCardPaceFixture(t)
+	payFixtureMonth(t, b, clock, order, month, 62500)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-medium"))
+	syncCardPaceTwice(t, b)
+	*clock = clock.Add(time.Hour)
+	withdrawFixturePace(t, b)
+	billed := month.AddDate(0, 1, 0)
+	payFixtureMonth(t, b, clock, order, billed, 162500)
+	movePaceMonthsBack(t)
+	b.signOut()
+	configureOperatorBrowser(t, b)
+	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 1,000 DKK for Pace") {
+		t.Error("want the difference to the earlier Pace")
+	}
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_pace_withdrawals(id,change_id,withdrawn_at,issuer,subject,recipient,mail_subject,mail_body)
+ SELECT $1,id,$2,'https://fixture.invalid','fixture-customer','customer@example.invalid','Fixture','Fixture' FROM portal_pace_agreements WHERE addon_id='pace-slow'`,
+		secret(), billed.AddDate(0, -5, 3))
+	if strings.Contains(operatorInbox(t, b, "en"), " DKK for Pace") {
+		t.Error("the operator is told to refund Pace that the customer can owe for")
+	}
+	if !strings.Contains(operatorFixturePage(t, b), "Refund what was paid for Pace beyond the work done") {
+		t.Error("the operator is not told about the withdrawal")
+	}
+}
+
 // A customer can end Pace, order it again and withdraw. The customer can then owe for
 // the month of the withdrawal, but not for a later one that Stripe still billed.
 func TestCardPaceWithdrawalAfterAnEarlierEndRefundsOnlyLaterMonthsInFull(t *testing.T) {

@@ -147,11 +147,25 @@ func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m M
 		return errTriageStorage
 	}
 	return sendEachMail(ctx, queued, s.ready, func(item operatorMail) error {
-		if (item.Kind == "website-down" || item.Kind == "website-up") && !s.websiteReady(ctx) {
-			return nil
+		if !s.operatorEventReady(ctx, item.Kind) {
+			return nil // It stays queued.
 		}
 		return sendOperatorMessage(ctx, m, item.message(portal, to), func(set string) error { return updateOperatorMail(ctx, conn, item, set) })
 	})
+}
+
+// operatorEventReady reports whether the feature behind an event is on. One that is turned off while
+// the emails go out stops the rest of its own.
+func (s *Foundation) operatorEventReady(ctx context.Context, kind string) bool {
+	switch kind {
+	case "website-down", "website-up":
+		return s.websiteReady(ctx)
+	case "news-late":
+		return s.newsReady(ctx)
+	case "delivery-near", "delivery-late":
+		return s.projectProgressReady(ctx)
+	}
+	return true
 }
 
 // sendReportMail sends one email for all the waiting reports of a kind.
