@@ -774,6 +774,7 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + projectCloseoutFunctions,
 	"EXECUTE ON FUNCTION " + projectQueueStatusFunction,
 	"EXECUTE ON FUNCTION " + paceReviewFunctions,
+	"EXECUTE ON FUNCTION " + requestReviewCalls,
 	"EXECUTE ON FUNCTION " + paceReleaseFunctions,
 	"EXECUTE ON FUNCTION " + orderWorkStartFunction,
 	"EXECUTE ON FUNCTION " + operatorWaitTimingFunction,
@@ -831,6 +832,10 @@ const paceFundedTimeFunction = "public.portal_pace_funded_time(text,text)"
 
 // workLeaseFunctions stay owner-only: the lease triggers and the queue's calls use them.
 var workLeaseFunctions = []string{
+	"public.portal_review_agreement(text,text)",
+	"public.portal_reviewed_work(text,text,text)",
+	"public.portal_reported_fix(text,text,timestamptz)",
+	"public.portal_reported_fix_current(public.portal_work_leases,timestamptz)",
 	"public.portal_assign_work_lease_fence()",
 	"public.portal_require_active_work_lease()",
 	"public.portal_validate_work_lease_selection()",
@@ -946,7 +951,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, runtimeRole string) error 
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(migrationsThrough154(), projectApprovalSchema)
+	return append(migrationsThrough154(), projectApprovalSchema, buildRequestReviewSchema())
 }
 
 func migrationsThrough154() []string {
@@ -1037,6 +1042,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION " + projectHandoffReadyAtFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectQueueStatusFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReviewFunctions + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + requestReviewCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReleaseFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + orderWorkStartFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + operatorWaitTimingFunction + " FROM " + grantee,
