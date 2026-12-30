@@ -1,14 +1,17 @@
 package identity
 
-// cspell:words leveret tekster
+// cspell:words leveret tekster tjeklisten
 
 import (
 	"bytes"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/webapp"
@@ -102,6 +105,55 @@ func TestWebsiteMaterialsTemplate(t *testing.T) {
 			t.Fatalf("the %s template lost its saved text, CSRF token or localized action", trial.lang)
 		}
 	}
+}
+
+func TestWebsiteMaterialsBuyerGuide(t *testing.T) {
+	const slug = "what-to-have-ready-before-you-order-a-website"
+	const scheduled = "2027-01-05T07:00:00+01:00"
+	article, err := os.ReadFile("../../../src/content/docs/blog/" + slug + ".md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	metadata, _, ok := strings.Cut(strings.TrimPrefix(string(article), "---\n"), "\n---\n")
+	if !ok || !slices.Contains(strings.Split(metadata, "\n"), `visibleFrom: "`+scheduled+`"`) {
+		t.Fatal("the guide's publication schedule has changed")
+	}
+	published, err := time.Parse(time.RFC3339, scheduled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		for _, at := range []time.Time{published.Add(-time.Nanosecond), published, published.Add(time.Second)} {
+			time.Sleep(time.Until(at))
+			for _, site := range []string{"", "https://public.example.invalid"} {
+				b := &browser{atRoot: site != ""}
+				b.page = pages(b.base(), site, webapp.ReleaseVersion{})
+				for _, trial := range []struct{ lang, prefix, label string }{
+					{"en", "/", "Read the website checklist"},
+					{"da", "/da/", "Læs tjeklisten til din hjemmeside"},
+				} {
+					r := httptest.NewRequest(http.MethodGet, b.visible(websiteMaterialsPath)+"?lang="+trial.lang, nil)
+					page := b.websiteMaterialsFrame(r, proposalRequestID)
+					var document bytes.Buffer
+					if err := b.templates().ExecuteTemplate(&document, "website-materials.html", page); err != nil {
+						t.Fatal(err)
+					}
+					markup := document.String()
+					if at.Before(published) {
+						if strings.Contains(markup, slug) {
+							t.Errorf("the %s guide was linked before publication", trial.lang)
+						}
+						continue
+					}
+					target := site + trial.prefix + "blog/" + slug + "/"
+					link := `href="` + target + `" rel="noreferrer">` + trial.label + `</a>`
+					if !strings.Contains(markup, link) || strings.Count(markup, slug) != 1 {
+						t.Errorf("at %s, expected one %s guide link to %s", at.Format(time.RFC3339), trial.lang, target)
+					}
+				}
+			}
+		}
+	})
 }
 
 func TestWebsiteMaterialsSaveAndReturn(t *testing.T) {

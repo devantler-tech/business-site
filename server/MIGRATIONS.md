@@ -1133,3 +1133,10 @@ with no draft. The runtime may read the draft, insert it and replace its text an
 revision. It cannot change which order owns it or delete it. A withdrawal removes
 the draft in the same transaction. The retention job removes drafts 30 days
 after a completed delivery. Removing an order also removes its draft.
+
+## v149 keeps days with other opening hours
+
+`portal_news_sites.other_days` holds the days on which a website's customer has other hours than usual, each with its
+date, its periods and the reason in the website's languages. It is empty until a customer saves the first one. The
+runtime may read and update it. Nothing is filled in by the migration, and `portal-opening-hours` still decides if the
+page is there. Apply v149 to both stores before deploying the runtime.

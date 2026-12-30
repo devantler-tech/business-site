@@ -19,6 +19,9 @@ const websiteMaterialsLimit = 1000
 
 var errWebsiteMaterialsChanged = errors.New("website materials changed")
 
+// The English checklist's visibleFrom also schedules its Danish translation.
+var websiteMaterialsGuidePublished = time.Date(2027, time.January, 5, 7, 0, 0, 0, copenhagen)
+
 type websiteMaterials struct {
 	Business, Services, Contact, Other string
 }
@@ -141,13 +144,14 @@ type websiteMaterialsPage struct {
 	pageData
 	websiteMaterials
 	Path, Back, Revision, Problem string
-	Saved                         bool
+	Saved, GuidePublished         bool
 }
 
 func (b *browser) websiteMaterialsFrame(r *http.Request, id string) websiteMaterialsPage {
 	page := websiteMaterialsPage{
-		pageData: b.data(r, "website-materials", "", nosurf.Token(r)),
-		Back:     b.visible("/portal/requests/" + id),
+		pageData:       b.data(r, "website-materials", "", nosurf.Token(r)),
+		Back:           b.visible("/portal/requests/" + id),
+		GuidePublished: !time.Now().Before(websiteMaterialsGuidePublished),
 	}
 	page.Path = page.Back + "/materials"
 	page.Title, page.Intro = "What we need from you", "Save the text you want us to use on your website."
