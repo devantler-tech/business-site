@@ -321,7 +321,7 @@
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="lang" value="{{.Lang}}">
     <label for="hosted-domain-name">{{if eq .Lang `da`}}Domæne uden www{{else}}Domain without www{{end}}</label>
-    <input id="hosted-domain-name" name="domain" inputmode="url" value="{{.HostedDomain}}" maxlength="253" placeholder="example.org" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+    <input id="hosted-domain-name" name="domain" value="{{.HostedDomain}}" inputmode="url" maxlength="253" placeholder="example.org" autocomplete="off" autocapitalize="none" spellcheck="false" required>
     <button type="submit">{{if eq .Lang `da`}}Gem domænet{{else}}Save domain{{end}}</button>
   </form>
   {{- end}}
