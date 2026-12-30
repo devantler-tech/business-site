@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -134,6 +135,8 @@ type Foundation struct {
 	mail atomic.Pointer[mailer]
 	// operatorMail is where the operator is told about customers' actions; without it nobody is.
 	operatorMail atomic.Pointer[string]
+	// hostedAddresses are what customers' own domains point at; without them nobody is told how to connect one.
+	hostedAddresses atomic.Pointer[[]netip.Addr]
 	// signInMailChecked is when the mail worker last looked for closed sign-ins to delete.
 	signInMailChecked atomic.Pointer[time.Time]
 	// portal is the portal's public address, linked from email that no request causes.

@@ -150,6 +150,7 @@ broker connection and sign-in off. The accepted keys keep their existing meaning
 | `PORTAL_UPSTREAM_END_SESSION_URL`         | optional: ZITADEL's `end_session` endpoint              |
 | `PORTAL_UPSTREAM_CLIENT_ID`               | optional: customer Dex's client ID in ZITADEL           |
 | `PORTAL_OPERATOR_SUBJECTS`                | optional: comma-separated operator subjects (below)     |
+| `PORTAL_HOSTED_ADDRESSES`                 | optional: our public IPv4[,IPv6] for customer domains   |
 | `PORTAL_AGENT_AUDIENCE`                   | optional: dedicated machine JWT audience, paired below  |
 | `PORTAL_AGENT_SUBJECTS`                   | optional: JSON issuer/subject/grants list, paired below |
 | `PORTAL_STALWART_BOOKING_PROJECTION_FILE` | optional production path to the confined booking JSON   |

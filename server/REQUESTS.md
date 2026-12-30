@@ -257,8 +257,12 @@ the signed-in operator can save the base domain on the project page while monthl
 hosting is active. The form accepts a domain without `www` and stores its canonical
 DNS spelling. Saving a domain records the operator's choice without checking DNS,
 changing the monitored website address, or queuing an email. The record is visible
-on the operator's project page. Customer instructions and connection checks are
-separate delivery steps.
+on the operator's project page.
+
+The customer sees the DNS records to enter on the project page, each with a button that copies the value. This also
+needs `PORTAL_HOSTED_ADDRESSES`: the public IPv4 address that domains point at and, after a comma, the IPv6 address
+if there is one. The addresses are never in this repository. Without the setting, nobody sees the records. The page
+doesn't say yet whether the domain is connected; checking that is a separate delivery step.
 
 ## News on a customer's website
 

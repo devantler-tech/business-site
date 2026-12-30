@@ -58,6 +58,8 @@ var projectedPortalSettings = []string{
 	"PORTAL_UPSTREAM_END_SESSION_URL", "PORTAL_UPSTREAM_CLIENT_ID",
 	// The optional operators: exact customer Dex subjects.
 	"PORTAL_OPERATOR_SUBJECTS",
+	// The optional public addresses that customers' own domains point at.
+	"PORTAL_HOSTED_ADDRESSES",
 	// The customer directory's token stays in its separate rotating projection.
 	"PORTAL_ZITADEL_URL", "PORTAL_ZITADEL_ORG_ID", "PORTAL_ZITADEL_TOKEN_PROJECTION_FILE",
 	// The token that reads project repositories stays in its own rotating projection.

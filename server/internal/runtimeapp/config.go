@@ -38,7 +38,9 @@ type Config struct {
 	// endSession and endSessionClient are the optional upstream logout; both or neither.
 	endSession, endSessionClient string
 	// operators are the optional exact customer Dex operator subjects.
-	operators       string
+	operators string
+	// hostedAddresses are the optional public addresses that customers' own domains point at.
+	hostedAddresses string
 	customers       customerDirectoryConfig
 	codeIdentity    string // the file with the identity that the token broker takes
 	customerRemoval customerRemovalConfig
@@ -207,6 +209,12 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	if count == 0 && operators != "" {
 		return Config{}, ErrConfig
 	}
+	hostedAddresses := getenv("PORTAL_HOSTED_ADDRESSES")
+	if hostedAddresses != "" {
+		if _, err := identity.ParseHostedAddresses(hostedAddresses); err != nil || count == 0 {
+			return Config{}, ErrConfig
+		}
+	}
 	customers, err := readCustomerDirectoryConfig(getenv)
 	if err != nil || (count == 0 && customers != (customerDirectoryConfig{})) {
 		return Config{}, ErrConfig
@@ -240,7 +248,7 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	c.companyStripe = companyStripe
 	c.companyStripeRequired = profile == "production"
 	c.endSession, c.endSessionClient = endSession, endSessionClient
-	c.operators = operators
+	c.operators, c.hostedAddresses = operators, hostedAddresses
 	c.customers, c.codeIdentity = customers, codeIdentity
 	c.customerRemoval = removal
 	c.agentAudience, c.agentSubjects = agentAudience, agentSubjects
@@ -330,6 +338,12 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	}
 	if c.operators != "" {
 		if err := foundation.LinkOperators(strings.Split(c.operators, ",")); err != nil {
+			pool.Close()
+			return nil, closed, ErrConfig
+		}
+	}
+	if c.hostedAddresses != "" {
+		if err := foundation.EnableHostedAddresses(c.hostedAddresses); err != nil {
 			pool.Close()
 			return nil, closed, ErrConfig
 		}

@@ -3221,3 +3221,19 @@ main:has(> .intro[data-project-flow]) {
 .customer-approval :where(textarea) { width: 100%; }
 .customer-approval :where(button) { justify-self: start; }
 .customer-approval :where([hidden]) { display: none; }
+
+.connect-domain { margin-block-end: 2rem; }
+.connect-domain :where(li, dd) { margin-block-end: 0.75rem; }
+
+.connect-domain :where(dd) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-inline-start: 0;
+}
+
+.connect-domain :where(input) {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.connect-domain :where([hidden]) { display: none; }
