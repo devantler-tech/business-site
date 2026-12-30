@@ -7,7 +7,7 @@ import { parse } from "parse5";
 import { readerText } from "../../scripts/reader-text.mjs";
 import { coachPageFrom, isVisible, launchOffered, websiteCheckFrom } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
-import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
+import { checkServiceEnquiry, hostingEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
 /** @param {import("parse5").DefaultTreeAdapterTypes.Element} element @param {string} name */
 const attributeOf = (element, name) => element.attrs.find(value => value.name === name)?.value;
@@ -18,6 +18,8 @@ const integrationOffer = enabled && process.env.FEATURE_INTEGRATION_OFFER_PAGE =
 const webAppOffer = enabled && process.env.FEATURE_WEB_APP_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const homeFilm = enabled && process.env.FEATURE_HOME_FILM === "true";
 const websiteOffer = enabled && process.env.FEATURE_WEBSITE_OFFER_PAGE === "true" && process.env.FEATURE_OFFER_COPY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+const hostingOffer = websiteOffer && process.env.FEATURE_HOSTING_OFFER_PAGE === "true";
+const enquiries = { ...serviceEnquiries, hosting: hostingEnquiry };
 /** @type {{ addons: { id: string, price: number }[] }} What the portal sells, and for how much. */
 const { addons: soldAddons } = JSON.parse(await readFile(new URL("../../server/internal/identity/offerings.json", import.meta.url), "utf8"));
 const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
@@ -53,7 +55,7 @@ for (const [path, locale, title] of pages) {
   assert.equal(footer.split('<span data-release-version="footer" hidden=""></span>').length, 2, "one hidden deployment-version slot in the shared footer");
   const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? "";
   const start = locale === "da" ? "/da/" : "/";
-  for (const [service, released] of /** @type {const} */ ([["websites", websiteOffer], ["web-apps", webAppOffer], ["integrations", integrationOffer]])) {
+  for (const [service, released] of /** @type {const} */ ([["websites", websiteOffer], ["web-apps", webAppOffer], ["integrations", integrationOffer], ["hosting", hostingOffer]])) {
     assert.equal(footer.includes(`href="${start}${service}/"`), released, `the footer links to ${service} only when released`);
     assert.equal(header.includes(`href="${start}${service}/"`), released, `the menu links to ${service} only when released`);
   }
@@ -98,6 +100,7 @@ for (const [path, locale, title] of pages) {
     assert.equal(services.includes('id="offer-service"'), integrationOffer, "the integration offer links back to the exact price card");
     assert.equal(services.includes(`href="${locale === "da" ? "/da/" : "/"}web-apps/"`), webAppOffer, "Home links to the localized web-app offer only when enabled");
     assert.equal(services.includes(`href="${locale === "da" ? "/da/" : "/"}websites/"`), websiteOffer, "Home links to the localized website offer only when enabled");
+    assert.equal(services.includes(`href="${locale === "da" ? "/da/" : "/"}hosting/"`), hostingOffer, "Home links to the page about moving an existing project only when enabled");
     assert.equal(/<article\b[^>]*id="offer-web-app"[^>]*data-offer="app"/.test(services), webAppOffer, "the web-app price card has a stable anchor");
     const location = services.match(/<p\b[^>]*data-hosting-location[^>]*>([\s\S]*?)<\/p>/)?.[1];
     assert.ok(location, "the verified hosting location sits with the hosting offer");
@@ -154,14 +157,14 @@ for (const [path, locale, title] of pages) {
 
 /**
  * Read one localized offer page and check its language, heading, title, addresses and price card link.
- * @param {boolean} released @param {"en"|"da"} locale @param {keyof typeof serviceEnquiries} route @param {string} priceCard
+ * @param {boolean} released @param {"en"|"da"} locale @param {keyof typeof enquiries} route @param {string} priceCard
  */
 async function readOfferPage(released, locale, route, priceCard) {
   const home = locale === "da" ? "/da/" : "/";
   const path = `${home}${route}/`;
   const html = await readOutputPage(`${path.slice(1)}index.html`, released, `missing localized offer: ${path}`);
   if (html === null) return null;
-  const offer = serviceEnquiries[route][locale];
+  const offer = enquiries[route][locale];
   const inquiry = checkServiceEnquiry(html, path, locale, offer);
   const { title } = offer;
   assert.ok(html.includes(`<title>${title} | Devantler Tech</title>`));
@@ -320,11 +323,48 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   for (const target of ["projects/#as-coaching-og-vaner", "websites/"]) assert.ok(html.includes(`href="${home}${target}"`), `the page leads to ${home}${target}`);
 }
 
-/** The website, web-app and integration pages lead to the posts for their buyers, in the page's own language, once they are visible. */
+/** The two posts about changing supplier lead to the page while it is there, and no other page of the Journal does. */
+for (const path of readings) {
+  const html = await readOutputPage(`${path.slice(1)}index.html`, enabled, "missing post");
+  if (html === null) continue;
+  const main = html.match(/<main\b[\s\S]*<\/main>/)?.[0] ?? "";
+  const about = ["change-website-supplier-checklist", "fix-or-replace-your-website"].includes(path.split("/").at(-2) ?? "");
+  assert.equal(main.includes(`href="${path.startsWith("/da/") ? "/da/" : "/"}hosting/"`), hostingOffer && about, `${path} leads to the hosting page only when it is about changing supplier and the page is there`);
+}
+
+// The page about hosting what an owner already has repeats the offer and adds no amount of its own (#2260).
+for (const locale of /** @type {const} */ (["en", "da"])) {
+  const home = locale === "da" ? "/da/" : "/";
+  const page = await readOfferPage(hostingOffer, locale, "hosting", "services");
+  if (page === null) continue;
+  for (const target of ["websites/", "terms/"]) assert.ok(page.html.includes(`href="${home}${target}"`), `the page leads to ${target}`);
+  const { html, inquiry } = page;
+  const homePage = await readOutputPage(`${home.slice(1)}index.html`, true, "missing homepage") ?? "";
+  const monthly = [...homePage.matchAll(/data-offer="(?:website|app|service)"[^>]*data-monthly="(\d+)"/g)].map(([, amount]) => Number(amount));
+  assert.equal(monthly.length, 3, "Home has a monthly price for each kind of project");
+  const prices = elementsIn(parse(html), "section").find(section => attributeOf(section, "aria-labelledby") === "pricing-title");
+  assert.ok(prices, "the page has its prices");
+  const perMonth = { en: "/ month", da: "/ måned" }[locale];
+  const amounts = monthly.map(amount => locale === "da" ? `${amount} kr. ${perMonth}` : `DKK ${amount} ${perMonth}`);
+  assert.deepEqual(elementsIn(prices, "dd").map(textOf), amounts, "the page shows the monthly prices of the homepage, in the same order");
+  for (const label of elementsIn(prices, "dt")) assert.ok(textOf(label).endsWith({ en: "incl. VAT", da: "inkl. moms" }[locale]), "every amount carries its VAT marker");
+  /** Every amount of money in a text. @param {string} text */
+  const money = text => text.match(/DKK\s?[\d.,]+|[\d.,]+\s?(?:kr\b|DKK)/g) ?? [];
+  assert.equal(money(readerText(html)).length, 3, "the page names no other amount");
+  const covers = { en: "Optional hosting covers", da: "Valgfri hosting dækker" }[locale];
+  const cover = elementsIn(prices, "p").map(textOf).find(text => text.startsWith(covers)) ?? "";
+  assert.ok(cover !== "" && readerText(homePage).includes(cover), "Home describes hosting in the same words");
+  const answers = questionsIn(html).filter(entry => questionsIn(homePage).includes(entry));
+  assert.equal(answers.length, 2, "the answers about the domain and about ending hosting are Home's own");
+  assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
+}
+
+/** The website, web-app, integration and hosting pages lead to the posts for their buyers, in the page's own language, once they are visible. */
 for (const [released, route, ...ids] of /** @type {[boolean, string, ...string[]][]} */ ([
   [websiteOffer, "websites", "what-a-small-website-costs", "what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"],
   [webAppOffer, "web-apps", "when-a-web-app-beats-a-shared-spreadsheet", "what-a-web-app-costs"],
   [integrationOffer, "integrations", "when-to-connect-two-systems", "connect-to-e-conomic-or-dinero-cost"],
+  [hostingOffer, "hosting", "change-website-supplier-checklist", "fix-or-replace-your-website"],
 ])) for (const locale of ["", "da/"]) {
   const html = await readOutputPage(`${locale}${route}/index.html`, released, "missing offer page");
   if (html === null) continue;

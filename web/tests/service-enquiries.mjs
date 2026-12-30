@@ -1,3 +1,4 @@
+// cspell:words Flyt
 import assert from "node:assert/strict";
 
 export const serviceEnquiries = {
@@ -13,6 +14,12 @@ export const serviceEnquiries = {
     en: { title: "Fixed-price systems integration", subject: "Systems integration enquiry" },
     da: { title: "Systemintegration til fast pris", subject: "Forespørgsel om systemintegration" },
   },
+};
+
+/** The page about moving what an owner already has. The live check does not look for it until it is released (#2243). */
+export const hostingEnquiry = {
+  en: { title: "Hosting for the website you already have", subject: "Move to your hosting" },
+  da: { title: "Flyt din hjemmeside til ny hosting", subject: "Flytning til din hosting" },
 };
 
 /** @param {string} html @param {string} route @param {string} locale @param {{title: string, subject: string}} offer */
