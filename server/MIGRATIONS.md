@@ -1211,3 +1211,12 @@ The four agreement and coverage helpers are owner-only. Use the runtime grant
 job and startup checks together. No direct event or lease grants are needed.
 Recovery after the first review requires a version that understands the new
 events and lease bindings. No setting is enabled by the migration.
+
+## v157 reserves an order while its card payment pages are prepared
+
+Apply v157 to the live and practice stores before deploying the runtime.
+`portal_card_checkout_preparations` starts empty. It stores one temporary
+reservation per order, so a customer request and a recovery worker can share
+the same saved checkout pages. Reservations expire if a process stops. The
+web role can read, insert and update them. No payment is started by the
+migration.

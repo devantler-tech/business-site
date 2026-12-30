@@ -44,5 +44,6 @@ func rewindRequestReviewFixture(t *testing.T, owner *pgxpool.Pool) {
    ADD CONSTRAINT portal_work_events_reason_check CHECK (reason IN ('customer','operator','legal','technology','hosting-price')),
    ADD CONSTRAINT portal_work_event_actor CHECK (
     (fence IS NULL)=(operator_issuer IS NOT NULL) AND (fence IS NULL)=(operator_subject IS NOT NULL));
- DELETE FROM portal_schema_version WHERE version=156;`)
+ DROP TABLE public.portal_card_checkout_preparations;
+ DELETE FROM portal_schema_version WHERE version IN (156,157);`)
 }
