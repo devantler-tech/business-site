@@ -188,6 +188,11 @@ func firstAnchor(monthlyFrom, now time.Time) time.Time {
 // kept. A browser return is never proof of payment; only the signed webhook
 // funds the order.
 func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang string) error {
+	return s.startCheckouts(ctx, order, portal, lang, false)
+}
+
+// startCheckouts with missingOnly leaves out every purpose that has had a session.
+func (s *Foundation) startCheckouts(ctx context.Context, order, portal, lang string, missingOnly bool) error {
 	if !s.cardBillingReady(ctx) {
 		return ErrDenied
 	}
@@ -235,7 +240,7 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		if err != nil {
 			return err
 		}
-		if !latest.Replaceable() {
+		if !latest.Replaceable() || missingOnly && attempt > 0 {
 			continue
 		}
 		if !s.cardCountryConfirmed(ctx, s.pool, client, o.VAT) || !s.saleOpen(ctx, o.VAT) {
