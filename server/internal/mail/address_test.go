@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 )
 
 const (
@@ -96,8 +95,7 @@ func TestSendUsesTheDeliveryAddress(t *testing.T) {
 		client := sesHTTPClient(func(r *http.Request) (*http.Response, error) {
 			defer func() { _ = r.Body.Close() }()
 			if strings.HasPrefix(r.URL.Host, "sts.") {
-				return sesResponse(http.StatusOK, "text/xml", `<AssumeRoleWithWebIdentityResponse><AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>fixture-access-key</AccessKeyId><SecretAccessKey>fixture-signing-value</SecretAccessKey><SessionToken>fixture</SessionToken><Expiration>`+
-					time.Now().Add(time.Hour).UTC().Format(time.RFC3339)+`</Expiration></Credentials></AssumeRoleWithWebIdentityResult></AssumeRoleWithWebIdentityResponse>`), nil
+				return stsCredentialsResponse("fixture"), nil
 			}
 			var request struct {
 				Destination struct{ ToAddresses []string }
