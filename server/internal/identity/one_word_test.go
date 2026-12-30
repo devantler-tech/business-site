@@ -18,6 +18,7 @@ func TestCustomersReadOneWordForTheProposal(t *testing.T) {
 		"contact.html":        nil,
 		"included-tasks.html": nil,
 		"project-news.html":   nil,
+		"project-hours.html":  nil,
 		"issue-report.html":   nil,
 		"sign-up.html":        nil,
 		"work-review.html":    nil,

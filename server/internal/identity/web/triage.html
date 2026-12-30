@@ -28,7 +28,14 @@
         {{else if .PracticeAvailable}}<a class="operator-secondary" href="{{root}}/operator/practice/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}Practice requests{{end}}</a>{{end}}
       {{- end}}
     </div>
-{{with .Payments}}<section class="payment-attention" aria-labelledby="payment-attention-title">
+{{with .WebsiteAlerts}}{{/* cspell:words hjemmesider hjemmesiden svaret siden tjekket */}}<section class="mail-attention" id="hosted-websites" aria-labelledby="website-alerts-title">
+  <h2 id="website-alerts-title">{{if eq $.Lang `da`}}Hjemmesider, du skal se på{{else}}Websites that need attention{{end}}</h2>
+  <ul>{{range .}}<li>
+    <a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#hosted-website">{{.Address}}</a>
+    {{if eq .Result `unchecked`}}{{if eq $.Lang `da`}}Ikke tjekket.{{else}}Not checked.{{end}}
+    {{else}}{{if eq $.Lang `da`}}Hjemmesiden har ikke svaret siden{{else}}The website has not answered since{{end}} <time datetime="{{.FailedSince.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .FailedSince.UTC $.Lang}}</time>.{{end}}
+  </li>{{end}}</ul>
+</section>{{end}}{{with .Payments}}<section class="payment-attention" aria-labelledby="payment-attention-title">
   <h2 id="payment-attention-title">{{if eq $.Lang `da`}}Betalinger, du skal tage dig af{{else}}Payments that need you{{end}}</h2>
   <ul>
   {{range .}}<li>{{if not $.Detail}}<a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a>: {{end}}{{if eq $.Lang `da`}}{{template "payment-attention-da" .}}{{else}}{{template "payment-attention-en" .}}{{end}}</li>
@@ -195,7 +202,7 @@
     {{else if eq .State "pending"}}
       {{if eq $.Lang "da"}}Kontrollér betalingen for det arbejde, der blev udført, før projektet stoppede.{{else}}Check the payment for the work done before the project stopped.{{end}}
     {{else if eq .State "ready"}}
-      {{if eq $.Lang "da"}}Koden er klar til at hente. Ingen har hentet den endnu.{{else}}The code is ready to download. No download has been recorded yet.{{end}}
+      {{if eq $.Lang "da"}}Koden er klar til at hente. Kunden har ikke hentet den, siden projektet eller hostingen stoppede.{{else}}The code is ready to download. No download has been recorded since the project or its hosting ended.{{end}}
     {{else if eq .State "omitted"}}
       {{if eq $.Lang "da"}}Koden er hentet, men noget arbejde blev udeladt. Kontrollér, hvilke ændringer der hører til projektet, og hvad kunden har betalt for.{{else}}Some work was left out of the download. Check which changes belong to this project and what the customer paid for.{{end}}
     {{else if eq .State "collected"}}
@@ -291,6 +298,17 @@
   </details>
   {{end}}
   {{end}}
+  {{- with .Progress.Website}}{{/* cspell:words hjemmeside hjemmesidens offentlige adresse gem adressen */}}
+  <h3 id="hosted-website">{{if eq $.Lang `da`}}Hjemmeside{{else}}Website{{end}}</h3>
+  {{if .Address}}{{template "website-status" $}}{{end}}
+  <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{.Request}}/website">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <label for="website-address">{{if eq $.Lang `da`}}Hjemmesidens offentlige adresse (https://){{else}}Public website address (https://){{end}}</label>
+    <input id="website-address" type="url" name="address" value="{{.Address}}" maxlength="2048" placeholder="https://example.org/" autocomplete="off" required>
+    <button type="submit">{{if eq $.Lang `da`}}Gem adressen{{else}}Save address{{end}}</button>
+  </form>
+  {{- end}}
   {{- if or .Progress.RepositoryEditable (and .Progress.CodeHandoff (eq .Progress.CodeHandoff.State "missing-repository"))}}{{/* cspell:words agenterne arbejder hente koden udfyldt herfra */}}
   <h3 id="project-repository">{{if eq .Lang `da`}}Projektets repository{{else}}Project repository{{end}}</h3>
   <p>{{if .Progress.CodeHandoff}}{{if eq .Lang `da`}}Koden hentes herfra.{{else}}This is the source for the code download.{{end}}{{else if .Progress.Repository}}{{if eq .Lang `da`}}Agenterne arbejder her, og kunden kan hente koden herfra, når projektet er leveret.{{else}}Agents work here, and the customer can download the code from here once the project is delivered.{{end}}{{else}}{{if eq .Lang `da`}}Agenterne kan først begynde på projektet, når feltet er udfyldt.{{else}}Agents can’t start on the project until this is filled in.{{end}}{{end}} {{if eq .Lang `da`}}Kunden får ikke besked.{{else}}The customer isn’t told.{{end}}</p>
@@ -319,7 +337,7 @@
     <button type="submit">{{if eq .Lang `da`}}Gem svar{{else}}Save answer{{end}}</button>
   </form>
   {{- end}}
-  {{- if and .Progress.RepositoryEditable .Progress.NewsAvailable}}{{/* cspell:words hjemmesidens købt nyheder nyhederne hjemmeside hjemmesiden henter tilføjet engelsk */}}
+  {{- if and .Progress.RepositoryEditable .Progress.NewsAvailable}}{{/* cspell:words hjemmesidens købt nyheder nyhederne hjemmeside hjemmesiden henter hvornår nyhed seks tilføjet engelsk */}}
   <h3 id="project-news">{{if eq .Lang `da`}}Nyheder på hjemmesiden{{else}}News on the website{{end}}</h3>
   <p>{{if .Progress.News.Address}}{{if eq .Lang `da`}}Kunden kan skrive nyheder. Hjemmesiden henter dem her:{{else}}The customer can write posts. The website fetches them here:{{end}} <code>{{root}}/news/{{.Progress.News.Address}}</code>{{else}}{{if eq .Lang `da`}}Åbn først, når kunden har købt nyheder, og hjemmesiden har dem.{{else}}Open this only when the customer has bought the news section and the website has it.{{end}}{{end}} {{if eq .Lang `da`}}Kunden får ikke besked.{{else}}The customer isn’t told.{{end}}</p>
   <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/news">
@@ -332,7 +350,10 @@
       <option value="en" {{if eq $languages `en`}}selected{{end}}>{{if eq .Lang `da`}}Engelsk{{else}}English{{end}}</option>
       <option value="da,en" {{if eq $languages `da,en`}}selected{{end}}>{{if eq .Lang `da`}}Dansk og engelsk{{else}}Danish and English{{end}}</option>
     </select>
-    <button type="submit">{{if .Progress.News.Address}}{{if eq .Lang `da`}}Gem sprog{{else}}Save languages{{end}}{{else}}{{if eq .Lang `da`}}Åbn for nyheder{{else}}Open the news{{end}}{{end}}</button>
+    <label for="project-news-website">{{if eq .Lang `da`}}Hjemmesidens adresse{{else}}Address of the website{{end}}</label>
+    <input id="project-news-website" name="website" type="url" value="{{.Progress.News.Website}}" placeholder="https://" pattern="https://[^\/]+\/?" maxlength="200" aria-describedby="project-news-website-help">
+    <p id="project-news-website-help">{{if eq .Lang `da`}}Med adressen kan kunden se, hvornår en nyhed er på hjemmesiden, og du får en e-mail, når det tager mere end seks timer.{{else}}With the address the customer sees when a post is on the website, and you get an email when that takes more than six hours.{{end}}</p>
+    <button type="submit">{{if .Progress.News.Address}}{{if eq .Lang `da`}}Gem{{else}}Save{{end}}{{else}}{{if eq .Lang `da`}}Åbn for nyheder{{else}}Open the news{{end}}{{end}}</button>
   </form>
   {{- end}}
 </section>{{end}}

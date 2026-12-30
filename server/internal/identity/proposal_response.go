@@ -19,7 +19,7 @@ type proposalResponseCapture struct {
 func proposalDecisionRequest(r *http.Request) bool {
 	return r.Method == http.MethodPost && (r.URL.Path == "/portal/requests" ||
 		(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") &&
-			(strings.HasSuffix(r.URL.Path, "/proposal-visibility") || strings.HasSuffix(r.URL.Path, "/progress"))) ||
+			(strings.HasSuffix(r.URL.Path, "/proposal-visibility") || strings.HasSuffix(r.URL.Path, "/progress") || strings.HasSuffix(r.URL.Path, "/website"))) ||
 		(strings.HasPrefix(r.URL.Path, "/portal/requests/") &&
 			(strings.HasSuffix(r.URL.Path, "/proposal-acceptance") || strings.HasSuffix(r.URL.Path, "/proposal-decline") ||
 				strings.HasSuffix(r.URL.Path, "/edit") || strings.HasSuffix(r.URL.Path, "/feedback"))))

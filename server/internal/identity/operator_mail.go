@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words svaret ventede annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning venter ventet arbejdsdage venligt spørgsmål hjælpe videre
+// cspell:words overskredet hvornår snart leveres leveringsfrist leveret højst dage svaret ventede annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning venter ventet arbejdsdage venligt spørgsmål hjælpe videre nyhed når frem timer endnu kundes seks
 
 import (
 	"context"
@@ -35,6 +35,9 @@ type reportMail struct {
 
 // operatorMailTexts are the subject and first line of each kind. The operator reads Danish.
 var operatorMailTexts = map[string][2]string{
+	// cspell:words hjemmeside svarer igen gange
+	"website-down":    {"En hjemmeside svarer ikke", "En hjemmeside har ikke svaret to gange i træk."},
+	"website-up":      {"En hjemmeside svarer igen", "Hjemmesiden svarer igen."},
 	"request":         {"Ny forespørgsel i portalen", "En kunde har sendt en ny forespørgsel."},
 	"accepted":        {"Et tilbud er accepteret", "En kunde har accepteret dit tilbud."},
 	"declined":        {"Et tilbud er afvist", "En kunde har afvist dit tilbud."},
@@ -48,6 +51,9 @@ var operatorMailTexts = map[string][2]string{
 	"pace-withdrawn":  {"En kunde har fortrudt en Pace-aftale", "En kunde har fortrudt en Pace-aftale."},
 	"request-waiting": {"En forespørgsel venter på et tilbud", "En forespørgsel har ventet to arbejdsdage på et tilbud."},
 	"offer-waiting":   {"Et tilbud venter på svar", "Et tilbud har ventet en uge på svar. Et venligt spørgsmål kan hjælpe kunden videre."},
+	"news-late":       {"En nyhed når ikke frem til hjemmesiden", "En kundes nyhed har ventet i seks timer og er ikke på hjemmesiden endnu."},
+	"delivery-near":   {"Et projekt skal snart leveres", "Der er højst tre dage til den aftalte levering af et projekt."},
+	"delivery-late":   {"En leveringsfrist er overskredet", "Et projekt er ikke leveret til den aftalte dato. Skriv til kunden, hvornår det er klar."},
 }
 
 // EnableOperatorMail emails the operator at to about customers' actions. Without it
@@ -104,6 +110,16 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 	if _, err := conn.Exec(ctx, queueWaitingMail); err != nil {
 		return errTriageStorage
 	}
+	if s.projectProgressReady(ctx) {
+		if _, err := conn.Exec(ctx, queueDeliveryMail); err != nil {
+			return errTriageStorage
+		}
+	}
+	if s.newsReady(ctx) {
+		if _, err := conn.Exec(ctx, queueLateNewsMail); err != nil {
+			return errTriageStorage
+		}
+	}
 	if _, err := conn.Exec(ctx, queueReportMail); err != nil {
 		return errTriageStorage
 	}
@@ -114,12 +130,15 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 		s.sendNewCustomerMail(ctx, conn, m, *portal, *to), s.sendSignInMail(ctx, conn, m, *portal, *to))
 }
 
-// sendOperatorEvents leaves out a sale that stopped waiting after its email was queued.
+// sendOperatorEvents leaves out a sale, news or a delivery that stopped waiting after its email was queued.
 func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
 	rows, err := conn.Query(ctx, `SELECT kind,request_id,version,last_month FROM portal_operator_mails
  WHERE request_id IS NOT NULL AND kind<>'new-customer' AND state='queued' AND retry_at<=statement_timestamp()
+ AND ($4 OR kind NOT IN ('website-down','website-up'))
  AND (kind NOT IN ('request-waiting','offer-waiting') OR (kind,request_id,version) IN (`+waitingSales+`))
- ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch)
+ AND (kind<>'news-late' OR ($2 AND (kind,request_id,version) IN (`+lateNews+`)))
+ AND (kind NOT IN ('delivery-near','delivery-late') OR ($3 AND (kind,request_id,version) IN (`+lateDeliveries+`)))
+ ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch, s.newsReady(ctx), s.projectProgressReady(ctx), s.websiteReady(ctx))
 	if err != nil {
 		return errTriageStorage
 	}
@@ -128,8 +147,25 @@ func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m M
 		return errTriageStorage
 	}
 	return sendEachMail(ctx, queued, s.ready, func(item operatorMail) error {
+		if !s.operatorEventReady(ctx, item.Kind) {
+			return nil // It stays queued.
+		}
 		return sendOperatorMessage(ctx, m, item.message(portal, to), func(set string) error { return updateOperatorMail(ctx, conn, item, set) })
 	})
+}
+
+// operatorEventReady reports whether the feature behind an event is on. One that is turned off while
+// the emails go out stops the rest of its own.
+func (s *Foundation) operatorEventReady(ctx context.Context, kind string) bool {
+	switch kind {
+	case "website-down", "website-up":
+		return s.websiteReady(ctx)
+	case "news-late":
+		return s.newsReady(ctx)
+	case "delivery-near", "delivery-late":
+		return s.projectProgressReady(ctx)
+	}
+	return true
 }
 
 // sendReportMail sends one email for all the waiting reports of a kind.

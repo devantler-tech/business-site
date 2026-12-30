@@ -33,8 +33,18 @@ func (c codeSelection) matches(other codeSelection) bool {
 		slices.Equal(c.paid, other.paid) && slices.Equal(c.pulls, other.pulls)
 }
 
-const collectionQuery = `SELECT coalesce(repository,''),state,collect_from+interval '30 days',paid,pulls
- FROM public.portal_project_collection($1,$2,$3,$4,$5::uuid,$6)`
+// movedHosting follows the hosting of the project q. Hosting that moved to a new order for the
+// same project ends with that order, so an earlier download of the collection a wasn't the last.
+// Only one with the receipt for the whole collection counts, as in portal_project_collection.
+const movedHosting = ` LEFT JOIN hosting x ON (x.request_id,x.client_id)=(q.request,q.client)
+ CROSS JOIN LATERAL (SELECT greatest(a.collect_from,x.ends_at) AS at) since
+ CROSS JOIN LATERAL (SELECT CASE WHEN a.state='collected' AND NOT EXISTS (SELECT 1 FROM portal_code_downloads d
+  WHERE (d.request_id,d.client_id,d.repository)=(q.request,q.client,x.repository) AND d.downloaded_at>=since.at
+   AND d.work_revisions IS NOT NULL) THEN 'ready' ELSE a.state END AS state) handover`
+
+const collectionQuery = `WITH ` + projectHosting + ` SELECT coalesce(a.repository,''),handover.state,since.at+interval '30 days',a.paid,a.pulls
+ FROM (SELECT $1::text AS request,$2::text AS client) q
+ CROSS JOIN LATERAL public.portal_project_collection(q.request,q.client,$3,$4,$5::uuid,$6) a` + movedHosting
 
 func readCollection(ctx context.Context, db projectProgressReader, p Principal, client, id string, reviewing bool) (codeSelection, *projectCodeHandoff, error) {
 	selection := codeSelection{extended: true}
@@ -55,12 +65,12 @@ func readCollection(ctx context.Context, db projectProgressReader, p Principal, 
 // Missing or incomplete handovers stay on the operator's list for that period.
 func collectionOwed(ctx context.Context, tx pgx.Tx, workspace string) (bool, error) {
 	var owed bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(
- SELECT 1 FROM portal_orders o
+	err := tx.QueryRow(ctx, `WITH `+projectHosting+` SELECT EXISTS(
+ SELECT 1 FROM (SELECT request_id AS request,client_id AS client FROM portal_orders WHERE client_id=$1) q
  CROSS JOIN LATERAL (SELECT issuer,subject,incarnation FROM portal_memberships
    WHERE client_id=$1 AND role='client' AND NOT revoked LIMIT 1) m
- CROSS JOIN LATERAL public.portal_project_collection(o.request_id,$1,m.issuer,m.subject,m.incarnation,false) a
- WHERE o.client_id=$1 AND a.collect_from>now()-interval '30 days' AND a.state NOT IN ('collected','pending'))`, workspace).Scan(&owed)
+ CROSS JOIN LATERAL public.portal_project_collection(q.request,q.client,m.issuer,m.subject,m.incarnation,false) a`+movedHosting+`
+ WHERE since.at>now()-interval '30 days' AND handover.state NOT IN ('collected','pending'))`, workspace).Scan(&owed)
 	return owed, err
 }
 

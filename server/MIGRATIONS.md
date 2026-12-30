@@ -1075,9 +1075,38 @@ through the original setting. No receipt is rewritten. The runtime keeps SELECT 
 `portal_code_downloads` and gets EXECUTE on `portal_project_collection`. It gains no direct access
 to work events. The migration turns on no feature.
 
-## v141 records a hosted project's content inventory
+## v141 follows a customer's news to their website
 
-Apply v141 to both stores before deploying the runtime. It records the operator's answer as an
+The migration adds the website's own address and the time of the newest post it shows to the table of websites with news,
+and gives the list from v115 room for the email about a post that waits too long. Both columns are empty for the websites
+that are there. The runtime may change both. Apply v141 to both stores before deploying the runtime.
+
+## v142 tells the operator about an agreed delivery date
+
+The migration gives the list from v115 room for two emails: one when an agreed delivery date is close and one when it has
+passed. Nothing is backfilled, but a date that passed less than two weeks ago is announced once. The runtime's permissions
+don't change. Apply v142 to both stores before deploying the runtime.
+
+## v143 checks a hosted website
+
+`portal_hosted_websites` keeps the public address the operator recorded, the last check and when a run of failures
+began. It keeps no page content. An address correction starts a new check history. The incident number continues so
+`portal_operator_mails` can hold one alert and one recovery email per incident. Both go with the request.
+
+The runtime may read and add rows and update the address, revision, check result, times and incident state. It cannot
+move a row to another project or workspace or delete it. No address is filled in for existing projects. Apply the
+migration to both stores before deploying the runtime.
+
+## v144 stores the weekly opening hours
+
+Two nullable columns on the existing website news record hold the schedule and its
+revision. Existing sites start without a schedule. The runtime can change these two
+columns after a customer saves the form. Apply v144 to both stores before deploying the
+runtime.
+
+## v145 records a hosted project's content inventory
+
+Apply v145 to both stores before deploying the runtime. It records the operator's answer as an
 append-only revision for an existing hosting entitlement. The runtime can insert revisions and call
 the operator-scoped read function. It gets no direct read, update or deletion grant on the inventory
 table. If the entitlement is removed, its inventory is removed with it. The migration turns on no

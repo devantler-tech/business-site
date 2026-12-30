@@ -30,3 +30,24 @@ func longDate(day time.Time, lang string) string {
 	}
 	return day.Format("2 January 2006")
 }
+
+// lateDeliveries finds the projects whose agreed date is at most three days away or has
+// passed, however long ago. The customer gets nothing: only the operator knows when the
+// project will be ready.
+const lateDeliveries = `SELECT CASE WHEN due<today THEN 'delivery-late' ELSE 'delivery-near' END,request_id,0
+ FROM (SELECT o.request_id,(o.placed_at AT TIME ZONE 'Europe/Copenhagen')::date+offer.delivery_days AS due,
+   (clock_timestamp() AT TIME ZONE 'Europe/Copenhagen')::date AS today
+  FROM ` + weeklyOrders + `
+  JOIN portal_proposal_acceptances a ON (a.id,a.request_id,a.client_id)=(o.acceptance_id,o.request_id,o.client_id)
+  JOIN portal_proposals offer ON (offer.request_id,offer.client_id,offer.version)=(a.request_id,a.client_id,a.proposal_version)
+  WHERE NOT EXISTS (SELECT 1 FROM portal_project_handoffs h WHERE (h.request_id,h.client_id)=(o.request_id,o.client_id))
+   AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(o.request_id,o.client_id))
+   AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
+   AND NOT EXISTS (SELECT 1 FROM portal_order_completions c WHERE c.order_id=o.id)
+   AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings x WHERE x.workspace_id=o.client_id AND x.closed_at IS NOT NULL)) open_orders
+ WHERE due<=today+3`
+
+// queueDeliveryMail queues one email when the date comes close and one when it has passed.
+const queueDeliveryMail = `INSERT INTO portal_operator_mails(kind,request_id,version)
+ ` + lateDeliveries + `
+ ON CONFLICT DO NOTHING`

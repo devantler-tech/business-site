@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sync"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/identity"
@@ -132,18 +133,13 @@ func startMail(f *identity.Foundation, c mailConfig) (func(), error) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		f.RunMail(ctx, time.Minute)
-	}()
-	if reviewAddress == "" {
-		return func() { cancel(); <-done }, nil
+	var workers sync.WaitGroup
+	workers.Go(func() { f.RunMail(ctx, time.Minute) })
+	if c.operator != "" {
+		workers.Go(func() { f.RunHostedWebsiteChecks(ctx) })
 	}
-	reviewDone := make(chan struct{})
-	go func() {
-		defer close(reviewDone)
-		f.RunReviewInvitations(ctx, time.Minute, reviewAddress, sender.SendReviewInvitation)
-	}()
-	return func() { cancel(); <-done; <-reviewDone }, nil
+	if reviewAddress != "" {
+		workers.Go(func() { f.RunReviewInvitations(ctx, time.Minute, reviewAddress, sender.SendReviewInvitation) })
+	}
+	return func() { cancel(); workers.Wait() }, nil
 }

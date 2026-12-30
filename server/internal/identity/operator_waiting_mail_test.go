@@ -88,8 +88,9 @@ func TestAnAnsweredOrWithdrawnOfferIsNotWaiting(t *testing.T) {
 	}
 }
 
-func TestAQueuedReminderIsDroppedWhenTheSaleMovesOn(t *testing.T) {
-	b := sharedOfferFixture(t, "8 days")
+// refusedOperatorMail queues the operator's emails and fails to send them.
+func refusedOperatorMail(t *testing.T, b *browserFixture) *fakeMailer {
+	t.Helper()
 	if err := b.svc.EnableOperatorMail(operatorFixtureAddress); err != nil {
 		t.Fatal(err)
 	}
@@ -99,6 +100,12 @@ func TestAQueuedReminderIsDroppedWhenTheSaleMovesOn(t *testing.T) {
 		t.Fatal("a refused email was not reported")
 	}
 	m.fail = false
+	return m
+}
+
+func TestAQueuedReminderIsDroppedWhenTheSaleMovesOn(t *testing.T) {
+	b := sharedOfferFixture(t, "8 days")
+	m := refusedOperatorMail(t, b)
 	owner := migrationDB(t)
 	var queued int
 	if err := owner.QueryRow(t.Context(), `SELECT count(*) FROM portal_operator_mails WHERE kind='offer-waiting' AND state='queued'`).Scan(&queued); err != nil || queued != 1 {

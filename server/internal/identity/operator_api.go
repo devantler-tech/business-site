@@ -47,6 +47,10 @@ var operatorRoutes = append([]operatorRoute{
 	{"POST", "/invitations", "invitations.create", (*browser).createCustomerInvitation},
 	{"GET", "/workspaces", "workspaces.list", operatorRead((*browser).workspaces)},
 	{"GET", "/work-eligibility", "work.eligibility.list", (*browser).workEligibility},
+	{"POST", workerAPIRoot + "/claim", workerClaimAction, (*browser).claimWorkForWorker},
+	{"GET", workerAPIRoot + "/current", workerCurrentAction, (*browser).currentWorkForWorker},
+	{"POST", workerAPIRoot + "/renew", workerRenewAction, (*browser).renewWorkForWorker},
+	{"POST", workerAPIRoot + "/release", workerReleaseAction, (*browser).releaseWorkForWorker},
 	{"GET", agentOfferDraftPath, agentOfferDraftRead, (*browser).offerDraftBrief},
 	{"POST", agentOfferDraftPath, agentOfferDraftSave, (*browser).saveAgentOfferDraft},
 	{"GET", agentOfferDraftPath + "/feedback", agentOfferFeedback, (*browser).readAgentOfferFeedback},
@@ -129,6 +133,13 @@ func (s *Foundation) audit(ctx context.Context, p Principal, kind, action, targe
 // The action buffers its complete response before the final authority checks.
 func (b *browser) operatorCall(r *http.Request, action string, run func(context.Context, string) ([]byte, error)) (int, []byte) {
 	ctx := r.Context()
+	if isWorkerAction(action) {
+		bound, status := b.workerAuthorization(r, action)
+		if bound == nil {
+			return status, nil
+		}
+		return b.authorizedOperatorCall(ctx, bound, status, run)
+	}
 	if b.agentView {
 		return b.agentViewOperatorCall(r, action, run)
 	}
@@ -187,6 +198,8 @@ func (b *browser) agentViewOperatorCall(r *http.Request, action string, run func
 func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAuthority, status int, run func(context.Context, string) ([]byte, error)) (int, []byte) {
 	var enabled func(context.Context) bool
 	switch bound.action {
+	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction:
+		enabled = b.foundation.workQueueReady
 	case agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback:
 		enabled = b.foundation.proposalsReady
 	case agentProjectFeedbackRead:
@@ -221,11 +234,15 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 			status, outcome = http.StatusServiceUnavailable, "failed"
 		default:
 			data, err := run(ctx, bound.client)
+			var refusal workRefusal
 			switch {
 			case !b.operatorMutationAllowed(ctx, b.foundation.pool):
 				status, outcome = http.StatusServiceUnavailable, "failed"
 			case errors.Is(err, errOperatorInput), errors.Is(err, errInvitationAccess):
 				status, outcome = http.StatusBadRequest, "refused"
+			case isWorkerAction(bound.action) && errors.As(err, &refusal):
+				status, outcome = http.StatusConflict, "refused"
+				result, _ = json.Marshal(operatorError{Error: string(refusal)})
 			case errors.Is(err, errWorkspaceStillBills), errors.Is(err, errWorkspaceOwesCode), errors.Is(err, errRequestInProgress), errors.Is(err, errRequestConflict):
 				status, outcome = http.StatusConflict, "refused"
 			case err == errOperatorPageUnavailable && bound.kind == "operator" && !bound.mutating:
@@ -260,7 +277,11 @@ func (b *browser) beginOperatorWrite(ctx context.Context, bound *operatorAuthori
 // operatorAPI answers one route as JSON.
 func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		worker := isWorkerAction(route.action)
 		status, result := b.operatorCall(r, route.action, func(ctx context.Context, _ string) ([]byte, error) {
+			if worker && r.URL.RawQuery != "" {
+				return nil, errOperatorInput
+			}
 			data, err := route.run(b, ctx, r)
 			if err != nil {
 				return nil, err
@@ -269,7 +290,7 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 		})
 		// A native form uses the same action and audit record as JSON callers.
 		// The fixed return path cannot be supplied by the caller.
-		if r.Method == "POST" && route.action != agentOfferDraftSave && strings.Contains(r.Header.Get("Accept"), "text/html") {
+		if !worker && r.Method == "POST" && route.action != agentOfferDraftSave && strings.Contains(r.Header.Get("Accept"), "text/html") {
 			if route.action == deleteCustomerAccountAction && b.foundation.customerDeletion != nil &&
 				(status == http.StatusBadRequest || status == http.StatusServiceUnavailable) {
 				b.render(w, r, status, "operator-account-deletion-error", "", "")
@@ -307,11 +328,20 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 		case http.StatusOK:
 		case http.StatusUnauthorized:
 			problem = "sign in as an operator"
+			if worker {
+				problem = "authenticate as a worker"
+			}
 		case http.StatusForbidden:
 			problem = "operators only"
+			if worker {
+				problem = "worker grant required"
+			}
 		case http.StatusBadRequest:
 			problem = "invalid or conflicting action"
 		case http.StatusConflict:
+			if worker {
+				break
+			}
 			problem = "end active billing before deleting this workspace, and let the customer download the code of a finished project"
 			if route.action == startProjectAction {
 				problem = "the project exists or another one is in progress"

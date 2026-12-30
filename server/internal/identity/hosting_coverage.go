@@ -50,7 +50,7 @@ func (s *Foundation) readHostingCoverage(ctx context.Context, p Principal, proje
 	return &coverage, nil
 }
 
-func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, project string, page triagePageData) {
+func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, project string, page triagePageData, periods bool) {
 	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
 	defer cancel()
 	if !current {
@@ -63,25 +63,27 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		b.triageError(w, r, ErrDenied)
 		return
 	}
-	page.Hosting, err = b.foundation.readHostingCoverage(ctx, operator, project)
-	if err != nil {
-		b.triageError(w, r, err)
-		return
-	}
-	page.HostingPeriods, page.MoreHosting, err = b.foundation.readHostingPeriods(ctx, operator, project)
-	if err != nil {
-		b.triageError(w, r, err)
-		return
-	}
-	// showTriage evaluates display readiness before reading the private detail.
-	if page.AcceptanceEnabled {
-		for _, acceptance := range page.Acceptances {
-			if acceptance.Proposal.ContentFormat == 2 && acceptance.Proposal.Service.Kind == proposalServiceSoftware {
-				page.HostingAgreements = append(page.HostingAgreements, acceptance)
-			}
+	if periods {
+		page.Hosting, err = b.foundation.readHostingCoverage(ctx, operator, project)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
 		}
-		if len(page.HostingAgreements) > 0 {
-			page.HostingPeriodID = secret()
+		page.HostingPeriods, page.MoreHosting, err = b.foundation.readHostingPeriods(ctx, operator, project)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		// showTriage evaluates display readiness before reading the private detail.
+		if page.AcceptanceEnabled {
+			for _, acceptance := range page.Acceptances {
+				if acceptance.Proposal.ContentFormat == 2 && acceptance.Proposal.Service.Kind == proposalServiceSoftware {
+					page.HostingAgreements = append(page.HostingAgreements, acceptance)
+				}
+			}
+			if len(page.HostingAgreements) > 0 {
+				page.HostingPeriodID = secret()
+			}
 		}
 	}
 	var html bytes.Buffer
@@ -90,7 +92,8 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		return
 	}
 	if (page.AcceptanceEnabled && !b.foundation.acceptanceReady(ctx)) ||
-		!b.foundation.hostingCoverageReady(ctx) ||
+		(periods && !b.foundation.hostingCoverageReady(ctx)) ||
+		((page.Progress.Website != nil || len(page.WebsiteAlerts) > 0) && !b.foundation.websiteReady(ctx)) ||
 		((page.Progress.Key != "" || len(page.Progress.Updates) > 0) && !b.foundation.projectProgressReady(ctx)) ||
 		!b.durableSnapshotAllowed(ctx, snapshot, client, "operator", b.foundation.pool) {
 		b.triageError(w, r, ErrDenied)

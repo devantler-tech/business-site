@@ -153,7 +153,7 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 		"cards": standIn, "billingContacts": standIn, "vatChecks": standIn, "mail": standIn, "orderTerms": standIn, "customers": standIn, "introBooking": standIn, "code": standIn,
 		// The view reads the portal's own decision, so it withholds what the portal withholds.
 		"invoiceBillingWithheld": standIn, "pool": own, "vatRate": own, "portal": own, "previewAuthority": own, "previewStoreCheck": own, "previewStoreVerified": own,
-		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown,
+		"clientPreview": notShown, "previewSessions": notShown, "customerDeletion": notShown, "customerDeletionJournal": notShown, "agents": notShown, "workers": notShown,
 		"companyTransactions": notShown, "applicationFiles": notShown, "applicationReading": notShown, "practiceEntryRetired": notShown, "companyStripe": notShown, "companyStripeRequired": notShown, "operatorMail": notShown, "signInMailChecked": notShown,
 		// Only the production worker may reconcile against the real calendar.
 		"introCalendar": notShown,
@@ -165,8 +165,10 @@ func TestOperatorCustomerViewHasWhatThePortalHas(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.svc.LinkReleaseVersion(release)
+	workers := newWorkerPolicyFixture(t, "customer-view-worker", workerCurrentAction)
 	for _, err := range []error{b.svc.LinkOperators([]string{sharedOperator}), b.svc.LinkPublicSite(fixtureSite),
-		b.svc.LinkUpstreamLogout("https://accounts.example.invalid/end", "fixture"), b.svc.LinkClientPreview(demo, func(context.Context) error { return nil })} {
+		b.svc.LinkUpstreamLogout("https://accounts.example.invalid/end", "fixture"), b.svc.LinkWorkers(workers.policy(t)),
+		b.svc.LinkClientPreview(demo, func(context.Context) error { return nil })} {
 		if err != nil {
 			t.Fatal(err)
 		}

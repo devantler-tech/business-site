@@ -25,8 +25,8 @@ func (s *workSource) get(ctx context.Context, path string, limit int64) ([]byte,
 	if ctx.Err() != nil || s.remaining <= 0 {
 		return nil, ErrUnavailable
 	}
-	data, err := s.client.get(ctx, s.token, s.root+path, "application/vnd.github+json", min(s.remaining, limit))
-	s.remaining -= int64(len(data))
+	data, read, err := s.client.getCounted(ctx, s.token, s.root+path, "application/vnd.github+json", min(s.remaining, limit))
+	s.remaining -= read
 	return data, err
 }
 
@@ -66,13 +66,16 @@ func (s *workSource) pullRef(ctx context.Context, ref string) (string, error) {
 // merge ref must join the exact default and proposed revisions we observed.
 // A closed, conflicting or changing request may lack that proof. Never use
 // the temporary merge commit as the customer's code. A delivered change is
-// already part of the default revision.
+// already part of the default revision, possibly through a squash merge.
 func (s *workSource) proposed(ctx context.Context, number int) (head string, delivered bool, err error) {
 	if number <= 0 || number > 999_999_999 {
 		return "", false, ErrUnavailable
 	}
 	ref := "pull/" + strconv.Itoa(number) + "/"
 	head, err = s.pullRef(ctx, ref+"head")
+	if errors.Is(err, errNotFound) {
+		return s.mergedProposal(ctx, number, "")
+	}
 	if err != nil || head == s.base {
 		return head, err == nil, err
 	}
@@ -87,6 +90,7 @@ func (s *workSource) proposed(ctx context.Context, number int) (head string, del
 		if !ahead {
 			return head, true, nil
 		}
+		return s.mergedProposal(ctx, number, head)
 	}
 	if err != nil {
 		return "", false, err
@@ -102,6 +106,42 @@ func (s *workSource) proposed(ctx context.Context, number int) (head string, del
 		return "", false, errNotFound
 	}
 	return head, false, nil
+}
+
+// A squash merge puts a new commit on the default branch. The numbered
+// pull request proves the relationship, and the pinned base proves delivery.
+func (s *workSource) mergedProposal(ctx context.Context, number int, observedHead string) (string, bool, error) {
+	var pull struct {
+		Number      int    `json:"number"`
+		State       string `json:"state"`
+		Merged      bool   `json:"merged"`
+		MergeCommit string `json:"merge_commit_sha"`
+		Head        commit `json:"head"`
+		Base        struct {
+			Repository struct {
+				FullName string `json:"full_name"`
+			} `json:"repo"`
+		} `json:"base"`
+	}
+	if err := s.read(ctx, "pulls/"+strconv.Itoa(number), &pull); err != nil {
+		return "", false, err
+	}
+	repository := strings.TrimSuffix(strings.TrimPrefix(s.root, "/repos/"), "/")
+	if pull.Number != number || pull.State != "closed" || !pull.Merged || pull.Base.Repository.FullName != repository ||
+		!revisionName.MatchString(pull.Head.SHA) || !revisionName.MatchString(pull.MergeCommit) ||
+		(observedHead != "" && pull.Head.SHA != observedHead) {
+		return "", false, errNotFound
+	}
+	if pull.MergeCommit != s.base {
+		ahead, err := s.unmerged(ctx, pull.MergeCommit)
+		if err != nil {
+			return "", false, err
+		}
+		if ahead {
+			return "", false, errNotFound
+		}
+	}
+	return pull.Head.SHA, true, nil
 }
 
 type branch struct {
@@ -128,6 +168,9 @@ func (s *workSource) branches(ctx context.Context) (map[string]string, error) {
 			seen[row.Name] = true
 			if sha == s.base {
 				haveBase = true
+				continue
+			}
+			if strings.HasPrefix(row.Name, "dependabot/") || strings.HasPrefix(row.Name, "renovate/") {
 				continue
 			}
 			if _, exists := names[sha]; exists {
