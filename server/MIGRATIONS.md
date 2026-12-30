@@ -1140,3 +1140,12 @@ after a completed delivery. Removing an order also removes its draft.
 date, its periods and the reason in the website's languages. It is empty until a customer saves the first one. The
 runtime may read and update it. Nothing is filled in by the migration, and `portal-opening-hours` still decides if the
 page is there. Apply v149 to both stores before deploying the runtime.
+
+## v150 records the operator's approved domain for a hosted project
+
+`portal_hosted_domains` stores one domain per request and binds it to the request's workspace.
+The application converts international names to their ASCII encoding before storing them.
+The database requires lowercase ASCII hostname syntax and limits the value to 253 bytes. Existing projects
+start without an approved domain. The runtime can read and insert these rows and update
+only the `domain` column. Removing the request also removes the approved domain in the same
+transaction. Apply v150 to both stores before deploying the runtime.
