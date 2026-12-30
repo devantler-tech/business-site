@@ -1157,3 +1157,13 @@ deploying the runtime.
 existing withdrawal, delivery retention and order deletion remove the same
 materials row, including its logo. The migration turns on no feature. Apply
 v151 to both stores before deploying the runtime.
+
+## v152 stores the photos for a website
+
+`portal_website_photos` starts empty. Each row holds one photo as a new JPEG up
+to 1 MiB, and a description of up to 150 characters. It belongs to the order's
+website materials, so a withdrawal, the delivery retention and the removal of
+the order also remove its photos. The runtime may add, replace and delete
+photos. It cannot move one to another order or choose when it was added. The
+migration turns on no feature. Apply v152 to both stores before deploying the
+runtime.

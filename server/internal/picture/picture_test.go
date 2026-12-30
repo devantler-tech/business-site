@@ -227,3 +227,20 @@ func TestAFileThatIsNoUsablePictureIsRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestAWebsitePhotoMayFillTheFrontPage(t *testing.T) {
+	wide := pngOf(t, photo(PhotoSide, 40))
+	if _, err := Publish(wide); !errors.Is(err, ErrLarge) {
+		t.Fatalf("a news picture as wide as a front page gave %v", err)
+	}
+	published, err := PublishPhoto(wide)
+	if err != nil || len(published) > PhotoWeight {
+		t.Fatalf("a photo of %d pixels became %d bytes: %v", PhotoSide, len(published), err)
+	}
+	if size, format, err := image.DecodeConfig(bytes.NewReader(published)); err != nil || format != "jpeg" || size.Width != PhotoSide {
+		t.Fatalf("the photo became a %s of %d pixels: %v", format, size.Width, err)
+	}
+	if _, err := PublishPhoto(pngOf(t, photo(PhotoSide+1, 40))); !errors.Is(err, ErrLarge) {
+		t.Fatalf("a photo above the limit gave %v", err)
+	}
+}

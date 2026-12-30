@@ -55,14 +55,20 @@ func websiteLogoFixtureForm(t *testing.T, b *browserFixture, lang string) (strin
 
 func postWebsiteLogoFixture(t *testing.T, b *browserFixture, action string, form url.Values, filename string, file []byte) (int, string, http.Header) {
 	t.Helper()
+	return postWebsiteFileFixture(t, b, action, "logo", url.Values{"csrf_token": form["csrf_token"], "lang": form["lang"]}, filename, file)
+}
+
+// postWebsiteFileFixture sends a form with one file, the way a browser does.
+func postWebsiteFileFixture(t *testing.T, b *browserFixture, action, input string, form url.Values, filename string, file []byte) (int, string, http.Header) {
+	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
-	for _, field := range []string{"csrf_token", "lang"} {
+	for field := range form {
 		if err := writer.WriteField(field, form.Get(field)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	part, err := writer.CreateFormFile("logo", filename)
+	part, err := writer.CreateFormFile(input, filename)
 	if err != nil {
 		t.Fatal(err)
 	}

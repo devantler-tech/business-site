@@ -156,6 +156,7 @@ type websiteMaterialsPage struct {
 	websiteMaterials
 	Path, Back, Revision, Problem, CompletionProblem, LogoProblem string
 	Saved, GuidePublished, Completed, HasLogo, LogoSaved          bool
+	Photos                                                        websitePhotosSection
 }
 
 func (b *browser) websiteMaterialsFrame(r *http.Request, id string) websiteMaterialsPage {
@@ -190,9 +191,17 @@ func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, 
 	if b.websiteEditorReadFailed(w, r, err) {
 		return
 	}
+	photos, err := readWebsitePhotos(ctx, b.foundation.pool, materials.order)
+	if b.websiteEditorReadFailed(w, r, err) {
+		return
+	}
 	page := b.websiteMaterialsFrame(r, id)
+	page.Photos = websitePhotosForPage(r, page.Path, problem, photos)
 	page.websiteMaterials, page.Revision, page.Completed = materials.websiteMaterials, materials.revision, materials.completed
 	page.HasLogo = materials.hasLogo
+	if page.Photos.Problem != "" {
+		problem = ""
+	}
 	if problem == "completion" {
 		page.CompletionProblem = problem
 	} else if logoProblem, isLogoError := strings.CutPrefix(problem, "logo-"); isLogoError {

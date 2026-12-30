@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words mandag tirsdag torvet
+
 import (
 	"context"
 	"fmt"
@@ -507,6 +509,7 @@ func (v *customerViews) finish() {
 		v.t.Fatal("the customer could not read their saved website text")
 	}
 	v.uploadWebsiteLogo(website)
+	v.manageWebsitePhotos(website)
 	v.submit("/requests/{id}/materials/complete", website, nil)
 	if !strings.Contains(v.page[0], `id="materials-completion-status"`) {
 		v.t.Fatal("the customer could not read their materials confirmation")
@@ -620,6 +623,46 @@ func (v *customerViews) uploadWebsiteLogo(id string) {
 		v.t.Fatal("the saved logo is not a readable PNG", err)
 	}
 	delete(v.todo, pattern)
+}
+
+// manageWebsitePhotos adds, describes and removes a photo as the customer and in the preview.
+func (v *customerViews) manageWebsitePhotos(id string) {
+	v.t.Helper()
+	const pattern = "/requests/{id}/materials/photos"
+	materials := "/requests/" + id + "/materials"
+	for i, jar := range []http.CookieJar{v.customer, v.operator} {
+		v.b.client.Jar = jar
+		form := workNativeForm(v.t, v.page[i], strings.TrimPrefix(materials, "/")+`/photos\?lang=da`)
+		form.Set("description", "Torvet en mandag")
+		status, _, header := postWebsiteFileFixture(v.t, v.b, materials+"/photos?lang=da", "photo", form, "square.png", newsPhoto(v.t, color.Black))
+		if location := materials + "?lang=da&photo=saved#materials-photos"; status != http.StatusSeeOther || header.Get("Location") != location {
+			v.t.Fatalf("view %d: adding a photo returned %d and Location %q", i, status, header.Get("Location"))
+		}
+	}
+	v.open(materials + "?lang=da")
+	for i, jar := range []http.CookieJar{v.customer, v.operator} {
+		v.b.client.Jar = jar
+		photo := materials + "/photos/" + onlyWebsitePhoto(v.t, v.page[i])
+		if status, _, _ := v.b.request(http.MethodGet, photo, nil, ""); status != http.StatusOK {
+			v.t.Fatalf("view %d: the saved photo returned %d", i, status)
+		}
+		form := workNativeForm(v.t, v.page[i], strings.TrimPrefix(photo, "/")+`\?lang=da`)
+		form.Set("description", "Torvet en tirsdag")
+		if status, _, _ := postWebsiteFileFixture(v.t, v.b, photo+"?lang=da", "photo", form, "", nil); status != http.StatusSeeOther {
+			v.t.Fatalf("view %d: describing the photo again returned %d", i, status)
+		}
+		remove := workNativeForm(v.t, v.page[i], strings.TrimPrefix(photo, "/")+"/remove")
+		if status, _, _ := v.b.request(http.MethodPost, photo+"/remove", remove, v.b.site.URL); status != http.StatusSeeOther {
+			v.t.Fatalf("view %d: removing the photo returned %d", i, status)
+		}
+	}
+	for _, done := range []string{pattern, pattern + "/{photo}", pattern + "/{photo}/remove"} {
+		if !slices.Contains(v.posts, done) {
+			v.t.Fatalf("%s is not a customer's action", done)
+		}
+		delete(v.todo, done)
+	}
+	v.open(materials + "?lang=da")
 }
 
 func (v *customerViews) withdrawPaceChange(website string) {

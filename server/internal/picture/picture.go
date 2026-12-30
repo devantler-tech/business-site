@@ -12,6 +12,7 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"image/png"
+	"sync"
 )
 
 const (
@@ -20,6 +21,11 @@ const (
 	Side = 1280
 	// Weight is the most bytes of a published picture. It is the website starter's limit.
 	Weight = 200_000
+	// PhotoSide is the most pixels across and down of a photo sent for a website. It is enough
+	// for a picture that fills the front page.
+	PhotoSide = 2400
+	// PhotoWeight is the most bytes of a photo that is kept for a website.
+	PhotoWeight = 1024 * 1024
 	// LogoWeight is the most bytes of a published logo.
 	LogoWeight = 512 * 1024
 )
@@ -35,30 +41,56 @@ var (
 // kept, so where and when a photo was taken is gone. The size is read before the picture
 // is opened, because a small file can hold a very large one.
 func Publish(file []byte) ([]byte, error) {
-	opened, err := decode(file)
+	return publish(file, Side, Weight)
+}
+
+// PublishPhoto is Publish for a photo that a website is built from: up to PhotoSide pixels
+// and PhotoWeight bytes.
+func PublishPhoto(file []byte) ([]byte, error) {
+	return publish(file, PhotoSide, PhotoWeight)
+}
+
+// opening lets one picture be opened at a time. An open photo takes up to 70 MB, and the
+// website serves every visitor from a container with 256 MB.
+var opening sync.Mutex
+
+func publish(file []byte, side, weight int) ([]byte, error) {
+	opening.Lock()
+	defer opening.Unlock()
+	opened, err := decode(file, side)
 	if err != nil {
 		return nil, err
 	}
-	// A JPEG can't be see-through, and black behind a logo is not what anybody drew.
-	page := image.NewRGBA(image.Rect(0, 0, opened.Bounds().Dx(), opened.Bounds().Dy()))
-	draw.Draw(page, page.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
-	draw.Draw(page, page.Bounds(), opened, opened.Bounds().Min, draw.Over)
-	turned := upright(page, orientation(file))
+	turned := upright(onWhite(opened), orientation(file))
 	for _, quality := range []int{85, 70, 55, 40} {
 		var published bytes.Buffer
 		if err := jpeg.Encode(&published, turned, &jpeg.Options{Quality: quality}); err != nil {
 			return nil, err
 		}
-		if published.Len() <= Weight {
+		if published.Len() <= weight {
 			return published.Bytes(), nil
 		}
 	}
 	return nil, ErrLarge
 }
 
+// onWhite puts white behind a see-through picture, because a JPEG can't be see-through and
+// black behind a logo is not what anybody drew. An ordinary photo needs no second copy.
+func onWhite(opened image.Image) image.Image {
+	if photo, solid := opened.(*image.YCbCr); solid {
+		return photo
+	}
+	page := image.NewRGBA(image.Rect(0, 0, opened.Bounds().Dx(), opened.Bounds().Dy()))
+	draw.Draw(page, page.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	draw.Draw(page, page.Bounds(), opened, opened.Bounds().Min, draw.Over)
+	return page
+}
+
 // PublishLogo returns a fresh PNG with at most LogoWeight bytes, preserving transparency.
 func PublishLogo(file []byte) ([]byte, error) {
-	opened, err := decode(file)
+	opening.Lock()
+	defer opening.Unlock()
+	opened, err := decode(file, Side)
 	if err != nil {
 		return nil, err
 	}
@@ -83,12 +115,12 @@ func (b *logoBuffer) Write(chunk []byte) (int, error) {
 	return b.buffer.Write(chunk)
 }
 
-func decode(file []byte) (image.Image, error) {
+func decode(file []byte, side int) (image.Image, error) {
 	size, format, err := image.DecodeConfig(bytes.NewReader(file))
 	if err != nil || (format != "jpeg" && format != "png") {
 		return nil, ErrUnknown
 	}
-	if size.Width > Side || size.Height > Side {
+	if size.Width > side || size.Height > side {
 		return nil, ErrLarge
 	}
 	opened, _, err := image.Decode(bytes.NewReader(file))

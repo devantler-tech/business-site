@@ -187,6 +187,13 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    OR has_table_privilege(r.oid,'portal_project_content_inventory','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
  AND has_table_privilege(current_user,'portal_website_materials','SELECT')
  AND has_table_privilege(current_user,'portal_website_materials','INSERT')
+ AND has_table_privilege(current_user,'portal_website_photos','SELECT')
+ AND has_table_privilege(current_user,'portal_website_photos','DELETE')
+ AND NOT EXISTS (
+  SELECT 1 FROM unnest(ARRAY['id','order_id','photo','description']) col
+  WHERE NOT has_column_privilege(current_user,'portal_website_photos',col,'INSERT'))
+ AND has_column_privilege(current_user,'portal_website_photos','photo','UPDATE')
+ AND has_column_privilege(current_user,'portal_website_photos','description','UPDATE')
  AND has_table_privilege(current_user,'portal_website_materials_completions','SELECT')
  AND has_column_privilege(current_user,'portal_website_materials_completions','order_id','INSERT')
  AND NOT EXISTS (
@@ -198,6 +205,11 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    has_column_privilege(r.oid,'portal_website_materials','order_id','UPDATE')
    OR has_any_column_privilege(r.oid,'portal_website_materials','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_website_materials','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_column_privilege(r.oid,'portal_website_photos','id','UPDATE')
+   OR has_column_privilege(r.oid,'portal_website_photos','order_id','UPDATE')
+   OR has_column_privilege(r.oid,'portal_website_photos','added_at','INSERT,UPDATE')
+   OR has_any_column_privilege(r.oid,'portal_website_photos','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,'portal_website_photos','DELETE WITH GRANT OPTION,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_column_privilege(r.oid,'portal_website_materials_completions','completed_at','INSERT')
    OR has_any_column_privilege(r.oid,'portal_website_materials_completions','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_website_materials_completions','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
