@@ -17,7 +17,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 	productionSettings := []string{
 		"PORTAL_CONTACT_VERIFICATION_FLAG", "PORTAL_REQUESTS_FLAG", "PORTAL_TRIAGE_FLAG", "PORTAL_SUPPORT_FLAG", "PORTAL_REQUEST_CANCELLATION_FLAG",
 		"PORTAL_REVIEW_PREFERENCES_FLAG", "PORTAL_REVIEW_INVITATIONS_FLAG", "PORTAL_REVIEW_INVITATION_DISPATCH_FLAG",
-		"PORTAL_PROJECT_PROGRESS_FLAG", "PORTAL_PROJECT_CODE_FLAG", "PORTAL_PROJECT_HANDOVER_FLAG", "PORTAL_NEWS_FLAG", "PORTAL_HOSTED_WEBSITE_CHECK_FLAG", "PORTAL_OPENING_HOURS_FLAG",
+		"PORTAL_PROJECT_PROGRESS_FLAG", "PORTAL_PROJECT_CODE_FLAG", "PORTAL_PROJECT_HANDOVER_FLAG", "PORTAL_NEWS_FLAG", "PORTAL_HOSTED_WEBSITE_CHECK_FLAG", "PORTAL_OPENING_HOURS_FLAG", "PORTAL_WEBSITE_MATERIALS_FLAG",
 		"PORTAL_PROJECT_CONTENT_INVENTORY_FLAG", "PORTAL_PROJECT_SNAPSHOT_FLAG",
 		"PORTAL_ISSUE_REPORTS_FLAG", "PORTAL_HOSTING_NOTICES_FLAG", "PORTAL_SIGN_UP_FLAG",
 		"PORTAL_PROPOSALS_FLAG", "PORTAL_PROPOSAL_SHARING_FLAG", "PORTAL_PROPOSAL_ACCEPTANCE_FLAG",
@@ -50,7 +50,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 		"portal-internal-ordering", "portal-internal-registration",
 		"portal-work-approvals", "portal-work-eligibility", "portal-hosting-periods", "portal-included-tasks",
 		"portal-work-queue", "portal-pace-work", "portal-pace-unattended", "portal-request-cancellation",
-		"portal-project-progress", "portal-project-code", "portal-project-handover", "portal-news", "portal-hosted-website-check", "portal-opening-hours",
+		"portal-project-progress", "portal-project-code", "portal-project-handover", "portal-news", "portal-hosted-website-check", "portal-opening-hours", "portal-website-materials",
 		"portal-project-content-inventory", "portal-project-snapshot",
 		"portal-issue-reports", "portal-hosting-notices", "portal-sign-up",
 	} {

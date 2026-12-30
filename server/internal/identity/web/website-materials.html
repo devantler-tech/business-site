@@ -1,0 +1,42 @@
+<!doctype html>{{/* cspell:words åbningstider adresse andet blevet dage efter felter gemme gemmer gemt hjælper hvem hjemmesiden højst komme læs laver leveret mellemtiden ordren priser prøv senere sletter tegn tekster teksterne telefon undervejs valgfrie ændret ydelser */}}
+{{template "portal-head" .}}
+{{template "portal-header" .}}
+<main id="main" tabindex="-1">
+  <div class="intro">
+    <h1>{{.Title}}</h1>
+    {{if .Intro}}<p>{{.Intro}}</p>{{end}}
+  </div>
+  {{if eq .Problem "invalid"}}
+  <p role="alert" class="form-error">{{if eq .Lang "da"}}Teksterne blev ikke gemt. Tjek, at hvert felt højst har 1.000 tegn, og prøv igen.{{else}}Your text was not saved. Check that each field has no more than 1,000 characters, then try again.{{end}}</p>
+  {{else if eq .Problem "changed"}}
+  <p role="alert" class="form-error">{{if eq .Lang "da"}}Teksterne er blevet ændret i mellemtiden. Læs de nyeste tekster nedenfor, før du gemmer igen.{{else}}The text changed while this page was open. Review the current text below before saving again.{{end}}</p>
+  {{else if .Saved}}
+  <p role="status" class="form-saved">{{if eq .Lang "da"}}Dine tekster er gemt.{{else}}Your text was saved.{{end}}</p>
+  {{end}}
+  <p id="materials-help">{{if eq .Lang "da"}}Alle felter er valgfrie. Du kan skrive op til 1.000 tegn i hvert felt, gemme undervejs og komme tilbage senere.{{else}}All fields are optional. You can enter up to 1,000 characters in each field, save what you have, and come back later.{{end}}</p>
+  <p id="materials-retention">{{if eq .Lang "da"}}Vi sletter dine gemte tekster fra portalen, hvis ordren annulleres, eller 30 dage efter at hjemmesiden er leveret.{{else}}We delete your saved text from the portal when your order is cancelled or 30 days after your website is delivered.{{end}}</p>
+  <form class="contact-form request-form" method="post" action="{{.Path}}" aria-describedby="materials-help materials-retention">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="revision" value="{{.Revision}}">
+
+    <label for="materials-business">{{if eq .Lang "da"}}Hvad du laver, og hvem du hjælper{{else}}What you do and who you help{{end}}</label>
+    <textarea id="materials-business" name="business" rows="4" maxlength="1000">
+{{.Business}}</textarea>
+
+    <label for="materials-services">{{if eq .Lang "da"}}Ydelser og de priser, du vil vise{{else}}Services and any prices you want to show{{end}}</label>
+    <textarea id="materials-services" name="services" rows="4" maxlength="1000">
+{{.Services}}</textarea>
+
+    <label for="materials-contact">{{if eq .Lang "da"}}Åbningstider, adresse, telefon og e-mail{{else}}Opening hours, address, phone, and email{{end}}</label>
+    <textarea id="materials-contact" name="contact" rows="4" maxlength="1000">
+{{.Contact}}</textarea>
+
+    <label for="materials-other">{{if eq .Lang "da"}}Andet{{else}}Anything else{{end}}</label>
+    <textarea id="materials-other" name="other" rows="4" maxlength="1000">
+{{.Other}}</textarea>
+
+    <button type="submit">{{if eq .Lang "da"}}Gem tekster{{else}}Save text{{end}}</button>
+  </form>
+  <a class="back" href="{{.Back}}?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til projektet{{else}}Back to the project{{end}}</a>
+</main>{{template "portal-footer" .}}

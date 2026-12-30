@@ -1125,3 +1125,11 @@ is filled in by the migration, and it turns on no feature. Apply v146 to both st
 again. It holds no address and no text. The rows go with the request. The runtime may read, add and update rows, but not
 delete them. The migration sends nothing, and no email is queued while `portal-project-snapshot` is off. Apply v147 to
 both stores before deploying the runtime.
+
+## v148 stores a draft of the website text
+
+Apply v148 to both stores before deploying the runtime. An existing order starts
+with no draft. The runtime may read the draft, insert it and replace its text and
+revision. It cannot change which order owns it or delete it. A withdrawal removes
+the draft in the same transaction. The retention job removes drafts 30 days
+after a completed delivery. Removing an order also removes its draft.
