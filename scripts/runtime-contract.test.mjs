@@ -157,8 +157,8 @@ function assertRuntime(workflow) {
     "retain the complete ordinary Go suite, serialized packages and its original timeout",
   );
   for (const [runner, testIndex, families] of [
-    ["billing", broker, "payments agreements retention broker"],
-    ["orders", projectLifecycle, "commerce projects project-lifecycle"],
+    ["billing", broker, "payments retention contact-migration broker"],
+    ["orders", projectLifecycle, "projects work work-reviews project-lifecycle"],
   ]) {
     const verifier = flowSteps.findIndex((s) => s.run === "node ../scripts/identity-cohorts.mjs " + families);
     assert.ok(flows.strategy.matrix.cohort.includes(runner));

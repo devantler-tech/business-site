@@ -729,8 +729,10 @@ GOTOOLCHAIN=local go test -race -coverprofile=coverage-projects.out -p=1 ./... -
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
 requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' | tee test-leases.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-work-reviews.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkReview' | tee test-work-reviews.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' -skip '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-leases.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-lease-claims.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-lease-claims.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(HostedWebsite|Private|Sharing|Website)' | tee test-private.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval|CardPace)' | tee test-retention.jsonl
@@ -751,8 +753,8 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs nineteen complementary module-wide cohorts covering core,
-orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work leases, private access with customer websites, agreements and billing evidence, privacy retention,
+The ordinary suite runs twenty-one complementary module-wide cohorts covering core,
+orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work reviews, work leases, lease claims, private access with customer websites, agreements and billing evidence, privacy retention,
 operator, operator requests and offers, contact and migration, preview, preview switches, journeys, the identity broker and the project lifecycle.
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
@@ -763,12 +765,15 @@ In CI, the identity job verifies core runtime behavior. The flows job uses six
 independent runners with separate disposable databases and ten-minute budgets.
 Each group runs in its own process.
 
-- `flows` checks work and work leases. It also runs both tagged contact checks.
-- `billing` checks agreements with billing evidence, privacy retention with card changes to Pace, payments, and the broker with sign-in and membership boundaries.
+- `flows` checks orders with Pace and both lease groups. `lease-claims` takes
+  `TestWorkLease` names followed by `Calls`, `Claim`, `Delivery` or `Storage`.
+  `leases` takes all other `TestWorkLease` names. Both tagged contact checks run here too.
+- `billing` checks privacy retention with card changes to Pace, payments, the broker with sign-in and membership boundaries, contact and migration.
 - `operator` checks operator flows, operator requests and offers, and tests named "A …".
 - `preview` checks requests, services and appointments, the first half of the switches and all other operator preview tests, portal journeys, invitations and review delivery.
-- `access` checks private access with customer websites, contact and migration, and the `preview-switches` group for the second half of the switches and store isolation.
-- `orders` checks orders with Pace, offers with project progress and code (including tests named "The …"), and the project lifecycle covering delivery, order endings, hosting and news.
+- `access` checks private access with customer websites, agreements with billing evidence, and the `preview-switches` group for the second half of the switches and store isolation.
+- `orders` runs approvals, eligibility, funding and queue revisions in `work`
+  and all `TestWorkReview` tests in `work-reviews`. It also checks offers with project progress and code (including tests named "The …"), and the project lifecycle covering delivery, order endings, hosting and news.
 
 The identity, billing and orders job summaries show the identity package time
 for core, broker and project lifecycle respectively against a 60-second target.

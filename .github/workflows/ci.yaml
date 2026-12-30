@@ -616,21 +616,21 @@ jobs:
         run: bash scripts/check-go-contact.sh
       - name: List the complete compiled ordinary test inventory
         run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
-      - name: Test work approval and review boundary
+      - name: Test orders and Pace
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
-      - name: Test work leases
+        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+      - name: Test work leases outside calls, claims, delivery and storage
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' | tee test-leases.jsonl
+        run: go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' -skip '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-leases.jsonl
+      - name: Test work lease calls, claims, delivery and storage
+        if: matrix.cohort == 'flows'
+        shell: bash
+        run: go test -race -coverprofile=coverage-lease-claims.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-lease-claims.jsonl
       - name: Verify every test assigned to the flows runner ran exactly once
         if: matrix.cohort == 'flows'
-        run: node ../scripts/identity-cohorts.mjs work leases
-      - name: Test offers, consent and billing evidence
-        if: matrix.cohort == 'billing'
-        shell: bash
-        run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
+        run: node ../scripts/identity-cohorts.mjs commerce leases lease-claims
       - name: Test privacy retention and card changes to Pace
         if: matrix.cohort == 'billing'
         shell: bash
@@ -643,9 +643,13 @@ jobs:
         if: matrix.cohort == 'billing'
         shell: bash
         run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
-      - name: Verify every agreement, retention, payment and broker test ran exactly once
+      - name: Test contact and migration flows
         if: matrix.cohort == 'billing'
-        run: node ../scripts/identity-cohorts.mjs payments agreements retention broker
+        shell: bash
+        run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
+      - name: Verify every retention, payment, broker, contact and migration test ran exactly once
+        if: matrix.cohort == 'billing'
+        run: node ../scripts/identity-cohorts.mjs payments retention contact-migration broker
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
@@ -680,21 +684,25 @@ jobs:
         if: matrix.cohort == 'access'
         shell: bash
         run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(HostedWebsite|Private|Sharing|Website)' | tee test-private.jsonl
-      - name: Test contact and migration flows
+      - name: Test offers, consent and billing evidence
         if: matrix.cohort == 'access'
         shell: bash
-        run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
+        run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
       - name: Test remaining preview switches and store isolation
         if: matrix.cohort == 'access'
         shell: bash
         run: go test -race -coverprofile=coverage-preview-switches.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$' | tee test-preview-switches.jsonl
-      - name: Verify every private, contact, migration and preview switch test ran exactly once
+      - name: Verify every private, agreement and preview switch test ran exactly once
         if: matrix.cohort == 'access'
-        run: node ../scripts/identity-cohorts.mjs private contact-migration preview-switches
-      - name: Test orders and Pace
+        run: node ../scripts/identity-cohorts.mjs private agreements preview-switches
+      - name: Test work approval, eligibility, funding and queue revisions
         if: matrix.cohort == 'orders'
         shell: bash
-        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+        run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
+      - name: Test work reviews
+        if: matrix.cohort == 'orders'
+        shell: bash
+        run: go test -race -coverprofile=coverage-work-reviews.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkReview' | tee test-work-reviews.jsonl
       - name: Test offers, project progress and project code
         if: matrix.cohort == 'orders'
         shell: bash
@@ -705,9 +713,9 @@ jobs:
         run: "go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run
           '^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
           |Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-project-lifecycle.jsonl"
-      - name: Verify every order, project and project lifecycle test ran exactly once
+      - name: Verify every work, review, project and project lifecycle test ran exactly once
         if: matrix.cohort == 'orders'
-        run: node ../scripts/identity-cohorts.mjs commerce projects project-lifecycle
+        run: node ../scripts/identity-cohorts.mjs projects work work-reviews project-lifecycle
       - name: Summarize portal identity package times
         if: matrix.cohort == 'billing' || matrix.cohort == 'orders'
         shell: bash
