@@ -302,7 +302,7 @@ The terms say who owns the code.
 
 `PORTAL_PROJECT_HANDOVER_FLAG` (`portal-project-handover`, off by default) extends this download.
 It needs the existing project progress and code settings, a recorded repository and the same
-read-only login. Apply [migration v138](MIGRATIONS.md#v138-records-the-code-a-customer-collects) first.
+read-only login. Apply [migration v140](MIGRATIONS.md#v140-records-the-code-a-customer-collects) first.
 
 - A member opens the project and chooses **Download the code** or **Hent koden**. The download
   is available as soon as paid work stops, including partial delivery, a closed request with

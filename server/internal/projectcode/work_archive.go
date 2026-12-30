@@ -9,7 +9,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 	"time"
 )
@@ -111,9 +110,6 @@ func (d *download) files(ctx context.Context, folder string, archive []byte) err
 	for _, item := range items {
 		f := item.file
 		key := strings.ToLower(item.name)
-		if slices.ContainsFunc(strings.Split(key, "/"), func(part string) bool { return slices.Contains(ours, part) }) {
-			continue
-		}
 		if !f.Mode().IsRegular() || seen[key] || f.UncompressedSize64 > d.plain ||
 			root == "" || !strings.HasPrefix(f.Name, root+"/") || privateFile(key) || ctx.Err() != nil {
 			return ErrUnavailable

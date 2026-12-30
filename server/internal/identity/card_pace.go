@@ -20,6 +20,7 @@ const cardPaceConfirmationLeadTime = stripe.PaceRenewalLeadTime + 2*cardPaceWork
 type cardPaceAPI interface {
 	ResolvePacePrice(ctx context.Context, name, tier string, amount int64) (string, error)
 	ApplyPaceChange(ctx context.Context, change stripe.PaceChange, clock func() time.Time) error
+	AppliedPaceChange(ctx context.Context, subscription, order string) (string, error)
 }
 
 func (s *Foundation) cardPaceReady(ctx context.Context) bool {
@@ -122,10 +123,59 @@ func (s *Foundation) SyncCardPace(ctx context.Context) error {
 			return result
 		}
 		call, cancel := context.WithTimeout(ctx, 40*time.Second)
-		result = errors.Join(result, s.applyCardPace(call, cfg, entry))
+		err := s.confirmSupersededPace(call, cfg, entry)
+		if err == nil {
+			err = s.applyCardPace(call, cfg, entry)
+		}
+		result = errors.Join(result, err)
 		cancel()
 	}
 	return errors.Join(result, s.syncCardPaceReversions(ctx, cfg))
+}
+
+// confirmSupersededPace records an earlier change that Stripe applied while its
+// reply was lost. The change that replaced it then starts from the bill Stripe
+// really has, and an invoice with the earlier change can still be matched.
+func (s *Foundation) confirmSupersededPace(ctx context.Context, cfg *CardBilling, candidate cardPaceCandidate) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return errTriageStorage
+	}
+	defer rollbackProposalWrite(ctx, tx)
+	if err := lockProposalRequest(ctx, tx, candidate.Request); err != nil {
+		return err
+	}
+	var subscription string
+	var waiting []string
+	err = tx.QueryRow(ctx, `SELECT i.subscription_id,array_agg(i.change_id) FROM portal_card_pace_intents i
+ WHERE i.order_id=$1 AND i.change_id<>$2
+ AND NOT EXISTS (SELECT 1 FROM portal_card_pace_applications a WHERE a.change_id=i.change_id)
+ AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=i.change_id)
+ GROUP BY i.subscription_id`, candidate.Order, candidate.Change).Scan(&subscription, &waiting)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return errTriageStorage
+	}
+	api, ok := cfg.Stripe.(cardPaceAPI)
+	if !ok || !s.cardPaceReady(ctx) || s.cardBilling() != cfg {
+		return ErrDenied
+	}
+	applied, err := api.AppliedPaceChange(ctx, subscription, candidate.Order)
+	if err != nil {
+		return errors.New("card billing: an earlier Pace change is awaiting provider confirmation")
+	}
+	if !slices.Contains(waiting, applied) {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_card_pace_applications(change_id) VALUES($1)`, applied); err != nil {
+		return errTriageStorage
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return errTriageStorage
+	}
+	return nil
 }
 
 func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candidate cardPaceCandidate) error {
