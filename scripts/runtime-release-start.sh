@@ -30,7 +30,7 @@ check_clock() {
 }
 
 case "$GITHUB_EVENT_NAME/$1" in
-schedule/select|schedule/confirm)
+schedule/select | schedule/confirm)
   [[ "${RUNTIME_AUTO_RELEASE_ENABLED:-}" == true && "${RUNTIME_RELEASE_PAUSED:-false}" == false &&
     "${RUNTIME_PUBLICATION_ENABLED:-}" == true ]] || defer 'off or paused'
   ;;
