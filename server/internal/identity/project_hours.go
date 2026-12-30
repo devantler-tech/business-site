@@ -37,10 +37,9 @@ func readOpeningHours(ctx context.Context, db newsQuery, id, client string) (ope
 	var hours openingWeek
 	var stored []byte
 	var revision string
-	err := db.QueryRow(ctx, `SELECT coalesce(weekly_hours,'null'::jsonb),coalesce(hours_revision,'')
- FROM portal_news_sites WHERE (request_id,client_id)=($1,$2)
- AND NOT EXISTS(SELECT 1 FROM portal_workspace_settings WHERE workspace_id=$2 AND closed_at IS NOT NULL)
- AND NOT EXISTS(SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))`, id, client).Scan(&stored, &revision)
+	err := db.QueryRow(ctx, newsProject+`SELECT coalesce(weekly_hours,'null'::jsonb),coalesce(hours_revision,'')
+ FROM news_project JOIN portal_news_sites USING (request_id,client_id)
+ WHERE NOT EXISTS(SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=($1,$2))`, id, client).Scan(&stored, &revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return hours, "", err
 	}
@@ -63,8 +62,9 @@ func (s *Foundation) saveOpeningHours(ctx context.Context, p Principal, id, revi
 	if err != nil {
 		return err
 	}
-	// An identical retry is a no-op, even when the previous response was lost.
-	if current != hours {
+	// An identical retry is a no-op, even when the previous response was lost. A first save
+	// counts even when every day is closed.
+	if current != hours || currentRevision == "" {
 		if currentRevision != revision {
 			return errOpeningHoursChanged
 		}

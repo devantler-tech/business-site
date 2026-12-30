@@ -790,8 +790,8 @@ func (s *Foundation) openNews(ctx context.Context, p Principal, id string, site 
 	if tag.RowsAffected() != 1 {
 		return errProposalConflict
 	}
-	if last.Languages != "" && last.Languages != site.Languages {
-		// The website gets other posts or other texts now, so it has none of them yet.
+	if last.Languages != "" && (last.Languages != site.Languages || last.Website != site.Website) {
+		// Another website, or one that gets other posts or texts now, has none of them yet.
 		if _, err := review.tx.Exec(review.ctx, `UPDATE portal_news_posts p SET saved_at=statement_timestamp()+n.place*interval '1 microsecond'
  FROM (SELECT post,row_number() OVER (ORDER BY saved_at) AS place FROM portal_news_posts WHERE (request_id,client_id)=($1,$2)) n
  WHERE (p.request_id,p.client_id,p.post)=($1,$2,n.post)`, id, review.client); err != nil {

@@ -12,18 +12,19 @@ import (
 
 const websiteRunLock = 1869820539
 
-// RunHostedWebsiteChecks runs on the five-minute marks. Every replica wakes
-// up, so another can take over when a pod stops. The check never runs on a
+// RunHostedWebsiteChecks runs just after the five-minute marks. Every replica
+// wakes up, so another can take over when a pod stops. The check never runs on a
 // customer's page load or in the mail worker.
 func (s *Foundation) RunHostedWebsiteChecks(ctx context.Context) {
-	const every = 5 * time.Minute
+	// The database decides what is due, and its clock can be a little behind this one.
+	const every, after = 5 * time.Minute, 5 * time.Second
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(time.Until(time.Now().Truncate(every).Add(every))):
+		case <-time.After(time.Until(time.Now().Truncate(every).Add(every + after))):
 		}
-		run, cancel := context.WithTimeout(ctx, every-5*time.Second)
+		run, cancel := context.WithTimeout(ctx, every-2*after)
 		if err := s.checkHostedWebsites(run, websitecheck.Check); err != nil && ctx.Err() == nil {
 			slog.Warn("portal: website checks did not finish")
 		}
@@ -61,7 +62,7 @@ func (s *Foundation) checkHostedWebsites(ctx context.Context, check func(context
 		}
 		for _, site := range targets {
 			if !s.websiteReady(ctx) {
-				return nil
+				return ctx.Err()
 			}
 			var address string
 			var down, previousFailure bool
@@ -77,7 +78,7 @@ func (s *Foundation) checkHostedWebsites(ctx context.Context, check func(context
 			}
 			result := check(ctx, address)
 			if !s.websiteReady(ctx) {
-				return nil
+				return ctx.Err()
 			}
 			if err := site.record(ctx, conn, result, down, previousFailure); err != nil {
 				return err

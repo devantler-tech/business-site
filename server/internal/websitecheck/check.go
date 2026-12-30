@@ -67,7 +67,9 @@ func WithTransport(ctx context.Context, raw string, rt http.RoundTripper) Result
 	client := http.Client{
 		Transport: rt, Timeout: 5 * time.Second,
 		CheckRedirect: func(next *http.Request, via []*http.Request) error {
-			if len(via) > 3 || !ValidAddress(next.URL.String()) || !strings.EqualFold(next.URL.Hostname(), req.URL.Hostname()) {
+			target := *next.URL
+			target.Fragment, target.RawFragment = "", "" // A place on the page is never sent.
+			if len(via) > 3 || !ValidAddress(target.String()) || !strings.EqualFold(next.URL.Hostname(), req.URL.Hostname()) {
 				return http.ErrUseLastResponse
 			}
 			return nil

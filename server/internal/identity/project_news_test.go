@@ -622,6 +622,14 @@ func TestThePageSaysWhichPostsAreOnTheWebsite(t *testing.T) {
 	// A correction isn't there until the website has the new text.
 	postNews(t, b, newsForm(t, b, "&post=foerste", "Rettet", "Ny tekst."), http.StatusSeeOther)
 	assertNewsStatus(t, b, coming, shown)
+
+	// Another website has none of them yet, however old they are. The same address changes nothing.
+	fetchedNews(t, b, feed+"?shown="+fetchedNews(t, b, feed)[0].Saved)
+	followFixtureNews(t, b, operator, "https://kunde.dk", http.StatusSeeOther)
+	assertNewsStatus(t, b, shown, shown)
+	fixtureExec(t, migrationDB(t), `UPDATE portal_news_posts SET saved_at=saved_at-interval '7 hours'`)
+	followFixtureNews(t, b, operator, "https://ny.kunde.dk", http.StatusSeeOther)
+	assertNewsStatus(t, b, coming, coming)
 }
 
 func TestTheOperatorIsToldWhenAPostDoesNotReachTheWebsite(t *testing.T) {

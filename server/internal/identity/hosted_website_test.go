@@ -329,6 +329,20 @@ func TestHostedWebsiteAlertWaitsWhileChecksAreOff(t *testing.T) {
 	assertOperatorSubjects(t, m, websiteDownSubject, websiteUpSubject, websiteDownSubject)
 }
 
+// A run that ends before every website has been checked says so.
+func TestHostedWebsiteRunThatStopsEarlyIsReported(t *testing.T) {
+	b, _, _ := hostedWebsiteFixture(t)
+	saveWebsite(t, b, fixtureWebsite, http.StatusSeeOther)
+	run, stop := context.WithCancel(t.Context())
+	defer stop()
+	if err := b.svc.checkHostedWebsites(run, func(context.Context, string) websitecheck.Result {
+		stop()
+		return websitecheck.Unchecked
+	}); err == nil {
+		t.Error("an unfinished run looks like a finished one")
+	}
+}
+
 func TestHostedWebsiteNeedsMonthlyHosting(t *testing.T) {
 	b, _, _ := hostedWebsiteFixture(t)
 	form := workNativeForm(t, mustPage(t, b, websiteSetup), "website")

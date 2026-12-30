@@ -771,8 +771,9 @@ way. Without the setting nothing is recorded or sent.
   neither does our own workspace. The customer gets no reminder, because one can need their permission first.
 - An answer to a project that waits for the customer gives one email (migration v131).
 - An agreed delivery date gives one email when it is three days away and one when it has passed
-  (`project_delivery_date.go`, migration v138), as long as the project isn't delivered. A date that passed more than two
-  weeks ago gives none, and neither does our own workspace.
+  (`project_delivery_date.go`, migration v142), as long as the project isn't delivered. A date that passed more than two
+  weeks ago gives none, and neither does our own workspace. These emails need project updates to be on, and have no
+  setting of their own.
 - A closed sign-in whose last day has come gives one email (`operator_sign_in_mail.go`, migration v132), with a link
   to **Customers**. The mail worker looks once an hour, and those found together share one. Somebody who comes back and
   leaves again gives a new one. The nightly retention job deletes the record with the portal's history of that person.

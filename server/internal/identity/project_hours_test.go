@@ -30,6 +30,16 @@ func TestCustomerSavesWeeklyOpeningHours(t *testing.T) {
 		t.Fatal("the Danish schedule is missing weekdays")
 	}
 	form := workNativeForm(t, mustPage(t, b, hoursPath+"?lang=en"), "hours")
+	// A week without any open day is a schedule too, and saving it again changes nothing.
+	for range 2 {
+		if status, _, _ := b.request(http.MethodPost, hoursPath, form, b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("saving a closed week returned %d", status)
+		}
+	}
+	form = workNativeForm(t, mustPage(t, b, hoursPath+"?lang=en"), "hours")
+	if form.Get("revision") == "" {
+		t.Error("the closed week was not saved")
+	}
 	stale := workNativeForm(t, mustPage(t, b, hoursPath+"?lang=en"), "hours")
 	form.Set("start-0-0", "09:00")
 	form.Set("end-0-0", "12:00")
@@ -74,5 +84,20 @@ func TestCustomerSavesWeeklyOpeningHours(t *testing.T) {
 	setHoursFlags(t, b, false)
 	if status, _, _ := b.request(http.MethodPost, hoursPath, reloaded, b.site.URL); status != http.StatusNotFound {
 		t.Fatalf("saving hours returned %d after the flag was switched off", status)
+	}
+}
+
+func TestOpeningHoursEndWithTheHosting(t *testing.T) {
+	b, _, _ := newsFixture(t, "da")
+	setHoursFlags(t, b, true)
+	form := workNativeForm(t, mustPage(t, b, hoursPath+"?lang=en"), "hours")
+	fixtureExec(t, migrationDB(t), withdrawProject)
+	if status, _, _ := b.request(http.MethodGet, hoursPath, nil, ""); status != http.StatusNotFound {
+		t.Errorf("opening hours returned %d after the hosting ended", status)
+	}
+	form.Set("start-0-0", "09:00")
+	form.Set("end-0-0", "12:00")
+	if status, _, _ := b.request(http.MethodPost, hoursPath, form, b.site.URL); status != http.StatusNotFound {
+		t.Errorf("saving opening hours returned %d after the hosting ended", status)
 	}
 }

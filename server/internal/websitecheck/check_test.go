@@ -104,6 +104,7 @@ func TestVerifiedDestinationAndRedirects(t *testing.T) {
 		requests          int32
 	}{
 		{"same host", "/end", false, false, Answered, 2},
+		{"place on a page", "/end#top", false, false, Answered, 2},
 		{"different host", "https://other.example.com/", false, false, Failed, 1},
 		{"downgrade", "http://example.com/", false, false, Failed, 1},
 		{"different port", "https://example.com:444/", false, false, Failed, 1},
