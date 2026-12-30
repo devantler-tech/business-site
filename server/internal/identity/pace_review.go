@@ -93,6 +93,10 @@ func (s *Foundation) recordPaceDecision(ctx context.Context, p Principal, reques
 		return err
 	}
 	defer review.close()
+	return s.saveWorkDecision(review, p, request, check, s.paceReviewReady, query, input...)
+}
+
+func (s *Foundation) saveWorkDecision(review *workReview, p Principal, request string, check workResponseCheck, ready func(context.Context) bool, query string, input ...any) error {
 	ctx, tx := review.ctx, review.tx
 	var outcome string
 	args := append([]any{request, p.issuer, p.subject, p.membershipIncarnation}, input...)
@@ -101,7 +105,7 @@ func (s *Foundation) recordPaceDecision(ctx context.Context, p Principal, reques
 	}
 	switch outcome {
 	case "recorded":
-		return s.finishWorkResponse(ctx, p, tx, s.paceReviewReady, time.Time{}, review.viewer.Client, check)
+		return s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, review.viewer.Client, check)
 	case "missing":
 		return pgx.ErrNoRows
 	case "denied":

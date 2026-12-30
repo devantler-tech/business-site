@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const approveFixtureCustomer = "/portal/operator/requests/" + proposalRequestID + "/approve-customer"
@@ -154,4 +156,54 @@ func TestACustomerWhoOrderedCountsAsApproved(t *testing.T) {
 	if err := b.pool.QueryRow(t.Context(), customerAwaitsApproval, operatorWorkspace, previewWorkspace).Scan(&waits); err != nil || waits {
 		t.Errorf("our own workspace awaits approval: %v", err)
 	}
+}
+
+func TestTheRequestListBeginsWithTheCustomersWhoWait(t *testing.T) {
+	b := sharingFixture(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `INSERT INTO portal_contacts(client_id,name,email,company,revision,billing_country,cvr,street,zip,city)
+ VALUES('private-client-key','Ada Example','ada@example.invalid','Et <b>bageri</b>',1,'DK','12345678','Testvej 1','1000','Testby')`)
+	fixtureExec(t, owner, `INSERT INTO portal_workspaces(id) VALUES('private-client-key') ON CONFLICT DO NOTHING`)
+	const list = "/portal/operator/requests"
+	const link = list + "/" + proposalRequestID + "?lang=en#approve-customer"
+	if strings.Contains(mustPage(t, b, list+"?lang=en"), "waiting-customers") {
+		t.Error("the list asks while the setting is off")
+	}
+	customerApprovalFlags(t, b, true)
+	page := mustPage(t, b, list+"?lang=en")
+	_, waiting, _ := strings.Cut(page, `id="waiting-customers"`)
+	waiting, _, _ = strings.Cut(waiting, "</section>")
+	if strings.Count(waiting, "<li>") != 1 || !strings.Contains(waiting, link) || !strings.Contains(waiting, "Et &lt;b&gt;bageri&lt;/b&gt;") {
+		t.Errorf("the list does not begin with the waiting customer: %s", waiting)
+	}
+	if !strings.Contains(mustPage(t, b, list+"?lang=da"), "Nye kunder, der skal godkendes") {
+		t.Error("the Danish list does not ask")
+	}
+
+	// A second request from the same customer adds no second question, and a closed one asks nothing.
+	fixtureExec(t, owner, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
+ SELECT 'BBBBBBBBBBBBBBBBBBBBBBBBBB',client_id,'CCCCCCCCCCCCCCCCCCCCCCCCCC',product,'A later request',brief,submitted_at+interval '1 second' FROM portal_requests WHERE id=$1`, proposalRequestID)
+	operator := b.svc
+	p := enroll(t, b.svc, b.f, "list-operator", operatorWorkspace, "operator")
+	if got, err := operator.readWaitingCustomers(t.Context(), p); err != nil || len(got) != 1 || got[0].Request != proposalRequestID {
+		t.Fatalf("one customer with two requests gave %v: %v", got, err)
+	}
+	fixtureExec(t, owner, `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject) VALUES($1,'private-client-key','i','s')`, proposalRequestID)
+	if got, err := operator.readWaitingCustomers(t.Context(), p); err != nil || len(got) != 1 || got[0].Title != "A later request" {
+		t.Fatalf("the open request is not shown after the first was closed: %v: %v", got, err)
+	}
+	fixtureExec(t, owner, `INSERT INTO portal_customer_approvals(client_id,operator_issuer,operator_subject) VALUES('private-client-key','i','s')`)
+	if got, err := operator.readWaitingCustomers(t.Context(), p); err != nil || len(got) != 0 {
+		t.Fatalf("an approved customer still waits: %v: %v", got, err)
+	}
+	client := enroll(t, b.svc, b.f, "waiting-reader", "private-client-key", "client")
+	if got, err := operator.readWaitingCustomers(t.Context(), client); !errors.Is(err, ErrDenied) || got != nil {
+		t.Fatalf("a customer read the list: %v: %v", got, err)
+	}
+}
+
+func rewindCustomerApprovalsFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, `DROP TABLE public.portal_customer_approvals;
+ DELETE FROM portal_schema_version WHERE version=157;`)
 }

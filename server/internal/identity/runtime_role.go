@@ -230,7 +230,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    OR has_any_column_privilege(r.oid,'portal_website_materials_completions','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_website_materials_completions','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_function_privilege(r.oid,'public.portal_remove_withdrawn_website_materials()','EXECUTE')))
- AND (SELECT count(*)=44
+ AND (SELECT count(*)=49
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -262,6 +262,11 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_project_closeout_note(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_record_project_closeout(text,text,text,text,uuid,bigint,text,text,text,boolean)'::regprocedure,
                  'public.portal_project_queue_status(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_next_work_review(text)'::regprocedure,
+                 'public.portal_record_work_review(text,text,text,text,text,text)'::regprocedure,
+                 'public.portal_work_stops(text,text,text,uuid)'::regprocedure,
+                 'public.portal_answer_work_stop(text,text,text,uuid,text,bigint,text,text)'::regprocedure,
+                 'public.portal_customer_work_reply(text,text,text,uuid)'::regprocedure,
                  'public.portal_pace_review_state(text,text,text,uuid)'::regprocedure,
                  'public.portal_record_pace_review(text,text,text,uuid,bigint,text,text,text)'::regprocedure,
                  'public.portal_pace_release_state(text,text,text,uuid)'::regprocedure,

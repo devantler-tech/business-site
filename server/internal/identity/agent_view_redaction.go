@@ -181,6 +181,8 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[paceNotice]():        {"AfterWithdrawal": agentSafe, "ReceiptNote": agentSafe},
 	reflect.TypeFor[paceProjectOption](): {"Order": agentSafe, "Request": agentSafe, "Product": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[paceReview]():        {"Key": agentSafe, "Kind": agentSafe, "Reason": agentFreeText},
+	reflect.TypeFor[workStop]():          {"Task": agentSafe, "Key": agentSafe, "Reason": agentFreeText, "Explanation": agentFreeText},
+	reflect.TypeFor[customerWorkReply](): {"Reply": agentFreeText},
 	reflect.TypeFor[paceRelease]():       {"Key": agentSafe},
 	reflect.TypeFor[paceUsageSummary](): {
 		"FundedTime": agentSafe, "Month": agentSafe, "Paid": agentSafe, "PerHour": agentSafe, "Worked": agentSafe,
@@ -199,6 +201,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	},
 	reflect.TypeFor[mailAttention]():       {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[codeAttention]():       {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
+	reflect.TypeFor[waitingCustomer]():     {"Name": agentName, "Request": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[applicationMistake]():  {"Problem": agentSafe, "Repository": agentIdentifier},
 	reflect.TypeFor[unlistedApplication](): {"Request": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[returnedEmail]():       {"Kind": agentSafe, "Name": agentName, "Workspace": agentSafe},

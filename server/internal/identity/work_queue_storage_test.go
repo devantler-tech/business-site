@@ -12,7 +12,7 @@ import (
 
 // workQueueCallNames lists the calls as the web role is granted them.
 func workQueueCallNames() []string {
-	return regexp.MustCompile(`public\.portal_\w+\([^)]*\)`).FindAllString(workQueueCalls+","+workReadyReleaseFunction, -1)
+	return regexp.MustCompile(`public\.portal_\w+\([^)]*\)`).FindAllString(workQueueCalls+","+workReadyReleaseFunction+","+requestReviewCalls, -1)
 }
 
 // A claim takes exactly what its caller read, and nothing of another customer's,
@@ -213,7 +213,7 @@ func TestWorkLeaseCallsAreLeastPrivilege(t *testing.T) {
 		t.Fatal("the ordinary grants were refused", err)
 	}
 	calls := append(workQueueCallNames(), projectQueueStatusFunction, orderWorkStartFunction, operatorWaitTimingFunction)
-	if len(calls) != 11 {
+	if len(calls) != 16 {
 		t.Fatalf("the calls are %v", calls)
 	}
 	for _, call := range calls {
@@ -270,7 +270,7 @@ func TestWorkLeaseOnlyTheCallsWriteHistory(t *testing.T) {
 	db := migrationDB(t)
 	ctx := t.Context()
 	for write, want := range map[string]string{
-		`(INTO|UPDATE|FROM ONLY) +public\.portal_work_events`:         "portal_record_work_event portal_release_work_checked portal_renew_work",
+		`(INTO|UPDATE|FROM ONLY) +public\.portal_work_events`:         "portal_record_work_event portal_record_work_review portal_release_work_checked portal_renew_work",
 		`INSERT INTO +public\.portal_work_leases`:                     "portal_claim_work portal_renew_work",
 		`UPDATE +public\.portal_work_leases`:                          "portal_record_pace_review portal_release_work_checked portal_renew_work",
 		`DELETE FROM +public\.portal_work_(events|leases|lease_slot)`: "",
@@ -286,7 +286,7 @@ func TestWorkLeaseOnlyTheCallsWriteHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	sources, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil || len(sources) != 3 {
+	if err != nil || len(sources) != 4 {
 		t.Fatal(len(sources), err)
 	}
 	for _, source := range sources {
@@ -302,7 +302,7 @@ func TestWorkLeaseCallsPreserveEarlierLeases(t *testing.T) {
 	db, fence := activeWorkLeaseForRelease(t)
 	ctx := t.Context()
 	rewindWorkQueueCallsFixture(t, db)
-	const rows = `SELECT to_jsonb(l)-'repository' FROM portal_work_leases l WHERE fence=$1`
+	const rows = `SELECT to_jsonb(l)-'repository'-'review_event'-'hosting_period'-'hosting_revision' FROM portal_work_leases l WHERE fence=$1`
 	var before, after map[string]any
 	if err := db.QueryRow(ctx, rows, fence).Scan(&before); err != nil || len(before) != 17 {
 		t.Fatalf("the rewound window is not the earlier one: %v, %v", before, err)
@@ -323,7 +323,7 @@ func TestWorkLeaseCallsPreserveEarlierLeases(t *testing.T) {
 		}
 	}
 	var unnamed bool
-	if err := db.QueryRow(ctx, `SELECT repository IS NULL AND released_at IS NULL FROM portal_work_leases WHERE fence=$1`, fence).Scan(&unnamed); err != nil || !unnamed {
+	if err := db.QueryRow(ctx, `SELECT num_nonnulls(repository,released_at,review_event,hosting_period,hosting_revision)=0 FROM portal_work_leases WHERE fence=$1`, fence).Scan(&unnamed); err != nil || !unnamed {
 		t.Errorf("an earlier window was given a repository: %v", err)
 	}
 	for _, function := range append(workQueueCallNames(), workLeaseFunctions...) {

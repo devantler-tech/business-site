@@ -28,7 +28,13 @@
         {{else if .PracticeAvailable}}<a class="operator-secondary" href="{{root}}/operator/practice/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}Practice requests{{end}}</a>{{end}}
       {{- end}}
     </div>
-{{with .WebsiteAlerts}}{{/* cspell:words hjemmesider hjemmesiden svaret siden tjekket */}}<section class="mail-attention" id="hosted-websites" aria-labelledby="website-alerts-title">
+{{with .WaitingCustomers}}{{/* cspell:words godkendes kontaktoplysninger kunder nyt siden skal ventet */}}<section class="payment-attention" id="waiting-customers" aria-labelledby="waiting-customers-title">
+  <h2 id="waiting-customers-title">{{if eq $.Lang `da`}}Nye kunder, der skal godkendes{{else}}New customers to approve{{end}}</h2>
+  <p>{{if eq $.Lang `da`}}De kan ikke få et tilbud, før du har godkendt dem.{{else}}They can’t get an offer before you approve them.{{end}}</p>
+  <ul>
+  {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#approve-customer">{{.Title}}</a>{{with .Name}}, {{.}}{{end}}: {{if eq $.Lang `da`}}har ventet siden{{else}}waiting since{{end}} <time datetime="{{.Since.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Since.UTC $.Lang}}</time></li>
+  {{end}}</ul>
+</section>{{end}}{{with .WebsiteAlerts}}{{/* cspell:words hjemmesider hjemmesiden svaret siden tjekket */}}<section class="mail-attention" id="hosted-websites" aria-labelledby="website-alerts-title">
   <h2 id="website-alerts-title">{{if eq $.Lang `da`}}Hjemmesider, du skal se på{{else}}Websites that need attention{{end}}</h2>
   <ul>{{range .}}<li>
     <a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#hosted-website">{{.Address}}</a>
@@ -131,6 +137,27 @@
     <dd class="request-brief">{{.Brief}}</dd>
   </div>
 </dl>
+{{- end}}
+{{- /* cspell:words Agentens */ -}}{{range .WorkStops}}
+<section>
+  <h2>{{if eq $.Lang "da"}}Arbejdet venter på dig{{else}}Work is waiting for you{{end}}</h2>
+  <p><strong>{{.Label $.Lang}}</strong></p>
+  {{if .Task}}<p>{{if eq $.Lang "da"}}Opgave{{else}}Task{{end}} <code>{{.Task}}</code></p>{{end}}
+  <p>{{if eq $.Lang "da"}}Agentens besked{{else}}Agent's note{{end}}</p>
+  <blockquote class="request-brief">{{.Explanation}}</blockquote>
+  <form class="operator-form pace-review-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/work-answer">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="key" value="{{.Key}}">
+    <input type="hidden" name="seen" value="{{.Sequence}}">
+    <input type="hidden" name="task" value="{{.Task}}">
+    <label>{{if eq $.Lang "da"}}Hvis du siger nej, så skriv hvorfor. Kunden ser dit svar (højst 300 tegn).{{else}}If you say no, explain why. The customer will see your reply (up to 300 characters).{{end}}
+    <input name="reply" type="text" maxlength="300" required>
+    </label>
+    <button class="operator-secondary" type="submit" name="answer" value="no">{{if eq $.Lang "da"}}Sig nej{{else}}Say no{{end}}</button>
+    <button type="submit" name="answer" value="yes" formnovalidate>{{if eq $.Lang "da"}}Fortsæt arbejdet{{else}}Go ahead{{end}}</button>
+  </form>
+</section>
 {{- end}}
 {{- with .PaceReview}}
 {{if or .CanPause (eq .Kind `held`)}}

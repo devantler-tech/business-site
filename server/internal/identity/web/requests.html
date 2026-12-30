@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words afviser lidt oprettet bekræftelse betalingsudbyderen Betalingslinket linket tilgængeligt bestilles fakturaland landet forkert almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter regnskab */}}
+<!doctype html>{{/* cspell:words melde forventer sagt afviser lidt oprettet bekræftelse betalingsudbyderen Betalingslinket linket tilgængeligt bestilles fakturaland landet forkert almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter regnskab */}}
 {{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
 {{$featureReceipt := and (eq .View `receipt`) .Request.ProjectOrder -}}
@@ -12,7 +12,9 @@
 <nav class="project-breadcrumb" aria-label="{{if eq .Lang `da`}}Placering{{else}}Location{{end}}"><a href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang "da"}}Dine forespørgsler{{else}}Your requests{{end}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1 {{- if $picker}} id="request-heading" {{end}}>{{if $picker}}{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}{{else if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request a proposal{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $ordered $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}
 <a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a></div>{{end}}{{if .Client}}{{template "client-workspace-name" .}}{{end}}
 {{if $offerReady}}<div class="offer-review-entry"><p class="project-stage">{{.ReceiptStage}}</p>{{if $serviceArea}}{{template "checkout-service-area" .}}{{template "accepted-payment-methods" .}}{{end}}{{if $orderGuidance}}{{template "before-order" .}}{{end}}{{template "review-current-offer" .}}</div>
-{{else if $picker}}<p id="request-paths">{{if eq .Lang `da`}}Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt.{{else}}Choose a new project to request a proposal. With an active, paid Pace plan, we can work on features for an existing project.{{end}}</p>
+{{else if $picker}}<p id="request-paths">{{if .ReportFaults}}
+{{if eq .Lang "da"}}Vælg dit projekt for at melde en fejl eller bede om en ny funktion. Beskriv, hvad der sker, og hvad du forventer. Vælg et nyt projekt for at bede om et tilbud.{{else}}Choose your project to report a fault or ask for a new feature. Describe what happens and what you expect. Choose a new project to ask for a proposal.{{end}}
+{{else if eq .Lang `da`}}Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt.{{else}}Choose a new project to request a proposal. With an active, paid Pace plan, we can work on features for an existing project.{{end}}</p>
 {{else if and .Intro (not (or .LeadWithAcceptance $declined $ordered $tracking $featureReceipt $editableReceipt .Review)) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{if eq .Lang `da`}}Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.{{else}}Tell us about your project. You can decide when you receive a proposal.{{end}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .FormError `invalid`}}{{if .InputErrors.HasFields}}{{template "request-corrections" .}}{{else}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen.{{else}}The request was not saved. Complete all fields within the shown limits and try again.{{end}}</p>{{end}}{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig.{{else}}You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished.{{end}}</p>{{end}}
@@ -66,8 +68,22 @@
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
 {{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}{{if or $ordered (not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering))}}<h2>{{.ReceiptStage}}</h2>
 {{- end}}
-{{- if and $featureReceipt (not .Request.Closed)}}
+{{- range .WorkReplies}}
+{{- if .Reply}}
+<p><strong>{{if eq $.Lang "da"}}Vi har sagt nej til opgaven.{{else}}We’ve declined this work.{{end}}</strong> {{.Reply}}</p>
+{{- else if .NeedsPace}}
+<p>{{if eq $.Lang "da"}}Det er en ny funktion. Vi venter på dit valg.{{else}}This is a new feature. We’re waiting for your choice.{{end}}
+  {{with $.PaceProject}}<a href="{{root}}/requests/{{.Request}}?lang={{$.Lang}}">{{if eq $.Lang "da"}}Vælg Pace på projektet{{else}}Choose Pace on your project{{end}}</a>
+  {{if eq $.Lang "da"}}eller{{else}}or{{end}}{{end}}
+  <a href="{{root}}/requests/new?lang={{$.Lang}}">{{if eq $.Lang "da"}}Bed om et tilbud{{else}}Ask for a proposal{{end}}</a>.</p>
+{{- end}}
+{{- end}}
+{{- if and $featureReceipt (not .Request.Closed) (not .WorkReplies)}}
+{{- if .ReportFaults}}
+<p>{{if eq .Lang "da"}}Hosting dækker fejl i det, vi har aftalt. Nye funktioner kræver Pace eller et særskilt tilbud.{{else}}Hosting covers faults in the work we agreed on. New features need Pace or a separate proposal.{{end}}</p>
+{{- else}}
 <p>{{if eq .Lang `da`}}Vi gennemgår hvert ønske, før vi går i gang. Arbejdet kræver et aktivt, betalt Pace-abonnement.{{else}}We review each request before we start. The work requires an active, paid Pace plan.{{end}}</p>
+{{- end}}
 {{- end}}
 {{- if $editableReceipt}}
 <p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{if eq .Lang `da`}}Rediger forespørgsel{{else}}Edit request{{end}}</a></p>
@@ -111,10 +127,14 @@
 {{if and .PaceProject .Request.Ordered}}
 <section id="pace-queue" aria-labelledby="pace-queue-title">
   <div class="request-history-heading">
-    <h2 id="pace-queue-title">{{if eq .Lang `da`}}Pace-kø{{else}}Pace queue{{end}} · {{.PaceProject.Title}}</h2>
-    <a class="button" href="{{root}}/requests/new?lang={{.Lang}}&amp;project={{.Request.ID}}">{{if eq .Lang `da`}}Tilføj et ændringsønske{{else}}Add a feature{{end}}</a>
+    <h2 id="pace-queue-title">{{if .ReportFaults}}{{if eq .Lang "da"}}Opgaver{{else}}Requests{{end}}{{else if eq .Lang `da`}}Pace-kø{{else}}Pace queue{{end}} · {{.PaceProject.Title}}</h2>
+    <a class="button" href="{{root}}/requests/new?lang={{.Lang}}&amp;project={{.Request.ID}}">{{if .ReportFaults}}{{if eq .Lang "da"}}Meld en fejl eller bed om en ny funktion{{else}}Report a fault or ask for a feature{{end}}{{else if eq .Lang `da`}}Tilføj et ændringsønske{{else}}Add a feature{{end}}</a>
   </div>
+  {{if .ReportFaults}}
+  <p>{{if eq .Lang "da"}}Du kan have 10 åbne forespørgsler på tværs af dine projekter. Hosting dækker fejl. Pace dækker nye funktioner.{{else}}You can have 10 open requests across your projects. Hosting covers fixes. Pace covers new features.{{end}}</p>
+  {{else}}
   <p>{{if eq .Lang `da`}}Du kan have 10 åbne ændringsønsker på tværs af dine projekter. Vi gennemgår hvert ønske og arbejder på ét ad gangen, når du har et aktivt, betalt Pace-abonnement.{{else}}You can have 10 open feature requests across your projects. We review each request and work on one at a time with an active, paid Pace plan.{{end}}</p>
+  {{end}}
   {{with .PaceRequests}}
   <ul class="request-list client-request-history" role="list">
     {{range .}}<li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">

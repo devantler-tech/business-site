@@ -688,7 +688,7 @@ func TestWorkLeaseClassesPreserveEarlierLeases(t *testing.T) {
 	if _, err := insertFixtureEarlierWorkLease(ctx, db, time.Minute); err != nil {
 		t.Fatal("record a lease under the earlier schema", err)
 	}
-	const rows = `SELECT jsonb_agg(to_jsonb(l)-'class'-'turn'-'authorization_id'-'order_id'-'addon_id'-'charge_period'-'repository' ORDER BY fence)::text FROM portal_work_leases l`
+	const rows = `SELECT jsonb_agg(to_jsonb(l)-'class'-'turn'-'authorization_id'-'order_id'-'addon_id'-'charge_period'-'repository'-'review_event'-'hosting_period'-'hosting_revision' ORDER BY fence)::text FROM portal_work_leases l`
 	var before, after string
 	if err := db.QueryRow(ctx, rows).Scan(&before); err != nil || strings.Contains(before, "class") || strings.Count(before, `"fence"`) != 2 {
 		t.Fatalf("the rewound lease is not the earlier one: %s, %v", before, err)
@@ -709,7 +709,7 @@ func TestWorkLeaseClassesPreserveEarlierLeases(t *testing.T) {
 	if err := db.QueryRow(ctx, rows).Scan(&after); err != nil || before != after {
 		t.Fatalf("the upgrade changed an earlier lease: %s, %s, %v", before, after, err)
 	}
-	if err := db.QueryRow(ctx, `SELECT bool_and(class='project' AND turn=fence AND num_nonnulls(authorization_id,order_id,addon_id,charge_period)=0) FROM portal_work_leases`).
+	if err := db.QueryRow(ctx, `SELECT bool_and(class='project' AND turn=fence AND num_nonnulls(authorization_id,order_id,addon_id,charge_period,review_event,hosting_period,hosting_revision)=0) FROM portal_work_leases`).
 		Scan(&historical); err != nil || !historical {
 		t.Fatalf("an earlier lease is not a project in its own turn: %v", err)
 	}
