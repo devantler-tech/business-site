@@ -31,7 +31,8 @@ func (s *Foundation) loadInboxAttention(ctx context.Context, p Principal, d *tri
 }
 
 type operatorTask struct {
-	Request, Title, Customer, Path, Reason, Action string
+	Request, Title, Customer, Reported, Path, Reason, Action string
+	Question                                                 *agentQuestion
 }
 
 func (d *pageData) task(title, path, reason, reasonDA, action, actionDA string) {
@@ -140,18 +141,32 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 		if err != nil {
 			return err
 		}
-		d.deliveryTasks(alerts.Deliveries)
 		if alerts.Questions, err = s.questionViews(ctx, p, "", "", true); err != nil {
 			return err
 		}
-		if alerts.InboxStops, err = s.readInboxStops(ctx, p); err != nil {
+		pauses, err := s.readWorkPauses(ctx, p, "", false)
+		if err != nil {
 			return err
 		}
-		for _, stop := range alerts.InboxStops {
-			d.alert(stop.Request, "#work-attention", stop.Label("en"), stop.Label("da"), "Answer question", "Svar på spørgsmål")
+		if len(pauses) > 0 {
+			d.GlobalPause = &pauses[0]
 		}
-		for _, question := range alerts.Questions.Open() {
-			d.alert(question.Request, "#work-questions", question.Attention("en"), question.Attention("da"), "Review question", "Se spørgsmålet")
+		if err := s.loadAgentActivity(ctx, p, d, ""); err != nil {
+			return err
+		}
+		d.deliveryTasks(alerts.Deliveries)
+		if d.Agents != nil {
+			d.agentDecisions(alerts)
+		} else {
+			if alerts.InboxStops, err = s.readInboxStops(ctx, p); err != nil {
+				return err
+			}
+			for _, stop := range alerts.InboxStops {
+				d.alert(stop.Request, "#work-attention", stop.Label("en"), stop.Label("da"), "Answer question", "Svar på spørgsmål")
+			}
+			for _, question := range alerts.Questions.Open() {
+				d.alert(question.Request, "#work-questions", question.Attention("en"), question.Attention("da"), "Review question", "Se spørgsmålet")
+			}
 		}
 		if delivery {
 			if err := s.deliveryDates(ctx, p, d); err != nil {
@@ -202,6 +217,7 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 		len(alerts.Questions.Rows) > 0 && !s.questionsReady(ctx) || !s.inboxStopsCurrent(ctx, p, alerts.InboxStops) ||
 		len(alerts.WebsiteAlerts) > 0 && !s.websiteReady(ctx) || len(alerts.CodeAttention) > 0 && !s.codeSnapshotsReady(ctx) ||
 		(len(alerts.Applications.Mistakes) > 0 || len(alerts.Applications.Unlisted) > 0) && !s.internalRegistrationReady(ctx) ||
+		d.Agents != nil && !s.agentActivityCurrent(ctx, p, d.Agents) ||
 		!s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, d.Client, "operator", s.pool) {
 		return ErrDenied
 	}
@@ -216,6 +232,9 @@ func (d *pageData) deliveryTasks(deliveries []deliveryView) {
 			en, da = "Work stopped after two failed attempts.", "Arbejdet er stoppet efter to mislykkede forsøg."
 		}
 		d.alert(delivery.Request, "#work-delivery", en, da, "Check delivery", "Tjek levering")
+		if d.Agents != nil {
+			d.deliveryDecision(delivery)
+		}
 	}
 }
 
@@ -305,7 +324,13 @@ func (d *pageData) projectTasks(rows []projectRequest, filter triageListQuery) {
 				d.task(project.Title, path, "Waiting for an offer", "Venter på tilbud", "Prepare offer", "Forbered tilbud")
 			}
 		}
-		d.OperatorTasks[len(d.OperatorTasks)-1].Customer = project.Inbox.Workspace
+		task := &d.OperatorTasks[len(d.OperatorTasks)-1]
+		task.Customer, task.Reported = project.Inbox.Workspace, project.Inbox.Reported
+		if d.Agents != nil && filter.OfferFilter == "needs-offer" {
+			task.Question = &agentQuestion{Lang: d.Lang, Ask: d.Words("Can we take on this project?", "Kan vi tage dette projekt?"),
+				Reason: task.Reason, Advice: d.Words("Check the request and the price.", "Tjek forespørgslen og prisen."),
+				Outcome: projectApprovalWords(d.Lang)}
+		}
 	}
 	if len(rows) > limit {
 		last := d.OperatorTasks[len(d.OperatorTasks)-1]

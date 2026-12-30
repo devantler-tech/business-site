@@ -129,19 +129,25 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 	if _, err := conn.Exec(ctx, queueNewCustomerMail); err != nil {
 		return errTriageStorage
 	}
-	return errors.Join(s.queueSignInMail(ctx, conn), s.sendOperatorEvents(ctx, conn, m, *portal, *to), s.sendReportMail(ctx, conn, m, *portal, *to),
+	if s.agentActivityReady(ctx) {
+		return errors.Join(s.queueSignInMail(ctx, conn), s.sendAgentMail(ctx, conn, m, *portal, *to, time.Now()))
+	}
+	return errors.Join(s.queueSignInMail(ctx, conn), s.sendOperatorEvents(ctx, conn, m, *portal, *to), s.sendReportMail(ctx, conn, m, *portal, *to, false),
 		s.sendNewCustomerMail(ctx, conn, m, *portal, *to), s.sendSignInMail(ctx, conn, m, *portal, *to))
 }
+
+// Drop reminders when a customer answers or the underlying feature is off.
+var currentOperatorEvents = ` AND ($4 OR kind NOT IN ('website-down','website-up'))
+ AND ($5 OR kind<>'website-materials')
+ AND (kind NOT IN ('request-waiting','offer-waiting') OR (kind,request_id,version) IN (` + waitingSales + `))
+ AND (kind<>'news-late' OR ($2 AND (kind,request_id,version) IN (` + lateNews + `)))
+ AND (kind NOT IN ('delivery-near','delivery-late') OR ($3 AND (kind,request_id,version) IN (` + lateDeliveries + `)))`
 
 // sendOperatorEvents leaves out a sale, news or a delivery that stopped waiting after its email was queued.
 func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
 	rows, err := conn.Query(ctx, `SELECT kind,request_id,version,last_month FROM portal_operator_mails
  WHERE request_id IS NOT NULL AND kind<>'new-customer' AND state='queued' AND retry_at<=statement_timestamp()
- AND ($4 OR kind NOT IN ('website-down','website-up'))
- AND ($5 OR kind<>'website-materials')
- AND (kind NOT IN ('request-waiting','offer-waiting') OR (kind,request_id,version) IN (`+waitingSales+`))
- AND (kind<>'news-late' OR ($2 AND (kind,request_id,version) IN (`+lateNews+`)))
- AND (kind NOT IN ('delivery-near','delivery-late') OR ($3 AND (kind,request_id,version) IN (`+lateDeliveries+`)))
+ `+currentOperatorEvents+`
  ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch, s.newsReady(ctx), s.projectProgressReady(ctx), s.websiteReady(ctx), s.websiteMaterialsReady(ctx))
 	if err != nil {
 		return errTriageStorage
@@ -175,9 +181,11 @@ func (s *Foundation) operatorEventReady(ctx context.Context, kind string) bool {
 }
 
 // sendReportMail sends one email for all the waiting reports of a kind.
-func (s *Foundation) sendReportMail(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
+func (s *Foundation) sendReportMail(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string, daily bool) error {
 	rows, err := conn.Query(ctx, `SELECT kind,array_agg(report_id ORDER BY report_id) FROM portal_operator_mails
- WHERE report_id IS NOT NULL AND state='queued' GROUP BY kind HAVING max(retry_at)<=statement_timestamp() ORDER BY kind`)
+ WHERE report_id IS NOT NULL AND state='queued'
+ AND (NOT $1 OR kind='hosting' AND NOT EXISTS (SELECT 1 FROM portal_hosting_notice_decisions d WHERE d.report_id=portal_operator_mails.report_id))
+ GROUP BY kind HAVING max(retry_at)<=statement_timestamp() ORDER BY kind`, daily)
 	if err != nil {
 		return errTriageStorage
 	}
@@ -186,7 +194,14 @@ func (s *Foundation) sendReportMail(ctx context.Context, conn *pgx.Conn, m Maile
 		return errTriageStorage
 	}
 	return sendEachMail(ctx, queued, s.ready, func(item reportMail) error {
-		return sendOperatorMessage(ctx, m, item.message(portal, to), func(set string) error {
+		message := item.message(portal, to)
+		if daily {
+			if !s.agentActivityReady(ctx) {
+				return nil
+			}
+			message = item.decisionMessage(portal, to)
+		}
+		return sendOperatorMessage(ctx, m, message, func(set string) error {
 			return recordMailOutcome(ctx, conn, `UPDATE portal_operator_mails SET `+set+` WHERE report_id=ANY($1)`, item.Reports)
 		})
 	})
@@ -198,6 +213,10 @@ func sendOperatorMessage(ctx context.Context, m Mailer, message mail.Message, up
 	if err := update(`state='unconfirmed',retry_at=clock_timestamp()`); err != nil {
 		return err
 	}
+	return sendReservedOperatorMessage(ctx, m, message, update)
+}
+
+func sendReservedOperatorMessage(ctx context.Context, m Mailer, message mail.Message, update func(set string) error) error {
 	err := m.Send(ctx, message)
 	if errors.Is(err, mail.ErrDeliveryUnconfirmed) {
 		return err

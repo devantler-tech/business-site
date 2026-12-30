@@ -58,7 +58,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/agent-activity.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -562,6 +562,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/finished", b.finishRequest)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/pace-review", b.submitPaceReview)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/work-answer", b.submitWorkAnswer)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/work-pause", b.submitWorkPause)
+	routes.handle(operatorAudience, "POST /portal/operator/work-pause", b.submitWorkPause)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/pace-release", b.submitPaceRelease)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/addon-end", b.confirmBillingEnd(true))
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/addon-removals", b.retryAddonRemovals)
@@ -1123,13 +1125,16 @@ type pageData struct {
 	CalendarConflictsEnabled                                                                                                         bool
 	TriageEnabled                                                                                                                    bool
 	OperatorMenu                                                                                                                     bool
-	OperatorTasks                                                                                                                    []operatorTask
-	ClientPreview                                                                                                                    bool
-	Workspaces                                                                                                                       []customerWorkspaceChoice
-	ClientTasks                                                                                                                      clientTaskNavigation
-	NextOffer                                                                                                                        *homeOfferAction
-	RecentRequests                                                                                                                   []homeRequestSummary
-	CompanyAvailable, CompanyClient, CompanyOrderingEnabled, CompanyTestMode                                                         bool
+	Agents                                                                                                                           *agentActivity
+	GlobalPause                                                                                                                      *workPause
+
+	OperatorTasks                                                            []operatorTask
+	ClientPreview                                                            bool
+	Workspaces                                                               []customerWorkspaceChoice
+	ClientTasks                                                              clientTaskNavigation
+	NextOffer                                                                *homeOfferAction
+	RecentRequests                                                           []homeRequestSummary
+	CompanyAvailable, CompanyClient, CompanyOrderingEnabled, CompanyTestMode bool
 }
 
 type clientTaskNavigation struct {

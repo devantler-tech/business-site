@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 56, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 56, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -422,6 +422,17 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				}); err != nil {
 					return nil, err
 				}
+			}
+		case "agent-activity.html":
+			if err := add("/portal/operator/requests/"+request.ID, func(w *httptest.ResponseRecorder, r *http.Request) error {
+				d := b.triagePage(r, []projectRequest{request}, request.ID, triageListQuery{})
+				d.TriageEnabled, d.OperatorMenu = true, true
+				d.Agents = &agentActivity{History: []agentEvent{{Date: "2026-03-02", Text: request.Brief}}}
+				d.WorkStops = []workStop{{Sequence: 4, Reason: "legal", Explanation: "Use the shop number? Personal data. | Use the shop number."}}
+				d.WorkPauses = []workPause{{Scope: "project"}, {Scope: "customer", Paused: true}, {Scope: "all"}}
+				return templates.ExecuteTemplate(w, "triage.html", d)
+			}); err != nil {
+				return nil, err
 			}
 		case "operator.html":
 			for _, path := range []string{issueReportInbox, hostingNoticeInbox} {

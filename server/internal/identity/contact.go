@@ -325,7 +325,11 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, checkout.orderURL(language(r)), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/portal/contact?lang="+language(r)+"&saved=1", http.StatusSeeOther)
+	next := "/portal/contact?lang=" + language(r) + "&saved=1"
+	if r.URL.Query().Get("draft") == "1" && b.foundation.workPauseReady(ctx) && b.foundation.requestsReady(ctx) {
+		next += "&draft=1"
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 type contactPageData struct {
@@ -338,6 +342,7 @@ type contactPageData struct {
 	CheckoutContactURL, CheckoutReturnURL                                    string
 	EUSales                                                                  bool // customers in other EU countries can order
 	EUCountries                                                              []euCountryName
+	StartRequest, DraftOpen                                                  bool
 	Saved                                                                    bool // the customer has just saved this form
 }
 
@@ -347,6 +352,10 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 	page.Title = "Your contact details"
 	page.Intro = "Keep your details together in your private client profile."
 	page.Saved = problem == "" && d.Revision > 0 && r.URL.Query().Get("saved") == "1"
+	draft := r.URL.Query().Get("draft") == "1"
+	if (page.Saved || draft) && b.foundation.workPauseReady(r.Context()) && b.foundation.requestsReady(r.Context()) {
+		page.StartRequest, page.DraftOpen = page.Saved, draft
+	}
 	page.VerificationEnabled = problem == "" && d.Revision > 0 && !d.EmailVerified && verification
 	page.Verify = "Confirm with your sign-in provider"
 	page.VerificationHelp = "Confirm your saved address if your sign-in provider has verified the same email. A different address stays unverified. This does not authorize an order."

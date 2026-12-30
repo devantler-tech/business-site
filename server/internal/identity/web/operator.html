@@ -297,18 +297,39 @@
 {{define "operator-overview"}}
 {{if not .TriageEnabled}}
 <p>{{if eq .Lang "da"}}Projekter er ikke tilgængelige.{{else}}Projects are unavailable.{{end}}</p>
-{{else if .OperatorTasks}}
+{{else}}
+{{with .GlobalPause}}
+<form method="post" class="project-next" action="{{root}}/operator/work-pause">
+  <div><strong>{{$.Words "All customers" "Alle kunder"}}</strong>{{template "agent-hold" $.Lang}}</div>
+  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+  <input type="hidden" name="lang" value="{{$.Lang}}">
+  {{template "pause-fields" .}}
+  <button type="submit" name="decision" value="continue">{{$.Words "Lift this pause" "Fjern denne pause"}}</button>
+</form>
+{{end}}
+{{if .Agents}}<h2>{{.Words "Needs you" "Kræver dit svar"}}</h2>{{end}}
+{{if .OperatorTasks}}
 <ol class="operator-tasks">
   {{range .OperatorTasks}}
   <li>
-    <div><h2>{{.Title}}</h2>
-      {{- if and .Customer (ne .Customer .Title)}}<p>{{.Customer}}</p>{{end}}<p>{{.Reason}}</p></div>
+    {{if $.Agents}}<div class="agent-note">
+      {{if .Question}}<p>{{.Title}}</p>{{else}}<h3>{{.Title}}</h3>{{end}}
+      {{- if and .Customer (ne .Customer .Title)}}<p>{{.Customer}}</p>{{end}}
+      {{with .Reported}}<p>{{$.Words "Customer’s own words" "Kundens egne ord"}} · {{.}}</p>{{end}}
+      {{with .Question}}{{template "agent-question" .}}
+        {{if .Outcome}}<p>{{.Outcome}}</p>{{else}}{{template "agent-outcomes" $.Lang}}{{end}}
+      {{else}}<p>{{.Reason}}</p><p>{{.Guidance $.Lang}}</p>{{end}}
+    </div>{{else}}<div><h2>{{.Title}}</h2>
+      {{- if and .Customer (ne .Customer .Title)}}<p>{{.Customer}}</p>{{end}}<p>{{.Reason}}</p></div>{{end}}
     <a class="button" aria-label="{{.Action}} ({{.Title}})" href="{{root}}{{.Path}}">{{.Action}}</a>
   </li>
   {{end}}
 </ol>
+{{else if .Agents}}<p>{{.Words "No questions are waiting for you." "Der er ingen spørgsmål til dig."}}</p>
 {{else}}
 <p>{{if eq .Lang "da"}}Der er ikke noget, du skal tage dig af.{{else}}Nothing needs your attention.{{end}}</p>
+{{end}}
+{{if .Agents}}{{template "agent-projects" .}}{{end}}
 {{end}}
 {{end}}
 

@@ -112,6 +112,14 @@ func accessibilityFrames(lang string, render renderDocument) {
 		ReturnedMail: []returnedEmail{{Name: "Example", Workspace: "example", Kind: "invoice"}}})
 	overview.OperatorTasks[0].Title, overview.OperatorTasks[0].Customer = "example.example.example.example.example.example.example", "Example"
 	render("operator-overview", "operator", overview)
+	title := overview.OperatorTasks[0].Title
+	overview.Agents = &agentActivity{
+		Needs: []agentNeed{{Title: title, Request: proposalRequestID, Stop: workStop{Sequence: 4, Reason: "legal", Explanation: "Show this number? Private. | Ask first."}}},
+		Projects: []agentProject{{Title: title, Customer: "Example", Request: proposalRequestID, Delayed: true,
+			Now: title, Next: title, Recent: title, Last: "2026-03-02", Website: "https://example.invalid/"}},
+	}
+	overview.agentDecisions(triagePageData{})
+	render("agent-overview", "operator", overview)
 	contact := b.contactPage(r, contactData{}, "invalid", false)
 	contact.FieldErrors = contactFieldErrors(nil)
 	render("contact-errors", "contact", contact)

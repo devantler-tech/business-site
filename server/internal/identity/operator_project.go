@@ -40,6 +40,8 @@ func (p triagePageData) ProjectStep() projectStep {
 			state = label("Work is waiting for you", "Arbejdet venter på dig")
 		}
 		return step(state, "work-answer", "Answer question", "Svar på spørgsmål")
+	case p.WorkPaused():
+		return step(label("Work is on hold", "Arbejdet er sat på pause"), "work-pause", "Review pauses", "Se pauser")
 	case len(p.WorkStops) > 0:
 		return step(state, "project", "Read request", "Læs forespørgsel")
 	case len(p.Questions.Open()) > 0:
