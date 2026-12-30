@@ -18,6 +18,12 @@ func TestApplyPaceChangePreservesOtherItemsAndRecoversALostReply(t *testing.T) {
 	if err == nil {
 		t.Fatal("a lost response was treated as confirmed")
 	}
+	if applied, err := fixture.client.AppliedPaceChange(t.Context(), "sub_pace", "ORDER"); err != nil || applied != fixture.change.Agreement {
+		t.Fatalf("Stripe's own record of the change was not read: %q, %v", applied, err)
+	}
+	if applied, err := fixture.client.AppliedPaceChange(t.Context(), "sub_pace", "OTHER"); !errors.Is(err, ErrPaceSubscriptionChanged) || applied != "" {
+		t.Fatalf("read another order's subscription: %q, %v", applied, err)
+	}
 	if err := fixture.client.ApplyPaceChange(t.Context(), fixture.change, fixture.clock); err != nil {
 		t.Fatal("the already applied change did not reconcile", err)
 	}

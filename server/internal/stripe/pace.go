@@ -260,6 +260,24 @@ func (c *Client) ApplyPaceChange(ctx context.Context, change PaceChange, clock f
 	return c.verifyPaceReceipt(ctx, updated, change, after, newTier, clock(), live)
 }
 
+// AppliedPaceChange reads which agreement the portal last applied to its own
+// subscription, also when the reply to that change was lost. The marker and the
+// lines change in one call. It is empty when there is none.
+func (c *Client) AppliedPaceChange(ctx context.Context, subscription, order string) (string, error) {
+	live, known := c.paceLiveMode()
+	if !known || !subscriptionID.MatchString(subscription) || order == "" {
+		return "", ErrPaceSubscriptionChanged
+	}
+	var current paceSubscription
+	if err := c.call(ctx, http.MethodGet, "/v1/subscriptions/"+subscription, url.Values{"expand[]": {"items.data.price.product"}}, "", &current); err != nil {
+		return "", err
+	}
+	if current.ID != subscription || current.LiveMode == nil || *current.LiveMode != live || current.Metadata["portal_order"] != order {
+		return "", ErrPaceSubscriptionChanged
+	}
+	return current.Metadata["portal_pace_change"], nil
+}
+
 func samePaceBase[V comparable](before, after map[string]V, oldTier, newTier string) bool {
 	return maps.Equal(withoutPaceLine(before, oldTier), withoutPaceLine(after, newTier))
 }
