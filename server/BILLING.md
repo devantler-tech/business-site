@@ -36,6 +36,22 @@ rate from Stripe and verifies that the rate is active, inclusive, 25% and in
 Test mode with a single read-only API request. A successful checkout and signed
 webhook are verified under Platform #7239.
 
+The standalone `--verify-company-stripe-checkout-projection` takes the same file.
+It opens test payment pages for private and business customers in Danish and English.
+It checks one-time prices and monthly hosting with and without add-ons. For a company
+in another EU country it sends the reverse charge invoice footer. The fictional customer
+stays in Stripe's sandbox after the check. The email address uses `example.com`.
+
+The check reads each open session back from Stripe. It checks the reference, Test mode,
+currency, payment type and amount due. Hosting costs nothing at checkout, so it checks
+the monthly prices separately. It closes each page even after a failure or cancellation.
+It makes no payment, opens no browser and sends no email.
+
+The restricted test key needs read access to Tax Rates and read and write access to
+Checkout Sessions and Customers. A refusal names the step. The check tries the other
+orders and reports all failures, including any page it could not close. It has 90 seconds
+and prints one receipt line on success.
+
 The standalone `--verify-company-stripe-pace-projection` takes the same file and proves the
 portal's Pace changes against Stripe itself. It creates a Stripe test clock with one test customer
 and three hosting subscriptions, moves the clock past three renewals, and calls the same code as
@@ -45,6 +61,61 @@ the customer and subscriptions. Two test prices stay for the next check. The key
 access to test clocks, customers, prices and subscriptions, and read access to invoices; a missing
 permission is named by its step. If everything passes except a start in the month right after the
 order, the check fails with exactly that reason.
+
+## Our own applications
+
+A repository says for itself which applications it holds, in `.github/devantler-tech.yaml` on its default
+branch. The portal registers each one in the company workspace, so nobody has to click through a request,
+an offer and an order:
+
+```yaml
+applications:
+  - key: khoist-documentation
+    title: KHoist documentation
+    product: website
+    address: https://khoist.devantler.tech/
+    pace: pace-slow
+```
+
+| Field     | Meaning                                                                    |
+|-----------|----------------------------------------------------------------------------|
+| `key`     | A name that never changes. A new key registers the application again.      |
+| `title`   | The project's name in the portal                                           |
+| `product` | The kind of application, from `offerings.json`                             |
+| `address` | Where it runs                                                              |
+| `pace`    | A Pace add-on such as `pace-slow` for new features. Leave it out for none. |
+
+The policy `portal-application-files` in `devantler-tech/.github` names the repositories that the portal may
+read, and only our own belong there. A file with a mistake registers nothing, and neither does a key that two
+repositories use. The operator's request list says which repository and which line, and so does the server's log.
+The other repositories go on.
+
+To register a new application:
+
+1. Add its repository to the policy, unless it is already there.
+2. Merge the file in that repository.
+3. Within ten minutes the project is on the request list, or the list says what to correct.
+
+The portal reads the files in the background when it starts and every ten minutes, and registers what
+is new through the same functions as the pages: a project started by the operator, the offer for an
+application that already runs, its acceptance, an internal order with 0 DKK to pay, the repository, and
+the record that we took the application over.
+The order keeps the list prices. It has no Stripe test checkout, no invoice and no charge, and it never
+counts as a customer or a sale.
+
+- It needs `PORTAL_PROJECT_CODE_IDENTITY_PROJECTION_FILE`, the identity that the token broker takes.
+- It needs `PORTAL_INTERNAL_REGISTRATION_FLAG` besides the settings for internal orders, the approval of
+  the company workspace, an operator who has signed in, and a contact on the company workspace for the
+  order confirmation. Until then it tries again every ten minutes. The portal serves in the meantime.
+- It reads what is there before each step, so it continues after an interruption, and a restart or a
+  second server registers nothing twice.
+- It leaves what a person decided. It doesn't order an offer that someone changed or withdrew, and it
+  doesn't touch a project that was closed or withdrawn. Removing an entry doesn't end its order:
+  the request list names the application until the operator ends the project or the entry is back. While any
+  file has a mistake, the list shows only the mistakes, as nobody can then say what is missing.
+  A changed title, address or Pace doesn't reach a project that is already there.
+- The records name the operator whose access it uses. The project and the record of the takeover say that
+  the portal did it automatically.
 
 ## Orders: one collection path
 
@@ -797,8 +868,9 @@ orders and answers the webhook with `404`, so Stripe retries until it is on agai
 Stripe secrets belong in the OpenBao KV-v2 `secret` mount at `apps/business-site/stripe`:
 
 - property `api-key`: a **restricted** key (`rk_live_…`) with write access to Checkout Sessions,
-  Subscriptions and, for companies in other EU countries, Customers, and read access to Invoices and
-  Tax Rates. Card Pace also needs write access to Prices, for a price nobody has agreed to before.
+  Subscriptions and, for companies in other EU countries, Customers. It needs read access to
+  Invoices, Tax Rates, Charges and Refunds. The last two let the portal check `refund.failed`.
+  Card Pace also needs write access to Prices, for a price nobody has agreed to before.
   Use an `rk_test_…` key from a Stripe sandbox for development;
 - property `webhook-secret`: the `whsec_…` signing secret of a webhook endpoint at
   `https://portal.devantler.tech/stripe/webhook`, created with API version

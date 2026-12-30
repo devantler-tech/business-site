@@ -472,8 +472,6 @@ func (s *Foundation) chargeVAT(ctx context.Context, cfg *CardBilling, client str
 	if !o.VAT.Reverse() {
 		return s.confirmVATRate(ctx, cfg)
 	}
-	checkout.TaxRate, checkout.CustomerEmail = "", ""
-	checkout.InvoiceFooter = o.VAT.invoiceFooter(lang)
 	profile, err := readBillingProfile(ctx, s.pool, client)
 	if err != nil {
 		return err
@@ -486,12 +484,16 @@ func (s *Foundation) chargeVAT(ctx context.Context, cfg *CardBilling, client str
 	if err != nil {
 		return errTriageStorage
 	}
-	checkout.Customer, err = cfg.Stripe.SaveReverseChargeCustomer(ctx, "portal-"+o.ID+"-customer-"+secret(), checkout.Customer, stripe.ReverseChargeCustomer{
-		Name: profile.Name, Email: profile.Email, Street: profile.Billing.Street, Zip: profile.Billing.Zip, City: profile.Billing.City,
-		Country: o.VAT.Country, VATNumber: o.VAT.Number, Footer: checkout.InvoiceFooter, Locale: lang,
-		Metadata: map[string]string{"portal_order": o.ID},
-	})
+	checkout.Customer, err = cfg.Stripe.SaveReverseChargeCustomer(ctx, "portal-"+o.ID+"-customer-"+secret(), checkout.Customer, o.reverseChargeCustomer(profile, lang))
 	return err
+}
+
+func (o projectOrder) reverseChargeCustomer(profile billingProfile, lang string) stripe.ReverseChargeCustomer {
+	return stripe.ReverseChargeCustomer{
+		Name: profile.Name, Email: profile.Email, Street: profile.Billing.Street, Zip: profile.Billing.Zip, City: profile.Billing.City,
+		Country: o.VAT.Country, VATNumber: o.VAT.Number, Footer: o.VAT.invoiceFooter(lang), Locale: lang,
+		Metadata: map[string]string{"portal_order": o.ID},
+	}
 }
 
 // invoiceFooter is the reverse charge statement an invoice must carry.

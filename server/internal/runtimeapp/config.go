@@ -386,7 +386,9 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	serving = true
 	stopCalendar := startIntroductionCalendar(ctx, foundation, calendarFile)
 	stopCardPace := startCardPace(ctx, foundation, c.cards)
+	stopRegistration := startInternalRegistration(ctx, foundation)
 	return foundation.StatusPage(handler), func() {
+		stopRegistration()
 		stopCalendar()
 		stopCardPace()
 		stopMail()
@@ -394,6 +396,18 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		stopPreview()
 		pool.Close()
 	}, nil
+}
+
+// startInternalRegistration registers our own applications beside the serving portal, which
+// never waits for it. The returned function stops it.
+func startInternalRegistration(ctx context.Context, foundation *identity.Foundation) func() {
+	run, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		foundation.RunInternalRegistration(run, 10*time.Minute)
+	}()
+	return func() { cancel(); <-done }
 }
 
 // linkUnifiedPreview connects the operator's customer view. It has no settings of its

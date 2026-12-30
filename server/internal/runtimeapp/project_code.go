@@ -18,26 +18,33 @@ const (
 	projectCodeAPI = "https://api.github.com"
 	// The policy with this name in devantler-tech/.github says what the portal may read.
 	projectCodeBroker, projectCodePolicy = "https://sts.platform.devantler.tech", "portal-project-code"
+	// This one names our own repositories that may list applications, and lets no customer's in.
+	applicationFilesPolicy = "portal-application-files"
 )
 
-// linkProjectCode does not read the identity at startup. Every export reads it again from
-// its confined projection, so it can be renewed while the portal runs.
+// linkProjectCode connects the portal to the repositories that each policy names. It does not
+// read the identity at startup. Every use reads it again from its confined projection, so it
+// can be renewed while the portal runs.
 func linkProjectCode(f *identity.Foundation, identityFile string) error {
 	if identityFile == "" {
 		return nil
 	}
-	client, err := projectCodeClient(identityFile)
-	if err != nil || f.LinkProjectCode(client) != nil {
+	code, err := repositoryClient(identityFile, projectCodePolicy)
+	if err != nil || f.LinkProjectCode(code) != nil {
+		return ErrConfig
+	}
+	files, err := repositoryClient(identityFile, applicationFilesPolicy)
+	if err != nil || f.LinkApplicationFiles(files) != nil {
 		return ErrConfig
 	}
 	return nil
 }
 
-func projectCodeClient(identityFile string) (*projectcode.Client, error) {
+func repositoryClient(identityFile, policy string) (*projectcode.Client, error) {
 	if os.Geteuid() <= 0 || os.Getegid() <= 0 {
 		return nil, ErrConfig
 	}
-	token, err := projectcode.Broker(projectCodeBroker, projectCodePolicy, func() (string, error) {
+	token, err := projectcode.Broker(projectCodeBroker, policy, func() (string, error) {
 		data, err := projectionBytes(identityFile)
 		if err != nil {
 			return "", ErrConfig
@@ -56,7 +63,7 @@ func VerifyProjectCode(ctx context.Context, identityFile string) error {
 	if !filepath.IsAbs(identityFile) {
 		return ErrProjectCodeVerification
 	}
-	client, err := projectCodeClient(identityFile)
+	client, err := repositoryClient(identityFile, projectCodePolicy)
 	if err != nil {
 		return ErrProjectCodeVerification
 	}
