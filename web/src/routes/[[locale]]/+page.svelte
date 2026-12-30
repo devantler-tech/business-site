@@ -1,5 +1,6 @@
 <script lang="ts">
   import CustomerScope from "#lib/CustomerScope.svelte";
+  import FilmStage from "#lib/FilmStage.svelte";
   import Shell from "#lib/Shell.svelte";
   import { statisticsEvent, statisticsEvents, type StatisticsEvent } from "../../../../src/components/business/visitor-statistics";
   import { withdrawalCopy, linkedInUrl } from "../../../../src/components/business/business-copy";
@@ -58,6 +59,15 @@
         </aside>
       </div>
     </section>
+    {#if t.film}
+      <!-- The film and the three steps tell the same story, so it can be watched or read. -->
+      <section id="process" class="section container process" aria-labelledby="process-title">
+        <div class="section-heading"><h2 id="process-title">{t.film.title}</h2><p>{t.film.text}</p></div>
+        <FilmStage locale={data.locale} />
+        <h3 class="steps-title">{t.processTitle}</h3>
+        <ol>{#each t.steps as step}<li><h4>{step.title}</h4><p>{step.text}</p></li>{/each}</ol>
+      </section>
+    {/if}
     <div class="promise container"><ul>{#each t.promise as item}<li>{item}</li>{/each}</ul></div>
     <section id="quality" data-client-quality data-engineering-quality class="quality container" aria-labelledby="quality-title">
       <div class="section-heading"><p class="eyebrow">{t.qualityEyebrow}</p><h2 id="quality-title">{t.qualityTitle}</h2><p>{t.qualityIntro}</p></div>
@@ -128,10 +138,12 @@
         <div id="products" class="portfolio-bridge"><p>{t.portfolioBridge}</p><a class="text-link" href={`${home}projects/`}>{t.portfolioLink}<span aria-hidden="true">↗</span></a></div>
       </div>
     </section>
-    <section id="process" class="section container process" aria-labelledby="process-title">
-      <div class="section-heading"><h2 id="process-title">{t.processTitle}</h2></div>
-      <ol>{#each t.steps as step}<li><h3>{step.title}</h3><p>{step.text}</p></li>{/each}</ol>
-    </section>
+    {#if !t.film}
+      <section id="process" class="section container process" aria-labelledby="process-title">
+        <div class="section-heading"><h2 id="process-title">{t.processTitle}</h2></div>
+        <ol>{#each t.steps as step}<li><h3>{step.title}</h3><p>{step.text}</p></li>{/each}</ol>
+      </section>
+    {/if}
     {#if data.faq}
       <section id="faq" class="section container faq" aria-labelledby="faq-title">
         <div class="section-heading"><h2 id="faq-title">{data.faq.title}</h2></div>
@@ -173,6 +185,7 @@
   .eyebrow { font-size: .8rem; font-weight: 600; color: var(--accent); margin-bottom: 1.2rem; }
   h1 { font-size: clamp(2.7rem, 4.5vw, 4.15rem); line-height: 1.09; }
   h1 span { display: block; }
+  .hero > * { min-width: 0; }
   .hero-intro { max-width: 550px; font-size: 1.1rem; margin-top: 1.6rem; }
   .actions { display: flex; align-items: center; gap: 1.7rem; flex-wrap: wrap; margin-top: 2rem; }
   .button { display: inline-flex; align-items: center; justify-content: center; gap: 1.5rem; min-height: 48px; padding: .85rem 1.25rem; background: var(--accent); border: 1px solid var(--accent); border-radius: 6px; color: var(--accent-ink); font-size: .92rem; font-weight: 600; text-decoration: none; }
@@ -190,19 +203,18 @@
   .developer-note { font-size: .85rem; margin-top: 1rem; }
   /* This small text lies on the background picture, where the muted colour is too faint. */
   .developer figcaption p, .developer-note { color: var(--ink); }
-  .promise { padding-block: 1.4rem; border-block: 1px solid var(--line); }
-  .promise ul { display: flex; justify-content: space-between; gap: 1rem; padding: 0; margin: 0; list-style: none; font-size: .85rem; color: var(--muted); }
+  .promise ul { display: flex; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.5rem; margin: 0; border-radius: 16px; background: var(--paper); list-style: none; font-size: .85rem; color: var(--muted); }
   .section { padding-block: 5rem; }
   .section-heading { max-width: 730px; margin-bottom: 2.5rem; }
   .section-heading p { margin-top: 1rem; }
   .quality { padding-block: 4rem; }
-  .quality-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem; }
-  .quality-columns article { padding-top: 1.2rem; border-top: 1px solid var(--line); }
+  .quality-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
+  .quality-columns article, .scope-notes > div { padding: 1.65rem; border-radius: 16px; background: var(--paper); }
   .quality-columns h3 { font-size: 1.2rem; }
   .quality-columns p { margin-top: .8rem; font-size: .95rem; }
   .quality-scope { max-width: 860px; font-size: .8rem; margin-top: 2rem; }
   .offers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
-  .offer { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; padding: 1.65rem; background: var(--card); }
+  .offer { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; padding: 1.65rem; background: var(--card); }
   .offer-description { font-size: .9rem; margin-top: .8rem; min-height: 4.5em; }
   .assessment { margin-top: 1.5rem; padding-bottom: 1.3rem; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 1.2rem; font-weight: 600; }
   .price { display: flex; flex-direction: column; margin-top: 1.5rem; }
@@ -231,11 +243,11 @@
   .addons ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem 2.5rem; margin-top: 1.2rem; padding: 0; list-style: none; }
   .addons li { font-size: .9rem; }
   .addons li span { font-size: .85rem; }
-  .scope-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; margin-top: 3rem; padding-top: 3rem; border-top: 1px solid var(--line); }
+  .scope-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-top: 3rem; }
   .scope-notes h3 { font-size: 1.2rem; }
   .scope-notes p { font-size: .9rem; margin-top: .9rem; }
-  .work-band { background: var(--paper); border-block: 1px solid var(--line); }
-  .work-example { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 0 2rem; margin-top: 1.5rem; padding-block: 1.5rem; border-block: 1px solid var(--line); }
+  .work-band { background: var(--paper); }
+  .work-example { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 0 2rem; margin-top: 1.5rem; padding: 1.65rem; border-radius: 16px; background: var(--card); }
   .work-example .eyebrow { margin-bottom: .6rem; }
   .description { font-size: .9rem; margin-top: 1rem; max-width: 640px; }
   .work-preview { grid-column: 2; grid-row: 1 / span 2; color: var(--muted); font-size: .8rem; text-decoration: none; cursor: zoom-in; }
@@ -247,15 +259,15 @@
   .portfolio-bridge p { max-width: 650px; font-size: .9rem; }
   .portfolio-bridge a { flex-shrink: 0; }
   .process ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3rem; list-style: none; counter-reset: steps; margin: 0; padding: 0; }
-  .process li { border-top: 1px solid var(--line); padding-top: 1.3rem; counter-increment: steps; }
-  .process li::before { content: counter(steps); display: block; color: var(--accent); font-size: .9rem; margin-bottom: 1rem; }
-  .process h3 { font-size: 1.15rem; }
-  .process p { font-size: .9rem; margin-top: .9rem; }
+  .steps-title { margin-block: 2.5rem 1.25rem; font-size: 1.35rem; }
+  .process li { counter-increment: steps; }
+  .process li::before { content: counter(steps); display: block; color: var(--accent); font-weight: 600; margin-bottom: .5rem; }
+  .process li :is(h3, h4) { margin: 0; font-size: 1.05rem; font-weight: 600; }
+  .process li p { font-size: .9rem; margin-top: .5rem; }
   .faq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem 3rem; }
-  .faq article { border-top: 1px solid var(--line); padding-top: 1.2rem; }
   .faq h3 { font-size: 1.1rem; }
   .faq p { font-size: .9rem; margin-top: .8rem; }
-  .contact-band { background: var(--contact); border-top: 1px solid var(--line); padding-block: 4.5rem; }
+  .contact-band { background: var(--contact); padding-block: 4.5rem; }
   .contact-band h2 { max-width: 700px; }
   .contact-band p { max-width: 650px; margin-top: 1.3rem; }
   .contact-band .contact-address { margin-top: .75rem; overflow-wrap: anywhere; }
@@ -263,7 +275,7 @@
   .copy-address[hidden] { display: none; }
   .copy-address button { padding: 0; background: none; border: 0; font-family: inherit; cursor: pointer; }
   .contact-band .contact-note { font-size: .75rem; max-width: 700px; }
-  .client-access { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 2rem; max-width: 700px; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+  .client-access { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 2rem; max-width: 700px; margin-top: 2rem; padding: 1.25rem 1.5rem; border-radius: 16px; background: var(--card); }
   .client-access h3 { font-size: 1.1rem; }
   .client-access p { margin-top: .4rem; font-size: .9rem; }
   @media (max-width: 1050px) { .hero { gap: 2rem; } .offers { gap: .75rem; } .offer { padding: 1.2rem; } }
@@ -281,7 +293,7 @@
     .quality { padding-block: 2.5rem; }
     .offer { padding: 1.5rem; }
     .offer-description { min-height: 0; }
-    .scope-notes { margin-top: 2rem; padding-top: 2rem; }
+    .scope-notes { margin-top: 2rem; }
     .contact-band { padding-block: 3rem; }
   }
   @media (max-width: 520px) { .work-example { grid-template-columns: minmax(0, 1fr) 96px; gap: 0 1rem; } .work-example h3 { font-size: 1.1rem; } .work-preview > span { font-size: .7rem; } }

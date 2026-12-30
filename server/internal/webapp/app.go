@@ -403,6 +403,10 @@ func (a *Artifact) Handler(portal http.Handler) http.Handler {
 			data = bytes.Replace(data, []byte(releaseMarker), a.releaseLink, 1)
 		}
 		contentType := mime.TypeByExtension(path.Ext(name))
+		if path.Ext(name) == ".mp4" {
+			// The production image has no list of file types, and Go does not know films by itself.
+			contentType = "video/mp4"
+		}
 		if contentType == "" {
 			contentType = "application/octet-stream"
 		}
