@@ -38,6 +38,7 @@
       <p>{data.news.intro}</p>
       <ol>{#each data.news.steps as step (step)}<li>{step}</li>{/each}</ol>
       <p>{data.news.after}</p>
+      <p>{data.news.hours}</p>
       <p>{data.news.price}</p>
     </section>
     {#if data.example}
