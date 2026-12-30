@@ -1476,6 +1476,7 @@ RETURNING request_id;
   assert.equal(project, request, "the fixture did not add hosting to this project");
 
   assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
+  await office.goto(`${portal}/operator/requests/${request}?lang=en#project-content-inventory`);
   const heading = office.getByRole("heading", { name: "Hosted records", exact: true });
   assert.equal(await heading.isVisible(), true, "the operator does not see Hosted records");
   const form = office.locator(`form[action$="/requests/${request}/content-inventory"]`);
