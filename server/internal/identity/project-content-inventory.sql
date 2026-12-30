@@ -20,6 +20,9 @@ CREATE FUNCTION public.portal_operator_project_content_inventory(
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
   SELECT coalesce(latest.status,'undecided'),coalesce(latest.revision,0)
   FROM public.portal_hosting_entitlements h
+  JOIN public.portal_memberships viewer
+    ON viewer.issuer=viewer_issuer AND viewer.subject=viewer_subject
+    AND viewer.incarnation=viewer_incarnation AND viewer.role='operator' AND NOT viewer.revoked
   LEFT JOIN LATERAL (
     SELECT i.status,i.revision FROM public.portal_project_content_inventory i
     WHERE (i.request_id,i.client_id)=(h.request_id,h.client_id)
@@ -28,8 +31,5 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
   WHERE (h.request_id,h.client_id)=(project,workspace)
     AND NOT EXISTS (SELECT 1 FROM public.portal_workspace_settings s
                     WHERE s.workspace_id=workspace AND s.closed_at IS NOT NULL)
-    AND EXISTS (SELECT 1 FROM public.portal_memberships m
-                WHERE (m.issuer,m.subject,m.incarnation)=(viewer_issuer,viewer_subject,viewer_incarnation)
-                  AND m.role='operator' AND NOT m.revoked)
 $$;
 REVOKE ALL ON FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid) FROM PUBLIC;
