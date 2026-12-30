@@ -8,6 +8,7 @@ import {
   vatPriceMarker // betterleaks:allow -- a price label, read as a LinkedIn ID beside linkedInUrl
 } from '../../../src/components/business/business-copy'
 import { createClientCopy } from '../../../src/components/business/client-copy'
+import type { Service } from '../../../src/components/business/service-navigation'
 import { createSupportingCopy } from '../../../src/components/business/supporting-copy'
 import { launchOffered } from '../../../src/data/schedule.mjs'
 
@@ -44,7 +45,7 @@ interface BusinessFrame {
   inquiryUrl: string
   statistics: boolean
   statisticsQuestion: boolean
-  websiteOffer: boolean
+  services: readonly Service[]
   allOffers: boolean
   danishJournal: boolean
   footer: { identity: string, note: string, registration: string, about: string, projects: string, contact: string }
@@ -57,7 +58,11 @@ export function businessFrame (locale: 'en' | 'da'): BusinessFrame {
     inquiryUrl: business.inquiryUrl,
     statistics: business.statisticsEnabled,
     statisticsQuestion: business.statisticsQuestion,
-    websiteOffer: business.websiteOfferEnabled,
+    services: [
+      ...(business.websiteOfferEnabled ? ['websites' as const] : []),
+      ...(business.webAppOfferEnabled ? ['web-apps' as const] : []),
+      ...(business.integrationOfferEnabled ? ['integrations' as const] : [])
+    ],
     allOffers: business.websiteOfferEnabled && business.webAppOfferEnabled && business.integrationOfferEnabled,
     danishJournal: danish.length > 0,
     footer: {

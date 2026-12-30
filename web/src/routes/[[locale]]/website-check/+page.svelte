@@ -10,7 +10,7 @@
 
 <Shell locale={data.locale} title={data.offer.title} description={data.offer.description} page="website-check">
   <main id="main" tabindex="-1" class="container offer-page">
-    <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} />
+    <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} locale={data.locale} service="websites" />
     <section aria-labelledby="look-title">
       <h2 id="look-title">{data.offer.lookTitle}</h2>
       <ul>{#each data.offer.look as item (item)}<li>{item}</li>{/each}</ul>

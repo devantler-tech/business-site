@@ -1,5 +1,6 @@
 <script lang="ts">
   import OfferInquiry from "#lib/OfferInquiry.svelte";
+  import OfferIntro from "#lib/OfferIntro.svelte";
   import OfferLinks from "#lib/OfferLinks.svelte";
   import OfferPrice from "#lib/OfferPrice.svelte";
   import Shell from "#lib/Shell.svelte";
@@ -11,12 +12,7 @@
 
 <Shell locale={data.locale} title={data.offer.title} description={data.offer.description} page="web-apps">
   <main id="main" tabindex="-1" class="container offer-page">
-    <h1>{data.offer.title}</h1>
-    <p>{data.offer.intro}</p>
-    <p class="actions">
-      <a class="inquiry" href={data.inquiry.href}>{data.offer.inquiryLabel}</a>
-      {#if data.demoHref}<a href={data.demoHref}>{data.offer.demoLabel}</a>{/if}
-    </p>
+    <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} locale={data.locale} service="web-apps" more={data.demoHref ? { href: data.demoHref, label: data.offer.demoLabel } : null} />
     <section aria-labelledby="pricing-title" data-web-app-price>
       <h2 id="pricing-title">{data.offer.priceTitle}</h2>
       <p>{data.offer.priceIntro}</p>

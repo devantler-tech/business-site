@@ -20,7 +20,6 @@ export const webAppCopy = {
     ],
     demoText: "The workshop demo shows all three. Reply as a fictional participant, see the organiser’s list change and download it as a CSV.",
     homeLink: "Explore web app development",
-    casePriceLink: "See the web app price",
   },
   da: {
     title: "Få lavet en webapp til fast pris",
@@ -43,6 +42,5 @@ export const webAppCopy = {
     ],
     demoText: "Workshopdemoen viser alle tre dele. Svar som en fiktiv deltager, se arrangørens liste ændre sig, og hent den som CSV.",
     homeLink: "Se mere om webapps",
-    casePriceLink: "Se prisen på en webapp",
   },
 } as const;
