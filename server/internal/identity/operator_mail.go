@@ -39,7 +39,7 @@ var operatorMailTexts = map[string][2]string{
 	"website-down": {"En hjemmeside svarer ikke", "En hjemmeside har ikke svaret to gange i træk."},
 	"website-up":   {"En hjemmeside svarer igen", "Hjemmesiden svarer igen."},
 	// cspell:words bekræftet materialet
-	"website-materials": {"Materialet til en hjemmeside er klart", "En kunde har bekræftet, at materialet til en hjemmeside er klart."},
+	"website-materials": {"En kunde har bekræftet materialet", "En kunde har bekræftet, at materialet til en hjemmeside er klart."},
 
 	"request":         {"Ny forespørgsel i portalen", "En kunde har sendt en ny forespørgsel."},
 	"accepted":        {"Et tilbud er accepteret", "En kunde har accepteret dit tilbud."},

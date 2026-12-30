@@ -504,6 +504,10 @@ func (v *customerViews) finish() {
 	if !strings.Contains(v.page[0], "A fictional bakery") {
 		v.t.Fatal("the customer could not read their saved website text")
 	}
+	v.submit("/requests/{id}/materials/complete", website, nil)
+	if !strings.Contains(v.page[0], `id="materials-completion-status"`) {
+		v.t.Fatal("the customer could not read their materials confirmation")
+	}
 	v.withdrawPaceChange(website)
 	v.answerQuestion(website)
 	v.deliver(website)
