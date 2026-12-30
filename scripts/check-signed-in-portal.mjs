@@ -1588,8 +1588,9 @@ async function writesNews(office, { page, request }, other) {
 /** The hours that the customer keeps in the portal are on the website's contact page, and in what search engines read. */
 async function keepsHours(office, { page, request }, other) {
   assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
+  await unfold(office);
   const address = new URL(await office.locator("#project-news + p code").innerText(), portal).href;
-  const saved = async () => JSON.parse(await call("GET", `${address}/hours`));
+  const saved = () => call("GET", `${address}/hours`);
   assert.equal((await page.goto(`${portal}/requests/${request}?lang=en`)).status(), 200);
   await unfold(page);
   await Promise.all([
