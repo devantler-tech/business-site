@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words svaret ventede annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning venter ventet arbejdsdage venligt spørgsmål hjælpe videre nyhed når frem timer endnu kundes seks
+// cspell:words overskredet hvornår snart leveres leveringsfrist leveret højst dage svaret ventede annulleret opsagt levering brug forespørgsel tilbud accepteret afvist bestilling fortrudt kunde meldt problemer ulovligt indhold indberetninger indberetning venter ventet arbejdsdage venligt spørgsmål hjælpe videre nyhed når frem timer endnu kundes seks
 
 import (
 	"context"
@@ -49,6 +49,8 @@ var operatorMailTexts = map[string][2]string{
 	"request-waiting": {"En forespørgsel venter på et tilbud", "En forespørgsel har ventet to arbejdsdage på et tilbud."},
 	"offer-waiting":   {"Et tilbud venter på svar", "Et tilbud har ventet en uge på svar. Et venligt spørgsmål kan hjælpe kunden videre."},
 	"news-late":       {"En nyhed når ikke frem til hjemmesiden", "En kundes nyhed har ventet i seks timer og er ikke på hjemmesiden endnu."},
+	"delivery-near":   {"Et projekt skal snart leveres", "Der er højst tre dage til den aftalte levering af et projekt."},
+	"delivery-late":   {"En leveringsfrist er overskredet", "Et projekt er ikke leveret til den aftalte dato. Skriv til kunden, hvornår det er klar."},
 }
 
 // EnableOperatorMail emails the operator at to about customers' actions. Without it
@@ -105,6 +107,11 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 	if _, err := conn.Exec(ctx, queueWaitingMail); err != nil {
 		return errTriageStorage
 	}
+	if s.projectProgressReady(ctx) {
+		if _, err := conn.Exec(ctx, queueDeliveryMail); err != nil {
+			return errTriageStorage
+		}
+	}
 	if s.newsReady(ctx) {
 		if _, err := conn.Exec(ctx, queueLateNewsMail); err != nil {
 			return errTriageStorage
@@ -120,13 +127,14 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 		s.sendNewCustomerMail(ctx, conn, m, *portal, *to), s.sendSignInMail(ctx, conn, m, *portal, *to))
 }
 
-// sendOperatorEvents leaves out a sale or news that stopped waiting after its email was queued.
+// sendOperatorEvents leaves out a sale, news or a delivery that stopped waiting after its email was queued.
 func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
 	rows, err := conn.Query(ctx, `SELECT kind,request_id,version,last_month FROM portal_operator_mails
  WHERE request_id IS NOT NULL AND kind<>'new-customer' AND state='queued' AND retry_at<=statement_timestamp()
  AND (kind NOT IN ('request-waiting','offer-waiting') OR (kind,request_id,version) IN (`+waitingSales+`))
  AND (kind<>'news-late' OR ($2 AND (kind,request_id,version) IN (`+lateNews+`)))
- ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch, s.newsReady(ctx))
+ AND (kind NOT IN ('delivery-near','delivery-late') OR ($3 AND (kind,request_id,version) IN (`+lateDeliveries+`)))
+ ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch, s.newsReady(ctx), s.projectProgressReady(ctx))
 	if err != nil {
 		return errTriageStorage
 	}

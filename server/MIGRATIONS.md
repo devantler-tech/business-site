@@ -1080,3 +1080,9 @@ to work events. The migration turns on no feature.
 The migration adds the website's own address and the time of the newest post it shows to the table of websites with news,
 and gives the list from v115 room for the email about a post that waits too long. Both columns are empty for the websites
 that are there. The runtime may change both. Apply v141 to both stores before deploying the runtime.
+
+## v142 tells the operator about an agreed delivery date
+
+The migration gives the list from v115 room for two emails: one when an agreed delivery date is close and one when it has
+passed. Nothing is backfilled, but a date that passed less than two weeks ago is announced once. The runtime's permissions
+don't change. Apply v142 to both stores before deploying the runtime.
