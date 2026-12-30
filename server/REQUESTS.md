@@ -330,15 +330,20 @@ read-only login. Apply [migration v140](MIGRATIONS.md#v140-records-the-code-a-cu
 - The zip has the default branch in `default/`. Each verified change has a numbered folder
   under `unfinished/` with its files and a short explanation in English and Danish. A change
   reported for review needs a matching branch in this repository and a current GitHub merge
-  reference for the two revisions. A work branch without a report uses
+  reference for the two revisions. A pull request GitHub reports as merged is covered by the
+  default folder when its merge commit is in the default revision, including squash merges.
+  Dependabot and Renovate branches are excluded. A work branch without a report uses
   `work/<request ID>/<purpose>`, where the purpose is `feature`, `fix`, `design`, `tests` or
   `docs`. Use the paid request's full ID. The branch must have changes beyond the default
   branch. The portal leaves out uncertain work and says so in the zip. It copies no discussion,
   commit messages or author details. Source files keep their contents.
 - The whole export shares the two-minute deadline and 64 MiB limit. It checks the files for
-  the credential formats listed above and refuses the download if it finds one or a private
-  settings file. Keep credentials out of the repository. The checks cannot recognize every
-  possible secret or look inside nested archives.
+  the credential formats listed above and refuses the download if the default snapshot contains
+  credentials or private settings. Unfinished snapshots that fail the rules or exceed the
+  available budget are left out and the receipt records the omission. Supported `.npmrc` settings
+  can name an HTTPS registry origin. Registry paths and login settings are refused. The daily check validates
+  the default snapshot with the same rules. Keep credentials out of the repository. The checks
+  cannot recognize every possible secret or look inside nested archives.
 - The operator sees what is missing under **Project updates** or **Status for projektet**.
   The portal records all included revisions and whether it left work out. An older download
   or a download with omissions does not count as a complete handover. The receipt records

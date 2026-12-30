@@ -88,18 +88,27 @@ func credential(value string) bool {
 	return value != "" && !strings.ContainsAny(value, " \t\r\n")
 }
 
+func (c *Client) takeTurn(ctx context.Context) bool {
+	select {
+	case c.turn <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (c *Client) releaseTurn() { <-c.turn }
+
 // Export returns the code on the repository's default branch and its revision. The same
 // revision always gives the same files.
 func (c *Client) Export(ctx context.Context, repository string) ([]byte, string, error) {
 	if !repositoryName.MatchString(repository) {
 		return nil, "", ErrUnavailable
 	}
-	select {
-	case c.turn <- struct{}{}:
-		defer func() { <-c.turn }()
-	case <-ctx.Done():
+	if !c.takeTurn(ctx) {
 		return nil, "", ErrUnavailable
 	}
+	defer c.releaseTurn()
 	token, revision, err := c.begin(ctx, repository)
 	if err != nil {
 		return nil, "", ErrUnavailable
@@ -130,29 +139,36 @@ func (c *Client) begin(ctx context.Context, repository string) (token, revision 
 }
 
 func (c *Client) get(ctx context.Context, token, path, accept string, limit int64) ([]byte, error) {
+	body, _, err := c.getCounted(ctx, token, path, accept, limit)
+	return body, err
+}
+
+// getCounted accounts for bytes read before an oversized or broken body was refused.
+func (c *Client) getCounted(ctx context.Context, token, path, accept string, limit int64) ([]byte, int64, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, 0, ErrUnavailable
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, 0, ErrUnavailable
 	}
 	defer func() { _ = res.Body.Close() }() // The bounded body is already read or refused.
 	if res.StatusCode == http.StatusNotFound {
-		return nil, errNotFound
+		return nil, 0, errNotFound
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, ErrUnavailable
+		return nil, 0, ErrUnavailable
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil || int64(len(body)) > limit {
-		return nil, ErrUnavailable
+	read := int64(len(body))
+	if err != nil || read > limit {
+		return nil, read, ErrUnavailable
 	}
-	return body, nil
+	return body, read, nil
 }
 
 type entry struct {
