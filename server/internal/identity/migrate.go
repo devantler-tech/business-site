@@ -689,6 +689,21 @@ var hostingNoticeStatementsSchema string
 //go:embed review-invitation-freshness.sql
 var reviewInvitationFreshnessSchema string
 
+//go:embed work-delivery.sql
+var workDeliverySchema string
+
+//go:embed delivery-answer.sql
+var deliveryAnswerSchema string
+
+//go:embed work-notices.sql
+var workNoticesSchema string
+
+const deliveryCalls = "public.portal_delivery_history(timestamptz)," +
+	"public.portal_apply_delivery(text,bigint,text,text,text,text,text,text,text,text,text,text,text)," +
+	"public.portal_answer_delivery(text,text,text,text,uuid,bigint,text,text,text,text,bigint,bigint)"
+
+const deliveryTables = "portal_delivery_checks,portal_delivery_answers,portal_work_notices"
+
 // runtimeGrants is the web role's complete object privilege set after the
 // migrations above, as MIGRATIONS.md documents. A migration that adds
 // or changes runtime access updates this list in the same change; web startup's
@@ -765,6 +780,8 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz)",
 	"EXECUTE ON FUNCTION " + maintenanceCalls,
 	"EXECUTE ON FUNCTION " + workQueueCalls,
+	"EXECUTE ON FUNCTION " + deliveryCalls,
+	"SELECT,INSERT,UPDATE ON portal_work_notices",
 	"EXECUTE ON FUNCTION " + paceFundedTimeFunction,
 	"EXECUTE ON FUNCTION " + workReadyReleaseFunction,
 	"EXECUTE ON FUNCTION " + projectHandoffFunctions,
@@ -836,6 +853,7 @@ var workLeaseFunctions = []string{
 	"public.portal_reviewed_work(text,text,text)",
 	"public.portal_reported_fix(text,text,timestamptz)",
 	"public.portal_reported_fix_current(public.portal_work_leases,timestamptz)",
+	deliveryEventWriter,
 	"public.portal_assign_work_lease_fence()",
 	"public.portal_require_active_work_lease()",
 	"public.portal_validate_work_lease_selection()",
@@ -949,8 +967,17 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, runtimeRole string) error 
 	return nil
 }
 
+// DeliveryVersionsReady lets the release preflight detect a conflict with the
+// four preceding versions when this series is reviewed on an older tree.
+// Keep the full immutable prefix in beforeDelivery through v156.
+func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
+
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
+	return append(beforeDelivery(), deliveryMigration())
+}
+
+func beforeDelivery() []string {
 	return append(migrationsThrough154(), projectApprovalSchema, buildRequestReviewSchema())
 }
 
@@ -1026,7 +1053,8 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 	}
 	grantee := pgx.Identifier{role}.Sanitize()
 	statements := []string{
-		"REVOKE ALL ON " + managedTables + " FROM " + grantee,
+		"REVOKE ALL ON " + managedTables + "," + deliveryTables + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + deliveryCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_lock_work_queue_revision(bigint) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_workspace_purge_state(text),public.portal_purge_closed_workspace(text,timestamptz,text,text,text) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_operator_hosting_coverage(text,text,text,text,uuid) FROM " + grantee,

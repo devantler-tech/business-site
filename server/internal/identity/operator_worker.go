@@ -13,10 +13,16 @@ const workerAPIRoot = "/work/v1"
 
 // LinkWorkers installs the public worker registrations before serving requests.
 func (s *Foundation) LinkWorkers(raw string) error {
+	return s.LinkWorkerPolicy(raw, "")
+}
+
+// LinkWorkerPolicy keeps the release system's optional public key separate
+// from every worker key. It cannot grant access to the worker API.
+func (s *Foundation) LinkWorkerPolicy(raw, proofKey string) error {
 	if s == nil || s.broker == nil || s.workers != nil || raw == "" {
 		return ErrDenied
 	}
-	workers, err := parseWorkers(s.broker.issuer, s.broker.clientID, raw)
+	workers, err := parseWorkerPolicy(s.broker.issuer, s.broker.clientID, raw, proofKey)
 	if err != nil {
 		return err
 	}
@@ -82,6 +88,7 @@ func workerLeaseResponse(lease *workLease) *workerLeaseView {
 		Language: lease.Language, CustomerTitle: lease.Title, CustomerBrief: lease.Brief,
 		Scope: lease.Scope, Deliverables: lease.Deliverables, TaskKind: lease.Kind, Task: lease.Fix,
 		Instruction: lease.Instruction, Notes: nonNil(lease.Notes),
+		DeliveryProblem: lease.DeliveryProblem,
 	}
 }
 
@@ -155,12 +162,14 @@ func (b *browser) releaseWorkForWorker(ctx context.Context, r *http.Request) (an
 		Outcome   string `json:"outcome"`
 		Note      string `json:"note"`
 		Reference string `json:"reference"`
+		Proof     string `json:"proof"`
 	}
-	if decodeWorkerInput(r, &input) != nil || !input.valid() || input.Outcome == "" || input.Note == "" {
+	if decodeWorkerInput(r, &input) != nil || !input.valid() || input.Outcome == "" || input.Note == "" ||
+		len(input.Proof) > workerapi.ProofLimit || (input.Proof != "" && input.Outcome != "ready") {
 		return nil, errOperatorInput
 	}
 	return nil, b.foundation.releaseWork(ctx, p, workRelease{
 		Fence: input.Fence, Event: *input.Event, Key: input.Key,
-		Outcome: input.Outcome, Note: input.Note, Reference: input.Reference,
+		Outcome: input.Outcome, Note: input.Note, Reference: input.Reference, Proof: input.Proof,
 	}, check)
 }

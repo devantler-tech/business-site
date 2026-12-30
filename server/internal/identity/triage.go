@@ -200,7 +200,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
  inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,`+newCustomer("q.client_id")+`,`+openProjectFeedback+`,
  COALESCE((SELECT k.kind FROM portal_asked_kinds k WHERE (k.id,k.client_id)=(q.id,q.client_id)),''),COALESCE(q.language,'')
- FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+requestStageJoins("true", "$9")+`
+ FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+requestStageJoins("true", "$9", s.deliveryReady(ctx))+`
  LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
  LEFT JOIN portal_workspaces company ON $3='' AND company.id=q.client_id AND company.id=$13
  CROSS JOIN LATERAL (
@@ -489,8 +489,18 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	if correction == nil && page.CanEnd() {
 		page.selectEnding(q)
 	}
+	if !b.practice && !b.agentView && page.Ending == nil && (id != "" || filter.Search == "" && filter.OfferFilter == "") {
+		page.Deliveries, err = b.foundation.deliveryViews(r.Context(), p, id, "", page.Lang, true)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		if id != "" && len(page.Deliveries) > 0 {
+			page.CanFinishFeature = false
+		}
+	}
 	domainEnabled := page.Order != nil && !b.practice && p.viewer == nil && b.foundation.hostedDomainReady(r.Context())
-	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 ||
+	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 || len(page.Deliveries) > 0 ||
 		!b.practice && page.Detail && b.foundation.canAnswerWork(p) && b.foundation.workQueueReady(r.Context()) {
 		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled)
 		return
@@ -660,6 +670,7 @@ func (q triageListQuery) url(path, lang string) string {
 
 type triagePageData struct {
 	pageData
+	Deliveries []deliveryView
 	triageListQuery
 	FilterUnavailable bool
 	SignUpOpen        bool

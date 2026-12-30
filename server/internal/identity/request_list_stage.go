@@ -42,6 +42,8 @@ func (s requestStage) Label(lang string) string {
 		en, da = "Delivered, hosting runs", "Leveret, hosting kører"
 	case "order-recorded":
 		en, da = "Order recorded", "Bestilling registreret"
+	case "delivery-waiting":
+		return progressAwaitInput.Label(lang)
 	case "proposal-accepted":
 		en, da = "Proposal accepted", "Tilbud accepteret"
 	case "proposal-declined":
@@ -84,8 +86,8 @@ func requestStageCase(acceptanceEnabled string, progress bool) string {
  ELSE 'request-received' END`
 }
 
-func requestStageJoins(billingEnabled, sharingEnabled string) string {
-	return ` LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
+func requestStageJoins(billingEnabled, sharingEnabled string, delivery bool) string {
+	return ` LEFT JOIN ` + requestClosures(delivery, false) + ` c ON (c.request_id,c.client_id)=(q.id,q.client_id)
  LEFT JOIN portal_orders o ON ` + billingEnabled + ` AND (o.request_id,o.client_id)=(q.id,q.client_id)
  LEFT JOIN portal_order_withdrawals w ON w.order_id=o.id
  LEFT JOIN LATERAL (
@@ -104,12 +106,21 @@ func (s *Foundation) readRequestStages(ctx context.Context, client string, reque
 	acceptance := sharing && s.acceptanceReady(ctx)
 	billing := acceptance && s.orderReady(ctx)
 	progress := billing && s.projectProgressReady(ctx)
+	delivery := s.deliveryReady(ctx)
 	ids := make([]string, 0, len(requests))
 	for _, d := range requests {
 		ids = append(ids, d.ID)
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestStageCase("$5", progress)+` FROM portal_requests q`+
-		requestLatestRevision+requestStageJoins("$3", "$4")+` WHERE q.client_id=$1 AND q.id=ANY($2)`, client, ids, billing, sharing, acceptance)
+	stage := requestStageCase("$5", progress)
+	if delivery && progress {
+		// Home and Projects only need to know whether a reply is due.
+		// The receipt reads the actual change and its current event.
+		stage = `CASE WHEN o.id IS NOT NULL AND c.request_id IS NULL AND w.order_id IS NULL AND EXISTS (
+ SELECT 1 FROM public.portal_delivery_history() d WHERE (d.request_id,d.client_id)=(q.id,q.client_id)
+ AND d.class='project' AND d.reason='' AND d.state='waiting') THEN 'delivery-waiting' ELSE ` + stage + ` END`
+	}
+	rows, err := s.pool.Query(ctx, `SELECT q.id,`+stage+` FROM portal_requests q`+
+		requestLatestRevision+requestStageJoins("$3", "$4", delivery)+` WHERE q.client_id=$1 AND q.id=ANY($2)`, client, ids, billing, sharing, acceptance)
 	if err != nil {
 		return nil, fmt.Errorf("read request list stages: %w", err)
 	}
@@ -128,7 +139,7 @@ func (s *Foundation) readRequestStages(ctx context.Context, client string, reque
 	}
 	if len(stages) != len(requests) || sharing && !s.sharingReady(ctx) ||
 		acceptance && !s.acceptanceReady(ctx) || billing && !s.orderReady(ctx) ||
-		progress && !s.projectProgressReady(ctx) || !s.requestsReady(ctx) {
+		progress && !s.projectProgressReady(ctx) || delivery && !s.deliveryReady(ctx) || !s.requestsReady(ctx) {
 		return nil, ErrDenied
 	}
 	return stages, nil

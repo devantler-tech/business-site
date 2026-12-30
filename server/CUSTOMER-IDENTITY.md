@@ -475,7 +475,8 @@ do not prove that the platform has provisioned or activated a machine identity.
 
 ### Client-work callers
 
-The six worker actions live under `/portal/operator/api/work/v1` and use the same
+Worker actions live under `/operator/api/work/v1` on the portal host
+and `/portal/operator/api/work/v1` on a shared host. They use the same
 audit admission and response checks as the operator API. A worker signs a JWT with
 its own Ed25519 key. The server verifies the exact issuer, sole audience, subject
 and expiry against `PORTAL_WORKER_SUBJECTS`. Proofs last at most five minutes.
@@ -489,8 +490,9 @@ Grant `work.claim`, `work.current`, `work.renew`, `work.release`, `work.material
 Browser sessions and administrative JWTs cannot use these calls. Worker JWTs
 cannot use administrative routes. Claims let the server choose the next item.
 Renewal and release name the returned fence, latest event and an idempotency
-key, and can write only private notes. A readiness report remains subject to
-operator verification. Neither a public-key setting nor the source API enables
+key. Notes stay private. A readiness report alone still needs operator
+verification. With `-work-proof`, the adapter also forwards an independent
+[signed receipt](WORK-PROOF.md) for a ready release. Neither a key nor the API enables
 the default-off queue or any of its work classes.
 
 `GET /materials` returns the texts that the customer sent for a website order and
@@ -552,7 +554,9 @@ Each call uses the existing versioned worker API, with the same grants, lease
 fence, idempotency key and audit checks.
 
 Configure the local MCP client to start the command with
-`-origin https://portal.example -bearer-file /path/to/worker-proof`. Use the intended
+`-origin https://portal.example -bearer-file /path/to/worker-proof`. Add `-at-root=false`
+only when the portal shares the public site's host. A failed call is never tried
+at the other address. Use the intended
 worker API HTTPS origin and an owner-private file containing that worker's
 short-lived proof. The worker's caller refreshes its own proof atomically. Use a
 separate process and proof file for each worker. The API checks issuer, audience,

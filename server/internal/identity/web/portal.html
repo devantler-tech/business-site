@@ -248,12 +248,13 @@
   {{$url := printf "%s/requests/%s?lang=%s" root .ID $.Lang}}
   <section class="project-next" aria-label="{{.Title}}">
     <div>
-      <h2><a href="{{$url}}{{if .ProjectProgress}}#project-progress{{end}}">{{if $single}}{{.Stage}}{{else}}{{.Title}}{{end}}</a></h2>
+      <h2><a href="{{$url}}{{if .AwaitingDelivery}}#work-delivery{{else if .ProjectProgress}}#project-progress{{end}}">{{if $single}}{{.Stage}}{{else}}{{.Title}}{{end}}</a></h2>
       {{if not $single}}<p>{{.Stage}}</p>{{end}}
     </div>
-    {{with .Website}}<a class="button" href="{{.Address}}" rel="noreferrer">{{$.Words "Visit website" "Se hjemmeside"}}</a>{{end}}
-    {{if .CanChange}}<a class="button operator-secondary" href="{{root}}/requests/new?lang={{$.Lang}}&amp;project={{.ID}}">{{template "ask-for-change" $.Lang}}</a>{{end}}
-    {{if and .Ordered (not .Payment)}}<a class="button operator-secondary" href="{{$url}}#order-payment">{{$.Words "See payments" "Se betalinger"}}</a>{{end}}
+    {{$waiting := .AwaitingDelivery}}{{if $waiting}}<a class="button" href="{{$url}}#work-delivery">{{$.Words "Check your project" "Tjek dit projekt"}}</a>
+    {{end}}{{with .Website}}<a {{if not $waiting}}class="button" {{end}}href="{{.Address}}" rel="noreferrer">{{$.Words "Visit website" "Se hjemmeside"}}</a>{{end}}
+    {{if .CanChange}}<a {{if not $waiting}}class="button operator-secondary" {{end}}href="{{root}}/requests/new?lang={{$.Lang}}&amp;project={{.ID}}">{{template "ask-for-change" $.Lang}}</a>{{end}}
+    {{if and .Ordered (not .Payment)}}<a {{if not $waiting}}class="button operator-secondary" {{end}}href="{{$url}}#order-payment">{{$.Words "See payments" "Se betalinger"}}</a>{{end}}
     {{with .Payment}}<a class="home-payment" href="{{$url}}#order-payment">{{$.Words "Next payment" "Næste betaling"}} <time datetime="{{.Month}}-01">{{.Date $.Lang}}</time> · {{dkk $.Lang .DKK}}</a>{{end}}
   </section>
   {{end -}}

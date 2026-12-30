@@ -3372,6 +3372,7 @@ main:has(> .intro[data-project-flow]) {
 .operator-content:not(:has(.project-views :target)):has(#project[data-first="yes"]) .project-tabs a:first-child,
 .operator-content:has(#project:target, #project :target, #asked-kind:target, #pace-review-title:target, #work-answer:target) :where(.project-tabs) [href="#project"],
 :where(.intro + section):has(#project:target) .project-tabs [href="#project"],
+:where(.intro + section):has(#work-delivery:target) .project-tabs [href="#work-delivery"],
 :where(.intro + section):has(#project-progress:target) .project-tabs [href="#project-progress"],
 :where(.intro + section):has(#project-feedback:target) .project-tabs [href="#project-feedback"],
 :where(.intro + section):has(#hosted-website:target) .project-tabs [href="#hosted-website"],

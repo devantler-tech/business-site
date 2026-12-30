@@ -135,6 +135,12 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 			}
 		}
 		d.urgentTasks(alerts)
+		var err error
+		alerts.Deliveries, err = s.deliveryViews(ctx, p, "", "", d.Lang, true)
+		if err != nil {
+			return err
+		}
+		d.deliveryTasks(alerts.Deliveries)
 		if delivery {
 			if err := s.deliveryDates(ctx, p, d); err != nil {
 				return err
@@ -180,12 +186,24 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 	}
 	if payments && !s.portalOrdersReady(ctx) || delivery && !s.inboxDeliveryReviewReady(ctx) ||
 		offers && !s.sharingReady(ctx) || windows && (!s.acceptanceReady(ctx) || !s.deliveryWindowRequired(ctx)) ||
+		len(alerts.Deliveries) > 0 && !s.deliveryReady(ctx) ||
 		len(alerts.WebsiteAlerts) > 0 && !s.websiteReady(ctx) || len(alerts.CodeAttention) > 0 && !s.codeSnapshotsReady(ctx) ||
 		(len(alerts.Applications.Mistakes) > 0 || len(alerts.Applications.Unlisted) > 0) && !s.internalRegistrationReady(ctx) ||
 		!s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, d.Client, "operator", s.pool) {
 		return ErrDenied
 	}
 	return nil
+}
+
+// cspell:words stoppet mislykkede
+func (d *pageData) deliveryTasks(deliveries []deliveryView) {
+	for _, delivery := range deliveries {
+		en, da := "We still need the customer’s answer.", "Vi mangler stadig kundens svar."
+		if delivery.State == "stopped" {
+			en, da = "Work stopped after two failed attempts.", "Arbejdet er stoppet efter to mislykkede forsøg."
+		}
+		d.alert(delivery.Request, "#work-delivery", en, da, "Check delivery", "Tjek levering")
+	}
 }
 
 func (d *pageData) urgentTasks(alerts triagePageData) {

@@ -16,7 +16,7 @@ var waitingSales = `SELECT CASE stage WHEN 'proposal-ready' THEN 'offer-waiting'
  FROM (SELECT q.id,q.started_by_operator,` + requestStageCase("true", false) + ` AS stage,
    CASE WHEN v.action='share' THEN v.proposal_version ELSE COALESCE(r.revision,0) END AS version,
    CASE WHEN v.action='share' THEN s.recorded_at ELSE COALESCE(u.recorded_at,q.submitted_at) END AS since
-  FROM (SELECT * FROM portal_requests WHERE ` + weeklyCustomer + `) q` + requestLatestRevision + requestStageJoins("true", "true") + `
+  FROM (SELECT * FROM portal_requests WHERE ` + weeklyCustomer + `) q` + requestLatestRevision + requestStageJoins("true", "true", false) + `
   LEFT JOIN portal_proposal_visibility s ON (s.request_id,s.client_id,s.event)=(q.id,q.client_id,v.event)
   LEFT JOIN portal_request_revisions u ON (u.request_id,u.client_id,u.revision)=(q.id,q.client_id,r.revision)
   WHERE NOT EXISTS (SELECT 1 FROM portal_workspace_settings x WHERE x.workspace_id=q.client_id AND x.closed_at IS NOT NULL)) waiting

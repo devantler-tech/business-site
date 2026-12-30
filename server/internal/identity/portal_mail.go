@@ -348,7 +348,8 @@ func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 	return s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
 		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m),
 			s.sendHostingNoticeReceipts(ctx, conn, m), s.sendHostingNoticeOutcomes(ctx, conn, m), s.sendHostingStatements(ctx, conn, m),
-			s.sendInvoiceMail(ctx, conn, m), s.sendOfferMail(ctx, conn, m), s.sendProgressMail(ctx, conn, m), s.sendCodeMail(ctx, conn, m), s.sendOperatorMail(ctx, conn, m), s.sendSignUpMail(ctx, conn, m))
+			s.sendInvoiceMail(ctx, conn, m), s.sendOfferMail(ctx, conn, m), s.sendProgressMail(ctx, conn, m), s.sendWorkNotices(ctx, conn, m),
+			s.sendCodeMail(ctx, conn, m), s.sendOperatorMail(ctx, conn, m), s.sendSignUpMail(ctx, conn, m))
 	})
 }
 

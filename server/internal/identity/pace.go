@@ -255,14 +255,42 @@ func (s *Foundation) checkRequestInProgress(ctx context.Context, tx pgx.Tx, clie
 	return err
 }
 
+// A reviewed repair belongs to its linked request. A separate maintenance
+// authorization identifies a task on the parent and cannot close the parent.
+const linkedDelivery = `(d.class='pace' OR (d.class='maintenance' AND d.task IS NULL AND EXISTS (
+ SELECT 1 FROM portal_requests f WHERE (f.id,f.client_id)=(d.request_id,d.client_id) AND f.project_order_id IS NOT NULL)))`
+
+// A delivered feature frees a place while its latest event says finished.
+// Preserve cancellations and permanent closures, including in past reports.
+// The monthly report supplies p.cutoff in the same statement.
+func requestClosures(delivery, monthly bool) string {
+	const permanent = `SELECT request_id,client_id,closed_at,client_subject,
+ operator_subject IS NOT NULL AS finished FROM portal_request_closures`
+	if !delivery {
+		return "(" + permanent + ")"
+	}
+	cutoff, before := "", ""
+	if monthly {
+		cutoff, before = "p.cutoff", " AND c.closed_at < p.cutoff"
+	}
+	return "(" + permanent + `
+ UNION ALL
+ SELECT d.request_id,d.client_id,d.decided_at,NULL,true
+ FROM public.portal_delivery_history(` + cutoff + `) d
+ WHERE ` + linkedDelivery + ` AND d.state='finished'
+ AND NOT EXISTS (SELECT 1 FROM portal_request_closures c
+   WHERE (c.request_id,c.client_id)=(d.request_id,d.client_id)` + before + "))"
+}
+
 // checkPaceRequestLimit holds one workspace's admission lock through commit.
 // An existing key still reaches content comparison and the original receipt.
-func checkPaceRequestLimit(ctx context.Context, tx pgx.Tx, client, key string) error {
+func checkPaceRequestLimit(ctx context.Context, tx pgx.Tx, client, key string, delivery ...bool) error {
+	closures := requestClosures(len(delivery) == 1 && delivery[0], false)
 	return refuseFullIntake(ctx, tx, errPaceRequestLimit, `SELECT NOT EXISTS (
  SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
  AND (SELECT count(*) FROM (
    SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.project_order_id IS NOT NULL
-   AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
+   AND NOT EXISTS (SELECT 1 FROM `+closures+` c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
    LIMIT $3
  ) AS open_features) = $3`, client, key, paceRequestLimit)
 }
@@ -292,7 +320,7 @@ func lockRequestIntake(ctx context.Context, tx pgx.Tx, client string) error {
 
 // readFeature reads, in the operator's request transaction, the client's
 // feature-request level and whether this request is finished.
-func readFeature(ctx context.Context, tx pgx.Tx, client, id string) (*featureState, error) {
+func (s *Foundation) readFeature(ctx context.Context, tx pgx.Tx, client, id string) (*featureState, error) {
 	f := &featureState{}
 	var err error
 	if f.Pace, err = clientPace(ctx, tx, client, time.Now()); err != nil {
@@ -300,7 +328,7 @@ func readFeature(ctx context.Context, tx pgx.Tx, client, id string) (*featureSta
 	}
 	if err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_orders o WHERE `+billsMonthly+`),
  LEAST(
-   (SELECT closed_at FROM portal_request_closures WHERE client_id=$1 AND request_id=$2),
+   (SELECT closed_at FROM `+requestClosures(s.deliveryReady(ctx), false)+` c WHERE client_id=$1 AND request_id=$2),
    (SELECT verified_at FROM portal_project_handoffs WHERE client_id=$1 AND request_id=$2)
  )`, client, id).Scan(&f.Hosting, &f.Closed); err != nil {
 		return nil, errTriageStorage
@@ -320,6 +348,9 @@ func (s *Foundation) closeRequest(ctx context.Context, p Principal, id string) e
 	if feature {
 		// Finishing an already submitted feature does not place or collect an order.
 		ready = s.proposalsReady
+		if err := s.checkFeatureWrite(ctx, tx, id, client, true); err != nil {
+			return err
+		}
 	}
 	if !ready(ctx) {
 		return ErrDenied
@@ -328,6 +359,27 @@ func (s *Foundation) closeRequest(ctx context.Context, p Principal, id string) e
 		return errTriageStorage
 	}
 	return commitProposalWrite(ctx, p, tx, ready)
+}
+
+// Reject stale forms under the request lock. A delivery decision needs its
+// current event, so the old close form cannot make it irreversible.
+func (s *Foundation) checkFeatureWrite(ctx context.Context, tx pgx.Tx, id, client string, closeForm bool) error {
+	if !s.deliveryReady(ctx) {
+		return nil
+	}
+	var conflict bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.portal_delivery_history() d
+ WHERE d.request_id=$1 AND d.client_id=$2 AND `+linkedDelivery+` AND (d.state='finished' OR $3))`,
+		id, client, closeForm).Scan(&conflict); err != nil {
+		return errTriageStorage
+	}
+	if conflict {
+		if closeForm {
+			return errProposalConflict
+		}
+		return errRequestConflict
+	}
+	return nil
 }
 
 // finishRequest is the operator's form to mark a request finished.

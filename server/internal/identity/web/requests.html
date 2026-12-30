@@ -78,7 +78,8 @@
 {{$feedback := and .Progress.Handoff (not .Progress.TakenOver)}}
 <div class="project-next">
   <div><h2>{{.ReceiptStage}}</h2>{{template "monthly-payment" .}}</div>
-  {{if and .BillingEnabled (eq .Progress.Status "awaiting-payment")}}<a class="button" href="#order-payment">{{.Words "See payments" "Se betalinger"}}</a>
+  {{if .AwaitingDelivery}}<a class="button" href="#work-delivery">{{.Words "Check your project" "Tjek dit projekt"}}</a>
+  {{else if and .BillingEnabled (eq .Progress.Status "awaiting-payment")}}<a class="button" href="#order-payment">{{.Words "See payments" "Se betalinger"}}</a>
   {{else if .Progress.Answerable}}<a class="button" href="#project-progress">{{.Words "Reply" "Svar"}}</a>
   {{else if .Progress.Website}}<a class="button" href="{{.Progress.Website.Address}}" rel="noreferrer">{{.Words "Visit website" "Se hjemmeside"}}</a>
   {{else if and $feedback (not .Progress.Feedback)}}<a class="button" href="#project-feedback">{{.Words "Give feedback" "Giv feedback"}}</a>
@@ -86,7 +87,8 @@
   {{else if .BillingEnabled}}<a class="button" href="#order-payment">{{.Words "See payments" "Se betalinger"}}</a>{{end}}
 </div>
 <nav class="project-tabs" aria-label="{{.Words `Project` `Projekt`}}">
-  <a href="#project">{{.Words "Project" "Projekt"}}</a>
+  <a href="#project">{{.Words "Project" "Projekt"}}</a>{{if .Deliveries}}
+  <a href="#work-delivery">{{.Words "What changed" "Det har vi ændret"}}</a>{{end}}
   {{if $tracking}}<a href="#project-progress">{{.Words "Updates" "Status"}}</a>{{end}}
   {{if $feedback}}<a href="#project-feedback">Feedback</a>{{end}}
   {{if $website}}<a href="#hosted-website">{{.Words "Website" "Hjemmeside"}}</a>{{end}}
@@ -98,7 +100,8 @@
 </nav>
 <div class="project-views">
 {{else if not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering)}}<h2>{{.ReceiptStage}}</h2>{{end}}
-{{- if not $ordered}}{{template "work-replies" .}}{{end}}{{- if and $featureReceipt (not .Request.Closed) (not .WorkReplies)}}
+{{- if .Deliveries}}{{template "customer-deliveries" .}}{{end}}
+{{- if not $ordered}}{{template "work-replies" .}}{{end}}{{- if and $featureReceipt (not .Request.Closed) (not .WorkReplies) (not .Deliveries)}}
 {{- if .ReportFaults}}
 <p>{{if eq .Lang "da"}}Hosting dækker fejl i det, vi har aftalt. Nye funktioner kræver Pace eller et særskilt tilbud.{{else}}Hosting covers faults in the work we agreed on. New features need Pace or a separate proposal.{{end}}</p>
 {{- else}}
@@ -166,7 +169,7 @@
 {{template "billing-end-reviews" .}}
 {{end}}
 <div class="project-pane" id="project" tabindex="-1" data-first="{{if not (or $pay $pace)}}yes{{end}}">
-{{template "work-replies" .}}{{if .PaceProject}}<p>{{template "project-change" .}}</p>{{end}}
+{{template "work-replies" .}}{{if and .PaceProject (not .AwaitingDelivery)}}<p>{{template "project-change" .}}</p>{{end}}
 {{template "order-material" .}}
 <details class="order-history order-terms"><summary>{{.Words "Request and proposal history" "Forespørgsel og tidligere tilbud"}}</summary>
 {{end -}}
@@ -1142,3 +1145,41 @@
 {{- end}}
 {{- end -}}
 {{define "project-change"}}<a class="button" href="{{root}}/requests/new?lang={{.Lang}}&amp;project={{.Request.ID}}">{{if .ReportFaults}}{{.Words "Report a fault or ask for a feature" "Meld en fejl eller bed om en ny funktion"}}{{else}}{{template "ask-for-change" .Lang}}{{end}}</a>{{end -}}
+
+{{define "customer-deliveries" -}}
+{{/* cspell:words leveret opgaven projektet ændret færdigt ændringen afsluttet åbnet fortryde påvirker fortrydelsesret galt tidligt */ -}}
+{{$da := eq .Lang "da"}}
+<section class="project-pane" id="work-delivery" tabindex="-1" aria-labelledby="work-delivery-title">
+  <h2 id="work-delivery-title">{{if $da}}Det har vi ændret{{else}}What changed{{end}}</h2>
+  {{range .Deliveries}}
+  <p>{{.Summary}}</p>
+  {{if .Confirmed}}
+  <p role="status"><a href="#project-feedback">{{$.Words "Your feedback was received" "Din feedback er modtaget"}}</a></p>
+  {{else if eq .State "reopened"}}
+  <p role="status">{{if $da}}Vi har åbnet opgaven igen.{{else}}We’ve reopened the work.{{end}}</p>
+  {{else}}
+  <p><a href="{{.URL}}" rel="noreferrer">{{if $da}}Se ændringen på hjemmesiden{{else}}See the change on the website{{end}}</a></p>
+  {{if and (eq .Class "project") (eq .State "waiting")}}
+  <form class="request-form project-feedback-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="delivery_event" value="{{.Event}}">
+    <p>{{if $da}}Tjek hele projektet. Når du bekræfter, er arbejdet afsluttet. Hvis du bad os starte tidligt, og din bestilling ikke har en månedlig pris, slutter din fortrydelsesret. Det påvirker ikke din fortrydelsesret for hosting eller Pace.{{else}}Check the whole project. Confirming completes the work. If you asked us to start early and your order has no monthly charge, your right to withdraw ends. Your rights for hosting and Pace stay the same.{{end}}</p>
+    <button type="submit" name="outcome" value="works">{{if $da}}Bekræft, at projektet er færdigt{{else}}Confirm the project is complete{{end}}</button>
+  </form>
+  {{end}}
+  <details>
+    <summary>{{if $da}}Der er et problem{{else}}Something is wrong{{end}}</summary>
+    <form class="request-form project-feedback-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="lang" value="{{$.Lang}}">
+      <input type="hidden" name="delivery_event" value="{{.Event}}">
+      <label>{{if $da}}Hvad er galt? (højst 1.000 tegn){{else}}What is wrong? (up to 1,000 characters){{end}}
+      <textarea name="details" required rows="3" maxlength="2000" data-character-limit="1000"></textarea></label>
+      <button type="submit" name="outcome" value="problem">{{if $da}}Send og åbn opgaven igen{{else}}Report the problem and reopen the work{{end}}</button>
+    </form>
+  </details>
+  {{end}}
+  {{end}}
+</section>
+{{end -}}
