@@ -1122,6 +1122,10 @@
     "sslkey",
     "attrs",
     "pgxstore",
+    "jsonschema",
+    "modelcontextprotocol",
+    "workerapi",
+    "workermcp",
     "memstore",
     "pkce",
     "portalen",
@@ -1351,6 +1355,10 @@
     "lige"
   ],
   "overrides": [
+    {
+      "filename": "server/go.mod",
+      "words": ["segmentio", "uritemplate", "yosida"]
+    },
     {
       "filename": "server/internal/webapp/app_test.go",
       "ignoreRegExpList": ["/%70ortal/sign-in", "/portal%2fsign-in", "/%2fportal"]

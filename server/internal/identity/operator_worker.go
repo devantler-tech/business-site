@@ -4,8 +4,8 @@ import (
 	"context"
 	"mime"
 	"net/http"
-	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/workerapi"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -64,24 +64,7 @@ func (b *browser) workerCall(ctx context.Context, action string) (Principal, wor
 	}, nil
 }
 
-type workerLeaseView struct {
-	Item          string    `json:"item"`
-	Class         workClass `json:"class"`
-	Fence         int64     `json:"fence"`
-	Event         int64     `json:"event"`
-	Expires       time.Time `json:"expires"`
-	TurnEnds      time.Time `json:"turnEnds"`
-	Repository    string    `json:"repository"`
-	Language      string    `json:"language"`
-	CustomerTitle string    `json:"customerTitle"`
-	CustomerBrief string    `json:"customerBrief"`
-	Scope         string    `json:"scope"`
-	Deliverables  string    `json:"deliverables"`
-	TaskKind      string    `json:"taskKind"`
-	Task          string    `json:"task"`
-	Instruction   string    `json:"instruction"`
-	Notes         []string  `json:"notes"`
-}
+type workerLeaseView = workerapi.Lease
 
 // workerLeaseResponse exposes an explicit allowlist. It omits the workspace and
 // all other fields the lease reader may need for its own decisions.
@@ -94,7 +77,7 @@ func workerLeaseResponse(lease *workLease) *workerLeaseView {
 		item = lease.Task
 	}
 	return &workerLeaseView{
-		Item: item, Class: lease.Class, Fence: lease.Fence, Event: lease.Event,
+		Item: item, Class: string(lease.Class), Fence: lease.Fence, Event: lease.Event,
 		Expires: lease.Expires, TurnEnds: lease.TurnEnds, Repository: lease.Repository,
 		Language: lease.Language, CustomerTitle: lease.Title, CustomerBrief: lease.Brief,
 		Scope: lease.Scope, Deliverables: lease.Deliverables, TaskKind: lease.Kind, Task: lease.Fix,
