@@ -1220,3 +1220,14 @@ which is never an approval. The runtime may read and add rows. It cannot change
 or delete them. Removing the workspace also removes its row. The migration turns
 on no feature and approves nobody. Apply v157 to both stores before deploying the
 runtime.
+
+## v158 keeps a new customer's answer to "Who are you?"
+
+`portal_customer_introductions` starts empty. A row holds what one new customer
+answered with the first request: private or company, name, company, CVR number,
+website and one sentence about what they do. The runtime may read and add rows. It
+cannot change or delete them, and it cannot choose the date. Removing the workspace
+also removes its row, both for an early deletion and at the end of the retention
+time. The migration asks nobody anything: the question follows
+`portal-customer-approval`, which is off. Apply v158 to both stores before deploying
+the runtime.

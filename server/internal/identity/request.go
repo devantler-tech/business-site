@@ -33,8 +33,9 @@ type projectRequest struct {
 	DeclinedVersions               []int32
 	Revision                       int
 	Editable                       bool
-	StartedByOperator              bool   // the operator started it for the customer
-	lang                           string // the language it was written in
+	StartedByOperator              bool                  // the operator started it for the customer
+	lang                           string                // the language it was written in
+	introduction                   *customerIntroduction // sent with a new customer's first request
 }
 
 // Language is the language the customer wrote in: "da", "en", or empty for a request
@@ -110,12 +111,12 @@ func requestTextIssue(text string, limit int, multiline bool) string {
 }
 
 type requestInputErrors struct {
-	Form, Project, Product, Options bool
-	Title, Brief                    string
+	Form, Project, Product, Options, Introduction bool
+	Title, Brief                                  string
 }
 
 func (e requestInputErrors) HasFields() bool {
-	return e.Project || e.Product || e.Options || e.Title != "" || e.Brief != ""
+	return e.Project || e.Product || e.Options || e.Introduction || e.Title != "" || e.Brief != ""
 }
 
 // parseProjectRequestFields reads a request form. The caller reads the extra fields itself.
@@ -215,6 +216,11 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 			return projectRequest{}, err
 		}
 		if err = s.checkRequestInProgress(ctx, tx, client, d.Key); err != nil {
+			return projectRequest{}, err
+		}
+	}
+	if d.ProjectOrder == "" {
+		if err = s.saveIntroduction(ctx, tx, client, d.introduction); err != nil {
 			return projectRequest{}, err
 		}
 	}
@@ -455,6 +461,16 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	page := b.requestPage(r, kind, receipt, rows, "")
 	page.ClientTasks = tasks
 	page.HistoryNewer, page.HistoryOlder = newer, older
+	if id != "" && receipt.Closed == nil && receipt.ProjectOrder == "" {
+		client, err := b.foundation.requestClient(ctx, p)
+		if err == nil {
+			page.AwaitsApproval, err = b.foundation.awaitsCustomerApproval(ctx, client)
+		}
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if position.ID != "" {
 		other := "da"
 		if lang == "da" {
@@ -783,11 +799,22 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = r.WithContext(ctx)
-	if _, err := b.foundation.requestClient(ctx, p); err != nil {
+	client, err := b.foundation.requestClient(ctx, p)
+	if err != nil {
 		b.render(w, r, 403, "error", "", "")
 		return
 	}
-	d, inputErrors := parseProjectRequestFields(r, false)
+	d, inputErrors := parseProjectRequestFields(r, false, introductionFields...)
+	if d.ProjectOrder == "" {
+		introduction := parseIntroduction(r.PostForm)
+		d.introduction = &introduction
+		needed, err := b.foundation.introductionNeeded(ctx, b.foundation.pool, client)
+		if err != nil {
+			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+			return
+		}
+		inputErrors.Introduction = needed && len(introduction.Errors()) > 0
+	}
 	if inputErrors != (requestInputErrors{}) {
 		if !opaqueRequestID.MatchString(d.Key) {
 			d.Key = secret()
@@ -799,6 +826,11 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 	saved, err := b.foundation.persistRequest(ctx, p, d, check)
 	if errors.Is(err, errRequestConflict) {
 		b.renderRequests(w, r, 409, "conflict", projectRequest{}, nil, "conflict")
+		return
+	}
+	if errors.Is(err, errIntroductionMissing) {
+		// The question was turned on after this form was checked.
+		b.renderNewRequest(w, r, 400, d, "invalid", requestInputErrors{Introduction: true})
 		return
 	}
 	if errors.Is(err, errRequestInProgress) {
@@ -838,6 +870,8 @@ type requestPageData struct {
 	MaterialsOffered  bool // the customer can save materials for the website order
 	View, FormError   string
 	InputErrors       requestInputErrors
+	Introduction      *customerIntroduction // a new customer is asked who they are
+	AwaitsApproval    bool                  // we have not approved this new customer yet
 	Request           projectRequest
 	Requests          []projectRequest
 	HistoryNewer      string
@@ -1144,6 +1178,10 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	page.ClientTasks = tasks
 	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
 	if err != nil {
+		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+		return
+	}
+	if page.Introduction, err = b.foundation.draftIntroduction(ctx, p, client, draft.introduction); err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}

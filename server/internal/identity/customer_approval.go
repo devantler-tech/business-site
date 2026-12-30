@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words ingen kontaktoplysninger navn ønsker virksomhed
+// cspell:words hjemmeside kunden navn privatperson ønsker virksomhed
 
 import (
 	"context"
@@ -21,6 +21,8 @@ var errCustomerNotApproved = errors.New("the customer has not been approved")
 // customerApproval is what the operator reads before a new customer is approved.
 type customerApproval struct {
 	Name, Company, CVR, Email string
+	Website, About            string // the customer's own answers
+	Private                   bool   // a private person, by their own answer
 	Summary                   string // the same and the request, in one text to copy
 }
 
@@ -64,8 +66,9 @@ func (s *Foundation) readWaitingCustomers(ctx context.Context, p Principal) ([]w
 	}
 	rows, err := s.pool.Query(ctx, `SELECT request_id,title,name,submitted_at FROM (
  SELECT DISTINCT ON (q.client_id) q.id AS request_id,`+requestCurrentTitle+` AS title,
-  coalesce(nullif(c.company,''),c.name,'') AS name,q.submitted_at
+  coalesce(nullif(c.company,''),c.name,nullif(i.company,''),i.name,'') AS name,q.submitted_at
  FROM portal_requests q`+requestLatestRevision+` LEFT JOIN portal_contacts c ON c.client_id=q.client_id
+ LEFT JOIN portal_customer_introductions i ON i.client_id=q.client_id
  WHERE NOT EXISTS (SELECT 1 FROM portal_request_closures e WHERE (e.request_id,e.client_id)=(q.id,q.client_id))
   AND (`+strings.ReplaceAll(customerOfRequestAwaitsApproval, "$2", "$1")+`)
  ORDER BY q.client_id,q.submitted_at,q.id) waiting
@@ -115,10 +118,12 @@ func (s *Foundation) readCustomerApproval(ctx context.Context, p Principal, requ
 		return nil, err
 	}
 	var approval customerApproval
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(c.name,''),coalesce(c.company,''),coalesce(c.cvr,''),coalesce(c.email,'')
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(c.name,i.name,''),coalesce(c.company,i.company,''),coalesce(c.cvr,i.cvr,''),coalesce(c.email,''),
+ coalesce(i.website,''),coalesce(i.about,''),coalesce(i.kind='private',false)
  FROM portal_requests q LEFT JOIN portal_contacts c ON c.client_id=q.client_id
+ LEFT JOIN portal_customer_introductions i ON i.client_id=q.client_id
  WHERE q.id=$1 AND (`+customerOfRequestAwaitsApproval+`)`, request.ID, previewWorkspace).
-		Scan(&approval.Name, &approval.Company, &approval.CVR, &approval.Email)
+		Scan(&approval.Name, &approval.Company, &approval.CVR, &approval.Email, &approval.Website, &approval.About, &approval.Private)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -133,12 +138,16 @@ func (s *Foundation) readCustomerApproval(ctx context.Context, p Principal, requ
 }
 
 func (a customerApproval) summary(request projectRequest, lang string) string {
-	labels := [4]string{"Name", "Company", "Email", "Request"}
+	labels := [7]string{"Name", "Company", "Email", "Request", "Website", "About", "Private person"}
 	if lang == "da" {
-		labels = [4]string{"Navn", "Virksomhed", "E-mail", "Ønsker"}
+		labels = [7]string{"Navn", "Virksomhed", "E-mail", "Ønsker", "Hjemmeside", "Om kunden", "Privatperson"}
+	}
+	name := labels[0]
+	if a.Private {
+		name = labels[6]
 	}
 	var lines []string
-	for _, line := range [][2]string{{labels[0], a.Name}, {labels[1], a.Company}, {"CVR", a.CVR}, {labels[2], a.Email}, {labels[3], request.Title}} {
+	for _, line := range [][2]string{{name, a.Name}, {labels[1], a.Company}, {"CVR", a.CVR}, {labels[2], a.Email}, {labels[4], a.Website}, {labels[5], a.About}, {labels[3], request.Title}} {
 		if line[1] != "" {
 			lines = append(lines, line[0]+": "+line[1])
 		}

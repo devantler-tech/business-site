@@ -144,6 +144,13 @@ never an approval, and neither is a flag that can't be read, a wrong value in it
 store that can't be read. A flag that was never set counts as off. Only an
 operator's own session can approve: agents and schedules have no way to do it.
 
+A new customer answers **Who are you?** in the same form as the first request, once.
+The server refuses a first request without the answers, and the form says beside each
+field what is missing. The answers stand in the summary, and they fill in contact details
+that were never saved, so nothing is typed twice when ordering. The customer saves the
+contact details themselves. After sending, the request says that a new customer is
+approved first.
+
 These count as approved already:
 
 - a customer who has ordered before

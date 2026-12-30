@@ -3221,3 +3221,8 @@ main:has(> .intro[data-project-flow]) {
 .customer-approval :where(textarea) { width: 100%; }
 .customer-approval :where(button) { justify-self: start; }
 .customer-approval :where([hidden]) { display: none; }
+
+/* Without CSS support for :has both fields stay visible, and a private person leaves them empty. */
+.request-introduction { margin-block: 0 2rem; }
+.request-introduction :where(input) { max-width: 34rem; }
+.request-introduction:has(option[value="private"]:checked) .introduction-company { display: none; }

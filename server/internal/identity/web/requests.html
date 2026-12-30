@@ -26,6 +26,7 @@
 {{$bad_product := .InputErrors.Product -}}
 {{$bad_title := .InputErrors.Title -}}
 {{$bad_brief := .InputErrors.Brief -}}
+{{template "request-introduction" . -}}
 <div class="request-composer">
 <div class="request-composer-brief">
 <h2>{{if eq .Lang `da`}}Dit projekt{{else}}Your project{{end}}</h2>
@@ -67,6 +68,9 @@
 </form>
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
 {{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}{{if or $ordered (not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering))}}<h2>{{.ReceiptStage}}</h2>
+{{- end}}
+{{- if .AwaitsApproval}}{{/* cspell:words aftalt */}}
+<p id="customer-approval-pending">{{if eq .Lang "da"}}Du er ny kunde hos os, så vi godkender dig først. Intet er aftalt, og du betaler ikke noget, før du har sagt ja til et tilbud.{{else}}You are a new customer, so we approve you first. Nothing is agreed, and you pay nothing before you say yes to an offer.{{end}}</p>
 {{- end}}
 {{- range .WorkReplies}}
 {{- if .Reply}}
@@ -523,12 +527,31 @@
 {{- end -}}
 {{define "review-current-offer"}}<form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-review"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><button type="submit">{{if .CanAccept}}{{if eq .Lang `da`}}Gennemgå før accept{{else}}Review before accepting{{end}}{{else}}{{if eq .Lang `da`}}Gennemgå tilbuddet{{else}}Review proposal{{end}}{{end}}</button></form>{{end -}}
 {{define "checkout-service-area"}}<p id="checkout-service-area">{{if eq .Lang `da`}}Jeg tilbyder ydelser til kunder i Danmark og resten af EU. Projekter uden for EU kræver en særskilt vurdering, før jeg kan give et tilbud.{{else}}I offer services to customers in Denmark and the rest of the EU. Projects outside the EU need a separate assessment before I can make an offer.{{end}}</p>{{end -}}
+{{define "request-introduction"}}{{$da := eq .Lang "da"}}{{with .Introduction}}{{/* cspell:words forening godkender hjemmeside hvem kunder laver nummer privatperson spørger sætning virksomheder virksomhedens */}}
+{{$bad_kind := .Correction "introduction-kind" $.Lang}}{{$bad_name := .Correction "introduction-name" $.Lang}}{{$bad_company := .Correction "introduction-company" $.Lang}}{{$bad_cvr := .Correction "introduction-cvr" $.Lang}}{{$bad_website := .Correction "introduction-website" $.Lang}}{{$bad_about := .Correction "introduction-about" $.Lang -}}
+<fieldset class="contact-billing request-introduction" aria-describedby="introduction-help">
+<legend>{{if $da}}Hvem er du?{{else}}Who are you?{{end}}</legend>
+<p id="introduction-help">{{if $da}}Vi godkender nye kunder, før vi giver et tilbud. Vi spørger kun én gang, og kun vi ser dine svar.{{else}}We approve new customers before we make an offer. We only ask once, and only we see your answers.{{end}}</p>
+<label for="introduction-kind">{{if $da}}Du skriver som{{else}}You are writing as{{end}}</label><select id="introduction-kind" name="introduction_kind" {{if $bad_kind}} aria-invalid="true" aria-describedby="introduction-kind-error" {{end}} required>
+<option value="">{{if $da}}Vælg{{else}}Choose{{end}}</option>
+{{if eq .Kind "company"}}<option value="company" selected>{{if $da}}Virksomhed eller forening{{else}}A company or organization{{end}}</option>{{else}}<option value="company">{{if $da}}Virksomhed eller forening{{else}}A company or organization{{end}}</option>{{end}}
+{{if eq .Kind "private"}}<option value="private" selected>{{if $da}}Privatperson{{else}}A private person{{end}}</option>{{else}}<option value="private">{{if $da}}Privatperson{{else}}A private person{{end}}</option>{{end}}</select>{{with $bad_kind}}<p class="form-error" id="introduction-kind-error">{{.}}</p>{{end}}
+<label for="introduction-name">{{if $da}}Dit navn{{else}}Your name{{end}}</label><input id="introduction-name" name="introduction_name" value="{{.Name}}" autocomplete="name" maxlength="120" {{if $bad_name}} aria-invalid="true" aria-describedby="introduction-name-error" {{end}} required>{{with $bad_name}}<p class="form-error" id="introduction-name-error">{{.}}</p>{{end}}
+<div class="introduction-company">
+<label for="introduction-company">{{if $da}}Virksomhedens navn{{else}}Company name{{end}}</label><input id="introduction-company" name="introduction_company" value="{{.Company}}" autocomplete="organization" maxlength="160" {{if $bad_company}} aria-invalid="true" aria-describedby="introduction-company-error" {{end}} >{{with $bad_company}}<p class="form-error" id="introduction-company-error">{{.}}</p>{{end}}
+<label for="introduction-cvr">{{if $da}}CVR-nummer (kun danske virksomheder){{else}}CVR number (Danish companies only){{end}}</label><input id="introduction-cvr" name="introduction_cvr" value="{{.CVR}}" inputmode="numeric" maxlength="16" {{if $bad_cvr}} aria-invalid="true" aria-describedby="introduction-cvr-error" {{end}} >{{with $bad_cvr}}<p class="form-error" id="introduction-cvr-error">{{.}}</p>{{end}}
+</div>
+<label for="introduction-website">{{if $da}}Hjemmeside, hvis du har en{{else}}Website, if you have one{{end}}</label><input id="introduction-website" name="introduction_website" value="{{.Website}}" autocomplete="url" inputmode="url" maxlength="200" {{if $bad_website}} aria-invalid="true" aria-describedby="introduction-website-error" {{end}} >{{with $bad_website}}<p class="form-error" id="introduction-website-error">{{.}}</p>{{end}}
+<label for="introduction-about">{{if $da}}Hvad laver du? Skriv én sætning{{else}}What do you do? Write one sentence{{end}}</label><input id="introduction-about" name="introduction_about" value="{{.About}}" maxlength="300" {{if $bad_about}} aria-invalid="true" aria-describedby="introduction-about-error" {{end}} required>{{with $bad_about}}<p class="form-error" id="introduction-about-error">{{.}}</p>{{end}}
+</fieldset>{{end}}{{end -}}
 {{define "request-corrections" -}}
 <div class="request-corrections" id="request-corrections" role="region" aria-labelledby="request-corrections-title" tabindex="-1">
   <h2 id="request-corrections-title">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt{{else}}Your request was not saved{{end}}</h2>
   {{if .InputErrors.Form}}<p>{{if eq .Lang `da`}}Gennemgå forespørgslen, og indsend den igen.{{else}}Review your request and submit it again.{{end}}</p>{{end}}
   {{with .InputErrors}}
   <ul>
+    {{- with $.Introduction}}{{range .Errors}}
+    <li><a href="#{{.Input}}">{{.Text $.Lang}}</a></li>{{end}}{{end}}
     {{if .Project}}<li><a id="request-project-error" href="{{if $.ProjectOptions}}#request-project{{else}}#request-product{{end}}">{{if eq $.Lang `da`}}Vælg et tilgængeligt projekt.{{else}}Choose an available project.{{end}}</a></li>{{end}}
     {{if .Product}}<li><a id="request-product-error" href="#request-product">{{if eq $.Lang `da`}}Vælg en opgavetype.{{else}}Choose a type of work.{{end}}</a></li>{{end}}
     {{with .Title}}<li><a id="request-title-error" href="#request-title">{{if eq . `length`}}{{if eq $.Lang `da`}}Forkort titlen til højst 120 tegn.{{else}}Shorten the title to 120 characters.{{end}}{{else if eq . `characters`}}{{if eq $.Lang `da`}}Skriv titlen på én linje.{{else}}Enter the title on one line.{{end}}{{else}}{{if eq $.Lang `da`}}Skriv en titel.{{else}}Enter a title.{{end}}{{end}}</a></li>{{end}}

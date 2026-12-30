@@ -204,6 +204,7 @@ func TestTheRequestListBeginsWithTheCustomersWhoWait(t *testing.T) {
 
 func rewindCustomerApprovalsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, `DROP TABLE public.portal_customer_approvals;
- DELETE FROM portal_schema_version WHERE version=157;`)
+	fixtureExec(t, owner, `DROP TABLE public.portal_customer_introductions;
+ DROP TABLE public.portal_customer_approvals;
+ DELETE FROM portal_schema_version WHERE version>=157;`)
 }

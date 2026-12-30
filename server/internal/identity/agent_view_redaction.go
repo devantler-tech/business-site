@@ -152,8 +152,11 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	},
 	reflect.TypeFor[monthlyDeliveryStage](): {"Label": agentSafe, "Typical": agentSafe},
 	reflect.TypeFor[offerCorrection]():      {"Field": agentSafe},
-	reflect.TypeFor[customerApproval]():     {"CVR": agentIdentifier, "Company": agentName, "Email": agentEmail, "Name": agentName, "Summary": agentFreeText},
-	reflect.TypeFor[operatorInboxStatus]():  {"AskedKind": agentSafe, "Stage": agentSafe, "Workspace": agentName},
+	reflect.TypeFor[customerIntroduction](): {
+		"About": agentFreeText, "CVR": agentIdentifier, "Company": agentName, "Kind": agentSafe, "Name": agentName, "Website": agentFreeText,
+	},
+	reflect.TypeFor[customerApproval]():    {"About": agentFreeText, "Website": agentFreeText, "CVR": agentIdentifier, "Company": agentName, "Email": agentEmail, "Name": agentName, "Summary": agentFreeText},
+	reflect.TypeFor[operatorInboxStatus](): {"AskedKind": agentSafe, "Stage": agentSafe, "Workspace": agentName},
 	reflect.TypeFor[operatorIssueReportsPage](): {
 		"CustomerWorkspace": agentName, "Next": agentSafe, "NoticeLanguage": agentSafe,
 		"OutcomeEmailBody": agentFreeText, "OutcomeEmailSubject": agentFreeText, "StatementApproval": agentSafe,
@@ -296,7 +299,7 @@ const (
 
 var agentViewUnexported = map[reflect.Type]map[string]agentHidden{
 	reflect.TypeFor[projectOrder]():    {"appointment": agentUnread, "processing": agentUnread},
-	reflect.TypeFor[projectRequest]():  {"lang": agentUnread},
+	reflect.TypeFor[projectRequest]():  {"introduction": agentAbsent, "lang": agentUnread},
 	reflect.TypeFor[offerCorrection](): {"form": agentAbsent, "draft": agentAbsent, "filters": agentAbsent},
 }
 
