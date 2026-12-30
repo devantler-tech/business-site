@@ -1464,6 +1464,35 @@ async function deliversProject(office, customer, other) {
   step("The operator records delivery, the customer gives feedback once, and only the right people can read it.");
 }
 
+/** Record whether the fictional bakery website has hosted records to collect. */
+async function recordsHostedContent(office, { request }) {
+  assert.match(request, /^[A-Z2-7]{26}$/);
+  // The invoice order does not record a hosting entitlement. Add one in the disposable database.
+  const project = sql(`\\connect portal
+INSERT INTO portal_hosting_entitlements (request_id, client_id)
+SELECT id, client_id FROM portal_requests WHERE id = '${request}'
+RETURNING request_id;
+`).toString().trim();
+  assert.equal(project, request, "the fixture did not add hosting to this project");
+
+  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
+  const heading = office.getByRole("heading", { name: "Hosted records", exact: true });
+  assert.equal(await heading.isVisible(), true, "the operator does not see Hosted records");
+  const form = office.locator(`form[action$="/requests/${request}/content-inventory"]`);
+  const choice = form.getByLabel("Do hosted records need to be collected?");
+  assert.equal(await choice.inputValue(), "undecided", "the project already has a hosted records answer");
+  await choice.selectOption({ label: "Records need to be collected" });
+  await Promise.all([
+    office.waitForEvent("load"),
+    form.getByRole("button", { name: "Save answer", exact: true }).click(),
+  ]);
+  assert.equal((await office.reload()).status(), 200);
+  assert.equal(await choice.inputValue(), "records", "the operator does not see the saved hosted records answer");
+  step(
+    "The operator opens Hosted records for the fictional website, saves that records need to be collected, and sees the answer again after reloading.",
+  );
+}
+
 // The website a customer gets from us: the starter, with the packages it is built with.
 const website = path.join(process.env.WEBSITE, "stacks/svelte-site");
 const websiteImage = readFileSync(path.join(website, "Dockerfile"), "utf8").match(/^FROM (node:\S+@sha256:\S+) /m)[1];
@@ -2053,6 +2082,7 @@ async function strangers(browser, office, restart) {
   );
 
   await deliversProject(office, sara, dan);
+  await recordsHostedContent(office, sara);
   await writesNews(office, sara, dan);
   await keepsHours(office, sara, dan);
 
