@@ -44,7 +44,7 @@ type Config struct {
 	customerRemoval customerRemovalConfig
 	// Machine policy contains public identities and action grants, never credentials.
 	agentAudience, agentSubjects string
-	workerSubjects               string
+	workerSubjects, workProofKey string
 	// publicSite is the public website a portal on its own host links back to.
 	publicSite     string
 	orderTerms     webapp.TermsSnapshot
@@ -224,7 +224,9 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 		return Config{}, ErrConfig
 	}
 	workerSubjects := getenv("PORTAL_WORKER_SUBJECTS")
-	if (count == 0 && workerSubjects != "") || identity.ValidateWorkers(c.issuer, c.client, workerSubjects) != nil {
+	c.workProofKey = getenv("PORTAL_WORK_PROOF_KEY")
+	if (c.workProofKey != "" && profile != "production") || (count == 0 && workerSubjects != "") ||
+		identity.ValidateWorkerPolicy(c.issuer, c.client, workerSubjects, c.workProofKey) != nil {
 		return Config{}, ErrConfig
 	}
 	if count == 0 {
@@ -353,7 +355,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		}
 	}
 	if c.workerSubjects != "" {
-		if err := foundation.LinkWorkers(c.workerSubjects); err != nil {
+		if err := foundation.LinkWorkerPolicy(c.workerSubjects, c.workProofKey); err != nil {
 			pool.Close()
 			return nil, closed, ErrConfig
 		}

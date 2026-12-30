@@ -77,13 +77,14 @@ func requestCancelled(ctx context.Context, tx pgx.Tx, id, client string) (bool, 
 // the operator, ends this way out. The caller holds the request lock, under which a
 // quote, an acceptance, an order and a closure are all written. The key names the last
 // decision to share or withdraw a quote, so each of those asks the customer again.
-func inspectCancellation(ctx context.Context, tx pgx.Tx, id, client, lang string) (requestCancellation, error) {
+func (s *Foundation) inspectCancellation(ctx context.Context, tx pgx.Tx, id, client, lang string) (requestCancellation, error) {
 	var c requestCancellation
 	var accepted bool
 	q := &c.Request
 	if err := tx.QueryRow(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
  EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
- FROM portal_requests q`+requestLatestRevision+` LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.id=$1 AND q.client_id=$2`, id, client).
+ FROM portal_requests q`+requestLatestRevision+` LEFT JOIN `+requestClosures(s.deliveryReady(ctx), false)+` c
+ ON (c.request_id,c.client_id)=(q.id,q.client_id) WHERE q.id=$1 AND q.client_id=$2`, id, client).
 		Scan(&q.ID, &q.Product, &q.Title, &q.Brief, &q.Submitted, &q.Closed, &q.ByCustomer, &q.Ordered); err != nil {
 		return requestCancellation{}, errTriageStorage
 	}
@@ -115,7 +116,7 @@ func (s *Foundation) beginCancellation(ctx context.Context, p Principal, id, lan
 	}
 	c, err := requestCancellation{}, requireWorkViewer(ctx, tx, viewer)
 	if err == nil {
-		c, err = inspectCancellation(ctx, tx, id, client, lang)
+		c, err = s.inspectCancellation(ctx, tx, id, client, lang)
 	}
 	if err != nil {
 		rollbackProposalWrite(ctx, tx)

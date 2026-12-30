@@ -16,33 +16,35 @@ function assertStages(w) {
   const runtime = w.jobs['test-combined-runtime'];
   const production = w.jobs['test-production-runtime'];
   assert.ok(identity && flows && quality && runtime && production, 'quality, both database tests and both packages need separate budgets');
-  assert.equal(runtime.needs, undefined, 'packaging can start alongside portal validation');
-  assert.equal(production.needs, undefined, 'the production package can start alongside the other one');
+  assert.equal(runtime.needs, 'queue', 'packaging can start alongside portal validation');
+  assert.equal(production.needs, 'queue', 'the production package can start alongside the other one');
   assert.equal(runtime.steps.some(s => s.run?.includes('--production-template')), false, 'the production package needs a budget of its own');
   assert.equal(w.jobs.status['runs-on'], 'ubuntu-24.04-arm', 'use the standard Arm runner for the final verdict');
   assert.equal(quality.services, undefined, 'quality observers do not need a database');
-  assert.equal(quality.needs, undefined, 'quality checks run independently of database tests');
+  assert.equal(quality.needs, 'queue', 'quality checks run independently of database tests');
   for (const database of [identity, flows]) {
-    assert.equal(database.needs, undefined, 'database tests run independently of quality setup');
+    assert.equal(database.needs, 'queue', 'database tests run independently of quality setup');
     assert.equal(database.steps.some(s => /\bnpm\b|\bnpx\b/.test(s.run ?? '')), false, 'database checks must not reinstall frontend tooling');
     assert.equal(database.steps.some(s => s.run?.includes('scripts/package-runtime.sh')), false);
   }
   for (const shared of ['runs-on', 'services', 'env', 'defaults']) assert.deepEqual(flows[shared], identity[shared], 'both database stages need the same isolated fixture');
+  assert.deepEqual(flows.strategy, {
+    'fail-fast': false,
+    matrix: { cohort: ['flows', 'billing', 'operator', 'preview', 'access', 'orders'] },
+  });
   assert.ok(quality.steps.some(s => s.run === 'npm ci'));
   assert.ok(quality.steps.some(s => s.run === 'node --test scripts/identity-cohorts.test.mjs'));
   for (const [name, job] of [['test-portal-quality', quality], ['test-portal-identity', identity], ['test-portal-flows', flows], ['test-combined-runtime', runtime], ['test-production-runtime', production]]) {
-    assert.equal(job.if, undefined);
+    assert.equal(job.if, "${{ !cancelled() && needs.queue.outputs.evidence == '' }}");
     assert.ok(job['continue-on-error'] == null || job['continue-on-error'] === false);
     assert.equal(job['timeout-minutes'], 10, 'do not extend the existing job budget');
     assert.deepEqual(job.permissions, { contents: 'read' });
     const publisher = w.jobs['publish-container'];
     const status = w.jobs.status;
     const result = 'needs.' + name + '.result';
-    const publicationRequirement = ['test-combined-runtime', 'test-production-runtime'].includes(name)
-      ? `${result} == 'success'`
-      : `contains(fromJSON('["success","skipped"]'), ${result})`;
     assert.ok(publisher.needs.includes(name));
-    assert.ok(publisher.if.includes(publicationRequirement));
+    assert.ok(publisher.if.includes(`${result} == 'success'`));
+    assert.ok(publisher.if.includes(`${result} == 'skipped'`));
     assert.ok(status.needs.includes(name));
     assert.ok(status.steps[0].with['job-results'].includes('${{ ' + result + ' }}'));
   }
@@ -82,6 +84,32 @@ function assertStages(w) {
     }
   }
 }
+
+/** The packager keeps its resized pictures in these folders, and npm empties them. */
+function assertKeptPictures(w) {
+  const { steps } = w.jobs['test-production-runtime'];
+  const kept = steps.filter(s => s.uses?.startsWith('actions/cache@'));
+  assert.equal(kept.length, 1, 'the production package needs the pictures of earlier runs');
+  const folders = readFileSync('scripts/package-runtime.sh', 'utf8').match(/picture_caches=\(([^)]+)\)/)?.[1].split(' ');
+  assert.ok(folders?.length, 'the packager names its picture folders');
+  assert.deepEqual(kept[0].with.path.trim().split('\n'), folders);
+  const at = steps.indexOf(kept[0]);
+  assert.ok(at > steps.findIndex(s => s.run === 'npm ci') && at > steps.findIndex(s => s.run === 'npm --prefix web ci'), 'npm would remove the pictures again');
+  assert.ok(at < steps.findIndex(s => s.run?.startsWith('bash scripts/package-runtime.sh')));
+}
+
+test('the production package keeps its resized pictures between runs', () => {
+  assertKeptPictures(workflow);
+  for (const mutate of [
+    steps => steps.filter(s => !s.uses?.startsWith('actions/cache@')),
+    steps => [...steps.filter(s => s.uses?.startsWith('actions/cache@')), ...steps.filter(s => !s.uses?.startsWith('actions/cache@'))],
+    steps => steps.map(s => s.uses?.startsWith('actions/cache@') ? { ...s, with: { ...s.with, path: 'node_modules/.cache/content-images' } } : s),
+  ]) {
+    const changed = structuredClone(workflow);
+    changed.jobs['test-production-runtime'].steps = mutate(changed.jobs['test-production-runtime'].steps);
+    assert.throws(() => assertKeptPictures(changed));
+  }
+});
 
 test('CI isolates setup and packaging without weakening the complete publication chain', () => assertStages(workflow));
 
@@ -184,6 +212,8 @@ for (const [name, mutate] of [
   ['ignored package stage failure', w => { w.jobs['test-combined-runtime']['continue-on-error'] = true; }],
   ['final verdict uses the x64 runner pool', w => { w.jobs.status['runs-on'] = 'ubuntu-latest'; }],
   ['missing flows stage', w => { delete w.jobs['test-portal-flows']; }],
+  ['missing access runner', w => { w.jobs['test-portal-flows'].strategy.matrix.cohort.splice(4, 1); }],
+  ['missing orders runner', w => { w.jobs['test-portal-flows'].strategy.matrix.cohort.pop(); }],
   ['conditional flows stage', w => { w.jobs['test-portal-flows'].if = 'false'; }],
   ['ignored flows failure', w => { w.jobs['test-portal-flows']['continue-on-error'] = true; }],
   ['extended flows budget', w => { w.jobs['test-portal-flows']['timeout-minutes'] = 15; }],
@@ -214,7 +244,10 @@ for (const [name, mutate] of [
       `${gate} omits ${stage}`,
       w => { w.jobs[gate].needs = w.jobs[gate].needs.filter(n => n !== stage); },
     ]),
-    [`publish-container ignores ${stage} result`, w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace(`needs.${stage}.result`, "'success'"); }],
+    ...['success', 'skipped'].map(result => [
+      `publish-container ignores ${stage} ${result} result`,
+      w => { w.jobs['publish-container'].if = w.jobs['publish-container'].if.replace(`needs.${stage}.result == '${result}'`, 'true'); },
+    ]),
     [`status ignores ${stage} result`, w => { w.jobs.status.steps[0].with['job-results'] = w.jobs.status.steps[0].with['job-results'].replace('${{ needs.' + stage + '.result }}', 'success'); }],
   ]),
   ...['npm ci', 'npm --prefix web ci'].flatMap(command => [

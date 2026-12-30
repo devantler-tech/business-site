@@ -14,7 +14,8 @@ const workflow = readYaml('.github/workflows/ci.yaml');
 
 function mandatoryQualityChecks(candidate) {
   const job = candidate.jobs['test-portal-quality'];
-  assert.equal(job.if, undefined);
+  assert.equal(job.needs, 'queue');
+  assert.equal(job.if, "${{ !cancelled() && needs.queue.outputs.evidence == '' }}");
   assert.deepEqual(job.permissions, { contents: 'read' });
   assert.ok(job['continue-on-error'] == null || job['continue-on-error'] === false);
   for (const command of [
@@ -36,7 +37,7 @@ function mandatoryQualityChecks(candidate) {
   assert.deepEqual(githubRecords.env, { GITHUB_TOKEN: '${{ github.token }}' });
 }
 
-test('the actual source CI unconditionally executes every quality observer', () => mandatoryQualityChecks(workflow));
+test('source CI executes every quality observer when queue evidence is absent', () => mandatoryQualityChecks(workflow));
 for (const observer of ['portal-template-quality.test.mjs', 'portal-spelling-quality.test.mjs', 'portal-package-quality.test.sh', 'portal-go-analyzer-quality.test.mjs', 'portal-credential-quality.test.mjs', 'portal-links-preprocess.test.sh', 'check-portal-links.sh']) {
   for (const mutation of ['missing', 'conditional', 'ignored failure']) {
     test(`${observer} cannot be ${mutation}`, () => {

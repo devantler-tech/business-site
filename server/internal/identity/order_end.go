@@ -214,7 +214,7 @@ func parseOrderEndForm(r *http.Request, now time.Time) (string, time.Time, bool)
 			return "", time.Time{}, false
 		}
 		switch name {
-		case "csrf_token", "lang", "order", "last_month":
+		case "csrf_token", "lang", "order", "last_month", "confirmation":
 		default:
 			return "", time.Time{}, false
 		}
@@ -235,7 +235,7 @@ func (b *browser) endOrder(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
-	err := b.foundation.endMonthlyBilling(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, last)
+	err := b.foundation.endMonthlyBilling(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, last, r.PostForm.Get("confirmation") == monthPeriod(last))
 	b.proposalMutationResult(w, r, err, "error")
 }
 
@@ -356,7 +356,7 @@ func (s *Foundation) orderWriteGuarded(ctx context.Context, p Principal, id, ord
 // endMonthlyBilling records the order's last billed month once; the same month
 // again is a retry and a different one a conflict. A card order's subscription
 // is then asked to end when it would next renew.
-func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, orderID string, last time.Time) error {
+func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, orderID string, last time.Time, confirmed bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	tx, o, err := s.orderWrite(ctx, p, id, orderID, s.beginOperatorWrite, true)
@@ -365,7 +365,7 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	ready := s.pathReady(o.Collection)
-	if o.End == nil && last.Before(s.clientLastBilledMonth(o)) {
+	if o.End == nil && (!confirmed || last.Before(s.clientLastBilledMonth(o))) {
 		// Earlier months may already be invoiced or charged.
 		return errProposalConflict
 	}

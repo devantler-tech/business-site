@@ -229,13 +229,14 @@ check() {
   # This Bash-only contract needs no Node; an application-root default alone must
   # not make its own job require setup-node.
   gate="$(yq -r '
-    [.jobs | to_entries[] | select([.value.steps[]? | select(
+    [.jobs | to_entries[] | select((.value.needs | @json) == "[\"changes\",\"queue\"]") | select([.value.steps[]? | select(
       .run == "bash scripts/npm-toolchain.test.sh"
     )] | length > 0) | .value.if // ""] | .[0] // ""
   ' "${ci}")" || violation "cannot parse ci.yaml" || return 1
   # The whole condition, exactly: an inverted or narrowed gate would skip the test.
-  [[ "${gate}" =~ ^needs\.changes\.outputs\.([a-z0-9-]+)\ ==\ \'true\'$ ]] ||
-    violation "ci.yaml has no job that runs bash scripts/npm-toolchain.test.sh behind exactly needs.changes.outputs.<filter> == 'true' (found: '${gate}')" ||
+  [[ "${gate}" =~ needs\.changes\.outputs\.([a-z0-9-]+)\ ==\ \'true\' ]] &&
+    [[ "${gate}" == "\${{ !cancelled() && needs.queue.outputs.evidence == '' && ${BASH_REMATCH[0]} }}" ]] ||
+    violation "ci.yaml has no job that runs bash scripts/npm-toolchain.test.sh behind exactly needs.changes.outputs.<filter> == 'true' when queue evidence is absent (found: '${gate}')" ||
     return 1
   filter="${BASH_REMATCH[1]}"
   # Compared in bash, literally: yq's == treats a `*` in its right-hand string as a glob, so
@@ -397,7 +398,7 @@ yq -i '.jobs.extra = {"runs-on": "ubuntu-latest", "steps": [
 expect_failure "new job running npx" "publish-runtime.yaml:extra sets up Node 22"
 
 reset_fixture
-yq -i '.jobs.test-docs-npm-toolchain.if = "needs.changes.outputs.docs-npm-toolchain != '"'"'true'"'"'"' \
+yq -i '.jobs.test-docs-npm-toolchain.if |= sub("docs-npm-toolchain =="; "docs-npm-toolchain !=")' \
   "${fixture}/.github/workflows/ci.yaml"
 expect_failure "inverted gate" "behind exactly needs.changes.outputs.<filter> == 'true'"
 

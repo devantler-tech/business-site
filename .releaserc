@@ -1,5 +1,6 @@
 {
   "branches": ["main"],
+  "extends": "./scripts/automatic-release.mjs",
   "prepare": "./scripts/check-runtime-tag.mjs",
   "plugins": [
     [

@@ -11,6 +11,9 @@ import (
 func TestCustomersReadOneWordForTheProposal(t *testing.T) {
 	offer := regexp.MustCompile(`(?i)\boffers?\b`)
 	markup := regexp.MustCompile(`(?s)\{\{.*?\}\}|<[^>]*>`)
+	// The pages choose between the languages with .Words "English" "Danish". That text is
+	// part of the page too, although it stands inside the markup.
+	english := regexp.MustCompile("\\.Words\\s+(?:\"([^\"]*)\"|`([^`]*)`)")
 	for page, allowed := range map[string][]string{
 		"requests.html": {"I offer services to customers", "before I can make an offer."},
 		// Only an operator reads these two.
@@ -28,6 +31,9 @@ func TestCustomersReadOneWordForTheProposal(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := markup.ReplaceAllString(string(source), "\n")
+		for _, words := range english.FindAllStringSubmatch(string(source), -1) {
+			text += "\n" + markup.ReplaceAllString(words[1]+words[2], "\n")
+		}
 		for _, sentence := range allowed {
 			if !strings.Contains(text, sentence) {
 				t.Errorf("%s no longer has the exception %q", page, sentence)

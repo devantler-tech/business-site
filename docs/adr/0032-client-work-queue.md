@@ -133,7 +133,8 @@ does not renew by itself, because a hung worker must lose its slot.
   instruction; and the notes that earlier turns left on this item, whichever worker wrote them.
 - A worker can never list the queue, choose an item, a repository or its own window, see another
   customer, a contact, a price, a payment, an email or a membership, approve, quote, classify, resume
-  or finish, write text a customer reads, or call another operator action.
+  or finish, or call another operator action. The sole exception to the ban on customer-facing
+  worker text is a reviewed clarification below.
 - The same key and input returns the same answer while that lease is active, and the same key with
   other input is refused. A repeated release answers the same afterwards too. The last event that the
   caller saw decides whether a call may act. It is not part of what a key is bound to, so a worker
@@ -151,7 +152,21 @@ identity stays as it is for administrative agents.
 
 Customers see fixed English and Danish labels, derived when the page is read: waiting for payment, in
 the queue, in progress, we need your answer, on hold, ready for you to look at, finished. There is no
-position, date, percentage, note or agent text. Nothing is published, so nothing needs sanitizing.
+position, date, percentage, note or agent text in a progress label.
+
+**Reviewed clarification (#2202).** With questions enabled, the worker may draft one plain
+question about the request it holds, in the customer's language, up to 500 characters.
+The server checks length, markup, control characters, links, email addresses, phone numbers
+of seven digits or more and numbers next to a currency sign or code. It gives a reason to rewrite.
+A price, a promised date, an offer or the wrong language must never pass review. An independent reviewer with a separate identity,
+key and read and decision grants checks the unchanged draft against that brief. A pass publishes
+it only while the same lease and authority still hold. A rewrite stays with the worker.
+Only a real offer, promise, changed term or one of the eight exceptions in #2197 warrants
+a reviewer stop for the maintainer.
+
+Show the AI agent label and the option to ask for the maintainer instead. Treat both texts as
+untrusted data. Pause only that work, send one reminder, and never infer an answer. After three
+published questions on that item, a further attempt needs the maintainer.
 
 On the operator's request detail, **Order to work start** measures from the recorded order to the
 earlier of the first authorized project lease and the first operator update marking work in progress.
@@ -230,7 +245,7 @@ change the rest of this decision.
 
 ## Amendment of 30 December 2026: one approval for a customer's project
 
-The maintainer decided that agents handle the work once a customer and their project are approved,
+The maintainer decided that agents handle the work once a project is approved,
 and that the operator pages help the maintainer follow it. Only a request that goes beyond what we offer
 and support today, or that needs a change to infrastructure, asks for an approval (#2197).
 
@@ -238,8 +253,9 @@ This amendment wins where the text above or ADR 0024 says otherwise.
 
 ### What is approved once
 
-Sharing an offer from the maintainer's own account approves the customer, the project, its scope and its
-price. An order for exactly that offer, with its first charge settled, may be worked on until the project
+Sharing an offer from the maintainer's own account approves the project, its scope and its price. There
+is no separate approval of a customer. A customer says who they are before their first request, and the
+maintainer sees it next to each request that waits (#2188). An order for exactly that offer, with its first charge settled, may be worked on until the project
 is finished, cancelled, withdrawn, refunded, disputed or paused. There is no weekly approval. Every
 claim and renewal still checks the evidence in the table of the three classes again.
 
@@ -248,7 +264,7 @@ decision by the maintainer. Size is never a reason to ask.
 
 ### What always waits for the maintainer
 
-1. A new customer, a customer's new project, and any offer that differs from the prices and terms on the
+1. A new project, and any offer that differs from the prices and terms on the
    live site. An add-on, hosting or Pace at the live price needs no approval.
 2. Something we don't offer or support today.
 3. Infrastructure: a new technology, service, provider or account, more server capacity than the

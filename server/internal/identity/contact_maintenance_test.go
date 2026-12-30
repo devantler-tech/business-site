@@ -384,30 +384,38 @@ func checkMaintenanceInventoryPage(name string, index int, markup string, task b
 	if len(want) != count {
 		return errors.New("incomplete maintained page references")
 	}
-	expected := want[index]
-	if !task && name == "triage.html" {
-		if updated, ok := maintenanceOfferEditorDigests[index]; ok {
-			expected = updated
-		}
-	}
-	if got != expected {
+	if got != want[index] {
 		return errors.New("maintained page state differs from frozen reference")
 	}
 	return nil
 }
 
-// Only the ten bilingual triage states with an editable offer use this layout.
-var maintenanceOfferEditorDigests = map[int]string{
-	6:  "6348ca457396e4042ca64bb8f8281366b5080404fabc18c2558187c542c49727",
-	7:  "5fe923451e99cb74d7c5d9b4e83176fc83dda9f25e1d919c538a60816539a14b",
-	9:  "6c0f8453fcd83c7ba058080bf1f261761be50ef4957fc2033f3215a23b81ff80",
-	10: "bf309bb1cc48b6ebb1e81150a93756bc88ca24447720f4e7b4719460bf47e22d",
-	11: "d8e5bc4b894178fab8af7124a553e0aad8a0d08fe88a651835edd11dcab37cfd",
-	18: "9d7f8473e7bb7da23fc2a61759aa7512ecb3b1fbd4a57f98663ee561c6309b1c",
-	19: "b223d815d1c3a231e9bb94b7fc2722d79dc6b4611a8efe6e977e923e124f8abb",
-	21: "1c5e0cd8ac978672de2b180b650c3c7194b2d1123542c4301b0396ecf1f242aa",
-	22: "d94a00131beb258923caeb230cfea3b9b971cad7d6cb8ffcc417f7516ab18cb1",
-	23: "c43770fd0c010f68e1a16e36d92dcc877afc97a032c45e1aa39faa945084f328",
+// Ordinary inbox and tabbed detail pages. The historical task keeps its own reference.
+var maintenanceOrdinaryTriageDigests = []string{
+	"e859f2062da87b5b940478f9b0db06407a225789a33d62fed8882d199cea07fc",
+	"2d1b8627fe046ef58ff17bce67c293fbc898126ae0cce0ffa9a2c2511ae70b09",
+	"1d25f6c5de26a0910fb2b49af79f19e94f57140ef14ae12af23a207f154c85f8",
+	"a6cbcefc2cd156fa4a0ff524ee82ed781d0916d1dbac5a6edfc2ff4cb78f43ab",
+	"533648733c828a6afca1c4d8a27d2e182da01a396c460bfe54d0deec9054b3e0",
+	"32778416fc34683d1c24ebf6aca9eb9e4241e3f1e73cc5003d143356de00e2c4",
+	"0dc3de3d7c22c551fb24b57758df4dce76090b6df3c76df90810ae68a5901296",
+	"e40f48a7056dfd06e3bea7920b09b45e1039c071c8ae2d2c8726a5b71eec8ce5",
+	"0bd3ec34e291dba750f6f7a9c21e108bd9e64244d8e488910de17adedb45143b",
+	"3b8c5f91aabf95bf96bb93661923a43f3f0aa58c2c62981c864dff85d162917e",
+	"c4b497aac26420d19f4ba84779d4ef4a33a2f775d376f443b87d8b35957af9d4",
+	"8781dfd9d269c971be6cb10c635f4445d8028fccea531cc99adddb6be2126458",
+	"cbde3b77851a4bdb15c30f0076f216b22bb60746f6565b02498bd5297ce5f47b",
+	"04a165b1fbc17099d5c3249ec10724f9f41f47cd97c9a2de81f22e76849a4b3a",
+	"ef963483f3391366c84125b443b392da54b883be22b7cfacdd411eed656c259c",
+	"57a3106c0f513e1f62e0aa36454d8c6694fd6b11f0c4635d79a26782cee4b6a1",
+	"7f4bffa16eb53c4d8717ad1d9c400f030e1d32aa0166db916244287983be1c22",
+	"e8e291c178138790fb0e9456573ff0637361d3f3d8a2efda02a28922921481b8",
+	"fa8f7c6dfaa3d3639de12df006c6eb28aff8ca69bb587bde789478a1db683fd2",
+	"a250f62ab0573fa100f222c84c93c851278dedcc3edbfed6ddbb43991848bdfa",
+	"73ac21bc2daf2d2c6a1732329d055bbe4ea075492d884567e51933da13fb9455",
+	"c31a01847c9987d7ab7daf482dbd2f0a54032fc0a7ae6a90fe58051436b3d8c4",
+	"fcd79e55f5689513f07ac036dbdaba446a75e2078052d1432d51e12b61b0b59d",
+	"eab8670a3cb6c7d891e05c145419081290048074458744f954c7c040579aa136",
 }
 
 const (
@@ -457,22 +465,19 @@ func checkAmountReference(markup, lang string) (string, error) {
 	return strings.Replace(markup, current, "<dd>2995 DKK</dd>", 1), nil
 }
 
-// Verify the two request header actions before applying the frozen body.
+// Check that the only primary action opens the saved draft. Editing lives
+// in the offer panel. Both destinations must remain keyboard targets.
 func checkTriageSavedDraftAction(markup, lang string) (string, error) {
 	review, edit := "Review saved draft", "Edit offer"
 	if lang == "da" {
 		review, edit = "Gennemgå gemt udkast", "Rediger tilbud"
 	}
-	const headingEnd = "\n    </div>\n<section"
-	actions := `<div class="operator-actions">` + "\n        " +
-		`<a class="button" href="#latest-private-offer">` + review + "</a>\n        " +
-		`<a class="operator-secondary" href="#offer-editor-title">` + edit + "</a>\n      </div>"
 	const target = `<article><div id="latest-private-offer" tabindex="-1"><h3>Version 1</h3></div>`
-	if strings.Count(markup, actions+headingEnd) != 1 || strings.Count(markup, target) != 1 {
+	if strings.Count(markup, `<a class="button" href="#latest-private-offer">`+review+"</a>") != 1 ||
+		strings.Count(markup, `<a class="operator-secondary" href="#offer-editor-title">`+edit+"</a>") != 1 ||
+		strings.Count(markup, target) != 1 {
 		return "", errors.New("wrong saved-draft actions or request heading placement")
 	}
-	original := `<a class="button" href="#offer-editor-title">` + edit + "</a>"
-	markup = strings.Replace(markup, actions+headingEnd, original+headingEnd, 1)
 	return strings.Replace(markup, target, "<article><h3>Version 1</h3>", 1), nil
 }
 
@@ -791,6 +796,9 @@ func checkRequestReceiptStageHeading(markup, lang, state string) (string, error)
 // maintenanceBodyReferences returns the frozen body oracle, except for the
 // requests template, whose newer ordinary forms have their own reference.
 func maintenanceBodyReferences(name string, task bool) []string {
+	if name == "triage.html" && !task {
+		return maintenanceOrdinaryTriageDigests
+	}
 	if !task && name == "requests.html" {
 		return maintenanceOrdinaryRequestDigests
 	}

@@ -24,7 +24,7 @@ func TestCustomerHomeShowsTheCurrentProjectProgress(t *testing.T) {
 		_, afterLink, linked := strings.Cut(body, `href="`+expectedPath+`">`)
 		row, _, closed := strings.Cut(afterLink, "</a>")
 		if status != http.StatusOK || !linked || !closed ||
-			!strings.Contains(row, "Fictional proposal request") || !strings.Contains(row, want) ||
+			!strings.Contains(body, "<h1>Fictional proposal request</h1>") || !strings.Contains(row, want) ||
 			strings.Contains(body, handoffReference) || strings.Contains(body, handoffNote) {
 			t.Errorf("overview did not show %q with the correct project link and no private evidence: HTTP %d", want, status)
 		}
@@ -46,13 +46,13 @@ func TestCustomerHomeShowsTheCurrentProjectProgress(t *testing.T) {
 		t.Fatalf("operator could not confirm delivery: HTTP %d", status)
 	}
 	signedInProjectCustomerView(b, clientPath)
-	check("en", "Delivered to you", true)
-	check("da", "Leveret til dig", true)
+	check("en", "Delivered, hosting runs", true)
+	check("da", "Leveret, hosting kører", true)
 
 	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress"),
 		[]any{true, true, true, true, true, true, true, false})
 	check("en", "Order recorded", false)
-	if _, body, _ := b.request(http.MethodGet, "/portal/", nil, ""); strings.Contains(body, "Delivered to you") {
+	if _, body, _ := b.request(http.MethodGet, "/portal/", nil, ""); strings.Contains(body, "Delivered, hosting runs") {
 		t.Fatal("the overview exposed delivery with project progress off")
 	}
 	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress"),
@@ -60,7 +60,7 @@ func TestCustomerHomeShowsTheCurrentProjectProgress(t *testing.T) {
 	b.signOut()
 	triageSignIn(t, b, "other-overview-progress-client", "other-overview-progress-workspace", "client")
 	if status, body, _ := b.request(http.MethodGet, "/portal/", nil, ""); status != http.StatusOK ||
-		strings.Contains(body, "Delivered to you") || strings.Contains(body, "Fictional proposal request") {
+		strings.Contains(body, "Delivered, hosting runs") || strings.Contains(body, "Fictional proposal request") {
 		t.Fatal("another workspace's project was shown on the overview", status)
 	}
 }

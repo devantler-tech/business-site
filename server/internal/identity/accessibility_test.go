@@ -106,6 +106,12 @@ func accessibilityFrames(lang string, render renderDocument) {
 	render("preferences", "portal", preferences)
 	preferences.ReviewInvitationsOptedOut = true
 	render("opted-out", "portal", preferences)
+	overview := b.operatorData(r, "operator", "Example")
+	overview.TriageEnabled = true
+	overview.urgentTasks(triagePageData{WebsiteAlerts: []hostedWebsite{{Request: proposalRequestID, Result: "failed"}},
+		ReturnedMail: []returnedEmail{{Name: "Example", Workspace: "example", Kind: "invoice"}}})
+	overview.OperatorTasks[0].Title, overview.OperatorTasks[0].Customer = "example.example.example.example.example.example.example", "Example"
+	render("operator-overview", "operator", overview)
 	contact := b.contactPage(r, contactData{}, "invalid", false)
 	contact.FieldErrors = contactFieldErrors(nil)
 	render("contact-errors", "contact", contact)
@@ -244,8 +250,23 @@ func accessibilityRequests(t *testing.T, lang string, render renderDocument) {
 	change.Terms = page.OrderTerms
 	render("pace-confirm", "requests", bill)
 	page.BillingEndReviews = []billingEndReview{reviewBillingEnd(*page.Order, nil, now, lang)}
+	render("ending-options", "requests", page)
+	page.selectBillingEnd("hosting")
 	render("ending", "requests", page)
+	page.EndReview = nil
 	page.BillingEndReviews = nil
+	for _, action := range []string{"choose", "request", "hosting", "confirm"} {
+		operator := b.triagePage(r, []projectRequest{request}, request.ID, triageListQuery{})
+		operator.Order = &invoice
+		operator.Feature = &featureState{Hosting: true}
+		q := url.Values{"end": {action}}
+		if action == "confirm" {
+			q.Set("end", "hosting")
+			q.Set("last_month", monthPeriod(firstOfNextMonth(now)))
+		}
+		operator.selectEnding(q)
+		render("operator-end-"+action, "triage", operator)
+	}
 	page.Order.Withdrawn = &now
 	render("withdrawn", "requests", page)
 	page.Order.Withdrawn = nil

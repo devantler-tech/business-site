@@ -42,10 +42,13 @@ minutes. GitHub can delay or miss a check.
   newest commit on `main` to pass push CI. Check for a failed or cancelled run and fix the
   cause. The next good commit can ship. A long pause can outlast the 90-day CI archive.
   If the run can no longer be retried, let the next push produce fresh evidence.
-- **A green run without a tag.** The schedule needs a `feat` or `fix` since the last stable
-  tag. If the log says “The local branch main is behind the remote one”, leave the queue
-  open. The next check tries the newer commit once it passes. Use a fresh start for
-  a failed release so it checks the clock and CI again.
+- **The queue run changed.** Before choosing reuse, main falls back to full testing on
+  any mismatch. If evidence changes after that choice, publication stops. Use **Re-run all
+  jobs** to test the commit on main. A publisher retry rechecks the selected archives.
+- **An admitted run without a release.** The release job uses the admitted commit even
+  when main advances. A missing published version fails the result check. The next
+  eligible start checks the unreleased range, time and CI again. If a tag exists,
+  check the GitHub release and publication receipt before taking manual action.
 - **The site is unchanged after 15 minutes.** Check the publication receipt in
   `publish-runtime.yaml`. If publication failed, inspect the failed job before retrying it.
   With a good receipt, check delivery on the platform. Avoid creating another release.

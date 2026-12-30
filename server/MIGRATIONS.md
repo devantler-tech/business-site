@@ -1211,3 +1211,36 @@ The four agreement and coverage helpers are owner-only. Use the runtime grant
 job and startup checks together. No direct event or lease grants are needed.
 Recovery after the first review requires a version that understands the new
 events and lease bindings. No setting is enabled by the migration.
+
+## v157 verifies a work delivery
+
+The prefix now includes v153 through v156. The release job checks that this
+step is v157. Keep the original checksums for all earlier steps.
+
+Apply to both live and practice stores before rollout. Existing events have no
+release transaction stamp and cannot be promoted. New checks and customer
+responses follow their work events on deletion. The web role can execute
+`portal_apply_delivery`, `portal_delivery_history` and `portal_answer_delivery`.
+The owner-only overload of `portal_record_work_event` keeps the event
+writer, slot and latest-event check common to all transitions. Only the
+owner functions access the two new ledgers. The runtime can select,
+insert and update the separate work notice queue. It stores no recipient,
+summary or website address. No earlier work queues a message.
+
+A rollback closes the delivery gate. Preserve checks, answers and work events.
+Old readers do not know that a finished Pace feature can free a place. Keep
+the queue off on older runtimes until open features have been reconciled.
+
+## v158 records questions on a lease
+
+Apply to the live and practice stores after v157 and before the runtime.
+The three empty tables for drafts, reviews and replies follow the lease and
+work events on deletion. They contain private text. The runtime has no direct
+table access. It can execute `portal_ask_work`, `portal_pending_question`,
+`portal_review_question`, `portal_question_history` and `portal_answer_question`.
+Only owner routines can invoke the new overload of
+`portal_release_work_checked` to validate a draft or make a checked hold.
+The web signature stays the same. Notices reuse the v157 queue.
+
+Turning questions off hides the conversation and stops new emails. Reconcile
+existing holds from the operator view before rolling back. Keep the records.

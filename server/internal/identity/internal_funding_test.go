@@ -95,7 +95,7 @@ func TestInternalOrderWithBillingDisabled(t *testing.T) {
 		t.Fatalf("internal order did not retain the agreed price independently of billing: orders=%d effects=%d err=%v", orders, checkoutEffects, err)
 	}
 	status, body, _ := b.request(http.MethodGet, path+"?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "End monthly services") ||
+	if status != http.StatusOK || !strings.Contains(body, "Review ending monthly services") ||
 		!strings.Contains(body, "One-time list price") || !strings.Contains(body, "Monthly list price") ||
 		strings.Contains(body, "Monthly services end") {
 		t.Fatalf("internal monthly order could not be ended from the receipt: %d", status)
@@ -104,14 +104,14 @@ func TestInternalOrderWithBillingDisabled(t *testing.T) {
 	if err := b.pool.QueryRow(t.Context(), "SELECT id FROM portal_orders WHERE request_id=$1", proposalRequestID).Scan(&order); err != nil {
 		t.Fatal(err)
 	}
-	end := workNativeForm(t, body, "requests/"+proposalRequestID+"/order-end")
+	end := workNativeForm(t, mustPage(t, b, path+"?lang=en&end=hosting"), "requests/"+proposalRequestID+"/order-end")
 	for range 2 {
 		if status, _, _ := b.request(http.MethodPost, path+"/order-end", end, b.site.URL); status != http.StatusSeeOther {
 			t.Fatalf("internal monthly end or retry returned %d", status)
 		}
 	}
 	status, body, _ = b.request(http.MethodGet, path+"?lang=en", nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "Monthly services end") || strings.Contains(body, "End monthly services") {
+	if status != http.StatusOK || !strings.Contains(body, "Monthly services end") || strings.Contains(body, "Review ending monthly services") {
 		t.Fatalf("internal monthly end was not reflected on the receipt: %d", status)
 	}
 	var ends int

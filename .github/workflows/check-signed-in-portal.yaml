@@ -3,7 +3,8 @@ name: Check - Signed-In Portal
 # Walks the released portal as made-up people, together with the real sign-in broker
 # and sign-in service, in the versions and with the settings production uses. It runs
 # on a closed network, so it can never reach production. The publisher calls it
-# after verification. You can also run it by hand. See server/CUSTOMER-IDENTITY.md.
+# after verification. You can also run it by hand. A pull request that changes the walk
+# gets it on the portal it builds. See server/CUSTOMER-IDENTITY.md.
 "on":
   workflow_call:
     inputs:
@@ -63,8 +64,9 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && !failure() && (github.event_name != 'release' || needs.changes.outputs.portal == 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
+      actions: read
       contents: read
       packages: read
     steps:
@@ -99,12 +101,39 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      # The pages and this walk change together, so an older portal can't pass a new walk.
+      - name: Take the portal that this pull request builds
+        id: built
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for _ in {1..90}; do
+            state="$(gh run list --workflow ci.yaml --event pull_request --commit "$SOURCE" --limit 1 \
+              --json databaseId,conclusion --jq '.[] | "\(.databaseId) \(.conclusion)"')"
+            read -r run conclusion <<<"$state"
+            if [[ -n "$run" ]] && gh run download "$run" --name business-site-production-container \
+              --dir "$RUNNER_TEMP/portal" 2>/dev/null; then
+              docker load --input "$RUNNER_TEMP/portal/production-image.tar.gz"
+              docker tag business-site:production-test ghcr.io/devantler-tech/business-site:0.0.0
+              echo 'version=0.0.0' >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+            case "$conclusion" in
+            '') sleep 15 ;;
+            success) exit 0 ;; # CI had no reason to build a portal, so walk the latest release.
+            *) echo '::error::CI failed before it built a portal' && exit 1 ;;
+            esac
+          done
+          echo '::error::CI built no portal in time' && exit 1
       - name: Walk the portal
         env:
           GH_TOKEN: ${{ github.token }}
           PLATFORM: ${{ github.workspace }}/platform
           WEBSITE: ${{ github.workspace }}/website
+          BUILT: ${{ steps.built.outputs.version }}
           VERSION: ${{ inputs.version }}
         run: |
-          version="${VERSION:-$(gh release view --json tagName --jq .tagName)}"
+          version="${VERSION:-${BUILT:-$(gh release view --json tagName --jq .tagName)}}"
           node scripts/check-signed-in-portal.mjs "${version#v}"

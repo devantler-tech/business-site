@@ -10,21 +10,13 @@
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
       {{$workspaceIndex := and (eq .Kind "operator-customers") (not .View)}}
-      {{if or $workspaceIndex .CompanyAvailable}}
+      {{if $workspaceIndex}}
       <div class="operator-actions">
-        {{if $workspaceIndex}}
         <form method="get" action="{{root}}/operator/customers">
           <input type="hidden" name="lang" value="{{.Lang}}">
           <input type="hidden" name="view" value="new">
           <button type="submit" data-workspace-create>{{template "operator-new-workspace-label" .}}</button>
         </form>
-        {{end}}
-        {{if .CompanyAvailable}}
-        <form method="post" action="{{root}}/company/enter?lang={{.Lang}}">
-          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-          <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Åbn virksomhedens arbejdsområde{{else}}Open company workspace{{end}}</button>
-        </form>
-        {{end}}
       </div>
       {{end}}
     </div>
@@ -40,24 +32,32 @@
 {{template "portal-footer" .}}
 
 {{define "operator-navigation"}}
-<nav class="operator-navigation" aria-label="{{if eq .Lang `da`}}Operatørportal{{else}}Operator workspace{{end}}">
-  <button type="button" class="operator-menu-toggle operator-secondary" aria-controls="operator-menu-links" aria-expanded="false" hidden>Menu</button>
-  <div class="operator-menu-links" id="operator-menu-links">
+<nav class="operator-navigation" aria-label="{{.Words `Operator workspace` `Operatørportal`}}">
+  <div class="operator-menu-links" id="workspace-menu">
     <ul>
-      <li><a href="{{root}}/operator?lang={{.Lang}}" aria-current="{{if eq .Kind `operator`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Oversigt{{else}}Overview{{end}}</a></li>
-      <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}{{if .View}}location{{else}}page{{end}}{{else if or (eq .Kind `operator-invite`) (eq .Kind `operator-support`)}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Arbejdsområder{{else}}Workspaces{{end}}</a></li>
-      <li><a href="{{root}}/operator/customer-accounts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customer-accounts`}}{{if .Account}}location{{else}}page{{end}}{{else}}false{{end}}">{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}</a></li>
-      {{if .TriageEnabled}}<li><a href="{{root}}/operator/requests?lang={{.Lang}}" aria-current="{{if or (eq .Kind `triage`) (eq .Kind `work-review`) (eq .Kind `included-tasks`)}}location{{else}}false{{end}}">{{template "operator-requests-label" .}}</a></li>{{end}}
-      {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Kalenderstatus{{else}}Calendar review{{end}}</a></li>
-      {{end}}{{if or .IssueReportsEnabled .HostingNoticesEnabled}}<li><a href="{{root}}/operator/{{if .IssueReportsEnabled}}reports{{else}}hosting-reports{{end}}?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-issue-reports`}}location{{else}}false{{end}}">{{if eq .Lang "da"}}Indberetninger{{else}}Issue reports{{end}}</a></li>
-      {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</a></li>
+      <li><a href="{{root}}/operator?lang={{.Lang}}" aria-current="{{if eq .Kind `operator`}}page{{else}}false{{end}}">{{.Words "Overview" "Oversigt"}}</a></li>
+      {{if .TriageEnabled}}<li><a href="{{root}}/operator/requests?lang={{.Lang}}" aria-current="{{if or (eq .Kind `triage`) (eq .Kind `work-review`) (eq .Kind `included-tasks`)}}location{{else}}false{{end}}">{{.Words "Projects" "Projekter"}}</a></li>{{else}}<li><span aria-disabled="true">{{.Words "Projects" "Projekter"}}</span></li>{{end}}
+      <li><a href="{{root}}/operator/customer-accounts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customer-accounts`}}{{if .Account}}location{{else}}page{{end}}{{else}}false{{end}}">{{.Words "Customers" "Kunder"}}</a></li>
+      {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{.Words "Meetings" "Møder"}}</a></li>
+      {{else}}<li><span aria-disabled="true">{{.Words "Meetings" "Møder"}}</span></li>{{end}}
     </ul>
-    {{if .CSRF}}
-    <form method="post" action="{{root}}/logout?lang={{.Lang}}">
-      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <button type="submit" class="operator-secondary">{{.Logout}}</button>
-    </form>
-    {{end}}
+    {{$more := eq .Kind `operator-customers` `operator-invite` `operator-support` `operator-audit` `operator-issue-reports`}}
+    <details {{- if $more}} open{{end}}>
+      <summary>{{.Words "More" "Mere"}}</summary>
+      <ul>
+        <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}{{if .View}}location{{else}}page{{end}}{{else if or (eq .Kind `operator-invite`) (eq .Kind `operator-support`)}}location{{else}}false{{end}}">{{.Words "Workspaces" "Arbejdsområder"}}</a></li>
+        {{if or .IssueReportsEnabled .HostingNoticesEnabled}}<li><a href="{{root}}/operator/{{if .IssueReportsEnabled}}reports{{else}}hosting-reports{{end}}?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-issue-reports`}}location{{else}}false{{end}}">{{.Words "Issue reports" "Indberetninger"}}</a></li>
+        {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{.Words "Audit log" "Revisionslog"}}</a></li>
+      </ul>
+      {{if eq .Kind "operator"}}<p class="operator-summary">{{.Words "Workspace" "Arbejdsområde"}} <strong>{{.Client}}</strong></p>{{end}}
+      {{if .CompanyAvailable}}
+        <form method="post" action="{{root}}/company/enter?lang={{.Lang}}">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <button type="submit" class="operator-secondary">{{.Words "Open company workspace" "Åbn virksomhedens arbejdsområde"}}</button>
+        </form>
+      {{end}}
+    </details>
+    {{template "workspace-logout" .}}
   </div>
 </nav>
 {{end}}
@@ -295,31 +295,20 @@
 {{end}}
 
 {{define "operator-overview"}}
-{{/* cspell:words hvem direkte derefter svaret håndteret */}}
-<div class="operator-summary">
-  <p>{{if eq .Lang "da"}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Client}}</strong></p>
-</div>
-{{if .TriageEnabled}}
-<section class="operator-panel" aria-labelledby="request-tasks">
-  <h2 id="request-tasks">{{template "operator-requests-label" .}}</h2>
-  <form class="operator-actions" method="get" action="{{root}}/operator/requests">
-    <input type="hidden" name="lang" value="{{.Lang}}">
-    <button type="submit" name="offer" value="feedback" aria-describedby="feedback-help">{{if eq .Lang "da"}}Se hvem der mangler svar{{else}}Check who needs an answer{{end}}</button>
-    <a href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang "da"}}Alle forespørgsler{{else}}All requests{{end}}</a>
-  </form>
-  <p id="feedback-help">{{if eq .Lang "da"}}Har kunden et spørgsmål eller et problem efter levering, så svar kunden direkte. Markér derefter svaret som håndteret.{{else}}If a customer asks a question or reports a problem after delivery, reply directly before marking it as dealt with.{{end}}</p>
-</section>
+{{if not .TriageEnabled}}
+<p>{{if eq .Lang "da"}}Projekter er ikke tilgængelige.{{else}}Projects are unavailable.{{end}}</p>
+{{else if .OperatorTasks}}
+<ol class="operator-tasks">
+  {{range .OperatorTasks}}
+  <li>
+    <div><h2>{{.Title}}</h2>
+      {{- if and .Customer (ne .Customer .Title)}}<p>{{.Customer}}</p>{{end}}<p>{{.Reason}}</p></div>
+    <a class="button" aria-label="{{.Action}} ({{.Title}})" href="{{root}}{{.Path}}">{{.Action}}</a>
+  </li>
+  {{end}}
+</ol>
 {{else}}
-<ul class="workspace-actions">
-  <li>
-    <a href="{{root}}/operator/customers?lang={{.Lang}}"><strong>{{if eq .Lang "da"}}Arbejdsområder{{else}}Workspaces{{end}}</strong>
-      <span>{{if eq .Lang "da"}}Se afventende invitationer og administrer adgang.{{else}}View pending invitations and manage access.{{end}}</span></a>
-  </li>
-  <li>
-    <a href="{{root}}/operator/audit?lang={{.Lang}}"><strong>{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</strong>
-      <span>{{if eq .Lang "da"}}Se handlinger fra operatører og agenter.{{else}}See actions by operators and agents.{{end}}</span></a>
-  </li>
-</ul>
+<p>{{if eq .Lang "da"}}Der er ikke noget, du skal tage dig af.{{else}}Nothing needs your attention.{{end}}</p>
 {{end}}
 {{end}}
 

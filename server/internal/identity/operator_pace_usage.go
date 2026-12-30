@@ -34,7 +34,7 @@ func (b *browser) readPaceUsage(ctx context.Context, page *managementPage, month
 	var micros, gross, fundedMicros int64
 	var paceIDs []string
 	usage := &page.PaceUsage
-	if err := b.foundation.pool.QueryRow(ctx, paceUsageTotals, month, workspace, 100+vatPercent).
+	if err := b.foundation.pool.QueryRow(ctx, paceUsageTotals(b.foundation.deliveryReady(ctx)), month, workspace, 100+vatPercent).
 		Scan(&micros, &gross, &fundedMicros, &usage.FeaturesFinished, &usage.OpenFeatures, &paceIDs); err != nil {
 		return fmt.Errorf("read workspace Pace usage: %w", err)
 	}
@@ -96,7 +96,8 @@ func paceAmount(amount *big.Rat, lang string) string {
 // billing period. The difference from the bill without Pace is the agreed
 // Pace price, including any change from the original order. A reverse charge order is
 // stored without VAT, so its price is raised to compare with the others.
-const paceUsageTotals = `WITH billing_month AS (SELECT ($1::text||'-01')::date AS starts),
+func paceUsageTotals(delivery bool) string {
+	return `WITH billing_month AS (SELECT ($1::text||'-01')::date AS starts),
  eligible AS (
  SELECT c.order_id, pricing.addon_id,
    (c.gross_minor - base.gross_minor) * CASE o.vat_treatment WHEN 'eu-reverse' THEN $3 ELSE 100 END / 100 AS pace
@@ -122,10 +123,10 @@ const paceUsageTotals = `WITH billing_month AS (SELECT ($1::text||'-01')::date A
    least((starts + interval '1 month') AT TIME ZONE 'Europe/Copenhagen',statement_timestamp()) AS cutoff
  FROM billing_month
  ), feature_activity AS (
- SELECT count(*) FILTER (WHERE c.operator_subject IS NOT NULL AND c.closed_at >= p.starts_at) AS finished,
+ SELECT count(*) FILTER (WHERE c.finished AND c.closed_at >= p.starts_at) AS finished,
    count(*) FILTER (WHERE c.request_id IS NULL) AS outstanding
  FROM portal_requests r CROSS JOIN feature_period p
- LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(r.id,r.client_id) AND c.closed_at < p.cutoff
+ LEFT JOIN LATERAL ` + requestClosures(delivery, true) + ` c ON (c.request_id,c.client_id)=(r.id,r.client_id) AND c.closed_at < p.cutoff
  WHERE r.client_id=$2 AND r.project_order_id IS NOT NULL AND r.submitted_at < p.cutoff
  )
  SELECT COALESCE((SELECT worked FROM public.portal_work_time($1) WHERE client_id=$2 AND class='pace'),0),
@@ -135,3 +136,4 @@ const paceUsageTotals = `WITH billing_month AS (SELECT ($1::text||'-01')::date A
   activity.finished, activity.outstanding,
   ARRAY(SELECT DISTINCT addon_id FROM eligible ORDER BY addon_id)
  FROM feature_activity activity`
+}

@@ -80,10 +80,11 @@ func TestOperatorSeesAnUnansweredOfferAndItsShareTime(t *testing.T) {
 			t.Fatalf("%s follow-up did not show the actual share time and customer wait: %d", lang, status)
 		}
 		before, after, found := strings.Cut(body, "<details class=\"request-timing\">\n<summary>"+copy.timing+"</summary>")
-		timings, _, closed := strings.Cut(after, "</details>")
-		if !found || !closed || !strings.Contains(before, `id="offer-editor-title"`) ||
+		timings, rest, closed := strings.Cut(after, "</details>")
+		if !found || !closed || !strings.Contains(before, `id="project"`) ||
+			!strings.Contains(rest, `id="offer-editor-title"`) ||
 			!strings.Contains(timings, "<dt>"+copy.firstShare+"</dt>") {
-			t.Fatalf("%s timing must be available in a closed disclosure after the editor", lang)
+			t.Fatalf("%s timing must be available in a closed disclosure on Project before the editor", lang)
 		}
 	}
 	draft := proposalForm(t, b)

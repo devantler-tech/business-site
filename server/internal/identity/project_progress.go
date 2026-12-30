@@ -74,11 +74,13 @@ func (u projectProgressUpdate) Date(lang string) string {
 // Only the operator sees State. A download still needs its own access check.
 type projectCodeHandoff struct {
 	State       string
+	Hosting     bool
 	IncludeWork bool
 	Until       *time.Time
 }
 
 type projectProgressPage struct {
+	PartOnly            bool
 	CloseoutNote        string
 	Updates             []projectProgressUpdate
 	Key                 string
@@ -399,6 +401,16 @@ func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id s
 	}
 	if progress.Handoff == nil && page.Requests[0].Closed == nil && page.Order.Withdrawn == nil && page.Order.Completed == nil {
 		progress.Key = secret()
+	}
+	if page.Order.Completed != nil {
+		progress.Status = ""
+	}
+	if candidate := progress.Confirmable; candidate != nil {
+		progress.PartOnly = candidate.Withdrawn || page.Order.Withdrawn != nil || !page.Order.Completable()
+		if !progress.TakenOver && r.URL.Query().Get("tab") == "delivery" && r.URL.Query().Get("part") == "1" {
+			progress.PartOnly = true
+			page.LanguageURL += "&tab=delivery&part=1#review-delivery"
+		}
 	}
 	progress.RepositoryEditable = page.Requests[0].Closed == nil
 	if progress.Website != nil && progress.Website.Address == "" && r.URL.Query().Get("website") != "edit" {
