@@ -355,6 +355,29 @@ const lateRenewal = `EXISTS (SELECT 1 FROM portal_card_checkouts k WHERE k.order
   AND NOT EXISTS (SELECT 1 FROM ` + effectiveCardCancellations + ` x WHERE x.subscription_id=k.subscription_id)
   AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations x WHERE x.subscription_id=k.subscription_id AND x.recorded_at < now()-interval '2 days'))`
 
+// euPrivatePaceRoom keeps the most expensive price that can still be charged.
+// A newer agreement releases room when Stripe applies it, and a withdrawal
+// releases room when Stripe confirms its reversion.
+const euPrivatePaceRoom = `LEFT JOIN LATERAL (
+  SELECT greatest(o.monthly_minor,max(p.monthly_minor)) AS monthly_minor
+  FROM portal_pace_agreements p
+  WHERE p.order_id=o.id
+    AND (
+      NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id)
+      OR (
+        NOT EXISTS (SELECT 1 FROM portal_card_pace_reversion_applications r WHERE r.change_id=p.id)
+        AND (EXISTS (SELECT 1 FROM portal_card_pace_applications a WHERE a.change_id=p.id)
+             OR EXISTS (SELECT 1 FROM portal_card_pace_reversions r WHERE r.change_id=p.id))
+      )
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM portal_pace_agreements newer JOIN portal_card_pace_applications a ON a.change_id=newer.id
+      WHERE newer.order_id=p.order_id
+        AND (newer.accepted_at,newer.id COLLATE "C") > (p.accepted_at,p.id COLLATE "C")
+        AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=newer.id)
+    )
+) pace ON true`
+
 // euPrivateRoom reports whether one more order keeps private EU sales under the
 // limit. It counts more than a year can hold: every one-time price ordered or paid in
 // the last twelve months or still payable, a full year of every running monthly price,
@@ -373,10 +396,10 @@ func euPrivateRoom(ctx context.Context, db queryRower, oneTime, monthly int64) e
       + CASE WHEN EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) THEN 0
         ELSE o.monthly_minor * coalesce((SELECT count(*) FROM `+effectiveOrderEnds+` e, generate_series(greatest(o.monthly_from::timestamp,date_trunc('month',now()::timestamp)-interval '1 year'),e.last_month::timestamp,interval '1 month') AS m(month)
           WHERE e.order_id=o.id AND NOT EXISTS (SELECT 1 FROM portal_order_charges c WHERE c.order_id=o.id AND c.period=to_char(m.month,'YYYY-MM') AND c.settled_at IS NOT NULL)),0) END
-      + CASE WHEN `+lateRenewal+` THEN o.monthly_minor ELSE 0 END
-    ELSE greatest(12*o.monthly_minor,
+      + CASE WHEN `+lateRenewal+` THEN pace.monthly_minor ELSE 0 END
+    ELSE greatest(12*pace.monthly_minor,
       coalesce((SELECT sum(c.gross_minor) FROM portal_order_charges c WHERE c.order_id=o.id AND c.period<>'acceptance' AND c.settled_at > now()-interval '1 year'),0)) END),0)::bigint
- FROM portal_orders o WHERE o.vat_treatment='eu-private'`).Scan(&committed); err != nil {
+ FROM portal_orders o `+euPrivatePaceRoom+` WHERE o.vat_treatment='eu-private'`).Scan(&committed); err != nil {
 		return errTriageStorage
 	}
 	total := (committed + oneTime + 12*monthly) * 100 / (100 + vatPercent)
