@@ -29,7 +29,7 @@ type agentProject struct {
 
 type agentEvent struct{ Date, Text string }
 
-type agentSources struct{ project, task, report, progress, website, delivery, questions, suggestions bool }
+type agentSources struct{ project, task, report, progress, website, delivery, questions, suggestions, automatic bool }
 
 // The project, an included task and a linked report have the same gates as
 // their individual decisions. The progress feed and live address are optional.
@@ -40,7 +40,7 @@ func (s *Foundation) agentActivityCurrent(ctx context.Context, p Principal, a *a
 		(!gates.report || s.stopReady(ctx, true, false)) &&
 		(!gates.delivery || s.deliveryReady(ctx)) &&
 		(!gates.questions || s.questionsReady(ctx)) &&
-		(!gates.suggestions || s.suggestionsReady(ctx)) &&
+		(!gates.suggestions || s.suggestionsReady(ctx) && gates.automatic == s.automaticReady(ctx)) &&
 		(!gates.progress || s.operatorProjectProgressReady(ctx)) &&
 		(!gates.website || s.websiteReady(ctx)) &&
 		s.triageReady(ctx) && s.workPauseReady(ctx) && s.canAnswerWork(p) && ctx.Err() == nil
@@ -53,6 +53,7 @@ type agentFact struct {
 	Paused                                                                              bool
 	Danish, ResultURL                                                                   string
 	Human                                                                               bool
+	Consent                                                                             *time.Time
 	Website                                                                             string
 	Hosting                                                                             bool
 	Observed                                                                            time.Time
@@ -87,13 +88,14 @@ func (s *Foundation) readAgentActivity(ctx context.Context, p Principal, lang, r
 	g := agentSources{project: s.stopReady(ctx, false, false), task: s.stopReady(ctx, false, true), report: s.stopReady(ctx, true, false),
 		delivery: s.deliveryReady(ctx), questions: s.questionsReady(ctx), suggestions: s.suggestionsReady(ctx),
 		progress: s.operatorProjectProgressReady(ctx), website: s.websiteReady(ctx)}
+	g.automatic = g.suggestions && s.automaticReady(ctx)
 	var sources []string
 	for source, visible := range map[string]bool{"project": g.project, "maintenance": g.task, "pace": g.report, "progress": g.progress} {
 		if visible {
 			sources = append(sources, source)
 		}
 	}
-	rows, err := s.pool.Query(ctx, agentFacts, request, p.issuer, p.subject, p.membershipIncarnation, g.website, sources, g.progress, g.delivery, g.questions, g.suggestions)
+	rows, err := s.pool.Query(ctx, agentFacts, request, p.issuer, p.subject, p.membershipIncarnation, g.website, sources, g.progress, g.delivery, g.questions, g.suggestions, g.automatic)
 	if err != nil {
 		return nil, errTriageStorage
 	}

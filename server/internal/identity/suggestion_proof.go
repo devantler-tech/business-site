@@ -17,6 +17,8 @@ type suggestionPreview struct {
 	Idea, Head, Reference, URL, Fingerprint string
 	EN, DA                                  suggestionCopy
 	Sources                                 []string
+	ScopeSHA256                             string
+	SafeForAutomatic                        bool
 }
 
 type suggestionCopy struct {
@@ -58,6 +60,25 @@ func (c suggestionClearance) valid() bool {
 		c.LawfulSameData && c.SecurityPreserved && c.Reversible && c.NoDoubt && c.NoAddon && c.NoExtraCost
 }
 
+// Separate from the maintainer's exceptions. Only a signed positive finding
+// for every category permits publication without an individual answer.
+type suggestionAssessment struct {
+	SamePrices            bool `json:"samePrices"`
+	SameContactDetails    bool `json:"sameContactDetails"`
+	SameOpeningHours      bool `json:"sameOpeningHours"`
+	SameLegalText         bool `json:"sameLegalText"`
+	NoNewClaims           bool `json:"noNewClaims"`
+	SameSignIn            bool `json:"sameSignIn"`
+	SamePayment           bool `json:"samePayment"`
+	SamePersonalDataForms bool `json:"samePersonalDataForms"`
+	NoRemoval             bool `json:"noRemoval"`
+}
+
+func (a *suggestionAssessment) safe() bool {
+	return a != nil && a.SamePrices && a.SameContactDetails && a.SameOpeningHours &&
+		a.SameLegalText && a.NoNewClaims && a.SameSignIn && a.SamePayment && a.SamePersonalDataForms && a.NoRemoval
+}
+
 type suggestionSignal struct {
 	Source   string `json:"source"`
 	Evidence string `json:"evidenceSHA256"`
@@ -65,13 +86,14 @@ type suggestionSignal struct {
 
 type suggestionPreviewReceipt struct {
 	workReceipt
-	Project           string              `json:"project"`
-	Idea              string              `json:"idea"`
-	Signals           []suggestionSignal  `json:"signals"`
-	VisitorsAvailable bool                `json:"visitorsAvailable"`
-	EN                suggestionCopy      `json:"en"`
-	DA                suggestionCopy      `json:"da"`
-	Clearance         suggestionClearance `json:"clearance"`
+	Project           string                `json:"project"`
+	Idea              string                `json:"idea"`
+	Signals           []suggestionSignal    `json:"signals"`
+	VisitorsAvailable bool                  `json:"visitorsAvailable"`
+	EN                suggestionCopy        `json:"en"`
+	DA                suggestionCopy        `json:"da"`
+	Clearance         suggestionClearance   `json:"clearance"`
+	Assessment        *suggestionAssessment `json:"assessment,omitempty"`
 }
 
 // Return only the names of independently verified sources. Keep private
@@ -115,7 +137,7 @@ func (r suggestionPreviewReceipt) sources(held *workLease) []string {
 
 func (s *Foundation) verifySuggestionPreview(ctx context.Context, held *workLease, worker, raw string) (suggestionPreview, error) {
 	if s.workers == nil || held == nil || held.Class != workFeature || held.Suggestion == nil ||
-		held.Suggestion.Step != "build" || held.Suggestion.Preview != "" || held.Suggestion.Project == "" ||
+		held.Suggestion.Step != "build" || held.Suggestion.Automatic || held.Suggestion.Preview != "" || held.Suggestion.Project == "" ||
 		!time.Now().Before(held.Expires) {
 		return suggestionPreview{}, workStopped
 	}
@@ -134,17 +156,19 @@ func (s *Foundation) verifySuggestionPreview(ctx context.Context, held *workLeas
 	return suggestionPreview{
 		Idea: r.Idea, Head: r.Head, Reference: r.Reference, URL: r.URL, Fingerprint: workProofDigest(raw),
 		EN: r.EN, DA: r.DA, Sources: sources,
+		ScopeSHA256: workProofDigest(held.Scope), SafeForAutomatic: strings.TrimSpace(held.Scope) != "" && r.Assessment.safe(),
 	}, nil
 }
 
 type suggestionLiveReceipt struct {
 	workReceipt
-	Project     string              `json:"project"`
-	Preview     string              `json:"previewSHA256"`
-	SameChange  bool                `json:"sameChange"`
-	ProjectHead string              `json:"projectHead"`
-	RetestedOn  string              `json:"retestedOn"`
-	Clearance   suggestionClearance `json:"clearance"`
+	Project     string                `json:"project"`
+	Preview     string                `json:"previewSHA256"`
+	SameChange  bool                  `json:"sameChange"`
+	ProjectHead string                `json:"projectHead"`
+	RetestedOn  string                `json:"retestedOn"`
+	Clearance   suggestionClearance   `json:"clearance"`
+	Assessment  *suggestionAssessment `json:"assessment,omitempty"`
 }
 
 // After approval, the new commit may differ from the preview commit. The
@@ -160,6 +184,9 @@ func (v workProofVerifier) deliveryReceipt(held *workLease, raw string) (workRec
 		task.Reference != r.Reference || !validWorkDigest(task.Preview) || r.Preview != task.Preview || !r.SameChange ||
 		!workHead.MatchString(r.ProjectHead) || strings.Trim(r.ProjectHead, "0") == "" || r.RetestedOn != r.ProjectHead ||
 		!r.Clearance.valid() || questionRefusal(r.SummaryEN) != "" || questionRefusal(r.SummaryDA) != "" {
+		return workReceipt{}, false
+	}
+	if task.Automatic && (!r.Assessment.safe() || strings.TrimSpace(held.Scope) == "" || held.SuggestionScope != workProofDigest(held.Scope)) {
 		return workReceipt{}, false
 	}
 	return r.workReceipt, true

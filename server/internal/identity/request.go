@@ -842,7 +842,13 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.Progress.Answerable = false
 		}
 		if receipt.Ordered && receipt.ProjectOrder == "" && p.viewer == nil && b.foundation.suggestionsReady(ctx) {
-			page.Suggestions, err = b.foundation.readSuggestions(ctx, p, id)
+			// Keep the published change from an email within the page limit.
+			// Only the authenticated POST can ask for an undo.
+			focus, parseErr := strconv.ParseInt(r.URL.Query().Get("change"), 10, 64)
+			if parseErr != nil || focus < 1 {
+				focus = 0
+			}
+			page.Suggestions, err = b.foundation.suggestionsAt(ctx, p, id, focus)
 			if err != nil {
 				b.triageError(w, r, err)
 				return
@@ -864,6 +870,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		(len(page.Deliveries) > 0 && !b.foundation.deliveryReady(ctx)) ||
 		(len(page.Questions.Rows) > 0 && !b.foundation.questionsReady(ctx)) ||
 		(page.Suggestions.Visible() && !b.foundation.suggestionsReady(ctx)) ||
+		(page.Suggestions.AutoAvailable && !b.foundation.automaticReady(ctx)) ||
 		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
 		(page.Domain != nil && !b.foundation.hostedDomainReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||

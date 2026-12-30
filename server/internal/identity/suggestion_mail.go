@@ -52,11 +52,18 @@ func (s *Foundation) sendSuggestionNotices(ctx context.Context, conn *pgx.Conn, 
 		return errTriageStorage
 	}
 	queue := requestMailQueue{
-		table: "portal_work_notices", recordSentAt: true, ready: s.suggestionsReady,
-		outdated: `(q.kind='suggestion' AND (` + staleWorkNotice + `
+		table: "portal_work_notices", recordSentAt: true,
+		ready: s.suggestionsReady,
+		outdated: `(q.kind='suggestion' AND (` + inactiveWorkContact + `
  OR NOT EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE (e.project,e.client_id)=(q.request_id,r.client_id)
+ AND (e.automatic OR q.queued_at>=clock_timestamp()-interval '3 days')
  AND public.portal_suggestion_notice_current(e.work_event,q.event<0)
  AND (q.event=e.work_event OR q.event=-e.work_event AND ` + reminderDue + `) AND ` + openSuggestionNotice + `)))`,
+		// A temporary switch outage cannot revoke advance approval. Ask
+		// for a reply only after the preview has lost that approval.
+		hold: `EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE
+ (e.project,e.client_id)=(q.request_id,r.client_id) AND q.event IN (e.work_event,-e.work_event)
+ AND e.automatic AND public.portal_automatic_allowed(e.feature))`,
 	}
 	return sendRequestMails[suggestionNotice](ctx, s, conn, m, queue, progressMailBatch, `
  SELECT q.request_id,r.client_id,q.event,coalesce(r.language,'da') FROM portal_work_notices q

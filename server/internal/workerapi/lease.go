@@ -37,6 +37,7 @@ func ReceiptsFit(outcome, proof, preview string) bool {
 // SuggestionTask is context for one Pace feature. The project is an opaque
 // identifier for the independent signer, never a caller-selected destination.
 type SuggestionTask struct {
+	Automatic bool     `json:"automatic,omitempty" jsonschema:"Only the server can authorize an automatic release of this preview."`
 	Project   string   `json:"project" jsonschema:"Project identifier for the independent signer."`
 	Step      string   `json:"step" jsonschema:"Build a preview or publish the approved version."`
 	Preview   string   `json:"preview,omitempty" jsonschema:"Fingerprint of the approved preview for publication."`

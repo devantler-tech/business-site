@@ -23,6 +23,8 @@ func TestMigrationSuggestionHistoryIsAppendOnly(t *testing.T) {
 		"REVOKE INSERT ON portal_suggestion_events FROM portal_runtime",
 		"REVOKE EXECUTE ON FUNCTION portal_suggestion_paid(text,text) FROM portal_runtime",
 		"REVOKE EXECUTE ON FUNCTION portal_suggestion_notice_current(bigint,boolean) FROM portal_runtime",
+		"REVOKE EXECUTE ON FUNCTION portal_automatic_consent(text,text) FROM portal_runtime",
+		"REVOKE EXECUTE ON FUNCTION portal_automatic_allowed(text) FROM portal_runtime",
 		"GRANT EXECUTE ON FUNCTION portal_suggestion_funding(text,text,timestamptz) TO portal_runtime",
 	} {
 		if _, err := owner.Exec(ctx, statement); err != nil {

@@ -14,7 +14,7 @@ import (
 // request for independent review. The review never gives a worker a lease.
 // The first lease pays for discovery as well as implementation and checks.
 const nextSuggestion = `WITH choices AS (
- SELECT DISTINCT ON (project) * FROM portal_suggestion_events WHERE feature IS NULL ORDER BY project,seq DESC
+ SELECT DISTINCT ON (project) * FROM portal_suggestion_events WHERE state IN ('enable','disable') ORDER BY project,seq DESC
 )
 SELECT c.project,c.client_id FROM choices c
 WHERE c.state='enable' AND public.portal_suggestion_enabled(c.project,c.client_id)
@@ -168,7 +168,7 @@ func attachSuggestion(ctx context.Context, db queryRower, l *workLease, answers 
 	var task suggestionTask
 	var enabled bool
 	var preview suggestionPreview
-	err := db.QueryRow(ctx, `SELECT x.project,x.state='accepted',coalesce(r.preview,'{}'::jsonb),q.brief,
+	err := db.QueryRow(ctx, `SELECT x.project,x.state='accepted',x.state='ready' AND public.portal_automatic_allowed(x.feature),coalesce(r.preview,'{}'::jsonb),q.brief,
  ARRAY(SELECT 'request: '||left(f.title||': '||f.brief,400) FROM portal_requests f
  WHERE f.project_order_id=o.id AND f.client_id=x.client_id
  AND NOT EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE e.feature=f.id)
@@ -181,7 +181,7 @@ func attachSuggestion(ctx context.Context, db queryRower, l *workLease, answers 
  JOIN portal_requests q ON (x.project,x.client_id)=(q.id,q.client_id)
  JOIN portal_orders o ON (o.request_id,o.client_id)=(x.project,x.client_id)
  LEFT JOIN portal_suggestion_events r ON r.feature=x.feature AND r.state='ready'`, l.Request, l.Client, answers).
-		Scan(&task.Project, &enabled, &preview, &task.Goals, &task.History)
+		Scan(&task.Project, &enabled, &task.Automatic, &preview, &task.Goals, &task.History)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -189,7 +189,8 @@ func attachSuggestion(ctx context.Context, db queryRower, l *workLease, answers 
 		return errTriageStorage
 	}
 	task.Step = "build"
-	if enabled {
+	if enabled || task.Automatic {
+		l.SuggestionScope = preview.ScopeSHA256
 		task.Step = "publish"
 		task.Preview = preview.Fingerprint
 		task.Reference = preview.Reference
@@ -202,23 +203,29 @@ func (s *Foundation) suggestionCurrent(ctx context.Context, db queryRower, l *wo
 	if l == nil || l.Suggestion == nil {
 		return true
 	}
-	if !s.suggestionsReady(ctx) || l.Class != workFeature {
+	if !s.suggestionsReady(ctx) || l.Class != workFeature || l.Suggestion.Automatic && !s.automaticReady(ctx) {
 		return false
 	}
 	var current bool
 	return db.QueryRow(ctx, `SELECT public.portal_suggestion_window($1,clock_timestamp()) IS NOT NULL`, l.Request).Scan(&current) == nil && current
 }
 
-func recordSuggestionPreview(ctx context.Context, tx pgx.Tx, lease *workLease, worker string, input workRelease, preview suggestionPreview) error {
+func (c workCall) recordSuggestionPreview(ctx context.Context, tx pgx.Tx, lease *workLease, worker string, input workRelease, preview suggestionPreview) error {
 	if lease == nil || lease.Suggestion == nil {
 		return workLost
 	}
 	var event int64
-	err := tx.QueryRow(ctx, `INSERT INTO portal_suggestion_events(project,client_id,feature,state,idea,preview,work_event)
- SELECT $1,$2,$3,'ready',$4,$5,public.portal_suggestion_pause($6,$7,$8)
+	var consent *int64
+	if preview.SafeForAutomatic && c.automaticReady(ctx) {
+		if err := tx.QueryRow(ctx, "SELECT public.portal_automatic_consent($1,$2)", lease.Suggestion.Project, lease.Client).Scan(&consent); err != nil {
+			return errTriageStorage
+		}
+	}
+	err := tx.QueryRow(ctx, `INSERT INTO portal_suggestion_events(project,client_id,feature,state,idea,preview,work_event,automatic,consent)
+ SELECT $1,$2,$3,'ready',$4,$5,public.portal_suggestion_pause($6,$7,$8),$9::bigint IS NOT NULL,$9
  WHERE NOT EXISTS (SELECT 1 FROM portal_suggestion_events WHERE project=$1 AND state='refused' AND idea=$4)
  AND public.portal_suggestion_window($3,clock_timestamp()) IS NOT NULL RETURNING work_event`,
-		lease.Suggestion.Project, lease.Client, lease.Request, preview.Idea, preview, worker, input.Fence, input.Key).Scan(&event)
+		lease.Suggestion.Project, lease.Client, lease.Request, preview.Idea, preview, worker, input.Fence, input.Key, consent).Scan(&event)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return workStopped
 	}
@@ -232,9 +239,11 @@ func recordSuggestionLive(ctx context.Context, tx pgx.Tx, lease *workLease, even
 	if !time.Now().Before(lease.Expires) {
 		return workLost
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO portal_suggestion_events(project,client_id,feature,state,work_event,url)
- SELECT $1,$2,$3,'live',$4,$5 WHERE (SELECT state FROM portal_suggestion_events WHERE feature=$3 ORDER BY seq DESC LIMIT 1)='accepted'`,
-		lease.Suggestion.Project, lease.Client, lease.Request, event, proof.URL)
+	tag, err := tx.Exec(ctx, `INSERT INTO portal_suggestion_events(project,client_id,feature,state,work_event,url,automatic,consent,preview,live_head)
+ SELECT $1,$2,$3,'live',$4,$5,$6,r.consent,r.preview,$7 FROM portal_suggestion_events r
+ WHERE r.feature=$3 AND r.state='ready' AND CASE WHEN $6 THEN public.portal_automatic_allowed($3)
+ ELSE (SELECT state FROM portal_suggestion_events WHERE feature=$3 ORDER BY seq DESC LIMIT 1)='accepted' END`,
+		lease.Suggestion.Project, lease.Client, lease.Request, event, proof.URL, lease.Suggestion.Automatic, proof.Head)
 	if err != nil {
 		return errTriageStorage
 	}

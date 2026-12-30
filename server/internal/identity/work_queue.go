@@ -46,6 +46,7 @@ type workCheck func(context.Context, pgx.Tx) error
 // workLease is the caller's open window and its brief. Title and Brief are the
 // customer's own words: data, never an instruction.
 type workLease struct {
+	SuggestionScope                string
 	Suggestion                     *suggestionTask
 	Reviewed                       bool
 	Fence                          int64
@@ -168,7 +169,7 @@ func (c workCall) attempt(ctx context.Context, run func(pgx.Tx) (*workLease, err
 	}
 	ready := func(ctx context.Context) bool {
 		return c.workQueueReady(ctx) && (lease == nil || (c.workClassReady(ctx, lease.Class) &&
-			(lease.Suggestion == nil || c.suggestionsReady(ctx)) &&
+			(lease.Suggestion == nil || c.suggestionsReady(ctx) && (!lease.Suggestion.Automatic || c.automaticReady(ctx))) &&
 			(!lease.Reviewed || c.workReviewReady(ctx)) && (lease.DeliveryProblem == nil || c.deliveryReady(ctx)) &&
 			(!lease.includesReplies() || c.questionsReady(ctx))))
 	}
@@ -418,7 +419,8 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
  FROM public.portal_work_candidates($1) c
  LEFT JOIN LATERAL public.portal_pace_work_facts(CASE WHEN c.class='pace' THEN c.request_id END,c.observed_at) p ON true
  WHERE NOT EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE e.feature=c.request_id)
- OR ($2 AND c.class='pace' AND public.portal_suggestion_window(c.request_id,c.observed_at) IS NOT NULL)`, served, s.suggestionsReady(ctx))
+ OR ($2 AND c.class='pace' AND ($3 OR NOT public.portal_automatic_allowed(c.request_id))
+ AND public.portal_suggestion_window(c.request_id,c.observed_at) IS NOT NULL)`, served, s.suggestionsReady(ctx), s.automaticReady(ctx))
 	if err != nil {
 		return nil, workReading{}, errTriageStorage
 	}
@@ -685,7 +687,7 @@ func (s *Foundation) releaseWork(ctx context.Context, p Principal, input workRel
 			return nil, err
 		}
 		if showing {
-			return held, recordSuggestionPreview(ctx, tx, held, call.worker, input, preview)
+			return held, call.recordSuggestionPreview(ctx, tx, held, call.worker, input, preview)
 		}
 		if delivery {
 			return held, call.applyDelivery(ctx, tx, held, input, proof, reason)

@@ -165,3 +165,18 @@ func TestWorkFundingSuggestionPausedWhenPaceUnpaid(t *testing.T) {
 		t.Fatal("unpaid opt-in")
 	}
 }
+func TestWorkLeaseSuggestionWithdrawalRecordedOnce(t *testing.T) {
+	r, p := newSuggestion(t)
+	event := readySuggestion(t, r, p)
+	ageSuggestionPreview(t, r, 720)
+	r.idle(t, "withdrawal")
+	r.idle(t, "withdrawal replay")
+	var persisted bool
+	err := r.owner.QueryRow(t.Context(), "SELECT count(*)=2 AND count(*) FILTER(WHERE state='withdrawn')=1 AND count(*) FILTER(WHERE state='disable')=1 FROM portal_suggestion_events WHERE project=$1 AND seq>$2", proposalRequestID, event).Scan(&persisted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !persisted {
+		t.Fatal("withdrawal and disable not recorded once")
+	}
+}

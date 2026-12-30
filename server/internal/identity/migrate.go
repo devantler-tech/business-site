@@ -844,6 +844,7 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + requestReviewCalls,
 	"EXECUTE ON FUNCTION " + agentCalls,
 	"EXECUTE ON FUNCTION " + suggestionCalls,
+	"EXECUTE ON FUNCTION " + automaticCalls,
 	"SELECT,INSERT ON portal_suggestion_events",
 	"EXECUTE ON FUNCTION " + paceReleaseFunctions,
 	"EXECUTE ON FUNCTION " + orderWorkStartFunction,
@@ -1031,7 +1032,7 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(beforeSuggestions(), suggestionMigration())
+	return append(beforeSuggestions(), suggestionMigration(), automaticMigration())
 }
 
 // SuggestionVersionsReady checks that v162 follows the v161 notice queue.
@@ -1148,6 +1149,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION " + requestReviewCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + agentCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + suggestionCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + automaticCalls + " FROM " + grantee,
 		"REVOKE ALL ON portal_suggestion_events FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReleaseFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + orderWorkStartFunction + " FROM " + grantee,

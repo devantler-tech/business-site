@@ -36,6 +36,9 @@ func (c workCall) applyDelivery(ctx context.Context, tx pgx.Tx, lease *workLease
 			if err := recordSuggestionLive(ctx, tx, lease, event, proof); err != nil {
 				return err
 			}
+			if lease.Suggestion.Automatic {
+				return enqueueWorkNotice(ctx, tx, lease.Suggestion.Project, event, "automatic")
+			}
 		}
 		return c.queueWorkNotice(ctx, tx, lease.Request, event)
 	}

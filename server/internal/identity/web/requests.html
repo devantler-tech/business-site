@@ -1284,6 +1284,7 @@
 {{end -}}
 
 {{define "work-suggestions" -}}
+{{/* cspell:words automatisk offentliggørelse offentliggør offentliggjort */ -}}
 {{/* cspell:words forslag projektet opgaver kommer først højst halvdelen måned finde bygge tjekke ekstra online stopper næste færdigt nyeste udgave slået prøv tak valgfrit ændre trækker påmindelse afslag brugt afvist siger slår derfor hjælper forslaget adgangen mister trukket grund uden undervejs træk */ -}}
 {{$da := eq .Lang "da"}}
 {{$customer := .Suggestions.Owner}}<section {{if $customer}}class="project-pane" tabindex="-1" {{end}}id="work-suggestions" aria-labelledby="suggestions-title">
@@ -1291,7 +1292,11 @@
   <p role="status">{{if .Suggestions.Enabled}}{{if $da}}Forslag er slået til.{{else}}Suggestions are on.{{end}}{{else if $da}}Forslag er slået fra.{{else}}Suggestions are off.{{end}}</p>
   {{if .Suggestions.Owner}}
   <p>{{if $da}}Dine egne opgaver kommer først. Vores AI-agenter kan bruge op til halvdelen af din tid med Pace hver måned på at finde, bygge og tjekke nye funktioner. Det koster ikke ekstra.{{else}}Your requests come first. Our AI agents can use up to half your monthly Pace time to find, build and check new features. It costs nothing extra.{{end}}</p>
+  {{if .Suggestions.AutoChosen}}
+  <p>{{if $da}}Slår du forslag fra, stopper vi før næste trin. Det slår også automatisk offentliggørelse fra.{{else}}If you turn suggestions off, we stop before the next step. This also turns automatic publishing off.{{end}}</p>
+  {{else}}
   <p>{{if $da}}Du kan prøve ét forslag ad gangen. Det kommer kun online, hvis du siger ja. Slår du forslag fra, stopper vi før næste trin. Du kan stadig svare på et færdigt forslag.{{else}}You can try one suggestion at a time. It only goes live if you say yes. If you turn suggestions off, we stop before the next step. You can still answer a finished suggestion.{{end}}</p>
+  {{end}}
   <p>{{if $da}}Efter to afslag i træk venter vi til næste måned. Hvis den, der slog forslag til, mister adgangen, skal en anden slå dem til igen.{{else}}After two refusals in a row, we wait until next month. If the person who turned suggestions on loses access, someone must turn them on again.{{end}}</p>
   {{if or .Suggestions.Paid .Suggestions.Enabled}}
   <form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/progress-answer">
@@ -1305,6 +1310,32 @@
   {{end}}
   {{end}}
   {{if not .Suggestions.Paid}}<p>{{if $da}}Nye forslag kræver et aktivt, betalt Pace-abonnement.{{else}}New suggestions need an active, paid Pace plan.{{end}}</p>{{end}}
+  {{if or .Suggestions.AutoChosen .Suggestions.AutoStopped (and .Suggestions.AutoAvailable .Suggestions.Enabled .Suggestions.Paid)}}
+  <h3>{{if $da}}Automatisk offentliggørelse{{else}}Automatic publishing{{end}}</h3>
+  {{if .Suggestions.AutoStopped}}
+  <p role="status">{{if $da}}Du har fortrudt to forslag i træk. Vi har slået automatisk offentliggørelse fra.{{else}}You’ve undone two suggestions in a row. We’ve turned automatic publishing off.{{end}}</p>
+  {{else if .Suggestions.AutoPaused}}
+  <p role="status">{{if $da}}Automatisk offentliggørelse er sat på pause. Dit valg er gemt.{{else}}Automatic publishing is paused. Your choice is saved.{{end}}</p>
+  {{else if .Suggestions.Automatic}}
+  <p role="status">{{if $da}}Automatisk offentliggørelse er slået til.{{else}}Automatic publishing is on.{{end}}</p>
+  {{else}}
+  <p role="status">{{if $da}}Automatisk offentliggørelse er slået fra.{{else}}Automatic publishing is off.{{end}}</p>
+  {{end}}
+  {{if .Suggestions.Owner}}
+  <p id="automatic-wording">{{.Suggestions.Wording .Lang}}</p>
+  {{if or .Suggestions.AutoChosen (and .Suggestions.AutoAvailable .Suggestions.Enabled .Suggestions.Paid)}}
+  <form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/progress-answer">
+    {{template "suggestion-fields" .}}
+    {{if .Suggestions.AutoChosen}}
+    <button type="submit" name="outcome" value="ask">{{if $da}}Spørg mig hver gang{{else}}Ask me every time{{end}}</button>
+    {{else}}
+    <input type="hidden" name="details" value="{{.Suggestions.Consent .Lang}}">
+    <button type="submit" name="outcome" value="automatic" aria-describedby="automatic-wording">{{if $da}}Offentliggør forslag automatisk{{else}}Put suggestions live automatically{{end}}</button>
+    {{end}}
+  </form>
+  {{end}}
+  {{end}}
+  {{end}}
   {{if .Suggestions.Items}}
   <ol class="request-list">{{range .Suggestions.Items}}
     <li>
@@ -1328,11 +1359,27 @@
         <a href="{{.Preview.URL}}" rel="noreferrer">{{if $da}}Prøv forslaget{{else}}Try the suggestion{{end}}</a>
         {{if $.Suggestions.Owner}}{{template "suggestion-answers" $}}{{end}}
         {{end}}
+      {{else if eq .State "automatic"}}<p>{{if $da}}Vi tjekker forslaget igen, før det kommer online automatisk.{{else}}We’ll check this suggestion again before publishing it automatically.{{end}}</p>
       {{else if eq .State "accepted"}}<p>{{if $da}}Godkendt. Vi tjekker forslaget igen, før det kommer online.{{else}}Approved. We’ll check the suggestion again before it goes live.{{end}}</p>
       {{else if eq .State "refused"}}<p>{{if $da}}Afvist.{{else}}Declined.{{end}}</p>
       {{else if eq .State "changed"}}<p>{{if $da}}Ændringen er oprettet som en opgave.{{else}}The change is now a request.{{end}}</p>
       {{else if eq .State "withdrawn"}}<p>{{if $da}}Forslaget er trukket tilbage.{{else}}The suggestion was withdrawn.{{end}}</p>
-      {{else if eq .State "live"}}<p><a href="{{.URL}}" rel="noreferrer">{{if $da}}Se den nye funktion{{else}}See the new feature{{end}}</a></p>{{end}}
+      {{else if eq .State "live"}}
+        <p><a href="{{.URL}}" rel="noreferrer">{{if $da}}Se den nye funktion{{else}}See the new feature{{end}}</a></p>
+        {{if and .Automatic .WorkEvent}}
+        <p>{{if eq $.Suggestions.Focus .WorkEvent}}<span id="undo"></span>{{end}}{{if $da}}Forslaget er offentliggjort automatisk.{{else}}This suggestion went live automatically.{{end}}</p>
+        {{if $.Suggestions.Owner}}
+        <form class="request-form" method="post" action="{{root}}/requests/{{$.Request.ID}}/progress-answer">
+          {{template "suggestion-fields" $}}
+          <input type="hidden" name="details" value="{{.WorkEvent}}">
+          <button type="submit" name="outcome" value="undo">{{if $da}}Fortryd{{else}}Undo{{end}}</button>
+        </form>
+        {{end}}
+        {{end}}
+      {{else if eq .State "undo"}}
+        <p role="status">{{if $da}}En agent skal fortryde ændringen. Vi har oprettet en opgave.{{else}}An agent needs to undo the change. We’ve opened a request.{{end}}</p>
+        {{if .URL}}<a href="{{root}}/requests/{{.URL}}?lang={{$.Lang}}">{{if $da}}Se opgaven{{else}}View the request{{end}}</a>{{end}}
+      {{end}}
       {{if and .Reason (or (eq .State "refused") (eq .State "changed"))}}<p class="request-brief">{{.Reason}}</p>{{end}}
       {{end}}
     </li>

@@ -78,6 +78,9 @@ func workRequestDigest(lease *workLease) string {
 	}
 	if task := lease.Suggestion; task != nil {
 		fields = append(fields, task.Project, task.Step, task.Preview, task.Reference, task.Goals)
+		if task.Automatic {
+			fields = append(fields, "automatic")
+		}
 		fields = append(fields, task.History...)
 	}
 	body, _ := json.Marshal(fields) // A slice of strings always encodes.

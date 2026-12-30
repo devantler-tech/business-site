@@ -1300,3 +1300,16 @@ startup refuses a missing grant, update access or direct funding access.
 Leave the switch off. Before returning to an older runtime, stop the queue
 and reconcile open suggestions. Keep the history. An older reader cannot
 distinguish a suggestion from an ordinary request.
+
+## v163 records advance approval and undo
+
+Apply after v162 in both stores. Use the same numbering rule and check both
+roles before starting the runtime. Existing suggestions keep asking first.
+The new fields store the wording, language and membership for consent.
+An automatic publication links to that consent. An undo links one published
+work event to one new request. The mail outbox accepts an automatic notice.
+
+Grant the runtime execute on `portal_automatic_consent` and
+`portal_automatic_allowed`. Keep the same read and insert access on events.
+Keep the switch off. Drain live notices and check open undo requests before
+returning to older code. Keep all records and deployed checksums.

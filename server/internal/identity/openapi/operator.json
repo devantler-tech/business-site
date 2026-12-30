@@ -1083,6 +1083,7 @@
           "project": { "$ref": "#/components/schemas/WorkerKey", "description": "Project identifier for the signer" },
           "step": { "enum": ["build", "publish"] },
           "preview": { "type": "string", "description": "Fingerprint of the approved preview for publication" },
+          "automatic": { "type": "boolean", "description": "A current opt-in covers this exact verified preview" },
           "reference": { "type": "string", "format": "uri", "description": "Approved pull request for publication" },
           "goals": { "type": "string", "description": "Untrusted project brief" },
           "history": {

@@ -14,7 +14,7 @@ const activityColumns = `
  CASE WHEN choice.kind IS NULL THEN f.detail ELSE coalesce(r.preview#>>'{EN,what}','') END,
  f.seq,coalesce(choice.decided,f.happened) AS happened,f.paused,
  CASE WHEN choice.kind IS NULL THEN f.danish ELSE coalesce(r.preview#>>'{DA,what}','') END,
- f.result_url,coalesce(choice.human,f.human)`
+ f.result_url,coalesce(choice.human,f.human),approval.recorded_at`
 
 // The overview uses the time of the preview as the last agent action.
 // A later answer changes what happens next, never the agent's clock. Expiry
@@ -23,8 +23,10 @@ const activitySuggestions = `
  LEFT JOIN portal_suggestion_events b ON b.feature=f.request_key AND b.state='build'
  LEFT JOIN portal_suggestion_events r ON (r.feature,r.project,r.client_id)=(b.feature,b.project,b.client_id)
    AND r.state='ready' AND r.work_event=f.seq AND f.kind='paused' AND f.source='pace'
+ ` + activityApproval + `
  LEFT JOIN LATERAL (
-   SELECT 'suggestion-ready',r.recorded_at,false WHERE r.seq IS NOT NULL
+   SELECT CASE WHEN approval.seq IS NULL THEN 'suggestion-ready' ELSE 'suggestion-automatic' END,
+          r.recorded_at,false WHERE r.seq IS NOT NULL
    UNION ALL
    SELECT 'suggestion-'||d.state,d.recorded_at,true FROM portal_suggestion_events d
    WHERE (d.feature,d.project,d.client_id)=(r.feature,r.project,r.client_id) AND d.seq>r.seq
@@ -50,6 +52,8 @@ func (f agentFact) suggestionClosed() bool {
 func (f agentFact) suggestionText(lang string) string {
 	var text string
 	switch f.Kind {
+	case "suggestion-automatic":
+		text = f.advanceApproval(lang)
 	case "suggestion-ready":
 		text = auditLabel(lang, "Suggestion ready for the customer", "Forslaget er klar til kunden")
 	case "suggestion-accepted":

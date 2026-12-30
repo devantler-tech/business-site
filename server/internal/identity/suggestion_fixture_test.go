@@ -10,6 +10,7 @@ import (
 
 func rewindSuggestionsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindAutomaticFixture(t, owner)
 	// Restore the public wrapper that follows the private question checker.
 	_, wrapper, _ := strings.Cut(questionMigration(), "REVOKE ALL ON FUNCTION "+questionRelease)
 	fixtureExec(t, owner, paceLeaseRoutine(wrapper, "portal_release_work_checked")+

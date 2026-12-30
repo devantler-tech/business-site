@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -70,7 +71,27 @@ func fictionalPublication(t *testing.T, p Principal, held *workLease, ref string
 
 func signedSuggestionDelivery(t *testing.T, svc *Foundation, p Principal, lease *workLease, ref string) string {
 	t.Helper()
-	return signSuggestionReceipt(t, installProofFixture(t, svc), suggestionLiveDomain, fictionalPublication(t, p, lease, ref))
+	live := fictionalPublication(t, p, lease, ref)
+	if lease.Suggestion.Automatic {
+		live.Assessment = fictionalAssessment()
+	}
+	return signSuggestionReceipt(t, installProofFixture(t, svc), suggestionLiveDomain, live)
+}
+
+func fictionalAssessment() *suggestionAssessment {
+	return &suggestionAssessment{
+		SamePrices: true, SameContactDetails: true, SameOpeningHours: true,
+		SameLegalText: true, NoNewClaims: true, SameSignIn: true, SamePayment: true,
+		SamePersonalDataForms: true, NoRemoval: true,
+	}
+}
+
+func safeAutomaticOffer(t *testing.T, r *reportFixture, l *workLease, idea string) workRelease {
+	t.Helper()
+	offer := fictionalSuggestion(t, r.worker, l)
+	offer.Idea, offer.Assessment = workProofDigest(idea), fictionalAssessment()
+	return workRelease{Key: secret(), Fence: l.Fence, Event: l.Event, Outcome: "paused", Note: "Checked preview",
+		Preview: signSuggestionReceipt(t, installSuggestionFixture(t, r.svc), suggestionPreviewDomain, offer)}
 }
 
 func suggestionWindow() (*workLease, Principal) {
@@ -296,5 +317,102 @@ func TestWorkReviewSuggestionRequiresEveryClearanceAtBothSteps(t *testing.T) {
 				t.Fatal("publication not stopped")
 			}
 		})
+	}
+}
+
+func TestWorkReviewAutomaticAssessment(t *testing.T) {
+	s := new(Foundation)
+	held, p := suggestionWindow()
+	draft := fictionalSuggestion(t, p, held)
+	draft.Assessment = fictionalAssessment()
+	key := installSuggestionFixture(t, s)
+	verify := func(t *testing.T, value any) (suggestionPreview, error) {
+		t.Helper()
+		return s.verifySuggestionPreview(t.Context(), held, draft.Worker, signSuggestionReceipt(t, key, suggestionPreviewDomain, value))
+	}
+	preview, err := verify(t, draft)
+	if err != nil || !preview.SafeForAutomatic || preview.ScopeSHA256 != workProofDigest(held.Scope) {
+		t.Fatal("verified preview missing its assessment", err)
+	}
+	publish := new(Foundation)
+	l, _ := suggestionWindow()
+	l.Request = held.Request
+	l.Suggestion.Step, l.Suggestion.Reference, l.Suggestion.Preview = "publish", preview.Reference, preview.Fingerprint
+	l.Suggestion.Automatic, l.SuggestionScope = true, preview.ScopeSHA256
+	live := fictionalPublication(t, p, l, preview.Reference)
+	live.Assessment = fictionalAssessment()
+	liveKey := installProofFixture(t, publish)
+	check := func(t *testing.T, value any, want string) {
+		t.Helper()
+		proof := signSuggestionReceipt(t, liveKey, suggestionLiveDomain, value)
+		got, reason := publish.verifyWorkProof(t.Context(), l, draft.Worker, workRelease{Reference: preview.Reference, Proof: proof})
+		if reason != want || (want == "" && got.Head != live.Head) || (want != "" && got != (verifiedWork{})) {
+			t.Fatalf("publication returned %q, want %q", reason, want)
+		}
+	}
+	check(t, live, "")
+	for _, test := range []struct {
+		name   string
+		change func(*suggestionAssessment)
+	}{
+		{"prices", func(a *suggestionAssessment) { a.SamePrices = false }},
+		{"contact", func(a *suggestionAssessment) { a.SameContactDetails = false }},
+		{"hours", func(a *suggestionAssessment) { a.SameOpeningHours = false }},
+		{"legal", func(a *suggestionAssessment) { a.SameLegalText = false }},
+		{"claim", func(a *suggestionAssessment) { a.NoNewClaims = false }},
+		{"sign in", func(a *suggestionAssessment) { a.SameSignIn = false }},
+		{"payment", func(a *suggestionAssessment) { a.SamePayment = false }},
+		{"forms", func(a *suggestionAssessment) { a.SamePersonalDataForms = false }},
+		{"removal", func(a *suggestionAssessment) { a.NoRemoval = false }},
+		{"no assessment", nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var assessment *suggestionAssessment
+			if test.change != nil {
+				assessment = fictionalAssessment()
+				test.change(assessment)
+			}
+			offer, delivery := draft, live
+			offer.Assessment, delivery.Assessment = assessment, assessment
+			if got, err := verify(t, offer); err != nil || got.SafeForAutomatic || got.URL == "" {
+				t.Error("must ask the customer", err)
+			}
+			check(t, delivery, "unreadable")
+		})
+	}
+	for _, replacement := range []string{"", `"samePrices":null,`, `"samePrices":"true",`} {
+		incomplete := func(v any) json.RawMessage {
+			return json.RawMessage(strings.Replace(workerFixtureJSON(t, v), `"samePrices":true,`, replacement, 1))
+		}
+		if got, err := verify(t, incomplete(draft)); err != workStopped || got.SafeForAutomatic {
+			t.Fatal("unreadable assessment")
+		}
+		check(t, incomplete(live), "unreadable")
+	}
+	// Even a complete assessment on an ordinary release cannot be replayed as automatic.
+	l.Suggestion.Automatic = false
+	manual := fictionalPublication(t, p, l, preview.Reference)
+	manual.Assessment = fictionalAssessment()
+	l.Suggestion.Automatic = true
+	check(t, manual, "acceptance")
+	for _, scope := range []string{"Changed scope", ""} {
+		l.Scope = scope
+		if scope == "" {
+			l.SuggestionScope = workProofDigest("")
+		}
+		changed := fictionalPublication(t, p, l, preview.Reference)
+		changed.Assessment = fictionalAssessment()
+		check(t, changed, "unreadable")
+	}
+	held.Scope = ""
+	draft = fictionalSuggestion(t, p, held)
+	draft.Assessment = fictionalAssessment()
+	if got, err := verify(t, draft); err != nil || got.SafeForAutomatic {
+		t.Fatal("empty scope permitted automatic publication")
+	}
+	held.Suggestion.Automatic = true
+	draft = fictionalSuggestion(t, p, held)
+	if _, err := verify(t, draft); err != workStopped {
+		t.Fatal("build lease already marked for publication")
 	}
 }

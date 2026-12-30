@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -123,7 +124,8 @@ func (b *browser) submitWorkResponse(role, topic string) http.HandlerFunc {
 			err = b.foundation.answerQuestion(ctx, p, id, event, feedback, check)
 		case topic == "question" && role == "operator" && feedback.Answer == "resume" && feedback.Details == "":
 			err = b.foundation.resumeQuestion(ctx, p, id, event, check)
-		case topic == "suggestion" && role == "client" && validSuggestionAnswer(feedback, event):
+		case topic == "suggestion" && role == "client" && validSuggestionAnswer(feedback, event) &&
+			(feedback.Answer != "automatic" || strings.HasPrefix(feedback.Details, r.PostForm.Get("lang")+":")):
 			err = b.foundation.answerSuggestion(ctx, p, id, event, string(feedback.Answer), feedback.Details, check)
 		default:
 			b.render(w, r, http.StatusBadRequest, "error", "", "")

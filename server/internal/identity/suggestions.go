@@ -21,9 +21,9 @@ func (s *Foundation) suggestionsReady(ctx context.Context) bool {
 }
 
 type suggestionOrder struct {
-	id, client, product, lang string
-	paid, enabled             bool
-	event                     int64
+	id, client, product, lang         string
+	paid, enabled, automatic, stopped bool
+	event                             int64
 }
 
 // The membership epoch matters even if the same person later comes back.
@@ -36,11 +36,13 @@ func readSuggestionOrder(ctx context.Context, db queryRower, project, client str
  AND NOT EXISTS (SELECT 1 FROM portal_suggestion_events newer WHERE newer.feature=pending.feature AND newer.seq>pending.seq))
  AND EXISTS (
  SELECT 1 FROM portal_memberships m WHERE (m.client_id,m.incarnation,m.role)=(o.client_id,choice.member,'client') AND NOT m.revoked),false),
- coalesce((SELECT max(e.seq) FROM portal_suggestion_events e WHERE e.project=q.id),0)
+ coalesce((SELECT max(e.seq) FROM portal_suggestion_events e WHERE e.project=q.id),0),
+ public.portal_automatic_consent(q.id,q.client_id) IS NOT NULL,
+ coalesce((SELECT state='auto-stopped' FROM portal_suggestion_events e WHERE e.project=q.id AND e.feature IS NULL ORDER BY seq DESC LIMIT 1),false)
  FROM portal_orders o JOIN portal_requests q ON (q.id,q.client_id)=(o.request_id,o.client_id)
- LEFT JOIN LATERAL (SELECT state,member FROM portal_suggestion_events e WHERE e.project=q.id AND e.feature IS NULL
+ LEFT JOIN LATERAL (SELECT state,member FROM portal_suggestion_events e WHERE e.project=q.id AND e.state IN ('enable','disable')
  ORDER BY e.seq DESC LIMIT 1) choice ON true
- WHERE o.request_id=$1 AND ($2='' OR o.client_id=$2)`, project, client).Scan(&o.id, &o.client, &o.product, &o.lang, &o.paid, &o.enabled, &o.event)
+ WHERE o.request_id=$1 AND ($2='' OR o.client_id=$2)`, project, client).Scan(&o.id, &o.client, &o.product, &o.lang, &o.paid, &o.enabled, &o.event, &o.automatic, &o.stopped)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, errAnswerOutdated
 	}
@@ -51,6 +53,10 @@ func readSuggestionOrder(ctx context.Context, db queryRower, project, client str
 }
 
 func (s *Foundation) readSuggestions(ctx context.Context, p Principal, project string) (suggestionPanel, error) {
+	return s.suggestionsAt(ctx, p, project, 0)
+}
+
+func (s *Foundation) suggestionsAt(ctx context.Context, p Principal, project string, focus int64) (suggestionPanel, error) {
 	var panel suggestionPanel
 	if !s.suggestionsReady(ctx) {
 		return panel, nil
@@ -78,18 +84,34 @@ func (s *Foundation) readSuggestions(ctx context.Context, p Principal, project s
 		return panel, err
 	}
 	panel.Paid, panel.Enabled, panel.Event = o.paid, o.enabled, o.event
+	panel.AutoAvailable = s.automaticReady(ctx)
+	panel.Automatic = panel.AutoAvailable && o.enabled && o.automatic
+	panel.AutoStopped = o.stopped
+	// A paused grant can resume. Keep it visible and revocable without
+	// treating it as permission for work or asking for a second approval.
+	panel.AutoPaused = !panel.AutoAvailable && o.enabled && o.automatic
+	if o.enabled && !o.paid {
+		err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_suggestion_events e
+ JOIN portal_memberships m ON (m.incarnation,m.client_id,m.role)=(e.member,e.client_id,'client') AND NOT m.revoked
+ WHERE e.state='auto-on' AND e.seq=(`+lastSuggestionSetting+`))`, project, o.client).Scan(&panel.AutoPaused)
+		if err != nil {
+			return suggestionPanel{}, errTriageStorage
+		}
+	}
 	if o.event == 0 {
 		return panel, nil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT CASE WHEN x.state='ready' AND x.recorded_at<=statement_timestamp()-interval '720 hours'
- THEN 'withdrawn' ELSE x.state END,x.recorded_at,coalesce(r.preview,'{}'::jsonb),x.reason,x.url
+ THEN 'withdrawn' WHEN x.state='ready' AND public.portal_automatic_allowed(x.feature) THEN 'automatic'
+ ELSE x.state END,x.recorded_at,coalesce(r.preview,'{}'::jsonb),x.reason,x.url,coalesce(x.work_event,0),x.automatic
  FROM (SELECT DISTINCT ON (feature) * FROM portal_suggestion_events
  WHERE project=$1 AND client_id=$2 AND feature IS NOT NULL AND seq<=$3 ORDER BY feature,seq DESC) x
  LEFT JOIN portal_suggestion_events r ON r.feature=x.feature AND r.state='ready'
- ORDER BY x.seq DESC LIMIT 100`, project, o.client, o.event)
+ ORDER BY (x.state='live' AND x.automatic AND x.work_event=$4) DESC,x.seq DESC LIMIT 100`, project, o.client, o.event, focus)
 	if err != nil {
 		return panel, errTriageStorage
 	}
+	panel.Focus = focus
 	panel.Items, err = pgx.CollectRows(rows, pgx.RowToStructByPos[suggestionView])
 	if err != nil {
 		return suggestionPanel{}, errTriageStorage
@@ -111,7 +133,14 @@ func (s *Foundation) answerSuggestion(ctx context.Context, p Principal, project 
 		return err
 	}
 	var tx pgx.Tx
-	if action == "enable" {
+	ready := s.suggestionsReady
+	if action == "automatic" {
+		ready = s.automaticReady
+		if !ready(ctx) {
+			return ErrDenied
+		}
+	}
+	if action == "enable" || action == "automatic" {
 		o, err := readSuggestionOrder(ctx, s.pool, project, client)
 		if err != nil {
 			return err
@@ -141,10 +170,18 @@ func (s *Foundation) answerSuggestion(ctx context.Context, p Principal, project 
 	if o.event != event {
 		return errAnswerOutdated
 	}
-	if err := saveSuggestionChoice(ctx, tx, project, p.membershipIncarnation, o, action, details); err != nil {
+	switch action {
+	case "ask", "automatic":
+		err = automaticChoice(ctx, tx, project, p.membershipIncarnation, o, action, details)
+	case "undo":
+		err = requestUndo(ctx, tx, project, p.membershipIncarnation, o, details)
+	default:
+		err = saveSuggestionChoice(ctx, tx, project, p.membershipIncarnation, o, action, details)
+	}
+	if err != nil {
 		return err
 	}
-	return s.finishWorkResponse(ctx, p, tx, s.suggestionsReady, time.Time{}, client, check)
+	return s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, client, check)
 }
 
 func saveSuggestionChoice(ctx context.Context, tx pgx.Tx, project, member string, o suggestionOrder, action, details string) error {
