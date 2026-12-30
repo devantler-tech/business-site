@@ -186,7 +186,10 @@ Once a project is ordered, the operator records its repository on the project's 
 code. The form takes a name or an address in `devantler-tech`. A repository that another customer's project uses is
 refused. A correction adds an entry, and the newest one counts. The customer isn't told.
 
-For the download, add the repository to the broker policy `portal-project-code` as well (see below).
+For [code downloads](#download-the-code-of-a-delivered-project), first add the repository ID to
+`portal-project-code` in the [broker check](https://github.com/devantler-tech/.github/blob/main/.github/workflows/check-github-broker-policies.yaml).
+Once that is on main, add the same ID to the [read-only policy](https://github.com/devantler-tech/.github/blob/main/.github/chainguard/portal-project-code.sts.yaml).
+The check uses the list on main when it reviews the policy change.
 
 ## Check a hosted website
 
@@ -328,7 +331,7 @@ The terms say who owns the code.
 It needs the existing project progress and code settings, a recorded repository and the same
 read-only login. Apply [migration v140](MIGRATIONS.md#v140-records-the-code-a-customer-collects) first.
 
-- A member opens the project and chooses **Download the code** or **Hent koden**. The download
+- Under **Download the code** or **Hent koden**, choose **Download zip file** or **Hent zip-fil**. The download
   is available as soon as paid work stops, including partial delivery, a closed request with
   an order, withdrawal, completion or the actual end of hosting. Scheduling a future end does
   not release an unfinished project. A refund alone does not stop work.
@@ -447,7 +450,8 @@ A stale edit asks the customer to review the current text before saving again.
 The separate `portal-website-materials` flag (`PORTAL_WEBSITE_MATERIALS_FLAG`)
 defaults to off. This first step stores the editable text in the workspace.
 Website orders continue to show the existing email address for logos and photos.
-The draft is removed on withdrawal or 30 days after completion. Apply
+The draft is removed on withdrawal or 30 days after full handoff or project
+completion, whichever comes first. Apply
 [migration v148](MIGRATIONS.md#v148-stores-a-draft-of-the-website-text) before
 deploying the runtime.
 

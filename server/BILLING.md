@@ -408,8 +408,7 @@ refuses to start with an add-on it cannot sell.
 Hosting covers bug fixes, security updates and routine maintenance. New features of any size are
 paid for by a pace, a monthly add-on on the hosting order: Slow (DKK 500), Medium (1,500) or
 Fast (3,000), decided on 29 November 2026 (#814). A higher pace is served first, and no delivery
-time is promised. The public terms still describe the earlier offer; they change together with
-the sale of paces (#891).
+time is promised. See [Hosting, Pace and ending them](https://devantler.tech/terms/).
 
 - **Pace.** A client's pace is the first served among the monthly add-ons of their orders
   that still bill. The operator's request page shows the current tier and confirmed funding.
@@ -524,7 +523,8 @@ the sale of paces (#891).
   keeps the withdrawal action available through the statutory outer limit of 12 months after
   the initial 14-day period. The portal offers the same action to all customer workspaces.
   Internal test orders use the simulated 14-day window.
-  - The receipt shows **Fortryd aftale** / **Withdraw from contract** with the last day. It
+  - The receipt shows **Fortryd aftale** / **Withdraw from contract**. Only internal test
+    orders show a last day. The outer limit is not the customer's deadline. The button
     opens a separate **Bekræft fortrydelse** / **Confirm withdrawal**
     (`POST /requests/{id}/withdrawal`), under the same request lock and client membership as
     the order. The period ends at midnight in Copenhagen after the 14th day. A last day that
@@ -760,8 +760,9 @@ again in the same way.
   change. The change never waits for the email. A portal without a mail sender, and the practice workspace, queue nothing.
 - An email that no longer helps is not sent: the status moved on, the customer has answered it, the order was withdrawn,
   the request or workspace was closed, nobody has access, or three days have passed.
-- A project with Pace is marked complete after the customer has answered on the delivery. That gives its own email
-  about when Pace starts, and a delivery email that hasn't gone out by then is dropped.
+- Completing a project with Pace ordered at checkout gives its own email about when Pace starts.
+  A delivery email that hasn't gone out by then is dropped. A customer answer is optional
+  (see [Project start and withdrawal](#ending-and-reversing-orders)).
 - The operator's page says how the email went, and the request list names one that keeps failing.
 
 ### Emails to the operator
