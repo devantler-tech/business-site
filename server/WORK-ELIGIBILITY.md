@@ -11,11 +11,19 @@ Administrative machine identities cannot call it or gain it through configuratio
 The in-transaction `inspectWorkEligibility` policy reuses
 `inspectWorkCurrent` and its exact [work-approval evidence](WORK-APPROVALS.md).
 It does not reproduce funding decisions in a route, query label or adapter.
-An eligible work observation requires the current accepted scope, its selected
-operator approval, current bound membership incarnations, the exact order and
-its settled charge or protected internal funding, no reversal or withdrawal, permitted early start and the
-exclusive database approval deadline. Funding follows ADR 0030 and
+An eligible work observation requires the current accepted scope and a valid
+approval, current bound membership incarnations, the exact order and its
+settled charge or protected internal funding, no reversal or withdrawal and
+permission to start. Funding follows ADR 0030 and
 [portal billing](BILLING.md).
+
+Before the first project claim, the maintainer's exact typed software offer
+can supply the approval. The customer must have ordered that offer and the
+first charge must have settled. The original sharing account must still be
+the sole configured operator at this broker, in its original membership.
+The share has no deadline. An explicit decision still has its exclusive
+168-hour deadline. A previous selection, even a cleared one, prevents a
+fallback to the share. A new agreement needs its own approval.
 
 The exact original confirmation must also have the billing producer's complete,
 immutable format-1 agreement proof and a receipt from the mail sender. The shared
@@ -34,7 +42,9 @@ orders cannot become ready to start through a historical approval.
 The response contains at most twenty `items`, ordered by original server
 submission time and then request ID by byte order. Each contains `requestId`, the
 original `submittedAt`, `observedAt`, `approvalGeneration`, `state`, and an
-`approvalId` when there is a selected receipt. A `nextCursor` continues strictly
+`approvalId` when there is a selected receipt. A project covered by the
+maintainer's share can be eligible with generation zero until the first
+claim records that receipt. A `nextCursor` continues strictly
 after the last returned original position. The cursor conveys no authority.
 The endpoint accepts only one canonical `cursor` query parameter.
 
@@ -98,7 +108,7 @@ the one order, and applies `inspectWorkEligibility` to each project inside a
 savepoint. A project that is known not to be eligible gives its locks back, and one
 that cannot be read ends the whole call. The claim holds the observed revision to
 commit, so a fact that moved meanwhile makes the selection again. PostgreSQL checks
-the approval's deadline once more when it records the window.
+the item's holds, closures and any approval deadline when it records the window.
 The queue has no viewer. The operator who approved the project stands in for one, and
 a lost membership of theirs reads as an approval that is no longer valid.
 The operator inventory continues to report separate observations.

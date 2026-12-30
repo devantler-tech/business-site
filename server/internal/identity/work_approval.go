@@ -31,6 +31,7 @@ type workApprovalReceipt struct {
 	Evidence                                                             []byte
 	EvidenceHash                                                         string
 	Decided, Expires                                                     time.Time
+	ByShare                                                              bool
 }
 
 type workPointer struct {
@@ -131,11 +132,14 @@ func (s *Foundation) prepareWorkApproval(ctx context.Context, p Principal, id st
 	return workApprovalInput{Key: secret(), Acceptance: evidence.Acceptance, Order: evidence.Order.ID, EvidenceHash: hash, Expected: pointer.Generation}, nil
 }
 
-const workApprovalColumns = `id,request_id,client_id,submission_key,expected_generation,acceptance_id,COALESCE(order_id,''),COALESCE(charge_period,''),invoice_sequence,proposal_version,visibility_event,content_hash,net_minor,vat_minor,amount_minor,client_issuer,client_subject,client_incarnation::text,operator_issuer,operator_subject,operator_client,operator_incarnation::text,evidence,evidence_hash,decided_at,expires_at`
+const workApprovalColumns = `id,request_id,client_id,submission_key,expected_generation,acceptance_id,COALESCE(order_id,''),COALESCE(charge_period,''),invoice_sequence,proposal_version,visibility_event,content_hash,net_minor,vat_minor,amount_minor,client_issuer,client_subject,client_incarnation::text,operator_issuer,operator_subject,operator_client,operator_incarnation::text,evidence,evidence_hash,decided_at,expires_at,shared_by IS NOT NULL`
 
 func scanWorkApproval(row pgx.Row) (workApprovalReceipt, error) {
 	var d workApprovalReceipt
-	err := row.Scan(&d.ID, &d.Request, &d.Client, &d.Key, &d.Expected, &d.Acceptance, &d.Order, &d.Period, &d.Invoice, &d.Version, &d.Event, &d.Hash, &d.Net, &d.VAT, &d.Amount, &d.ClientIssuer, &d.ClientSubject, &d.ClientIncarnation, &d.OperatorIssuer, &d.OperatorSubject, &d.OperatorClient, &d.OperatorIncarnation, &d.Evidence, &d.EvidenceHash, &d.Decided, &d.Expires)
+	err := row.Scan(&d.ID, &d.Request, &d.Client, &d.Key, &d.Expected, &d.Acceptance, &d.Order, &d.Period, &d.Invoice, &d.Version, &d.Event, &d.Hash, &d.Net, &d.VAT, &d.Amount, &d.ClientIssuer, &d.ClientSubject, &d.ClientIncarnation, &d.OperatorIssuer, &d.OperatorSubject, &d.OperatorClient, &d.OperatorIncarnation, &d.Evidence, &d.EvidenceHash, &d.Decided, &d.Expires, &d.ByShare)
+	if d.ByShare {
+		d.Expires = time.Time{}
+	}
 	return d, err
 }
 
@@ -198,12 +202,28 @@ func (s *Foundation) persistWorkApprovalChecked(ctx context.Context, p Principal
 	if !s.approvalsReady(ctx) || !time.Now().Before(p.expires) || ctx.Err() != nil {
 		return workApprovalReceipt{}, ErrDenied
 	}
+	saved, err = insertWorkApproval(ctx, tx, evidence, data, hash, input.Key, input.Expected, false)
+	if err != nil {
+		return workApprovalReceipt{}, err
+	}
+	if pointer.ID != "" {
+		if err := appendWorkRevocation(ctx, tx, id, client, p, workRevocationInput{Key: secret(), Approval: pointer.ID, Expected: pointer.Generation}, "superseded"); err != nil {
+			return workApprovalReceipt{}, err
+		}
+	}
+	if err := moveWorkPointer(ctx, tx, id, client, saved.ID, pointer.Generation); err != nil {
+		return workApprovalReceipt{}, err
+	}
+	return saved, s.finishWorkResponse(ctx, p, tx, s.approvalsReady, saved.Expires, viewer.Client, check)
+}
+
+func insertWorkApproval(ctx context.Context, tx pgx.Tx, evidence workEvidence, data []byte, hash, key string, expected int64, byShare bool) (workApprovalReceipt, error) {
 	f := evidence.Funding
 	row := tx.QueryRow(ctx, `WITH decision AS (SELECT clock_timestamp() AS at)
- INSERT INTO portal_work_approvals(id,request_id,client_id,submission_key,expected_generation,acceptance_id,order_id,charge_period,proposal_version,visibility_event,content_hash,net_minor,vat_minor,amount_minor,client_issuer,client_subject,client_incarnation,operator_issuer,operator_subject,operator_client,operator_incarnation,evidence,evidence_hash,decided_at,expires_at)
- SELECT $1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,at,at+interval '168 hours' FROM decision RETURNING `+workApprovalColumns,
-		secret(), id, client, input.Key, input.Expected, evidence.Acceptance, evidence.Order.ID, f.Period, evidence.Proposal.Version, evidence.Event, evidence.Hash, f.NetMinor, f.VATMinor, f.GrossMinor, evidence.Acceptor.Issuer, evidence.Acceptor.Subject, evidence.Acceptor.Incarnation, p.issuer, p.subject, evidence.Actor.Client, evidence.Actor.Incarnation, data, hash)
-	saved, err = scanWorkApproval(row)
+ INSERT INTO portal_work_approvals(id,request_id,client_id,submission_key,expected_generation,acceptance_id,order_id,charge_period,proposal_version,visibility_event,content_hash,net_minor,vat_minor,amount_minor,client_issuer,client_subject,client_incarnation,operator_issuer,operator_subject,operator_client,operator_incarnation,evidence,evidence_hash,decided_at,expires_at,shared_by)
+ SELECT $1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,at,at+interval '168 hours',CASE WHEN $24 THEN $21::uuid END FROM decision RETURNING `+workApprovalColumns,
+		secret(), evidence.Request, evidence.Client, key, expected, evidence.Acceptance, evidence.Order.ID, f.Period, evidence.Proposal.Version, evidence.Event, evidence.Hash, f.NetMinor, f.VATMinor, f.GrossMinor, evidence.Acceptor.Issuer, evidence.Acceptor.Subject, evidence.Acceptor.Incarnation, evidence.Actor.Issuer, evidence.Actor.Subject, evidence.Actor.Client, evidence.Actor.Incarnation, data, hash, byShare)
+	saved, err := scanWorkApproval(row)
 	if err != nil {
 		return workApprovalReceipt{}, classifyWriteError(err)
 	}
@@ -215,15 +235,7 @@ func (s *Foundation) persistWorkApprovalChecked(ctx context.Context, p Principal
 			return workApprovalReceipt{}, err
 		}
 	}
-	if pointer.ID != "" {
-		if err := appendWorkRevocation(ctx, tx, id, client, p, workRevocationInput{Key: secret(), Approval: pointer.ID, Expected: pointer.Generation}, "superseded"); err != nil {
-			return workApprovalReceipt{}, err
-		}
-	}
-	if err := moveWorkPointer(ctx, tx, id, client, saved.ID, pointer.Generation); err != nil {
-		return workApprovalReceipt{}, err
-	}
-	return saved, s.finishWorkResponse(ctx, p, tx, s.approvalsReady, saved.Expires, viewer.Client, check)
+	return saved, nil
 }
 
 func moveWorkPointer(ctx context.Context, tx pgx.Tx, id, client, approval string, expected int64) error {
@@ -307,7 +319,7 @@ func (s *Foundation) currentWorkApproval(ctx context.Context, p Principal, id st
 	if err != nil {
 		return workApprovalReceipt{}, false, err
 	}
-	d, valid, err := inspectWorkCurrent(ctx, tx, id, r.client, pointer, &r.viewer)
+	d, valid, err := inspectWorkCurrent(ctx, tx, id, r.client, pointer, &r.viewer, s.projectApprover())
 	if err != nil {
 		return workApprovalReceipt{}, false, err
 	}
@@ -325,7 +337,7 @@ func (s *Foundation) currentWorkApproval(ctx context.Context, p Principal, id st
 // own the request transaction, its final release gates and exclusive deadline.
 // The work queue has no viewer. The approving operator then stands in for one, and a
 // refusal of theirs is a decision that is no longer valid.
-func inspectWorkCurrent(ctx context.Context, tx pgx.Tx, id, client string, pointer workPointer, viewer *workMember) (workApprovalReceipt, bool, error) {
+func inspectWorkCurrent(ctx context.Context, tx pgx.Tx, id, client string, pointer workPointer, viewer *workMember, maintainer workMember) (workApprovalReceipt, bool, error) {
 	if pointer.ID == "" {
 		if viewer == nil {
 			return workApprovalReceipt{}, false, nil
@@ -346,7 +358,10 @@ func inspectWorkCurrent(ctx context.Context, tx pgx.Tx, id, client string, point
 	}
 	// A legacy approval bound to a retired invoice record has no current
 	// funding evidence: its format-1 hash never matches the current encoder.
-	_, _, hash, evidenceErr := collectWorkEvidence(ctx, tx, id, client, actor, seenBy)
+	evidence, _, hash, evidenceErr := collectWorkEvidence(ctx, tx, id, client, actor, seenBy)
+	if evidenceErr == nil && d.ByShare {
+		evidenceErr = evidence.checkProjectPrice(ctx, tx)
+	}
 	if viewer == nil && errors.Is(evidenceErr, ErrDenied) {
 		evidenceErr = errProposalConflict
 	}
@@ -364,7 +379,11 @@ func inspectWorkCurrent(ctx context.Context, tx pgx.Tx, id, client string, point
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_work_revocations WHERE approval_id=$1),clock_timestamp()`, d.ID).Scan(&terminal, &at); err != nil {
 		return workApprovalReceipt{}, false, errTriageStorage
 	}
-	valid := evidenceErr == nil && hash == d.EvidenceHash && !terminal && workDeadlineValid(at, d.Expires)
+	live := workDeadlineValid(at, d.Expires)
+	if d.ByShare {
+		live = maintainer.sharedProject(actor)
+	}
+	valid := evidenceErr == nil && hash == d.EvidenceHash && !terminal && live
 	return d, valid, nil
 }
 

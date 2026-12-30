@@ -1,7 +1,7 @@
 # Private work decisions
 
-This internal service records an operator's explicit decision against an exact
-current agreement and the order's funding from [portal billing](BILLING.md)
+This internal service records a decision against an exact current agreement
+and the order's funding from [portal billing](BILLING.md)
 (ADR 0030, decision 6; #268). It replaced the retired invoice-record and
 bank-credit evidence (#117, #120). Its default-off operator
 screen uses the retained Go frame and native forms; it has no client decision
@@ -12,6 +12,34 @@ start work, collect money or create a monthly entitlement. Operator review is
 tracked in [#267](https://github.com/devantler-tech/business-site/issues/267)
 under [#138](https://github.com/devantler-tech/business-site/issues/138).
 The portal-owned work queue is tracked in [#20](https://github.com/devantler-tech/business-site/issues/20).
+
+## One approval for the project
+
+Sharing a software offer from the maintainer's own account approves that
+exact project (#2198). The customer still has to order that version and pay
+the first charge. The order and its payment must match the accepted prices,
+including any add-ons, launch discount and VAT treatment recorded at checkout.
+Internal orders, historical offers without the original sharing record and
+appointments stay on their existing paths.
+
+The portal uses the configured broker and the sole account in
+`PORTAL_OPERATOR_SUBJECTS`. With no account or more than one, it cannot
+identify the maintainer. The recorded share must carry that operator's
+original membership in the company workspace. Every claim and renewal checks
+the grant and both original memberships again.
+
+The first successful claim records the share, its evidence, the software
+fulfillment and the selected approval in the same transaction as the lease.
+The [eligibility reader](WORK-ELIGIBILITY.md) can report the project earlier
+without writing any of them. A project approval has no deadline. The usual
+turn and lease limits still apply. A hold stops further work. Completion,
+cancellation, withdrawal, refund, dispute, a different agreement or loss of
+access also stops work. The queue checks again before the next window.
+
+An existing selection always takes precedence. Clearing it or revoking a
+decision cannot give a share another turn as a new approval. An explicit
+operator decision, including one made before this change, keeps its original
+deadline and history. The operator can still review, replace or revoke it.
 
 ## Exact evidence and lifetime
 
@@ -58,7 +86,7 @@ payment reference or a reversal) or the bound memberships invalidate the existin
 membership values later return to their earlier values.
 
 The database assigns the decision time after locking and feature evaluation.
-Expiry is exactly 168 elapsed hours later, not seven local calendar dates.
+An explicit operator decision expires exactly 168 elapsed hours later.
 Validity ends at the deadline: it requires database time strictly before expiry,
 including after the final SDK wait. Principal expiry, cancellation or closed
 release decisions prevent commit or release of a valid result.
@@ -170,7 +198,8 @@ migration-owned workspace grant and create no charge (#268, migration v19,
 v14 appends immutable work approvals and terminal revocations plus a confined
 current selection after unchanged v1–v13. Keep exact
 agreement, complete invoice/funding evidence, both original membership incarnations,
-exclusive database expiry at 168 elapsed hours and actor/content-bound retries.
+exclusive database expiry at 168 elapsed hours for explicit decisions and
+actor/content-bound retries. Only the exact share bound by v155 has no deadline.
 Restored membership requires a fresh operator decision, not invented client
 consent. Superseded, revoked or expired decisions never revive. Runtime permission
 is SELECT/INSERT plus UPDATE only on the pointer's selection and generation,

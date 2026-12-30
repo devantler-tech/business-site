@@ -221,6 +221,10 @@ func collectWorkEvidence(ctx context.Context, tx pgx.Tx, id, client string, acto
 	if err != nil {
 		return workEvidence{}, nil, "", err
 	}
+	return collectAcceptedWorkEvidence(ctx, tx, id, client, actor, viewer, review, acceptance)
+}
+
+func collectAcceptedWorkEvidence(ctx context.Context, tx pgx.Tx, id, client string, actor, viewer workMember, review proposalReview, acceptance string) (workEvidence, []byte, string, error) {
 	acceptor := workMember{Client: client, Role: "client"}
 	if err := tx.QueryRow(ctx, `SELECT client_issuer,client_subject,COALESCE(client_incarnation::text,'') FROM portal_proposal_acceptances WHERE id=$1 AND request_id=$2 AND client_id=$3`, acceptance, id, client).Scan(&acceptor.Issuer, &acceptor.Subject, &acceptor.Incarnation); err != nil {
 		return workEvidence{}, nil, "", errTriageStorage
