@@ -434,11 +434,12 @@ func (m *billingModel) checkCardPayments() error {
 			label, covers = period, month.Format("January 2006")
 		}
 		status := "paid"
-		if p.refunded == gross {
+		switch {
+		case p.refunded == gross:
 			status = "refunded"
-		} else if p.refunded > 0 {
+		case p.refunded > 0:
 			status += ", " + modelMoney(p.refunded) + " refunded"
-		} else if p.failed > 0 {
+		case p.failed > 0:
 			status = "refund failed"
 		}
 		want := label + ": " + modelMoney(gross) + " — " + status
