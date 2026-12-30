@@ -807,8 +807,9 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
 
 func rewindNewsShownFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, `ALTER TABLE public.portal_news_sites DROP COLUMN website,DROP COLUMN shown_at;
- DELETE FROM portal_schema_version WHERE version IN (141,142);`)
+	fixtureExec(t, owner, `DROP TABLE public.portal_hosted_websites;
+ ALTER TABLE public.portal_news_sites DROP COLUMN website,DROP COLUMN shown_at;
+ DELETE FROM portal_schema_version WHERE version IN (141,142,143);`)
 }
 
 func rewindProjectCollectionFixture(t *testing.T, owner *pgxpool.Pool) {
@@ -851,6 +852,27 @@ func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
  ALTER TABLE public.portal_requests DROP COLUMN started_by_operator;
  ALTER TABLE public.portal_workspace_settings DROP COLUMN signed_up_at;
  DELETE FROM portal_schema_version WHERE version IN (113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137);`)
+}
+
+func TestHostedWebsiteSchemaBindsTheProjectAndCheck(t *testing.T) {
+	b := newBrowserFixture(t)
+	seedTriageRequest(t, b, proposalRequestID, "Fictional website", time.Now())
+	const insert = `INSERT INTO portal_hosted_websites(request_id,client_id,address) VALUES($1,$2,$3)`
+	const address = "https://fictional.example.invalid"
+	_, err := b.pool.Exec(t.Context(), insert, proposalRequestID, "another-client", address)
+	refused(t, "23503", "another workspace's website", err)
+	_, err = b.pool.Exec(t.Context(), insert, proposalRequestID, "private-client-key", "http://fictional.example.invalid")
+	refused(t, "23514", "plain HTTP", err)
+	fixtureExec(t, b.pool, insert, proposalRequestID, "private-client-key", address)
+	for _, invalid := range []string{
+		`UPDATE portal_hosted_websites SET result='answered'`,
+		`UPDATE portal_hosted_websites SET result='failed',checked_at=now()`,
+		`UPDATE portal_hosted_websites SET down=true,incident=1`,
+		`INSERT INTO portal_operator_mails(kind,request_id) SELECT 'website-down',request_id FROM portal_hosted_websites`,
+	} {
+		_, err = b.pool.Exec(t.Context(), invalid)
+		refused(t, "23514", invalid, err)
+	}
 }
 
 func TestEarlierOrderEndMigrationKeepsTheOriginalAndBindsTheSubscription(t *testing.T) {

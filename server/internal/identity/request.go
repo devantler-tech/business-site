@@ -711,6 +711,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				page.Progress.Status = ""
 			}
 			page.Progress.Answerable = page.Progress.awaitsAnswer()
+			if b.foundation.websiteReady(ctx) {
+				if page.Progress.Website, err = readHostedWebsite(ctx, b.foundation.pool, id, client, p, false); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+			}
 			if b.foundation.projectCodeReady(ctx) && b.foundation.collectionEnabled(ctx) {
 				var selected codeSelection
 				selected, page.Progress.CodeHandoff, err = readCollection(ctx, b.foundation.pool, p, client, id, false)
@@ -744,6 +750,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	}
 	var html bytes.Buffer
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
+		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
 		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {

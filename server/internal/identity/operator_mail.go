@@ -35,6 +35,9 @@ type reportMail struct {
 
 // operatorMailTexts are the subject and first line of each kind. The operator reads Danish.
 var operatorMailTexts = map[string][2]string{
+	// cspell:words hjemmeside svarer igen gange
+	"website-down":    {"En hjemmeside svarer ikke", "En hjemmeside har ikke svaret to gange i træk."},
+	"website-up":      {"En hjemmeside svarer igen", "Hjemmesiden svarer igen."},
 	"request":         {"Ny forespørgsel i portalen", "En kunde har sendt en ny forespørgsel."},
 	"accepted":        {"Et tilbud er accepteret", "En kunde har accepteret dit tilbud."},
 	"declined":        {"Et tilbud er afvist", "En kunde har afvist dit tilbud."},
@@ -131,10 +134,11 @@ func (s *Foundation) sendOperatorMail(ctx context.Context, conn *pgx.Conn, m Mai
 func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
 	rows, err := conn.Query(ctx, `SELECT kind,request_id,version,last_month FROM portal_operator_mails
  WHERE request_id IS NOT NULL AND kind<>'new-customer' AND state='queued' AND retry_at<=statement_timestamp()
+ AND ($4 OR kind NOT IN ('website-down','website-up'))
  AND (kind NOT IN ('request-waiting','offer-waiting') OR (kind,request_id,version) IN (`+waitingSales+`))
  AND (kind<>'news-late' OR ($2 AND (kind,request_id,version) IN (`+lateNews+`)))
  AND (kind NOT IN ('delivery-near','delivery-late') OR ($3 AND (kind,request_id,version) IN (`+lateDeliveries+`)))
- ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch, s.newsReady(ctx), s.projectProgressReady(ctx))
+ ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch, s.newsReady(ctx), s.projectProgressReady(ctx), s.websiteReady(ctx))
 	if err != nil {
 		return errTriageStorage
 	}
@@ -143,6 +147,9 @@ func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m M
 		return errTriageStorage
 	}
 	return sendEachMail(ctx, queued, s.ready, func(item operatorMail) error {
+		if (item.Kind == "website-down" || item.Kind == "website-up") && !s.websiteReady(ctx) {
+			return nil
+		}
 		return sendOperatorMessage(ctx, m, item.message(portal, to), func(set string) error { return updateOperatorMail(ctx, conn, item, set) })
 	})
 }
