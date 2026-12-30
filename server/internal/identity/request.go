@@ -767,6 +767,11 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				page.Progress.Status = "awaiting-input"
 			}
 		}
+		page.Questions, err = b.foundation.questionViews(ctx, p, id, client, false)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
 	}
 	if err = b.foundation.loadProjectQueue(ctx, p, client, &page); err != nil {
 		b.triageError(w, r, err)
@@ -777,6 +782,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
 		!b.foundation.workRepliesCurrent(ctx, &page) ||
 		(len(page.Deliveries) > 0 && !b.foundation.deliveryReady(ctx)) ||
+		(len(page.Questions.Rows) > 0 && !b.foundation.questionsReady(ctx)) ||
 		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
 		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
@@ -846,6 +852,7 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 type requestPageData struct {
 	pageData
 	Deliveries        []deliveryView
+	Questions         questionHistory
 	Progress          projectProgressPage
 	CodeOffered       bool // the customer can download the project's code
 	NewsOffered       bool // the customer can write news for the website

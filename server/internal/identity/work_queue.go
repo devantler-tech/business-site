@@ -54,6 +54,7 @@ type workLease struct {
 	Kind, Fix, Scope, Deliverables string
 	Instruction                    string
 	Notes                          []string
+	Answers                        []string // untrusted customer replies, never operator instructions
 }
 
 // workRenewal and workRelease name the window the caller holds and the latest event it
@@ -148,8 +149,12 @@ func (c workCall) attempt(ctx context.Context, run func(pgx.Tx) (*workLease, err
 	if err != nil {
 		return nil, err
 	}
+	if err := c.attachAnswers(ctx, tx, lease); err != nil {
+		return nil, err
+	}
 	ready := func(ctx context.Context) bool {
-		return c.workQueueReady(ctx) && (lease == nil || (c.workClassReady(ctx, lease.Class) && (!lease.Reviewed || c.workReviewReady(ctx))))
+		return c.workQueueReady(ctx) && (lease == nil || (c.workClassReady(ctx, lease.Class) &&
+			(!lease.Reviewed || c.workReviewReady(ctx)) && (len(lease.Answers) == 0 || c.questionsReady(ctx))))
 	}
 	check := func(ctx context.Context) error { return c.check(ctx, tx) }
 	// A window that ended during the last checks is neither recorded nor answered.
@@ -445,8 +450,17 @@ func (s *Foundation) currentWork(ctx context.Context, p Principal, check workChe
 	}
 	defer cancel()
 	var current *workLease
+	call.check = func(ctx context.Context, tx pgx.Tx) error {
+		if current != nil && len(current.Answers) > 0 && !s.questionsReady(ctx) {
+			return ErrDenied
+		}
+		return check(ctx, tx)
+	}
 	if _, err := call.attempt(ctx, func(tx pgx.Tx) (_ *workLease, err error) {
 		current, err = readWorkLease(ctx, tx, call.worker)
+		if err == nil {
+			err = call.attachAnswers(ctx, tx, current)
+		}
 		return nil, err
 	}); err != nil {
 		return nil, err

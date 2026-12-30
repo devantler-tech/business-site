@@ -28,7 +28,7 @@
         {{else if .PracticeAvailable}}<a class="operator-secondary" href="{{root}}/operator/practice/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}Practice requests{{end}}</a>{{end}}
       {{- end}}
     </div>
-{{- if .Deliveries}}{{template "operator-deliveries" .}}{{end}}
+{{- template "operator-work-attention" .}}
 {{with .WebsiteAlerts}}{{/* cspell:words hjemmesider hjemmesiden svaret siden tjekket */}}<section class="mail-attention" id="hosted-websites" aria-labelledby="website-alerts-title">
   <h2 id="website-alerts-title">{{if eq $.Lang `da`}}Hjemmesider, du skal se på{{else}}Websites that need attention{{end}}</h2>
   <ul>{{range .}}<li>
@@ -117,27 +117,6 @@
   </div>
 </dl>
 {{- end}}
-{{- /* cspell:words Agentens */ -}}{{range .WorkStops}}
-<section>
-  <h2>{{if eq $.Lang "da"}}Arbejdet venter på dig{{else}}Work is waiting for you{{end}}</h2>
-  <p><strong>{{.Label $.Lang}}</strong></p>
-  {{if .Task}}<p>{{if eq $.Lang "da"}}Opgave{{else}}Task{{end}} <code>{{.Task}}</code></p>{{end}}
-  <p>{{if eq $.Lang "da"}}Agentens besked{{else}}Agent's note{{end}}</p>
-  <blockquote class="request-brief">{{.Explanation}}</blockquote>
-  <form class="operator-form pace-review-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/work-answer">
-    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-    <input type="hidden" name="lang" value="{{$.Lang}}">
-    <input type="hidden" name="key" value="{{.Key}}">
-    <input type="hidden" name="seen" value="{{.Sequence}}">
-    <input type="hidden" name="task" value="{{.Task}}">
-    <label>{{if eq $.Lang "da"}}Hvis du siger nej, så skriv hvorfor. Kunden ser dit svar (højst 300 tegn).{{else}}If you say no, explain why. The customer will see your reply (up to 300 characters).{{end}}
-    <input name="reply" type="text" maxlength="300" required>
-    </label>
-    <button class="operator-secondary" type="submit" name="answer" value="no">{{if eq $.Lang "da"}}Sig nej{{else}}Say no{{end}}</button>
-    <button type="submit" name="answer" value="yes" formnovalidate>{{if eq $.Lang "da"}}Fortsæt arbejdet{{else}}Go ahead{{end}}</button>
-  </form>
-</section>
-{{- end}}
 {{- with .PaceReview}}
 {{if or .CanPause (eq .Kind `held`)}}
 <section aria-labelledby="pace-review-title">
@@ -218,7 +197,7 @@
 {{if and .Boundary (not .PracticeRequests) (not .OfferOrdered)}}<p>{{.Boundary}}. {{if eq .Lang `da`}}At læse en forespørgsel godkender ikke arbejde.{{else}}Reading a request does not approve work.{{end}}</p>{{end}}
 {{if .WorkReviewEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/work-review?lang={{.Lang}}">{{if eq .Lang `da`}}Gennemgå arbejdsbeslutninger{{else}}Review work decisions{{end}}</a></p>{{end}}
 {{if .IncludedTasksEnabled}}<p><a href="{{root}}/operator/requests/{{(index .Requests 0).ID}}/included-tasks?lang={{.Lang}}">{{if eq .Lang `da`}}Inkluderet vedligeholdelse{{else}}Included maintenance{{end}}</a></p>{{end}}
-{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable .Progress.RepositoryEditable .Progress.CodeHandoff .Progress.ContentStatus}}
+{{- if or .Progress.Key .Progress.HasActivity .Progress.Confirmable .Progress.RepositoryEditable .Progress.CodeHandoff .Progress.ContentStatus .Questions.Rows}}
 <section id="project-progress" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
   {{with .Progress.CodeHandoff}}{{/* cspell:words overdraget overdragelsen stoppede hentet udeladt kender hentes */}}
@@ -243,6 +222,7 @@
   </div>
   {{end}}
   {{if .Progress.HasActivity}}{{template "project-progress-entries" .}}{{end}}
+  {{if .Questions.Rows}}{{template "work-questions" .}}{{end}}
   {{if .Progress.DeliveryLate}}<p class="form-error" role="status">{{if eq .Lang `da`}}Leveringsfristen er overskredet. Skriv til kunden, hvornår projektet er klar.{{else}}The agreed delivery date has passed. Write to the customer and say when the project will be ready.{{end}}</p>{{end}}
   {{with .Progress.Mail}}<p>{{if eq . `sent`}}{{if eq $.Lang `da`}}Kunden har fået en e-mail om det.{{else}}The customer has been emailed about this.{{end}}{{else if eq . `queued`}}{{if eq $.Lang `da`}}E-mailen til kunden er på vej.{{else}}The email to the customer is on its way.{{end}}{{else if eq . `retrying`}}{{if eq $.Lang `da`}}E-mailen til kunden kunne ikke sendes. Portalen prøver igen.{{else}}The email to the customer could not be sent. The portal will try again.{{end}}{{else if eq . `unconfirmed`}}{{if eq $.Lang `da`}}Det er usikkert, om e-mailen til kunden nåede frem. Skriv selv til kunden.{{else}}It is uncertain whether the email reached the customer. Write to them yourself.{{end}}{{else}}{{if eq $.Lang `da`}}Kunden har ikke fået en e-mail om det.{{else}}The customer was not emailed about this.{{end}}{{end}}</p>{{end}}
   {{if .Progress.CloseoutNote}}
@@ -972,13 +952,37 @@
 {{end}}
 {{end -}}
 
-{{define "operator-deliveries" -}}
-{{/* cspell:words leveringer kræver opgaver mislykkede gennemgå forsøg afventer åbnet levering ændring stadig kunden opgaven */ -}}
+{{define "operator-work-attention" -}}
+{{$questions := .Questions.Open}}
+{{if or .InboxStops .WorkStops .Deliveries $questions}}
+{{/* cspell:words leveringer kræver opgaver mislykkede gennemgå forsøg afventer åbnet levering ændring stadig kunden opgaven påmindelsen ansvarlige bedt spørgsmålet grænsen nået stoppet */ -}}
 {{$da := eq .Lang "da"}}
-<section class="mail-attention" id="work-delivery" aria-labelledby="work-delivery-title">
-  <h2 id="work-delivery-title">{{if .Detail}}{{if $da}}Levering{{else}}Delivery{{end}}{{else if $da}}Opgaver, du skal se på{{else}}Work that needs your attention{{end}}</h2>
-  <ul>{{range .Deliveries}}
-    <li>
+<section class="mail-attention" id="work-attention" aria-labelledby="work-attention-title">
+  <h2 id="work-attention-title">{{if $da}}Opgaver, du skal se på{{else}}Work that needs your attention{{end}}</h2>
+  <ul>
+  {{range .InboxStops}}
+    <li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#work-attention">{{.Title}}</a> {{.Label $.Lang}}</li>
+  {{end}}
+{{- /* cspell:words Agentens */ -}}{{range .WorkStops}}<li>
+  <p><strong>{{.Label $.Lang}}</strong></p>
+  {{if .Task}}<p>{{if eq $.Lang "da"}}Opgave{{else}}Task{{end}} <code>{{.Task}}</code></p>{{end}}
+  <p>{{if eq $.Lang "da"}}Agentens besked{{else}}Agent's note{{end}}</p>
+  <blockquote class="request-brief">{{.Explanation}}</blockquote>
+  <form class="operator-form pace-review-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/work-answer">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="key" value="{{.Key}}">
+    <input type="hidden" name="seen" value="{{.Sequence}}">
+    <input type="hidden" name="task" value="{{.Task}}">
+    <label>{{if eq $.Lang "da"}}Hvis du siger nej, så skriv hvorfor. Kunden ser dit svar (højst 300 tegn).{{else}}If you say no, explain why. The customer will see your reply (up to 300 characters).{{end}}
+    <input name="reply" type="text" maxlength="300" required>
+    </label>
+    <button class="operator-secondary" type="submit" name="answer" value="no">{{if eq $.Lang "da"}}Sig nej{{else}}Say no{{end}}</button>
+    <button type="submit" name="answer" value="yes" formnovalidate>{{if eq $.Lang "da"}}Fortsæt arbejdet{{else}}Go ahead{{end}}</button>
+  </form>
+  </li>{{end}}
+  {{range $index, $delivery := .Deliveries}}
+    <li>{{if not $index}}<span id="work-delivery"></span>{{end}}
       {{if not $.Detail}}<a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#work-delivery">{{.Title}}</a>{{end}}
       {{if eq .State "waiting"}}{{if $da}}Vi mangler stadig kundens svar.{{else}}We still need the customer’s answer.{{end}}
       {{else if eq .State "stopped"}}{{if $da}}Arbejdet er stoppet efter to mislykkede forsøg.{{else}}Work stopped after two failed attempts.{{end}}
@@ -1000,6 +1004,19 @@
       {{end}}
       {{end}}
     </li>
-  {{end}}</ul>
+  {{end}}
+  {{range $questions}}
+    <li>
+      {{if $.Detail}}<a href="#work-questions">{{if $da}}Se spørgsmålet{{else}}Review question{{end}}</a>
+      {{else}}<a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#work-questions">{{.Title}}</a>{{end}}
+      {{if eq .State "escalated"}}{{if $da}}Der er bedt om hjælp fra den ansvarlige for projektet.{{else}}Help was requested from the person responsible for this project.{{end}}
+      {{else if eq .State "blocked"}}{{if $da}}Spørgsmålet blev stoppet.{{else}}Question blocked.{{end}} {{.StopReason $.Lang}}
+      {{else if eq .State "limit"}}{{if $da}}Grænsen på tre spørgsmål er nået.{{else}}The agent has reached the limit of three questions.{{end}}
+      {{else if .Reminded}}{{if $da}}Afventer stadig kundens svar efter påmindelsen.{{else}}Waiting for the customer after the reminder.{{end}}
+      {{else if $da}}Vi mangler stadig kundens svar.{{else}}We still need the customer’s answer.{{end}}
+    </li>
+  {{end}}
+  </ul>
 </section>
+{{end}}
 {{end -}}

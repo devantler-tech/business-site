@@ -152,10 +152,14 @@ func (s *Foundation) decideDelivery(ctx context.Context, p Principal, id string,
 	default:
 		return errProposalConflict
 	}
+	return s.decideHeldWork(review, p, id, task, event, kind, ready, check)
+}
+
+func (s *Foundation) decideHeldWork(review *workReview, p Principal, reviewID string, task *string, event int64, kind string, ready func(context.Context) bool, check workResponseCheck) error {
 	actor := review.viewer
 	var word string
 	if err := review.tx.QueryRow(review.ctx, `SELECT public.portal_record_work_event($1,$2,$3,$4,$5::uuid,$6,$7,$8,NULL,NULL)`,
-		id, task, actor.Issuer, actor.Subject, actor.Incarnation, event, secret(), kind).Scan(&word); err != nil {
+		reviewID, task, actor.Issuer, actor.Subject, actor.Incarnation, event, secret(), kind).Scan(&word); err != nil {
 		return errTriageStorage
 	}
 	if word != "recorded" {

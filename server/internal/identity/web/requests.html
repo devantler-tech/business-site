@@ -69,6 +69,7 @@
 {{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}{{if or $ordered (not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering))}}<h2>{{.ReceiptStage}}</h2>
 {{- end}}
 {{- if .Deliveries}}{{template "customer-deliveries" .}}{{end}}
+{{- if .Questions.Rows}}{{template "work-questions" .}}{{end}}
 {{- range .WorkReplies}}
 {{- if .Reply}}
 <p><strong>{{if eq $.Lang "da"}}Vi har sagt nej til opgaven.{{else}}We’ve declined this work.{{end}}</strong> {{.Reply}}</p>
@@ -1096,5 +1097,53 @@
   </details>
   {{end}}
   {{end}}
+</section>
+{{end -}}
+
+{{define "work-questions" -}}
+{{/* cspell:words agenten spørgsmål spørger spørgsmålet stoppet svar afventer påmindelsen ansvarlige adgangskoder følsomme oplysninger bedt grænsen nået genoptag teksten godkendte sagen afsluttet */ -}}
+{{$da := eq .Lang "da"}}{{$operator := .Questions.Operator}}
+<section id="work-questions" aria-labelledby="questions-title">
+  <h2 id="questions-title">{{if $da}}Spørgsmål og svar{{else}}Questions and answers{{end}}</h2>
+  <ol class="request-list">{{range .Questions.Rows}}
+    <li>
+      <time datetime="{{.Asked.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Asked.UTC $.Lang}}</time>
+      {{if .Question}}<p>{{if $da}}Devantler Techs AI-agent spørger{{else}}Devantler Tech’s AI agent asks{{end}}</p><p class="request-brief" lang="{{.Lang}}"><strong>{{.Question}}</strong></p>{{end}}
+      {{if .Answer}}<strong>{{if $da}}Svar modtaget{{else}}Answer received{{end}}</strong>{{end}}
+      {{with .Answered}}<time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .UTC $.Lang}}</time>{{end}}
+      {{if .Answer}}<p class="request-brief">{{.Answer}}</p>
+      {{else if .Answered}}<p>{{if $da}}Der er bedt om hjælp fra den ansvarlige for projektet.{{else}}Help was requested from the person responsible for this project.{{end}}</p>
+      {{else if eq .State "blocked"}}<p>{{if $da}}Spørgsmålet blev stoppet.{{else}}Question blocked.{{end}} {{.StopReason $.Lang}}</p>
+      {{else if eq .State "limit"}}<p>{{if $da}}Grænsen på tre spørgsmål er nået.{{else}}The agent has reached the limit of three questions.{{end}}</p>
+      {{else if eq .State "waiting"}}
+        {{if .Reminded}}<p>{{if $operator}}{{if $da}}Afventer stadig kundens svar efter påmindelsen.{{else}}Waiting for the customer after the reminder.{{end}}{{else if $da}}Vi venter stadig på dit svar.{{else}}We’re still waiting for your answer.{{end}}</p>{{end}}
+        {{if not $operator}}
+        <form class="request-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="lang" value="{{$.Lang}}">
+          <input type="hidden" name="question_event" value="{{.Event}}">
+          <label>{{if $da}}Dit svar til AI-agenten (højst 1.000 tegn){{else}}Your reply to the AI agent (up to 1,000 characters){{end}}
+          <textarea name="details" required rows="3" maxlength="2000" data-character-limit="1000"></textarea></label>
+          <p>{{if $da}}Skriv ikke adgangskoder eller følsomme oplysninger.{{else}}Leave out passwords and sensitive information.{{end}}</p>
+          <button type="submit" name="outcome" value="answer">{{if $da}}Send svar{{else}}Send answer{{end}}</button>
+        </form>
+        <form class="request-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="lang" value="{{$.Lang}}">
+          <input type="hidden" name="question_event" value="{{.Event}}">
+          <button type="submit" class="operator-secondary" name="outcome" value="maintainer">{{if $da}}Spørg den ansvarlige for projektet i stedet{{else}}Ask the person responsible for my project instead{{end}}</button>
+        </form>
+        {{end}}
+      {{else if eq .State "changed"}}<p>{{if $da}}Spørgsmålet er afsluttet.{{else}}This question is closed.{{end}}</p>{{end}}
+      {{if and $operator .Paused}}
+      <form class="operator-form" method="post" action="{{root}}/operator/requests/{{.Request}}/question">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="lang" value="{{$.Lang}}">
+        <input type="hidden" name="question_event" value="{{.Latest}}">
+        <button type="submit" name="outcome" value="resume">{{if $da}}Afslut spørgsmålet og genoptag arbejdet{{else}}Close the question and resume work{{end}}</button>
+      </form>
+      {{end}}
+    </li>
+  {{end}}</ol>
 </section>
 {{end -}}

@@ -475,6 +475,7 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-hosting-periods`      | `PORTAL_HOSTING_PERIODS_FLAG`      |
 | `portal-included-tasks`       | `PORTAL_INCLUDED_TASKS_FLAG`       |
 | `portal-work-delivery`        | `PORTAL_WORK_DELIVERY_FLAG`        |
+| `portal-work-questions`       | `PORTAL_WORK_QUESTIONS_FLAG`       |
 | `portal-work-queue`           | `PORTAL_WORK_QUEUE_FLAG`           |
 | `portal-pace-work`            | `PORTAL_PACE_WORK_FLAG`            |
 | `portal-pace-unattended`      | `PORTAL_PACE_UNATTENDED_FLAG`      |
@@ -504,7 +505,7 @@ A supplied malformed, wrong-type or oversized setting refuses production startup
 The existing confined settings projection accepts these same named inputs and
 refuses mixing them with inherited values. Staging still maps identity only, and the
 preview only its own capabilities. Worker execution and unrecognized flags have no
-production mapping. `portal-work-queue` admits the four worker calls of the client-work queue
+production mapping. `portal-work-queue` admits the base worker calls of the client-work queue
 ([ADR 0032](../docs/adr/0032-client-work-queue.md)). A project is
 served only while its own gates are open too, up to `portal-work-eligibility`, and an
 included fix only while `portal-included-tasks` and `portal-hosting-periods` are. A Pace

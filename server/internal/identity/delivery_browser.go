@@ -81,7 +81,12 @@ func (s *Foundation) deliveryViews(ctx context.Context, p Principal, id, client,
 	return deliveries, nil
 }
 
-func (b *browser) submitDelivery(role string) http.HandlerFunc {
+// Role comes from the route. Each topic accepts only its own event and actions.
+func (b *browser) submitWorkResponse(role, topic string) http.HandlerFunc {
+	ready, anchor := b.foundation.deliveryReady, "#work-delivery"
+	if topic == "question" {
+		ready, anchor = b.foundation.questionsReady, "#work-questions"
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel, p, check, ok := b.captureProposalResponse(r, role)
 		defer cancel()
@@ -90,31 +95,37 @@ func (b *browser) submitDelivery(role string) http.HandlerFunc {
 			return
 		}
 		id := r.PathValue("id")
-		if !b.foundation.deliveryReady(ctx) || !opaqueRequestID.MatchString(id) {
+		if !ready(ctx) || !opaqueRequestID.MatchString(id) {
 			http.NotFound(w, r)
 			return
 		}
 		var event int64
-		feedback, valid := parseCustomerAnswer(r, map[string]*int64{"delivery_event": &event})
+		feedback, valid := parseCustomerAnswer(r, map[string]*int64{topic + "_event": &event})
 		if !valid || event <= 0 {
 			b.render(w, r, http.StatusBadRequest, "error", "", "")
 			return
 		}
 		var err error
 		path := "/portal/requests/"
-		switch {
-		case role == "client" && (feedback.Answer == "works" && feedback.Details == "" || feedback.Answer == "problem" && feedback.Details != ""):
-			err = b.foundation.answerDelivery(ctx, p, id, event, feedback, check)
-		case role == "operator" && (feedback.Answer == "finish" || feedback.Answer == "reopen") && feedback.Details == "":
+		if role == "operator" {
 			path = "/portal/operator/requests/"
+		}
+		switch {
+		case topic == "delivery" && role == "client" && (feedback.Answer == "works" && feedback.Details == "" || feedback.Answer == "problem" && feedback.Details != ""):
+			err = b.foundation.answerDelivery(ctx, p, id, event, feedback, check)
+		case topic == "delivery" && role == "operator" && (feedback.Answer == "finish" || feedback.Answer == "reopen") && feedback.Details == "":
 			err = b.foundation.decideDelivery(ctx, p, id, event, string(feedback.Answer), check)
+		case topic == "question" && role == "client" && (feedback.Answer == "answer" && feedback.Details != "" || feedback.Answer == "maintainer" && feedback.Details == ""):
+			err = b.foundation.answerQuestion(ctx, p, id, event, feedback, check)
+		case topic == "question" && role == "operator" && feedback.Answer == "resume" && feedback.Details == "":
+			err = b.foundation.resumeQuestion(ctx, p, id, event, check)
 		default:
 			b.render(w, r, http.StatusBadRequest, "error", "", "")
 			return
 		}
 		switch {
 		case err == nil:
-			http.Redirect(w, r, b.visible(path+id)+"?lang="+language(r)+"#work-delivery", http.StatusSeeOther)
+			http.Redirect(w, r, b.visible(path+id)+"?lang="+language(r)+anchor, http.StatusSeeOther)
 		case errors.Is(err, pgx.ErrNoRows):
 			http.NotFound(w, r)
 		case errors.Is(err, errAnswerInvalid):

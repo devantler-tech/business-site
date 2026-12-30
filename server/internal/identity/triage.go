@@ -511,9 +511,24 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		if id != "" && len(page.Deliveries) > 0 {
 			page.CanFinishFeature = false
 		}
+		page.Questions, err = b.foundation.questionViews(r.Context(), p, id, "", true)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		if id == "" {
+			page.InboxStops, err = b.foundation.readInboxStops(r.Context(), p)
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		} else if len(page.Questions.Open()) > 0 {
+			page.CanFinishFeature = false
+		}
 	}
 	domainEnabled := page.Order != nil && !b.practice && p.viewer == nil && b.foundation.hostedDomainReady(r.Context())
-	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 || len(page.Deliveries) > 0 ||
+	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 ||
+		len(page.Deliveries) > 0 || len(page.Questions.Rows) > 0 || len(page.InboxStops) > 0 ||
 		!b.practice && page.Detail && b.foundation.canAnswerWork(p) && b.foundation.workQueueReady(r.Context()) {
 		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled)
 		return
@@ -683,6 +698,8 @@ func (q triageListQuery) url(path, lang string) string {
 type triagePageData struct {
 	pageData
 	Deliveries []deliveryView
+	Questions  questionHistory
+	InboxStops []inboxStop
 	triageListQuery
 	FilterUnavailable bool
 	SignUpOpen        bool

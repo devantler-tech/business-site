@@ -21,23 +21,31 @@ import (
 )
 
 const (
-	workerClaimAction    = "work.claim"
-	workerCurrentAction  = "work.current"
-	workerRenewAction    = "work.renew"
-	workerReleaseAction  = "work.release"
-	reviewerReadAction   = "work.review.read"
-	reviewerRecordAction = "work.review.record"
-	workerTokenLifetime  = 5 * time.Minute
+	workerClaimAction          = "work.claim"
+	workerCurrentAction        = "work.current"
+	workerRenewAction          = "work.renew"
+	workerReleaseAction        = "work.release"
+	workerAskAction            = "work.ask"
+	workerQuestionReadAction   = "question.read"
+	workerQuestionReviewAction = "question.review"
+	workerTokenLifetime        = 5 * time.Minute
+	reviewerReadAction         = "work.review.read"
+	reviewerRecordAction       = "work.review.record"
 )
 
 // All work API calls require a registered signing key. A reviewer has its
 // own identity and both review grants, without any access to a lease.
 func isWorkerAction(action string) bool {
 	switch action {
-	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, reviewerReadAction, reviewerRecordAction:
+	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerAskAction:
 		return true
 	}
-	return false
+	return isReviewerAction(action)
+}
+
+func isReviewerAction(action string) bool {
+	return action == reviewerReadAction || action == reviewerRecordAction ||
+		action == workerQuestionReadAction || action == workerQuestionReviewAction
 }
 
 // Match the queue actor's identity so registrations cannot share a lease owner.
@@ -65,13 +73,17 @@ type workerPolicyEntry struct {
 }
 
 func (entry *workerPolicyEntry) UnmarshalJSON(raw []byte) error {
+	return decodeWorkerFields(raw, map[string]any{
+		"issuer": &entry.Issuer, "audience": &entry.Audience, "subject": &entry.Subject,
+		"public_key": &entry.PublicKey, "grants": &entry.Grants,
+	})
+}
+
+// Require exact field names and reject missing required or repeated fields.
+func decodeWorkerFields(raw []byte, fields map[string]any, optional ...string) error {
 	decoder, err := newPolicyObjectDecoder(raw)
 	if err != nil {
 		return err
-	}
-	fields := map[string]any{
-		"issuer": &entry.Issuer, "audience": &entry.Audience, "subject": &entry.Subject,
-		"public_key": &entry.PublicKey, "grants": &entry.Grants,
 	}
 	for decoder.More() {
 		key, err := decoder.Token()
@@ -80,6 +92,9 @@ func (entry *workerPolicyEntry) UnmarshalJSON(raw []byte) error {
 		if err != nil || !found || decoder.Decode(field) != nil {
 			return ErrDenied
 		}
+		delete(fields, name)
+	}
+	for _, name := range optional {
 		delete(fields, name)
 	}
 	end, err := decoder.Token()
@@ -127,6 +142,7 @@ func parseWorkerPolicy(brokerIssuer, browserAudience, raw, proofKey string) (*wo
 	}
 	access := &workerAccess{registrations: make(map[workerIdentity]workerRegistration, len(entries))}
 	keys := make(map[string]bool, len(entries))
+	reviewers := make(map[string]bool, len(entries))
 	if proofKey != "" {
 		key, err := hex.DecodeString(proofKey)
 		if err != nil {
@@ -147,16 +163,21 @@ func parseWorkerPolicy(brokerIssuer, browserAudience, raw, proofKey string) (*wo
 		}
 		keys[string(key)] = true
 		grants := make(map[string]bool, len(entry.Grants))
+		reviewer := len(entry.Grants) != 0 && isReviewerAction(entry.Grants[0])
+		// Different issuers cannot turn the same subject into both the
+		// worker and the independent reviewer. Keys are unique above.
+		if previous, found := reviewers[entry.Subject]; found && previous != reviewer {
+			return nil, ErrDenied
+		}
+		reviewers[entry.Subject] = reviewer
 		for _, action := range entry.Grants {
-			if !isWorkerAction(action) || grants[action] {
+			if !isWorkerAction(action) || grants[action] || isReviewerAction(action) != reviewer {
 				return nil, ErrDenied
 			}
 			grants[action] = true
 		}
-		if grants[reviewerReadAction] || grants[reviewerRecordAction] {
-			if len(grants) != 2 || !grants[reviewerReadAction] || !grants[reviewerRecordAction] {
-				return nil, ErrDenied
-			}
+		if grants[reviewerReadAction] != grants[reviewerRecordAction] || (grants[workerQuestionReviewAction] && !grants[workerQuestionReadAction]) {
+			return nil, ErrDenied
 		}
 		verifier := oidc.NewVerifier(entry.Issuer, &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{key}}, &oidc.Config{
 			ClientID: entry.Audience, SupportedSigningAlgs: []string{"EdDSA"},
