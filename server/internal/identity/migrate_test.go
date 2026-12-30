@@ -823,6 +823,7 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
 
 func rewindHostedDomainsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindProjectApprovalFixture(t, owner)
 	fixtureExec(t, owner, `DROP FUNCTION public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text);
  DROP TABLE public.portal_application_details;
  DROP TABLE public.portal_hosted_domains;

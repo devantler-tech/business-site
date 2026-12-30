@@ -1184,3 +1184,15 @@ read them. A scoped database function updates them after checking that the same 
 the project and no one has changed the request, offer or repository. Existing registrations keep their original
 details until the file changes. Removing the request also removes its details. Apply v154 to both stores before
 deploying the runtime.
+
+## v155 lets the offer cover the whole project
+
+Apply v155 to the live and practice stores before deploying the runtime. An
+optional column on each work approval binds it to the person who shared the
+exact offer. Only a paid order with that binding can use a project approval
+without a deadline. The original 168-hour dates stay in place for older
+readers and all manual decisions. No existing decision changes.
+
+The queue and project status functions keep their signatures, owners and
+grants. There are no new runtime permissions or switches. After the first
+project approval, use a release that understands it for recovery.
