@@ -19,6 +19,17 @@ type homeRequestSummary struct {
 	ProjectProgress                bool
 }
 
+// OtherRequests leaves the featured offer out of the list without changing
+// the records used for the final access checks.
+func (p pageData) OtherRequests() []homeRequestSummary {
+	if p.NextOffer == nil {
+		return p.RecentRequests
+	}
+	return slices.DeleteFunc(slices.Clone(p.RecentRequests), func(r homeRequestSummary) bool {
+		return r.ID == p.NextOffer.ID
+	})
+}
+
 func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, client, lang string) ([]homeRequestSummary, error) {
 	const overviewLimit = 3
 	recent, err := s.readRequestRows(ctx, p, "", requestSelection{limit: overviewLimit, openOnly: true})
