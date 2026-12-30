@@ -42,6 +42,13 @@ let visited = 0;
 let completed = 0;
 const queue = documents.values();
 
+// Expressive Code makes wide code focusable a quarter of a second after each resize.
+// Give it time. If it never does, the scan reports the code block as before.
+function codeBlocksReady(page) {
+  return page.waitForFunction(() => [...document.querySelectorAll(".expressive-code pre")]
+    .every(pre => pre.scrollWidth <= pre.clientWidth || pre.hasAttribute("tabindex")), null, { timeout: 5000 }).catch(() => {});
+}
+
 async function worker() {
   const page = await browser.newPage({ serviceWorkers: "block", reducedMotion: "reduce" });
   await preparePage(page);
@@ -92,6 +99,7 @@ async function worker() {
           // Check both mobile and desktop semantics, with contrast in both themes.
           // Recheck target geometry and overflow at every size and text scale.
           const scan = scale === 100 && width === (scheme === "light" ? 320 : 1280);
+          if (scan && isPublic) await codeBlocksReady(page);
           const errors = await inspectPage(page, doc.Language, scan);
           if (isPublic) errors.push(...await checkPublic(page, path, scheme === "dark" && width === 320 && scale === 200));
           else errors.push(...await inspectPortal(page));
