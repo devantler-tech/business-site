@@ -220,7 +220,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    OR has_any_column_privilege(r.oid,'portal_website_materials_completions','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_website_materials_completions','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_function_privilege(r.oid,'public.portal_remove_withdrawn_website_materials()','EXECUTE')))
- AND (SELECT count(*)=52
+ AND (SELECT count(*)=57
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -233,6 +233,11 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_revoke_maintenance(text,text,text,uuid,text)'::regprocedure,
                  'public.portal_client_hosting_periods(text,text,text,uuid,integer)'::regprocedure,
                  'public.portal_client_maintenance_authorizations(text,text,text,uuid,integer)'::regprocedure,
+                 'public.portal_question_history()'::regprocedure,
+                 'public.portal_pending_question(text)'::regprocedure,
+                 'public.portal_review_question(text,bigint,text,text,text,bigint)'::regprocedure,
+                 'public.portal_ask_work(text,bigint,text,bigint,text,text,bigint,text)'::regprocedure,
+                 'public.portal_answer_question(text,text,text,text,uuid,bigint,text,boolean,text)'::regprocedure,
                  'public.portal_delivery_history(timestamptz)'::regprocedure,
                  'public.portal_apply_delivery(text,bigint,text,text,text,text,text,text,text,text,text,text,text)'::regprocedure,
                  'public.portal_answer_delivery(text,text,text,text,uuid,bigint,text,text,text,text,bigint,bigint)'::regprocedure,
@@ -482,7 +487,7 @@ func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
    OR has_table_privilege(role.oid,'portal_work_current','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_any_column_privilege(role.oid,'portal_work_queue_revision','INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
    OR has_table_privilege(role.oid,'portal_work_queue_revision','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
-   OR EXISTS (SELECT 1 FROM unnest(ARRAY['portal_work_lease_slot','portal_work_leases','portal_pace_releases','portal_delivery_checks','portal_delivery_answers']) lease(table_name)
+   OR EXISTS (SELECT 1 FROM unnest(ARRAY['portal_work_lease_slot','portal_work_leases','portal_pace_releases','portal_delivery_checks','portal_delivery_answers','portal_question_drafts','portal_question_reviews','portal_work_replies']) lease(table_name)
     WHERE has_any_column_privilege(role.oid,lease.table_name,'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_table_privilege(role.oid,lease.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
    OR EXISTS (SELECT 1 FROM (VALUES ('portal_work_targets','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION'),

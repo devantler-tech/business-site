@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"encoding/json"
 	"mime"
 	"net/http"
 
@@ -86,7 +87,8 @@ func workerLeaseResponse(lease *workLease) *workerLeaseView {
 		Item: item, Class: string(lease.Class), Fence: lease.Fence, Event: lease.Event,
 		Expires: lease.Expires, TurnEnds: lease.TurnEnds, Repository: lease.Repository,
 		Language: lease.Language, CustomerTitle: lease.Title, CustomerBrief: lease.Brief,
-		Scope: lease.Scope, Deliverables: lease.Deliverables, TaskKind: lease.Kind, Task: lease.Fix,
+		CustomerAnswers: lease.Answers,
+		Scope:           lease.Scope, Deliverables: lease.Deliverables, TaskKind: lease.Kind, Task: lease.Fix,
 		Instruction: lease.Instruction, Notes: nonNil(lease.Notes),
 		DeliveryProblem: lease.DeliveryProblem,
 	}
@@ -108,6 +110,83 @@ type workerPositionInput struct {
 
 func (input workerPositionInput) valid() bool {
 	return input.Fence > 0 && input.Event != nil && *input.Event >= 0 && opaqueRequestID.MatchString(input.Key)
+}
+
+type workerQuestionInput struct {
+	workerPositionInput
+	Question *string
+}
+
+func (input *workerQuestionInput) UnmarshalJSON(raw []byte) error {
+	return decodeWorkerFields(raw, map[string]any{
+		"fence": &input.Fence, "event": &input.Event, "key": &input.Key, "question": &input.Question,
+	})
+}
+
+func (b *browser) askWorkForWorker(ctx context.Context, r *http.Request) (any, error) {
+	p, check, err := b.workerCall(ctx, workerAskAction)
+	if err != nil {
+		return nil, err
+	}
+	var input workerQuestionInput
+	if decodeWorkerInput(r, &input) != nil || !input.valid() || input.Question == nil {
+		return nil, errOperatorInput
+	}
+	// Pass the original text to the queue for a bounded diagnostic.
+	status, err := b.foundation.askWork(ctx, p, workQuestion{
+		Fence: input.Fence, Event: *input.Event, Key: input.Key, Question: *input.Question,
+	}, check)
+	if err != nil {
+		return nil, err
+	}
+	result := workerapi.QuestionResult{Status: status}
+	if !result.Valid() {
+		return nil, ErrDenied
+	}
+	return result, nil
+}
+
+type questionDecision = workerapi.QuestionDecision
+type reviewerInput questionDecision
+
+func (input *reviewerInput) UnmarshalJSON(raw []byte) error {
+	var reason json.RawMessage
+	if err := decodeWorkerFields(raw, map[string]any{
+		"event": &input.Event, "key": &input.Key, "decision": &input.Decision, "reason": &reason,
+	}, "reason"); err != nil {
+		return err
+	}
+	if reason != nil && (input.Decision != "stop" || json.Unmarshal(reason, &input.Reason) != nil) {
+		return errOperatorInput
+	}
+	return nil
+}
+
+func (b *browser) nextQuestionForReviewer(ctx context.Context, _ *http.Request) (any, error) {
+	p, check, err := b.workerCall(ctx, workerQuestionReadAction)
+	if err != nil {
+		return nil, err
+	}
+	result, err := b.foundation.nextQuestion(ctx, p, check)
+	if err != nil {
+		return nil, err
+	}
+	if result != nil && !opaqueRequestID.MatchString(result.Key) {
+		return nil, ErrDenied
+	}
+	return result, nil
+}
+
+func (b *browser) reviewQuestionForReviewer(ctx context.Context, r *http.Request) (any, error) {
+	p, check, err := b.workerCall(ctx, workerQuestionReviewAction)
+	if err != nil {
+		return nil, err
+	}
+	var input reviewerInput
+	if decodeWorkerInput(r, &input) != nil || !opaqueRequestID.MatchString(input.Key) || !questionDecision(input).Valid() {
+		return nil, errOperatorInput
+	}
+	return nil, b.foundation.reviewQuestion(ctx, p, questionDecision(input), check)
 }
 
 func (b *browser) claimWorkForWorker(ctx context.Context, r *http.Request) (any, error) {

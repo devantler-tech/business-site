@@ -17,7 +17,7 @@ type homeOfferAction struct {
 type homeRequestSummary struct {
 	ID, Title, Stage                    string
 	ProjectProgress, Ordered, CanChange bool
-	AwaitingDelivery                    bool
+	AwaitingDelivery, AwaitingQuestion  bool
 	Website                             *hostedWebsite
 	Payment                             *monthlyAmount
 }
@@ -57,7 +57,7 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 	var ordered []string
 	for _, request := range recent {
 		switch stages[request.ID] {
-		case "order-recorded", "order-hosted", "order-completed", "delivery-waiting":
+		case "order-recorded", "order-hosted", "order-completed", "delivery-waiting", "question-waiting":
 			ordered = append(ordered, request.ID)
 		}
 	}
@@ -71,6 +71,7 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 			ID: request.ID, Title: request.Title, Ordered: slices.Contains(ordered, request.ID),
 			Stage:            stages[request.ID].forRequest(request).Label(lang),
 			AwaitingDelivery: stages[request.ID] == "delivery-waiting",
+			AwaitingQuestion: stages[request.ID] == "question-waiting",
 		}
 		if stage := progress[request.ID]; stage != "" {
 			summary.ProjectProgress = true
@@ -170,6 +171,7 @@ func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page 
 	unavailable := func(project homeRequestSummary) bool {
 		return project.Ordered && !b.foundation.orderReady(ctx) ||
 			project.AwaitingDelivery && !b.foundation.deliveryReady(ctx) ||
+			project.AwaitingQuestion && !b.foundation.questionsReady(ctx) ||
 			project.ProjectProgress && !b.foundation.projectProgressReady(ctx) ||
 			project.Website != nil && !b.foundation.websiteReady(ctx) ||
 			project.CanChange && !b.foundation.paceWorkEnabled(ctx)

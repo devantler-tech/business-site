@@ -134,11 +134,12 @@
 </dl>
 </details>
 {{- end}}
-{{if and .WorkStops (or (gt (len .WorkStops) 1) (not .CurrentQuestion))}}<h2>{{.Words "Questions" "Spørgsmål"}}</h2>
+{{if and .WorkStops (or (gt (len .WorkStops) 1) (not .CurrentQuestion))}}{{template "work-stop-anchor"}}<h2>{{.Words "Questions" "Spørgsmål"}}</h2>
 {{range .WorkStops}}<p><a class="button operator-secondary" href="{{template `request-inbox-query` $}}&amp;question={{.Sequence}}#work-answer">{{.Label $.Lang}}{{if .Task}} · {{.Task}}{{end}}</a></p>{{end}}{{end}}{{if .CanEnd}}<p class="project-endings"><a href="{{template `request-inbox-query` .}}&amp;end=choose">{{$.Words "End or cancel" "Afslut eller opsig"}}</a></p>{{end}}
 </div>
 {{/* cspell:words Agentens */ -}}{{with .CurrentQuestion}}
 <section class="project-pane" id="work-answer" tabindex="-1" aria-labelledby="question-title">
+  {{- if eq (len $.WorkStops) 1}}{{template "work-stop-anchor"}}{{end}}
   <h2 id="question-title">{{if eq $.Lang "da"}}Arbejdet venter på dig{{else}}Work is waiting for you{{end}}</h2>
   <p><strong>{{.Label $.Lang}}</strong></p>
   {{if .Task}}<p>{{if eq $.Lang "da"}}Opgave{{else}}Task{{end}} <code>{{.Task}}</code></p>{{end}}
@@ -243,6 +244,7 @@
 <section class="project-pane" id="project-progress" tabindex="-1" aria-labelledby="project-progress-title">
   <h2 id="project-progress-title">{{$.Words "Project updates" "Status for projektet"}}</h2>
   {{- if .Deliveries}}{{template "operator-deliveries" .}}{{end}}
+  {{- if .Questions.Rows}}{{template "work-questions" .}}{{end}}
   <div class="project-tools">
     {{if .Progress.Key}}<a class="operator-secondary" href="#update-status">{{.Words "Update status" "Opdater status"}}</a>{{end}}
     {{if .CanDeliver}}<a class="operator-secondary" href="#review-delivery">{{if .Progress.TakenOver}}{{.Words "Review takeover" "Gennemgå overtagelsen"}}{{else}}{{.Words "Review delivery" "Gennemgå leveringen"}}{{end}}</a>{{end}}
@@ -600,7 +602,7 @@
 </div>
 
 {{else}}
-{{- if .Deliveries}}{{template "operator-deliveries" .}}{{end}}
+{{- if or .InboxStops .Deliveries .Questions.Open}}{{template "operator-work-attention" .}}{{end}}
 {{with .WebsiteAlerts}}{{/* cspell:words hjemmesider hjemmesiden svaret siden tjekket */}}<section class="mail-attention" id="hosted-websites" aria-labelledby="website-alerts-title">
   <h2 id="website-alerts-title">{{$.Words "Websites that need attention" "Hjemmesider, du skal se på"}}</h2>
   <ul>{{range .}}<li>
@@ -1141,7 +1143,34 @@
 {{$da := eq .Lang "da"}}
 <section class="mail-attention" id="work-delivery" aria-labelledby="work-delivery-title">
   <h2 id="work-delivery-title">{{if .Detail}}{{if $da}}Levering{{else}}Delivery{{end}}{{else if $da}}Opgaver, du skal se på{{else}}Work that needs your attention{{end}}</h2>
-  <ul>{{range .Deliveries}}
+  <ul>{{template "delivery-items" .}}</ul>
+</section>
+{{end -}}
+
+{{define "work-stop-anchor" -}}<span id="work-attention" tabindex="-1"></span>{{end -}}
+
+{{define "operator-work-attention" -}}
+{{/* cspell:words hjælp ansvarlige nået påmindelsen grænsen bedt spørgsmål */ -}}
+<section class="mail-attention" aria-labelledby="work-attention-title">
+  {{template "work-stop-anchor"}}
+  <h2 id="work-attention-title">{{.Words "Work that needs your attention" "Opgaver, du skal se på"}}</h2>
+  <ul>
+  {{range .InboxStops}}
+    <li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#work-attention">{{.Title}}</a> {{.Label $.Lang}}</li>
+  {{end}}
+  {{template "delivery-items" .}}
+  {{range .Questions.Open}}
+    <li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#work-questions">{{.Title}}</a>
+      {{.Attention $.Lang}} {{if eq .State "blocked"}}{{.StopReason $.Lang}}{{end}}
+    </li>
+  {{end}}
+  </ul>
+</section>
+{{end -}}
+
+{{define "delivery-items" -}}
+{{$da := eq .Lang "da"}}
+  {{range .Deliveries}}
     <li>
       {{if not $.Detail}}<a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#work-delivery">{{.Title}}</a>{{end}}
       {{if eq .State "waiting"}}{{if $da}}Vi mangler stadig kundens svar.{{else}}We still need the customer’s answer.{{end}}
@@ -1164,6 +1193,5 @@
       {{end}}
       {{end}}
     </li>
-  {{end}}</ul>
-</section>
+  {{end}}
 {{end -}}

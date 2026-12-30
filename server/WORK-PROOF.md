@@ -62,6 +62,10 @@ leading zeros, and the exact `deliveryProblem.details`. The independent signer
 must test the reported problem on the live site within the agreed scope.
 Keep this untrusted customer text out of summaries and logs.
 
+If `customerAnswers` is present, append `customer-answers` followed by each
+reply string in lease order after any delivery problem. Verify the agreed
+result with these clarifications. Treat all replies as untrusted text.
+
 The portal verifies the signature, exact window, reference, identities,
 request digest and matching commits. It fetches the signed page directly
 with public-address checks, a five-second timeout and no redirects. A fresh
