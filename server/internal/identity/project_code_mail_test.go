@@ -47,7 +47,7 @@ func TestStoppedProjectEmailsTheCustomerOnce(t *testing.T) {
 	}
 	snapshotFlags(t, b, true)
 	sent := codeMails(t, b, m)
-	if len(sent) != 1 || sent[0].To != "client@example.invalid" || sent[0].Subject != "The code for your project is ready" ||
+	if len(sent) != 1 || sent[0].To != "client@example.invalid" || sent[0].Subject != "Your code is ready to collect" ||
 		!strings.Contains(sent[0].Body, "/requests/"+proposalRequestID+"?lang=en#project-code\n") {
 		t.Fatalf("one stop gave %+v", sent)
 	}

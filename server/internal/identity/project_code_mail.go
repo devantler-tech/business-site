@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words koden projekt klar hente portalen mindst arbejdet hostingen stoppet
+// cspell:words kode koden projekt klar hente portalen mindst arbejdet hostingen stoppet
 
 import (
 	"context"
@@ -60,9 +60,9 @@ func (item codeMail) mail() requestMail {
 }
 
 func (item codeMail) message(portal, to string) mail.Message {
-	subject, text := "The code for your project is ready", "The work on your project or its hosting has ended, and the code is ready for you. You can download it in the portal until at least "
+	subject, text := "Your code is ready to collect", "The work on your project or its hosting has ended, and the code is ready for you. You can download it in the portal until at least "
 	if item.Lang == "da" {
-		subject, text = "Koden til dit projekt er klar", "Arbejdet på dit projekt eller hostingen er stoppet, og koden er klar til dig. Du kan hente den i portalen mindst indtil "
+		subject, text = "Din kode er klar til at hente", "Arbejdet på dit projekt eller hostingen er stoppet, og koden er klar til dig. Du kan hente den i portalen mindst indtil "
 	}
 	return mail.Message{ID: "code-" + item.Request + "-" + strconv.FormatInt(item.Event, 10), To: to, Subject: subject,
 		Body: text + danishTime(item.Until, item.Lang) + ".\n\n" + portal + "/requests/" + item.Request + "?lang=" + item.Lang + "#project-code\n\n" + mailContact(item.Lang) + "\n"}

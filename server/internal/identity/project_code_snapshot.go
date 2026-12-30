@@ -60,7 +60,7 @@ const owedCode = `WITH ` + projectHosting + `, owed AS (
 const recordedCode = `EXISTS (SELECT 1 FROM portal_code_snapshots n
  WHERE (n.request_id,n.client_id,n.repository,n.collect_until,n.paid,n.pulls)=(o.request,o.client,o.repository,o.until,o.paid,o.pulls))`
 
-const dueSnapshots = owedCode + ` SELECT DISTINCT o.request,o.client,o.repository,o.until,o.paid,o.pulls FROM owed o
+const dueSnapshots = owedCode + ` SELECT o.request,o.client,o.repository,o.until,o.paid,o.pulls FROM owed o
  WHERE o.repository IS NOT NULL AND NOT ` + recordedCode
 
 type snapshotTarget struct {
@@ -71,13 +71,14 @@ type snapshotTarget struct {
 }
 
 // recordCodeSnapshots goes on with the next project after a failure. The next run tries again.
+// The random order keeps projects that fail each time from using up every run before the others.
 func (s *Foundation) recordCodeSnapshots(ctx context.Context) error {
 	exporter, ok := s.projectCode().(snapshotExporter)
 	if !ok || !s.codeSnapshotsReady(ctx) {
 		return nil
 	}
 	return s.withRunLock(ctx, snapshotRunLock, func(conn *pgx.Conn) error {
-		rows, err := conn.Query(ctx, dueSnapshots+" ORDER BY until")
+		rows, err := conn.Query(ctx, dueSnapshots+" ORDER BY random()")
 		if err != nil {
 			return errTriageStorage
 		}
