@@ -124,7 +124,7 @@ func TestWebsiteMaterialsBuyerGuide(t *testing.T) {
 	}
 	synctest.Test(t, func(t *testing.T) {
 		for _, at := range []time.Time{published.Add(-time.Nanosecond), published, published.Add(time.Second)} {
-			time.Sleep(at.Sub(time.Now()))
+			time.Sleep(time.Until(at))
 			for _, site := range []string{"", "https://public.example.invalid"} {
 				b := &browser{atRoot: site != ""}
 				b.page = pages(b.base(), site, webapp.ReleaseVersion{})
