@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const migrationFixtureVersionCount = 150
+const migrationFixtureVersionCount = 154
 
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
@@ -610,7 +610,7 @@ func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 	// dependent function before constructing either missing-table control.
 	const dropWorkApprovalTables = `DROP FUNCTION public.portal_work_pace_lease_end(public.portal_work_leases,timestamptz);
 DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal_work_approvals`
-	for _, relation := range []string{"wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "missing hosted websites", "renamed Pace receipts", "renamed offer emails", "offer emails as a view", "renamed invoice emails", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_work_lease_slot", "portal_work_leases", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_earlier_order_ends", "portal_earlier_card_cancellations", "portal_stripe_events", "portal_hosting_notice_receipts", "portal_hosting_notice_decisions", "portal_hosting_notice_outcomes", "portal_hosting_notice_statements", "portal_hosting_notice_follow_ups", "portal_pace_notice_receipts"} {
+	for _, relation := range []string{"wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "missing hosted websites", "missing hosted domains", "renamed Pace receipts", "renamed offer emails", "offer emails as a view", "renamed invoice emails", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_work_lease_slot", "portal_work_leases", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_earlier_order_ends", "portal_earlier_card_cancellations", "portal_stripe_events", "portal_hosting_notice_receipts", "portal_hosting_notice_decisions", "portal_hosting_notice_outcomes", "portal_hosting_notice_statements", "portal_hosting_notice_follow_ups", "portal_pace_notice_receipts"} {
 		t.Run(relation, func(t *testing.T) {
 			file, pool, database := migrationCommandFixtureFrom(t, sourceName)
 			admin := migrationFixtureAdministrator(t, database)
@@ -647,6 +647,10 @@ DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal
 			case "missing hosted websites":
 				if _, err := pool.Exec(t.Context(), `DROP TABLE portal_hosted_websites`); err != nil {
 					t.Fatal("owned missing-website fixture failed", err)
+				}
+			case "missing hosted domains":
+				if _, err := pool.Exec(t.Context(), `DROP TABLE portal_hosted_domains`); err != nil {
+					t.Fatal("owned missing-hosted-domain fixture failed", err)
 				}
 			case "renamed Pace receipts":
 				if _, err := pool.Exec(t.Context(), `ALTER TABLE portal_pace_notice_receipts RENAME TO portal_pace_notice_receipts_old`); err != nil {
@@ -761,6 +765,7 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  GRANT EXECUTE ON FUNCTION public.portal_validate_work_lease_window() TO portal_runtime;
  GRANT UPDATE,DELETE ON portal_earlier_order_ends,portal_earlier_card_cancellations TO portal_runtime;
  GRANT UPDATE,DELETE ON portal_hosted_websites TO portal_runtime;
+ GRANT UPDATE(client_id),DELETE ON portal_hosted_domains TO portal_runtime;
  GRANT TRUNCATE ON portal_sessions TO portal_runtime`); err != nil {
 		t.Fatal("broader grant fixture failed")
 	}
@@ -814,6 +819,12 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND has_column_privilege('portal_runtime','portal_hosted_websites','result','UPDATE')
  AND NOT has_column_privilege('portal_runtime','portal_hosted_websites','client_id','UPDATE')
  AND NOT has_table_privilege('portal_runtime','portal_hosted_websites','UPDATE,DELETE')
+ AND has_table_privilege('portal_runtime','portal_hosted_domains','SELECT')
+ AND has_table_privilege('portal_runtime','portal_hosted_domains','INSERT')
+ AND has_column_privilege('portal_runtime','portal_hosted_domains','domain','UPDATE')
+ AND NOT has_column_privilege('portal_runtime','portal_hosted_domains','client_id','UPDATE')
+ AND NOT has_column_privilege('portal_runtime','portal_hosted_domains','request_id','UPDATE')
+ AND NOT has_table_privilege('portal_runtime','portal_hosted_domains','UPDATE,DELETE')
  AND has_table_privilege('portal_runtime','portal_project_handoffs','SELECT')
  AND NOT has_table_privilege('portal_runtime','portal_project_handoffs','INSERT,UPDATE,DELETE')
  AND has_function_privilege('portal_runtime','public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text)','EXECUTE')

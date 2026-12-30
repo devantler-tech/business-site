@@ -16,7 +16,7 @@ export const load: PageServerLoad = ({ params }) => {
   const locale: "en" | "da" = params.locale === "da" ? "da" : "en";
   const home = locale === "da" ? "/da/" : "/";
   const t = business.copy[locale];
-  const { check, news, ...offer } = websiteCopy[locale];
+  const { check, news, homeLink: _homeLink, ...offer } = websiteCopy[locale];
   // The name and the price are the ones the portal sells.
   const section = standardAddons.find(({ id }) => id === "news");
   if (!section) throw new Error("The portal sells no news section");

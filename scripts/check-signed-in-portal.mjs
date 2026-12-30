@@ -6,7 +6,7 @@
 //   node scripts/check-signed-in-portal.mjs <portal version>
 // cspell:words addext axllent Acreateserial chromewebdata configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
 // cspell:words adgangskode cykelværksted Dans Dansker Linket værkstedet
-// cspell:words bager brød disken Exif forbi klokken nyheder
+// cspell:words åbningstider bager brød disken Exif ferie forbi klokken nyheder
 // cspell:words forespørgsel portalen tilbud accepteret bestilling mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery ændringsønske
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -91,9 +91,11 @@ const signUpSetting = "PORTAL_SIGN_UP_FLAG";
 const signUpClosed = !runtime["portal-settings"].includes(`${signUpSetting}=`);
 const requestsSetting = "PORTAL_REQUESTS_FLAG";
 
-// Production leaves the news off until this check has passed with them.
+// Production leaves the news and the opening hours off until this check has passed with them.
 const newsSetting = "PORTAL_NEWS_FLAG";
 const newsAdded = !runtime["portal-settings"].includes(`${newsSetting}=`);
+const hoursSetting = "PORTAL_OPENING_HOURS_FLAG";
+const hoursAdded = !runtime["portal-settings"].includes(`${hoursSetting}=`);
 
 const switchedOn = (setting) => `${setting}={"defaultVariant":"on","variants":[{"name":"on","value":true}]}`;
 
@@ -119,6 +121,7 @@ function portalSettings(values, signUp, requestsEnabled) {
   // Production leaves this off, and the check has to be able to pass before it goes on.
   if (contactAdded) lines.push(switchedOn(contactSetting));
   if (newsAdded) lines.push(switchedOn(newsSetting));
+  if (hoursAdded) lines.push(switchedOn(hoursSetting));
   if (signUp) lines.push(switchedOn(signUpSetting));
   const settings = `${lines.join("\n")}\n`;
   assert.equal(depth, 0, "production's portal settings have an unclosed block");
@@ -1582,6 +1585,83 @@ async function writesNews(office, { page, request }, other) {
   );
 }
 
+/** The hours that the customer keeps in the portal are on the website's contact page, and in what search engines read. */
+async function keepsHours(office, { page, request }, other) {
+  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
+  await unfold(office);
+  const address = new URL(await office.locator("#project-news + p code").innerText(), portal).href;
+  const saved = () => call("GET", `${address}/hours`);
+  assert.equal((await page.goto(`${portal}/requests/${request}?lang=en`)).status(), 200);
+  await unfold(page);
+  await Promise.all([
+    page.waitForEvent("load"),
+    page.locator(`a[href*="/requests/${request}/hours"]`).first().click(),
+  ]);
+
+  const usual = { start: "09:00", end: "17:30" };
+  for (const day of [0, 1, 2, 3, 4]) {
+    await page.fill(`input[name=start-${day}-0]`, usual.start);
+    await page.fill(`input[name=end-${day}-0]`, day === 4 ? "08:00" : usual.end);
+  }
+  await press(page, "Save opening hours");
+  assert.match(await page.getByRole("alert").innerText(), /closing time must be after the opening time/);
+  assert.deepEqual((await saved()).week, [], "hours that can't be right were saved");
+  await page.fill("input[name=end-4-0]", "12:00");
+  await page.fill("input[name=start-4-1]", "13:00");
+  await page.fill("input[name=end-4-1]", "24:00");
+  await press(page, "Save opening hours");
+
+  // Far enough ahead to still be to come when the website is built.
+  const date = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  await page.fill("input[name=date]", date);
+  await page.fill("input[name=reason-da]", "Vi holder ferie");
+  await page.fill("input[name=reason-en]", "We are on holiday");
+  await press(page, "Add the day");
+  const friday = [
+    { start: "09:00", end: "12:00" },
+    { start: "13:00", end: "24:00" },
+  ];
+  assert.deepEqual(await saved(), {
+    week: [[usual], [usual], [usual], [usual], friday, [], []],
+    days: [{ date, periods: [], texts: { da: "Vi holder ferie", en: "We are on holiday" } }],
+  });
+  const ways = new Map();
+  await remember(page, request, ways);
+  for (const wanted of ["/hours", "/hours/days", "/hours/days/removal"]) {
+    assert.ok(
+      [...ways.keys()].some((name) => name.startsWith("POST ") && name.endsWith(wanted)),
+      `the check did not find ${wanted}`,
+    );
+  }
+  await keptOut(other.page, request, ways);
+
+  buildWebsite(address);
+  for (const [folder, open, closed, reason] of [
+    ["kontakt", "Åbningstider", "Lukket", "Vi holder ferie"],
+    ["en/contact", "Opening hours", "Closed", "We are on holiday"],
+  ]) {
+    const contact = websitePage(folder) ?? "";
+    for (const words of [open, "09:00–17:30", "09:00–12:00, 13:00–24:00", closed, reason]) {
+      assert.ok(contact.includes(words), `the website doesn't show "${words}" in ${folder}`);
+    }
+    const told = [...contact.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)]
+      .map(([, words]) => JSON.parse(words))
+      .find((words) => "openingHoursSpecification" in words);
+    assert.ok(told, `search engines get no opening hours from ${folder}`);
+    const { openingHoursSpecification: week, specialOpeningHoursSpecification: special } = told;
+    assert.equal(week.length, 6, "search engines get another week than the customer saved");
+    assert.deepEqual(special, [
+      { "@type": "OpeningHoursSpecification", opens: "00:00", closes: "00:00", validFrom: date, validThrough: date },
+    ]);
+  }
+  await page.goto(`${portal}/requests/${request}/hours?lang=en`);
+  await press(page, `Remove ${date}`);
+  assert.deepEqual((await saved()).days, [], "the removed day is still at the website's address");
+  step(
+    "The customer saves the week's opening hours and a day that is closed. Hours that can't be right are refused with the reason. The website shows them in both languages and tells search engines the same. The other customer can't see or change them.",
+  );
+}
+
 /** An accepted offer can still be cancelled until the customer orders it. */
 async function cancelsRequest({ page, request }) {
   const requestPath = `/requests/${request}?lang=en`;
@@ -1939,6 +2019,7 @@ async function strangers(browser, office, restart) {
 
   await deliversProject(office, sara, dan);
   await writesNews(office, sara, dan);
+  await keepsHours(office, sara, dan);
 
   await restart(false);
   assert.equal((await openAfterPortalRestart(visitor, `${portal}/sign-up`)).status(), 404, "sign-up is still open");
@@ -2011,6 +2092,7 @@ const summary = [
   "",
   ...(contactAdded ? ["Production has contact confirmation switched off. This check switched it on.", ""] : []),
   ...(newsAdded ? ["Production has news on a customer's website switched off. This check switched it on.", ""] : []),
+  ...(hoursAdded ? ["Production has opening hours switched off. This check switched them on.", ""] : []),
   ...(signUpClosed ? ["Production has sign-up switched off. This check switched it on, and off again.", ""] : []),
   `The sign-in proof lasted ${proof} seconds here, and lasts five minutes in production.`,
   "",

@@ -1,35 +1,29 @@
 export const portfolioText = {
   da: {
-    pageIntro: 'Udvalgt arbejde — fra en offentlig hjemmeside til værktøjer, der løser konkrete problemer.',
-    earlierLinks: 'Tidligere forskning',
-    sourceAvailable: 'Kildekode tilgængelig — se projektets licens.',
+    pageIntro: 'Hjemmesider, webapps og værktøjer, jeg har bygget. Besøg dem, prøv dem, og få idéer til dit eget projekt.',
     reuse: 'Hvert projekt har sin egen licens. Se projektets vilkår før genbrug.',
     work: 'Udvalgt arbejde',
-    intro: 'En offentlig hjemmeside, du kan besøge og udforske.',
+    intro: 'En hjemmeside, en webapp og en integration. Du kan åbne eller prøve dem alle tre.',
+    services: { websites: 'Hjemmesider til fast pris', 'web-apps': 'Webapps til fast pris', integrations: 'Integrationer til fast pris' },
     tools: 'Værktøjer med offentlig kildekode',
-    toolsIntro: 'Udvalgte, vedligeholdte værktøjer. Rækkefølgen følger antallet af GitHub-stjerner, ikke en vurdering af kvalitet.',
-    checked: 'Rangering kontrolleret',
+    toolsIntro: 'Jeg bygger og vedligeholder også værktøjer til andre udviklere. Alle kan læse koden.',
     wider: 'Udforsk resten af mit offentlige arbejde',
-    project: 'Udforsk projektet',
-    khoistDocs: 'Læs KHoist-dokumentationen (engelsk)',
-    sponsor: 'Støt vores arbejde på GitHub',
-    hostingAction: 'Se hosting og priser'
+    project: 'Se koden',
+    khoistDocs: 'Læs vejledningen (engelsk)',
+    sponsor: 'Støt vores arbejde på GitHub'
   },
   en: {
-    pageIntro: 'Selected work — from a public website to tools that solve practical problems.',
-    earlierLinks: 'Earlier research',
-    sourceAvailable: 'Source-available — see the project’s licence.',
+    pageIntro: 'Websites, web apps and tools I have built. Visit them, try them, and get ideas for a project of your own.',
     reuse: 'Each project has its own licence. Check its terms before reuse.',
     work: 'Selected work',
-    intro: 'A public website you can visit and explore.',
+    intro: 'A website, a web app and an integration. You can open or try all three.',
+    services: { websites: 'Fixed-price websites', 'web-apps': 'Fixed-price web apps', integrations: 'Fixed-price integrations' },
     tools: 'Tools with public source',
-    toolsIntro: 'Selected, maintained tools. Their order follows GitHub stars, not a judgement of quality.',
-    checked: 'Ranking checked',
+    toolsIntro: 'I also build and maintain tools for other developers. Anyone can read the code.',
     wider: 'Explore the rest of my public work',
-    project: 'Explore the project',
-    khoistDocs: 'Read the KHoist documentation',
-    sponsor: 'Sponsor our work on GitHub',
-    hostingAction: 'See hosting and prices'
+    project: 'See the code',
+    khoistDocs: 'Read the guides',
+    sponsor: 'Sponsor our work on GitHub'
   }
 } as const
 

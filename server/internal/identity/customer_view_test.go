@@ -1,8 +1,12 @@
 package identity
 
+// cspell:words mandag tirsdag torvet
+
 import (
 	"context"
 	"fmt"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -504,6 +508,12 @@ func (v *customerViews) finish() {
 	if !strings.Contains(v.page[0], "A fictional bakery") {
 		v.t.Fatal("the customer could not read their saved website text")
 	}
+	v.uploadWebsiteLogo(website)
+	v.manageWebsitePhotos(website)
+	v.submit("/requests/{id}/materials/complete", website, nil)
+	if !strings.Contains(v.page[0], `id="materials-completion-status"`) {
+		v.t.Fatal("the customer could not read their materials confirmation")
+	}
 	v.withdrawPaceChange(website)
 	v.answerQuestion(website)
 	v.deliver(website)
@@ -571,6 +581,88 @@ func (v *customerViews) finish() {
 	if err := v.demo.QueryRow(v.t.Context(), `SELECT count(*) FROM portal_orders`).Scan(&orders); err != nil || orders != 2 {
 		v.t.Errorf("the customer view holds %d orders: %v", orders, err)
 	}
+}
+
+func (v *customerViews) uploadWebsiteLogo(id string) {
+	v.t.Helper()
+	const pattern = "/requests/{id}/materials/logo"
+	if !slices.Contains(v.posts, pattern) {
+		v.t.Fatalf("%s is not a customer's action", pattern)
+	}
+	materials := "/requests/" + id + "/materials"
+	logoPath := materials + "/logo"
+	location := materials + "?lang=da&logo=saved"
+	jars := []http.CookieJar{v.customer, v.operator}
+	logo := newsPhoto(v.t, color.Black)
+	for i, jar := range jars {
+		v.b.client.Jar = jar
+		form := workNativeForm(v.t, v.page[i], strings.TrimPrefix(logoPath, "/")+`\?lang=da`)
+		status, _, header := postWebsiteLogoFixture(v.t, v.b, logoPath+"?lang=da", form, "logo.png", logo)
+		if status != http.StatusSeeOther || header.Get("Location") != location {
+			v.t.Fatalf("view %d: uploading the logo returned %d and Location %q", i, status, header.Get("Location"))
+		}
+	}
+
+	v.open(location)
+	var previews [2]string
+	for i, jar := range jars {
+		if !strings.Contains(v.page[i], `src="`+logoPath+`"`) || !strings.Contains(v.page[i], "Dit logo er gemt.") {
+			v.t.Fatalf("view %d: the materials page does not show the saved logo", i)
+		}
+		v.b.client.Jar = jar
+		status, body, header := v.b.request(http.MethodGet, logoPath, nil, "")
+		if status != http.StatusOK || header.Get("Content-Type") != "image/png" || header.Get("Cache-Control") != "no-store" {
+			v.t.Fatalf("view %d: logo preview returned %d, Content-Type %q, Cache-Control %q", i, status, header.Get("Content-Type"), header.Get("Cache-Control"))
+		}
+		previews[i] = body
+	}
+	if previews[0] != previews[1] {
+		v.t.Fatal("the customer and operator preview received different logos")
+	}
+	if _, err := png.Decode(strings.NewReader(previews[0])); err != nil {
+		v.t.Fatal("the saved logo is not a readable PNG", err)
+	}
+	delete(v.todo, pattern)
+}
+
+// manageWebsitePhotos adds, describes and removes a photo as the customer and in the preview.
+func (v *customerViews) manageWebsitePhotos(id string) {
+	v.t.Helper()
+	const pattern = "/requests/{id}/materials/photos"
+	materials := "/requests/" + id + "/materials"
+	for i, jar := range []http.CookieJar{v.customer, v.operator} {
+		v.b.client.Jar = jar
+		form := workNativeForm(v.t, v.page[i], strings.TrimPrefix(materials, "/")+`/photos\?lang=da`)
+		form.Set("description", "Torvet en mandag")
+		status, _, header := postWebsiteFileFixture(v.t, v.b, materials+"/photos?lang=da", "photo", form, "square.png", newsPhoto(v.t, color.Black))
+		if location := materials + "?lang=da&photo=saved#materials-photos"; status != http.StatusSeeOther || header.Get("Location") != location {
+			v.t.Fatalf("view %d: adding a photo returned %d and Location %q", i, status, header.Get("Location"))
+		}
+	}
+	v.open(materials + "?lang=da")
+	for i, jar := range []http.CookieJar{v.customer, v.operator} {
+		v.b.client.Jar = jar
+		photo := materials + "/photos/" + onlyWebsitePhoto(v.t, v.page[i])
+		if status, _, _ := v.b.request(http.MethodGet, photo, nil, ""); status != http.StatusOK {
+			v.t.Fatalf("view %d: the saved photo returned %d", i, status)
+		}
+		form := workNativeForm(v.t, v.page[i], strings.TrimPrefix(photo, "/")+`\?lang=da`)
+		form.Set("description", "Torvet en tirsdag")
+		if status, _, _ := postWebsiteFileFixture(v.t, v.b, photo+"?lang=da", "photo", form, "", nil); status != http.StatusSeeOther {
+			v.t.Fatalf("view %d: describing the photo again returned %d", i, status)
+		}
+		remove := workNativeForm(v.t, v.page[i], strings.TrimPrefix(photo, "/")+"/remove")
+		if status, _, _ := v.b.request(http.MethodPost, photo+"/remove", remove, v.b.site.URL); status != http.StatusSeeOther {
+			v.t.Fatalf("view %d: removing the photo returned %d", i, status)
+		}
+	}
+	for _, done := range []string{pattern, pattern + "/{photo}", pattern + "/{photo}/remove"} {
+		if !slices.Contains(v.posts, done) {
+			v.t.Fatalf("%s is not a customer's action", done)
+		}
+		delete(v.todo, done)
+	}
+	v.open(materials + "?lang=da")
 }
 
 func (v *customerViews) withdrawPaceChange(website string) {

@@ -36,8 +36,11 @@ type reportMail struct {
 // operatorMailTexts are the subject and first line of each kind. The operator reads Danish.
 var operatorMailTexts = map[string][2]string{
 	// cspell:words hjemmeside svarer igen gange
-	"website-down":    {"En hjemmeside svarer ikke", "En hjemmeside har ikke svaret to gange i træk."},
-	"website-up":      {"En hjemmeside svarer igen", "Hjemmesiden svarer igen."},
+	"website-down": {"En hjemmeside svarer ikke", "En hjemmeside har ikke svaret to gange i træk."},
+	"website-up":   {"En hjemmeside svarer igen", "Hjemmesiden svarer igen."},
+	// cspell:words bekræftet materialet
+	"website-materials": {"En kunde har bekræftet materialet", "En kunde har bekræftet, at materialet til en hjemmeside er klart."},
+
 	"request":         {"Ny forespørgsel i portalen", "En kunde har sendt en ny forespørgsel."},
 	"accepted":        {"Et tilbud er accepteret", "En kunde har accepteret dit tilbud."},
 	"declined":        {"Et tilbud er afvist", "En kunde har afvist dit tilbud."},
@@ -135,10 +138,11 @@ func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m M
 	rows, err := conn.Query(ctx, `SELECT kind,request_id,version,last_month FROM portal_operator_mails
  WHERE request_id IS NOT NULL AND kind<>'new-customer' AND state='queued' AND retry_at<=statement_timestamp()
  AND ($4 OR kind NOT IN ('website-down','website-up'))
+ AND ($5 OR kind<>'website-materials')
  AND (kind NOT IN ('request-waiting','offer-waiting') OR (kind,request_id,version) IN (`+waitingSales+`))
  AND (kind<>'news-late' OR ($2 AND (kind,request_id,version) IN (`+lateNews+`)))
  AND (kind NOT IN ('delivery-near','delivery-late') OR ($3 AND (kind,request_id,version) IN (`+lateDeliveries+`)))
- ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch, s.newsReady(ctx), s.projectProgressReady(ctx), s.websiteReady(ctx))
+ ORDER BY retry_at,request_id,kind,version LIMIT $1`, operatorMailBatch, s.newsReady(ctx), s.projectProgressReady(ctx), s.websiteReady(ctx), s.websiteMaterialsReady(ctx))
 	if err != nil {
 		return errTriageStorage
 	}
@@ -160,6 +164,8 @@ func (s *Foundation) operatorEventReady(ctx context.Context, kind string) bool {
 	switch kind {
 	case "website-down", "website-up":
 		return s.websiteReady(ctx)
+	case "website-materials":
+		return s.websiteMaterialsReady(ctx)
 	case "news-late":
 		return s.newsReady(ctx)
 	case "delivery-near", "delivery-late":

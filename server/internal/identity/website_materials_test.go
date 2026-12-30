@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words leveret tekster tjeklisten
+// cspell:words leveret materialet tekster tjeklisten
 
 import (
 	"bytes"
@@ -103,6 +103,65 @@ func TestWebsiteMaterialsTemplate(t *testing.T) {
 		if form.Get("csrf_token") != "fixture-token" || form.Get("business") != text ||
 			strings.Contains(markup, text) || !strings.Contains(markup, ">"+trial.action+"</button>") {
 			t.Fatalf("the %s template lost its saved text, CSRF token or localized action", trial.lang)
+		}
+	}
+}
+
+func TestWebsiteMaterialsCompletionTemplate(t *testing.T) {
+	templates := pages(internalRoot, "", webapp.ReleaseVersion{})
+	const token, text = "fixture-token", "A fictional bakery."
+	const completionAction = `action="` + websiteMaterialsPath + `/complete"`
+	for _, trial := range []struct{ lang, action, confirmation, retry string }{
+		{"en", "That's everything", "You’ve confirmed your website materials are ready. You can still save changes.", "We couldn’t save your confirmation. Try again."},
+		{"da", "Det var det hele", "Du har bekræftet, at materialet til din hjemmeside er klart. Du kan stadig gemme ændringer.", "Vi kunne ikke gemme din bekræftelse. Prøv igen."},
+	} {
+		for _, state := range []struct {
+			name, problem string
+			completed     bool
+		}{{name: "ready"}, {name: "retry", problem: "retry"}, {name: "completed", completed: true}} {
+			t.Run(trial.lang+"/"+state.name, func(t *testing.T) {
+				page := websiteMaterialsPage{
+					pageData:          pageData{Lang: trial.lang, Title: "Fictional page", CSRF: token},
+					websiteMaterials:  websiteMaterials{Business: text},
+					Path:              websiteMaterialsPath,
+					Back:              websiteMaterialsReceipt,
+					Completed:         state.completed,
+					CompletionProblem: state.problem,
+				}
+				var document bytes.Buffer
+				if err := templates.ExecuteTemplate(&document, "website-materials.html", page); err != nil {
+					t.Fatal(err)
+				}
+				markup := document.String()
+				save := websiteMaterialsForm(t, markup)
+				if save.Get("csrf_token") != token || save.Get("lang") != trial.lang || save.Get("business") != text {
+					t.Fatal("ordinary edits lost their own form")
+				}
+				confirmation := `id="materials-completion-status" role="status" class="form-saved">` + trial.confirmation + `</p>`
+				if strings.Contains(markup, confirmation) != state.completed || strings.Contains(markup, completionAction) == state.completed {
+					t.Fatal("the completion action and live status do not match the page state")
+				}
+				alert := `id="materials-completion-error" role="alert" class="form-error">` + trial.retry + `</p>`
+				if strings.Contains(markup, alert) != (state.problem != "") {
+					t.Fatal("the page did not announce the localized retry error at the right time")
+				}
+				if state.completed {
+					return
+				}
+				describedBy := "materials-completion-help"
+				if state.problem != "" {
+					describedBy += " materials-completion-error"
+				}
+				button := `<button type="submit" aria-describedby="` + describedBy + `">` + trial.action + `</button>`
+				if !strings.Contains(markup, `method="post" `+completionAction) || !strings.Contains(markup, button) {
+					t.Fatal("the distinct POST action has no localized native submit button with instructions")
+				}
+				complete := workNativeForm(t, markup, "materials/complete")
+				if len(complete) != 2 || len(complete["csrf_token"]) != 1 || len(complete["lang"]) != 1 ||
+					complete.Get("csrf_token") != token || complete.Get("lang") != trial.lang {
+					t.Fatal("the completion form must submit only the same CSRF token and language")
+				}
+			})
 		}
 	}
 }

@@ -106,12 +106,10 @@ export const publishedOffer = {
     en: {
       qualityScope: 'Checks are chosen for each project; they are not a certification or a promise of flawless software. Hosting includes monitoring, backups, security updates, minor fixes and clearly bounded feature requests; a large wish gets a fixed-price quote.',
       portfolioBridge: 'Websites, web apps and practical tools. Explore selected work by Devantler Tech.',
-      catalogueIntro: 'Alongside websites and web apps, I build tools for developing, checking and running software. Here is the complete public collection, including work still in development.'
     },
     da: {
       qualityScope: 'Kontrollen vælges til hvert projekt; den er ikke en certificering eller et løfte om fejlfri software. Hosting omfatter overvågning, backup, sikkerhedsopdateringer, mindre rettelser og klart afgrænsede ønsker om nye funktioner; et stort ønske får et fastpristilbud.',
       portfolioBridge: 'Hjemmesider, webapps og nyttige værktøjer. Se udvalgte projekter fra Devantler Tech.',
-      catalogueIntro: 'Ud over hjemmesider og webapps bygger jeg værktøjer til at udvikle, kontrollere og drive software. Her er hele den offentlige samling, også projekter under udvikling.'
     }
   },
   supporting: {

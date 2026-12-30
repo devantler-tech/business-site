@@ -37,8 +37,8 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   activate Go portal capabilities. Read `web/README.md` for builds and verification.
 - Framework-neutral homepage and quality copy lives in `business-copy.ts` and `client-copy.ts`
   under `src/components/business/`. Portfolio descriptions, presentation and bookmark aliases
-  live in `client-products.ts` and `portfolio-content.ts`; preserve complete dated rankings
-  and the shared bookmark-disclosure controller.
+  live in `client-products.ts` and `portfolio-content.ts`; KSail leads the tools and the others
+  follow their stars. Keep the shared bookmark controller. The menu's service pages live in `service-navigation.ts`.
 - The adapter supplies canonical sitemap membership, excluding redirects/noindex disclosures.
   The publication validator independently checks the full route inventory, local dependencies,
   visitor privacy, forbidden private output and this build's complete file hashes/nonce.
@@ -216,9 +216,9 @@ Pace cover new features of all sizes at DKK 500, 1,500 and 3,000 per month inclu
 higher tier goes first, but a request within its share waiting seven days goes ahead regardless
 of tier. Delivery timing depends on the work and available capacity.
 Past a used-up monthly share, requests wait behind all other work until the 1st; never put Pace
-hours in customer-facing copy. Monthly services are paid in advance from the 1st after the order,
-with no part months. A new tier starts on the 1st of the first month after its 14-day withdrawal
-period; ending Pace does not wait.
+hours in customer-facing copy. Hosting is paid in advance from the 1st after the order, with
+no part months. Pace ordered at checkout waits for completion. For the first paid month,
+tier changes and older agreements, see [Pace and fair use](server/BILLING.md#pace-and-fair-use).
 A project cancelled after the withdrawal period costs 0, 25, 75 or 100% by stage, with 25 and 75
 lowered when less of the work is done, confirmed to the customer in writing before it takes
 effect (#891); a portal flow for it (#899) waits for real demand.

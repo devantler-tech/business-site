@@ -12,7 +12,7 @@
 
 <Shell locale={data.locale} title={data.offer.title} description={data.offer.description} page="websites/coaches-and-therapists">
   <main id="main" tabindex="-1" class="container offer-page">
-    <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} />
+    <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} locale={data.locale} service="websites" />
     <section aria-labelledby="needs-title">
       <h2 id="needs-title">{data.offer.needsTitle}</h2>
       <p>{data.offer.needsIntro}</p>

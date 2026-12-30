@@ -74,8 +74,8 @@ try {
   for (const locale of ["", "da/"]) {
     const html = await readFile(resolve(root, "web/build", locale, "projects/index.html"), "utf8");
     const names = [...html.matchAll(/data-public-product="([^"]+)"/g)].map(([, name]) => name);
-    assert.deepEqual(names, ["provider-upjet-unifi", "kyverno-policies", "khoist", "agent-plugins", "ksail"]);
-    assert.ok(html.includes(`datetime="${fresh.fetchedAt}"`));
+    // KSail leads whatever its stars, and the others follow the ranking.
+    assert.deepEqual(names, ["ksail", "provider-upjet-unifi", "kyverno-policies", "khoist", "agent-plugins"]);
   }
   console.log("Fresh complete build-local snapshot changes the real EN/DA curated-tool output; high-star ineligible entries such as the game and repository automation remain excluded.");
 } finally {

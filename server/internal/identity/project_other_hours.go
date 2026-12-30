@@ -60,7 +60,7 @@ func readOtherDays(ctx context.Context, db newsQuery, id, client string) ([]othe
 // changeOtherDays runs one change while the project is locked, for a member of its workspace.
 // It drops the days that have passed.
 func (s *Foundation) changeOtherDays(ctx context.Context, p Principal, id, languages string, check workResponseCheck, change func([]otherDay) ([]otherDay, error)) error {
-	tx, client, err := s.beginOpeningHoursWrite(ctx, p, id)
+	tx, client, err := s.beginServiceRequestAsViewer(ctx, p, id, s.hoursReady)
 	if err != nil {
 		return err
 	}

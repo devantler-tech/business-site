@@ -3193,7 +3193,9 @@ main:has(> .intro[data-project-flow]) {
   }
 }
 
-.news-picture {
+.news-picture,
+.materials-photo,
+.materials-logo {
   display: block;
   max-width: min(100%, 24rem);
   height: auto;
@@ -3201,3 +3203,12 @@ main:has(> .intro[data-project-flow]) {
   border-radius: 0.4rem;
 }
 .work-history-item .news-picture { max-width: min(100%, 12rem); }
+
+.materials-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+.materials-photo-remove { margin-block-start: 0.75rem; }

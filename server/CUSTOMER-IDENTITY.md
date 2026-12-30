@@ -753,9 +753,12 @@ and each step that passed. A real Chrome browser then walks these steps:
 24. The website starter from devantler-tech/application-template fetches the post with its own command and
     shows it in both languages, with its picture. When the customer removes the post, both are gone from the
     website too.
-25. The operator marks the project complete. The customer orders a Pace by invoice, changes it and ends it.
+25. The customer saves the week's opening hours and adds a closed day. Hours that can't be right are refused with
+    the reason. The website shows both in both languages and gives them to search engines. The other customer can't
+    reach the page.
+26. The operator marks the project complete. The customer orders a Pace by invoice, changes it and ends it.
     The page shows the new monthly total before each choice, and the emails show the same.
-26. The customer ends hosting. The warning, the receipt and the email name the same last month.
+27. The customer ends hosting. The warning, the receipt and the email name the same last month.
 
 The check can't show a customer's paid card invoices, because card payments are left out. Tests in
 `server/internal/identity` cover who can open those.
