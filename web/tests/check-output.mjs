@@ -1,4 +1,4 @@
-// cspell:words introduktions
+// cspell:words introduktions playsinline
 import { existsSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { readingPaths } from "../../src/data/journal-reading.mjs";

@@ -146,7 +146,7 @@ wide for computers and tall for phones, each as AV1 and H.264 with a still pictu
 
 - **What is real:** the portal screens are drawn from this repository's own templates, texts and styles at
   `482763b`. The film leaves out parts of each page so that the rest can be read.
-- **What is made up:** Corner Bakery / Hjørnebageriet, its website, request and acceptance. It is no customer,
+- **What is made up:** Corner Bakery (its Danish name too), its website, request and acceptance. It is no customer,
   and the page says so.
 - **Pictures:** the counter, the bread and the buns were generated with OpenAI's image tool. They show no
   real place, person or product.
