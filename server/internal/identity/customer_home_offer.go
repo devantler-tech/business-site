@@ -16,6 +16,7 @@ type homeOfferAction struct {
 
 type homeRequestSummary struct {
 	ID, Title, Stage                    string
+	WorkPaused                          bool
 	ProjectProgress, Ordered, CanChange bool
 	AwaitingDelivery, AwaitingQuestion  bool
 	Website                             *hostedWebsite
@@ -61,14 +62,24 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 			ordered = append(ordered, request.ID)
 		}
 	}
+	paused := map[string]bool{}
+	if len(ordered) > 0 {
+		for _, id := range ordered {
+			paused[id], err = s.customerWorkPaused(ctx, p, id)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
 	var progress map[string]string
 	if len(ordered) > 0 && s.projectProgressReady(ctx) {
-		progress, _ = s.customerHomeProgress(ctx, p, client, lang, ordered)
+		progress, _ = s.customerHomeProgress(ctx, p, client, lang, ordered, paused)
 	}
 	summaries := make([]homeRequestSummary, 0, len(recent))
 	for _, request := range recent {
 		summary := homeRequestSummary{
 			ID: request.ID, Title: request.Title, Ordered: slices.Contains(ordered, request.ID),
+			WorkPaused:       paused[request.ID],
 			Stage:            stages[request.ID].forRequest(request).Label(lang),
 			AwaitingDelivery: stages[request.ID] == "delivery-waiting",
 			AwaitingQuestion: stages[request.ID] == "question-waiting",

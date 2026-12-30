@@ -172,6 +172,15 @@ func parseProjectRequestFields(r *http.Request, edit bool, extra ...string) (pro
 	return d, inputErrors
 }
 
+var errRequestContact = errors.New("first request needs a contact")
+
+func needsIntroduction(ctx context.Context, db queryRower, client string) (bool, error) {
+	var needed bool
+	err := db.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM portal_requests WHERE client_id=$1)
+ AND NOT EXISTS(SELECT 1 FROM portal_contacts WHERE client_id=$1 AND btrim(name)<>'')`, client).Scan(&needed)
+	return needed, err
+}
+
 // persistRequest locks current membership through commit; the unique per-client
 // retry key arbitrates concurrent processes without an in-memory authority.
 func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectRequest, check workResponseCheck) (projectRequest, error) {
@@ -203,6 +212,16 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 	if err = s.checkPreviewWrite(ctx, tx, p, client); err != nil {
 		return projectRequest{}, err
 	}
+	review := d.ProjectOrder == "" && s.workPauseReady(ctx)
+	if review {
+		needed, err := needsIntroduction(ctx, tx, client)
+		if err != nil {
+			return projectRequest{}, err
+		}
+		if needed {
+			return projectRequest{}, errRequestContact
+		}
+	}
 	delivery := d.ProjectOrder != "" && s.deliveryReady(ctx)
 	if d.ProjectOrder != "" {
 		if err = checkPaceRequestLimit(ctx, tx, client, d.Key, delivery); err != nil {
@@ -224,7 +243,7 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		return projectRequest{}, err
 	}
 	ready := func(ctx context.Context) bool {
-		return s.requestsReady(ctx) && (d.ProjectOrder == "" || s.paceWorkEnabled(ctx)) && (!delivery || s.deliveryReady(ctx))
+		return (!review || s.workPauseReady(ctx)) && s.requestsReady(ctx) && (d.ProjectOrder == "" || s.paceWorkEnabled(ctx)) && (!delivery || s.deliveryReady(ctx))
 	}
 	if err = s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, client, check); err != nil {
 		return projectRequest{}, err
@@ -783,6 +802,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 		}
 	}
+	if receipt.ID != "" {
+		page.ProjectReview = b.foundation.workPauseReady(ctx) && receipt.ProjectOrder == "" && !receipt.Ordered && receipt.Closed == nil
+		page.WorkPaused, err = b.foundation.customerWorkPaused(ctx, p, receipt.ID)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if err = b.foundation.loadWorkReplies(ctx, p, &page); err != nil {
 		b.triageError(w, r, err)
 		return
@@ -816,6 +843,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	var html bytes.Buffer
 	page.ReportFaults = (page.PaceProject != nil || receipt.ProjectOrder != "") && b.foundation.workReviewReady(ctx)
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
+		page.ProjectReview && !b.foundation.workPauseReady(ctx) ||
 		!b.foundation.workRepliesCurrent(ctx, &page) ||
 		(len(page.Deliveries) > 0 && !b.foundation.deliveryReady(ctx)) ||
 		(len(page.Questions.Rows) > 0 && !b.foundation.questionsReady(ctx)) ||
@@ -853,6 +881,10 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	d.lang = language(r)
 	saved, err := b.foundation.persistRequest(ctx, p, d, check)
+	if errors.Is(err, errRequestContact) {
+		b.renderNewRequest(w, r, 409, d, "", requestInputErrors{})
+		return
+	}
 	if errors.Is(err, errRequestConflict) {
 		b.renderRequests(w, r, 409, "conflict", projectRequest{}, nil, "conflict")
 		return
@@ -905,6 +937,10 @@ type requestPageData struct {
 	PaceProject       *paceProjectOption
 	PaceRequests      []projectRequest
 	ReportFaults      bool
+	WorkPaused        bool
+	Introduce         bool
+	KeepDraft         bool
+	ProjectReview     bool
 	WorkReplies       []customerWorkReply
 	SharedProposal    *projectProposal
 	Review            *proposalReview
@@ -1083,7 +1119,7 @@ func (p requestPageData) ReceiptStage() string {
 	if p.ReportFaults && stage == "feature-received" {
 		return requestStage("request-received").Label(p.Lang)
 	}
-	if stage == "order-recorded" && p.Progress.Status != "" {
+	if stage == "order-recorded" && p.Progress.Status.Visible(p.WorkPaused) {
 		return p.Progress.Status.Label(p.Lang)
 	}
 	return stage.Label(p.Lang)
@@ -1241,9 +1277,18 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		}
 	}
 	var body bytes.Buffer
+	if b.foundation.workPauseReady(ctx) {
+		page.Introduce, err = needsIntroduction(ctx, b.foundation.pool, client)
+		if err != nil {
+			b.render(w, r, 503, "unavailable", "", "")
+			return
+		}
+	}
+	page.KeepDraft = page.Introduce && r.Method == http.MethodPost
 	page.ReportFaults = len(page.ProjectOptions) > 0 && b.foundation.workReviewReady(ctx)
 	if b.templates().ExecuteTemplate(&body, "requests.html", page) != nil ||
 		!b.foundation.workRepliesCurrent(ctx, &page) ||
+		(page.Introduce && !b.foundation.workPauseReady(ctx)) ||
 		(enabled && !b.foundation.paceWorkEnabled(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return

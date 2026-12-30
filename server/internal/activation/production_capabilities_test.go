@@ -52,6 +52,7 @@ var capabilityCases = []struct{ key, setting string }{
 	{"portal-hosting-periods", "PORTAL_HOSTING_PERIODS_FLAG"},
 	{"portal-included-tasks", "PORTAL_INCLUDED_TASKS_FLAG"},
 	{"portal-work-queue", "PORTAL_WORK_QUEUE_FLAG"},
+	{"portal-agent-activity", "PORTAL_AGENT_ACTIVITY_FLAG"},
 	{"portal-pace-work", "PORTAL_PACE_WORK_FLAG"},
 	{"portal-pace-unattended", "PORTAL_PACE_UNATTENDED_FLAG"},
 	{"portal-appointment-history", "PORTAL_APPOINTMENT_HISTORY_FLAG"},
