@@ -9,8 +9,8 @@ tags:
   - copilot
   - productivity
   - developer-experience
-description: How I leverage GitHub Copilot with Claude Opus 4.5 to analyze codebases, investigate context, and create well-structured GitHub issues that save time for myself and my team.
-excerpt: How I leverage GitHub Copilot with Claude Opus 4.5 to analyze codebases, investigate context, and create well-structured GitHub issues that save time for myself and my team.
+description: How I leverage GitHub Copilot with Claude Opus 4.5 to analyze codebases, investigate context, and create well-structured GitHub issues that save time.
+excerpt: How I leverage GitHub Copilot with Claude Opus 4.5 to analyze codebases, investigate context, and create well-structured GitHub issues that save time.
 cover:
   alt: Illustration of a selected issue slip moving between workshop inbox trays
   image: ../../../assets/editorial/journal-issue-triage.webp
@@ -310,36 +310,19 @@ The issue was so well-structured that Copilot could follow it as a specification
 
 ## Real-World Impact
 
-I use this approach in two contexts:
-
-### Personal Projects (KSail)
-
 For [KSail](https://github.com/devantler-tech/ksail), my tool for creating, maintaining and operating
 Kubernetes clusters with ease, this workflow has been invaluable. When I notice something that needs
 improvement, I can quickly generate a detailed issue without interrupting my flow. The AI understands the Go
 codebase, the embedded tool clients, and the overall architecture — producing issues that accurately describe
 both problems and solutions.
 
-### Professional Work (TV 2)
+**Time saved on investigation**: I start from a complete draft instead of an empty page and a long search through the code.
 
-At [TV 2](https://tv2.dk), where I work, this approach has had an even bigger impact.
+**Better planning**: An issue that already follows the template and has the right technical details leaves time for scope and order rather than clarification.
 
-|                   | Traditional   | AI-Assisted               |
-|-------------------|---------------|---------------------------|
-| **Investigation** | 1-2 hours     | 1 min (context selection) |
-| **Analysis**      | 1-2 hour      | 1 min (prompting)         |
-| **Writing**       | 0.5-1 hour    | 3 min (AI generation)     |
-| **Structuring**   | 10 min        | — (template handles it)   |
-| **Review**        | 30 min        | 25 min                    |
-| **Total**         | **3-6 hours** | **~30 minutes**           |
+**Senior-level quality**: Opus 4.5 is remarkably capable at writing issues that meet senior software engineers' expectations. The descriptions are technical enough to be useful, clear enough to be actionable, and structured enough to fit the workflow.
 
-**Time saved on investigation**: Instead of spending hours digging through unfamiliar code, I can generate a comprehensive issue in under 30 minutes.
-
-**Better refinement sessions**: When issues arrive at refinement already following our template and containing accurate technical details, the team can focus on alignment, estimation and planning rather than clarification.
-
-**Senior-level quality**: Opus 4.5 is remarkably capable at writing issues that meet senior software engineers' expectations. The descriptions are technical enough to be useful, clear enough to be actionable, and structured enough to fit our workflow.
-
-**Consistency**: Every issue follows the same format, making it easier for team members to find the information they need.
+**Consistency**: Every issue follows the same format, so everybody finds the information in the same place.
 
 ## When This Approach Doesn't Work
 
