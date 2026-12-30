@@ -286,7 +286,7 @@ GRANT SELECT,INSERT ON portal_order_mail_retries TO portal_runtime;
 GRANT UPDATE(failed_attempts,retry_at) ON portal_order_mail_retries TO portal_runtime;
 GRANT SELECT,INSERT ON portal_order_pace_choices,portal_card_pace_intents,portal_card_pace_applications,portal_card_pace_reversions,portal_card_pace_reversion_applications TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_pace_pricing(text,text,timestamptz) TO portal_runtime;
-GRANT SELECT,INSERT,UPDATE ON portal_order_charges,portal_card_checkouts,portal_invoice_mails,portal_offer_mails,portal_progress_mails,portal_code_mails,portal_operator_mails TO portal_runtime;
+GRANT SELECT,INSERT,UPDATE ON portal_order_charges,portal_card_checkouts,portal_card_checkout_preparations,portal_invoice_mails,portal_offer_mails,portal_progress_mails,portal_code_mails,portal_operator_mails TO portal_runtime;
 GRANT SELECT,INSERT ON portal_stripe_events TO portal_runtime;
 GRANT SELECT,INSERT ON portal_card_refund_observations TO portal_runtime;
 GRANT SELECT, INSERT(order_id,purpose,attempt,stripe_key,selection,expected_minor) ON portal_company_stripe_checkout_intents TO portal_runtime;
