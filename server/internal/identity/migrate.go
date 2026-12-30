@@ -15,6 +15,21 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+//go:embed work-pauses.sql
+var workPausesSchema string
+
+//go:embed agent_history.sql
+var agentHistorySchema string
+
+//go:embed agent-notices.sql
+var agentNoticesSchema string
+
+const workPauseCalls = "public.portal_work_pause_state(text,text,text,uuid),public.portal_customer_work_paused(text,text,text,uuid)," +
+	"public.portal_set_work_pause(text,text,text,uuid,text,bigint,text,boolean)"
+const agentHistoryCall = "public.portal_agent_history(text,text,text,uuid)"
+const agentNoticeCall = "public.portal_agent_notices()"
+const agentCalls = workPauseCalls + "," + agentHistoryCall + "," + agentNoticeCall
+
 //go:embed schema.sql
 var schema string
 
@@ -780,7 +795,7 @@ var runtimeGrants = []string{
 	"SELECT,INSERT ON portal_work_approvals,portal_work_revocations,portal_work_current",
 	"UPDATE(approval_id,generation) ON portal_work_current",
 	"SELECT,INSERT ON portal_orders,portal_numina_contacts",
-	"SELECT,INSERT,UPDATE ON portal_order_charges,portal_invoice_mails,portal_offer_mails,portal_progress_mails,portal_code_mails,portal_operator_mails",
+	"SELECT,INSERT,UPDATE ON portal_order_charges,portal_invoice_mails,portal_offer_mails,portal_progress_mails,portal_code_mails,portal_operator_mails,portal_agent_mails",
 	"SELECT,INSERT,UPDATE ON portal_card_checkouts",
 	"SELECT,INSERT ON portal_stripe_events",
 	"SELECT,INSERT ON portal_card_refund_observations",
@@ -824,6 +839,7 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + projectQueueStatusFunction,
 	"EXECUTE ON FUNCTION " + paceReviewFunctions,
 	"EXECUTE ON FUNCTION " + requestReviewCalls,
+	"EXECUTE ON FUNCTION " + agentCalls,
 	"EXECUTE ON FUNCTION " + paceReleaseFunctions,
 	"EXECUTE ON FUNCTION " + orderWorkStartFunction,
 	"EXECUTE ON FUNCTION " + operatorWaitTimingFunction,
@@ -881,6 +897,8 @@ const paceFundedTimeFunction = "public.portal_pace_funded_time(text,text)"
 
 // workLeaseFunctions stay owner-only: the lease triggers and the queue's calls use them.
 var workLeaseFunctions = []string{
+	"public.portal_work_paused(text,text)",
+	"public.portal_work_pause_scopes(text,text)",
 	"public.portal_review_agreement(text,text)",
 	"public.portal_reviewed_work(text,text,text)",
 	"public.portal_reported_fix(text,text,timestamptz)",
@@ -1007,11 +1025,19 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(beforeDelivery(), deliveryMigration(), questionMigration())
+	return append(beforeDelivery(), deliveryMigration(), questionMigration(), activityMigration(), agentNoticesSchema)
 }
 
 func beforeDelivery() []string {
 	return append(migrationsThrough154(), projectApprovalSchema, buildRequestReviewSchema())
+}
+
+// The v158 question path and v157 delivery path both check the same
+// window and active-work predicate as claims and renewals.
+func activityMigration() string {
+	// Pauses control eligibility only. The v158 candidates keep their original wait clocks.
+	return workPausesSchema + paceLeaseRoutine(workStops, "portal_work_item_open",
+		"SELECT NOT EXISTS", "SELECT NOT public.portal_work_paused(project,workspace) AND NOT EXISTS") + agentHistorySchema
 }
 
 func migrationsThrough154() []string {
@@ -1086,7 +1112,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 	}
 	grantee := pgx.Identifier{role}.Sanitize()
 	statements := []string{
-		"REVOKE ALL ON " + managedTables + "," + deliveryTables + " FROM " + grantee,
+		"REVOKE ALL ON " + managedTables + "," + deliveryTables + ",portal_work_pauses,portal_agent_mails FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + deliveryCalls + " FROM " + grantee,
 		"REVOKE ALL ON portal_question_drafts,portal_question_reviews,portal_work_replies FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + questionCalls + " FROM " + grantee,
@@ -1106,6 +1132,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION " + projectQueueStatusFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReviewFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + requestReviewCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + agentCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReleaseFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + orderWorkStartFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + operatorWaitTimingFunction + " FROM " + grantee,

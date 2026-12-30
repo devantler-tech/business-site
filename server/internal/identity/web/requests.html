@@ -19,7 +19,13 @@
 {{else if and .Intro (not (or .LeadWithAcceptance $declined $ordered $tracking $featureReceipt $editableReceipt .Review)) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{.Words "Tell us about your project. You can decide when you receive a proposal." "Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud."}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .FormError `invalid`}}{{if .InputErrors.HasFields}}{{template "request-corrections" .}}{{else}}<p role="alert" class="form-error">{{.Words "The request was not saved. Complete all fields within the shown limits and try again." "Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen."}}</p>{{end}}{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{.Words "You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished." "Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig."}}</p>{{end}}
-{{if $composing}}
+{{if $composing}}{{if .Introduce}}
+<h2>{{.Words "Who are you?" "Hvem er du?"}}</h2>
+<p>{{.Words "Save your name and contact details before your first request. Add your company if you have one." "Gem dit navn og dine kontaktoplysninger før din første forespørgsel. Tilføj dit firma, hvis du har et."}}</p>
+{{if .KeepDraft}}<p role="alert">{{.Words "Your request is still here. Save your contact details in the new tab, then return here to send your request." "Din forespørgsel står stadig her. Gem dine kontaktoplysninger i den nye fane, og kom tilbage for at sende din forespørgsel."}}</p>
+<a class="button" href="{{root}}/contact?lang={{.Lang}}&amp;draft=1" target="_blank" rel="noopener">{{.Words "Add contact details (new tab)" "Tilføj kontaktoplysninger (ny fane)"}}</a>
+{{else}}<a class="button" href="{{root}}/contact?lang={{.Lang}}">{{.Words "Add contact details" "Tilføj kontaktoplysninger"}}</a>{{end}}
+{{end}}{{if or (not .Introduce) .KeepDraft}}
 <form class="contact-form request-form project-panel project-intake" method="post" {{- if $picker}} aria-labelledby="request-heading" {{end}} action="{{root}}/requests{{if eq .View `edit`}}/{{.Request.ID}}/edit{{end}}">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="submission_key" value="{{.Request.Key}}"><input type="hidden" name="lang" value="{{.Lang}}">
 {{- if eq .View `edit`}}<input type="hidden" name="request_revision" value="{{.Request.Revision}}">{{end}}
@@ -66,14 +72,14 @@
 {{- end}}
 </div>
 </form>
-{{else if .EndReview}}
+{{end}}{{else if .EndReview}}
 {{template "billing-end-confirmation" .}}
 {{else if and .PaceChange .PaceChange.Ending}}
 <h2>{{.Words "End Pace" "Opsig Pace"}}</h2>
 {{template "pace-change-review" .}}
 {{template "back-to-billing" .}}
 {{else if or (eq .View `receipt`) (eq .View `review`)}}{{if and .Request.Ordered (not $ordered)}}{{template "recorded-order" .}}{{end}}
-{{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}
+{{if .WorkPaused}}{{template "agent-hold" .Lang}}{{end}}{{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}
 {{- if $ordered}}
 {{$feedback := and .Progress.Handoff (not .Progress.TakenOver)}}
 <div class="project-next">
@@ -236,6 +242,7 @@
 {{end}}{{with .Request.Cancelled}}<p role="status">{{$.Words "You cancelled this request on" "Du annullerede forespørgslen den"}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .UTC $.Lang}}</time>. {{$.Words "You owe nothing for it." "Du skylder ikke noget for den."}}</p>
 {{else -}}
 {{if and (not .Request.ProjectOrder) (not (or $lead $declined $tracking $offerReady)) -}}
+{{if and .ProjectReview (not .Request.StartedByOperator)}}<p>{{.Words "We review each project before we send a proposal. Nothing is agreed or paid yet." "Vi gennemgår hvert projekt, før vi sender et tilbud. Intet er aftalt eller betalt endnu."}}</p>{{end -}}
 <p>{{if .Request.StartedByOperator}}{{.Words "Devantler Tech created this project for you and will send you a proposal. You must accept the scope and price before paid work can begin." "Devantler Tech har oprettet projektet for dig og sender dig et tilbud. Du skal acceptere omfang og pris, før betalt arbejde kan begynde."}}{{else if eq .Lang `da`}}Gem dette link, eller find forespørgslen i dit arbejdsområde. En aftale om omfang og pris er nødvendig, før betalt arbejde kan begynde.{{else}}Keep this link, or find the request in your workspace. Scope and price must be agreed before paid work can begin.{{end}}</p>
 {{end -}}
 {{end -}}
@@ -891,7 +898,7 @@
 {{- end -}}
 
 {{define "project-progress-entries" -}}
-{{if .Progress.Status}}<p><strong>{{.Progress.Status.Label .Lang}}</strong></p>{{end -}}
+{{if .Progress.Status.Visible .WorkPaused}}<p><strong>{{.Progress.Status.Label .Lang}}</strong></p>{{end -}}
 {{with .Progress.DeliverBy .Lang}}<p id="agreed-delivery">{{if eq $.Lang `da`}}Aftalt levering: senest {{.}}{{else}}Agreed delivery: by {{.}}{{end}}</p>{{end -}}
 {{if or .Progress.Updates .Progress.Handoff -}}
 <ol class="request-list">

@@ -1,3 +1,4 @@
+// cspell:words fortrydelser sqlerrm
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -322,6 +323,48 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/pace_request_test.go',
     words: ['ændring'],
+  }, {
+    filename: 'server/internal/identity/agent_activity.go',
+    words: ['agenten', 'beskeden', 'bestillingen', 'datoen', 'detaljerne', 'ellers', 'flytter', 'forkert', 'fortsætte', 'genoptage', 'hentes', 'koden', 'kopi', 'levér', 'lukke', 'lykkes', 'nede', 'penge', 'spørge', 'spørgsmålet', 'stoppe', 'tjekket', 'vente', 'åbent'],
+  }, {
+    filename: 'server/internal/identity/agent_activity_test.go',
+    words: ['agenten', 'agenterne', 'arbejder', 'foreslår', 'forløb', 'lovgivning'],
+  }, {
+    filename: 'server/internal/identity/agent_history.go',
+    words: ['agenten', 'begyndte', 'fulgte', 'holdt', 'meldte', 'mislykkedes', 'ophævede', 'sagde', 'satte', 'spurgte', 'spørgsmålet', 'stoppede', 'svarede', 'tjekket', 'udgivet', 'ændrede'],
+  }, {
+    filename: 'server/internal/identity/agent_history_regression_test.go',
+    words: ['projekter'],
+  }, {
+    filename: 'server/internal/identity/agent_history_test.go',
+    words: ['lovgivning'],
+  }, {
+    filename: 'server/internal/identity/agent_integration_test.go',
+    words: ['beskeden', 'hvem', 'lykkes', 'menuen', 'tjekket', 'unreviewed'],
+  }, {
+    filename: 'server/internal/identity/agent_mail.go',
+    words: ['fortsætte', 'gange', 'svaret'],
+  }, {
+    filename: 'server/internal/identity/agent_mail_daily.go',
+    words: ['adgange', 'fortrydelser', 'frister', 'hjemmesider', 'materiale', 'meldte', 'opsigelser', 'overblik', 'problemer', 'projekter'],
+  }, {
+    filename: 'server/internal/identity/agent_mail_test.go',
+    words: ['adgange', 'fortrydelser', 'opsigelser', 'overblik'],
+  }, {
+    filename: 'server/internal/identity/web/agent-activity.html',
+    words: ['agenten', 'agenterne', 'arbejder', 'derefter', 'foreslår', 'forløb', 'forsinket', 'forslag', 'fortsætte', 'orden', 'projekter', 'siger', 'trin', 'vurdering'],
+  }, {
+    filename: 'server/internal/identity/web/requests.html',
+    words: ['hvem', 'står'],
+  }, {
+    filename: 'server/internal/identity/web/triage.html',
+    words: ['forløb'],
+  }, {
+    filename: 'server/internal/identity/work-pauses.sql',
+    words: ['sqlerrm'],
+  }, {
+    filename: 'server/internal/identity/workspace_request_test.go',
+    words: ['projekter'],
   }]);
 });
 

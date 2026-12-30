@@ -27,6 +27,7 @@
 </div>
 <nav class="project-tabs" aria-label="{{$.Words `Project` `Projekt`}}">
   <a href="#project">{{$.Words "Project" "Projekt"}}</a>
+  {{- if and $.Agents (or $.Agents.History $.WorkPauses)}}<a href="#agent-history">{{$.Words "Timeline" "Forløb"}}</a>{{else if $.WorkPauses}}<a href="#work-pause">{{$.Words "Review pauses" "Se pauser"}}</a>{{end}}
   {{if $.HasProjectWork}}<a href="#project-progress">{{$.Words "Work" "Arbejde"}}</a>{{end}}
   {{if $history}}<a href="#offer">{{$.Words "Offer" "Tilbud"}}</a>
   {{else if $.CanEditOffer}}<a href="#offer-editor-title">{{$.Words "Offer" "Tilbud"}}</a>{{end}}
@@ -34,7 +35,7 @@
   {{if and $.Hosting (not (or $.Progress.Website $.HostedDomain))}}<a href="#hosting-coverage">Hosting</a>{{end}}
   {{if $billing}}<a href="#order-heading">{{$.Words "Payments" "Betalinger"}}</a>{{end}}
 </nav>{{end}}
-<div class="project-views">
+<div class="project-views">{{if or .WorkPauses (and .Agents .Agents.History)}}{{template "agent-history" .}}{{end}}
 <div class="project-pane" data-first="{{if not (or .OfferCorrection .Running .UseAgentDraft .Reissue .ReviewVersion)}}yes{{end}}" id="project" tabindex="-1">
 {{range .Requests}}
 {{- with .ProjectTitle}}
@@ -66,6 +67,10 @@
     <dd>{{.Label}}{{if not .Since.IsZero}}<br> {{$.Words "Since" "Siden"}} {{template "request-submitted-time" .Since}}{{end}}</dd>
   </div>
   {{- end}}
+  {{- if or .Inbox.Workspace .Inbox.Reported}}
+  <div><dt>{{$.Words "Customer" "Kunde"}}</dt><dd>{{or .Inbox.Workspace ($.Words "Unnamed workspace" "Arbejdsområde uden navn")}}
+    {{with .Inbox.Reported}}<p>{{$.Words "Customer’s own words" "Kundens egne ord"}} · {{.}}</p>{{end}}</dd></div>
+  {{end}}
   <div class="request-detail-brief">
     <dt>{{$.Words "Brief" "Forespørgsel"}}</dt>
     <dd class="request-brief">{{.Brief}}</dd>
@@ -75,6 +80,7 @@
 {{- with (index .Requests 0).Preferences.Labels $.Lang}}
 <p><strong>{{$.Words "Requested options" "Ønsker til tilbuddet"}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
 {{- end}}
+{{- if .PendingProject}}<p>{{.PendingProject}}</p>{{end}}
 {{if and .Boundary (not .PracticeRequests) (not .OfferOrdered)}}<p>{{.Boundary}}. {{$.Words "Reading a request does not approve work." "At læse en forespørgsel godkender ikke arbejde."}}</p>{{end}}
 {{if .AskedKinds}}<p><a class="operator-secondary" href="#asked-kind">{{.Words "Record the type of request" "Registrer typen af forespørgsel"}}</a></p>{{end}}
 {{if and .PaceReview (or .PaceReview.CanPause (eq .PaceReview.Kind "held"))}}<p><a class="operator-secondary" href="#pace-review-title">{{.Words "Review request" "Gennemgå forespørgsel"}}</a></p>{{end}}
@@ -141,10 +147,11 @@
 <section class="project-pane" id="work-answer" tabindex="-1" aria-labelledby="question-title">
   {{- if eq (len $.WorkStops) 1}}{{template "work-stop-anchor"}}{{end}}
   <h2 id="question-title">{{if eq $.Lang "da"}}Arbejdet venter på dig{{else}}Work is waiting for you{{end}}</h2>
+  {{- if $.Agents}}{{template "agent-question" (.Question $.Lang)}}{{template "agent-outcomes" $.Lang}}{{else}}
   <p><strong>{{.Label $.Lang}}</strong></p>
   {{if .Task}}<p>{{if eq $.Lang "da"}}Opgave{{else}}Task{{end}} <code>{{.Task}}</code></p>{{end}}
   <p>{{if eq $.Lang "da"}}Agentens besked{{else}}Agent's note{{end}}</p>
-  <blockquote class="request-brief">{{.Explanation}}</blockquote>
+  <blockquote class="request-brief">{{.Explanation}}</blockquote>{{end}}
   <form class="operator-form pace-review-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/work-answer">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="lang" value="{{$.Lang}}">
@@ -687,7 +694,7 @@
         {{- with .Inbox.AskedKind}}
         <span>{{$.Words "Not built yet" "Bygger vi ikke endnu"}}: {{.Label $.Lang}}</span>{{end}}
         <span>{{if eq .Product `website`}}{{$.Words "Website" "Hjemmeside"}}{{else if eq .Product `app`}}{{$.Words "Web app" "Webapp"}}{{else if eq .Product `other`}}{{$.Words "Other requests" "Andre opgaver"}}{{else}}{{$.Words "Service or integration" "Service eller integration"}}{{end}}</span>
-      </p>
+      </p>{{- with .Inbox.Reported}}<p>{{$.Words "Customer’s own words" "Kundens egne ord"}} · {{.}}</p>{{end}}
     </div>
     <div class="operator-inbox-state">
       <strong>{{if .Inbox.ReviewDelivery -}}

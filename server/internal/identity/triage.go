@@ -123,6 +123,7 @@ func encodeTriageCursor(d projectRequest) string {
 
 type operatorInboxStatus struct {
 	Workspace      string
+	Reported       string // Contact name and company provided by the customer.
 	Stage          requestStage
 	Draft          bool
 	SharingOpen    bool
@@ -195,13 +196,16 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	sharing := id == "" && s.sharingReady(ctx)
 	acceptance := sharing && s.acceptanceReady(ctx)
 	progress := acceptance && scope == "" && s.inboxDeliveryReviewReady(ctx)
+	reported := scope == "" && s.canAnswerWork(p) && s.workPauseReady(ctx)
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,
  CASE WHEN $3='' THEN '' ELSE `+requestDisplayBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
  inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,`+newCustomer("q.client_id")+`,`+openProjectFeedback+`,
- COALESCE((SELECT k.kind FROM portal_asked_kinds k WHERE (k.id,k.client_id)=(q.id,q.client_id)),''),COALESCE(q.language,'')
+ COALESCE((SELECT k.kind FROM portal_asked_kinds k WHERE (k.id,k.client_id)=(q.id,q.client_id)),''),COALESCE(q.language,''),
+ concat_ws(' · ',nullif(contact.name,''),nullif(contact.company,''))
  FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+requestStageJoins("true", "$9", s.deliveryReady(ctx))+`
- LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
+ LEFT JOIN portal_contacts contact ON $14 AND contact.client_id=q.client_id
+ LEFT JOIN portal_workspace_settings wsp ON $8='' AND wsp.workspace_id=q.client_id
  LEFT JOIN portal_workspaces company ON $3='' AND company.id=q.client_id AND company.id=$13
  CROSS JOIN LATERAL (
   SELECT COALESCE(wsp.display_name,company.id,''),
@@ -229,7 +233,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
    EXISTS (SELECT 1 FROM public.portal_project_handoff_candidate(q.id,q.client_id,$1,$2,NULLIF($7,'')::uuid))
   ELSE false END)
  ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit,
-		p.membershipIncarnation, scope, sharing, acceptance, filter.Search, filter.OfferFilter, operatorWorkspace)
+		p.membershipIncarnation, scope, sharing, acceptance, filter.Search, filter.OfferFilter, operatorWorkspace, reported)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -247,7 +251,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if id == "" && filter.OfferFilter == missingDeliveryFilter && (!acceptance || accessChanged) {
 		return nil, errInboxFilterUnavailable
 	}
-	if accessChanged {
+	if accessChanged || reported && (!s.canAnswerWork(p) || !s.workPauseReady(ctx)) {
 		return nil, ErrDenied
 	}
 	for i := range result {
@@ -735,6 +739,7 @@ type triagePageData struct {
 	Order                *projectOrder
 	Feature              *featureState // the client's pace and this request's closure
 	PaceReview           *paceReview
+	WorkPauses           []workPause
 	WorkStops            []workStop
 	Question             int64
 	CanFinishFeature     bool

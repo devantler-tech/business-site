@@ -1,0 +1,81 @@
+<!doctype html>
+{{define "agent-projects"}}
+<div class="agent-activity">
+  <h2>{{.Words "What the agents are doing" "Det arbejder agenterne på"}}</h2>
+  {{if .Agents.Projects}}
+  <ol class="operator-tasks">
+    {{range .Agents.Projects}}
+    {{$url := printf "%s/operator/requests/%s?lang=%s" root .Request $.Lang}}
+    <li data-delayed="{{.Delayed}}">
+      <div class="agent-note">
+        <h3>{{.Title}}</h3>
+        {{if and .Customer (ne .Customer .Title)}}<p>{{.Customer}}</p>{{end}}
+        <p>{{if .Delayed}}<strong>{{$.Words "Delayed" "Forsinket"}}</strong> · {{end}}{{.Last}}</p>
+        <p><strong>{{$.Words "Now" "Nu"}}</strong> {{.Now}}</p>
+        <p><strong>{{$.Words "Next" "Derefter"}}</strong> {{.Next}}</p>
+        <p><strong>{{$.Words "Last 7 days" "Seneste 7 dage"}}</strong> {{.Recent}}{{with .Website}} · <a href="{{.}}" rel="noreferrer">{{$.Words "Visit website" "Se hjemmeside"}}</a>{{end}}</p>
+      </div>
+      <div class="project-tools">
+        <a class="button operator-secondary" href="{{$url}}#agent-history">{{$.Words "Timeline" "Forløb"}}<span class="workspace-action-context"> ({{.Title}})</span></a>
+        <a class="button operator-secondary" href="{{$url}}#work-pause">{{if .Paused}}{{$.Words "Review pauses" "Se pauser"}}{{else}}{{$.Words "Pause work" "Sæt på pause"}}{{end}}<span class="workspace-action-context"> ({{.Title}})</span></a>
+      </div>
+    </li>
+    {{end}}
+  </ol>
+  {{else}}<p>{{.Words "No active projects." "Ingen aktive projekter."}}</p>{{end}}
+</div>
+{{end}}
+
+{{define "agent-question"}}
+<h3>{{.Ask}}</h3>
+<p>{{.Reason}}</p>
+{{if .Advice}}<p><strong>{{if .Outcome}}{{if eq .Lang "da"}}Forslag{{else}}Suggestion{{end}}{{else if eq .Lang "da"}}Agenten foreslår{{else}}The agent suggests{{end}}</strong><br>{{.Advice}}</p>{{else}}<p>{{if eq .Lang "da"}}Tjek først, om det er i orden at fortsætte.{{else}}Check that it is safe to continue first.{{end}}</p>{{end}}
+{{end}}
+
+{{define "agent-outcomes"}}
+<p>{{if eq . "da"}}Vælg “Fortsæt arbejdet” for at gå videre. Vælger du “Sig nej”, stopper opgaven, og kunden ser dit svar.{{else}}“Go ahead” lets work continue. “Say no” stops this task and shows the customer your reply.{{end}}</p>
+{{end}}
+
+{{define "agent-hold"}}<p><strong>{{if eq . "da"}}Arbejdet er sat på pause.{{else}}Work is on hold.{{end}}</strong></p>{{end}}
+
+{{define "agent-history"}}
+{{if .Agents}}
+<section class="project-pane agent-activity" id="agent-history" tabindex="-1" aria-labelledby="history-heading">
+  <div class="project-tools">
+    <h2 id="history-heading">{{.Words "Timeline" "Forløb"}}</h2>
+    {{if .WorkPauses}}<a class="button operator-secondary" href="#work-pause">{{if .WorkPaused}}{{.Words "Review pauses" "Se pauser"}}{{else}}{{.Words "Pause work" "Sæt på pause"}}{{end}}</a>{{end}}
+  </div>
+  <ol class="operator-tasks">
+    {{range .Agents.History}}
+    <li><div class="agent-note"><p>{{.Date}}</p><p>{{.Text}}</p></div></li>
+    {{end}}
+  </ol>
+</section>
+{{end}}
+{{if .WorkPauses}}
+{{$row := index .Requests 0}}
+<section class="project-pane" id="work-pause" tabindex="-1" aria-labelledby="pause-heading">
+  <h2 id="pause-heading">{{.Words "Pause or continue work" "Sæt på pause eller fortsæt"}}</h2>
+  <p>{{.Words "A pause stops the next step. Customers see that work is on hold. Each pause stays in place until you lift it." "En pause stopper næste trin. Kunden kan se, at arbejdet er på pause. Hver pause gælder, indtil du fjerner den."}}</p>
+  {{range .WorkPauses}}
+  <details name="project-action">
+    <summary>{{if eq .Scope "project"}}{{$.Words "This project" "Dette projekt"}} · {{or $row.ProjectTitle $row.Title}}{{else if eq .Scope "customer"}}{{$.Words "All projects for this customer" "Alle projekter for denne kunde"}} · {{or $row.Inbox.Workspace ($.Words "Unnamed workspace" "Arbejdsområde uden navn")}}{{else}}{{$.Words "All customers" "Alle kunder"}}{{end}}{{if .Paused}} · {{$.Words "On hold" "På pause"}}{{end}}{{if and (eq .Scope "customer") $row.Inbox.Reported}}<br>{{$.Words "Customer’s own words" "Kundens egne ord"}} · {{$row.Inbox.Reported}}{{end}}</summary>
+    <form method="post" action="{{root}}/operator/requests/{{$row.ID}}/work-pause">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="lang" value="{{$.Lang}}">
+      {{template "pause-fields" .}}
+      {{if .Paused}}<button type="submit" name="decision" value="continue">{{$.Words "Lift this pause" "Fjern denne pause"}}</button>
+      {{else}}<button class="operator-secondary" type="submit" name="decision" value="pause">{{$.Words "Pause work" "Sæt på pause"}}</button>{{end}}
+    </form>
+  </details>
+  {{end}}
+  {{if .Agents}}  <a class="button operator-secondary" href="#agent-history">{{.Words "Timeline" "Forløb"}}</a>{{end}}
+</section>
+{{end}}
+{{end}}
+
+{{define "pause-fields"}}
+<input type="hidden" name="scope" value="{{.Scope}}">
+<input type="hidden" name="key" value="{{.Key}}">
+<input type="hidden" name="seen" value="{{.Sequence}}">
+{{end}}

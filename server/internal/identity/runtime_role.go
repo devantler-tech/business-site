@@ -220,7 +220,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    OR has_any_column_privilege(r.oid,'portal_website_materials_completions','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_website_materials_completions','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_function_privilege(r.oid,'public.portal_remove_withdrawn_website_materials()','EXECUTE')))
- AND (SELECT count(*)=57
+ AND (SELECT count(*)=62
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -263,6 +263,11 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_next_work_review(text)'::regprocedure,
                  'public.portal_record_work_review(text,text,text,text,text,text)'::regprocedure,
                  'public.portal_work_stops(text,text,text,uuid)'::regprocedure,
+                 'public.portal_work_pause_state(text,text,text,uuid)'::regprocedure,
+                 'public.portal_customer_work_paused(text,text,text,uuid)'::regprocedure,
+                 'public.portal_set_work_pause(text,text,text,uuid,text,bigint,text,boolean)'::regprocedure,
+                 'public.portal_agent_history(text,text,text,uuid)'::regprocedure,
+                 'public.portal_agent_notices()'::regprocedure,
                  'public.portal_answer_work_stop(text,text,text,uuid,text,bigint,text,text)'::regprocedure,
                  'public.portal_customer_work_reply(text,text,text,uuid)'::regprocedure,
                  'public.portal_pace_review_state(text,text,text,uuid)'::regprocedure,
@@ -393,7 +398,7 @@ func checkBillingRole(ctx context.Context, pool queryRower) error {
    OR EXISTS (SELECT 1 FROM unnest($2::text[]) state(table_name)
     WHERE has_any_column_privilege(role.oid,state.table_name,'REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION'))
    OR EXISTS (SELECT 1 FROM unnest($1::text[]||$2::text[]) billing(table_name)
-    WHERE has_table_privilege(role.oid,billing.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))`, billingFixedTables, billingStateTables).Scan(&allowed)
+    WHERE has_table_privilege(role.oid,billing.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))`, billingFixedTables, append(billingStateTables, "portal_agent_mails")).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied
 	}
@@ -487,7 +492,7 @@ func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
    OR has_table_privilege(role.oid,'portal_work_current','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_any_column_privilege(role.oid,'portal_work_queue_revision','INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
    OR has_table_privilege(role.oid,'portal_work_queue_revision','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
-   OR EXISTS (SELECT 1 FROM unnest(ARRAY['portal_work_lease_slot','portal_work_leases','portal_pace_releases','portal_delivery_checks','portal_delivery_answers','portal_question_drafts','portal_question_reviews','portal_work_replies']) lease(table_name)
+   OR EXISTS (SELECT 1 FROM unnest(ARRAY['portal_work_lease_slot','portal_work_leases','portal_pace_releases','portal_delivery_checks','portal_delivery_answers','portal_question_drafts','portal_question_reviews','portal_work_replies','portal_work_pauses']) lease(table_name)
     WHERE has_any_column_privilege(role.oid,lease.table_name,'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_table_privilege(role.oid,lease.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
    OR EXISTS (SELECT 1 FROM (VALUES ('portal_work_targets','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION'),

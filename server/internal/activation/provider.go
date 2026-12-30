@@ -61,6 +61,7 @@ var productionFlags = map[string]string{
 	"portal-work-questions":             "PORTAL_WORK_QUESTIONS_FLAG",
 	"portal-work-delivery":              "PORTAL_WORK_DELIVERY_FLAG",
 	"portal-work-queue":                 "PORTAL_WORK_QUEUE_FLAG",
+	"portal-agent-activity":             "PORTAL_AGENT_ACTIVITY_FLAG",
 	"portal-pace-work":                  "PORTAL_PACE_WORK_FLAG",
 	"portal-pace-unattended":            "PORTAL_PACE_UNATTENDED_FLAG",
 	"portal-appointment-history":        "PORTAL_APPOINTMENT_HISTORY_FLAG",
