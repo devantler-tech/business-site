@@ -28,8 +28,9 @@ func (item questionView) Paused() bool {
 	return false
 }
 
-// A full history on the request. The inbox lists only stops and unanswered
-// reminders. Never show customers a rejected attempt, even in the history.
+// A full history on the request. The inbox lists only stops, unanswered
+// reminders and questions whose reminder was not sent within seven days.
+// Never show customers a rejected attempt, even in the history.
 func (s *Foundation) questionViews(ctx context.Context, p Principal, id, client string, operator bool) (questionHistory, error) {
 	var history questionHistory
 	if !s.questionsReady(ctx) || p.issuer == previewQuoteIssuer {
@@ -48,7 +49,8 @@ func (s *Foundation) questionViews(ctx context.Context, p Principal, id, client 
     AND NOT EXISTS (SELECT 1 FROM portal_orders o JOIN portal_order_withdrawals v ON v.order_id=o.id
         WHERE o.client_id=q.client_id AND (o.request_id=q.id OR o.id=q.project_order_id))) current_work(active)
  WHERE (($6 AND m.role='operator' AND (q.id=$4 OR ($4='' AND
-      (h.state IN ('escalated','limit','blocked') OR h.state='waiting' AND n.sent_at IS NOT NULL))))
+      (h.state IN ('escalated','limit','blocked') OR h.state='waiting'
+       AND (n.sent_at IS NOT NULL OR h.asked_at<=statement_timestamp()-interval '7 days')))))
  OR (NOT $6 AND m.role='client' AND (q.id,q.client_id)=($4,$5) AND q.client_id=m.client_id
      AND h.question<>'' AND h.reason='' AND h.state IN ('waiting','answered','escalated','changed')
  ))

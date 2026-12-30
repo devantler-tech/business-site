@@ -89,6 +89,21 @@ func TestProgressQuestionPortalWaitsForAPerson(t *testing.T) {
 	if strings.Contains(inbox(), "#work-questions") {
 		t.Fatal("unanswered question appeared before a reminder")
 	}
+	// No email could be sent, so nobody else notices that the work waits.
+	fixtureExec(t, q.owner, `ALTER TABLE portal_work_events DISABLE TRIGGER USER`)
+	age := func(hours int) {
+		fixtureExec(t, q.owner, `UPDATE portal_work_events SET recorded_at=clock_timestamp()-make_interval(hours=>$2) WHERE seq=$1`, event, hours)
+	}
+	age(7*24 - 1)
+	if strings.Contains(inbox(), "#work-questions") {
+		t.Fatal("unanswered question appeared before seven days")
+	}
+	age(7*24 + 1)
+	if page := inbox(); !strings.Contains(page, "#work-questions") || strings.Contains(page, "after the reminder") {
+		t.Fatal("a question without any email never reached the maintainer")
+	}
+	age(0)
+	fixtureExec(t, q.owner, `ALTER TABLE portal_work_events ENABLE TRIGGER USER`)
 	fixtureExec(t, q.owner, `INSERT INTO portal_work_notices(request_id,event,kind,state,sent_at) VALUES($1,$2,'question','sent',now())`, proposalRequestID, -event)
 	if !strings.Contains(inbox(), "Waiting for the customer after the reminder.") {
 		t.Fatal("missing reminder state")
