@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words fristen regnes aftalegrundlag betingelser betalingsvejledningen trin
+// cspell:words fristen regnes aftalegrundlag betingelser betalingsvejledningen trin ordresiden
 
 import (
 	"context"
@@ -167,20 +167,22 @@ func TestOrderAndWithdrawalAreConfirmedByEmail(t *testing.T) {
 
 func TestOrderConfirmationSummarizesOrderAndLinksToPortal(t *testing.T) {
 	for _, trial := range []struct {
-		lang, terms string
-		sections    []string
+		lang, terms, materials string
+		sections               []string
 	}{
-		{"en", fixtureTermsEN, []string{
+		{"en", fixtureTermsEN, "Add your logo, text and photos on the order page.", []string{
 			"Your order is confirmed", "Payment and next steps", "Payment: invoice. Payment instructions come with the invoice.",
 			"Prices", "What you ordered", "Start and withdrawal", "Agreement record", "Agreement terms and model withdrawal form",
 		}},
-		{"da", fixtureTermsDA, []string{
+		{"da", fixtureTermsDA, "Gem logo, tekst og billeder på ordresiden.", []string{
 			"Din ordre er bekræftet", "Betaling og næste trin", "Betaling: faktura. Betalingsvejledningen følger med fakturaen.",
 			"Priser", "Det har du bestilt", "Opstart og fortrydelse", "Aftalegrundlag", "Betingelser og standardfortrydelsesformular",
 		}},
 	} {
 		t.Run(trial.lang, func(t *testing.T) {
 			b := billingFixture(t)
+			fixtureExec(t, migrationDB(t), `UPDATE portal_requests SET product='website' WHERE id=$1`, proposalRequestID)
+			setWebsiteMaterialsFlags(t, b, true)
 			path := "/portal/requests/" + proposalRequestID
 			if status, _, _ := b.request(http.MethodPost, path+"/orders", orderForm(t, b, trial.lang), b.site.URL); status != http.StatusSeeOther {
 				t.Fatalf("order refused: %d", status)
@@ -202,6 +204,9 @@ func TestOrderConfirmationSummarizesOrderAndLinksToPortal(t *testing.T) {
 			if !strings.Contains(remaining, trial.terms) || !strings.Contains(agreement, "SHA256:") || strings.Contains(summary, "SHA256:") {
 				t.Fatal("the agreement appendix is missing or technical references precede the order details")
 			}
+			if !strings.Contains(summary, trial.materials) {
+				t.Fatal("the confirmation does not tell the customer where to add website materials")
+			}
 			link := regexp.MustCompile(regexp.QuoteMeta(b.site.URL) + `/portal[^\s)]*`).FindString(body)
 			entry, err := url.Parse(link)
 			if err != nil || link == "" {
@@ -222,6 +227,9 @@ func TestOrderConfirmationSummarizesOrderAndLinksToPortal(t *testing.T) {
 			status, page, _ := b.request(http.MethodGet, headers.Get("Location"), nil, "")
 			if status != http.StatusOK || order == nil || !strings.Contains(page, order[1]) {
 				t.Fatalf("the link did not show the confirmed order: %d", status)
+			}
+			if !strings.Contains(page, `href="`+websiteMaterialsPath+"?lang="+trial.lang+`"`) {
+				t.Fatal("the confirmed order does not link to website materials")
 			}
 			// A customer who is already signed in goes straight to the order.
 			if status, _, headers = b.request(http.MethodGet, entry.RequestURI(), nil, ""); status != http.StatusSeeOther || headers.Get("Location") != path+"?lang="+trial.lang {

@@ -505,8 +505,8 @@ English. Every field is optional. Saving the same text twice keeps one draft.
 A stale edit asks the customer to review the current text before saving again.
 
 The separate `portal-website-materials` flag (`PORTAL_WEBSITE_MATERIALS_FLAG`)
-defaults to off. Website orders continue to show the existing email address for
-logos and photos.
+defaults to off. When a website order offers materials in the portal, its confirmation
+points the customer to the order page to add them. The email option remains available.
 
 The same page takes one logo and up to 12 photos, each with a description of at
 most 150 characters. A photo may be 2,400 pixels on each side, so it can fill a
