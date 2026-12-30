@@ -457,3 +457,20 @@ func TestApplyPaceChangeOnlyVerifiesAPlanStripeAlreadyHas(t *testing.T) {
 		t.Fatalf("a missing plan was confirmed: %v", err)
 	}
 }
+
+// The portal asks this about a change whose answer it never got.
+func TestApplyPaceChangeConfirmNeverWrites(t *testing.T) {
+	f := newPaceSubscriptionFixture(t)
+	confirm := f.change
+	confirm.Confirm = true
+	if err := f.client.ApplyPaceChange(t.Context(), confirm, f.clock); !errors.Is(err, ErrPaceSubscriptionChanged) || f.updates != 0 {
+		t.Fatalf("a change Stripe never got was confirmed or written: %v, %d updates", err, f.updates)
+	}
+	f.loseReply = true
+	if err := f.client.ApplyPaceChange(t.Context(), f.change, f.clock); err == nil {
+		t.Fatal("a lost response was treated as confirmed")
+	}
+	if err := f.client.ApplyPaceChange(t.Context(), confirm, f.clock); err != nil || f.updates != 1 {
+		t.Fatalf("the change Stripe has was not confirmed: %v, %d updates", err, f.updates)
+	}
+}

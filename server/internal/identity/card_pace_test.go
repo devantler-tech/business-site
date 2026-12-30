@@ -16,6 +16,7 @@ type cardPaceRecorder struct {
 	err        error
 	afterPrice func()
 	server     *fakeStripe
+	apply      func(stripe.PaceChange) error
 }
 
 func (s *cardPaceRecorder) ResolvePacePrice(_ context.Context, name, tier string, amount int64) (string, error) {
@@ -33,6 +34,9 @@ func (s *cardPaceRecorder) ResolvePacePrice(_ context.Context, name, tier string
 
 func (s *cardPaceRecorder) ApplyPaceChange(_ context.Context, change stripe.PaceChange, _ func() time.Time) error {
 	s.calls = append(s.calls, change)
+	if s.apply != nil {
+		return s.apply(change)
+	}
 	return s.err
 }
 

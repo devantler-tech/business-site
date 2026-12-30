@@ -448,6 +448,8 @@ the sale of paces (#891).
   review. The portal records the exact recurring Stripe price and existing subscription when the
   customer agrees. The card worker changes only the
   Pace item before the first agreed renewal, without changing the amount of an existing invoice.
+  When the customer ends Pace before a lost reply is settled, the portal first asks Stripe whether
+  it has the earlier change and records it, so the ending starts from the right bill.
   After a lost Stripe reply, the portal checks that the new renewal follows the previous invoice
   before it records the change. The signed renewal event only funds the changed plan after that
   confirmation. This path requires `PORTAL_CARD_PACE_FLAG`, which is off by default. Each agreed

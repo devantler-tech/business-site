@@ -119,7 +119,9 @@ func (s *Foundation) SyncCardPace(ctx context.Context) error {
 			return result
 		}
 		call, cancel := context.WithTimeout(ctx, 40*time.Second)
-		result = errors.Join(result, s.applyCardPace(call, cfg, entry))
+		if err := s.applyCardPace(call, cfg, entry); err != nil {
+			result = errors.Join(result, err, s.confirmEarlierCardPace(call, cfg, entry))
+		}
 		cancel()
 	}
 	return errors.Join(result, s.syncCardPaceReversions(ctx, cfg))
@@ -127,7 +129,44 @@ func (s *Foundation) SyncCardPace(ctx context.Context) error {
 
 func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candidate cardPaceCandidate) error {
 	args := func() []any { return cardPaceMonthArgs(cfg.Now(), candidate.Order) }
-	return s.changeDueCardPace(ctx, candidate, dueCardPace, args, "portal_card_pace_applications", func(tx pgx.Tx, o projectOrder) (bool, error) {
+	return s.sendCardPace(ctx, cfg, candidate, dueCardPace, args, false)
+}
+
+// earlierCardPace are the changes agreed before the one in $2 that the portal
+// has not seen at Stripe.
+const earlierCardPace = `SELECT p.order_id,o.request_id,o.client_id,i.change_id
+FROM portal_card_pace_intents i JOIN portal_pace_agreements p ON p.id=i.change_id
+JOIN portal_pace_agreements later ON later.id=$2 AND later.order_id=p.order_id
+JOIN portal_orders o ON o.id=p.order_id
+WHERE p.order_id=$1 AND ($3::text='' OR p.id=$3) AND (p.accepted_at,p.id COLLATE "C")<(later.accepted_at,later.id COLLATE "C")
+AND NOT EXISTS (SELECT 1 FROM portal_pace_withdrawals w WHERE w.change_id=p.id)
+AND NOT EXISTS (SELECT 1 FROM portal_card_pace_applications a WHERE a.change_id=p.id)
+ORDER BY p.accepted_at DESC,p.id COLLATE "C" DESC`
+
+// confirmEarlierCardPace runs when Stripe does not have the bill the latest
+// change starts from. Stripe can have made an earlier change whose answer was
+// lost. Once that one is recorded, the next try starts from the right bill.
+func (s *Foundation) confirmEarlierCardPace(ctx context.Context, cfg *CardBilling, latest cardPaceCandidate) error {
+	rows, err := s.pool.Query(ctx, earlierCardPace, latest.Order, latest.Change, "")
+	if err != nil {
+		return errTriageStorage
+	}
+	earlier, err := pgx.CollectRows(rows, pgx.RowToStructByPos[cardPaceCandidate])
+	if err != nil {
+		return errTriageStorage
+	}
+	for _, entry := range earlier {
+		args := func() []any { return []any{latest.Order, latest.Change, entry.Change} }
+		// Stripe names one change at most, so the others are expected to fail.
+		_ = s.sendCardPace(ctx, cfg, entry, earlierCardPace, args, true)
+	}
+	return nil
+}
+
+// sendCardPace makes the candidate's change at Stripe and records it. With
+// confirm it only records a change that Stripe already has.
+func (s *Foundation) sendCardPace(ctx context.Context, cfg *CardBilling, candidate cardPaceCandidate, query string, args func() []any, confirm bool) error {
+	return s.changeDueCardPace(ctx, candidate, query, args, "portal_card_pace_applications", func(tx pgx.Tx, o projectOrder) (bool, error) {
 		if o.ID != candidate.Order || o.Withdrawn != nil || o.End != nil && o.End.EndedAt != nil {
 			return false, nil
 		}
@@ -135,6 +174,7 @@ func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candid
 		if err != nil || !o.billsIn(job.RenewAt) {
 			return false, err
 		}
+		job.Confirm = confirm
 		// During notice, keep the agreed renewal and Stripe's cancellation date.
 		if o.End != nil && o.End.CancelAt != nil {
 			job.CancelAt = *o.End.CancelAt

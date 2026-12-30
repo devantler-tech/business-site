@@ -26,6 +26,8 @@ type PaceChange struct {
 	// Undo returns to the bill before a withdrawn change. Stripe can already
 	// have that bill, and an overdue payment does not keep the change.
 	Undo bool
+	// Confirm only checks a change that Stripe already has. It never writes.
+	Confirm bool
 }
 
 func (c PaceChange) cancelAt() int64 {
@@ -208,6 +210,9 @@ func (c *Client) ApplyPaceChange(ctx context.Context, change PaceChange, clock f
 		return err
 	}
 	if !current.matches(change, live) {
+		return ErrPaceSubscriptionChanged
+	}
+	if change.Confirm && current.Metadata["portal_pace_change"] != change.Agreement {
 		return ErrPaceSubscriptionChanged
 	}
 	if oldTier == newTier {
