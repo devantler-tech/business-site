@@ -327,6 +327,10 @@ func TestBillingRetriesAnInconclusiveCheck(t *testing.T) {
 	}{
 		{"no answer in time", slow, "failed or timed out"},
 		{"a malformed answer", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{`)) }, "failed or timed out"},
+		{"missing company", numinaMe("", allNuminaScopes...), "failed or timed out"},
+		{"missing scopes field", func(w http.ResponseWriter, _ *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{"company": map[string]string{"id": fixtureNuminaCompany}})
+		}, "failed or timed out"},
 		{"a server error", numinaStatus(http.StatusBadGateway), "returned status 502"},
 		{"rate limited", numinaStatus(http.StatusTooManyRequests), "returned status 429"},
 	} {

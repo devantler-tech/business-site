@@ -150,7 +150,7 @@ func confirmEarlierCardEnd(t *testing.T, b *browserFixture, last time.Time) {
 }
 
 func TestPrivateCardEarlierEndNeedsItsOwnConfirmation(t *testing.T) {
-	for _, resolution := range []string{"operator retry", "Stripe Dashboard"} {
+	for _, resolution := range []string{"operator retry", "card worker", "Stripe Dashboard"} {
 		t.Run(resolution, func(t *testing.T) {
 			b, fake := subscribedCardOrder(t)
 			last := billingMonth("card", time.Now())
@@ -178,6 +178,13 @@ func TestPrivateCardEarlierEndNeedsItsOwnConfirmation(t *testing.T) {
 				if status, _, _ := b.request("POST", orderEndPath, retry, b.site.URL); status != 303 {
 					t.Fatalf("earlier end retry returned %d", status)
 				}
+			}
+			if resolution == "card worker" {
+				if err := b.svc.retryCardEnds(t.Context(), 10*time.Second); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if resolution != "Stripe Dashboard" {
 				if !strings.Contains(mustPage(t, b, page), "Stripe ends the subscription on "+renewal.Format(time.DateOnly)) {
 					t.Fatal("the retry did not confirm the customer's earlier end")
 				}

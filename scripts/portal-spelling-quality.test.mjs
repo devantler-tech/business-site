@@ -109,7 +109,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['andel', 'foran', 'højeste', 'leveringsdato', 'mislykkedes', 'månedens', 'niveau', 'normalt', 'projekter', 'rækkefølgen', 'tilbagebetalingen'],
   }, {
     filename: 'server/internal/identity/offerings.json',
-    words: ['aftalen', 'almindelig', 'applikation', 'arbejdsgange', 'beregning', 'beskriver', 'betydning', 'bryder', 'databehandling', 'derefter', 'engangspriser', 'enkelte', 'fejlrettelser', 'groft', 'hostet', 'hostingpris', 'højere', 'kortere', 'leveringsdato', 'loven', 'mindst', 'måneds', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'siger', 'skriftligt', 'står', 'større', 'størrelser', 'udgangen', 'udgifter', 'udvikling', 'varsel', 'varslet'],
+    words: ['aftalen', 'almindelig', 'applikation', 'arbejdsgange', 'beregning', 'beskriver', 'betydning', 'bryder', 'dages', 'databehandling', 'derefter', 'engangspriser', 'enkelte', 'fejlrettelser', 'forpligtelse', 'groft', 'hostet', 'hostingpris', 'højere', 'koden', 'kortere', 'leveringsdato', 'loven', 'mindst', 'måneds', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'siger', 'skriftligt', 'stoppe', 'står', 'større', 'størrelser', 'udgangen', 'udgifter', 'udvikling', 'varsel', 'varslet'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['Betalingsmåder', 'derefter', 'færre', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig', 'bestille', 'fristen', 'kalenderdag', 'kalenderdage', 'Leveringsfrist', 'Leveringsfristen', 'regnes'],
