@@ -31,9 +31,9 @@ func workerMaterialsFixture(t *testing.T) (q *queueFixture, token string, sent w
 	other := secret()
 	q.project(t, other, "client-of-another-site", time.Date(2026, 1, 5, 3, 4, 5, 0, time.UTC))
 	sent = workerapi.Materials{Business: "A fictional bakery.", Services: "Bread", Contact: "Main Street 1", Other: "Warm tones", Complete: true,
-		Pictures: []workerapi.MaterialPicture{{Picture: websiteLogoPicture}, {secret(), "The shop"}, {secret(), "The oven"}}}
+		Pictures: []workerapi.MaterialPicture{{Picture: websiteLogoPicture}, {Picture: secret(), Description: "The shop"}, {Picture: secret(), Description: "The oven"}}}
 	foreign = secret()
-	for request, photos := range map[string][]workerapi.MaterialPicture{proposalRequestID: sent.Pictures[1:], other: {{foreign, "Somebody else's garden"}}} {
+	for request, photos := range map[string][]workerapi.MaterialPicture{proposalRequestID: sent.Pictures[1:], other: {{Picture: foreign, Description: "Somebody else's garden"}}} {
 		fixtureExec(t, q.owner, `INSERT INTO portal_website_materials(order_id,revision,business,services,contact,other,logo)
  SELECT id,$2,$3,$4,$5,$6,'logo-bytes' FROM portal_orders WHERE request_id=$1`, request, secret(), sent.Business, sent.Services, sent.Contact, sent.Other)
 		fixtureExec(t, q.owner, `INSERT INTO portal_website_materials_completions(order_id) SELECT id FROM portal_orders WHERE request_id=$1`, request)
