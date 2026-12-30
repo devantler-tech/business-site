@@ -63,6 +63,5 @@ func (b *browser) saveWebsiteLogoForm(ctx context.Context, w http.ResponseWriter
 }
 
 func (b *browser) showWebsiteLogo(w http.ResponseWriter, r *http.Request) {
-	b.writeWebsitePicture(w, r, "image/png", `SELECT m.logo FROM materials_order o
- JOIN portal_website_materials m ON m.order_id=o.id WHERE m.logo IS NOT NULL`)
+	b.writeWebsitePicture(w, r, "image/png", websiteLogoFile)
 }

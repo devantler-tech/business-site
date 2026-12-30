@@ -19,16 +19,18 @@ import (
 )
 
 const (
-	workerClaimAction   = "work.claim"
-	workerCurrentAction = "work.current"
-	workerRenewAction   = "work.renew"
-	workerReleaseAction = "work.release"
-	workerTokenLifetime = 5 * time.Minute
+	workerClaimAction     = "work.claim"
+	workerCurrentAction   = "work.current"
+	workerRenewAction     = "work.renew"
+	workerReleaseAction   = "work.release"
+	workerMaterialsAction = "work.materials"
+	workerPictureAction   = "work.materials.picture"
+	workerTokenLifetime   = 5 * time.Minute
 )
 
 func isWorkerAction(action string) bool {
 	switch action {
-	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction:
+	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerMaterialsAction, workerPictureAction:
 		return true
 	}
 	return false

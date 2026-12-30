@@ -51,6 +51,8 @@ var operatorRoutes = append([]operatorRoute{
 	{"GET", workerAPIRoot + "/current", workerCurrentAction, (*browser).currentWorkForWorker},
 	{"POST", workerAPIRoot + "/renew", workerRenewAction, (*browser).renewWorkForWorker},
 	{"POST", workerAPIRoot + "/release", workerReleaseAction, (*browser).releaseWorkForWorker},
+	{"GET", workerAPIRoot + "/materials", workerMaterialsAction, (*browser).materialsForWorker},
+	{"GET", workerAPIRoot + "/materials/{picture}", workerPictureAction, (*browser).materialPictureForWorker},
 	{"GET", agentOfferDraftPath, agentOfferDraftRead, (*browser).offerDraftBrief},
 	{"POST", agentOfferDraftPath, agentOfferDraftSave, (*browser).saveAgentOfferDraft},
 	{"GET", agentOfferDraftPath + "/feedback", agentOfferFeedback, (*browser).readAgentOfferFeedback},
@@ -200,6 +202,10 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 	switch bound.action {
 	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction:
 		enabled = b.foundation.workQueueReady
+	case workerMaterialsAction, workerPictureAction:
+		enabled = func(ctx context.Context) bool {
+			return b.foundation.workQueueReady(ctx) && b.foundation.websiteMaterialsReady(ctx)
+		}
 	case agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback:
 		enabled = b.foundation.proposalsReady
 	case agentProjectFeedbackRead:
