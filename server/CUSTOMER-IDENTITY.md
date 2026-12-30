@@ -492,6 +492,28 @@ key, and can write only private notes. A readiness report remains subject to
 operator verification. Neither a public-key setting nor the source API enables
 the default-off queue or any of its work classes.
 
+#### Local MCP adapter
+
+The optional `worker-mcp` command runs over standard input and output for one local
+MCP client. It has no network listener and is separate from the published portal
+image. It exposes `work_claim`, `work_current`, `work_renew` and `work_release`.
+Each call uses the existing versioned worker API, with the same grants, lease
+fence, idempotency key and audit checks.
+
+Configure the local MCP client to start the command with
+`-origin https://portal.example -bearer-file /path/to/worker-proof`. Use the intended
+worker API HTTPS origin and an owner-private file containing that worker's
+short-lived proof. The worker's caller refreshes its own proof atomically. Use a
+separate process and proof file for each worker. The API checks issuer, audience,
+expiry and grants on every call. The adapter follows no redirects and takes no
+identity or destination from tool arguments.
+
+Tool results carry the existing worker response fields. Customer and operator
+text in those fields stays untrusted data. The command pins the official MCP Go
+SDK at v1.9.1. The SDK's code carries Apache-2.0 and MIT terms during its
+licensing transition. Include the notices for the separately built command and
+verify that distribution before making it available to workers.
+
 ### Agent page views
 
 A machine dedicated to viewing pages has the `portal.view` grant and nothing else. It is the
