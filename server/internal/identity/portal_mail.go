@@ -332,7 +332,7 @@ func (m finishingMailer) Send(ctx context.Context, message mail.Message) error {
 	return m.Mailer.Send(attempt, message)
 }
 
-// SendQueuedMail processes workspace invitations, order email, hosting notices, card invoices, offer emails, project emails, operator emails and account requests.
+// SendQueuedMail processes workspace invitations, order email, hosting notices, card invoices, offer emails, project emails, emails about code to collect, operator emails and account requests.
 // Workspace invitations reserve each attempt and hold unconfirmed submissions.
 // Order email schedules its own retry after a failed submission.
 // The portal identity gate and a shared lock control the dispatchers.
@@ -348,7 +348,7 @@ func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 	return s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
 		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m),
 			s.sendHostingNoticeReceipts(ctx, conn, m), s.sendHostingNoticeOutcomes(ctx, conn, m), s.sendHostingStatements(ctx, conn, m),
-			s.sendInvoiceMail(ctx, conn, m), s.sendOfferMail(ctx, conn, m), s.sendProgressMail(ctx, conn, m), s.sendOperatorMail(ctx, conn, m), s.sendSignUpMail(ctx, conn, m))
+			s.sendInvoiceMail(ctx, conn, m), s.sendOfferMail(ctx, conn, m), s.sendProgressMail(ctx, conn, m), s.sendCodeMail(ctx, conn, m), s.sendOperatorMail(ctx, conn, m), s.sendSignUpMail(ctx, conn, m))
 	})
 }
 

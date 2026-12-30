@@ -344,6 +344,19 @@ read-only login. Apply [migration v140](MIGRATIONS.md#v140-records-the-code-a-cu
   can name an HTTPS registry origin. Registry paths and login settings are refused. The daily check validates
   the default snapshot with the same rules. Keep credentials out of the repository. The checks
   cannot recognize every possible secret or look inside nested archives.
+- `PORTAL_PROJECT_SNAPSHOT_FLAG` (`portal-project-snapshot`, off by default) keeps the download the same after
+  the stop. Within ten minutes the portal records the revision of the default branch and of each verified change,
+  once the finished code can be packed. Later downloads use those revisions, also when a branch has moved or is
+  gone. A new stop, another order that takes over the hosting, or a change in what was paid gets its own record. While
+  hosting still runs, there is no record and the download follows the current code.
+  Until there is one, the download works as before. GitHub keeps a pull request's revision after its branch is
+  deleted, but may remove one that only a deleted branch held. The zip and the receipt then say that work was left
+  out. Apply [migration v146](MIGRATIONS.md#v146-records-the-code-a-customer-is-owed) first.
+  The same setting emails the customer once for each stop, when the code is recorded, with a link to the download and
+  the last day to collect it. A complete delivery gives no such email, because the delivery email already links to the
+  project. The operator's request list shows a stopped project whose customer can't collect the code: no repository, or
+  no record after an hour. An email that keeps failing is listed with the other failing emails. Apply
+  [migration v147](MIGRATIONS.md#v147-queues-the-email-about-code-to-collect) first.
 - The operator sees what is missing under **Project updates** or **Status for projektet**.
   The portal records all included revisions and whether it left work out. An older download
   or a download with omissions does not count as a complete handover. The receipt records
