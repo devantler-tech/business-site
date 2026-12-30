@@ -796,6 +796,12 @@ In CI, the identity job verifies core runtime behavior. The flows job uses six
 independent runners with separate disposable databases and ten-minute budgets.
 Each group runs in its own process.
 
+On pull requests, `portal-coverage` checks all groups against the compiled
+inventory. It checks every profile against the blocks from a run with no tests
+before adding the counts. The `go-coverage` artifact contains the complete Go
+profile and function report. Re-run all jobs together so every group comes
+from the same attempt.
+
 - `flows` checks orders with Pace and both lease groups. `lease-claims` takes
   `TestWorkLease` names followed by `Calls`, `Claim`, `Delivery` or `Storage`.
   `leases` takes all other `TestWorkLease` names. Both tagged contact checks run here too.

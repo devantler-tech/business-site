@@ -415,6 +415,8 @@ jobs:
       - name: Verify complete ordinary-suite composition
         working-directory: .
         run: node --test scripts/identity-cohorts.test.mjs
+      - name: Check coverage collection and failure cases
+        run: node --test scripts/portal-coverage.test.mjs
 
   test-portal-identity:
     needs: queue
@@ -506,6 +508,26 @@ jobs:
             "test-$COHORT.jsonl" >> "$GITHUB_STEP_SUMMARY"
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+      - name: Check plain test parity and record the complete atomic block list
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          format='{{.ImportPath}} {{.TestGoFiles}} {{.XTestGoFiles}}'
+          go list -f "$format" ./... >"$RUNNER_TEMP/plain"
+          go list -race -f "$format" ./... >"$RUNNER_TEMP/race"
+          diff -u "$RUNNER_TEMP/plain" "$RUNNER_TEMP/race"
+          go test -race -p=1 -count=1 -timeout=90s -run '^$' -coverprofile=portal-shape.out ./...
+      - name: Retain the inventory and verified core group
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portal-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-identity
+          path: |
+            server/test-*.jsonl
+            server/coverage-*.out
+            server/portal-shape.out
+          retention-days: 1
+          if-no-files-found: error
 
   # Chromium and the two keyboard journeys have their own time budget and database.
   test-portal-accessibility:
@@ -722,6 +744,62 @@ jobs:
         env:
           COHORT: ${{ matrix.cohort == 'billing' && 'broker' || 'project-lifecycle' }}
         run: *identity-times
+      - name: Retain verified portal groups for this attempt
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portal-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.cohort }}
+          path: |
+            server/test-*.jsonl
+            !server/test-inventory.jsonl
+            server/coverage-*.out
+          retention-days: 1
+          if-no-files-found: error
+
+  portal-coverage:
+    if: >-
+      github.event_name == 'pull_request' && !cancelled() &&
+      needs.test-portal-identity.result == 'success' && needs.test-portal-flows.result == 'success'
+    needs: [test-portal-identity, test-portal-flows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Download this attempt's groups into separate directories
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: portal-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/portal
+      - name: Verify the full inventory and report coverage
+        working-directory: server
+        shell: bash
+        run: |
+          node ../scripts/portal-coverage.mjs
+          go tool cover -func=coverage.out >coverage.txt
+          tail -n 1 coverage.txt >>"$GITHUB_STEP_SUMMARY"
+      - name: Publish complete Go coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-coverage-${{ github.run_attempt }}
+          path: |
+            server/coverage.out
+            server/coverage.txt
+          if-no-files-found: error
 
   test-tenant-admission:
     needs: queue
@@ -1072,6 +1150,7 @@ jobs:
       - test-combined-runtime
       - test-production-runtime
       - test-portal-accessibility
+      - portal-coverage
       - lint-repository
       - publish-container
     steps:
@@ -1082,6 +1161,7 @@ jobs:
           job-results: >-
             ${{ needs.changes.result }}
             ${{ needs.queue.result }}
+            ${{ needs.portal-coverage.result == (github.event_name == 'pull_request' && 'success' || 'skipped') && 'success' || 'failure' }}
             ${{ needs.changes.result == 'success' && (needs.queue.outputs.evidence != '' ||
                 needs.test-repository-contracts.result == 'success' &&
                 needs.test-portal-identity.result == 'success' &&
