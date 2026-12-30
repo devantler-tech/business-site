@@ -145,13 +145,11 @@ underlying inventory. KSail and Agent Plugins are labelled source-available with
 terms, not unrestricted open source. Stars indicate popularity, not a quality guarantee.
 
 The production runtime package refreshes the complete metadata before its build with read-only
-GitHub authority; no GitHub API call or token is sent to a visitor's browser. The page shows the observation
-date quietly and keeps the exact UTC timestamp in its machine-readable `datetime`. Failed, partial or malformed reads abort the package and leave the
-live runtime with its previous timestamp; they are never presented as a fresh read.
+GitHub authority; no GitHub API call or token is sent to a visitor's browser. Stars only decide which tools
+the page shows and in what order; the page itself shows no numbers. Failed, partial or malformed reads abort
+the package and leave the live runtime as it was; they are never presented as a fresh read.
 CI refreshes the ranking each time it builds the production image, and a runtime release serves
-the image built from its `main` revision, so the date shown changes with each runtime release.
-There is no separate daily refresh; the displayed observation time is the freshness signal, not a
-promised SLA.
+the image built from its `main` revision. There is no separate daily refresh.
 Every build verifies the emitted English and Danish pages, including rankings, prices, inquiry,
 appearance, historical bookmarks and images.
 
@@ -167,14 +165,15 @@ checkout. Svelte emits the sole public application. Run `scripts/build-journal-r
 before standalone frontend builds; `npm run build` prepares it automatically. The retained
 `/_astro/` image URLs are compatibility paths without an Astro compiler or runtime.
 
-Projects presents selected work first: one compact public website example, further examples and a hosting
-card that links to the hosting offer on Home. Up to six curated, stars-ranked maintained tools follow. KSail's product introduction explains setup, deployment and operation rather
-than leading with a dashboard. The real desktop cluster-overview capture is an optional link,
-with private details masked and the redaction disclosed in both languages. Historical English
-references and the data-space diagram appear in the closed “Earlier research” disclosure.
-The legacy active/completed URLs redirect to the public catalogue or historical disclosure of `/projects/`. The
+Projects presents selected work first: a public website, a web app with a working demo and an integration.
+Each has a picture (`web/src/lib/ServiceVisual.svelte`) and leads to the page about that service. Then follow
+KSail with its real desktop capture, where private details are masked, and up to five more maintained tools.
+Earlier studies are not shown there; the thesis stays available from the CV.
+The main menu and the footer list the three service pages and the prices (`service-navigation.ts`), and a bar on each
+service page leads to the other two. Both menus use the browser's own popover, so they work without a script.
+The legacy active/completed URLs redirect to the public tools on `/projects/`. The
 documentation sidebar links only to that canonical page. Browser redirects preserve incoming
-heading fragments, which land on the corresponding public tool, website example or research content.
+heading fragments, which land on the corresponding public tool or website example.
 The site has no technical guides (#697). Each former guide address in `web/src/retired-guides.ts`
 is a `noindex` redirect that preserves heading bookmarks: the template guides, including the old
 `/templates/gitops-tenant-template/`, forward to the template's GitHub README, `/templates/` to the

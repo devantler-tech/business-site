@@ -47,9 +47,9 @@
 </details>
 
 <style>
-  details { scroll-margin-top: 1.5rem; margin-block: 1rem .5rem; border-block: 1px solid var(--line); }
-  summary { min-height: 44px; padding-block: .7rem; font-weight: 650; color: var(--accent); cursor: pointer; }
-  .workflow { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1.5rem 2rem; padding: 1rem; background: var(--paper); }
+  details { scroll-margin-top: 1.5rem; border-radius: 16px; background: var(--paper); }
+  summary { min-height: 44px; padding: 1rem 1.5rem; font-weight: 650; color: var(--accent); cursor: pointer; }
+  .workflow { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1.5rem 2rem; padding: .5rem 1.5rem 1.5rem; }
   .workflow p { margin: 0 0 .75rem; }
   fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
   legend, caption { font-weight: 650; }
@@ -65,6 +65,6 @@
   .demo-row { border-inline-start: 3px solid var(--accent); }
   [hidden] { display: none; }
   @media (max-width: 650px) {
-    .workflow { grid-template-columns: minmax(0, 1fr); padding: .75rem; }
+    .workflow { grid-template-columns: minmax(0, 1fr); }
   }
 </style>

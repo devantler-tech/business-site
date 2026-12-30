@@ -59,7 +59,7 @@ test('the language links keep an open case and drop every other fragment', () =>
 })
 
 test('the actual legacy redirect retains incoming fragments and uses localized-page-independent fallbacks', () => {
-  for (const fallback of ['#open-title', '#research']) {
+  for (const fallback of ['#open-title', '#family-title']) {
     for (const hash of ['', '#-actions-', '#%EF%B8%8F-platform---']) {
       let destination = ''
       runInNewContext(redirect, {

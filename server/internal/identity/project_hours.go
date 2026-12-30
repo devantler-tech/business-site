@@ -50,20 +50,8 @@ func readOpeningHours(ctx context.Context, db newsQuery, id, client string) (ope
 	return hours, revision, nil
 }
 
-func (s *Foundation) beginOpeningHoursWrite(ctx context.Context, p Principal, id string) (pgx.Tx, string, error) {
-	tx, client, viewer, err := s.beginClientServiceRequest(ctx, p, id, s.hoursReady)
-	if err != nil {
-		return nil, "", err
-	}
-	if err := requireWorkViewer(ctx, tx, viewer); err != nil {
-		rollbackProposalWrite(ctx, tx)
-		return nil, "", err
-	}
-	return tx, client, nil
-}
-
 func (s *Foundation) saveOpeningHours(ctx context.Context, p Principal, id, revision string, hours openingWeek, check workResponseCheck) error {
-	tx, client, err := s.beginOpeningHoursWrite(ctx, p, id)
+	tx, client, err := s.beginServiceRequestAsViewer(ctx, p, id, s.hoursReady)
 	if err != nil {
 		return err
 	}

@@ -1141,11 +1141,38 @@ date, its periods and the reason in the website's languages. It is empty until a
 runtime may read and update it. Nothing is filled in by the migration, and `portal-opening-hours` still decides if the
 page is there. Apply v149 to both stores before deploying the runtime.
 
-## v150 records the operator's approved domain for a hosted project
+## v150 records that a customer finished sending materials
+
+`portal_website_materials_completions` starts empty. The runtime can select records
+and insert an order reference. PostgreSQL supplies the confirmation time. The
+existing operator mail queue accepts one confirmation notice per request. The
+customer's confirmation writes both records in the same transaction. The
+migration sends no mail and turns on no feature. Apply v150 to both stores before
+deploying the runtime.
+
+## v151 stores one private logo with the website materials
+
+`portal_website_materials.logo` starts empty. It holds a normalized PNG up to
+512 KiB. The web role can replace it alongside the other materials fields. The
+existing withdrawal, delivery retention and order deletion remove the same
+materials row, including its logo. The migration turns on no feature. Apply
+v151 to both stores before deploying the runtime.
+
+## v152 stores the photos for a website
+
+`portal_website_photos` starts empty. Each row holds one photo as a new JPEG up
+to 1 MiB, and a description of up to 150 characters. It belongs to the order's
+website materials, so a withdrawal, the delivery retention and the removal of
+the order also remove its photos. The runtime may add, replace and delete
+photos. It cannot move one to another order or choose when it was added. The
+migration turns on no feature. Apply v152 to both stores before deploying the
+runtime.
+
+## v153 records the operator's approved domain for a hosted project
 
 `portal_hosted_domains` stores one domain per request and binds it to the request's workspace.
 The application converts international names to their ASCII encoding before storing them.
 The database requires lowercase ASCII hostname syntax and limits the value to 253 bytes. Existing projects
 start without an approved domain. The runtime can read and insert these rows and update
 only the `domain` column. Removing the request also removes the approved domain in the same
-transaction. Apply v150 to both stores before deploying the runtime.
+transaction. Apply v153 to both stores before deploying the runtime.

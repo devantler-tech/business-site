@@ -49,7 +49,14 @@ for (const [path, locale, title] of pages) {
   assert.ok(languageGroup.includes("role=\"group\"") && languageGroup.includes(`aria-label="${languageLabel}"`), "language choices have a localized accessible group name");
   const footer = html.match(/<footer\b[^>]*data-business-footer[^>]*>[\s\S]*?<\/footer>/)?.[0] ?? "";
   assert.equal(footer.split('<span data-release-version="footer" hidden=""></span>').length, 2, "one hidden deployment-version slot in the shared footer");
-  assert.equal(footer.includes(`href="${locale === "da" ? "/da/" : "/"}websites/"`), websiteOffer, "the footer links to the localized website offer only when enabled");
+  const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? "";
+  const start = locale === "da" ? "/da/" : "/";
+  for (const [service, released] of /** @type {const} */ ([["websites", websiteOffer], ["web-apps", webAppOffer], ["integrations", integrationOffer]])) {
+    assert.equal(footer.includes(`href="${start}${service}/"`), released, `the footer links to ${service} only when released`);
+    assert.equal(header.includes(`href="${start}${service}/"`), released, `the menu links to ${service} only when released`);
+  }
+  assert.equal(header.split(`href="${start}#services"`).length, 2, "the menu leads to the prices once");
+  assert.ok(header.includes('popovertarget="site-menu"') && /<nav id="site-menu" popover/.test(header), "the phone menu opens without a script");
   assert.ok(!html.includes('href="https://devantler.tech/blog/"'), "migrated Journal archive actions stay local");
   if (!isHome) assert.ok(html.includes("/pdfs/nikolai-emil-damm-cv.pdf"));
   if (isHome) {
@@ -88,6 +95,7 @@ for (const [path, locale, title] of pages) {
     assert.equal(services.includes(`href="${integrationPath}"`), integrationOffer, "Home links to the localized integration offer only when enabled");
     assert.equal(services.includes('id="offer-service"'), integrationOffer, "the integration offer links back to the exact price card");
     assert.equal(services.includes(`href="${locale === "da" ? "/da/" : "/"}web-apps/"`), webAppOffer, "Home links to the localized web-app offer only when enabled");
+    assert.equal(services.includes(`href="${locale === "da" ? "/da/" : "/"}websites/"`), websiteOffer, "Home links to the localized website offer only when enabled");
     assert.equal(/<article\b[^>]*id="offer-web-app"[^>]*data-offer="app"/.test(services), webAppOffer, "the web-app price card has a stable anchor");
     const location = services.match(/<p\b[^>]*data-hosting-location[^>]*>([\s\S]*?)<\/p>/)?.[1];
     assert.ok(location, "the verified hosting location sits with the hosting offer");
@@ -142,6 +150,9 @@ async function readOfferPage(released, locale, route, priceCard) {
   assert.ok(html.includes(`hreflang="en" href="https://devantler.tech/${route}/"`));
   assert.ok(html.includes(`hreflang="da" href="https://devantler.tech/da/${route}/"`));
   assert.ok(html.includes(`href="${home}#${priceCard}"`), "the offer opens the local price card");
+  // A visitor sees which service this is and reaches the other two from the same bar.
+  const bar = html.match(/<nav class="service-nav[^"]*"[\s\S]*?<\/nav>/)?.[0] ?? "";
+  assert.match(bar, new RegExp(`<a href="${path}" aria-current="page"`), "the service bar marks this page");
   // The questions and the address can be read without an email app.
   const closing = elementsIn(parse(html), "section").find(section => attributeOf(section, "aria-labelledby") === "closing-title");
   assert.ok(closing, `${path} ends with the inquiry`);
@@ -366,7 +377,7 @@ function checkHomeStructuredData(html, locale, script) {
     return;
   }
   const revised = process.env.FEATURE_OFFER_COPY === "true";
-  assert.equal(cardLink, revised, "the website card leads to the website answers");
+  assert.equal(cardLink, revised && !websiteOffer, "the website card leads to the website answers until the page about websites is released");
   assert.ok(faq && visible.length === (revised ? 8 : 4), "Home answers the offer's buyer questions");
   assert.ok(!visible.some(([question]) => /How long does a project take|Hvor lang tid tager et projekt/.test(question)), "no project-duration question until the January wording changes (#1495)");
   assert.deepEqual(faq.mainEntity.map((/** @type {any} */ item) => [item.name, item.acceptedAnswer.text]), visible, "structured answers match the visible answers");

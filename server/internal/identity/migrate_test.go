@@ -809,6 +809,8 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	rewindHostedDomainsFixture(t, owner)
 	fixtureExec(t, owner, `ALTER TABLE public.portal_news_sites DROP COLUMN other_days;
+ DROP TABLE public.portal_website_photos;
+ DROP TABLE public.portal_website_materials_completions;
  DROP TRIGGER portal_remove_withdrawn_website_materials ON public.portal_order_withdrawals;
  DROP FUNCTION public.portal_remove_withdrawn_website_materials();
  DROP TABLE public.portal_website_materials;
@@ -816,13 +818,13 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
  DROP TABLE public.portal_code_snapshots;
  DROP FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid);
  DROP TABLE public.portal_project_content_inventory;
- DELETE FROM portal_schema_version WHERE version IN (145,146,147,148,149);`)
+ DELETE FROM portal_schema_version WHERE version IN (145,146,147,148,149,150,151,152);`+priorOperatorMailConstraint())
 }
 
 func rewindHostedDomainsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	fixtureExec(t, owner, `DROP TABLE public.portal_hosted_domains;
- DELETE FROM portal_schema_version WHERE version=150;`)
+ DELETE FROM portal_schema_version WHERE version=153;`)
 }
 
 func rewindNewsShownFixture(t *testing.T, owner *pgxpool.Pool) {
@@ -905,7 +907,7 @@ func TestHostedDomainMigrationBindsOneCanonicalDomainToTheProject(t *testing.T) 
 	const client = "private-client-key"
 	fixtureExec(t, b.pool, `INSERT INTO portal_hosted_websites(request_id,client_id,address)
  VALUES($1,$2,'https://fictional.example.invalid')`, proposalRequestID, client)
-	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 149)
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 152)
 	var untouched bool
 	if err := b.pool.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM portal_hosted_domains)
  AND EXISTS(SELECT 1 FROM portal_hosted_websites WHERE request_id=$1 AND client_id=$2

@@ -1,8 +1,8 @@
 /* Shared by the offer pages: /integrations/, /web-apps/, /websites/ and /website-check/. */
-.offer-page { padding-block: clamp(2.5rem, 7vw, 5rem); }
+.offer-page { padding-block: clamp(2.5rem, 5vw, 4.5rem); }
 
 .offer-page h1 {
-  font-size: clamp(2.3rem, 5vw, 4rem);
+  font-size: clamp(2.3rem, 4.6vw, 3.9rem);
   overflow-wrap: anywhere;
 }
 
@@ -10,11 +10,21 @@
   .offer-page h1 { font-size: clamp(1.75rem, 10vw, 2.3rem); }
 }
 
-.offer-page h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
+.offer-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 2.5rem 4rem;
+  align-items: center;
+  margin-bottom: clamp(1.5rem, 4vw, 3rem);
+}
+
+.offer-page .offer-hero p { font-size: 1.1rem; }
+
+.offer-page h2 { font-size: clamp(1.6rem, 2.8vw, 2.2rem); }
 
 .offer-page h3 {
   font-size: 1.1rem;
-  margin-top: 1.75rem;
+  margin-top: 2rem;
 }
 
 .offer-page :is(p, ul, ol) {
@@ -22,11 +32,33 @@
   margin-top: 1rem;
 }
 
-.offer-page :is(ul, ol) { padding-left: 1.1rem; }
+.offer-page :is(ul, ol) {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
 
-.offer-page li { margin-block: 0.45rem; }
+.offer-page li {
+  position: relative;
+  padding: 0.9rem 1.1rem 0.9rem 3rem;
+  border-radius: 12px;
+  background: var(--paper);
+}
 
-.offer-page li::marker { color: var(--accent); }
+/* A tick for what you get, a number for what happens first. */
+.offer-page li::before {
+  position: absolute;
+  inset: 0.9rem auto auto 1.15rem;
+  color: var(--accent);
+  font-weight: 600;
+  content: "✓" / "";
+}
+
+.offer-page ol li { counter-increment: step; }
+
+.offer-page ol li::before { content: counter(step); }
 
 .offer-page .actions {
   display: flex;
@@ -35,16 +67,66 @@
   gap: 1rem 1.5rem;
 }
 
+/* The heading stands beside its text, so the page uses its whole width without a line under every part. */
 .offer-page section {
-  border-top: 1px solid var(--line);
-  margin-top: 2rem;
-  padding-top: 2rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  column-gap: 4rem;
+  padding-block: clamp(2.25rem, 4.5vw, 3.75rem);
 }
 
+.offer-page section > * { grid-column: 2; }
+
+.offer-page section > h2 {
+  position: sticky;
+  top: 2rem;
+  grid-row: 1 / span 30;
+  grid-column: 1;
+  align-self: start;
+}
+
+.offer-page section > :nth-child(2) { margin-top: 0.35rem; }
+
+.offer-page section[aria-labelledby="pricing-title"],
+.offer-page section[aria-labelledby="closing-title"] {
+  margin-block: 1rem;
+  padding: clamp(1.5rem, 4.5vw, 3.75rem);
+  border-radius: 24px;
+  background: var(--paper);
+}
+
+.offer-page section[aria-labelledby="closing-title"] { background: var(--contact); }
+
+.offer-page :is(section[aria-labelledby="pricing-title"], section[aria-labelledby="closing-title"]) li { background: var(--card); }
+
+.offer-page section[aria-labelledby="closing-title"] li::before { content: "?" / ""; }
+
 .offer-page .inquiry {
-  display: inline-block;
-  padding: 0.6rem 1rem;
-  border: 1px solid currentcolor;
-  border-radius: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0.6rem 1.25rem;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
+  text-decoration: none;
+}
+
+.offer-page .inquiry:hover {
+  background: var(--accent-hover);
+  color: var(--accent-ink);
+}
+
+@media (width <= 56rem) {
+  .offer-hero,
+  .offer-page section { grid-template-columns: minmax(0, 1fr); }
+
+  .offer-page section > * { grid-column: 1; }
+
+  .offer-page section > h2 {
+    position: static;
+    grid-row: auto;
+    margin-bottom: 0.5rem;
+  }
 }

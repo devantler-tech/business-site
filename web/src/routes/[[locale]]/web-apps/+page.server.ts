@@ -8,7 +8,7 @@ export const load: PageServerLoad = ({ params }) => {
   if (!business.webAppOfferEnabled || (params.locale !== undefined && params.locale !== "da")) error(404);
   const locale: "en" | "da" = params.locale === "da" ? "da" : "en";
   const home = locale === "da" ? "/da/" : "/";
-  const { homeLink: _homeLink, casePriceLink: _casePriceLink, ...offer } = webAppCopy[locale];
+  const { homeLink: _homeLink, ...offer } = webAppCopy[locale];
   return {
     locale,
     offer,

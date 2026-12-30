@@ -1,4 +1,4 @@
--- v149 (#2166). The portal stores the operator's approved hostname on the request.
+-- The hostname the operator approved for a hosted project (#2166).
 CREATE TABLE public.portal_hosted_domains (
   request_id text PRIMARY KEY,
   client_id text NOT NULL,
