@@ -46,23 +46,30 @@ const customerAwaitsApproval = `SELECT $1<>$2
  AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=$1)
  AND NOT EXISTS (SELECT 1 FROM portal_internal_funding_workspaces i WHERE i.workspace_id=$1)`
 
-// requireApprovedCustomer guards the share of an offer. The caller holds the request lock.
-func (s *Foundation) requireApprovedCustomer(ctx context.Context, tx pgx.Tx, client string) error {
-	enabled, err := s.customerApprovalSetting(ctx)
-	if err != nil {
-		return ErrDenied
-	}
-	if !enabled {
-		return nil
-	}
+// approvedCustomerGate guards the share of an offer. The caller holds the request lock and asks
+// the returned gate again before it commits: for a customer who waits, the setting must still be off.
+func (s *Foundation) approvedCustomerGate(ctx context.Context, tx pgx.Tx, client string, ready func(context.Context) bool) (func(context.Context) bool, error) {
 	var waits bool
 	if err := tx.QueryRow(ctx, customerAwaitsApproval, client, previewWorkspace).Scan(&waits); err != nil {
-		return errTriageStorage
+		return nil, errTriageStorage
 	}
-	if waits {
-		return errCustomerNotApproved
+	if !waits {
+		return ready, nil
 	}
-	return nil
+	enabled, err := s.customerApprovalSetting(ctx)
+	if err != nil {
+		return nil, ErrDenied
+	}
+	if enabled {
+		return nil, errCustomerNotApproved
+	}
+	return func(ctx context.Context) bool {
+		if !ready(ctx) {
+			return false
+		}
+		enabled, err := s.customerApprovalSetting(ctx)
+		return err == nil && !enabled
+	}, nil
 }
 
 // readCustomerApproval returns nothing when the customer is already approved.

@@ -185,9 +185,6 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 			return errTriageStorage
 		}
 		if d.Action == "share" {
-			if err := s.requireApprovedCustomer(ctx, tx, client); err != nil {
-				return err
-			}
 			revision, err := currentRequestRevision(ctx, tx, id, client)
 			if err != nil {
 				return err
@@ -234,6 +231,12 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 				return errProposalConflict
 			}
 			operatorClient, operatorIncarnation, contentHash = viewer.Client, viewer.Incarnation, hash
+		}
+		if d.Action == "share" {
+			// Last, so that the final check also covers a setting that changes while the others are read.
+			if ready, err = s.approvedCustomerGate(ctx, tx, client, ready); err != nil {
+				return err
+			}
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO portal_proposal_visibility(request_id,client_id,event,expected_event,proposal_version,expected_proposal,action,submission_key,operator_issuer,operator_subject,operator_client,operator_incarnation,content_hash) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, id, client, state.Event+1, d.ExpectedEvent, d.Proposal, d.ExpectedProposal, d.Action, d.Key, p.issuer, p.subject, operatorClient, operatorIncarnation, contentHash); err != nil {
 			return errTriageStorage

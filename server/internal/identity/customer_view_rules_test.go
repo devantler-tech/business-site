@@ -54,7 +54,7 @@ var customerViewCode = map[string]string{
 	// The fictional workspace is not a customer, so the operator's own pages leave it out.
 	// The offline check likewise keeps fictional history out of customer deadlines.
 	"customer_approval.go readCustomerApproval":                "operator",
-	"customer_approval.go requireApprovedCustomer":             "operator",
+	"customer_approval.go approvedCustomerGate":                "operator",
 	"customer_retention.go checkRetentionPage":                 "operator",
 	"customer_workspaces.go customerWorkspaces":                "operator",
 	"hosting_period_record.go writeHostingForm":                "operator",
