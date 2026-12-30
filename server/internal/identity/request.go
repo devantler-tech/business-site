@@ -1039,7 +1039,7 @@ func (p requestPageData) ReceiptStage() string {
 
 // AwaitsDecision tells the customer what happens after a request has been sent.
 func (p requestPageData) AwaitsDecision() bool {
-	return p.SaysWhatIsNext && p.View == "receipt" && (p.receiptStage() == "request-received" || p.receiptStage() == "request-updated")
+	return p.SaysWhatIsNext && p.View == "receipt" && p.Request.Closed == nil && (p.receiptStage() == "request-received" || p.receiptStage() == "request-updated")
 }
 
 func (p requestPageData) LeadWithAcceptance() bool {

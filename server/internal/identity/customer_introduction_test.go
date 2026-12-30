@@ -29,7 +29,6 @@ func introductionFixture(t *testing.T, setting any) *browserFixture {
 	b := newBrowserFixture(t)
 	customerIntroductionFlags(t, b, setting)
 	b.finish(b.startInvited("client-a", "client-a", "client"))
-	fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspaces(id) VALUES('client-a') ON CONFLICT DO NOTHING`)
 	return b
 }
 
@@ -165,6 +164,7 @@ func TestOnlyNewCustomersAreAskedWhoTheyAre(t *testing.T) {
 	})
 	t.Run("answered before", func(t *testing.T) {
 		b := introductionFixture(t, true)
+		fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspaces(id) VALUES('client-a') ON CONFLICT DO NOTHING`)
 		fixtureExec(t, migrationDB(t), `INSERT INTO portal_customer_introductions(client_id,kind,name,company,cvr,website,about) VALUES('client-a','private','Ada','','','','I bake')`)
 		if status, _, _ := b.request(http.MethodPost, "/portal/requests", requestForm(t, b), b.site.URL); status != http.StatusSeeOther {
 			t.Errorf("a request after the answers returned %d", status)

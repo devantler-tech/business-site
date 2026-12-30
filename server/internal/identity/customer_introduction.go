@@ -145,6 +145,10 @@ func (s *Foundation) saveIntroduction(ctx context.Context, tx pgx.Tx, client str
 	if given == nil || !given.Checked || len(given.Errors()) > 0 {
 		return errIntroductionMissing
 	}
+	// An invitation from the command line makes a membership, but no workspace row.
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, client); err != nil {
+		return errTriageStorage
+	}
 	// A member of the same workspace may have answered at the same time. The first answer stays.
 	if _, err := tx.Exec(ctx, `INSERT INTO portal_customer_introductions(client_id,kind,name,company,cvr,website,about)
  VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (client_id) DO NOTHING`,

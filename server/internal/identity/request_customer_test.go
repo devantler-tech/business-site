@@ -45,3 +45,17 @@ func TestOnlyAnOperatorReadsWhoIsAsking(t *testing.T) {
 		t.Fatalf("a customer read %+v: %v", got, err)
 	}
 }
+
+func TestAClosedRequestIsNotLookedAt(t *testing.T) {
+	b := sharingFixture(t)
+	customerIntroductionFlags(t, b, true)
+	triageSignIn(t, b, "waiting-customer", "private-client-key", "client")
+	for _, closed := range []bool{false, true} {
+		if closed {
+			fixtureExec(t, migrationDB(t), `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject) VALUES($1,'private-client-key','i','s')`, proposalRequestID)
+		}
+		if waits := strings.Contains(mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=en"), "We look at your project first"); waits == closed {
+			t.Errorf("a request with closed=%t says that we look at it first: %t", closed, waits)
+		}
+	}
+}
