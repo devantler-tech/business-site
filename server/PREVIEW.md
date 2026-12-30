@@ -1,5 +1,7 @@
 # Show a website before launch
 
+<!-- cspell:words kustomization ocirepository -->
+
 Use this for step 5 of [Deliver a website](DELIVERY.md). The site gets an address
 of its own on our platform, `https://<project>.platform.devantler.tech`, before
 the customer's domain is connected. `<project>` is the name of the repository.
