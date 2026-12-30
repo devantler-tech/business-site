@@ -19,7 +19,7 @@
       <ol>{#each data.offer.needs as need (need.question)}<li><b>{need.question}</b> {need.advice}</li>{/each}</ol>
     </section>
     <section aria-labelledby="example-title">
-      <h2 id="example-title">AS Coaching og Vaner</h2>
+      <h2 id="example-title">AS - Coaching, vaner og ro</h2>
       <p>{data.offer.exampleIntro}</p>
       <ol>{#each data.offer.needs as need (need.question)}<li>{need.example}</li>{/each}</ol>
       <p><enhanced:img class="shot" src="../../../../../../src/assets/ascoaching-homepage.jpg?w=320;480;640" alt={data.offer.imageAlt} sizes="(max-width: 520px) 90vw, 480px" loading="lazy" /></p>

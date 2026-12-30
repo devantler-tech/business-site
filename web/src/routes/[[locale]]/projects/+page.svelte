@@ -33,7 +33,7 @@
           <ServiceVisual service="websites" locale={data.locale} />
           <div>
             <p class="kind">{data.work.kind}</p>
-            <h3>AS Coaching og Vaner</h3>
+            <h3>AS - Coaching, vaner og ro</h3>
             <p>{data.work.text}</p>
             {#if data.caseStudy}<p>{data.caseStudy.detail}</p>{/if}
             <p class="actions"><a class="button" href="https://ascoachingogvaner.dk/">{data.workVisitAction}<span aria-hidden="true">↗</span></a><a href={data.serviceLinks.websites}>{data.text.services.websites}<span aria-hidden="true">→</span></a></p>
