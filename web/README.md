@@ -95,6 +95,11 @@ footer of every page links to it. The production-template package enables the of
 `/da/website-check/` describe it. From `coachPageFrom`, with `FEATURE_COACHING_CASE_STUDY` enabled too,
 `/websites/coaches-and-therapists/` and `/da/websites/coaches-and-therapists/` show what a coach needs, with a real website.
 
+`FEATURE_HOSTING_OFFER_PAGE=true` adds `/hosting/` and `/da/hosting/` when the website page is there too. They tell an owner
+how to move an existing website, web app or integration here, with the homepage's own monthly prices. The menu, the
+homepage and the two posts about changing supplier link to them. Every package keeps the page off until the prices and
+terms are approved and we have tried a move ourselves (#2243).
+
 `FEATURE_PORTAL_SIGN_UP=true` shows visitors that they can create a portal account themselves: a link on the
 home page and the matching text in the privacy notice. Every package keeps it off. It belongs to the portal's own
 `PORTAL_SIGN_UP_FLAG`, and only the maintainer opens sign-up (#904). To open it, release the

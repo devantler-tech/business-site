@@ -72,6 +72,19 @@ void test('the page for coaches follows the website offer, the example it shows 
   assert.doesNotThrow(() => { checkUnseenRoutes(['/[[locale]]/websites/coaches-and-therapists']) })
 })
 
+void test('the page about moving to our hosting is off by default and follows the website offer', () => {
+  const route = '/[[locale]]/hosting'
+  const pages = (identity?: string, offer?: string, website?: string, hosting?: string): string[] =>
+    frontendEntries(identity, offer, undefined, undefined, undefined, website, undefined, hosting).filter(path => path.endsWith('/hosting/'))
+  for (const [identity, offer, website, hosting] of [['true', 'true', 'true', undefined], ['true', 'true', 'true', 'false'], ['true', 'true', 'false', 'true'], ['true', 'false', 'true', 'true'], ['false', 'true', 'true', 'true']]) {
+    assert.deepEqual(pages(identity, offer, website, hosting), [])
+    assert.doesNotThrow(() => { checkUnseenRoutes([route], identity, offer, undefined, undefined, undefined, website, undefined, hosting) })
+  }
+  assert.deepEqual(pages('true', 'true', 'true', 'true'), ['/hosting/', '/da/hosting/'])
+  assert.throws(() => { checkUnseenRoutes([route], 'true', 'true', undefined, undefined, undefined, 'true', undefined, 'true') }, /Unexpected/)
+  assert.throws(() => pages('false', undefined, undefined, 'invalid'), /true or false/)
+})
+
 void test('ordinary builds admit the complete public site with company identity separately controlled', () => {
   const routes = frontendEntries()
   for (const path of ['/', '/da/', '/about/', '/da/about/', '/projects/', '/da/projects/', '/blog/', '/blog/rss.xml', '/blog/welcome/', '/blog/authors/nikolai-emil-damm/', '/blog/tags/kubernetes/', '/agentic-engineering/', '/templates/', '/templates/gitops-tenant-template/', '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt']) assert.ok(routes.includes(path as `/${string}`))

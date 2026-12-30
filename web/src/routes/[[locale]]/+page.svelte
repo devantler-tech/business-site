@@ -115,6 +115,7 @@
             <p>{paragraph}</p>
           {/each}
           <p class="hosting-location" data-hosting-location>{t.hostingLocation}</p>
+          {#if t.hostingOffer}<p data-hosting-offer>{t.hostingOffer.text} <a href={`${home}hosting/`}>{t.hostingOffer.link}</a></p>{/if}
         </div>
         <div><h3>{t.fitTitle}</h3><p>{t.fitText}</p></div>
       </div>

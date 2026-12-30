@@ -9,6 +9,7 @@ import { companyFacts } from '../../../../src/components/business/company-copy'
 import { publishedFaq, websiteFaq } from '../../../../src/components/business/faq-copy'
 import { filmCopy } from '../../../../src/components/business/film-copy'
 import { homePortalCopy } from '../../../../src/components/business/portal-copy'
+import { hostingCopy } from '../../../../src/components/business/hosting-copy'
 import { integrationCopy } from '../../../../src/components/business/integration-copy'
 import { isVisible, openForProjectsFrom } from '../../../../src/data/schedule.mjs'
 import { webAppCopy } from '../../../../src/components/business/web-app-copy'
@@ -46,6 +47,7 @@ export const load = (({ params }) => {
       integrationOffer: business.integrationOfferEnabled ? integrationCopy[locale].homeLink : null,
       webAppOffer: business.webAppOfferEnabled ? webAppCopy[locale].homeLink : null,
       websiteOffer: business.websiteOfferEnabled ? websiteCopy[locale].homeLink : null,
+      hostingOffer: business.hostingOfferEnabled ? { text: hostingCopy[locale].blockText, link: hostingCopy[locale].blockLink } : null,
       normalLabel: business.normalPriceLabel(locale),
       launchOffered: business.launchOffered,
       launchLabel: t.launchLabel,
