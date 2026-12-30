@@ -71,6 +71,22 @@
   {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a></li>
   {{end}}</ul>
 </section>{{end}}<section aria-label="{{.Title}}">
+{{- with .Approval}}{{/* cspell:words godkend godkende kunden kopiér kopieret opsummering ukendt */}}
+<section id="approve-customer" class="customer-approval" aria-labelledby="approve-customer-title">
+  <h2 id="approve-customer-title">{{if eq $.Lang `da`}}Ny kunde: godkend først?{{else}}New customer: approve first?{{end}}</h2>
+  <p>{{if eq $.Lang `da`}}Du kan ikke dele et tilbud, før du har godkendt kunden. Spørgsmålet kommer kun én gang.{{else}}You can’t share an offer before you approve the customer. You are only asked once.{{end}}</p>
+  {{if not .Email}}<p>{{if eq $.Lang `da`}}Kunden har ikke gemt sine kontaktoplysninger endnu.{{else}}The customer has not saved any contact details yet.{{end}}</p>{{end}}
+  <label for="customer-summary">{{if eq $.Lang `da`}}Opsummering{{else}}Summary{{end}}</label>
+  <textarea id="customer-summary" rows="8" readonly>
+{{.Summary}}</textarea>
+  <button type="button" class="operator-secondary" data-copy="customer-summary" data-copied="{{if eq $.Lang `da`}}Kopieret{{else}}Copied{{end}}" hidden>{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}}</button>
+  <form method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/approve-customer">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <button type="submit">{{if eq $.Lang `da`}}Godkend kunden{{else}}Approve the customer{{end}}</button>
+  </form>
+</section>
+{{- end}}
 {{if .Detail}}
 {{range .Requests}}
 {{- with .ProjectTitle}}
@@ -534,6 +550,7 @@
     {{if ne .MonthlyMinor 0}}{{if eq $.Lang `da`}}Sæt månedsprisen til 0 DKK.{{else}}Set the monthly price to 0 DKK.{{end}}{{end}}
   </p>
   {{if $.CanEditOffer}}<a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;reissue={{.Version}}#{{if le .OneTimeMinor 0}}one-time{{else}}monthly{{end}}">{{if eq $.Lang `da`}}Ret prisen{{else}}Correct the consultation price{{end}}</a>{{end}}
+  {{- else if $.Approval}}<p><a href="#approve-customer">{{if eq $.Lang `da`}}Godkend kunden, før du deler tilbuddet.{{else}}Approve the customer before you share the offer.{{end}}</a></p>
   {{- else if and (gt .Service.DeliveryDays 0) (not $.DeliveryShareReady)}}<p>{{template "offer-delivery-sharing-unavailable" $}}</p>
   {{- else -}}
   <form method="post" action="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}">{{template "offer-inbox-context" $}}<input type="hidden" name="submission_key" value="{{$.SharingKey}}"><input type="hidden" name="expected_event" value="{{$.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{$.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Version}}"><input type="hidden" name="action" value="share"><button type="submit">{{if eq $.Lang `da`}}Del version {{.Version}} til gennemgang{{else}}Share version {{.Version}} for review{{end}}</button></form>

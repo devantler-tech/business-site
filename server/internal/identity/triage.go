@@ -295,6 +295,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		deliveryWindowRequired = enabled || settingErr != nil
 		deliveryShareReady = settingErr == nil && enabled
 	}
+	approvalEnabled := !b.practice && sharingEnabled && b.foundation.customerApprovalReady(r.Context())
 	updatesEnabled := false
 	if proposalsEnabled {
 		updatesEnabled, _ = b.foundation.updateTermsSetting(r.Context())
@@ -459,6 +460,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			}
 			page.SharingEnabled = true
 			page.SharingKey = secret()
+			if approvalEnabled && rows[0].Closed == nil {
+				if page.Approval, err = b.foundation.readCustomerApproval(r.Context(), p, rows[0], page.Lang); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+			}
 			if len(page.Requests) == 1 && !page.Requests[0].Inbox.Internal {
 				if page.CustomerCountry, err = b.foundation.readRequestCountry(r.Context(), p, id, page.Lang); err != nil {
 					b.triageError(w, r, err)
@@ -711,7 +718,8 @@ type triagePageData struct {
 	SharingEnabled       bool
 	SharingKey           string
 	Visibility           proposalVisibility
-	CustomerCountry      string // where the customer is billed, shown before an offer is shared
+	Approval             *customerApproval // a new customer the operator has not approved
+	CustomerCountry      string            // where the customer is billed, shown before an offer is shared
 	AcceptanceEnabled    bool
 	Acceptances          []proposalAcceptance
 	BillingEnabled       bool

@@ -1184,3 +1184,12 @@ read them. A scoped database function updates them after checking that the same 
 the project and no one has changed the request, offer or repository. Existing registrations keep their original
 details until the file changes. Removing the request also removes its details. Apply v154 to both stores before
 deploying the runtime.
+
+## v155 records which new customers the operator approved
+
+`portal_customer_approvals` starts empty. A row holds the operator's yes to one
+workspace and when it was given. A missing row means that nobody has answered,
+which is never an approval. The runtime may read and add rows. It cannot change
+or delete them. Removing the workspace also removes its row. The migration turns
+on no feature and approves nobody. Apply v155 to both stores before deploying the
+runtime.

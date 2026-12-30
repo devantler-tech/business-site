@@ -1,0 +1,152 @@
+package identity
+
+// cspell:words ingen kontaktoplysninger navn ønsker virksomhed
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/open-feature/go-sdk/openfeature"
+)
+
+const customerApproveAction = "customers.approve"
+
+// errCustomerNotApproved keeps an offer from a customer that the operator has not approved.
+var errCustomerNotApproved = errors.New("the customer has not been approved")
+
+// customerApproval is what the operator reads before a new customer is approved.
+type customerApproval struct {
+	Name, Company, CVR, Email string
+	Summary                   string // the same and the request, in one text to copy
+}
+
+// customerApprovalSetting also returns a failed evaluation, so a caller that protects
+// something can refuse instead of reading it as off.
+func (s *Foundation) customerApprovalSetting(ctx context.Context) (bool, error) {
+	result, err := s.flags.BooleanValueDetails(ctx, "portal-customer-approval", false, openfeature.NewEvaluationContext("", nil))
+	if result.ErrorCode == openfeature.FlagNotFoundCode {
+		return false, nil
+	}
+	return result.Value, err
+}
+
+func (s *Foundation) customerApprovalReady(ctx context.Context) bool {
+	enabled, err := s.customerApprovalSetting(ctx)
+	return err == nil && enabled && s.sharingReady(ctx) && ctx.Err() == nil
+}
+
+// customerAwaitsApproval finds a workspace that nobody has said yes to. A customer who ever
+// ordered counts as approved, and so do our own workspace and the preview.
+const customerAwaitsApproval = `SELECT $1<>$2
+ AND NOT EXISTS (SELECT 1 FROM portal_customer_approvals a WHERE a.client_id=$1)
+ AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=$1)
+ AND NOT EXISTS (SELECT 1 FROM portal_internal_funding_workspaces i WHERE i.workspace_id=$1)`
+
+// requireApprovedCustomer guards the share of an offer. The caller holds the request lock.
+func (s *Foundation) requireApprovedCustomer(ctx context.Context, tx pgx.Tx, client string) error {
+	enabled, err := s.customerApprovalSetting(ctx)
+	if err != nil {
+		return ErrDenied
+	}
+	if !enabled {
+		return nil
+	}
+	var waits bool
+	if err := tx.QueryRow(ctx, customerAwaitsApproval, client, previewWorkspace).Scan(&waits); err != nil {
+		return errTriageStorage
+	}
+	if waits {
+		return errCustomerNotApproved
+	}
+	return nil
+}
+
+// readCustomerApproval returns nothing when the customer is already approved.
+func (s *Foundation) readCustomerApproval(ctx context.Context, p Principal, request projectRequest, lang string) (*customerApproval, error) {
+	if err := s.sharingOperator(ctx, p); err != nil {
+		return nil, err
+	}
+	var approval customerApproval
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(c.name,''),coalesce(c.company,''),coalesce(c.cvr,''),coalesce(c.email,'')
+ FROM portal_requests q LEFT JOIN portal_contacts c ON c.client_id=q.client_id
+ WHERE q.id=$1 AND (`+strings.NewReplacer("$1", "q.client_id").Replace(customerAwaitsApproval)+`)`, request.ID, previewWorkspace).
+		Scan(&approval.Name, &approval.Company, &approval.CVR, &approval.Email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	if err := s.sharingOperator(ctx, p); err != nil {
+		return nil, err
+	}
+	approval.Summary = approval.summary(request, lang)
+	return &approval, nil
+}
+
+func (a customerApproval) summary(request projectRequest, lang string) string {
+	labels := [4]string{"Name", "Company", "Email", "Request"}
+	if lang == "da" {
+		labels = [4]string{"Navn", "Virksomhed", "E-mail", "Ønsker"}
+	}
+	var lines []string
+	for _, line := range [][2]string{{labels[0], a.Name}, {labels[1], a.Company}, {"CVR", a.CVR}, {labels[2], a.Email}, {labels[3], request.Title}} {
+		if line[1] != "" {
+			lines = append(lines, line[0]+": "+line[1])
+		}
+	}
+	return strings.Join(lines, "\n") + "\n\n" + request.Brief
+}
+
+// approveCustomer records the operator's yes. A second one changes nothing.
+func (s *Foundation) approveCustomer(ctx context.Context, p Principal, id string, check workResponseCheck) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if !s.customerApprovalReady(ctx) {
+		return ErrDenied
+	}
+	if err := s.sharingOperator(ctx, p); err != nil {
+		return err
+	}
+	tx, client, err := s.beginProposalWrite(ctx, p, id)
+	if err != nil {
+		return err
+	}
+	defer rollbackProposalWrite(ctx, tx)
+	viewer, err := heldProposalViewer(ctx, tx, p, "operator")
+	if err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO portal_customer_approvals(client_id,operator_issuer,operator_subject) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, client, p.issuer, p.subject)
+	if err != nil {
+		return errTriageStorage
+	}
+	if tag.RowsAffected() == 1 {
+		if _, err := tx.Exec(ctx, operatorAuditInsert, p.issuer, p.subject, "operator", customerApproveAction, id, "allowed"); err != nil {
+			return errTriageStorage
+		}
+	}
+	return s.finishProposalResponse(ctx, p, tx, s.customerApprovalReady, time.Time{}, viewer.Client, check)
+}
+
+func (b *browser) submitCustomerApproval(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel, p, check, ok := b.captureProposalResponse(r, "operator")
+	defer cancel()
+	if !ok || !b.foundation.customerApprovalReady(ctx) {
+		b.triageError(w, r, ErrDenied)
+		return
+	}
+	if !singleFormFields(r, "csrf_token", "lang") {
+		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		return
+	}
+	if err := b.foundation.approveCustomer(ctx, p, r.PathValue("id"), check); err != nil {
+		b.proposalMutationResult(w, r, err, "sharing-conflict")
+		return
+	}
+	http.Redirect(w, r, b.visible("/portal/operator/requests/"+r.PathValue("id"))+"?lang="+language(r), http.StatusSeeOther)
+}

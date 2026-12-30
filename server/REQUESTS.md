@@ -130,6 +130,27 @@ tracked in [#62](https://github.com/devantler-tech/business-site/issues/62) for
 12 November 2026, and real intake retains the parent launch prerequisites.
 See [the inbox decision](../docs/adr/0006-private-operator-request-inbox.md).
 
+### Approving a new customer
+
+The separate `portal-customer-approval` flag (`PORTAL_CUSTOMER_APPROVAL_FLAG`) is
+off. While it is on, an operator approves a new customer once, before the first
+offer is shared. The project page then begins with **New customer: approve first?**
+It shows a summary to copy, and one button that approves the customer.
+
+The server refuses to share an offer until the customer is approved. No answer is
+never an approval, and neither is a flag or a store that can't be read. Only an
+operator's own session can approve: agents and schedules have no way to do it.
+
+These count as approved already:
+
+- a customer who has ordered before
+- the company's own workspaces for internal projects
+- the preview workspace
+
+The step where customers say who they are, and declining a customer, are not built
+yet. [#2188](https://github.com/devantler-tech/business-site/issues/2188) tracks
+them, and the flag stays off until they and their privacy text are ready.
+
 ## Migration and verification
 
 Before constructing the configured runtime, the separate migration role applies

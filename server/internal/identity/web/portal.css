@@ -3212,3 +3212,12 @@ main:has(> .intro[data-project-flow]) {
   list-style: none;
 }
 .materials-photo-remove { margin-block-start: 0.75rem; }
+
+.customer-approval {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-end: 2rem;
+}
+.customer-approval textarea { width: 100%; }
+.customer-approval button { justify-self: start; }
+.customer-approval button[hidden] { display: none; }

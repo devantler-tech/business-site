@@ -175,6 +175,9 @@ func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, 
 			return errTriageStorage
 		}
 		if d.Action == "share" {
+			if err := s.requireApprovedCustomer(ctx, tx, client); err != nil {
+				return err
+			}
 			revision, err := currentRequestRevision(ctx, tx, id, client)
 			if err != nil {
 				return err
@@ -313,6 +316,11 @@ func (b *browser) submitVisibility(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, errUpdateTermsRequired) {
 		b.renderDeliveryDraftError(w, r, http.StatusConflict, "update-terms-share")
+		return
+	}
+	if errors.Is(err, errCustomerNotApproved) {
+		// The project page shows who the customer is and asks for the approval.
+		http.Redirect(w, r, filter.url(b.requestInbox()+"/"+r.PathValue("id"), language(r))+"#approve-customer", http.StatusSeeOther)
 		return
 	}
 	if err != nil {

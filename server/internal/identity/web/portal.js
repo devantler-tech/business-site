@@ -317,3 +317,12 @@ for (const field of document.querySelectorAll('input[type="file"][data-picture-s
     }
   })
 }
+
+// Copying needs JavaScript, so the button is only shown when it works. The text can be selected without it.
+for (const button of document.querySelectorAll('button[data-copy]')) {
+  button.hidden = !navigator.clipboard
+  button.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(document.getElementById(button.dataset.copy).value)
+    button.textContent = button.dataset.copied
+  })
+}
