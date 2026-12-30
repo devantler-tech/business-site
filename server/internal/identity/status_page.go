@@ -44,6 +44,8 @@ const overdueCustomerMail = `SELECT EXISTS (SELECT 1 FROM (
  SELECT q.queued_at FROM portal_offer_mails q WHERE q.state='queued' AND q.failed_attempts>0
  UNION ALL
  SELECT q.queued_at FROM portal_progress_mails q WHERE q.state='queued' AND q.failed_attempts>0
+ UNION ALL
+ SELECT q.queued_at FROM portal_code_mails q WHERE q.state='queued' AND q.failed_attempts>0
  ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours')
  OR EXISTS (SELECT 1 ` + pendingWorkspaceInvitationMail + `
  AND NOT n.submission_unconfirmed AND n.attempt_count>=3 + n.operator_retry::int

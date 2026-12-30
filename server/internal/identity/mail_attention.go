@@ -27,6 +27,7 @@ const mailAttentionRows = `WITH failing AS (
  SELECT o.request_id,o.placed_at AS since,f.kind FROM failing f JOIN portal_orders o ON o.id=f.order_id
  UNION ALL SELECT request_id,queued_at,'offer' FROM portal_offer_mails WHERE state='queued' AND failed_attempts>=3
  UNION ALL SELECT request_id,queued_at,'progress' FROM portal_progress_mails WHERE state='queued' AND failed_attempts>=3
+ UNION ALL SELECT request_id,queued_at,'code' FROM portal_code_mails WHERE state='queued' AND failed_attempts>=3
 )
 SELECT l.request_id,` + requestCurrentTitle + `,l.kind
  FROM listed l JOIN portal_requests q ON q.id=l.request_id` + requestLatestRevision + `

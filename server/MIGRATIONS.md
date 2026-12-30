@@ -1118,3 +1118,10 @@ feature.
 holds revision numbers, a fixed word for the purpose of each change and what they belong to, but no code, names or
 messages. The rows go with the request. The runtime may read and add rows, but not change or delete them. Nothing
 is filled in by the migration, and it turns on no feature. Apply v146 to both stores before deploying the runtime.
+
+## v147 queues the email about code to collect
+
+`portal_code_mails` holds one row per project and stop: the last day to collect, the state of the email and when to try
+again. It holds no address and no text. The rows go with the request. The runtime may read, add and update rows, but not
+delete them. The migration sends nothing, and no email is queued while `portal-project-snapshot` is off. Apply v147 to
+both stores before deploying the runtime.

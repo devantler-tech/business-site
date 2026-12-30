@@ -44,18 +44,24 @@ func (s *Foundation) RunCodeSnapshots(ctx context.Context, every time.Duration) 
 	}
 }
 
+// owedCode lists the stopped projects whose code a customer can still collect, as owed.
 // Any member's own view of the project decides what is owed, as in collectionOwed. A project
 // whose hosting still runs has no final revision yet.
-const dueSnapshots = `WITH ` + projectHosting + ` SELECT DISTINCT q.request,q.client,a.repository,
-  since.at+interval '30 days' AS until,a.paid,a.pulls
+const owedCode = `WITH ` + projectHosting + `, owed AS (
+ SELECT DISTINCT q.request,q.client,a.repository,handover.state,since.at AS since,since.at+interval '30 days' AS until,a.paid,a.pulls
  FROM (SELECT DISTINCT request_id AS request,client_id AS client FROM portal_orders) q
  CROSS JOIN LATERAL (SELECT issuer,subject,incarnation FROM portal_memberships
    WHERE client_id=q.client AND role='client' AND NOT revoked LIMIT 1) m
  CROSS JOIN LATERAL public.portal_project_collection(q.request,q.client,m.issuer,m.subject,m.incarnation,false) a` + movedHosting + `
- WHERE a.repository IS NOT NULL AND since.at<=statement_timestamp() AND since.at>statement_timestamp()-interval '30 days'
- AND NOT EXISTS (SELECT 1 FROM hosting h WHERE (h.request_id,h.client_id)=(q.request,q.client) AND h.monthly_minor>0 AND h.ends_at IS NULL)
- AND NOT EXISTS (SELECT 1 FROM portal_code_snapshots n
-   WHERE (n.request_id,n.client_id,n.repository,n.collect_until,n.paid,n.pulls)=(q.request,q.client,a.repository,since.at+interval '30 days',a.paid,a.pulls))`
+ WHERE since.at<=statement_timestamp() AND since.at>statement_timestamp()-interval '30 days'
+ AND NOT EXISTS (SELECT 1 FROM hosting h WHERE (h.request_id,h.client_id)=(q.request,q.client) AND h.monthly_minor>0 AND h.ends_at IS NULL))`
+
+// recordedCode is true when the revisions for the row o of owedCode are recorded.
+const recordedCode = `EXISTS (SELECT 1 FROM portal_code_snapshots n
+ WHERE (n.request_id,n.client_id,n.repository,n.collect_until,n.paid,n.pulls)=(o.request,o.client,o.repository,o.until,o.paid,o.pulls))`
+
+const dueSnapshots = owedCode + ` SELECT DISTINCT o.request,o.client,o.repository,o.until,o.paid,o.pulls FROM owed o
+ WHERE o.repository IS NOT NULL AND NOT ` + recordedCode
 
 type snapshotTarget struct {
 	Request, Client, Repository string
