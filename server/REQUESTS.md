@@ -197,12 +197,16 @@ the posts and never writes to the website's repository.
 - **Opening it:** the operator chooses the languages of the website on the project's page (`POST
   /portal/operator/requests/{id}/news`) once the customer has ordered. The page then shows the address the website
   fetches its posts from. Another choice of languages keeps the address and the posts.
+- **On the website or not:** with the website's own address filled in, each post says if it is on the website, with a
+  link to it (migration v137). Every post in the list has `saved`, and the website sends the newest one it already
+  shows back as `?shown=` the next time it fetches. A post that changed after that is still on its way. When a post
+  has waited six hours, the operator gets one email, and the page tells the customer that we know.
 - **A post:** a day, and a title of up to 60 characters and a text of up to 10,000 for each language. The day can't be
   in the future. A website can have 200 posts.
 - **Correcting and removing:** a correction keeps the post's address on the website. A form that was open while the post
   changed is refused, and the page keeps what the customer wrote. A removed post is deleted.
-- **What the website gets:** `GET /portal/news/{address}` returns a JSON list with `id`, `date` and `texts` for each
-  post, the newest first. It needs no sign-in, because the posts are public. The texts are plain text, so the website
+- **What the website gets:** `GET /portal/news/{address}` returns a JSON list with `id`, `date`, `saved` and `texts` for
+  each post, the newest first. It needs no sign-in, because the posts are public. The texts are plain text, so the website
   must escape them. A post without a text in every language is left out until it has one.
 - **Who can write:** a current member of the project's workspace. A closed workspace has no news page and no list.
 - **A picture:** each post can have one, with words of up to 150 characters for what it shows in each language

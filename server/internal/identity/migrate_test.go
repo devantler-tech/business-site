@@ -805,8 +805,15 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version=108;`)
 }
 
+func rewindNewsShownFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, `ALTER TABLE public.portal_news_sites DROP COLUMN website,DROP COLUMN shown_at;
+ DELETE FROM portal_schema_version WHERE version=141;`)
+}
+
 func rewindProjectCollectionFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindNewsShownFixture(t, owner)
 	fixtureExec(t, owner, `DROP FUNCTION public.portal_project_collection(text,text,text,text,uuid,boolean);
  ALTER TABLE public.portal_code_downloads DROP COLUMN work_revisions,DROP COLUMN work_omitted;
  DELETE FROM portal_schema_version WHERE version=140;`)

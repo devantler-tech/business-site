@@ -1074,3 +1074,9 @@ flag to each new handover receipt. Both stay null for older or default-branch-on
 through the original setting. No receipt is rewritten. The runtime keeps SELECT and INSERT on
 `portal_code_downloads` and gets EXECUTE on `portal_project_collection`. It gains no direct access
 to work events. The migration turns on no feature.
+
+## v141 follows a customer's news to their website
+
+The migration adds the website's own address and the time of the newest post it shows to the table of websites with news,
+and gives the list from v115 room for the email about a post that waits too long. Both columns are empty for the websites
+that are there. The runtime may change both. Apply v141 to both stores before deploying the runtime.
