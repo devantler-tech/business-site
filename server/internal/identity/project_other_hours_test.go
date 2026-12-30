@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words Juleaften Ferie
+
 import (
 	"net/http"
 	"strings"

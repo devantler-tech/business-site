@@ -500,15 +500,7 @@ func (v *customerViews) finish() {
 	v.open("/requests/" + website + "?lang=en")
 	v.submit("/requests/{id}/code", website, nil)
 	v.writeNews(website)
-	v.open("/requests/" + website + "/hours?lang=en")
-	v.submit("/requests/{id}/hours", website, func(form url.Values) {
-		form.Set("start-0-0", "09:00")
-		form.Set("end-0-0", "17:00")
-	})
-	v.open("/requests/" + website + "/hours?lang=da")
-	if !strings.Contains(v.page[0], `name="start-0-0" value="09:00"`) {
-		v.t.Fatal("the customer could not read their saved opening hours")
-	}
+	v.editOpeningHours(website)
 	v.open("/requests/" + website + "?lang=en")
 	v.submit("/requests/{id}/feedback", website, func(form url.Values) {
 		form.Set("outcome", "problem")
@@ -664,6 +656,42 @@ func (v *customerViews) writeNews(id string) {
 	}
 	v.open("/requests/" + id + "/news?lang=en&post=fictional-news")
 	v.submit("/requests/{id}/news/removal", id, nil)
+}
+
+func (v *customerViews) editOpeningHours(id string) {
+	v.t.Helper()
+	path := "/requests/" + id + "/hours"
+	v.open(path + "?lang=en")
+	v.submit("/requests/{id}/hours", id, func(form url.Values) {
+		form.Set("start-0-0", "09:00")
+		form.Set("end-0-0", "17:00")
+	})
+	v.open(path + "?lang=da")
+	if !strings.Contains(v.page[0], `name="start-0-0" value="09:00"`) {
+		v.t.Fatal("the customer could not read their saved opening hours")
+	}
+
+	const reason = "Pause"
+	date := newsToday().AddDate(0, 0, 10).Format(time.DateOnly)
+	v.submit("/requests/{id}/hours/days", id, func(form url.Values) {
+		form.Set("date", date)
+		form.Set("start-0", "10:00")
+		form.Set("end-0", "12:00")
+		form.Set("reason-da", reason)
+		form.Set("reason-en", "Fictional holiday")
+	})
+	day := `<time datetime="` + date + `">` + date + `</time>`
+	for _, page := range v.page {
+		if !strings.Contains(page, day+": "+reason+"</h3>") || !strings.Contains(page, "10:00–12:00") {
+			v.t.Fatal("the saved day and its hours must appear in both views")
+		}
+	}
+	v.submit("/requests/{id}/hours/days/removal", id, nil)
+	for _, page := range v.page {
+		if strings.Contains(page, day) {
+			v.t.Fatal("the removed day is still visible")
+		}
+	}
 }
 
 // Neither actor in the walk is acting as a business operator. Seed the same
