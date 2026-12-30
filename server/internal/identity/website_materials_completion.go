@@ -27,7 +27,7 @@ func (s *Foundation) completeWebsiteMaterials(ctx context.Context, p Principal, 
 	return s.finishWebsiteMaterials(ctx, p, tx, id, client, check)
 }
 
-func (b *browser) confirmWebsiteMaterials(w http.ResponseWriter, r *http.Request, ctx context.Context, id string, principal Principal, check workResponseCheck) {
+func (b *browser) confirmWebsiteMaterials(ctx context.Context, w http.ResponseWriter, r *http.Request, id string, principal Principal, check workResponseCheck) {
 	if !singleFormFields(r, "csrf_token", "lang") || len(r.PostForm) != 2 {
 		b.writeWebsiteMaterials(w, r, http.StatusBadRequest, "completion", nil, "")
 		return

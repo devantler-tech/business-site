@@ -234,13 +234,13 @@ func (b *browser) websiteMaterialsDecision(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if complete {
-		b.confirmWebsiteMaterials(w, r, ctx, id, principal, check)
+		b.confirmWebsiteMaterials(ctx, w, r, id, principal, check)
 		return
 	}
-	b.saveWebsiteMaterialsForm(w, r, ctx, id, principal, check)
+	b.saveWebsiteMaterialsForm(ctx, w, r, id, principal, check)
 }
 
-func (b *browser) saveWebsiteMaterialsForm(w http.ResponseWriter, r *http.Request, ctx context.Context, id string, principal Principal, check workResponseCheck) {
+func (b *browser) saveWebsiteMaterialsForm(ctx context.Context, w http.ResponseWriter, r *http.Request, id string, principal Principal, check workResponseCheck) {
 	materials, revision, valid := parseWebsiteMaterials(r)
 	if !valid {
 		b.writeWebsiteMaterials(w, r, http.StatusBadRequest, "invalid", &materials, revision)

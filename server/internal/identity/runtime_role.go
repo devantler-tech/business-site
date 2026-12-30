@@ -187,6 +187,8 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    OR has_table_privilege(r.oid,'portal_project_content_inventory','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
  AND has_table_privilege(current_user,'portal_website_materials','SELECT')
  AND has_table_privilege(current_user,'portal_website_materials','INSERT')
+ AND has_table_privilege(current_user,'portal_website_materials_completions','SELECT')
+ AND has_column_privilege(current_user,'portal_website_materials_completions','order_id','INSERT')
  AND NOT EXISTS (
   SELECT 1 FROM unnest(ARRAY['revision','business','services','contact','other']) col
   WHERE NOT has_column_privilege(current_user,'portal_website_materials',col,'UPDATE'))
@@ -196,6 +198,9 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    has_column_privilege(r.oid,'portal_website_materials','order_id','UPDATE')
    OR has_any_column_privilege(r.oid,'portal_website_materials','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_website_materials','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_column_privilege(r.oid,'portal_website_materials_completions','completed_at','INSERT')
+   OR has_any_column_privilege(r.oid,'portal_website_materials_completions','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,'portal_website_materials_completions','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_function_privilege(r.oid,'public.portal_remove_withdrawn_website_materials()','EXECUTE')))
  AND (SELECT count(*)=44
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
