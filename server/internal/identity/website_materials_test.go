@@ -164,8 +164,22 @@ func TestWebsiteMaterialsRejectStaleEdits(t *testing.T) {
 	}
 	current.Set("contact", "Fictional opening hours")
 	saveFixtureWebsiteMaterials(t, b, current)
+	stale.Set("business", "Fictional\fbakery")
+	stale.Set("services", "Baking classes")
 	stale.Set("contact", "Conflicting opening hours")
-	status, page, _ := b.request(http.MethodPost, websiteMaterialsPath, stale, b.site.URL)
+	stale.Set("other", "A fictional note")
+	status, invalidPage, _ := b.request(http.MethodPost, websiteMaterialsPath, stale, b.site.URL)
+	if status != http.StatusBadRequest || !strings.Contains(invalidPage, `role="alert"`) {
+		t.Fatalf("an invalid edit returned %d without a validation notice", status)
+	}
+	correction := websiteMaterialsForm(t, invalidPage)
+	for _, key := range []string{"revision", "business", "services", "contact", "other"} {
+		if correction.Get(key) != stale.Get(key) {
+			t.Errorf("the validation page lost the submitted %s", key)
+		}
+	}
+	correction.Set("business", "Fictional bakery")
+	status, page, _ := b.request(http.MethodPost, websiteMaterialsPath, correction, b.site.URL)
 	if status != http.StatusConflict || !strings.Contains(page, `role="alert"`) {
 		t.Fatalf("a stale edit returned %d without a conflict notice", status)
 	}

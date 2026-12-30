@@ -38,8 +38,8 @@ const websiteMaterialsDelivery = `
  LEFT JOIN portal_project_handoffs h ON (h.request_id,h.client_id)=(o.request_id,o.client_id) AND h.outcome='complete'`
 
 const websiteMaterialsOrder = `WITH materials_order AS (
- SELECT o.id FROM portal_orders o JOIN portal_requests q ON (q.id,q.client_id)=(o.request_id,o.client_id)` + websiteMaterialsDelivery + `
- WHERE (q.id,q.client_id)=($1,$2) AND q.product='website' AND q.project_order_id IS NULL
+ SELECT o.id FROM portal_orders o JOIN portal_requests q ON (q.id,q.client_id)=(o.request_id,o.client_id)` + requestLatestRevision + websiteMaterialsDelivery + `
+ WHERE (q.id,q.client_id)=($1,$2) AND ` + requestCurrentProduct + `='website' AND q.project_order_id IS NULL
    AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
    AND NOT EXISTS (SELECT 1 FROM portal_request_closures x WHERE x.request_id=q.id AND x.client_issuer IS NOT NULL)
    AND coalesce(least(c.completed_at,h.verified_at) + interval '30 days' > clock_timestamp(),true)) `
@@ -70,22 +70,25 @@ func readWebsiteMaterials(ctx context.Context, db queryRower, id, client string)
 
 func parseWebsiteMaterials(r *http.Request) (websiteMaterials, string, bool) {
 	const fields = 7
-	var materials websiteMaterials
 	if !singleFormFields(r, "csrf_token", "lang", "revision", "business", "services", "contact", "other") || len(r.PostForm) != fields {
-		return materials, "", false
+		return websiteMaterials{}, "", false
+	}
+	submitted := websiteMaterials{
+		Business: r.PostForm.Get("business"),
+		Services: r.PostForm.Get("services"),
+		Contact:  r.PostForm.Get("contact"),
+		Other:    r.PostForm.Get("other"),
 	}
 	revision := r.PostForm.Get("revision")
 	if revision != "" && !opaqueRequestID.MatchString(revision) {
-		return materials, "", false
+		return submitted, revision, false
 	}
-	for _, field := range []struct {
-		name string
-		dest *string
-	}{{"business", &materials.Business}, {"services", &materials.Services}, {"contact", &materials.Contact}, {"other", &materials.Other}} {
-		text := strings.ReplaceAll(strings.ReplaceAll(r.PostForm.Get(field.name), "\r\n", "\n"), "\r", "\n")
-		*field.dest = strings.TrimSpace(text)
-		if *field.dest != "" && !validRequestText(text, websiteMaterialsLimit, true) {
-			return websiteMaterials{}, "", false
+	materials := submitted
+	for _, field := range []*string{&materials.Business, &materials.Services, &materials.Contact, &materials.Other} {
+		text := strings.ReplaceAll(strings.ReplaceAll(*field, "\r\n", "\n"), "\r", "\n")
+		*field = strings.TrimSpace(text)
+		if *field != "" && !validRequestText(text, websiteMaterialsLimit, true) {
+			return submitted, revision, false
 		}
 	}
 	return materials, revision, true
@@ -158,23 +161,26 @@ func (b *browser) websiteMaterialsFrame(r *http.Request, id string) websiteMater
 }
 
 func (b *browser) showWebsiteMaterials(w http.ResponseWriter, r *http.Request) {
-	b.writeWebsiteMaterials(w, r, http.StatusOK, "")
+	b.writeWebsiteMaterials(w, r, http.StatusOK, "", nil, "")
 }
 
-func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, status int, problem string) {
+func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, status int, problem string, submitted *websiteMaterials, revision string) {
 	id := r.PathValue("id")
 	ctx, cancel, snapshot, client, ok := b.beginWebsiteEditor(w, r, id, b.foundation.websiteMaterialsReady)
 	defer cancel()
 	if !ok {
 		return
 	}
-	materials, _, revision, err := readWebsiteMaterials(ctx, b.foundation.pool, id, client)
+	materials, _, currentRevision, err := readWebsiteMaterials(ctx, b.foundation.pool, id, client)
 	if b.websiteEditorReadFailed(w, r, err) {
 		return
 	}
 	page := b.websiteMaterialsFrame(r, id)
-	page.websiteMaterials, page.Revision, page.Problem = materials, revision, problem
-	page.Saved = status == http.StatusOK && r.URL.Query().Get("saved") == "1" && revision != ""
+	page.websiteMaterials, page.Revision, page.Problem = materials, currentRevision, problem
+	if submitted != nil {
+		page.websiteMaterials, page.Revision = *submitted, revision
+	}
+	page.Saved = status == http.StatusOK && r.URL.Query().Get("saved") == "1" && page.Revision != ""
 	var document bytes.Buffer
 	if b.templates().ExecuteTemplate(&document, "website-materials.html", page) != nil || !b.foundation.websiteMaterialsReady(ctx) {
 		b.triageError(w, r, ErrDenied)
@@ -205,7 +211,7 @@ func (b *browser) submitWebsiteMaterials(w http.ResponseWriter, r *http.Request)
 	}
 	materials, revision, valid := parseWebsiteMaterials(r)
 	if !valid {
-		b.writeWebsiteMaterials(w, r, http.StatusBadRequest, "invalid")
+		b.writeWebsiteMaterials(w, r, http.StatusBadRequest, "invalid", &materials, revision)
 		return
 	}
 	switch err := b.foundation.saveWebsiteMaterials(ctx, principal, id, revision, materials, check); {
@@ -214,7 +220,7 @@ func (b *browser) submitWebsiteMaterials(w http.ResponseWriter, r *http.Request)
 	case errors.Is(err, pgx.ErrNoRows):
 		http.NotFound(w, r)
 	case errors.Is(err, errWebsiteMaterialsChanged):
-		b.writeWebsiteMaterials(w, r, http.StatusConflict, "changed")
+		b.writeWebsiteMaterials(w, r, http.StatusConflict, "changed", nil, "")
 	default:
 		b.triageError(w, r, err)
 	}
