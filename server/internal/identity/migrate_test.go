@@ -807,9 +807,12 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
 
 func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, `DROP FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid);
+	fixtureExec(t, owner, `DROP TRIGGER portal_remove_withdrawn_website_materials ON public.portal_order_withdrawals;
+ DROP FUNCTION public.portal_remove_withdrawn_website_materials();
+ DROP TABLE public.portal_website_materials;
+ DROP FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid);
  DROP TABLE public.portal_project_content_inventory;
- DELETE FROM portal_schema_version WHERE version=145;`)
+ DELETE FROM portal_schema_version WHERE version IN (145,146);`)
 }
 
 func rewindNewsShownFixture(t *testing.T, owner *pgxpool.Pool) {

@@ -683,6 +683,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		}
 	}
 	if receipt.Ordered {
+		if receipt.Product == "website" && b.foundation.websiteMaterialsReady(ctx) {
+			if page.MaterialsOffered, err = websiteMaterialsOffered(ctx, b.foundation.pool, id, client); err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 		agreement, agreementErr := b.foundation.readCustomerOrderAgreement(ctx, p, client, id)
 		if agreementErr != nil {
 			b.triageError(w, r, agreementErr)
@@ -755,6 +761,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
 		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
 		(page.HoursOffered && !b.foundation.hoursReady(ctx)) ||
+		(page.MaterialsOffered && !b.foundation.websiteMaterialsReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return
@@ -822,6 +829,7 @@ type requestPageData struct {
 	CodeOffered       bool // the customer can download the project's code
 	NewsOffered       bool // the customer can write news for the website
 	HoursOffered      bool // the customer can change the website opening hours
+	MaterialsOffered  bool // the customer can save materials for the website order
 	View, FormError   string
 	InputErrors       requestInputErrors
 	Request           projectRequest

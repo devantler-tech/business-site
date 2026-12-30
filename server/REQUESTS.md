@@ -414,6 +414,20 @@ other features do not wait for an unreleased one. The queue can serve features
 only while `portal-work-queue`, `portal-pace-work` and the proposal settings
 are on. A worker also needs a repository recorded for the selected project.
 
+## Website materials
+
+A member of the workspace can open the website order and save the business
+description, services, public contact details and other text in Danish or
+English. Every field is optional. Saving the same text twice keeps one draft.
+A stale edit asks the customer to review the current text before saving again.
+
+The separate `portal-website-materials` flag (`PORTAL_WEBSITE_MATERIALS_FLAG`)
+defaults to off. This first step stores the editable text in the workspace.
+Website orders continue to show the existing email address for logos and photos.
+The draft is removed on withdrawal or 30 days after completion. Apply
+[migration v146](MIGRATIONS.md#v146-stores-a-draft-of-the-website-text) before
+deploying the runtime.
+
 ## Agent rules
 
 What a change to this area must preserve. [AGENTS.md](AGENTS.md#area-rules) indexes the other areas

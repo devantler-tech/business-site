@@ -1111,3 +1111,11 @@ append-only revision for an existing hosting entitlement. The runtime can insert
 the operator-scoped read function. It gets no direct read, update or deletion grant on the inventory
 table. If the entitlement is removed, its inventory is removed with it. The migration turns on no
 feature.
+
+## v146 stores a draft of the website text
+
+Apply v146 to both stores before deploying the runtime. An existing order starts
+with no draft. The runtime may read the draft, insert it and replace its text and
+revision. It cannot change which order owns it or delete it. A withdrawal removes
+the draft in the same transaction. The retention job removes drafts 30 days
+after a completed delivery. Removing an order also removes its draft.

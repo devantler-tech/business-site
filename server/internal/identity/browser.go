@@ -58,7 +58,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -220,6 +220,10 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				// smaller than 2 MB before it sends it.
 				limit = (256 + 2048) * 1024
 				withFile = strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
+			}
+			if materialsID, materialsForm := strings.CutSuffix(requestPath, "/materials"); r.Method == http.MethodPost && requestPrefix && materialsForm && opaqueRequestID.MatchString(materialsID) {
+				// Four 1,000-character fields can encode each code point as twelve bytes.
+				limit = 50 * 1024
 			}
 			if r.URL.Path == hostingNoticePath || r.URL.Path == issueReportPath {
 				// The explanation and the exact address may contain encoded Unicode.
@@ -555,6 +559,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/news/removal", b.submitNewsRemoval)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/hours", b.showOpeningHours)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/hours", b.submitOpeningHours)
+	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/materials", b.showWebsiteMaterials)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/materials", b.submitWebsiteMaterials)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/edit", b.editRequest)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/edit", b.submitRequestRevision)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/agreement", b.downloadOrderAgreement)
