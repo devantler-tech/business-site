@@ -20,7 +20,7 @@ const websiteMaterialsLimit = 1000
 var errWebsiteMaterialsChanged = errors.New("website materials changed")
 
 // The English checklist's visibleFrom also schedules its Danish translation.
-var websiteMaterialsGuidePublished = time.Date(2027, time.January, 5, 7, 0, 0, 0, copenhagen)
+var websiteMaterialsGuidePublished = time.Date(2027, time.January, 19, 7, 0, 0, 0, copenhagen)
 
 type websiteMaterials struct {
 	Business, Services, Contact, Other string

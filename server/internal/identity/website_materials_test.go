@@ -168,7 +168,7 @@ func TestWebsiteMaterialsCompletionTemplate(t *testing.T) {
 
 func TestWebsiteMaterialsBuyerGuide(t *testing.T) {
 	const slug = "what-to-have-ready-before-you-order-a-website"
-	const scheduled = "2027-01-05T07:00:00+01:00"
+	const scheduled = "2027-01-19T07:00:00+01:00"
 	article, err := os.ReadFile("../../../src/content/docs/blog/" + slug + ".md")
 	if err != nil {
 		t.Fatal(err)
