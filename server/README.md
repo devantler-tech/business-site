@@ -721,7 +721,8 @@ GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -coun
 commerce_tests='^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
 requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
@@ -742,8 +743,8 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs sixteen complementary module-wide cohorts covering core,
-orders and Pace, payments, offers with project progress and code, requests and appointments, work, work leases, private access, agreements and billing evidence, privacy retention,
+The ordinary suite runs seventeen complementary module-wide cohorts covering core,
+orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work leases, private access, agreements and billing evidence, privacy retention,
 operator, operator requests and offers, contact and migration, preview, journeys and the identity broker.
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
@@ -755,8 +756,8 @@ including browser sessions and membership boundaries. The flows job uses four
 independent runners with separate disposable databases and ten-minute budgets.
 Its flows runner verifies work, work leases and private access in separate processes.
 The billing runner verifies agreements with billing evidence, privacy retention, payments, and offers with project
-progress and code in separate processes. Tests named as sentences ("A …", "The …") run with the last of these. The operator runner verifies operator tests, operator requests and offers, and contact and migration
-tests in separate processes. The preview runner runs orders with Pace in one process and requests and
+progress and code in separate processes. Tests named "The …" run with the last of these. The operator runner verifies operator tests, operator requests and offers, contact and migration
+tests, and tests named "A …" in separate processes. The preview runner runs orders with Pace in one process and requests and
 appointments in another, alongside service and operator preview parity, portal
 journeys, invitations and review delivery. The cohort
 verifier checks each runner's results against the complete compiled inventory. Packaging and

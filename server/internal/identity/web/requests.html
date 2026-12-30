@@ -241,7 +241,7 @@
         {{if eq .Lang "da"}}Jeg beder om, at arbejdet begynder med det samme, inden fortrydelsesfristens udløb, og jeg forstår, at fortrydelsesretten ophører, når arbejdet er helt udført.{{else}}I ask for work to begin right away, before the withdrawal period ends, and understand that my right to withdraw ends once the work is fully completed.{{end}}
       </label>
     </p>
-    <p id="project-start-withdrawal" class="request-brief">{{if eq .Lang "da"}}Hvis du fortryder, efter at arbejdet er begyndt, betaler du for det arbejde, der er udført, indtil du fortryder. Resten får du tilbage.{{else}}If you withdraw after work has started, you pay for the work done until you withdraw. I refund the rest.{{end}}</p>
+    <p id="project-start-withdrawal" class="request-brief">{{if eq .Lang "da"}}Hvis du fortryder, efter at arbejdet er begyndt, betaler du for det arbejde, der er udført, indtil du fortryder. Resten får du tilbage.{{else}}If you withdraw after work has started, you pay for the work done until you withdraw. I refund the rest.{{end}}{{if .OrderMonthlyWithPaceDKK}} {{if eq .Lang "da"}}Et færdigt projekt ophæver ikke din ret til at fortryde hosting eller Pace.{{else}}A completed project does not end your right to withdraw from hosting or Pace.{{end}}{{end}}</p>
     {{with .CheckoutPace}}
     <p class="order-consent">
       <label for="checkout-pace-early-start">
@@ -618,7 +618,8 @@
   <li>{{if eq .Lang `da`}}Du får en ordrebekræftelse på e-mail med aftalen og vilkårene.{{else}}You receive an order confirmation by email with the agreement and its terms.{{end}}</li>
 </ol>
 {{- $methods := and .InvoiceOption .CardOption}}{{$change := or .AddonChoices $methods}}
-<p>{{if eq .Lang `da`}}Indtil du bestiller, kan du rette fejl: {{if $change}}Skift {{if .AddonChoices}}tilvalg{{if $methods}} og {{end}}{{end}}{{if $methods}}betalingsmåde{{end}} på bestillingssiden, <a href="{{root}}/contact?lang={{.Lang}}">ret dine kontaktoplysninger</a>{{else}}<a href="{{root}}/contact?lang={{.Lang}}">Ret dine kontaktoplysninger</a>{{end}}, eller bed om et nyt tilbud, hvis omfang eller pris skal ændres.{{else}}Until you place the order, you can correct mistakes: {{if $change}}change {{if .AddonChoices}}add-ons{{if $methods}} and {{end}}{{end}}{{if $methods}}the payment method{{end}} on the order page, {{end}}<a href="{{root}}/contact?lang={{.Lang}}">edit your contact details</a>, or ask for a revised proposal to change the scope or price.{{end}}</p>
+{{- $contact := or .ContactEditURL (printf "%s/contact?lang=%s" root .Lang)}}
+<p>{{if eq .Lang `da`}}Indtil du bestiller, kan du rette fejl: {{if $change}}Skift {{if .AddonChoices}}tilvalg{{if $methods}} og {{end}}{{end}}{{if $methods}}betalingsmåde{{end}} på bestillingssiden, <a href="{{$contact}}">ret dine kontaktoplysninger</a>{{else}}<a href="{{$contact}}">Ret dine kontaktoplysninger</a>{{end}}, eller bed om et nyt tilbud, hvis omfang eller pris skal ændres.{{else}}Until you place the order, you can correct mistakes: {{if $change}}change {{if .AddonChoices}}add-ons{{if $methods}} and {{end}}{{end}}{{if $methods}}the payment method{{end}} on the order page, {{end}}<a href="{{$contact}}">edit your contact details</a>, or ask for a revised proposal to change the scope or price.{{end}}</p>
 {{template "order-confirmation-guidance" .}}
 {{end -}}
 {{define "order-payment-input"}}

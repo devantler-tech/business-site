@@ -56,29 +56,19 @@ func (c *Client) Check(ctx context.Context, policy string) error {
 	if len(reviewed) == 0 {
 		return StepList
 	}
-	answer, err := c.get(ctx, token, "/installation/repositories?per_page=100", "application/vnd.github+json", maxAnswer)
+	reached, err := c.reached(ctx, token)
 	if err != nil {
 		return StepAccess
 	}
-	var reached struct {
-		Total        int `json:"total_count"`
-		Repositories []struct {
-			ID   int64  `json:"id"`
-			Name string `json:"full_name"`
-		} `json:"repositories"`
-	}
-	if json.Unmarshal(answer, &reached) != nil || reached.Total != len(reached.Repositories) {
-		return StepAccess
-	}
 	var numbers []int64
-	for _, repository := range reached.Repositories {
+	for _, repository := range reached {
 		numbers = append(numbers, repository.ID)
 	}
 	slices.Sort(numbers)
 	if !slices.Equal(numbers, reviewed) {
 		return StepAccess
 	}
-	for _, repository := range reached.Repositories {
+	for _, repository := range reached {
 		archive, _, err := c.Export(ctx, repository.Name)
 		if err != nil {
 			return StepCode
@@ -88,6 +78,27 @@ func (c *Client) Check(ctx context.Context, policy string) error {
 		}
 	}
 	return nil
+}
+
+type reachedRepository struct {
+	ID   int64  `json:"id"`
+	Name string `json:"full_name"`
+}
+
+// reached gives every repository that the token can read. More than one answer holds are refused.
+func (c *Client) reached(ctx context.Context, token string) ([]reachedRepository, error) {
+	answer, err := c.get(ctx, token, "/installation/repositories?per_page=100", "application/vnd.github+json", maxAnswer)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	var reached struct {
+		Total        int                 `json:"total_count"`
+		Repositories []reachedRepository `json:"repositories"`
+	}
+	if json.Unmarshal(answer, &reached) != nil || reached.Total != len(reached.Repositories) {
+		return nil, ErrUnavailable
+	}
+	return reached.Repositories, nil
 }
 
 func listedRepositories(policy []byte) []int64 {

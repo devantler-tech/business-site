@@ -53,7 +53,7 @@ Some things are not part of the standard website, and it is better to know that 
 - **A contact form, booking and online payment.** All three are possible, and all three cost extra. If you need any of them, your proposal states the price before you accept.
 - **Your domain and external tools.** A domain name, an email service or a paid booking system is billed by its provider. These are extra unless your proposal includes them.
 
-None of this is hidden. Your proposal lists the scope, the schedule and one price, in writing, before any work starts.
+Before work starts, you get a written proposal. It lists the scope, the schedule, the project price and any monthly price.
 
 ## Decide about hosting early
 
@@ -66,13 +66,14 @@ Neither choice is wrong. It is worth deciding early, because it changes what the
 ## What happens after you write
 
 1. **A free first conversation.** We go through your five answers by email.
-2. **A written proposal.** You get the scope, the schedule and the fixed price.
-3. **You review and accept it.** The proposal is in the client portal, and nothing starts before you accept it.
-4. **You follow the work.** You see the site take shape and can react early.
+2. **A written proposal.** You see the project price and any monthly price.
+3. **You review the proposal.** If it suits you, accept it in the client portal.
+4. **You place your order.** Review the order in the portal and select “Order with obligation to pay”.
+5. **You follow the work.** You see the site take shape and can react early.
 
 ## Next step
 
-Write down your five answers and send them. The first conversation is free and commits you to nothing.
+On the website offer page, select “Ask about a website by email”. The email opens with different questions. Paste your five answers below them. The first conversation is free and commits you to nothing.
 
 You can also read [everything about a fixed-price website](https://devantler.tech/websites/) first.
 

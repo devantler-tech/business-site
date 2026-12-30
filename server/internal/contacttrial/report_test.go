@@ -174,17 +174,14 @@ func TestInvalidEvidenceCannotProduceReport(t *testing.T) {
 				t.Fatal(err)
 			}
 			input, output := filepath.Join(dir, "evidence.json"), filepath.Join(dir, "report")
-			if err = os.WriteFile(input, data, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			var diagnostic bytes.Buffer
-			if contacttrial.Execute([]string{"--input", input, "--output", output}, &diagnostic) == 0 {
+			status, diagnostic := runReport(t, input, output, data)
+			if status == 0 {
 				t.Fatal("invalid or incomplete evidence produced success")
 			}
-			if _, err = os.Stat(output); !os.IsNotExist(err) {
+			if _, err := os.Stat(output); !os.IsNotExist(err) {
 				t.Fatal("invalid evidence produced a report directory")
 			}
-			if strings.Contains(diagnostic.String(), input) || strings.Contains(diagnostic.String(), "fictional-private-marker") {
+			if strings.Contains(diagnostic, input) || strings.Contains(diagnostic, "fictional-private-marker") {
 				t.Fatal("diagnostic exposed raw input")
 			}
 		})
@@ -322,18 +319,24 @@ func executeEvidence(t *testing.T, e map[string]any) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(input, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var diagnostic bytes.Buffer
-	if contacttrial.Execute([]string{"--input", input, "--output", output}, &diagnostic) != 0 {
-		t.Fatalf("analysis failed: %s", diagnostic.String())
+	if status, diagnostic := runReport(t, input, output, data); status != 0 {
+		t.Fatalf("analysis failed: %s", diagnostic)
 	}
 	report, err := os.ReadFile(filepath.Join(output, "timing-report.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return report
+}
+
+func runReport(t *testing.T, input, output string, data []byte) (int, string) {
+	t.Helper()
+	if err := os.WriteFile(input, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var diagnostic bytes.Buffer
+	status := contacttrial.Execute([]string{"--input", input, "--output", output}, &diagnostic)
+	return status, diagnostic.String()
 }
 
 func firstTrial(e map[string]any) map[string]any { return e["trials"].([]any)[0].(map[string]any) }

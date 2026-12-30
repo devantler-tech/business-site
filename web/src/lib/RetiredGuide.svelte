@@ -14,4 +14,4 @@
   <noscript><meta http-equiv="refresh" content={`0;url=${guide.destination}${guide.fallback}`} /></noscript>
 </svelte:head>
 
-<p>This page has moved. <a href={`${guide.destination}${guide.fallback}`}>Continue to {guide.name}</a>.</p>
+<main><p>This page has moved. <a href={`${guide.destination}${guide.fallback}`}>Continue to {guide.name}</a>.</p></main>

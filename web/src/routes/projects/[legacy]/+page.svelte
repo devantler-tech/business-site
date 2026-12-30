@@ -9,4 +9,4 @@
   <script src={redirectScript} data-destination="/projects/" data-fallback={data.fallback}></script>
   <noscript><meta http-equiv="refresh" content={`0;url=/projects/${data.fallback}`} /></noscript>
 </svelte:head>
-<p>The project catalogue has moved. <a href={`/projects/${data.fallback}`}>Continue to Projects</a>.</p>
+<main><p>The project catalogue has moved. <a href={`/projects/${data.fallback}`}>Continue to Projects</a>.</p></main>

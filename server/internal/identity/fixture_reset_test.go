@@ -103,3 +103,35 @@ func TestFixtureResetClearsEveryRelation(t *testing.T) {
 		}
 	}
 }
+
+// Exercise both the unchanged-ledger reset and the historical fixture path.
+func TestFixtureRestoresMigrationAndGrants(t *testing.T) {
+	fixtureDB(t)
+	owner := migrationDB(t)
+	ctx := t.Context()
+	fixtureExec(t, owner, `REVOKE SELECT ON portal_contacts FROM portal_runtime;
+ GRANT SELECT ON portal_preview_receipts TO portal_runtime`)
+	runtime := fixtureDB(t)
+	var clean bool
+	if err := runtime.QueryRow(ctx, `SELECT has_table_privilege('portal_contacts','SELECT')
+ AND NOT has_table_privilege('portal_preview_receipts','SELECT')`).Scan(&clean); err != nil || !clean {
+		t.Fatal("fixture did not restore the runtime grants", err)
+	}
+
+	rewindPaceReleasesFixture(t, owner)
+	runtime = fixtureDB(t)
+	if err := CheckSchemaCurrent(ctx, runtime); err != nil {
+		t.Fatal("fixture did not restore the migration history", err)
+	}
+	if _, err := runtime.Exec(ctx, "SELECT seq FROM portal_card_refund_observations LIMIT 0"); err != nil {
+		t.Fatal("fixture did not restore the table and its read grant", err)
+	}
+
+	// The last version alone cannot detect an altered earlier checksum.
+	fixtureExec(t, owner, "UPDATE portal_schema_version SET checksum='changed' WHERE version=1")
+	current, err := fixtureSchemaCurrent(ctx, owner)
+	fixtureExec(t, owner, "UPDATE portal_schema_version SET checksum=$1 WHERE version=1", migrationChecksum(schema))
+	if err != nil || current {
+		t.Fatal("fixture did not detect a changed migration", err)
+	}
+}

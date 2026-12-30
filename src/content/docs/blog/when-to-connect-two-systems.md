@@ -72,6 +72,6 @@ So start with one task and one direction: from here to there. Add the next one w
 
 ## Next step
 
-Write down the task in three lines: what happens today, which two systems it is about, and how often you do it. Send them to me. The first conversation is free, and if a setting or a ready-made connection is enough, I'll say so.
+Tell me how the task works today. Which system should send the information, and which one should receive it? You can also say when you need it ready. The first conversation is free. If a setting or a ready-made connection is enough, I'll say so.
 
 [Describe your workflow](https://devantler.tech/integrations/)

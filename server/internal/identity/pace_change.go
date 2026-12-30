@@ -160,16 +160,28 @@ func (o projectOrder) cardPaceNeedsConfirmation(now time.Time) bool {
 	})
 }
 
-// overchargedFrom reports whether a month still holds more than its price
-// without the withdrawn Pace, after any refunds Stripe has reported.
-func (o projectOrder) overchargedFrom(first time.Time) bool {
+// overchargedPace reports whether Stripe still holds money for this withdrawal.
+func (o projectOrder) overchargedPace(withdrawn orderPaceChange) bool {
 	return slices.ContainsFunc(o.Charges, func(c orderCharge) bool {
 		month, err := time.Parse("2006-01", c.Period)
-		if err != nil || month.Before(first) || c.State != "settled" || c.Reversal != "" {
+		if err != nil || month.Before(withdrawn.EffectiveMonth) || c.State != "settled" || c.Reversal != "" {
 			return false
 		}
 		price, _ := o.monthlyPricing(c.Period)
-		return c.GrossMinor-c.ReturnedMinor > price
+		if c.GrossMinor-c.ReturnedMinor <= price {
+			return false
+		}
+		// A customer can order the same tier twice for the same month.
+		// Match the original charge to the latest agreement for that tier.
+		base, _ := o.withoutPace(month)
+		for i := len(o.PaceChanges) - 1; i >= 0; i-- {
+			plan := o.PaceChanges[i]
+			start := plan.billingMonth()
+			if !start.IsZero() && !start.After(month) && base+plan.AddonMinor == c.GrossMinor {
+				return plan.ID == withdrawn.ID
+			}
+		}
+		return false
 	})
 }
 
@@ -305,7 +317,7 @@ func (o projectOrder) PaceRefunds() []orderPaceChange {
 		if o.Collection == "invoice" && c.startedBy(o, *c.Withdrawn) {
 			return false
 		}
-		return !o.overchargedFrom(c.EffectiveMonth)
+		return !o.overchargedPace(c)
 	})
 }
 
