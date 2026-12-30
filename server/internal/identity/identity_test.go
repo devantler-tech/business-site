@@ -248,7 +248,7 @@ GRANT SELECT,INSERT ON portal_review_invitation_opt_outs TO portal_runtime;
 GRANT SELECT,INSERT ON portal_issue_reports TO portal_runtime;
 GRANT SELECT,INSERT,DELETE ON portal_returned_emails,portal_asked_kinds TO portal_runtime;
 GRANT SELECT,INSERT,DELETE,UPDATE(day,texts,version,saved_at,picture,picture_name) ON portal_news_posts TO portal_runtime;
-GRANT SELECT,INSERT,UPDATE(languages,website,shown_at,weekly_hours,hours_revision) ON portal_news_sites TO portal_runtime;
+GRANT SELECT,INSERT,UPDATE(languages,website,shown_at,weekly_hours,hours_revision,other_days) ON portal_news_sites TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(revision,business,services,contact,other) ON portal_website_materials TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(address,revision,checked_at,result,failed_since,down,incident) ON portal_hosted_websites TO portal_runtime;
 GRANT SELECT,INSERT,DELETE,UPDATE(code_digest,confirmed_at,state,failed_attempts,retry_at) ON portal_sign_up_requests TO portal_runtime;

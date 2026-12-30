@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words åbningstiderne tiderne slutte dagens overlappe lukker åbningstider hjemmesiden lukket perioder klokkeslæt midnat slutter overlapper åbner igen nyeste ændret felter udfyld åbent spar */}}
+<!doctype html>{{/* cspell:words åbningstiderne tiderne slutte dagens overlappe lukker åbningstider hjemmesiden lukket perioder klokkeslæt midnat slutter overlapper åbner igen nyeste ændret felter udfyld åbent spar andre dage dagen tilføj helligdag helligdage ferie kortere anderledes juleaften fjern vælg plads højst dagene havde frem ugens tilføje åbningstid */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1">
@@ -8,9 +8,7 @@
   </div>
   {{if .Problem}}<p role="alert" class="form-error">
     {{if eq .Problem "changed"}}{{if eq .Lang "da"}}Åbningstiderne er ændret. Du ser den nyeste uge her. Ret tiderne, og prøv igen.{{else}}The hours changed while this form was open. Review the current week below before saving again.{{end}}
-    {{else if eq .Problem "order"}}{{if eq .Lang "da"}}En periode skal slutte efter den åbner.{{else}}The closing time must be after the opening time.{{end}}
-    {{else if eq .Problem "overlap"}}{{if eq .Lang "da"}}Dagens to perioder må ikke overlappe.{{else}}The two periods on the same day must not overlap.{{end}}
-    {{else}}{{if eq .Lang "da"}}Udfyld begge klokkeslæt for hver periode, eller lad begge felter stå tomme.{{else}}Enter both times for each period, or leave both fields blank.{{end}}{{end}}
+    {{else}}{{template "hours-problem" (.Wrong .Problem)}}{{end}}
   </p>{{end}}
   <p id="hours-help">{{if eq .Lang "da"}}Brug 24-timers tid, f.eks. 09:00. Skriv 24:00, hvis en periode slutter ved midnat. Lad alle felter stå tomme, hvis der er lukket den dag.{{else}}Use 24-hour times such as 09:00. Enter 24:00 for a period that ends at midnight. Leave every field blank on a closed day.{{end}}</p>
   <form class="contact-form request-form" method="post" action="{{.Path}}" aria-describedby="hours-help">
@@ -32,5 +30,60 @@
     {{end}}
     <button type="submit">{{if eq .Lang "da"}}Gem åbningstider{{else}}Save opening hours{{end}}</button>
   </form>
+  <section aria-labelledby="other-days">
+    <h2 id="other-days">{{if eq .Lang "da"}}Dage med andre åbningstider{{else}}Days with other opening hours{{end}}</h2>
+    {{if .OtherProblem}}<p role="alert" class="form-error">
+      {{if eq .OtherProblem "changed"}}{{if eq .Lang "da"}}Dagene er ændret, mens du havde siden åben. Se listen, og prøv igen.{{else}}The days changed while this page was open. Check the list and try again.{{end}}
+      {{else if eq .OtherProblem "date"}}{{if eq .Lang "da"}}Vælg en dag fra i dag og højst to år frem.{{else}}Choose a day from today and up to two years ahead.{{end}}
+      {{else if eq .OtherProblem "taken"}}{{if eq .Lang "da"}}Dagen er her allerede. Fjern den først, hvis den skal være anderledes.{{else}}That day is already here. Remove it first to change it.{{end}}
+      {{else if eq .OtherProblem "full"}}{{if eq .Lang "da"}}Der er ikke plads til flere dage. Fjern en først.{{else}}There is no room for more days. Remove one first.{{end}}
+      {{else if eq .OtherProblem "reason"}}{{if eq .Lang "da"}}Skriv hvorfor med højst 60 tegn.{{else}}Say why in up to 60 characters.{{end}}
+      {{else}}{{template "hours-problem" (.Wrong .OtherProblem)}}{{end}}
+    </p>{{end}}
+    {{if not .Saved}}<p>{{if eq .Lang "da"}}Gem først ugens åbningstider. Så kan du tilføje helligdage og andre dage, der er anderledes.{{else}}Save the usual week first. Then you can add holidays and other days that differ.{{end}}</p>{{else}}
+    {{$remove := "Remove"}}{{if eq .Lang "da"}}{{$remove = "Fjern"}}{{end}}
+    {{range .Other}}
+    <article class="work-history-item">
+      <h3><time datetime="{{.Date}}">{{.Date}}</time>: {{.Reason $.Lang}}</h3>
+      <p>{{range $i, $period := .Periods}}{{if $i}}, {{end}}{{.Start}}–{{.End}}{{else}}{{if eq $.Lang "da"}}Lukket{{else}}Closed{{end}}{{end}}</p>
+      <form method="post" action="{{$.Path}}/days/removal">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="lang" value="{{$.Lang}}">
+        <input type="hidden" name="date" value="{{.Date}}">
+        <input type="hidden" name="entry" value="{{.ID}}">
+        <button type="submit" aria-label="{{$remove}} {{.Date}}">{{$remove}}</button>
+      </form>
+    </article>
+    {{end}}
+    <p id="other-help">{{if eq .Lang "da"}}Tilføj en helligdag, en ferie eller en dag med kortere åbningstid. Lad tiderne stå tomme, hvis der er lukket.{{else}}Add a public holiday, a day off or a day with shorter hours. Leave the times blank if you are closed.{{end}}</p>
+    <form class="contact-form request-form" method="post" action="{{.Path}}/days" aria-describedby="other-help">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <label>{{if eq .Lang "da"}}Dato{{else}}Date{{end}}
+        <input type="date" name="date" value="{{.OtherForm.Date}}" min="{{.Today}}" max="{{.LastOtherDay}}" required>
+      </label>
+      {{range $period, $times := .OtherForm.Periods}}
+      <label>{{if eq $.Lang "da"}}Åbner{{else}}Opens{{end}} {{if eq $period 0}}1{{else}}2{{end}}
+        <input type="text" name="start-{{$period}}" value="{{$times.Start}}" maxlength="5" pattern="[0-9]{2}:[0-9]{2}" placeholder="09:00">
+      </label>
+      <label>{{if eq $.Lang "da"}}Lukker{{else}}Closes{{end}} {{if eq $period 0}}1{{else}}2{{end}}
+        <input type="text" name="end-{{$period}}" value="{{$times.End}}" maxlength="5" pattern="[0-9]{2}:[0-9]{2}" placeholder="17:00">
+      </label>
+      {{end}}
+      {{$both := gt (len .OtherForm.Reasons) 1}}
+      {{range .OtherForm.Reasons}}
+      {{$reasonExample := "Christmas Eve"}}{{if eq .Language "da"}}{{$reasonExample = "Juleaften"}}{{end}}
+      <label>{{if eq $.Lang "da"}}Hvorfor?{{else}}Why?{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
+        <input type="text" name="reason-{{.Language}}" value="{{.Text}}" lang="{{.Language}}" maxlength="120" data-character-limit="60" required placeholder="{{$reasonExample}}" aria-invalid="{{.BadText}}">
+      </label>
+      {{end}}
+      <button type="submit">{{if eq .Lang "da"}}Tilføj dagen{{else}}Add the day{{end}}</button>
+    </form>{{end}}
+  </section>
   <a class="back" href="{{.Back}}?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til projektet{{else}}Back to the project{{end}}</a>
 </main>{{template "portal-footer" .}}
+{{define "hours-problem"}}
+    {{- if eq .Problem "order"}}{{if eq .Lang "da"}}En periode skal slutte efter den åbner.{{else}}The closing time must be after the opening time.{{end}}
+    {{- else if eq .Problem "overlap"}}{{if eq .Lang "da"}}Dagens to perioder må ikke overlappe.{{else}}The two periods on the same day must not overlap.{{end}}
+    {{- else}}{{if eq .Lang "da"}}Udfyld begge klokkeslæt for hver periode, eller lad begge felter stå tomme.{{else}}Enter both times for each period, or leave both fields blank.{{end}}{{end}}
+{{- end}}

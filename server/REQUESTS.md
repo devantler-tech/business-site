@@ -269,8 +269,14 @@ cannot replace another member’s changes.
 The website fetches the week at `GET /portal/news/{address}/hours`, beside its posts. The answer is
 `{"week": […]}`, with Monday first. Each day lists its open periods in order and is empty when it is
 closed. The week is empty until somebody saves one. It needs no sign-in, because opening hours are public, and it
-stops when the flag is off or the hosting ends. Days with other hours
-than usual are not in the portal yet. The website's own part is in the application template (business-site#2034).
+stops when the flag is off or the hosting ends. The website's own part
+is in the application template (business-site#2034).
+
+Below the week a member can add up to 40 days with other hours, such as a public holiday, from today and two years
+ahead. Each has its date, up to two periods or none when it is closed, and the reason in every language of the
+website. To change a day, remove it and add it again. The website gets them as `"days": [{"date": …, "periods": […],
+"texts": {…}}]`. Until the first one is saved, `days` is left out, so a website keeps the days it has itself. A day
+that has passed is dropped with the next change.
 
 ## Download the code of a delivered project
 
