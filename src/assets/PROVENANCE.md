@@ -139,6 +139,21 @@ schedule, invitation code or private URL appears in the image. These substitutio
 application changes and are not deployed. The card identifies this as an anonymized demo;
 Astro emits responsive thumbnails and links the original anonymous capture for enlargement.
 
+## `film/`
+
+The silent 30-second film on the front page (#2181), made on 2026-12-30. It comes in English and Danish,
+wide for computers and tall for phones, each as AV1 and H.264 with a still picture from the film.
+
+- **What is real:** the portal screens are drawn from this repository's own templates, texts and styles at
+  `482763b`. The film leaves out parts of each page so that the rest can be read.
+- **What is made up:** Corner Bakery / Hjørnebageriet, its website, request and acceptance. It is no customer,
+  and the page says so.
+- **Pictures:** the counter, the bread and the buns were generated with OpenAI's image tool. They show no
+  real place, person or product.
+- **To change it:** `film/film-source.zip` holds the source, the storyboard with every word and picture
+  prompt, and a README with the two build commands. The site does not use the archive. Change the film when
+  the portal's request, approval or project page no longer looks like it.
+
 ## `brand/`
 
 The Devantler Tech logo the maintainer approved on 2026-11-15, as vector source files. The

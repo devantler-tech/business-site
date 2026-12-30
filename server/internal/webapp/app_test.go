@@ -204,6 +204,23 @@ func TestHashedAssetsAreKept(t *testing.T) {
 	}
 }
 
+// TestFilmsPlayInEveryBrowser keeps the type Safari needs, and the parts of a file it asks for.
+func TestFilmsPlayInEveryBrowser(t *testing.T) {
+	files := publicFixture()
+	files["_app/immutable/assets/film.abc123.mp4"] = &fstest.MapFile{Data: []byte("moving pictures")}
+	a, err := Load(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/_app/immutable/assets/film.abc123.mp4", nil)
+	r.Header.Set("Range", "bytes=0-5")
+	w := httptest.NewRecorder()
+	a.Handler(nil).ServeHTTP(w, r)
+	if w.Code != 206 || w.Body.String() != "moving" || w.Header().Get("Content-Type") != "video/mp4" {
+		t.Fatalf("status %d, body %q, type %q", w.Code, w.Body, w.Header().Get("Content-Type"))
+	}
+}
+
 // cspell:words fundet
 func TestPublicNotFoundKeepsLocale(t *testing.T) {
 	files := publicFixture()

@@ -79,7 +79,6 @@ async function worker() {
 
   for (const doc of queue) {
     current = doc;
-    const home = isPublic && ["/", "/da/"].includes(doc.Name);
     const path = isPublic ? doc.Name : "/portal/?lang=" + doc.Language;
     await page.goto(origin + path);
     await page.evaluate(() => document.fonts.ready);
@@ -118,11 +117,8 @@ async function worker() {
     }
     for (const [error, example] of issues) {
       const report = [doc.Name, example, error].join(" ");
-      if (home) console.warn("Home (#1670), report only", report);
-      else {
-        failures.push(report);
-        console.error(report);
-      }
+      failures.push(report);
+      console.error(report);
     }
     if (++completed % 20 === 0) console.log(completed, "documents checked");
   }

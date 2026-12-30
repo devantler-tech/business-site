@@ -1,5 +1,4 @@
 <script lang="ts">
-  import "#lib/supporting.css";
   import { withdrawalCopy } from "../../../src/components/business/business-copy";
   import Shell from "./Shell.svelte";
   import StatisticsConsent from "./StatisticsConsent.svelte";
