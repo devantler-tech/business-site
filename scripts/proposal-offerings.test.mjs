@@ -61,6 +61,15 @@ test('the portal sells exactly the published add-ons at the published prices', (
   assert.deepEqual(catalogue.addons, JSON.parse(JSON.stringify(standardAddons)));
 });
 
+test('the delivery guide links every website add-on to instructions or an issue', () => {
+  const rows = readFileSync(new URL('../server/DELIVERY.md', import.meta.url), 'utf8').split('\n');
+  for (const { id, offerings } of catalogue.addons) {
+    if (!offerings.includes('website')) continue;
+    const row = rows.find(line => line.startsWith(`| \`${id}\` | `));
+    assert.ok(row?.includes('](') || row?.includes(']['), `Missing delivery link for ${id}`);
+  }
+});
+
 // cspell:words månedens højeste niveau
 test('the Pace catalogue explains priority and separate payments across projects', () => {
   for (const [lang, wait, share, payment, level] of [

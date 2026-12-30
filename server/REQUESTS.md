@@ -1,5 +1,7 @@
 # Private project requests
 
+For an approved website order, follow [Deliver a website](DELIVERY.md).
+
 An invited client can send a free website, web-app, service or other brief, revisit its
 receipt and see up to 50 recent requests. Older receipt links remain usable.
 This is source functionality behind **two closed release gates**, not live

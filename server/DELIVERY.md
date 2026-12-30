@@ -1,0 +1,150 @@
+# Deliver a website
+
+Start after [work selection][selection]. Open the same request under **Project
+requests** for the operator and **Your project requests** for the customer.
+The proposal takes precedence over the [terms]. Private customers keep their
+statutory rights. Stop if a required check fails or a control is missing.
+
+To [rehearse locally][try], replace the Go example with
+`scripts/scaffold.sh svelte-site-form`. Continue at step 3 with local files.
+Use [a local post][post] and the starter's test mailbox. Skip remote steps.
+
+## 1. Check when work can begin
+
+| On the request | Check before starting |
+| --- | --- |
+| **Client acceptance** | Match **Current acceptance** to the **Offer version** in **Order reference**. Check the agreed pages, hosting and extras against the [offer](https://devantler.tech/websites/). |
+| **Order and billing** | Look for an **Order ID** after [Order with obligation to pay](BILLING.md#orders-one-collection-path). Check **Order confirmation** shows **sent** for the [original agreement](WORK-ELIGIBILITY.md#current-evidence) with terms and withdrawal form. This confirms acceptance by the mail service. |
+| **Accepted proposal** | Verify the first required charge is **paid** in full with no refund, dispute or withdrawal. Resolve any [VAT check](BILLING.md#customers-in-other-eu-countries). |
+| Start | Respect the schedule and [advertised start](https://devantler.tech/). New orders require an express request to start within the withdrawal period. With it, work can begin once these checks pass. For an older **No early start** order, wait for [eligibility](WORK-APPROVALS.md#exact-evidence-and-lifetime) after that period. |
+| **Agreed delivery** | Check both pages for the [order date in Denmark plus agreed calendar days](REQUESTS.md#operator-review). Waiting for payment or input does not reset it. If late, tell the customer when to expect the site. |
+
+## 2. Create and record the repository
+
+For the confirmed order, propose a private [repository definition][repos].
+Use the [template field][example] for `devantler-tech/application-template`.
+Follow the [repository guide][create]. Verify privacy and template files.
+Under [Project repository][repo] enter the name and choose **Save repository**.
+Reopen to check it. Arrange [download access][code] and verify the daily check.
+
+## 3. Start the site and show progress
+
+- With the repository saved, select **Work in progress** in **Project updates**,
+  then **Publish update**. Check the customer page. Name missing material
+  under [Waiting for your input][updates].
+- Collect the logo, text, translations and photos by email with the order
+  number. [Saved text](REQUESTS.md#website-materials) is a draft.
+- In a fresh clone [run `scripts/scaffold.sh <stack>`][scaffold] once. Choose
+  `svelte-site` unless the list below calls for a form or payments.
+  Use `--tenancy` only for our hosting. Verify the printed name, stack and
+  tenant choice. Follow [Website starter][site] for address, pages, pictures,
+  sharing image and privacy text.
+
+## 4. Check the ordered extras
+
+Match the [order](BILLING.md#add-ons). Monthly extras require hosting.
+Resolve gaps before counting an extra as delivered. For a payment site,
+finish the text and turn off draft mode before generating the sharing image.
+
+| Add-on | Where to start and what to verify |
+| --- | --- |
+| `contact-form` | [svelte-site-form](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site-form/docs/CONTACT-FORM.md) sends to the agreed mailbox. Check receipt. An outside host needs Node and its own sender. |
+| `payments` | [svelte-site-payments](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site-payments/docs/PAYMENTS.md#setup) includes the form. It needs the seller's terms and Stripe account. Check a sandbox purchase and the seller's email. |
+| `language` | Keep `['da', 'en']` in `src/lib/text.ts` for English with Danish. Use `['da']` for Danish alone. [Add the supplied texts](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md#add-a-language) under `src/lib/text/<language>/`. Check every page and form reply. |
+| `news` | Connect [portal news](REQUESTS.md#news-on-a-customers-website) to the [news workflow](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/NEWS.md#fetch-them-every-hour). Outside hosts must deploy merged posts. Check a picture post and its removal in every language. |
+| `migration` | [Move the approved content](https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/MOVE.md#move-a-website) and check the old addresses reach the right pages. |
+| `seo` | Once live and searchable, follow [search registration][search]. Verify Google ownership and sitemap, and Bing submission. Never promise a ranking. |
+| `statistics` | Check the [processing schedule](https://github.com/devantler-tech/business-site/issues/1501). [Site support](https://github.com/devantler-tech/application-template/issues/480) and [platform setup](https://github.com/devantler-tech/platform/issues/8573) are still open. |
+| `email` | The [platform sender](https://github.com/devantler-tech/platform/blob/main/docs/TENANTS.md#11-sending-email) reaches one owner mailbox. Other recipients need [domain mail](https://github.com/devantler-tech/platform/issues/8949). |
+| `pace-slow` | Verify Slow [Pace](BILLING.md#pace-and-fair-use) on the order. |
+| `pace-medium` | Verify Medium [Pace](BILLING.md#pace-and-fair-use) on the order. |
+| `pace-fast` | Verify Fast [Pace](BILLING.md#pace-and-fair-use) on the order. |
+
+Portal news supports Danish, English or both. Under **News on the website**,
+set **Languages of the website** and **Address of the website**, then **Open
+the news**. Use the full HTTPS feed address for `NEWS_ADDRESS`. Try **Write,
+correct and remove posts** → **Save the post**. Verify publication at the
+chosen host. Test any agreed booking link manually pending [#492][booking].
+
+## 5. Let the customer try it before launch
+
+Set `draft` to `false`. Run the [checks][checks] and inspect [every page][look]
+on phone and desktop. When they pass, put a working HTTPS preview link under
+[Ready for review][updates]. Choose **Publish update** and check access.
+
+The customer chooses **It looks right** or **Please change something** with
+details, then **Send answer**. Check **Answer received**. For corrections,
+return to **Work in progress**, fix, retest and share again. New wishes need
+a new agreement or the customer's chosen Pace.
+
+## 6. Put it online or hand over the files
+
+After review, match the build to the scope. Help connect the
+[customer's own domain](https://devantler.tech/websites/#ready-title).
+
+- **We host.** Check the [processing schedule][schedule]. [Register the
+  tenant][tenant] and declare the [domain][routes]. Verify DNS and certificate
+  support before switching. Stop for [unsupported domains][domains]. Verify
+  the tenant's own [signed release][release] from `cd.yaml` is running. Check
+  HTTPS, a deep link, ordered extras and [monitoring][monitor].
+- **Customer hosts.** [Pack the finished site][files] with content, code and
+  `docs/PUT-ONLINE.md`. Unpack and test it. Send it privately and confirm
+  receipt. Only static sites work by file upload alone. Check any form and
+  automatic news updates at the new host. The customer runs and backs up the
+  site. Maintenance is excluded. Private customers keep statutory update rights.
+
+## 7. Record delivery and complete the order
+
+| On the request | Action and result |
+| --- | --- |
+| **Customer handoff** | Record only work received and usable. For full delivery choose **All of the work**, describe it privately and choose **Record delivered work**. For a [linked change](../docs/adr/0032-client-work-queue.md#stops), review the pull request and use **Confirm customer handoff**. Verify **Delivered to you**. |
+| **Give feedback on the delivery** | Ask for confirmation and final polish. **Send feedback** works once. Verify **Your feedback was received** and **Customer feedback** in the [two views](CUSTOMER-IDENTITY.md#check-the-signed-in-portal). For **There is a problem** or **I have a question**, get details, resolve it and **Mark the answer as dealt with**. Check the date. |
+| **Order and billing** | Once all agreed work is delivered, choose [Mark the whole project complete][end]. Without **It works**, tick the final decision first. It binds businesses only. Check the completion date. Withdrawal ends for fully performed early-start work. Hosting and Pace keep their own rights. |
+| **Download the code** | Check [Download zip file][code] from full handoff onward. It gives source only. Payment transfers our rights in custom code and design under the [terms]. Open source keeps its license. |
+
+## 8. Follow up on hosting
+
+Hosting covers monitoring, backups, fixes, security updates and maintenance.
+Bill in advance from the first of the month after ordering. In Denmark,
+[Pace](BILLING.md#pace-and-fair-use) ordered with the project starts the month
+after completion. Check the emailed month as cards may start later. For later
+orders use **Review monthly price**, then **Order with obligation to pay**.
+[Add a feature][features] carries no fixed date. Agree any higher hosting
+price before work or billing changes.
+
+Under **Review ending hosting**, confirm and choose **End monthly billing**.
+Check the receipt. [Billing ends][end] after the current billing month.
+Verify that charges stop and, for cards, that Stripe confirms the end.
+If we end hosting, give agreed written notice and refund overpayment at once.
+Pace ends with hosting. Cancel features yet to start. Send the agreed free
+content and code zip. Allow at least 30 days to collect content, data and
+code at no cost, with reasonable moving help. Finish exports before
+[removal][offboard]. Verify deletion, including backups within another
+30 days, and confirm it to the customer.
+
+[selection]: https://github.com/devantler-tech/monorepo/blob/main/.claude/guides/work-selection.md#client-requests
+[terms]: https://devantler.tech/terms/
+[repos]: https://github.com/devantler-tech/.github/tree/main/deploy/repositories
+[example]: https://github.com/devantler-tech/.github/blob/main/deploy/repositories/anthropic.yaml
+[create]: https://github.com/devantler-tech/.github/blob/main/deploy/README.md#authoring-changes
+[repo]: REQUESTS.md#the-repository-of-a-project
+[code]: REQUESTS.md#download-the-code-of-a-delivered-project
+[updates]: BILLING.md#what-a-project-waits-for
+[scaffold]: https://github.com/devantler-tech/application-template/blob/main/README.md#create-an-application
+[site]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md
+[search]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/REGISTER.md#for-the-publisher
+[booking]: https://github.com/devantler-tech/application-template/issues/492
+[checks]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md#what-ci-checks
+[look]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md#look-at-every-page
+[schedule]: PROPOSALS.md#prepare-and-compare
+[tenant]: https://github.com/devantler-tech/platform/blob/main/docs/TENANTS.md#5-register-the-tenant-on-the-platform
+[routes]: https://github.com/devantler-tech/platform/blob/main/docs/TENANTS.md#6-provider-overlays--what-may-be-patched-platform-side
+[domains]: https://github.com/devantler-tech/platform/issues/9125
+[release]: https://github.com/devantler-tech/platform/blob/main/docs/TENANTS.md#releases-reach-production-by-themselves
+[monitor]: REQUESTS.md#check-a-hosted-website
+[files]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md#hand-it-over
+[end]: BILLING.md#ending-and-reversing-orders
+[features]: REQUESTS.md#features-for-an-existing-project
+[offboard]: https://github.com/devantler-tech/platform/blob/main/docs/operations/offboard-hosted-project.md
+[try]: https://github.com/devantler-tech/application-template/blob/main/README.md#try-it-locally
+[post]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/NEWS.md#write-a-post
