@@ -899,6 +899,13 @@ const unfold = (within) =>
     for (const details of all) details.open = true;
   });
 
+/** Open the page again and go to one place on it. A new place alone would keep the page from before. */
+async function openAt(page, url, place) {
+  const response = await page.goto(url);
+  await page.goto(url + place);
+  return response;
+}
+
 async function selectedProjectTab(office, target) {
   const selected = await office.locator(".project-tabs a").evaluateAll((links) =>
     links.filter((link) => getComputedStyle(link).boxShadow !== "none").map((link) => link.hash),
@@ -908,7 +915,7 @@ async function selectedProjectTab(office, target) {
 
 /** The operator saves the next version of an offer and shares it with the customer. */
 async function shareOffer(office, request, version, { scope, deliverables, oneTime, monthly }) {
-  await office.goto(`${portal}/operator/requests/${request}?lang=en#offer-editor-title`);
+  await openAt(office, `${portal}/operator/requests/${request}?lang=en`, "#offer-editor-title");
   // The terms start folded, and hosting needs a description of the data processing in both languages.
   await unfold(office.locator("form.offer-editor"));
   await office.selectOption("#proposal-service-kind", "software");
@@ -1096,7 +1103,7 @@ const deliveryDays = () =>
 async function followsProject(office, page, request) {
   const updates = page.locator("#project-progress", { hasText: "Work in progress" });
   assert.equal(await updates.count(), 0, "the work started by itself");
-  await office.goto(`${portal}/operator/requests/${request}?lang=en#update-status`);
+  await openAt(office, `${portal}/operator/requests/${request}?lang=en`, "#update-status");
   // Before portal 3.143.0 the operator picked the status from a list.
   const list = office.locator("#progress-stage");
   if (await list.count()) await list.selectOption({ label: "Work in progress" });
@@ -1425,7 +1432,7 @@ async function deliversProject(office, customer, other) {
   assert.equal(await feedback.count(), 0, "the customer can give delivery feedback before delivery");
 
   assert.equal(await page.locator("#pace-plan").count(), 0, "Pace plans are available before delivery");
-  assert.equal((await office.goto(operatorURL + "#review-delivery")).status(), 200);
+  assert.equal((await openAt(office, operatorURL, "#review-delivery")).status(), 200);
   assert.match(await office.locator(".project-next").innerText(), /Hosting and monthly payments continue/);
   await office.locator("#delivery-evidence").fill(evidence);
   await office.locator("#final-decision").check();
@@ -1450,7 +1457,7 @@ async function deliversProject(office, customer, other) {
   assert.equal(await feedback.getByText(answer, { exact: true }).count(), 1);
   assert.equal(await feedback.locator("form").count(), 0, "the customer can give feedback a second time");
 
-  assert.equal((await office.goto(operatorURL + "#customer-feedback")).status(), 200);
+  assert.equal((await openAt(office, operatorURL, "#customer-feedback")).status(), 200);
   const updates = office.locator("#project-progress");
   assert.equal(await updates.getByRole("heading", { name: "Customer feedback", exact: true }).count(), 1);
   assert.equal(await updates.getByText(answer, { exact: true }).count(), 1);
@@ -1475,8 +1482,8 @@ RETURNING request_id;
 `).toString().trim();
   assert.equal(project, request, "the fixture did not add hosting to this project");
 
-  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
-  await office.goto(`${portal}/operator/requests/${request}?lang=en#project-content-inventory`);
+  const records = `${portal}/operator/requests/${request}?lang=en`;
+  assert.equal((await openAt(office, records, "#project-content-inventory")).status(), 200);
   const heading = office.getByRole("heading", { name: "Hosted records", exact: true });
   assert.equal(await heading.isVisible(), true, "the operator does not see Hosted records");
   const form = office.locator(`form[action$="/requests/${request}/content-inventory"]`);
@@ -1570,7 +1577,7 @@ function sides(jpeg) {
 
 /** What the customer writes in the portal is on their website, and goes again, without anybody touching it. */
 async function writesNews(office, { page, request }, other) {
-  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en#project-news`)).status(), 200);
+  assert.equal((await openAt(office, `${portal}/operator/requests/${request}?lang=en`, "#project-news")).status(), 200);
   await selectedProjectTab(office, "#project-progress");
   await office.locator("#project-news-languages").selectOption("da,en");
   await press(office, "Open the news");
@@ -1638,7 +1645,7 @@ async function writesNews(office, { page, request }, other) {
 
 /** The hours that the customer keeps in the portal are on the website's contact page, and in what search engines read. */
 async function keepsHours(office, { page, request }, other) {
-  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en#project-news`)).status(), 200);
+  assert.equal((await openAt(office, `${portal}/operator/requests/${request}?lang=en`, "#project-news")).status(), 200);
   await unfold(office);
   const address = new URL(await office.locator("#project-news + p code").innerText(), portal).href;
   const saved = () => call("GET", `${address}/hours`);
