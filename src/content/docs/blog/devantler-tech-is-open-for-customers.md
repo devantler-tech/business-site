@@ -1,7 +1,7 @@
 ---
 title: "Devantler Tech Is Open for Customers"
-date: 2027-01-01
-visibleFrom: "2027-01-01T09:00:00+01:00"
+date: 2027-01-14
+visibleFrom: "2027-01-14T17:00:00+01:00"
 authors:
   - devantler
 tags:
@@ -63,7 +63,7 @@ You work directly with me from the first conversation to the handover.
 
 Devantler Tech is a one-person company. That means direct contact and short decisions. It also means I take a limited number of projects at a time, and I turn down work I cannot do well.
 
-Projects under these terms can start from this month, so there are no results from them to show yet. The [selected work](https://devantler.tech/#work) on the home page is earlier work: a public website and developer tools with public source code that I maintain.
+Projects under these terms can start from January, so there are no results from them to show yet. The [selected work](https://devantler.tech/#work) on the home page is earlier work: a public website and developer tools with public source code that I maintain.
 
 ## If you build software yourself
 

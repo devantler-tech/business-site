@@ -1,15 +1,15 @@
 ---
 name: 🚀 Launch Day Check
 
-# Checks the live site right after the launch on 1 January 2027, tells search engines about the
+# Checks the live site right after the launch on 14 January 2027, tells search engines about the
 # changed home pages and records the result on #1495. GitHub can start a schedule late or not at
 # all, so there are three times. A later run does nothing once a success is recorded.
 # Remove this file once it has run.
 "on":
   schedule:
-    - cron: "12 8 1 1 *" # 09:12 in Copenhagen
-    - cron: "37 9 1 1 *" # 10:37 in Copenhagen
-    - cron: "22 11 1 1 *" # 12:22 in Copenhagen
+    - cron: "12 16 14 1 *" # 17:12 in Copenhagen
+    - cron: "37 17 14 1 *" # 18:37 in Copenhagen
+    - cron: "22 19 14 1 *" # 20:22 in Copenhagen
   workflow_dispatch:
 
 permissions: {}
@@ -32,8 +32,8 @@ jobs:
       - name: Stop outside the launch day
         run: |
           today="$(TZ=Europe/Copenhagen date +%Y-%m-%dT%H)"
-          [[ "$today" == 2027-01-01T* && ! "$today" < 2027-01-01T09 ]] || {
-            echo "::error::It is $today in Copenhagen. This check only runs on 1 January 2027 from 09:00."
+          [[ "$today" == 2027-01-14T* && ! "$today" < 2027-01-14T17 ]] || {
+            echo "::error::It is $today in Copenhagen. This check only runs on 14 January 2027 from 17:00."
             exit 1
           }
       - name: Checkout

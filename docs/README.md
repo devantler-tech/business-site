@@ -7,30 +7,65 @@ The reference below covers editorial standards, bilingual content, catalogue mai
 CV data and build-time previews. Application paths are relative to the repository root.
 
 The devantler-tech platform serves devantler.tech from this repository's signed Go runtime.
-CI builds its production image from each `main` revision, and a runtime release
-(`release-runtime.yaml`, then `publish-runtime.yaml`) hands that image to the platform.
-GitHub Pages publication is retired; former publishers remain only at historical immutable
-Git revisions. The same runtime serves the customer portal.
+CI builds the production image for each commit on `main`. The release selects the tested image,
+and `publish-runtime.yaml` hands it to the platform. The same runtime serves the customer portal.
 
 Use the [new service checklist](new-service-checklist.md) when deciding whether to offer another
 kind of software.
 
 ## When a release gets stuck
 
-[How to release](../AGENTS.md#maintenance) is part of the agent instructions.
+**Before enabling automatic releases**, review everything since the last stable version.
+Keep changes that must wait behind a switch that is off or in a pull request labelled
+`blocked`. Check the manual dry run below. The source policy in `.github/runtime-publication`
+must say `enabled` and the repository variable `RUNTIME_PUBLICATION_ENABLED` must be `true`.
+Then set `RUNTIME_AUTO_RELEASE_ENABLED=true` under Settings → Secrets and variables → Actions
+→ Variables. Leaving it unset or setting it to `false` keeps starts manual.
 
-- **The release run is green, but there is no new version:** `main` got a new commit while it ran, and the
-  log says "The local branch main is behind the remote one". Start again from the newest commit when its
-  `CI` run has succeeded, and leave the merge queue empty until the new version is there.
-- **The site doesn't change within 15 minutes of a good release:** look at its `publish-runtime.yaml` run.
-  Rerun it if it failed. If it succeeded, the delivery to the platform is stuck. Look there, and don't
-  release again.
-- **A portal test job is cancelled at its time limit and no test failed:** GitHub was slow. Rerun the
-  failed jobs and change no code (#1705).
-- **The database migration fails:** follow
+**To pause**, set `RUNTIME_RELEASE_PAUSED=true` and let queued and running releases finish before
+starting maintenance. Set it to `false` or remove it to resume. Leave the publication switch
+alone so that existing tags can finish. No new push is needed. The schedule checks every ten
+minutes. GitHub can delay or miss a check.
+
+- **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits during the
+  backup from 03:00 until 05:30 Copenhagen time, including in summer. If GitHub delays an
+  automatic release into that window, the release job checks again before creating a tag
+  and leaves the work for the next check after backup. It also waits for the
+  newest commit on `main` to pass push CI. Check for a failed or cancelled run and fix the
+  cause. The next good commit can ship. A long pause can outlast the 90-day CI archive.
+  If the run can no longer be retried, let the next push produce fresh evidence.
+- **A green run without a tag.** The schedule needs a `feat` or `fix` since the last stable
+  tag. If the log says “The local branch main is behind the remote one”, leave the queue
+  open. The next check tries the newer commit once it passes. Use a fresh start for
+  a failed release so it checks the clock and CI again.
+- **The site is unchanged after 15 minutes.** Check the publication receipt in
+  `publish-runtime.yaml`. If publication failed, inspect the failed job before retrying it.
+  With a good receipt, check delivery on the platform. Avoid creating another release.
+- **The signed-in portal check failed.** The published version is already out. The reporter
+  checks every 20 minutes and updates one issue, **Signed-in portal check failed**, with
+  the version and run. Retry only the failed portal jobs. You can also use
+  `gh workflow run check-signed-in-portal.yaml --ref main -f version=3.133.6` to repeat
+  just the walk, replacing the example version. Close the issue after a good check.
+  For a timeout with no test failure, retry without changing code (#1705).
+- **The database migration fails.** Follow
   [the recovery steps](../deploy/README.md#recovery-after-an-additive-migration).
-- **A change has to go away again:** revert it, and title both the commit and the pull request
-  `revert: …`. Git's own title, `Revert "…"`, makes no release. Leave a released migration in place.
+
+### Release by hand
+
+This works with automatic starts off or paused. A real request during backup waits until
+05:30. Check the latest `main` push CI, then run the first command. Continue only if the log
+says “The next release version is …”. Set `source` to the full signed commit from that run
+before the second command. If `main` moves, start again with the newer commit.
+
+```sh
+gh workflow run release-runtime.yaml --ref main -f mode=dry-run
+gh workflow run release-runtime.yaml --ref main -f mode=release -f expected_source="$source"
+```
+
+For an urgent rollback, title the pull request and commit `revert: …` and release by hand.
+Leave a released migration in place. The same manual path can ship a privacy notice
+(`docs(privacy)`) without waiting for another feature or fix. Follow the
+[rollout checks](../AGENTS.md#maintenance) for every version.
 
 ## Develop
 

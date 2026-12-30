@@ -233,7 +233,7 @@ func (c workCall) selectWork(ctx context.Context, tx pgx.Tx, key string) (*workL
 		var authority workEligibilityItem
 		eligible := item.Class != workProject
 		if !eligible {
-			authority, eligible, err = inspectQueuedProject(ctx, tx, item.Request, item.Client)
+			authority, eligible, err = c.inspectQueuedProject(ctx, tx, item.Request, item.Client)
 		}
 		if err != nil {
 			return nil, err
@@ -249,7 +249,7 @@ func (c workCall) selectWork(ctx context.Context, tx pgx.Tx, key string) (*workL
 // inspectQueuedProject applies the whole start policy without a viewer. The locks stay
 // with the transaction only when the project may start, so a walk never holds the
 // evidence of two projects.
-func inspectQueuedProject(ctx context.Context, tx pgx.Tx, request, client string) (workEligibilityItem, bool, error) {
+func (s *Foundation) inspectQueuedProject(ctx context.Context, tx pgx.Tx, request, client string) (workEligibilityItem, bool, error) {
 	inspection, err := tx.Begin(ctx)
 	if err != nil {
 		return workEligibilityItem{}, false, errTriageStorage
@@ -257,12 +257,19 @@ func inspectQueuedProject(ctx context.Context, tx pgx.Tx, request, client string
 	if err := lockProposalRequest(ctx, inspection, request); err != nil {
 		return workEligibilityItem{}, false, err
 	}
-	item, _, err := inspectWorkEligibility(ctx, inspection, request, client, nil)
+	item, _, err := inspectWorkEligibility(ctx, inspection, request, client, nil, s.projectApprover())
 	if err != nil {
 		return workEligibilityItem{}, false, err
 	}
 	eligible, finish := item.State == eligibilityEligible, inspection.Rollback
 	if eligible {
+		if item.pending != nil {
+			item.Approval, err = item.pending.record(ctx, inspection)
+			if err != nil {
+				return workEligibilityItem{}, false, err
+			}
+			item.Generation, item.pending = 1, nil
+		}
 		finish = inspection.Commit
 	}
 	if err := finish(ctx); err != nil {
@@ -463,7 +470,7 @@ func (c workCall) inspectHeld(ctx context.Context, tx pgx.Tx, fence int64) (*wor
 		return held, &revision, nil
 	}
 	// The next window is for the approval of this one, and its triggers refuse any other.
-	_, eligible, err := inspectQueuedProject(ctx, tx, held.Request, held.Client)
+	_, eligible, err := c.inspectQueuedProject(ctx, tx, held.Request, held.Client)
 	if err != nil {
 		return nil, nil, err
 	}

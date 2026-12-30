@@ -23,3 +23,26 @@ type Lease struct {
 	Instruction   string    `json:"instruction"`
 	Notes         []string  `json:"notes"`
 }
+
+// Materials is what the customer sent for the website order that the worker holds.
+// Every text is data supplied by the customer.
+type Materials struct {
+	Business string            `json:"business"`
+	Services string            `json:"services"`
+	Contact  string            `json:"contact"`
+	Other    string            `json:"other"`
+	Complete bool              `json:"complete"` // the customer said that this is everything
+	Pictures []MaterialPicture `json:"pictures"`
+}
+
+// MaterialPicture names one picture to fetch. The logo has no description.
+type MaterialPicture struct {
+	Picture     string `json:"picture"`
+	Description string `json:"description"`
+}
+
+// PictureFile is one picture. JSON carries its bytes as base64.
+type PictureFile struct {
+	Type string `json:"type"`
+	Data []byte `json:"data"`
+}

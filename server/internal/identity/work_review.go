@@ -24,6 +24,7 @@ type workHistoryItem struct {
 	ID, Acceptance, Terminal string
 	Period                   string // the funding charge; empty for a legacy invoice binding
 	Internal                 bool
+	ByShare                  bool
 	Invoice                  *int
 	Version                  int
 	Decided, Expires         time.Time
@@ -50,7 +51,7 @@ type workReviewData struct {
 // never becomes an empty history; original database instants and IDs break ties.
 func readWorkHistory(ctx context.Context, tx pgx.Tx, id, client string, cursor triageCursor) ([]workHistoryItem, error) {
 	rows, err := tx.Query(ctx, `SELECT a.id,a.acceptance_id,COALESCE(a.charge_period,''),a.internal_funding_workspace IS NOT NULL,
- a.invoice_sequence,a.proposal_version,a.decided_at,a.expires_at,COALESCE(r.reason,''),r.recorded_at
+ a.invoice_sequence,a.proposal_version,a.decided_at,a.expires_at,COALESCE(r.reason,''),r.recorded_at,a.shared_by IS NOT NULL
  FROM portal_work_approvals a LEFT JOIN portal_work_revocations r ON r.approval_id=a.id AND r.request_id=a.request_id AND r.client_id=a.client_id
  WHERE a.request_id=$1 AND a.client_id=$2 AND ($3='' OR (a.decided_at,a.id COLLATE "C") < ($4::timestamptz,$3 COLLATE "C"))
  ORDER BY a.decided_at DESC,a.id COLLATE "C" DESC LIMIT 21`, id, client, cursor.ID, cursor.Submitted)
@@ -61,7 +62,7 @@ func readWorkHistory(ctx context.Context, tx pgx.Tx, id, client string, cursor t
 	var history []workHistoryItem
 	for rows.Next() {
 		var item workHistoryItem
-		if err := rows.Scan(&item.ID, &item.Acceptance, &item.Period, &item.Internal, &item.Invoice, &item.Version, &item.Decided, &item.Expires, &item.Terminal, &item.Ended); err != nil {
+		if err := rows.Scan(&item.ID, &item.Acceptance, &item.Period, &item.Internal, &item.Invoice, &item.Version, &item.Decided, &item.Expires, &item.Terminal, &item.Ended, &item.ByShare); err != nil {
 			return nil, errTriageStorage
 		}
 		history = append(history, item)
@@ -110,7 +111,7 @@ func (s *Foundation) readWorkReviewChecked(ctx context.Context, p Principal, id 
 	switch {
 	case !review && page.CanReview:
 		var valid bool
-		page.Current, valid, err = inspectWorkCurrent(ctx, tx, id, client, page.Pointer, &viewer)
+		page.Current, valid, err = inspectWorkCurrent(ctx, tx, id, client, page.Pointer, &viewer, s.projectApprover())
 		if err != nil {
 			return workReviewData{}, err
 		}
@@ -122,7 +123,7 @@ func (s *Foundation) readWorkReviewChecked(ctx context.Context, p Principal, id 
 			if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&at); err != nil {
 				return workReviewData{}, errTriageStorage
 			}
-			if !workDeadlineValid(at, page.Current.Expires) {
+			if !page.Current.ByShare && !workDeadlineValid(at, page.Current.Expires) {
 				page.State = workExpired
 			}
 		}
