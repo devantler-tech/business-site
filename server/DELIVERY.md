@@ -64,12 +64,18 @@ Portal news supports Danish, English or both. Under **News on the website**,
 set **Languages of the website** and **Address of the website**, then **Open
 the news**. Use the full HTTPS feed address for `NEWS_ADDRESS`. Try **Write,
 correct and remove posts** → **Save the post**. Verify publication at the
-chosen host. Test any agreed booking link manually pending [#492][booking].
+chosen host.
+
+If the order includes a booking link or phone number, follow the [website
+starter's booking and phone instructions][booking]. The contact-form and
+shop starters use the same settings.
 
 ## 5. Let the customer try it before launch
 
 Set `draft` to `false`. Run the [checks][checks] and inspect [every page][look]
-on phone and desktop. When they pass, put a working HTTPS preview link under
+on phone and desktop. Follow any booking link to the agreed page. Open any
+phone link on a phone and check the number. Try the usual contact option too.
+When the checks pass, put a working HTTPS preview link under
 [Ready for review][updates]. Choose **Publish update** and check access.
 The steps for making such a link are still [open work](https://github.com/devantler-tech/business-site/issues/2169).
 
@@ -134,7 +140,7 @@ code at no cost, with reasonable moving help. Finish exports before
 [scaffold]: https://github.com/devantler-tech/application-template/blob/main/README.md#create-an-application
 [site]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md
 [search]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/REGISTER.md#for-the-publisher
-[booking]: https://github.com/devantler-tech/application-template/issues/492
+[booking]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md#add-a-phone-number-or-booking-page
 [checks]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md#what-ci-checks
 [look]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md#look-at-every-page
 [schedule]: PROPOSALS.md#prepare-and-compare
