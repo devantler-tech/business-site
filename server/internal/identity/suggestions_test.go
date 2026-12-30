@@ -112,6 +112,42 @@ func TestWorkReviewSuggestionNeedsYesAndLiveProof(t *testing.T) {
 	}
 }
 
+// A worker whose first reply was lost sends the same release again.
+func TestWorkReviewSuggestionPreviewRetry(t *testing.T) {
+	r, p := newSuggestion(t)
+	suggestionChoice(t, r, p, 0, "enable", "")
+	l := buildSuggestion(t, r)
+	input := offerSuggestion(t, r, l, "menu")
+	if err := r.svc.releaseWork(t.Context(), r.worker, input, admitted); err != nil {
+		t.Fatal(err)
+	}
+	event := suggestionState(t, r, p).Event
+	counts := func() (previews, notices int) {
+		if err := r.owner.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_suggestion_events WHERE state='ready'),
+ (SELECT count(*) FROM portal_work_notices WHERE kind='suggestion')`).Scan(&previews, &notices); err != nil {
+			t.Fatal(err)
+		}
+		return previews, notices
+	}
+	previews, notices := counts()
+	if err := r.svc.releaseWork(t.Context(), r.worker, input, admitted); err != nil {
+		t.Fatal("the same release was refused", err)
+	}
+	if again, sent := counts(); again != previews || sent != notices || suggestionState(t, r, p).Event != event {
+		t.Fatal("the retry was recorded twice")
+	}
+	for name, change := range map[string]func(*workRelease){
+		"other preview": func(w *workRelease) { w.Preview = offerSuggestion(t, r, l, "contrast").Preview },
+		"other key":     func(w *workRelease) { w.Key = secret() },
+	} {
+		other := input
+		change(&other)
+		if r.svc.releaseWork(t.Context(), r.worker, other, admitted) == nil {
+			t.Fatal(name, "accepted as a retry")
+		}
+	}
+}
+
 func TestWorkReviewSuggestionSilenceAndTwoRefusals(t *testing.T) {
 	r, p := newSuggestion(t)
 	event := readySuggestion(t, r, p)
@@ -128,7 +164,7 @@ func TestWorkReviewSuggestionSilenceAndTwoRefusals(t *testing.T) {
 	if len(suggestionState(t, r, p).Items) != 2 {
 		t.Fatal("started again this month")
 	}
-	fixtureExec(t, r.owner, `UPDATE portal_suggestion_events SET recorded_at=recorded_at-interval '1 month'`)
+	fixtureExec(t, r.owner, `UPDATE portal_suggestion_events SET recorded_at=recorded_at-interval '32 days'`)
 	l = buildSuggestion(t, r)
 	if err := r.svc.releaseWork(t.Context(), r.worker, offerSuggestion(t, r, l, "keyboard"), admitted); err != nil {
 		t.Fatal(err)
