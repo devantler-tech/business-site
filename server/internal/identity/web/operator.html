@@ -295,25 +295,32 @@
 {{end}}
 
 {{define "operator-overview"}}
+{{/* cspell:words hvem direkte derefter svaret håndteret */}}
 <div class="operator-summary">
   <p>{{if eq .Lang "da"}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Client}}</strong></p>
 </div>
+{{if .TriageEnabled}}
+<section class="operator-panel" aria-labelledby="request-tasks">
+  <h2 id="request-tasks">{{template "operator-requests-label" .}}</h2>
+  <form class="operator-actions" method="get" action="{{root}}/operator/requests">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <button type="submit" name="offer" value="feedback" aria-describedby="feedback-help">{{if eq .Lang "da"}}Se hvem der mangler svar{{else}}Check who needs an answer{{end}}</button>
+    <a href="{{root}}/operator/requests?lang={{.Lang}}">{{if eq .Lang "da"}}Alle forespørgsler{{else}}All requests{{end}}</a>
+  </form>
+  <p id="feedback-help">{{if eq .Lang "da"}}Har kunden et spørgsmål eller et problem efter levering, så svar kunden direkte. Markér derefter svaret som håndteret.{{else}}If a customer asks a question or reports a problem after delivery, reply directly before marking it as dealt with.{{end}}</p>
+</section>
+{{else}}
 <ul class="workspace-actions">
   <li>
     <a href="{{root}}/operator/customers?lang={{.Lang}}"><strong>{{if eq .Lang "da"}}Arbejdsområder{{else}}Workspaces{{end}}</strong>
       <span>{{if eq .Lang "da"}}Se afventende invitationer og administrer adgang.{{else}}View pending invitations and manage access.{{end}}</span></a>
   </li>
-  {{if .TriageEnabled}}
-  <li>
-    <a href="{{root}}/operator/requests?lang={{.Lang}}"><strong>{{template "operator-requests-label" .}}</strong>
-      <span>{{if eq .Lang "da"}}Gennemgå kundernes forespørgsler.{{else}}Review client requests.{{end}}</span></a>
-  </li>
-  {{end}}
   <li>
     <a href="{{root}}/operator/audit?lang={{.Lang}}"><strong>{{if eq .Lang "da"}}Revisionslog{{else}}Audit log{{end}}</strong>
       <span>{{if eq .Lang "da"}}Se handlinger fra operatører og agenter.{{else}}See actions by operators and agents.{{end}}</span></a>
   </li>
 </ul>
+{{end}}
 {{end}}
 
 {{define "operator-person"}}
