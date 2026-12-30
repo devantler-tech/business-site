@@ -279,12 +279,12 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 }
 
 // A customer can end Pace during notice if another hosting bill remains.
-// Stripe's preparation time does not extend the customer's agreement.
 func (o projectOrder) canEndPace(now time.Time) bool {
 	return o.canEndEarlier(o.nextPaceRenewal(now).AddDate(0, -1, 0))
 }
 
 func (o projectOrder) nextPaceRenewal(now time.Time) time.Time {
+	// Stripe's preparation time does not extend the customer's agreement.
 	next := o.renewalMonth(now).AddDate(0, 1, 0)
 	for _, charge := range o.Charges {
 		recorded, err := time.Parse("2006-01", charge.Period)
