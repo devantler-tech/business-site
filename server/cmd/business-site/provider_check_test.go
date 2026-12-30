@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"flag"
 	"net"
 	"path/filepath"
 	"strings"
@@ -9,6 +11,25 @@ import (
 
 	"github.com/devantler-tech/business-site/server/internal/runtimeapp"
 )
+
+func TestProviderVerificationCheckoutReceipt(t *testing.T) {
+	configuredPublicArtifact(t)
+	current := publicProfile
+	publicProfile = "production-template"
+	t.Cleanup(func() { publicProfile = current })
+	const name = "verify-company-stripe-checkout-projection"
+	checks := registerProviderCheckOptions(flag.NewFlagSet("test", flag.ContinueOnError))
+	for i := range checks {
+		if checks[i].name == name {
+			checks[i].verify = func(context.Context, string) error { return nil }
+		}
+	}
+	var output strings.Builder
+	handled, err := runProviderCheck(t.Context(), map[string]int{name: 1}, checks, &output)
+	if !handled || err != nil || output.String() != "Payment pages verified and closed in company Stripe Test mode\n" {
+		t.Fatal("expected one checkout receipt")
+	}
+}
 
 func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 	configuredPublicArtifact(t)
@@ -33,6 +54,7 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 	const stalwart = "--verify-stalwart-calendar-projection"
 	const stripe = "--verify-company-stripe-test-projection"
 	const stripePace = "--verify-company-stripe-pace-projection"
+	const checkout = "--verify-company-stripe-checkout-projection"
 	const offerAgent = "--verify-offer-agent-projection"
 	const projectCode = "--verify-project-code-projection"
 	for _, provider := range []struct {
@@ -46,6 +68,7 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 		{"Stalwart", stalwart, runtimeapp.ErrStalwartCalendarVerification},
 		{"Stripe", stripe, runtimeapp.ErrCompanyStripeTestVerification},
 		{"Stripe Pace", stripePace, runtimeapp.ErrCompanyStripePaceVerification},
+		{"Stripe Checkout", checkout, runtimeapp.ErrCompanyStripeCheckoutVerification},
 		{"Offer agent", offerAgent, runtimeapp.ErrOfferAgentVerification},
 		{"Project code", projectCode, runtimeapp.ErrProjectCodeVerification},
 	} {
@@ -64,6 +87,7 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 	assertRefused(t, runtimeapp.ErrCompanyStripeTestVerification, stripe, projection, stripePace, projection)
 	publicProfile = "default"
 	assertRefused(t, runtimeapp.ErrCompanyStripePaceVerification, stripePace, projection)
+	assertRefused(t, runtimeapp.ErrCompanyStripeCheckoutVerification, checkout, projection)
 	assertRefused(t, runtimeapp.ErrCompanyStripeTestVerification, stripe, projection)
 	assertRefused(t, runtimeapp.ErrOfferAgentVerification, offerAgent, projection)
 	assertRefused(t, runtimeapp.ErrProjectCodeVerification, projectCode, projection)

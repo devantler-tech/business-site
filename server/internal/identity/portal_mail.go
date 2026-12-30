@@ -51,6 +51,7 @@ type mailContext struct {
 	VAT                     string // the VAT treatment the customer was shown, from saleVAT.Key
 	TermsAccepted           bool   // the customer accepted the terms TermsHash names
 	PaceEarlyStart          bool   // the customer asked for Pace to start inside its withdrawal period
+	Registration            bool   // the portal registers one of our own applications, so there is no checkout to test
 }
 
 // orderMail is the data of an order confirmation or withdrawal receipt.

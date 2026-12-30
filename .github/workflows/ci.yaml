@@ -103,7 +103,9 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
       - name: Verify lockfile with older supported npm
         working-directory: .
         run: npx --yes --package=npm@11.4.2 npm ci --ignore-scripts
@@ -299,7 +301,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -397,7 +398,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -411,6 +411,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - name: Test actual served request-character controls
         working-directory: .
         run: node --test scripts/portal-request-limits.test.mjs
@@ -482,7 +483,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -496,6 +496,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - name: Provision isolated test database roles
         env:
           PGPASSWORD: fixture-only
@@ -540,7 +541,7 @@ jobs:
       - name: Test offers, project progress and project code
         if: matrix.cohort == 'billing'
         shell: bash
-        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
+        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
       - name: Verify every agreement, retention, payment and project test ran exactly once
         if: matrix.cohort == 'billing'
         run: node ../scripts/identity-cohorts.mjs payments projects agreements retention
@@ -556,9 +557,13 @@ jobs:
         if: matrix.cohort == 'operator'
         shell: bash
         run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-      - name: Verify every operator, contact and migration test ran exactly once
+      - name: Test the flows whose names start with "A"
         if: matrix.cohort == 'operator'
-        run: node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration
+        shell: bash
+        run: go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
+      - name: Verify every operator, contact, migration and "A" test ran exactly once
+        if: matrix.cohort == 'operator'
+        run: node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration statements
       - name: Test orders and Pace
         if: matrix.cohort == 'preview'
         shell: bash
@@ -873,7 +878,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@d31bec4382d369830bd2531fe39b058fe8407953 # v28.8.1
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@8f2146f5ba6fbb3b9580503049b525965ae2c3a1 # v28.17.0
     with:
       flavor: cupcake
       validate-workflow-queues: true
@@ -906,7 +911,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@d31bec4382d369830bd2531fe39b058fe8407953 # v28.8.1
+        uses: devantler-tech/.github/actions/aggregate-job-checks@8f2146f5ba6fbb3b9580503049b525965ae2c3a1 # v28.17.0
         with:
           check-workflow-startup: "true"
           job-results: >-
