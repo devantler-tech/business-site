@@ -86,12 +86,16 @@ moments=""
 if [[ "$profile" == production-template ]]; then
   moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
 fi
-# Most steps of a build use one processor core, so up to four run side by side. Each has a copy
-# of the checkout, because a build writes its files next to the source. Only the history is shared.
+# Most steps of a build use one processor core, so up to four run side by side. Each worker
+# writes its own build files. Workers share Git history and the atomically written image cache,
+# whose keys depend on source bytes and the encoder, regardless of publication time.
 build_later() {
-  local number=0 moment copy="$later/copy-$1"
+  local number=0 moment copy="$later/copy-$1" image_cache="node_modules/.cache/content-images"
   mkdir "$copy"
-  tar -cf - --exclude=./.git --exclude="./$output" . | tar -xf - -C "$copy"
+  mkdir -p "$image_cache"
+  tar -cf - --exclude=./.git --exclude="./$output" --exclude="./$image_cache" . | tar -xf - -C "$copy"
+  mkdir -p "$copy/$(dirname "$image_cache")"
+  ln -s "$PWD/$image_cache" "$copy/$image_cache"
   ln -s "$PWD/.git" "$copy/.git"
   cd "$copy"
   export GIT_OPTIONAL_LOCKS=0

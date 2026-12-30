@@ -74,10 +74,21 @@ test('only the published package builds the site for later moments too', () => {
     executable('node', `case "$*" in
 --version) echo v24.19.0 ;;
 "scripts/scheduled-site.mjs moments") printf "%s\\n" 2027-01-05T06:00:00Z 2027-01-26T06:00:00Z 2027-02-09T06:00:00Z 2027-02-23T06:00:00Z 2027-03-09T06:00:00Z ;;
-"scripts/scheduled-site.mjs add "*) test "$(cat "$3/moment")" = "$5" && echo "added $5" >> "$BUILDS" ;;
+"scripts/scheduled-site.mjs add "*)
+  test "$(cat "$3/moment")" = "$5" || exit 1
+  cmp -s "$3/content-images-cache" "$4/content-images-cache" || {
+    echo "$5 did not use the first build's content-images cache" >&2
+    exit 1
+  }
+  echo "added $5" >> "$BUILDS" ;;
 "scripts/scheduled-site.mjs check "*) test -n "$PUBLIC_SITE_AT" && echo "checked" >> "$BUILDS" ;;
 esac`);
-    executable('npm', 'if [ "$1" = --version ]; then echo 11.19.1; exit; fi\nmkdir -p dist\necho "$PUBLIC_SITE_AT" > dist/moment\necho "built $PUBLIC_SITE_AT" >> "$BUILDS"\n[ "$PUBLIC_SITE_AT" != "$BROKEN" ] || { echo "broken build" >&2; exit 7; }');
+    executable('npm', `if [ "$1" = --version ]; then echo 11.19.1; exit; fi
+mkdir -p dist node_modules/.cache/content-images
+(cd -P node_modules/.cache/content-images && pwd -P) > dist/content-images-cache || exit 1
+echo "$PUBLIC_SITE_AT" > dist/moment
+echo "built $PUBLIC_SITE_AT" >> "$BUILDS"
+[ "$PUBLIC_SITE_AT" != "$BROKEN" ] || { echo "broken build" >&2; exit 7; }`);
     const builds = path.join(root, 'builds');
     const pack = (/** @type {string} */ variant, broken = '') => {
       writeFileSync(builds, '');
