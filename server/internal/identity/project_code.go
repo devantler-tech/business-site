@@ -63,7 +63,8 @@ func (s *Foundation) projectCodeOffered(ctx context.Context, p Principal, client
 
 // codeStillOwed reports that closing the workspace would take away code that one of its
 // members can collect and nobody has. The terms give at least 30 days for that: from the
-// delivery, or from the end of the hosting when that is later.
+// delivery, or from the end of the hosting when that is later. Hosting that moved to a
+// new order for the same project ends with that order.
 func (s *Foundation) codeStillOwed(ctx context.Context, tx pgx.Tx, workspace string) (bool, error) {
 	if !s.projectCodeReady(ctx) {
 		return false, nil
@@ -72,10 +73,9 @@ func (s *Foundation) codeStillOwed(ctx context.Context, tx pgx.Tx, workspace str
 		return collectionOwed(ctx, tx, workspace)
 	}
 	var owed bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_project_handoffs h
- CROSS JOIN LATERAL (SELECT greatest(h.verified_at,(SELECT max((e.last_month+interval '1 month') AT TIME ZONE
-   (CASE WHEN `+renewsInUTC+` THEN 'UTC' ELSE 'Europe/Copenhagen' END))
-   FROM `+effectiveOrderEnds+` e JOIN portal_orders o ON o.id=e.order_id WHERE (o.request_id,o.client_id)=(h.request_id,h.client_id))) AS at) since
+	err := tx.QueryRow(ctx, `WITH `+projectHosting+` SELECT EXISTS (SELECT 1 FROM portal_project_handoffs h
+ CROSS JOIN LATERAL (SELECT greatest(h.verified_at,(SELECT max(o.ends_at) FROM hosting o
+   WHERE (o.request_id,o.client_id)=(h.request_id,h.client_id))) AS at) since
  JOIN portal_memberships m ON m.client_id=h.client_id AND m.role='client' AND NOT m.revoked
  WHERE h.client_id=$1 AND since.at>now()-interval '30 days'
  AND public.portal_project_code(h.request_id,h.client_id,m.issuer,m.subject,m.incarnation) IS NOT NULL
