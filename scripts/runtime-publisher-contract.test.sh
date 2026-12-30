@@ -156,7 +156,7 @@ ci_valid() {
   jq -e '
     . as $workflow | .jobs["test-repository-contracts"] as $job |
     $job.steps as $steps |
-    $job.if==null and
+    $job.needs=="queue" and $job.if=="${{ !cancelled() && needs.queue.outputs.evidence == \u0027\u0027 }}" and
     all(["bash scripts/runtime-release.test.sh","bash scripts/runtime-verification.test.sh","bash scripts/runtime-publisher-contract.test.sh"][];
       . as $command | [$steps[]|select(.run==$command)] as $matches |
       ($matches|length)==1 and $matches[0].if==null and
@@ -167,10 +167,11 @@ ci_valid() {
       (.steps[0].with["job-results"]|contains("${{ needs.test-repository-contracts.result }}"))) and
     ($workflow.jobs["publish-container"] |
       (.needs|index("test-repository-contracts"))!=null and
-      (.if|contains("contains(fromJSON(\u0027[\u0022success\u0022,\u0022skipped\u0022]\u0027), needs.test-repository-contracts.result)")))
+      (.if|contains("needs.test-repository-contracts.result == \u0027success\u0027")) and
+      (.if|contains("needs.test-repository-contracts.result == \u0027skipped\u0027")))
   ' >/dev/null
 }
-ci_valid <<<"$ci" || fail 'real receipt, verifier and workflow controls must run unconditionally in source CI'
+ci_valid <<<"$ci" || fail 'receipt, verifier and workflow controls must run whenever queue evidence is absent'
 for mutation in '.jobs["test-repository-contracts"].steps |= map(select(.run!="bash scripts/runtime-verification.test.sh"))' \
   '.jobs["test-repository-contracts"].steps |= map(if .run=="bash scripts/runtime-release.test.sh" then .if="false" else . end)' \
   '.jobs["test-repository-contracts"].steps |= map(if .run=="bash scripts/runtime-release.test.sh" then .["continue-on-error"]=true else . end)' \

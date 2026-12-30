@@ -65,8 +65,11 @@ ci_gate_valid() {
     all($gate.steps[]; .["continue-on-error"] == null or .["continue-on-error"] == false) and
     ($gate.steps[1].if | gsub("[[:space:]]+"; " ") | rtrimstr(" ")) ==
       "github.event_name == \u0027push\u0027 && github.ref == \u0027refs/heads/main\u0027 && github.repository == \u0027devantler-tech/business-site\u0027" and
-    $gate.steps[1].env == {"PUBLICATION_RESULT":"\u0024{{ needs.publish-container.result }}"} and
-    $gate.steps[1].run == "test \"\u0024PUBLICATION_RESULT\" = success" and
+    $gate.steps[1].env == {"PUBLICATION_RESULT":"\u0024{{ needs.publish-container.result }}",
+      "PUBLISHED_ATTEMPT":"\u0024{{ needs.publish-container.outputs.run-attempt }}"} and
+    .jobs["publish-container"].outputs["run-attempt"] == "\u0024{{ github.run_attempt }}" and
+    ($gate.steps[1].run | startswith("test \"\u0024PUBLICATION_RESULT\" = success\n") and
+      contains("\"\u0024PUBLISHED_ATTEMPT\" != \"\u0024GITHUB_RUN_ATTEMPT\"")) and
     ($gate.steps[0].uses | test("^devantler-tech/\\.github/actions/aggregate-job-checks@[0-9a-f]{40}$")) and
     ($gate.steps[0].with["job-results"] as $results |
       all($gate.needs[]; . as $job | $results | contains("needs." + $job + ".result")))
@@ -109,6 +112,7 @@ for broken_ci in \
   '.jobs.status.steps |= .[0:1]' \
   '.jobs.status.steps[1].if = "true"' \
   '.jobs.status.steps[1].env.PUBLICATION_RESULT = "success"' \
+  '.jobs.status.steps[1].env.PUBLISHED_ATTEMPT = "1"' \
   '.jobs.status.steps[1].run = "true"' \
   '.jobs.status.steps[1]["continue-on-error"] = true'; do
   if ci_gate_valid <<<"$(jq "$broken_ci" <<<"$ci_json")"; then

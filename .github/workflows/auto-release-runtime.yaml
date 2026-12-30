@@ -120,7 +120,10 @@ jobs:
   release:
     needs: admit
     # A retry of just the failed release job cannot reuse yesterday's checks.
-    if: ${{ needs.admit.outputs.confirmed-attempt == github.run_attempt }}
+    if: >-
+      needs.admit.outputs.confirmed-attempt == github.run_attempt &&
+      vars.RUNTIME_AUTO_RELEASE_ENABLED == 'true' && vars.RUNTIME_PUBLICATION_ENABLED == 'true' &&
+      (vars.RUNTIME_RELEASE_PAUSED == '' || vars.RUNTIME_RELEASE_PAUSED == 'false')
     permissions:
       contents: read
       id-token: write
@@ -128,3 +131,25 @@ jobs:
     with:
       disable-issue-side-effects: true
       warn-missing-breaking-bang: true
+
+  result:
+    needs: [admit, release]
+    if: >-
+      always() && !cancelled() && needs.admit.result == 'success' &&
+      needs.admit.outputs.confirmed-attempt == github.run_attempt
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout only the result check from the admitted commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: scripts/runtime-release-result.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Confirm the stable release points to the admitted commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/runtime-release-result.sh

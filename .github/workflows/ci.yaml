@@ -23,6 +23,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      filters: ${{ steps.filter.outputs.changes }}
       docs: ${{ steps.filter.outputs.docs }}
       docs-deps: ${{ steps.filter.outputs.docs-deps }}
       docs-audit-contract: ${{ steps.filter.outputs.docs-audit-contract }}
@@ -33,7 +34,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Detect changes
+      - &detect-changes
+        name: Detect changes
         id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
@@ -84,9 +86,45 @@ jobs:
               - 'package-lock.json'
               - '.github/workflows/ci.yaml'
 
+  # A miss, including unavailable evidence, leaves every normal validator enabled.
+  queue:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'devantler-tech/business-site'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      evidence: ${{ steps.lookup.outcome == 'success' && steps.lookup.outputs.evidence || '' }}
+    steps:
+      - name: Checkout the main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # Repeat this cheap read so lookup starts in parallel with changes.
+      # The publisher independently checks the changes job's filter results.
+      - *detect-changes
+      - name: Check both queue archives before deciding whether to reuse the run
+        id: lookup
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          BEFORE: ${{ github.event.before }}
+          FILTERS: ${{ steps.filter.outputs.changes }}
+        run: node scripts/queue-evidence.mjs select
+
   build-docs:
-    needs: changes
-    if: needs.changes.outputs.docs == 'true'
+    needs: [changes, queue]
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -178,8 +216,8 @@ jobs:
           retention-days: 7
 
   audit-docs:
-    needs: changes
-    if: needs.changes.outputs.docs-deps == 'true'
+    needs: [changes, queue]
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs-deps == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -200,8 +238,8 @@ jobs:
         run: ./scripts/audit-dependencies.sh
 
   test-docs-audit-wrapper:
-    needs: changes
-    if: needs.changes.outputs.docs-audit-contract == 'true'
+    needs: [changes, queue]
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs-audit-contract == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -219,8 +257,8 @@ jobs:
         run: ./scripts/audit-dependencies.test.sh
 
   test-docs-npm-toolchain:
-    needs: changes
-    if: needs.changes.outputs.docs-npm-toolchain == 'true'
+    needs: [changes, queue]
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs-npm-toolchain == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -235,8 +273,8 @@ jobs:
         run: bash scripts/dependency-overrides.test.sh
 
   drift-check-active-projects:
-    needs: changes
-    if: needs.changes.outputs.active-projects == 'true'
+    needs: [changes, queue]
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.active-projects == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -260,6 +298,8 @@ jobs:
         run: bash scripts/check-active-projects-drift.test.sh
 
   test-repository-contracts:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -291,10 +331,13 @@ jobs:
         run: |
           bash scripts/runtime-admission.test.sh
           bash scripts/runtime-release-start.test.sh
+          bash scripts/runtime-release-result.test.sh
           bash scripts/portal-release.test.sh
 
   # Tool installation and quality observers have no database dependency.
   test-portal-quality:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -374,6 +417,8 @@ jobs:
         run: node --test scripts/identity-cohorts.test.mjs
 
   test-portal-identity:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -470,6 +515,8 @@ jobs:
 
   # Chromium and the two keyboard journeys have their own time budget and database.
   test-portal-accessibility:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -512,6 +559,8 @@ jobs:
 
   # Billing, operators and preview journeys each have a separate fixture and job budget.
   test-portal-flows:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -647,6 +696,8 @@ jobs:
         run: node ../scripts/identity-cohorts.mjs commerce requests-appointments preview journeys
 
   test-tenant-admission:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -732,6 +783,8 @@ jobs:
 
   # Build and test the image independently. Publication still needs every validator.
   test-combined-runtime:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -771,6 +824,8 @@ jobs:
         working-directory: .
         run: |
           node --test scripts/runtime-stages.test.mjs
+          node --test scripts/queue-evidence.test.mjs
+          node --test scripts/automatic-release.test.mjs
           node --test scripts/runtime-contract.test.mjs
           node --test scripts/go-contact.test.mjs
           node --test scripts/container-contract.test.mjs
@@ -830,6 +885,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: business-site-container
+          overwrite: true
           path: runtime-dist/container
           if-no-files-found: error
           retention-days: 7
@@ -844,6 +900,8 @@ jobs:
   # The image that the platform serves. It is built once now and once more for each post that waits for its
   # date, so it has ten minutes of its own (#1995).
   test-production-runtime:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -942,6 +1000,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: business-site-production-container
+          overwrite: true
           path: runtime-production-dist/container
           if-no-files-found: error
           retention-days: 7
@@ -971,6 +1030,7 @@ jobs:
       actions: read
     needs:
       - changes
+      - queue
       - build-docs
       - audit-docs
       - test-docs-audit-wrapper
@@ -993,6 +1053,16 @@ jobs:
           check-workflow-startup: "true"
           job-results: >-
             ${{ needs.changes.result }}
+            ${{ needs.queue.result }}
+            ${{ needs.changes.result == 'success' && (needs.queue.outputs.evidence != '' ||
+                needs.test-repository-contracts.result == 'success' &&
+                needs.test-portal-identity.result == 'success' &&
+                needs.test-portal-flows.result == 'success' &&
+                needs.test-portal-quality.result == 'success' &&
+                needs.test-tenant-admission.result == 'success' &&
+                needs.test-combined-runtime.result == 'success' &&
+                needs.test-production-runtime.result == 'success' &&
+                needs.test-portal-accessibility.result == 'success') && 'success' || 'failure' }}
             ${{ needs.build-docs.result }}
             ${{ needs.audit-docs.result }}
             ${{ needs.test-docs-audit-wrapper.result }}
@@ -1015,13 +1085,21 @@ jobs:
           github.repository == 'devantler-tech/business-site'
         env:
           PUBLICATION_RESULT: ${{ needs.publish-container.result }}
-        run: test "$PUBLICATION_RESULT" = success
+          PUBLISHED_ATTEMPT: ${{ needs.publish-container.outputs.run-attempt }}
+        run: |
+          test "$PUBLICATION_RESULT" = success
+          if [[ "$PUBLISHED_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]]; then
+            echo "::error::This attempt lacks a fresh publication receipt. Re-run publish-container or all jobs."
+            exit 1
+          fi
 
-  # Evaluate every validator before allocating the publisher runner. Skipped
-  # jobs may be valid, but the tested image must exist in this main-push run.
+  # Only the main publisher can write. Require one complete path before setup.
   publish-container:
+    outputs:
+      run-attempt: ${{ github.run_attempt }}
     needs:
       - changes
+      - queue
       - build-docs
       - audit-docs
       - test-docs-audit-wrapper
@@ -1037,23 +1115,39 @@ jobs:
       - test-portal-accessibility
     if: >-
       !cancelled() &&
-      contains(fromJSON('["success","skipped"]'), needs.changes.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.build-docs.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.audit-docs.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-docs-audit-wrapper.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-docs-npm-toolchain.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.drift-check-active-projects.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-repository-contracts.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-portal-identity.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-portal-flows.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-portal-quality.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-tenant-admission.result) &&
-      needs.test-combined-runtime.result == 'success' &&
-      needs.test-production-runtime.result == 'success' &&
-      needs.test-portal-accessibility.result == 'success' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
-      github.repository == 'devantler-tech/business-site'
+      github.repository == 'devantler-tech/business-site' &&
+      needs.changes.result == 'success' &&
+      needs.queue.result == 'success' &&
+      ((needs.queue.outputs.evidence == '' &&
+        contains(fromJSON('["success","skipped"]'), needs.build-docs.result) &&
+        contains(fromJSON('["success","skipped"]'), needs.audit-docs.result) &&
+        contains(fromJSON('["success","skipped"]'), needs.test-docs-audit-wrapper.result) &&
+        contains(fromJSON('["success","skipped"]'), needs.test-docs-npm-toolchain.result) &&
+        contains(fromJSON('["success","skipped"]'), needs.drift-check-active-projects.result) &&
+        needs.test-repository-contracts.result == 'success' &&
+        needs.test-portal-identity.result == 'success' &&
+        needs.test-portal-flows.result == 'success' &&
+        needs.test-portal-quality.result == 'success' &&
+        needs.test-tenant-admission.result == 'success' &&
+        needs.test-combined-runtime.result == 'success' &&
+        needs.test-production-runtime.result == 'success' &&
+        needs.test-portal-accessibility.result == 'success') ||
+       (needs.queue.outputs.evidence != '' &&
+        needs.build-docs.result == 'skipped' &&
+        needs.audit-docs.result == 'skipped' &&
+        needs.test-docs-audit-wrapper.result == 'skipped' &&
+        needs.test-docs-npm-toolchain.result == 'skipped' &&
+        needs.drift-check-active-projects.result == 'skipped' &&
+        needs.test-repository-contracts.result == 'skipped' &&
+        needs.test-portal-identity.result == 'skipped' &&
+        needs.test-portal-flows.result == 'skipped' &&
+        needs.test-portal-quality.result == 'skipped' &&
+        needs.test-tenant-admission.result == 'skipped' &&
+        needs.test-combined-runtime.result == 'skipped' &&
+        needs.test-production-runtime.result == 'skipped' &&
+        needs.test-portal-accessibility.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -1078,19 +1172,32 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Download only this successful CI run's tested image
+        if: needs.queue.outputs.evidence == ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: business-site-container
           path: runtime-dist/container
           run-id: ${{ github.run_id }}
+          digest-mismatch: error
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Download only this successful CI run's tested production image
+        if: needs.queue.outputs.evidence == ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: business-site-production-container
           path: runtime-dist/container
           run-id: ${{ github.run_id }}
+          digest-mismatch: error
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch both checked queue archives by immutable ID and digest
+        if: needs.queue.outputs.evidence != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE: ${{ needs.queue.outputs.evidence }}
+          GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          BEFORE: ${{ github.event.before }}
+          FILTERS: ${{ needs.changes.outputs.filters }}
+        run: node scripts/queue-evidence.mjs verify
       - name: Setup Go for the image projection checks
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -1098,16 +1205,28 @@ jobs:
           cache-dependency-path: server/go.sum
       - name: Load and re-exercise the exact tested image before registry writes
         run: |
+          set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           tar -xzf runtime-dist/container/business-site-runtime.tar.gz -C runtime-dist
           docker load --input runtime-dist/container/image.tar.gz
-          node scripts/container-smoke.test.mjs business-site:test runtime-dist
+          node scripts/container-smoke.test.mjs business-site:test runtime-dist &
+          combined=$!
           mkdir -p runtime-production-dist
           tar -xzf runtime-dist/container/business-site-production-runtime.tar.gz -C runtime-production-dist
           docker load --input runtime-dist/container/production-image.tar.gz
           node scripts/container-smoke.test.mjs business-site:production-test runtime-production-dist
+          wait "$combined"
       - name: Setup Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Refuse a superseded run before any registry write
+        if: needs.queue.outputs.evidence != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE: ${{ needs.queue.outputs.evidence }}
+          GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          BEFORE: ${{ github.event.before }}
+          FILTERS: ${{ needs.changes.outputs.filters }}
+        run: node scripts/queue-evidence.mjs confirm
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -1131,6 +1250,7 @@ jobs:
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - name: Sign and verify source-bound digest and build provenance
         env:
+          QUEUE_EVIDENCE: ${{ needs.queue.outputs.evidence }}
           PUBLISHED_IMAGE: ${{ steps.image.outputs.ref }}
           WORKFLOW_IDENTITY: https://github.com/${{ github.workflow_ref }}
           WORKFLOW_SHA: ${{ github.workflow_sha }}
@@ -1157,6 +1277,11 @@ jobs:
             -a "devantler.run-attempt=$RUN_ATTEMPT"
             -a "devantler.workflow-sha=$WORKFLOW_SHA"
           )
+          # Main owns the receipt and attestation. Record the input archives
+          # separately so the source of the tested bytes remains auditable.
+          if [[ -n "$QUEUE_EVIDENCE" ]]; then
+            annotations+=(-a "devantler.queue-evidence=$QUEUE_EVIDENCE")
+          fi
           # The registry can list a new signature or attestation a moment late, so look again before failing.
           verify_when_listed() {
             local delay
@@ -1219,6 +1344,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: business-site-container-publication
+          overwrite: true
           path: runtime-dist/container-publication
           if-no-files-found: error
           retention-days: 90
