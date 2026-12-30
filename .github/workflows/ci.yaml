@@ -439,12 +439,27 @@ jobs:
           |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention\
           |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation\
           |ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription\
-          |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-core.jsonl"
-      - name: Test broker, sign-in, browser sessions, membership boundaries, hosting, news and status
+          |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress\
+          |StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
+          |Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-core.jsonl"
+      - name: Test broker, sign-in, browser sessions, membership boundaries and status
         shell: bash
-        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
-      - name: Verify every core and broker test ran exactly once
-        run: node ../scripts/identity-cohorts.mjs core broker
+        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
+      - name: Test project delivery, endings, hosting and news
+        shell: bash
+        run: "go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run
+          '^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
+          |Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-project-lifecycle.jsonl"
+      - name: Verify every core, broker and project lifecycle test ran exactly once
+        run: node ../scripts/identity-cohorts.mjs core broker project-lifecycle
+      - name: Summarize portal identity package times
+        shell: bash
+        run: |
+          # cspell:words endswith ltrimstr rtrimstr
+          echo '### Portal identity package times (60-second target)' >> "$GITHUB_STEP_SUMMARY"
+          jq -r 'select(.Action == "pass" and .Test == null and (.Package | endswith("/internal/identity")))
+            | "- \(.Elapsed) seconds for \(input_filename | ltrimstr("test-") | rtrimstr(".jsonl"))"' \
+            test-{core,broker,project-lifecycle}.jsonl >> "$GITHUB_STEP_SUMMARY"
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 

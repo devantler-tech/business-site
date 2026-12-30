@@ -19,7 +19,8 @@ const statementsFamily = /^TestAn?[A-Z]/;
 const projectsFamily = /^Test(The[A-Z]|Code|Offer|Progress)/;
 const requestsAppointmentsFamily = /^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)/;
 const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
-const brokerFamily = /^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch))/;
+const brokerFamily = /^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))/;
+const projectLifecycleFamily = /^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
 
 /** Read complete go test JSON, retaining package completion and top-level test events. */
@@ -65,7 +66,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "leases", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "preview", "journeys", "broker"];
+const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "leases", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "preview", "journeys", "broker", "project-lifecycle"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -94,6 +95,7 @@ function familyOf(test) {
   if (statementsFamily.test(test)) return "statements";
   if (requestsAppointmentsFamily.test(test)) return "requests-appointments";
   if (journeysFamily.test(test)) return "journeys";
+  if (projectLifecycleFamily.test(test)) return "project-lifecycle";
   return brokerFamily.test(test) ? "broker" : "core";
 }
 
