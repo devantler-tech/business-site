@@ -263,8 +263,7 @@ func quotePaceChange(o projectOrder, product string, now time.Time, choice []str
 	return review
 }
 
-// Pace ends before the first eligible renewal, which can move past the
-// operator's last month if Stripe is already preparing the next charge.
+// A customer can end Pace during notice if another hosting bill remains.
 func (o projectOrder) canEndPace(now time.Time) bool {
 	return o.canEndEarlier(o.nextPaceRenewal(now).AddDate(0, -1, 0))
 }
