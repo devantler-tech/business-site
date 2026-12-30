@@ -22,11 +22,15 @@ checks from the portal's approved record and reads evidence from the systems tha
 The signing job executes only the pinned verifier and processes release and check metadata. Its
 only write authority is submitting a delivery receipt.
 
-| Place to sign | Assessment |
-| --- | --- |
-| Customer project release workflow | It already knows when publication finishes. Give it a way to announce the deployment. Keep receipt signing outside its control so changes to the project or its workflow cannot grant themselves closing authority. |
-| Shared reusable workflow | Approve the verification code once and use it across projects. Keep the signing job and its authority in a protected delivery context. Calling a shared workflow alone grants no signing authority. |
-| Independent reviewer agent | Use its review as one input. It can judge the change, while the forge and deployment system provide the check and live revision evidence. Reserve signing authority for the protected workflow. |
+- **Customer project release workflow.** It knows when publication finishes and
+  can announce the deployment. Keeping signing elsewhere prevents a change to
+  the project or its workflow from granting itself closing authority.
+- **Shared reusable workflow.** Approve the verification code once and use it
+  across projects. Keep the signing job and its authority in a protected
+  delivery context. Calling a shared workflow alone grants no signing authority.
+- **Independent reviewer agent.** Its review is one input. The reviewer can
+  judge the change, while the forge and deployment system provide the check and
+  live revision evidence. The protected workflow retains signing authority.
 
 Bind signing authorization to the approved caller and the pinned shared workflow, with an explicit
 audience and a short-lived workload identity. Follow the portal's machine identity pattern. Generate
