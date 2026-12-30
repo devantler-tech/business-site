@@ -219,3 +219,53 @@ func (b *browser) submitOpeningHours(w http.ResponseWriter, r *http.Request) {
 		b.triageError(w, r, err)
 	}
 }
+
+// publicOpeningHours is what a website fetches. A closed day has no periods, and a website
+// whose customer has not saved any hours gets no days at all.
+type publicOpeningHours struct {
+	Week [][]openingPeriod `json:"week"`
+	Days []struct{}        `json:"days"` // days with other hours than usual; the portal has none yet
+}
+
+func (s *Foundation) publicOpeningHours(ctx context.Context, address string) (publicOpeningHours, error) {
+	public := publicOpeningHours{Week: [][]openingPeriod{}, Days: []struct{}{}}
+	id, client, _, err := newsSiteAt(ctx, s.pool, address)
+	if err != nil {
+		return public, err
+	}
+	var stored []byte
+	if err := s.pool.QueryRow(ctx, `SELECT weekly_hours FROM portal_news_sites WHERE (request_id,client_id)=($1,$2)`, id, client).Scan(&stored); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return public, err
+		}
+		return public, errTriageStorage
+	}
+	if stored == nil {
+		return public, nil
+	}
+	var hours openingWeek
+	if json.Unmarshal(stored, &hours) != nil {
+		return public, errTriageStorage
+	}
+	for _, periods := range hours {
+		day := []openingPeriod{}
+		for _, period := range periods {
+			if period != (openingPeriod{}) {
+				day = append(day, period)
+			}
+		}
+		public.Week = append(public.Week, day)
+	}
+	return public, nil
+}
+
+// publicOpeningHours answers a website that fetches its opening hours, at its news address.
+func (b *browser) publicOpeningHours(w http.ResponseWriter, r *http.Request) {
+	address := r.PathValue("address")
+	if !b.foundation.hoursReady(r.Context()) || !opaqueRequestID.MatchString(address) {
+		http.NotFound(w, r)
+		return
+	}
+	hours, err := b.foundation.publicOpeningHours(r.Context(), address)
+	writePublicJSON(w, r, hours, err)
+}
