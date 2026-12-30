@@ -1,5 +1,4 @@
 <script lang="ts">
-  import "#lib/supporting.css";
   import Shell from "#lib/Shell.svelte";
   import navigation from "../../../src/components/business/journal-navigation.js?url";
   import avatar from "../../../public/author-avatar.png?url";

@@ -85,6 +85,9 @@ example when its case is available. The production-template package enables the 
 company identity enabled. The homepage web-app card links to the page, and the workshop case links
 to the card. The production-template package enables the offer.
 
+`FEATURE_HOME_FILM=true` shows the short film on the home page. Without it, the three steps stand in their earlier
+place near the end.
+
 `FEATURE_WEBSITE_OFFER_PAGE=true` adds `/websites/` and `/da/websites/` to a local build with company
 identity and `FEATURE_OFFER_COPY` enabled. Its price, scope and answers are the homepage's own, and the
 footer of every page links to it. The production-template package enables the offer. From `websiteCheckFrom` in

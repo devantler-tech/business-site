@@ -1,5 +1,4 @@
 <script lang="ts">
-  import "#lib/supporting.css";
   import type { OfferInquiry } from "#lib/offer-page.server.ts";
 
   let { inquiry }: { inquiry: OfferInquiry } = $props();

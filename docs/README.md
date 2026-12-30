@@ -120,11 +120,16 @@ linked to its original local JPEG in a new tab, and a separate link to the publi
 Built-page checks verify the website example, its thumbnail, the readable full capture and the
 localized visit action.
 
-Home puts plain-language quality and security highlights before prices and one compact public website example.
-Projects leads with selected work and hosting, followed by up to six curated, maintained public tools.
+Home shows a short film right after the opening: a made-up bakery asks for a website, accepts a fixed price, follows
+the work in the client portal and opens the finished site. The three steps under it say the same in words. There is a
+wide version for computers and a tall one for phones, in each language (`web/src/lib/FilmStage.svelte`, `film.js`).
+It has no sound, loads when it comes into view, can be paused, and waits for a click from visitors who prefer less
+movement or less data. Without JavaScript the browser's own controls stay. `FEATURE_HOME_FILM` (default off, on in
+production) shows the film.
+Home then puts plain-language quality and security highlights before prices and one compact public website example.
+Projects leads with selected work, followed by up to six curated, maintained public tools.
 Home states that optional hosting runs in the EU on Hetzner servers, scoped to where the project runs;
 domains, email, backups and other connected services can use other providers and locations.
-Earlier project references stay in a closed native disclosure outside the section index.
 Home avoids source-code links; Projects offers controlled public project destinations
 and wider-work navigation, not raw code files or workflows. The journal and existing technical documentation retain their own detail. The copy
 describes verified practices rather than universal coverage, certification, vulnerability-free

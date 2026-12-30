@@ -1,6 +1,6 @@
-// cspell:words introduktions
+// cspell:words introduktions playsinline
 import { existsSync } from "node:fs";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
@@ -15,6 +15,7 @@ const attributeOf = (element, name) => element.attrs.find(value => value.name ==
 const enabled = outputEnabled(process.argv[2]);
 const integrationOffer = enabled && process.env.FEATURE_INTEGRATION_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const webAppOffer = enabled && process.env.FEATURE_WEB_APP_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+const homeFilm = enabled && process.env.FEATURE_HOME_FILM === "true";
 const websiteOffer = enabled && process.env.FEATURE_WEBSITE_OFFER_PAGE === "true" && process.env.FEATURE_OFFER_COPY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 /** @type {{ addons: { id: string, price: number }[] }} What the portal sells, and for how much. */
 const { addons: soldAddons } = JSON.parse(await readFile(new URL("../../server/internal/identity/offerings.json", import.meta.url), "utf8"));
@@ -120,6 +121,7 @@ for (const [path, locale, title] of pages) {
   if (isHome) checkHomeStructuredData(html, locale, structured[0]);
   const scripts = emitted.filter(script => !structured.includes(script));
   const expected = [/^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/];
+  if (isHome && homeFilm) expected.push(/^\/_app\/immutable\/assets\/film\.[A-Za-z0-9_-]+\.js$/);
   if (isHome && html.includes("data-copy-address")) expected.unshift(/^\/_app\/immutable\/assets\/copy-address\.[A-Za-z0-9_-]+\.js$/);
   assert.equal(scripts.length, expected.length, "only the local controllers for this route");
   for (const [index, script] of scripts.entries()) {
@@ -129,6 +131,22 @@ for (const [path, locale, title] of pages) {
     const type = script.attrs.find(attribute => attribute.name === "type")?.value;
     assert.equal(type, src.includes("/copy-address.") ? "module" : undefined, "only the copy controller is a module");
     await readFile(new URL(src.slice(1), root));
+  }
+  const film = elementsIn(parse(html), "figure").find(node => attributeOf(node, "data-film") !== undefined);
+  assert.equal(film !== undefined, isHome && homeFilm, "only the home page shows the film, once it is released");
+  if (film) {
+    const [video] = elementsIn(film, "video");
+    // It starts without sound, waits until it is seen, and can be controlled without the script.
+    for (const name of ["muted", "loop", "playsinline", "controls"]) assert.notEqual(attributeOf(video, name), undefined, `the film is ${name}`);
+    assert.equal(attributeOf(video, "preload"), "none", "the film costs nothing until it is in view");
+    assert.ok(attributeOf(video, "aria-label"), "the film says what it shows");
+    const sources = elementsIn(video, "source").map(node => attributeOf(node, "src") ?? "");
+    assert.equal(new Set(sources).size, 4, "one film for computers and one for phones, each in two formats");
+    for (const source of sources) {
+      assert.match(source, new RegExp(`/film-${locale}-`), "the film speaks the language of the page");
+      const { size } = await stat(new URL(source.slice(1), root));
+      assert.ok(size > 100_000 && size < 3_200_000, `${source} is a whole film that still loads quickly`);
+    }
   }
   assert.doesNotMatch(html, /sveltekit\.start|data:text\/javascript/, "no application hydration or inline program URLs");
 }

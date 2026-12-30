@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "#lib/supporting.css";
   import type { Snippet } from "svelte";
   import { getContext } from "svelte";
   import { businessFrameContext, type BusinessFrame } from "./business-frame";
