@@ -388,7 +388,6 @@ func TestWorkspaceDeletionWaitsForADelivery(t *testing.T) {
 	}
 }
 
-// The end of the hosting starts the 30 days again.
 func fixtureCodeOwed(t *testing.T, b *browserFixture) bool {
 	t.Helper()
 	tx, err := b.pool.Begin(t.Context())
@@ -403,6 +402,7 @@ func fixtureCodeOwed(t *testing.T, b *browserFixture) bool {
 	return owed
 }
 
+// The end of the hosting starts the 30 days again.
 func TestTheEndOfHostingGivesTimeToCollectTheCode(t *testing.T) {
 	b, _ := projectCodeFixture(t, true)
 	owner := migrationDB(t)
@@ -440,5 +440,11 @@ func TestTheEndOfMovedHostingGivesTimeToCollectTheCode(t *testing.T) {
 		if !fixtureCodeOwed(t, b) {
 			t.Errorf("project handover %t: the hosting ends this month, and the code can no longer be collected", handover)
 		}
+	}
+	// A download from before the end isn't the last one, and the pages give the same 30 days.
+	collectDeliveredCode(t, b)
+	until := time.Date(month.Year(), month.Month()+1, 1, 0, 0, 0, 0, copenhagen).Add(30 * 24 * time.Hour)
+	if !fixtureCodeOwed(t, b) || !strings.Contains(mustPage(t, b, codeCustomerPath+"?lang=en"), until.UTC().Format("2006-01-02T15:04:05Z")) {
+		t.Error("the customer isn't told that the code can be collected for 30 days after the moved hosting ends")
 	}
 }

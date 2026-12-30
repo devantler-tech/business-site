@@ -33,8 +33,16 @@ func (c codeSelection) matches(other codeSelection) bool {
 		slices.Equal(c.paid, other.paid) && slices.Equal(c.pulls, other.pulls)
 }
 
-const collectionQuery = `SELECT coalesce(repository,''),state,collect_from+interval '30 days',paid,pulls
- FROM public.portal_project_collection($1,$2,$3,$4,$5::uuid,$6)`
+// movedHosting follows the hosting of the project q. Hosting that moved to a new order for the
+// same project ends with that order, so an earlier download of the collection a wasn't the last.
+const movedHosting = ` LEFT JOIN hosting x ON (x.request_id,x.client_id)=(q.request,q.client)
+ CROSS JOIN LATERAL (SELECT greatest(a.collect_from,x.ends_at) AS at) since
+ CROSS JOIN LATERAL (SELECT CASE WHEN a.state='collected' AND NOT EXISTS (SELECT 1 FROM portal_code_downloads d
+  WHERE (d.request_id,d.client_id)=(q.request,q.client) AND d.downloaded_at>=since.at) THEN 'ready' ELSE a.state END AS state) handover`
+
+const collectionQuery = `WITH ` + projectHosting + ` SELECT coalesce(a.repository,''),handover.state,since.at+interval '30 days',a.paid,a.pulls
+ FROM (SELECT $1::text AS request,$2::text AS client) q
+ CROSS JOIN LATERAL public.portal_project_collection(q.request,q.client,$3,$4,$5::uuid,$6) a` + movedHosting
 
 func readCollection(ctx context.Context, db projectProgressReader, p Principal, client, id string, reviewing bool) (codeSelection, *projectCodeHandoff, error) {
 	selection := codeSelection{extended: true}
@@ -53,17 +61,14 @@ func readCollection(ctx context.Context, db projectProgressReader, p Principal, 
 
 // A download before the end of hosting does not shorten the collection period.
 // Missing or incomplete handovers stay on the operator's list for that period.
-// Hosting that moved to a new order for the same project ends with that order.
 func collectionOwed(ctx context.Context, tx pgx.Tx, workspace string) (bool, error) {
 	var owed bool
 	err := tx.QueryRow(ctx, `WITH `+projectHosting+` SELECT EXISTS(
- SELECT 1 FROM portal_orders o JOIN hosting x ON x.order_id=o.id
+ SELECT 1 FROM (SELECT request_id AS request,client_id AS client FROM portal_orders WHERE client_id=$1) q
  CROSS JOIN LATERAL (SELECT issuer,subject,incarnation FROM portal_memberships
    WHERE client_id=$1 AND role='client' AND NOT revoked LIMIT 1) m
- CROSS JOIN LATERAL public.portal_project_collection(o.request_id,$1,m.issuer,m.subject,m.incarnation,false) a
- CROSS JOIN LATERAL (SELECT greatest(a.collect_from,x.ends_at) AS at) since
- WHERE o.client_id=$1 AND since.at>now()-interval '30 days' AND a.state<>'pending' AND (a.state<>'collected' OR NOT EXISTS (
-  SELECT 1 FROM portal_code_downloads d WHERE (d.request_id,d.client_id)=(o.request_id,o.client_id) AND d.downloaded_at>=since.at)))`, workspace).Scan(&owed)
+ CROSS JOIN LATERAL public.portal_project_collection(q.request,q.client,m.issuer,m.subject,m.incarnation,false) a`+movedHosting+`
+ WHERE since.at>now()-interval '30 days' AND handover.state NOT IN ('collected','pending'))`, workspace).Scan(&owed)
 	return owed, err
 }
 

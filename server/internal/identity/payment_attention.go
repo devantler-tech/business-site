@@ -150,13 +150,14 @@ const paymentAttentionRows = `WITH orders AS (
  FROM orders o JOIN portal_order_charges c ON c.order_id=o.id LEFT JOIN returned r ON r.reference=c.provider_ref
  CROSS JOIN LATERAL public.portal_pace_pricing(c.order_id,c.period,clock_timestamp()) price
  WHERE o.collection='card' AND o.withdrawn_at IS NULL AND c.period<>'acceptance' AND c.state='settled'
- AND EXISTS (SELECT 1 FROM portal_pace_agreements p LEFT JOIN portal_pace_withdrawals e ON e.change_id=p.id
+ AND EXISTS (SELECT 1 FROM portal_pace_agreements p
+  LEFT JOIN portal_pace_withdrawals e ON e.change_id=p.id AND e.withdrawn_at<=clock_timestamp() -- as the price above
   WHERE p.order_id=o.id AND to_char(p.effective_month,'YYYY-MM')<=c.period
-  AND (p.addon_id='pace-none' OR to_char(e.withdrawn_at AT TIME ZONE 'UTC','YYYY-MM')<c.period)
+  AND (p.addon_id='pace-none' AND price.addon_id IS NULL OR to_char(e.withdrawn_at AT TIME ZONE 'UTC','YYYY-MM')<c.period)
   AND NOT EXISTS (SELECT 1 FROM portal_pace_agreements n JOIN portal_pace_withdrawals w ON w.change_id=n.id
    WHERE n.order_id=o.id AND n.accepted_at>p.accepted_at AND to_char(n.effective_month,'YYYY-MM')<=c.period
     AND to_char(w.withdrawn_at AT TIME ZONE 'UTC','YYYY-MM')>=c.period))
- AND price.addon_id IS NULL AND c.gross_minor>price.gross_minor+coalesce(r.minor,0)
+ AND c.gross_minor>price.gross_minor+coalesce(r.minor,0)
  UNION ALL
  SELECT 'subscription',o.*,c.subscription_id,CASE WHEN o.withdrawn_at IS NULL THEN to_char(o.last_month,'YYYY-MM') ELSE '' END,0,'',false,false,false,''
  FROM orders o JOIN portal_card_checkouts c ON c.order_id=o.id AND c.subscription_id IS NOT NULL
