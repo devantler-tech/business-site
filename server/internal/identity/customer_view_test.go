@@ -493,6 +493,17 @@ func (v *customerViews) finish() {
 	}
 	v.open("/requests/" + website + "?lang=en&addon=" + addon[1])
 	v.submit("/requests/{id}/orders", website, func(form url.Values) { form.Set("collection", "invoice") })
+	v.open("/requests/" + website + "/materials?lang=en")
+	v.submit("/requests/{id}/materials", website, func(form url.Values) {
+		form.Set("business", "A fictional bakery")
+		form.Set("services", "")
+		form.Set("contact", "")
+		form.Set("other", "")
+	})
+	v.open("/requests/" + website + "/materials?lang=da")
+	if !strings.Contains(v.page[0], "A fictional bakery") {
+		v.t.Fatal("the customer could not read their saved website text")
+	}
 	v.withdrawPaceChange(website)
 	v.answerQuestion(website)
 	v.deliver(website)

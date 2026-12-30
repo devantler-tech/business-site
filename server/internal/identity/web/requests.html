@@ -99,6 +99,7 @@
 {{end -}}
 {{if $ordered}}
 {{template "order-confirmation-download" .}}
+{{if .MaterialsOffered}}{{/* cspell:words hjemmeside */}}<p><a href="{{root}}/requests/{{.Request.ID}}/materials?lang={{.Lang}}">{{if eq .Lang `da`}}Gem tekster til din hjemmeside{{else}}Save text for your website{{end}}</a></p>{{end}}
 {{template "order-material" .}}
 {{if .BillingEnabled}}{{template "recorded-order-withdrawal" .}}{{end}}
 {{if $tracking}}{{template "project-progress-section" .}}{{end}}

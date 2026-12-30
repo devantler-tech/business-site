@@ -191,6 +191,11 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
 		if err := purgeExpiredNews(ctx, tx, now); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `DELETE FROM portal_website_materials
+ WHERE order_id IN (SELECT o.id FROM portal_orders o`+websiteMaterialsDelivery+`
+ WHERE least(c.completed_at,h.verified_at) + interval '30 days' <= $1::timestamptz)`, now); err != nil {
+			return err
+		}
 		return closeWaitingFeatures(ctx, tx, now)
 	}); err != nil {
 		return 0, errTriageStorage

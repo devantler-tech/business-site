@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 56, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 56, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -684,6 +684,22 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				if err := add("/portal/requests/"+request.ID+"/hours", func(w *httptest.ResponseRecorder, r *http.Request) error {
 					page := b.hoursFrame(r, request.ID)
 					page.Problem = problem
+					return templates.ExecuteTemplate(w, name, page)
+				}); err != nil {
+					return nil, err
+				}
+			}
+		case "website-materials.html":
+			for _, view := range []struct {
+				problem string
+				saved   bool
+			}{{}, {saved: true}, {problem: "invalid"}, {problem: "changed"}} {
+				if err := add("/portal/requests/"+request.ID+"/materials", func(w *httptest.ResponseRecorder, r *http.Request) error {
+					page := b.websiteMaterialsFrame(r, request.ID)
+					page.Problem, page.Saved = view.problem, view.saved
+					if page.Saved || page.Problem == "changed" {
+						page.Business, page.Revision = "Fictional website text", request.ID
+					}
 					return templates.ExecuteTemplate(w, name, page)
 				}); err != nil {
 					return nil, err

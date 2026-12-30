@@ -232,6 +232,11 @@ func TestOperatorCannotShareAnOfferForAnEarlierRequestRevision(t *testing.T) {
  WHERE o.request_id=$1 AND a.addon_id='news'`, proposalRequestID).Scan(&total); err != nil || total != 549500 {
 		t.Fatal("the stored order did not retain the reviewed add-on total", err)
 	}
+	setWebsiteMaterialsFlags(t, b, true)
+	if page := mustPage(t, b, receipt+"?lang=en"); !strings.Contains(page, `href="`+websiteMaterialsPath+`?lang=en"`) {
+		t.Fatal("the ordered website's receipt does not link to materials after the product revision")
+	}
+	websiteMaterialsForm(t, mustPage(t, b, websiteMaterialsPath+"?lang=en"))
 }
 
 func TestProposalSharingSerializesWithCustomerRevision(t *testing.T) {

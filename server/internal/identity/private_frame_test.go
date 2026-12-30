@@ -16,7 +16,7 @@ import (
 // independent document/header/footer when the common frame changes. It renders
 // the real page inventory with changed partials, not a mocked page or source grep.
 func TestPrivateFrameChangeReachesEveryPage(t *testing.T) {
-	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html", "project-news.html", "project-hours.html"} {
+	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html", "project-news.html", "project-hours.html", "website-materials.html"} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := template.New("portal").Funcs(templateFuncs(internalRoot, "", webapp.ReleaseVersion{})).ParseFS(browserFiles, "web/*.html")
 			if err != nil {
@@ -47,7 +47,7 @@ func TestPrivateFrameChangeReachesEveryPage(t *testing.T) {
 // documents: private metadata, skip target, native forms and public-only assets
 // must survive moving their frame into shared templates.
 func TestPrivateFramePreservesDocumentControls(t *testing.T) {
-	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html", "project-news.html", "project-hours.html"} {
+	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html", "project-news.html", "project-hours.html", "website-materials.html"} {
 		t.Run(name, func(t *testing.T) {
 			checkPrivateFrameDocuments(t, name, func(i int, page linkPage, doc *html.Node) {
 				counts := map[string]int{}
@@ -111,7 +111,7 @@ func TestPrivateFramePreservesDocumentControls(t *testing.T) {
 }
 
 func TestPrivateFrameSkipTargetsPageContent(t *testing.T) {
-	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html", "project-news.html", "project-hours.html", "operator.html", "issue-report.html", "sign-up.html"} {
+	for _, name := range []string{"portal.html", "contact.html", "requests.html", "triage.html", "work-review.html", "included-tasks.html", "project-news.html", "project-hours.html", "website-materials.html", "operator.html", "issue-report.html", "sign-up.html"} {
 		t.Run(name, func(t *testing.T) {
 			checkPrivateFrameDocuments(t, name, func(i int, _ linkPage, doc *html.Node) {
 				if err := checkPortalSkipFocus(doc); err != nil {
