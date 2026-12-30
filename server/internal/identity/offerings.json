@@ -336,11 +336,11 @@
       "text": {
         "en": {
           "title": "News section",
-          "description": "A news section you can update yourself."
+          "description": "A news section and opening hours you can update yourself."
         },
         "da": {
           "title": "Nyhedssektion",
-          "description": "En nyhedssektion, du selv kan opdatere."
+          "description": "En nyhedssektion og åbningstider, du selv kan opdatere."
         }
       }
     },

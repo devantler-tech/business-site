@@ -16,7 +16,7 @@ export const websiteCopy = {
     exampleTitle: 'An example you can visit',
     closingTitle: 'Tell me about your website',
     news: {
-      title: 'Write the news yourself',
+      title: 'Update your news and opening hours yourself',
       intro: 'New opening hours, a new product or a day you are closed: you tell your visitors yourself. You don’t have to learn a program or write to me first.',
       steps: [
         'Sign in to the customer portal, on your phone or your computer, and write a title and a text.',
@@ -24,7 +24,8 @@ export const websiteCopy = {
         'Save. Your website fetches the post and puts it up by itself, usually within a couple of hours.'
       ],
       after: 'You correct and remove a post the same way. If your website is in two languages, you write the post in both.',
-      price: 'Choose “{name}” for your new website. It costs {price}, paid once.'
+      hours: 'You also keep your opening hours in the portal: your usual week, and the days that differ, such as holidays. Your website shows them on the contact page and gives search engines the same hours.',
+      price: 'Choose “{name}” for your new website. It includes the opening hours and costs {price}, paid once.'
     },
     check: {
       title: 'Already have a website?',
@@ -53,7 +54,7 @@ export const websiteCopy = {
     exampleTitle: 'Et eksempel, du kan besøge',
     closingTitle: 'Fortæl om din hjemmeside',
     news: {
-      title: 'Skriv selv nyhederne',
+      title: 'Ret selv dine nyheder og åbningstider',
       intro: 'Nye åbningstider, en ny vare eller en dag, hvor du holder lukket: Du fortæller det selv til dine besøgende. Du skal ikke lære et program at kende eller skrive til mig først.',
       steps: [
         'Log ind i kundeportalen på din telefon eller computer, og skriv en titel og en tekst.',
@@ -61,7 +62,8 @@ export const websiteCopy = {
         'Gem. Din hjemmeside henter selv nyheden og viser den, normalt inden for et par timer.'
       ],
       after: 'Du retter og fjerner en nyhed på samme måde. Er din hjemmeside på to sprog, skriver du nyheden på begge.',
-      price: 'Vælg »{name}« til din nye hjemmeside. Den koster {price}, som du betaler én gang.'
+      hours: 'Du retter også dine åbningstider i portalen: den almindelige uge og de dage, der er anderledes, f.eks. helligdage. Din hjemmeside viser dem på kontaktsiden og giver søgemaskinerne de samme tider.',
+      price: 'Vælg »{name}« til din nye hjemmeside. Åbningstiderne er med, og den koster {price}, som du betaler én gang.'
     },
     check: {
       title: 'Har du allerede en hjemmeside?',
