@@ -7,7 +7,7 @@
 // cspell:words addext axllent Acreateserial chromewebdata configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
 // cspell:words adgangskode cykelværksted Dans Dansker Linket værkstedet
 // cspell:words bager brød disken Exif forbi klokken nyheder
-// cspell:words forespørgsel portalen tilbud accepteret bestilling mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
+// cspell:words forespørgsel portalen tilbud accepteret bestilling mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery ændringsønske
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
@@ -1685,6 +1685,97 @@ UPDATE portal_pace_agreements
   );
 }
 
+/** A customer asks for new features on a project we host. The operator reads the first one and closes it. */
+async function asksForFeatures(office, { page, request, title }, other) {
+  const project = `${portal}/requests/${request}?lang=`;
+  const words = {
+    da: { add: "Tilføj et ændringsønske", send: "Send forespørgsel", queue: "Se projektets Pace-kø" },
+    en: { add: "Add a feature", send: "Send request", queue: "View this project’s Pace queue" },
+  };
+  const send = async (lang, name) => {
+    await page.fill("#request-title", name);
+    await page.fill("#request-brief", "Show the opening hours on the front page.");
+    await press(page, words[lang].send);
+  };
+  const sent = () => {
+    const id = new URL(page.url()).pathname.match(/\/requests\/([A-Z2-7]{26})$/)?.[1];
+    assert.ok(id, `sending a request led to ${page.url()}`);
+    return id;
+  };
+  const ask = async (lang, name) => {
+    assert.equal((await page.goto(project + lang)).status(), 200);
+    const add = page.getByRole("link", { name: words[lang].add, exact: true });
+    await Promise.all([page.waitForEvent("load"), add.click()]);
+    const chosen = await page.locator("#request-project").evaluate((field) => field.selectedOptions[0].textContent);
+    assert.equal(chosen.trim(), title, "the form does not choose the project the customer came from");
+    assert.equal(await page.locator("#request-product").inputValue(), "website");
+    await send(lang, name);
+  };
+  const open = async () => {
+    assert.equal((await page.goto(`${project}en`)).status(), 200);
+    return page.locator("#pace-queue .request-history-row").count();
+  };
+
+  const features = [];
+  for (const lang of ["da", "en"]) {
+    await ask(lang, `Feature ${features.length + 1}`);
+    features.push(sent());
+    await unfold(page);
+    const receipt = await page.locator("main").innerText();
+    assert.ok(receipt.includes(title), "the receipt does not name the project");
+    assert.equal(await page.getByRole("link", { name: words[lang].queue, exact: true }).count(), 1);
+  }
+  const [first] = features;
+  const ways = new Map();
+  for (const path of ["", "/edit", "/cancellation"]) {
+    await page.goto(`${portal}/requests/${first}${path}?lang=en`);
+    await remember(page, first, ways);
+  }
+  assert.ok(ways.size > 2, "the check did not find what the customer can do with a feature");
+  await keptOut(other.page, first, ways);
+  const link = { path: `/requests/new?lang=en&project=${request}`, post: false };
+  await keptOut(other.page, request, new Map([["a link to the project", link]]));
+  step(
+    "The customer asks for a feature on the hosted project in Danish and one in English. Each receipt names the project. The other customer can't open the request or use the link to the project.",
+  );
+
+  while (features.length < 10) {
+    await ask("en", `Feature ${features.length + 1}`);
+    features.push(sent());
+  }
+  assert.equal(new Set(features).size, 10);
+  await ask("en", "One too many");
+  assert.match(await page.locator("main").innerText(), /You can have 10 open feature requests at a time\./);
+  assert.equal(await open(), 10, "the project does not show the ten open features");
+
+  assert.equal((await office.goto(`${portal}/operator/requests/${first}?lang=en`)).status(), 200);
+  await unfold(office);
+  const read = await office.locator("main").innerText();
+  for (const part of [`Feature request for ${title}`, "Pace payment unconfirmed", "Show the opening hours"]) {
+    assert.ok(read.includes(part), `the operator does not see "${part}"`);
+  }
+  assert.equal(await office.locator("form.offer-editor").count(), 0, "the operator can write an offer for a feature");
+  await press(office, "Close request");
+  assert.equal(await open(), 9, "the closed feature is still open");
+  await page.goto(`${portal}/requests/${first}?lang=en`);
+  assert.equal(await page.locator(".request-receipt dt", { hasText: /^Closed$/ }).count(), 1);
+  await ask("en", "In the free place");
+  sent();
+  assert.equal(await open(), 10);
+  step(
+    "Ten features can be open at a time. The operator sees which project one is for and that its Pace isn't paid yet, and closes it. The customer sees that, and the place is free again.",
+  );
+
+  assert.equal((await page.goto(`${portal}/requests/new?lang=en`)).status(), 200);
+  assert.equal(await page.locator("#request-project").inputValue(), "", "a new request starts on an old project");
+  await page.selectOption("#request-product", "website");
+  await send("en", "A second website");
+  sent();
+  assert.match(await page.locator("main").innerText(), /Scope and price must be agreed before paid work can begin\./);
+  assert.equal(await open(), 10, "a new project counts as a feature");
+  step("A request for a new project still asks for an offer.");
+}
+
 /** An invoice customer sees the same last billed month before and after ending hosting. */
 async function endsHosting({ page, request, email }, order) {
   const url = `${portal}/requests/${request}?lang=en`;
@@ -1849,6 +1940,7 @@ async function strangers(browser, office, restart) {
   await cancelsRequest(dan);
   const order = startsBilling(sara.request);
   await managesPace(office, sara, order);
+  await asksForFeatures(office, sara, dan);
   await endsHosting(sara, order);
 }
 
