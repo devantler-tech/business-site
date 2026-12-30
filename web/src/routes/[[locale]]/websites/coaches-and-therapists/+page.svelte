@@ -1,9 +1,9 @@
 <script lang="ts">
   import OfferInquiry from "#lib/OfferInquiry.svelte";
   import OfferIntro from "#lib/OfferIntro.svelte";
-  import OfferPrice from "#lib/OfferPrice.svelte";
   import OfferScope from "#lib/OfferScope.svelte";
   import Shell from "#lib/Shell.svelte";
+  import WebsitePricing from "#lib/WebsitePricing.svelte";
   import "#lib/offer-page.css";
   import type { PageProps } from "./$types";
 
@@ -34,11 +34,9 @@
       {#each data.offer.health as text (text)}<p>{text}</p>{/each}
     </section>
     <OfferScope title={data.offer.scopeTitle} includes={data.includes} boundary={data.boundary} />
-    <section aria-labelledby="pricing-title">
-      <h2 id="pricing-title">{data.offer.priceTitle}</h2>
-      <div data-website-price><OfferPrice price={data.price} /></div>
+    <WebsitePricing title={data.offer.priceTitle} price={data.price}>
       <p data-website-more>{data.offer.moreText} <a href={data.websitesHref}>{data.offer.websiteLink}</a></p>
-    </section>
+    </WebsitePricing>
     <OfferInquiry inquiry={data.inquiry} />
   </main>
 </Shell>

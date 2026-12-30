@@ -54,6 +54,13 @@ func registerProviderCheckOptions(flags *flag.FlagSet) []providerCheckOption {
 			refused:     runtimeapp.ErrCompanyStripeTestVerification,
 		},
 		{
+			name:        "verify-company-stripe-checkout-projection",
+			description: "open, check and close payment pages in company Stripe Test mode",
+			receipt:     "Payment pages verified and closed in company Stripe Test mode",
+			verify:      runtimeapp.VerifyCompanyStripeCheckout,
+			refused:     runtimeapp.ErrCompanyStripeCheckoutVerification,
+		},
+		{
 			name:        "verify-company-stripe-pace-projection",
 			description: "verify Pace renewals on a company Test mode clock from a confined projection",
 			receipt:     "Pace start, renewal, withdrawal and ending verified in company Stripe Test mode",

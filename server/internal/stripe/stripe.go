@@ -221,25 +221,30 @@ func (c Checkout) form() (url.Values, error) {
 }
 
 // CreateCheckout creates a Checkout Session. The key makes a retry within
-// Stripe's 24-hour idempotency window return the original session.
+// Stripe's 24-hour idempotency window return the original session. On a
+// rejected sandbox reply, keep only a valid test ID for cleanup.
 func (c *Client) CreateCheckout(ctx context.Context, key string, checkout Checkout) (Session, error) {
 	form, err := checkout.form()
 	if err != nil {
 		return Session{}, err
 	}
-	var s Session
-	if err := c.call(ctx, http.MethodPost, "/v1/checkout/sessions", form, key, &s); err != nil {
-		return Session{}, err
+	var s, cleanup Session
+	err = c.call(ctx, http.MethodPost, "/v1/checkout/sessions", form, key, &s)
+	if c.sandbox && sandboxSessionID.MatchString(s.ID) {
+		cleanup.ID = s.ID
+	}
+	if err != nil {
+		return cleanup, err
 	}
 	if s.ID == "" || !strings.HasPrefix(s.URL, "https://") {
-		return Session{}, errors.New("stripe: response malformed")
+		return cleanup, errors.New("stripe: response malformed")
 	}
 	if c.sandbox {
 		destination, err := url.Parse(s.URL)
 		if err != nil || destination.Host != "checkout.stripe.com" || destination.User != nil ||
 			s.LiveMode == nil || *s.LiveMode || !sandboxSessionID.MatchString(s.ID) ||
 			s.Mode != checkout.Mode || s.ClientReferenceID != checkout.ClientReference {
-			return Session{}, errors.New("stripe: sandbox response did not match test checkout")
+			return cleanup, errors.New("stripe: sandbox response did not match test checkout")
 		}
 	}
 	return s, nil
@@ -251,8 +256,12 @@ func (c *Client) ExpireCheckout(ctx context.Context, session string) error {
 	if !checkoutSessionID.MatchString(session) {
 		return errors.New("stripe: invalid session")
 	}
+	key := ""
+	if c.sandbox {
+		key = sandboxCheckoutKey("expire")
+	}
 	var s Session
-	if err := c.call(ctx, http.MethodPost, "/v1/checkout/sessions/"+session+"/expire", nil, "", &s); err != nil {
+	if err := c.call(ctx, http.MethodPost, "/v1/checkout/sessions/"+session+"/expire", nil, key, &s); err != nil {
 		return err
 	}
 	if s.ID != session || s.Status != "expired" || c.sandbox && (s.LiveMode == nil || *s.LiveMode) {

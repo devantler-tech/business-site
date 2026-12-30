@@ -157,8 +157,14 @@ func (s *Foundation) readCheckouts(ctx context.Context, o projectOrder) ([]order
 			// An ended order offers no new subscription.
 			continue
 		}
-		if purpose == "monthly" && c.State == "paid" && o.End == nil {
-			c.MonthlyPeriod = monthPeriod(o.renewalMonth(s.orderBillingNow(o)))
+		if purpose == "monthly" && c.State == "paid" {
+			// Giving notice does not undo earlier changes of price.
+			// Once billing stops, keep showing the final month's amount.
+			month := o.renewalMonth(s.orderBillingNow(o))
+			if o.End != nil && month.After(o.End.LastMonth) {
+				month = o.End.LastMonth
+			}
+			c.MonthlyPeriod = monthPeriod(month)
 		}
 		result = append(result, c)
 	}
@@ -186,7 +192,7 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		return ErrDenied
 	}
 	var o projectOrder
-	var requestID, client, scope, email string
+	var requestID, client, email string
 	var ended, withdrawn bool
 	var place *int
 	var l launchPlace
@@ -196,7 +202,7 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
  coalesce(p.service_kind,''),coalesce(p.catalogue_one_time_minor,0),p.one_time_minor,coalesce(p.catalogue_monthly_minor,0),p.monthly_minor,o.vat_treatment,o.vat_country,o.vat_number
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id JOIN portal_proposals p ON p.request_id=a.request_id AND p.version=a.proposal_version
  LEFT JOIN portal_contacts c ON c.client_id=o.client_id LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.id=$1 AND o.collection='card'`, order).
-		Scan(&o.ID, &requestID, &client, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &scope, &email, &ended, &withdrawn, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor,
+		Scan(&o.ID, &requestID, &client, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &quote.Scope, &email, &ended, &withdrawn, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor,
 			&quote.Service.Kind, &quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor,
 			&o.VAT.Treatment, &o.VAT.Country, &o.VAT.Number)
 	if place != nil {
@@ -219,11 +225,10 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 	}
 	// Only the text on the page follows the success address; it funds nothing.
 	back := portal + "/requests/" + requestID + "?lang=" + lang
-	addons, err := readOrderAddons(ctx, s.pool, o.ID)
+	o.Addons, err = readOrderAddons(ctx, s.pool, o.ID)
 	if err != nil {
 		return err
 	}
-	name := invoiceLine(scope)
 	cfg := s.cardBilling()
 	for _, purpose := range cardPurposes(o.OneTimeMinor, o.MonthlyMinor) {
 		latest, attempt, err := s.latestCheckout(ctx, o.ID, purpose)
@@ -236,15 +241,7 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		if !s.cardCountryConfirmed(ctx, s.pool, client, o.VAT) || !s.saleOpen(ctx, o.VAT) {
 			return ErrDenied
 		}
-		checkout := stripe.Checkout{Mode: "payment", TaxRate: cfg.TaxRate, ClientReference: o.ID, CustomerEmail: deliveryEmail(email), Locale: lang, SuccessURL: back + "&paid=" + purpose, CancelURL: back,
-			Metadata: map[string]string{"portal_order": o.ID}, Private: o.VAT.Treatment == vatEUPrivate, Lines: checkoutLines(discountLine(name, lang, o.agreedDiscount(quote.OneTimeDiscount()), o.Launch), o.OneTimeMinor, periodAddons(addons, "acceptance"), lang, false)}
-		if purpose == "monthly" {
-			// Card only by Stripe's own rules: MobilePay has no recurring use.
-			// Nothing is charged before the anchor; it then charges each month.
-			checkout.Mode = "subscription"
-			checkout.BillingCycleAnchor = firstAnchor(o.MonthlyFrom, cfg.Now())
-			checkout.Lines = checkoutLines(discountLine(name, lang, o.agreedDiscount(quote.MonthlyDiscount()), nil), periodMonthly(o.MonthlyMinor, addons, "monthly"), periodAddons(addons, "monthly"), lang, true)
-		}
+		checkout := o.cardCheckout(quote, purpose, lang, email, back, cfg)
 		if err := s.chargeVAT(ctx, cfg, client, o, lang, &checkout); err != nil {
 			return err
 		}
@@ -267,6 +264,32 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 		}
 	}
 	return nil
+}
+
+// cardCheckout builds the same payment page for a stored order and for the
+// sandbox check. A reverse charge customer is attached before sending it.
+func (o projectOrder) cardCheckout(quote projectProposal, purpose, lang, email, back string, cfg *CardBilling) stripe.Checkout {
+	checkout := stripe.Checkout{
+		Mode: "payment", TaxRate: cfg.TaxRate, ClientReference: o.ID, CustomerEmail: deliveryEmail(email),
+		Locale: lang, SuccessURL: back + "&paid=" + purpose, CancelURL: back,
+		Metadata: map[string]string{"portal_order": o.ID}, Private: o.VAT.Treatment == vatEUPrivate,
+	}
+	if o.VAT.Reverse() {
+		checkout.TaxRate, checkout.CustomerEmail = "", ""
+		checkout.InvoiceFooter = o.VAT.invoiceFooter(lang)
+	}
+	name := invoiceLine(quote.Scope)
+	if purpose == "monthly" {
+		// Nothing is charged before the anchor. MobilePay has no recurring use.
+		checkout.Mode = "subscription"
+		checkout.BillingCycleAnchor = firstAnchor(o.MonthlyFrom, cfg.Now())
+		name = discountLine(name, lang, o.agreedDiscount(quote.MonthlyDiscount()), nil)
+		checkout.Lines = checkoutLines(name, periodMonthly(o.MonthlyMinor, o.Addons, "monthly"), periodAddons(o.Addons, "monthly"), lang, true)
+	} else {
+		name = discountLine(name, lang, o.agreedDiscount(quote.OneTimeDiscount()), o.Launch)
+		checkout.Lines = checkoutLines(name, o.OneTimeMinor, periodAddons(o.Addons, "acceptance"), lang, false)
+	}
+	return checkout
 }
 
 // stripeWebhook funds card orders from signature-verified Stripe events only.
@@ -397,11 +420,23 @@ func settleCardCharge(ctx context.Context, tx pgx.Tx, sale saleVAT, order, perio
 	if !ok {
 		return errors.New("card billing: amount has no exact net")
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor,state,provider_ref,settled_at) VALUES($1,$2,$3,$4,$5,$6,'settled',$7,clock_timestamp())
+	tag, err := tx.Exec(ctx, `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor,state,provider_ref,settled_at) VALUES($1,$2,$3,$4,$5,$6,'settled',$7,clock_timestamp())
 ON CONFLICT(order_id,period) DO UPDATE SET state='settled',provider_ref=excluded.provider_ref,settled_at=coalesce(portal_order_charges.settled_at,excluded.settled_at),updated_at=clock_timestamp() WHERE portal_order_charges.state<>'settled'`,
 		order, period, "portal-"+order+"-"+period, want, net, vat, reference)
 	if err != nil {
 		return errTriageStorage
+	}
+	if tag.RowsAffected() == 0 {
+		// The conflicting charge is locked by the upsert. A second event
+		// for its payment is harmless, but another payment must go back.
+		var same bool
+		if err := tx.QueryRow(ctx, `SELECT provider_ref=$3 FROM portal_order_charges WHERE order_id=$1 AND period=$2`, order, period, reference).Scan(&same); err != nil {
+			return errTriageStorage
+		}
+		if !same {
+			return recordUnfunded(ctx, tx, order, reference, "", paid, currency)
+		}
+		return nil
 	}
 	return queueInvoiceMail(ctx, tx, order, period)
 }
@@ -451,6 +486,15 @@ func applyCheckoutEvent(ctx context.Context, tx pgx.Tx, kind string, session str
 		}
 	}
 	if purpose != "one-time" || session.Mode != "payment" || session.PaymentStatus != "paid" {
+		return nil
+	}
+	// A second event for the same payment can arrive after it was
+	// returned. Keep the closed session replaceable in that case.
+	var recorded bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_card_money WHERE reference=$1 AND kind='unfunded')`, session.ID).Scan(&recorded); err != nil {
+		return errTriageStorage
+	}
+	if recorded {
 		return nil
 	}
 	if err := setState("paid", "", "open", "processing", "closed"); err != nil {

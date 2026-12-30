@@ -117,9 +117,75 @@ func TestBrokerRejectsInvalidProofs(t *testing.T) {
 	}
 }
 
-// migrationDB requires the explicit disposable database and migration role,
+// The serial reset path owns this pool. Tests never receive a connection
+// from it, even when they exercise the migrator or change permissions.
+var resetPool *pgxpool.Pool
+
+func TestMain(m *testing.M) {
+	m.Run()
+	if resetPool != nil {
+		resetPool.Close()
+	}
+}
+
+var fixtureChecksums = sync.OnceValue(func() []string {
+	var checksums []string
+	for _, migration := range orderedMigrations() {
+		checksums = append(checksums, migrationChecksum(migration))
+	}
+	return checksums
+})
+
+// Check the entire ledger under the same lock as Migrate. A newer version
+// is an error here, even though a rolling deployment can serve it.
+func fixtureSchemaCurrent(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var current bool
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT to_regclass('portal_schema_version') IS NOT NULL
+ FROM pg_advisory_xact_lock(1869820517)`).Scan(&exists); err != nil || !exists {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT coalesce(
+ array_agg(version ORDER BY version) = ARRAY(SELECT generate_series(1,cardinality($1::text[])))
+ AND array_agg(checksum ORDER BY version) = $1::text[], false)
+ FROM portal_schema_version`, fixtureChecksums()).Scan(&current)
+	})
+	return current, err
+}
+
+// Always run the real migrations on first use and after a fixture rewind.
+func fixtureMigrator(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	ctx := context.Background()
+	cfg := migrationConfig(t)
+	if resetPool != nil && resetPool.Config().ConnString() == cfg.ConnString() {
+		current, err := fixtureSchemaCurrent(ctx, resetPool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if current {
+			return resetPool
+		}
+	} else {
+		if resetPool != nil {
+			resetPool.Close()
+		}
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resetPool = pool
+	}
+	if err := Migrate(ctx, resetPool); err != nil {
+		t.Fatalf("migrate actual PostgreSQL: %v", err)
+	}
+	return resetPool
+}
+
+// migrationConfig requires the explicit disposable database and migration role,
 // rejecting an absent or differently scoped connection before schema changes.
-func migrationDB(t testing.TB) *pgxpool.Pool {
+func migrationConfig(t testing.TB) *pgxpool.Config {
 	t.Helper()
 	dsn := os.Getenv("PORTAL_TEST_MIGRATION_DATABASE_URL")
 	if dsn == "" {
@@ -129,6 +195,12 @@ func migrationDB(t testing.TB) *pgxpool.Pool {
 	if err != nil || cfg.ConnConfig.Database != "portal_identity_test" || cfg.ConnConfig.User != "portal_migrator" {
 		t.Fatal("refusing to migrate a non-fixture database/role")
 	}
+	return cfg
+}
+
+func migrationDB(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	cfg := migrationConfig(t)
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -154,10 +226,7 @@ func fixtureDB(t testing.TB) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	migrator := migrationDB(t)
-	if err = Migrate(context.Background(), migrator); err != nil {
-		t.Fatalf("migrate actual PostgreSQL: %v", err)
-	}
+	migrator := fixtureMigrator(t)
 	// Reset the same grants and rows in one durable transaction. Ordered row
 	// deletion avoids recreating twenty-two table files on every serial fixture;
 	// membership deletion must record its event before history is cleared.

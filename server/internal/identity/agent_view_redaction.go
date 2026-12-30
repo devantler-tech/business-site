@@ -196,8 +196,10 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Lang": agentSafe, "LanguageURL": agentSafe, "Light": agentSafe, "Logout": agentSafe, "Operator": agentSafe,
 		"RequestID": agentSafe, "RetryURL": agentSafe, "System": agentSafe, "Theme": agentSafe, "Title": agentFreeText, "Unavailable": agentSafe, "UnsentTexts": agentFreeText,
 	},
-	reflect.TypeFor[mailAttention](): {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
-	reflect.TypeFor[returnedEmail](): {"Kind": agentSafe, "Name": agentName, "Workspace": agentSafe},
+	reflect.TypeFor[mailAttention]():       {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
+	reflect.TypeFor[applicationMistake]():  {"Problem": agentSafe, "Repository": agentIdentifier},
+	reflect.TypeFor[unlistedApplication](): {"Request": agentSafe, "Title": agentFreeText},
+	reflect.TypeFor[returnedEmail]():       {"Kind": agentSafe, "Name": agentName, "Workspace": agentSafe},
 	reflect.TypeFor[paymentAttention](): {
 		"Collection": agentSafe, "Currency": agentSafe, "Kind": agentSafe, "Period": agentSafe, "Reference": agentIdentifier, "RefundFailure": agentSafe, "Request": agentSafe, "Title": agentFreeText,
 	},

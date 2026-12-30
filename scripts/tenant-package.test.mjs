@@ -13,6 +13,13 @@ const checker = path.join(root, "scripts/check-tenant-package.mjs");
 const render = (directory = path.join(root, "deploy")) =>
   execFileSync("kubectl", ["kustomize", directory], { encoding: "utf8", timeout: 15000 });
 const check = (input) => spawnSync(process.execPath, [checker], { input, encoding: "utf8", timeout: 5000 });
+function assertPackageRejected(documents) {
+  const result = check(documents.map((document) => yaml.dump(document)).join("---\n"));
+  assert.equal(result.status, 1, result.stdout);
+  assert.equal(result.stdout, "");
+  return result.stderr;
+}
+
 const tenantFixtureLabels = {
   "app.kubernetes.io/managed-by": "kro",
   "fixture.example/namespace-label": "from-graph",
@@ -366,10 +373,8 @@ for (const host of [
   test(`the real admission command refuses the unapproved hostname ${JSON.stringify(host)}`, () => {
     const docs = yaml.loadAll(render());
     docs.find((d) => d?.kind === "WebApp").spec.host = host;
-    const result = check(docs.map((d) => yaml.dump(d)).join("---\n"));
-    assert.equal(result.status, 1, result.stdout);
-    assert.equal(result.stdout, "");
-    assert.equal(result.stderr, "tenant package: rejected input; review the public-only package contract\n");
+    const stderr = assertPackageRejected(docs);
+    assert.equal(stderr, "tenant package: rejected input; review the public-only package contract\n");
   });
 }
 
@@ -564,10 +569,8 @@ for (const [name, mutate] of [
     assert.equal(check(docs.map((d) => yaml.dump(d)).join("---\n")).status, 0,
       "each refusal must start from a complete accepted package");
     mutate(docs);
-    const result = check(docs.map((d) => yaml.dump(d)).join("---\n"));
-    assert.equal(result.status, 1, result.stdout);
-    assert.equal(result.stdout, "");
-    assert.match(result.stderr, /^tenant package: rejected /);
+    const stderr = assertPackageRejected(docs);
+    assert.match(stderr, /^tenant package: rejected /);
   });
 }
 

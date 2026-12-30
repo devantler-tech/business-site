@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/identity"
 	"github.com/devantler-tech/business-site/server/internal/stripe"
 )
 
@@ -27,6 +28,29 @@ func verifyCompanyStripeTest(ctx context.Context, file string, transport http.Ro
 	defer cancel()
 	if err := client.CheckSandboxTaxRate(ctx, taxRate); err != nil {
 		return fmt.Errorf("%w: test tax rate unavailable or unsuitable", ErrCompanyStripeTestVerification)
+	}
+	return nil
+}
+
+// ErrCompanyStripeCheckoutVerification identifies a failed payment page check.
+var ErrCompanyStripeCheckoutVerification = errors.New("could not verify payment pages in company Stripe Test mode")
+
+// VerifyCompanyStripeCheckout checks the portal's payment pages without paying.
+func VerifyCompanyStripeCheckout(ctx context.Context, file string) error {
+	return verifyCompanyStripeCheckout(ctx, file, nil)
+}
+
+func verifyCompanyStripeCheckout(ctx context.Context, file string, transport http.RoundTripper) error {
+	client, rate, err := companyStripeTestClient(file, transport)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCompanyStripeCheckoutVerification, err)
+	}
+	orders, err := identity.SandboxCheckoutOrders(rate, time.Now())
+	if err == nil {
+		err = client.CheckSandboxCheckout(ctx, rate, orders)
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCompanyStripeCheckoutVerification, err)
 	}
 	return nil
 }

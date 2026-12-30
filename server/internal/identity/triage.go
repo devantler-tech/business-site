@@ -364,6 +364,10 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			b.triageError(w, r, err)
 			return
 		}
+		if page.Applications, err = b.foundation.readApplicationAttention(r.Context(), p); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
 	}
 	// Search results and filtered lists stay a list only.
 	if !b.practice && (id != "" || filter.Search == "" && filter.OfferFilter == "") {
@@ -660,8 +664,9 @@ type triagePageData struct {
 	FilterUnavailable bool
 	SignUpOpen        bool
 	Payments          []paymentAttention
-	FailingMail       []mailAttention // on the request list
-	ReturnedMail      []returnedEmail // on the request list
+	FailingMail       []mailAttention      // on the request list
+	ReturnedMail      []returnedEmail      // on the request list
+	Applications      applicationAttention // on the request list
 	AskedKinds        []askedKindCount
 	QuestionKey       string // counts one question once
 

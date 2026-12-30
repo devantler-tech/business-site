@@ -45,6 +45,18 @@
   <ul>
   {{range .}}<li><a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{.Workspace}}#returned-emails">{{.Name}}</a>: {{if eq $.Lang `da`}}{{template "returned-email-kind-da" .Kind}}{{else}}{{template "returned-email-kind-en" .Kind}}{{end}}, <time datetime="{{.Day}}">{{.Day}}</time></li>
   {{end}}</ul>
+</section>{{end}}{{- /* cspell:words applikation applikationen applikationens applikationer filen nævner ordrer */ -}}{{with .Applications.Mistakes}}<section class="mail-attention" aria-labelledby="application-mistakes-title">
+  <h2 id="application-mistakes-title">{{if eq $.Lang `da`}}Vores egne applikationer, der ikke kan registreres{{else}}Our own applications that can’t be registered{{end}}</h2>
+  <p>{{if eq $.Lang `da`}}Ret filen <code>.github/devantler-tech.yaml</code> i applikationens repository. Portalen læser den igen inden for ti minutter.{{else}}Correct the file <code>.github/devantler-tech.yaml</code> in the application’s repository. The portal reads it again within ten minutes.{{end}}</p>
+  <ul>
+  {{range .}}<li>{{with .Repository}}{{.}}: {{end}}<span lang="en">{{.Problem}}</span></li>
+  {{end}}</ul>
+</section>{{end}}{{with .Applications.Unlisted}}<section class="mail-attention" aria-labelledby="unlisted-applications-title">
+  <h2 id="unlisted-applications-title">{{if eq $.Lang `da`}}Vores egne applikationer, som ingen fil nævner længere{{else}}Our own applications that no file names any more{{end}}</h2>
+  <p>{{if eq $.Lang `da`}}Deres ordrer fortsætter. Afslut projektet, hvis applikationen er lukket, eller sæt den tilbage i filen i dens repository.{{else}}Their orders continue. End the project if the application is gone, or put it back in the file in its repository.{{end}}</p>
+  <ul>
+  {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a></li>
+  {{end}}</ul>
 </section>{{end}}<section aria-label="{{.Title}}">
 {{if .Detail}}
 {{range .Requests}}
