@@ -2,7 +2,6 @@ package identity
 
 import (
 	"net/url"
-	"slices"
 	"strings"
 )
 
@@ -22,9 +21,14 @@ func (e contactFieldError) Text(lang string) string {
 	return e.EN
 }
 
-// Invalid reports whether a field of the form needs correcting.
-func (p contactPageData) Invalid(input string) bool {
-	return slices.ContainsFunc(p.FieldErrors, func(e contactFieldError) bool { return e.Input == input })
+// Correction gives the field the same guidance as its link in the error summary.
+func (p contactPageData) Correction(input string) string {
+	for _, issue := range p.FieldErrors {
+		if issue.Input == input {
+			return issue.Text(p.Lang)
+		}
+	}
+	return ""
 }
 
 // billingErrors lists what is wrong in the billing part of a contact form, in the order
