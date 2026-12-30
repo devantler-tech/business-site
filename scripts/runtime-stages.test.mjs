@@ -83,6 +83,32 @@ function assertStages(w) {
   }
 }
 
+/** The packager keeps its resized pictures in these folders, and npm empties them. */
+function assertKeptPictures(w) {
+  const { steps } = w.jobs['test-production-runtime'];
+  const kept = steps.filter(s => s.uses?.startsWith('actions/cache@'));
+  assert.equal(kept.length, 1, 'the production package needs the pictures of earlier runs');
+  const folders = readFileSync('scripts/package-runtime.sh', 'utf8').match(/picture_caches=\(([^)]+)\)/)?.[1].split(' ');
+  assert.ok(folders?.length, 'the packager names its picture folders');
+  assert.deepEqual(kept[0].with.path.trim().split('\n'), folders);
+  const at = steps.indexOf(kept[0]);
+  assert.ok(at > steps.findIndex(s => s.run === 'npm ci') && at > steps.findIndex(s => s.run === 'npm --prefix web ci'), 'npm would remove the pictures again');
+  assert.ok(at < steps.findIndex(s => s.run?.startsWith('bash scripts/package-runtime.sh')));
+}
+
+test('the production package keeps its resized pictures between runs', () => {
+  assertKeptPictures(workflow);
+  for (const mutate of [
+    steps => steps.filter(s => !s.uses?.startsWith('actions/cache@')),
+    steps => [...steps.filter(s => s.uses?.startsWith('actions/cache@')), ...steps.filter(s => !s.uses?.startsWith('actions/cache@'))],
+    steps => steps.map(s => s.uses?.startsWith('actions/cache@') ? { ...s, with: { ...s.with, path: 'node_modules/.cache/content-images' } } : s),
+  ]) {
+    const changed = structuredClone(workflow);
+    changed.jobs['test-production-runtime'].steps = mutate(changed.jobs['test-production-runtime'].steps);
+    assert.throws(() => assertKeptPictures(changed));
+  }
+});
+
 test('CI isolates setup and packaging without weakening the complete publication chain', () => assertStages(workflow));
 
 test('the actual renderer startup command propagates failure even after plausible version output', () => {
