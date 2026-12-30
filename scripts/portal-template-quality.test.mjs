@@ -271,7 +271,7 @@ printf '%s' "$LINK_TEST_HTTP_STATUS"
   assert.deepEqual(run({ LINK_CHECK_WRAPPER: wrapper }), { status: 0, trace: ['discover', 'github'] });
 });
 
-const lint = files => runChecker('htmlhint', ['--config', configPath, ...files]);
+const lint = files => runChecker(process.execPath, [join(root, 'scripts/html-rules.mjs'), ...files]);
 
 test('the pinned checker analyzes the actual Go HTML templates', () => {
   const version = spawnSync('htmlhint', ['--version'], { encoding: 'utf8', timeout: 30000 });

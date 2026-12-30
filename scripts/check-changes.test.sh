@@ -31,7 +31,7 @@ fi
 git() { command git -C "$work" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false "$@"; }
 
 mkdir "$work/scripts" "$work/pages"
-cp "$root/scripts/check-changes.sh" "$work/scripts/"
+cp "$root"/scripts/{check-changes.sh,html-rules.mjs} "$work/scripts/"
 cp "$root"/{.cspell.json,.cspell.public.json,.htmlhintrc,.jscpd.json,.secretlintrc.json} "$work/"
 ln -s "$root/node_modules" "$work/node_modules"
 echo node_modules >"$work/.gitignore"
