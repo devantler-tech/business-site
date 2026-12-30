@@ -1011,7 +1011,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@8f2146f5ba6fbb3b9580503049b525965ae2c3a1 # v28.17.0
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@f737626c3e68216c0e821764177c77893d263329 # v28.22.1
     with:
       flavor: cupcake
       validate-workflow-queues: true
@@ -1048,7 +1048,7 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@8f2146f5ba6fbb3b9580503049b525965ae2c3a1 # v28.17.0
+        uses: devantler-tech/.github/actions/aggregate-job-checks@f737626c3e68216c0e821764177c77893d263329 # v28.22.1
         with:
           check-workflow-startup: "true"
           job-results: >-
