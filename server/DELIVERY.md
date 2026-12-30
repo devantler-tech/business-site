@@ -36,9 +36,10 @@ Reopen to check it. Arrange [download access][code] and verify the daily check.
   number. [Saved text](REQUESTS.md#website-materials) is a draft.
 - In a fresh clone [run `scripts/scaffold.sh <stack>`][scaffold] once. Choose
   `svelte-site` unless the list below calls for a form or payments.
-  Use `--tenancy` only for our hosting. Verify the printed name, stack and
-  tenant choice. Follow [Website starter][site] for address, pages, pictures,
-  sharing image and privacy text.
+  Add `--tenancy` for our hosting, and for a site that needs a [preview
+  link](PREVIEW.md) from us. Verify the printed name, stack and tenant choice.
+  Follow [Website starter][site] for address, pages, pictures, sharing image
+  and privacy text.
 
 ## 4. Check the ordered extras
 

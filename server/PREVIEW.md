@@ -10,6 +10,9 @@ anything that must wait for launch. The repository stays private.
 
 ## 1. Build it for a preview
 
+The repository must be scaffolded with `--tenancy`, also when the customer hosts
+the finished site. Without it there is no signed release to show.
+
 In `src/lib/site.ts`:
 
 - Set `siteUrl` to the address the site gets at launch. Then only `searchable`
@@ -64,10 +67,10 @@ platform. Check the version again before you share it.
 
 ## 4. After the review
 
-| Who hosts    | What to do                                                                                                                                                                                                                                                             |
-|--------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **We do**    | [Connect the customer's domain][domain]. The preview keeps working beside it. Set the agreed `searchable` value, and the customer's mailbox both as `CONTACT_TO` and in the sender. For a shop, set `ORIGIN` to the final address. Send one message from each address. |
-| **Customer** | Hand over the files first. Then run `scripts/end-hosted-project.sh <project> <date>` in the platform's repository and merge the change: the link stops working. [Remove the project][offboard] later as the guide says.                                                |
+| Who hosts    | What to do                                                                                                                                                                                                                                                                                              |
+|--------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **We do**    | [Connect the customer's domain][domain]. The preview keeps working beside it. Set the agreed `searchable` value, and the customer's mailbox both as `CONTACT_TO` and in the sender. For a shop, set `ORIGIN` to the final address. Send one message from each address.                                  |
+| **Customer** | Hand over the files first, and say that `deploy/` and `.github/workflows/cd.yaml` only serve our platform. Then run `scripts/end-hosted-project.sh <project> <date>` in the platform's repository and merge the change: the link stops working. [Remove the project][offboard] later as the guide says. |
 
 [checks]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md#what-ci-checks
 [packages]: https://github.com/devantler-tech/platform/blob/main/docs/TENANTS.md#public-packages-no-image-pull-secret
