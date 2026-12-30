@@ -44,7 +44,14 @@ while :; do
   check_clock
   if [[ "$waiting" == true ]]; then continue; fi
   main="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)"
-  [[ "$main" == "$GITHUB_SHA" ]] || defer 'main moved'
+  if [[ "$main" != "$GITHUB_SHA" ]]; then
+    # Only an already admitted automatic release may finish across a fast-forward.
+    [[ "$1" == confirm && "$GITHUB_EVENT_NAME" == schedule && "$main" =~ ^[0-9a-f]{40}$ ]] ||
+      defer 'main moved'
+    gh api "repos/$repo/compare/$GITHUB_SHA...$main" |
+      jq -e --arg sha "$GITHUB_SHA" '.status=="ahead" and .merge_base_commit.sha==$sha' >/dev/null ||
+      defer 'main no longer contains the admitted commit'
+  fi
   if [[ "$1" == select ]]; then break; fi
 
   # Recheck after signature verification or a manual wait. A rerun needs new admission.

@@ -1,5 +1,5 @@
 <!doctype html>{{/* cspell:words melde forventer sagt afviser lidt oprettet bekræftelse betalingsudbyderen Betalingslinket linket tilgængeligt bestilles fakturaland landet forkert almindelig Forkort indsend linje tilgængeligt titlen begyndt bestillingen ordreoversigt placering påbegyndt redigere testbetalingen trin Skift bestillingssiden specialarbejde afsætter regnskab */}}
-{{define "request-other-assessment"}}<p id="request-assessment">{{if eq .Lang `da`}}Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale.{{else}}For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement.{{end}}</p>{{end}}{{template "portal-head" .}}
+{{define "request-other-assessment"}}<p id="request-assessment">{{.Words "For other requests, we first assess whether we can help. Any work, price and timeline need a separate agreement." "Ved andre opgaver vurderer vi først, om vi kan hjælpe. Arbejde, pris og tidsplan kræver en særskilt aftale."}}</p>{{end}}{{template "portal-head" .}}
 {{template "portal-header" .}}
 {{$featureReceipt := and (eq .View `receipt`) .Request.ProjectOrder -}}
 {{$editableReceipt := and (eq .View `receipt`) .Request.Editable -}}
@@ -8,16 +8,17 @@
 {{$declined := .LeadWithDecline -}}
 {{$tracking := or .CodeOffered .Progress.Handoff .Progress.Status (.Progress.DeliverBy .Lang) (and .Order (not .Order.Withdrawn) .Progress.Updates)}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and (not $declined) .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$picker := and (eq .View `new`) .ProjectOptions}}{{$guided := or $composing $offerReady .Review $ordering -}}
 {{$ordered := .Order -}}
+{{$website := or .Progress.Website .NewsOffered .HoursOffered .MaterialsOffered -}}
 <main id="main" tabindex="-1"><div class="intro" {{- if $guided}} data-project-flow{{end}}>{{if $guided}}
-<nav class="project-breadcrumb" aria-label="{{if eq .Lang `da`}}Placering{{else}}Location{{end}}"><a href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang "da"}}Dine forespørgsler{{else}}Your requests{{end}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1 {{- if $picker}} id="request-heading" {{end}}>{{if $picker}}{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}{{else if eq .View `new`}}{{if eq .Lang `da`}}Bed om et tilbud{{else}}Request a proposal{{end}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $ordered $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}
-<a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a></div>{{end}}{{if .Client}}{{template "client-workspace-name" .}}{{end}}
+<nav class="project-breadcrumb" aria-label="{{.Words `Location` `Placering`}}"><a href="{{root}}/requests?lang={{.Lang}}">{{.Words "Your requests" "Dine forespørgsler"}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1 {{- if $picker}} id="request-heading" {{end}}>{{if $picker}}{{.Words "New request" "Ny forespørgsel"}}{{else if eq .View `new`}}{{.Words "Request a proposal" "Bed om et tilbud"}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $ordered $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}{{if ne .ClientTasks.Area `payments`}}
+<a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{.Words "New request" "Ny forespørgsel"}}</a>{{end}}</div>{{end}}{{if .Client}}{{template "client-workspace-name" .}}{{end}}
 {{if $offerReady}}<div class="offer-review-entry"><p class="project-stage">{{.ReceiptStage}}</p>{{if $serviceArea}}{{template "checkout-service-area" .}}{{template "accepted-payment-methods" .}}{{end}}{{if $orderGuidance}}{{template "before-order" .}}{{end}}{{template "review-current-offer" .}}</div>
 {{else if $picker}}<p id="request-paths">{{if .ReportFaults}}
 {{if eq .Lang "da"}}Vælg dit projekt for at melde en fejl eller bede om en ny funktion. Beskriv, hvad der sker, og hvad du forventer. Vælg et nyt projekt for at bede om et tilbud.{{else}}Choose your project to report a fault or ask for a new feature. Describe what happens and what you expect. Choose a new project to ask for a proposal.{{end}}
-{{else if eq .Lang `da`}}Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt.{{else}}Choose a new project to request a proposal. With an active, paid Pace plan, we can work on features for an existing project.{{end}}</p>
-{{else if and .Intro (not (or .LeadWithAcceptance $declined $ordered $tracking $featureReceipt $editableReceipt .Review)) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{if eq .Lang `da`}}Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud.{{else}}Tell us about your project. You can decide when you receive a proposal.{{end}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
+{{else}}{{.Words "Choose a new project to request a proposal. With an active, paid Pace plan, we can work on features for an existing project." "Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt."}}{{end}}</p>
+{{else if and .Intro (not (or .LeadWithAcceptance $declined $ordered $tracking $featureReceipt $editableReceipt .Review)) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{.Words "Tell us about your project. You can decide when you receive a proposal." "Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud."}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
-{{if eq .FormError `invalid`}}{{if .InputErrors.HasFields}}{{template "request-corrections" .}}{{else}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen.{{else}}The request was not saved. Complete all fields within the shown limits and try again.{{end}}</p>{{end}}{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig.{{else}}You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished.{{end}}</p>{{end}}
+{{if eq .FormError `invalid`}}{{if .InputErrors.HasFields}}{{template "request-corrections" .}}{{else}}<p role="alert" class="form-error">{{.Words "The request was not saved. Complete all fields within the shown limits and try again." "Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen."}}</p>{{end}}{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{.Words "You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished." "Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig."}}</p>{{end}}
 {{if $composing}}
 <form class="contact-form request-form project-panel project-intake" method="post" {{- if $picker}} aria-labelledby="request-heading" {{end}} action="{{root}}/requests{{if eq .View `edit`}}/{{.Request.ID}}/edit{{end}}">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="submission_key" value="{{.Request.Key}}"><input type="hidden" name="lang" value="{{.Lang}}">
@@ -28,57 +29,82 @@
 {{$bad_brief := .InputErrors.Brief -}}
 <div class="request-composer">
 <div class="request-composer-brief">
-<h2>{{if eq .Lang `da`}}Dit projekt{{else}}Your project{{end}}</h2>
-{{if eq .FormError `project-unavailable`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Projektet kan ikke modtage nye ønsker. Vælg et andet projekt, eller send en forespørgsel om et nyt projekt.{{else}}This project cannot receive new feature requests. Choose another project or send a request for a new one.{{end}}</p>
+<h2>{{.Words "Your project" "Dit projekt"}}</h2>
+{{if eq .FormError `project-unavailable`}}<p role="alert" class="form-error">{{.Words "This project cannot receive new feature requests. Choose another project or send a request for a new one." "Projektet kan ikke modtage nye ønsker. Vælg et andet projekt, eller send en forespørgsel om et nyt projekt."}}</p>
 {{end}}{{if eq .FormError `feature-limit` -}}
-<p role="alert" class="form-error">{{if eq .Lang `da`}}Du kan have 10 åbne ændringsønsker ad gangen. Send et nyt, når der er færre end 10.{{else}}You can have 10 open feature requests at a time. Send a new one when there are fewer than 10 open.{{end}}</p>
+<p role="alert" class="form-error">{{.Words "You can have 10 open feature requests at a time. Send a new one when there are fewer than 10 open." "Du kan have 10 åbne ændringsønsker ad gangen. Send et nyt, når der er færre end 10."}}</p>
 {{end}}{{if eq .FormError `new-customer-limit` -}}
-<p role="alert" class="form-error">{{if eq .Lang `da`}}Du kan have 3 åbne forespørgsler ad gangen, indtil du har bestilt noget. Du kan sende en ny, når en af dem er lukket.{{else}}You can have 3 open requests at a time until your first order. You can send a new one when one of them is closed.{{end}}</p>
+<p role="alert" class="form-error">{{.Words "You can have 3 open requests at a time until your first order. You can send a new one when one of them is closed." "Du kan have 3 åbne forespørgsler ad gangen, indtil du har bestilt noget. Du kan sende en ny, når en af dem er lukket."}}</p>
 {{end}}{{if $picker -}}
-<label for="request-project">{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}}</label>
+<label for="request-project">{{$.Words "Project" "Projekt"}}</label>
 <select id="request-project" name="project_order" aria-describedby="request-paths{{if .InputErrors.Project}} request-project-error{{end}}" {{if $bad_project}} aria-invalid="true" {{end}} >
-  <option value="">{{if eq $.Lang `da`}}Et nyt projekt{{else}}A new project{{end}}</option>
+  <option value="">{{$.Words "A new project" "Et nyt projekt"}}</option>
   {{range .ProjectOptions}}
     {{if eq .Order $.Request.ProjectOrder}}<option value="{{.Order}}" selected data-project-product="{{.Product}}">{{.Title}}</option>
     {{else}}<option value="{{.Order}}" data-project-product="{{.Product}}">{{.Title}}</option>{{end}}
   {{end}}
 </select>
 {{end}}<div class="request-composer-fields"><div>
-<label for="request-product">{{if .ProjectOptions}}{{if eq .Lang `da`}}Opgavetype{{else}}Type of work{{end}}{{else if eq .Lang `da`}}Hvad vil du bygge?{{else}}What would you like to build?{{end}}</label>
-<select id="request-product" name="product" required aria-describedby="{{if $picker}}request-product-hint{{else}}request-assessment{{end}}{{if .InputErrors.Product}} request-product-error{{end}}" {{if $bad_product}} aria-invalid="true" {{end}} >{{if $picker}}<option value="">{{if eq .Lang `da`}}Vælg opgavetype{{else}}Choose a type of work{{end}}</option>{{end}}<option value="website" {{if eq .Request.Product `website`}}selected{{end}}>{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}</option><option value="app" {{if eq .Request.Product `app`}}selected{{end}}>{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}</option><option value="service" {{if eq .Request.Product `service`}}selected{{end}}>{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}</option><option value="other" {{if eq .Request.Product `other`}}selected{{end}}>{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}</option></select>
+<label for="request-product">{{if .ProjectOptions}}{{.Words "Type of work" "Opgavetype"}}{{else if eq .Lang `da`}}Hvad vil du bygge?{{else}}What would you like to build?{{end}}</label>
+<select id="request-product" name="product" required aria-describedby="{{if $picker}}request-product-hint{{else}}request-assessment{{end}}{{if .InputErrors.Product}} request-product-error{{end}}" {{if $bad_product}} aria-invalid="true" {{end}} >{{if $picker}}<option value="">{{.Words `Choose a type of work` `Vælg opgavetype`}}</option>{{end}}<option value="website" {{if eq .Request.Product `website`}}selected{{end}}>{{.Words `Website` `Hjemmeside`}}</option><option value="app" {{if eq .Request.Product `app`}}selected{{end}}>{{.Words `Web app` `Webapp`}}</option><option value="service" {{if eq .Request.Product `service`}}selected{{end}}>{{.Words `Service or integration` `Service eller integration`}}</option><option value="other" {{if eq .Request.Product `other`}}selected{{end}}>{{.Words `Other requests` `Andre opgaver`}}</option></select>
 {{if $picker}}<div id="request-product-hint">{{end}}{{template "request-other-assessment" .}}{{if $picker}}</div>{{end}}
 </div><div>
-<label for="request-title">{{if $picker}}{{if eq .Lang `da`}}Titel på forespørgslen{{else}}Request title{{end}}{{else if eq .Lang `da`}}Projektets navn{{else}}Project title{{end}}</label><input id="request-title" name="title" value="{{.Request.Title}}" maxlength="240" data-character-limit="120" required aria-describedby="title-limit{{if .InputErrors.Title}} request-title-error{{end}}" {{if $bad_title}} aria-invalid="true" {{end}} ><p id="title-limit" class="field-limit">{{if eq .Lang `da`}}En kort titel (højst 120 tegn).{{else}}A short title (up to 120 characters).{{end}}</p>
+<label for="request-title">{{if $picker}}{{.Words "Request title" "Titel på forespørgslen"}}{{else if eq .Lang `da`}}Projektets navn{{else}}Project title{{end}}</label><input id="request-title" name="title" value="{{.Request.Title}}" maxlength="240" data-character-limit="120" required aria-describedby="title-limit{{if .InputErrors.Title}} request-title-error{{end}}" {{if $bad_title}} aria-invalid="true" {{end}} ><p id="title-limit" class="field-limit">{{.Words "A short title (up to 120 characters)." "En kort titel (højst 120 tegn)."}}</p>
 </div></div>
-<label for="request-brief">{{if $picker}}{{if eq .Lang `da`}}Hvad vil du bygge eller ændre?{{else}}What would you like to build or change?{{end}}{{else if eq .Lang `da`}}Hvad skal projektet hjælpe med?{{else}}What should the project help with?{{end}}</label><textarea id="request-brief" name="brief" rows="5" maxlength="2400" data-character-limit="1200" required aria-describedby="brief-limit request-privacy{{if .InputErrors.Brief}} request-brief-error{{end}}" {{if $bad_brief}} aria-invalid="true" {{end}} >{{.Request.Brief}}</textarea><p id="brief-limit" class="field-limit">{{if eq .Lang `da`}}Beskriv mål og behov kort (højst 1.200 tegn).{{else}}Describe the goal and needs briefly (up to 1,200 characters).{{end}}</p>
-<p id="request-privacy">{{if eq .Lang `da`}}Medtag ikke adgangskoder, betalingsoplysninger eller følsomme personoplysninger.{{else}}Do not include passwords, payment details or sensitive personal information.{{end}}</p>
+<label for="request-brief">{{if $picker}}{{.Words "What would you like to build or change?" "Hvad vil du bygge eller ændre?"}}{{else if eq .Lang `da`}}Hvad skal projektet hjælpe med?{{else}}What should the project help with?{{end}}</label><textarea id="request-brief" name="brief" rows="5" maxlength="2400" data-character-limit="1200" required aria-describedby="brief-limit request-privacy{{if .InputErrors.Brief}} request-brief-error{{end}}" {{if $bad_brief}} aria-invalid="true" {{end}} >{{.Request.Brief}}</textarea><p id="brief-limit" class="field-limit">{{.Words "Describe the goal and needs briefly (up to 1,200 characters)." "Beskriv mål og behov kort (højst 1.200 tegn)."}}</p>
+<p id="request-privacy">{{.Words "Do not include passwords, payment details or sensitive personal information." "Medtag ikke adgangskoder, betalingsoplysninger eller følsomme personoplysninger."}}</p>
 </div>
 {{if or (eq .View `new`) (not .Request.ProjectOrder)}}{{template "request-options" .}}{{end}}
 </div>
 <div class="request-composer-submit">
 {{if eq .View `edit` -}}
-<button type="submit">{{if eq .Lang `da`}}Gem ændringer{{else}}Save changes{{end}}</button>
-<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgslen{{else}}Back to request{{end}}</a>
+<button type="submit">{{.Words "Save changes" "Gem ændringer"}}</button>
+<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{.Words "Back to request" "Tilbage til forespørgslen"}}</a>
 {{- else -}}
-<button type="submit">{{if eq .Lang `da`}}Send forespørgsel{{else}}Send request{{end}}</button>
-<p>{{if eq .Lang `da`}}Det er gratis at sende en forespørgsel.{{else}}Sending a request is free.{{end}}</p>
+<button type="submit">{{.Words "Send request" "Send forespørgsel"}}</button>
+<p>{{.Words "Sending a request is free." "Det er gratis at sende en forespørgsel."}}</p>
 {{- end}}
 </div>
 </form>
-{{else if or (eq .View `receipt`) (eq .View `review`)}}
-{{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}{{if or $ordered (not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering))}}<h2>{{.ReceiptStage}}</h2>
-{{- end}}
-{{- range .WorkReplies}}
-{{- if .Reply}}
-<p><strong>{{if eq $.Lang "da"}}Vi har sagt nej til opgaven.{{else}}We’ve declined this work.{{end}}</strong> {{.Reply}}</p>
-{{- else if .NeedsPace}}
-<p>{{if eq $.Lang "da"}}Det er en ny funktion. Vi venter på dit valg.{{else}}This is a new feature. We’re waiting for your choice.{{end}}
-  {{with $.PaceProject}}<a href="{{root}}/requests/{{.Request}}?lang={{$.Lang}}">{{if eq $.Lang "da"}}Vælg Pace på projektet{{else}}Choose Pace on your project{{end}}</a>
-  {{if eq $.Lang "da"}}eller{{else}}or{{end}}{{end}}
-  <a href="{{root}}/requests/new?lang={{$.Lang}}">{{if eq $.Lang "da"}}Bed om et tilbud{{else}}Ask for a proposal{{end}}</a>.</p>
-{{- end}}
-{{- end}}
-{{- if and $featureReceipt (not .Request.Closed) (not .WorkReplies)}}
+{{else if .EndReview}}
+{{template "billing-end-confirmation" .}}
+{{else if and .PaceChange .PaceChange.Ending}}
+<h2>{{.Words "End Pace" "Opsig Pace"}}</h2>
+{{template "pace-change-review" .}}
+{{template "back-to-billing" .}}
+{{else if or (eq .View `receipt`) (eq .View `review`)}}{{if and .Request.Ordered (not $ordered)}}{{template "recorded-order" .}}{{end}}
+{{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}
+{{- if $ordered}}
+{{$feedback := and .Progress.Handoff (not .Progress.TakenOver)}}
+<div class="project-next">
+  <div><h2>{{.ReceiptStage}}</h2>{{template "monthly-payment" .}}</div>
+  {{if .AwaitingDelivery}}<a class="button" href="#work-delivery">{{.Words "Check your project" "Tjek dit projekt"}}</a>
+  {{else if .AwaitingQuestion}}<a class="button" href="#work-questions">{{.Words "Answer the question" "Svar på spørgsmålet"}}</a>
+  {{else if and .BillingEnabled (eq .Progress.Status "awaiting-payment")}}<a class="button" href="#order-payment">{{.Words "See payments" "Se betalinger"}}</a>
+  {{else if .Progress.Answerable}}<a class="button" href="#project-progress">{{.Words "Reply" "Svar"}}</a>
+  {{else if .Progress.Website}}<a class="button" href="{{.Progress.Website.Address}}" rel="noreferrer">{{.Words "Visit website" "Se hjemmeside"}}</a>
+  {{else if and $feedback (not .Progress.Feedback)}}<a class="button" href="#project-feedback">{{.Words "Give feedback" "Giv feedback"}}</a>
+  {{else if $tracking}}<a class="button" href="#project-progress">{{.Words "See updates" "Se status"}}</a>
+  {{else if .BillingEnabled}}<a class="button" href="#order-payment">{{.Words "See payments" "Se betalinger"}}</a>{{end}}
+</div>
+<nav class="project-tabs" aria-label="{{.Words `Project` `Projekt`}}">
+  <a href="#project">{{.Words "Project" "Projekt"}}</a>{{if .Deliveries}}
+  <a href="#work-delivery">{{.Words "What changed" "Det har vi ændret"}}</a>{{end}}{{if .Questions.Rows}}
+  <a href="#work-questions">{{.Words "Questions and answers" "Spørgsmål og svar"}}</a>{{end}}
+  {{if $tracking}}<a href="#project-progress">{{.Words "Updates" "Status"}}</a>{{end}}
+  {{if $feedback}}<a href="#project-feedback">Feedback</a>{{end}}
+  {{if $website}}<a href="#hosted-website">{{.Words "Website" "Hjemmeside"}}</a>{{end}}
+  {{if .CodeOffered}}<a href="#project-code">{{.Words "Code" "Kode"}}</a>{{end}}
+  {{if .PaceProject}}<a href="#pace-queue">{{.Words "Changes" "Ændringer"}}</a>{{end}}
+  {{if .BillingEnabled}}<a href="#order-payment">{{.Words "Payments" "Betalinger"}}</a>{{end}}
+  {{if .PaceChange}}<a href="#pace-review">Pace</a>{{end}}
+  <a href="#project-details">{{if and .BillingEnabled .Order.Withdrawable}}{{.Words "Agreement and withdrawal" "Aftale og fortrydelse"}}{{else}}{{.Words "Agreement" "Aftale"}}{{end}}</a>
+</nav>
+<div class="project-views">
+{{else if not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering)}}<h2>{{.ReceiptStage}}</h2>{{end}}
+{{- if .Deliveries}}{{template "customer-deliveries" .}}{{end}}
+{{- if .Questions.Rows}}{{template "work-questions" .}}{{end}}
+{{- if not $ordered}}{{template "work-replies" .}}{{end}}{{- if and $featureReceipt (not .Request.Closed) (not .WorkReplies) (not .Deliveries) (not .Questions.Rows)}}
 {{- if .ReportFaults}}
 <p>{{if eq .Lang "da"}}Hosting dækker fejl i det, vi har aftalt. Nye funktioner kræver Pace eller et særskilt tilbud.{{else}}Hosting covers faults in the work we agreed on. New features need Pace or a separate proposal.{{end}}</p>
 {{- else}}
@@ -86,13 +112,25 @@
 {{- end}}
 {{- end}}
 {{- if $editableReceipt}}
-<p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{if eq .Lang `da`}}Rediger forespørgsel{{else}}Edit request{{end}}</a></p>
+<p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{.Words "Edit request" "Rediger forespørgsel"}}</a></p>
 {{end -}}
-{{if .PaceAgreementID}}<p><a href="{{root}}/requests/{{.Request.ID}}/pace-change/{{.PaceAgreementID}}/agreement">{{if eq .Lang `da`}}Hent din seneste Pace-bekræftelse{{else}}Download your latest Pace confirmation{{end}}</a></p>{{end -}}
-{{if .Progress.Website}}<section id="hosted-website" aria-labelledby="website-title">
-  <h2 id="website-title">{{if eq .Lang `da`}}Din hjemmeside{{else}}Your website{{end}}</h2>
-  <p><a href="{{.Progress.Website.Address}}" rel="noreferrer">{{.Progress.Website.Address}}</a></p>
-  {{template "website-status" .}}
+{{if $website}}<section class="project-pane" id="hosted-website" tabindex="-1" aria-labelledby="website-title">
+  <h2 id="website-title">{{.Words "Your website" "Din hjemmeside"}}</h2>
+  {{if .Progress.Website}}<p><a href="{{.Progress.Website.Address}}" rel="noreferrer">{{.Progress.Website.Address}}</a></p>
+  {{template "website-status" .}}{{end}}
+{{if .MaterialsOffered}}{{/* cspell:words hjemmeside */}}<p><a href="{{root}}/requests/{{.Request.ID}}/materials?lang={{.Lang}}">{{.Words "Save text for your website" "Gem tekster til din hjemmeside"}}</a></p>{{end}}
+  {{if .NewsOffered}}{{/* cspell:words nyheder nyhederne hjemmeside */}}
+  <div id="project-news">
+    <h3>{{.Words "News on your website" "Nyheder på din hjemmeside"}}</h3>
+    <p><a href="{{root}}/requests/{{.Request.ID}}/news?lang={{.Lang}}">{{.Words "Write, correct and remove posts" "Skriv, ret og fjern nyhederne"}}</a></p>
+  </div>
+  {{end}}
+  {{if .HoursOffered}}{{/* cspell:words åbningstider hjemmesiden ugens */}}
+  <div id="project-hours">
+    <h3>{{.Words "Opening hours on your website" "Åbningstider på din hjemmeside"}}</h3>
+    <p><a href="{{root}}/requests/{{.Request.ID}}/hours?lang={{.Lang}}">{{.Words "Edit weekly opening hours" "Ret ugens åbningstider"}}</a></p>
+  </div>
+  {{end}}
 </section>
 {{end -}}
 {{with .Domain}}{{/* cspell:words domæne domænet Knyt adgangskode Kopieret nogle gammel hvilken tvivl hjemmeside hjemmesiden beholder købte indstillingerne indstillinger udbyder udbydere mailserver mailudbyder erstat gamle oplysninger kopi hverken nyttig navneservere stå tomt kun viderestilling proxy certifikatet sikkerhedscertifikatet timer sørger peger */}}
@@ -125,10 +163,10 @@
 </section>
 {{end -}}
 {{if and .PaceProject .Request.Ordered}}
-<section id="pace-queue" aria-labelledby="pace-queue-title">
+<section class="project-pane" id="pace-queue" tabindex="-1" aria-labelledby="pace-queue-title">
   <div class="request-history-heading">
-    <h2 id="pace-queue-title">{{if .ReportFaults}}{{if eq .Lang "da"}}Opgaver{{else}}Requests{{end}}{{else if eq .Lang `da`}}Pace-kø{{else}}Pace queue{{end}} · {{.PaceProject.Title}}</h2>
-    <a class="button" href="{{root}}/requests/new?lang={{.Lang}}&amp;project={{.Request.ID}}">{{if .ReportFaults}}{{if eq .Lang "da"}}Meld en fejl eller bed om en ny funktion{{else}}Report a fault or ask for a feature{{end}}{{else if eq .Lang `da`}}Tilføj et ændringsønske{{else}}Add a feature{{end}}</a>
+    <h2 id="pace-queue-title">{{if .ReportFaults}}{{.Words "Requests" "Opgaver"}}{{else}}{{.Words "Pace queue" "Pace-kø"}}{{end}} · {{.PaceProject.Title}}</h2>
+    {{template "project-change" .}}
   </div>
   {{if .ReportFaults}}
   <p>{{if eq .Lang "da"}}Du kan have 10 åbne forespørgsler på tværs af dine projekter. Hosting dækker fejl. Pace dækker nye funktioner.{{else}}You can have 10 open requests across your projects. Hosting covers fixes. Pace covers new features.{{end}}</p>
@@ -143,40 +181,52 @@
       {{template "request-submitted-date" .Submitted}}
     </a></li>{{end}}
   </ul>
-  {{else}}<p>{{if eq .Lang `da`}}Der er ingen åbne ændringsønsker til dette projekt.{{else}}This project has no open feature requests.{{end}}</p>{{end}}
+  {{else}}<p>{{if .ReportFaults}}{{.Words "This project has no open requests." "Der er ingen åbne forespørgsler til dette projekt."}}{{else}}{{.Words "This project has no open feature requests." "Der er ingen åbne ændringsønsker til dette projekt."}}{{end}}</p>{{end}}
 </section>
 {{end -}}
 {{if $ordered}}
+<div class="project-pane" id="project-details" tabindex="-1">
+{{if .PaceAgreementID}}<p><a href="{{root}}/requests/{{.Request.ID}}/pace-change/{{.PaceAgreementID}}/agreement">{{.Words "Download your latest Pace confirmation" "Hent din seneste Pace-bekræftelse"}}</a></p>{{end -}}
 {{template "order-confirmation-download" .}}
-{{if .MaterialsOffered}}{{/* cspell:words hjemmeside */}}<p><a href="{{root}}/requests/{{.Request.ID}}/materials?lang={{.Lang}}">{{if eq .Lang `da`}}Gem tekster til din hjemmeside{{else}}Save text for your website{{end}}</a></p>{{end}}
-{{template "order-material" .}}
-{{if .BillingEnabled}}{{template "recorded-order-withdrawal" .}}{{end}}
+{{template "client-hosting" .}}
+{{if .BillingEnabled}}{{template "recorded-order-withdrawal" .}}{{end}}</div>
 {{if $tracking}}{{template "project-progress-section" .}}{{end}}
-{{if .BillingEnabled}}{{template "recorded-order" .}}{{end}}
-<details class="order-history order-terms"><summary>{{if eq .Lang `da`}}Forespørgsel og tidligere tilbud{{else}}Request and proposal history{{end}}</summary>
+{{$pace := and .BillingEnabled .PaceChange .PaceChange.Selected}}
+{{$checkout := or .PaymentReturned .CheckoutRestart}}
+{{range .Checkouts}}{{if ne .State "paid"}}{{$checkout = true}}{{end}}{{end}}
+{{$pay := and .BillingEnabled (not $pace) $checkout}}
+{{if .BillingEnabled}}
+<div class="project-pane" data-first="{{if $pay}}yes{{end}}">{{template "recorded-order" .}}</div>
+{{if .PaceChange}}<div class="project-pane" data-first="{{if $pace}}yes{{end}}">{{template "pace-change-review" .}}</div>{{end}}
+{{template "billing-end-reviews" .}}
+{{end}}
+<div class="project-pane" id="project" tabindex="-1" data-first="{{if not (or $pay $pace)}}yes{{end}}">
+{{template "work-replies" .}}{{if and .PaceProject (not .AwaitingDelivery) (not .AwaitingQuestion)}}<p>{{template "project-change" .}}</p>{{end}}
+{{template "order-material" .}}
+<details class="order-history order-terms"><summary>{{.Words "Request and proposal history" "Forespørgsel og tidligere tilbud"}}</summary>
 {{end -}}
 {{$offerExtras := or $serviceArea .Launch (and .AddonChoices (not .OrderAcceptance)) .DeliveryMissing .UpdateTermsHold .ScheduleHold .AcceptanceHeld -}}
-{{if and $lead (not $ordering)}}{{template "recorded-acceptances" .}}{{end}}{{if and $tracking (not $ordered)}}{{template "project-progress-section" .}}{{end}}{{if and .SharedProposal (not $ordering) (or (not $lead) $offerExtras)}}{{if $declined}}<details class="offer-original-request"><summary>{{if eq .Lang `da`}}Afvist tilbud{{else}}Declined proposal{{end}} · Version {{.SharedProposal.Version}}</summary>{{end}}<section class="proposal-summary" aria-labelledby="shared-proposal">{{if $guided}}
-<div class="project-offer-heading">{{end}}<h2 id="shared-proposal">{{if eq .Lang `da`}}Tilbud{{else}}Proposal details{{end}}</h2>
+{{if and $lead (not $ordering)}}{{template "recorded-acceptances" .}}{{end}}{{if and $tracking (not $ordered)}}{{template "project-progress-section" .}}{{end}}{{if and .SharedProposal (not $ordering) (or (not $lead) $offerExtras)}}{{if $declined}}<details class="offer-original-request"><summary>{{.Words "Declined proposal" "Afvist tilbud"}} · Version {{.SharedProposal.Version}}</summary>{{end}}<section class="proposal-summary" aria-labelledby="shared-proposal">{{if $guided}}
+<div class="project-offer-heading">{{end}}<h2 id="shared-proposal">{{.Words "Proposal details" "Tilbud"}}</h2>
 {{- if $guided}}<p>Version {{.SharedProposal.Version}}</p></div>{{end}}
-{{if not (or $declined $ordered .AcceptanceHeld .DeliveryMissing .UpdateTermsHold .ScheduleHold)}}<p>{{if .AcceptanceEnabled}}{{if eq .Lang `da`}}Accept gemmer dit svar. Bestilling sker i et særskilt trin.{{else}}Accepting saves your decision. Ordering is a separate step.{{end}}{{else}}{{if eq .Lang `da`}}Accept og bestilling er ikke tilgængelig her.{{else}}Acceptance and ordering are not available here.{{end}}{{end}}</p>{{end}}
+{{if not (or $declined $ordered .AcceptanceHeld .DeliveryMissing .UpdateTermsHold .ScheduleHold)}}<p>{{if .AcceptanceEnabled}}{{.Words "Accepting saves your decision. Ordering is a separate step." "Accept gemmer dit svar. Bestilling sker i et særskilt trin."}}{{else}}{{.Words "Acceptance and ordering are not available here." "Accept og bestilling er ikke tilgængelig her."}}{{end}}</p>{{end}}
 {{if and $serviceArea (not $offerReady)}}{{template "checkout-service-area" .}}{{template "accepted-payment-methods" .}}{{end -}}
 {{with .SharedProposal}}{{if not (or $guided $declined)}}<h3>Version {{.Version}}</h3>{{end}}
 {{$offer := .}}{{$launch := and (not $.OrderAcceptance) $.Launch}}
 <dl class="offer-prices">
   <div>
     {{with $launch}}
-    <dt>{{if eq $.Lang `da`}}Engangspris med rabat{{else}}One-time price with discount{{end}}</dt>
+    <dt>{{$.Words "One-time price with discount" "Engangspris med rabat"}}</dt>
     <dd>{{dkk $.Lang .PriceDKK}}</dd>
-    <dd class="offer-price-note">{{with $offer.OneTimeDiscount}}{{.Note $.Lang}}{{else}}{{if eq $.Lang `da`}}Normalpris{{else}}Original price{{end}}: {{dkk $.Lang $offer.OneTimeDKK}}{{end}}</dd>
-    <dd class="offer-price-note">{{if eq $.Lang `da`}}Introduktionsrabat{{else}}Introductory discount{{end}}: −{{dkk $.Lang .DiscountDKK}} ({{.Percent}}{{if eq $.Lang `da`}} %{{else}}%{{end}})</dd>
+    <dd class="offer-price-note">{{with $offer.OneTimeDiscount}}{{.Note $.Lang}}{{else}}{{$.Words "Original price" "Normalpris"}}: {{dkk $.Lang $offer.OneTimeDKK}}{{end}}</dd>
+    <dd class="offer-price-note">{{$.Words "Introductory discount" "Introduktionsrabat"}}: −{{dkk $.Lang .DiscountDKK}} ({{.Percent}}{{$.Words "%" " %"}})</dd>
     {{else}}
-    <dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt>
+    <dt>{{$.Words "One-time price" "Engangspris"}}</dt>
     <dd>{{dkk $.Lang .OneTimeDKK}}</dd>{{with .OneTimeDiscount}}<dd class="offer-price-note">{{.Note $.Lang}}</dd>{{end}}
     {{end}}
   </div>
   <div>
-    <dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt>
+    <dt>{{$.Words "Monthly price" "Månedspris"}}</dt>
     <dd>{{dkk $.Lang .MonthlyDKK}}</dd>{{with .MonthlyDiscount}}<dd class="offer-price-note">{{.Note $.Lang}}</dd>{{end}}
   </div>
 </dl>
@@ -184,60 +234,60 @@
 {{end}}{{with $launch}}<p class="request-brief">{{.LaunchText $.Lang}}</p>{{end}}
 <dl class="request-receipt">
   {{if eq $.Lang `da`}}{{template "proposal-service-da" .}}{{else}}{{template "proposal-service-en" .}}{{end}}
-  <dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Scope}}</dd>
-  <dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Deliverables}}</dd>
-  {{with .OneTimeTerms}}<dt>{{if eq $.Lang `da`}}Vilkår for engangspris{{else}}One-time price terms{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
-  {{with .MonthlyTerms}}<dt>{{if eq $.Lang `da`}}Vilkår for månedspris{{else}}Monthly price terms{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
-</dl>{{end}}{{if not $declined}}{{if and .AddonChoices (not .OrderAcceptance)}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Tilvalg ved bestilling{{else}}Add-ons when you order{{end}}</summary>
-<ul>{{range .AddonChoices}}<li>{{.Title $.Lang}}: {{dkk $.Lang .Price}}{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}{{if gt .Max 1}}{{if eq $.Lang `da`}} pr. stk.{{else}} each{{end}}{{end}}</li>{{end}}</ul></details>{{end}}
+  <dt>{{$.Words "Scope" "Omfang"}}</dt><dd class="request-brief">{{.Scope}}</dd>
+  <dt>{{$.Words "Deliverables" "Leverancer"}}</dt><dd class="request-brief">{{.Deliverables}}</dd>
+  {{with .OneTimeTerms}}<dt>{{$.Words "One-time price terms" "Vilkår for engangspris"}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
+  {{with .MonthlyTerms}}<dt>{{$.Words "Monthly price terms" "Vilkår for månedspris"}}</dt><dd class="request-brief">{{.}}</dd>{{end}}
+</dl>{{end}}{{if not $declined}}{{if and .AddonChoices (not .OrderAcceptance)}}<details class="order-terms"><summary>{{.Words "Add-ons when you order" "Tilvalg ved bestilling"}}</summary>
+<ul>{{range .AddonChoices}}<li>{{.Title $.Lang}}: {{dkk $.Lang .Price}}{{if .Monthly}}{{$.Words " a month" " om måneden"}}{{end}}{{if gt .Max 1}}{{$.Words " each" " pr. stk."}}{{end}}</li>{{end}}</ul></details>{{end}}
 {{if and (not $offerReady) .CanAccept $orderGuidance}}{{template "before-order" .}}{{end -}}
-{{if and (or .Review .CanAccept) .SharedProposal .SharedProposal.Service.DeliveryDays}}<p>{{if eq .Lang `da`}}Leveringsfristen regnes fra den dag, du bestiller.{{else}}The delivery window starts on the day you order.{{end}}</p>{{end -}}
+{{if and (or .Review .CanAccept) .SharedProposal .SharedProposal.Service.DeliveryDays}}<p>{{.Words "The delivery window starts on the day you order." "Leveringsfristen regnes fra den dag, du bestiller."}}</p>{{end -}}
 {{if .DeliveryMissing}}<p role="status">{{template "delivery-window-order-notice" .}}</p>{{end -}}
 {{if .UpdateTermsHold}}<p role="status">{{template "update-terms-order-notice" .}}</p>{{end -}}
 {{if .ScheduleHold}}<p role="status">{{template "processing-schedule-order-notice" .}}</p>{{end -}}
-{{if and .AcceptanceHeld (not .DeliveryMissing) (not .UpdateTermsHold) (not .ScheduleHold)}}<p role="status">{{if eq .Lang `da`}}Tilbuddet kan ikke accepteres lige nu.{{else}}This proposal is currently unavailable for acceptance.{{end}}</p>{{end -}}
+{{if and .AcceptanceHeld (not .DeliveryMissing) (not .UpdateTermsHold) (not .ScheduleHold)}}<p role="status">{{.Words "This proposal is currently unavailable for acceptance." "Tilbuddet kan ikke accepteres lige nu."}}</p>{{end -}}
 {{if .Review}}<div class="project-offer-decisions">
 {{end}}{{if and .Review (not .AcceptanceHeld)}}<form data-consent method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-acceptance"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="context_key" value="{{.Review.Key}}"><p id="consent-boundary">{{if eq .Lang `da`}}Tjek omfang, priser og vilkår. Hvis tilbuddet ændres, skal du gennemgå den nye version.{{else}}Check the scope, prices and terms. If the proposal changes, you’ll need to review the new version.{{end}}</p><label for="confirm-proposal"><input id="confirm-proposal" type="checkbox" name="confirm" value="yes" required aria-describedby="consent-boundary">{{if eq .Lang `da`}}Jeg accepterer denne version af tilbuddet{{else}}I accept this version of the proposal{{end}}</label>{{template "consent-hint" $.Lang}}<button type="submit">{{if eq .Lang `da`}}Bekræft dette tilbud{{else}}Confirm this proposal{{end}}</button></form>
 {{else if and (not $offerReady) (not .Review) (or .CanAccept .CanDecline)}}{{template "review-current-offer" .}}{{end}}
-{{if and .Review .CanDecline}}<details class="offer-decline"><summary>{{if eq .Lang `da`}}Afvis tilbud{{else}}Decline proposal{{end}}</summary><form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-decline">
+{{if and .Review .CanDecline}}<details class="offer-decline"><summary>{{.Words "Decline proposal" "Afvis tilbud"}}</summary><form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-decline">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}">
 <input type="hidden" name="lang" value="{{.Lang}}">
 <input type="hidden" name="context_key" value="{{.Review.Key}}">
 <input type="hidden" name="confirm" value="yes">
 <p id="offer-decline-note">{{if eq .Lang `da`}}Vil du have noget ændret, så skriv til <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>, før du afviser. Du kan redigere din forespørgsel igen, hvis du afviser dit første tilbud.{{else}}If you want something changed, write to <a href="mailto:ned@devantler.tech">ned@devantler.tech</a> before you decline. Declining reopens editing if you haven’t accepted a proposal.{{end}}</p>
-<button type="submit" class="operator-secondary" aria-describedby="offer-decline-note">{{if eq .Lang `da`}}Ja, afvis tilbuddet{{else}}Yes, decline this proposal{{end}}</button>
+<button type="submit" class="operator-secondary" aria-describedby="offer-decline-note">{{.Words "Yes, decline this proposal" "Ja, afvis tilbuddet"}}</button>
 </form></details>{{end -}}
 {{if .Review}}</div>
-{{end}}{{end}}</section>{{if $declined}}</details>{{end}}{{end}}{{if $discloseRequest}}<details class="offer-original-request"><summary>{{if .Request.StartedByOperator}}{{if eq .Lang `da`}}Projektets beskrivelse{{else}}Project description{{end}}{{else if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
+{{end}}{{end}}</section>{{if $declined}}</details>{{end}}{{end}}{{if $discloseRequest}}<details class="offer-original-request"><summary>{{if .Request.StartedByOperator}}{{.Words "Project description" "Projektets beskrivelse"}}{{else if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
 {{if not $ordered}}{{template "order-confirmation-download" .}}{{end -}}
-{{with .Request.ProjectTitle}}<p>{{if eq $.Lang `da`}}Projekt{{else}}Project{{end}} <strong>{{.}}</strong></p>
-{{with $.PaceProject}}<p><a href="{{root}}/requests/{{.Request}}?lang={{$.Lang}}#pace-queue">{{if eq $.Lang `da`}}Se projektets Pace-kø{{else}}View this project’s Pace queue{{end}}</a></p>{{end}}
-{{end}}{{with .Request.Cancelled}}<p role="status">{{if eq $.Lang `da`}}Du annullerede forespørgslen den{{else}}You cancelled this request on{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .UTC $.Lang}}</time>. {{if eq $.Lang `da`}}Du skylder ikke noget for den.{{else}}You owe nothing for it.{{end}}</p>
+{{with .Request.ProjectTitle}}<p>{{$.Words "Project" "Projekt"}} <strong>{{.}}</strong></p>
+{{with $.PaceProject}}<p><a href="{{root}}/requests/{{.Request}}?lang={{$.Lang}}#pace-queue">{{$.Words "View this project’s Pace queue" "Se projektets Pace-kø"}}</a></p>{{end}}
+{{end}}{{with .Request.Cancelled}}<p role="status">{{$.Words "You cancelled this request on" "Du annullerede forespørgslen den"}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .UTC $.Lang}}</time>. {{$.Words "You owe nothing for it." "Du skylder ikke noget for den."}}</p>
 {{else -}}
 {{if and (not .Request.ProjectOrder) (not (or $lead $declined $tracking $offerReady)) -}}
-<p>{{if .Request.StartedByOperator}}{{if eq .Lang `da`}}Devantler Tech har oprettet projektet for dig og sender dig et tilbud. Du skal acceptere omfang og pris, før betalt arbejde kan begynde.{{else}}Devantler Tech created this project for you and will send you a proposal. You must accept the scope and price before paid work can begin.{{end}}{{else if eq .Lang `da`}}Gem dette link, eller find forespørgslen i dit arbejdsområde. En aftale om omfang og pris er nødvendig, før betalt arbejde kan begynde.{{else}}Keep this link, or find the request in your workspace. Scope and price must be agreed before paid work can begin.{{end}}</p>
+<p>{{if .Request.StartedByOperator}}{{.Words "Devantler Tech created this project for you and will send you a proposal. You must accept the scope and price before paid work can begin." "Devantler Tech har oprettet projektet for dig og sender dig et tilbud. Du skal acceptere omfang og pris, før betalt arbejde kan begynde."}}{{else if eq .Lang `da`}}Gem dette link, eller find forespørgslen i dit arbejdsområde. En aftale om omfang og pris er nødvendig, før betalt arbejde kan begynde.{{else}}Keep this link, or find the request in your workspace. Scope and price must be agreed before paid work can begin.{{end}}</p>
 {{end -}}
 {{end -}}
 <dl class="request-receipt">{{if not (or $tracking $featureReceipt $editableReceipt)}}<dt>{{if eq .Lang `da`}}Projekt{{else}}Project{{end}}</dt><dd>{{.Request.Title}}</dd>{{end}}<dt>{{if eq .Lang `da`}}Type{{else}}Offering{{end}}</dt><dd>{{if eq .Request.Product `website`}}{{if eq .Lang `da`}}Hjemmeside{{else}}Website{{end}}{{else if eq .Request.Product `app`}}{{if eq .Lang `da`}}Webapp{{else}}Web app{{end}}{{else if eq .Request.Product `other`}}{{if eq .Lang `da`}}Andre opgaver{{else}}Other requests{{end}}{{else}}{{if eq .Lang `da`}}Service eller integration{{else}}Service or integration{{end}}{{end}}</dd><dt>{{if .Request.StartedByOperator}}{{if eq .Lang `da`}}Beskrivelse{{else}}Description{{end}}{{else if eq .Lang `da`}}Forespørgsel{{else}}Brief{{end}}</dt><dd class="request-brief">{{.Request.Brief}}</dd><dt>{{if .Request.StartedByOperator}}{{if eq .Lang `da`}}Oprettet af Devantler Tech{{else}}Created by Devantler Tech{{end}}{{else if eq .Lang `da`}}Modtaget{{else}}Received{{end}}</dt><dd>{{template "request-submitted-time" .Request.Submitted}}</dd>
-{{- with .Request.FinishedFeature}}<dt>{{if eq $.Lang `da`}}Afsluttet{{else}}Closed{{end}}</dt><dd><time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .UTC $.Lang}}</time></dd>{{end}}</dl>
-{{with .Request.Preferences.Labels .Lang}}<p><strong>{{if eq $.Lang `da`}}Ønsker til tilbuddet{{else}}Requested options{{end}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end -}}
+{{- with .Request.FinishedFeature}}<dt>{{$.Words "Closed" "Afsluttet"}}</dt><dd><time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .UTC $.Lang}}</time></dd>{{end}}</dl>
+{{with .Request.Preferences.Labels .Lang}}<p><strong>{{$.Words "Requested options" "Ønsker til tilbuddet"}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end -}}
 {{if $discloseRequest}}</details>{{end -}}
-{{if and .OrderIntakePaused (not $declined)}}<p role="status">{{if eq .Lang `da`}}Bestilling er sat på pause.{{else}}New orders are paused.{{end}}</p>{{end -}}
+{{if and .OrderIntakePaused (not $declined)}}<p role="status">{{.Words "New orders are paused." "Bestilling er sat på pause."}}</p>{{end -}}
 {{if and (not $declined) (eq .Request.Product `other`)}}{{template "request-other-assessment" .}}{{end}}
-{{if not $lead}}{{template "recorded-acceptances" .}}{{end}}{{if $ordered}}</details>{{end}}{{if and .BillingEnabled (not $declined) (not $ordered) (or .OrderAcceptance (and .CardCountryHold (not .ProcessingAgreementMissing)))}}<section class="portal-order" {{- if $ordering}} data-project-checkout{{end}} aria-labelledby="portal-order"><h2 id="portal-order" tabindex="-1">{{if $ordering}}{{if eq .Lang `da`}}Gennemgå din bestilling{{else}}Review your order{{end}}{{else if or .InternalOption (and .Order (eq .Order.Collection `internal`))}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
+{{if not $lead}}{{template "recorded-acceptances" .}}{{end}}{{if $ordered}}</details>{{end}}{{if and .BillingEnabled (not $declined) (not $ordered) (or .OrderAcceptance (and .CardCountryHold (not .ProcessingAgreementMissing)))}}<section class="portal-order" {{- if $ordering}} data-project-checkout{{end}} aria-labelledby="portal-order"><h2 id="portal-order" tabindex="-1">{{if $ordering}}{{.Words "Review your order" "Gennemgå din bestilling"}}{{else if or .InternalOption (and .Order (eq .Order.Collection `internal`))}}{{.Words "Order" "Bestilling"}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
 {{if $ordering}}
-<p>{{if eq .Lang "da"}}Tilbuddet er accepteret.{{else}}Proposal accepted.{{end}}{{if not .EditingAddons}} <a href="{{if .ContactEditURL}}{{.ContactEditURL}}{{else}}{{root}}/contact?lang={{.Lang}}{{end}}">{{if eq .Lang "da"}}Ret kontaktoplysninger{{else}}Edit contact details{{end}}</a>{{end}}</p>
+<p>{{.Words "Proposal accepted." "Tilbuddet er accepteret."}}{{if not .EditingAddons}} <a href="{{if .ContactEditURL}}{{.ContactEditURL}}{{else}}{{root}}/contact?lang={{.Lang}}{{end}}">{{.Words "Edit contact details" "Ret kontaktoplysninger"}}</a>{{end}}</p>
 {{end}}
 {{if not (or .MissingDetails.Any .ProcessingAgreementMissing)}}{{template "checkout-country-notice" .}}{{end}}
-{{if .VATChanged}}<p role="status">{{if eq .Lang `da`}}Ordren blev ikke afgivet. Gennemgå prisen og dine oplysninger, før du bestiller igen.{{else}}Your order was not placed. Review the price and your details before you order again.{{end}}</p>{{end}}
-{{if .OrderAcceptance}}{{if and .LaunchEnded (not .Launch)}}<p role="status">{{if eq .Lang `da`}}Introduktionsrabatten er slut. Prisen herunder er nu uden rabat. Gennemgå den, før du bestiller.{{else}}The introductory discount has ended. The price below no longer includes the discount. Review it before you order.{{end}}</p>{{end}}<div id="order-summary">{{if .EditingAddons}}{{template "checkout-addon-editor" .}}{{else}}
+{{if .VATChanged}}<p role="status">{{.Words "Your order was not placed. Review the price and your details before you order again." "Ordren blev ikke afgivet. Gennemgå prisen og dine oplysninger, før du bestiller igen."}}</p>{{end}}
+{{if .OrderAcceptance}}{{if and .LaunchEnded (not .Launch)}}<p role="status">{{.Words "The introductory discount has ended. The price below no longer includes the discount. Review it before you order." "Introduktionsrabatten er slut. Prisen herunder er nu uden rabat. Gennemgå den, før du bestiller."}}</p>{{end}}<div id="order-summary">{{if .EditingAddons}}{{template "checkout-addon-editor" .}}{{else}}
 <div class="project-flow-grid">
   <section class="project-panel checkout-project" aria-labelledby="checkout-project-title">
-    <h3 id="checkout-project-title" tabindex="-1">{{if eq .Lang "da"}}Om projektet{{else}}Project details{{end}}</h3>
+    <h3 id="checkout-project-title" tabindex="-1">{{.Words "Project details" "Om projektet"}}</h3>
 {{if or $ordering (not $lead)}}
-{{with .OrderProposal}}<dl class="request-receipt" aria-label="{{if eq $.Lang `da`}}Det du bestiller{{else}}What you are ordering{{end}}">{{if eq .Service.Kind "appointment"}}{{if eq $.Lang "da"}}{{template "proposal-service-details-da" .}}{{else}}{{template "proposal-service-details-en" .}}{{end}}{{end}}<dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Scope}}</dd>{{with .Deliverables}}<dt>{{if eq $.Lang "da"}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.}}</dd>{{end}}</dl>{{end}}
+{{with .OrderProposal}}<dl class="request-receipt" aria-label="{{$.Words `What you are ordering` `Det du bestiller`}}">{{if eq .Service.Kind "appointment"}}{{if eq $.Lang "da"}}{{template "proposal-service-details-da" .}}{{else}}{{template "proposal-service-details-en" .}}{{end}}{{end}}<dt>{{$.Words "Scope" "Omfang"}}</dt><dd class="request-brief">{{.Scope}}</dd>{{with .Deliverables}}<dt>{{$.Words "Deliverables" "Leverancer"}}</dt><dd class="request-brief">{{.}}</dd>{{end}}</dl>{{end}}
 {{end}}
-{{with .OrderDeliveryWindow}}<p id="order-delivery-window"><strong>{{if eq $.Lang `da`}}Leveringsfrist:{{else}}Delivery window:{{end}}</strong> {{.}}.</p>{{end -}}
+{{with .OrderDeliveryWindow}}<p id="order-delivery-window"><strong>{{$.Words "Delivery window:" "Leveringsfrist:"}}</strong> {{.}}.</p>{{end -}}
 {{with .OrderProposal.Updates.Description .Lang}}<p id="order-update-coverage" class="request-brief">{{.}}</p>{{end -}}
 
 {{if .AddonChoices}}{{template "checkout-addon-navigation" .}}{{end}}
@@ -248,21 +298,21 @@
   <summary>{{template "order-steps-title" .}}</summary>
   {{template "order-steps" .}}
 </details>{{end}}
-{{if .OrderTerms}}<details class="order-terms"><summary>{{if eq .Lang `da`}}Læs aftalebetingelserne og fortrydelsesformularen{{else}}Read the agreement terms and withdrawal form{{end}}</summary><p class="request-brief">{{.OrderTerms.Primary}}</p></details>{{with .OrderTerms.Danish}}<details class="order-terms" lang="da"><summary>Læs aftalebetingelserne og fortrydelsesformularen på dansk</summary><p lang="en">{{$.OrderTerms.DanishNote}}</p><p class="request-brief">{{.}}</p></details>{{end}}{{else if not .ProcessingAgreementMissing}}<p role="status">{{if eq .Lang `da`}}Bestilling er ikke tilgængelig, før de fulde aftalebetingelser kan bekræftes på e-mail.{{else}}Ordering is unavailable until the complete agreement terms can be confirmed by email.{{end}}</p>{{end}}
+{{if .OrderTerms}}<details class="order-terms"><summary>{{.Words "Read the agreement terms and withdrawal form" "Læs aftalebetingelserne og fortrydelsesformularen"}}</summary><p class="request-brief">{{.OrderTerms.Primary}}</p></details>{{with .OrderTerms.Danish}}<details class="order-terms" lang="da"><summary>Læs aftalebetingelserne og fortrydelsesformularen på dansk</summary><p lang="en">{{$.OrderTerms.DanishNote}}</p><p class="request-brief">{{.}}</p></details>{{end}}{{else if not .ProcessingAgreementMissing}}<p role="status">{{.Words "Ordering is unavailable until the complete agreement terms can be confirmed by email." "Bestilling er ikke tilgængelig, før de fulde aftalebetingelser kan bekræftes på e-mail."}}</p>{{end}}
 {{if .OrderTerms}}{{with .OrderTerms.ProcessingAgreement}}<details class="order-terms"><summary>{{$.OrderTerms.ProcessingTitle}}</summary><p class="request-brief">{{.}}</p></details>{{end}}{{end -}}
 
     </div>
   </section>
   <section class="project-panel checkout-decision" aria-labelledby="checkout-decision-title">
-    <h3 id="checkout-decision-title">{{if eq .Lang "da"}}Ordreoversigt{{else}}Order summary{{end}}</h3>
-{{if .OrderTerms}}<p id="order-boundary">{{if and .InternalOption .CompanyTestMode}}{{if eq .Lang `da`}}Afgiv ordren, og brug derefter et testkort i Stripe.{{else}}Place the order, then complete checkout with a Stripe test card.{{end}}{{else if .InternalOption}}{{template "internal-order-price" .Lang}}{{else if eq .Lang `da`}}Når du bestiller, forpligter du dig til at betale beløbene herunder.{{else}}Placing the order obliges you to pay the amounts below.{{end}}</p>{{end}}
+    <h3 id="checkout-decision-title">{{.Words "Order summary" "Ordreoversigt"}}</h3>
+{{if .OrderTerms}}<p id="order-boundary">{{if and .InternalOption .CompanyTestMode}}{{.Words "Place the order, then complete checkout with a Stripe test card." "Afgiv ordren, og brug derefter et testkort i Stripe."}}{{else if .InternalOption}}{{template "internal-order-price" .Lang}}{{else if eq .Lang `da`}}Når du bestiller, forpligter du dig til at betale beløbene herunder.{{else}}Placing the order obliges you to pay the amounts below.{{end}}</p>{{end}}
 {{with .VAT.Note .Lang}}<p id="order-vat-note">{{.}}</p>
-{{else}}{{if not .InternalOption}}<p>{{if eq .Lang `da`}}Alle priser er inkl. moms.{{else}}All prices include VAT.{{end}}</p>
+{{else}}{{if not .InternalOption}}<p>{{.Words "All prices include VAT." "Alle priser er inkl. moms."}}</p>
 {{end}}{{end -}}
 {{with .OrderProposal}}<dl class="checkout-prices">{{if or .OneTimeMinor .OneTimeDiscount}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{dkk $.Lang .OneTimeDKK}}</dd>{{with .OneTimeDiscount}}<dd class="checkout-price-note">{{.Note $.Lang}}</dd>{{end}}{{with .OneTimeTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.Launch}}<dt>{{if eq $.Lang `da`}}Introduktionsrabat{{else}}Introductory discount{{end}}</dt><dd>−{{dkk $.Lang .DiscountDKK}} ({{.Percent}}{{if eq $.Lang `da`}} %{{else}}%{{end}})</dd><dt>{{if eq $.Lang `da`}}Engangspris med rabat{{else}}One-time price with discount{{end}}</dt><dd>{{dkk $.Lang .PriceDKK}}</dd><dd class="checkout-price-note">{{.LaunchText $.Lang}}</dd>{{end}}{{end}}{{if .MonthlyMinor}}<dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{dkk $.Lang .MonthlyDKK}}</dd>{{with .MonthlyDiscount}}<dd class="checkout-price-note">{{.Note $.Lang}}</dd>{{end}}{{with .MonthlyTerms}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{with $.MonthlyAmountTerm false}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{range $.IncludedAddons}}<dt>{{.Title $.Lang}}</dt><dd>{{dkk $.Lang .TotalDKK}}{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}</dd>{{with .Description $.Lang}}<dd class="checkout-price-note">{{.}}</dd>{{end}}{{if .Monthly}}{{with $.MonthlyAmountTerm true}}<dd class="checkout-price-note" data-monthly-term>{{.}}</dd>{{end}}{{end}}{{end}}{{if $.IncludedAddons}}<dt class="checkout-total">{{if eq $.Lang `da`}}I alt{{else}}Total{{end}}</dt><dd class="checkout-total">{{dkk $.Lang $.OrderOneTimeDKK}}{{if eq $.Lang `da`}} engang og {{else}} once and {{end}}{{dkk $.Lang $.OrderMonthlyDKK}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}</dd>{{end}}{{with $.CheckoutPace}}<dt>{{.Title $.Lang}}</dt><dd>{{dkk $.Lang .TotalDKK}}{{if eq $.Lang `da`}} om måneden, når projektet er færdigt{{else}} a month once the project is complete{{end}}</dd><dd class="checkout-price-note">{{.Description $.Lang}}</dd><dd class="checkout-price-note" data-monthly-term>{{paceChoiceTerm $.Lang false $.CardOption}}</dd><dt class="checkout-total">{{if eq $.Lang `da`}}Samlet månedspris med Pace{{else}}Monthly total with Pace{{end}}</dt><dd class="checkout-total">{{dkk $.Lang $.OrderMonthlyWithPaceDKK}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}</dd>{{end}}</dl>{{end}}
 {{with .MonthlyBillingCutoffs}}<p id="monthly-billing-terms">{{.}}</p>{{end -}}
 {{if .ProcessingAgreementMissing}}
-<p role="status">{{if .OrderProposal.MissingProcessingSchedule}}{{template "processing-schedule-order-notice" .}}{{else}}{{if eq .Lang `da`}}Du kan bestille hosting, når databehandleraftalen er klar.{{else}}Hosting checkout is unavailable until the data processing agreement is ready.{{end}} {{template "ask-about-offer" .}}{{end}}</p>
+<p role="status">{{if .OrderProposal.MissingProcessingSchedule}}{{template "processing-schedule-order-notice" .}}{{else}}{{.Words "Hosting checkout is unavailable until the data processing agreement is ready." "Du kan bestille hosting, når databehandleraftalen er klar."}} {{template "ask-about-offer" .}}{{end}}</p>
 {{else if .MissingDetails.Any}}
 {{template "missing-contact-details" .}}
 {{else if and (not .AddonsInvalid) .OrderTerms $paymentOffered}}
@@ -278,7 +328,7 @@
   {{if .OrderProposal.Updates.StatutoryOnly}}
     <p class="order-consent"><label for="update-acknowledged">
       <input id="update-acknowledged" type="checkbox" name="update_acknowledged" value="yes" required aria-describedby="order-update-coverage">
-      {{if eq .Lang "da"}}Jeg forstår, at tilbuddet kun omfatter lovpligtige opdateringer. Mine lovbestemte rettigheder gælder fortsat.{{else}}I understand this quote includes statutory updates only. My statutory rights still apply.{{end}}
+      {{.Words "I understand this quote includes statutory updates only. My statutory rights still apply." "Jeg forstår, at tilbuddet kun omfatter lovpligtige opdateringer. Mine lovbestemte rettigheder gælder fortsat."}}
     </label></p>
   {{end}}
   {{if .InternalOption}}
@@ -294,10 +344,10 @@
     <p id="project-start" class="order-consent">
       <label for="early-start">
         <input id="early-start" type="checkbox" name="early_start" value="yes" required aria-describedby="project-start-reason project-start-withdrawal">
-        {{if eq .Lang "da"}}Jeg beder om, at arbejdet begynder med det samme, inden fortrydelsesfristens udløb, og jeg forstår, at fortrydelsesretten ophører, når arbejdet er helt udført.{{else}}I ask for work to begin right away, before the withdrawal period ends, and understand that my right to withdraw ends once the work is fully completed.{{end}}
+        {{.Words "I ask for work to begin right away, before the withdrawal period ends, and understand that my right to withdraw ends once the work is fully completed." "Jeg beder om, at arbejdet begynder med det samme, inden fortrydelsesfristens udløb, og jeg forstår, at fortrydelsesretten ophører, når arbejdet er helt udført."}}
       </label>
     </p>
-    <p id="project-start-withdrawal" class="request-brief">{{if eq .Lang "da"}}Hvis du fortryder, efter at arbejdet er begyndt, betaler du for det arbejde, der er udført, indtil du fortryder. Resten får du tilbage.{{else}}If you withdraw after work has started, you pay for the work done until you withdraw. I refund the rest.{{end}}{{if .OrderMonthlyWithPaceDKK}} {{if eq .Lang "da"}}Et færdigt projekt ophæver ikke din ret til at fortryde hosting eller Pace.{{else}}A completed project does not end your right to withdraw from hosting or Pace.{{end}}{{end}}</p>
+    <p id="project-start-withdrawal" class="request-brief">{{.Words "If you withdraw after work has started, you pay for the work done until you withdraw. I refund the rest." "Hvis du fortryder, efter at arbejdet er begyndt, betaler du for det arbejde, der er udført, indtil du fortryder. Resten får du tilbage."}}{{if .OrderMonthlyWithPaceDKK}} {{.Words "A completed project does not end your right to withdraw from hosting or Pace." "Et færdigt projekt ophæver ikke din ret til at fortryde hosting eller Pace."}}{{end}}</p>
     {{with .CheckoutPace}}
     <p class="order-consent">
       <label for="checkout-pace-early-start">
@@ -308,60 +358,72 @@
     {{end}}
   {{end}}
   {{if not .InternalOption}}<p id="order-privacy" class="request-brief">{{if eq .Lang "da"}}Jeg deler dine kontakt- og fakturaoplysninger med Numina til regnskab og fakturaer og med Stripe, hvis du betaler med kort eller MobilePay. Læs mere under <a href="{{public .Lang}}privacy/">Privatliv og cookies</a>.{{else}}I share your contact and billing details with Numina for accounting and invoices and, if you pay by card or MobilePay, with Stripe. Read more under <a href="{{public .Lang}}privacy/">Privacy and cookies</a>.{{end}}</p>{{end}}
-  <p data-consent-hint hidden>{{if eq .Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
-  {{if .InternalOption}}<button type="submit">{{if eq .Lang "da"}}Afgiv intern bestilling{{else}}Place internal order{{end}}</button>
-  {{- else}}<button type="submit" aria-describedby="order-privacy">{{if eq .Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>{{end}}
+  <p data-consent-hint hidden>{{.Words "Tick the boxes above to order." "Sæt kryds i felterne ovenfor for at bestille."}}</p>
+  {{if .InternalOption}}<button type="submit">{{.Words "Place internal order" "Afgiv intern bestilling"}}</button>
+  {{- else}}<button type="submit" aria-describedby="order-privacy">{{.Words "Order with obligation to pay" "Bestil med betalingspligt"}}</button>{{end}}
 </form>
 {{else if and .OrderTerms (not $paymentOffered) (not .CardCountryHold)}}
-<p role="status">{{if eq .Lang `da`}}Betaling er midlertidigt utilgængelig. Prøv igen senere.{{else}}Payment is temporarily unavailable. Try again later.{{end}}</p>
+<p role="status">{{.Words "Payment is temporarily unavailable. Try again later." "Betaling er midlertidigt utilgængelig. Prøv igen senere."}}</p>
 {{end}}
   </section>
 </div>
 {{end}}</div>{{end}}</section>{{end}}
 {{- if and $ordering .Acceptances}}
-<details class="order-terms"><summary>{{if eq .Lang "da"}}Tidligere accept af tilbud{{else}}Proposal acceptance history{{end}}</summary>
+<details class="order-terms"><summary>{{.Words "Proposal acceptance history" "Tidligere accept af tilbud"}}</summary>
 {{template "recorded-acceptances" .}}
 </details>
 {{end}}
-{{- template "client-hosting" .}}
+{{- if not $ordered}}{{template "client-hosting" .}}{{else}}
+{{if and .BillingEnabled (or .BillingEndChanged .BillingEndReviews .CanEndPace)}}
+<p class="project-endings"><a class="button operator-secondary" href="#billing-end">{{.Words "End or cancel" "Afslut eller opsig"}}</a></p>{{end}}
+</div></div>{{end}}
 {{- if .Cancellable}}
-<p><a class="danger-link" href="{{root}}/requests/{{.Request.ID}}/cancellation?lang={{.Lang}}">{{if eq .Lang `da`}}Annuller forespørgslen{{else}}Cancel this request{{end}}</a></p>
+<p><a class="danger-link" href="{{root}}/requests/{{.Request.ID}}/cancellation?lang={{.Lang}}">{{.Words "Cancel this request" "Annuller forespørgslen"}}</a></p>
 {{end}}
 {{else if eq .View "pace-country"}}
-<p><a class="button" href="{{root}}/contact?checkout={{.Request.ID}}&amp;from=pace&amp;lang={{.Lang}}">{{if eq .Lang "da"}}Kontrollér fakturaoplysninger{{else}}Check billing details{{end}}</a></p>
-<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til ordren{{else}}Back to your order{{end}}</a>
+<p><a class="button" href="{{root}}/contact?checkout={{.Request.ID}}&amp;from=pace&amp;lang={{.Lang}}">{{.Words "Check billing details" "Kontrollér fakturaoplysninger"}}</a></p>
+<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{.Words "Back to your order" "Tilbage til ordren"}}</a>
 {{else if eq .View `edit-closed`}}{{/* cspell:words rettes langt */}}
-<p role="status">{{if eq .Lang `da`}}Forespørgslen kan ikke rettes lige nu. Åbn den for at se, hvor langt den er.{{else}}This request can’t be edited right now. Open it to see its current status.{{end}}</p>
-<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
+<p role="status">{{.Words "This request can’t be edited right now. Open it to see its current status." "Forespørgslen kan ikke rettes lige nu. Åbn den for at se, hvor langt den er."}}</p>
+<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{.Words "Open request" "Åbn forespørgslen"}}</a>
 {{else if eq .View `edit-conflict`}}
-<p role="alert" class="form-error">{{if eq .Lang `da`}}Ændringerne blev ikke gemt. Åbn forespørgslen for at se dens aktuelle status.{{else}}Changes were not saved. Open your request to see its current status.{{end}}</p>
-<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open request{{end}}</a>
+<p role="alert" class="form-error">{{.Words "Changes were not saved. Open your request to see its current status." "Ændringerne blev ikke gemt. Åbn forespørgslen for at se dens aktuelle status."}}</p>
+<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{.Words "Open request" "Åbn forespørgslen"}}</a>
 {{else if eq .View `cancel`}}{{template "request-cancellation" .}}
 {{else if eq .View `cancel-refused`}}
-<p role="alert" class="form-error">{{if eq .Lang `da`}}Forespørgslen kan ikke annulleres her, fordi den er bestilt eller allerede afsluttet. Åbn den for at se, hvad du kan gøre.{{else}}This request can't be cancelled here, because it has been ordered or is already closed. Open it to see what you can do.{{end}}</p><a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
+<p role="alert" class="form-error">{{.Words "This request can't be cancelled here, because it has been ordered or is already closed. Open it to see what you can do." "Forespørgslen kan ikke annulleres her, fordi den er bestilt eller allerede afsluttet. Åbn den for at se, hvad du kan gøre."}}</p><a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{.Words "Open the request" "Åbn forespørgslen"}}</a>
 {{else if eq .View "delivery-window-missing" "processing-schedule-missing" "update-terms-missing" "update-terms-acknowledgement" "update-terms-mismatch" "terms-not-accepted" "project-start-required" "checkout-pace-start" "pace-change-terms" "pace-change-start"}}
 <p role="alert">
 {{- if eq .View "delivery-window-missing"}}{{template "delivery-window-order-notice" .}}
 {{- else if eq .View "processing-schedule-missing"}}{{template "processing-schedule-order-notice" .}}
 {{- else if eq .View "update-terms-missing"}}{{template "update-terms-order-notice" .}}
-{{- else if eq .View "update-terms-acknowledgement"}}{{if eq .Lang "da"}}Bekræft vilkårene for opdateringer, før du bestiller.{{else}}Acknowledge the update coverage before placing your order.{{end}}
-{{- else if eq .View "update-terms-mismatch"}}{{if eq .Lang "da"}}Bekræftelsen passer ikke til tilbuddet. Se, hvilke opdateringer tilbuddet omfatter.{{else}}The confirmation doesn’t match this proposal. Check which updates are included.{{end}}
-{{- else if eq .View "terms-not-accepted" "pace-change-terms"}}{{if eq .Lang "da"}}Accepter aftalebetingelserne, før du bestiller.{{else}}Accept the agreement terms before placing your order.{{end}}
-{{- else if eq .View "checkout-pace-start"}}{{if .CardOption}}{{if eq .Lang "da"}}Bekræft den viste startdato for Pace.{{else}}Confirm when Pace starts.{{end}} {{.PaceChoiceStart}}{{else if eq .Lang "da"}}Bekræft, at Pace begynder den 1. i måneden efter, at projektet er markeret som færdigt.{{else}}Confirm that Pace starts on the first day of the month after the project is marked complete.{{end}}
-{{- else if eq .View "pace-change-start"}}{{if eq .Lang "da"}}Bekræft den viste startdato for Pace.{{else}}Confirm the start date shown for Pace.{{end}}
+{{- else if eq .View "update-terms-acknowledgement"}}{{.Words "Acknowledge the update coverage before placing your order." "Bekræft vilkårene for opdateringer, før du bestiller."}}
+{{- else if eq .View "update-terms-mismatch"}}{{.Words "The confirmation doesn’t match this proposal. Check which updates are included." "Bekræftelsen passer ikke til tilbuddet. Se, hvilke opdateringer tilbuddet omfatter."}}
+{{- else if eq .View "terms-not-accepted" "pace-change-terms"}}{{.Words "Accept the agreement terms before placing your order." "Accepter aftalebetingelserne, før du bestiller."}}
+{{- else if eq .View "checkout-pace-start"}}{{if .CardOption}}{{.Words "Confirm when Pace starts." "Bekræft den viste startdato for Pace."}} {{.PaceChoiceStart}}{{else if eq .Lang "da"}}Bekræft, at Pace begynder den 1. i måneden efter, at projektet er markeret som færdigt.{{else}}Confirm that Pace starts on the first day of the month after the project is marked complete.{{end}}
+{{- else if eq .View "pace-change-start"}}{{.Words "Confirm the start date shown for Pace." "Bekræft den viste startdato for Pace."}}
 {{- else if eq .Lang "da"}}Bekræft, at du ønsker arbejdet påbegyndt med det samme, inden fortrydelsesfristens udløb, før du bestiller.
 {{- else}}Confirm that you want work to begin right away, before the withdrawal period ends.
 {{- end}}</p>
-<a class="button" href="{{if .RetryURL}}{{.RetryURL}}{{else}}{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}{{end}}">{{if eq .Lang "da"}}Åbn forespørgsel{{else}}Open request{{end}}</a>
+<a class="button" href="{{if .RetryURL}}{{.RetryURL}}{{else}}{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}{{end}}">{{.Words "Open request" "Åbn forespørgsel"}}</a>
 {{else if eq .View `acceptance-conflict`}}
-<p role="alert" class="form-error">{{if eq .Lang `da`}}Accept blev ikke registreret. Tilbuddet kan være ændret, trukket tilbage eller allerede accepteret, eller gennemgangen kan være udløbet. Åbn din forespørgsel og gennemgå det aktuelle tilbud.{{else}}Acceptance was not recorded. The proposal may have changed, been withdrawn or already accepted, or the review may have expired. Open your request and review the current proposal.{{end}}</p><a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgslen{{else}}Open the request{{end}}</a>
+<p role="alert" class="form-error">{{.Words "Acceptance was not recorded. The proposal may have changed, been withdrawn or already accepted, or the review may have expired. Open your request and review the current proposal." "Accept blev ikke registreret. Tilbuddet kan være ændret, trukket tilbage eller allerede accepteret, eller gennemgangen kan være udløbet. Åbn din forespørgsel og gennemgå det aktuelle tilbud."}}</p><a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{.Words "Open the request" "Åbn forespørgslen"}}</a>
 {{else if eq .View `decline-conflict`}}
-<p role="alert" class="form-error">{{if eq .Lang `da`}}Dit svar blev ikke gemt. Åbn din forespørgsel, og se det aktuelle tilbud.{{else}}We could not record your decision. Open your request to see the current proposal.{{end}}</p>
-<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Åbn forespørgsel{{else}}Open request{{end}}</a>
+<p role="alert" class="form-error">{{.Words "We could not record your decision. Open your request to see the current proposal." "Dit svar blev ikke gemt. Åbn din forespørgsel, og se det aktuelle tilbud."}}</p>
+<a href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{.Words "Open request" "Åbn forespørgsel"}}</a>
 {{else if eq .View `conflict`}}
-<p role="alert" class="form-error">{{if eq .Lang `da`}}Denne formular er allerede brugt til en anden forespørgsel. Den oprindelige er uændret. Åbn en ny formular for at sende et andet projekt.{{else}}This form was already used for different request content. The original is unchanged. Open a new form to send a different project.{{end}}</p><a href="{{root}}/requests/new?lang={{.Lang}}">{{if eq .Lang `da`}}Ny forespørgsel{{else}}New request{{end}}</a>
+<p role="alert" class="form-error">{{.Words "This form was already used for different request content. The original is unchanged. Open a new form to send a different project." "Denne formular er allerede brugt til en anden forespørgsel. Den oprindelige er uændret. Åbn en ny formular for at sende et andet projekt."}}</p><a href="{{root}}/requests/new?lang={{.Lang}}">{{.Words "New request" "Ny forespørgsel"}}</a>
 {{else}}
 {{- $paged := or .HistoryNewer .HistoryOlder}}
+{{if eq .ClientTasks.Area "payments" -}}
+{{if not .Current}}<p>{{.Words "No payments yet." "Ingen betalinger endnu."}}</p>
+{{else if not .AcceptanceEnabled}}{{template "payments-unavailable" .}}{{else}}
+<ul class="request-list client-request-history" role="list">
+  {{range .Current}}<li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}#order-payment">
+    <strong>{{.Title}}</strong><span class="operator-secondary">{{$.Words "See payments" "Se betalinger"}}</span>
+  </a></li>{{end}}
+</ul>{{end}}
+{{else -}}
 {{if not $paged}}<h2>{{if eq .Lang `da`}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>{{end}}
 {{if .Current}}
 <ul class="request-list client-request-history" role="list">
@@ -374,9 +436,9 @@
     </a>
   </li>{{end}}
 </ul>
-{{else if .CancelledRequests}}{{if not $paged}}<p>{{if eq .Lang `da`}}Du har ingen aktuelle forespørgsler.{{else}}You have no current requests.{{end}}</p>{{end}}{{else}}<p>{{if eq .Lang `da`}}Du har ikke sendt en forespørgsel endnu.{{else}}You have not sent a request yet.{{end}}</p>{{end}}
+{{else if .CancelledRequests}}{{if not $paged}}<p>{{.Words "You have no current requests." "Du har ingen aktuelle forespørgsler."}}</p>{{end}}{{else}}<p>{{.Words "You have not sent a request yet." "Du har ikke sendt en forespørgsel endnu."}}</p>{{end}}
 {{- with .CancelledRequests}}
-<details class="cancelled-requests"><summary>{{if eq $.Lang `da`}}Annullerede forespørgsler{{else}}Cancelled requests{{end}}{{if not $paged}} ({{len .}}){{end}}</summary>
+<details class="cancelled-requests"><summary>{{$.Words "Cancelled requests" "Annullerede forespørgsler"}}{{if not $paged}} ({{len .}}){{end}}</summary>
   <ul class="request-list client-request-history" role="list">
     {{range .}}<li><a class="request-history-row" href="{{root}}/requests/{{.ID}}?lang={{$.Lang}}">
       <span><strong>{{.Title}}</strong>{{with .ProjectTitle}}<span class="request-list-status">Pace · {{.}}</span>{{end}}</span>
@@ -385,31 +447,33 @@
   </ul>
 </details>
 {{- end}}
+{{end -}}
 {{if $paged}}
-<nav class="request-history-pages" aria-label="{{if eq .Lang `da`}}Sider med forespørgsler{{else}}Request pages{{end}}">
-  {{if .HistoryNewer}}<a class="operator-secondary" href="{{.HistoryNewer}}" rel="prev">{{if eq .Lang `da`}}Nyere forespørgsler{{else}}Newer requests{{end}}</a>{{end}}
-  {{if .HistoryOlder}}<a class="operator-secondary" href="{{.HistoryOlder}}" rel="next">{{if eq .Lang `da`}}Ældre forespørgsler{{else}}Older requests{{end}}</a>{{end}}
+<nav class="request-history-pages" aria-label="{{.Words `Request pages` `Sider med forespørgsler`}}">
+  {{if .HistoryNewer}}<a class="operator-secondary" href="{{.HistoryNewer}}" rel="prev">{{.Words "Newer requests" "Nyere forespørgsler"}}</a>{{end}}
+  {{if .HistoryOlder}}<a class="operator-secondary" href="{{.HistoryOlder}}" rel="next">{{.Words "Older requests" "Ældre forespørgsler"}}</a>{{end}}
 </nav>
 {{end}}
 {{end}}
-</section>{{if and (ne .View `list`) (not $guided)}}<a class="back" href="{{root}}/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Dine forespørgsler{{else}}Your requests{{end}}</a>{{end}}<br><a class="back" href="{{root}}/?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til dit arbejdsområde{{else}}Back to your workspace{{end}}</a></main>{{template "portal-footer" .}}
+</section>{{if and (ne .View `list`) (not $guided)}}<a class="back" href="{{root}}/requests?lang={{.Lang}}">{{.Words "Your requests" "Dine forespørgsler"}}</a>{{end}}<br><a class="back" href="{{root}}/?lang={{.Lang}}">{{.Words "Back to your workspace" "Tilbage til dit arbejdsområde"}}</a></main>{{template "portal-footer" .}}
 {{define "order-confirmation-download" -}}
-{{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{if eq .Lang `da`}}Hent din ordrebekræftelse{{else}}Download your order confirmation{{end}}</a></p>
-{{else if .OtherBuyer}}<p>{{if eq .Lang `da`}}Kun den, der bestilte, kan hente ordrebekræftelsen.{{else}}Only the person who ordered can download the order confirmation.{{end}}</p>{{end -}}
+{{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{.Words "Download your order confirmation" "Hent din ordrebekræftelse"}}</a></p>
+{{else if .OtherBuyer}}<p>{{.Words "Only the person who ordered can download the order confirmation." "Kun den, der bestilte, kan hente ordrebekræftelsen."}}</p>{{end -}}
 {{end -}}
 {{define "order-material" -}}{{/* cspell:words ordrenummeret */}}
 {{with .Order}}{{if not (or .Withdrawn .Completed $.Progress.Delivered (eq .Collection `internal`))}}<p>{{if eq $.Lang `da`}}Har projektet brug for logo, tekst eller billeder fra dig? Send det til <a href="mailto:ned@devantler.tech?subject=Ordre%20{{.ID}}">ned@devantler.tech</a>, og skriv ordrenummeret.{{else}}Does your project need a logo, text or images from you? Send them to <a href="mailto:ned@devantler.tech?subject=Order%20{{.ID}}">ned@devantler.tech</a> with the order number.{{end}}</p>{{end}}{{end -}}
 {{end -}}
+{{define "payments-unavailable"}}<p>{{.Words "You can’t see payments right now. Try again later." "Du kan ikke se betalinger lige nu. Prøv igen senere."}}</p>{{end -}}
 {{define "recorded-order" -}}
-<section class="portal-order project-panel recorded-order" aria-labelledby="order-payment"><h2 tabindex="-1" id="order-payment">{{if .Order.Withdrawn}}{{if eq .Lang `da`}}Tidligere betalinger{{else}}Payment history{{end}}{{else if eq .Order.Collection `internal`}}{{if eq .Lang `da`}}Bestilling{{else}}Order{{end}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
-{{template "checkout-country-notice" .}}
+<section class="portal-order project-panel recorded-order" aria-labelledby="order-payment"><h2 tabindex="-1" id="order-payment">{{if not .Order}}{{.Words "Payments" "Betalinger"}}{{else if .Order.Withdrawn}}{{.Words "Payment history" "Tidligere betalinger"}}{{else if eq .Order.Collection `internal`}}{{.Words "Order" "Bestilling"}}{{else if eq .Lang `da`}}Betaling{{else}}Payment{{end}}</h2>
+{{if .Order}}{{template "checkout-country-notice" .}}{{else}}{{template "payments-unavailable" .}}{{end}}
 {{with .Order}}
 {{$showCardCheckouts := and (eq .Collection `card`) $.CardOption (not .Withdrawn)}}
 {{$oneTimeInCheckout := false}}{{$monthlyInCheckout := false}}
 {{if $showCardCheckouts}}{{range $.Checkouts}}
   {{if eq .Purpose "monthly"}}{{$monthlyInCheckout = true}}{{else}}{{$oneTimeInCheckout = true}}{{end}}
 {{end}}{{end}}
-{{if and (not .Withdrawn) (not .CompanyTestCheckout)}}<p>{{if eq .Collection `internal`}}{{template "internal-order-price" $.Lang}}{{else if eq .Collection `card`}}{{cardPaymentMethods $.Lang .OneTimeMinor .MonthlyMinor}}. {{if eq $.Lang `da`}}Når du har betalt, kan du hente fakturaen her på siden.{{else}}After you pay, you can get the invoice on this page.{{end}}{{else}}{{if eq $.Lang `da`}}Du betaler fakturaen med bankoverførsel. Se betalingsoplysninger på fakturaen fra Numina.{{else}}Pay the invoice by bank transfer. Your Numina invoice includes the payment details.{{end}}{{end}}</p>{{end}}
+{{if and (not .Withdrawn) (not .CompanyTestCheckout)}}<p>{{if eq .Collection `internal`}}{{template "internal-order-price" $.Lang}}{{else if eq .Collection `card`}}{{cardPaymentMethods $.Lang .OneTimeMinor .MonthlyMinor}}. {{$.Words "After you pay, you can get the invoice on this page." "Når du har betalt, kan du hente fakturaen her på siden."}}{{else}}{{$.Words "Pay the invoice by bank transfer. Your Numina invoice includes the payment details." "Du betaler fakturaen med bankoverførsel. Se betalingsoplysninger på fakturaen fra Numina."}}{{end}}</p>{{end}}
 {{if and .CompanyTestCheckout (not .Withdrawn)}}{{template "company-test-checkouts" $}}
 {{end -}}
 {{if $showCardCheckouts}}{{$acceptance := .Acceptance}}{{$early := .EarlyStart}}{{$launch := .Launch}}{{$addons := .OrderedAddons}}{{$updateAck := .UpdatesAcknowledged}}{{with $.PaymentReturned}}<p role="status">{{if eq . "monthly"}}{{if eq $.Lang `da`}}Hvis du lige har oprettet den månedlige betaling, venter vi på bekræftelse fra betalingsudbyderen. Genindlæs siden om lidt.{{else}}If you have just set up monthly payments, we are waiting for confirmation from the payment provider. Reload this page in a moment.{{end}}{{else}}{{if eq $.Lang `da`}}Hvis du lige har betalt, venter vi på bekræftelse fra betalingsudbyderen. Genindlæs siden om lidt.{{else}}If you have just paid, we are waiting for confirmation from the payment provider. Reload this page in a moment.{{end}}{{end}}</p>{{end}}{{if $.Checkouts}}{{template "recorded-card-checkouts" $}}{{end}}{{if $.CheckoutRestart}}<form method="post" action="{{root}}/requests/{{$.Request.ID}}/orders"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="acceptance" value="{{$acceptance}}"><input type="hidden" name="collection" value="card">{{with .VAT.Key}}<input type="hidden" name="vat" value="{{.}}">{{end}}{{if $early}}<input type="hidden" name="early_start" value="yes">{{end}}{{if $launch}}<input type="hidden" name="launch" value="yes">{{end}}{{if $updateAck}}<input type="hidden" name="update_acknowledged" value="yes">{{end}}{{range $addons}}<input type="hidden" name="addon" value="{{.Value}}">{{end}}<button type="submit">{{if eq $.Lang `da`}}Start kortbetaling{{else}}Start card payment{{end}}</button></form>{{end}}{{end}}
@@ -418,8 +482,7 @@
 
 {{if .Charges}}<ul class="order-charges">{{range .Charges}}<li>{{if eq .Period `acceptance`}}{{if eq $.Lang `da`}}Accepteret tilbud{{else}}Accepted proposal{{end}}{{else}}{{.Period}}{{end}}: {{dkk $.Lang .GrossDKK}} — {{if .RefundFailed}}{{if eq $.Lang `da`}}tilbagebetalingen mislykkedes{{else}}refund failed{{end}}{{else if .PartRefund $.Lang}}{{if eq $.Lang `da`}}betalt, {{.PartRefund $.Lang}} refunderet{{else}}paid, {{.PartRefund $.Lang}} refunded{{end}}{{else if eq .Reversal `refunded`}}{{if eq $.Lang `da`}}refunderet{{else}}refunded{{end}}{{else if eq .Reversal `disputed`}}{{if eq $.Lang `da`}}bestridt{{else}}disputed{{end}}{{else if eq .State `settled`}}{{if eq $.Lang `da`}}betalt{{else}}paid{{end}}{{else if and (eq .State `booked`) $order.Withdrawn}}{{if eq $.Lang `da`}}faktureret, før du fortrød{{if $order.OwesNothing}}. Den skal du ikke betale.{{else if not $order.Owed}}. Beløbet beregnes efter din fortrydelse.{{else}}. Du skal ikke betale den, men kun beløbet for det udførte arbejde.{{end}}{{else}}invoiced before you withdrew{{if $order.OwesNothing}}. You do not need to pay it.{{else if not $order.Owed}}. The amount is being settled after your withdrawal.{{else}}. Do not pay it, only the amount for the work done.{{end}}{{end}}{{else if $order.Withdrawn}}{{if eq $.Lang `da`}}ikke faktureret, før du fortrød{{else}}not invoiced before you withdrew{{end}}{{else if eq .State `booked`}}{{if eq $.Lang `da`}}faktureret, afventer betaling{{else}}invoiced, awaiting payment{{end}}{{else}}{{if eq $.Lang `da`}}under forberedelse{{else}}being prepared{{end}}{{end}}{{if and (eq $order.Collection `card`) (eq .State `settled`) $.InvoiceLinks (not $order.CompanyTestCheckout)}} · <a href="{{root}}/requests/{{$.Request.ID}}/invoices/{{.Period}}">{{if eq $.Lang `da`}}Hent faktura (PDF){{else}}Get invoice (PDF){{end}}</a>{{end}}</li>{{end}}</ul>{{end}}
 {{$o := .}}{{with .EarlyStart}}<p class="order-early-start">{{if eq $o.Collection "internal"}}{{if eq $.Lang "da"}}Arbejdet kan begynde efter godkendelse.{{else}}Work can begin after approval.{{end}}{{else}}{{if eq $.Lang "da"}}Du bad den{{else}}On{{end}} <time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .UTC $.Lang}}</time>{{if eq $.Lang "da"}} om, at arbejdet begynder med det samme, inden fortrydelsesfristen udløber.{{else}} you asked for work to begin right away, before the withdrawal period ends.{{end}}{{end}}</p>{{else}}{{if .Withdrawable}}<p class="order-early-start">{{if eq $.Lang `da`}}{{if $o.WorkStartsFrom}}Arbejdet begynder tidligst {{$o.WorkStartsFrom}}, når fortrydelsesfristen er udløbet.{{else}}Arbejdet begynder, når fortrydelsesfristen er udløbet.{{end}}{{else}}{{if $o.WorkStartsFrom}}Work begins on {{$o.WorkStartsFrom}} at the earliest, after the withdrawal period.{{else}}Work begins after the withdrawal period ends.{{end}}{{end}}</p>{{end}}{{end}}
-{{template "pace-change-review" $}}
-{{template "billing-end-reviews" $}}{{end}}</section>
+{{end}}</section>
 {{end -}}
 {{define "recorded-order-withdrawal" -}}
 {{with .Order}}
@@ -430,7 +493,7 @@
 {{else if .RightEnded}}
 <p class="order-withdrawal-ended">{{if eq $.Lang `da`}}Fortrydelsesretten ophørte den {{(copenhagenTime .Completed.UTC).Format `2006-01-02`}}, da arbejdet var helt udført.{{else}}The right of withdrawal ended on {{(copenhagenTime .Completed.UTC).Format `2006-01-02`}}, when the work was completely finished.{{end}}</p>
 {{else if .Withdrawable}}
-<details class="order-withdrawal"><summary>{{if eq $.Lang `da`}}Fortryd aftale{{else}}Withdraw from contract{{end}}</summary>{{template "withdrawal-confirmation" $}}</details>
+<details class="order-withdrawal"><summary>{{$.Words "Withdraw from contract" "Fortryd aftale"}}</summary>{{template "withdrawal-confirmation" $}}</details>
 {{end}}
 {{end}}
 {{end -}}
@@ -441,15 +504,15 @@
   <input type="hidden" name="order" value="{{.Order.ID}}">
   <dl class="request-receipt">
     {{with .Order.WithdrawUntil}}
-    <dt>{{if eq $.Lang `da`}}Frist for at fortryde{{else}}Last day to withdraw{{end}}</dt>
+    <dt>{{$.Words "Last day to withdraw" "Frist for at fortryde"}}</dt>
     <dd><time datetime="{{.}}">{{.}}</time></dd>
     {{end}}
-    <dt>{{if eq .Lang `da`}}Aftale{{else}}Agreement{{end}}</dt>
+    <dt>{{.Words "Agreement" "Aftale"}}</dt>
     <dd>{{.Request.Title}} · <code>{{.Order.ID}}</code></dd>
-    <dt>{{if eq .Lang `da`}}Kvittering{{else}}Receipt{{end}}</dt>
-    <dd>{{if eq .Lang `da`}}Sendes på e-mail{{else}}Sent by email{{end}}</dd>
+    <dt>{{.Words "Receipt" "Kvittering"}}</dt>
+    <dd>{{.Words "Sent by email" "Sendes på e-mail"}}</dd>
   </dl>
-  <label for="withdrawal-name">{{if eq .Lang `da`}}Dit navn{{else}}Your name{{end}}</label>
+  <label for="withdrawal-name">{{.Words "Your name" "Dit navn"}}</label>
   <input id="withdrawal-name" name="name" value="{{.WithdrawalName}}" autocomplete="name" maxlength="240" data-character-limit="120" required>
   {{if eq .Order.Collection `internal`}}{{if not .Order.CompanyTestCheckout}}<p>{{template "internal-order-price" .Lang}}.</p>{{end}}{{else}}
   <p>
@@ -464,7 +527,7 @@
     {{end}}
   </p>
   {{end}}
-  <button type="submit">{{if eq .Lang `da`}}Bekræft fortrydelse{{else}}Confirm withdrawal{{end}}</button>
+  <button type="submit">{{.Words "Confirm withdrawal" "Bekræft fortrydelse"}}</button>
 </form>
 {{end -}}
 {{define "recorded-card-checkouts" -}}
@@ -472,29 +535,29 @@
   {{range .Checkouts}}<li>
     <div>
       {{if eq .Purpose "monthly"}}
-      <strong id="checkout-amount-monthly">{{if eq $.Lang "da"}}Månedsbeløb{{else}}Monthly amount{{end}} · {{dkk $.Lang ($.Order.CardMonthlyDKK .)}}</strong>
+      <strong id="checkout-amount-monthly">{{$.Words "Monthly amount" "Månedsbeløb"}} · {{dkk $.Lang ($.Order.CardMonthlyDKK .)}}</strong>
       {{if ne .State "paid"}}<div>{{template "monthly-card-timing" $.Lang}}</div>{{end}}
       {{with $.Order.FirstPaidCardMonth}}
-      <div>{{if eq $.Lang "da"}}Første betaling var for{{else}}The first monthly payment covered{{end}} <time datetime="{{.}}">{{.}}</time>.</div>
+      <div>{{$.Words "The first monthly payment covered" "Første betaling var for"}} <time datetime="{{.}}">{{.}}</time>.</div>
       {{end}}
       {{else}}
-      <strong id="checkout-amount-one-time">{{if eq $.Lang "da"}}Engangsbeløb{{else}}One-time amount{{end}} · {{dkk $.Lang $.Order.OneTimeDKK}}</strong>
+      <strong id="checkout-amount-one-time">{{$.Words "One-time amount" "Engangsbeløb"}} · {{dkk $.Lang $.Order.OneTimeDKK}}</strong>
       {{end}}
     </div>
     {{if .Open}}
     <a class="checkout-link" href="{{.URL}}" aria-describedby="checkout-amount-{{.Purpose}}">
-      {{- if eq .Purpose "monthly"}}{{if eq $.Lang "da"}}Opret månedlig kortbetaling{{else}}Set up monthly payments{{end}}
-      {{- else}}{{if eq $.Lang "da"}}Fortsæt til betaling{{else}}Continue to payment{{end}}{{end -}}
+      {{- if eq .Purpose "monthly"}}{{$.Words "Set up monthly payments" "Opret månedlig kortbetaling"}}
+      {{- else}}{{$.Words "Continue to payment" "Fortsæt til betaling"}}{{end -}}
     </a>
-    {{else if eq .State "processing"}}<span>{{if eq $.Lang "da"}}Betalingen behandles{{else}}Payment processing{{end}}</span>
+    {{else if eq .State "processing"}}<span>{{$.Words "Payment processing" "Betalingen behandles"}}</span>
     {{else if eq .State "paid"}}<span>
-      {{- if eq .Purpose "monthly"}}{{if $.Order.End}}{{if eq $.Lang "da"}}Opsagt{{else}}Cancelled{{end}}{{else if eq $.Lang "da"}}Aktiv, trækkes den 1. i måneden{{else}}Active, charged on the 1st{{end}}
-      {{- else}}{{$charge := $.Order.OneTimeCharge}}{{if $charge.RefundFailed}}{{if eq $.Lang "da"}}Tilbagebetalingen mislykkedes{{else}}Refund failed{{end}}{{else if $charge.PartRefund $.Lang}}{{if eq $.Lang "da"}}Betalt, {{$charge.PartRefund $.Lang}} refunderet{{else}}Paid, {{$charge.PartRefund $.Lang}} refunded{{end}}
-      {{- else if eq $charge.Reversal "refunded"}}{{if eq $.Lang "da"}}Refunderet{{else}}Refunded{{end}}
-      {{- else if eq $charge.Reversal "disputed"}}{{if eq $.Lang "da"}}Bestridt{{else}}Disputed{{end}}
-      {{- else}}{{if eq $.Lang "da"}}Betalt{{else}}Paid{{end}}{{end}}{{end -}}
+      {{- if eq .Purpose "monthly"}}{{if $.Order.End}}{{$.Words "Cancelled" "Opsagt"}}{{else if eq $.Lang "da"}}Aktiv, trækkes den 1. i måneden{{else}}Active, charged on the 1st{{end}}
+      {{- else}}{{$charge := $.Order.OneTimeCharge}}{{if $charge.RefundFailed}}{{$.Words "Refund failed" "Tilbagebetalingen mislykkedes"}}{{else if $charge.PartRefund $.Lang}}{{if eq $.Lang "da"}}Betalt, {{$charge.PartRefund $.Lang}} refunderet{{else}}Paid, {{$charge.PartRefund $.Lang}} refunded{{end}}
+      {{- else if eq $charge.Reversal "refunded"}}{{$.Words "Refunded" "Refunderet"}}
+      {{- else if eq $charge.Reversal "disputed"}}{{$.Words "Disputed" "Bestridt"}}
+      {{- else}}{{$.Words "Paid" "Betalt"}}{{end}}{{end -}}
     </span>
-    {{else}}<span>{{if eq $.Lang "da"}}Ikke gennemført{{else}}Not completed{{end}}</span>{{end}}
+    {{else}}<span>{{$.Words "Not completed" "Ikke gennemført"}}</span>{{end}}
   </li>{{end}}
 </ul>
 {{end -}}
@@ -503,34 +566,34 @@
 {{- end -}}
 {{define "checkout-country-notice" -}}
 {{if and .CardCountryHold (eq .CardHold "mismatch" "assessment" "vat-number" "vat-unavailable" "contact-us" "unconfirmed" "details")}}<p role="status">
-{{- if eq .CardHold "assessment"}}{{if eq .Lang `da`}}Projekter i dit fakturaland kræver en særskilt vurdering og kan ikke bestilles her. Skriv til ned@devantler.tech, så finder vi ud af, hvad der kan lade sig gøre.{{else}}Projects in your billing country need a separate assessment and cannot be ordered here. Write to ned@devantler.tech, and we will find out what is possible.{{end}}
+{{- if eq .CardHold "assessment"}}{{.Words "Projects in your billing country need a separate assessment and cannot be ordered here. Write to ned@devantler.tech, and we will find out what is possible." "Projekter i dit fakturaland kræver en særskilt vurdering og kan ikke bestilles her. Skriv til ned@devantler.tech, så finder vi ud af, hvad der kan lade sig gøre."}}
 {{- else if and .Order (eq .CardHold "contact-us" "unconfirmed")}}{{if eq .Lang `da`}}{{if .PaymentReturned}}Linket til din anden betaling{{else}}Betalingslinket{{end}} er ikke tilgængeligt lige nu. Prøv igen senere, eller skriv til ned@devantler.tech.{{else}}{{if .PaymentReturned}}The link for your other payment{{else}}The payment link{{end}} is not available right now. Try again later, or write to ned@devantler.tech.{{end}}
 {{- else if eq .CardHold "mismatch"}}{{if eq .Lang `da`}}{{if .PaymentReturned}}Linket til din anden betaling{{else}}Betalingslinket{{end}} kræver, at dine fakturaoplysninger passer til ordren. <a href="{{root}}/contact?checkout={{.Request.ID}}&amp;lang=da">Kontrollér dine fakturaoplysninger</a>, eller skriv til ned@devantler.tech.{{else}}{{if .PaymentReturned}}The link for your other payment{{else}}The payment link{{end}} requires your billing details to match the order. <a href="{{root}}/contact?checkout={{.Request.ID}}&amp;lang=en">Check your billing details</a>, or write to ned@devantler.tech.{{end}}
-{{- else if eq .CardHold "unconfirmed"}}{{if eq .Lang `da`}}Kortbetaling er ikke tilgængelig med dine oplysninger lige nu. Skriv til ned@devantler.tech, hvis du vil betale med kort.{{else}}Card payment is not available for your details right now. Write to ned@devantler.tech if you want to pay by card.{{end}}
-{{- else if eq .CardHold "vat-number"}}{{if eq .Lang `da`}}Dit momsnummer er ikke gyldigt i EU's momsregister (VIES). Ret det, eller fjern det for at bestille som privatkunde med dansk moms.{{else}}Your VAT number is not valid in the EU VAT register (VIES). Correct it, or remove it to order as a private customer with Danish VAT.{{end}}
-{{- else if eq .CardHold "vat-unavailable"}}{{if eq .Lang `da`}}EU's momsregister (VIES) svarer ikke lige nu, så dit momsnummer kan ikke kontrolleres. Prøv igen senere.{{else}}The EU VAT register (VIES) is not answering right now, so your VAT number cannot be checked. Try again later.{{end}}
-{{- else if eq .CardHold "contact-us"}}{{if eq .Lang `da`}}Du kan ikke bestille her lige nu. Skriv til ned@devantler.tech, så finder vi en løsning.{{else}}You cannot order here right now. Write to ned@devantler.tech and we will find a solution.{{end}}
-{{- else}}{{if eq .Lang `da`}}Kortbetaling kræver, at dine fakturaoplysninger er udfyldt og bekræftet.{{else}}Card payment requires complete and confirmed billing details.{{end}}{{end}}
-{{- if and .ContactEditURL (or (eq .CardHold "assessment") (and (eq .CardHold "contact-us") (not .Order)))}} <a href="{{.ContactEditURL}}">{{if eq .Lang `da`}}Ret landet, hvis det er forkert{{else}}Correct the country if it is wrong{{end}}</a>.
-{{- else if and .ContactEditURL (not (eq .CardHold "contact-us" "unconfirmed"))}} <a href="{{.ContactEditURL}}">{{if eq .Lang `da`}}Udfyld eller kontrollér dine fakturaoplysninger{{else}}Add or check your billing details{{end}}</a>.{{end}}
-{{- if and (not .Order) .InvoiceOption}} {{if eq .Lang `da`}}Du kan betale med faktura.{{else}}You can pay by invoice.{{end}}{{end}}</p>
+{{- else if eq .CardHold "unconfirmed"}}{{.Words "Card payment is not available for your details right now. Write to ned@devantler.tech if you want to pay by card." "Kortbetaling er ikke tilgængelig med dine oplysninger lige nu. Skriv til ned@devantler.tech, hvis du vil betale med kort."}}
+{{- else if eq .CardHold "vat-number"}}{{.Words "Your VAT number is not valid in the EU VAT register (VIES). Correct it, or remove it to order as a private customer with Danish VAT." "Dit momsnummer er ikke gyldigt i EU's momsregister (VIES). Ret det, eller fjern det for at bestille som privatkunde med dansk moms."}}
+{{- else if eq .CardHold "vat-unavailable"}}{{.Words "The EU VAT register (VIES) is not answering right now, so your VAT number cannot be checked. Try again later." "EU's momsregister (VIES) svarer ikke lige nu, så dit momsnummer kan ikke kontrolleres. Prøv igen senere."}}
+{{- else if eq .CardHold "contact-us"}}{{.Words "You cannot order here right now. Write to ned@devantler.tech and we will find a solution." "Du kan ikke bestille her lige nu. Skriv til ned@devantler.tech, så finder vi en løsning."}}
+{{- else}}{{.Words "Card payment requires complete and confirmed billing details." "Kortbetaling kræver, at dine fakturaoplysninger er udfyldt og bekræftet."}}{{end}}
+{{- if and .ContactEditURL (or (eq .CardHold "assessment") (and (eq .CardHold "contact-us") (not .Order)))}} <a href="{{.ContactEditURL}}">{{.Words "Correct the country if it is wrong" "Ret landet, hvis det er forkert"}}</a>.
+{{- else if and .ContactEditURL (not (eq .CardHold "contact-us" "unconfirmed"))}} <a href="{{.ContactEditURL}}">{{.Words "Add or check your billing details" "Udfyld eller kontrollér dine fakturaoplysninger"}}</a>.{{end}}
+{{- if and (not .Order) .InvoiceOption}} {{.Words "You can pay by invoice." "Du kan betale med faktura."}}{{end}}</p>
 {{- else if .CardCountryHold}}<p role="status">{{if eq .Lang `da`}}Kortbetaling kræver, at dit land er bekræftet som Danmark.{{if .ContactEditURL}} <a href="{{.ContactEditURL}}">Udfyld eller kontrollér dine fakturaoplysninger</a>.{{end}}{{if and (not .Order) .InvoiceOption}} Du kan betale med faktura.{{end}}{{else}}Card payment requires Denmark to be confirmed as your billing country.{{if .ContactEditURL}} <a href="{{.ContactEditURL}}">Add or check your billing details</a>.{{end}}{{if and (not .Order) .InvoiceOption}} You can pay by invoice.{{end}}{{end}}</p>{{end}}
 {{end -}}
 {{define "company-test-checkouts"}}
 <section class="company-checkout" aria-labelledby="company-test-checkout">
-<h3 id="company-test-checkout">{{if eq .Lang "da"}}Stripe-testbetaling{{else}}Stripe test checkout{{end}}</h3>
-<p>{{if eq .Lang "da"}}Betalingen foregår i Stripes testmiljø. Der trækkes ingen penge.{{else}}Stripe processes this payment in Test mode. No money is charged.{{end}}</p>
+<h3 id="company-test-checkout">{{.Words "Stripe test checkout" "Stripe-testbetaling"}}</h3>
+<p>{{.Words "Stripe processes this payment in Test mode. No money is charged." "Betalingen foregår i Stripes testmiljø. Der trækkes ingen penge."}}</p>
 {{if .Checkouts}}
 <ul class="request-list" role="list">
   {{range .Checkouts}}<li>
-    <strong>{{if eq .Purpose "monthly"}}{{if eq $.Lang "da"}}Månedlig betaling{{else}}Monthly payment{{end}}{{else}}{{if eq $.Lang "da"}}Engangsbeløb{{else}}One-time payment{{end}}{{end}}</strong>
-    {{if .Open}}<a class="button" href="{{.URL}}">{{if eq $.Lang "da"}}Åbn Stripe-testbetaling{{else}}Open Stripe test checkout{{end}}</a>
-    {{else if eq .State "paid"}}<span>{{if eq $.Lang "da"}}Testbetaling gennemført{{else}}Test payment complete{{end}}</span>
-    {{else if eq .State "processing"}}<span>{{if eq .Purpose "monthly"}}{{if eq $.Lang "da"}}Abonnementet afventer første betaling{{else}}Subscription awaiting its first payment{{end}}{{else if eq $.Lang "da"}}Afventer bekræftelse fra Stripe{{else}}Waiting for Stripe confirmation{{end}}</span>
-    {{else}}<span>{{if eq $.Lang "da"}}Ikke gennemført{{else}}Incomplete{{end}}</span>{{end}}
+    <strong>{{if eq .Purpose "monthly"}}{{$.Words "Monthly payment" "Månedlig betaling"}}{{else}}{{$.Words "One-time payment" "Engangsbeløb"}}{{end}}</strong>
+    {{if .Open}}<a class="button" href="{{.URL}}">{{$.Words "Open Stripe test checkout" "Åbn Stripe-testbetaling"}}</a>
+    {{else if eq .State "paid"}}<span>{{$.Words "Test payment complete" "Testbetaling gennemført"}}</span>
+    {{else if eq .State "processing"}}<span>{{if eq .Purpose "monthly"}}{{$.Words "Subscription awaiting its first payment" "Abonnementet afventer første betaling"}}{{else if eq $.Lang "da"}}Afventer bekræftelse fra Stripe{{else}}Waiting for Stripe confirmation{{end}}</span>
+    {{else}}<span>{{$.Words "Incomplete" "Ikke gennemført"}}</span>{{end}}
   </li>{{end}}
 </ul>
-{{else}}<p>{{if eq .Lang "da"}}Stripe-testbetaling er midlertidigt utilgængelig.{{else}}Stripe test checkout is temporarily unavailable.{{end}}</p>{{end}}
+{{else}}<p>{{.Words "Stripe test checkout is temporarily unavailable." "Stripe-testbetaling er midlertidigt utilgængelig."}}</p>{{end}}
 {{if .CheckoutRestart}}
 <form method="post" action="{{root}}/requests/{{.Request.ID}}/orders">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -539,7 +602,7 @@
   <input type="hidden" name="collection" value="internal">
   {{if .Order.UpdatesAcknowledged}}<input type="hidden" name="update_acknowledged" value="yes">{{end}}
   {{range .Order.Addons}}<input type="hidden" name="addon" value="{{.Value}}">{{end}}
-  <button type="submit">{{if eq .Lang "da"}}Start ny testbetaling{{else}}Start a new test checkout{{end}}</button>
+  <button type="submit">{{.Words "Start a new test checkout" "Start ny testbetaling"}}</button>
 </form>
 {{end}}
 </section>
@@ -550,19 +613,19 @@
 {{define "request-submitted-time" -}}
 <time datetime="{{.UTC.Format `2006-01-02T15:04:05.999999999Z`}}">{{(copenhagenTime .).Format `2006-01-02 15:04 MST`}}</time>
 {{- end -}}
-{{define "review-current-offer"}}<form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-review"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><button type="submit">{{if .CanAccept}}{{if eq .Lang `da`}}Gennemgå før accept{{else}}Review before accepting{{end}}{{else}}{{if eq .Lang `da`}}Gennemgå tilbuddet{{else}}Review proposal{{end}}{{end}}</button></form>{{end -}}
-{{define "checkout-service-area"}}<p id="checkout-service-area">{{if eq .Lang `da`}}Jeg tilbyder ydelser til kunder i Danmark og resten af EU. Projekter uden for EU kræver en særskilt vurdering, før jeg kan give et tilbud.{{else}}I offer services to customers in Denmark and the rest of the EU. Projects outside the EU need a separate assessment before I can make an offer.{{end}}</p>{{end -}}
+{{define "review-current-offer"}}<form method="post" action="{{root}}/requests/{{.Request.ID}}/proposal-review"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><button type="submit">{{if .CanAccept}}{{.Words "Review before accepting" "Gennemgå før accept"}}{{else}}{{.Words "Review proposal" "Gennemgå tilbuddet"}}{{end}}</button></form>{{end -}}
+{{define "checkout-service-area"}}<p id="checkout-service-area">{{.Words "I offer services to customers in Denmark and the rest of the EU. Projects outside the EU need a separate assessment before I can make an offer." "Jeg tilbyder ydelser til kunder i Danmark og resten af EU. Projekter uden for EU kræver en særskilt vurdering, før jeg kan give et tilbud."}}</p>{{end -}}
 {{define "request-corrections" -}}
 <div class="request-corrections" id="request-corrections" role="region" aria-labelledby="request-corrections-title" tabindex="-1">
-  <h2 id="request-corrections-title">{{if eq .Lang `da`}}Forespørgslen blev ikke gemt{{else}}Your request was not saved{{end}}</h2>
-  {{if .InputErrors.Form}}<p>{{if eq .Lang `da`}}Gennemgå forespørgslen, og indsend den igen.{{else}}Review your request and submit it again.{{end}}</p>{{end}}
+  <h2 id="request-corrections-title">{{.Words "Your request was not saved" "Forespørgslen blev ikke gemt"}}</h2>
+  {{if .InputErrors.Form}}<p>{{.Words "Review your request and submit it again." "Gennemgå forespørgslen, og indsend den igen."}}</p>{{end}}
   {{with .InputErrors}}
   <ul>
-    {{if .Project}}<li><a id="request-project-error" href="{{if $.ProjectOptions}}#request-project{{else}}#request-product{{end}}">{{if eq $.Lang `da`}}Vælg et tilgængeligt projekt.{{else}}Choose an available project.{{end}}</a></li>{{end}}
-    {{if .Product}}<li><a id="request-product-error" href="#request-product">{{if eq $.Lang `da`}}Vælg en opgavetype.{{else}}Choose a type of work.{{end}}</a></li>{{end}}
-    {{with .Title}}<li><a id="request-title-error" href="#request-title">{{if eq . `length`}}{{if eq $.Lang `da`}}Forkort titlen til højst 120 tegn.{{else}}Shorten the title to 120 characters.{{end}}{{else if eq . `characters`}}{{if eq $.Lang `da`}}Skriv titlen på én linje.{{else}}Enter the title on one line.{{end}}{{else}}{{if eq $.Lang `da`}}Skriv en titel.{{else}}Enter a title.{{end}}{{end}}</a></li>{{end}}
-    {{with .Brief}}<li><a id="request-brief-error" href="#request-brief">{{if eq . `length`}}{{if eq $.Lang `da`}}Forkort beskrivelsen til højst 1.200 tegn.{{else}}Shorten the description to 1,200 characters.{{end}}{{else if eq . `characters`}}{{if eq $.Lang `da`}}Brug almindelig tekst i beskrivelsen.{{else}}Use plain text in the description.{{end}}{{else}}{{if eq $.Lang `da`}}Beskriv, hvad projektet skal hjælpe med.{{else}}Describe what the project should help with.{{end}}{{end}}</a></li>{{end}}
-    {{if .Options}}<li><a id="request-options-error" href="{{if or $.Request.ProjectOrder (eq $.Request.Product `other`)}}#request-product{{else}}#request-hosting{{end}}">{{if eq $.Lang `da`}}Vælg en tilgængelig kombination af hosting, Pace og tilvalg.{{else}}Choose an available combination of hosting, Pace and add-ons.{{end}}</a></li>{{end}}
+    {{if .Project}}<li><a id="request-project-error" href="{{if $.ProjectOptions}}#request-project{{else}}#request-product{{end}}">{{$.Words "Choose an available project." "Vælg et tilgængeligt projekt."}}</a></li>{{end}}
+    {{if .Product}}<li><a id="request-product-error" href="#request-product">{{$.Words "Choose a type of work." "Vælg en opgavetype."}}</a></li>{{end}}
+    {{with .Title}}<li><a id="request-title-error" href="#request-title">{{if eq . `length`}}{{$.Words "Shorten the title to 120 characters." "Forkort titlen til højst 120 tegn."}}{{else if eq . `characters`}}{{$.Words "Enter the title on one line." "Skriv titlen på én linje."}}{{else}}{{$.Words "Enter a title." "Skriv en titel."}}{{end}}</a></li>{{end}}
+    {{with .Brief}}<li><a id="request-brief-error" href="#request-brief">{{if eq . `length`}}{{$.Words "Shorten the description to 1,200 characters." "Forkort beskrivelsen til højst 1.200 tegn."}}{{else if eq . `characters`}}{{$.Words "Use plain text in the description." "Brug almindelig tekst i beskrivelsen."}}{{else}}{{$.Words "Describe what the project should help with." "Beskriv, hvad projektet skal hjælpe med."}}{{end}}</a></li>{{end}}
+    {{if .Options}}<li><a id="request-options-error" href="{{if or $.Request.ProjectOrder (eq $.Request.Product `other`)}}#request-product{{else}}#request-hosting{{end}}">{{$.Words "Choose an available combination of hosting, Pace and add-ons." "Vælg en tilgængelig kombination af hosting, Pace og tilvalg."}}</a></li>{{end}}
   </ul>
   {{end}}
 </div>
@@ -570,11 +633,11 @@
 {{define "request-options" -}}
 {{$expanded := or .FormError .Request.Preferences.Hosting .Request.Preferences.Pace .Request.Preferences.Addons -}}
 <details class="request-composer-options" data-request-options {{- if $expanded}} open{{end}}>
-<summary>{{if eq .Lang `da`}}Hosting og tilvalg (valgfrit){{else}}Hosting and add-ons (optional){{end}}</summary>
+<summary>{{.Words "Hosting and add-ons (optional)" "Hosting og tilvalg (valgfrit)"}}</summary>
 <label for="request-hosting">Hosting</label>
 {{$bad_options := .InputErrors.Options -}}
 <select id="request-hosting" name="request_hosting" {{if $bad_options}} aria-describedby="request-options-error" {{end}} >
-<option value="">{{if eq .Lang `da`}}Hjælp mig med at vælge{{else}}Help me decide{{end}}</option>
+<option value="">{{.Words "Help me decide" "Hjælp mig med at vælge"}}</option>
 {{- $managed := "Managed hosting"}}{{- $standalone := "No hosting"}}
 {{- if eq .Lang `da`}}{{$managed = "Administreret hosting"}}{{$standalone = "Uden hosting"}}{{end}}
 {{if eq .Request.Preferences.Hosting `include`}}<option value="include" selected>{{$managed}}</option>{{else}}<option value="include">{{$managed}}</option>{{end}}
@@ -583,19 +646,19 @@
 <div class="request-pace">
 <label for="request-pace">Pace</label>
 <select id="request-pace" name="request_pace" aria-describedby="request-pace-hint">
-<option value="">{{if eq .Lang `da`}}Vælg senere{{else}}Decide later{{end}}</option>
+<option value="">{{.Words "Decide later" "Vælg senere"}}</option>
 {{range .RequestPaceOptions}}{{if .Selected}}<option value="{{.ID}}" selected>{{.Title}}</option>{{else}}<option value="{{.ID}}">{{.Title}}</option>{{end}}{{end}}
 </select>
-<p id="request-pace-hint">{{if eq .Lang `da`}}Valgfri kapacitet til videreudvikling med administreret hosting. Pace begynder og koster først noget fra den 1. i måneden efter, at projektet er færdigt.{{else}}Optional capacity for ongoing development with managed hosting. Pace starts, and costs money, only from the 1st of the month after the project is complete.{{end}}</p>
+<p id="request-pace-hint">{{.Words "Optional capacity for ongoing development with managed hosting. Pace starts, and costs money, only from the 1st of the month after the project is complete." "Valgfri kapacitet til videreudvikling med administreret hosting. Pace begynder og koster først noget fra den 1. i måneden efter, at projektet er færdigt."}}</p>
 </div>
 <fieldset class="request-features">
-<legend>{{if eq .Lang `da`}}Tilvalg{{else}}Common add-ons{{end}}</legend>
-<p>{{if eq .Lang `da`}}Engangspriser inkl. moms.{{else}}One-time prices include VAT.{{end}}</p>
+<legend>{{.Words "Common add-ons" "Tilvalg"}}</legend>
+<p>{{.Words "One-time prices include VAT." "Engangspriser inkl. moms."}}</p>
 {{range .RequestOptions}}<label data-request-products="{{.Products}}">{{if .Selected}}<input type="checkbox" name="request_addon" value="{{.ID}}" checked>{{else}}<input type="checkbox" name="request_addon" value="{{.ID}}">{{end}}<span>{{.Title}}</span><span class="request-feature-price">{{dkk $.Lang .Price}}</span></label>
 {{end}}</fieldset>
 </details>
 {{- end -}}
-{{define "checkout-review-total-label"}}{{if eq .Lang `da`}}Gennemgå prisen{{else}}Review total{{end}}{{end -}}
+{{define "checkout-review-total-label"}}{{.Words "Review total" "Gennemgå prisen"}}{{end -}}
 {{define "pace-workspace"}}{{if eq . "da"}}Du betaler for hvert Pace-abonnement for sig. Dit højeste betalte niveau afgør rækkefølgen på tværs af alle projekter i arbejdsområdet. Vi arbejder på én funktion ad gangen.{{else}}You pay separately for each Pace plan. Your highest paid level sets the priority across all projects in the workspace. We work on one feature at a time.{{end}}{{end -}}
 {{define "checkout-addon-editor"}}
 {{if .AddonChoices}}
@@ -603,31 +666,31 @@
 <form id="checkout-addons" class="checkout-addons" method="get" action="{{root}}/requests/{{.Request.ID}}#order-summary">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="reviewed-addons" value="{{.ReviewedAddonValues}}">
-  {{if .AddonsInvalid}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Den kombination af tilvalg er ikke mulig. Ret dine tilvalg, og vælg{{else}}That combination of add-ons is unavailable. Change your choices and select{{end}} <strong>{{template "checkout-review-total-label" .}}</strong>.</p>{{end}}
+  {{if .AddonsInvalid}}<p role="alert" class="form-error">{{.Words "That combination of add-ons is unavailable. Change your choices and select" "Den kombination af tilvalg er ikke mulig. Ret dine tilvalg, og vælg"}} <strong>{{template "checkout-review-total-label" .}}</strong>.</p>{{end}}
   {{with $choices.Paces}}
   <div class="request-form">
-    <label class="checkout-pace-label" for="checkout-pace">{{if eq $.Lang `da`}}Pace (valgfrit){{else}}Pace (optional){{end}}</label>
+    <label class="checkout-pace-label" for="checkout-pace">{{$.Words "Pace (optional)" "Pace (valgfrit)"}}</label>
     <select id="checkout-pace" name="pace" aria-describedby="checkout-pace-hint checkout-pace-plans checkout-pace-start">
-      <option value="">{{if eq $.Lang `da`}}Intet pace{{else}}No Pace{{end}}</option>
+      <option value="">{{$.Words "No Pace" "Intet pace"}}</option>
       {{$period := "a month"}}{{if eq $.Lang `da`}}{{$period = "om måneden"}}{{end}}
       {{range .}}
       {{$label := printf "%s · %s %s" (.Title $.Lang) (dkk $.Lang .Price) $period}}
       {{if .Selected}}<option value="{{.ID}}" selected>{{$label}}</option>{{else}}<option value="{{.ID}}">{{$label}}</option>{{end}}
       {{end}}
     </select>
-    <p id="checkout-pace-hint">{{if eq $.Lang `da`}}Pace dækker nye funktioner af enhver størrelse. Fast Pace kommer normalt først, så Medium og Slow. Har dit ønske ventet syv dage på sin næste tur, kommer det foran, hvis du har noget af månedens andel tilbage. Ingen fast leveringsdato.{{else}}Pace covers new features of any size. Fast Pace usually comes first, then Medium and Slow. After seven days without a turn, your request takes priority if you have some of your monthly share left. No fixed delivery date.{{end}}</p>
+    <p id="checkout-pace-hint">{{$.Words "Pace covers new features of any size. Fast Pace usually comes first, then Medium and Slow. After seven days without a turn, your request takes priority if you have some of your monthly share left. No fixed delivery date." "Pace dækker nye funktioner af enhver størrelse. Fast Pace kommer normalt først, så Medium og Slow. Har dit ønske ventet syv dage på sin næste tur, kommer det foran, hvis du har noget af månedens andel tilbage. Ingen fast leveringsdato."}}</p>
     <p id="checkout-pace-plans">{{template "pace-workspace" $.Lang}}</p>
     <p id="checkout-pace-start">{{$.PaceChoiceStart}}</p>
   </div>
   {{end}}
   {{with $choices.Extras}}
   <fieldset class="request-features">
-    <legend>{{if eq $.Lang `da`}}Tilvalg{{else}}Add-ons{{end}}</legend>
+    <legend>{{$.Words "Add-ons" "Tilvalg"}}</legend>
     {{range .}}
     <div>
       <label class="checkout-addon-row">{{if .Selected}}<input type="checkbox" name="addon" value="{{.ID}}" checked>{{else}}<input type="checkbox" name="addon" value="{{.ID}}">{{end}}
         <span>{{.Title $.Lang}}</span>
-        <span class="request-feature-price">{{dkk $.Lang .Price}}{{if .Monthly}}{{if eq $.Lang `da`}} om måneden{{else}} a month{{end}}{{end}}</span>
+        <span class="request-feature-price">{{dkk $.Lang .Price}}{{if .Monthly}}{{$.Words " a month" " om måneden"}}{{end}}</span>
       </label>
       <p class="checkout-addon-description">{{.Description $.Lang}}</p>
       {{if gt .Max 1}}
@@ -652,29 +715,29 @@
   <input type="hidden" name="lang" value="{{.Lang}}">
   {{range .ReviewedAddons}}<input type="hidden" name="addon" value="{{.ID}}"><input type="hidden" name="units-{{.ID}}" value="{{.Quantity}}">{{end}}
   {{if .EditingAddons}}
-    <button class="operator-secondary" type="submit">{{if eq .Lang `da`}}Tilbage til bestilling{{else}}Back to order summary{{end}}</button>
+    <button class="operator-secondary" type="submit">{{.Words "Back to order summary" "Tilbage til bestilling"}}</button>
   {{else}}
     <input type="hidden" name="edit-addons" value="1">
-    <button class="operator-secondary" type="submit">{{if .OrderAddons}}{{if eq .Lang `da`}}Ret tilvalg{{else}}Change add-ons{{end}}{{else}}{{if eq .Lang `da`}}Vælg tilvalg{{else}}Choose add-ons{{end}}{{end}}</button>
+    <button class="operator-secondary" type="submit">{{if .OrderAddons}}{{.Words "Change add-ons" "Ret tilvalg"}}{{else}}{{.Words "Choose add-ons" "Vælg tilvalg"}}{{end}}</button>
   {{end}}
 </form>
 {{end -}}
 {{define "before-order"}}
 <details class="order-terms" aria-labelledby="before-order">
-  <summary id="before-order">{{if eq .Lang `da`}}Betaling og bestilling{{else}}Ordering and payment{{end}}</summary>
+  <summary id="before-order">{{.Words "Ordering and payment" "Betaling og bestilling"}}</summary>
   <p><strong>{{template "order-steps-title" .}}</strong></p>
   {{template "order-steps" .}}
 </details>
 {{end -}}
-{{define "accepted-payment-methods"}}{{if or .InvoiceOption .CardOption}}<p id="accepted-payment-methods">{{if eq .Lang `da`}}Betalingsmåder:{{else}}Accepted payment methods:{{end}} {{if and .InvoiceOption (eq .CardHold `details`)}}{{template "order-card-method" .}}. {{if eq .Lang `da`}}Kunder i Danmark kan også betale med faktura (bankoverførsel){{else}}Customers in Denmark can also pay by invoice (bank transfer){{end}}{{else}}{{if .InvoiceOption}}{{template "order-invoice-method" .}}{{if .CardOption}}; {{end}}{{end}}{{if .CardOption}}{{template "order-card-method" .}}{{end}}{{end}}.</p>
+{{define "accepted-payment-methods"}}{{if or .InvoiceOption .CardOption}}<p id="accepted-payment-methods">{{.Words "Accepted payment methods:" "Betalingsmåder:"}} {{if and .InvoiceOption (eq .CardHold `details`)}}{{template "order-card-method" .}}. {{.Words "Customers in Denmark can also pay by invoice (bank transfer)" "Kunder i Danmark kan også betale med faktura (bankoverførsel)"}}{{else}}{{if .InvoiceOption}}{{template "order-invoice-method" .}}{{if .CardOption}}; {{end}}{{end}}{{if .CardOption}}{{template "order-card-method" .}}{{end}}{{end}}.</p>
 {{if .InvoiceOption}}{{template "ean-invoice-guidance" .}}{{end}}{{end}}{{end -}}
-{{define "order-steps-title"}}{{if eq .Lang `da`}}Sådan bestiller du{{else}}How ordering works{{end}}{{end -}}
+{{define "order-steps-title"}}{{.Words "How ordering works" "Sådan bestiller du"}}{{end -}}
 {{define "order-steps"}}
 <ol class="order-steps-list">
-  <li>{{if eq .Lang `da`}}Gennemgå og accepter tilbuddet. Accept gemmer dit svar og afgiver ikke en bestilling.{{else}}Review and accept the proposal. Accepting saves your decision and does not place an order.{{end}}</li>
+  <li>{{.Words "Review and accept the proposal. Accepting saves your decision and does not place an order." "Gennemgå og accepter tilbuddet. Accept gemmer dit svar og afgiver ikke en bestilling."}}</li>
   <li>{{if eq .Lang `da`}}Gennemgå bestillingen: hvad du bestiller, priser{{if .AddonChoices}}, tilvalg{{end}}, betalingsmåde, levering og vilkår.{{else}}Review your order: what you order, the prices{{if .AddonChoices}}, add-ons{{end}}, payment method, delivery and terms.{{end}}</li>
-  <li>{{if .InternalOption}}{{if eq .Lang `da`}}Vælg “Afgiv intern bestilling”.{{else}}Select “Place internal order”.{{end}}{{else if eq .Lang `da`}}Vælg “Bestil med betalingspligt”. Så afgiver du bestillingen og forpligter dig til at betale.{{else}}Select “Order with obligation to pay”. This places the order and obliges you to pay.{{end}}</li>
-  <li>{{if eq .Lang `da`}}Du får en ordrebekræftelse på e-mail med aftalen og vilkårene.{{else}}You receive an order confirmation by email with the agreement and its terms.{{end}}</li>
+  <li>{{if .InternalOption}}{{.Words "Select “Place internal order”." "Vælg “Afgiv intern bestilling”."}}{{else if eq .Lang `da`}}Vælg “Bestil med betalingspligt”. Så afgiver du bestillingen og forpligter dig til at betale.{{else}}Select “Order with obligation to pay”. This places the order and obliges you to pay.{{end}}</li>
+  <li>{{.Words "You receive an order confirmation by email with the agreement and its terms." "Du får en ordrebekræftelse på e-mail med aftalen og vilkårene."}}</li>
 </ol>
 {{- $methods := and .InvoiceOption .CardOption}}{{$change := or .AddonChoices $methods}}
 {{- $contact := or .ContactEditURL (printf "%s/contact?lang=%s" root .Lang)}}
@@ -686,7 +749,7 @@
   <input type="hidden" name="collection" value="internal">
 {{else if and .InvoiceOption .CardOption}}
   <fieldset class="order-payment-methods" aria-describedby="order-boundary">
-    <legend>{{if eq .Lang "da"}}Betalingsmåde{{else}}Payment method{{end}}</legend>
+    <legend>{{.Words "Payment method" "Betalingsmåde"}}</legend>
     <label class="order-payment-choice" for="collection-invoice">
       <input id="collection-invoice" type="radio" name="collection" value="invoice" checked required>
       {{template "order-invoice-method" .}}
@@ -697,7 +760,7 @@
     </label>
   </fieldset>
 {{else}}
-  <p><strong>{{if eq .Lang "da"}}Betalingsmåde{{else}}Payment method{{end}}</strong><br>
+  <p><strong>{{.Words "Payment method" "Betalingsmåde"}}</strong><br>
     {{if .InvoiceOption}}
       <input type="hidden" name="collection" value="invoice">{{template "order-invoice-method" .}}
     {{else}}
@@ -708,7 +771,7 @@
 {{if and .InvoiceOption (not .InternalOption)}}{{template "ean-invoice-guidance" .}}{{end}}
 {{end -}}
 {{define "order-invoice-method" -}}
-{{if eq .Lang `da`}}Faktura (bankoverførsel){{else}}Invoice (bank transfer){{end}}
+{{.Words "Invoice (bank transfer)" "Faktura (bankoverførsel)"}}
 {{- end -}}
 {{define "ean-invoice-guidance" -}}
 <p id="ean-invoice-guidance">{{if eq .Lang `da`}}<a href="{{public .Lang}}#contact">Kontakt Devantler Tech</a> inden du bestiller, hvis du skal bruge en EAN-faktura.{{else}}<a href="{{public .Lang}}#contact">Contact Devantler Tech</a> before ordering if you need an EAN e-invoice.{{end}}</p>
@@ -720,10 +783,10 @@
 {{- cardPaymentMethods .Lang $oneTime $monthly -}}
 {{- end -}}
 {{define "order-confirmation-guidance"}}
-<p>{{if eq .Lang `da`}}Bestilling kan ske på dansk eller engelsk. Aftalen gemmes i portalen: Du kan hente din oprindelige ordrebekræftelse her på forespørgslen, når den er klar, og åbne den igen senere.{{else}}You can order in Danish or English. Your agreement is kept in the portal: return to this request to download your original confirmation once it is ready, and open it again later.{{end}}</p>
+<p>{{.Words "You can order in Danish or English. Your agreement is kept in the portal: return to this request to download your original confirmation once it is ready, and open it again later." "Bestilling kan ske på dansk eller engelsk. Aftalen gemmes i portalen: Du kan hente din oprindelige ordrebekræftelse her på forespørgslen, når den er klar, og åbne den igen senere."}}</p>
 {{end -}}
-{{define "ask-about-offer"}}{{if eq .Lang `da`}}Har du spørgsmål, så skriv til{{else}}If you have questions, write to{{end}} <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.{{end -}}
-{{define "processing-schedule-order-notice"}}{{if eq .Lang `da`}}Devantler Tech skal gøre databehandleraftalen i tilbuddet færdig, før du kan bestille. Du får et opdateret tilbud her på siden.{{else}}Devantler Tech needs to finish the data processing agreement in this proposal before you can order. The updated proposal will appear on this page.{{end}} {{template "ask-about-offer" .}}{{end -}}
+{{define "ask-about-offer"}}{{.Words "If you have questions, write to" "Har du spørgsmål, så skriv til"}} <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.{{end -}}
+{{define "processing-schedule-order-notice"}}{{.Words "Devantler Tech needs to finish the data processing agreement in this proposal before you can order. The updated proposal will appear on this page." "Devantler Tech skal gøre databehandleraftalen i tilbuddet færdig, før du kan bestille. Du får et opdateret tilbud her på siden."}} {{template "ask-about-offer" .}}{{end -}}
 {{define "missing-contact-details" -}}
 <div id="missing-contact-details" role="status">
   <p>{{if .MissingDetails.Email}}
@@ -743,14 +806,15 @@
 </div>
 {{- end -}}
 {{define "consent-hint"}}{{/* cspell:words fortsætte */}}<p data-consent-hint hidden>{{if eq . "da"}}Sæt kryds ovenfor for at fortsætte.{{else}}Tick the box above to continue.{{end}}</p>{{end -}}
-{{define "delivery-window-order-notice"}}{{if eq .Lang `da`}}Devantler Tech skal opdatere dette tilbud med en leveringsfrist, før du kan bestille.{{else}}Devantler Tech needs to update this quote with a delivery window before you can order.{{end}}{{end -}}
-{{define "update-terms-order-notice"}}{{if eq .Lang `da`}}Devantler Tech skal afklare vilkårene for opdateringer, før du kan bestille.{{else}}Devantler Tech needs to confirm the update coverage before you can order.{{end}}{{end -}}
+{{define "delivery-window-order-notice"}}{{.Words "Devantler Tech needs to update this quote with a delivery window before you can order." "Devantler Tech skal opdatere dette tilbud med en leveringsfrist, før du kan bestille."}}{{end -}}
+{{define "update-terms-order-notice"}}{{.Words "Devantler Tech needs to confirm the update coverage before you can order." "Devantler Tech skal afklare vilkårene for opdateringer, før du kan bestille."}}{{end -}}
 {{define "request-cancellation"}}
 <h2>{{.Request.Title}}</h2>
-{{if eq .FormError `changed`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Intet er annulleret. Noget har ændret sig, siden du åbnede siden. Læs den igen, før du bekræfter.{{else}}Nothing was cancelled. Something has changed since you opened this page. Read it again before you confirm.{{end}}</p>{{else if eq .FormError `unconfirmed`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Intet er annulleret. Sæt kryds i feltet, hvis du vil annullere forespørgslen.{{else}}Nothing was cancelled. Tick the box if you want to cancel the request.{{end}}</p>{{end}}
+{{if eq .FormError `changed`}}<p role="alert" class="form-error">{{.Words "Nothing was cancelled. Something has changed since you opened this page. Read it again before you confirm." "Intet er annulleret. Noget har ændret sig, siden du åbnede siden. Læs den igen, før du bekræfter."}}</p>{{else if eq .FormError `unconfirmed`}}<p role="alert" class="form-error">{{.Words "Nothing was cancelled. Tick the box if you want to cancel the request." "Intet er annulleret. Sæt kryds i feltet, hvis du vil annullere forespørgslen."}}</p>{{end}}
+<p>{{.Words "The request closes now. Your other agreements continue. You get no email about this." "Forespørgslen lukker nu. Dine andre aftaler fortsætter. Du får ingen e-mail om det."}}</p>
 <ul class="cancellation-notice" id="cancellation-notice">{{range .Cancellation.Notice}}<li>{{.}}</li>{{end}}</ul>
-<form data-consent method="post" action="{{root}}/requests/{{.Request.ID}}/cancellation"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="notice" value="{{.Cancellation.Key}}"><p class="cancellation-confirm"><label for="confirm-cancellation"><input id="confirm-cancellation" type="checkbox" name="confirm" value="yes" required aria-describedby="cancellation-notice">{{if eq .Lang `da`}}Jeg forstår dette og vil annullere forespørgslen{{else}}I understand this and want to cancel the request{{end}}</label></p>{{template "consent-hint" $.Lang}}<button class="danger-button" type="submit">{{if eq .Lang `da`}}Annuller forespørgslen{{else}}Cancel the request{{end}}</button></form>
-<a class="back" href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{if eq .Lang `da`}}Behold forespørgslen{{else}}Keep the request{{end}}</a>
+<form data-consent method="post" action="{{root}}/requests/{{.Request.ID}}/cancellation"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="notice" value="{{.Cancellation.Key}}"><p class="cancellation-confirm"><label for="confirm-cancellation"><input id="confirm-cancellation" type="checkbox" name="confirm" value="yes" required aria-describedby="cancellation-notice">{{.Words "I understand this and want to cancel the request" "Jeg forstår dette og vil annullere forespørgslen"}}</label></p>{{template "consent-hint" $.Lang}}<button class="end-service" type="submit">{{.Words "Cancel the request" "Annuller forespørgslen"}}</button></form>
+<a class="button" href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}">{{.Words "Keep the request" "Behold forespørgslen"}}</a>
 {{end -}}
 {{define "client-hosting"}}
 {{- with .Hosting}}
@@ -758,25 +822,25 @@
   <h2 id="client-hosting">Hosting</h2>
   {{range .Periods}}
   <dl class="request-receipt">
-    <dt>{{if eq $.Lang `da`}}Hostingperiode (dansk tid){{else}}Hosting period (Danish time){{end}}</dt>
-    <dd><time datetime="{{.StartsAt.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{(copenhagenTime .StartsAt).Format `2006-01-02 15:04`}}</time> – <time datetime="{{.EndsAt.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{(copenhagenTime .EndsAt).Format `2006-01-02 15:04`}}</time>{{if eq .State `cancelled`}} · {{if eq $.Lang `da`}}Opsagt{{else}}Cancelled{{end}}{{else if eq .State `disputed`}} · {{if eq $.Lang `da`}}Bestridt{{else}}Disputed{{end}}{{end}}</dd>
-    <dt>{{if eq $.Lang `da`}}Aftalt vedligeholdelse{{else}}Agreed maintenance{{end}}</dt>
+    <dt>{{$.Words "Hosting period (Danish time)" "Hostingperiode (dansk tid)"}}</dt>
+    <dd><time datetime="{{.StartsAt.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{(copenhagenTime .StartsAt).Format `2006-01-02 15:04`}}</time> – <time datetime="{{.EndsAt.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{(copenhagenTime .EndsAt).Format `2006-01-02 15:04`}}</time>{{if eq .State `cancelled`}} · {{$.Words "Cancelled" "Opsagt"}}{{else if eq .State `disputed`}} · {{$.Words "Disputed" "Bestridt"}}{{end}}</dd>
+    <dt>{{$.Words "Agreed maintenance" "Aftalt vedligeholdelse"}}</dt>
     <dd class="request-brief">{{.Scope}}</dd>
   </dl>
-  {{else}}<p>{{if eq $.Lang `da`}}Der er ingen aktuel hostingperiode.{{else}}There is no current hosting period.{{end}}</p>{{end}}
+  {{else}}<p>{{$.Words "There is no current hosting period." "Der er ingen aktuel hostingperiode."}}</p>{{end}}
   {{if .Tasks}}
-  <h3>{{if eq $.Lang `da`}}Inkluderede opgaver{{else}}Included tasks{{end}}</h3>
-  <p>{{if eq $.Lang `da`}}Arbejde, som din hosting dækker uden særskilt bestilling.{{else}}Work your hosting covers without a separate order.{{end}}</p>
+  <h3>{{$.Words "Included tasks" "Inkluderede opgaver"}}</h3>
+  <p>{{$.Words "Work your hosting covers without a separate order." "Arbejde, som din hosting dækker uden særskilt bestilling."}}</p>
   <ul class="client-hosting-tasks">
     {{range .Tasks}}
     <li data-included-state="{{.State}}">
-      <p><strong>{{$.KindLabel .Kind}}</strong> · {{if .Revoked}}{{if eq $.Lang `da`}}Tilbagekaldt{{else}}Withdrawn{{end}} <time datetime="{{.Revoked.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{(copenhagenTime .Revoked.UTC).Format `2006-01-02`}}</time>{{else if eq .State `valid`}}{{if eq $.Lang `da`}}Inkluderet{{else}}Included{{end}}{{else if eq .State `paused`}}{{if eq $.Lang `da`}}På pause{{else}}On hold{{end}}{{else if eq .State `absent`}}{{if eq $.Lang `da`}}Ophørt{{else}}Ended{{end}}{{else}}{{if eq $.Lang `da`}}Kan ikke bekræftes lige nu{{else}}Cannot be confirmed right now{{end}}{{end}}</p>
+      <p><strong>{{$.KindLabel .Kind}}</strong> · {{if .Revoked}}{{$.Words "Withdrawn" "Tilbagekaldt"}} <time datetime="{{.Revoked.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{(copenhagenTime .Revoked.UTC).Format `2006-01-02`}}</time>{{else if eq .State `valid`}}{{$.Words "Included" "Inkluderet"}}{{else if eq .State `paused`}}{{$.Words "On hold" "På pause"}}{{else if eq .State `absent`}}{{$.Words "Ended" "Ophørt"}}{{else}}{{$.Words "Cannot be confirmed right now" "Kan ikke bekræftes lige nu"}}{{end}}</p>
       <p class="request-brief">{{.Task}}</p>
-      <p>{{if eq $.Lang `da`}}Registreret{{else}}Recorded{{end}} <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{(copenhagenTime .Recorded).Format `2006-01-02`}}</time></p>
+      <p>{{$.Words "Recorded" "Registreret"}} <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{(copenhagenTime .Recorded).Format `2006-01-02`}}</time></p>
     </li>
     {{end}}
   </ul>
-  {{if .More}}<p>{{if eq $.Lang `da`}}Kun 100 opgaver vises. Opgaver, der stadig er inkluderet, vises først.{{else}}Only 100 tasks are shown. Tasks that are still included come first.{{end}}</p>{{end}}
+  {{if .More}}<p>{{$.Words "Only 100 tasks are shown. Tasks that are still included come first." "Kun 100 opgaver vises. Opgaver, der stadig er inkluderet, vises først."}}</p>{{end}}
   {{end}}
 </section>
 {{end}}{{end -}}
@@ -786,75 +850,65 @@
 
 {{define "website-status" -}}{{/* cspell:words hjemmeside hjemmesiden svarer svaret siden besked fået tjekket sidst tjekker igen snart */}}
 {{with .Progress.Website}}
-<p role="status">{{if eq .Result `unchecked`}}{{if eq $.Lang `da`}}Ikke tjekket.{{else}}Not checked.{{end}}
-{{else if .Down}}{{if eq $.Lang `da`}}Hjemmesiden har ikke svaret siden{{else}}The website has not answered since{{end}} <time datetime="{{.FailedSince.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .FailedSince.UTC $.Lang}}</time>. {{if eq $.Lang `da`}}Vi har fået besked.{{else}}We’ve been told.{{end}}
-{{else if eq .Result `answered`}}{{if eq $.Lang `da`}}Hjemmesiden svarer.{{else}}The website answers.{{end}}
-{{else}}{{if eq $.Lang `da`}}Vi tjekker igen om lidt.{{else}}We’ll check again shortly.{{end}}
-{{end}}{{if ne .Result `unchecked`}}{{if eq $.Lang `da`}}Sidst tjekket{{else}}Last checked{{end}} <time datetime="{{.CheckedAt.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .CheckedAt.UTC $.Lang}}</time>.{{end}}</p>
+<p role="status">{{if eq .Result `unchecked`}}{{$.Words "Not checked." "Ikke tjekket."}}
+{{else if .Down}}{{$.Words "The website has not answered since" "Hjemmesiden har ikke svaret siden"}} <time datetime="{{.FailedSince.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .FailedSince.UTC $.Lang}}</time>. {{$.Words "We’ve been told." "Vi har fået besked."}}
+{{else if eq .Result `answered`}}{{$.Words "The website answers." "Hjemmesiden svarer."}}
+{{else}}{{$.Words "We’ll check again shortly." "Vi tjekker igen om lidt."}}
+{{end}}{{if ne .Result `unchecked`}}{{$.Words "Last checked" "Sidst tjekket"}} <time datetime="{{.CheckedAt.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .CheckedAt.UTC $.Lang}}</time>.{{end}}</p>
 {{end}}
 {{- end -}}
 {{define "project-progress-section"}}
-<section id="project-progress" aria-labelledby="project-progress-title">
-  <h2 id="project-progress-title">{{if eq .Lang `da`}}Status for projektet{{else}}Project updates{{end}}</h2>
+<section class="project-pane" id="project-progress" tabindex="-1" aria-labelledby="project-progress-title">
+  <h2 id="project-progress-title">{{.Words "Project updates" "Status for projektet"}}</h2>
   {{template "project-progress-entries" .}}
+</section>
   {{if and .Progress.Handoff (not .Progress.TakenOver)}}
-  <div id="project-feedback">
+  <div class="project-pane" id="project-feedback" tabindex="-1">
     {{with .Progress.Feedback}}
-    <h3>{{if eq $.Lang `da`}}Din feedback er modtaget{{else}}Your feedback was received{{end}}</h3>
+    <h3>{{$.Words "Your feedback was received" "Din feedback er modtaget"}}</h3>
     {{template "recorded-project-feedback" $}}
     {{else}}
-    <h3>{{if eq .Lang `da`}}Giv feedback på leveringen{{else}}Give feedback on the delivery{{end}}</h3>
-    <p>{{if eq .Lang `da`}}Dit svar bruges til den sidste finpudsning af det, vi har aftalt. Nye ønsker ud over det kræver et nyt tilbud eller Pace.{{else}}Your answer guides the final polish of what we agreed. New wishes beyond that need a new proposal or Pace.{{end}}</p>
+    <h3>{{.Words "Give feedback on the delivery" "Giv feedback på leveringen"}}</h3>
+    <p>{{.Words "Your answer guides the final polish of what we agreed. New wishes beyond that need a new proposal or Pace." "Dit svar bruges til den sidste finpudsning af det, vi har aftalt. Nye ønsker ud over det kræver et nyt tilbud eller Pace."}}</p>
     <form class="request-form project-feedback-form" method="post" action="{{root}}/requests/{{.Request.ID}}/feedback">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="lang" value="{{.Lang}}">
       <input type="hidden" name="handoff_event" value="{{.Progress.Handoff.Event}}">
-      <label for="feedback-outcome">{{if eq .Lang `da`}}Hvordan fungerer det leverede?{{else}}How is the delivery working for you?{{end}}</label>
+      <label for="feedback-outcome">{{.Words "How is the delivery working for you?" "Hvordan fungerer det leverede?"}}</label>
       <select id="feedback-outcome" name="outcome" required>
-        <option value="">{{if eq .Lang `da`}}Vælg et svar{{else}}Choose an answer{{end}}</option>
+        <option value="">{{.Words "Choose an answer" "Vælg et svar"}}</option>
         {{range .Progress.FeedbackChoices}}<option value="{{.}}">{{.Label $.Lang}}</option>{{end}}
       </select>
-      <label for="feedback-details">{{if eq .Lang `da`}}Hvad vil du fortælle os?{{else}}What would you like us to know?{{end}}</label>
-      <p id="feedback-help" class="field-limit">{{if eq .Lang `da`}}Skriv en kort beskrivelse, hvis du har valgt et problem eller et spørgsmål.{{else}}Add a short description if you report a problem or ask a question.{{end}}</p>
+      <label for="feedback-details">{{.Words "What would you like us to know?" "Hvad vil du fortælle os?"}}</label>
+      <p id="feedback-help" class="field-limit">{{.Words "Add a short description if you report a problem or ask a question." "Skriv en kort beskrivelse, hvis du har valgt et problem eller et spørgsmål."}}</p>
       <textarea id="feedback-details" name="details" maxlength="1000" rows="4" aria-describedby="feedback-help"></textarea>
       <button type="submit">Send feedback</button>
     </form>
     {{end}}
   </div>
   {{end}}
-  {{if .NewsOffered}}{{/* cspell:words nyheder nyhederne hjemmeside */}}
-  <div id="project-news">
-    <h3>{{if eq .Lang `da`}}Nyheder på din hjemmeside{{else}}News on your website{{end}}</h3>
-    <p><a href="{{root}}/requests/{{.Request.ID}}/news?lang={{.Lang}}">{{if eq .Lang `da`}}Skriv, ret og fjern nyhederne{{else}}Write, correct and remove posts{{end}}</a></p>
-  </div>
-  {{end}}
-  {{if .HoursOffered}}{{/* cspell:words åbningstider hjemmesiden ugens */}}
-  <div id="project-hours">
-    <h3>{{if eq .Lang "da"}}Åbningstider på din hjemmeside{{else}}Opening hours on your website{{end}}</h3>
-    <p><a href="{{root}}/requests/{{.Request.ID}}/hours?lang={{.Lang}}">{{if eq .Lang "da"}}Ret ugens åbningstider{{else}}Edit weekly opening hours{{end}}</a></p>
-  </div>
-  {{end}}
   {{if .CodeOffered}}{{/* cspell:words hent koden færdige filer kun bruges hos zip */}}
-  <div id="project-code">
-    <h3>{{if eq .Lang `da`}}Hent koden{{else}}Download the code{{end}}</h3>
+  <div class="project-pane" id="project-code" tabindex="-1">
+    <h3>{{.Words "Download the code" "Hent koden"}}</h3>
     <p id="project-code-help">{{with .Progress.CodeHandoff}}{{/* cspell:words mappen ligger ufærdigt filen fundet kopi egen hentes */}}
       {{if eq $.Lang `da`}}I zip-filen ligger projektets kode i mappen <code>default</code>.{{else}}Open <code>default</code> in the zip file for your project’s code.{{end}}
-      {{if .IncludeWork}}{{if eq $.Lang `da`}}Har vi fundet ufærdigt arbejde, som du har betalt for, ligger det i <code>unfinished</code>. Hver kopi har sin egen <code>README.txt</code>.{{else}}We put any unfinished work we can verify you paid for in a separate folder called <code>unfinished</code>. Each copy has a <code>README.txt</code>.{{end}}{{end}}
+      {{if and .IncludeWork (not .Hosting)}}{{if eq $.Lang `da`}}Har vi fundet ufærdigt arbejde, som du har betalt for, ligger det i <code>unfinished</code>. Hver kopi har sin egen <code>README.txt</code>.{{else}}We put any unfinished work we can verify you paid for in a separate folder called <code>unfinished</code>. Each copy has a <code>README.txt</code>.{{end}}{{end}}
     {{else}}
-    {{if eq .Lang `da`}}Du får den færdige kode til dit projekt i en zip-fil. Filer, der kun bruges til hosting hos os, er ikke med.{{else}}You get the finished code for your project in a zip file. Files that are only used for hosting with us are left out.{{end}}
+    {{.Words "You get the finished code for your project in a zip file. Files that are only used for hosting with us are left out." "Du får den færdige kode til dit projekt i en zip-fil. Filer, der kun bruges til hosting hos os, er ikke med."}}
     {{end}}</p>
-    {{if and .Progress.CodeHandoff .Progress.CodeHandoff.Until}}{{template "code-collection-date" .}}{{end}}
+    {{if or (and .Progress.CodeHandoff .Progress.CodeHandoff.Hosting) (and .Order .Order.ActiveHosting)}}{{template "code-while-hosted" .Lang}}
+    {{else if and .Progress.CodeHandoff .Progress.CodeHandoff.Until}}{{template "code-collection-date" .}}{{end}}
     <form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/code">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="lang" value="{{.Lang}}">
-      <button type="submit" aria-describedby="project-code-help">{{if eq .Lang `da`}}Hent zip-fil{{else}}Download zip file{{end}}</button>
+      <button type="submit" aria-describedby="project-code-help">{{.Words "Download zip file" "Hent zip-fil"}}</button>
     </form>
   </div>
   {{end}}
-</section>{{end -}}
+{{end -}}
 
 {{define "code-collection-date" -}}
-<p>{{if eq .Lang `da`}}Koden kan hentes mindst indtil{{else}}Available to download until at least{{end}}
+<p>{{.Words "Available to download until at least" "Koden kan hentes mindst indtil"}}
 <time datetime="{{.Progress.CodeHandoff.Until.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Progress.CodeHandoff.Until .Lang}}</time>.</p>
 {{- end -}}
 
@@ -876,9 +930,9 @@
   {{range .Progress.Updates}}
   <li class="project-status-entry"><strong>{{.Stage.Label $.Lang}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time>
   {{- with .Note}}<p class="request-brief project-status-text">{{.}}</p>{{end}}
-  {{- if .Link}}<p class="project-status-text"><a href="{{.Link}}" rel="noopener noreferrer">{{if eq $.Lang `da`}}Åbn{{else}}Open{{end}} {{.LinkHost}}</a></p>{{end}}
+  {{- if .Link}}<p class="project-status-text"><a href="{{.Link}}" rel="noopener noreferrer">{{$.Words "Open" "Åbn"}} {{.LinkHost}}</a></p>{{end}}
   {{- with .Answer}}
-  <p class="project-status-text"><strong>{{if eq $.Lang `da`}}Svar modtaget{{else}}Answer received{{end}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time></p>
+  <p class="project-status-text"><strong>{{$.Words "Answer received" "Svar modtaget"}}</strong> <time datetime="{{.At.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Date $.Lang}}</time></p>
   {{- with .Answer.Label $.Lang}}<p class="project-status-text">{{.}}</p>{{end}}
   {{- with .Details}}<p class="request-brief project-status-text">{{.}}</p>{{end}}
   {{- end}}
@@ -896,36 +950,37 @@
   <input type="hidden" name="expected_revision" value="{{.Revision}}">
   <input type="hidden" name="expected_note" value="{{.NoteVersion}}">
   {{with .Stage.AnswerChoices}}
-  <label for="answer-choice">{{if eq $.Lang `da`}}Ser det rigtigt ud?{{else}}Does it look right?{{end}}</label>
+  <label for="answer-choice">{{$.Words "Does it look right?" "Ser det rigtigt ud?"}}</label>
   <select id="answer-choice" name="outcome" required>
-    <option value="">{{if eq $.Lang `da`}}Vælg et svar{{else}}Choose an answer{{end}}</option>
+    <option value="">{{$.Words "Choose an answer" "Vælg et svar"}}</option>
     {{range .}}<option value="{{.}}">{{.Label $.Lang}}</option>{{end}}
   </select>
-  <label for="answer-details">{{if eq $.Lang `da`}}Hvad skal rettes?{{else}}What should we change?{{end}}</label>
-  <p id="answer-help" class="field-limit">{{if eq $.Lang `da`}}Skriv det her, hvis noget skal rettes.{{else}}Write it here if something should change.{{end}}</p>
+  <label for="answer-details">{{$.Words "What should we change?" "Hvad skal rettes?"}}</label>
+  <p id="answer-help" class="field-limit">{{$.Words "Write it here if something should change." "Skriv det her, hvis noget skal rettes."}}</p>
   <textarea id="answer-details" name="details" maxlength="2000" data-character-limit="1000" rows="4" aria-describedby="answer-help"></textarea>
   {{else}}
   <input type="hidden" name="outcome" value="answer">
-  <label for="answer-text">{{if eq $.Lang `da`}}Dit svar{{else}}Your answer{{end}}</label>
+  <label for="answer-text">{{$.Words "Your answer" "Dit svar"}}</label>
   <textarea id="answer-text" name="details" maxlength="2000" data-character-limit="1000" rows="4" required></textarea>
   {{end}}
-  <p>{{if eq $.Lang `da`}}Du kan sende ét svar. Det ændrer ikke projektets status, prisen eller aftalen.{{else}}You can send one answer. It does not change the project’s status, the price or the agreement.{{end}}</p>
-  <button type="submit">{{if eq $.Lang `da`}}Send svar{{else}}Send answer{{end}}</button>
+  <p>{{$.Words "You can send one answer. It does not change the project’s status, the price or the agreement." "Du kan sende ét svar. Det ændrer ikke projektets status, prisen eller aftalen."}}</p>
+  <button type="submit">{{$.Words "Send answer" "Send svar"}}</button>
 </form>
 {{end}}
 {{- end -}}
-{{define "recorded-acceptances"}}{{$lead := .LeadWithAcceptance}}{{range .Acceptances}}<section {{if $lead -}} class="proposal-summary" {{end}}aria-label="{{if eq $.Lang `da`}}Registreret accept{{else}}Recorded acceptance{{end}}"><h2>{{if eq $.Lang `da`}}Accept registreret{{else}}Acceptance recorded{{end}} — Version {{.Proposal.Version}}</h2>
-<p>{{if .Current}}{{if eq $.Lang `da`}}Dette er det aktuelt delte tilbud. Arbejde og betaling er ikke godkendt af denne kvittering.{{else}}This is the currently shared proposal. This receipt does not approve work or payment.{{end}}{{else}}{{if eq $.Lang `da`}}Historisk kvittering. Tilbuddet er ændret eller trukket tilbage; denne accept gælder ikke nyt omfang.{{else}}Historical receipt. The proposal changed or was withdrawn; this acceptance does not cover new scope.{{end}}{{end}}</p><p>{{if eq $.Lang `da`}}Registreret{{else}}Recorded{{end}}: <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Recorded $.Lang}}</time></p>{{if not (and $lead .Current)}}<p class="request-brief">{{.Proposal.Scope}}</p><p class="request-brief">{{.Proposal.Deliverables}}</p>{{end}}<dl class="request-receipt">{{if and $lead .Current}}
-  <dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Proposal.Scope}}</dd>
-  <dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Proposal.Deliverables}}</dd>
-  {{end}}{{if eq $.Lang `da`}}{{template "proposal-service-da" .Proposal}}{{else}}{{template "proposal-service-en" .Proposal}}{{end}}<dt>{{if eq $.Lang `da`}}Engangspris{{else}}One-time price{{end}}</dt><dd>{{dkk $.Lang .Proposal.OneTimeDKK}}</dd><dd class="request-brief">{{.Proposal.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Månedspris{{else}}Monthly price{{end}}</dt><dd>{{dkk $.Lang .Proposal.MonthlyDKK}}</dd><dd class="request-brief">{{.Proposal.MonthlyTerms}}</dd></dl></section>{{end}}{{end -}}
+{{define "recorded-acceptances"}}{{$lead := .LeadWithAcceptance}}{{range .Acceptances}}<section {{if $lead -}} class="proposal-summary" {{end}}aria-label="{{$.Words `Recorded acceptance` `Registreret accept`}}"><h2>{{$.Words "Acceptance recorded" "Accept registreret"}} — Version {{.Proposal.Version}}</h2>
+<p>{{if .Current}}{{$.Words "This is the currently shared proposal. This receipt does not approve work or payment." "Dette er det aktuelt delte tilbud. Arbejde og betaling er ikke godkendt af denne kvittering."}}{{else}}{{$.Words "Historical receipt. The proposal changed or was withdrawn; this acceptance does not cover new scope." "Historisk kvittering. Tilbuddet er ændret eller trukket tilbage; denne accept gælder ikke nyt omfang."}}{{end}}</p><p>{{$.Words "Recorded" "Registreret"}}: <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Recorded $.Lang}}</time></p>{{if not (and $lead .Current)}}<p class="request-brief">{{.Proposal.Scope}}</p><p class="request-brief">{{.Proposal.Deliverables}}</p>{{end}}<dl class="request-receipt">{{if and $lead .Current}}
+  <dt>{{$.Words "Scope" "Omfang"}}</dt><dd class="request-brief">{{.Proposal.Scope}}</dd>
+  <dt>{{$.Words "Deliverables" "Leverancer"}}</dt><dd class="request-brief">{{.Proposal.Deliverables}}</dd>
+  {{end}}{{if eq $.Lang `da`}}{{template "proposal-service-da" .Proposal}}{{else}}{{template "proposal-service-en" .Proposal}}{{end}}<dt>{{$.Words "One-time price" "Engangspris"}}</dt><dd>{{dkk $.Lang .Proposal.OneTimeDKK}}</dd><dd class="request-brief">{{.Proposal.OneTimeTerms}}</dd><dt>{{$.Words "Monthly price" "Månedspris"}}</dt><dd>{{dkk $.Lang .Proposal.MonthlyDKK}}</dd><dd class="request-brief">{{.Proposal.MonthlyTerms}}</dd></dl></section>{{end}}{{end -}}
 
 {{define "pace-change-review" -}}{{/* cspell:words fornyelse mailen modtagelsen finpudsning færdigt begyndte anmoder */}}
 {{with .PaceChange}}
 <section id="pace-review" class="pace-plan-review" aria-labelledby="pace-plan-review-title" tabindex="-1">
   <h3 id="pace-plan-review-title">Pace</h3>
-  {{if .CardAttention}}<p role="status">{{if eq $.Lang "da"}}Din ændring af Pace afventer bekræftelse fra Stripe.{{else}}Your Pace change is awaiting confirmation from Stripe.{{end}}</p>{{end}}
-  {{if .Changed}}<p role="status">{{if eq $.Lang "da"}}Prisen eller startdatoen er ændret. Gennemgå dit valg igen.{{else}}The price or start date changed. Review your selection again.{{end}}</p>{{end}}
+  {{if .CardAttention}}<p role="status">{{$.Words "Your Pace change is awaiting confirmation from Stripe." "Din ændring af Pace afventer bekræftelse fra Stripe."}}</p>{{end}}
+  {{if .Changed}}<p role="status">{{$.Words "The price or start date changed. Review your selection again." "Prisen eller startdatoen er ændret. Gennemgå dit valg igen."}}</p>{{end}}
+  {{if not .Ending}}
   {{if and .Pending (.Pending.WithinBillingPeriod $.Order)}}
   {{if .Pending.Ending}}
   <p>{{if eq $.Lang "da"}}Pace ophører fra {{.Pending.StartsLabel $.Lang}}. Den samlede månedspris fra da af er {{dkk $.Lang (.Pending.AfterEndDKK $.Order)}} {{$.Order.VAT.AmountVAT $.Lang}}.{{else}}Pace ends from {{.Pending.StartsLabel $.Lang}}. Your monthly total from then is {{dkk $.Lang (.Pending.AfterEndDKK $.Order)}} {{$.Order.VAT.AmountVAT $.Lang}}.{{end}}</p>
@@ -953,7 +1008,7 @@
     <button type="submit">{{if eq $.Lang "da"}}Bekræft, at du har modtaget e-mailen om {{.Title $.Lang}}{{else}}Confirm you received the email about {{.Title $.Lang}}{{end}}</button>
   </form>
   {{end}}
-  <details class="order-withdrawal"><summary>{{if eq $.Lang "da"}}Fortryd aftale om Pace{{else}}Withdraw from the Pace contract{{end}} · {{.Title $.Lang}}</summary>
+  <details class="order-withdrawal"><summary>{{$.Words "Withdraw from the Pace contract" "Fortryd aftale om Pace"}} · {{.Title $.Lang}}</summary>
   <form class="contact-form request-form" method="post" action="{{root}}/requests/{{$.Request.ID}}/pace-change/withdrawal">
     <input type="hidden" name="lang" value="{{$.Lang}}">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
@@ -961,53 +1016,53 @@
     <input type="hidden" name="change" value="{{.ID}}">
     <input type="hidden" name="confirmation" value="yes">
     <dl class="request-receipt">
-      <dt>{{if eq $.Lang "da"}}Aftale{{else}}Agreement{{end}}</dt>
+      <dt>{{$.Words "Agreement" "Aftale"}}</dt>
       <dd>{{.Title $.Lang}} · <code>{{$.Order.ID}}</code></dd>
-      <dt>{{if eq $.Lang "da"}}Hvis du fortryder{{else}}If you withdraw{{end}}</dt>
+      <dt>{{$.Words "If you withdraw" "Hvis du fortryder"}}</dt>
       <dd>{{.AfterWithdrawal}}</dd>
-      <dt>{{if eq $.Lang "da"}}Kvittering{{else}}Receipt{{end}}</dt>
-      <dd>{{if eq $.Lang "da"}}Sendes på e-mail{{else}}Sent by email{{end}}</dd>
+      <dt>{{$.Words "Receipt" "Kvittering"}}</dt>
+      <dd>{{$.Words "Sent by email" "Sendes på e-mail"}}</dd>
     </dl>
-    <label>{{if eq $.Lang "da"}}Dit navn{{else}}Your name{{end}}
+    <label>{{$.Words "Your name" "Dit navn"}}
       <input name="name" value="{{$.WithdrawalName}}" autocomplete="name" maxlength="240" data-character-limit="120" required>
     </label>
-    {{if .EarlyStart}}<p>{{if eq $.Lang "da"}}Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da. Resten af det, du har betalt for Pace, får du tilbage.{{else}}If you withdraw after Pace has started, you pay for the work done before then. You get back the rest of what you paid for Pace.{{end}}</p>{{end}}
+    {{if .EarlyStart}}<p>{{$.Words "If you withdraw after Pace has started, you pay for the work done before then. You get back the rest of what you paid for Pace." "Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da. Resten af det, du har betalt for Pace, får du tilbage."}}</p>{{end}}
     {{$change := .}}{{with .WithdrawBy}}
-    <p>{{if eq $.Lang "da"}}Du kan fortryde ændringen til og med{{else}}You can withdraw from this change through{{end}} <time datetime="{{.Format `2006-01-02`}}">{{$change.WithdrawByLabel $.Lang}}</time>.</p>
+    <p>{{$.Words "You can withdraw from this change through" "Du kan fortryde ændringen til og med"}} <time datetime="{{.Format `2006-01-02`}}">{{$change.WithdrawByLabel $.Lang}}</time>.</p>
     {{end}}
-    <button type="submit">{{if eq $.Lang "da"}}Bekræft fortrydelse{{else}}Confirm withdrawal{{end}}</button>
+    <button type="submit">{{$.Words "Confirm withdrawal" "Bekræft fortrydelse"}}</button>
   </form></details>
   {{end}}
   {{with .Chosen}}
   <p>{{if eq $.Lang "da"}}Du har bestilt {{.Title $.Lang}} til {{dkk $.Lang .TotalDKK}} om måneden inkl. moms.{{else}}You ordered {{.Title $.Lang}} at {{dkk $.Lang .TotalDKK}} a month including VAT.{{end}} {{$.PaceChoiceStart}}</p>
   {{end}}
   {{if .AwaitingCompletion}}
-  <p>{{if eq $.Lang "da"}}Du kan bestille Pace, når projektet er markeret som færdigt. Pace begynder derefter den 1. i måneden efter din bestilling.{{else}}You can order Pace once the project is marked complete. It then starts on the 1st of the month after you order it.{{end}}</p>
+  <p>{{$.Words "You can order Pace once the project is marked complete. It then starts on the 1st of the month after you order it." "Du kan bestille Pace, når projektet er markeret som færdigt. Pace begynder derefter den 1. i måneden efter din bestilling."}}</p>
+  {{end}}
   {{end}}
   {{if .Options}}
-  {{if .Withdrawn}}<p role="status">{{if eq $.Lang "da"}}Din seneste ændring af Pace er fortrudt.{{else}}Your latest Pace change was withdrawn.{{end}}</p>{{end}}
-  {{if .OnlyEnd}}
-  {{if not .Ending}}
-  <p class="pace-plan-end-link"><a href="{{root}}/requests/{{$.Request.ID}}?lang={{$.Lang}}&amp;pace=pace-none#pace-review">{{if eq $.Lang "da"}}Se vilkår for opsigelse af Pace{{else}}Review ending Pace{{end}}</a></p>
-  {{end}}
-  {{else}}
+  {{if .Withdrawn}}<p role="status">{{$.Words "Your latest Pace change was withdrawn." "Din seneste ændring af Pace er fortrudt."}}</p>{{end}}
+  {{if not (or .OnlyEnd .Ending)}}
+  {{if .Selected}}<details name="pace" id="change-plan"><summary>{{$.Words "Choose another plan" "Vælg en anden plan"}}</summary>{{end}}
   <p id="pace-workspace">{{template "pace-workspace" $.Lang}}</p>
   <form class="pace-plan-choice" method="get" action="{{root}}/requests/{{$.Request.ID}}#pace-review">
     <input type="hidden" name="lang" value="{{$.Lang}}">
     <label for="pace-plan">
-      {{if eq $.Lang "da"}}Vælg Pace{{else}}Choose a Pace plan{{end}}
+      {{$.Words "Choose a Pace plan" "Vælg Pace"}}
       <select name="pace" id="pace-plan" aria-describedby="pace-workspace" required>
-        <option value="">{{if eq $.Lang "da"}}Vælg plan{{else}}Select a plan{{end}}</option>
-        {{range .Options}}
+        <option value="">{{$.Words "Select a plan" "Vælg plan"}}</option>
+        {{range .Options}}{{if ne .ID "pace-none"}}
         {{$label := .Title $.Lang}}{{if .Price}}{{$label = printf "%s · %s" $label (dkk $.Lang .Price)}}{{end}}
         {{if .Selected}}<option value="{{.ID}}" selected>{{$label}}</option>{{else}}<option value="{{.ID}}">{{$label}}</option>{{end}}
-        {{end}}
+        {{end}}{{end}}
       </select>
     </label>
-    <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Se månedspris{{else}}Review monthly price{{end}}</button>
+    <button type="submit" class="operator-secondary">{{$.Words "Review monthly price" "Se månedspris"}}</button>
   </form>
+  {{if .Selected}}</details>{{end}}
   {{end}}
   {{if .Selected}}
+  {{if not .Ending}}<details name="pace" open><summary>{{$.Words "Review monthly price" "Se månedspris"}}</summary>{{end}}
   <p>{{if .Ending}}{{.EndConfirmation $.Lang $.Order.VAT}}{{else}}{{.Selected.Description $.Lang}}{{end}}</p>
   <dl class="pace-plan-prices">
     <div>
@@ -1019,18 +1074,19 @@
       <dd>{{dkk $.Lang .NewDKK}}</dd>
     </div>
     <div>
-      <dt>{{if .Ending}}{{if eq $.Lang "da"}}Pace ophører fra{{else}}Pace ends from{{end}}{{else if eq $.Lang "da"}}Første måned med ny pris{{else}}First month at the new price{{end}}</dt>
+      <dt>{{if .Ending}}{{$.Words "Pace ends from" "Pace ophører fra"}}{{else if eq $.Lang "da"}}Første måned med ny pris{{else}}First month at the new price{{end}}</dt>
       <dd><time datetime="{{.Starts}}">{{.StartsLabel $.Lang}}</time></dd>
     </div>
   </dl>
+  {{if .Ending}}<p>{{$.Words "Hosting and other add-ons continue as agreed. You get the email “Pace cancellation confirmation”." "Hosting og andre tilvalg fortsætter som aftalt. Du får e-mailen “Bekræftelse af opsigelse af Pace”."}}</p>{{end}}
   {{if and .Ending (eq $.Order.Collection "card")}}
-  <p>{{if eq $.Lang "da"}}Hvis din næste kortbetaling stadig omfatter Pace, får du beløbet for Pace tilbage.{{else}}If your next card payment still includes Pace, you get that amount back.{{end}}</p>
+  <p>{{$.Words "If your next card payment still includes Pace, you get that amount back." "Hvis din næste kortbetaling stadig omfatter Pace, får du beløbet for Pace tilbage."}}</p>
   {{end}}
   {{if not .Ending}}
-  <p>{{if eq $.Lang "da"}}Din nuværende plan fortsætter indtil da. Pace dækker nye ønsker ud over det aftalte projekt.{{else}}Your current plan continues until then. Pace covers new wishes beyond the agreed project.{{end}}</p>
+  <p>{{$.Words "Your current plan continues until then. Pace covers new wishes beyond the agreed project." "Din nuværende plan fortsætter indtil da. Pace dækker nye ønsker ud over det aftalte projekt."}}</p>
   <p class="pace-plan-term">{{.Term $.Lang}}</p>
   <details class="order-terms">
-    <summary>{{if eq $.Lang "da"}}Vilkår og fortrydelsesformular{{else}}Terms and withdrawal form{{end}}</summary>
+    <summary>{{$.Words "Terms and withdrawal form" "Vilkår og fortrydelsesformular"}}</summary>
     <p class="request-brief">{{.Terms.Primary}}</p>
     {{if .Terms.Danish}}<div lang="da">
       <h4>Danske vilkår og fortrydelsesformular</h4>
@@ -1049,11 +1105,15 @@
     <input type="hidden" name="order" value="{{$.Order.ID}}">
     <input type="hidden" name="pace" value="{{.Selected.ID}}">
     <input type="hidden" name="pace_review" value="{{.Fingerprint $.Order.ID $.Lang $.Order.VAT}}">
+    {{if .Ending}}
+    <label><input type="checkbox" name="confirmation" value="yes" required> {{$.Words "I agree to end Pace as shown above." "Jeg vil opsige Pace som vist ovenfor."}}</label>
+    {{template "consent-hint" $.Lang}}
+    {{else}}
     <input type="hidden" name="confirmation" value="yes">
-    {{if not .Ending}}<p class="order-consent">
+    <p class="order-consent">
       <label for="pace-terms-accepted">
         <input id="pace-terms-accepted" type="checkbox" name="terms_accepted" value="yes" required>
-        {{if eq $.Lang "da"}}Jeg accepterer vilkårene og databehandleraftalen.{{else}}I accept the terms and the data processing agreement.{{end}}
+        {{$.Words "I accept the terms and the data processing agreement." "Jeg accepterer vilkårene og databehandleraftalen."}}
       </label>
     </p>
     <p class="order-consent">
@@ -1061,10 +1121,13 @@
         <input id="pace-early-start" type="checkbox" name="early_start" value="yes" required>
         {{if eq $.Lang "da"}}Jeg anmoder om, at Pace begynder den 1. {{.StartsLabel $.Lang}}, selv om fortrydelsesfristen på 14 dage ikke er udløbet. Fortryder jeg derefter, betaler jeg for det arbejde, der er udført inden da. Jeg forstår, at fortrydelsesretten ophører, når ydelsen er helt udført.{{else}}I ask for Pace to start on 1 {{.StartsLabel $.Lang}}, even if the 14-day withdrawal period has not ended. If I then withdraw, I pay for the work done before that. I understand that my right to withdraw ends once the service is fully performed.{{end}}
       </label>
-    </p>{{end}}
-    <p data-consent-hint hidden>{{if eq $.Lang "da"}}Sæt kryds i felterne ovenfor for at bestille.{{else}}Tick the boxes above to order.{{end}}</p>
-    <button type="submit">{{if .Ending}}{{if eq $.Lang "da"}}Opsig Pace{{else}}End Pace{{end}}{{else if eq $.Lang "da"}}Bestil med betalingspligt{{else}}Order with obligation to pay{{end}}</button>
+    </p>
+    <p data-consent-hint hidden>{{$.Words "Tick the boxes above to order." "Sæt kryds i felterne ovenfor for at bestille."}}</p>
+    {{end}}
+    {{if .Ending}}<button class="end-service" type="submit">{{$.Words "End Pace" "Opsig Pace"}}</button>
+    {{else}}<button type="submit">{{$.Words "Order with obligation to pay" "Bestil med betalingspligt"}}</button>{{end}}
   </form>
+  {{if not .Ending}}</details>{{end}}
   {{end}}
   {{end}}
 </section>
@@ -1072,21 +1135,131 @@
 {{- end -}}
 
 {{define "billing-end-reviews" -}}
-{{if or .BillingEndChanged .BillingEndReviews -}}<div id="billing-end" class="billing-end-actions">
-{{if .BillingEndChanged}}<p role="status">{{if eq .Lang "da"}}Oplysningerne om opsigelsen er ændret. Gennemgå de aktuelle oplysninger, før du bekræfter.{{else}}The cancellation details changed. Review the current details before confirming.{{end}}</p>{{end -}}
-{{range .BillingEndReviews}}
-<details class="billing-end-review">
-<summary>{{.Summary}}</summary>
+{{if or .BillingEndChanged .BillingEndReviews .CanEndPace -}}<div id="billing-end" class="project-pane billing-end-actions" tabindex="-1">
+<h3>{{.Words "End or cancel" "Afslut eller opsig"}}</h3>
+{{if .BillingEndChanged}}<p role="status">{{.Words "The cancellation details changed. Review the current details before confirming." "Oplysningerne om opsigelsen er ændret. Gennemgå de aktuelle oplysninger, før du bekræfter."}}</p>{{end -}}
+{{range .BillingEndReviews}}<a class="button operator-secondary" href="{{root}}/requests/{{$.Request.ID}}?lang={{$.Lang}}&amp;end={{.Target}}">{{.Summary}}</a>{{end}}
+{{if .CanEndPace}}<a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}&amp;pace=pace-none#pace-review">{{.Words "Review ending Pace" "Se vilkår for opsigelse af Pace"}}</a>{{end}}
+</div>{{end}}
+{{end -}}
+
+{{define "back-to-billing"}}<a class="button back" href="{{root}}/requests/{{.Request.ID}}?lang={{.Lang}}#billing-end">{{if .EndReview}}{{if .EndReview.AddonID}}{{if eq .Lang "da"}}Behold tilvalget{{else}}Keep add-on{{end}}{{else if eq .Lang "da"}}Behold hosting{{else}}Keep hosting{{end}}{{else if eq .Lang "da"}}Behold Pace{{else}}Keep Pace{{end}}</a>{{end -}}
+
+{{define "billing-end-confirmation" -}}
+<div id="billing-end-confirmation" class="billing-end-review">
+{{with .EndReview}}
+<h2>{{.Summary}}</h2>
 <p>{{.Timing}}</p><p>{{.Price}}</p><p>{{.Effect}}</p>
+{{if not .AddonID}}{{template "hosting-ends" $}}{{end}}
+<p>{{with $.Order.EndingEmail $.Lang (ne .AddonID "")}}{{if eq $.Lang "da"}}Du får e-mailen “{{.}}”.{{else}}You get the email “{{.}}”.{{end}}{{else}}{{$.Words "There is no email address. You get no email." "Der er ingen e-mailadresse. Du får ingen e-mail."}}{{end}}</p>
+{{template "back-to-billing" $}}
 <form data-consent method="post" action="{{root}}/requests/{{$.Request.ID}}/{{if .AddonID}}addon-end{{else}}order-end{{end}}">
 <input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}">
 <input type="hidden" name="order" value="{{$.Order.ID}}">{{if .AddonID}}<input type="hidden" name="addon" value="{{.AddonID}}">{{end}}
 <input type="hidden" name="billing_review" value="{{.Fingerprint $.Order.ID $.Lang}}">
 <label><input type="checkbox" name="confirmation" value="yes" required><span>{{.Acknowledgment}}</span></label>
 {{template "consent-hint" $.Lang}}
-<button type="submit" class="operator-secondary">{{.Button}}</button>
+<button type="submit" class="end-service">{{.Button}}</button>
 </form>
-</details>
 {{end -}}
-</div>{{end -}}
+</div>
+{{end -}}
+{{define "ask-for-change"}}{{if eq . "da"}}Bed om en ændring{{else}}Ask for a change{{end}}{{end -}}
+{{define "work-replies"}}{{- range .WorkReplies}}
+{{- if .Reply}}
+<p><strong>{{if eq $.Lang "da"}}Vi har sagt nej til opgaven.{{else}}We’ve declined this work.{{end}}</strong> {{.Reply}}</p>
+{{- else if .NeedsPace}}
+<p>{{if eq $.Lang "da"}}Det er en ny funktion. Vi venter på dit valg.{{else}}This is a new feature. We’re waiting for your choice.{{end}}
+  {{with $.PaceProject}}<a class="button" href="{{root}}/requests/{{.Request}}?lang={{$.Lang}}#pace-review">{{if eq $.Lang "da"}}Vælg Pace på projektet{{else}}Choose Pace on your project{{end}}</a>
+  {{if eq $.Lang "da"}}eller{{else}}or{{end}}{{end}}
+  <a class="button operator-secondary" href="{{root}}/requests/new?lang={{$.Lang}}">{{if eq $.Lang "da"}}Bed om et tilbud{{else}}Ask for a proposal{{end}}</a>.</p>
+{{- end}}
+{{- end}}
+{{- end -}}
+{{define "project-change"}}<a class="button" href="{{root}}/requests/new?lang={{.Lang}}&amp;project={{.Request.ID}}">{{if .ReportFaults}}{{.Words "Report a fault or ask for a feature" "Meld en fejl eller bed om en ny funktion"}}{{else}}{{template "ask-for-change" .Lang}}{{end}}</a>{{end -}}
+
+{{define "customer-deliveries" -}}
+{{/* cspell:words leveret opgaven projektet ændret færdigt ændringen afsluttet åbnet fortryde påvirker fortrydelsesret galt tidligt */ -}}
+{{$da := eq .Lang "da"}}
+<section class="project-pane" id="work-delivery" tabindex="-1" aria-labelledby="work-delivery-title">
+  <h2 id="work-delivery-title">{{if $da}}Det har vi ændret{{else}}What changed{{end}}</h2>
+  {{range .Deliveries}}
+  <p>{{.Summary}}</p>
+  {{if .Confirmed}}
+  <p role="status"><a href="#project-feedback">{{$.Words "Your feedback was received" "Din feedback er modtaget"}}</a></p>
+  {{else if eq .State "reopened"}}
+  <p role="status">{{if $da}}Vi har åbnet opgaven igen.{{else}}We’ve reopened the work.{{end}}</p>
+  {{else}}
+  <p><a href="{{.URL}}" rel="noreferrer">{{if $da}}Se ændringen på hjemmesiden{{else}}See the change on the website{{end}}</a></p>
+  {{if and (eq .Class "project") (eq .State "waiting")}}
+  <form class="request-form project-feedback-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="delivery_event" value="{{.Event}}">
+    <p>{{if $da}}Tjek hele projektet. Når du bekræfter, er arbejdet afsluttet. Hvis du bad os starte tidligt, og din bestilling ikke har en månedlig pris, slutter din fortrydelsesret. Det påvirker ikke din fortrydelsesret for hosting eller Pace.{{else}}Check the whole project. Confirming completes the work. If you asked us to start early and your order has no monthly charge, your right to withdraw ends. Your rights for hosting and Pace stay the same.{{end}}</p>
+    <button type="submit" name="outcome" value="works">{{if $da}}Bekræft, at projektet er færdigt{{else}}Confirm the project is complete{{end}}</button>
+  </form>
+  {{end}}
+  <details>
+    <summary>{{if $da}}Der er et problem{{else}}Something is wrong{{end}}</summary>
+    <form class="request-form project-feedback-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="lang" value="{{$.Lang}}">
+      <input type="hidden" name="delivery_event" value="{{.Event}}">
+      <label>{{if $da}}Hvad er galt? (højst 1.000 tegn){{else}}What is wrong? (up to 1,000 characters){{end}}
+      <textarea name="details" required rows="3" maxlength="2000" data-character-limit="1000"></textarea></label>
+      <button type="submit" name="outcome" value="problem">{{if $da}}Send og åbn opgaven igen{{else}}Report the problem and reopen the work{{end}}</button>
+    </form>
+  </details>
+  {{end}}
+  {{end}}
+</section>
+{{end -}}
+
+{{define "work-questions" -}}
+{{/* cspell:words agenten spørgsmål spørger spørgsmålet stoppet svar afventer påmindelsen ansvarlige adgangskoder følsomme oplysninger bedt grænsen nået genoptag teksten godkendte sagen afsluttet */ -}}
+{{$da := eq .Lang "da"}}{{$operator := .Questions.Operator}}
+<section {{if not $operator}}class="project-pane" tabindex="-1" {{end}}id="work-questions" aria-labelledby="questions-title">
+  <h2 id="questions-title">{{if $da}}Spørgsmål og svar{{else}}Questions and answers{{end}}</h2>
+  <ol class="request-list">{{range .Questions.Rows}}
+    <li>
+      <time datetime="{{.Asked.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Asked.UTC $.Lang}}</time>
+      {{if .Question}}<p>{{if $da}}Devantler Techs AI-agent spørger{{else}}Devantler Tech’s AI agent asks{{end}}</p><p class="request-brief" lang="{{.Lang}}"><strong>{{.Question}}</strong></p>{{end}}
+      {{if .Answer}}<strong>{{if $da}}Svar modtaget{{else}}Answer received{{end}}</strong>{{end}}
+      {{with .Answered}}<time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .UTC $.Lang}}</time>{{end}}
+      {{if .Answer}}<p class="request-brief">{{.Answer}}</p>
+      {{else if .Answered}}<p>{{if $da}}Der er bedt om hjælp fra den ansvarlige for projektet.{{else}}Help was requested from the person responsible for this project.{{end}}</p>
+      {{else if eq .State "blocked"}}<p>{{if $da}}Spørgsmålet blev stoppet.{{else}}Question blocked.{{end}} {{.StopReason $.Lang}}</p>
+      {{else if eq .State "limit"}}<p>{{if $da}}Grænsen på tre spørgsmål er nået.{{else}}The agent has reached the limit of three questions.{{end}}</p>
+      {{else if eq .State "waiting"}}
+        {{if .Reminded}}<p>{{if $operator}}{{if $da}}Afventer stadig kundens svar efter påmindelsen.{{else}}Waiting for the customer after the reminder.{{end}}{{else if $da}}Vi venter stadig på dit svar.{{else}}We’re still waiting for your answer.{{end}}</p>{{end}}
+        {{if and (not $operator) (not $.AwaitingDelivery)}}
+        <form class="request-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="lang" value="{{$.Lang}}">
+          <input type="hidden" name="question_event" value="{{.Event}}">
+          <label>{{if $da}}Dit svar til AI-agenten (højst 1.000 tegn){{else}}Your reply to the AI agent (up to 1,000 characters){{end}}
+          <textarea name="details" required rows="3" maxlength="2000" data-character-limit="1000"></textarea></label>
+          <p>{{if $da}}Skriv ikke adgangskoder eller følsomme oplysninger.{{else}}Leave out passwords and sensitive information.{{end}}</p>
+          <button type="submit" name="outcome" value="answer">{{if $da}}Send svar{{else}}Send answer{{end}}</button>
+        </form>
+        <form class="request-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="lang" value="{{$.Lang}}">
+          <input type="hidden" name="question_event" value="{{.Event}}">
+          <button type="submit" class="operator-secondary" name="outcome" value="maintainer">{{if $da}}Spørg den ansvarlige for projektet i stedet{{else}}Ask the person responsible for my project instead{{end}}</button>
+        </form>
+        {{end}}
+      {{else if eq .State "changed"}}<p>{{if $da}}Spørgsmålet er afsluttet.{{else}}This question is closed.{{end}}</p>{{end}}
+      {{if and $operator .Paused}}
+      <form class="operator-form" method="post" action="{{root}}/operator/requests/{{.Request}}/question">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="lang" value="{{$.Lang}}">
+        <input type="hidden" name="question_event" value="{{.Latest}}">
+        <button type="submit" name="outcome" value="resume">{{if $da}}Afslut spørgsmålet og genoptag arbejdet{{else}}Close the question and resume work{{end}}</button>
+      </form>
+      {{end}}
+    </li>
+  {{end}}</ol>
+</section>
 {{end -}}

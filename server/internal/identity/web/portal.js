@@ -16,19 +16,13 @@ if (theme) {
   })
 }
 
-const operatorMenu = document.querySelector('.operator-menu-toggle')
-if (operatorMenu) {
-  operatorMenu.addEventListener('click', () => {
-    const expanded = operatorMenu.getAttribute('aria-expanded') === 'true'
-    operatorMenu.setAttribute('aria-expanded', String(!expanded))
+const menu = document.querySelector('.workspace-toggle')
+if (menu) {
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !menu.open || !menu.getClientRects().length) return
+    menu.open = false
+    menu.querySelector('summary').focus()
   })
-  operatorMenu.closest('nav').addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || operatorMenu.getAttribute('aria-expanded') !== 'true' || !operatorMenu.getClientRects().length) return
-    event.preventDefault()
-    operatorMenu.setAttribute('aria-expanded', 'false')
-    operatorMenu.focus()
-  })
-  operatorMenu.hidden = false
 }
 
 // Count Unicode code points like Go and PostgreSQL, not UTF-16 storage units.
@@ -167,12 +161,6 @@ if (requestOptions) {
 
 const offerEditor = document.querySelector('.offer-editor')
 if (offerEditor) {
-  // A bilingual draft keeps both field languages when the operator switches the interface.
-  for (const language of ['en', 'da']) {
-    for (const field of document.querySelectorAll(`.offer-editor textarea[name$="_${language}"]`)) {
-      field.lang = language
-    }
-  }
   const { service_kind: service, delivery_days: delivery, one_time_dkk: setup, monthly_dkk: monthly, monthly_terms: hostingTerms, already_runs: running } = offerEditor.elements
   const appointment = offerEditor.querySelector('[data-offer-appointment]')
   const updates = offerEditor.querySelector('[data-offer-updates]')

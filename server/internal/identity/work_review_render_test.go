@@ -183,3 +183,61 @@ func TestWorkReviewRenderedInventory(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkReviewSeparatesDecisions(t *testing.T) {
+	b := new(browser)
+	for _, lang := range []string{"en", "da"} {
+		for _, trial := range []struct{ view, first string }{
+			{"absent", "work-current"}, {"current", "work-current"}, {"closed", "work-current"},
+			{"eligible", "work-review"}, {"ineligible", "work-review"}, {"selected", "work-review"}, {"history", "work-history"},
+		} {
+			d, review := workRenderFixture(trial.view)
+			path := "/portal/operator/requests/" + d.Request + "/work-review?lang=" + lang
+			if review {
+				path += "&review=funding"
+			}
+			if trial.view == "history" {
+				path += "&cursor=" + encodeTriageCursor(projectRequest{ID: d.Next.ID, Submitted: d.Next.Submitted})
+			}
+			if trial.view == "selected" {
+				// One order can have both a previous selection and a fresh candidate.
+				fresh, _ := workRenderFixture("eligible")
+				d.Candidate = fresh.Candidate
+				d.Candidate.Input.Expected = d.Pointer.Generation
+			}
+			page := b.workPage(httptest.NewRequest("GET", path, nil), d, review)
+			page.TriageEnabled, page.OperatorMenu, page.CSRF = true, true, "fictional-form-nonce"
+			var body bytes.Buffer
+			if err := b.templates().ExecuteTemplate(&body, "work-review.html", page); err != nil {
+				t.Fatal(err)
+			}
+			markup := body.String()
+			checkWorkspaceMenu(t, markup, lang, true)
+			_, top, found := strings.Cut(markup, `class="project-next"`)
+			top, panels, tabs := strings.Cut(top, `class="project-tabs"`)
+			if !found || !tabs || strings.Count(top, `class="button"`) != 1 || !strings.Contains(top, "data-work-state=") ||
+				strings.Count(panels, `data-first="yes"`) != 1 || !strings.Contains(panels, `aria-labelledby="`+trial.first+`" data-first="yes"`) {
+				t.Fatalf("%s/%s must show the state, one next step and the requested section", lang, trial.view)
+			}
+			next := page.Base + "?lang=" + lang
+			if d.Candidate != nil {
+				next = "#work-review"
+			} else if trial.view == "absent" || trial.view == "history" {
+				next = page.Path + "?review=funding&amp;lang=" + lang
+			}
+			if !strings.Contains(top, `href="`+next+`"`) {
+				t.Fatalf("%s/%s next step should lead to %s", lang, trial.view, next)
+			}
+			for _, id := range []string{"work-current", "work-review", "work-history"} {
+				_, content, found := strings.Cut(panels, `class="project-pane" aria-labelledby="`+id+`"`)
+				content, _, closed := strings.Cut(content, "</section>")
+				if !found || !closed || !strings.Contains(panels, `href="#`+id+`"`) ||
+					!strings.Contains(content, `id="`+id+`" tabindex="-1"`) || strings.Count(content, "<form") > 1 ||
+					strings.Contains(content, `/work-revocations"`) != (id == "work-current" && d.Current.ID != "") ||
+					strings.Contains(content, `/work-approvals"`) != (id == "work-review" && d.Candidate != nil) {
+					t.Fatalf("%s/%s has a missing destination or the wrong decision form in %s", lang, trial.view, id)
+				}
+			}
+		}
+	}
+}

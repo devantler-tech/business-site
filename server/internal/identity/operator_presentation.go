@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"net/http"
 
 	"github.com/justinas/nosurf"
@@ -8,9 +9,14 @@ import (
 
 func (b *browser) renderOperator(w http.ResponseWriter, r *http.Request, client string) {
 	page := b.operatorData(r, "operator", client)
+	var body bytes.Buffer
+	if err := b.operatorOverview(r, &page, &body); err != nil {
+		b.triageError(w, r, err)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_ = b.templates().ExecuteTemplate(w, "operator.html", page)
+	_, _ = w.Write(body.Bytes())
 }
 
 // writeOperatorActionPage releases the complete response of an audited action.
@@ -42,12 +48,18 @@ func (b *browser) operatorData(r *http.Request, kind, client string) pageData {
 	if kind == "operator" && b.foundation.companyWorkspaceReady(r.Context()) && b.foundation.companyOperatorAllowed(b.principal(r.Context())) {
 		_ = b.foundation.pool.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM portal_workspaces WHERE id=$1)", operatorWorkspace).Scan(&d.CompanyAvailable)
 	}
+	d.OperatorMenu = true
 	d.CalendarConflictsEnabled = b.foundation.calendarConflictReviewReady(r.Context())
 	d.Intro = ""
 	if kind != "operator" {
 		d.TriageEnabled = b.foundation.triageReady(r.Context())
 	}
 	switch kind {
+	case "operator":
+		d.Title = "Overview"
+		if d.Lang == "da" {
+			d.Title = "Oversigt"
+		}
 	case "operator-customers":
 		d.Title = "Workspaces"
 		if d.Lang == "da" {

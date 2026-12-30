@@ -105,7 +105,7 @@ func TestInvoiceBillingClientWithdraws(t *testing.T) {
 		t.Fatal("a withdrawn order was invoiced a month")
 	}
 	_, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=da", nil, "")
-	if !strings.Contains(body, "Du fortrød aftalen den") || strings.Contains(body, "Bekræft fortrydelse") || strings.Contains(body, "Opsig månedlig betaling") {
+	if !strings.Contains(body, "Du fortrød aftalen den") || strings.Contains(body, "Bekræft fortrydelse") || strings.Contains(body, "Opsig månedlig betaling") || strings.Contains(body, "end=hosting") {
 		t.Fatal("the receipt does not show the withdrawal")
 	}
 	triageSignIn(t, b, "withdrawal-operator", "operator-workspace", "operator")
@@ -136,7 +136,7 @@ func TestPrivateCardClientWithdraws(t *testing.T) {
 		t.Fatal("Stripe's confirmed end was not recorded", err)
 	}
 	_, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, "")
-	if !strings.Contains(body, "You withdrew from the agreement on") || strings.Contains(body, "checkout.stripe.invalid") || strings.Contains(body, "End monthly billing") {
+	if !strings.Contains(body, "You withdrew from the agreement on") || strings.Contains(body, "checkout.stripe.invalid") || strings.Contains(body, "End monthly billing") || strings.Contains(body, "end=hosting") {
 		t.Fatal("the receipt still offers payment after the withdrawal")
 	}
 	fixtureExec(t, migrationDB(t), `UPDATE portal_order_withdrawals SET withdrawn_at='2027-01-05T23:30:00Z'`)

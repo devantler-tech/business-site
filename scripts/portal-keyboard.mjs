@@ -60,12 +60,18 @@ try {
   }
 
   // A wrap to the document body fails the focus check. A trap cannot loop forever.
-  async function tabTo(selector) {
+  async function tabTo(selector, key = 'Tab') {
     for (let i = 0; i < 60; i++) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(key);
       if (await focusedOn(selector)) return;
     }
     assert.fail(`Tab could not reach ${selector}`);
+  }
+
+  async function openSection(id, key) {
+    await tabTo('a[href="#' + id + '"]', key);
+    await page.keyboard.press('Enter');
+    await page.locator('#' + id + ':target').waitFor();
   }
 
   async function enter(selector) {
@@ -99,18 +105,47 @@ try {
   await enter('a[aria-describedby="checkout-amount-one-time"]');
   assert.match(await page.locator('.order-charges').innerText(), da ? /betalt/ : /paid/);
   await enter('a[aria-describedby="checkout-amount-monthly"]');
+
+  // Check the real customer menu without the theme or form enhancements.
+  const native = await browser.newPage({
+    javaScriptEnabled: false,
+    viewport: { width: 390, height: 844 },
+    storageState: await page.context().storageState(),
+    serviceWorkers: 'block',
+  });
+  await native.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await native.goto(page.url());
+  const toggle = native.locator('.workspace-toggle summary');
+  const menu = native.locator('#workspace-menu');
+  assert.equal(await menu.isVisible(), false);
+  await toggle.press('Enter');
+  assert.ok(await menu.isVisible());
+  await menu.locator('a[href*="view=payments"]').press('Enter');
+  const receipt = native.locator('main a[href$="#order-payment"]').first();
+  assert.ok((await receipt.getAttribute('href')).includes(request));
+  await receipt.press('Enter');
+  await native.locator('#order-payment:target').waitFor();
+  await native.setViewportSize({ width: 1440, height: 900 });
+  assert.equal(await toggle.isVisible(), false);
+  assert.ok(await menu.isVisible());
+  await native.close();
   assert.match(await page.locator('.order-checkouts').innerText(), da ? /Aktiv/ : /Active/);
 
-  await tabTo('.billing-end-review summary');
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Tab');
+  await openSection('project');
+  await openSection('billing-end');
+  assert.equal(await page.locator('.recorded-order').isVisible(), false);
+  await enter('#billing-end a[href*="end=hosting"]');
+  await tabTo('form[action$="/order-end"] [name=confirmation]');
   assert.ok(await focusedOn('form[action$="/order-end"] [name=confirmation]'));
   await page.keyboard.press('Shift+Tab');
-  assert.ok(await focusedOn('.billing-end-review summary'));
+  assert.ok(await focusedOn('.billing-end-review .back'));
   await consent('form[action$="/order-end"] [name=confirmation]');
   await enter('form[action$="/order-end"] button');
+  await openSection('order-payment');
   assert.match(await page.locator('.order-checkouts').innerText(), da ? /Opsagt/ : /Cancelled/);
 
+  await openSection('project-feedback', 'Shift+Tab');
+  assert.equal(await page.locator('.recorded-order').isVisible(), false);
   await tabTo('#feedback-outcome');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');

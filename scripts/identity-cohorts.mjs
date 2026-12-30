@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)/;
+const workFamily = /^TestWork(Approval|Eligibility|Funding|QueueRevision)/;
+const workReviewsFamily = /^TestWorkReview/;
 const leasesFamily = /^TestWorkLease/;
+const leaseClaimsFamily = /^TestWorkLease(Calls|Claim|Delivery|Storage)/;
 const privateFamily = /^Test(HostedWebsite|Private|Sharing|Website)/;
 const agreementsFamily = /^Test(Proposal|Consent|Acceptance|Invoice|Credit)/;
 // Card changes to Pace run beside the short retention tests, so payments stay within their time.
 const retentionFamily = /^Test(Retention|RestoredCustomerRemoval|CardPace)/;
 const previewFamily = /^TestOperatorCustomerView/;
+const previewSwitchesFamily = /^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$/;
 const operatorInboxFamily = /^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)/;
 const operatorFamily = /^TestOperator/;
 const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
@@ -66,7 +69,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "leases", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "preview", "journeys", "broker", "project-lifecycle"];
+const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "work-reviews", "leases", "lease-claims", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "preview", "preview-switches", "journeys", "broker", "project-lifecycle"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -81,10 +84,13 @@ export function selectFamilies(requested) {
 /** The one family that runs a test. Everything without a family of its own is core. */
 function familyOf(test) {
   if (workFamily.test(test)) return "work";
+  if (workReviewsFamily.test(test)) return "work-reviews";
+  if (leaseClaimsFamily.test(test)) return "lease-claims";
   if (leasesFamily.test(test)) return "leases";
   if (privateFamily.test(test)) return "private";
   if (agreementsFamily.test(test)) return "agreements";
   if (retentionFamily.test(test)) return "retention";
+  if (previewSwitchesFamily.test(test)) return "preview-switches";
   if (previewFamily.test(test)) return "preview";
   if (operatorInboxFamily.test(test)) return "operator-inbox";
   if (operatorFamily.test(test)) return "operator";

@@ -90,7 +90,7 @@ check 'repeated code' repeated
 check secrets "$tools/secretlint" "${all[@]}"
 check 'line endings' line_endings
 ((${#go[@]} == 0)) || check 'Go formatting' unformatted
-((${#html[@]} == 0)) || check 'HTML rules' "$tools/htmlhint" --config .htmlhintrc "${html[@]}"
+((${#html[@]} == 0)) || check 'HTML rules' node scripts/html-rules.mjs "${html[@]}"
 
 if ((${#failed[@]})); then
   echo

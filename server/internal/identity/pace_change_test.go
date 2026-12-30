@@ -13,7 +13,7 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	f["addon"] = []string{"statistics:1:75"}
 	orderPace(t, b, f, "pace-slow")
 	completeFixtureOrder(t)
-	addonEnd := func(id string) string { return `name="addon" value="` + id + `"` }
+	addonEnd := func(id string) string { return `&amp;end=` + id + `"` }
 	if _, body, _ := b.request("GET", path+"?lang=en", nil, ""); !strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
 		t.Fatal("the receipt does not offer to end each add-on before Pace can be changed")
 	}
@@ -30,16 +30,16 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	for _, purchases := range []bool{false, true} {
 		setPacePurchaseFixture(t, b, false, purchases)
 		endPace := `pace=pace-none#pace-review"`
-		if purchases {
-			endPace = `<option value="pace-none">`
-		}
 		_, body, _ := b.request("GET", path+"?lang=en", nil, "")
-		if !strings.Contains(body, endPace) || strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
+		if strings.Count(body, endPace) != 1 || strings.Contains(body, `<option value="pace-none">`) || strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
 			t.Fatalf("with Pace purchases %v, the receipt must offer exactly one way to end Pace", purchases)
 		}
 	}
 	for _, lang := range []string{"en", "da"} {
 		review := receiptPaceReview(t, b, path, lang)
+		if !strings.Contains(review, `<details name="pace" id="change-plan">`) || !strings.Contains(review, `<details name="pace" open>`) {
+			t.Fatal("choosing a plan and confirming it must be separate steps")
+		}
 		for _, want := range []string{`name="pace"`, `value="pace-medium" selected>Medium Pace · ` + dkk(lang, 1500), "674 DKK", dkk(lang, 1674), `<time datetime="`, fixtureTermsDA} {
 			if !strings.Contains(review, want) {
 				t.Errorf("the %s Pace review is missing %q", lang, want)

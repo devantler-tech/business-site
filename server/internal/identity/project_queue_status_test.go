@@ -166,7 +166,7 @@ func TestOrderCompletedHidesTheWorkStatus(t *testing.T) {
  SELECT id,'https://fixture.invalid','fixture-operator' FROM portal_orders WHERE request_id=$1`, proposalRequestID); err != nil {
 		t.Fatal(err)
 	}
-	if page := mustPage(t, b, path); !strings.Contains(page, "Project completed") || strings.Contains(page, "Work is on hold") {
+	if page := mustPage(t, b, path); !strings.Contains(page, "Delivered, hosting runs") || strings.Contains(page, "Work is on hold") {
 		t.Error("a completed project is also shown as on hold")
 	}
 }

@@ -23,6 +23,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
+      filters: ${{ steps.filter.outputs.changes }}
       docs: ${{ steps.filter.outputs.docs }}
       docs-deps: ${{ steps.filter.outputs.docs-deps }}
       docs-audit-contract: ${{ steps.filter.outputs.docs-audit-contract }}
@@ -33,7 +34,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Detect changes
+      - &detect-changes
+        name: Detect changes
         id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
@@ -84,9 +86,45 @@ jobs:
               - 'package-lock.json'
               - '.github/workflows/ci.yaml'
 
+  # A miss, including unavailable evidence, leaves every normal validator enabled.
+  queue:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'devantler-tech/business-site'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      evidence: ${{ steps.lookup.outcome == 'success' && steps.lookup.outputs.evidence || '' }}
+    steps:
+      - name: Checkout the main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      # Repeat this cheap read so lookup starts in parallel with changes.
+      # The publisher independently checks the changes job's filter results.
+      - *detect-changes
+      - name: Check both queue archives before deciding whether to reuse the run
+        id: lookup
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          BEFORE: ${{ github.event.before }}
+          FILTERS: ${{ steps.filter.outputs.changes }}
+        run: node scripts/queue-evidence.mjs select
+
   build-docs:
-    needs: changes
-    if: needs.changes.outputs.docs == 'true'
+    needs: [changes, queue]
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -178,8 +216,8 @@ jobs:
           retention-days: 7
 
   audit-docs:
-    needs: changes
-    if: needs.changes.outputs.docs-deps == 'true'
+    needs: [changes, queue]
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs-deps == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -200,8 +238,8 @@ jobs:
         run: ./scripts/audit-dependencies.sh
 
   test-docs-audit-wrapper:
-    needs: changes
-    if: needs.changes.outputs.docs-audit-contract == 'true'
+    needs: [changes, queue]
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs-audit-contract == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -219,8 +257,8 @@ jobs:
         run: ./scripts/audit-dependencies.test.sh
 
   test-docs-npm-toolchain:
-    needs: changes
-    if: needs.changes.outputs.docs-npm-toolchain == 'true'
+    needs: [changes, queue]
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs-npm-toolchain == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -235,8 +273,8 @@ jobs:
         run: bash scripts/dependency-overrides.test.sh
 
   drift-check-active-projects:
-    needs: changes
-    if: needs.changes.outputs.active-projects == 'true'
+    needs: [changes, queue]
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.active-projects == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -260,6 +298,8 @@ jobs:
         run: bash scripts/check-active-projects-drift.test.sh
 
   test-repository-contracts:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -291,10 +331,13 @@ jobs:
         run: |
           bash scripts/runtime-admission.test.sh
           bash scripts/runtime-release-start.test.sh
+          bash scripts/runtime-release-result.test.sh
           bash scripts/portal-release.test.sh
 
   # Tool installation and quality observers have no database dependency.
   test-portal-quality:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -374,6 +417,8 @@ jobs:
         run: node --test scripts/identity-cohorts.test.mjs
 
   test-portal-identity:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -447,29 +492,25 @@ jobs:
           |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress\
           |StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
           |Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-core.jsonl"
-      - name: Test broker, sign-in, browser sessions, membership boundaries and status
-        shell: bash
-        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
-      - name: Test project delivery, endings, hosting and news
-        shell: bash
-        run: "go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run
-          '^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
-          |Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-project-lifecycle.jsonl"
-      - name: Verify every core, broker and project lifecycle test ran exactly once
-        run: node ../scripts/identity-cohorts.mjs core broker project-lifecycle
+      - name: Verify every core test ran exactly once
+        run: node ../scripts/identity-cohorts.mjs core
       - name: Summarize portal identity package times
         shell: bash
-        run: |
+        env:
+          COHORT: core
+        run: &identity-times |
           # cspell:words endswith ltrimstr rtrimstr
           echo '### Portal identity package times (60-second target)' >> "$GITHUB_STEP_SUMMARY"
           jq -r 'select(.Action == "pass" and .Test == null and (.Package | endswith("/internal/identity")))
             | "- \(.Elapsed) seconds for \(input_filename | ltrimstr("test-") | rtrimstr(".jsonl"))"' \
-            test-{core,broker,project-lifecycle}.jsonl >> "$GITHUB_STEP_SUMMARY"
+            "test-$COHORT.jsonl" >> "$GITHUB_STEP_SUMMARY"
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
   # Chromium and the two keyboard journeys have their own time budget and database.
   test-portal-accessibility:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -510,14 +551,16 @@ jobs:
       - name: Check both languages of the rendered portal in Chromium
         run: bash scripts/check-portal-accessibility.sh
 
-  # Billing, operators and preview journeys each have a separate fixture and job budget.
+  # Each matrix runner has its own fixture and job budget.
   test-portal-flows:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        cohort: [flows, billing, operator, preview]
+        cohort: [flows, billing, operator, preview, access, orders]
     permissions:
       contents: read
     defaults:
@@ -573,25 +616,21 @@ jobs:
         run: bash scripts/check-go-contact.sh
       - name: List the complete compiled ordinary test inventory
         run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
-      - name: Test work approval and review boundary
+      - name: Test orders and Pace
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
-      - name: Test work leases
+        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+      - name: Test work leases outside calls, claims, delivery and storage
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' | tee test-leases.jsonl
-      - name: Test private flows and customer websites
+        run: go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' -skip '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-leases.jsonl
+      - name: Test work lease calls, claims, delivery and storage
         if: matrix.cohort == 'flows'
         shell: bash
-        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(HostedWebsite|Private|Sharing|Website)' | tee test-private.jsonl
+        run: go test -race -coverprofile=coverage-lease-claims.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-lease-claims.jsonl
       - name: Verify every test assigned to the flows runner ran exactly once
         if: matrix.cohort == 'flows'
-        run: node ../scripts/identity-cohorts.mjs work leases private
-      - name: Test offers, consent and billing evidence
-        if: matrix.cohort == 'billing'
-        shell: bash
-        run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
+        run: node ../scripts/identity-cohorts.mjs commerce leases lease-claims
       - name: Test privacy retention and card changes to Pace
         if: matrix.cohort == 'billing'
         shell: bash
@@ -600,13 +639,17 @@ jobs:
         if: matrix.cohort == 'billing'
         shell: bash
         run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' -skip '^TestCardPace' | tee test-payments.jsonl
-      - name: Test offers, project progress and project code
+      - name: Test broker, sign-in, browser sessions, membership boundaries and status
         if: matrix.cohort == 'billing'
         shell: bash
-        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
-      - name: Verify every agreement, retention, payment and project test ran exactly once
+        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
+      - name: Test contact and migration flows
         if: matrix.cohort == 'billing'
-        run: node ../scripts/identity-cohorts.mjs payments projects agreements retention
+        shell: bash
+        run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
+      - name: Verify every retention, payment, broker, contact and migration test ran exactly once
+        if: matrix.cohort == 'billing'
+        run: node ../scripts/identity-cohorts.mjs payments retention contact-migration broker
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
@@ -615,21 +658,13 @@ jobs:
         if: matrix.cohort == 'operator'
         shell: bash
         run: go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl
-      - name: Test contact and migration flows
-        if: matrix.cohort == 'operator'
-        shell: bash
-        run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
       - name: Test the flows whose names start with "A"
         if: matrix.cohort == 'operator'
         shell: bash
         run: go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
-      - name: Verify every operator, contact, migration and "A" test ran exactly once
+      - name: Verify every operator and "A" test ran exactly once
         if: matrix.cohort == 'operator'
-        run: node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration statements
-      - name: Test orders and Pace
-        if: matrix.cohort == 'preview'
-        shell: bash
-        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+        run: node ../scripts/identity-cohorts.mjs operator operator-inbox statements
       - name: Test requests, services and appointments
         if: matrix.cohort == 'preview'
         shell: bash
@@ -637,16 +672,60 @@ jobs:
       - name: Test preview parity
         if: matrix.cohort == 'preview'
         shell: bash
-        run: go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' | tee test-preview.jsonl
+        run: go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' -skip '^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$' | tee test-preview.jsonl
       - name: Test portal journeys, invitations and review delivery
         if: matrix.cohort == 'preview'
         shell: bash
         run: go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-      - name: Verify every order, request, appointment, preview and journey test ran exactly once
+      - name: Verify every request, appointment, preview and journey test ran exactly once
         if: matrix.cohort == 'preview'
-        run: node ../scripts/identity-cohorts.mjs commerce requests-appointments preview journeys
+        run: node ../scripts/identity-cohorts.mjs requests-appointments preview journeys
+      - name: Test private flows and customer websites
+        if: matrix.cohort == 'access'
+        shell: bash
+        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(HostedWebsite|Private|Sharing|Website)' | tee test-private.jsonl
+      - name: Test offers, consent and billing evidence
+        if: matrix.cohort == 'access'
+        shell: bash
+        run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
+      - name: Test remaining preview switches and store isolation
+        if: matrix.cohort == 'access'
+        shell: bash
+        run: go test -race -coverprofile=coverage-preview-switches.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$' | tee test-preview-switches.jsonl
+      - name: Verify every private, agreement and preview switch test ran exactly once
+        if: matrix.cohort == 'access'
+        run: node ../scripts/identity-cohorts.mjs private agreements preview-switches
+      - name: Test work approval, eligibility, funding and queue revisions
+        if: matrix.cohort == 'orders'
+        shell: bash
+        run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
+      - name: Test work reviews
+        if: matrix.cohort == 'orders'
+        shell: bash
+        run: go test -race -coverprofile=coverage-work-reviews.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkReview' | tee test-work-reviews.jsonl
+      - name: Test offers, project progress and project code
+        if: matrix.cohort == 'orders'
+        shell: bash
+        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
+      - name: Test project delivery, endings, hosting and news
+        if: matrix.cohort == 'orders'
+        shell: bash
+        run: "go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run
+          '^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
+          |Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-project-lifecycle.jsonl"
+      - name: Verify every work, review, project and project lifecycle test ran exactly once
+        if: matrix.cohort == 'orders'
+        run: node ../scripts/identity-cohorts.mjs projects work work-reviews project-lifecycle
+      - name: Summarize portal identity package times
+        if: matrix.cohort == 'billing' || matrix.cohort == 'orders'
+        shell: bash
+        env:
+          COHORT: ${{ matrix.cohort == 'billing' && 'broker' || 'project-lifecycle' }}
+        run: *identity-times
 
   test-tenant-admission:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -732,6 +811,8 @@ jobs:
 
   # Build and test the image independently. Publication still needs every validator.
   test-combined-runtime:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -771,6 +852,8 @@ jobs:
         working-directory: .
         run: |
           node --test scripts/runtime-stages.test.mjs
+          node --test scripts/queue-evidence.test.mjs
+          node --test scripts/automatic-release.test.mjs
           node --test scripts/runtime-contract.test.mjs
           node --test scripts/go-contact.test.mjs
           node --test scripts/container-contract.test.mjs
@@ -830,6 +913,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: business-site-container
+          overwrite: true
           path: runtime-dist/container
           if-no-files-found: error
           retention-days: 7
@@ -844,6 +928,8 @@ jobs:
   # The image that the platform serves. It is built once now and once more for each post that waits for its
   # date, so it has ten minutes of its own (#1995).
   test-production-runtime:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -942,6 +1028,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: business-site-production-container
+          overwrite: true
           path: runtime-production-dist/container
           if-no-files-found: error
           retention-days: 7
@@ -952,7 +1039,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@8f2146f5ba6fbb3b9580503049b525965ae2c3a1 # v28.17.0
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@f737626c3e68216c0e821764177c77893d263329 # v28.22.1
     with:
       flavor: cupcake
       validate-workflow-queues: true
@@ -971,6 +1058,7 @@ jobs:
       actions: read
     needs:
       - changes
+      - queue
       - build-docs
       - audit-docs
       - test-docs-audit-wrapper
@@ -988,11 +1076,21 @@ jobs:
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@8f2146f5ba6fbb3b9580503049b525965ae2c3a1 # v28.17.0
+        uses: devantler-tech/.github/actions/aggregate-job-checks@f737626c3e68216c0e821764177c77893d263329 # v28.22.1
         with:
           check-workflow-startup: "true"
           job-results: >-
             ${{ needs.changes.result }}
+            ${{ needs.queue.result }}
+            ${{ needs.changes.result == 'success' && (needs.queue.outputs.evidence != '' ||
+                needs.test-repository-contracts.result == 'success' &&
+                needs.test-portal-identity.result == 'success' &&
+                needs.test-portal-flows.result == 'success' &&
+                needs.test-portal-quality.result == 'success' &&
+                needs.test-tenant-admission.result == 'success' &&
+                needs.test-combined-runtime.result == 'success' &&
+                needs.test-production-runtime.result == 'success' &&
+                needs.test-portal-accessibility.result == 'success') && 'success' || 'failure' }}
             ${{ needs.build-docs.result }}
             ${{ needs.audit-docs.result }}
             ${{ needs.test-docs-audit-wrapper.result }}
@@ -1015,13 +1113,21 @@ jobs:
           github.repository == 'devantler-tech/business-site'
         env:
           PUBLICATION_RESULT: ${{ needs.publish-container.result }}
-        run: test "$PUBLICATION_RESULT" = success
+          PUBLISHED_ATTEMPT: ${{ needs.publish-container.outputs.run-attempt }}
+        run: |
+          test "$PUBLICATION_RESULT" = success
+          if [[ "$PUBLISHED_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]]; then
+            echo "::error::This attempt lacks a fresh publication receipt. Re-run publish-container or all jobs."
+            exit 1
+          fi
 
-  # Evaluate every validator before allocating the publisher runner. Skipped
-  # jobs may be valid, but the tested image must exist in this main-push run.
+  # Only the main publisher can write. Require one complete path before setup.
   publish-container:
+    outputs:
+      run-attempt: ${{ github.run_attempt }}
     needs:
       - changes
+      - queue
       - build-docs
       - audit-docs
       - test-docs-audit-wrapper
@@ -1037,23 +1143,39 @@ jobs:
       - test-portal-accessibility
     if: >-
       !cancelled() &&
-      contains(fromJSON('["success","skipped"]'), needs.changes.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.build-docs.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.audit-docs.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-docs-audit-wrapper.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-docs-npm-toolchain.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.drift-check-active-projects.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-repository-contracts.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-portal-identity.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-portal-flows.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-portal-quality.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.test-tenant-admission.result) &&
-      needs.test-combined-runtime.result == 'success' &&
-      needs.test-production-runtime.result == 'success' &&
-      needs.test-portal-accessibility.result == 'success' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
-      github.repository == 'devantler-tech/business-site'
+      github.repository == 'devantler-tech/business-site' &&
+      needs.changes.result == 'success' &&
+      needs.queue.result == 'success' &&
+      ((needs.queue.outputs.evidence == '' &&
+        contains(fromJSON('["success","skipped"]'), needs.build-docs.result) &&
+        contains(fromJSON('["success","skipped"]'), needs.audit-docs.result) &&
+        contains(fromJSON('["success","skipped"]'), needs.test-docs-audit-wrapper.result) &&
+        contains(fromJSON('["success","skipped"]'), needs.test-docs-npm-toolchain.result) &&
+        contains(fromJSON('["success","skipped"]'), needs.drift-check-active-projects.result) &&
+        needs.test-repository-contracts.result == 'success' &&
+        needs.test-portal-identity.result == 'success' &&
+        needs.test-portal-flows.result == 'success' &&
+        needs.test-portal-quality.result == 'success' &&
+        needs.test-tenant-admission.result == 'success' &&
+        needs.test-combined-runtime.result == 'success' &&
+        needs.test-production-runtime.result == 'success' &&
+        needs.test-portal-accessibility.result == 'success') ||
+       (needs.queue.outputs.evidence != '' &&
+        needs.build-docs.result == 'skipped' &&
+        needs.audit-docs.result == 'skipped' &&
+        needs.test-docs-audit-wrapper.result == 'skipped' &&
+        needs.test-docs-npm-toolchain.result == 'skipped' &&
+        needs.drift-check-active-projects.result == 'skipped' &&
+        needs.test-repository-contracts.result == 'skipped' &&
+        needs.test-portal-identity.result == 'skipped' &&
+        needs.test-portal-flows.result == 'skipped' &&
+        needs.test-portal-quality.result == 'skipped' &&
+        needs.test-tenant-admission.result == 'skipped' &&
+        needs.test-combined-runtime.result == 'skipped' &&
+        needs.test-production-runtime.result == 'skipped' &&
+        needs.test-portal-accessibility.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -1078,19 +1200,32 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Download only this successful CI run's tested image
+        if: needs.queue.outputs.evidence == ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: business-site-container
           path: runtime-dist/container
           run-id: ${{ github.run_id }}
+          digest-mismatch: error
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Download only this successful CI run's tested production image
+        if: needs.queue.outputs.evidence == ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: business-site-production-container
           path: runtime-dist/container
           run-id: ${{ github.run_id }}
+          digest-mismatch: error
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch both checked queue archives by immutable ID and digest
+        if: needs.queue.outputs.evidence != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE: ${{ needs.queue.outputs.evidence }}
+          GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          BEFORE: ${{ github.event.before }}
+          FILTERS: ${{ needs.changes.outputs.filters }}
+        run: node scripts/queue-evidence.mjs verify
       - name: Setup Go for the image projection checks
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -1098,16 +1233,28 @@ jobs:
           cache-dependency-path: server/go.sum
       - name: Load and re-exercise the exact tested image before registry writes
         run: |
+          set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           tar -xzf runtime-dist/container/business-site-runtime.tar.gz -C runtime-dist
           docker load --input runtime-dist/container/image.tar.gz
-          node scripts/container-smoke.test.mjs business-site:test runtime-dist
+          node scripts/container-smoke.test.mjs business-site:test runtime-dist &
+          combined=$!
           mkdir -p runtime-production-dist
           tar -xzf runtime-dist/container/business-site-production-runtime.tar.gz -C runtime-production-dist
           docker load --input runtime-dist/container/production-image.tar.gz
           node scripts/container-smoke.test.mjs business-site:production-test runtime-production-dist
+          wait "$combined"
       - name: Setup Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Refuse a superseded run before any registry write
+        if: needs.queue.outputs.evidence != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVIDENCE: ${{ needs.queue.outputs.evidence }}
+          GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          BEFORE: ${{ github.event.before }}
+          FILTERS: ${{ needs.changes.outputs.filters }}
+        run: node scripts/queue-evidence.mjs confirm
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -1131,6 +1278,7 @@ jobs:
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - name: Sign and verify source-bound digest and build provenance
         env:
+          QUEUE_EVIDENCE: ${{ needs.queue.outputs.evidence }}
           PUBLISHED_IMAGE: ${{ steps.image.outputs.ref }}
           WORKFLOW_IDENTITY: https://github.com/${{ github.workflow_ref }}
           WORKFLOW_SHA: ${{ github.workflow_sha }}
@@ -1157,6 +1305,19 @@ jobs:
             -a "devantler.run-attempt=$RUN_ATTEMPT"
             -a "devantler.workflow-sha=$WORKFLOW_SHA"
           )
+          # Main owns the receipt and attestation. Record the input archives
+          # separately so the source of the tested bytes remains auditable.
+          # Cosign splits an annotation at commas, so each value gets its own.
+          if [[ -n "$QUEUE_EVIDENCE" ]]; then
+            queue_run="$(jq -er '.run | numbers' <<< "$QUEUE_EVIDENCE")"
+            queue_combined="$(jq -er '.combined.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$QUEUE_EVIDENCE")"
+            queue_production="$(jq -er '.production.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$QUEUE_EVIDENCE")"
+            annotations+=(
+              -a "devantler.queue-run-id=$queue_run"
+              -a "devantler.queue-combined-digest=$queue_combined"
+              -a "devantler.queue-production-digest=$queue_production"
+            )
+          fi
           # The registry can list a new signature or attestation a moment late, so look again before failing.
           verify_when_listed() {
             local delay
@@ -1219,6 +1380,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: business-site-container-publication
+          overwrite: true
           path: runtime-dist/container-publication
           if-no-files-found: error
           retention-days: 90

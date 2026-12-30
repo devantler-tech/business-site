@@ -194,17 +194,18 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	// private work from a shared version requires both offer records.
 	sharing := id == "" && s.sharingReady(ctx)
 	acceptance := sharing && s.acceptanceReady(ctx)
+	progress := acceptance && scope == "" && s.inboxDeliveryReviewReady(ctx)
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,
  CASE WHEN $3='' THEN '' ELSE `+requestDisplayBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
  inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,`+newCustomer("q.client_id")+`,`+openProjectFeedback+`,
  COALESCE((SELECT k.kind FROM portal_asked_kinds k WHERE (k.id,k.client_id)=(q.id,q.client_id)),''),COALESCE(q.language,'')
- FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+requestStageJoins("true", "$9")+`
+ FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+requestStageJoins("true", "$9", s.deliveryReady(ctx))+`
  LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
  LEFT JOIN portal_workspaces company ON $3='' AND company.id=q.client_id AND company.id=$13
  CROSS JOIN LATERAL (
   SELECT COALESCE(wsp.display_name,company.id,''),
-   CASE WHEN $3='' THEN `+requestStageCase("$10")+` ELSE '' END,
+   CASE WHEN $3='' THEN `+requestStageCase("$10", progress)+` ELSE '' END,
    CASE WHEN $9 THEN `+operatorInboxDraft+` ELSE false END
  ) inbox(workspace,stage,draft)
  WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator'
@@ -237,7 +238,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	if err != nil {
 		return nil, errTriageStorage
 	}
-	accessChanged := sharing && !s.sharingReady(ctx) || acceptance && !s.acceptanceReady(ctx)
+	accessChanged := sharing && !s.sharingReady(ctx) || acceptance && !s.acceptanceReady(ctx) || progress && !s.inboxDeliveryReviewReady(ctx)
 	if err = s.triageOperator(ctx, p); err != nil {
 		return nil, err
 	}
@@ -356,25 +357,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	// Emails about earlier orders are still retried when ordering is off, so the operator
 	// sees them then too. One order page shows its own emails.
 	if id == "" && !b.practice {
-		if b.foundation.websiteReady(r.Context()) {
-			if page.WebsiteAlerts, err = b.foundation.websiteAlerts(r.Context(), p); err != nil {
-				b.triageError(w, r, err)
-				return
-			}
-		}
-		if page.FailingMail, err = b.foundation.readMailAttention(r.Context(), p); err != nil {
-			b.triageError(w, r, err)
-			return
-		}
-		if page.CodeAttention, err = b.foundation.readCodeAttention(r.Context(), p); err != nil {
-			b.triageError(w, r, err)
-			return
-		}
-		if page.ReturnedMail, err = b.foundation.readReturnedEmails(r.Context(), p); err != nil {
-			b.triageError(w, r, err)
-			return
-		}
-		if page.Applications, err = b.foundation.readApplicationAttention(r.Context(), p); err != nil {
+		if err := b.foundation.loadInboxAttention(r.Context(), p, &page); err != nil {
 			b.triageError(w, r, err)
 			return
 		}
@@ -483,6 +466,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		}
 	}
 	page.TriageEnabled = true
+	page.OperatorMenu = true
 	page.CSRF = nosurf.Token(r)
 	if page.Order != nil && b.foundation.projectProgressReady(r.Context()) {
 		if err := b.loadOperatorProjectProgress(r, p, id, &page); err != nil {
@@ -502,8 +486,36 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		page.OfferCorrection = correction
 		page.ProposalKey = correction.draft.Key
 	}
+	if correction == nil && page.CanEnd() {
+		page.selectEnding(q)
+	}
+	if !b.practice && !b.agentView && page.Ending == nil && (id != "" || filter.Search == "" && filter.OfferFilter == "") {
+		page.Deliveries, err = b.foundation.deliveryViews(r.Context(), p, id, "", page.Lang, true)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		if id != "" && len(page.Deliveries) > 0 {
+			page.CanFinishFeature = false
+		}
+		page.Questions, err = b.foundation.questionViews(r.Context(), p, id, "", true)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		if id == "" {
+			page.InboxStops, err = b.foundation.readInboxStops(r.Context(), p)
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		} else if len(page.Questions.Open()) > 0 {
+			page.CanFinishFeature = false
+		}
+	}
 	domainEnabled := page.Order != nil && !b.practice && p.viewer == nil && b.foundation.hostedDomainReady(r.Context())
 	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 ||
+		len(page.Deliveries) > 0 || len(page.Questions.Rows) > 0 || len(page.InboxStops) > 0 ||
 		!b.practice && page.Detail && b.foundation.canAnswerWork(p) && b.foundation.workQueueReady(r.Context()) {
 		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled)
 		return
@@ -637,6 +649,7 @@ func (b *browser) triagePage(r *http.Request, rows []projectRequest, id string, 
 	page.LanguageURL = b.visible(filter.url(b.requestInbox(), other))
 	if id != "" {
 		page.LanguageURL = b.visible(filter.url(b.requestInbox()+"/"+id, other))
+		page.selectQuestion(r.URL.Query().Get("question"))
 		page.Title = rows[0].Title
 		page.Intro = ""
 	}
@@ -672,6 +685,9 @@ func (q triageListQuery) url(path, lang string) string {
 
 type triagePageData struct {
 	pageData
+	Deliveries []deliveryView
+	Questions  questionHistory
+	InboxStops []inboxStop
 	triageListQuery
 	FilterUnavailable bool
 	SignUpOpen        bool
@@ -720,7 +736,9 @@ type triagePageData struct {
 	Feature              *featureState // the client's pace and this request's closure
 	PaceReview           *paceReview
 	WorkStops            []workStop
+	Question             int64
 	CanFinishFeature     bool
+	Ending               *operatorEnding
 	Hosting              *hostingCoverage
 	HostingAgreements    []proposalAcceptance
 	HostingPeriodID      string

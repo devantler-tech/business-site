@@ -62,7 +62,15 @@ func TestHostedDomainOperatorSavesWithoutStartingWebsiteCheck(t *testing.T) {
 	if err := b.pool.QueryRow(t.Context(), queuedMail).Scan(&queuedBefore); err != nil {
 		t.Fatal(err)
 	}
-	form := workNativeForm(t, mustPage(t, b, page), "hosted-domain")
+	body := mustPage(t, b, page)
+	before, after, found := strings.Cut(body, `<h3 id="hosted-domain" tabindex="-1">`)
+	domain, _, closed := strings.Cut(after, "</div>")
+	if !found || !strings.Contains(before, `href="#hosted-domain"`) ||
+		!strings.HasSuffix(strings.TrimSpace(before), "</div>\n<div class=\"project-pane\">") ||
+		!closed || strings.Count(domain, "<form ") != 1 || !strings.Contains(domain, action) {
+		t.Fatal("the website must link to the domain form in a separate panel")
+	}
+	form := workNativeForm(t, body, "hosted-domain")
 	form.Set("domain", "https://example.org")
 	if status, _, _ := b.request(http.MethodPost, action, form, b.site.URL); status != http.StatusBadRequest {
 		t.Fatalf("saving a URL returned %d", status)

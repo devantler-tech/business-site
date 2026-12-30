@@ -116,8 +116,8 @@ func TestCompletingTheProjectStartsCheckoutPace(t *testing.T) {
 	}
 	// Completing the project starts a paid service, so the button says so.
 	for lang, facts := range map[string][]string{
-		"en": {"This completes the work in the order and can’t be undone. The Medium Pace the client ordered with the project then starts", "Mark the whole project complete"},
-		"da": {"Dette afslutter arbejdet i ordren og kan ikke fortrydes. Derefter begynder Medium Pace, som kunden bestilte sammen med projektet", "Markér hele projektet som færdigt"},
+		"en": {"This completes the work in the order and can’t be undone. The Medium Pace the client ordered with the project then starts", "Mark as delivered"},
+		"da": {"Dette afslutter arbejdet i ordren og kan ikke fortrydes. Derefter begynder Medium Pace, som kunden bestilte sammen med projektet", "Markér som leveret"},
 	} {
 		translated := mustPage(t, b, path+"?lang="+lang)
 		for _, fact := range facts {

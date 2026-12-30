@@ -201,8 +201,8 @@ func TestPaceRequestProjectQueueRoundTrip(t *testing.T) {
 	b.client = customer
 	const base = "/portal/requests/"
 	for _, c := range []struct{ lang, project, order, product, heading, add, title, other, received string }{
-		{"en", proposalRequestID, firstOrder, "app", "Pace queue · Fictional proposal request", "Add a feature", "Booking calendar", "Ny menu", "Feature request received"},
-		{"da", second, secondOrder, "website", "Pace-kø · Site of private-client-key", "Tilføj et ændringsønske", "Ny menu", "Booking calendar", "Ændringsønske modtaget"},
+		{"en", proposalRequestID, firstOrder, "app", "Pace queue · Fictional proposal request", "Ask for a change", "Booking calendar", "Ny menu", "Feature request received"},
+		{"da", second, secondOrder, "website", "Pace-kø · Site of private-client-key", "Bed om en ændring", "Ny menu", "Booking calendar", "Ændringsønske modtaget"},
 	} {
 		path := base + c.project + "?lang=" + c.lang
 		add := base + "new?lang=" + c.lang + "&project=" + c.project
@@ -296,15 +296,18 @@ func checkSameTitleHistory(t *testing.T, b *browserFixture, firstOrder, secondOr
 		t.Fatal("the project did not list its own open requests oldest first")
 	}
 	for _, lang := range []string{"en", "da"} {
-		for _, path := range []string{"/portal/requests", "/portal/"} {
-			page := mustPage(t, b, path+"?lang="+lang)
-			for link, project := range map[string]string{firstLink: "Fictional proposal request", secondLink: "Site of private-client-key"} {
-				_, tail, found := strings.Cut(page, strings.Replace(link, "?lang=en", "?lang="+lang, 1)+`"`)
-				row, _, closed := strings.Cut(tail, "</a>")
-				if !found || !closed || !strings.Contains(row, first.Get("title")) || !strings.Contains(row, "Pace · "+project) ||
-					strings.Contains(row, firstOrder) || strings.Contains(row, secondOrder) {
-					t.Fatalf("the %s %s link did not identify its feature and project", lang, path)
-				}
+		home := mustPage(t, b, "/portal/?lang="+lang)
+		if strings.Contains(home, firstOrder) || strings.Contains(home, secondOrder) || strings.Contains(home, first.Get("title")) ||
+			!strings.Contains(home, "Fictional proposal request") || !strings.Contains(home, "Site of private-client-key") {
+			t.Fatalf("the %s Home did not group the changes under their own projects", lang)
+		}
+		page := mustPage(t, b, "/portal/requests?lang="+lang)
+		for link, project := range map[string]string{firstLink: "Fictional proposal request", secondLink: "Site of private-client-key"} {
+			_, tail, found := strings.Cut(page, strings.Replace(link, "?lang=en", "?lang="+lang, 1)+`"`)
+			row, _, closed := strings.Cut(tail, "</a>")
+			if !found || !closed || !strings.Contains(row, first.Get("title")) || !strings.Contains(row, "Pace · "+project) ||
+				strings.Contains(row, firstOrder) || strings.Contains(row, secondOrder) {
+				t.Fatalf("the %s history link did not identify its feature and project", lang)
 			}
 		}
 	}
@@ -420,14 +423,20 @@ func TestPaceRequestCanBeMarkedFinishedFromOperatorTriage(t *testing.T) {
 		{"en", "Close request", "Not approved for work"}, {"da", "Afslut forespørgsel", "Ikke godkendt til arbejde"},
 	} {
 		status, body, _ := b.request(http.MethodGet, operatorPath+"?lang="+localized.lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, `action="`+finishPath+`"`) || !strings.Contains(body, `<button type="submit">`+localized.action+"</button>") {
+		review := mustPage(t, b, operatorPath+"?lang="+localized.lang+"&end=request")
+		if status != http.StatusOK || !strings.Contains(body, "end=choose") || strings.Contains(body, `action="`+finishPath+`"`) ||
+			!strings.Contains(review, `action="`+finishPath+`"`) || !strings.Contains(review, `type="submit">`+localized.action+"</button>") {
 			t.Errorf("%s triage did not offer to close this feature request: %d", localized.lang, status)
 		}
 		if strings.Contains(body, localized.quoteStatus) {
 			t.Errorf("%s feature triage showed the approval status of a new project", localized.lang)
 		}
 	}
-	form := url.Values{"lang": {"en"}, "csrf_token": {b.csrf(operatorPath)}}
+	form := url.Values{"lang": {"en"}, "csrf_token": {b.csrf(operatorPath + "?lang=en&end=request")}}
+	if status, _, _ := b.request(http.MethodPost, finishPath, form, b.site.URL); status != http.StatusBadRequest {
+		t.Fatalf("finishing without confirmation returned %d", status)
+	}
+	form.Set("confirmation", "yes")
 	if status, _, _ := b.request(http.MethodPost, finishPath, form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("finishing the feature returned %d", status)
 	}
