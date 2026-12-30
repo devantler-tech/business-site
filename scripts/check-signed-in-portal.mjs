@@ -4,7 +4,7 @@
 //
 // Usage: PLATFORM=<platform checkout> WEBSITE=<website starter with its packages installed> \
 //   node scripts/check-signed-in-portal.mjs <portal version>
-// cspell:words addext axllent Acreateserial configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
+// cspell:words addext axllent Acreateserial chromewebdata configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
 // cspell:words adgangskode cykelværksted Dans Dansker Linket værkstedet
 // cspell:words bager brød disken Exif forbi klokken nyheder
 // cspell:words forespørgsel portalen tilbud accepteret bestilling mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery
@@ -1329,13 +1329,19 @@ async function ownView(page, request) {
 }
 
 async function openAfterPortalRestart(page, url) {
-  try {
-    return await page.goto(url);
-  } catch (error) {
-    // Docker can notify Chromium of a network change as the old container goes away.
-    if (!(error instanceof Error) || !error.message.includes("net::ERR_NETWORK_CHANGED")) throw error;
+  for (let retry = 0; ; retry++) {
+    try {
+      return await page.goto(url);
+    } catch (error) {
+      // Replacing the container can change Chromium's network and leave an error-page navigation in flight.
+      const networkChanged =
+        error instanceof Error &&
+        (error.message.includes("net::ERR_NETWORK_CHANGED") ||
+          error.message.includes('interrupted by another navigation to "chrome-error://chromewebdata/"'));
+      if (!networkChanged || retry === 2) throw error;
+      await pause(250);
+    }
   }
-  return page.goto(url);
 }
 
 const workspaceOf = (request) =>
