@@ -211,7 +211,10 @@ func (s *Foundation) suggestionCurrent(ctx context.Context, db queryRower, l *wo
 }
 
 func (c workCall) recordSuggestionPreview(ctx context.Context, tx pgx.Tx, lease *workLease, worker string, input workRelease, preview suggestionPreview) error {
-	if lease == nil || lease.Suggestion == nil {
+	if lease == nil {
+		return replayedSuggestionPreview(ctx, tx, input.Preview)
+	}
+	if lease.Suggestion == nil {
 		return workLost
 	}
 	var event int64
@@ -233,6 +236,21 @@ func (c workCall) recordSuggestionPreview(ctx context.Context, tx pgx.Tx, lease 
 		return errTriageStorage
 	}
 	return enqueueWorkNotice(ctx, tx, lease.Suggestion.Project, event, "suggestion")
+}
+
+// The first release closed the lease, so a retry after a lost reply holds
+// nothing. The checked release has already matched its worker, window and key.
+// The signed preview was verified for that window when it was stored.
+func replayedSuggestionPreview(ctx context.Context, tx pgx.Tx, raw string) error {
+	var stored bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_suggestion_events
+ WHERE state='ready' AND preview->>'Fingerprint'=$1)`, workProofDigest(raw)).Scan(&stored); err != nil {
+		return errTriageStorage
+	}
+	if !stored {
+		return workLost
+	}
+	return nil
 }
 
 func recordSuggestionLive(ctx context.Context, tx pgx.Tx, lease *workLease, event int64, proof verifiedWork) error {
