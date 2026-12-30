@@ -315,7 +315,6 @@
   }
   #services-menu {
     position: absolute;
-    inset: calc(100% + 0.6rem) auto auto -1rem;
     inline-size: 23rem;
     max-inline-size: calc(100vw - 2rem);
     margin: 0;
@@ -327,7 +326,9 @@
     list-style: none;
     box-shadow: 0 24px 60px -20px #00000059;
   }
-  /* An open popover is drawn above everything and no longer counts from its parent, so it is tied to its button. */
+  /* An open popover is drawn above everything and no longer counts from its parent, so it is tied to its button.
+     A browser that cannot do that yet shows it under the header, at the right edge of the page. */
+  #services-menu:popover-open { inset: 5.6rem 1.5rem auto auto; }
   @supports (top: anchor(bottom)) {
     #services-menu:popover-open {
       position-anchor: --services-button;

@@ -67,7 +67,7 @@
         {/if}
       </section>
       <section aria-labelledby="open-title">
-        {@render anchors(["technical-title", "technical-projects", "more-public-products", "research", "-data-product-", "-exploration-of-state-of-the-art-technology-architectures-and-tools-to-create-future-proof-data-spaces", ...data.hiddenAnchors])}
+        {@render anchors(["technical-title", "technical-projects", "more-public-products", "engineering-checks", "research", "research-title", "-data-product-", "-exploration-of-state-of-the-art-technology-architectures-and-tools-to-create-future-proof-data-spaces", ...data.hiddenAnchors])}
         <div class="section-heading"><h2 id="open-title">{data.text.tools}</h2><p>{data.text.toolsIntro}</p></div>
         {#if ksail}
           <article class="spotlight" data-public-product="ksail" data-stars={ksail.stars} data-ksail-presentation>

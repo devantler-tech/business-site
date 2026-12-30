@@ -29,7 +29,7 @@ for (const locale of ["en", "da"]) {
   assert.deepEqual(cards.map(([, name, stars]) => [name, Number(stars)]), expected.map(({ repository, stars }) => [repository, stars]));
   assert.ok(html.includes(`rel="canonical" href="https://devantler.tech/${prefix}projects/"`));
   assert.ok(html.includes('href="/projects/" lang="en"') && html.includes('href="/da/projects/" lang="da"'));
-  for (const id of ["main", "technical-title", "technical-projects", "more-public-products", "open-title", "family-title", "-self-hosted-personal-apps", "️-platform---", "research", "-data-product-", "-exploration-of-state-of-the-art-technology-architectures-and-tools-to-create-future-proof-data-spaces", "-reusable-workflows-", "-actions-", "️-world-at-ruin--", "-unifi-provider---"]) {
+  for (const id of ["main", "technical-title", "technical-projects", "more-public-products", "open-title", "family-title", "-self-hosted-personal-apps", "️-platform---", "engineering-checks", "research", "research-title", "-data-product-", "-exploration-of-state-of-the-art-technology-architectures-and-tools-to-create-future-proof-data-spaces", "-reusable-workflows-", "-actions-", "️-world-at-ruin--", "-unifi-provider---"]) {
     assert.ok(html.includes(`id="${id}"`), `missing retained destination ${id}`);
   }
   assert.ok(html.indexOf("id=\"family-title\"") < html.indexOf("id=\"open-title\""), "client work comes before the developer tools");
