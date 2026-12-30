@@ -1,5 +1,4 @@
 <script lang="ts">
-  import "#lib/supporting.css";
   // The heading and introduction at the top of About and Projects.
   let { title, intro }: { title: string; intro: string } = $props();
 </script>
