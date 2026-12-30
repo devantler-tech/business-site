@@ -95,7 +95,13 @@
         "summary": "Fetch the logo or one photo of the same website order",
         "security": [{ "workerBearer": [] }],
         "parameters": [
-          { "name": "picture", "in": "path", "required": true, "description": "The word logo or the identifier of a photo", "schema": { "type": "string", "pattern": "^(logo|[A-Z2-7]{26})$" } }
+          {
+            "name": "picture",
+            "in": "path",
+            "required": true,
+            "description": "The word logo or the identifier of a photo",
+            "schema": { "type": "string", "pattern": "^(logo|[A-Z2-7]{26})$" }
+          }
         ],
         "responses": {
           "200": { "$ref": "#/components/responses/WorkerPicture" },
@@ -729,13 +735,17 @@
       "WorkerMaterials": {
         "description": "The customer's texts and the pictures to fetch. An order for which nothing was sent in the portal receives null.",
         "content": {
-          "application/json": { "schema": { "oneOf": [{ "$ref": "#/components/schemas/WorkerMaterials" }, { "type": "null" }] } }
+          "application/json": {
+            "schema": { "oneOf": [{ "$ref": "#/components/schemas/WorkerMaterials" }, { "type": "null" }] }
+          }
         }
       },
       "WorkerPicture": {
         "description": "One picture. A picture that this order doesn't have receives null.",
         "content": {
-          "application/json": { "schema": { "oneOf": [{ "$ref": "#/components/schemas/WorkerPicture" }, { "type": "null" }] } }
+          "application/json": {
+            "schema": { "oneOf": [{ "$ref": "#/components/schemas/WorkerPicture" }, { "type": "null" }] }
+          }
         }
       },
       "WorkerLease": {
@@ -844,7 +854,11 @@
               "required": ["picture", "description"],
               "properties": {
                 "picture": { "type": "string", "pattern": "^(logo|[A-Z2-7]{26})$" },
-                "description": { "type": "string", "maxLength": 150, "description": "Untrusted customer text, empty for the logo" }
+                "description": {
+                  "type": "string",
+                  "maxLength": 150,
+                  "description": "Untrusted customer text, empty for the logo"
+                }
               }
             }
           }
