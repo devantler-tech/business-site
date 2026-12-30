@@ -671,7 +671,8 @@ async function signIn(page, person, arrived = "form[action*='/logout']") {
   const inPortal = () => page.url().startsWith(`${portal}/`);
   for (let step = 0; step < 15; step++) {
     await page.waitForLoadState("load");
-    if (inPortal() && (await shown(page, arrived))) return;
+    // On a phone, signing out is inside the closed menu, so the form is on the page but not visible.
+    if (inPortal() && (await page.locator(arrived).count())) return;
     const alert = page.locator(".lgn-error").first();
     if (await alert.isVisible()) throw new Error(`the sign-in service says: ${(await alert.innerText()).trim()}`);
     if (await shown(page, "#loginName")) await page.fill("#loginName", person.email);

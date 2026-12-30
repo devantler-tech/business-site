@@ -10,7 +10,6 @@ import (
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/jackc/pgx/v5"
-	"github.com/justinas/nosurf"
 	"github.com/open-feature/go-sdk/openfeature"
 )
 
@@ -82,7 +81,7 @@ func (b *browser) renderSupport(ctx context.Context, r *http.Request) ([]byte, e
 		customeridentity.DexUser(input.Subject, customeridentity.ZitadelConnectorID) == "" || !supportCase.MatchString(input.Case) {
 		return nil, errOperatorInput
 	}
-	page := supportPage{pageData: b.data(r, "operator-support", "", nosurf.Token(r)), Case: input.Case, Workspace: input.Workspace}
+	page := supportPage{pageData: b.data(r, "operator-support", "", ""), Case: input.Case, Workspace: input.Workspace}
 	other := "da"
 	if page.Lang == "da" {
 		other = "en"
@@ -90,9 +89,6 @@ func (b *browser) renderSupport(ctx context.Context, r *http.Request) ([]byte, e
 	// A language change returns to the support form for this workspace. The
 	// documented request and current access are checked again on submission.
 	page.LanguageURL = b.visible("/portal/operator/customers") + "?lang=" + other + "&workspace=" + input.Workspace + "&view=support"
-	page.OperatorMenu = true
-	page.TriageEnabled = b.foundation.triageReady(ctx)
-	page.CalendarConflictsEnabled = b.foundation.calendarConflictReviewReady(ctx)
 	page.RequestsEnabled = b.foundation.requestsReady(ctx)
 	page.SharingOpen = page.RequestsEnabled && b.foundation.sharingReady(ctx)
 	if !b.operatorMutationAllowed(ctx, b.foundation.pool) {
