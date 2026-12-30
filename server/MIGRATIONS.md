@@ -1140,3 +1140,12 @@ after a completed delivery. Removing an order also removes its draft.
 date, its periods and the reason in the website's languages. It is empty until a customer saves the first one. The
 runtime may read and update it. Nothing is filled in by the migration, and `portal-opening-hours` still decides if the
 page is there. Apply v149 to both stores before deploying the runtime.
+
+## v150 records that a customer finished sending materials
+
+`portal_website_materials_completions` starts empty. The runtime can select records
+and insert an order reference. PostgreSQL supplies the confirmation time. The
+existing operator mail queue accepts one confirmation notice per request. The
+customer's confirmation writes both records in the same transaction. The
+migration sends no mail and turns on no feature. Apply v150 to both stores before
+deploying the runtime.
