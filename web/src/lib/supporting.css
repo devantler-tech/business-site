@@ -1,0 +1,63 @@
+/* Supporting pages share a contained main. Keep the separately measured Home layout unchanged. */
+body:has(main.container) {
+  overflow-wrap: anywhere;
+}
+
+body:has(main.container) .business-header {
+  reading-flow: flex-visual;
+}
+
+body:has(main.container) .business-header nav,
+body:has(main.container) .controls {
+  flex-wrap: wrap;
+}
+
+main.container :is(.wayfinding, .contents, .browse, .sl-blog-tags-list) a {
+  display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+body:has(main.container) .languages a {
+  min-width: 24px;
+  justify-content: center;
+}
+
+body:has(main.container) .business-header nav a {
+  white-space: normal;
+  min-width: 24px;
+}
+
+body:has(main.container) .business-header nav [aria-current] {
+  text-decoration: underline;
+}
+
+body:has(main.container) .controls,
+body:has(main.container) [data-business-footer] > div {
+  max-width: 100%;
+}
+
+body:has(main.container) .skip {
+  max-width: calc(100% - 2rem);
+}
+
+@media (width <= 520px) {
+  body:has(main.container) .business-header nav {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8em, 40%)), 1fr));
+  }
+}
+
+/* Keep the question scrollable and leave the other half of the screen for keyboard focus. */
+body:has(main.container) [data-statistics-consent="banner"] {
+  max-height: 45dvh;
+  overflow-y: auto;
+}
+
+html:has(main.container):has([data-statistics-consent="banner"]:not([hidden])) {
+  scroll-padding-bottom: 50dvh;
+}
+
+/* Add hit area without turning links inside a sentence into separate boxes. */
+:where(main.container p, main.container li) > :where(a:only-child) {
+  padding-block: max(0px, 12px - 0.5em);
+}

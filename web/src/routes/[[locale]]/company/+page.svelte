@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "#lib/supporting.css";
   import Shell from "#lib/Shell.svelte";
   import { telHref } from "../../../../../src/components/business/company-copy";
   import type { load } from "./+page.server";
