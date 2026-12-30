@@ -996,6 +996,11 @@ order (`portal_orders.vat_treatment`, migration v110):
   VAT without excluding it, tells the customer to write instead.
 - **Stripe** gets a customer with `tax_exempt=reverse`, the VAT number and an invoice footer with the
   reverse charge statement, and no tax rate. All the order's payments use the same customer.
+  If the order has no saved customer ID yet, checkout looks through the Stripe customer list for
+  that order before creating a customer. A temporary or incomplete lookup makes checkout ask the
+  customer to retry. If Stripe explicitly denies access to the list on the first request, live
+  checkout can still create a customer. With that access denied, it cannot recover a customer
+  whose creation succeeded but whose response was lost.
 - **Numina** gets a contact with the country and VAT number. A linked contact must agree with the
   order's country, and for a company with its VAT number.
 - **The form** carries the treatment the customer saw. If it changed since, nothing is ordered and the

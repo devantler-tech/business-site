@@ -149,7 +149,7 @@ func (f *fakeStripe) serveLookup(w http.ResponseWriter, r *http.Request) {
 				data = append(data, map[string]any{"id": fmt.Sprintf("cus_test_%d", i+1), "tax_exempt": customer.Get("tax_exempt"), "metadata": map[string]string{"portal_order": customer.Get("metadata[portal_order]")}})
 			}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "has_more": false})
 	case r.Method == "GET" && r.URL.Path == "/v1/checkout/sessions":
 		data := []map[string]string{}
 		if ref := f.intents[q.Get("payment_intent")]; strings.HasPrefix(ref, "cs_") {

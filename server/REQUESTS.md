@@ -494,6 +494,9 @@ front page. The page makes a larger one smaller before it sends it. The portal
 stores a new JPEG without the details of where the photo was taken. A refused
 upload keeps the saved photos and says what to change.
 
+A worker that holds the order can read the texts and fetch the pictures through the
+[worker API](CUSTOMER-IDENTITY.md#client-work-callers).
+
 Text, logo and photos are removed on withdrawal or 30 days after full handoff or
 project completion, whichever comes first. Apply the migrations up to
 [v152](MIGRATIONS.md#v152-stores-the-photos-for-a-website) before deploying the

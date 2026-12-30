@@ -15,3 +15,9 @@ cp -R deploy "$work/deploy"
     GITHUB_OUTPUT="$work/verified" bash "$helper"
 )
 printf 'Original source-CI image signature and complete provenance verified; source files unchanged.\n'
+
+# Manual releases wait here through the backup, even when the schedule is off.
+# Dry runs and publication of an existing tag do not start a release.
+if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${RELEASE_MODE:-}" == release ]]; then
+  GH_TOKEN="$PREBUILT_CI_READ_TOKEN" bash scripts/runtime-release-start.sh confirm
+fi

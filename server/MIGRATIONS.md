@@ -1185,11 +1185,23 @@ the project and no one has changed the request, offer or repository. Existing re
 details until the file changes. Removing the request also removes its details. Apply v154 to both stores before
 deploying the runtime.
 
-## v155 records which new customers the operator approved
+## v155 lets the offer cover the whole project
+
+Apply v155 to the live and practice stores before deploying the runtime. An
+optional column on each work approval binds it to the person who shared the
+exact offer. Only a paid order with that binding can use a project approval
+without a deadline. The original 168-hour dates stay in place for older
+readers and all manual decisions. No existing decision changes.
+
+The queue and project status functions keep their signatures, owners and
+grants. There are no new runtime permissions or switches. After the first
+project approval, use a release that understands it for recovery.
+
+## v156 records which new customers the operator approved
 
 `portal_customer_approvals` starts empty. A row holds the operator's yes to one
 workspace and when it was given. A missing row means that nobody has answered,
 which is never an approval. The runtime may read and add rows. It cannot change
 or delete them. Removing the workspace also removes its row. The migration turns
-on no feature and approves nobody. Apply v155 to both stores before deploying the
+on no feature and approves nobody. Apply v156 to both stores before deploying the
 runtime.

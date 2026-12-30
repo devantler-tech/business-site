@@ -823,11 +823,11 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
 
 func rewindHostedDomainsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, `DROP TABLE public.portal_customer_approvals;
- DROP FUNCTION public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text);
+	rewindProjectApprovalFixture(t, owner)
+	fixtureExec(t, owner, `DROP FUNCTION public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text);
  DROP TABLE public.portal_application_details;
  DROP TABLE public.portal_hosted_domains;
- DELETE FROM portal_schema_version WHERE version IN (153,154,155);`)
+ DELETE FROM portal_schema_version WHERE version IN (153,154);`)
 }
 
 func rewindNewsShownFixture(t *testing.T, owner *pgxpool.Pool) {

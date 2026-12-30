@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,6 +27,7 @@ type workEligibilityItem struct {
 	Submitted         time.Time
 	ObservedAt        time.Time
 	State             workEligibilityState
+	pending           *projectApproval
 }
 
 type workEligibilityPage struct {
@@ -114,7 +116,7 @@ func (s *Foundation) observeWorkEligibility(ctx context.Context, p Principal, it
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	observation, deadline, err := inspectWorkEligibility(ctx, tx, item.Request, client, &viewer)
+	observation, deadline, err := inspectWorkEligibility(ctx, tx, item.Request, client, &viewer, s.projectApprover())
 	if err != nil {
 		return err
 	}
@@ -127,13 +129,33 @@ func (s *Foundation) observeWorkEligibility(ctx context.Context, p Principal, it
 // caller owns the request lock, release checks and the returned exclusive
 // deadline. No adapter may turn this observation into an execution lease: only the
 // work queue does, without a viewer, under the queue revision it was made at.
-func inspectWorkEligibility(ctx context.Context, tx pgx.Tx, id, client string, viewer *workMember) (workEligibilityItem, time.Time, error) {
+func inspectWorkEligibility(ctx context.Context, tx pgx.Tx, id, client string, viewer *workMember, configured ...workMember) (workEligibilityItem, time.Time, error) {
 	item := workEligibilityItem{Request: id}
 	pointer, err := readWorkPointer(ctx, tx, id, client)
 	if err != nil {
 		return workEligibilityItem{}, time.Time{}, err
 	}
-	current, valid, err := inspectWorkCurrent(ctx, tx, id, client, pointer, viewer)
+	var maintainer workMember
+	if len(configured) == 1 {
+		maintainer = configured[0]
+	}
+	var current workApprovalReceipt
+	var valid bool
+	if pointer.Generation == 0 && maintainer.Subject != "" {
+		item.pending, err = maintainer.projectApproval(ctx, tx, id, client, viewer)
+		if err != nil && !errors.Is(err, errProposalConflict) {
+			return workEligibilityItem{}, time.Time{}, err
+		}
+	}
+	if item.pending == nil {
+		current, valid, err = inspectWorkCurrent(ctx, tx, id, client, pointer, viewer, maintainer)
+	} else {
+		current.Acceptance, current.Order = item.pending.evidence.Acceptance, item.pending.evidence.Order.ID
+		valid = true
+		if viewer != nil {
+			item.pending = nil
+		}
+	}
 	if err != nil {
 		return workEligibilityItem{}, time.Time{}, err
 	}
