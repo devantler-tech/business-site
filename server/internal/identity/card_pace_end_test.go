@@ -178,8 +178,6 @@ func TestCardPaceLateEndFundsTheBillStripeIssued(t *testing.T) {
 	}
 }
 
-// A customer can end Pace, order it again and withdraw. The customer can then owe for
-// the month of the withdrawal, but not for a later one that Stripe still billed.
 // movePaceMonthsBack puts every simulated month in the past, because the refund check uses the
 // database clock.
 func movePaceMonthsBack(t *testing.T) {
@@ -197,20 +195,33 @@ func movePaceMonthsBack(t *testing.T) {
 
 // Stripe can bill Pace again after a withdrawal, for example when the change never reached it.
 func TestCardPaceWithdrawalRefundsLaterMonthsInFull(t *testing.T) {
-	b, _, clock, start, order := startedCardPaceFixture(t)
-	payFixtureMonth(t, b, clock, order, start, 62500)
-	withdrawFixturePace(t, b)
-	later := start.AddDate(0, 1, 0)
-	payFixtureMonth(t, b, clock, order, later, 62500)
-	movePaceMonthsBack(t)
-	b.signOut()
-	configureOperatorBrowser(t, b)
-	inbox := operatorInbox(t, b, "en")
-	if strings.Count(inbox, "Refund 500 DKK for Pace") != 1 || !strings.Contains(inbox, "in_plan_renewal_"+later.Format("200601")) {
-		t.Error("want one full refund, for the month after the withdrawal")
+	for name, refund := range map[string]string{"the only Pace": "Refund 500 DKK for Pace", "an upgrade": "Refund 1,000 DKK for Pace"} {
+		t.Run(name, func(t *testing.T) {
+			b, _, clock, month, order := startedCardPaceFixture(t)
+			paid := int64(62500)
+			payFixtureMonth(t, b, clock, order, month, paid)
+			if name == "an upgrade" {
+				submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-medium"))
+				syncCardPaceTwice(t, b)
+				month, paid = month.AddDate(0, 1, 0), 162500
+				payFixtureMonth(t, b, clock, order, month, paid)
+			}
+			withdrawFixturePace(t, b)
+			later := month.AddDate(0, 1, 0)
+			payFixtureMonth(t, b, clock, order, later, paid)
+			movePaceMonthsBack(t)
+			b.signOut()
+			configureOperatorBrowser(t, b)
+			inbox := operatorInbox(t, b, "en")
+			if strings.Count(inbox, refund) != 1 || !strings.Contains(inbox, "in_plan_renewal_"+later.Format("200601")) {
+				t.Errorf("want one refund for the month after the withdrawal: %q", refund)
+			}
+		})
 	}
 }
 
+// A customer can end Pace, order it again and withdraw. The customer can then owe for
+// the month of the withdrawal, but not for a later one that Stripe still billed.
 func TestCardPaceWithdrawalAfterAnEarlierEndRefundsOnlyLaterMonthsInFull(t *testing.T) {
 	b, _, clock, start, order := startedCardPaceFixture(t)
 	payFixtureMonth(t, b, clock, order, start, 62500)
