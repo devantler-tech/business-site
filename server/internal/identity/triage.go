@@ -194,12 +194,12 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	// private work from a shared version requires both offer records.
 	sharing := id == "" && s.sharingReady(ctx)
 	acceptance := sharing && s.acceptanceReady(ctx)
-	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,
- CASE WHEN $3='' THEN '' ELSE `+requestCurrentBrief+` END,
+	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,
+ CASE WHEN $3='' THEN '' ELSE `+requestDisplayBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
  inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,`+newCustomer("q.client_id")+`,`+openProjectFeedback+`,
  COALESCE((SELECT k.kind FROM portal_asked_kinds k WHERE (k.id,k.client_id)=(q.id,q.client_id)),''),COALESCE(q.language,'')
- FROM portal_requests q`+requestLatestRevision+requestStageJoins("true", "$9")+`
+ FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+requestStageJoins("true", "$9")+`
  LEFT JOIN portal_workspace_settings wsp ON $3='' AND wsp.workspace_id=q.client_id
  LEFT JOIN portal_workspaces company ON $3='' AND company.id=q.client_id AND company.id=$13
  CROSS JOIN LATERAL (
@@ -212,7 +212,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
  AND ($3='' OR q.id=$3)
  AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C"))
  AND ($8='' OR q.client_id=$8)
- AND ($3<>'' OR $11='' OR strpos(lower(`+requestCurrentTitle+`),lower($11))>0 OR strpos(lower(inbox.workspace),lower($11))>0)
+ AND ($3<>'' OR $11='' OR strpos(lower(`+requestDisplayTitle+`),lower($11))>0 OR strpos(lower(inbox.workspace),lower($11))>0)
  AND ($3<>'' OR $12='' OR
   ($12='needs-offer' AND $9 AND inbox.stage IN ('request-received','proposal-declined','proposal-withdrawn')) OR
   ($12='waiting' AND $10 AND inbox.stage='proposal-ready') OR

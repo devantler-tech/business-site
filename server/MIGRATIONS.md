@@ -1140,3 +1140,11 @@ after a completed delivery. Removing an order also removes its draft.
 date, its periods and the reason in the website's languages. It is empty until a customer saves the first one. The
 runtime may read and update it. Nothing is filled in by the migration, and `portal-opening-hours` still decides if the
 page is there. Apply v149 to both stores before deploying the runtime.
+
+## v150 keeps the latest name and address of a registered application
+
+`portal_application_details` holds the title and description shown next to a company project. The runtime can
+read them. A scoped database function updates them after checking that the same repository originally registered
+the project and no one has changed the request, offer or repository. Existing registrations keep their original
+details until the file changes. Removing the request also removes its details. Apply v150 to both stores before
+deploying the runtime.

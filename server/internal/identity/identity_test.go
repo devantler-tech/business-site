@@ -250,6 +250,9 @@ GRANT SELECT,INSERT,DELETE ON portal_returned_emails,portal_asked_kinds TO porta
 GRANT SELECT,INSERT,DELETE,UPDATE(day,texts,version,saved_at,picture,picture_name) ON portal_news_posts TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(languages,website,shown_at,weekly_hours,hours_revision,other_days) ON portal_news_sites TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(revision,business,services,contact,other) ON portal_website_materials TO portal_runtime;
+REVOKE ALL ON portal_application_details FROM portal_runtime;
+GRANT SELECT ON portal_application_details TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text) TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(address,revision,checked_at,result,failed_since,down,incident) ON portal_hosted_websites TO portal_runtime;
 GRANT SELECT,INSERT,DELETE,UPDATE(code_digest,confirmed_at,state,failed_attempts,retry_at) ON portal_sign_up_requests TO portal_runtime;
 GRANT SELECT,INSERT ON portal_hosting_notice_receipts,portal_hosting_notice_decisions,portal_hosting_notice_outcomes,portal_hosting_notice_statements,portal_hosting_notice_follow_ups TO portal_runtime;

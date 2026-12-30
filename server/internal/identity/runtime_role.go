@@ -91,10 +91,12 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
      OR has_column_privilege(role.oid,'portal_hosted_websites','request_id','UPDATE')
      OR has_column_privilege(role.oid,'portal_hosted_websites','client_id','UPDATE')))
  AND has_table_privilege(current_user,'portal_project_handoffs','SELECT')
+ AND has_table_privilege(current_user,'portal_application_details','SELECT')
+ AND has_function_privilege(current_user,'public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text)','EXECUTE')
  AND has_table_privilege(current_user,'portal_project_feedback','SELECT')
  AND NOT EXISTS (
    SELECT 1 FROM pg_roles r
-   CROSS JOIN unnest(ARRAY['portal_project_handoffs','portal_project_feedback']) delivery(table_name)
+   CROSS JOIN unnest(ARRAY['portal_project_handoffs','portal_project_feedback','portal_application_details']) delivery(table_name)
    WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
      has_any_column_privilege(r.oid,delivery.table_name,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
      OR has_table_privilege(r.oid,delivery.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')))

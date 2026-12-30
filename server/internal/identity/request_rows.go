@@ -13,6 +13,12 @@ const requestCurrentTitle = `COALESCE(r.title,q.title)`
 const requestCurrentHeading = requestCurrentProduct + `,` + requestCurrentTitle
 const requestCurrentBrief = `COALESCE(r.brief,q.brief)`
 
+// Request pages can show fresh application details while offers and orders
+// keep the request version they were accepted against.
+const requestDisplayTitle = `COALESCE(r.title,app.title,q.title)`
+const requestDisplayBrief = `COALESCE(r.brief,app.brief,q.brief)`
+const requestApplicationDetails = ` LEFT JOIN portal_application_details app ON (app.request_id,app.client_id)=(q.id,q.client_id)`
+
 const requestLatestRevision = ` LEFT JOIN LATERAL (
  SELECT revision,product,title,brief,request_hosting,request_pace,request_addons
  FROM portal_request_revisions WHERE request_id=q.id AND client_id=q.client_id ORDER BY revision DESC LIMIT 1
@@ -21,8 +27,9 @@ const requestLatestRevision = ` LEFT JOIN LATERAL (
 const requestProjectColumns = `coalesce(q.project_order_id,''),coalesce((
  SELECT COALESCE((SELECT revised.title FROM portal_request_revisions revised
   WHERE (revised.request_id,revised.client_id)=(project.id,project.client_id)
-  ORDER BY revised.revision DESC LIMIT 1),project.title) FROM portal_orders o
+  ORDER BY revised.revision DESC LIMIT 1),app.title,project.title) FROM portal_orders o
  JOIN portal_requests project ON (project.id,project.client_id)=(o.request_id,o.client_id)
+ LEFT JOIN portal_application_details app ON (app.request_id,app.client_id)=(project.id,project.client_id)
  WHERE (o.id,o.client_id)=(q.project_order_id,q.client_id)
 ),''),COALESCE(r.request_hosting,q.request_hosting),COALESCE(r.request_pace,q.request_pace),COALESCE(r.request_addons,q.request_addons),ARRAY(
  SELECT proposal_version FROM portal_proposal_declines

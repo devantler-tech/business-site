@@ -220,6 +220,9 @@ func (s *Foundation) registerInternalApplication(ctx context.Context, operator, 
 	if state.Closed {
 		return nil
 	}
+	if state.TakenOver {
+		return s.refreshInternalApplication(ctx, operator, application, state.Request)
+	}
 	if state.Order == "" {
 		if err = s.orderInternalApplication(ctx, operator, client, application, state); err != nil {
 			return err
@@ -230,10 +233,23 @@ func (s *Foundation) registerInternalApplication(ctx context.Context, operator, 
 			return err
 		}
 	}
-	if state.TakenOver {
-		return nil
-	}
 	return s.takeOverInternalApplication(ctx, operator, application, state.Request)
+}
+
+func (s *Foundation) refreshInternalApplication(ctx context.Context, operator Principal, application internalApplication, id string) error {
+	review, err := s.beginProjectProgress(ctx, operator, id)
+	if err != nil {
+		return err
+	}
+	defer review.close()
+	const refresh = `SELECT public.portal_refresh_application_details($1,$2,$3,$4::uuid,$5,$6,$7,$8,$9,$10,$11,$12)`
+	actor := review.viewer
+	if _, err := review.tx.Exec(review.ctx, refresh, id, actor.Issuer, actor.Subject, actor.Incarnation,
+		application.submissionKey("request"), application.submissionKey("offer"), application.submissionKey("share"),
+		application.submissionKey("takeover"), application.Repository, application.Product, application.Title, application.brief()); err != nil {
+		return errTriageStorage
+	}
+	return s.finishWorkResponse(review.ctx, operator, review.tx, s.internalRegistrationReady, time.Time{}, review.viewer.Client, nil)
 }
 
 // firstRepository also refuses the write when a person chose a repository since the
