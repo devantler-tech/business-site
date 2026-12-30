@@ -105,6 +105,9 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/web/portal.css',
     words: ['tabular-nums'],
   }, {
+    filename: 'server/internal/identity/{offerings.json,web/requests.html,pace_text_test.go,payment_attention_test.go}',
+    words: ['andel', 'foran', 'højeste', 'leveringsdato', 'mislykkedes', 'månedens', 'niveau', 'normalt', 'projekter', 'rækkefølgen', 'tilbagebetalingen'],
+  }, {
     filename: 'server/internal/identity/offerings.json',
     words: ['aftalen', 'almindelig', 'applikation', 'arbejdsgange', 'beregning', 'beskriver', 'betydning', 'bryder', 'databehandling', 'derefter', 'engangspriser', 'enkelte', 'fejlrettelser', 'groft', 'hostet', 'hostingpris', 'højere', 'kortere', 'leveringsdato', 'loven', 'mindst', 'måneds', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'siger', 'skriftligt', 'står', 'større', 'størrelser', 'udgangen', 'udgifter', 'udvikling', 'varsel', 'varslet'],
   }, {

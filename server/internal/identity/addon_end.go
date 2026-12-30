@@ -28,20 +28,20 @@ func (s *Foundation) endOrderAddon(ctx context.Context, p Principal, id, orderID
 			addon = &o.Addons[i]
 		}
 	}
+	last := s.clientLastBilledMonth(o)
 	switch {
 	case addon == nil:
 		return errProposalConflict
-	case o.End != nil:
-		return errBillingEndChanged
 	case addon.LastMonth != nil:
 		return s.commitAddonEnd(ctx, p, tx, o)
+	case !o.canEndEarlier(last):
+		return errBillingEndChanged
 	case isPaceAddon(*addon) && o.latestPaceChange() != nil:
 		return errBillingEndChanged
 	case o.Collection == "card" && !s.cardBillingReady(ctx):
 		// Never change a subscription the card path's own gate holds closed.
 		return ErrDenied
 	}
-	last := s.clientLastBilledMonth(o)
 	review := reviewBillingEnd(o, addon, last, confirmation.lang)
 	if !confirmation.matches(o.ID, review) {
 		return errBillingEndChanged

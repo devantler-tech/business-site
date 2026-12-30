@@ -849,13 +849,17 @@ async function sessionEnds({ page, from, to }, customer) {
   step("After the session has ended, Requests asks the customer to sign in again, and then it opens.");
 }
 
+async function customerAccountID(api, email, customers) {
+  const { result } = await api("POST", "/v2/users", { queries: [{ emailQuery: { emailAddress: email } }] });
+  assert.equal(result.length, 1);
+  assert.equal(result[0].details.resourceOwner, customers);
+  return result[0].userId;
+}
+
 /** The two cases in server/SUPPORT.md, "A customer who can't sign in". */
 async function cannotSignIn(browser, page, customer, { api, customers }) {
   await page.context().close();
-  const { result } = await api("POST", "/v2/users", { queries: [{ emailQuery: { emailAddress: customer.email } }] });
-  assert.equal(result.length, 1);
-  assert.equal(result[0].details.resourceOwner, customers);
-  const account = `/v2/users/${result[0].userId}`;
+  const account = `/v2/users/${await customerAccountID(api, customer.email, customers)}`;
   const state = async () => (await api("GET", account)).user.state;
 
   for (let attempt = 0; (await state()) !== "USER_STATE_LOCKED"; attempt++) {
@@ -1107,10 +1111,8 @@ async function closedAccount(browser, { api, customers, operator }) {
   assert.equal(await passwordTaken(browser, customer), true, "the password must still work before the deletion");
   step("Removed from the workspace, the customer is a former customer with 30 days left. The password still works.");
 
-  const { result } = await api("POST", "/v2/users", { queries: [{ emailQuery: { emailAddress: customer.email } }] });
-  assert.equal(result.length, 1);
-  assert.equal(result[0].details.resourceOwner, customers);
-  await api("DELETE", `/v2/users/${result[0].userId}`);
+  const accountID = await customerAccountID(api, customer.email, customers);
+  await api("DELETE", `/v2/users/${accountID}`);
   await until(
     "the deletion in the operator's search",
     async () => (await findCustomer(office, customer.email)) === undefined,

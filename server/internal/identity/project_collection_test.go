@@ -51,7 +51,11 @@ func TestCodeCollectionStartsWhenPaidWorkStops(t *testing.T) {
 		"closed":        endProject,
 		"withdrawn":     withdrawProject,
 		"hosting ended": "INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())-interval '1 month','stripe' FROM portal_orders",
-		"completion":    "INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject) SELECT id,'fixture','operator' FROM portal_orders",
+		"customer ended hosting earlier": `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,(date_trunc('month',now())+interval '6 months')::date,'operator','fixture','operator' FROM portal_orders;
+ INSERT INTO portal_earlier_order_ends(order_id,original_source,original_last_month,last_month,client_issuer,client_subject,client_confirmation)
+ SELECT order_id,source,last_month,(date_trunc('month',now())-interval '1 month')::date,'fixture','client','Agreed' FROM portal_order_ends`,
+		"completion": "INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject) SELECT id,'fixture','operator' FROM portal_orders",
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, code := paidCollection(t)

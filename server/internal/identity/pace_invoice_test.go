@@ -239,6 +239,26 @@ func TestInvoicePaceConfirmationRechecksConcurrentQuotes(t *testing.T) {
 	}
 }
 
+func TestEarlierHostingEndSupersedesPaceReceipt(t *testing.T) {
+	b, current := invoicePaceFixture(t)
+	giveHostingNotice(t, b, current.AddDate(0, 1, 0))
+	submitPaceChange(t, b, paceInvoiceForm(t, b, endPaceID))
+	addon, _ := addonEndForm(t, b, "statistics")
+	if status, _, _ := b.request("POST", invoicePacePath+"/addon-end", addon, b.site.URL); status != 303 {
+		t.Fatal("add-on end", status)
+	}
+	if !strings.Contains(receipt(t, b, "en"), "Your monthly total from then is 99 DKK") {
+		t.Error("the Pace line still includes the ended add-on")
+	}
+	end := clientEndForm(t, b, "en", monthPeriod(current))
+	if status, _, _ := b.request("POST", clientEndPath, end, b.site.URL); status != 303 {
+		t.Fatal("hosting end", status)
+	}
+	if strings.Contains(receipt(t, b, "en"), "Your monthly total from then is") {
+		t.Fatal("the Pace line still promises a charge after the earlier hosting end")
+	}
+}
+
 func TestInvoicePaceEndKeepsHostingAndTheOtherAddon(t *testing.T) {
 	b, current := invoicePaceFixture(t)
 	upgrade := paceInvoiceForm(t, b, "pace-medium")

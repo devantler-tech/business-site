@@ -195,7 +195,7 @@ func (s *Foundation) recordInvoicePeriods(ctx context.Context, order invoiceOrde
 	var monthlyFrom time.Time
 	var lastMonth *time.Time
 	err = tx.QueryRow(ctx, `SELECT o.one_time_minor,o.monthly_minor,o.monthly_from,e.last_month
- FROM portal_orders o LEFT JOIN portal_order_ends e ON e.order_id=o.id
+ FROM portal_orders o LEFT JOIN `+effectiveOrderEnds+` e ON e.order_id=o.id
  WHERE o.id=$1 AND o.request_id=$2 AND o.collection='invoice'
    AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)`,
 		order.Order, order.Request).Scan(&oneTime, &monthly, &monthlyFrom, &lastMonth)

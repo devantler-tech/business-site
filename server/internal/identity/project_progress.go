@@ -334,10 +334,11 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 			return projectProgressPage{}, err
 		}
 	}
-	if page.NewsAvailable = s.newsReady(review.ctx); page.NewsAvailable {
+	if s.newsReady(review.ctx) {
 		if page.News, err = readNewsSite(review.ctx, review.tx, id, review.client); err != nil {
 			return projectProgressPage{}, err
 		}
+		page.NewsAvailable = page.News.available
 	}
 	if page.Handoff == nil {
 		page.Confirmable, err = readProjectHandoffCandidate(review, id)

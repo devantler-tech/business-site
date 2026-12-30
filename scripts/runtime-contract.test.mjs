@@ -5,6 +5,32 @@ import test from "node:test";
 import * as yaml from "js-yaml";
 
 const workflow = yaml.load(readFileSync(".github/workflows/ci.yaml", "utf8"));
+test("required checks retain the public and portal browser runs and both keyboard journeys", () => {
+  const { jobs } = workflow;
+  for (const [job, command] of [
+    ["build-docs", "bash scripts/check-svelte-frontend.sh"],
+    ["test-portal-accessibility", "bash scripts/check-portal-accessibility.sh"],
+    ["test-portal-accessibility", "TestPortalKeyboardJourney"],
+  ]) {
+    assert.ok(jobs.status.needs.includes(job));
+    const step = jobs[job].steps.find(step => step.run?.includes(command));
+    assert.ok(step, command);
+    assert.equal(step.if, undefined);
+    assert.ok(!step["continue-on-error"]);
+    if (command === "TestPortalKeyboardJourney") {
+      assert.equal(jobs[job].if, undefined);
+      assert.ok(!jobs[job]["continue-on-error"]);
+      assert.deepEqual(jobs[job].services, jobs["test-portal-identity"].services);
+      assert.match(step.run, /for lang in en da; do/);
+      assert.match(step.run, /-tags=portalvisual/);
+    }
+  }
+  const shell = name => readFileSync("scripts/check-" + name + ".sh", "utf8").replace(/^\s*#.*$/gm, "");
+  assert.ok(shell("svelte-frontend").includes("bash scripts/check-svelte-company.sh"));
+  assert.ok(shell("svelte-company").includes("node scripts/check-accessibility.mjs public web/build"));
+  assert.ok(shell("portal-accessibility").includes("node scripts/check-accessibility.mjs portal"));
+});
+
 test("generated lint reports stay ignored without excluding source", () => {
   for (const path of [
     "megalinter-reports/megalinter.log",

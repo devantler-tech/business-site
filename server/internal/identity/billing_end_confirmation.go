@@ -108,7 +108,7 @@ func reviewBillingEnd(o projectOrder, addon *orderAddon, last time.Time, lang st
 
 func (p *requestPageData) reviewBillingEnds(last time.Time) {
 	o := p.Order
-	if o.MonthlyMinor == 0 || o.End != nil || o.Withdrawn != nil {
+	if o.MonthlyMinor == 0 || !o.canEndEarlier(last) || o.Withdrawn != nil {
 		return
 	}
 	allowed := o.Collection == "internal" && p.InternalOption ||

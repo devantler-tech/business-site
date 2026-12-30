@@ -96,8 +96,8 @@ func TestClientOrderCancellationRechecksBothTabs(t *testing.T) {
 	}
 }
 
-func TestClientOrderCancellationKeepsAnOperatorEnd(t *testing.T) {
-	b, _, _ := bookedDanishOrder(t)
+func TestClientOrderCancellationShortensAnOperatorEnd(t *testing.T) {
+	b, _, cfg := bookedDanishOrder(t)
 	now := currentMonth(time.Now())
 	pending := clientEndForm(t, b, "en", now.Format("2006-01"))
 	client := b.client
@@ -105,13 +105,42 @@ func TestClientOrderCancellationKeepsAnOperatorEnd(t *testing.T) {
 	if status, _, _ := b.request("POST", orderEndPath, endForm(operator, now.AddDate(0, 1, 0)), b.site.URL); status != 303 {
 		t.Fatalf("operator end = %d", status)
 	}
+	owner := b.client
 	b.client = client
-	if status, _, _ := b.request("POST", clientEndPath, pending, b.site.URL); status != 303 {
-		t.Fatalf("client's old confirmation = %d", status)
+	if fresh := clientEndForm(t, b, "en", monthPeriod(now)); fresh.Get("billing_review") != pending.Get("billing_review") {
+		t.Fatal("the operator notice changed what the customer agreed to end")
+	}
+	for range 2 {
+		if status, _, h := b.request("POST", clientEndPath, pending, b.site.URL); status != 303 || strings.Contains(h.Get("Location"), "changed") {
+			t.Fatalf("client's confirmation = %d, %s", status, h.Get("Location"))
+		}
 	}
 	var intact bool
 	if err := b.pool.QueryRow(t.Context(), `SELECT source='operator' AND last_month=$1 AND client_confirmation IS NULL FROM portal_order_ends`, now.AddDate(0, 1, 0)).Scan(&intact); err != nil || !intact {
 		t.Fatalf("the old confirmation changed the operator end (%v)", err)
+	}
+	var statement string
+	if err := b.pool.QueryRow(t.Context(), `SELECT x.client_confirmation FROM portal_earlier_order_ends x
+ JOIN portal_orders o ON o.id=x.order_id WHERE (x.client_issuer,x.client_subject)=(o.client_issuer,o.client_subject) AND x.last_month=$1`, now).Scan(&statement); err != nil {
+		t.Fatal("missing earlier end or customer identity", err)
+	}
+	want := reviewBillingEnd(projectOrder{MonthlyMinor: 9900, MonthlyFrom: now.AddDate(0, 1, 0)}, nil, now, "en")
+	if statement != want.statement() || pending.Get("billing_review") != want.Fingerprint(pending.Get("order"), "en") {
+		t.Fatal("the stored wording differs from the confirmed review")
+	}
+	if body := mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang=da"); !strings.Contains(body, "efter "+monthPeriod(now)) || strings.Contains(body, "Opsig månedlig betaling") {
+		t.Fatal("the receipt does not show the earlier end")
+	}
+	b.client = owner
+	if status, _, _ := b.request("POST", orderEndPath, endForm(operator, now.AddDate(0, 1, 0)), b.site.URL); status != 303 {
+		t.Fatalf("repeated operator notice = %d", status)
+	}
+	sent := endingMails(deliverFixtureMail(t, b, &fakeMailer{}))
+	if len(sent) != 2 || !strings.Contains(sent[1].Body, "You have ended hosting") || !strings.Contains(sent[1].Body, "before the first monthly payment") {
+		t.Fatal("expected one notice and one earlier end confirmation")
+	}
+	if month := syncNextMonth(t, b, cfg); chargeStates(t, b)[month] != "" {
+		t.Fatalf("charged %s after the customer ended this month", month)
 	}
 }
 

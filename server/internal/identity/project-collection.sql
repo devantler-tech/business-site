@@ -28,7 +28,10 @@ WITH stopped AS (
     LEFT JOIN public.portal_order_withdrawals w ON w.order_id=o.id
     LEFT JOIN public.portal_withdrawal_settlements s ON s.order_id=o.id
     LEFT JOIN public.portal_order_completions c ON c.order_id=o.id
-    LEFT JOIN public.portal_order_ends e ON e.order_id=o.id
+    -- A customer can end hosting before the month the operator gave.
+    LEFT JOIN (SELECT r.order_id,coalesce(x.last_month,r.last_month) AS last_month
+               FROM public.portal_order_ends r
+               LEFT JOIN public.portal_earlier_order_ends x ON x.order_id=r.order_id) e ON e.order_id=o.id
     WHERE (o.request_id,o.client_id)=(project,workspace) AND o.appointment_reservation_id IS NULL
       AND (h.verified_at IS NOT NULL OR q.closed_at IS NOT NULL OR w.withdrawn_at IS NOT NULL
            OR c.completed_at IS NOT NULL OR (e.last_month+interval '1 month') AT TIME ZONE 'Europe/Copenhagen'<=statement_timestamp())

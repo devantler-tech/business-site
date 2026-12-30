@@ -45,3 +45,23 @@ func TestCardPaceRefundNoticeEndsWhenStripeHasReturnedAllOfPace(t *testing.T) {
 		}
 	}
 }
+
+// A customer can withdraw before the first bill, then choose the same Pace
+// again. Only the second agreement was charged at the renewal.
+func TestCardPaceRefundNoticeNamesOnlyThePaidAgreement(t *testing.T) {
+	b, _, clock, renewal, order := startedCardPaceFixture(t)
+	withdrawFixturePace(t, b)
+	syncCardPaceTwice(t, b)
+	*clock = clock.Add(24 * time.Hour)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	syncCardPaceTwice(t, b)
+	payFixtureMonth(t, b, clock, order, renewal, 62500)
+	withdrawFixturePace(t, b)
+
+	page := operatorFixturePage(t, b)
+	const prompt = "Refund what was paid for Pace"
+	want := "The client withdrew from Slow Pace on " + clock.In(copenhagen).Format(time.DateOnly) + ". " + prompt
+	if got := strings.Count(page, prompt); got != 1 || !strings.Contains(page, want) {
+		t.Errorf("got %d Pace refund notices, want only the withdrawal after payment", got)
+	}
+}

@@ -23,6 +23,44 @@ func addonEndForm(t *testing.T, b *browserFixture, addon string) (url.Values, st
 		"billing_review": {order[2]}, "confirmation": {"yes"}}, body
 }
 
+func giveHostingNotice(t *testing.T, b *browserFixture, last time.Time) {
+	t.Helper()
+	client := b.client
+	form, _ := operatorEndForm(t, b, "notice-operator")
+	if status, _, _ := b.request("POST", orderEndPath, endForm(form, last), b.site.URL); status != 303 {
+		t.Fatal("operator notice refused", status)
+	}
+	b.client = client
+}
+
+func TestAddonEndDuringHostingNotice(t *testing.T) {
+	b := billingFixtureWithStatistics(t)
+	now := currentMonth(time.Now())
+	last := now.AddDate(0, 1, 0)
+	giveHostingNotice(t, b, last)
+	form, page := addonEndForm(t, b, "statistics")
+	if !strings.Contains(page, ">End monthly billing</button>") || !strings.Contains(page, "remaining monthly amount is 99 DKK") {
+		t.Fatal("the customer cannot review both choices during notice")
+	}
+	for range 2 {
+		if status, _, h := b.request("POST", invoicePacePath+"/addon-end", form, b.site.URL); status != 303 || strings.Contains(h.Get("Location"), "changed") {
+			t.Fatalf("add-on end returned %d, %s", status, h.Get("Location"))
+		}
+	}
+	var saved bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT e.last_month=$1 AND e.source='operator' AND a.last_month=$2
+ AND a.client_subject=o.client_subject AND a.client_confirmation LIKE '%remaining monthly amount is 99 DKK%'
+ FROM portal_order_ends e JOIN portal_addon_ends a USING (order_id) JOIN portal_orders o ON o.id=e.order_id`, last, now).Scan(&saved); err != nil || !saved {
+		t.Fatal("the add-on end or original hosting notice was lost", err)
+	}
+	if gross := monthCharge(t, b, last); gross != 9900 {
+		t.Fatalf("last hosting month costs %d, want 9900", gross)
+	}
+	if da := receipt(t, b, "da"); !strings.Contains(da, "Månedsbeløb fra "+monthPeriod(last)+"</dt><dd>99 DKK") || strings.Contains(da, `name="addon" value="statistics"`) {
+		t.Fatal("the receipt does not reflect the add-on end during notice")
+	}
+}
+
 // TestAddonEndOnTheInvoicePath ends one monthly add-on where the client
 // ordered it: it is billed through this month, later months leave it out, and
 // ending Fast Pace drops the client's pace once its last month has passed.

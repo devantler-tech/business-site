@@ -17,7 +17,7 @@ const queueLeavingMail = `INSERT INTO portal_operator_mails(kind,request_id,vers
  SELECT 'cancelled',request_id,0,NULL::date FROM portal_request_closures WHERE client_subject IS NOT NULL AND closed_at>clock_timestamp()-interval '7 days'
  UNION ALL
  SELECT 'hosting-ended',o.request_id,0,CASE WHEN e.last_month>=o.monthly_from THEN e.last_month END
- FROM portal_order_ends e JOIN portal_orders o ON o.id=e.order_id WHERE e.source='client' AND e.recorded_at>clock_timestamp()-interval '7 days'
+ FROM ` + effectiveOrderEnds + ` e JOIN portal_orders o ON o.id=e.order_id WHERE e.source='client' AND e.recorded_at>clock_timestamp()-interval '7 days'
  UNION ALL
  SELECT '` + addonEndedMail + `'||e.addon_id,o.request_id,0,CASE WHEN e.last_month>=o.monthly_from THEN e.last_month END
  FROM portal_addon_ends e JOIN portal_orders o ON o.id=e.order_id WHERE e.recorded_at>clock_timestamp()-interval '7 days'

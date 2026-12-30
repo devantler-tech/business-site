@@ -212,6 +212,10 @@ the posts and never writes to the website's repository.
   website fetches it at `GET /portal/news/{address}/{picture}`. The name ends with the start of the picture's
   SHA-256, so the website can refuse a damaged one, and another picture gets another name. A picture goes with its post.
 
+When hosting ends, the public list and pictures stop working. The portal keeps the posts and
+pictures for at least 30 days so the customer can ask for a copy. The nightly retention job
+then removes them and the feed address, even while the workspace stays open.
+
 The website's own part is in the application template (business-site#1987).
 
 ## Download the code of a delivered project
@@ -319,6 +323,12 @@ Feature requests and existing receipts remain visible in the workspace.
 A workspace can have ten open feature requests across its projects. A finished
 or cancelled feature frees a place for the next one. Accepted submissions keep
 their receipts when every place is taken.
+When hosting ends, the nightly retention job closes requests for features that nobody has started.
+Notice alone leaves them open until the last billing month has passed. If the customer
+shortens the operator’s notice, the earlier month counts. Withdrawal ends
+hosting at once. Even a released or expired work lease counts as a start. The operator's
+permission to start does not. A [replacement order](BILLING.md#ending-and-reversing-orders)
+for the same repository and workspace keeps both features and news while hosting continues.
 The project queue lists open features oldest first. A receipt confirms submission
 and links back to the project. When an operator closes the request, its receipt
 and history say that it is closed. A closure alone does not verify delivery.

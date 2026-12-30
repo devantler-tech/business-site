@@ -186,14 +186,14 @@ func paceStartMail(quote paceChangeReview, lang, portal, request string) (string
 		return "Dit projekt er færdigt, og Pace begynder", fmt.Sprintf(
 			"Dit projekt er markeret som færdigt. Derfor begynder %s, som du bestilte sammen med projektet, den 1. %s. Du betaler ikke for Pace før da.\n\n"+
 				"Pace koster %s om måneden inkl. moms. Med hosting og eventuelle øvrige tilvalg er den samlede månedspris %s inkl. moms.\n\n"+
-				"Da du bestilte, bad du om, at Pace begynder den dato, selv om fortrydelsesfristen ikke er udløbet. Du kan fortryde i portalen. Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da, og får resten af betalingen for Pace tilbage. Bekræft i portalen, at du har modtaget denne e-mail.\n\n%s\n%s\n\nBetingelserne i din ordrebekræftelse gælder.\n\n%s",
-			quote.Selected.Title(lang), quote.StartsLabel(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), paceChangeTerm(lang, true), project, mailContact(lang))
+				"Da du bestilte, bad du om, at Pace begynder den dato, selv om fortrydelsesfristen ikke er udløbet. Du kan fortryde i portalen. Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da, og får resten af betalingen for Pace tilbage.\n\n%s\n\n%s\n%s\n\nBetingelserne i din ordrebekræftelse gælder.\n\n%s",
+			quote.Selected.Title(lang), quote.StartsLabel(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), paceReceiptNote(lang, true), paceChangeTerm(lang, true), project, mailContact(lang))
 	}
 	return "Your project is complete and Pace is starting", fmt.Sprintf(
 		"Your project is marked complete. The %s you ordered with it therefore starts on 1 %s. You pay nothing for Pace before then.\n\n"+
 			"Pace costs %s a month including VAT. With hosting and any other add-ons, the monthly total is %s including VAT.\n\n"+
-			"When you ordered, you asked for Pace to start on that date even if the withdrawal period has not ended. You can withdraw in the portal. If you withdraw after Pace has started, you pay for the work done before then and get back the rest of what you paid for Pace. Confirm in the portal that you received this email.\n\n%s\n%s\n\nThe terms in your order confirmation apply.\n\n%s",
-		quote.Selected.Title(lang), quote.StartsLabel(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), paceChangeTerm(lang, true), project, mailContact(lang))
+			"When you ordered, you asked for Pace to start on that date even if the withdrawal period has not ended. You can withdraw in the portal. If you withdraw after Pace has started, you pay for the work done before then and get back the rest of what you paid for Pace.\n\n%s\n\n%s\n%s\n\nThe terms in your order confirmation apply.\n\n%s",
+		quote.Selected.Title(lang), quote.StartsLabel(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), paceReceiptNote(lang, true), paceChangeTerm(lang, true), project, mailContact(lang))
 }
 
 // paceChoiceTerm states, beside the price of a Pace chosen at checkout, when it

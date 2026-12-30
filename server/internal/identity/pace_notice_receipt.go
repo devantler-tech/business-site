@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words Startdatoen fristen modtagelsen mailen regner
+
 import (
 	"context"
 	"net/http"
@@ -8,6 +10,22 @@ import (
 
 	"github.com/jackc/pgx/v5"
 )
+
+// Only agreements made before early starts wait for the withdrawal period.
+func paceReceiptNote(lang string, earlyStart bool) string {
+	if lang == "da" {
+		when := "Startdatoen er den samme med eller uden bekræftelse."
+		if !earlyStart {
+			when = "Pace begynder først, når fristen er udløbet."
+		}
+		return "Kun den, der bestilte Pace, kan bekræfte modtagelsen af e-mailen i portalen. Portalen regner fortrydelsesfristen på 14 dage fra bekræftelsen. " + when
+	}
+	when := "The start date stays the same with or without confirmation."
+	if !earlyStart {
+		when = "Pace starts only after the withdrawal period ends."
+	}
+	return "Only the person who ordered Pace can confirm receipt of the email in the portal. The portal counts the 14-day withdrawal period from that confirmation. " + when
+}
 
 // A recorded mail submission alone cannot start the withdrawal window. The
 // member who accepted the change explicitly acknowledges the original notice.

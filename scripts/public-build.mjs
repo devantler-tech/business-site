@@ -63,7 +63,7 @@ export function validateSelection(candidate,reference,options) {
     if (!selected.has(name) && bytes) {
       const html = bytes.toString();
       assert.match(html,/<meta name="robots" content="noindex">/);
-      assert.match(html,/<meta http-equiv="refresh" content="2;url=\/(?:da\/)?">/);
+      assert.match(html,/<meta http-equiv="refresh" content="0;url=\/(?:da\/)?">/);
       assert.ok(!/<(?:script|style|img|link\b[^>]*rel="stylesheet")\b/i.test(html),"Compatibility redirect must be inert");
       selected.set(name,bytes);
     }
@@ -115,11 +115,17 @@ export function promoteSelection(candidate,reference,target,options) {
   for (const [name,bytes] of selected) { const destination = resolve(target,name); mkdirSync(dirname(destination),{recursive:true}); writeFileSync(destination,bytes); }
 }
 
+/** Immediate, script-free fallback when the company pages are off. @param {string} prefix */
+export function companyRedirect(prefix) {
+  assert.ok(prefix === "" || prefix === "da/");
+  return `<!doctype html><html lang="${prefix?"da":"en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Devantler Tech</title><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=/${prefix}"><link rel="canonical" href="https://devantler.tech/${prefix}"></head><body><main><h1><a href="/${prefix}">Devantler Tech</a></h1></main></body></html>`;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   assert.equal(process.argv.length,3,"Public selection requires its caller's current build nonce");
   const reference = new Map(publicEntries().filter(path=>path.endsWith("/")).map(path=>[`${path.slice(1)}index.html`,Buffer.alloc(0)]));
   reference.set("404.html",Buffer.alloc(0));
   reference.set("da/404.html",Buffer.alloc(0));
-  for (const prefix of ["", "da/"]) if (!reference.has(`${prefix}company/index.html`)) reference.set(`${prefix}company/index.html`,Buffer.from(`<!doctype html><html lang="${prefix?"da":"en"}"><head><meta name="robots" content="noindex"><meta http-equiv="refresh" content="2;url=/${prefix}"><link rel="canonical" href="https://devantler.tech/${prefix}"></head><body><a href="/${prefix}">Devantler Tech</a></body></html>`));
+  for (const prefix of ["", "da/"]) if (!reference.has(`${prefix}company/index.html`)) reference.set(`${prefix}company/index.html`,Buffer.from(companyRedirect(prefix)));
   promoteSelection("web/build",reference,"dist",{nonce:process.argv[2],manifest:".generated/selected-public-artifact.json"});
 }

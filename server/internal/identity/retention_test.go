@@ -106,6 +106,7 @@ func TestRetentionPurgesFormerClientsAfterThreeYears(t *testing.T) {
 		}
 	}
 	for _, table := range []string{"portal_order_charges", "portal_invoice_mails", "portal_card_checkouts", "portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_card_money",
+		"portal_earlier_order_ends", "portal_earlier_card_cancellations",
 		"portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_order_addons", "portal_addon_ends", "portal_addon_removals"} {
 		var left int
 		if err := migrator.QueryRow(ctx, "SELECT count(*) FROM public."+table).Scan(&left); err != nil || left != 0 {
@@ -502,7 +503,7 @@ func TestRetentionWaitsForLiveSubscriptions(t *testing.T) {
 	migrator := migrationDB(t)
 	ctx := t.Context()
 	for _, seed := range []string{
-		`INSERT INTO portal_card_checkouts(order_id,purpose,session_id,url,expires_at,attempt,state,subscription_id) VALUES($1,'monthly','cs_test_live','https://checkout.stripe.invalid/live',clock_timestamp(),1,'paid','sub_live')`,
+		`INSERT INTO portal_card_checkouts(order_id,purpose,session_id,url,expires_at,attempt,state,subscription_id) VALUES($1,'monthly','cs_test_live','https://checkout.stripe.invalid/live',clock_timestamp(),2,'paid','sub_live')`,
 		`UPDATE portal_memberships SET revoked=true WHERE client_id=(SELECT client_id FROM portal_orders WHERE id=$1)`,
 	} {
 		if _, err := migrator.Exec(ctx, seed, order); err != nil {
