@@ -1,6 +1,6 @@
 package projectcode
 
-// cspell:words rediss serviceaccount
+// cspell:words npmjs rediss serviceaccount
 
 import (
 	"bytes"
@@ -76,6 +76,23 @@ func TestCheckDownloadsEveryListedProject(t *testing.T) {
 		if err := checked(t, trial.archive, trial.policy, trial.reached).Check(t.Context(), "fictional-policy"); !errors.Is(err, trial.want) {
 			t.Errorf("%s gave %v, want %v", name, err, trial.want)
 		}
+	}
+}
+
+func TestDailyCheckUsesTheHandoverRulesForNPMSettings(t *testing.T) {
+	for _, trial := range []struct {
+		name, settings string
+		want           error
+	}{
+		{"registry only", "registry=https://registry.npmjs.org/\n", nil},
+		{"registry login", "//registry.npmjs.org/:_authToken=fictional\n", StepCredentials},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			archive := fixtureArchive(t, fixtureFile{"top/.npmrc", trial.settings})
+			if err := checked(t, archive, fixturePolicy, fixtureReached).Check(t.Context(), "fictional-policy"); !errors.Is(err, trial.want) {
+				t.Fatalf("the daily check returned %v, want %v", err, trial.want)
+			}
+		})
 	}
 }
 

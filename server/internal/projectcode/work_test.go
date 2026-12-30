@@ -64,6 +64,7 @@ func workClient(t *testing.T) (*Client, map[string][]byte) {
   ]`),
 		refPath + "head":           []byte(`{"ref":"refs/pull/42/head","object":{"type":"commit","sha":"` + changeHead + `"}}`),
 		refPath + "merge":          []byte(`{"ref":"refs/pull/42/merge","object":{"type":"commit","sha":"` + mergeHead + `"}}`),
+		"pulls/42":                 nil,
 		"git/commits/" + mergeHead: []byte(`{"sha":"` + mergeHead + `","parents":[{"sha":"` + fixtureRevision + `"},{"sha":"` + changeHead + `"}],"message":"internal discussion"}`),
 		"compare/" + fixtureRevision + "..." + branchHead + "?per_page=1": []byte(`{"status":"diverged","ahead_by":1,"base_commit":{"sha":"` + fixtureRevision + `"}}`),
 		"compare/" + fixtureRevision + "..." + changeHead + "?per_page=1": []byte(`{"status":"ahead","ahead_by":1,"base_commit":{"sha":"` + fixtureRevision + `"}}`),
@@ -155,6 +156,64 @@ func TestADeliveredChangeIsNotLeftOut(t *testing.T) {
 	}
 }
 
+func TestSquashMergedWorkIsAlreadyDelivered(t *testing.T) {
+	for _, trial := range []struct {
+		name        string
+		branchAlive bool
+		inDefault   bool
+	}{
+		{"branch still exists", true, true},
+		{"branch was removed", false, true},
+		{"merge only reached another base", true, false},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			client, rows := workClient(t)
+			rows[refPath+"merge"] = nil
+			rows["pulls/42"] = []byte(`{"number":42,"state":"closed","merged":true,"merge_commit_sha":"` + mergeHead +
+				`","base":{"repo":{"full_name":"` + fixtureRepository + `"}},"head":{"sha":"` + changeHead + `"}}`)
+			state, ahead := "behind", "0"
+			if !trial.inDefault {
+				state, ahead = "ahead", "1"
+			}
+			rows["compare/"+fixtureRevision+"..."+mergeHead+"?per_page=1"] = []byte(`{"status":"` + state +
+				`","ahead_by":` + ahead + `,"base_commit":{"sha":"` + fixtureRevision + `"}}`)
+			branch := ""
+			if trial.branchAlive {
+				branch = `,{"name":"customer-fix","commit":{"sha":"` + changeHead + `"}}`
+			} else {
+				rows[refPath+"head"] = nil
+			}
+			rows[branchPage] = []byte(`[{"name":"main","commit":{"sha":"` + fixtureRevision + `"}}` + branch + `]`)
+			_, head, work, omitted, err := client.ExportWithWork(t.Context(), fixtureRepository, []string{paidRequest}, []int{42})
+			if err != nil || head != fixtureRevision || len(work) != 0 || omitted == trial.inDefault {
+				t.Fatal("squash evidence did not match what the pinned default contains")
+			}
+		})
+	}
+}
+
+func TestDependencyBranchesDoNotMakeHandoverIncomplete(t *testing.T) {
+	client, rows := workClient(t)
+	rows[branchPage] = []byte(`[
+  {"name":"main","commit":{"sha":"` + fixtureRevision + `"}},
+  {"name":"dependabot/go_modules/patch","commit":{"sha":"` + branchHead + `"}},
+  {"name":"renovate/patch","commit":{"sha":"` + otherHead + `"}}
+  ]`)
+	_, head, work, omitted, err := client.ExportWithWork(t.Context(), fixtureRepository, []string{paidRequest}, nil)
+	if err != nil || head != fixtureRevision || len(work) != 0 || omitted {
+		t.Fatal("dependency branches made the handover incomplete")
+	}
+}
+
+func TestRejectedSnapshotStillUsesItsReadBudget(t *testing.T) {
+	client, _ := workClient(t)
+	source := workSource{client, fixtureToken, "/repos/" + fixtureRepository + "/", fixtureRevision, 8}
+	body, err := source.get(t.Context(), "zipball/"+branchHead, maxArchive)
+	if !errors.Is(err, ErrUnavailable) || body != nil || source.remaining != -1 {
+		t.Fatal("the oversized response was not counted against the shared read budget")
+	}
+}
+
 func TestWorkBranchNeedsPaymentAndUnmergedChanges(t *testing.T) {
 	client, rows := workClient(t)
 	delete(rows, "zipball/"+branchHead)
@@ -201,7 +260,7 @@ func specialArchive(t *testing.T, mode fs.FileMode) []byte {
 	return data.Bytes()
 }
 
-func TestUnsafeWorkRefusesTheWholeDownload(t *testing.T) {
+func TestUnsafeWorkDoesNotRefuseTheDefaultDownload(t *testing.T) {
 	sensitive := fixtureArchive(t, fixtureFile{"work/file", "-----BEGIN " + "PRIVATE KEY-----"})
 	for name, body := range map[string][]byte{
 		"credential":       sensitive,
@@ -216,8 +275,12 @@ func TestUnsafeWorkRefusesTheWholeDownload(t *testing.T) {
 			client, rows := workClient(t)
 			rows["zipball/"+branchHead] = body
 			data, head, work, omitted, err := client.ExportWithWork(t.Context(), fixtureRepository, []string{paidRequest}, nil)
-			if err != ErrUnavailable || data != nil || head != "" || work != nil || omitted {
-				t.Fatal("returned a partial archive, receipt or private diagnostic")
+			if err != nil || head != fixtureRevision || len(work) != 0 || !omitted {
+				t.Fatal("the unfinished branch should be omitted and the default retained")
+			}
+			files := exportedFiles(t, data)
+			if len(files) != 2 || !strings.Contains(files[0].body, "left out") || files[1].body != "delivered" {
+				t.Fatal("the archive did not record the omission and retain delivered code")
 			}
 		})
 	}

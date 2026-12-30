@@ -69,15 +69,25 @@ func (c *Client) Check(ctx context.Context, policy string) error {
 		return StepAccess
 	}
 	for _, repository := range reached {
-		archive, _, err := c.Export(ctx, repository.Name)
-		if err != nil {
-			return StepCode
-		}
-		if err := checkArchive(ctx, archive); err != nil {
+		if err := c.checkDefaultSnapshot(ctx, repository.Name); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (c *Client) checkDefaultSnapshot(ctx context.Context, repository string) error {
+	if !repositoryName.MatchString(repository) || !c.takeTurn(ctx) {
+		return StepCode
+	}
+	defer c.releaseTurn()
+	token, revision, err := c.begin(ctx, repository)
+	if err != nil {
+		return StepCode
+	}
+	source := workSource{c, token, "/repos/" + repository + "/", revision, maxArchive}
+	_, _, _, err = source.pack(ctx, nil, false)
+	return err
 }
 
 type reachedRepository struct {
