@@ -56,7 +56,9 @@ func (q *queueFixture) feature(t *testing.T, order string, sent time.Time) strin
 
 func paceQueueFlags() map[string]memprovider.InMemoryFlag {
 	flags := queueFlags()
-	flags["portal-pace-work"] = memprovider.InMemoryFlag{Key: "portal-pace-work", State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+	for _, key := range []string{"portal-pace-work", "portal-pace-unattended"} {
+		flags[key] = memprovider.InMemoryFlag{Key: key, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+	}
 	return flags
 }
 
@@ -95,8 +97,10 @@ func TestWorkLeaseServesReleasedPaceFeaturesInOrder(t *testing.T) {
 		q.releaseFeature(t, "recorded", feature, 0)
 	}
 
-	setEligibilityFlags(t, q.browserFixture, queueFlags())
-	q.idle(t, "a feature without the pace setting")
+	setEligibilityFlags(t, q.browserFixture, without(paceQueueFlags(), "portal-pace-work"))
+	q.idle(t, "a feature without Pace work enabled")
+	setEligibilityFlags(t, q.browserFixture, without(paceQueueFlags(), "portal-pace-unattended"))
+	q.idle(t, "a released feature without unattended work enabled")
 	setEligibilityFlags(t, q.browserFixture, without(paceQueueFlags(), "portal-proposals"))
 	if q.svc.workClassReady(t.Context(), workFeature) {
 		t.Fatal("features are open while the operator cannot review them")

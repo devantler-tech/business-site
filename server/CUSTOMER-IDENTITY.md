@@ -473,6 +473,25 @@ before committing; responses recheck it after audit recording. Policy changes re
 restart, and already issued tokens remain bounded by their five-minute expiry. Source tests
 do not prove that the platform has provisioned or activated a machine identity.
 
+### Client-work callers
+
+The four worker actions live under `/portal/operator/api/work/v1` and use the same
+audit admission and response checks as the operator API. A worker signs a JWT with
+its own Ed25519 key. The server verifies the exact issuer, sole audience, subject
+and expiry against `PORTAL_WORKER_SUBJECTS`. Proofs last at most five minutes.
+The optional setting is a JSON list of `issuer`, `audience`, `subject`,
+`public_key` and `grants` registrations. Use a PEM public key for each worker,
+an issuer distinct from the portal broker and an audience distinct from browser
+sign-in. Removing a registration and restarting revokes that identity.
+
+Grant `work.claim`, `work.current`, `work.renew` and `work.release` separately.
+Browser sessions and administrative JWTs cannot use these calls. Worker JWTs
+cannot use administrative routes. Claims let the server choose the next item.
+Renewal and release name the returned fence, latest event and an idempotency
+key, and can write only private notes. A readiness report remains subject to
+operator verification. Neither a public-key setting nor the source API enables
+the default-off queue or any of its work classes.
+
 ### Agent page views
 
 A machine dedicated to viewing pages has the `portal.view` grant and nothing else. It is the

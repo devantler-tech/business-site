@@ -1,0 +1,196 @@
+package identity
+
+// cspell:words Algs
+
+import (
+	"context"
+	"crypto"
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"io"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/coreos/go-oidc/v3/oidc"
+)
+
+const (
+	workerClaimAction   = "work.claim"
+	workerCurrentAction = "work.current"
+	workerRenewAction   = "work.renew"
+	workerReleaseAction = "work.release"
+	workerTokenLifetime = 5 * time.Minute
+)
+
+func isWorkerAction(action string) bool {
+	switch action {
+	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction:
+		return true
+	}
+	return false
+}
+
+// Match the queue actor's identity so registrations cannot share a lease owner.
+type workerIdentity struct {
+	issuer, subject string
+}
+
+type workerRegistration struct {
+	audience string
+	verifier *oidc.IDTokenVerifier
+	grants   map[string]bool
+}
+
+type workerAccess struct {
+	registrations map[workerIdentity]workerRegistration
+}
+
+type workerPolicyEntry struct {
+	Issuer    string   `json:"issuer"`
+	Audience  string   `json:"audience"`
+	Subject   string   `json:"subject"`
+	PublicKey string   `json:"public_key"`
+	Grants    []string `json:"grants"`
+}
+
+func (entry *workerPolicyEntry) UnmarshalJSON(raw []byte) error {
+	decoder, err := newPolicyObjectDecoder(raw)
+	if err != nil {
+		return err
+	}
+	fields := map[string]any{
+		"issuer": &entry.Issuer, "audience": &entry.Audience, "subject": &entry.Subject,
+		"public_key": &entry.PublicKey, "grants": &entry.Grants,
+	}
+	for decoder.More() {
+		key, err := decoder.Token()
+		name, _ := key.(string)
+		field, found := fields[name]
+		if err != nil || !found || decoder.Decode(field) != nil {
+			return ErrDenied
+		}
+		delete(fields, name)
+	}
+	end, err := decoder.Token()
+	if err != nil || end != json.Delim('}') || len(fields) != 0 {
+		return ErrDenied
+	}
+	return nil
+}
+
+// ValidateWorkers checks the optional public worker policy before startup opens dependencies.
+func ValidateWorkers(brokerIssuer, browserAudience, raw string) error {
+	_, err := parseWorkers(brokerIssuer, browserAudience, raw)
+	return err
+}
+
+func parseWorkers(brokerIssuer, browserAudience, raw string) (*workerAccess, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	if brokerIssuer == "" || browserAudience == "" || len(raw) > 16384 || !utf8.ValidString(raw) {
+		return nil, ErrDenied
+	}
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	var entries []workerPolicyEntry
+	if decoder.Decode(&entries) != nil || decoder.Decode(new(any)) != io.EOF || entries == nil || len(entries) > 10 {
+		return nil, ErrDenied
+	}
+	if len(entries) == 0 {
+		return nil, nil
+	}
+	access := &workerAccess{registrations: make(map[workerIdentity]workerRegistration, len(entries))}
+	keys := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		identity := workerIdentity{entry.Issuer, entry.Subject}
+		if _, duplicate := access.registrations[identity]; duplicate || entry.Issuer == brokerIssuer || entry.Audience == browserAudience ||
+			!validWorkerIdentifier(entry.Issuer, 512) || !validWorkerIdentifier(entry.Audience, 256) || !validWorkerIdentifier(entry.Subject, 512) || entry.Grants == nil {
+			return nil, ErrDenied
+		}
+		key, err := workerPublicKey(entry.PublicKey)
+		if err != nil || keys[string(key)] {
+			return nil, ErrDenied
+		}
+		keys[string(key)] = true
+		grants := make(map[string]bool, len(entry.Grants))
+		for _, action := range entry.Grants {
+			if !isWorkerAction(action) || grants[action] {
+				return nil, ErrDenied
+			}
+			grants[action] = true
+		}
+		verifier := oidc.NewVerifier(entry.Issuer, &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{key}}, &oidc.Config{
+			ClientID: entry.Audience, SupportedSigningAlgs: []string{"EdDSA"},
+		})
+		access.registrations[identity] = workerRegistration{entry.Audience, verifier, grants}
+	}
+	return access, nil
+}
+
+func validWorkerIdentifier(value string, limit int) bool {
+	return value != "" && len(value) <= limit && !strings.ContainsFunc(value, func(r rune) bool {
+		return r == utf8.RuneError || unicode.IsControl(r) || unicode.IsSpace(r)
+	})
+}
+
+func workerPublicKey(raw string) (ed25519.PublicKey, error) {
+	raw = strings.TrimSpace(raw)
+	// pem.Decode can skip earlier text or malformed blocks. Require one block at the start.
+	firstLine, _, _ := strings.Cut(raw, "\n")
+	if strings.TrimSuffix(firstLine, "\r") != "-----BEGIN PUBLIC KEY-----" || strings.Count(raw, "-----BEGIN ") != 1 {
+		return nil, ErrDenied
+	}
+	block, rest := pem.Decode([]byte(raw))
+	if block == nil || block.Type != "PUBLIC KEY" || len(block.Headers) != 0 || len(rest) != 0 {
+		return nil, ErrDenied
+	}
+	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
+	key, ok := parsed.(ed25519.PublicKey)
+	if err != nil || !ok {
+		return nil, ErrDenied
+	}
+	return key, nil
+}
+
+// Only a registered worker's static public key can admit this token.
+func (access *workerAccess) verify(ctx context.Context, raw string) (Principal, error) {
+	if access == nil || raw == "" || len(raw) > 16384 || ctx.Err() != nil {
+		return Principal{}, ErrDenied
+	}
+	for identity, registration := range access.registrations {
+		token, err := registration.verifier.Verify(ctx, raw)
+		if err != nil || token.Issuer != identity.issuer || token.Subject != identity.subject ||
+			len(token.Audience) != 1 || token.Audience[0] != registration.audience || token.Nonce != "" {
+			continue
+		}
+		var claims struct {
+			IssuedAt        int64  `json:"iat"`
+			Expiry          int64  `json:"exp"`
+			NotBefore       int64  `json:"nbf"`
+			AuthorizedParty string `json:"azp"`
+		}
+		if token.Claims(&claims) != nil {
+			return Principal{}, ErrDenied
+		}
+		issuedAt, expires := time.Unix(claims.IssuedAt, 0), time.Unix(claims.Expiry, 0)
+		now := time.Now()
+		if claims.IssuedAt <= 0 || issuedAt.After(now) || !now.Before(expires) || expires.Sub(issuedAt) > workerTokenLifetime ||
+			claims.NotBefore > now.Unix() || (claims.AuthorizedParty != "" && claims.AuthorizedParty != registration.audience) || ctx.Err() != nil {
+			return Principal{}, ErrDenied
+		}
+		return Principal{issuer: identity.issuer, subject: identity.subject, audience: registration.audience, expires: expires}, nil
+	}
+	return Principal{}, ErrDenied
+}
+
+func (access *workerAccess) allowed(ctx context.Context, p Principal, action string) bool {
+	if access == nil || ctx.Err() != nil || !time.Now().Before(p.expires) || !isWorkerAction(action) {
+		return false
+	}
+	registration, found := access.registrations[workerIdentity{p.issuer, p.subject}]
+	return found && registration.audience == p.audience && registration.grants[action]
+}

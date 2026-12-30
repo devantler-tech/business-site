@@ -44,6 +44,7 @@ type Config struct {
 	customerRemoval customerRemovalConfig
 	// Machine policy contains public identities and action grants, never credentials.
 	agentAudience, agentSubjects string
+	workerSubjects               string
 	// publicSite is the public website a portal on its own host links back to.
 	publicSite     string
 	orderTerms     webapp.TermsSnapshot
@@ -222,6 +223,10 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	if identity.ValidateAgents(c.issuer, c.client, agentAudience, agentSubjects) != nil {
 		return Config{}, ErrConfig
 	}
+	workerSubjects := getenv("PORTAL_WORKER_SUBJECTS")
+	if (count == 0 && workerSubjects != "") || identity.ValidateWorkers(c.issuer, c.client, workerSubjects) != nil {
+		return Config{}, ErrConfig
+	}
 	if count == 0 {
 		if c.previewDatabase != "" {
 			return Config{}, ErrConfig
@@ -239,6 +244,7 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	c.customers, c.codeIdentity = customers, codeIdentity
 	c.customerRemoval = removal
 	c.agentAudience, c.agentSubjects = agentAudience, agentSubjects
+	c.workerSubjects = workerSubjects
 	issuer, err := url.Parse(c.issuer)
 	if err != nil || issuer.Scheme != "https" || issuer.Host == "" || issuer.User != nil || issuer.RawQuery != "" || issuer.Fragment != "" {
 		return Config{}, ErrConfig
@@ -342,6 +348,12 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	}
 	if c.agentAudience != "" {
 		if err := foundation.LinkAgents(startup, c.agentAudience, c.agentSubjects); err != nil {
+			pool.Close()
+			return nil, closed, ErrConfig
+		}
+	}
+	if c.workerSubjects != "" {
+		if err := foundation.LinkWorkers(c.workerSubjects); err != nil {
 			pool.Close()
 			return nil, closed, ErrConfig
 		}

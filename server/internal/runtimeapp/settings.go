@@ -65,6 +65,7 @@ var projectedPortalSettings = []string{
 	"PORTAL_ACCOUNT_REMOVAL_JOURNAL_PROJECTION_FILE",
 	// Public machine identities and exact grants; no client secret is read here.
 	"PORTAL_AGENT_AUDIENCE", "PORTAL_AGENT_SUBJECTS",
+	"PORTAL_WORKER_SUBJECTS",
 }
 
 // inheritedPortalSettings are every setting ReadConfig and the activation
