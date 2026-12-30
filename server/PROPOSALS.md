@@ -260,6 +260,8 @@ funds, worker claims and API/MCP execution separate from draft preparation.
 Generated drafts (#552) come from `internal/identity/offerings.json` and post the
 ordinary proposal form; keep that file equal to the public offer copy and prices
 (`scripts/proposal-offerings.test.mjs`). Requests outside the offerings are priced by hand.
+Every generated offer for a new project ends with `projectStop`: what the customer gets, and pays, if we
+have to stop early. An application that already runs has no project to stop, so its offer leaves it out.
 Before sharing, the operator page points out an offer with hosting that lacks the `hostingEnd`
 text in that file. It is a reminder, never a hold.
 

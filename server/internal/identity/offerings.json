@@ -168,9 +168,13 @@
     "en": "Optional hosting covers operation, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price. Pace is a separate monthly add-on for developing new features of any size for a hosted project. Your tier helps determine priority. Individual features have no fixed delivery date. If a request would raise your hosting price, I’ll show you the new monthly total. I’ll wait for your approval before starting work on the change or charging the higher price.",
     "da": "Valgfri hosting dækker drift, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse til en fast månedspris. Pace er et særskilt månedligt tilvalg til udvikling af nye funktioner i alle størrelser til et hostet projekt. Dit tempo har betydning for prioriteringen. Der er ingen fast leveringsdato for den enkelte funktion. Hvis et ønske øger din hostingpris, får du oplyst den nye samlede månedspris. Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris."
   },
+  "projectStop": {
+    "en": "If I have to stop before the project is finished, because the law or another obligation of mine requires it: I tell you at once, and you get what has been made, including the code. You pay only for the part you can use, and I refund the rest.",
+    "da": "Hvis jeg må stoppe, før projektet er færdigt, fordi loven eller en anden forpligtelse, jeg har, kræver det: Jeg siger til med det samme, og du får det, der er lavet, også koden. Du betaler kun for den del, du kan bruge, og får resten tilbage."
+  },
   "hostingEnd": {
-    "en": "If hosting ends: your content and code as a zip file, at no cost. If I end it, you get at least one month’s written notice, to the end of a month. The notice can be shorter if the law requires it or if you seriously breach the agreement.",
-    "da": "Hvis hostingen ophører: dit indhold og din kode som en zip-fil uden beregning. Opsiger jeg den, får du mindst én måneds skriftligt varsel til udgangen af en måned. Varslet kan være kortere, hvis loven kræver det, eller hvis du groft bryder aftalen."
+    "en": "If hosting ends: your content and code as a zip file, at no cost. If I end it, you get at least one month’s written notice, to the end of a month. The notice can be shorter if the law or another obligation of mine requires it, or if you seriously breach the agreement. I then give at least seven days’ notice whenever I can.",
+    "da": "Hvis hostingen ophører: dit indhold og din kode som en zip-fil uden beregning. Opsiger jeg den, får du mindst én måneds skriftligt varsel til udgangen af en måned. Varslet kan være kortere, hvis loven eller en anden forpligtelse, jeg har, kræver det, eller hvis du groft bryder aftalen. Så giver jeg mindst syv dages varsel, når jeg kan."
   },
   "vat": {
     "en": "Prices include 25% Danish VAT.",
