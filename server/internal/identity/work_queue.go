@@ -56,6 +56,7 @@ type workLease struct {
 	Instruction                    string
 	Notes                          []string
 	DeliveryProblem                *workerapi.DeliveryProblem
+	Answers                        []string // untrusted customer replies, never operator instructions
 }
 
 // workRenewal and workRelease name the window the caller holds and the latest event it
@@ -150,9 +151,13 @@ func (c workCall) attempt(ctx context.Context, run func(pgx.Tx) (*workLease, err
 	if err != nil {
 		return nil, err
 	}
+	if err := c.attachAnswers(ctx, tx, lease); err != nil {
+		return nil, err
+	}
 	ready := func(ctx context.Context) bool {
 		return c.workQueueReady(ctx) && (lease == nil || (c.workClassReady(ctx, lease.Class) &&
-			(!lease.Reviewed || c.workReviewReady(ctx)) && (lease.DeliveryProblem == nil || c.deliveryReady(ctx))))
+			(!lease.Reviewed || c.workReviewReady(ctx)) && (lease.DeliveryProblem == nil || c.deliveryReady(ctx)) &&
+			(len(lease.Answers) == 0 || c.questionsReady(ctx))))
 	}
 	check := func(ctx context.Context) error { return c.check(ctx, tx) }
 	// A window that ended during the last checks is neither recorded nor answered.
@@ -451,8 +456,8 @@ func readWorkLease(ctx context.Context, query queryRower, worker string) (*workL
 }
 
 // currentWork returns the caller's own open window, so a restarted worker finds it. It
-// ordinarily needs no class. A customer's delivery report also requires
-// the delivery and class switches through the final access check.
+// ordinarily needs no class. Customer replies and reports also require
+// their own switches and the class through the final access check.
 func (s *Foundation) currentWork(ctx context.Context, p Principal, check workCheck) (*workLease, error) {
 	ctx, cancel, call, err := s.beginWork(ctx, p, check)
 	if err != nil {
@@ -462,7 +467,10 @@ func (s *Foundation) currentWork(ctx context.Context, p Principal, check workChe
 	var current *workLease
 	if _, err := call.attempt(ctx, func(tx pgx.Tx) (_ *workLease, err error) {
 		current, err = readWorkLease(ctx, tx, call.worker)
-		if current != nil && current.DeliveryProblem != nil {
+		if err == nil {
+			err = call.attachAnswers(ctx, tx, current)
+		}
+		if current != nil && (current.DeliveryProblem != nil || len(current.Answers) > 0) {
 			return current, err
 		}
 		return nil, err
@@ -555,6 +563,9 @@ func (s *Foundation) releaseWork(ctx context.Context, p Principal, input workRel
 			if lease.Event != input.Event || !s.workClassReady(ctx, lease.Class) || (lease.Reviewed && !s.workReviewReady(ctx)) {
 				return workChanged
 			}
+			if err := call.readLeaseAnswers(ctx, s.pool, lease); err != nil {
+				return err
+			}
 			requestHash = workRequestDigest(lease)
 			proof, reason = s.verifyWorkProof(ctx, lease, call.worker, input)
 		}
@@ -576,8 +587,13 @@ func (s *Foundation) releaseWork(ctx context.Context, p Principal, input workRel
 			if err != nil {
 				return nil, err
 			}
-			if delivery && held != nil && requestHash != workRequestDigest(held) {
-				return nil, workChanged
+			if delivery && held != nil {
+				if err := call.readLeaseAnswers(ctx, tx, held); err != nil {
+					return nil, err
+				}
+				if requestHash != workRequestDigest(held) {
+					return nil, workChanged
+				}
 			}
 			query = `SELECT public.portal_release_work_checked($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''),$8)`
 			args = append(args, revision)

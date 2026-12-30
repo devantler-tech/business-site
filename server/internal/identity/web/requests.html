@@ -79,6 +79,7 @@
 <div class="project-next">
   <div><h2>{{.ReceiptStage}}</h2>{{template "monthly-payment" .}}</div>
   {{if .AwaitingDelivery}}<a class="button" href="#work-delivery">{{.Words "Check your project" "Tjek dit projekt"}}</a>
+  {{else if .AwaitingQuestion}}<a class="button" href="#work-questions">{{.Words "Answer the question" "Svar på spørgsmålet"}}</a>
   {{else if and .BillingEnabled (eq .Progress.Status "awaiting-payment")}}<a class="button" href="#order-payment">{{.Words "See payments" "Se betalinger"}}</a>
   {{else if .Progress.Answerable}}<a class="button" href="#project-progress">{{.Words "Reply" "Svar"}}</a>
   {{else if .Progress.Website}}<a class="button" href="{{.Progress.Website.Address}}" rel="noreferrer">{{.Words "Visit website" "Se hjemmeside"}}</a>
@@ -88,7 +89,8 @@
 </div>
 <nav class="project-tabs" aria-label="{{.Words `Project` `Projekt`}}">
   <a href="#project">{{.Words "Project" "Projekt"}}</a>{{if .Deliveries}}
-  <a href="#work-delivery">{{.Words "What changed" "Det har vi ændret"}}</a>{{end}}
+  <a href="#work-delivery">{{.Words "What changed" "Det har vi ændret"}}</a>{{end}}{{if .Questions.Rows}}
+  <a href="#work-questions">{{.Words "Questions and answers" "Spørgsmål og svar"}}</a>{{end}}
   {{if $tracking}}<a href="#project-progress">{{.Words "Updates" "Status"}}</a>{{end}}
   {{if $feedback}}<a href="#project-feedback">Feedback</a>{{end}}
   {{if $website}}<a href="#hosted-website">{{.Words "Website" "Hjemmeside"}}</a>{{end}}
@@ -101,7 +103,8 @@
 <div class="project-views">
 {{else if not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering)}}<h2>{{.ReceiptStage}}</h2>{{end}}
 {{- if .Deliveries}}{{template "customer-deliveries" .}}{{end}}
-{{- if not $ordered}}{{template "work-replies" .}}{{end}}{{- if and $featureReceipt (not .Request.Closed) (not .WorkReplies) (not .Deliveries)}}
+{{- if .Questions.Rows}}{{template "work-questions" .}}{{end}}
+{{- if not $ordered}}{{template "work-replies" .}}{{end}}{{- if and $featureReceipt (not .Request.Closed) (not .WorkReplies) (not .Deliveries) (not .Questions.Rows)}}
 {{- if .ReportFaults}}
 <p>{{if eq .Lang "da"}}Hosting dækker fejl i det, vi har aftalt. Nye funktioner kræver Pace eller et særskilt tilbud.{{else}}Hosting covers faults in the work we agreed on. New features need Pace or a separate proposal.{{end}}</p>
 {{- else}}
@@ -169,7 +172,7 @@
 {{template "billing-end-reviews" .}}
 {{end}}
 <div class="project-pane" id="project" tabindex="-1" data-first="{{if not (or $pay $pace)}}yes{{end}}">
-{{template "work-replies" .}}{{if and .PaceProject (not .AwaitingDelivery)}}<p>{{template "project-change" .}}</p>{{end}}
+{{template "work-replies" .}}{{if and .PaceProject (not .AwaitingDelivery) (not .AwaitingQuestion)}}<p>{{template "project-change" .}}</p>{{end}}
 {{template "order-material" .}}
 <details class="order-history order-terms"><summary>{{.Words "Request and proposal history" "Forespørgsel og tidligere tilbud"}}</summary>
 {{end -}}
@@ -1181,5 +1184,53 @@
   </details>
   {{end}}
   {{end}}
+</section>
+{{end -}}
+
+{{define "work-questions" -}}
+{{/* cspell:words agenten spørgsmål spørger spørgsmålet stoppet svar afventer påmindelsen ansvarlige adgangskoder følsomme oplysninger bedt grænsen nået genoptag teksten godkendte sagen afsluttet */ -}}
+{{$da := eq .Lang "da"}}{{$operator := .Questions.Operator}}
+<section {{if not $operator}}class="project-pane" tabindex="-1" {{end}}id="work-questions" aria-labelledby="questions-title">
+  <h2 id="questions-title">{{if $da}}Spørgsmål og svar{{else}}Questions and answers{{end}}</h2>
+  <ol class="request-list">{{range .Questions.Rows}}
+    <li>
+      <time datetime="{{.Asked.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Asked.UTC $.Lang}}</time>
+      {{if .Question}}<p>{{if $da}}Devantler Techs AI-agent spørger{{else}}Devantler Tech’s AI agent asks{{end}}</p><p class="request-brief" lang="{{.Lang}}"><strong>{{.Question}}</strong></p>{{end}}
+      {{if .Answer}}<strong>{{if $da}}Svar modtaget{{else}}Answer received{{end}}</strong>{{end}}
+      {{with .Answered}}<time datetime="{{.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .UTC $.Lang}}</time>{{end}}
+      {{if .Answer}}<p class="request-brief">{{.Answer}}</p>
+      {{else if .Answered}}<p>{{if $da}}Der er bedt om hjælp fra den ansvarlige for projektet.{{else}}Help was requested from the person responsible for this project.{{end}}</p>
+      {{else if eq .State "blocked"}}<p>{{if $da}}Spørgsmålet blev stoppet.{{else}}Question blocked.{{end}} {{.StopReason $.Lang}}</p>
+      {{else if eq .State "limit"}}<p>{{if $da}}Grænsen på tre spørgsmål er nået.{{else}}The agent has reached the limit of three questions.{{end}}</p>
+      {{else if eq .State "waiting"}}
+        {{if .Reminded}}<p>{{if $operator}}{{if $da}}Afventer stadig kundens svar efter påmindelsen.{{else}}Waiting for the customer after the reminder.{{end}}{{else if $da}}Vi venter stadig på dit svar.{{else}}We’re still waiting for your answer.{{end}}</p>{{end}}
+        {{if and (not $operator) (not $.AwaitingDelivery)}}
+        <form class="request-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="lang" value="{{$.Lang}}">
+          <input type="hidden" name="question_event" value="{{.Event}}">
+          <label>{{if $da}}Dit svar til AI-agenten (højst 1.000 tegn){{else}}Your reply to the AI agent (up to 1,000 characters){{end}}
+          <textarea name="details" required rows="3" maxlength="2000" data-character-limit="1000"></textarea></label>
+          <p>{{if $da}}Skriv ikke adgangskoder eller følsomme oplysninger.{{else}}Leave out passwords and sensitive information.{{end}}</p>
+          <button type="submit" name="outcome" value="answer">{{if $da}}Send svar{{else}}Send answer{{end}}</button>
+        </form>
+        <form class="request-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="lang" value="{{$.Lang}}">
+          <input type="hidden" name="question_event" value="{{.Event}}">
+          <button type="submit" class="operator-secondary" name="outcome" value="maintainer">{{if $da}}Spørg den ansvarlige for projektet i stedet{{else}}Ask the person responsible for my project instead{{end}}</button>
+        </form>
+        {{end}}
+      {{else if eq .State "changed"}}<p>{{if $da}}Spørgsmålet er afsluttet.{{else}}This question is closed.{{end}}</p>{{end}}
+      {{if and $operator .Paused}}
+      <form class="operator-form" method="post" action="{{root}}/operator/requests/{{.Request}}/question">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="lang" value="{{$.Lang}}">
+        <input type="hidden" name="question_event" value="{{.Latest}}">
+        <button type="submit" name="outcome" value="resume">{{if $da}}Afslut spørgsmålet og genoptag arbejdet{{else}}Close the question and resume work{{end}}</button>
+      </form>
+      {{end}}
+    </li>
+  {{end}}</ol>
 </section>
 {{end -}}

@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words spørgsmålet
+
 import "strconv"
 
 // These are local destinations in the already authorized document. A fragment
@@ -40,6 +42,8 @@ func (p triagePageData) ProjectStep() projectStep {
 		return step(state, "work-answer", "Answer question", "Svar på spørgsmål")
 	case len(p.WorkStops) > 0:
 		return step(state, "project", "Read request", "Læs forespørgsel")
+	case len(p.Questions.Open()) > 0:
+		return step(state, "work-questions", "Review question", "Se spørgsmålet")
 	case p.hasOpenDelivery():
 		return step(state, "work-delivery", "Check delivery", "Tjek levering")
 	case work.Feedback != nil && work.Feedback.Open():
@@ -105,7 +109,7 @@ func (p triagePageData) hasOpenDelivery() bool {
 
 func (p triagePageData) HasProjectWork() bool {
 	w := p.Progress
-	return len(p.Deliveries) > 0 || p.CanDeliver() || p.WorkReviewEnabled || p.IncludedTasksEnabled || w.Key != "" || w.HasActivity() || w.Confirmable != nil || w.RepositoryEditable || w.CodeHandoff != nil || w.ContentStatus != "" || w.Website != nil || w.Feedback != nil
+	return len(p.Questions.Rows) > 0 || len(p.Deliveries) > 0 || p.CanDeliver() || p.WorkReviewEnabled || p.IncludedTasksEnabled || w.Key != "" || w.HasActivity() || w.Confirmable != nil || w.RepositoryEditable || w.CodeHandoff != nil || w.ContentStatus != "" || w.Website != nil || w.Feedback != nil
 }
 
 // Only select from the stops the maintainer may still answer. An old link

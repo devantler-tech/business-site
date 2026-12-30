@@ -72,6 +72,10 @@ func workRequestDigest(lease *workLease) string {
 	if problem := lease.DeliveryProblem; problem != nil {
 		fields = append(fields, "delivery-problem", strconv.FormatInt(problem.Event, 10), problem.Details)
 	}
+	if len(lease.Answers) > 0 {
+		fields = append(fields, "customer-answers")
+		fields = append(fields, lease.Answers...)
+	}
 	body, _ := json.Marshal(fields) // A slice of strings always encodes.
 	return workProofDigest(string(body))
 }

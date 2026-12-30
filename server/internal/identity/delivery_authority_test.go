@@ -8,16 +8,22 @@ import (
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
-func TestWorkLeaseDeliveryClassControls(t *testing.T) {
-	for _, tc := range []struct {
-		class workClass
-		key   string
-		setup func(*testing.T) *queueFixture
-	}{
+type classFixture struct {
+	class workClass
+	key   string
+	setup func(*testing.T) *queueFixture
+}
+
+func classFixtures() []classFixture {
+	return []classFixture{
 		{workFix, "portal-included-tasks", func(t *testing.T) *queueFixture { q, _, _ := newFixQueueFixture(t); return q }},
 		{workFeature, "portal-pace-work", func(t *testing.T) *queueFixture { q, _ := newDeliveryPace(t); return q }},
 		{workProject, "portal-work-eligibility", newQueueFixture},
-	} {
+	}
+}
+
+func TestWorkLeaseDeliveryClassControls(t *testing.T) {
+	for _, tc := range classFixtures() {
 		t.Run(string(tc.class), func(t *testing.T) {
 			q := tc.setup(t)
 			ctx := t.Context()
@@ -45,25 +51,7 @@ func TestWorkLeaseDeliveryClassControls(t *testing.T) {
 				if err := attempt(action, nil); !errors.Is(err, ErrDenied) {
 					t.Fatalf("%s allowed with %s off: %v", action, tc.key, err)
 				}
-				gate := &finalRequestProvider{FeatureProvider: memprovider.NewInMemoryProvider(deliveryFlags()), key: tc.key, blockAt: 2, blocked: make(chan struct{}), release: make(chan struct{})}
-				if err := q.flags.SetProviderAndWait(ctx, gate); err != nil {
-					t.Fatal(err)
-				}
-				done := make(chan error, 1)
-				go func() { done <- attempt(action, nil) }()
-				select {
-				case <-gate.blocked:
-					gate.denied.Store(true)
-					close(gate.release)
-				case err := <-done:
-					t.Fatalf("%s missed the final check of %s: %v", action, tc.key, err)
-				case <-ctx.Done():
-					t.Fatal(ctx.Err())
-				}
-				if err := <-done; !errors.Is(err, ErrDenied) {
-					t.Fatalf("%s failed to recheck %s before commit: %v", action, tc.key, err)
-				}
-				setEligibilityFlags(t, q.browserFixture, deliveryFlags())
+				checkClassAtCommit(t, q, deliveryFlags(), tc.key, action, func() error { return attempt(action, nil) })
 				if got, _, _ := deliveryState(t, q, l); got != event {
 					t.Fatalf("%s left a change after refusal", action)
 				}
@@ -87,6 +75,30 @@ func TestWorkLeaseDeliveryClassControls(t *testing.T) {
 			}
 		})
 	}
+}
+
+func checkClassAtCommit(t *testing.T, q *queueFixture, flags map[string]memprovider.InMemoryFlag, key, action string, attempt func() error) {
+	t.Helper()
+	ctx := t.Context()
+	gate := &finalRequestProvider{FeatureProvider: memprovider.NewInMemoryProvider(flags), key: key, blockAt: 2, blocked: make(chan struct{}), release: make(chan struct{})}
+	if err := q.flags.SetProviderAndWait(ctx, gate); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- attempt() }()
+	select {
+	case <-gate.blocked:
+		gate.denied.Store(true)
+		close(gate.release)
+	case err := <-done:
+		t.Fatalf("%s missed the final check of %s: %v", action, key, err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err := <-done; !errors.Is(err, ErrDenied) {
+		t.Fatalf("%s failed to recheck %s before commit: %v", action, key, err)
+	}
+	setEligibilityFlags(t, q.browserFixture, flags)
 }
 
 func TestWorkLeaseDeliveryScheduledHostingEnd(t *testing.T) {

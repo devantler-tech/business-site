@@ -141,6 +141,18 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 			return err
 		}
 		d.deliveryTasks(alerts.Deliveries)
+		if alerts.Questions, err = s.questionViews(ctx, p, "", "", true); err != nil {
+			return err
+		}
+		if alerts.InboxStops, err = s.readInboxStops(ctx, p); err != nil {
+			return err
+		}
+		for _, stop := range alerts.InboxStops {
+			d.alert(stop.Request, "#work-attention", stop.Label("en"), stop.Label("da"), "Answer question", "Svar på spørgsmål")
+		}
+		for _, question := range alerts.Questions.Open() {
+			d.alert(question.Request, "#work-questions", question.Attention("en"), question.Attention("da"), "Review question", "Se spørgsmålet")
+		}
 		if delivery {
 			if err := s.deliveryDates(ctx, p, d); err != nil {
 				return err
@@ -187,6 +199,7 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 	if payments && !s.portalOrdersReady(ctx) || delivery && !s.inboxDeliveryReviewReady(ctx) ||
 		offers && !s.sharingReady(ctx) || windows && (!s.acceptanceReady(ctx) || !s.deliveryWindowRequired(ctx)) ||
 		len(alerts.Deliveries) > 0 && !s.deliveryReady(ctx) ||
+		len(alerts.Questions.Rows) > 0 && !s.questionsReady(ctx) || !s.inboxStopsCurrent(ctx, p, alerts.InboxStops) ||
 		len(alerts.WebsiteAlerts) > 0 && !s.websiteReady(ctx) || len(alerts.CodeAttention) > 0 && !s.codeSnapshotsReady(ctx) ||
 		(len(alerts.Applications.Mistakes) > 0 || len(alerts.Applications.Unlisted) > 0) && !s.internalRegistrationReady(ctx) ||
 		!s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, d.Client, "operator", s.pool) {
@@ -195,7 +208,7 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 	return nil
 }
 
-// cspell:words stoppet mislykkede
+// cspell:words stoppet mislykkede spørgsmålet
 func (d *pageData) deliveryTasks(deliveries []deliveryView) {
 	for _, delivery := range deliveries {
 		en, da := "We still need the customer’s answer.", "Vi mangler stadig kundens svar."
