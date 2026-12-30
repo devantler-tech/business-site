@@ -279,19 +279,10 @@ func (m *billingModel) changeModelPace(action string) error {
 		current = m.stripePaidPeriod(m.now.UTC().Format("2006-01"))
 	}
 	review := strings.Join(strings.Fields(page), " ")
-	// #2091 owns the seven-minute card cutoff. Count precisely that
-	// discrepancy, while still checking both amounts on the review.
-	label := func(start time.Time) string {
-		return `<time datetime="` + start.Format("2006-01") + `">` + start.Format("January 2006") + "</time>"
-	}
-	if lateEnd && !strings.Contains(review, label(plan.start)) && strings.Contains(review, label(plan.start.AddDate(0, 1, 0))) {
-		m.knownPace = true
-		plan.start = plan.start.AddDate(0, 1, 0)
-	}
 	for _, fact := range []string{
 		"This month incl. VAT</dt> <dd>" + modelMoney(current) + "</dd>",
 		"New monthly total incl. VAT</dt> <dd>" + modelMoney(plan.total) + "</dd>",
-		label(plan.start),
+		`<time datetime="` + plan.start.Format("2006-01") + `">` + plan.start.Format("January 2006") + "</time>",
 	} {
 		if !strings.Contains(review, fact) {
 			return fmt.Errorf("%s review missing %q", tier, fact)
