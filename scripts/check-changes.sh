@@ -84,13 +84,25 @@ line_endings() {
   return "$found"
 }
 
+# HTMLHint reads the selected files through stdin on glob 15.
+html_rules() {
+  local file status=0
+  for file in "${html[@]}"; do
+    if ! "$tools/htmlhint" --config .htmlhintrc stdin < "$file"; then
+      printf 'HTML rules failed for %s.\n' "$file" >&2
+      status=1
+    fi
+  done
+  return "$status"
+}
+
 check spelling "${spelling[@]}" "${all[@]}"
 check 'spelling of file names' names
 check 'repeated code' repeated
 check secrets "$tools/secretlint" "${all[@]}"
 check 'line endings' line_endings
 ((${#go[@]} == 0)) || check 'Go formatting' unformatted
-((${#html[@]} == 0)) || check 'HTML rules' "$tools/htmlhint" --config .htmlhintrc "${html[@]}"
+((${#html[@]} == 0)) || check 'HTML rules' html_rules
 
 if ((${#failed[@]})); then
   echo

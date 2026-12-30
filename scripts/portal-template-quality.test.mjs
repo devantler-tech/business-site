@@ -271,17 +271,22 @@ printf '%s' "$LINK_TEST_HTTP_STATUS"
   assert.deepEqual(run({ LINK_CHECK_WRAPPER: wrapper }), { status: 0, trace: ['discover', 'github'] });
 });
 
-const lint = files => runChecker('htmlhint', ['--config', configPath, ...files]);
+function lint(file, expectedStatus) {
+  const { status, output } = runChecker('htmlhint', ['--config', configPath, 'stdin'], readFileSync(file, 'utf8'));
+  const diagnostic = `${file}\n${output}`;
+  assert.equal(status, expectedStatus, diagnostic);
+  assert.match(output, /Scanned 1 files\b/, diagnostic);
+  return output;
+}
 
 test('the pinned checker analyzes the actual Go HTML templates', () => {
   const version = spawnSync('htmlhint', ['--version'], { encoding: 'utf8', timeout: 30000 });
   assert.ifError(version.error);
   assert.equal(version.status, 0);
   assert.equal(version.stdout.trim(), manifest.devDependencies.htmlhint);
-  const result = lint(['portal', 'operator', 'operator-workspaces', 'operator-customers', 'contact', 'requests', 'triage', 'work-review', 'issue-report', 'sign-up'].map(name =>
-    join(root, 'server/internal/identity/web', `${name}.html`)));
-  assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /Scanned 10 files/);
+  for (const name of ['portal', 'operator', 'operator-workspaces', 'operator-customers', 'contact', 'requests', 'triage', 'work-review', 'issue-report', 'sign-up']) {
+    lint(join(root, 'server/internal/identity/web', `${name}.html`), 0);
+  }
 });
 
 for (const [name, content] of [
@@ -293,9 +298,8 @@ for (const [name, content] of [
     try {
       const file = join(directory, 'fixture.html');
       writeFileSync(file, `<!doctype html><html><head><title>Fixture</title></head><body>${content}</body></html>`, 'utf8');
-      const result = lint([file]);
-      assert.equal(result.status, 1, result.output);
-      assert.match(result.output, /attr-lowercase/);
+      const output = lint(file, 1);
+      assert.match(output, /attr-lowercase/, `${file}\n${output}`);
     } finally {
       rmSync(directory, { recursive: true });
     }
