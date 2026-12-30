@@ -43,6 +43,7 @@ func TestHandoverRefusesUnsafeNPMConfigInFinishedCode(t *testing.T) {
 		"encoded user info":      "registry=https://user%3Afixture%40registry.npmjs.org/",
 		"registry query":         "registry=https://registry.npmjs.org/?token=fictional",
 		"registry fragment":      "registry=https://registry.npmjs.org/#token",
+		"registry path":          "registry=https://registry.example.invalid/fixture-token/account/",
 		"substituted registry":   "registry=$" + "{NPM_REGISTRY}",
 		"invalid assignment":     "registry",
 		"duplicate assignment":   "registry=https://registry.npmjs.org/\nregistry=https://registry.npmjs.org/",

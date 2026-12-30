@@ -101,7 +101,8 @@ func privateFile(name string) bool {
 
 var (
 	npmRegistryKey = regexp.MustCompile("^(?:@[a-z0-9][a-z0-9._-]*:)?registry$")
-	npmRegistryURL = regexp.MustCompile("^https://[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?(?::[0-9]{1,5})?(?:/[a-zA-Z0-9._~/-]*)?$")
+	// Some registries put credentials in the path. Only admit an HTTPS origin.
+	npmRegistryURL = regexp.MustCompile("^https://[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?(?::[0-9]{1,5})?/?$")
 )
 
 // Check literal settings with unambiguous INI syntax. Comments with

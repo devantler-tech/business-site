@@ -290,7 +290,8 @@ read-only login. Apply [migration v140](MIGRATIONS.md#v140-records-the-code-a-cu
 - The whole export shares the two-minute deadline and 64 MiB limit. It checks the files for
   the credential formats listed above and refuses the download if the default snapshot contains
   credentials or private settings. Unfinished snapshots that fail the rules or exceed the
-  available budget are left out and the receipt records the omission. The daily check validates
+  available budget are left out and the receipt records the omission. Supported `.npmrc` settings
+  can name an HTTPS registry origin. Registry paths and login settings are refused. The daily check validates
   the default snapshot with the same rules. Keep credentials out of the repository. The checks
   cannot recognize every possible secret or look inside nested archives.
 - The operator sees what is missing under **Project updates** or **Status for projektet**.
