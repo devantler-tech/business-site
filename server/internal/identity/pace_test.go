@@ -76,17 +76,18 @@ func TestFairUseOneRequestInProgress(t *testing.T) {
 		t.Fatalf("the Danish offer page does not identify the open project request: %d", status)
 	}
 	_, page, _ := b.request("GET", path+"?lang=en", nil, "")
-	csrf := csrfInput.FindStringSubmatch(page)
-	if len(csrf) != 2 || !strings.Contains(page, "Pace: Fast · open project request</p>") || !strings.Contains(page, "It changes neither the order nor the payment.") || !strings.Contains(page, ">Close this request</button>") {
+	review := mustPage(t, b, path+"?lang=en&end=request")
+	csrf := csrfInput.FindStringSubmatch(review)
+	if len(csrf) != 2 || !strings.Contains(page, "Pace: Fast · open project request</p>") || !strings.Contains(review, "It changes neither the order nor the payment.") || !strings.Contains(review, ">Close request</button>") {
 		t.Fatal("the operator does not see the client's pace, open project request, and finish action")
 	}
-	finished := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}}
+	finished := url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}, "confirmation": {"yes"}}
 	for range 2 {
 		if status, _, _ := b.request("POST", "/portal/operator/requests/"+proposalRequestID+"/finished", finished, b.site.URL); status != 303 {
 			t.Fatalf("marking the request finished=%d", status)
 		}
 	}
-	if _, page, _ = b.request("GET", path+"?lang=en", nil, ""); !strings.Contains(page, "this request was closed on") || strings.Contains(page, "Close this request") {
+	if _, page, _ = b.request("GET", path+"?lang=en", nil, ""); !strings.Contains(page, "this request was closed on") || strings.Contains(page, "end=request") {
 		t.Fatal("the finished request is not shown as finished")
 	}
 	// Half past midnight on 6 January in Denmark is still 5 January in UTC.

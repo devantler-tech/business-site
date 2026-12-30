@@ -16,6 +16,14 @@ const (
 	websitePhotoDescriptionLimit = 150
 )
 
+// websitePhotoFile and websiteLogoFile follow websiteMaterialsOrder.
+const (
+	websitePhotoFile = `SELECT f.photo FROM materials_order o
+ JOIN portal_website_photos f ON f.order_id=o.id WHERE f.id=$3`
+	websiteLogoFile = `SELECT m.logo FROM materials_order o
+ JOIN portal_website_materials m ON m.order_id=o.id WHERE m.logo IS NOT NULL`
+)
+
 var (
 	errWebsitePhotosFull = errors.New("the website order has every photo it can hold")
 	errWebsitePhotoGone  = errors.New("the website photo was removed")
@@ -216,8 +224,7 @@ func (b *browser) finishWebsitePhoto(w http.ResponseWriter, r *http.Request, id,
 }
 
 func (b *browser) showWebsitePhoto(w http.ResponseWriter, r *http.Request) {
-	b.writeWebsitePicture(w, r, "image/jpeg", `SELECT f.photo FROM materials_order o
- JOIN portal_website_photos f ON f.order_id=o.id WHERE f.id=$3`, r.PathValue("photo"))
+	b.writeWebsitePicture(w, r, "image/jpeg", websitePhotoFile, r.PathValue("photo"))
 }
 
 // writeWebsitePicture sends one saved picture of the order's materials to a member of its

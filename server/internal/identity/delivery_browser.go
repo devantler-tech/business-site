@@ -65,7 +65,8 @@ func (s *Foundation) deliveryViews(ctx context.Context, p Principal, id, client,
  JOIN portal_memberships m ON (m.issuer,m.subject,m.incarnation)=($1,$2,$3::uuid) AND NOT m.revoked
  WHERE (($7 AND m.role='operator' AND (q.id=$4 OR ($4='' AND `+deliveryAttention+`)))
  OR (NOT $7 AND m.role='client' AND m.client_id=q.client_id AND (q.id,q.client_id)=($4,$5)
-     AND d.reason='' AND (d.state IN ('waiting','reopened') OR d.state='finished' AND d.class<>'project' AND d.details='')))
+     AND d.reason='' AND (d.state IN ('waiting','reopened') OR d.state='finished'
+      AND (d.class<>'project' AND d.details='' OR d.class='project' AND d.confirmed))))
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings w WHERE w.workspace_id=q.client_id AND w.closed_at IS NOT NULL)
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=q.id AND (c.client_subject IS NOT NULL OR d.class<>'maintenance'))
  AND NOT EXISTS (SELECT 1 FROM portal_orders o JOIN portal_order_withdrawals v ON v.order_id=o.id

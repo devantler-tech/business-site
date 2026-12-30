@@ -256,7 +256,7 @@ func TestOperatorCustomerViewServesNothingElse(t *testing.T) {
 	served := 0
 	for pattern, audience := range portal.audiences {
 		method, path, _ := strings.Cut(pattern, " ")
-		request := httptest.NewRequest(method, strings.NewReplacer("{$}", "", "{id}", proposalRequestID).Replace(path), nil)
+		request := httptest.NewRequest(method, strings.NewReplacer("{$}", "", "{id}", proposalRequestID, "{picture}", websiteLogoPicture).Replace(path), nil)
 		customerRoute := audience == customerAudience || audience == companyCustomerAudience
 		if _, found := view.Handler(request); (found == pattern) != customerRoute {
 			t.Errorf("%s: the customer view serves it=%t", pattern, found == pattern)
@@ -292,7 +292,7 @@ func TestOperatorCustomerViewServesNothingElse(t *testing.T) {
 	}
 	for pattern, audience := range portal.audiences {
 		method, path, _ := strings.Cut(pattern, " ")
-		path = rootPath(strings.NewReplacer("{$}", "", "{id}", proposalRequestID).Replace(path))
+		path = rootPath(strings.NewReplacer("{$}", "", "{id}", proposalRequestID, "{picture}", websiteLogoPicture).Replace(path))
 		want := http.StatusForbidden
 		switch audience {
 		case entryAudience:

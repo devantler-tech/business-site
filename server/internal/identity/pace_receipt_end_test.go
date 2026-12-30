@@ -37,7 +37,8 @@ func TestPaceReceiptWhenHostingEndsBeforePaceStarts(t *testing.T) {
 func TestPaceReceiptAfterEndingPaceThenStatistics(t *testing.T) {
 	b, current := invoicePaceFixture(t)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, endPaceID))
-	form, page := addonEndForm(t, b, "statistics")
+	form, _ := addonEndForm(t, b, "statistics")
+	page := mustPage(t, b, invoicePacePath+"?lang=en")
 	if !strings.Contains(page, "Your monthly total from then is 174 DKK") {
 		t.Fatal("the total after ending only Pace should include statistics")
 	}

@@ -16,11 +16,17 @@ name: Release - Public Runtime
 
 permissions: {}
 
+# Keep the manual caller and the schedule in one queue, including admission.
+concurrency:
+  group: runtime-release-main
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   admit:
     if: ${{ github.repository == 'devantler-tech/business-site' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.mode == 'dry-run' || (inputs.mode == 'release' && vars.RUNTIME_PUBLICATION_ENABLED == 'true')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 165 # a confirmed release can wait through the whole backup
     permissions:
       contents: read
       actions: read
@@ -71,6 +77,7 @@ jobs:
           persist-credentials: false
       - name: Verify the original image signature and complete provenance
         env:
+          RELEASE_MODE: ${{ inputs.mode }}
           PREBUILT_CI_AUTH_MODE: job-token
           PREBUILT_CI_READ_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.sha }}

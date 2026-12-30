@@ -248,7 +248,7 @@ change the rest of this decision.
 
 ## Amendment of 30 December 2026: one approval for a customer's project
 
-The maintainer decided that agents handle the work once a customer and their project are approved,
+The maintainer decided that agents handle the work once a project is approved,
 and that the operator pages help the maintainer follow it. Only a request that goes beyond what we offer
 and support today, or that needs a change to infrastructure, asks for an approval (#2197).
 
@@ -256,8 +256,9 @@ This amendment wins where the text above or ADR 0024 says otherwise.
 
 ### What is approved once
 
-Sharing an offer from the maintainer's own account approves the customer, the project, its scope and its
-price. An order for exactly that offer, with its first charge settled, may be worked on until the project
+Sharing an offer from the maintainer's own account approves the project, its scope and its price. There
+is no separate approval of a customer. A customer says who they are before their first request, and the
+maintainer sees it next to each request that waits (#2188). An order for exactly that offer, with its first charge settled, may be worked on until the project
 is finished, cancelled, withdrawn, refunded, disputed or paused. There is no weekly approval. Every
 claim and renewal still checks the evidence in the table of the three classes again.
 
@@ -266,7 +267,7 @@ decision by the maintainer. Size is never a reason to ask.
 
 ### What always waits for the maintainer
 
-1. A new customer, a customer's new project, and any offer that differs from the prices and terms on the
+1. A new project, and any offer that differs from the prices and terms on the
    live site. An add-on, hosting or Pace at the live price needs no approval.
 2. Something we don't offer or support today.
 3. Infrastructure: a new technology, service, provider or account, more server capacity than the

@@ -64,3 +64,19 @@ func (history questionHistory) Open() []questionView {
 	}
 	return items
 }
+
+// cspell:words hjælp ansvarlige nået påmindelsen grænsen bedt spørgsmål spørgsmålet stoppet
+func (item questionView) Attention(lang string) string {
+	switch {
+	case item.State == "escalated":
+		return auditLabel(lang, "Help was requested from the person responsible for this project.", "Der er bedt om hjælp fra den ansvarlige for projektet.")
+	case item.State == "blocked":
+		return auditLabel(lang, "Question blocked.", "Spørgsmålet blev stoppet.")
+	case item.State == "limit":
+		return auditLabel(lang, "The agent has reached the limit of three questions.", "Grænsen på tre spørgsmål er nået.")
+	case item.Reminded:
+		return auditLabel(lang, "Waiting for the customer after the reminder.", "Afventer stadig kundens svar efter påmindelsen.")
+	default:
+		return auditLabel(lang, "We still need the customer’s answer.", "Vi mangler stadig kundens svar.")
+	}
+}

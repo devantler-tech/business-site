@@ -145,6 +145,16 @@ func (s *Foundation) nextQuestion(ctx context.Context, p Principal, check workCh
 		if err != nil || q.lease == nil {
 			return nil, err
 		}
+		// A different approval can be valid for this project. Check the
+		// exact leased authority before showing the draft or its brief.
+		var status string
+		if err := tx.QueryRow(ctx, `SELECT result FROM public.portal_review_question($1,$2,$3,'inspect','',$4)`,
+			call.worker, q.id, q.key, q.revision).Scan(&status); err != nil {
+			return nil, errTriageStorage
+		}
+		if err := workOutcome(status); err != nil {
+			return nil, err
+		}
 		l := q.lease
 		result = &workerapi.QuestionReview{Event: q.id, Key: q.key, Language: questionLanguageFor(l), Title: l.Title, Brief: l.Brief, Scope: l.Scope + "\n" + l.Deliverables, Task: l.Fix, Question: q.text}
 		return l, nil
@@ -199,10 +209,16 @@ func (s *Foundation) reviewQuestion(ctx context.Context, p Principal, d question
 // Rejoin the open fence, including the maintenance authorization. A project
 // and its fixes share a request, never each other's customer answers.
 func (c workCall) attachAnswers(ctx context.Context, tx pgx.Tx, lease *workLease) error {
-	if lease == nil || !c.questionsReady(ctx) {
+	if lease == nil || lease.Answers != nil || !c.questionsReady(ctx) {
 		return nil
 	}
-	err := tx.QueryRow(ctx, `SELECT ARRAY(
+	return c.readLeaseAnswers(ctx, tx, lease)
+}
+
+// For proof verification an existing reply cannot disappear when its switch
+// closes. Recheck the same fence before HTTPS and under the release revision.
+func (c workCall) readLeaseAnswers(ctx context.Context, db queryRower, lease *workLease) error {
+	err := db.QueryRow(ctx, `SELECT ARRAY(
  SELECT q.question || ': ' || q.answer FROM public.portal_question_history() q
  JOIN public.portal_current_work($1) w ON (w.request_id,w.client_id,w.class)=(q.request_id,q.client_id,q.class)
  AND w.authorization_id IS NOT DISTINCT FROM q.task
@@ -210,7 +226,27 @@ func (c workCall) attachAnswers(ctx context.Context, tx pgx.Tx, lease *workLease
 	if err != nil {
 		return errTriageStorage
 	}
+	if len(lease.Answers) > 0 && !c.questionsReady(ctx) {
+		return workStopped
+	}
 	return nil
+}
+
+// A form only selects the latest event. Read the work class from its
+// reviewed lease, for both the customer's reply and the operator's resume.
+func questionScope(ctx context.Context, tx pgx.Tx, id, client string, latest int64, stale error) (workResponseScope, error) {
+	var scope workResponseScope
+	err := tx.QueryRow(ctx, `SELECT d.class,d.task,`+reviewedResponse+`
+ FROM public.portal_question_history() d
+ WHERE d.request_id=$1 AND d.client_id=$2 AND d.latest=$3 AND d.state IN ('waiting','escalated','blocked','limit')`, id, client, latest).
+		Scan(&scope.class, &scope.task, &scope.reviewed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return scope, stale
+	}
+	if err != nil {
+		return scope, errTriageStorage
+	}
+	return scope, nil
 }
 
 func (s *Foundation) answerQuestion(ctx context.Context, p Principal, id string, event int64, feedback projectFeedback, check workResponseCheck) error {
@@ -223,6 +259,14 @@ func (s *Foundation) answerQuestion(ctx context.Context, p Principal, id string,
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
+	scope, err := questionScope(ctx, tx, id, client, event, errAnswerOutdated)
+	if err != nil {
+		return err
+	}
+	ready := func(ctx context.Context) bool { return s.questionsReady(ctx) && scope.enabled(ctx, s) }
+	if !ready(ctx) {
+		return ErrDenied
+	}
 	var status string
 	if err := tx.QueryRow(ctx, `SELECT public.portal_answer_question($1,$2,$3,$4,$5::uuid,$6,$7,$8,$9)`, id, client,
 		viewer.Issuer, viewer.Subject, viewer.Incarnation, event, secret(), human, feedback.Details).Scan(&status); err != nil {
@@ -231,7 +275,7 @@ func (s *Foundation) answerQuestion(ctx context.Context, p Principal, id string,
 	if status != "recorded" {
 		return s.finishCustomerAnswer(ctx, p, tx, client, status, check)
 	}
-	return s.finishWorkResponse(ctx, p, tx, s.questionsReady, time.Time{}, client, check)
+	return s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, client, check)
 }
 
 func (s *Foundation) resumeQuestion(ctx context.Context, p Principal, id string, latest int64, check workResponseCheck) error {
@@ -241,14 +285,13 @@ func (s *Foundation) resumeQuestion(ctx context.Context, p Principal, id string,
 		return err
 	}
 	defer review.close()
-	var task *string
-	err = review.tx.QueryRow(review.ctx, `SELECT task FROM public.portal_question_history()
- WHERE request_id=$1 AND client_id=$2 AND latest=$3 AND state IN ('waiting','escalated','blocked','limit')`, id, review.client, latest).Scan(&task)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return errProposalConflict
-	}
+	scope, err := questionScope(review.ctx, review.tx, id, review.client, latest, errProposalConflict)
 	if err != nil {
-		return errTriageStorage
+		return err
 	}
-	return s.decideHeldWork(review, p, id, task, latest, "resumed", ready, check)
+	canResume := func(ctx context.Context) bool { return ready(ctx) && scope.enabled(ctx, s) }
+	if !canResume(review.ctx) {
+		return ErrDenied
+	}
+	return s.decideHeldWork(review, p, id, scope.task, latest, "resumed", canResume, check)
 }

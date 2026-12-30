@@ -28,31 +28,24 @@ func readProjectCloseoutCandidate(review *workReview, id string) (*projectHandof
 }
 
 type projectCloseoutInput struct {
+	Completion             deliveryCompletion
 	Key, Outcome, Evidence string
 	Seen                   int64
 }
 
 func parseProjectCloseout(r *http.Request) (projectCloseoutInput, bool) {
 	var input projectCloseoutInput
-	if r.ParseForm() != nil {
+	if !onlyFields(r, "handoff_key", "seen_event", "outcome", "delivery_evidence", "order", "final_decision") {
 		return input, false
 	}
-	for name, values := range r.PostForm {
-		if len(values) != 1 {
-			return input, false
-		}
-		switch name {
-		case "csrf_token", "lang", "handoff_key", "seen_event", "outcome", "delivery_evidence":
-		default:
-			return input, false
-		}
-	}
+	completion, valid := parseDeliveryCompletion(r)
+	input.Completion = completion
 	input.Key = r.PostForm.Get("handoff_key")
 	input.Outcome = r.PostForm.Get("outcome")
 	input.Evidence = strings.TrimSpace(r.PostForm.Get("delivery_evidence"))
 	seen, err := strconv.ParseInt(r.PostForm.Get("seen_event"), 10, 64)
 	input.Seen = seen
-	return input, err == nil && seen >= 0 && opaqueRequestID.MatchString(input.Key) &&
+	return input, valid && err == nil && seen >= 0 && opaqueRequestID.MatchString(input.Key) &&
 		(input.Outcome == "complete" || input.Outcome == "partial") &&
 		input.Evidence != "" && utf8.ValidString(input.Evidence) && utf8.RuneCountInString(input.Evidence) <= 500
 }
@@ -75,7 +68,7 @@ func (s *Foundation) recordProjectCloseout(ctx context.Context, p Principal, id 
 		input.Seen, input.Key, input.Outcome, input.Evidence, queueReview).Scan(&result); err != nil {
 		return errTriageStorage
 	}
-	return s.finishProjectDelivery(review, p, id, deliveryMail(input.Outcome, takenOver), queueReview, result, check)
+	return s.finishProjectDelivery(review, p, id, deliveryMail(input.Outcome, takenOver), queueReview, result, input.Completion, check)
 }
 
 func (b *browser) submitProjectCloseout(w http.ResponseWriter, r *http.Request) {

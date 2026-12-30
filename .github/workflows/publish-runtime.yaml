@@ -7,6 +7,12 @@ name: Publish - Public Runtime
 
 permissions: {}
 
+# Queue the full publication behind its release, including the final readback.
+concurrency:
+  group: runtime-release-main
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   admit:
     if: ${{ github.repository == 'devantler-tech/business-site' && github.event_name == 'release' && vars.RUNTIME_PUBLICATION_ENABLED == 'true' && ((github.event.sender.id == 185060876 && github.event.release.author.id == 185060876) || (github.event.sender.id == 296234498 && github.event.release.author.id == 296234498)) && !github.event.release.draft && !github.event.release.prerelease && !startsWith(github.event.release.tag_name, 'identity-') }}
@@ -151,3 +157,14 @@ jobs:
           path: ${{ runner.temp }}/runtime-publication.json
           if-no-files-found: error
           retention-days: 30
+
+  portal:
+    name: Portal
+    needs: [admit, verify]
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    uses: $/.github/workflows/check-signed-in-portal.yaml
+    with:
+      version: ${{ needs.admit.outputs.version }}

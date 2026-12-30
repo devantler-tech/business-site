@@ -71,6 +71,12 @@ func (b *browser) settleWithdrawal(w http.ResponseWriter, r *http.Request) {
 	b.proposalMutationResult(w, r, b.foundation.recordWithdrawalSettlement(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, owed), "error")
 }
 
+const recordOrderCompletion = `INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject) VALUES($1,$2,$3) ON CONFLICT(order_id) DO NOTHING`
+
+func (o projectOrder) acceptsDelivery(finalDecision bool) bool {
+	return o.completableAt(time.Now()) && (finalDecision || o.Completed != nil || !o.NeedsFinalDecision())
+}
+
 // completeOrderWork records once that the agreed work is completely finished,
 // which ends the right of withdrawal of a client who asked for an early start
 // and lets the client order Pace. A client who has not approved the delivery is
@@ -84,11 +90,10 @@ func (s *Foundation) completeOrderWork(ctx context.Context, p Principal, id, ord
 // finishOrderWork is the single completion path. Each caller supplies its
 // own final authorization and commit. Billing runs only after it succeeds.
 func (s *Foundation) finishOrderWork(ctx context.Context, tx pgx.Tx, o projectOrder, issuer, subject string, finalDecision bool, commit func() error) error {
-	if !o.completableAt(time.Now()) || !finalDecision && o.Completed == nil && o.NeedsFinalDecision() {
+	if !o.acceptsDelivery(finalDecision) {
 		return errProposalConflict
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject)
- VALUES($1,$2,$3) ON CONFLICT(order_id) DO NOTHING`, o.ID, issuer, subject); err != nil {
+	if _, err := tx.Exec(ctx, recordOrderCompletion, o.ID, issuer, subject); err != nil {
 		return errTriageStorage
 	}
 	if err := commit(); err != nil {

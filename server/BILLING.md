@@ -482,15 +482,15 @@ time is promised. See [Hosting, Pace and ending them](https://devantler.tech/ter
   runs in the request's own transaction under a per-client advisory lock, so two at once
   cannot both pass. A retry of the same submission is not a second request.
 - **Finished.** An operator-verified handoff or closeout lets the client send the next request.
-  The operator can also close a request ("Close this request") or confirm it will not go ahead
+  The operator can also choose **End or cancel** and confirm **Close request**
   (`POST /operator/requests/{id}/finished`, `portal_request_closures`, migration v26).
   Without hosting there is no limit on requests for quotes.
 - Both need the order gates. With them off there are no orders and no limit.
 
 ## Ending and reversing orders
 
-- **Ending monthly billing.** On the request page, an operator chooses an order's last billed
-  month, from the current month on, and records it once (`portal_order_ends`). The same month
+- **Ending monthly billing.** Under **End or cancel**, an operator chooses an order's last billed
+  month, from the current month on, and confirms the date once (`portal_order_ends`). The same month
   again is a retry. The operator cannot replace that month. If the customer has since
   shortened the notice, a retry asks Stripe for the earlier end.
   - On the invoice path, the Numina sync creates no monthly charge after that month.
@@ -505,8 +505,8 @@ time is promised. See [Hosting, Pace and ending them](https://devantler.tech/ter
     no new subscription Checkout.
 - **The client ends monthly billing.** A consumer must be able to end a subscription where
   they agreed to it, here the portal (Consumer Contracts Act, section 28 a). On the receipt,
-  **Opsig månedlig betaling** / **End monthly billing** (`POST /requests/{id}/order-end`)
-  makes the current month the last billed one. The review shows the charge that stops and when
+  **Gennemgå opsigelse af hosting** / **Review ending hosting** leads to a dated confirmation
+  (`POST /requests/{id}/order-end`) that makes the current month the last billed one. The review shows the charge that stops and when
   hosting and add-ons end. Existing invoices and payments still apply. The customer uses an
   unchecked acknowledgment and a separate confirmation button for either billing end. The
   request lock binds the confirmation to current membership and the exact reviewed details.
@@ -565,7 +565,7 @@ time is promised. See [Hosting, Pace and ending them](https://devantler.tech/ter
   - Existing orders retain their recorded timing on retry. Where there was no request to
     start early, work approval waits for the withdrawal period to end (`WORK-APPROVALS.md`).
     Customer receipts explain that rule without inferring the date from the order timestamp.
-  - With it, the operator uses **Mark the whole project complete** once the work is finished
+  - With it, the operator uses **Mark as delivered** once the work is finished
     (`portal_order_completions`). That ends the right of withdrawal for an order without
     monthly services: the receipt says so, and a withdrawal is refused. Hosting and Pace are
     not finished with the project (section 18(2)(2)), so an order with them keeps the right. An order without it can be marked finished once its withdrawal
@@ -996,6 +996,11 @@ order (`portal_orders.vat_treatment`, migration v110):
   VAT without excluding it, tells the customer to write instead.
 - **Stripe** gets a customer with `tax_exempt=reverse`, the VAT number and an invoice footer with the
   reverse charge statement, and no tax rate. All the order's payments use the same customer.
+  If the order has no saved customer ID yet, checkout looks through the Stripe customer list for
+  that order before creating a customer. A temporary or incomplete lookup makes checkout ask the
+  customer to retry. If Stripe explicitly denies access to the list on the first request, live
+  checkout can still create a customer. With that access denied, it cannot recover a customer
+  whose creation succeeded but whose response was lost.
 - **Numina** gets a contact with the country and VAT number. A linked contact must agree with the
   order's country, and for a company with its VAT number.
 - **The form** carries the treatment the customer saw. If it changed since, nothing is ordered and the

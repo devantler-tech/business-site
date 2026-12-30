@@ -36,7 +36,8 @@ REVOKE ALL ON public.portal_delivery_checks,public.portal_delivery_answers FROM 
 CREATE FUNCTION public.portal_delivery_history(cutoff timestamptz DEFAULT 'infinity')
 RETURNS TABLE(request_id text,client_id text,class text,ready_event bigint,event bigint,
     reason text,url text,summary_en text,summary_da text,attempted_at timestamptz,state text,
-    details text,confirmed boolean,page_hash text,signer text,task text,decided_at timestamptz)
+    details text,confirmed boolean,page_hash text,signer text,task text,decided_at timestamptz,
+    problem_event bigint,problem_details text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
     SELECT DISTINCT ON (r.request_id,r.client_id,r.authorization_id)
         r.request_id,r.client_id,l.class,r.seq,e.seq,c.reason,c.url,c.summary_en,c.summary_da,r.recorded_at,
@@ -54,7 +55,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
           WHEN e.kind='ready' THEN 'waiting'
           WHEN e.kind='held' THEN 'stopped'
           ELSE 'retry'
-        END,coalesce(a.details,''),coalesce(a.confirmed,false),c.page_hash,c.signer,r.authorization_id::text,e.recorded_at
+        END,coalesce(a.details,''),coalesce(a.confirmed,false),c.page_hash,c.signer,r.authorization_id::text,e.recorded_at,
+        first_value(CASE WHEN NOT a.confirmed THEN a.answer_event END) OVER verified,
+        first_value(CASE WHEN NOT a.confirmed THEN a.details END) OVER verified
     FROM public.portal_delivery_checks c
     JOIN public.portal_work_events r ON r.seq=c.ready_event
     JOIN public.portal_work_leases l ON l.fence=r.fence
@@ -63,6 +66,10 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
           AND x.recorded_at<cutoff ORDER BY x.seq DESC LIMIT 1) e ON true
     LEFT JOIN public.portal_delivery_answers a ON a.ready_event=r.seq AND a.answer_event<=e.seq
     WHERE r.recorded_at<cutoff
+    -- Only a verified replacement supersedes the last customer report.
+    -- A failed attempt can change the current state without solving it.
+    WINDOW verified AS (PARTITION BY r.request_id,r.client_id,r.authorization_id,l.class
+        ORDER BY (c.reason='') DESC,r.seq DESC)
     ORDER BY r.request_id,r.client_id,r.authorization_id,r.seq DESC
 $$;
 REVOKE ALL ON FUNCTION public.portal_delivery_history(timestamptz) FROM PUBLIC;

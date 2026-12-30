@@ -115,6 +115,10 @@ func (b *browser) renderWorkspaces(w http.ResponseWriter, r *http.Request, choic
 	}
 	if len(choices) == 0 {
 		page.Kind = "no-workspaces"
+	} else if choices[0].Current {
+		// The selected membership sorts first. An account with invitations
+		// alone has no current workspace to return to yet.
+		page.ClientTasks = b.clientTasks(r.Context(), "workspaces")
 	}
 	var result bytes.Buffer
 	if err := b.templates().ExecuteTemplate(&result, "portal.html", page); err != nil || check() != nil {

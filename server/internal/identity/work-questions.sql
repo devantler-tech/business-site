@@ -93,6 +93,10 @@ BEGIN
         IF saved.decision IS NULL THEN
             IF observed_revision IS NULL THEN RETURN 'lost'; END IF;
             IF saved.request_hash<>fingerprint THEN RETURN 'changed'; END IF;
+            -- A pending retry still needs this fence's original authority.
+            status := public.portal_release_work_checked(worker_id,held_fence,ask_key,seen_event,
+                'operator','Question',NULL,observed_revision,true);
+            IF status<>'recorded' THEN RETURN status; END IF;
         END IF;
         RETURN CASE saved.decision WHEN 'pass' THEN 'waiting' WHEN 'stop' THEN 'blocked'
             WHEN 'rewrite' THEN 'rewrite' WHEN 'limit' THEN 'limit' ELSE 'review' END;
@@ -153,14 +157,17 @@ BEGIN
             THEN 'recorded' ELSE 'changed' END,0::bigint;
         RETURN;
     END IF;
-    IF observed_revision IS NULL OR verdict NOT IN ('pass','rewrite','stop')
+    IF observed_revision IS NULL OR verdict IS NULL OR verdict NOT IN ('pass','rewrite','stop','inspect')
       OR NOT EXISTS (SELECT 1 FROM public.portal_pending_question(reader) p WHERE p.id=proposal)
       OR EXISTS (SELECT 1 FROM public.portal_question_reviews x WHERE (x.reviewer,x.submission_key)=(reader,review_key))
       OR EXISTS (SELECT 1 FROM public.portal_work_events x WHERE (x.request_id,x.submission_key)=(held.request_id,d.submission_key))
     THEN RETURN QUERY SELECT 'changed',0::bigint; RETURN; END IF;
     destination := CASE WHEN verdict='pass' THEN 'customer' ELSE 'operator' END;
-    result := public.portal_release_work_checked(d.worker,d.fence,d.submission_key,d.seen,destination,'Question',NULL,observed_revision,verdict='rewrite');
-    IF result<>'recorded' THEN RETURN QUERY SELECT result,0::bigint; RETURN; END IF;
+    -- The reviewer's read uses the same checks as a decision. It cannot
+    -- release the window, consume the key or record a review.
+    result := public.portal_release_work_checked(d.worker,d.fence,d.submission_key,d.seen,
+        destination,'Question',NULL,observed_revision,verdict IN ('rewrite','inspect'));
+    IF result<>'recorded' OR verdict='inspect' THEN RETURN QUERY SELECT result,0::bigint; RETURN; END IF;
     IF verdict<>'rewrite' THEN
         SELECT e.seq INTO STRICT event FROM public.portal_work_events e
         WHERE (e.request_id,e.submission_key,e.fence,e.kind,e.reason)=(held.request_id,d.submission_key,d.fence,'held',destination)

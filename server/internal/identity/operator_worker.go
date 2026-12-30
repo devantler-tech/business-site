@@ -90,6 +90,7 @@ func workerLeaseResponse(lease *workLease) *workerLeaseView {
 		CustomerAnswers: lease.Answers,
 		Scope:           lease.Scope, Deliverables: lease.Deliverables, TaskKind: lease.Kind, Task: lease.Fix,
 		Instruction: lease.Instruction, Notes: nonNil(lease.Notes),
+		DeliveryProblem: lease.DeliveryProblem,
 	}
 }
 

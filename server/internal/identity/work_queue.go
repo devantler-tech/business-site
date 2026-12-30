@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/workerapi"
 	"github.com/jackc/pgx/v5"
 	"github.com/open-feature/go-sdk/openfeature"
 )
@@ -54,6 +55,7 @@ type workLease struct {
 	Kind, Fix, Scope, Deliverables string
 	Instruction                    string
 	Notes                          []string
+	DeliveryProblem                *workerapi.DeliveryProblem
 	Answers                        []string // untrusted customer replies, never operator instructions
 }
 
@@ -154,7 +156,8 @@ func (c workCall) attempt(ctx context.Context, run func(pgx.Tx) (*workLease, err
 	}
 	ready := func(ctx context.Context) bool {
 		return c.workQueueReady(ctx) && (lease == nil || (c.workClassReady(ctx, lease.Class) &&
-			(!lease.Reviewed || c.workReviewReady(ctx)) && (len(lease.Answers) == 0 || c.questionsReady(ctx))))
+			(!lease.Reviewed || c.workReviewReady(ctx)) && (lease.DeliveryProblem == nil || c.deliveryReady(ctx)) &&
+			(len(lease.Answers) == 0 || c.questionsReady(ctx))))
 	}
 	check := func(ctx context.Context) error { return c.check(ctx, tx) }
 	// A window that ended during the last checks is neither recorded nor answered.
@@ -424,25 +427,37 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
 // feature has the one that the operator released, whatever its customer wrote since.
 func readWorkLease(ctx context.Context, query queryRower, worker string) (*workLease, error) {
 	var l workLease
+	var problem workerapi.DeliveryProblem
 	err := query.QueryRow(ctx, `SELECT q.fence,q.class,q.id,q.client_id,COALESCE(q.authorization_id,''),q.expires_at,q.turn_ends_at,q.repository,q.latest_event,coalesce(o.service_content_format=2,false),
- `+requestCurrentTitle+`,`+requestCurrentBrief+`,COALESCE(original.language,''),COALESCE(q.kind,''),COALESCE(q.task,''),COALESCE(q.scope,''),COALESCE(q.deliverables,''),COALESCE(q.instruction,''),q.notes
+ `+requestCurrentTitle+`,`+requestCurrentBrief+`,COALESCE(original.language,''),COALESCE(q.kind,''),COALESCE(q.task,''),COALESCE(q.scope,''),COALESCE(q.deliverables,''),COALESCE(q.instruction,''),q.notes,
+ COALESCE(d.problem_event,0),COALESCE(d.problem_details,'')
  FROM public.portal_current_work($1) q(fence,class,id)
+ LEFT JOIN public.portal_delivery_history() d ON (d.request_id,d.client_id,d.class)=(q.id,q.client_id,q.class)
+  AND d.task IS NOT DISTINCT FROM q.authorization_id
  JOIN portal_requests original ON (original.id,original.client_id)=(q.id,q.client_id)
  LEFT JOIN portal_orders o ON (o.id,o.client_id)=(original.project_order_id,original.client_id)
  LEFT JOIN LATERAL (SELECT v.title,v.brief FROM portal_request_revisions v WHERE v.request_id=q.id AND v.client_id=q.client_id
   AND (original.project_order_id IS NULL OR v.revision<=public.portal_pace_read_revision(q.id)) ORDER BY v.revision DESC LIMIT 1) r ON true`, worker).Scan(&l.Fence, &l.Class, &l.Request, &l.Client, &l.Task, &l.Expires, &l.TurnEnds, &l.Repository, &l.Event, &l.Reviewed,
-		&l.Title, &l.Brief, &l.Language, &l.Kind, &l.Fix, &l.Scope, &l.Deliverables, &l.Instruction, &l.Notes)
+		&l.Title, &l.Brief, &l.Language, &l.Kind, &l.Fix, &l.Scope, &l.Deliverables, &l.Instruction, &l.Notes,
+		&problem.Event, &problem.Details)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, errTriageStorage
 	}
+	if problem != (workerapi.DeliveryProblem{}) {
+		if !problem.ValidFor(l.Event) {
+			return nil, errTriageStorage
+		}
+		l.DeliveryProblem = &problem
+	}
 	return &l, nil
 }
 
 // currentWork returns the caller's own open window, so a restarted worker finds it. It
-// needs no class: closing one ends the next renewal, not the window that is open.
+// ordinarily needs no class. Customer replies and reports also require
+// their own switches and the class through the final access check.
 func (s *Foundation) currentWork(ctx context.Context, p Principal, check workCheck) (*workLease, error) {
 	ctx, cancel, call, err := s.beginWork(ctx, p, check)
 	if err != nil {
@@ -450,16 +465,13 @@ func (s *Foundation) currentWork(ctx context.Context, p Principal, check workChe
 	}
 	defer cancel()
 	var current *workLease
-	call.check = func(ctx context.Context, tx pgx.Tx) error {
-		if current != nil && len(current.Answers) > 0 && !s.questionsReady(ctx) {
-			return ErrDenied
-		}
-		return check(ctx, tx)
-	}
 	if _, err := call.attempt(ctx, func(tx pgx.Tx) (_ *workLease, err error) {
 		current, err = readWorkLease(ctx, tx, call.worker)
 		if err == nil {
 			err = call.attachAnswers(ctx, tx, current)
+		}
+		if current != nil && (current.DeliveryProblem != nil || len(current.Answers) > 0) {
+			return current, err
 		}
 		return nil, err
 	}); err != nil {
@@ -496,7 +508,7 @@ func (c workCall) inspectHeld(ctx context.Context, tx pgx.Tx, fence int64) (*wor
 	if err != nil || held == nil || held.Fence != fence {
 		return nil, nil, err
 	}
-	if !c.workClassReady(ctx, held.Class) {
+	if !c.workClassReady(ctx, held.Class) || held.DeliveryProblem != nil && !c.deliveryReady(ctx) {
 		return nil, nil, workStopped
 	}
 	var revision int64
@@ -551,6 +563,9 @@ func (s *Foundation) releaseWork(ctx context.Context, p Principal, input workRel
 			if lease.Event != input.Event || !s.workClassReady(ctx, lease.Class) || (lease.Reviewed && !s.workReviewReady(ctx)) {
 				return workChanged
 			}
+			if err := call.readLeaseAnswers(ctx, s.pool, lease); err != nil {
+				return err
+			}
 			requestHash = workRequestDigest(lease)
 			proof, reason = s.verifyWorkProof(ctx, lease, call.worker, input)
 		}
@@ -572,8 +587,13 @@ func (s *Foundation) releaseWork(ctx context.Context, p Principal, input workRel
 			if err != nil {
 				return nil, err
 			}
-			if delivery && held != nil && requestHash != workRequestDigest(held) {
-				return nil, workChanged
+			if delivery && held != nil {
+				if err := call.readLeaseAnswers(ctx, tx, held); err != nil {
+					return nil, err
+				}
+				if requestHash != workRequestDigest(held) {
+					return nil, workChanged
+				}
 			}
 			query = `SELECT public.portal_release_work_checked($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''),$8)`
 			args = append(args, revision)

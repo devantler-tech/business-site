@@ -169,7 +169,7 @@ func TestOperatorWorkerQuestionReviewerGrants(t *testing.T) {
 	if err := validate(combined); err != nil {
 		t.Fatal("both review roles can share one registration", err)
 	}
-	for _, action := range []string{workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerAskAction} {
+	for _, action := range []string{workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerMaterialsAction, workerPictureAction, workerAskAction} {
 		mixed := combined
 		mixed.Grants = append(mixed.Grants, action)
 		if validate(mixed) == nil {

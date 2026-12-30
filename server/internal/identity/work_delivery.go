@@ -62,19 +62,28 @@ func (s *Foundation) checkDeliveryPage(ctx context.Context, p Principal, id stri
 // A form only names the event. The lease behind that exact delivery
 // decides which switches apply. Read it under the request lock.
 type deliveryDecision struct {
-	class    workClass
-	task     *string
+	workResponseScope
 	state    string
 	revision int64
+}
+
+type workResponseScope struct {
+	class    workClass
+	task     *string
 	reviewed bool
 }
 
+func (d workResponseScope) enabled(ctx context.Context, s *Foundation) bool {
+	return s.workClassReady(ctx, d.class) && (!d.reviewed || s.workReviewReady(ctx))
+}
+
+const reviewedResponse = `(d.class='maintenance' AND d.task IS NULL OR d.class='pace' AND EXISTS (
+ SELECT 1 FROM portal_requests f JOIN portal_orders o ON (o.id,o.client_id)=(f.project_order_id,f.client_id)
+ WHERE f.id=d.request_id AND o.service_content_format IS NOT NULL))`
+
 func readDeliveryDecision(ctx context.Context, tx pgx.Tx, id, client string, event int64, stale error) (deliveryDecision, error) {
 	var d deliveryDecision
-	err := tx.QueryRow(ctx, `SELECT d.class,d.task,d.state,r.revision,
- (d.class='maintenance' AND d.task IS NULL OR d.class='pace' AND EXISTS (
- SELECT 1 FROM portal_requests f JOIN portal_orders o ON (o.id,o.client_id)=(f.project_order_id,f.client_id)
- WHERE f.id=d.request_id AND o.service_content_format IS NOT NULL))
+	err := tx.QueryRow(ctx, `SELECT d.class,d.task,d.state,r.revision,`+reviewedResponse+`
  FROM public.portal_delivery_history() d CROSS JOIN portal_work_queue_revision r
  WHERE r.singleton AND d.request_id=$1 AND d.client_id=$2 AND d.event=$3 AND d.state<>'changed'`, id, client, event).
 		Scan(&d.class, &d.task, &d.state, &d.revision, &d.reviewed)
@@ -88,7 +97,7 @@ func readDeliveryDecision(ctx context.Context, tx pgx.Tx, id, client string, eve
 }
 
 func (d deliveryDecision) allowed(ctx context.Context, s *Foundation) bool {
-	return s.deliveryReady(ctx) && s.workClassReady(ctx, d.class) && (!d.reviewed || s.workReviewReady(ctx))
+	return s.deliveryReady(ctx) && d.enabled(ctx, s)
 }
 
 func (s *Foundation) answerDelivery(ctx context.Context, p Principal, id string, event int64, feedback projectFeedback, check workResponseCheck) error {
@@ -125,7 +134,7 @@ func (s *Foundation) answerDelivery(ctx context.Context, p Principal, id string,
 		if err := lockWorkspace(ctx, tx, client); err != nil {
 			return errTriageStorage
 		}
-		authority, deadline, err = inspectWorkEligibility(ctx, tx, id, client, &viewer)
+		authority, deadline, err = inspectWorkEligibility(ctx, tx, id, client, &viewer, s.projectApprover())
 		if err != nil {
 			return err
 		}

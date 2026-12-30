@@ -1,5 +1,6 @@
 {
   "branches": ["main"],
+  "prepare": "./scripts/check-runtime-tag.mjs",
   "plugins": [
     [
       "@semantic-release/commit-analyzer",

@@ -19,6 +19,7 @@ type workPageData struct {
 	Path, Base, Next string
 	RevocationKey    string
 	ReviewFunding    bool
+	HistoryPage      bool
 }
 
 // workReviewQuery accepts at most one language, the funding review selector
@@ -62,6 +63,7 @@ func (b *browser) workPage(r *http.Request, work workReviewData, review bool) wo
 		page.Title, page.Intro, other = "Arbejdsbeslutninger", "Gennemgå den præcise aftale og dokumenteret finansiering, før du registrerer en udtrykkelig beslutning.", "en"
 	}
 	q := r.URL.Query()
+	page.HistoryPage = q.Get("cursor") != ""
 	q.Set("lang", other)
 	page.LanguageURL = page.Path + "?" + q.Encode()
 	if work.Next.ID != "" {
@@ -102,6 +104,7 @@ func (b *browser) showWorkReview(w http.ResponseWriter, r *http.Request) {
 	_, err := b.foundation.readWorkReviewChecked(ctx, b.principal(r.Context()), r.PathValue("id"), review, cursor, func(ctx context.Context, tx pgx.Tx, work workReviewData) error {
 		page := b.workPage(r, work, review)
 		page.TriageEnabled = true
+		page.OperatorMenu = true
 		if b.templates().ExecuteTemplate(&buffer, "work-review.html", page) != nil {
 			return errTriageStorage
 		}

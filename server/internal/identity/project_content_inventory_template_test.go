@@ -34,7 +34,7 @@ func TestOperatorHostedContentInventoryForm(t *testing.T) {
 				t.Run(current.status, func(t *testing.T) {
 					page.Progress.ContentStatus, page.Progress.ContentRevision = current.status, current.revision
 					doc, body := serviceQuoteRender(t, "triage.html", page)
-					if !strings.Contains(body, `id="project-content-inventory">`+locale.heading+`</h3>`) {
+					if !strings.Contains(body, `id="project-content-inventory" tabindex="-1">`+locale.heading+`</h3>`) {
 						t.Fatal("the localized heading is missing")
 					}
 					var form *html.Node

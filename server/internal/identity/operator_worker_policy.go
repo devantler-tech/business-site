@@ -22,6 +22,8 @@ import (
 
 const (
 	workerClaimAction          = "work.claim"
+	workerMaterialsAction      = "work.materials"
+	workerPictureAction        = "work.materials.picture"
 	workerCurrentAction        = "work.current"
 	workerRenewAction          = "work.renew"
 	workerReleaseAction        = "work.release"
@@ -37,7 +39,7 @@ const (
 // own identity and both review grants, without any access to a lease.
 func isWorkerAction(action string) bool {
 	switch action {
-	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerAskAction:
+	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerMaterialsAction, workerPictureAction, workerAskAction:
 		return true
 	}
 	return isReviewerAction(action)

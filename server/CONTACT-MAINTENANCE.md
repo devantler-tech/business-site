@@ -267,3 +267,32 @@ state, native-form and evidence expectations; retain both inventories.
 Keep its explicit task option separate from ordinary source checks; preserve
 all four remaining families, both languages, complete counts and negative controls. Markup
 inventory is not authenticated/browser proof or a completed comparison.
+
+### Operator project tabs (2026-12-30, #2187)
+
+The 24 ordinary triage bodies now distinguish the inbox from a project.
+The project starts with a single action. Its request, work, offer and payment
+panes retain fragment destinations. The draft check verifies the version
+target and both links before checking the existing status and schedule.
+
+The baseline was main at `9d0c5c7ead581da43578c217a9f87615d0014d02`.
+A separate parsed comparison of both languages matched all 20 form targets,
+418 fields, options and buttons and 152 label associations. Only freshly
+issued, correctly shaped submission keys were normalized in that comparison.
+The complete ordinary bodies have new fixed references. The historical task,
+frame, billing and contact references are unchanged.
+
+### Customer Home and project (2026-12-30, #2187)
+
+The four ordinary Home documents cover English and Danish with requests
+available and unavailable. In the two available views the guidance now
+points to **Projects** or **Projekter**. The independent main document in
+`client_home_test.go` checks the exact sentence and the original form,
+workspace, ordering notice and return link.
+
+Compared with `9d0c5c7ead581da43578c217a9f87615d0014d02`, the 38 ordinary
+request documents differed only in whitespace. The template trims those
+extra line breaks. The frozen frame and request references stay intact.
+Ordered projects are covered separately by the bilingual Home, project
+and keyboard tests, including the link to the payment section and the
+separate choice to review an ending.
