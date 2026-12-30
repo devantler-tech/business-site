@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
+	"golang.org/x/net/html"
 )
 
 // onInProduction are the switches that are on for customers today.
@@ -62,6 +63,7 @@ type customerViews struct {
 	todo      map[string]bool // the customer's actions that were not completed yet
 	requests  map[string]string
 	asked     *askedProvider
+	routes    *http.ServeMux
 	page      [2]string // the last page of each, as it was served
 	target    [2]string // where that page led each
 	shared    map[string]bool
@@ -112,6 +114,7 @@ func newCustomerViews(t *testing.T) *customerViews {
 	if err != nil {
 		t.Fatal(err)
 	}
+	v.routes = table.ServeMux
 	for pattern, audience := range table.audiences {
 		if !audience.availableInCustomerView() {
 			continue
@@ -253,15 +256,91 @@ func (p *askedProvider) BooleanEvaluation(ctx context.Context, flag string, fall
 	return p.FeatureProvider.BooleanEvaluation(ctx, flag, fallback, evaluation)
 }
 
+// take assigns evaluations from both browsers to the request just compared.
+func (p *askedProvider) take() map[string]bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	asked := p.names
+	p.names = map[string]bool{}
+	return asked
+}
+
 var (
-	viewFrame   = regexp.MustCompile(`(?s)\n<div class="preview-mode">.*?</div>\n`)
-	viewToken   = regexp.MustCompile(`(name="csrf_token" value=")[^"]+`)
-	viewOutside = regexp.MustCompile(`(class="checkout-link" href=")[^"]+`)
-	viewID      = regexp.MustCompile(`[A-Z2-7]{26}`)
-	viewHash    = regexp.MustCompile(`[0-9a-f]{64}`)
-	viewTime    = regexp.MustCompile(`\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?Z| \d{2}:\d{2})`)
-	viewNames   = strings.NewReplacer("fixture-customer", "WORKSPACE", previewWorkspace, "WORKSPACE", "Demo workspace", "WORKSPACE", "Arbejdsområde til test", "WORKSPACE")
+	viewFrame     = regexp.MustCompile(`(?s)\n<div class="preview-mode">.*?</div>\n`)
+	viewToken     = regexp.MustCompile(`(name="csrf_token" value=")[^"]+`)
+	viewOutside   = regexp.MustCompile(`(class="checkout-link" href=")[^"]+`)
+	viewID        = regexp.MustCompile(`[A-Z2-7]{26}`)
+	viewHash      = regexp.MustCompile(`[0-9a-f]{64}`)
+	viewTime      = regexp.MustCompile(`\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?Z| \d{2}:\d{2})`)
+	viewTimestamp = regexp.MustCompile("^" + viewTime.String())
 )
+
+// replaceViewRuns matches non-overlapping runs of exactly width ASCII bytes,
+// just like [A-Z2-7]{26} and [0-9a-f]{64}. An invalid byte rules out every
+// candidate that includes it, so most markup can be passed over in one step.
+func replaceViewRuns(text string, width int, valid func(byte) bool, replace func(string) string) string {
+	var result strings.Builder
+	copied := 0
+	for end := width; end <= len(text); {
+		start := end - width
+		i := end - 1
+		for i >= start && valid(text[i]) {
+			i--
+		}
+		if i >= start {
+			end = i + 1 + width
+			continue
+		}
+		result.WriteString(text[copied:start])
+		result.WriteString(replace(text[start:end]))
+		copied = end
+		end += width
+	}
+	if copied == 0 {
+		return text
+	}
+	result.WriteString(text[copied:])
+	return result.String()
+}
+
+func viewIDByte(b byte) bool {
+	return b >= 'A' && b <= 'Z' || b >= '2' && b <= '7'
+}
+
+func viewHashByte(b byte) bool {
+	return b >= 'a' && b <= 'f' || b >= '0' && b <= '9'
+}
+
+// Every timestamp matched by viewTime has its first colon at byte 13.
+// Still check the original expression at every possible starting point.
+func replaceViewTimes(text string) string {
+	var result strings.Builder
+	copied := 0
+	for scan := 13; scan < len(text); {
+		at := strings.IndexByte(text[scan:], ':')
+		if at < 0 {
+			break
+		}
+		start := scan + at - 13
+		scan += at + 1
+		if text[start+4] != '-' || text[start+7] != '-' {
+			continue
+		}
+		match := viewTimestamp.FindString(text[start:])
+		if match == "" {
+			continue
+		}
+		result.WriteString(text[copied:start])
+		result.WriteString("TIME")
+		copied = start + len(match)
+		scan = copied + 13
+	}
+	if copied == 0 {
+		return text
+	}
+	result.WriteString(text[copied:])
+	return result.String()
+}
 
 // same drops what differs between any two customers: tokens, the moment something was
 // recorded and the workspace's name. The frame around the view goes too. An identifier
@@ -271,7 +350,7 @@ func (v *customerViews) same(viewer int, page string) string {
 	page = viewFrame.ReplaceAllString(page, "")
 	page = viewToken.ReplaceAllString(page, "${1}TOKEN")
 	page = viewOutside.ReplaceAllString(page, "${1}OUTSIDE")
-	page = viewID.ReplaceAllStringFunc(page, func(id string) string {
+	page = replaceViewRuns(page, 26, viewIDByte, func(id string) string {
 		if v.shared[id] {
 			return id
 		}
@@ -280,7 +359,12 @@ func (v *customerViews) same(viewer int, page string) string {
 		}
 		return v.seen[viewer][id]
 	})
-	return viewNames.Replace(viewTime.ReplaceAllString(viewHash.ReplaceAllString(page, "HASH"), "TIME"))
+	page = replaceViewRuns(page, 64, viewHashByte, func(string) string { return "HASH" })
+	page = replaceViewTimes(page)
+	for _, name := range []string{"fixture-customer", previewWorkspace, "Demo workspace", "Arbejdsområde til test"} {
+		page = strings.ReplaceAll(page, name, "WORKSPACE")
+	}
+	return page
 }
 
 // both sends the request a customer makes as each of the two, with the form that the
@@ -936,9 +1020,29 @@ func (v *customerViews) host(pool *pgxpool.Pool, request, client string) {
 	}
 }
 
-// compareUnderEverySwitch compares every page, and every action without its form, with
-// no switch on, with those that are on in production, with all on, and with each one
-// off alone that the customer's pages and actions ask about.
+// A page for one request can ask about different switches than the same page
+// for another request. A POST and a GET at the same path are separate checks.
+type viewCheck struct{ method, path string }
+
+func (v *customerViews) viewChecks(ids []string) []viewCheck {
+	var checks []viewCheck
+	for _, path := range append(slices.Clone(v.gets), "/nowhere") {
+		for _, id := range ids {
+			checks = append(checks, viewCheck{http.MethodGet, strings.ReplaceAll(path, "{id}", id)})
+			if !strings.Contains(path, "{id}") {
+				break
+			}
+		}
+	}
+	for _, path := range v.posts {
+		checks = append(checks, viewCheck{http.MethodPost, strings.ReplaceAll(path, "{id}", v.requests["website"])})
+	}
+	return checks
+}
+
+// compareUnderEverySwitch keeps the three complete walks. Each single switch
+// gets the pages and actions that asked about it in either language or browser,
+// plus the destinations offered by those responses with the switch off.
 func (v *customerViews) compareUnderEverySwitch(ids []string) {
 	v.t.Helper()
 	v.set(v.flags)
@@ -947,43 +1051,138 @@ func (v *customerViews) compareUnderEverySwitch(ids []string) {
 		v.b.client.Jar = jar
 		tokens[i] = v.b.csrf("/contact")
 	}
-	v.compare("all on", ids, tokens, "en", "da")
-	asked := v.asked.names
+	all := v.viewChecks(ids)
+	asked := map[string]map[viewCheck]bool{}
+	record := func(check viewCheck) {
+		for flag := range v.asked.take() {
+			if asked[flag] == nil {
+				asked[flag] = map[viewCheck]bool{}
+			}
+			asked[flag][check] = true
+		}
+	}
+	record(viewCheck{http.MethodGet, "/contact"})
+	v.compare("all on", all, tokens, record, "en", "da")
 	v.set(onInProduction)
-	v.compare("as in production", ids, tokens, "en", "da")
+	v.compare("as in production", all, tokens, nil, "en", "da")
 	v.set(nil)
-	v.compare("none on", ids, tokens, "en")
-	if len(asked) < 10 || !asked["portal-request-cancellation"] {
+	v.compare("none on", all, tokens, nil, "en")
+	if len(asked) < 10 || asked["portal-request-cancellation"] == nil {
 		v.t.Fatalf("the customer's pages asked about %d switches only", len(asked))
 	}
-	for flag := range asked {
+	for flag, checks := range asked {
 		v.set(v.flags, flag)
-		v.compare(flag+" off", ids, tokens, "en")
+		var next []viewCheck
+		for _, check := range all {
+			if checks[check] {
+				next = append(next, check)
+			}
+		}
+		start := len(next)
+		v.compare(flag+" off", next, tokens, func(check viewCheck) {
+			v.destinations(check, func(target viewCheck) {
+				if !checks[target] && slices.Contains(all, target) {
+					checks[target] = true
+					next = append(next, target)
+				}
+			})
+		}, "en")
+		v.compare(flag+" off", next[start:], tokens, nil, "en")
 	}
 	v.set(v.flags)
 }
 
-func (v *customerViews) compare(name string, ids []string, tokens [2]string, langs ...string) {
+func (v *customerViews) compare(name string, checks []viewCheck, tokens [2]string, after func(viewCheck), langs ...string) {
 	v.t.Helper()
 	before := v.t.Failed()
 	for _, lang := range langs {
-		for _, path := range append(slices.Clone(v.gets), "/nowhere") {
-			for _, id := range ids {
-				v.both(http.MethodGet, strings.ReplaceAll(path, "{id}", id)+"?lang="+lang, nil)
-				if !strings.Contains(path, "{id}") {
-					break
-				}
+		for _, check := range checks {
+			if check.method == http.MethodGet {
+				v.both(check.method, check.path+"?lang="+lang, nil)
+			} else {
+				i := -1
+				v.both(check.method, check.path, func(string) url.Values {
+					i++
+					return url.Values{"csrf_token": {tokens[i]}, "lang": {lang}}
+				})
 			}
-		}
-		for _, path := range v.posts {
-			i := -1
-			v.both(http.MethodPost, strings.ReplaceAll(path, "{id}", v.requests["website"]), func(string) url.Values {
-				i++
-				return url.Values{"csrf_token": {tokens[i]}, "lang": {lang}}
-			})
+			if after != nil {
+				after(check)
+			}
 		}
 	}
 	if v.t.Failed() && !before {
 		v.t.Fatalf("the views differ with the switches: %s", name)
+	}
+}
+
+// Use the registered routes and the same form-free POST as the complete walk.
+// Only select existing checks. Never send requests to a URL from the markup.
+func (v *customerViews) destinations(check viewCheck, add func(viewCheck)) {
+	base := &url.URL{Path: check.path}
+	visit := func(method, raw string) {
+		ref, err := url.Parse(raw)
+		if err != nil || ref.IsAbs() || ref.Host != "" || ref.Path == "" {
+			return
+		}
+		path := base.ResolveReference(ref).Path
+		if method == http.MethodPost {
+			_, pattern := v.routes.Handler(&http.Request{Method: method, URL: &url.URL{Path: internalRoot + path}})
+			_, route, _ := strings.Cut(pattern, " ")
+			path = strings.ReplaceAll(rootPath(route), "{id}", v.requests["website"])
+		}
+		add(viewCheck{method, path})
+	}
+	visit(http.MethodGet, v.target[0])
+	z := html.NewTokenizer(strings.NewReader(v.page[0]))
+	for {
+		switch z.Next() {
+		case html.ErrorToken:
+			return
+		case html.StartTagToken, html.SelfClosingTagToken:
+			_, more := z.TagName()
+			for more {
+				var key, value []byte
+				key, value, more = z.TagAttr()
+				switch string(key) {
+				case "href", "src":
+					visit(http.MethodGet, string(value))
+				case "action", "formaction":
+					visit(http.MethodPost, string(value))
+				}
+			}
+		}
+	}
+}
+
+// The scanner must preserve identifier order and every byte outside a match,
+// including adjacent IDs and runs longer than a hash.
+func TestOperatorCustomerViewNormalizesTheSameValues(t *testing.T) {
+	for _, sample := range []struct {
+		pattern *regexp.Regexp
+		width   int
+		accept  func(byte) bool
+		run     string
+	}{
+		{viewID, 26, viewIDByte, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"},
+		{viewHash, 64, viewHashByte, "0123456789abcdef"},
+	} {
+		replace := func(match string) string { return "[" + match + "]" }
+		run := strings.Repeat(sample.run, 15)
+		for count := 0; count <= 2*sample.width+1; count++ {
+			text := "ø/" + run[:count] + "!" + run[count:] + "/ø"
+			if replaceViewRuns(text, sample.width, sample.accept, replace) != sample.pattern.ReplaceAllStringFunc(text, replace) {
+				t.Fatalf("changed matching of %v at offset %d", sample.pattern, count)
+			}
+		}
+	}
+
+	for _, stamp := range []string{"2026-02-01 09:00", "2026-02-01T10:01:02Z", "2026-02-01T10:01:02.345Z"} {
+		for i := range len(stamp) + 1 {
+			text := stamp[:i] + ":" + stamp[i:] + stamp + stamp
+			if replaceViewTimes(text) != viewTime.ReplaceAllString(text, "TIME") {
+				t.Fatalf("changed timestamp matching at offset %d", i)
+			}
+		}
 	}
 }

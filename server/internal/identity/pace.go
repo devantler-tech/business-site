@@ -255,6 +255,11 @@ func (s *Foundation) checkRequestInProgress(ctx context.Context, tx pgx.Tx, clie
 	return err
 }
 
+// A reviewed repair belongs to its linked request. A separate maintenance
+// authorization identifies a task on the parent and cannot close the parent.
+const linkedDelivery = `(d.class='pace' OR (d.class='maintenance' AND d.task IS NULL AND EXISTS (
+ SELECT 1 FROM portal_requests f WHERE (f.id,f.client_id)=(d.request_id,d.client_id) AND f.project_order_id IS NOT NULL)))`
+
 // A delivered feature frees a place while its latest event says finished.
 // Preserve cancellations and permanent closures, including in past reports.
 // The monthly report supplies p.cutoff in the same statement.
@@ -272,7 +277,7 @@ func requestClosures(delivery, monthly bool) string {
  UNION ALL
  SELECT d.request_id,d.client_id,d.decided_at,NULL,true
  FROM public.portal_delivery_history(` + cutoff + `) d
- WHERE d.class='pace' AND d.state='finished'
+ WHERE ` + linkedDelivery + ` AND d.state='finished'
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c
    WHERE (c.request_id,c.client_id)=(d.request_id,d.client_id)` + before + "))"
 }
@@ -363,8 +368,8 @@ func (s *Foundation) checkFeatureWrite(ctx context.Context, tx pgx.Tx, id, clien
 		return nil
 	}
 	var conflict bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.portal_delivery_history()
- WHERE request_id=$1 AND client_id=$2 AND class='pace' AND (state='finished' OR $3))`,
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.portal_delivery_history() d
+ WHERE d.request_id=$1 AND d.client_id=$2 AND `+linkedDelivery+` AND (d.state='finished' OR $3))`,
 		id, client, closeForm).Scan(&conflict); err != nil {
 		return errTriageStorage
 	}
