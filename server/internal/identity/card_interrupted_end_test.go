@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 )
@@ -66,25 +67,28 @@ type endingResult struct {
 }
 
 // TestCardWorkerFinishesAnInterruptedEnd stops every kind of ending before and
-// after its call to Stripe. A new process must then reach the result of an
-// undisturbed run, without anybody asking again.
+// after its call to Stripe. A new process, or two at once, must then reach the
+// result of an undisturbed run, without anybody asking again.
 func TestCardWorkerFinishesAnInterruptedEnd(t *testing.T) {
 	for _, path := range []string{"monthly payment", "add-on", "withdrawal", "withdrawal after a charge"} {
 		t.Run(path, func(t *testing.T) {
 			var want endingResult
 			for _, cut := range []string{"", "before the end", "after the end"} {
-				got := finishInterruptedEnd(t, path, cut)
+				got := finishInterruptedEnd(t, path, cut, 1)
 				if cut == "" {
 					want = got
 				} else if got != want {
 					t.Errorf("stopped %s: %+v, undisturbed: %+v", cut, got, want)
 				}
 			}
+			if got := finishInterruptedEnd(t, path, "before the end", 2); got != want {
+				t.Errorf("finished by two copies: %+v, undisturbed: %+v", got, want)
+			}
 		})
 	}
 }
 
-func finishInterruptedEnd(t *testing.T, path, cut string) endingResult {
+func finishInterruptedEnd(t *testing.T, path, cut string, copies int) endingResult {
 	t.Helper()
 	b, fake := emailCardOrder(t)
 	mustSend(t, b, "evt_sub", "checkout.session.completed", map[string]any{
@@ -122,15 +126,24 @@ func finishInterruptedEnd(t *testing.T, path, cut string) endingResult {
 	if api.hit != (cut != "") {
 		t.Fatalf("the stop %q was not reached", cut)
 	}
-	worker := New(b.pool, b.f.broker, b.flags.NewClient())
-	if err := worker.EnableCardBilling(cfg); err != nil {
-		t.Fatal(err)
+	if copies > 1 {
+		cfg.Stripe = &meetingProvider{StripeAPI: api, fake: fake, met: make(chan struct{})}
 	}
-	for range 2 {
-		if err := worker.syncCardRecovery(t.Context()); err != nil {
+	var running sync.WaitGroup
+	for range copies {
+		worker := New(b.pool, b.f.broker, b.flags.NewClient())
+		if err := worker.EnableCardBilling(cfg); err != nil {
 			t.Fatal(err)
 		}
+		running.Go(func() {
+			for range 2 {
+				if err := worker.syncCardRecovery(t.Context()); err != nil {
+					t.Error(err)
+				}
+			}
+		})
 	}
+	running.Wait()
 	var got endingResult
 	if err := b.pool.QueryRow(t.Context(), `SELECT
  (SELECT count(*) FROM portal_card_cancellations),
