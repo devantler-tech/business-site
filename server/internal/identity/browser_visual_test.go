@@ -43,6 +43,7 @@ func TestBrowserVisualFixture(t *testing.T) {
 	}
 	operator := enroll(t, b.svc, b.f, "operator", "fictional-operator", "operator")
 	proposal := projectProposal{Key: secret(), Scope: "A fictional website iteration", Deliverables: "Accessible public pages", Currency: "DKK", OneTimeMinor: 375000, MonthlyMinor: 12500, OneTimeTerms: "One agreed iteration", MonthlyTerms: "Hosting and routine maintenance"}
+	proposal.Processing = fixtureProcessingSchedule
 	if err := b.svc.persistProposal(t.Context(), operator, requestID, proposal); err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +69,12 @@ func TestBrowserVisualFixture(t *testing.T) {
 	b.mu.Lock()
 	b.subject = "operator"
 	b.mu.Unlock()
+	origin := startVisualGateway(t, b, "client-a")
+	checkVisualGateway(t, origin)
+}
+
+func startVisualGateway(t *testing.T, b *browserFixture, clientSubject string) string {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +100,7 @@ func TestBrowserVisualFixture(t *testing.T) {
 		if r.Method == http.MethodGet && (r.URL.Path == "/fixture/client" || r.URL.Path == "/fixture/operator") {
 			subject := "operator"
 			if r.URL.Path == "/fixture/client" {
-				subject = "client-a"
+				subject = clientSubject
 			}
 			b.mu.Lock()
 			b.subject = subject
@@ -172,6 +179,11 @@ func TestBrowserVisualFixture(t *testing.T) {
 	})}
 	t.Cleanup(func() { _ = server.Close() })
 	go func() { _ = server.Serve(listener) }()
+	return origin
+}
+
+func checkVisualGateway(t *testing.T, origin string) {
+	t.Helper()
 	if !t.Run("ConcurrentPageLoads", func(t *testing.T) {
 		client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		for i := range 8 {

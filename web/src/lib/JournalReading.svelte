@@ -1,4 +1,5 @@
 <script lang="ts">
+  import "#lib/supporting.css";
   import { getContext } from "svelte";
   import Shell from "#lib/Shell.svelte";
   import { businessFrameContext, type BusinessFrame } from "./business-frame";
@@ -48,7 +49,8 @@
   article :global(.sl-heading-wrapper) { display:flex; gap:.5rem; align-items:center; margin-top:3rem; }
   article :global(h2) { font-size:clamp(1.7rem,3vw,2.2rem); scroll-margin-top:2rem; }
   article :global(h3) { font-size:1.35rem; scroll-margin-top:2rem; }
-  article :global(.sl-anchor-link) { flex-shrink:0; width:1rem; opacity:.4; }
+  article :global(.sl-anchor-link) { flex-shrink:0; display:grid; place-items:center; min-width:24px; min-height:24px; color:var(--muted); }
+  article :global(.sl-anchor-icon) { display:flex; }
   article :global(.sl-anchor-link svg) { width:1rem; height:1rem; }
   article :global(.sr-only) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   article :global(.sl-blog-cover) { margin:0 0 1.5rem; }
@@ -68,15 +70,15 @@
   article :global(.diagram-canvas p) { margin:0; line-height:inherit; color:inherit; }
   article :global(.diagram-canvas .mindmap-node .label-container) { fill:var(--paper) !important; stroke:var(--line); }
   article :global(.diagram-canvas .mindmap-node .nodeLabel) { color:var(--ink) !important; }
-  article :global(.reading-diagram pre) { max-width:100%; overflow-x:auto; font-size:.8rem; line-height:1.6; }
+  article :global(.reading-diagram pre) { max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.8rem; line-height:1.6; }
   article :global(.reading-diagram summary) { cursor:pointer; }
-  article :global(.diagram-status:empty) { display:none; }
+  article :global(.diagram-status:empty) { margin:0; }
   article :global(table) { border-collapse:collapse; width:100%; }
   article :global(th),article :global(td) { text-align:left; padding:.65rem; border-bottom:1px solid var(--line); }
   article :global(.expressive-code) { margin-block:1.5rem; min-width:0; }
   article :global(.expressive-code pre) { max-width:100%; overflow-x:auto; }
   article :global(.expressive-code .copy [aria-live]) { position:absolute; right:0; top:100%; padding:.4rem; background:var(--paper); color:var(--ink); font-size:.8rem; width:max-content; max-width:min(18rem,calc(100vw - 3rem)); }
-  article :global(.expressive-code .copy [aria-live]:empty) { display:none; }
+  article :global(.expressive-code .copy [aria-live]:empty) { padding:0; }
   article :global(hr) { margin-block:2rem; border:0; border-top:1px solid var(--line); }
   article :global(blockquote) { margin:1.5rem 0; padding-left:1.25rem; border-left:3px solid var(--line); color:var(--muted); }
   /* Notes: GitHub alerts (> [!NOTE]) and :::note blocks, both compiled by src/data/markdown.mjs. */

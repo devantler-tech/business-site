@@ -7,6 +7,7 @@
   --ink: #edf6ef;
   --muted: #b9c9bf;
   --line: #365241;
+  --control-line: light-dark(#7a9080, #628772);
   --accent: #7aff6e;
   --button-ink: #102415;
   --request-composer-width: 67rem;
@@ -132,7 +133,7 @@
 .issue-report-form textarea {
   display: block;
   width: 100%;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 0.4rem;
   padding: 0.9rem;
   font: inherit;
@@ -398,9 +399,34 @@ main > section > #project-progress:first-child {
 
 body {
   margin: 0;
+  overflow-wrap: anywhere;
   min-block-size: 100vh;
   display: flex;
   flex-direction: column;
+}
+
+/* Native fields and their grid cells can otherwise demand the full width of
+   the longest option, placeholder or date even at the narrowest viewport. */
+:where(form, fieldset, form *, input, textarea, select) {
+  min-inline-size: 0;
+}
+
+:where(input, textarea, select, button, legend) {
+  max-inline-size: 100%;
+}
+
+/* Links outside a paragraph become boxes that are easy to hit. */
+:where(a:not(p a), summary, label:has(input[type="checkbox"])) {
+  min-block-size: 24px;
+}
+
+:where(a:not(p a)) {
+  display: inline-block;
+}
+
+/* A paragraph's only link can stand in a sentence, so it stays in the line. */
+:where(p > a:only-child) {
+  padding-block: max(0px, 12px - 0.5em);
 }
 
 a {
@@ -413,6 +439,7 @@ header {
   max-width: 75rem;
   margin-inline: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1.5rem;
@@ -422,6 +449,8 @@ header {
 
 .brand {
   display: inline-flex;
+  inline-size: 11.9375rem;
+  max-inline-size: 100%;
   color: var(--ink);
   text-decoration: none;
 }
@@ -430,8 +459,8 @@ header {
    dark theme, dark letters on the light one. */
 .brand-logo {
   display: block;
-  width: auto;
-  height: 2.25rem;
+  width: 100%;
+  height: auto;
 }
 
 .brand-on-light {
@@ -458,12 +487,14 @@ header {
 
 nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 1.25rem;
   align-items: center;
 }
 
 nav label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   font-size: 0.9rem;
@@ -472,7 +503,7 @@ nav label {
 select {
   font: inherit;
   padding: 0.35rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 0.35rem;
   background: var(--bg);
   color: var(--ink);
@@ -483,7 +514,6 @@ select {
   inline-size: 100%;
   min-block-size: 44px;
   padding-inline: 0.65rem;
-  border-color: var(--operator-control-line);
 }
 
 .pace-review-form {
@@ -550,7 +580,7 @@ input:not([type="hidden"], [type="checkbox"]) {
   display: block;
   width: 100%;
   max-width: 34rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 0.4rem;
   padding: 0.9rem;
   font: inherit;
@@ -606,6 +636,10 @@ button:hover,
 :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 5px;
+}
+
+main:focus-visible {
+  outline-offset: -3px;
 }
 
 .operator-form label {
@@ -940,10 +974,6 @@ form.pace-plan-choice label {
   scroll-margin-block-start: 1.25rem;
 }
 
-.offer-editor :is(input:not([type="hidden"]), select, textarea) {
-  border-color: var(--operator-control-line);
-}
-
 .offer-editor textarea {
   min-block-size: 6.5rem;
   max-block-size: 18rem;
@@ -1118,9 +1148,9 @@ main:has(.request-composer) {
   align-items: center;
 }
 
-.contact-form [aria-invalid="true"],
-.project-intake [aria-invalid="true"] {
+form :is(input, select, textarea)[aria-invalid="true"] {
   border-color: light-dark(#a62621, #ffb4aa);
+  border-inline-start-width: 4px;
 }
 
 .request-composer-fields {
@@ -1352,7 +1382,7 @@ main:has(.request-composer) {
 .request-feature-price {
   color: var(--muted);
   font-size: 0.84rem;
-  white-space: nowrap;
+  text-align: end;
 }
 
 .checkout-addons {
@@ -1574,6 +1604,7 @@ main:has(.request-composer) {
 
 main:has(.booking-date) {
   max-inline-size: var(--booking-calendar-width);
+  container-type: inline-size;
 }
 
 main:has(.booking-date) :where(h1) {
@@ -1597,7 +1628,7 @@ main:has(.booking-date) :where(h1) {
 
 .booking-weeks {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) fit-content(50%) minmax(0, 1fr);
   gap: 0.45rem;
   align-items: center;
   margin-block-end: 0.35rem;
@@ -1640,7 +1671,7 @@ main:has(.booking-date) :where(h1) {
 
 .booking-day-navigation {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(2.15em, 100%), 1fr));
   gap: clamp(0.25rem, 1vw, 0.6rem);
   margin-block-end: 1rem;
 }
@@ -1690,6 +1721,7 @@ main:has(.booking-date) :where(h1) {
 .booking-day-navigation > [aria-current="date"] {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  text-decoration: underline;
 }
 
 .booking-day-indicator {
@@ -1779,7 +1811,16 @@ main:has(.booking-date) :where(h1) {
   padding-block-start: 0.5rem;
 }
 
-@media (width >= 48rem) {
+/* Count the space for the calendar in text units so enlarged dates and
+   times stay together even when the viewport width is unchanged. */
+@container (width < 16em) {
+  .booking-weeks {
+    display: flex;
+    justify-content: center;
+  }
+}
+
+@container (width >= 44em) {
   .booking-day-navigation:has(+ .booking-picker[data-view="week"]) {
     display: none;
   }
@@ -1870,7 +1911,7 @@ main:has(.booking-date) :where(h1) {
 
 .booking-slot-times {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(4.6em, 100%), 1fr));
   gap: 0.55rem;
 }
 
@@ -1997,8 +2038,6 @@ footer .trustpilot-link {
 }
 
 .operator-page {
-  --operator-control-line: light-dark(#7a9080, #628772);
-
   display: grid;
   grid-template-columns: minmax(9rem, 11rem) minmax(0, 1fr);
   align-items: start;
@@ -2047,7 +2086,7 @@ footer .trustpilot-link {
 :where(.project-handoff-form) ~ .project-progress-form button,
 .portal-account-actions button {
   padding: 0.55rem 0.8rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   background: var(--operator-surface, var(--bg));
   color: var(--ink);
 }
@@ -2652,7 +2691,7 @@ main:has(> .client-home) {
 }
 
 .operator-workspace-form select {
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 0.4rem;
   padding-inline: 0.65rem;
   background: var(--bg);
@@ -2689,7 +2728,7 @@ main:has(> .client-home) {
 .operator-workspace-row,
 .operator-access-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(min(40%, 10em), 1fr) auto auto;
   align-items: center;
   gap: 0.75rem 1.25rem;
   padding: 0.9rem 0.65rem;
@@ -2920,11 +2959,20 @@ main:has(> .client-home) {
   max-width: none;
   min-height: 44px;
   padding: 0.5rem 0.7rem;
-  border: 1px solid var(--operator-control-line);
+  border: 1px solid var(--control-line);
   border-radius: 0.4rem;
   background: var(--bg);
   color: var(--ink);
   font: inherit;
+}
+
+/* Let long selected values wrap without replacing the native keyboard picker. */
+@supports (field-sizing: content) {
+  main select:not([multiple], [size]) {
+    field-sizing: content;
+    white-space: normal;
+    block-size: auto;
+  }
 }
 
 .operator-audit-target {
@@ -3063,7 +3111,6 @@ main:has(> .intro[data-project-flow]) {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    border-color: var(--operator-control-line);
   }
 
   .operator-menu-toggle::after {
@@ -3110,7 +3157,7 @@ main:has(> .intro[data-project-flow]) {
   }
 
   .operator-access-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(55%);
   }
 
   .operator-closed-workspace-row {
