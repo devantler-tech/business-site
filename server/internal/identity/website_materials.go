@@ -141,6 +141,22 @@ type websiteMaterialsPage struct {
 	Saved                         bool
 }
 
+func (b *browser) websiteMaterialsFrame(r *http.Request, id string) websiteMaterialsPage {
+	page := websiteMaterialsPage{
+		pageData: b.data(r, "website-materials", "", nosurf.Token(r)),
+		Back:     b.visible("/portal/requests/" + id),
+	}
+	page.Path = page.Back + "/materials"
+	page.Title, page.Intro = "What we need from you", "Save the text you want us to use on your website."
+	other := "da"
+	if page.Lang == "da" {
+		page.Title, page.Intro = "Det skal vi bruge fra dig", "Gem de tekster, du vil have på hjemmesiden."
+		other = "en"
+	}
+	page.LanguageURL = page.Path + "?lang=" + other
+	return page
+}
+
 func (b *browser) showWebsiteMaterials(w http.ResponseWriter, r *http.Request) {
 	b.writeWebsiteMaterials(w, r, http.StatusOK, "")
 }
@@ -161,22 +177,9 @@ func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, 
 		b.triageError(w, r, err)
 		return
 	}
-	page := websiteMaterialsPage{
-		pageData:         b.data(r, "website-materials", "", nosurf.Token(r)),
-		websiteMaterials: materials,
-		Back:             b.visible("/portal/requests/" + id),
-		Revision:         revision,
-		Problem:          problem,
-		Saved:            status == http.StatusOK && r.URL.Query().Get("saved") == "1" && revision != "",
-	}
-	page.Path = page.Back + "/materials"
-	page.Title, page.Intro = "What we need from you", "Save the text you want us to use on your website."
-	other := "da"
-	if page.Lang == "da" {
-		page.Title, page.Intro = "Det skal vi bruge fra dig", "Gem de tekster, du vil have på hjemmesiden."
-		other = "en"
-	}
-	page.LanguageURL = page.Path + "?lang=" + other
+	page := b.websiteMaterialsFrame(r, id)
+	page.websiteMaterials, page.Revision, page.Problem = materials, revision, problem
+	page.Saved = status == http.StatusOK && r.URL.Query().Get("saved") == "1" && revision != ""
 	var document bytes.Buffer
 	if b.templates().ExecuteTemplate(&document, "website-materials.html", page) != nil || !b.foundation.websiteMaterialsReady(ctx) {
 		b.triageError(w, r, ErrDenied)
