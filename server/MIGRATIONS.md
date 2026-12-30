@@ -1230,3 +1230,12 @@ summary or website address. No earlier work queues a message.
 A rollback closes the delivery gate. Preserve checks, answers and work events.
 Old readers do not know that a finished Pace feature can free a place. Keep
 the queue off on older runtimes until open features have been reconciled.
+
+## v158 reserves an order while its card payment pages are prepared
+
+Apply v158 to the live and practice stores before deploying the runtime.
+`portal_card_checkout_preparations` starts empty. It stores one temporary
+reservation per order, so a customer request and a recovery worker can share
+the same saved checkout pages. Reservations expire if a process stops. The
+web role can read, insert and update them. No payment is started by the
+migration.

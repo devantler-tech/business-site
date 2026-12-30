@@ -825,8 +825,9 @@ func rewindHostedDomainsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	fixtureExec(t, owner, reviewAnswerSchema()+`DROP FUNCTION `+deliveryCalls+","+deliveryEventWriter+`;
  ALTER TABLE public.portal_work_events DROP COLUMN release_transaction;
- DROP TABLE public.portal_delivery_answers,public.portal_delivery_checks,public.portal_work_notices;
- DELETE FROM portal_schema_version WHERE version=157;`)
+ DROP TABLE public.portal_delivery_answers,public.portal_delivery_checks,public.portal_work_notices,
+  public.portal_card_checkout_preparations;
+ DELETE FROM portal_schema_version WHERE version IN (157,158);`)
 	rewindRequestReviewFixture(t, owner)
 	rewindProjectApprovalFixture(t, owner)
 	fixtureExec(t, owner, `DROP FUNCTION public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text);
