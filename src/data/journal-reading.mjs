@@ -157,6 +157,11 @@ export function extractReading(html, post, expectedDiagrams = []) {
   return {html:serialize(/** @type {import('parse5').DefaultTreeAdapterMap['parentNode']} */ (body)),diagrams:diagramData,headings,modified,adjacent,metadata,structuredData};
 }
 
+/** When an article last changed, by commit and article. A commit's history never changes, so asking Git
+ * once is enough. Every fingerprint still asks which commit the checkout is at.
+ * @type {Map<string,string>} */
+const committedAt = new Map();
+
 /** Bind the artifact to actual renderer inputs and the article's committed history. */
 export function readingFingerprint() {
   const hash = createHash("sha256");
@@ -184,10 +189,16 @@ export function readingFingerprint() {
   for (const path of ["src", "public", "package.json", "package-lock.json", "web/package.json", "web/package-lock.json", "web/src/lib/journal-diagrams.js"]) visit(path);
   const env = {...process.env};
   for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX", "GIT_NAMESPACE"]) delete env[key];
+  /** @param {string[]} command */
+  const git = command => execFileSync("git", ["--no-replace-objects", ...command], {cwd:root,encoding:"utf8",env});
+  const head = git(["rev-parse", "--verify", "HEAD^{commit}"]).trim();
   for (const path of readingPaths()) {
     const sourcePath = articleSource(path);
+    const key = `${head}:${sourcePath}`;
+    const date = committedAt.get(key) ?? git(["log", "-1", "--format=%cI", head, "--", sourcePath]);
+    committedAt.set(key, date);
     hash.update(sourcePath + "\0");
-    hash.update(execFileSync("git", ["--no-replace-objects", "log", "-1", "--format=%cI", "--", sourcePath], {cwd:root,encoding:"utf8",env}));
+    hash.update(date);
   }
   return hash.digest("hex");
 }
