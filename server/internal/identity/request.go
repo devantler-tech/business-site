@@ -751,12 +751,18 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 		}
 	}
+	if err = b.foundation.loadWorkReplies(ctx, p, &page); err != nil {
+		b.triageError(w, r, err)
+		return
+	}
 	if err = b.foundation.loadProjectQueue(ctx, p, client, &page); err != nil {
 		b.triageError(w, r, err)
 		return
 	}
 	var html bytes.Buffer
+	page.ReportFaults = (page.PaceProject != nil || receipt.ProjectOrder != "") && b.foundation.workReviewReady(ctx)
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
+		!b.foundation.workRepliesCurrent(ctx, &page) ||
 		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
 		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
@@ -840,6 +846,8 @@ type requestPageData struct {
 	ProjectOptions    []paceProjectOption
 	PaceProject       *paceProjectOption
 	PaceRequests      []projectRequest
+	ReportFaults      bool
+	WorkReplies       []customerWorkReply
 	SharedProposal    *projectProposal
 	Review            *proposalReview
 	Acceptances       []proposalAcceptance
@@ -998,6 +1006,9 @@ func (p requestPageData) requests(cancelled bool) []projectRequest {
 // ReceiptStage describes the recorded commercial step using this page's
 // authorized records. Payment and delivery have separate evidence.
 func (p requestPageData) ReceiptStage() string {
+	if p.ReportFaults && p.receiptStage() == "feature-received" {
+		return requestStage("request-received").Label(p.Lang)
+	}
 	return p.receiptStage().Label(p.Lang)
 }
 
@@ -1038,6 +1049,9 @@ func (p requestPageData) receiptStage() requestStage {
 
 func (p requestPageData) ListStage(d projectRequest) string {
 	stage := p.RecordedStages[d.ID].forRequest(d)
+	if p.ReportFaults && d.ProjectOrder != "" && d.Closed == nil {
+		return requestStage("request-received").Label(p.Lang)
+	}
 	if stage == "" && d.ProjectOrder != "" && d.Closed == nil {
 		stage = "feature-received"
 	}
@@ -1150,7 +1164,9 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 		}
 	}
 	var body bytes.Buffer
+	page.ReportFaults = len(page.ProjectOptions) > 0 && b.foundation.workReviewReady(ctx)
 	if b.templates().ExecuteTemplate(&body, "requests.html", page) != nil ||
+		!b.foundation.workRepliesCurrent(ctx, &page) ||
 		(enabled && !b.foundation.paceWorkEnabled(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return

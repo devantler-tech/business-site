@@ -45,7 +45,7 @@ type renewInput struct {
 
 type releaseInput struct {
 	positionInput
-	Outcome   string `json:"outcome" jsonschema:"One of paused, ready, customer, operator, legal, technology, or hosting-price."`
+	Outcome   string `json:"outcome" jsonschema:"One of paused, failed, ready, customer, operator, hosting-price, unsupported, technology, money, legal, security, irreversible or doubt. Use failed for a failed attempt. Two failures stop work for doubt."`
 	Note      string `json:"note" jsonschema:"Private note for the operator."`
 	Reference string `json:"reference,omitempty" jsonschema:"Portfolio pull request URL for a ready outcome. The adapter does not open it."`
 }
@@ -83,7 +83,8 @@ func newWorkerServer(api *workerAPI) *mcp.Server {
 			return false
 		}
 		switch input.Outcome {
-		case "paused", "customer", "operator", "legal", "technology", "hosting-price":
+		case "paused", "failed", "customer", "operator", "hosting-price",
+			"unsupported", "technology", "money", "legal", "security", "irreversible", "doubt":
 			return true
 		case "ready":
 			return input.Reference != ""
