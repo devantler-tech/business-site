@@ -74,7 +74,7 @@ func TestCustomerWhoKnowsAboutTheCodeGetsNoEmail(t *testing.T) {
 			owner := migrationDB(t)
 			if stop == "" {
 				customer := b.client
-				b.client = triageSignIn(t, b, "code-operator", "operator-workspace", "operator")
+				b.client = triageSignIn(t, b, "delivery-operator", "operator-workspace", "operator")
 				confirmProjectHandoff(t, b, "/portal/operator/requests/"+proposalRequestID)
 				b.client = customer
 			} else {
