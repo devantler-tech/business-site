@@ -103,7 +103,9 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
       - name: Verify lockfile with older supported npm
         working-directory: .
         run: npx --yes --package=npm@11.4.2 npm ci --ignore-scripts
@@ -299,7 +301,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -375,12 +376,12 @@ jobs:
     defaults:
       run:
         working-directory: server
-    env:
+    env: &portal-test-env
       LC_ALL: C
       GOTOOLCHAIN: local
       PORTAL_TEST_DATABASE_URL: postgres://portal_runtime:fixture-only@localhost:5432/portal_identity_test?sslmode=disable
       PORTAL_TEST_MIGRATION_DATABASE_URL: postgres://portal_migrator:fixture-only@localhost:5432/portal_identity_test?sslmode=disable
-    services:
+    services: &portal-test-services
       postgres:
         image: postgres:17.11-bookworm@sha256:3645570cccdfa447589da9f57dd740faa29b30938e861289a5574b6ca6b03826
         env:
@@ -397,7 +398,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -411,6 +411,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - name: Test actual served request-character controls
         working-directory: .
         run: node --test scripts/portal-request-limits.test.mjs
@@ -447,6 +448,48 @@ jobs:
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
+  # Chromium and the two keyboard journeys have their own time budget and database.
+  test-portal-accessibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env: *portal-test-env
+    services: *portal-test-services
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install browser test dependencies
+        run: npm ci --ignore-scripts --no-audit
+      - name: Provision isolated test database roles
+        working-directory: server
+        env:
+          PGPASSWORD: fixture-only
+        run: psql -h localhost -U portal_fixture_owner -d postgres -v ON_ERROR_STOP=1 -f testdata/provision.sql
+      - name: Use only the keyboard from proposal to payment, ending and feedback
+        working-directory: server
+        shell: bash
+        run: |
+          for lang in en da; do
+            go test -p=1 -tags=portalvisual ./internal/identity -run "^TestPortalKeyboardJourney$/^$lang$" -count=1 -timeout=90s -v
+          done
+      - name: Check both languages of the rendered portal in Chromium
+        run: bash scripts/check-portal-accessibility.sh
+
   # Billing, operators and preview journeys each have a separate fixture and job budget.
   test-portal-flows:
     runs-on: ubuntu-latest
@@ -482,7 +525,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -496,6 +538,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+          package-manager-cache: false
       - name: Provision isolated test database roles
         env:
           PGPASSWORD: fixture-only
@@ -540,7 +583,7 @@ jobs:
       - name: Test offers, project progress and project code
         if: matrix.cohort == 'billing'
         shell: bash
-        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
+        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
       - name: Verify every agreement, retention, payment and project test ran exactly once
         if: matrix.cohort == 'billing'
         run: node ../scripts/identity-cohorts.mjs payments projects agreements retention
@@ -556,9 +599,13 @@ jobs:
         if: matrix.cohort == 'operator'
         shell: bash
         run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-      - name: Verify every operator, contact and migration test ran exactly once
+      - name: Test the flows whose names start with "A"
         if: matrix.cohort == 'operator'
-        run: node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration
+        shell: bash
+        run: go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
+      - name: Verify every operator, contact, migration and "A" test ran exactly once
+        if: matrix.cohort == 'operator'
+        run: node ../scripts/identity-cohorts.mjs operator operator-inbox contact-migration statements
       - name: Test orders and Pace
         if: matrix.cohort == 'preview'
         shell: bash
@@ -873,7 +920,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@d31bec4382d369830bd2531fe39b058fe8407953 # v28.8.1
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@8f2146f5ba6fbb3b9580503049b525965ae2c3a1 # v28.17.0
     with:
       flavor: cupcake
       validate-workflow-queues: true
@@ -902,11 +949,12 @@ jobs:
       - test-tenant-admission
       - test-combined-runtime
       - test-production-runtime
+      - test-portal-accessibility
       - lint-repository
       - publish-container
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@d31bec4382d369830bd2531fe39b058fe8407953 # v28.8.1
+        uses: devantler-tech/.github/actions/aggregate-job-checks@8f2146f5ba6fbb3b9580503049b525965ae2c3a1 # v28.17.0
         with:
           check-workflow-startup: "true"
           job-results: >-
@@ -923,6 +971,7 @@ jobs:
             ${{ needs.test-tenant-admission.result }}
             ${{ needs.test-combined-runtime.result }}
             ${{ needs.test-production-runtime.result }}
+            ${{ needs.test-portal-accessibility.result }}
             ${{ needs.lint-repository.result }}
             ${{ needs.publish-container.result }}
       - name: Require actual main-push container publication
@@ -951,6 +1000,7 @@ jobs:
       - test-tenant-admission
       - test-combined-runtime
       - test-production-runtime
+      - test-portal-accessibility
     if: >-
       !cancelled() &&
       contains(fromJSON('["success","skipped"]'), needs.changes.result) &&
@@ -966,6 +1016,7 @@ jobs:
       contains(fromJSON('["success","skipped"]'), needs.test-tenant-admission.result) &&
       needs.test-combined-runtime.result == 'success' &&
       needs.test-production-runtime.result == 'success' &&
+      needs.test-portal-accessibility.result == 'success' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'devantler-tech/business-site'

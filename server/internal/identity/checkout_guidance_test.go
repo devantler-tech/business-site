@@ -211,7 +211,7 @@ func TestCustomerSeesPaymentGuidanceWhenOrderingIsAvailable(t *testing.T) {
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
 		if status != http.StatusOK || strings.Contains(body, `id="before-order"`) || strings.Contains(body, `class="order-payment-methods"`) ||
 			strings.Count(body, `id="ean-invoice-guidance"`) != 1 || !strings.Contains(body, `#contact"`) ||
-			!strings.Contains(body, `type="hidden" name="collection" value="invoice"`) || !strings.Contains(body, `href="/portal/contact?lang=`+lang+`"`) {
+			!strings.Contains(body, `type="hidden" name="collection" value="invoice"`) || !strings.Contains(body, `href="/portal/contact?checkout=`+proposalRequestID+`&amp;lang=`+lang+`"`) {
 			t.Fatalf("%s order did not show the same payment method and contact correction", lang)
 		}
 	}

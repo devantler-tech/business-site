@@ -18,13 +18,13 @@ export const coachingCaseId = 'as-coaching-og-vaner'
 export const coachingCase = {
   en: {
     link: 'Read the case study',
-    detail: 'A new client can compare coaching programmes and prices on one page, then book a free introductory conversation from the programme they are considering.',
+    detail: 'A new client can compare coaching programmes and prices on one page, then ask for a free introductory conversation about a programme.',
     inquiryLabel: 'Email me about your website',
     subject: 'Website enquiry from the AS Coaching case study'
   },
   da: {
     link: 'Læs om projektet',
-    detail: 'En ny klient kan sammenligne coachingforløb og priser på én side og booke en gratis startsamtale direkte fra det forløb, de overvejer.',
+    detail: 'En ny klient kan sammenligne coachingforløb og priser på én side og bede om en gratis startsamtale om et forløb.',
     inquiryLabel: 'Skriv om din hjemmeside',
     subject: 'Hjemmeside på Fyn',
     projectInquirySubject: 'Hjemmeside – AS Coaching og Vaner'

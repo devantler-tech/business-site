@@ -2,9 +2,9 @@
   import OfferInquiry from "#lib/OfferInquiry.svelte";
   import OfferIntro from "#lib/OfferIntro.svelte";
   import OfferLinks from "#lib/OfferLinks.svelte";
-  import OfferPrice from "#lib/OfferPrice.svelte";
   import OfferScope from "#lib/OfferScope.svelte";
   import Shell from "#lib/Shell.svelte";
+  import WebsitePricing from "#lib/WebsitePricing.svelte";
   import "#lib/offer-page.css";
   import type { PageProps } from "./$types";
 
@@ -19,14 +19,11 @@
   <main id="main" tabindex="-1" class="container offer-page">
     <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} />
     <OfferScope title={data.offer.scopeTitle} includes={data.includes} boundary={data.boundary} />
-    <section aria-labelledby="pricing-title">
-      <h2 id="pricing-title">{data.offer.priceTitle}</h2>
-      <p>{data.offer.priceIntro}</p>
-      <div data-website-price><OfferPrice price={data.price} /></div>
+    <WebsitePricing title={data.offer.priceTitle} intro={data.offer.priceIntro} price={data.price}>
       <div data-website-answers>{@render answers(data.costAnswers)}</div>
       <p><a href={data.pricingHref}>{data.offer.priceLink}</a></p>
       {#if data.costGuide}<p><a href={data.costGuide.href}>{data.costGuide.title}</a></p>{/if}
-    </section>
+    </WebsitePricing>
     <section aria-labelledby="ready-title">
       <h2 id="ready-title">{data.offer.readyTitle}</h2>
       {@render answers(data.readyAnswers)}

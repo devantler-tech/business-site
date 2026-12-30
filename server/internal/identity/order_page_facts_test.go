@@ -187,8 +187,10 @@ func TestOrderPageAndConfirmationStateEveryOrderFact(t *testing.T) {
 					t.Fatal("the checkout has no order button")
 				}
 				before := checkout[:button]
+				edit := map[string]string{"en": "Edit contact details", "da": "Ret kontaktoplysninger"}[lang]
+				contact := checkoutContactLink(t, checkout, edit)
 				facts := []string{w.vat, w.delivery, `id="checkout-service-area"`, w.stepsTitle, w.button, w.correction, w.languages, w.kept,
-					`href="/portal/contact?lang=` + lang + `"`, `name="collection" value="invoice"`}
+					"checkout=" + proposalRequestID, `name="collection" value="invoice"`}
 				switch trial.updates {
 				case updateTermsIncluded:
 					facts = append(facts, w.includedUpdates)
@@ -208,7 +210,15 @@ func TestOrderPageAndConfirmationStateEveryOrderFact(t *testing.T) {
 					t.Error("only a quote with statutory updates may ask for its separate, unticked acknowledgement")
 				}
 				checkMonthlyAmountTerms(t, before, lang, trial)
+				monthlyRight := map[string]string{
+					"en": "A completed project does not end your right to withdraw from hosting or Pace.",
+					"da": "Et færdigt projekt ophæver ikke din ret til at fortryde hosting eller Pace.",
+				}[lang]
+				if strings.Contains(before, monthlyRight) != (trial.monthly != "0") {
+					t.Error("only orders with a monthly service should explain the separate right to withdraw")
+				}
 				checkCorrections(t, offer[:review], "shared offer", w, trial)
+				w.fixNone = strings.Replace(w.fixNone, "/portal/contact?lang="+lang, contact, 1)
 				checkCorrections(t, before, "checkout", w, trial)
 
 				form := workNativeForm(t, checkout, "orders")

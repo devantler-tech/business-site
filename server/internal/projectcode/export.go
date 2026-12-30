@@ -22,6 +22,10 @@ import (
 // ErrUnavailable omits the provider's response, the credential and the project.
 var ErrUnavailable = errors.New("project code is unavailable")
 
+// errNotFound stays in this package. It alone can't tell a missing file from a repository
+// that is out of reach.
+var errNotFound = errors.New("not found")
+
 const (
 	// maxArchive bounds the memory that one export uses for the archive and its copy.
 	maxArchive = 64 << 20
@@ -96,16 +100,10 @@ func (c *Client) Export(ctx context.Context, repository string) ([]byte, string,
 	case <-ctx.Done():
 		return nil, "", ErrUnavailable
 	}
-	// One token serves the whole export.
-	token, err := c.token(ctx)
-	if err != nil || !credential(token) {
+	token, revision, err := c.begin(ctx, repository)
+	if err != nil {
 		return nil, "", ErrUnavailable
 	}
-	head, err := c.get(ctx, token, "/repos/"+repository+"/commits/HEAD", "application/vnd.github.sha", 64)
-	if err != nil || !revisionName.Match(head) {
-		return nil, "", ErrUnavailable
-	}
-	revision := string(head)
 	archive, err := c.get(ctx, token, "/repos/"+repository+"/zipball/"+revision, "application/vnd.github+json", maxArchive)
 	if err != nil {
 		return nil, "", ErrUnavailable
@@ -116,6 +114,19 @@ func (c *Client) Export(ctx context.Context, repository string) ([]byte, string,
 		return nil, "", ErrUnavailable
 	}
 	return packed, revision, nil
+}
+
+// begin gives one token for the whole read, and the revision that the default branch is at.
+func (c *Client) begin(ctx context.Context, repository string) (token, revision string, err error) {
+	token, err = c.token(ctx)
+	if err != nil || !credential(token) {
+		return "", "", ErrUnavailable
+	}
+	head, err := c.get(ctx, token, "/repos/"+repository+"/commits/HEAD", "application/vnd.github.sha", 64)
+	if err != nil || !revisionName.Match(head) {
+		return "", "", ErrUnavailable
+	}
+	return token, string(head), nil
 }
 
 func (c *Client) get(ctx context.Context, token, path, accept string, limit int64) ([]byte, error) {
@@ -131,6 +142,9 @@ func (c *Client) get(ctx context.Context, token, path, accept string, limit int6
 		return nil, ErrUnavailable
 	}
 	defer func() { _ = res.Body.Close() }() // The bounded body is already read or refused.
+	if res.StatusCode == http.StatusNotFound {
+		return nil, errNotFound
+	}
 	if res.StatusCode != http.StatusOK {
 		return nil, ErrUnavailable
 	}
