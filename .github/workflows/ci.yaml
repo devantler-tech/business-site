@@ -455,6 +455,7 @@ jobs:
       - name: Summarize portal identity package times
         shell: bash
         run: |
+          # cspell:words endswith ltrimstr rtrimstr
           echo '### Portal identity package times (60-second target)' >> "$GITHUB_STEP_SUMMARY"
           jq -r 'select(.Action == "pass" and .Test == null and (.Package | endswith("/internal/identity")))
             | "- \(.Elapsed) seconds for \(input_filename | ltrimstr("test-") | rtrimstr(".jsonl"))"' \
