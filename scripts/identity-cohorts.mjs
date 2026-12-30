@@ -9,6 +9,7 @@ const agreementsFamily = /^Test(Proposal|Consent|Acceptance|Invoice|Credit)/;
 // Card changes to Pace run beside the short retention tests, so payments stay within their time.
 const retentionFamily = /^Test(Retention|RestoredCustomerRemoval|CardPace)/;
 const previewFamily = /^TestOperatorCustomerView/;
+const previewSwitchesFamily = /^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$/;
 const operatorInboxFamily = /^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)/;
 const operatorFamily = /^TestOperator/;
 const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
@@ -66,7 +67,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "leases", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "preview", "journeys", "broker", "project-lifecycle"];
+const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "leases", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "preview", "preview-switches", "journeys", "broker", "project-lifecycle"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -85,6 +86,7 @@ function familyOf(test) {
   if (privateFamily.test(test)) return "private";
   if (agreementsFamily.test(test)) return "agreements";
   if (retentionFamily.test(test)) return "retention";
+  if (previewSwitchesFamily.test(test)) return "preview-switches";
   if (previewFamily.test(test)) return "preview";
   if (operatorInboxFamily.test(test)) return "operator-inbox";
   if (operatorFamily.test(test)) return "operator";

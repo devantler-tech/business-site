@@ -28,6 +28,10 @@ function assertStages(w) {
     assert.equal(database.steps.some(s => s.run?.includes('scripts/package-runtime.sh')), false);
   }
   for (const shared of ['runs-on', 'services', 'env', 'defaults']) assert.deepEqual(flows[shared], identity[shared], 'both database stages need the same isolated fixture');
+  assert.deepEqual(flows.strategy, {
+    'fail-fast': false,
+    matrix: { cohort: ['flows', 'billing', 'operator', 'preview', 'access', 'orders'] },
+  });
   assert.ok(quality.steps.some(s => s.run === 'npm ci'));
   assert.ok(quality.steps.some(s => s.run === 'node --test scripts/identity-cohorts.test.mjs'));
   for (const [name, job] of [['test-portal-quality', quality], ['test-portal-identity', identity], ['test-portal-flows', flows], ['test-combined-runtime', runtime], ['test-production-runtime', production]]) {
@@ -208,6 +212,8 @@ for (const [name, mutate] of [
   ['ignored package stage failure', w => { w.jobs['test-combined-runtime']['continue-on-error'] = true; }],
   ['final verdict uses the x64 runner pool', w => { w.jobs.status['runs-on'] = 'ubuntu-latest'; }],
   ['missing flows stage', w => { delete w.jobs['test-portal-flows']; }],
+  ['missing access runner', w => { w.jobs['test-portal-flows'].strategy.matrix.cohort.splice(4, 1); }],
+  ['missing orders runner', w => { w.jobs['test-portal-flows'].strategy.matrix.cohort.pop(); }],
   ['conditional flows stage', w => { w.jobs['test-portal-flows'].if = 'false'; }],
   ['ignored flows failure', w => { w.jobs['test-portal-flows']['continue-on-error'] = true; }],
   ['extended flows budget', w => { w.jobs['test-portal-flows']['timeout-minutes'] = 15; }],

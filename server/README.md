@@ -561,9 +561,10 @@ over a fictional store with its own database and web role.
   place is touched. The launch places that are left are read from the portal.
 - **The frame** above the page is all that tells the view apart.
 
-`TestOperatorCustomerViewIsTheCustomersPortal` shows every customer page and action to a
-customer and in the view and compares them: with all switches on, as in production, with
-none, and with each one off alone. It takes the routes and the switches from the code.
+`TestOperatorCustomerViewIsTheCustomersPortal` and `TestOperatorCustomerViewWithRemainingSwitches`
+each compare the customer portal and the operator's view with all switches on,
+as in production and with none on. They discover the routes and switches from
+the code and take alternate switches for the checks with one switch off at a time.
 `TestCustomerViewDiffersOnlyWhereItSaysWhy` finds code that treats the view differently,
 and `TestOperatorCustomerViewHasWhatThePortalHas` a new link that the view lacks. A new
 customer action needs a step in the comparison's walk.
@@ -736,7 +737,8 @@ GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... 
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(CustomerView|Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' | tee test-preview.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' -skip '^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$' | tee test-preview.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview-switches.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$' | tee test-preview-switches.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
 project_lifecycle_tests='^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail'
@@ -749,25 +751,28 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs eighteen complementary module-wide cohorts covering core,
+The ordinary suite runs nineteen complementary module-wide cohorts covering core,
 orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work leases, private access with customer websites, agreements and billing evidence, privacy retention,
-operator, operator requests and offers, contact and migration, preview, journeys, the identity broker and the project lifecycle.
+operator, operator requests and offers, contact and migration, preview, preview switches, journeys, the identity broker and the project lifecycle.
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
 Only the inventory command compiles packages in parallel: it lists the tests without running them.
 
-In CI, the identity job verifies core runtime behavior, the broker with sign-in and membership boundaries,
-and project delivery, order endings, hosting and news. Its job summary shows each cohort's identity
-package time against a 60-second target. The flows job uses four
+In CI, the identity job verifies core runtime behavior. The flows job uses six
 independent runners with separate disposable databases and ten-minute budgets.
-Its flows runner verifies work, work leases and private access with customer websites in separate processes.
-The billing runner verifies agreements with billing evidence, privacy retention with card changes to Pace, payments, and offers with project
-progress and code in separate processes. Tests named "The …" run with the last of these. The operator runner verifies operator tests, operator requests and offers, contact and migration
-tests, and tests named "A …" in separate processes. The preview runner runs orders with Pace in one process and requests, services and
-appointments in another, alongside operator preview parity, portal
-journeys, invitations and review delivery. The cohort
-verifier checks each runner's results against the complete compiled inventory. Packaging and
+Each group runs in its own process.
+
+- `flows` checks work and work leases. It also runs both tagged contact checks.
+- `billing` checks agreements with billing evidence, privacy retention with card changes to Pace, payments, and the broker with sign-in and membership boundaries.
+- `operator` checks operator flows, operator requests and offers, and tests named "A …".
+- `preview` checks requests, services and appointments, the first half of the switches and all other operator preview tests, portal journeys, invitations and review delivery.
+- `access` checks private access with customer websites, contact and migration, and the `preview-switches` group for the second half of the switches and store isolation.
+- `orders` checks orders with Pace, offers with project progress and code (including tests named "The …"), and the project lifecycle covering delivery, order endings, hosting and news.
+
+The identity, billing and orders job summaries show the identity package time
+for core, broker and project lifecycle respectively against a 60-second target.
+The cohort verifier checks each runner's results against the complete compiled inventory. Packaging and
 both required checks depend on every runner succeeding.
 The real-process integration is selected separately so it retains its complete
 refusal/journey controls without charging startup to the ordinary package's
