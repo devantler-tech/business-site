@@ -953,14 +953,20 @@ async function sendRequest(page, lang, title, brief) {
   const receipt = new URL(page.url());
   const request = receipt.pathname.match(/\/requests\/([A-Z2-7]{26})$/)?.[1];
   assert.ok(request, `sending a request led to ${page.url()}`);
-  const retry = await page.evaluate(
-    async (data) => {
-      const response = await fetch("/requests", { method: "POST", body: new URLSearchParams(data) });
-      return { status: response.status, url: response.url };
-    },
-    form,
-  );
-  assert.deepEqual(retry, { status: 200, url: receipt.href }, "retrying the same request changed its receipt");
+  const [retry] = await Promise.all([
+    page.waitForResponse((response) => response.request().method() === "POST" && response.url() === `${portal}/requests`),
+    page.waitForEvent("load"),
+    page.evaluate((data) => {
+      const retryForm = Object.assign(document.createElement("form"), { method: "post", action: "/requests" });
+      for (const [name, value] of new URLSearchParams(data)) {
+        retryForm.append(Object.assign(document.createElement("input"), { type: "hidden", name, value }));
+      }
+      document.body.append(retryForm);
+      retryForm.submit();
+    }, form),
+  ]);
+  assert.equal(retry.status(), 303, "retrying the same request did not return a receipt");
+  assert.equal(page.url(), receipt.href, "retrying the same request changed its receipt");
   assert.equal((await page.goto(`${portal}/requests?lang=${lang}`)).status(), 200);
   assert.equal(await page.locator(".request-history-row").count(), 1, "retrying created another request");
   return request;
