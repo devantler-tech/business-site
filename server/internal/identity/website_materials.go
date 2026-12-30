@@ -26,6 +26,12 @@ type websiteMaterials struct {
 	Business, Services, Contact, Other string
 }
 
+type storedWebsiteMaterials struct {
+	websiteMaterials
+	order, revision string
+	completed       bool
+}
+
 func (s *Foundation) websiteMaterialsReady(ctx context.Context) bool {
 	if !s.requestsReady(ctx) {
 		return false
@@ -55,20 +61,20 @@ func websiteMaterialsOffered(ctx context.Context, db queryRower, id, client stri
 	return offered, nil
 }
 
-func readWebsiteMaterials(ctx context.Context, db queryRower, id, client string) (websiteMaterials, string, string, error) {
-	var stored websiteMaterials
-	var order, revision string
+func readWebsiteMaterials(ctx context.Context, db queryRower, id, client string) (storedWebsiteMaterials, error) {
+	var stored storedWebsiteMaterials
 	err := db.QueryRow(ctx, websiteMaterialsOrder+`SELECT o.id,coalesce(m.revision,''),
- coalesce(m.business,''),coalesce(m.services,''),coalesce(m.contact,''),coalesce(m.other,'')
+ coalesce(m.business,''),coalesce(m.services,''),coalesce(m.contact,''),coalesce(m.other,''),
+ EXISTS (SELECT 1 FROM portal_website_materials_completions c WHERE c.order_id=o.id)
  FROM materials_order o LEFT JOIN portal_website_materials m ON m.order_id=o.id`, id, client).
-		Scan(&order, &revision, &stored.Business, &stored.Services, &stored.Contact, &stored.Other)
+		Scan(&stored.order, &stored.revision, &stored.Business, &stored.Services, &stored.Contact, &stored.Other, &stored.completed)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return stored, "", "", err
+		return stored, err
 	}
 	if err != nil {
-		return websiteMaterials{}, "", "", errTriageStorage
+		return storedWebsiteMaterials{}, errTriageStorage
 	}
-	return stored, order, revision, nil
+	return stored, nil
 }
 
 func parseWebsiteMaterials(r *http.Request) (websiteMaterials, string, bool) {
@@ -98,27 +104,24 @@ func parseWebsiteMaterials(r *http.Request) (websiteMaterials, string, bool) {
 }
 
 func (s *Foundation) saveWebsiteMaterials(ctx context.Context, p Principal, id, revision string, materials websiteMaterials, check workResponseCheck) error {
-	tx, client, viewer, err := s.beginClientServiceRequest(ctx, p, id, s.websiteMaterialsReady)
+	tx, client, err := s.beginServiceRequestAsViewer(ctx, p, id, s.websiteMaterialsReady)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	if err := requireWorkViewer(ctx, tx, viewer); err != nil {
-		return err
-	}
-	current, order, currentRevision, err := readWebsiteMaterials(ctx, tx, id, client)
+	current, err := readWebsiteMaterials(ctx, tx, id, client)
 	if err != nil {
 		return err
 	}
 	// A repeated delivery of the same form succeeds without writing again.
-	if current != materials || currentRevision == "" {
-		if currentRevision != revision {
+	if current.websiteMaterials != materials || current.revision == "" {
+		if current.revision != revision {
 			return errWebsiteMaterialsChanged
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO portal_website_materials(order_id,revision,business,services,contact,other)
  VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(order_id) DO UPDATE
  SET revision=excluded.revision,business=excluded.business,services=excluded.services,contact=excluded.contact,other=excluded.other
- WHERE portal_website_materials.revision=$7`, order, secret(), materials.Business, materials.Services, materials.Contact, materials.Other, revision)
+ WHERE portal_website_materials.revision=$7`, current.order, secret(), materials.Business, materials.Services, materials.Contact, materials.Other, revision)
 		if err != nil {
 			return errTriageStorage
 		}
@@ -126,6 +129,10 @@ func (s *Foundation) saveWebsiteMaterials(ctx context.Context, p Principal, id, 
 			return errWebsiteMaterialsChanged
 		}
 	}
+	return s.finishWebsiteMaterials(ctx, p, tx, id, client, check)
+}
+
+func (s *Foundation) finishWebsiteMaterials(ctx context.Context, p Principal, tx pgx.Tx, id, client string, check workResponseCheck) error {
 	return s.finishWorkResponse(ctx, p, tx, s.websiteMaterialsReady, time.Time{}, client, func(ctx context.Context, tx pgx.Tx, client string) error {
 		if check != nil {
 			if err := check(ctx, tx, client); err != nil {
@@ -143,8 +150,8 @@ func (s *Foundation) saveWebsiteMaterials(ctx context.Context, p Principal, id, 
 type websiteMaterialsPage struct {
 	pageData
 	websiteMaterials
-	Path, Back, Revision, Problem string
-	Saved, GuidePublished         bool
+	Path, Back, Revision, Problem, CompletionProblem string
+	Saved, GuidePublished, Completed                 bool
 }
 
 func (b *browser) websiteMaterialsFrame(r *http.Request, id string) websiteMaterialsPage {
@@ -175,12 +182,17 @@ func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, 
 	if !ok {
 		return
 	}
-	materials, _, currentRevision, err := readWebsiteMaterials(ctx, b.foundation.pool, id, client)
+	materials, err := readWebsiteMaterials(ctx, b.foundation.pool, id, client)
 	if b.websiteEditorReadFailed(w, r, err) {
 		return
 	}
 	page := b.websiteMaterialsFrame(r, id)
-	page.websiteMaterials, page.Revision, page.Problem = materials, currentRevision, problem
+	page.websiteMaterials, page.Revision, page.Completed = materials.websiteMaterials, materials.revision, materials.completed
+	if problem == "completion" {
+		page.CompletionProblem = problem
+	} else {
+		page.Problem = problem
+	}
 	if submitted != nil {
 		page.websiteMaterials, page.Revision = *submitted, revision
 	}
@@ -203,6 +215,14 @@ func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, 
 }
 
 func (b *browser) submitWebsiteMaterials(w http.ResponseWriter, r *http.Request) {
+	b.websiteMaterialsDecision(w, r, false)
+}
+
+func (b *browser) completeWebsiteMaterials(w http.ResponseWriter, r *http.Request) {
+	b.websiteMaterialsDecision(w, r, true)
+}
+
+func (b *browser) websiteMaterialsDecision(w http.ResponseWriter, r *http.Request, complete bool) {
 	id := r.PathValue("id")
 	if !opaqueRequestID.MatchString(id) {
 		http.NotFound(w, r)
@@ -213,6 +233,14 @@ func (b *browser) submitWebsiteMaterials(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	if complete {
+		b.confirmWebsiteMaterials(w, r, ctx, id, principal, check)
+		return
+	}
+	b.saveWebsiteMaterialsForm(w, r, ctx, id, principal, check)
+}
+
+func (b *browser) saveWebsiteMaterialsForm(w http.ResponseWriter, r *http.Request, ctx context.Context, id string, principal Principal, check workResponseCheck) {
 	materials, revision, valid := parseWebsiteMaterials(r)
 	if !valid {
 		b.writeWebsiteMaterials(w, r, http.StatusBadRequest, "invalid", &materials, revision)

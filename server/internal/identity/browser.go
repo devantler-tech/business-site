@@ -564,6 +564,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/hours/days/removal", b.submitOtherDayRemoval)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/materials", b.showWebsiteMaterials)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/materials", b.submitWebsiteMaterials)
+	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/materials/complete", b.completeWebsiteMaterials)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/edit", b.editRequest)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/edit", b.submitRequestRevision)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/agreement", b.downloadOrderAgreement)

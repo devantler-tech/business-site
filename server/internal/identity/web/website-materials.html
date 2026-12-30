@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words åbningstider adresse andet blevet dage efter felter gemme gemmer gemt hjælper hvem hjemmesiden højst komme læs laver leveret mellemtiden ordren priser prøv senere sletter tegn tekster teksterne telefon tjeklisten undervejs valgfrie ændret ydelser */}}
+<!doctype html>{{/* cspell:words åbningstider adresse andet blevet dage efter felter gemme gemmer gemt hjælper hvem hjemmesiden højst komme læs laver leveret materialet mellemtiden ordren priser prøv senere sletter tegn tekster teksterne telefon tjeklisten undervejs valgfrie ændret ydelser */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1">
@@ -12,6 +12,11 @@
   <p role="alert" class="form-error">{{if eq .Lang "da"}}Teksterne er blevet ændret i mellemtiden. Læs de nyeste tekster nedenfor, før du gemmer igen.{{else}}The text changed while this page was open. Review the current text below before saving again.{{end}}</p>
   {{else if .Saved}}
   <p role="status" class="form-saved">{{if eq .Lang "da"}}Dine tekster er gemt.{{else}}Your text was saved.{{end}}</p>
+  {{end}}
+  {{if .Completed}}
+  <p id="materials-completion-status" role="status" class="form-saved">{{if eq .Lang "da"}}Du har bekræftet, at materialet til din hjemmeside er klart. Du kan stadig gemme ændringer.{{else}}You’ve confirmed your website materials are ready. You can still save changes.{{end}}</p>
+  {{else if .CompletionProblem}}
+  <p id="materials-completion-error" role="alert" class="form-error">{{if eq .Lang "da"}}Vi kunne ikke gemme din bekræftelse. Prøv igen.{{else}}We couldn’t save your confirmation. Try again.{{end}}</p>
   {{end}}
   <p id="materials-help">{{if eq .Lang "da"}}Alle felter er valgfrie. Du kan skrive op til 1.000 tegn i hvert felt, gemme undervejs og komme tilbage senere.{{else}}All fields are optional. You can enter up to 1,000 characters in each field, save what you have, and come back later.{{end}}</p>
   {{if .GuidePublished}}<p><a href="{{public .Lang}}blog/what-to-have-ready-before-you-order-a-website/" rel="noreferrer">{{if eq .Lang "da"}}Læs tjeklisten til din hjemmeside{{else}}Read the website checklist{{end}}</a></p>{{end}}
@@ -39,5 +44,13 @@
 
     <button type="submit">{{if eq .Lang "da"}}Gem tekster{{else}}Save text{{end}}</button>
   </form>
+  {{if not .Completed}}
+  <form class="contact-form" method="post" action="{{.Path}}/complete">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <p id="materials-completion-help">{{if eq .Lang "da"}}Gem dine ændringer ovenfor, og sig til, når materialet til din hjemmeside er klart.{{else}}Save your changes above, then let us know when your website materials are ready.{{end}}</p>
+    <button type="submit" aria-describedby="materials-completion-help{{if .CompletionProblem}} materials-completion-error{{end}}">{{if eq .Lang "da"}}Det var det hele{{else}}That's everything{{end}}</button>
+  </form>
+  {{end}}
   <a class="back" href="{{.Back}}?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til projektet{{else}}Back to the project{{end}}</a>
 </main>{{template "portal-footer" .}}
