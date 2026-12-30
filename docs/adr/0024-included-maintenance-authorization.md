@@ -1,6 +1,8 @@
 # Included hosting maintenance authorization
 
 Status: accepted, 2026-10-25, for #259 under #20.
+Amended 2026-12-30: [ADR 0032](0032-client-work-queue.md#amendment-of-30-december-2026-one-approval-for-a-customers-project)
+lets a reported fault start without an operator's decision once #2199 is live.
 
 ## Context
 

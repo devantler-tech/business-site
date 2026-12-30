@@ -1,7 +1,8 @@
 # 0032: The client-work queue
 
-- Status: Accepted, 29 November 2026 (maintainer direction). The
-  [working defaults](#working-defaults) are not yet confirmed by the maintainer.
+- Status: Accepted, 29 November 2026 (maintainer direction). Amended 30 December 2026:
+  [one approval for a customer's project](#amendment-of-30-december-2026-one-approval-for-a-customers-project).
+  The remaining [working defaults](#working-defaults) are not yet confirmed by the maintainer.
 - Scope: #20, #661, #663, #664, #889 and #890, under #814
 - Builds on: [0018](0018-durable-membership-incarnations.md),
   [0024](0024-included-maintenance-authorization.md) and [0030](0030-numina-first-billing.md)
@@ -226,7 +227,64 @@ change the rest of this decision.
   who has read it. The click is not a price or size approval.
 - A pace that was paid keeps working to the end of the 14th of the next month. A new pace waits for
   its first paid month, and an ended pace gets no extra days.
-- The weekly approval of each paid project and the operator's decision on each fix are kept.
+- The weekly approval of each paid project, the operator's decision on each fix and the click on each
+  feature stay in the code until the [amendment](#amendment-of-30-december-2026-one-approval-for-a-customers-project)
+  replaces them (#2198, #2199).
+
+## Amendment of 30 December 2026: one approval for a customer's project
+
+The maintainer decided that agents handle the work once a customer and their project are approved,
+and that the operator pages help the maintainer follow it. Only a request that goes beyond what we offer
+and support today, or that needs a change to infrastructure, asks for an approval (#2197).
+
+This amendment wins where the text above or ADR 0024 says otherwise.
+
+### What is approved once
+
+Sharing an offer from the maintainer's own account approves the customer, the project, its scope and its
+price. An order for exactly that offer, with its first charge settled, may be worked on until the project
+is finished, cancelled, withdrawn, refunded, disputed or paused. There is no weekly approval. Every
+claim and renewal still checks the evidence in the table of the three classes again.
+
+Hosting makes a reported fault eligible, and a paid Pace makes a feature eligible, both without a
+decision by the maintainer. Size is never a reason to ask.
+
+### What always waits for the maintainer
+
+1. A new customer, a customer's new project and any new offer with a price.
+2. Something we don't offer or support today.
+3. Infrastructure: a new technology, service, provider or account, more server capacity than the
+   project's plan, or a change outside the customer's own project. A higher hosting price also needs the
+   customer's acceptance.
+4. Money: a refund, a discount, or another price or term.
+5. Law and people: something possibly illegal, or personal data of a kind the project does not hold.
+6. Security: weakening a protection, or access to another customer's data.
+7. What can't be undone: deleting a customer's data, or ending a project the customer has not ended.
+8. Doubt: two agents disagree, or the same work has failed twice.
+
+The list is not complete. An agent that meets something like it stops and asks. When an answer will be
+needed again, it is added here as a rule.
+
+### Who decides
+
+- **Access carries the limits.** The worker reaches one customer's project. It can't change
+  infrastructure, prices, payments, terms or another customer's data, whatever a request says.
+- **A second agent reads each request first.** It does not do the work. It can let the request start as a
+  fix or a feature within the accepted scope, or stop it with one of the reasons above.
+- **An agent can only stop work.** No agent lifts a stop that waits for the maintainer.
+- **The maintainer can pause** a project, a customer or all work. The next renewal then refuses.
+
+### How work ends
+
+A fix or a feature finishes when its checks passed, an agent that did not write it reviewed it, it is live
+and a check of the live website found it. A new project also needs the customer's confirmation. Silence
+is never a confirmation. Work without this evidence stays open.
+
+### What stays
+
+The order of the queue, the lease, the turn, the allowance, the gates and the
+[isolation of unread pace text](#isolation-of-unread-pace-text) are unchanged. That isolation now
+applies to every class. Nothing is switched on before a rehearsal with a project of our own (#2203).
 
 ## Alternatives
 
@@ -246,7 +304,7 @@ change the rest of this decision.
 - A customer may wait up to a month after ordering a pace for its first paid month.
 - Work that loses its authority stops within 30 minutes, and in seconds before an effect.
 - A credit note made in Numina leaves no record in the portal. The operator holds or ends the work.
-- A project longer than a week needs a new approval each week.
+- Until #2198 is live, a project longer than a week needs a new approval each week.
 - After a database restore the issued fence must be raised above every fence seen before it.
 
 ## Verification
