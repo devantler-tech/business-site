@@ -1066,6 +1066,15 @@ async function placesOrder(page, customer, request) {
   );
 }
 
+/** The last day of the 21 agreed days, counted in Denmark. The order can be from just before midnight. */
+const deliveryDays = () =>
+  [0, 30].map((minutes) => {
+    const placed = new Date(Date.now() - minutes * 60000);
+    const ordered = placed.toLocaleDateString("sv-SE", { timeZone: "Europe/Copenhagen" });
+    const last = new Date(Date.parse(ordered) + 21 * 86400000);
+    return last.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  });
+
 /** The terms say that customers can follow their project in the portal. */
 async function followsProject(office, page, request) {
   const updates = page.locator("#project-progress", { hasText: "Work in progress" });
@@ -1078,7 +1087,12 @@ async function followsProject(office, page, request) {
   await press(office, "Publish update");
   await page.goto(`${portal}/requests/${request}?lang=en`);
   assert.equal(await updates.getByRole("heading", { name: "Project updates" }).isVisible(), true);
-  step("The operator publishes an update, and the customer sees it on the order: work in progress.");
+  const delivery = (await page.locator("#agreed-delivery").innerText()).trim();
+  assert.ok(
+    deliveryDays().some((day) => delivery === `Agreed delivery: by ${day}`),
+    `the project shows another delivery date than the offer: "${delivery}"`,
+  );
+  step("The operator publishes an update. The customer sees it on the order, with the agreed delivery date.");
 }
 
 async function closedAccount(browser, { api, customers, operator }, restart) {
