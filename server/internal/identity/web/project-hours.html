@@ -41,6 +41,7 @@
       {{else}}{{template "hours-problem" (.Wrong .OtherProblem)}}{{end}}
     </p>{{end}}
     {{if not .Saved}}<p>{{if eq .Lang "da"}}Gem først ugens åbningstider. Så kan du tilføje helligdage og andre dage, der er anderledes.{{else}}Save the usual week first. Then you can add holidays and other days that differ.{{end}}</p>{{else}}
+    {{$remove := "Remove"}}{{if eq .Lang "da"}}{{$remove = "Fjern"}}{{end}}
     {{range .Other}}
     <article class="work-history-item">
       <h3><time datetime="{{.Date}}">{{.Date}}</time>: {{.Reason $.Lang}}</h3>
@@ -50,7 +51,7 @@
         <input type="hidden" name="lang" value="{{$.Lang}}">
         <input type="hidden" name="date" value="{{.Date}}">
         <input type="hidden" name="entry" value="{{.ID}}">
-        <button type="submit" aria-label="{{if eq $.Lang "da"}}Fjern{{else}}Remove{{end}} {{.Date}}">{{if eq $.Lang "da"}}Fjern{{else}}Remove{{end}}</button>
+        <button type="submit" aria-label="{{$remove}} {{.Date}}">{{$remove}}</button>
       </form>
     </article>
     {{end}}
@@ -70,9 +71,10 @@
       </label>
       {{end}}
       {{$both := gt (len .OtherForm.Reasons) 1}}
-      {{range .OtherForm.Reasons}}{{$bad := .BadText}}
+      {{range .OtherForm.Reasons}}
+      {{$reasonExample := "Christmas Eve"}}{{if eq .Language "da"}}{{$reasonExample = "Juleaften"}}{{end}}
       <label>{{if eq $.Lang "da"}}Hvorfor?{{else}}Why?{{end}}{{if $both}} ({{template "news-language" .Language}}){{end}}
-        <input type="text" name="reason-{{.Language}}" value="{{.Text}}" lang="{{.Language}}" maxlength="120" data-character-limit="60" required placeholder="{{if eq .Language "da"}}Juleaften{{else}}Christmas Eve{{end}}" aria-invalid="{{if $bad}}true{{else}}false{{end}}">
+        <input type="text" name="reason-{{.Language}}" value="{{.Text}}" lang="{{.Language}}" maxlength="120" data-character-limit="60" required placeholder="{{$reasonExample}}" aria-invalid="{{.BadText}}">
       </label>
       {{end}}
       <button type="submit">{{if eq .Lang "da"}}Tilføj dagen{{else}}Add the day{{end}}</button>
