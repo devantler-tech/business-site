@@ -70,7 +70,7 @@
 {{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}{{if or $ordered (not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering))}}<h2>{{.ReceiptStage}}</h2>
 {{- end}}
 {{- if .AwaitsApproval}}{{/* cspell:words aftalt */}}
-<p id="customer-approval-pending">{{if eq .Lang "da"}}Du er ny kunde hos os, så vi godkender dig først. Intet er aftalt, og du betaler ikke noget, før du har sagt ja til et tilbud.{{else}}You are a new customer, so we approve you first. Nothing is agreed, and you pay nothing before you say yes to an offer.{{end}}</p>
+<p id="customer-approval-pending">{{if eq .Lang "da"}}Du er ny kunde hos os, så vi godkender dig først. Intet er aftalt, og du betaler ikke noget, før du har sagt ja til et tilbud.{{else}}You are a new customer, so we approve you first. Nothing is agreed, and you pay nothing before you say yes to a proposal.{{end}}</p>
 {{- end}}
 {{- range .WorkReplies}}
 {{- if .Reply}}
@@ -531,7 +531,7 @@
 {{$bad_kind := .Correction "introduction-kind" $.Lang}}{{$bad_name := .Correction "introduction-name" $.Lang}}{{$bad_company := .Correction "introduction-company" $.Lang}}{{$bad_cvr := .Correction "introduction-cvr" $.Lang}}{{$bad_website := .Correction "introduction-website" $.Lang}}{{$bad_about := .Correction "introduction-about" $.Lang -}}
 <fieldset class="contact-billing request-introduction" aria-describedby="introduction-help">
 <legend>{{if $da}}Hvem er du?{{else}}Who are you?{{end}}</legend>
-<p id="introduction-help">{{if $da}}Vi godkender nye kunder, før vi giver et tilbud. Vi spørger kun én gang, og kun vi ser dine svar.{{else}}We approve new customers before we make an offer. We only ask once, and only we see your answers.{{end}}</p>
+<p id="introduction-help">{{if $da}}Vi godkender nye kunder, før vi giver et tilbud. Vi spørger kun én gang, og kun vi ser dine svar.{{else}}We approve new customers before we send a proposal. We only ask once, and only we see your answers.{{end}}</p>
 <label for="introduction-kind">{{if $da}}Du skriver som{{else}}You are writing as{{end}}</label><select id="introduction-kind" name="introduction_kind" {{if $bad_kind}} aria-invalid="true" aria-describedby="introduction-kind-error" {{end}} required>
 <option value="">{{if $da}}Vælg{{else}}Choose{{end}}</option>
 {{if eq .Kind "company"}}<option value="company" selected>{{if $da}}Virksomhed eller forening{{else}}A company or organization{{end}}</option>{{else}}<option value="company">{{if $da}}Virksomhed eller forening{{else}}A company or organization{{end}}</option>{{end}}

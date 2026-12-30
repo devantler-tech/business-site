@@ -1176,12 +1176,12 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	page := b.requestPage(r, "new", draft, nil, problem)
 	page.InputErrors = inputErrors
 	page.ClientTasks = tasks
-	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
-	if err != nil {
+	if page.Introduction, err = b.foundation.draftIntroduction(ctx, p, client, draft.introduction); err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
-	if page.Introduction, err = b.foundation.draftIntroduction(ctx, p, client, draft.introduction); err != nil {
+	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
