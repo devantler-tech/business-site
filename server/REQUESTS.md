@@ -267,10 +267,10 @@ save up to two periods per day. Leaving a day blank marks it as closed. A stale 
 cannot replace another member’s changes.
 
 The website fetches the week at `GET /portal/news/{address}/hours`, beside its posts. The answer is
-`{"week": […], "days": []}`, with Monday first. Each day lists its open periods in order and is empty when it is
+`{"week": […]}`, with Monday first. Each day lists its open periods in order and is empty when it is
 closed. The week is empty until somebody saves one. It needs no sign-in, because opening hours are public, and it
-stops when the flag is off or the hosting ends. `days` is for days with other hours than usual, which the portal
-does not have yet. The website's own part is in the application template (business-site#2034).
+stops when the flag is off or the hosting ends. Days with other hours
+than usual are not in the portal yet. The website's own part is in the application template (business-site#2034).
 
 ## Download the code of a delivered project
 

@@ -220,15 +220,14 @@ func (b *browser) submitOpeningHours(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// publicOpeningHours is what a website fetches. A closed day has no periods, and a website
-// whose customer has not saved any hours gets no days at all.
+// publicOpeningHours is what a website fetches. A closed day has no periods, and the week is
+// empty until the customer saves one.
 type publicOpeningHours struct {
 	Week [][]openingPeriod `json:"week"`
-	Days []struct{}        `json:"days"` // days with other hours than usual; the portal has none yet
 }
 
 func (s *Foundation) publicOpeningHours(ctx context.Context, address string) (publicOpeningHours, error) {
-	public := publicOpeningHours{Week: [][]openingPeriod{}, Days: []struct{}{}}
+	public := publicOpeningHours{Week: [][]openingPeriod{}}
 	id, client, _, err := newsSiteAt(ctx, s.pool, address)
 	if err != nil {
 		return public, err

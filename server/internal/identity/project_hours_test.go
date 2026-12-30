@@ -28,7 +28,7 @@ func TestAWebsiteFetchesItsOpeningHours(t *testing.T) {
 	}
 	fetched(http.StatusNotFound) // switched off
 	setHoursFlags(t, b, true)
-	if body := fetched(http.StatusOK); body != `{"week":[],"days":[]}` {
+	if body := fetched(http.StatusOK); body != `{"week":[]}` {
 		t.Fatalf("a website without hours got %s", body)
 	}
 	form := workNativeForm(t, mustPage(t, b, hoursPath+"?lang=en"), "hours")
@@ -38,7 +38,7 @@ func TestAWebsiteFetchesItsOpeningHours(t *testing.T) {
 	if status, _, _ := b.request(http.MethodPost, hoursPath, form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("saving returned %d", status)
 	}
-	want := `{"week":[[{"start":"09:00","end":"12:00"},{"start":"13:00","end":"24:00"}],[],[],[],[],[],[{"start":"10:00","end":"14:00"}]],"days":[]}`
+	want := `{"week":[[{"start":"09:00","end":"12:00"},{"start":"13:00","end":"24:00"}],[],[],[],[],[],[{"start":"10:00","end":"14:00"}]]}`
 	if body := fetched(http.StatusOK); body != want {
 		t.Fatalf("the website got %s", body)
 	}
