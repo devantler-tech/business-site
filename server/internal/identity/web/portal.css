@@ -3218,6 +3218,6 @@ main:has(> .intro[data-project-flow]) {
   gap: 0.75rem;
   margin-block-end: 2rem;
 }
-.customer-approval textarea { width: 100%; }
-.customer-approval button { justify-self: start; }
-.customer-approval button[hidden] { display: none; }
+.customer-approval :where(textarea) { width: 100%; }
+.customer-approval :where(button) { justify-self: start; }
+.customer-approval :where([hidden]) { display: none; }

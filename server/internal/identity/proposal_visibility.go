@@ -123,23 +123,33 @@ func (s *Foundation) readVisibility(ctx context.Context, p Principal, id string)
 	return v, nil
 }
 
+// beginSharingWrite holds the operator's own membership and the request until the caller ends the transaction.
+func (s *Foundation) beginSharingWrite(ctx context.Context, p Principal, id string) (pgx.Tx, string, workMember, error) {
+	if err := s.sharingOperator(ctx, p); err != nil {
+		return nil, "", workMember{}, err
+	}
+	tx, client, err := s.beginProposalWrite(ctx, p, id)
+	if err != nil {
+		return nil, "", workMember{}, err
+	}
+	viewer, err := heldProposalViewer(ctx, tx, p, "operator")
+	if err != nil {
+		rollbackProposalWrite(ctx, tx)
+		return nil, "", workMember{}, err
+	}
+	return tx, client, viewer, nil
+}
+
 // persistVisibilityChecked shares the revision writer's per-request lock.
 // It holds the membership lock through commit and binds retries to content and actor.
 func (s *Foundation) persistVisibilityChecked(ctx context.Context, p Principal, id string, d visibilityDecision, check workResponseCheck) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if err := s.sharingOperator(ctx, p); err != nil {
-		return err
-	}
-	tx, client, err := s.beginProposalWrite(ctx, p, id)
+	tx, client, viewer, err := s.beginSharingWrite(ctx, p, id)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	viewer, err := heldProposalViewer(ctx, tx, p, "operator")
-	if err != nil {
-		return err
-	}
 	var saved visibilityDecision
 	var issuer, subject string
 	ready := s.sharingReady

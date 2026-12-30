@@ -109,18 +109,11 @@ func (s *Foundation) approveCustomer(ctx context.Context, p Principal, id string
 	if !s.customerApprovalReady(ctx) {
 		return ErrDenied
 	}
-	if err := s.sharingOperator(ctx, p); err != nil {
-		return err
-	}
-	tx, client, err := s.beginProposalWrite(ctx, p, id)
+	tx, client, viewer, err := s.beginSharingWrite(ctx, p, id)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	viewer, err := heldProposalViewer(ctx, tx, p, "operator")
-	if err != nil {
-		return err
-	}
 	tag, err := tx.Exec(ctx, `INSERT INTO portal_customer_approvals(client_id,operator_issuer,operator_subject) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, client, p.issuer, p.subject)
 	if err != nil {
 		return errTriageStorage
