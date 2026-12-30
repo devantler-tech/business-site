@@ -102,8 +102,11 @@ function assertRuntime(workflow) {
   const ordinary = steps.findIndex(
     (s) =>
       s.run ===
-      "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-core.jsonl",
+      "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-core.jsonl",
   );
+  const broker = steps.findIndex((s) => s.run?.startsWith("go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run "));
+  const projectLifecycle = steps.findIndex((s) => s.run?.startsWith("go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run "));
+  const identityEvidence = steps.findIndex((s) => s.run === "node ../scripts/identity-cohorts.mjs core broker project-lifecycle");
   const browser = steps.findIndex(
     (s) => s.run === "node --test scripts/portal-request-limits.test.mjs" && s["working-directory"] === ".",
   );
@@ -148,14 +151,16 @@ function assertRuntime(workflow) {
     assert.equal(allSteps.filter((candidate) => candidate.run === step.run).length, 1);
   }
   assert.ok(
-    go >= 0 && database > go && ordinary > database,
+    go >= 0 && database > go && ordinary > database && broker > ordinary && projectLifecycle > broker && identityEvidence > projectLifecycle,
     "retain the complete ordinary Go suite, serialized packages and its original timeout",
   );
-  assert.equal(
-    steps[ordinary]["working-directory"] ?? job.defaults?.run?.["working-directory"],
-    "server",
-    "run the complete ordinary Go suite from its server module",
-  );
+  for (const index of [ordinary, broker, projectLifecycle, identityEvidence]) {
+    assert.equal(
+      steps[index]["working-directory"] ?? job.defaults?.run?.["working-directory"],
+      "server",
+      "run the complete ordinary Go suite from its server module",
+    );
+  }
   assert.ok(inventory > packageInstall && inventory < build, "verify compiled-module inventory before packaging");
   assert.ok(
     browser > node,
@@ -168,6 +173,9 @@ function assertRuntime(workflow) {
     go,
     database,
     ordinary,
+    broker,
+    projectLifecycle,
+    identityEvidence,
     browser,
   ]) {
     assert.equal(steps[index].if, undefined, "required runtime steps cannot be conditional");
@@ -204,7 +212,11 @@ test("an explicit server directory overrides the ordinary suite job default", ()
   const explicit = structuredClone(workflow);
   const job = explicit.jobs["test-portal-identity"];
   job.defaults.run["working-directory"] = ".";
-  job.steps.find((s) => s.run?.startsWith("go test -race -coverprofile="))["working-directory"] = "server";
+  for (const step of job.steps) {
+    if (/^(go test -race -coverprofile=|node \.\.\/scripts\/identity-cohorts\.mjs )/.test(step.run)) {
+      step["working-directory"] = "server";
+    }
+  }
   assertRuntime(explicit);
 });
 
@@ -333,6 +345,13 @@ for (const [name, mutate] of [
       w.jobs["test-portal-identity"].steps = w.jobs["test-portal-identity"].steps.filter(
         (s) => !s.run?.startsWith("go test -race -coverprofile="),
       );
+    },
+  ],
+  [
+    "missing project lifecycle cohort",
+    (w) => {
+      const job = w.jobs["test-portal-identity"];
+      job.steps = job.steps.filter((s) => !s.run?.startsWith("go test -race -coverprofile=coverage-project-lifecycle.out"));
     },
   ],
   [
