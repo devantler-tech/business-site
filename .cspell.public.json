@@ -8,7 +8,12 @@
     "server/go.sum",
     "src/data/github-stars.json"
   ],
+  "words": ["releaserc"],
   "overrides": [
+    {
+      "filename": ".github/workflows/ci.yaml",
+      "words": ["zizmor"]
+    },
     {
       "filename": ".jscpd.json",
       "words": ["hardis", "venv"]
@@ -302,7 +307,6 @@
         "påkrævet",
         "påtage",
         "rdate",
-        "releaserc",
         "retag",
         "rrule",
         "rtrimstr",
@@ -616,7 +620,6 @@
         "kustomization",
         "pdfs",
         "polyform",
-        "releaserc",
         "vite"
       ]
     }
