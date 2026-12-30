@@ -135,7 +135,8 @@ func updateInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail, se
 	return recordMailOutcome(ctx, conn, `UPDATE portal_invoice_mails SET `+set+`,updated_at=clock_timestamp() WHERE order_id=$1 AND period=$2`, item.Order, item.Period)
 }
 
-// recordMailOutcome saves an outcome even when sending used up the run's time.
+// recordMailOutcome saves an outcome even when sending used up the run's time or
+// the portal is stopping. Without it, the next start would send the email again.
 func recordMailOutcome(ctx context.Context, conn *pgx.Conn, update string, key ...any) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()

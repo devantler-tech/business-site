@@ -309,18 +309,37 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	return nil
 }
 
+// finishingMailer completes an email that is on its way when the portal stops, for
+// example for a new release. Cutting it off would leave open whether the
+// customer got it. The attempt keeps its deadline, and the portal waits for it.
+type finishingMailer struct{ Mailer }
+
+func (m finishingMailer) Send(ctx context.Context, message mail.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err // Stopped before the email was handed over, so nothing was sent.
+	}
+	attempt := context.WithoutCancel(ctx)
+	if deadline, ok := ctx.Deadline(); ok {
+		var cancel context.CancelFunc
+		attempt, cancel = context.WithDeadline(attempt, deadline)
+		defer cancel()
+	}
+	return m.Mailer.Send(attempt, message)
+}
+
 // SendQueuedMail processes workspace invitations, order email, hosting notices, card invoices, offer emails, project emails, operator emails and account requests.
 // Workspace invitations reserve each attempt and hold unconfirmed submissions.
 // Order email schedules its own retry after a failed submission.
 // The portal identity gate and a shared lock control the dispatchers.
 func (s *Foundation) SendQueuedMail(ctx context.Context) error {
-	m := s.sender()
-	if m == nil {
+	configured := s.sender()
+	if configured == nil {
 		return errors.New("mail is not configured")
 	}
 	if !s.ready(ctx) {
 		return nil
 	}
+	m := finishingMailer{configured}
 	return s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
 		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m),
 			s.sendHostingNoticeReceipts(ctx, conn, m), s.sendHostingNoticeOutcomes(ctx, conn, m), s.sendHostingStatements(ctx, conn, m),
@@ -360,13 +379,10 @@ func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer
 	}
 	var sendErr error
 	for _, item := range queued {
-		if !s.ready(ctx) {
+		if ctx.Err() != nil || !s.ready(ctx) {
 			return sendErr
 		}
 		if err = m.Send(ctx, item.message); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
 			if err = scheduleOrderMailRetry(ctx, conn, item.message.ID, item.kind); err != nil {
 				return errTriageStorage
 			}
@@ -383,7 +399,7 @@ func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer
 var errOrderMailRetry = errors.New("mail: an order email submission will be retried")
 
 func scheduleOrderMailRetry(ctx context.Context, conn *pgx.Conn, id, kind string) error {
-	_, err := conn.Exec(ctx, `INSERT INTO portal_order_mail_retries AS existing
+	return recordMailOutcome(ctx, conn, `INSERT INTO portal_order_mail_retries AS existing
  (outbox_id,pace_change_id,pace_withdrawal_id,retry_at) VALUES (
  CASE WHEN $2='order' THEN $1::text END,CASE WHEN $2='confirmation' THEN $1::text END,
  CASE WHEN $2='withdrawal' THEN $1::text END,clock_timestamp()+interval '1 minute')
@@ -392,16 +408,13 @@ func scheduleOrderMailRetry(ctx context.Context, conn *pgx.Conn, id, kind string
    WHEN 1 THEN interval '5 minutes'
    WHEN 2 THEN interval '15 minutes'
    ELSE interval '1 hour' END`, id, kind)
-	return err
 }
 
 func recordOrderMailDelivery(ctx context.Context, conn *pgx.Conn, id, change, kind string) error {
 	if change == "" {
-		_, err := conn.Exec(ctx, `INSERT INTO portal_mail_deliveries(outbox_id) VALUES($1) ON CONFLICT DO NOTHING`, id)
-		return err
+		return recordMailOutcome(ctx, conn, `INSERT INTO portal_mail_deliveries(outbox_id) VALUES($1) ON CONFLICT DO NOTHING`, id)
 	}
-	_, err := conn.Exec(ctx, `INSERT INTO portal_pace_mail_deliveries(change_id,kind) VALUES($1,$2) ON CONFLICT DO NOTHING`, change, kind)
-	return err
+	return recordMailOutcome(ctx, conn, `INSERT INTO portal_pace_mail_deliveries(change_id,kind) VALUES($1,$2) ON CONFLICT DO NOTHING`, change, kind)
 }
 
 // RunMail sends queued email at once and then on every tick until ctx ends.

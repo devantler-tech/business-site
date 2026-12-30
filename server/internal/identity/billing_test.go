@@ -196,7 +196,10 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				reply(403, map[string]string{"error": "forbidden"})
 				return
 			}
-			f.sends++
+			if key := r.Header.Get("Idempotency-Key"); f.keys[key] != inv.ID {
+				f.keys[key] = inv.ID
+				f.sends++
+			}
 			reply(200, inv.Invoice)
 		case r.Method == "GET" && len(parts) == 3:
 			if f.failGetInvoice {

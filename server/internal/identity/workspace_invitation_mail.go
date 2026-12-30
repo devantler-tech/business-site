@@ -95,16 +95,19 @@ func sendWorkspaceInvitationNotice(ctx context.Context, conn *pgx.Conn, m Mailer
 	if errors.Is(sendErr, mail.ErrDeliveryUnconfirmed) {
 		return sendErr
 	}
+	// The outcome is saved even when the attempt used up its time or the portal is stopping.
+	outcome, finish := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer finish()
 	if sendErr == nil {
-		if _, err := tx.Exec(ctx, `INSERT INTO portal_workspace_invitation_deliveries(invitation_digest) VALUES($1)`, token); err != nil {
+		if _, err := tx.Exec(outcome, `INSERT INTO portal_workspace_invitation_deliveries(invitation_digest) VALUES($1)`, token); err != nil {
 			return errTriageStorage
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE portal_workspace_invitation_notices SET submission_unconfirmed=false
+	if _, err := tx.Exec(outcome, `UPDATE portal_workspace_invitation_notices SET submission_unconfirmed=false
  WHERE invitation_digest=$1`, token); err != nil {
 		return errTriageStorage
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := tx.Commit(outcome); err != nil {
 		return errTriageStorage
 	}
 	return sendErr
