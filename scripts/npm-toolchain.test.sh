@@ -54,6 +54,7 @@ bundled_npm_major() {
 # Jobs that must be discovered, as <workflow file>:<job id>.
 required_jobs=(
   ci.yaml:build-docs
+  ci.yaml:test-svelte-company
   ci.yaml:audit-docs
   ci.yaml:drift-check-active-projects
   ci.yaml:test-combined-runtime
@@ -272,6 +273,8 @@ reset_fixture() {
   cp "${repo_root}/.node-version" "${fixture}/.node-version"
   cp "${repo_root}/.github/dependabot.yaml" "${fixture}/.github/dependabot.yaml"
   cp -R "${repo_root}/.github/workflows" "${fixture}/.github/workflows"
+  # Mutations may delete a step that another job uses by alias.
+  yq -i 'explode(.)' "${fixture}/.github/workflows/ci.yaml"
 }
 
 output="$(check "${repo_root}/package.json" "${repo_root}/.github/workflows")" || fail "${output}"

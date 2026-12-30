@@ -33,7 +33,7 @@ function records() {
   const skipped = ["queue", "audit-docs", "portal-coverage", "Lint the whole repository", "publish-container"];
   const jobs = [
     "changes", "test-combined-runtime", "test-production-runtime", "CI - Required Checks",
-    "build-docs", "test-docs-audit-wrapper", "test-docs-npm-toolchain", "drift-check-active-projects",
+    "build-docs", "test-svelte-company", "test-docs-audit-wrapper", "test-docs-npm-toolchain", "drift-check-active-projects",
     "test-repository-contracts", "test-portal-quality", "test-portal-identity", "test-tenant-admission",
     "test-portal-accessibility", "test-portal-flows (billing)", "test-portal-flows (flows)",
     "test-portal-flows (operator)", "test-portal-flows (preview)",
@@ -66,6 +66,12 @@ function inspect(data, changes = {}) {
 test("reuse binds the exact queue run, main base, caller, conditional jobs and both artifacts", () => {
   const data = records();
   assert.equal(inspect(data).production.id, 22);
+  const noDocs = records();
+  for (const job of noDocs.jobs.jobs) {
+    if (["build-docs", "test-svelte-company"].includes(job.name)) job.conclusion = "skipped";
+  }
+  const withoutDocs = JSON.stringify(JSON.parse(env.FILTERS).filter(name => name !== "docs"));
+  assert.equal(inspect(noDocs, { FILTERS: withoutDocs }).production.id, 22);
   for (const changes of [
     { GITHUB_REF: "refs/heads/topic" }, { GITHUB_REPOSITORY: "other/business-site" },
     { GITHUB_EVENT_NAME: "pull_request" }, { GITHUB_WORKFLOW_SHA: base }, { BEFORE: source },

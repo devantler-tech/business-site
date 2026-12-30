@@ -9,7 +9,8 @@ const validation = "${{ !cancelled() && needs.queue.outputs.evidence == '' }}";
 test("required checks retain the public and portal browser runs and both keyboard journeys", () => {
   const { jobs } = workflow;
   for (const [job, command] of [
-    ["build-docs", "bash scripts/check-svelte-frontend.sh"],
+    ["build-docs", "bash scripts/check-svelte-frontend.sh --frontend-only"],
+    ["test-svelte-company", "bash scripts/check-svelte-company.sh"],
     ["test-portal-accessibility", "bash scripts/check-portal-accessibility.sh"],
     ["test-portal-accessibility", "TestPortalKeyboardJourney"],
   ]) {
@@ -31,6 +32,46 @@ test("required checks retain the public and portal browser runs and both keyboar
   assert.ok(shell("svelte-frontend").includes("bash scripts/check-svelte-company.sh"));
   assert.ok(shell("svelte-company").includes("node scripts/check-accessibility.mjs public web/build"));
   assert.ok(shell("portal-accessibility").includes("node scripts/check-accessibility.mjs portal"));
+});
+
+test("the two docs jobs run every standalone frontend check once and propagate failures", () => {
+  const { jobs } = workflow;
+  const docs = jobs["build-docs"], company = jobs["test-svelte-company"];
+  assert.equal(company.if, docs.if);
+  assert.deepEqual(company.needs, docs.needs);
+  assert.deepEqual(company.permissions, { contents: "read" });
+  assert.deepEqual(company.steps.slice(0, -1), docs.steps.filter(s => s.uses?.startsWith("actions/checkout@") ||
+    s.uses?.startsWith("actions/setup-node@") || s.run === "npm ci"));
+  for (const job of [docs, company]) {
+    assert.ok(!job["continue-on-error"]);
+    for (const step of job.steps) {
+      assert.equal(step.if, undefined);
+      assert.ok(!step["continue-on-error"]);
+    }
+  }
+  const commands = [docs, company].flatMap(job => job.steps.map(s => s.run).filter(s => s?.includes("check-svelte-")));
+  assert.deepEqual(commands, ["bash scripts/check-svelte-frontend.sh --frontend-only", "bash scripts/check-svelte-company.sh"]);
+
+  // Record the real shell sequence without rebuilding the site. Fail each command in turn.
+  function trace(args, fail = "") {
+    return spawnSync("bash", ["-c", `
+      record() { echo "$*"; [[ "$*" != "$FAIL" ]]; }
+      npm() { record npm "$@"; }
+      node() { record node "$@"; }
+      bash() { record bash "$@"; }
+      source scripts/check-svelte-frontend.sh "$@"
+    `, "frontend", ...args], { encoding: "utf8", env: { ...process.env, FAIL: fail } });
+  }
+  const standalone = trace([]), args = commands[0].split(" ").slice(2), frontend = trace(args);
+  assert.equal(standalone.status, 0, standalone.stderr);
+  assert.equal(frontend.status, 0, frontend.stderr);
+  assert.equal(frontend.stdout + commands[1] + "\n", standalone.stdout);
+  const checks = standalone.stdout.trim().split("\n");
+  assert.equal(checks.length, 21);
+  assert.equal(new Set(checks).size, checks.length);
+  for (const check of checks) {
+    assert.equal(trace(check === commands[1] ? [] : args, check).status, 1, check);
+  }
 });
 
 test("generated lint reports stay ignored without excluding source", () => {

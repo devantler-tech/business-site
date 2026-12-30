@@ -41,6 +41,7 @@ function checkJobs(jobs, run, filters) {
     ...["flows", "billing", "operator", "preview", "access", "orders"].map(name => `test-portal-flows (${name})`),
   ];
   const skipped = ["queue", "portal-coverage", "Lint the whole repository", "publish-container"];
+  (filters.includes("docs") ? required : skipped).push("test-svelte-company");
   for (const [key, name] of Object.entries(conditional)) (filters.includes(key) ? required : skipped).push(name);
   assert.deepEqual(jobs.map(job => job.name).sort(), [...required, ...skipped].sort());
   for (const job of jobs) {
