@@ -1,5 +1,7 @@
 # ADR 0036 — Submit an existing project for hosting assessment
 
+<!-- cspell:words Crossplane -->
+
 **Status** Proposed
 
 **Date** 2026-12-30
@@ -19,33 +21,87 @@ boundary today, with upload limits chosen for pictures.
 Add **Host what I already have** behind a default-off portal flag. Keep the project's type, current
 hosting and continuity requirements on the request. Create one assessment record when the customer
 submits it. Bind the record to the workspace and the request, and keep the submitted source fixed
-for that assessment. Reuse the repository connection from [#2213](https://github.com/devantler-tech/business-site/issues/2213)
-when it becomes available. A repository connection is another way to supply the source for the same
-assessment and follows the approved access model for that feature.
+once assessment begins.
+
+### Validate the upload before writing to Git
 
 For an upload, accept one ZIP archive. Check the customer and request before accepting the source.
-Read the archive within explicit limits for uploaded bytes, entries and total unpacked bytes. Count
-actual bytes during inspection. Accept regular files and directories within the archive root and
-reject links, nested archives and ambiguous file names. Treat the bundle as data throughout intake
-and assessment. Report each refused upload with one clear message in the customer's language. A
-secret scan reports which file the customer should clean, with the secret value omitted.
+Keep it in private temporary staging. Read it within explicit limits for uploaded bytes, entries
+and total unpacked bytes. Count actual bytes during inspection. Accept regular files and directories
+within the archive root and reject links, nested archives and ambiguous file names. Scan the
+staged files for secrets before any Git write. Report each refusal in the customer's language. If
+the secret scan finds a problem, identify the file to the authorized customer and omit the secret value.
+Treat the source as data during intake and assessment. If staging, inspection or validation fails,
+remove the temporary bytes and keep any previously attached revision.
 
-Keep the accepted archive in private object storage. Give the assessment the only read path and
-recheck its workspace, request and role before each download. A customer can submit or replace their
-own source before assessment begins. Keep a replacement tied to a new source revision so a retry
-cannot attach an older archive after a newer one. Stage the upload privately, publish its reference
-only after validation, and expire staged objects when validation or attachment fails.
+### Provision a private repository for each uploaded project
 
-When we ask the customer to decide, record a deadline 30 days later. A decline or an elapsed deadline
-ends assessment access and schedules deletion of the bundle. Deletion can be retried after a
-storage error. Keep the flag off until the maintainer approves both privacy notices and the
-customer can see the deadline and how their files will be used.
+Once the source passes validation, provision one new `devantler-tech` repository for the project from
+`devantler-tech/application-template`. Use the existing Crossplane `Repository` declaration in
+`devantler-tech/.github` under `deploy/repositories/`. Set private visibility in the creation
+declaration. Use an opaque repository name and generic metadata. Keep the assessment binding,
+customer details and uploaded content out of public artifacts. Keep uploaded content out of logs.
+[Repository provisioning contract](https://github.com/devantler-tech/monorepo/blob/main/.claude/guides/github-artifacts.md#pull-request-conventions)
+
+Preflight the creation policy so the repository is private and workflows are disabled from creation.
+Before writing any customer bytes, verify the repository's identity, owner, private visibility,
+effective access and disabled workflow state directly on GitHub. Repeat the checks before later
+writes. Missing or conflicting evidence stops the write. Template and customer workflows stay
+inactive until project acceptance. Keep the repository out of build, preview and deployment
+automation during assessment, and treat Git metadata and workflow files as data when importing.
+
+Commit the validated file tree under a dedicated source directory using a repository-scoped writer.
+Keep the template's repository configuration outside the uploaded tree. Bind each source revision
+to the repository identity and exact commit, and attach it only after the commit is verified. A
+customer can replace their own source before assessment begins. A replacement gets a new validated
+commit in the same repository. Require an open assessment and its current revision for writes and
+attachment, so retries reuse their result and a stale upload cannot supersede a newer one. Erase
+temporary bytes after attachment and expire any staging left by an interrupted attempt.
+
+Only authorized assessment operators can read the uploaded source. The customer can see their
+submission status and replace the upload before assessment begins. Recheck the flag, assessment
+state, workspace, request and current role on every source read. Fetch the pinned commit with
+repository-scoped access. A repository address or commit ID grants no access by itself.
+
+### Remove declined or expired uploads
+
+When we ask the customer to decide, record a deadline 30 days later. A decline or expiry closes
+assessment access immediately and schedules deletion of the repository, including all submitted
+revisions, and any remaining temporary bytes. Use the same cleanup for unused repositories left by
+failed submissions. Retry transient cleanup failures while access stays closed.
+
+Use the existing deletion preflight. Confirm the repository identity and that no accepted project
+or active work depends on it. Withdraw its Crossplane declaration through the provisioning contract
+and verify it can no longer be recreated. The declaration itself carries no delete authority.
+Agent deletion must pass the repository deletion guard, including the trusted, named monorepo issue
+and checks for managed resources, trusted commit and discussion authors, and readable history.
+Verify repository absence and staging cleanup before marking deletion complete. Resolve any gap in
+this lifecycle in the owning contract before enabling uploads.
+[Repository deletion guard](https://github.com/devantler-tech/monorepo/blob/main/.claude/scripts/repo-delete-guard.sh)
+
+### Customer-owned repository connections
+
+The connection in [#2213](https://github.com/devantler-tech/business-site/issues/2213) remains a
+separate way to supply source for the same assessment. It follows its own access model and leaves
+the customer's repository in place. The upload provisioning, commit and deletion steps apply only
+to repositories created for uploads.
 
 ## First implementation
 
 Deliver the upload path first. Choose and document the three archive limits with a representative
 project fixture. Exercise the default-off path and a synthetic submission in Danish and English,
-including phone and desktop layouts. Verify that refused uploads leave no readable archive, that a
-replacement wins over a retried older submission, and that a guessed address, another workspace
-and a role without assessment access cannot read the bundle. Verify that a decline and expiry
-remove access and trigger cleanup. The GitHub connection can then use the same assessment flow.
+including phone and desktop layouts. Keep the flag off until the maintainer approves both privacy
+notices and the customer can see how their files will be used, when they will be deleted and how
+the provider's recovery window applies.
+
+- Verify that refused archives leave no source in Git or staging. Exercise the size limits, unsafe
+  entries and a fixture secret. Verify that ambiguous visibility, unexpected access or workflow
+  activity prevents the first content write.
+- Verify that the template and uploaded workflows never run during intake or assessment. Exercise
+  a successful retry and a replacement competing with a stale upload. Check the exact attached commit
+  and that only one repository was created.
+- Verify that a guessed address, another workspace and a role without assessment access reveal
+  nothing. Verify that decline and expiry close access, and that cleanup can retry after a failure.
+  Exercise guarded deletion on a synthetic repository with its template commit and an uploaded
+  revision. Confirm the repository stays absent after reconciliation, staging is empty, and a
+  customer-owned repository is unaffected.
