@@ -2,6 +2,7 @@
 export const websiteCopy = {
   en: {
     title: 'Fixed-price website development',
+    homeLink: 'Explore website development',
     description: 'Get a website for one fixed price. See what is included, what the first year costs and what you need to have ready. The first conversation is free.',
     intro: 'Do you need a website that shows what you do and how to reach you? I build it for one fixed price, and you talk directly to me the whole way. Once you have paid for it, it is yours, and you can take it with you.',
     inquiryLabel: 'Ask about a website by email',
@@ -38,6 +39,7 @@ export const websiteCopy = {
   },
   da: {
     title: 'Få lavet en hjemmeside til fast pris',
+    homeLink: 'Se mere om hjemmesider',
     description: 'Få en hjemmeside til én fast pris. Se, hvad der er med i prisen, hvad det første år koster, og hvad du skal have klar. Den første samtale er gratis.',
     intro: 'Har du brug for en hjemmeside, der viser, hvad du laver, og hvordan man får fat i dig? Jeg bygger den til én fast pris, og du taler direkte med mig hele vejen. Når den er betalt, er den din, og du kan tage den med dig.',
     inquiryLabel: 'Skriv om din hjemmeside på mail',

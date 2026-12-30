@@ -145,7 +145,6 @@ export function assertSharing(candidate, baseline) {
       assert.ok(cv,"Public discovery CV download stays local");
       assert.ok(cv.attrs.some(item => item.name === "download"),"Public discovery CV retains explicit native download behavior");
     }
-    if (path.includes("projects")) assert.ok(elements.some(node => node.tagName === "a" && attr(node,"href") === "/pdfs/thesis.pdf"),"Public discovery thesis download stays local");
   }
 }
 

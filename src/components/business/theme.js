@@ -35,6 +35,10 @@
       try { window.localStorage.setItem(key, preference === 'auto' ? '' : preference) } catch { /* Keep the in-page choice. */ }
     })
     control.hidden = false
+    // A link to a place on the same page leaves the menu open, so close it.
+    document.getElementById('site-menu')?.addEventListener('click', (event) => {
+      if (event.target.closest('a')) for (const open of document.querySelectorAll('[popover]:popover-open')) open.hidePopover()
+    })
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind, { once: true })
   else bind()

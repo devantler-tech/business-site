@@ -11,6 +11,7 @@ import { homePortalCopy } from '../../../../src/components/business/portal-copy'
 import { integrationCopy } from '../../../../src/components/business/integration-copy'
 import { isVisible, openForProjectsFrom } from '../../../../src/data/schedule.mjs'
 import { webAppCopy } from '../../../../src/components/business/web-app-copy'
+import { websiteCopy } from '../../../../src/components/business/website-copy'
 
 export const load = (({ params }) => {
   if ((params.locale !== undefined && params.locale !== 'da')) error(404)
@@ -43,6 +44,7 @@ export const load = (({ params }) => {
       offers: business.offers.map((offer, i) => ({ ...offer, launchSetup: launchSetupOf(offer.setup), ...t.offerCopy[i] })),
       integrationOffer: business.integrationOfferEnabled ? integrationCopy[locale].homeLink : null,
       webAppOffer: business.webAppOfferEnabled ? webAppCopy[locale].homeLink : null,
+      websiteOffer: business.websiteOfferEnabled ? websiteCopy[locale].homeLink : null,
       normalLabel: business.normalPriceLabel(locale),
       launchOffered: business.launchOffered,
       launchLabel: t.launchLabel,

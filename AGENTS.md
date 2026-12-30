@@ -37,8 +37,8 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   activate Go portal capabilities. Read `web/README.md` for builds and verification.
 - Framework-neutral homepage and quality copy lives in `business-copy.ts` and `client-copy.ts`
   under `src/components/business/`. Portfolio descriptions, presentation and bookmark aliases
-  live in `client-products.ts` and `portfolio-content.ts`; preserve complete dated rankings
-  and the shared bookmark-disclosure controller.
+  live in `client-products.ts` and `portfolio-content.ts`; keep the star order of the tools and
+  the shared bookmark controller. The menu's service pages live in `service-navigation.ts`.
 - The adapter supplies canonical sitemap membership, excluding redirects/noindex disclosures.
   The publication validator independently checks the full route inventory, local dependencies,
   visitor privacy, forbidden private output and this build's complete file hashes/nonce.
