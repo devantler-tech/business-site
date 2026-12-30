@@ -1,3 +1,4 @@
+// cspell:words forsiden
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -67,8 +68,8 @@ function navigation(nodes, locale) {
 }
 
 async function workExample(nodes, locale) {
-  const card = nodes.find(node => node.tagName === 'article' && hasClass(node, 'work-example') && all(node).some(child => child.tagName === 'h3' && text(child) === 'AS Coaching og Vaner'));
-  assert.ok(card, 'Visitors can identify the public AS Coaching example');
+  const card = nodes.find(node => node.tagName === 'article' && hasClass(node, 'work-example') && all(node).some(child => child.tagName === 'h3' && text(child) === 'AS - Coaching, vaner og ro'));
+  assert.ok(card, 'Visitors can identify the public coaching website');
   const preview = all(card).find(node => node.tagName === 'a' && all(node).some(child => child.tagName === 'img'));
   assert.ok(preview, 'The thumbnail opens the full local capture');
   const destination = attr(preview, 'href');
@@ -77,7 +78,7 @@ async function workExample(nodes, locale) {
   assert.ok((attr(preview, 'rel') ?? '').split(/\s+/).includes('noopener'));
   const image = all(preview).find(node => node.tagName === 'img');
   assert.ok(image);
-  assert.equal(attr(image, 'alt'), locale === 'da' ? 'Skærmbillede af AS Coaching og Vaners forside.' : 'Screenshot of AS Coaching og Vaner’s homepage.');
+  assert.equal(attr(image, 'alt'), locale === 'da' ? 'Skærmbillede af forsiden hos AS - Coaching, vaner og ro.' : 'Screenshot of the front page of AS - Coaching, vaner og ro.');
   assert.notEqual(attr(image, 'src'), destination, 'The compact thumbnail remains separate from the full capture');
   assert.ok(Number(attr(image, 'width')) <= 640 && Number(attr(image, 'height')) > 0);
   localAsset(attr(image, 'src'));
@@ -111,7 +112,7 @@ for (const locale of ['en', 'da']) {
     if (section === '') await workExample(nodes, locale);
     if (section === 'projects') {
       const example = nodes.find(node => attr(node, 'data-example') === 'websites');
-      assert.ok(example && all(example).some(node => node.tagName === 'h3' && text(node) === 'AS Coaching og Vaner'), 'Projects opens with the public AS Coaching example');
+      assert.ok(example && all(example).some(node => node.tagName === 'h3' && text(node) === 'AS - Coaching, vaner og ro'), 'Projects opens with the public coaching website');
       assert.ok(all(example).some(node => node.tagName === 'a' && attr(node, 'href') === 'https://ascoachingogvaner.dk/'), 'Visitors can open the example');
     }
     if (section) continue;
