@@ -1125,3 +1125,10 @@ is filled in by the migration, and it turns on no feature. Apply v146 to both st
 again. It holds no address and no text. The rows go with the request. The runtime may read, add and update rows, but not
 delete them. The migration sends nothing, and no email is queued while `portal-project-snapshot` is off. Apply v147 to
 both stores before deploying the runtime.
+
+## v148 keeps days with other opening hours
+
+`portal_news_sites.other_days` holds the days on which a website's customer has other hours than usual, each with its
+date, its periods and the reason in the website's languages. It is empty until a customer saves the first one. The
+runtime may read and update it. Nothing is filled in by the migration, and `portal-opening-hours` still decides if the
+page is there. Apply v148 to both stores before deploying the runtime.
