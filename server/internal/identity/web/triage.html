@@ -202,7 +202,7 @@
     {{else if eq .State "pending"}}
       {{if eq $.Lang "da"}}Kontrollér betalingen for det arbejde, der blev udført, før projektet stoppede.{{else}}Check the payment for the work done before the project stopped.{{end}}
     {{else if eq .State "ready"}}
-      {{if eq $.Lang "da"}}Koden er klar til at hente. Ingen har hentet den endnu.{{else}}The code is ready to download. No download has been recorded yet.{{end}}
+      {{if eq $.Lang "da"}}Koden er klar til at hente. Kunden har ikke hentet den, siden projektet eller hostingen sluttede.{{else}}The code is ready to download. No download has been recorded since the project or its hosting ended.{{end}}
     {{else if eq .State "omitted"}}
       {{if eq $.Lang "da"}}Koden er hentet, men noget arbejde blev udeladt. Kontrollér, hvilke ændringer der hører til projektet, og hvad kunden har betalt for.{{else}}Some work was left out of the download. Check which changes belong to this project and what the customer paid for.{{end}}
     {{else if eq .State "collected"}}

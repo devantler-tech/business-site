@@ -332,12 +332,23 @@ func TestOperatorSeesAMonthWithTheWrongAmount(t *testing.T) {
 // PostgreSQL can compile, so the estimate is what is checked.
 func TestPaymentAttentionStaysCheapToPlan(t *testing.T) {
 	b, _ := subscribedCardOrder(t)
+	mustStayCheapToPlan(t, b, paymentAttentionRows, "issuer", "subject", "", "")
+}
+
+// TestCollectionStaysCheapToPlan: the project pages read this query on every visit.
+func TestCollectionStaysCheapToPlan(t *testing.T) {
+	b, _ := subscribedCardOrder(t)
+	mustStayCheapToPlan(t, b, collectionQuery, "request", "client", "issuer", "subject", "00000000-0000-0000-0000-000000000000", false)
+}
+
+func mustStayCheapToPlan(t *testing.T, b *browserFixture, query string, args ...any) {
+	t.Helper()
 	var plan []struct {
 		Plan struct {
 			Cost float64 `json:"Total Cost"`
 		}
 	}
-	if err := b.pool.QueryRow(t.Context(), `EXPLAIN (FORMAT JSON) `+paymentAttentionRows, "issuer", "subject", "", "").Scan(&plan); err != nil {
+	if err := b.pool.QueryRow(t.Context(), `EXPLAIN (FORMAT JSON) `+query, args...).Scan(&plan); err != nil {
 		t.Fatal(err)
 	}
 	if len(plan) != 1 || plan[0].Plan.Cost <= 0 || plan[0].Plan.Cost > 10000 {
