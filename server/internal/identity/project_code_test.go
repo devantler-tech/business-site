@@ -389,28 +389,56 @@ func TestWorkspaceDeletionWaitsForADelivery(t *testing.T) {
 }
 
 // The end of the hosting starts the 30 days again.
+func fixtureCodeOwed(t *testing.T, b *browserFixture) bool {
+	t.Helper()
+	tx, err := b.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rollbackProposalWrite(t.Context(), tx)
+	owed, err := b.svc.codeStillOwed(t.Context(), tx, "private-client-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return owed
+}
+
 func TestTheEndOfHostingGivesTimeToCollectTheCode(t *testing.T) {
 	b, _ := projectCodeFixture(t, true)
 	owner := migrationDB(t)
 	fixtureExec(t, owner, `UPDATE portal_project_handoffs SET verified_at=verified_at-interval '90 days'`)
-	owed := func() bool {
-		t.Helper()
-		tx, err := b.pool.Begin(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rollbackProposalWrite(t.Context(), tx)
-		still, err := b.svc.codeStillOwed(t.Context(), tx, "private-client-key")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return still
-	}
-	if owed() {
+	if fixtureCodeOwed(t, b) {
 		t.Error("the delivery is long ago, and nothing else gives more time")
 	}
 	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())::date,'stripe' FROM portal_orders`)
-	if !owed() {
+	if !fixtureCodeOwed(t, b) {
 		t.Error("the hosting ends this month, and the code can no longer be collected")
+	}
+}
+
+// The first order ended long ago, and a new order for the same project hosts it until this month ends.
+func TestTheEndOfMovedHostingGivesTimeToCollectTheCode(t *testing.T) {
+	code := &collectionFixture{}
+	b := browserWithProjectCode(t, true, code)
+	owner := migrationDB(t)
+	order := orderID(t, b)
+	customer := b.client
+	b.client = triageSignIn(t, b, "moved-operator", "operator-workspace", "operator")
+	q := &queueFixture{browserFixture: b, owner: owner, operator: authenticateExistingMember(t, b, "moved-operator")}
+	next := secret()
+	q.project(t, next, "private-client-key", time.Now())
+	q.target(t, next, "devantler-tech/fictional-project")
+	b.client = customer
+	month := billingMonth("invoice", time.Now())
+	fixtureExec(t, owner, `UPDATE portal_project_handoffs SET verified_at=verified_at-interval '180 days'`)
+	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=$1 WHERE id=$2`, month.AddDate(0, -5, 0), order)
+	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=$1 WHERE request_id=$2`, month.AddDate(0, -4, 1), next)
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,CASE WHEN id=$1 THEN $2::date ELSE $3::date END,'operator','i','s' FROM portal_orders`, order, month.AddDate(0, -4, 0), month)
+	for _, handover := range []bool{false, true} {
+		collectionFlags(t, b, handover)
+		if !fixtureCodeOwed(t, b) {
+			t.Errorf("project handover %t: the hosting ends this month, and the code can no longer be collected", handover)
+		}
 	}
 }

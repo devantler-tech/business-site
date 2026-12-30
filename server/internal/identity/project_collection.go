@@ -53,14 +53,17 @@ func readCollection(ctx context.Context, db projectProgressReader, p Principal, 
 
 // A download before the end of hosting does not shorten the collection period.
 // Missing or incomplete handovers stay on the operator's list for that period.
+// Hosting that moved to a new order for the same project ends with that order.
 func collectionOwed(ctx context.Context, tx pgx.Tx, workspace string) (bool, error) {
 	var owed bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS(
- SELECT 1 FROM portal_orders o
+	err := tx.QueryRow(ctx, `WITH `+projectHosting+` SELECT EXISTS(
+ SELECT 1 FROM portal_orders o JOIN hosting x ON x.order_id=o.id
  CROSS JOIN LATERAL (SELECT issuer,subject,incarnation FROM portal_memberships
    WHERE client_id=$1 AND role='client' AND NOT revoked LIMIT 1) m
  CROSS JOIN LATERAL public.portal_project_collection(o.request_id,$1,m.issuer,m.subject,m.incarnation,false) a
- WHERE o.client_id=$1 AND a.collect_from>now()-interval '30 days' AND a.state NOT IN ('collected','pending'))`, workspace).Scan(&owed)
+ CROSS JOIN LATERAL (SELECT greatest(a.collect_from,x.ends_at) AS at) since
+ WHERE o.client_id=$1 AND since.at>now()-interval '30 days' AND a.state<>'pending' AND (a.state<>'collected' OR NOT EXISTS (
+  SELECT 1 FROM portal_code_downloads d WHERE (d.request_id,d.client_id)=(o.request_id,o.client_id) AND d.downloaded_at>=since.at)))`, workspace).Scan(&owed)
 	return owed, err
 }
 

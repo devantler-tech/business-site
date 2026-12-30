@@ -180,6 +180,37 @@ func TestCardPaceLateEndFundsTheBillStripeIssued(t *testing.T) {
 
 // A customer can end Pace, order it again and withdraw. The customer can then owe for
 // the month of the withdrawal, but not for a later one that Stripe still billed.
+// movePaceMonthsBack puts every simulated month in the past, because the refund check uses the
+// database clock.
+func movePaceMonthsBack(t *testing.T) {
+	t.Helper()
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `DELETE FROM portal_invoice_mails`)
+	for _, move := range []string{
+		"portal_pace_agreements SET accepted_at=accepted_at-interval '5 months',early_start_at=early_start_at-interval '5 months',effective_month=effective_month-interval '5 months'",
+		"portal_pace_withdrawals SET withdrawn_at=withdrawn_at-interval '5 months'",
+		"portal_order_charges SET (period,identity)=(SELECT p,'portal-'||order_id||'-'||p FROM to_char(to_date(period,'YYYY-MM')-interval '5 months','YYYY-MM') p) WHERE period<>'acceptance'",
+	} {
+		fixtureExec(t, owner, "UPDATE "+move)
+	}
+}
+
+// Stripe can bill Pace again after a withdrawal, for example when the change never reached it.
+func TestCardPaceWithdrawalRefundsLaterMonthsInFull(t *testing.T) {
+	b, _, clock, start, order := startedCardPaceFixture(t)
+	payFixtureMonth(t, b, clock, order, start, 62500)
+	withdrawFixturePace(t, b)
+	later := start.AddDate(0, 1, 0)
+	payFixtureMonth(t, b, clock, order, later, 62500)
+	movePaceMonthsBack(t)
+	b.signOut()
+	configureOperatorBrowser(t, b)
+	inbox := operatorInbox(t, b, "en")
+	if strings.Count(inbox, "Refund 500 DKK for Pace") != 1 || !strings.Contains(inbox, "in_plan_renewal_"+later.Format("200601")) {
+		t.Error("want one full refund, for the month after the withdrawal")
+	}
+}
+
 func TestCardPaceWithdrawalAfterAnEarlierEndRefundsOnlyLaterMonthsInFull(t *testing.T) {
 	b, _, clock, start, order := startedCardPaceFixture(t)
 	payFixtureMonth(t, b, clock, order, start, 62500)
@@ -194,16 +225,7 @@ func TestCardPaceWithdrawalAfterAnEarlierEndRefundsOnlyLaterMonthsInFull(t *test
 	withdrawFixturePace(t, b)
 	later := again.AddDate(0, 1, 0)
 	payFixtureMonth(t, b, clock, order, later, 62500)
-	// The refund check uses the database clock, so every simulated month moves into the past.
-	owner := migrationDB(t)
-	fixtureExec(t, owner, `DELETE FROM portal_invoice_mails`)
-	for _, move := range []string{
-		"portal_pace_agreements SET accepted_at=accepted_at-interval '5 months',early_start_at=early_start_at-interval '5 months',effective_month=effective_month-interval '5 months'",
-		"portal_pace_withdrawals SET withdrawn_at=withdrawn_at-interval '5 months'",
-		"portal_order_charges SET (period,identity)=(SELECT p,'portal-'||order_id||'-'||p FROM to_char(to_date(period,'YYYY-MM')-interval '5 months','YYYY-MM') p) WHERE period<>'acceptance'",
-	} {
-		fixtureExec(t, owner, "UPDATE "+move)
-	}
+	movePaceMonthsBack(t)
 	if !strings.Contains(operatorFixturePage(t, b), "Refund what was paid for Pace beyond the work done") {
 		t.Error("the operator is not told about the withdrawal")
 	}
