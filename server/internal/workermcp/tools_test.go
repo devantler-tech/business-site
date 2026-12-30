@@ -255,7 +255,7 @@ func TestWorkerMCPReportsWorkerConflictsWithoutEchoingUpstreamErrors(t *testing.
 		{"unavailable", http.StatusServiceUnavailable, `{"error":"` + privateDetail + `"}`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(tc.status)
 				_, _ = io.WriteString(w, tc.body)
