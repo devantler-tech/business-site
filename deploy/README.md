@@ -500,16 +500,17 @@ admits its jobs. Overlapping builds stage images under separate run and attempt 
 Superseded pull request and merge-group builds still cancel within their ref. The protected
 stable-release publisher serializes version publication separately.
 
-Release initiation requires a manual dispatch from `main` that confirms the full
-signed source commit. The publisher accepts stable releases created and published
+The [scheduled check](../docs/README.md#when-a-release-gets-stuck) can start a release
+of the signed tip of `main`. A manual start on `main` confirms the full commit instead.
+The publisher accepts stable releases created and published
 by either botantler GitHub App, `botantler-1[bot]` or `botantler-2[bot]`, each pinned to its
 numeric id. The GitHub token broker (devantler-tech/monorepo ADR 0020) mints each release
 token from whichever App has more rate limit left, so either App may author a release. The
 App that authors a release must also publish it; any other account, including a look-alike
 login, is refused.
 
-`release-runtime.yaml` admits a complete successful original main-push CI attempt whose source
-equals its frozen caller commit. It independently reads current API metadata, downloads only the
+`auto-release-runtime.yaml` and `release-runtime.yaml` each require a successful main push CI run
+for the exact caller commit. Each reads current API metadata, downloads only the
 bounded publication ZIP without extraction and executes the source-owned receipt reader. The
 accepted immutable shared verifier then authenticates the original image signature and complete
 provenance against a temporary deployment copy; source manifests are never edited by admission.
