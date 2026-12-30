@@ -68,6 +68,10 @@ chosen host. Test any agreed booking link manually pending [#492][booking].
 
 ## 5. Let the customer try it before launch
 
+Set [`searchable` to `false`][searchable] for the preview build. Before
+sharing it, check that the preview pages carry the `noindex` robots setting
+and that `/robots.txt` has no `Sitemap:` line.
+
 Set `draft` to `false`. Run the [checks][checks] and inspect [every page][look]
 on phone and desktop. When they pass, put a working HTTPS preview link under
 [Ready for review][updates]. Choose **Publish update** and check access.
@@ -82,6 +86,9 @@ a new agreement or the customer's chosen Pace.
 
 After review, match the build to the scope. Help connect the
 [customer's own domain](https://devantler.tech/websites/#ready-title).
+
+Use the customer's agreed `searchable` setting in the final build. On the final
+host, check that the robots setting and sitemap match that choice.
 
 - **We host.** Check the [processing schedule][schedule]. [Register the
   tenant][tenant] and declare the [domain][routes]. Verify DNS and certificate
@@ -149,3 +156,4 @@ code at no cost, with reasonable moving help. Finish exports before
 [offboard]: https://github.com/devantler-tech/platform/blob/main/docs/operations/offboard-hosted-project.md
 [try]: https://github.com/devantler-tech/application-template/blob/main/README.md#try-it-locally
 [post]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/NEWS.md#write-a-post
+[searchable]: https://github.com/devantler-tech/application-template/blob/main/stacks/svelte-site/docs/WEBSITE.md#what-to-replace-first
