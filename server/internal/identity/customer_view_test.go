@@ -3,6 +3,8 @@ package identity
 import (
 	"context"
 	"fmt"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -504,6 +506,7 @@ func (v *customerViews) finish() {
 	if !strings.Contains(v.page[0], "A fictional bakery") {
 		v.t.Fatal("the customer could not read their saved website text")
 	}
+	v.uploadWebsiteLogo(website)
 	v.withdrawPaceChange(website)
 	v.answerQuestion(website)
 	v.deliver(website)
@@ -571,6 +574,48 @@ func (v *customerViews) finish() {
 	if err := v.demo.QueryRow(v.t.Context(), `SELECT count(*) FROM portal_orders`).Scan(&orders); err != nil || orders != 2 {
 		v.t.Errorf("the customer view holds %d orders: %v", orders, err)
 	}
+}
+
+func (v *customerViews) uploadWebsiteLogo(id string) {
+	v.t.Helper()
+	const pattern = "/requests/{id}/materials/logo"
+	if !slices.Contains(v.posts, pattern) {
+		v.t.Fatalf("%s is not a customer's action", pattern)
+	}
+	materials := "/requests/" + id + "/materials"
+	logoPath := materials + "/logo"
+	location := materials + "?lang=da&logo=saved"
+	jars := []http.CookieJar{v.customer, v.operator}
+	logo := newsPhoto(v.t, color.Black)
+	for i, jar := range jars {
+		v.b.client.Jar = jar
+		form := workNativeForm(v.t, v.page[i], strings.TrimPrefix(logoPath, "/")+`\?lang=da`)
+		status, _, header := postWebsiteLogoFixture(v.t, v.b, logoPath+"?lang=da", form, "logo.png", logo)
+		if status != http.StatusSeeOther || header.Get("Location") != location {
+			v.t.Fatalf("view %d: uploading the logo returned %d and Location %q", i, status, header.Get("Location"))
+		}
+	}
+
+	v.open(location)
+	var previews [2]string
+	for i, jar := range jars {
+		if !strings.Contains(v.page[i], `src="`+logoPath+`"`) || !strings.Contains(v.page[i], "Dit logo er gemt.") {
+			v.t.Fatalf("view %d: the materials page does not show the saved logo", i)
+		}
+		v.b.client.Jar = jar
+		status, body, header := v.b.request(http.MethodGet, logoPath, nil, "")
+		if status != http.StatusOK || header.Get("Content-Type") != "image/png" || header.Get("Cache-Control") != "no-store" {
+			v.t.Fatalf("view %d: logo preview returned %d, Content-Type %q, Cache-Control %q", i, status, header.Get("Content-Type"), header.Get("Cache-Control"))
+		}
+		previews[i] = body
+	}
+	if previews[0] != previews[1] {
+		v.t.Fatal("the customer and operator preview received different logos")
+	}
+	if _, err := png.Decode(strings.NewReader(previews[0])); err != nil {
+		v.t.Fatal("the saved logo is not a readable PNG", err)
+	}
+	delete(v.todo, pattern)
 }
 
 func (v *customerViews) withdrawPaceChange(website string) {
