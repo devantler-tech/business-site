@@ -357,6 +357,10 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	// Emails about earlier orders are still retried when ordering is off, so the operator
 	// sees them then too. One order page shows its own emails.
 	if id == "" && !b.practice {
+		if page.WaitingCustomers, err = b.foundation.readWaitingCustomers(r.Context(), p); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
 		if b.foundation.websiteReady(r.Context()) {
 			if page.WebsiteAlerts, err = b.foundation.websiteAlerts(r.Context(), p); err != nil {
 				b.triageError(w, r, err)
@@ -510,7 +514,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		page.ProposalKey = correction.draft.Key
 	}
 	domainEnabled := page.Order != nil && !b.practice && p.viewer == nil && b.foundation.hostedDomainReady(r.Context())
-	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 {
+	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 ||
+		!b.practice && page.Detail && b.foundation.canAnswerWork(p) && b.foundation.workQueueReady(r.Context()) {
 		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled)
 		return
 	}
@@ -681,6 +686,7 @@ type triagePageData struct {
 	triageListQuery
 	FilterUnavailable bool
 	SignUpOpen        bool
+	WaitingCustomers  []waitingCustomer // on the request list
 	Payments          []paymentAttention
 	FailingMail       []mailAttention      // on the request list
 	CodeAttention     []codeAttention      // on the request list
@@ -726,6 +732,7 @@ type triagePageData struct {
 	Order                *projectOrder
 	Feature              *featureState // the client's pace and this request's closure
 	PaceReview           *paceReview
+	WorkStops            []workStop
 	CanFinishFeature     bool
 	Hosting              *hostingCoverage
 	HostingAgreements    []proposalAcceptance

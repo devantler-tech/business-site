@@ -25,12 +25,17 @@ const (
 	workerReleaseAction   = "work.release"
 	workerMaterialsAction = "work.materials"
 	workerPictureAction   = "work.materials.picture"
+	reviewerReadAction    = "work.review.read"
+	reviewerRecordAction  = "work.review.record"
 	workerTokenLifetime   = 5 * time.Minute
 )
 
+// All work API calls require a registered signing key. A reviewer has its
+// own identity and both review grants, without any access to a lease.
 func isWorkerAction(action string) bool {
 	switch action {
-	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerMaterialsAction, workerPictureAction:
+	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerMaterialsAction, workerPictureAction,
+		reviewerReadAction, reviewerRecordAction:
 		return true
 	}
 	return false
@@ -124,6 +129,11 @@ func parseWorkers(brokerIssuer, browserAudience, raw string) (*workerAccess, err
 				return nil, ErrDenied
 			}
 			grants[action] = true
+		}
+		if grants[reviewerReadAction] || grants[reviewerRecordAction] {
+			if len(grants) != 2 || !grants[reviewerReadAction] || !grants[reviewerRecordAction] {
+				return nil, ErrDenied
+			}
 		}
 		verifier := oidc.NewVerifier(entry.Issuer, &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{key}}, &oidc.Config{
 			ClientID: entry.Audience, SupportedSigningAlgs: []string{"EdDSA"},

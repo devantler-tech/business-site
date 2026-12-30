@@ -8,6 +8,47 @@
   "servers": [{ "url": "/" }],
   "security": [{ "portalSession": [] }, { "agentBearer": [] }],
   "paths": {
+    "/operator/api/work/v1/review": {
+      "get": {
+        "operationId": "work.review.read",
+        "summary": "Read one request chosen by the portal and its accepted scope",
+        "security": [{ "workerBearer": [] }],
+        "responses": {
+          "200": {
+            "description": "Untrusted data for an independent reviewer, or null when nothing awaits review",
+            "content": {
+              "application/json": {
+                "schema": { "oneOf": [{ "$ref": "#/components/schemas/WorkReviewBrief" }, { "type": "null" }] }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/WorkerGrant" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      },
+      "post": {
+        "operationId": "work.review.record",
+        "summary": "Classify the same request and stop it if it needs a decision",
+        "security": [{ "workerBearer": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WorkReviewVerdict" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Review recorded",
+            "content": { "application/json": { "schema": { "type": "null" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/WorkerGrant" },
+          "409": { "$ref": "#/components/responses/WorkConflict" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
     "/operator/api/work/v1/claim": {
       "post": {
         "operationId": "work.claim",
@@ -590,7 +631,22 @@
                 "fence": { "type": "integer", "minimum": 1 },
                 "event": { "type": "integer", "minimum": 0 },
                 "outcome": {
-                  "enum": ["paused", "ready", "customer", "operator", "legal", "technology", "hosting-price"]
+                  "description": "Use failed for a failed attempt. Two failures on one item since the last decision stop it for doubt.",
+                  "enum": [
+                    "paused",
+                    "failed",
+                    "ready",
+                    "customer",
+                    "operator",
+                    "hosting-price",
+                    "unsupported",
+                    "technology",
+                    "money",
+                    "legal",
+                    "security",
+                    "irreversible",
+                    "doubt"
+                  ]
                 },
                 "note": { "type": "string", "minLength": 1, "maxLength": 1000 },
                 "reference": {
@@ -728,7 +784,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Short-lived signed proof for a registered worker. Each action needs its explicit grant. The caller cannot use this proof on any other operator route."
+        "description": "Short-lived signed proof for a registered worker or independent reviewer. Review grants must occur together and cannot be combined with lease grants. Each action needs its explicit grant."
       }
     },
     "responses": {
@@ -790,6 +846,53 @@
       }
     },
     "schemas": {
+      "WorkReviewToken": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "Opaque value bound to the reviewer and the facts returned by GET"
+      },
+      "WorkReviewBrief": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["token", "language", "customerTitle", "customerBrief", "scope", "deliverables"],
+        "properties": {
+          "token": { "$ref": "#/components/schemas/WorkReviewToken" },
+          "language": { "type": "string" },
+          "customerTitle": { "type": "string" },
+          "customerBrief": { "type": "string" },
+          "scope": { "type": "string" },
+          "deliverables": { "type": "string" }
+        }
+      },
+      "WorkReviewVerdict": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["token", "class", "reason", "explanation"],
+        "properties": {
+          "token": { "$ref": "#/components/schemas/WorkReviewToken" },
+          "class": { "enum": ["fix", "feature"] },
+          "reason": {
+            "description": "One reason to stop, or an explicit empty string for work within scope",
+            "enum": [
+              "",
+              "unsupported",
+              "technology",
+              "money",
+              "legal",
+              "security",
+              "irreversible",
+              "doubt",
+              "hosting-price"
+            ]
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Private, trimmed text without control characters"
+          }
+        }
+      },
       "WorkerKey": {
         "type": "string",
         "pattern": "^[A-Z2-7]{26}$",

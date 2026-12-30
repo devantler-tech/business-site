@@ -46,6 +46,43 @@ const customerAwaitsApproval = `SELECT $1<>$2
  AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=$1)
  AND NOT EXISTS (SELECT 1 FROM portal_internal_funding_workspaces i WHERE i.workspace_id=$1)`
 
+var customerOfRequestAwaitsApproval = strings.NewReplacer("$1", "q.client_id").Replace(customerAwaitsApproval)
+
+// waitingCustomer is a new customer the operator has not answered, with the oldest open request.
+type waitingCustomer struct {
+	Request, Title, Name string
+	Since                time.Time
+}
+
+// readWaitingCustomers lists every new customer once, the one who has waited longest first.
+func (s *Foundation) readWaitingCustomers(ctx context.Context, p Principal) ([]waitingCustomer, error) {
+	if !s.customerApprovalReady(ctx) {
+		return nil, nil
+	}
+	if err := s.sharingOperator(ctx, p); err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT request_id,title,name,submitted_at FROM (
+ SELECT DISTINCT ON (q.client_id) q.id AS request_id,`+requestCurrentTitle+` AS title,
+  coalesce(nullif(c.company,''),c.name,'') AS name,q.submitted_at
+ FROM portal_requests q`+requestLatestRevision+` LEFT JOIN portal_contacts c ON c.client_id=q.client_id
+ WHERE NOT EXISTS (SELECT 1 FROM portal_request_closures e WHERE (e.request_id,e.client_id)=(q.id,q.client_id))
+  AND (`+strings.ReplaceAll(customerOfRequestAwaitsApproval, "$2", "$1")+`)
+ ORDER BY q.client_id,q.submitted_at,q.id) waiting
+ ORDER BY submitted_at,request_id COLLATE "C"`, previewWorkspace)
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	waiting, err := pgx.CollectRows(rows, pgx.RowToStructByPos[waitingCustomer])
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	if !s.customerApprovalReady(ctx) {
+		return nil, ErrDenied
+	}
+	return waiting, s.sharingOperator(ctx, p)
+}
+
 // approvedCustomerGate guards the share of an offer. The caller holds the request lock and asks
 // the returned gate again before it commits: for a customer who waits, the setting must still be off.
 func (s *Foundation) approvedCustomerGate(ctx context.Context, tx pgx.Tx, client string, ready func(context.Context) bool) (func(context.Context) bool, error) {
@@ -80,7 +117,7 @@ func (s *Foundation) readCustomerApproval(ctx context.Context, p Principal, requ
 	var approval customerApproval
 	err := s.pool.QueryRow(ctx, `SELECT coalesce(c.name,''),coalesce(c.company,''),coalesce(c.cvr,''),coalesce(c.email,'')
  FROM portal_requests q LEFT JOIN portal_contacts c ON c.client_id=q.client_id
- WHERE q.id=$1 AND (`+strings.NewReplacer("$1", "q.client_id").Replace(customerAwaitsApproval)+`)`, request.ID, previewWorkspace).
+ WHERE q.id=$1 AND (`+customerOfRequestAwaitsApproval+`)`, request.ID, previewWorkspace).
 		Scan(&approval.Name, &approval.Company, &approval.CVR, &approval.Email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

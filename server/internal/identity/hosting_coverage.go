@@ -93,6 +93,10 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 			}
 		}
 	}
+	if err := b.foundation.loadWorkStops(ctx, operator, &page); err != nil {
+		b.triageError(w, r, err)
+		return
+	}
 	var html bytes.Buffer
 	if err := b.templates().ExecuteTemplate(&html, "triage.html", page); err != nil {
 		b.triageError(w, r, err)
@@ -103,6 +107,7 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		(page.HostedDomain != nil && !b.foundation.hostedDomainReady(ctx)) ||
 		((page.Progress.Website != nil || len(page.WebsiteAlerts) > 0) && !b.foundation.websiteReady(ctx)) ||
 		((page.Progress.Key != "" || len(page.Progress.Updates) > 0) && !b.foundation.projectProgressReady(ctx)) ||
+		!b.foundation.workStopsCurrent(ctx, &page) ||
 		!b.durableSnapshotAllowed(ctx, snapshot, client, "operator", b.foundation.pool) {
 		b.triageError(w, r, ErrDenied)
 		return

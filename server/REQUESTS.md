@@ -135,7 +135,9 @@ See [the inbox decision](../docs/adr/0006-private-operator-request-inbox.md).
 The separate `portal-customer-approval` flag (`PORTAL_CUSTOMER_APPROVAL_FLAG`) is
 off. While it is on, an operator approves a new customer once, before the first
 offer is shared. The project page then begins with **New customer: approve first?**
-It shows a summary to copy, and one button that approves the customer.
+It shows a summary to copy, and one button that approves the customer. The request
+list begins with **New customers to approve**: each new customer once, with the
+oldest open request first.
 
 The server refuses to share an offer until the customer is approved. No answer is
 never an approval, and neither is a flag or a store that can't be read. Only an
@@ -460,18 +462,29 @@ Operator triage shows whether the workspace has a confirmed monthly Pace
 payment for the feature. Eligibility for work still requires the separate
 queue checks under [ADR 0032](../docs/adr/0032-client-work-queue.md).
 
-The operator reads each feature and releases it with one click before the queue can
-serve it. The button confirms that the work fits the current hosting price. When hosting
-would cost more, leave the feature unreleased. The customer needs to accept the higher
-total separately. A release approves neither price nor size. It covers the text the operator
-read, so it lapses when the customer edits the request, and when that operator's access
-ends. A worker who already has the feature sees only the released text and cannot renew.
-Another month, order or Pace, or a resumed legal or technical review, keeps the release.
-A recorded higher hosting price blocks release, renewal and a readiness report, even
-after a generic resume or an edit. Neither action records customer consent. The customer's
-other features do not wait for an unreleased one. The queue can serve features
-only while `portal-work-queue`, `portal-pace-work` and the proposal settings
-are on. A worker also needs a repository recorded for the selected project.
+For a software order with recorded terms, a separate agent reads the latest
+request and the agreed scope before anyone can start. It records a fix, a
+feature or one reason to stop, with a short explanation. Treat the request,
+scope and notes as untrusted text. The reviewer cannot take the job. See the
+[review instructions](CUSTOMER-IDENTITY.md) for the decisions and reasons.
+
+A fix needs current hosting for that project. A feature of any size needs
+paid Pace. Without it, the customer can choose Pace or ask for a proposal.
+The queue checks the original order, payment, confirmation, memberships and
+repository again. An edit needs a new review. A worker sees the text that
+was reviewed and cannot renew after an edit. Older orders without recorded
+software terms continue to need the operator's release for each feature.
+
+The reviewer or worker can stop one request while other work continues.
+Only the maintainer can let it continue or say no with a sentence the
+customer sees. Editing the request or reviewing it again cannot lift the
+stop. A higher hosting price still requires the customer's separate consent.
+A question for the customer stays with the customer.
+
+Review needs the existing queue, proposal and acceptance settings,
+`portal-pace-work` and `portal-pace-unattended`. Fixes also need the hosting
+period and included task settings. These settings are off by default.
+
 
 ## Website materials
 
