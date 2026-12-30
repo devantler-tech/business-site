@@ -89,6 +89,7 @@ const contactAdded = !runtime["portal-settings"].includes(`${contactSetting}=`);
 // Only the maintainer opens sign-up in production. Here it goes on for two strangers, and off again.
 const signUpSetting = "PORTAL_SIGN_UP_FLAG";
 const signUpClosed = !runtime["portal-settings"].includes(`${signUpSetting}=`);
+const requestsSetting = "PORTAL_REQUESTS_FLAG";
 
 // Production leaves the news off until this check has passed with them.
 const newsSetting = "PORTAL_NEWS_FLAG";
@@ -98,15 +99,15 @@ const switchedOn = (setting) => `${setting}={"defaultVariant":"on","variants":[{
 
 /** Production's portal settings with the invoice block, but without its card and preview
  * blocks. Anything else that production fills in has to be listed here, or the check stops. */
-function portalSettings(values, signUp) {
+function portalSettings(values, signUp, requestsEnabled) {
   let depth = 0;
   const lines = [];
   for (const line of runtime["portal-settings"].split("\n")) {
     const opens = line.match(/\{\{-? *if /g)?.length ?? 0;
     const closes = line.match(/\{\{-? *end/g)?.length ?? 0;
     const wanted = depth === 0 ? /^PORTAL_(?!CLIENT_PREVIEW_)/ : /^PORTAL_(NUMINA|INVOICE_BILLING)_/;
-    if (opens === 0 && wanted.test(line) && !line.startsWith(`${signUpSetting}=`)) {
-      const name = line.slice(0, line.indexOf("="));
+    const name = line.slice(0, line.indexOf("="));
+    if (opens === 0 && wanted.test(line) && name !== signUpSetting && (requestsEnabled || name !== requestsSetting)) {
       lines.push(
         name in values
           ? `${name}=${values[name]}`
@@ -599,7 +600,7 @@ function migratePortal(passwords) {
 }
 
 /** Start the portal, or replace the running one, as a changed setting does in production. */
-async function startPortal({ client, customers, directory, operator }, passwords, portalSecret, signUp) {
+async function startPortal({ client, customers, directory, operator }, passwords, portalSecret, signUp, requestsEnabled) {
   if (containers.portal) docker("rm", "--force", "--volumes", containers.portal);
   const ca = readFileSync(path.join(work, "ca.crt"), "utf8");
   const { args } = readYaml("deploy/base/webapp.yaml").spec;
@@ -620,6 +621,7 @@ async function startPortal({ client, customers, directory, operator }, passwords
             PORTAL_ZITADEL_ORG_ID: customers,
           },
           signUp,
+          requestsEnabled,
         ),
         "portal-client-secret": portalSecret,
         "portal-zitadel-token": directory,
@@ -942,9 +944,23 @@ async function sendRequest(page, lang, title, brief) {
   await page.selectOption("#request-product", "website");
   await page.fill("#request-title", title);
   await page.fill("#request-brief", brief);
+  const form = await page
+    .locator("form.request-intake")
+    .evaluate((element) => new URLSearchParams(new FormData(element)).toString());
   await press(page, lang === "da" ? "Send forespørgsel" : "Send request");
-  const request = new URL(page.url()).pathname.match(/\/requests\/([A-Z2-7]{26})$/)?.[1];
+  const receipt = new URL(page.url());
+  const request = receipt.pathname.match(/\/requests\/([A-Z2-7]{26})$/)?.[1];
   assert.ok(request, `sending a request led to ${page.url()}`);
+  const retry = await page.evaluate(
+    async (data) => {
+      const response = await fetch("/requests", { method: "POST", body: new URLSearchParams(data) });
+      return { status: response.status, url: response.url };
+    },
+    form,
+  );
+  assert.deepEqual(retry, { status: 200, url: receipt.href }, "retrying the same request changed its receipt");
+  assert.equal((await page.goto(`${portal}/requests?lang=${lang}`)).status(), 200);
+  assert.equal(await page.locator(".request-history-row").count(), 1, "retrying created another request");
   return request;
 }
 
@@ -1057,7 +1073,7 @@ async function followsProject(office, page, request) {
   step("The operator publishes an update, and the customer sees it on the order: work in progress.");
 }
 
-async function closedAccount(browser, { api, customers, operator }) {
+async function closedAccount(browser, { api, customers, operator }, restart) {
   const customer = { email: "clara.customer@example.com", name: "Clara Customer", password: secret() };
   const office = await visit(browser);
   await office.goto(`${portal}/sign-in?lang=en`);
@@ -1094,6 +1110,24 @@ async function closedAccount(browser, { api, customers, operator }) {
   const session = await reviewEmails(browser, home, customer);
   await sessionEnds(session, customer);
   const request = await acceptedTerms(office, session.page);
+  const receipt = `${portal}/requests/${request}?lang=en`;
+  await restart(false, false);
+  assert.equal((await openAfterPortalRestart(session.page, receipt)).status(), 404, "the receipt is visible with requests off");
+  assert.equal(
+    (await session.page.goto(`${portal}/requests/new?lang=en`)).status(),
+    404,
+    "intake is open with requests off",
+  );
+  await restart(false);
+  assert.equal(
+    (await openAfterPortalRestart(session.page, receipt)).status(),
+    200,
+    "the receipt is missing after requests return",
+  );
+  assert.equal(session.page.url(), receipt, "restoring requests did not open the same receipt");
+  step(
+    "Retrying the request gives the same receipt. Switching requests off hides it and closes intake. Restoring the setting brings the same receipt back.",
+  );
   await placesOrder(session.page, customer, request);
   await followsProject(office, session.page, request);
   const back = await cannotSignIn(browser, session.page, customer, { api, customers });
@@ -1810,7 +1844,7 @@ async function main() {
   const setup = await provision(await startZitadel(passwords.zitadel));
   await startDex(setup.client, passwords.dex, portalSecret);
   migratePortal(passwords);
-  const restart = (signUp) => startPortal(setup, passwords, portalSecret, signUp);
+  const restart = (signUp, requestsEnabled = true) => startPortal(setup, passwords, portalSecret, signUp, requestsEnabled);
   await restart(false);
   // Every name leads to the front door, so the browser cannot reach production either.
   const browser = await chromium.launch({
@@ -1818,7 +1852,7 @@ async function main() {
     args: [`--host-resolver-rules=MAP *.devantler.tech 127.0.0.1:${port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
   });
   cleanup.unshift(() => browser.close());
-  await strangers(browser, await closedAccount(browser, setup), restart);
+  await strangers(browser, await closedAccount(browser, setup, restart), restart);
 }
 
 let failure;
