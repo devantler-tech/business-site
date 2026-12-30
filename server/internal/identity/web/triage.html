@@ -303,6 +303,7 @@
   </form>
   {{- end}}
   {{- if .Progress.ContentStatus}}{{/* cspell:words gemte indsamles indsamle registrerer eventuel eksport sletning håndteres særskilt afklaret */}}
+  {{$content := .Progress.ContentStatus}}
   <h3 id="project-content-inventory">{{if eq .Lang `da`}}Gemte data{{else}}Hosted records{{end}}</h3>
   <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/content-inventory">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -310,9 +311,9 @@
     <input type="hidden" name="expected" value="{{.Progress.ContentRevision}}">
     <label for="project-content-choice">{{if eq .Lang `da`}}Skal data fra projektets hosting indsamles?{{else}}Do hosted records need to be collected?{{end}}</label>
     <select id="project-content-choice" name="content" aria-describedby="project-content-note" required>
-      <option value="undecided" {{if eq .Progress.ContentStatus `undecided`}}selected{{end}}>{{if eq .Lang `da`}}Ikke afklaret{{else}}Not yet determined{{end}}</option>
-      <option value="none" {{if eq .Progress.ContentStatus `none`}}selected{{end}}>{{if eq .Lang `da`}}Ingen data at indsamle{{else}}No records to collect{{end}}</option>
-      <option value="records" {{if eq .Progress.ContentStatus `records`}}selected{{end}}>{{if eq .Lang `da`}}Data skal indsamles{{else}}Records need to be collected{{end}}</option>
+      <option value="undecided" {{if eq $content `undecided`}}selected{{end}}>{{if eq .Lang `da`}}Ikke afklaret{{else}}Not yet determined{{end}}</option>
+      <option value="none" {{if eq $content `none`}}selected{{end}}>{{if eq .Lang `da`}}Ingen data at indsamle{{else}}No records to collect{{end}}</option>
+      <option value="records" {{if eq $content `records`}}selected{{end}}>{{if eq .Lang `da`}}Data skal indsamles{{else}}Records need to be collected{{end}}</option>
     </select>
     <p id="project-content-note">{{if eq .Lang `da`}}Når du gemmer, registrerer du kun dit svar. En eventuel eksport eller sletning håndteres særskilt.{{else}}Saving only records your answer. Any export or removal would happen separately.{{end}}</p>
     <button type="submit">{{if eq .Lang `da`}}Gem svar{{else}}Save answer{{end}}</button>
