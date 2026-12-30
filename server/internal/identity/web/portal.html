@@ -249,7 +249,7 @@
   <section class="project-next" aria-label="{{.Title}}">
     <div>
       <h2><a href="{{$url}}{{if .AwaitingDelivery}}#work-delivery{{else if .AwaitingQuestion}}#work-questions{{else if .ProjectProgress}}#project-progress{{end}}">{{if $single}}{{.Stage}}{{else}}{{.Title}}{{end}}</a></h2>
-      {{if not $single}}<p>{{.Stage}}</p>{{end}}
+      {{if .WorkPaused}}{{template "agent-hold" $.Lang}}{{end}}{{if not $single}}<p>{{.Stage}}</p>{{end}}
     </div>
     {{$waiting := or .AwaitingDelivery .AwaitingQuestion}}{{if .AwaitingDelivery}}<a class="button" href="{{$url}}#work-delivery">{{$.Words "Check your project" "Tjek dit projekt"}}</a>
     {{else if .AwaitingQuestion}}<a class="button" href="{{$url}}#work-questions">{{$.Words "Answer the question" "Svar på spørgsmålet"}}</a>
@@ -322,6 +322,7 @@
       <div><strong>{{if eq .Product "website"}}{{if eq $.Lang "da"}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product "app"}}{{if eq $.Lang "da"}}Webapp{{else}}Web app{{end}}{{else if eq .Product "service"}}{{if eq $.Lang "da"}}Service eller integration{{else}}Service or integration{{end}}{{else}}{{if eq $.Lang "da"}}Andre opgaver{{else}}Other requests{{end}}{{end}}</strong>
       {{if .Cancelled}}<span class="request-list-status">{{if eq $.Lang "da"}}Annulleret af kunden{{else}}Cancelled by the client{{end}}</span>{{end}}
       {{if and $.SharingOpen .ProposalShared}}<span class="request-list-status">{{if eq $.Lang "da"}}Tilbud delt{{else}}Proposal shared{{end}}</span>{{end}}
+      {{if .WorkPaused}}{{template "agent-hold" $.Lang}}{{end}}
       </div>
       {{template "request-submitted-time" .Submitted}}
     </li>

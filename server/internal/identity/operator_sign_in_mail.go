@@ -57,23 +57,22 @@ func (s *Foundation) queueSignInMail(ctx context.Context, conn *pgx.Conn) error 
 	return nil
 }
 
-// sendSignInMail sends one email for all that wait. It leaves out somebody who has come
-// back since the email was queued, also when they have left again with a later last day,
-// and somebody whose deletion has begun.
-func (s *Foundation) sendSignInMail(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
+// dueSignIns skips people who returned, left again with a later last day,
+// or whose deletion has begun. Both delivery schedules use the same check.
+func (s *Foundation) dueSignIns(ctx context.Context, conn *pgx.Conn) (signInMail, error) {
 	var item signInMail
 	if err := conn.QueryRow(ctx, `SELECT coalesce(array_agg(subject ORDER BY subject,due_on),'{}'),coalesce(array_agg(due_on ORDER BY subject,due_on),'{}')
  FROM portal_operator_mails WHERE kind='sign-in-due' AND state='queued' AND retry_at<=statement_timestamp()`).Scan(&item.Subjects, &item.Days); err != nil {
-		return errTriageStorage
+		return signInMail{}, errTriageStorage
 	}
 	if len(item.Subjects) == 0 {
-		return nil
+		return signInMail{}, nil
 	}
 	rows, err := conn.Query(ctx, `SELECT person.subject,person.last_day FROM (`+customerRetentionFactsSQL+`) person
  WHERE person.unused AND person.last_day IS NOT NULL AND NOT EXISTS (SELECT 1 FROM portal_customer_deletions d WHERE d.issuer=$1 AND d.subject=person.subject) AND`+retentionCustomerOnlySQL,
 		s.broker.issuer, item.Subjects, operatorWorkspace, previewWorkspace)
 	if err != nil {
-		return errTriageStorage
+		return signInMail{}, errTriageStorage
 	}
 	var person string
 	var last time.Time
@@ -82,13 +81,21 @@ func (s *Foundation) sendSignInMail(ctx context.Context, conn *pgx.Conn, m Maile
 		current[person] = retentionLastDay(last)
 		return nil
 	}); err != nil {
-		return errTriageStorage
+		return signInMail{}, errTriageStorage
 	}
 	var due signInMail
 	for i, subject := range item.Subjects {
 		if current[subject] == item.Days[i].Format(time.DateOnly) {
 			due.Subjects, due.Days = append(due.Subjects, subject), append(due.Days, item.Days[i])
 		}
+	}
+	return due, nil
+}
+
+func (s *Foundation) sendSignInMail(ctx context.Context, conn *pgx.Conn, m Mailer, portal, to string) error {
+	due, err := s.dueSignIns(ctx, conn)
+	if err != nil {
+		return err
 	}
 	if len(due.Subjects) == 0 {
 		return nil

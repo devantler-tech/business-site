@@ -63,7 +63,7 @@ var customerViewCode = map[string]string{
 	"operator_customer_accounts.go customerAccountAccess":      "operator",
 	"operator_customer_accounts.go loadCustomerAccounts":       "operator",
 	"operator_invitation.go validCustomerWorkspace":            "operator",
-	"operator_sign_in_mail.go sendSignInMail":                  "operator",
+	"operator_sign_in_mail.go dueSignIns":                      "operator",
 	"operator_support.go supportReady":                         "operator",
 	"operator_workspace_directory.go readStaleWorkspaces":      "operator",
 	"review_invitation_retention.go signInsPastLastDay":        "operator",

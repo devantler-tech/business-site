@@ -191,11 +191,18 @@ func (s *Foundation) ensureCheckouts(ctx context.Context, order, portal, lang st
 	return s.startCheckouts(ctx, order, portal, lang, false)
 }
 
+// Two payment purposes can each need a contact check and three Stripe calls.
+// The reservation outlasts their shared deadline so a stopped process cannot
+// keep the order reserved indefinitely.
+const checkoutPreparationTimeout = 4 * time.Minute
+
 // startCheckouts with missingOnly leaves out every purpose that has had a session.
 func (s *Foundation) startCheckouts(ctx context.Context, order, portal, lang string, missingOnly bool) error {
 	if !s.cardBillingReady(ctx) {
 		return ErrDenied
 	}
+	ctx, cancel := context.WithTimeout(ctx, checkoutPreparationTimeout)
+	defer cancel()
 	var o projectOrder
 	var requestID, client, email string
 	var ended, withdrawn bool
@@ -234,6 +241,29 @@ func (s *Foundation) startCheckouts(ctx context.Context, order, portal, lang str
 	if err != nil {
 		return err
 	}
+	// Reserve the order before looking up its pages or customer. This covers
+	// foreground requests and recovery in every replica without keeping a
+	// connection checked out while the providers answer.
+	token := secret()
+	reservation, err := s.pool.Exec(ctx, `INSERT INTO portal_card_checkout_preparations(order_id,token,reserved_until)
+ VALUES($1,$2,clock_timestamp()+make_interval(secs=>$3))
+ ON CONFLICT(order_id) DO UPDATE SET token=excluded.token,reserved_until=excluded.reserved_until
+ WHERE portal_card_checkout_preparations.reserved_until<=clock_timestamp()`,
+		o.ID, token, (checkoutPreparationTimeout + 30*time.Second).Seconds())
+	if err != nil {
+		return errTriageStorage
+	}
+	if reservation.RowsAffected() == 0 {
+		return nil
+	}
+	defer func() {
+		cleanup, done := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer done()
+		if _, err := s.pool.Exec(cleanup, `UPDATE portal_card_checkout_preparations SET reserved_until=clock_timestamp()
+ WHERE order_id=$1 AND token=$2`, o.ID, token); err != nil {
+			log.Print("portal: card checkout preparation could not be released")
+		}
+	}()
 	cfg := s.cardBilling()
 	for _, purpose := range cardPurposes(o.OneTimeMinor, o.MonthlyMinor) {
 		latest, attempt, err := s.latestCheckout(ctx, o.ID, purpose)
@@ -257,8 +287,7 @@ func (s *Foundation) startCheckouts(ctx context.Context, order, portal, lang str
 		attempt++
 		// Each try has its own key: Stripe caches a failed reply, even a 500,
 		// under its key, so a fixed key could never recover. A session whose
-		// reply was lost was never shown to anyone and only expires, and the
-		// table keeps one session per attempt if two tries race.
+		// reply was lost was never shown to anyone and only expires.
 		created, err := cfg.Stripe.CreateCheckout(ctx, "portal-"+o.ID+"-"+purpose+"-checkout-"+strconv.Itoa(attempt)+"-"+secret(), checkout)
 		if err != nil {
 			return err

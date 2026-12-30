@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const migrationFixtureVersionCount = 158
+const migrationFixtureVersionCount = 161
 
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
@@ -765,6 +765,8 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  GRANT EXECUTE ON FUNCTION public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_validate_work_lease_window() TO portal_runtime;
+ GRANT ALL ON portal_work_pauses,portal_agent_mails TO portal_runtime;
+ GRANT EXECUTE ON FUNCTION public.portal_set_work_pause(text,text,text,uuid,text,bigint,text,boolean),public.portal_agent_notices() TO portal_runtime WITH GRANT OPTION;
  GRANT UPDATE,DELETE ON portal_earlier_order_ends,portal_earlier_card_cancellations TO portal_runtime;
  GRANT UPDATE,DELETE ON portal_hosted_websites TO portal_runtime;
  GRANT UPDATE(client_id),DELETE ON portal_hosted_domains TO portal_runtime;
@@ -842,6 +844,17 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND has_function_privilege('portal_runtime','public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)','EXECUTE')
  AND NOT has_function_privilege('portal_runtime','public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)','EXECUTE WITH GRANT OPTION')
  AND NOT has_table_privilege('portal_runtime','portal_work_leases','SELECT')
+ AND NOT has_any_column_privilege('portal_runtime','portal_work_pauses','SELECT,INSERT,UPDATE,REFERENCES')
+ AND NOT has_table_privilege('portal_runtime','portal_work_pauses','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+ AND has_table_privilege('portal_runtime','portal_agent_mails','SELECT')
+ AND has_table_privilege('portal_runtime','portal_agent_mails','INSERT')
+ AND has_table_privilege('portal_runtime','portal_agent_mails','UPDATE')
+ AND NOT has_table_privilege('portal_runtime','portal_agent_mails','DELETE,TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')
+ AND (SELECT bool_and(has_function_privilege('portal_runtime',name,'EXECUTE')
+   AND NOT has_function_privilege('portal_runtime',name,'EXECUTE WITH GRANT OPTION'))
+   FROM unnest(ARRAY['public.portal_work_pause_state(text,text,text,uuid)','public.portal_customer_work_paused(text,text,text,uuid)',
+     'public.portal_set_work_pause(text,text,text,uuid,text,bigint,text,boolean)','public.portal_agent_history(text,text,text,uuid)',
+     'public.portal_agent_notices()']) functions(name))
  AND NOT has_any_column_privilege('portal_runtime','portal_preview_receipts','SELECT,INSERT')
  AND has_table_privilege('portal_runtime','portal_hosting_notice_statements','SELECT')
  AND has_table_privilege('portal_runtime','portal_hosting_notice_statements','INSERT')

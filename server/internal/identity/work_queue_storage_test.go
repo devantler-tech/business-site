@@ -12,7 +12,7 @@ import (
 
 // workQueueCallNames lists the calls as the web role is granted them.
 func workQueueCallNames() []string {
-	return regexp.MustCompile(`public\.portal_\w+\([^)]*\)`).FindAllString(workQueueCalls+","+workReadyReleaseFunction+","+requestReviewCalls, -1)
+	return regexp.MustCompile(`public\.portal_\w+\([^)]*\)`).FindAllString(workQueueCalls+","+workReadyReleaseFunction+","+requestReviewCalls+","+workPauseCalls, -1)
 }
 
 // A claim takes exactly what its caller read, and nothing of another customer's,
@@ -212,8 +212,8 @@ func TestWorkLeaseCallsAreLeastPrivilege(t *testing.T) {
 	if err := checkWorkspaceRole(ctx, runtime); err != nil {
 		t.Fatal("the ordinary grants were refused", err)
 	}
-	calls := append(workQueueCallNames(), projectQueueStatusFunction, orderWorkStartFunction, operatorWaitTimingFunction)
-	if len(calls) != 16 {
+	calls := append(workQueueCallNames(), projectQueueStatusFunction, orderWorkStartFunction, operatorWaitTimingFunction, agentHistoryCall, agentNoticeCall)
+	if len(calls) != 21 {
 		t.Fatalf("the calls are %v", calls)
 	}
 	for _, call := range calls {
@@ -272,7 +272,7 @@ func TestWorkLeaseOnlyTheCallsWriteHistory(t *testing.T) {
 	for write, want := range map[string]string{
 		`(INTO|UPDATE|FROM ONLY) +public\.portal_work_events`:         "portal_record_work_event portal_record_work_review portal_release_work_checked portal_renew_work",
 		`INSERT INTO +public\.portal_work_leases`:                     "portal_claim_work portal_renew_work",
-		`UPDATE +public\.portal_work_leases`:                          "portal_record_pace_review portal_release_work_checked portal_renew_work",
+		`UPDATE +public\.portal_work_leases`:                          "portal_record_pace_review portal_release_work_checked portal_renew_work portal_set_work_pause",
 		`DELETE FROM +public\.portal_work_(events|leases|lease_slot)`: "",
 		`UPDATE +public\.portal_work_lease_slot`:                      "portal_assign_work_lease_fence",
 	} {

@@ -759,7 +759,26 @@ again in the same way.
 
 ### Emails to the operator
 
-With `PORTAL_OPERATOR_MAIL` set, the operator gets a short Danish email for each new request, accepted or
+With `PORTAL_OPERATOR_MAIL` set and `PORTAL_AGENT_ACTIVITY_FLAG` enabled, the maintainer gets one
+bilingual email at 08:00 Copenhagen time for changes queued before then. Later changes wait for the next
+morning. A quiet day gives no summary. It counts each project with agent work once. Customer and maintainer
+events never count as agent work. The separate categories cover requests, offers, reports of problems,
+reminders, closed sign-ins due for deletion and websites back online. On activation the worker picks up
+routine agent activity since the previous morning at 08:00 and preserves queued retries. Open Overview
+for project names. An unanswered decision without a receipt stays due regardless of age.
+A later note on the same stop cannot cause another alert.
+
+Only a website outage or a decision that still needs an answer gets an alert. These decisions are a stopped
+agent asking for permission, a customer requesting help or asking about a delivery, and a report of
+illegal content awaiting a decision. Two failed delivery checks, a blocked question or a fourth question
+also need a decision. A question waiting for the customer only sends the existing customer notice and reminder.
+Reports keep their hourly grouping. The mail worker rechecks pending
+decisions and the current outage before sending. The daily receipt and its events are reserved together
+before sending. Only definite failures retry. The mail contains no customer text, agent notes or website address.
+Customer emails, including confirmations, legal notices and receipts, keep their existing timing and content.
+
+With the activity setting off and `PORTAL_OPERATOR_MAIL` set, the existing schedule applies.
+The operator gets a short Danish email for each new request, accepted or
 declined offer, order and withdrawal. It says what happened and links to the request. It holds nothing
 from the customer, not even a name. New reports of problems and of illegal content are announced the same
 way. Without the setting nothing is recorded or sent.

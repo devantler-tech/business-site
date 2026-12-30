@@ -26,7 +26,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 		"PORTAL_CARD_PACE_FLAG", "PORTAL_PACE_PURCHASES_FLAG",
 		"PORTAL_INTERNAL_ORDERING_FLAG", "PORTAL_INTERNAL_REGISTRATION_FLAG",
 		"PORTAL_WORK_APPROVALS_FLAG", "PORTAL_WORK_ELIGIBILITY_FLAG", "PORTAL_HOSTING_PERIODS_FLAG", "PORTAL_INCLUDED_TASKS_FLAG",
-		"PORTAL_WORK_QUEUE_FLAG", "PORTAL_PACE_WORK_FLAG", "PORTAL_PACE_UNATTENDED_FLAG",
+		"PORTAL_WORK_QUEUE_FLAG", "PORTAL_PACE_WORK_FLAG", "PORTAL_PACE_UNATTENDED_FLAG", "PORTAL_AGENT_ACTIVITY_FLAG",
 	}
 	input := settingsText(settings)
 	for _, setting := range productionSettings {
@@ -50,7 +50,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 		"portal-card-pace", "portal-pace-purchases",
 		"portal-internal-ordering", "portal-internal-registration",
 		"portal-work-approvals", "portal-work-eligibility", "portal-hosting-periods", "portal-included-tasks",
-		"portal-work-queue", "portal-pace-work", "portal-pace-unattended", "portal-request-cancellation",
+		"portal-work-queue", "portal-pace-work", "portal-pace-unattended", "portal-request-cancellation", "portal-agent-activity",
 		"portal-project-progress", "portal-project-code", "portal-project-handover", "portal-news", "portal-hosted-website-check", "portal-opening-hours", "portal-website-materials",
 		"portal-project-content-inventory", "portal-project-snapshot",
 		"portal-hosted-domain",

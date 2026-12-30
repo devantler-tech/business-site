@@ -741,7 +741,7 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 	runtime := fixtureDB(t)
 	ctx := t.Context()
 	for _, statement := range []string{
-		`SELECT seq FROM portal_work_events`,
+		`SELECT seq FROM portal_work_events`, `SELECT seq FROM portal_work_pauses`,
 		`UPDATE portal_work_targets SET repository='devantler-tech/a'`, `DELETE FROM portal_work_targets`,
 		`INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,fence) VALUES('r','c',repeat('A',26),'paused',1)`,
 		`SELECT class FROM portal_work_leases`, `SELECT public.portal_work_item_open('project','r','c',NULL)`,
@@ -806,7 +806,7 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 	// The migration job takes back whatever it once granted the web login.
 	migrator := migrationDB(t)
 	trial(t, migrator, func(tx pgx.Tx) {
-		fixtureExec(t, tx, `GRANT ALL ON portal_work_targets,portal_work_events,portal_work_leases,portal_work_lease_slot TO portal_runtime`)
+		fixtureExec(t, tx, `GRANT ALL ON portal_work_targets,portal_work_events,portal_work_leases,portal_work_lease_slot,portal_work_pauses TO portal_runtime`)
 		fixtureExec(t, tx, `GRANT EXECUTE ON FUNCTION `+strings.Join(workLeaseFunctions, ",")+` TO portal_runtime`)
 		if err := grantRuntime(ctx, tx, "portal_runtime"); err != nil {
 			t.Fatal(err)
@@ -815,7 +815,7 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 		if err := tx.QueryRow(ctx, `SELECT bool_or(has_any_column_privilege('portal_runtime',name,'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege('portal_runtime',name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
  OR (SELECT bool_or(has_function_privilege('portal_runtime',signature,'EXECUTE')) FROM unnest($1::text[]) signature)
  OR has_any_column_privilege('portal_runtime','portal_work_targets','UPDATE,REFERENCES') OR has_table_privilege('portal_runtime','portal_work_targets','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
- FROM unnest(ARRAY['portal_work_events','portal_work_leases','portal_work_lease_slot','portal_pace_releases']) name`, workLeaseFunctions).Scan(&kept); err != nil || kept {
+ FROM unnest(ARRAY['portal_work_events','portal_work_leases','portal_work_lease_slot','portal_pace_releases','portal_work_pauses']) name`, workLeaseFunctions).Scan(&kept); err != nil || kept {
 			t.Errorf("the job left the web login a privilege on lease storage: %v", err)
 		}
 	})

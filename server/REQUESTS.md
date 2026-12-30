@@ -7,6 +7,15 @@ An invited client can send a free website, web-app, service or other brief, revi
 receipt and see up to 50 recent requests. Older receipt links remain usable while requests
 are enabled. The public website and its static output contain no briefs.
 
+With agent activity and the work queue enabled, the first request requires
+a saved contact name. The existing contact form also accepts a company name.
+The name chosen by the maintainer identifies the workspace. Each request
+waiting for an offer shows what the customer wrote on a separate line.
+If a contact is missing on submission, the form keeps its text and key.
+The customer can save the contact in a new tab and return to send the request.
+Sharing an offer approves that project. It does not approve any other project
+or accept the offer for the customer. No new permission or payment follows.
+
 “Other requests” / “Andre opgaver” covers work outside the three standard
 categories. For this option, any work, price
 and timeline require a separate agreement. The category appears in the native
@@ -233,7 +242,9 @@ Each check requests the page and discards what it reads. A successful response a
 redirects on the same host counts as an answer. One failure gets a second check before anyone is
 alerted. The second consecutive failure puts the website in the operator inbox and queues one email.
 The customer sees when the first request failed. The first answer after that clears the alert and
-queues one recovery email. Both emails link to the project and contain no website address or page text.
+queues one recovery email. With agent activity off, both emails link to the project and contain no website
+address or page text. With `PORTAL_AGENT_ACTIVITY_FLAG` on, an outage still gets an alert, and recovery
+counts in the [morning summary](BILLING.md#emails-to-the-operator) instead.
 
 If DNS reports that the domain does not exist or has no A or AAAA records, the check counts as a
 failure. It still takes two failures in a row to alert the operator.
@@ -270,7 +281,8 @@ the posts and never writes to the website's repository.
 - **On the website or not:** with the website's own address filled in, each post says if it is on the website, with a
   link to it (migration v141). Every post in the list has `saved`, and the website sends the newest one it already
   shows back as `?shown=` the next time it fetches. A post that changed after that is still on its way. When a post
-  has waited six hours, the operator gets one email, and the page tells the customer that we know.
+  has waited six hours, the operator gets one email, and the page tells the customer that we know. With
+  `PORTAL_AGENT_ACTIVITY_FLAG` on, a post still waiting at the morning cutoff counts in the summary instead.
 - **A post:** a day, and a title of up to 60 characters and a text of up to 10,000 for each language. The day can't be
   in the future. A website can have 200 posts.
 - **Correcting and removing:** a correction keeps the post's address on the website. A form that was open while the post

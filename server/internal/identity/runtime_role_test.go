@@ -179,6 +179,7 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"Numina contact DELETE", "GRANT DELETE ON portal_numina_contacts TO portal_runtime; SET ROLE portal_runtime", false},
 		{"charge DELETE", "GRANT DELETE ON portal_order_charges TO portal_runtime; SET ROLE portal_runtime", false},
 		{"missing Checkout UPDATE", "REVOKE UPDATE ON portal_card_checkouts FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"missing checkout preparation UPDATE", "REVOKE UPDATE ON portal_card_checkout_preparations FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"missing Stripe event INSERT", "REVOKE INSERT ON portal_stripe_events FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"mutable Stripe event UPDATE", "GRANT UPDATE(type) ON portal_stripe_events TO portal_runtime; SET ROLE portal_runtime", false},
 		{"mutable refund observation UPDATE", "GRANT UPDATE(amount_minor) ON portal_card_refund_observations TO portal_runtime; SET ROLE portal_runtime", false},

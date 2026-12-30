@@ -153,8 +153,16 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	},
 	reflect.TypeFor[monthlyDeliveryStage](): {"Label": agentSafe, "Typical": agentSafe},
 	reflect.TypeFor[offerCorrection]():      {"Field": agentSafe},
-	reflect.TypeFor[operatorInboxStatus]():  {"AskedKind": agentSafe, "Stage": agentSafe, "Workspace": agentName},
-	reflect.TypeFor[operatorTask]():         {"Request": agentSafe, "Customer": agentName, "Title": agentFreeText, "Reason": agentSafe, "Action": agentSafe, "Path": agentSafe},
+	reflect.TypeFor[operatorInboxStatus]():  {"AskedKind": agentSafe, "Stage": agentSafe, "Workspace": agentName, "Reported": agentName},
+	reflect.TypeFor[agentNeed]():            {"Request": agentSafe, "Customer": agentName, "Title": agentFreeText},
+	reflect.TypeFor[agentProject](): {
+		"Request": agentSafe, "Customer": agentName, "Title": agentFreeText, "Now": agentFreeText, "Next": agentFreeText,
+		"Last": agentSafe, "Recent": agentFreeText, "Website": agentIdentifier,
+	},
+	reflect.TypeFor[agentEvent]():    {"Date": agentSafe, "Text": agentFreeText},
+	reflect.TypeFor[workPause]():     {"Scope": agentSafe, "Key": agentSafe},
+	reflect.TypeFor[agentQuestion](): {"Lang": agentSafe, "Ask": agentFreeText, "Reason": agentFreeText, "Advice": agentFreeText, "Outcome": agentSafe},
+	reflect.TypeFor[operatorTask]():  {"Request": agentSafe, "Customer": agentName, "Reported": agentName, "Title": agentFreeText, "Reason": agentSafe, "Action": agentSafe, "Path": agentSafe},
 	reflect.TypeFor[operatorIssueReportsPage](): {
 		"CustomerWorkspace": agentName, "Next": agentSafe, "NoticeLanguage": agentSafe,
 		"OutcomeEmailBody": agentFreeText, "OutcomeEmailSubject": agentFreeText, "StatementApproval": agentSafe,

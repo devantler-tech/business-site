@@ -108,6 +108,11 @@ type projectProgressPage struct {
 
 type projectQueueStatus string
 
+// A work pause does not change delivery, a payment or an open customer question.
+func (s projectQueueStatus) Visible(paused bool) bool {
+	return s != "" && (!paused || s == "awaiting-payment" || s == "awaiting-input")
+}
+
 func (s projectQueueStatus) Label(lang string) string {
 	var en, da string
 	switch s {
@@ -192,7 +197,7 @@ type projectProgressReader interface {
 
 // customerHomeProgress returns only one customer-visible label for each visible
 // order, without fetching delivery evidence, notes, or feedback.
-func (s *Foundation) customerHomeProgress(ctx context.Context, p Principal, client, lang string, ids []string) (map[string]string, error) {
+func (s *Foundation) customerHomeProgress(ctx context.Context, p Principal, client, lang string, ids []string, paused map[string]bool) (map[string]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT o.request_id,COALESCE(h.outcome,''),
  CASE WHEN h.request_id IS NULL THEN public.portal_project_queue_status(o.request_id,o.client_id,$3,$4,$5::uuid) ELSE '' END,
  COALESCE(latest.stage,''),`+takenOverOrder+`
@@ -224,9 +229,9 @@ func (s *Foundation) customerHomeProgress(ctx context.Context, p Principal, clie
 		switch {
 		case handoff == "complete" || handoff == "partial":
 			labels[id] = (projectHandoff{Outcome: handoff, TakenOver: takenOver}).Label(lang)
-		case status != "":
+		case status.Visible(paused[id]):
 			labels[id] = status.Label(lang)
-		default:
+		case !paused[id] || latest != progressInProgress:
 			labels[id] = latest.Label(lang)
 		}
 	}

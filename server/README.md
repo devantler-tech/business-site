@@ -477,8 +477,38 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-work-delivery`        | `PORTAL_WORK_DELIVERY_FLAG`        |
 | `portal-work-questions`       | `PORTAL_WORK_QUESTIONS_FLAG`       |
 | `portal-work-queue`           | `PORTAL_WORK_QUEUE_FLAG`           |
+| `portal-agent-activity`       | `PORTAL_AGENT_ACTIVITY_FLAG`       |
 | `portal-pace-work`            | `PORTAL_PACE_WORK_FLAG`            |
 | `portal-pace-unattended`      | `PORTAL_PACE_UNATTENDED_FLAG`      |
+
+### Agent activity
+
+The optional `portal-agent-activity` switch is off by default. It changes no
+worker permission. With the queue open, the configured maintainer sees questions
+on the existing Overview, above the work in progress. One question has one
+action. Delivery checks and customer questions keep their own forms. A stop
+uses its existing event number and decision form. Use the private note to say what you need in the maintainer's
+language. Write a question, a short reason, then a space, a vertical bar and a
+space before your recommendation. For example, `Use the shop number? The other
+number is private. | Use the shop number.` Keep this on one line. An older note
+without a recommendation asks for review. Only the maintainer's explicit reply
+to a refusal is shown to the customer.
+
+Timeline reads recorded work, including changes under the original project.
+The delay indicator uses the existing seven day queue threshold. The live link
+opens a verified delivery when the delivery switch is open. Otherwise it uses
+the existing website reader when available. The [mail schedule](BILLING.md)
+uses Copenhagen time. Pauses cover a project, its customer or all work. Lift
+each applicable pause separately. Closing either switch prevents new pauses.
+The maintainer can still see and lift existing pauses on a project. A pause
+for all customers can also be lifted on Overview without a project. The customer
+and the read-only support view see the same hold. Continuing does not restore
+a lease. Activity counts projects with agent work. Customer and maintainer
+entries stay on Timeline without resetting the date of the last agent action.
+A worker must renew its lease before each effect as in
+[ADR 0032](../docs/adr/0032-client-work-queue.md).
+
+### Other production capabilities
 
 A typed true `PORTAL_ORDER_INTAKE_PAUSED_FLAG` pauses new orders. Use the same
 confined JSON settings projection as the other production flags. Keep the existing
@@ -765,6 +795,12 @@ Only the inventory command compiles packages in parallel: it lists the tests wit
 In CI, the identity job verifies core runtime behavior. The flows job uses six
 independent runners with separate disposable databases and ten-minute budgets.
 Each group runs in its own process.
+
+On pull requests, `portal-coverage` checks all groups against the compiled
+inventory. It checks every profile against the blocks from a run with no tests
+before adding the counts. The `go-coverage` artifact contains the complete Go
+profile and function report. Re-run all jobs together so every group comes
+from the same attempt.
 
 - `flows` checks orders with Pace and both lease groups. `lease-claims` takes
   `TestWorkLease` names followed by `Calls`, `Claim`, `Delivery` or `Storage`.

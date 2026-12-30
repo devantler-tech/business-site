@@ -3,7 +3,10 @@ package identity
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// checkoutProbe runs during before Stripe prepares a page, and can lose one reply.
+// checkoutProbe runs before Stripe prepares a page, and can lose one reply.
 type checkoutProbe struct {
 	StripeAPI
 	during func(context.Context) error
@@ -105,8 +108,7 @@ func TestCardWorkerPreparesAPageTheOrderNeverGot(t *testing.T) {
 }
 
 // TestCardWorkerLeavesTheDatabaseFreeWhileStripeAnswers gives the worker a pool of
-// one connection, which must be free during the call. A reply is lost, and another
-// worker finishes while Stripe answers: the order still offers one page.
+// one connection, which must be free during the call, including after a lost reply.
 func TestCardWorkerLeavesTheDatabaseFreeWhileStripeAnswers(t *testing.T) {
 	b, fake := orderWithoutPages(t, 299500, 0)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -124,18 +126,88 @@ func TestCardWorkerLeavesTheDatabaseFreeWhileStripeAnswers(t *testing.T) {
 	if err := worker.syncCardRecovery(ctx); !errors.Is(err, context.DeadlineExceeded) || len(fake.sessions()) != 1 {
 		t.Fatalf("%d pages after a lost reply: %v", len(fake.sessions()), err)
 	}
-	other := restartedCardWorker(t, b, b.pool, api, 3*time.Minute)
-	probe.during = func(ctx context.Context) error { return errors.Join(pool.Ping(ctx), other.syncCardRecovery(ctx)) }
 	for range 2 {
 		if err := worker.syncCardRecovery(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// The lost page, the other worker's page and the one that came too late.
-	if n := len(fake.sessions()); n != 3 {
-		t.Fatalf("Stripe prepared %d pages, want 3", n)
+	// The page with the lost reply and the page that was saved on the retry.
+	if n := len(fake.sessions()); n != 2 {
+		t.Fatalf("Stripe prepared %d pages, want 2", n)
 	}
 	if body := receipt(t, b, "en"); strings.Count(body, "/c/pay/") != 1 || !strings.Contains(body, "/c/pay/cs_test_2") {
-		t.Fatal("the order does not offer exactly the page saved first")
+		t.Fatal("the order does not offer exactly the recovered page")
+	}
+}
+
+func TestCardCheckoutAndRecoveryShareTheReverseChargeCustomer(t *testing.T) {
+	b, fake, _, register := euOrderFixture(t)
+	mustSaveBilling(t, b, germanCompany)
+	form, _ := euOrderForm(t, b, "en")
+
+	pool, err := pgxpool.NewWithConfig(t.Context(), b.pool.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	cfg := *b.svc.cardBilling()
+	worker := restartedCardWorker(t, b, pool, cfg.Stripe, 3*time.Minute)
+	if err := worker.EnableEUSales(register); err != nil {
+		t.Fatal(err)
+	}
+
+	recovery := make(chan error, 1)
+	var firstCreation sync.Once
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/customers" {
+			// The browser's Stripe lookup already found no customer. Run recovery
+			// before applying the pending create so both paths can see the same gap.
+			firstCreation.Do(func() {
+				ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+				defer cancel()
+				recovery <- worker.syncCardRecovery(ctx)
+			})
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	cfg.Stripe, err = stripe.New(server.URL, "rk_test_fixture", server.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.EnableCardBilling(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if status := postCardOrder(t, b, form); status != http.StatusSeeOther {
+		t.Fatalf("the order returned %d", status)
+	}
+	select {
+	case err := <-recovery:
+		if err != nil {
+			t.Fatalf("recovery while the customer was being created: %v", err)
+		}
+	default:
+		t.Fatal("the customer request did not reach Stripe customer creation")
+	}
+	if err := worker.syncCardRecovery(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	fake.mu.Lock()
+	customers := len(fake.customers)
+	fake.mu.Unlock()
+	sessions := fake.sessions()
+	if customers != 1 || len(sessions) != 2 {
+		t.Fatalf("Stripe created %d customers and %d payment pages, want one customer and two pages", customers, len(sessions))
+	}
+	if sessions[0].Get("mode") != "payment" || sessions[1].Get("mode") != "subscription" {
+		t.Fatal("Stripe did not create one payment page per purpose")
+	}
+	for _, session := range sessions {
+		if got := session.Get("customer"); got != "cus_test_1" {
+			t.Errorf("the %s page used customer %q", session.Get("mode"), got)
+		}
+	}
+	if body := receipt(t, b, "en"); strings.Count(body, "/c/pay/") != 2 || !strings.Contains(body, "/c/pay/cs_test_1") || !strings.Contains(body, "/c/pay/cs_test_2") {
+		t.Fatal("the order does not offer both saved pages")
 	}
 }

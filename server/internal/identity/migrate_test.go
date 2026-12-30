@@ -821,8 +821,20 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version IN (145,146,147,148,149,150,151,152);`+priorOperatorMailConstraint())
 }
 
+func rewindAgentActivityFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, paceLeaseRoutine(workStops, "portal_work_item_open")+
+		`DROP FUNCTION `+agentCalls+`,public.portal_work_paused(text,text),public.portal_work_pause_scopes(text,text);
+ DROP TABLE public.portal_work_pauses,public.portal_agent_mails;
+ ALTER TABLE public.portal_operator_mails DROP COLUMN batch_day;
+ DELETE FROM portal_schema_version WHERE version IN (160,161);`)
+}
+
 func rewindHostedDomainsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindAgentActivityFixture(t, owner)
+	fixtureExec(t, owner, `DROP TABLE public.portal_card_checkout_preparations;
+ DELETE FROM portal_schema_version WHERE version=159;`)
 	fixtureExec(t, owner, paceLeaseRoutine(workStops, "portal_work_stops")+
 		paceLeaseRoutine(buildRequestReviewSchema(), "portal_release_work_checked")+`DROP FUNCTION `+questionCalls+","+questionRelease+`;
  DROP TABLE public.portal_work_replies,public.portal_question_reviews,public.portal_question_drafts;
