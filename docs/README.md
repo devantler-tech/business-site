@@ -10,8 +10,16 @@ The devantler-tech platform serves devantler.tech from this repository's signed 
 CI builds the production image for each commit on `main`. The release selects the tested image,
 and `publish-runtime.yaml` hands it to the platform. The same runtime serves the customer portal.
 
-Use the [new service checklist](new-service-checklist.md) when deciding whether to offer another
-kind of software.
+Before assessing another kind of software, read the [new service checklist](new-service-checklist.md).
+It points to the private handbook.
+
+## Service safeguards
+
+- The maintainer decides whether to offer another kind of software, at what price and under which terms.
+- Name the data the service uses, its purpose, where it goes, who can access it and how long it is kept. The
+  maintainer approves what the privacy notice and any processing agreement must describe before the service is offered.
+- Show a working example or a public project that the maintainer has approved. Test it with made-up data.
+- Estimates, calculations and customer details stay in the private business records.
 
 ## When a release gets stuck
 
@@ -103,31 +111,23 @@ control company identity and revised offer copy independently. Projects uses `cl
 catalogue, public website example, historical links and bookmarks. See `web/README.md`.
 Prices are introductory guides, not an automatic checkout:
 project scope, hosting capacity, external fees and support are agreed in a written proposal.
-Both homepages advertise project planning from January 2027. The separate “Other requests”
-option invites enquiries outside the three priced services through the existing contact section.
-Each request is assessed for fit before scope, timing and price are agreed; it has no fixed
-starting or monthly price and does not create or accept a private portal order.
-The app guide covers a focused first version, not a ceiling on application size. Larger builds
-use separately agreed iterations with their own scope, schedule and price. Monthly quotes are
-rounded totals based on hosting costs plus a fixed service fee to Nikolai, with amounts and
-changes agreed before work begins; the site does not invent a fee amount or rounding increment.
+The “Other requests” option does not create or accept a private portal order.
+Larger builds
+use separately agreed iterations with their own scope, schedule and price.
+For monthly quotes, the site does not invent a fee amount or rounding increment.
 
 `FEATURE_OFFER_COPY=true` selects the hosting and Pace model from #814 and #891, which the
 production-template package publishes. The initial project still goes through a quote.
-Fixed-price hosting includes bug fixes, security updates and routine maintenance. Optional
-Slow Pace, Medium Pace and Fast Pace subscriptions provide different amounts of capacity for
-ongoing feature development, which starts and costs money only after the initial project is complete. Customers approve any increase to their hosting price before work
+Pace covers ongoing feature development, which starts and costs money only after the initial project is complete.
+Customers approve any increase to their hosting price before work
 or charging starts. Pace prices are VAT-inclusive; Pace hours are never published.
 
 Home, About and Projects use the previous English and Danish copy when the flag is false or
 unset, as in the default package. CI checks all six routes with the flag enabled, disabled and
 unset. Live verification and removal of the temporary flag are tracked in #18 and #891.
 
-The VAT-inclusive fixed prices the maintainer approved on 15 November 2026 are DKK 6,000 plus
-300/month for a website, 15,000 plus 800/month for a web app and 9,500 plus 500/month for a
-web service, with no hourly rates. Each price is marked "incl. VAT" / "inkl. moms" and the note
-states the included 25% Danish VAT. The launch offer takes 25% off the one-time price for the first
-50 customers who order with hosting. The totals live in `vatInclusiveOffers` and `launchDiscount`
+Each price is marked "incl. VAT" / "inkl. moms" and the note
+states the included 25% Danish VAT. The totals live in `vatInclusiveOffers` and `launchDiscount`
 in `business-copy.ts`; `scripts/vat-prices.test.mjs` guards the exact approved totals, launch
 prices and net floors. Current ordinary company facts
 are shared by the public frontend and every package profile. The temporary VAT gate and historical
@@ -241,9 +241,7 @@ The core business pages are always rendered. Short-lived presentation flags prot
 redesigns; reverting the publication change and redeploying remains the recovery path.
 
 Business copy describes websites, web apps and services without size-based marketing qualifiers.
-Starting prices cover an agreed first version, not a ceiling on eventual application size; further
-development is scoped and quoted separately. This neutral wording is shared by published, preview
-and rollback presentations. Keep current registration wording consistent across maintained journeys; historical technical
+Keep current registration wording consistent across maintained journeys; historical technical
 writing retains its own context. The generated Home, About and Projects checks cover both languages and
 sharing metadata. The offer-release check distinguishes actual maintenance terms, not app labels
 or inquiry wording; the separate revised-hosting activation in #18 is unchanged.
@@ -379,13 +377,10 @@ An untracked article has no committed modification date and fails the content bu
 configured by CI's preview and production runtime builders. Article revisions advance the date;
 unrelated commits do not. Publication, provider authority and portal rollout boundaries are unchanged.
 
-The blog is a maintained product for people outside the repository, not a release-note feed or an
-internal engineering diary. A worthwhile post starts from a real audience and problem, helps readers
-understand why the work matters, and gives them a useful next step.
+See [Content boundaries](../AGENTS.md#content-boundaries) for the private publishing guides.
 
 Use this high-level story shape: **Problem → Why it matters → What Devantler Tech built → Verified
-outcome and trade-offs → Next step**. Define unavoidable jargon and explain where the product fits in
-the wider portfolio. Link to deep implementation detail instead of making it the opening premise.
+outcome and trade-offs → Next step**.
 Never invent first-person experience, users, testimonials, adoption numbers, or precision that the
 available evidence cannot support.
 
@@ -401,9 +396,7 @@ New posts and material updates to existing posts follow the same quality bar:
 - Use complete frontmatter: intentional title, date, authors, useful tags, distinct description and
   excerpt, and a relevant cover image with descriptive alt text.
 - Verify every command, product/version/license statement, screenshot, example, and link against the
-  current portfolio. Refresh useful old posts when those facts or their positioning change.
-- Keep the presentation skimmable and professional: a clear opening, descriptive headings, short
-  paragraphs, purposeful visuals, and a relevant call to action.
+  current portfolio.
 - Verify follower-facing distribution: RSS inclusion, social/OG presentation, and a measurable CTA.
   Preview the result across mobile, tablet, and desktop, then run `npm run build` from the repository root before
   opening the draft PR.
@@ -452,16 +445,6 @@ build stops if the English post is missing or a draft. The two pages then link t
 versions, and the check of hidden posts covers the Danish title and page too. Tables and diagrams aren't
 supported yet, because the controls around them only have English labels.
 
-Publication cadence is a prompt to review opportunities, never a reason to create filler. Record the
-intended reader outcome before publishing and revisit privacy-safe aggregate signals after the chosen
-measurement window to improve, redistribute, update, or retire the content.
-
-For a substantive publication or refresh, keep one experiment issue open with the audience, evidence,
-hypothesis, success proxy, measurement window, and follow-up date. Close its delivery child when the
-post merges; close the experiment only after recording the measured outcome and resulting decision.
-A post that is still being measured never stops the next one. Publish at most one a week, so that each
-can be measured by itself.
-
 ## Public product catalogue
 
 Projects selects up to six curated public tools alongside the public website example and hosting.
@@ -478,7 +461,7 @@ stars descending, then repository name. In the legacy rollback, its leading six 
 and the remainder sits in a native disclosure. Normal output has only the curated selection of up to
 six maintained tools; `more-public-products` remains a hidden historical anchor, not a remainder disclosure.
 Builds and visitors need no GitHub connection. Refresh the snapshot when
-updating the catalogue and during the monthly site content review:
+updating the catalogue.
 
 ```sh
 bash scripts/refresh-public-stars.sh

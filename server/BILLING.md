@@ -345,10 +345,9 @@ never changes an amount: the order still stores the offer's own prices.
 
 ## Launch discount
 
-The published launch offer (`launchDiscount` in `internal/identity/offerings.json`, which
-mirrors the public site) takes 25% off the one-time price for the first 50 customers who order
-with hosting, until and including 31 March 2027. The portal applies exactly that rule and refuses to start with any other
-`appliesTo` or `requiresHosting`:
+The `launchDiscount` in `internal/identity/offerings.json` mirrors the published offer.
+It applies only to the one-time price on orders with hosting.
+The portal refuses to start with any other `appliesTo` or `requiresHosting`.
 
 - An order qualifies when it has both a one-time and a monthly (hosting) price. The discount is
   `percent` of the one-time price, rounded to whole kroner. Hosting always keeps its full price.
@@ -375,7 +374,7 @@ with hosting, until and including 31 March 2027. The portal applies exactly that
 ## Add-ons
 
 The standard add-ons (`addons` in `internal/identity/offerings.json`, which mirrors the public
-site) are the only extras with fixed prices. Anything else is a fixed quote. Each has an id, a
+site) are the only extras with fixed prices. Each has an id, a
 kind (`one-time` or `monthly`), a VAT-inclusive price in whole kroner, the offerings it fits,
 an optional unit limit (`max`, for example per extra language) and EN/DA text. The portal
 refuses to start with an add-on it cannot sell.
@@ -407,9 +406,7 @@ refuses to start with an add-on it cannot sell.
 
 ## Pace and fair use
 
-Hosting covers bug fixes, security updates and routine maintenance. New features of any size are
-paid for by a pace, a monthly add-on on the hosting order: Slow (DKK 500), Medium (1,500) or
-Fast (3,000), decided on 29 November 2026 (#814). A higher pace is served first, and no delivery
+For Pace, no delivery
 time is promised. See [Hosting, Pace and ending them](https://devantler.tech/terms/).
 
 - **Pace.** A client's pace is the first served among the monthly add-ons of their orders
@@ -589,26 +586,19 @@ time is promised. See [Hosting, Pace and ending them](https://devantler.tech/ter
   it carries the portal's order marker, so Stripe retries it.
 - **Keeping hosting without the card.** A customer who withdraws the permission for card
   payments, or wants another card, can keep the hosting. The portal cannot change how an
-  order is paid, so a new order takes over. `keep_hosting_test.go` follows these steps:
-  1. Cancel the subscription in the Stripe Dashboard, at once and without a refund. The portal
-     records this month as the last billed one and emails the customer that no more monthly
-     amounts are charged. Don't end the monthly billing in the portal here: that email says
-     that hosting ends.
-  2. Ask the customer to send a new request of the kind **Andre opgaver** / **Other requests**
-     before the month is over. The portal accepts it once the project is handed over or its
-     request is closed.
-  3. Offer the hosting with 0 DKK one time and the price per month the customer has today. This
-     kind of request has no add-ons in the checkout, so count the ones the customer keeps
-     into that price and name them in the offer.
-  4. The customer accepts and orders by invoice or with another card, under the same rules as
-     any order. It is billed from the month after it is placed. Placed a month later, it leaves
-     a month unpaid between the two: waive it, or invoice it in Numina by hand.
-  5. Keep the site running. Before the old hosting ends, record the same repository on both
-     requests in the same workspace. This keeps the project's news and open feature requests
-     through the change. A different project in that workspace has its own end date. If the
-     website is checked, save its public address on the new request too (`REQUESTS.md`, *Check a
-     hosted website*): the check on the old request stops when its order ends.
-     The customer gets a new order confirmation and a new right of withdrawal with it.
+  order is paid, so a new order takes over. See `keep_hosting_test.go`.
+  Don't end the monthly billing in the portal here: that email says
+  that hosting ends.
+  The portal accepts a new **Other requests** entry once the project is handed over or its
+  request is closed.
+  The customer accepts and orders by invoice or with another card, under the same rules as
+  any order. It is billed from the month after it is placed.
+  Keep the site running. Before the old hosting ends, record the same repository on both
+  requests in the same workspace. This keeps the project's news and open feature requests
+  through the change. A different project in that workspace has its own end date. If the
+  website is checked, save its public address on the new request too (`REQUESTS.md`, *Check a
+  hosted website*): the check on the old request stops when its order ends.
+  The customer gets a new order confirmation and a new right of withdrawal with it.
 - **Refunds and disputes.** `charge.refunded` (any refunded amount) and
   `charge.dispute.created` record a reversal against the funded charge
   (`portal_charge_reversals`). The charge keeps its settlement, but no longer funds the order,

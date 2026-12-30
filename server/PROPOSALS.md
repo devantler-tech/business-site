@@ -31,8 +31,7 @@ full discount; a monthly price of 0 DKK means a quote without hosting, so it sho
 discount. A consultation shows none either. A price at or above the catalogue price shows
 no comparison. An offer without a catalogue
 reference never claims a discount. The editor cannot remove the reference once a request for a
-catalogue product has it. If the work is smaller than the product, start from an agent draft,
-which has no reference, so a smaller scope is not called a discount.
+catalogue product has it.
 
 The server copy of the offerings is `internal/identity/offerings.json`.
 `scripts/proposal-offerings.test.mjs` checks it against the public site's offer copy
@@ -259,7 +258,7 @@ not a dispatched offer, agreement, payment or work authorization. Keep credited
 funds, worker claims and API/MCP execution separate from draft preparation.
 Generated drafts (#552) come from `internal/identity/offerings.json` and post the
 ordinary proposal form; keep that file equal to the public offer copy and prices
-(`scripts/proposal-offerings.test.mjs`). Requests outside the offerings are priced by hand.
+(`scripts/proposal-offerings.test.mjs`).
 Every generated offer for a new project ends with `projectStop`: what the customer gets, and pays, if we
 have to stop early. An application that already runs has no project to stop, so its offer leaves it out.
 Before sharing, the operator page points out an offer with hosting that lacks the `hostingEnd`
