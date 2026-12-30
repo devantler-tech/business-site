@@ -45,7 +45,7 @@ type workLease struct {
 	Expires, TurnEnds              time.Time
 	Repository                     string
 	Event                          int64 // the item's latest event, which a writing call names again
-	Title, Brief                   string
+	Title, Brief, Language         string
 	Kind, Fix, Scope, Deliverables string
 	Instruction                    string
 	Notes                          []string
@@ -82,7 +82,11 @@ func (s *Foundation) workClassReady(ctx context.Context, class workClass) bool {
 		return s.includedTaskRecordingReady(ctx)
 	case workFeature:
 		// The gates of the operator's release and hold: without them nobody could stop one.
-		return s.paceReviewReady(ctx)
+		if !s.paceReviewReady(ctx) {
+			return false
+		}
+		enabled, err := s.flags.BooleanValue(ctx, "portal-pace-unattended", false, openfeature.NewEvaluationContext("", nil))
+		return err == nil && enabled && s.ready(ctx)
 	}
 	return false
 }
@@ -386,12 +390,13 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
 // feature has the one that the operator released, whatever its customer wrote since.
 func readWorkLease(ctx context.Context, query queryRower, worker string) (*workLease, error) {
 	var l workLease
-	err := query.QueryRow(ctx, `SELECT fence,class,q.id,client_id,COALESCE(authorization_id,''),expires_at,turn_ends_at,repository,latest_event,
- `+requestCurrentTitle+`,`+requestCurrentBrief+`,COALESCE(kind,''),COALESCE(task,''),COALESCE(scope,''),COALESCE(deliverables,''),COALESCE(instruction,''),notes
+	err := query.QueryRow(ctx, `SELECT q.fence,q.class,q.id,q.client_id,COALESCE(q.authorization_id,''),q.expires_at,q.turn_ends_at,q.repository,q.latest_event,
+ `+requestCurrentTitle+`,`+requestCurrentBrief+`,COALESCE(original.language,''),COALESCE(q.kind,''),COALESCE(q.task,''),COALESCE(q.scope,''),COALESCE(q.deliverables,''),COALESCE(q.instruction,''),q.notes
  FROM public.portal_current_work($1) q(fence,class,id)
+ JOIN portal_requests original ON (original.id,original.client_id)=(q.id,q.client_id)
  LEFT JOIN LATERAL (SELECT v.title,v.brief FROM portal_request_revisions v WHERE v.request_id=q.id AND v.client_id=q.client_id
   AND (q.class<>'pace' OR v.revision<=public.portal_pace_read_revision(q.id)) ORDER BY v.revision DESC LIMIT 1) r ON true`, worker).Scan(&l.Fence, &l.Class, &l.Request, &l.Client, &l.Task, &l.Expires, &l.TurnEnds, &l.Repository, &l.Event,
-		&l.Title, &l.Brief, &l.Kind, &l.Fix, &l.Scope, &l.Deliverables, &l.Instruction, &l.Notes)
+		&l.Title, &l.Brief, &l.Language, &l.Kind, &l.Fix, &l.Scope, &l.Deliverables, &l.Instruction, &l.Notes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

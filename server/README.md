@@ -503,13 +503,13 @@ A supplied malformed, wrong-type or oversized setting refuses production startup
 The existing confined settings projection accepts these same named inputs and
 refuses mixing them with inherited values. Staging still maps identity only, and the
 preview only its own capabilities. Worker execution and unrecognized flags have no
-production mapping. `portal-work-queue` admits the calls of the client-work queue
-([ADR 0032](../docs/adr/0032-client-work-queue.md)), which nothing makes yet. A project is
+production mapping. `portal-work-queue` admits the four worker calls of the client-work queue
+([ADR 0032](../docs/adr/0032-client-work-queue.md)). A project is
 served only while its own gates are open too, up to `portal-work-eligibility`, and an
 included fix only while `portal-included-tasks` and `portal-hosting-periods` are. A Pace
-feature is served only while `portal-pace-work` and the proposal gates are open, and
-only after the operator released it. A gate that cannot be read is closed.
-`portal-pace-unattended` is reserved for the queue; nothing reads it yet.
+feature is served only while `portal-pace-work`, `portal-pace-unattended` and the
+proposal gates are open, and only after the operator released it. A gate that
+cannot be read is closed.
 Current issuer/subject invitations and membership still authorize every private session;
 the profile grants no role, agreement, payment evidence or work authority.
 Before listening, the real command still verifies its restricted database login

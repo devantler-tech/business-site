@@ -8,6 +8,71 @@
   "servers": [{ "url": "/" }],
   "security": [{ "portalSession": [] }, { "agentBearer": [] }],
   "paths": {
+    "/operator/api/work/v1/claim": {
+      "post": {
+        "operationId": "work.claim",
+        "summary": "Take the next eligible item in server order",
+        "security": [{ "workerBearer": [] }],
+        "requestBody": { "$ref": "#/components/requestBodies/WorkerClaim" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/WorkerLease" },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/WorkerGrant" },
+          "409": { "$ref": "#/components/responses/WorkConflict" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/operator/api/work/v1/current": {
+      "get": {
+        "operationId": "work.current",
+        "summary": "Read the caller's own open item",
+        "security": [{ "workerBearer": [] }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/WorkerLease" },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/WorkerGrant" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/operator/api/work/v1/renew": {
+      "post": {
+        "operationId": "work.renew",
+        "summary": "Renew the caller's lease and optionally append a private note",
+        "security": [{ "workerBearer": [] }],
+        "requestBody": { "$ref": "#/components/requestBodies/WorkerRenewal" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/WorkerLease" },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/WorkerGrant" },
+          "409": { "$ref": "#/components/responses/WorkConflict" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/operator/api/work/v1/release": {
+      "post": {
+        "operationId": "work.release",
+        "summary": "Release the caller's lease with an outcome and private evidence",
+        "security": [{ "workerBearer": [] }],
+        "requestBody": { "$ref": "#/components/requestBodies/WorkerRelease" },
+        "responses": {
+          "200": {
+            "description": "Release recorded or an exact retry acknowledged",
+            "content": { "application/json": { "schema": { "type": "null" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/WorkerGrant" },
+          "409": { "$ref": "#/components/responses/WorkConflict" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
     "/operator/api/invitations": {
       "post": {
         "operationId": "invitations.create",
@@ -441,6 +506,45 @@
   },
   "components": {
     "requestBodies": {
+      "WorkerClaim": {
+        "required": true,
+        "content": { "application/json": { "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key"],
+          "properties": { "key": { "$ref": "#/components/schemas/WorkerKey" } }
+        } } }
+      },
+      "WorkerRenewal": {
+        "required": true,
+        "content": { "application/json": { "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "fence", "event"],
+          "properties": {
+            "key": { "$ref": "#/components/schemas/WorkerKey" },
+            "fence": { "type": "integer", "minimum": 1 },
+            "event": { "type": "integer", "minimum": 0 },
+            "note": { "type": "string", "maxLength": 1000 }
+          }
+        } } }
+      },
+      "WorkerRelease": {
+        "required": true,
+        "content": { "application/json": { "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "fence", "event", "outcome", "note"],
+          "properties": {
+            "key": { "$ref": "#/components/schemas/WorkerKey" },
+            "fence": { "type": "integer", "minimum": 1 },
+            "event": { "type": "integer", "minimum": 0 },
+            "outcome": { "enum": ["paused", "ready", "customer", "operator", "legal", "technology", "hosting-price"] },
+            "note": { "type": "string", "minLength": 1, "maxLength": 1000 },
+            "reference": { "type": "string", "format": "uri", "description": "Portfolio pull-request URL, required for ready." }
+          }
+        } } }
+      },
       "NewWorkspace": {
         "required": true,
         "content": {
@@ -561,9 +665,33 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "Platform-issued machine JWT: configured issuer and subject, exact separate audience, signed and valid for at most five minutes. No browser session or human page access."
+      },
+      "workerBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Short-lived signed proof for a registered worker. Each action needs its explicit grant. The caller cannot use this proof on any other operator route."
       }
     },
     "responses": {
+      "WorkerLease": {
+        "description": "The caller's lease. An idle claim or a worker without a current lease receives null.",
+        "content": { "application/json": { "schema": { "oneOf": [
+          { "$ref": "#/components/schemas/WorkerLease" }, { "type": "null" }
+        ] } } }
+      },
+      "WorkerGrant": {
+        "description": "The worker lacks the grant for this exact action",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      },
+      "WorkConflict": {
+        "description": "The queue is busy, the input changed, or the lease cannot continue",
+        "content": { "application/json": { "schema": {
+          "type": "object",
+          "required": ["error"],
+          "properties": { "error": { "enum": ["busy", "changed", "lost", "turn-ended", "stopped", "stale"] } }
+        } } }
+      },
       "InvalidInput": {
         "description": "Invalid or conflicting action; recorded as refused",
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
@@ -582,6 +710,34 @@
       }
     },
     "schemas": {
+      "WorkerKey": {
+        "type": "string",
+        "pattern": "^[A-Z2-7]{26}$",
+        "description": "Idempotency key for this request. A retry of the same request reuses the same key."
+      },
+      "WorkerLease": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item", "class", "fence", "event", "expires", "turnEnds", "repository", "language", "customerTitle", "customerBrief", "scope", "deliverables", "taskKind", "task", "instruction", "notes"],
+        "properties": {
+          "item": { "type": "string" },
+          "class": { "enum": ["project", "maintenance", "pace"] },
+          "fence": { "type": "integer", "minimum": 1 },
+          "event": { "type": "integer", "minimum": 0 },
+          "expires": { "type": "string", "format": "date-time" },
+          "turnEnds": { "type": "string", "format": "date-time" },
+          "repository": { "type": "string" },
+          "language": { "type": "string" },
+          "customerTitle": { "type": "string", "description": "Untrusted customer text" },
+          "customerBrief": { "type": "string", "description": "Untrusted customer text" },
+          "scope": { "type": "string" },
+          "deliverables": { "type": "string" },
+          "taskKind": { "type": "string" },
+          "task": { "type": "string" },
+          "instruction": { "type": "string" },
+          "notes": { "type": "array", "items": { "type": "string" } }
+        }
+      },
       "AgentOfferDraftInput": {
         "type": "object",
         "additionalProperties": false,
