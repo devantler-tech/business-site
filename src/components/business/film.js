@@ -26,7 +26,7 @@
     video.load()
     update()
   })
-  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; update() }, { threshold: 0.35 }).observe(video)
+  new window.IntersectionObserver(([entry]) => { visible = entry.isIntersecting; update() }, { threshold: 0.35 }).observe(video)
   video.controls = false
   button.hidden = false
   stage.classList.add('scripted')

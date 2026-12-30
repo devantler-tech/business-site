@@ -12,12 +12,6 @@ body {
   flex-wrap: wrap;
 }
 
-main.container :is(.wayfinding, .contents, .browse, .sl-blog-tags-list) a {
-  display: inline-block;
-  min-width: 24px;
-  min-height: 24px;
-}
-
 .languages a {
   min-width: 24px;
   justify-content: center;
@@ -26,6 +20,12 @@ main.container :is(.wayfinding, .contents, .browse, .sl-blog-tags-list) a {
 .business-header nav a {
   white-space: normal;
   min-width: 24px;
+}
+
+main.container :is(.wayfinding, .contents, .browse, .sl-blog-tags-list) a {
+  display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
 }
 
 .business-header nav [aria-current] {
