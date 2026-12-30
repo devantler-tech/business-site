@@ -50,7 +50,6 @@ type billingModel struct {
 	oneTime, monthly, discount int64
 	taken, takenSteps          int
 	withdrawn, settled         bool
-	knownRefund, knownPace     bool
 	owed                       int64
 	stripeLedger
 	invoice modelInvoice
@@ -246,7 +245,6 @@ func TestCustomerBillingHistories(t *testing.T) {
 
 func runBillingRange(t *testing.T, start uint64, count int) {
 	seed := start
-	var refunds, latePace int
 	for remaining := count; remaining > 0; {
 		block := seed / proposalBlock
 		size := min(remaining, proposalBlock-int(seed%proposalBlock))
@@ -287,12 +285,6 @@ func runBillingRange(t *testing.T, start uint64, count int) {
 				}) {
 					t.FailNow()
 				}
-				if m.knownRefund {
-					refunds++
-				}
-				if m.knownPace {
-					latePace++
-				}
 				seed++
 			}
 		})
@@ -301,7 +293,7 @@ func runBillingRange(t *testing.T, start uint64, count int) {
 		}
 		remaining -= size
 	}
-	t.Logf("passed %d sequences starting at seed %d, known #2091 discrepancies: %d refund receipts, %d Pace reviews", count, start, refunds, latePace)
+	t.Logf("passed %d sequences starting at seed %d", count, start)
 }
 
 func (m *billingModel) walk(actions []string) error {
