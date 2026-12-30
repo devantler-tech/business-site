@@ -169,7 +169,7 @@ func (c workCall) attempt(ctx context.Context, run func(pgx.Tx) (*workLease, err
 	}
 	ready := func(ctx context.Context) bool {
 		return c.workQueueReady(ctx) && (lease == nil || (c.workClassReady(ctx, lease.Class) &&
-			(lease.Suggestion == nil || c.suggestionsReady(ctx) && (!lease.Suggestion.Automatic || c.automaticReady(ctx))) &&
+			(lease.Suggestion == nil || c.servesSuggestions(ctx, lease.Client) && (!lease.Suggestion.Automatic || c.automaticReady(ctx))) &&
 			(!lease.Reviewed || c.workReviewReady(ctx)) && (lease.DeliveryProblem == nil || c.deliveryReady(ctx)) &&
 			(!lease.includesReplies() || c.questionsReady(ctx))))
 	}
@@ -243,8 +243,11 @@ func (s *Foundation) claimWork(ctx context.Context, p Principal, key string, che
 		if err != nil || lease != nil || !s.suggestionsReady(ctx) {
 			return lease, err
 		}
-		discovery = s.suggestionsReady
-		return nil, call.queueSuggestion(ctx, tx)
+		applications := s.applicationChoices(ctx)
+		discovery = func(ctx context.Context) bool {
+			return s.suggestionsReady(ctx) && applications == s.applicationChoices(ctx)
+		}
+		return nil, call.queueSuggestion(ctx, tx, applications)
 	})
 }
 
@@ -419,8 +422,8 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
  FROM public.portal_work_candidates($1) c
  LEFT JOIN LATERAL public.portal_pace_work_facts(CASE WHEN c.class='pace' THEN c.request_id END,c.observed_at) p ON true
  WHERE NOT EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE e.feature=c.request_id)
- OR ($2 AND c.class='pace' AND ($3 OR NOT public.portal_automatic_allowed(c.request_id))
- AND public.portal_suggestion_window(c.request_id,c.observed_at) IS NOT NULL)`, served, s.suggestionsReady(ctx), s.automaticReady(ctx))
+ OR ($2 AND c.class='pace' AND (c.client_id<>'devantler-tech' OR $4) AND ($3 OR NOT public.portal_automatic_allowed(c.request_id))
+ AND public.portal_suggestion_window(c.request_id,c.observed_at) IS NOT NULL)`, served, s.suggestionsReady(ctx), s.automaticReady(ctx), s.applicationChoices(ctx))
 	if err != nil {
 		return nil, workReading{}, errTriageStorage
 	}

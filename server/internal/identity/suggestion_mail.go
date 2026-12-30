@@ -30,11 +30,12 @@ func (s *Foundation) sendSuggestionNotices(ctx context.Context, conn *pgx.Conn, 
 	}
 	// The ordinary mail run also retires unanswered previews. A queue
 	// full of customer work must not postpone withdrawal until it is idle.
+	applications := s.applicationChoices(ctx)
 	if err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		if err := withdrawSuggestions(ctx, tx); err != nil {
+		if err := withdrawSuggestions(ctx, tx, applications); err != nil {
 			return err
 		}
-		if !s.suggestionsReady(ctx) {
+		if !s.suggestionsReady(ctx) || applications != s.applicationChoices(ctx) {
 			return ErrDenied
 		}
 		return nil
@@ -46,14 +47,13 @@ func (s *Foundation) sendSuggestionNotices(ctx context.Context, conn *pgx.Conn, 
 	if _, err := conn.Exec(ctx, `INSERT INTO portal_work_notices(request_id,event,kind)
  SELECT n.request_id,-n.event,n.kind FROM portal_work_notices n
  JOIN portal_suggestion_events e ON (e.project,e.work_event)=(n.request_id,n.event)
- WHERE n.kind='suggestion' AND n.event>0 AND n.sent_at IS NOT NULL
+ WHERE ($1 OR e.client_id<>'devantler-tech') AND n.kind='suggestion' AND n.event>0 AND n.sent_at IS NOT NULL
  AND public.portal_suggestion_notice_current(e.work_event,true) AND `+reminderDue+` AND `+openSuggestionNotice+`
- ON CONFLICT DO NOTHING`); err != nil {
+ ON CONFLICT DO NOTHING`, applications); err != nil {
 		return errTriageStorage
 	}
 	queue := requestMailQueue{
 		table: "portal_work_notices", recordSentAt: true,
-		ready: s.suggestionsReady,
 		outdated: `(q.kind='suggestion' AND (` + inactiveWorkContact + `
  OR NOT EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE (e.project,e.client_id)=(q.request_id,r.client_id)
  AND (e.automatic OR q.queued_at>=clock_timestamp()-interval '3 days')
@@ -65,6 +65,7 @@ func (s *Foundation) sendSuggestionNotices(ctx context.Context, conn *pgx.Conn, 
  (e.project,e.client_id)=(q.request_id,r.client_id) AND q.event IN (e.work_event,-e.work_event)
  AND e.automatic AND public.portal_automatic_allowed(e.feature))`,
 	}
+	s.guardApplicationMail(&queue, applications)
 	return sendRequestMails[suggestionNotice](ctx, s, conn, m, queue, progressMailBatch, `
  SELECT q.request_id,r.client_id,q.event,coalesce(r.language,'da') FROM portal_work_notices q
  JOIN portal_requests r ON r.id=q.request_id AND q.kind='suggestion'`)

@@ -29,7 +29,7 @@ type agentProject struct {
 
 type agentEvent struct{ Date, Text string }
 
-type agentSources struct{ project, task, report, progress, website, delivery, questions, suggestions, automatic bool }
+type agentSources struct{ project, task, report, progress, website, delivery, questions, suggestions, automatic, applications bool }
 
 // The project, an included task and a linked report have the same gates as
 // their individual decisions. The progress feed and live address are optional.
@@ -41,6 +41,7 @@ func (s *Foundation) agentActivityCurrent(ctx context.Context, p Principal, a *a
 		(!gates.delivery || s.deliveryReady(ctx)) &&
 		(!gates.questions || s.questionsReady(ctx)) &&
 		(!gates.suggestions || s.suggestionsReady(ctx) && gates.automatic == s.automaticReady(ctx)) &&
+		(!gates.applications || s.applicationChoices(ctx)) &&
 		(!gates.progress || s.operatorProjectProgressReady(ctx)) &&
 		(!gates.website || s.websiteReady(ctx)) &&
 		s.triageReady(ctx) && s.workPauseReady(ctx) && s.canAnswerWork(p) && ctx.Err() == nil
@@ -70,7 +71,8 @@ const agentFacts = `SELECT ` + activityColumns + `,coalesce(w.address,''),
  LEFT JOIN portal_orders o ON o.request_id=f.project
  LEFT JOIN portal_hosted_websites w ON w.request_id=o.request_id AND w.client_id=o.client_id AND $5 AND ` + liveHostedProject + `
  ` + activitySuggestions + `
- WHERE (b.feature IS NULL OR ($10 AND (b.project,b.client_id)=(f.project,o.client_id) AND f.kind NOT IN ('request','brief')))
+ WHERE (b.feature IS NULL OR ($10 AND ($12 OR b.client_id<>'devantler-tech')
+   AND (b.project,b.client_id)=(f.project,o.client_id) AND f.kind NOT IN ('request','brief')))
  AND f.source=ANY($6::text[])
  AND ($8 OR f.kind NOT LIKE 'delivery-%') AND ($9 OR f.kind NOT LIKE 'question-%')
  AND ($1<>'' OR (
@@ -89,13 +91,14 @@ func (s *Foundation) readAgentActivity(ctx context.Context, p Principal, lang, r
 		delivery: s.deliveryReady(ctx), questions: s.questionsReady(ctx), suggestions: s.suggestionsReady(ctx),
 		progress: s.operatorProjectProgressReady(ctx), website: s.websiteReady(ctx)}
 	g.automatic = g.suggestions && s.automaticReady(ctx)
+	g.applications = g.suggestions && s.applicationChoices(ctx)
 	var sources []string
 	for source, visible := range map[string]bool{"project": g.project, "maintenance": g.task, "pace": g.report, "progress": g.progress} {
 		if visible {
 			sources = append(sources, source)
 		}
 	}
-	rows, err := s.pool.Query(ctx, agentFacts, request, p.issuer, p.subject, p.membershipIncarnation, g.website, sources, g.progress, g.delivery, g.questions, g.suggestions, g.automatic)
+	rows, err := s.pool.Query(ctx, agentFacts, request, p.issuer, p.subject, p.membershipIncarnation, g.website, sources, g.progress, g.delivery, g.questions, g.suggestions, g.automatic, g.applications)
 	if err != nil {
 		return nil, errTriageStorage
 	}

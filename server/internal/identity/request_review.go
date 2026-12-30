@@ -29,6 +29,12 @@ func (s *Foundation) reviewTransaction(ctx context.Context, p Principal, check w
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	suggestions := s.suggestionsReady(ctx)
+	applications := suggestions && s.applicationChoices(ctx)
+	if applications {
+		if _, err := tx.Exec(ctx, "SET LOCAL portal.application_suggestions = 'on'"); err != nil {
+			return errTriageStorage
+		}
+	}
 	if suggestions {
 		if _, err := tx.Exec(ctx, "SET LOCAL portal.suggestions = 'on'"); err != nil {
 			return errTriageStorage
@@ -38,7 +44,7 @@ func (s *Foundation) reviewTransaction(ctx context.Context, p Principal, check w
 		return err
 	}
 	return s.commitWorkChecked(ctx, p, tx, func(ctx context.Context) bool {
-		return s.workReviewReady(ctx) && (!suggestions || s.suggestionsReady(ctx))
+		return s.workReviewReady(ctx) && (!suggestions || s.suggestionsReady(ctx)) && (!applications || s.applicationChoices(ctx))
 	}, time.Time{}, func(ctx context.Context) error { return check(ctx, tx) })
 }
 

@@ -212,6 +212,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[mailAttention]():       {"Kind": agentSafe, "Request": agentSafe, "Title": agentFreeText},
 	reflect.TypeFor[deliveryView]():        {"Request": agentSafe, "Title": agentFreeText, "Class": agentSafe, "State": agentSafe, "Reason": agentSafe, "Summary": agentFreeText, "URL": agentIdentifier, "Details": agentFreeText},
 	reflect.TypeFor[questionView]():        {"Request": agentSafe, "Title": agentFreeText, "Lang": agentSafe, "State": agentSafe, "Reason": agentSafe, "Question": agentFreeText, "Answer": agentFreeText},
+	reflect.TypeFor[suggestionPanel]():     {"SourceRepository": agentIdentifier, "SourcePace": agentFreeText},
 	reflect.TypeFor[suggestionView]():      {"State": agentSafe, "Reason": agentFreeText, "URL": agentIdentifier},
 	reflect.TypeFor[suggestionPreview]():   {"Idea": agentIdentifier, "Head": agentIdentifier, "Reference": agentIdentifier, "URL": agentIdentifier, "Fingerprint": agentIdentifier, "Sources": agentFreeText, "ScopeSHA256": agentIdentifier},
 	reflect.TypeFor[suggestionCopy]():      {"What": agentFreeText, "Why": agentFreeText, "Before": agentFreeText, "After": agentFreeText},

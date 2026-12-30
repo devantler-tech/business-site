@@ -871,6 +871,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		(len(page.Questions.Rows) > 0 && !b.foundation.questionsReady(ctx)) ||
 		(page.Suggestions.Visible() && !b.foundation.suggestionsReady(ctx)) ||
 		(page.Suggestions.AutoAvailable && !b.foundation.automaticReady(ctx)) ||
+		(page.Suggestions.SourceRepository != "" && !b.foundation.applicationChoices(ctx)) ||
 		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
 		(page.Domain != nil && !b.foundation.hostedDomainReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||

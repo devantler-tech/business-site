@@ -25,11 +25,11 @@ WHERE c.state='enable' AND public.portal_suggestion_enabled(c.project,c.client_i
     max(recorded_at)>=date_trunc('month',statement_timestamp() AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen'
     FROM (SELECT e.state,e.recorded_at FROM portal_suggestion_events e WHERE e.project=c.project
       AND e.state IN ('refused','accepted','changed') ORDER BY e.seq DESC LIMIT 2) decisions)
- ORDER BY (SELECT max(recorded_at) FROM portal_suggestion_events b WHERE b.project=c.project AND b.state='build') NULLS FIRST,c.seq
+ ORDER BY c.client_id='devantler-tech',(SELECT max(recorded_at) FROM portal_suggestion_events b WHERE b.project=c.project AND b.state='build') NULLS FIRST,c.seq
  LIMIT 50`
 
-func (c workCall) queueSuggestion(ctx context.Context, tx pgx.Tx) error {
-	if err := withdrawSuggestions(ctx, tx); err != nil {
+func (c workCall) queueSuggestion(ctx context.Context, tx pgx.Tx, applications bool) error {
+	if err := withdrawSuggestions(ctx, tx, applications); err != nil {
 		return err
 	}
 	rows, err := tx.Query(ctx, nextSuggestion)
@@ -42,6 +42,9 @@ func (c workCall) queueSuggestion(ctx context.Context, tx pgx.Tx) error {
 		return errTriageStorage
 	}
 	for _, candidate := range candidates {
+		if !c.servesSuggestions(ctx, candidate.Client) {
+			continue
+		}
 		trial, err := tx.Begin(ctx)
 		if err != nil {
 			return errTriageStorage
@@ -51,7 +54,7 @@ func (c workCall) queueSuggestion(ctx context.Context, tx pgx.Tx) error {
 			return err
 		}
 		if created {
-			if !c.suggestionsReady(ctx) {
+			if !c.servesSuggestions(ctx, candidate.Client) {
 				return workStopped
 			}
 			if trial.Commit(ctx) != nil {
@@ -126,11 +129,11 @@ func startSuggestion(ctx context.Context, tx pgx.Tx, project, client string) (bo
 
 // The same lock orders a reply, withdrawal and explicit opt-in. Time on
 // its own can close an unanswered preview, never approve one.
-func withdrawSuggestions(ctx context.Context, tx pgx.Tx) error {
+func withdrawSuggestions(ctx context.Context, tx pgx.Tx, applications bool) error {
 	rows, err := tx.Query(ctx, `SELECT e.project FROM portal_suggestion_events e WHERE state='ready'
- AND recorded_at<=statement_timestamp()-interval '720 hours' AND NOT EXISTS
+ AND ($1 OR e.client_id<>'devantler-tech') AND recorded_at<=statement_timestamp()-interval '720 hours' AND NOT EXISTS
  (SELECT 1 FROM portal_suggestion_events x WHERE x.feature=e.feature AND x.seq>e.seq)
- ORDER BY project LIMIT 20`)
+ ORDER BY project LIMIT 20`, applications)
 	if err != nil {
 		return errTriageStorage
 	}
@@ -203,7 +206,7 @@ func (s *Foundation) suggestionCurrent(ctx context.Context, db queryRower, l *wo
 	if l == nil || l.Suggestion == nil {
 		return true
 	}
-	if !s.suggestionsReady(ctx) || l.Class != workFeature || l.Suggestion.Automatic && !s.automaticReady(ctx) {
+	if !s.servesSuggestions(ctx, l.Client) || l.Class != workFeature || l.Suggestion.Automatic && !s.automaticReady(ctx) {
 		return false
 	}
 	var current bool

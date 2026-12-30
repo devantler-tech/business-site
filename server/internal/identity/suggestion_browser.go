@@ -14,6 +14,7 @@ type suggestionPanel struct {
 	Owner, Enabled, Paid                  bool
 	Automatic, AutoAvailable, AutoStopped bool
 	AutoPaused                            bool
+	SourceRepository, SourcePace          string
 	Focus                                 int64
 	Event                                 int64
 	Items                                 []suggestionView
@@ -24,7 +25,22 @@ func (panel suggestionPanel) AutoChosen() bool {
 }
 
 func (panel suggestionPanel) Visible() bool {
-	return panel.Paid || panel.Enabled || len(panel.Items) != 0
+	return panel.SourceRepository != "" || panel.Paid || panel.Enabled || len(panel.Items) != 0
+}
+
+func (panel suggestionPanel) SourceLink() string {
+	if !projectRepositoryName.MatchString(panel.SourceRepository) {
+		return ""
+	}
+	return "https://github.com/" + panel.SourceRepository + "/blob/HEAD/" + applicationFilePath
+}
+
+func (panel suggestionPanel) SourcePlan(lang string) string {
+	plan := orderAddon{ID: panel.SourcePace}
+	if !isPaceAddon(plan) {
+		return ""
+	}
+	return plan.Title(lang)
 }
 
 type suggestionView struct {

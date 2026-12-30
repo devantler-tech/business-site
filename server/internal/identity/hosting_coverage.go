@@ -111,6 +111,7 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		(len(page.Questions.Rows) > 0 && (!b.foundation.questionsReady(ctx) || !b.foundation.triageReady(ctx))) ||
 		(page.Suggestions.Visible() && (!b.foundation.suggestionsReady(ctx) || !b.foundation.triageReady(ctx))) ||
 		(page.Suggestions.AutoAvailable && !b.foundation.automaticReady(ctx)) ||
+		((page.Suggestions.SourceRepository != "" || page.Applications.Choices) && !b.foundation.applicationChoices(ctx)) ||
 		(periods && !b.foundation.hostingCoverageReady(ctx)) ||
 		(page.HostedDomain != nil && !b.foundation.hostedDomainReady(ctx)) ||
 		((page.Progress.Website != nil || len(page.WebsiteAlerts) > 0) && !b.foundation.websiteReady(ctx)) ||

@@ -636,11 +636,13 @@
   <ul>
   {{range .}}<li><a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{.Workspace}}#returned-emails">{{.Name}}</a>: {{if eq $.Lang `da`}}{{template "returned-email-kind-da" .Kind}}{{else}}{{template "returned-email-kind-en" .Kind}}{{end}}, <time datetime="{{.Day}}">{{.Day}}</time></li>
   {{end}}</ul>
-</section>{{end}}{{- /* cspell:words applikation applikationen applikationens applikationer filen nævner ordrer */ -}}{{with .Applications.Mistakes}}<section class="mail-attention" aria-labelledby="application-mistakes-title">
+</section>{{end}}{{- /* cspell:words applikation applikationen applikationens applikationer filen nævner ordrer gyldige */ -}}{{with .Applications.Mistakes}}<section class="mail-attention" aria-labelledby="application-mistakes-title">
   <h2 id="application-mistakes-title">{{$.Words "Our own applications that can’t be registered" "Vores egne applikationer, der ikke kan registreres"}}</h2>
   <p>{{if eq $.Lang `da`}}Ret filen <code>.github/devantler-tech.yaml</code> i applikationens repository. Portalen læser den igen inden for ti minutter.{{else}}Correct the file <code>.github/devantler-tech.yaml</code> in the application’s repository. The portal reads it again within ten minutes.{{end}}</p>
+  {{if $.Applications.Choices}}<p>{{$.Words "We keep the last valid settings for suggestions." "Vi beholder de seneste gyldige valg for forslag."}}</p>
+  {{end -}}
   <ul>
-  {{range .}}<li>{{with .Repository}}{{.}}: {{end}}<span lang="en">{{.Problem}}</span></li>
+  {{range .}}<li>{{with .Repository}}{{.}}: {{end}}{{with and $.Applications.Choices (eq $.Lang "da") .DanishProblem}}{{.}}{{else}}<span lang="en">{{.Problem}}</span>{{end}}</li>
   {{end}}</ul>
 </section>{{end}}{{with .Applications.Unlisted}}<section class="mail-attention" aria-labelledby="unlisted-applications-title">
   <h2 id="unlisted-applications-title">{{$.Words "Our own applications that no file names any more" "Vores egne applikationer, som ingen fil nævner længere"}}</h2>

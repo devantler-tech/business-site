@@ -1313,3 +1313,20 @@ Grant the runtime execute on `portal_automatic_consent` and
 `portal_automatic_allowed`. Keep the same read and insert access on events.
 Keep the switch off. Drain live notices and check open undo requests before
 returning to older code. Keep all records and deployed checksums.
+
+## v164 reads the choices for company applications
+
+Apply after v163 in both stores. Use the same numbering rule. The new
+columns on suggestion events are empty for all prior records. An application
+gets a time allowance only through a company order and its registration.
+An operator grant and a client membership must still be current. The new
+calculation leaves all payments and existing orders unchanged.
+
+Give the runtime execute on `portal_suggestion_registration`. Keep
+`portal_application_budget` private to the owner. Rerun the grant job. Check
+both the missing grant and an extra grant before starting the runtime.
+The earlier grants on funding, review and leases stay in place. Only the
+queue and work facts choose company funding for a suggestion. The ordinary
+Pace funding query still runs with the rights of the web login.
+Keep the switch off. Before returning to older code stop taking new work
+and check open company suggestions. Keep all events and checksums.

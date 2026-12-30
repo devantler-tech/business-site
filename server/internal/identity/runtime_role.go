@@ -220,7 +220,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    OR has_any_column_privilege(r.oid,'portal_website_materials_completions','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_website_materials_completions','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_function_privilege(r.oid,'public.portal_remove_withdrawn_website_materials()','EXECUTE')))
- AND (SELECT count(*)=69
+ AND (SELECT count(*)=70
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -235,6 +235,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_client_maintenance_authorizations(text,text,text,uuid,integer)'::regprocedure,
                  'public.portal_automatic_consent(text,text)'::regprocedure,
                  'public.portal_automatic_allowed(text)'::regprocedure,
+                 'public.portal_suggestion_registration(text,text,text,uuid,text,text,text,text,text,text)'::regprocedure,
                  'public.portal_suggestion_paid(text,text)'::regprocedure,
                  'public.portal_suggestion_enabled(text,text)'::regprocedure,
                  'public.portal_suggestion_window(text,timestamptz)'::regprocedure,

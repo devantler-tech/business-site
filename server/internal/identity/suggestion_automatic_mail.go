@@ -24,10 +24,11 @@ const publishedSuggestion = `(e.project,e.client_id,e.work_event)=(q.request_id,
 
 func (s *Foundation) sendAutomaticNotices(ctx context.Context, conn *pgx.Conn, m Mailer) error {
 	queue := requestMailQueue{
-		table: "portal_work_notices", recordSentAt: true, ready: s.suggestionsReady,
+		table: "portal_work_notices", recordSentAt: true,
 		outdated: `(q.kind='automatic' AND (` + staleWorkNotice + `
  OR NOT EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE ` + publishedSuggestion + `)))`,
 	}
+	s.guardApplicationMail(&queue, s.applicationChoices(ctx))
 	return sendRequestMails[automaticNotice](ctx, s, conn, m, queue, progressMailBatch, `
  SELECT q.request_id,r.client_id,q.event,coalesce(r.language,'da'),e.url,e.preview
  FROM portal_work_notices q JOIN portal_requests r ON r.id=q.request_id AND q.kind='automatic'

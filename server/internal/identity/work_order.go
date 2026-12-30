@@ -79,6 +79,7 @@ const (
 	rankProject
 	rankPastAllowance
 	rankSuggestion
+	rankOwnApplication
 )
 
 // workPlace is an item's position: its rank, then its tier within the rank, then
@@ -188,6 +189,8 @@ func placeWork(item workItem, now time.Time, settings workSettings) workPlace {
 	waiting := item.waitingSince()
 	pace := slices.Index(workPaces, item.Pace.Name)
 	switch {
+	case item.Suggestion && item.Client == operatorWorkspace:
+		return workPlace{item: item, rank: rankOwnApplication, since: waiting}
 	case item.Suggestion:
 		return workPlace{item: item, rank: rankSuggestion, since: waiting}
 	case item.Class == workFix:

@@ -22,6 +22,8 @@ func (s *Foundation) suggestionsReady(ctx context.Context) bool {
 
 type suggestionOrder struct {
 	id, client, product, lang         string
+	repository, tier                  string
+	declaredAuto                      bool
 	paid, enabled, automatic, stopped bool
 	event                             int64
 }
@@ -38,11 +40,14 @@ func readSuggestionOrder(ctx context.Context, db queryRower, project, client str
  SELECT 1 FROM portal_memberships m WHERE (m.client_id,m.incarnation,m.role)=(o.client_id,choice.member,'client') AND NOT m.revoked),false),
  coalesce((SELECT max(e.seq) FROM portal_suggestion_events e WHERE e.project=q.id),0),
  public.portal_automatic_consent(q.id,q.client_id) IS NOT NULL,
+ coalesce(declaration.source_repository,''),coalesce(declaration.source_pace,''),coalesce(declaration.source_automatic,false),
  coalesce((SELECT state='auto-stopped' FROM portal_suggestion_events e WHERE e.project=q.id AND e.feature IS NULL ORDER BY seq DESC LIMIT 1),false)
  FROM portal_orders o JOIN portal_requests q ON (q.id,q.client_id)=(o.request_id,o.client_id)
+ LEFT JOIN LATERAL (SELECT source_repository,source_pace,source_automatic FROM portal_suggestion_events
+    WHERE project=q.id AND source_repository IS NOT NULL ORDER BY seq DESC LIMIT 1) declaration ON true
  LEFT JOIN LATERAL (SELECT state,member FROM portal_suggestion_events e WHERE e.project=q.id AND e.state IN ('enable','disable')
  ORDER BY e.seq DESC LIMIT 1) choice ON true
- WHERE o.request_id=$1 AND ($2='' OR o.client_id=$2)`, project, client).Scan(&o.id, &o.client, &o.product, &o.lang, &o.paid, &o.enabled, &o.event, &o.automatic, &o.stopped)
+ WHERE o.request_id=$1 AND ($2='' OR o.client_id=$2)`, project, client).Scan(&o.id, &o.client, &o.product, &o.lang, &o.paid, &o.enabled, &o.event, &o.automatic, &o.repository, &o.tier, &o.declaredAuto, &o.stopped)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, errAnswerOutdated
 	}
@@ -87,6 +92,13 @@ func (s *Foundation) suggestionsAt(ctx context.Context, p Principal, project str
 	panel.AutoAvailable = s.automaticReady(ctx)
 	panel.Automatic = panel.AutoAvailable && o.enabled && o.automatic
 	panel.AutoStopped = o.stopped
+	if o.repository != "" {
+		if !s.applicationChoices(ctx) || o.client != operatorWorkspace || !projectRepositoryName.MatchString(o.repository) {
+			return suggestionPanel{}, nil
+		}
+		panel.SourceRepository, panel.SourcePace = o.repository, o.tier
+		panel.Automatic = panel.AutoAvailable && o.enabled && o.declaredAuto && !o.stopped
+	}
 	// A paused grant can resume. Keep it visible and revocable without
 	// treating it as permission for work or asking for a second approval.
 	panel.AutoPaused = !panel.AutoAvailable && o.enabled && o.automatic
@@ -166,6 +178,16 @@ func (s *Foundation) answerSuggestion(ctx context.Context, p Principal, project 
 	o, err := readSuggestionOrder(ctx, tx, project, client)
 	if err != nil {
 		return err
+	}
+	if o.repository != "" {
+		if !s.applicationChoices(ctx) {
+			return ErrDenied
+		}
+		switch action {
+		case "enable", "disable", "automatic", "ask":
+			return ErrDenied
+		}
+		ready = func(ctx context.Context) bool { return s.servesSuggestions(ctx, o.client) }
 	}
 	if o.event != event {
 		return errAnswerOutdated
