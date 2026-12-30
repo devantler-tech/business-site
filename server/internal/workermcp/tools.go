@@ -76,10 +76,10 @@ func newWorkerServer(api *workerAPI) *mcp.Server {
 		return true
 	})
 	registerWorkerTool(server, api, http.MethodPost, "renew", "Renew the calling worker's current window.", func(input renewInput) bool {
-		return input.positionInput.valid() && utf8.RuneCountInString(input.Note) <= workerNoteLimit
+		return input.valid() && utf8.RuneCountInString(input.Note) <= workerNoteLimit
 	})
 	registerWorkerTool(server, api, http.MethodPost, "release", "Release the calling worker's window with an outcome and private note.", func(input releaseInput) bool {
-		if !input.positionInput.valid() || input.Note == "" || utf8.RuneCountInString(input.Note) > workerNoteLimit || len(input.Reference) > 2048 {
+		if !input.valid() || input.Note == "" || utf8.RuneCountInString(input.Note) > workerNoteLimit || len(input.Reference) > 2048 {
 			return false
 		}
 		switch input.Outcome {
