@@ -250,7 +250,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Country": agentSafe, "Name": agentName, "Number": agentIdentifier, "Reference": agentIdentifier, "Treatment": agentSafe,
 	},
 	reflect.TypeFor[triagePageData](): {
-		"CustomerCountry": agentSafe, "HostingPeriodID": agentSafe, "LanguageURL": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
+		"CustomerCountry": agentSafe, "HostedDomain": agentIdentifier, "HostingPeriodID": agentSafe, "LanguageURL": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
 		"ProposalKey": agentSafe, "QuestionKey": agentSafe, "SharingKey": agentSafe,
 	},
 	reflect.TypeFor[workApprovalInput](): {"Acceptance": agentSafe, "EvidenceHash": agentSafe, "Key": agentSafe, "Order": agentSafe},

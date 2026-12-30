@@ -526,6 +526,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/content-inventory", b.submitProjectContentInventory)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/news", b.submitNewsLanguages)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/website", b.submitHostedWebsite)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosted-domain", b.submitHostedDomain)
 	routes.handle(operatorAudience, "POST "+markAskedKindPath, b.operatorAPI(operatorRoute{
 		method: "POST", action: markAskedKindAction, run: (*browser).saveAskedKind,
 	}))

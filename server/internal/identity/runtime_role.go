@@ -83,13 +83,17 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_hosted_websites','INSERT')
  AND (SELECT bool_and(has_column_privilege(current_user,'portal_hosted_websites',field,'UPDATE'))
       FROM unnest(ARRAY['address','revision','checked_at','result','failed_since','down','incident']) fields(field))
+ AND has_table_privilege(current_user,'portal_hosted_domains','SELECT')
+ AND has_table_privilege(current_user,'portal_hosted_domains','INSERT')
+ AND has_column_privilege(current_user,'portal_hosted_domains','domain','UPDATE')
  AND NOT EXISTS (
    SELECT 1 FROM pg_roles role
+   CROSS JOIN unnest(ARRAY['portal_hosted_websites','portal_hosted_domains']) hosted(table_name)
    WHERE (role.rolname=current_user OR pg_has_role(current_user,role.oid,'MEMBER')) AND (
-     has_any_column_privilege(role.oid,'portal_hosted_websites','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
-     OR has_table_privilege(role.oid,'portal_hosted_websites','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
-     OR has_column_privilege(role.oid,'portal_hosted_websites','request_id','UPDATE')
-     OR has_column_privilege(role.oid,'portal_hosted_websites','client_id','UPDATE')))
+     has_any_column_privilege(role.oid,hosted.table_name,'REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+     OR has_table_privilege(role.oid,hosted.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+     OR has_column_privilege(role.oid,hosted.table_name,'request_id','UPDATE')
+     OR has_column_privilege(role.oid,hosted.table_name,'client_id','UPDATE')))
  AND has_table_privilege(current_user,'portal_project_handoffs','SELECT')
  AND has_table_privilege(current_user,'portal_project_feedback','SELECT')
  AND NOT EXISTS (
