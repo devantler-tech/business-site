@@ -68,6 +68,16 @@ func TestCustomerAddsDaysWithOtherHours(t *testing.T) {
 	if body := fetched(); !strings.HasSuffix(body, `"days":[]}`) {
 		t.Fatalf("after the removal the website got %s", body)
 	}
+	// The form for the removed entry doesn't remove another one that got its date since.
+	if status, _, _ := b.request(http.MethodPost, otherDaysPath, form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("adding the day again returned %d", status)
+	}
+	if status, page, _ := b.request(http.MethodPost, otherRemoval, removal, b.site.URL); status != http.StatusConflict || !strings.Contains(page, "Check the list") {
+		t.Fatalf("an old removal form returned %d", status)
+	}
+	if body := fetched(); !strings.Contains(body, "Closed early") || strings.Contains(body, `"id"`) {
+		t.Fatalf("after the old form the website got %s", body)
+	}
 }
 
 func TestDaysThatCannotBeRightAreRefused(t *testing.T) {

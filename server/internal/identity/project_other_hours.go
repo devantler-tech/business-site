@@ -26,6 +26,8 @@ func (p otherDayProblem) Error() string { return "the day with other hours: " + 
 
 // otherDay is a day with other hours than usual, or closed when it has no periods.
 type otherDay struct {
+	// ID tells this entry from a later one on the same date. The website never sees it.
+	ID      string            `json:"id,omitempty"`
 	Date    string            `json:"date"`
 	Periods []openingPeriod   `json:"periods"`
 	Texts   map[string]string `json:"texts"`
@@ -115,6 +117,7 @@ func (s *Foundation) addOtherDay(ctx context.Context, p Principal, id, languages
 				continue
 			}
 			// The same form sent twice changes nothing.
+			saved.ID = ""
 			if reflect.DeepEqual(saved, day) {
 				return days, nil
 			}
@@ -123,13 +126,20 @@ func (s *Foundation) addOtherDay(ctx context.Context, p Principal, id, languages
 		if len(comingOtherDays(days)) >= maxOtherDays {
 			return nil, otherDayProblem("full")
 		}
+		day.ID = secret()
 		return append(days, day), nil
 	})
 }
 
-func (s *Foundation) removeOtherDay(ctx context.Context, p Principal, id, languages, date string, check workResponseCheck) error {
+// removeOtherDay removes the entry that the form showed. One that is gone already needs nothing,
+// and another one on the same date stays.
+func (s *Foundation) removeOtherDay(ctx context.Context, p Principal, id, languages, date, entry string, check workResponseCheck) error {
 	return s.changeOtherDays(ctx, p, id, languages, check, func(days []otherDay) ([]otherDay, error) {
-		return slices.DeleteFunc(days, func(day otherDay) bool { return day.Date == date }), nil
+		kept := slices.DeleteFunc(days, func(day otherDay) bool { return day.ID == entry })
+		if slices.ContainsFunc(kept, func(day otherDay) bool { return day.Date == date }) {
+			return nil, errOpeningHoursChanged
+		}
+		return kept, nil
 	})
 }
 
@@ -198,10 +208,10 @@ func (b *browser) submitOtherDay(w http.ResponseWriter, r *http.Request) {
 
 func (b *browser) submitOtherDayRemoval(w http.ResponseWriter, r *http.Request) {
 	b.changeOtherDayForm(w, r, nil, func(ctx context.Context, p Principal, id, languages string, check workResponseCheck) error {
-		if !singleFormFields(r, "csrf_token", "lang", "date") {
+		if !singleFormFields(r, "csrf_token", "lang", "date", "entry") || !opaqueRequestID.MatchString(r.PostForm.Get("entry")) {
 			return ErrDenied
 		}
-		return b.foundation.removeOtherDay(ctx, p, id, languages, r.PostForm.Get("date"), check)
+		return b.foundation.removeOtherDay(ctx, p, id, languages, r.PostForm.Get("date"), r.PostForm.Get("entry"), check)
 	})
 }
 

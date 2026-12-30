@@ -308,7 +308,7 @@ func (s *Foundation) publicOpeningHours(ctx context.Context, address string) (pu
 		for _, code := range strings.Split(languages, ",") {
 			texts[code] = days[i].Reason(code)
 		}
-		days[i].Texts = texts
+		days[i].Texts, days[i].ID = texts, ""
 	}
 	public.Days = &days
 	return public, nil
