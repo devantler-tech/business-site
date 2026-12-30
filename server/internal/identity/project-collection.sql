@@ -17,10 +17,11 @@ CREATE FUNCTION public.portal_project_collection(
 ) RETURNS TABLE (repository text, collect_from timestamptz, state text, paid text[], pulls integer[])
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp SET jit=off AS $$
 WITH stopped AS (
+    -- Card orders renew at midnight UTC, so their hosting ends then too.
     SELECT o.id, o.one_time_minor, o.early_start_at, w.withdrawn_at, s.owed_minor,
         h.outcome='complete' AND w.order_id IS NULL AS delivered,
         greatest(h.verified_at,q.closed_at,w.withdrawn_at,c.completed_at,
-            (e.last_month+interval '1 month') AT TIME ZONE 'Europe/Copenhagen') AS since,
+            e.ends_at) AS since,
         public.portal_work_repository(project,workspace) AS target
     FROM public.portal_orders o
     LEFT JOIN public.portal_project_handoffs h ON (h.request_id,h.client_id)=(o.request_id,o.client_id)
@@ -29,12 +30,13 @@ WITH stopped AS (
     LEFT JOIN public.portal_withdrawal_settlements s ON s.order_id=o.id
     LEFT JOIN public.portal_order_completions c ON c.order_id=o.id
     -- A customer can end hosting before the month the operator gave.
-    LEFT JOIN (SELECT r.order_id,coalesce(x.last_month,r.last_month) AS last_month
-               FROM public.portal_order_ends r
+    LEFT JOIN (SELECT r.order_id,(coalesce(x.last_month,r.last_month)+interval '1 month') AT TIME ZONE
+                   (CASE WHEN b.collection='card' OR b.company_test_checkout THEN 'UTC' ELSE 'Europe/Copenhagen' END) AS ends_at
+               FROM public.portal_order_ends r JOIN public.portal_orders b ON b.id=r.order_id
                LEFT JOIN public.portal_earlier_order_ends x ON x.order_id=r.order_id) e ON e.order_id=o.id
     WHERE (o.request_id,o.client_id)=(project,workspace) AND o.appointment_reservation_id IS NULL
       AND (h.verified_at IS NOT NULL OR q.closed_at IS NOT NULL OR w.withdrawn_at IS NOT NULL
-           OR c.completed_at IS NOT NULL OR (e.last_month+interval '1 month') AT TIME ZONE 'Europe/Copenhagen'<=statement_timestamp())
+           OR c.completed_at IS NOT NULL OR e.ends_at<=statement_timestamp())
       AND NOT EXISTS (SELECT 1 FROM public.portal_workspace_settings x WHERE x.workspace_id=workspace AND x.closed_at IS NOT NULL)
       AND EXISTS (
           SELECT 1 FROM public.portal_memberships m
@@ -73,13 +75,14 @@ WITH stopped AS (
         CASE
         WHEN NOT coalesce(o.delivered,false) AND NOT EXISTS (SELECT 1 FROM paid_work) THEN 'pending'
         WHEN o.target IS NULL THEN 'missing-repository'
-        -- Another project keeps the repository back while it has it, and for good once
-        -- work was done for it there. A corrected mistake alone doesn't.
+        -- Another customer's project keeps the repository back while it has it, and for good
+        -- once work was done for it there. A corrected mistake alone doesn't. The customer's
+        -- own projects can share it: hosting that moves to a new order keeps its repository.
         WHEN EXISTS (SELECT 1 FROM public.portal_work_targets t WHERE t.repository=o.target
-                     AND (t.request_id,t.client_id)<>(project,workspace)
+                     AND t.client_id<>workspace
                      AND (public.portal_work_repository(t.request_id,t.client_id)=o.target
                        OR EXISTS (SELECT 1 FROM public.portal_work_leases l WHERE l.repository=o.target
-                                  AND l.client_id=t.client_id AND (l.client_id<>workspace OR l.request_id=t.request_id)))) THEN 'unavailable'
+                                  AND l.client_id=t.client_id))) THEN 'unavailable'
         WHEN NOT EXISTS (SELECT 1 FROM public.portal_memberships m
                         WHERE m.role='client' AND m.client_id=workspace AND NOT m.revoked) THEN 'unavailable'
         ELSE coalesce((SELECT CASE WHEN d.work_omitted THEN 'omitted' ELSE 'collected' END

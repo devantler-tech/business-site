@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
@@ -266,5 +267,37 @@ func TestCodeCollectionAfterPartialDelivery(t *testing.T) {
 	collectDeliveredCode(t, b)
 	if !slices.Equal(code.pulls, []int{42}) {
 		t.Error("missing the partial delivery's requested change")
+	}
+}
+
+// Hosting that moves to a new order keeps the project's repository (BILLING.md).
+func TestCodeCollectionAfterHostingMovesToANewOrder(t *testing.T) {
+	b, _ := paidCollection(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, endProject)
+	fixtureExec(t, owner, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief,submitted_at)
+ SELECT $1::text,client_id,$1::text,'website','Hosting','Fictional request',clock_timestamp() FROM portal_requests WHERE id=$2`, otherFixtureRequest, proposalRequestID)
+	fixtureExec(t, owner, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
+ SELECT id,client_id,'devantler-tech/fictional-project','fixture','operator' FROM portal_requests WHERE id=$1`, otherFixtureRequest)
+	if status, _, _ := requestCode(t, b, b.csrf(codeTokenPath)); status != http.StatusOK {
+		t.Fatal("the customer's own new order keeps the code back", status)
+	}
+}
+
+// Card orders renew at midnight UTC and invoices at midnight in Copenhagen.
+func TestCodeCollectionStartsWhenThePaidHostingEnds(t *testing.T) {
+	b, _ := paidCollection(t)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, "INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,'2026-06-01','stripe' FROM portal_orders")
+	for collection, zone := range map[string]*time.Location{"invoice": copenhagen, "card": time.UTC} {
+		fixtureExec(t, owner, "UPDATE portal_orders SET collection=$1", collection)
+		var from time.Time
+		if err := b.pool.QueryRow(t.Context(), `SELECT a.collect_from FROM portal_requests q JOIN portal_memberships m ON m.client_id=q.client_id AND m.role='client' AND NOT m.revoked
+ CROSS JOIN LATERAL public.portal_project_collection(q.id,q.client_id,m.issuer,m.subject,m.incarnation,false) a WHERE q.id=$1`, proposalRequestID).Scan(&from); err != nil {
+			t.Fatal(err)
+		}
+		if want := time.Date(2026, time.July, 1, 0, 0, 0, 0, zone); !from.Equal(want) {
+			t.Errorf("%s: collection starts %s, want %s", collection, from.UTC(), want.UTC())
+		}
 	}
 }

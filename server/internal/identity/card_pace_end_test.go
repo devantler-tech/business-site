@@ -177,3 +177,30 @@ func TestCardPaceLateEndFundsTheBillStripeIssued(t *testing.T) {
 		})
 	}
 }
+
+// A customer can end Pace, order it again and withdraw. The customer can then owe for
+// the work done, so only the withdrawal says what goes back.
+func TestCardPaceWithdrawalAfterAnEarlierEndHasOneRefundLine(t *testing.T) {
+	b, _, clock, start, order := startedCardPaceFixture(t)
+	payFixtureMonth(t, b, clock, order, start, 62500)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, endPaceID))
+	syncCardPaceTwice(t, b)
+	payFixtureMonth(t, b, clock, order, start.AddDate(0, 1, 0), 12500)
+	again := start.AddDate(0, 2, 0)
+	*clock = again.AddDate(0, 0, -10)
+	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
+	syncCardPaceTwice(t, b)
+	payFixtureMonth(t, b, clock, order, again, 62500)
+	withdrawFixturePace(t, b)
+	// The refund check uses the database clock, not the simulated renewals.
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `WITH shift AS (SELECT clock_timestamp()-interval '2 seconds'-max(accepted_at) AS by FROM portal_pace_agreements)
+ UPDATE portal_pace_agreements SET accepted_at=accepted_at+shift.by,early_start_at=early_start_at+shift.by FROM shift`)
+	fixtureExec(t, owner, `UPDATE portal_pace_withdrawals SET withdrawn_at=clock_timestamp()-interval '1 second'`)
+	if !strings.Contains(operatorFixturePage(t, b), "Refund what was paid for Pace beyond the work done") {
+		t.Error("the operator is not told about the withdrawal")
+	}
+	if strings.Contains(operatorInbox(t, b, "en"), "Refund 500 DKK for Pace") {
+		t.Error("the operator is told to refund work the customer owes for")
+	}
+}

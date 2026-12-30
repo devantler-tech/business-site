@@ -73,7 +73,8 @@ func (s *Foundation) codeStillOwed(ctx context.Context, tx pgx.Tx, workspace str
 	}
 	var owed bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_project_handoffs h
- CROSS JOIN LATERAL (SELECT greatest(h.verified_at,(SELECT max((e.last_month+interval '1 month') AT TIME ZONE 'Europe/Copenhagen')
+ CROSS JOIN LATERAL (SELECT greatest(h.verified_at,(SELECT max((e.last_month+interval '1 month') AT TIME ZONE
+   (CASE WHEN `+renewsInUTC+` THEN 'UTC' ELSE 'Europe/Copenhagen' END))
    FROM `+effectiveOrderEnds+` e JOIN portal_orders o ON o.id=e.order_id WHERE (o.request_id,o.client_id)=(h.request_id,h.client_id))) AS at) since
  JOIN portal_memberships m ON m.client_id=h.client_id AND m.role='client' AND NOT m.revoked
  WHERE h.client_id=$1 AND since.at>now()-interval '30 days'
