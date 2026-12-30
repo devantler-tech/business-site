@@ -140,7 +140,8 @@ list begins with **New customers to approve**: each new customer once, with the
 oldest open request first.
 
 The server refuses to share an offer until the customer is approved. No answer is
-never an approval, and neither is a flag or a store that can't be read. Only an
+never an approval, and neither is a flag that can't be read, a wrong value in it or a
+store that can't be read. A flag that was never set counts as off. Only an
 operator's own session can approve: agents and schedules have no way to do it.
 
 These count as approved already:
