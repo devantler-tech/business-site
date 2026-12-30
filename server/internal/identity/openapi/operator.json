@@ -776,7 +776,7 @@
           "taskKind": { "type": "string" },
           "task": { "type": "string" },
           "instruction": { "type": "string" },
-          "notes": { "type": "array", "items": { "type": "string" } }
+          "notes": { "type": "array", "maxItems": 20, "items": { "type": "string" } }
         }
       },
       "AgentOfferDraftInput": {
