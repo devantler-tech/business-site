@@ -475,7 +475,7 @@ do not prove that the platform has provisioned or activated a machine identity.
 
 ### Client-work callers
 
-The four worker actions live under `/portal/operator/api/work/v1` and use the same
+The six worker actions live under `/portal/operator/api/work/v1` and use the same
 audit admission and response checks as the operator API. A worker signs a JWT with
 its own Ed25519 key. The server verifies the exact issuer, sole audience, subject
 and expiry against `PORTAL_WORKER_SUBJECTS`. Proofs last at most five minutes.
@@ -484,13 +484,21 @@ The optional setting is a JSON list of `issuer`, `audience`, `subject`,
 an issuer distinct from the portal broker and an audience distinct from browser
 sign-in. Removing a registration and restarting revokes that identity.
 
-Grant `work.claim`, `work.current`, `work.renew` and `work.release` separately.
+Grant `work.claim`, `work.current`, `work.renew`, `work.release`, `work.materials` and
+`work.materials.picture` separately.
 Browser sessions and administrative JWTs cannot use these calls. Worker JWTs
 cannot use administrative routes. Claims let the server choose the next item.
 Renewal and release name the returned fence, latest event and an idempotency
 key, and can write only private notes. A readiness report remains subject to
 operator verification. Neither a public-key setting nor the source API enables
 the default-off queue or any of its work classes.
+
+`GET /materials` returns the texts that the customer sent for a website order and
+names its pictures. `GET /materials/{picture}` returns the logo or one photo, with
+its bytes as base64. Both answer only while the worker has an open window on that
+project, and the worker names no order. They also need `portal-website-materials`.
+The audit log names the order, and the picture, of each read. The local MCP adapter
+does not have these two calls yet.
 
 #### Local MCP adapter
 

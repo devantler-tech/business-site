@@ -211,8 +211,8 @@ func TestOperatorWorkerTokenBindsKeyIdentityAndLifetime(t *testing.T) {
 }
 
 func TestOperatorWorkerGrantsAreExplicitAndRechecked(t *testing.T) {
-	workerActions := []string{workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction}
-	for _, grants := range [][]string{nil, {workerClaimAction}, {workerCurrentAction}, {workerRenewAction}, {workerReleaseAction}} {
+	workerActions := []string{workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerMaterialsAction, workerPictureAction}
+	for _, grants := range [][]string{nil, {workerClaimAction}, {workerCurrentAction}, {workerRenewAction}, {workerReleaseAction}, {workerMaterialsAction}, {workerPictureAction}} {
 		fixture := newWorkerPolicyFixture(t, "worker-one", grants...)
 		access, err := parseWorkers(workerFixtureBroker, workerFixtureBrowser, fixture.policy(t))
 		if err != nil {
