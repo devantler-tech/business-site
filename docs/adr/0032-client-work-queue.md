@@ -251,7 +251,8 @@ decision by the maintainer. Size is never a reason to ask.
 
 ### What always waits for the maintainer
 
-1. A new customer, a customer's new project and any new offer with a price.
+1. A new customer, a customer's new project, and any offer that differs from the prices and terms on the
+   live site. An add-on, hosting or Pace at the live price needs no approval.
 2. Something we don't offer or support today.
 3. Infrastructure: a new technology, service, provider or account, more server capacity than the
    project's plan, or a change outside the customer's own project. A higher hosting price also needs the
