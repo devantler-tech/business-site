@@ -16,6 +16,7 @@
 
       main {
         max-width: 44rem;
+        overflow-wrap: anywhere;
         margin: 15vh auto;
         padding: 2rem;
       }
@@ -30,6 +31,11 @@
         align-items: center;
         min-height: 44px;
         margin-right: 2rem;
+      }
+
+      a:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 3px;
       }
     </style>
   </head>

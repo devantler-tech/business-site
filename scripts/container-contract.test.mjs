@@ -43,13 +43,14 @@ const skippableValidators = [
   'test-portal-quality',
   'test-tenant-admission',
 ];
-const publicationValidators = [...skippableValidators, 'test-combined-runtime', 'test-production-runtime'];
+const publicationValidators = [...skippableValidators, 'test-combined-runtime', 'test-production-runtime', 'test-portal-accessibility'];
 const acceptableValidation = job => `contains(fromJSON('["success","skipped"]'), needs.${job}.result)`;
 const publicationCondition = [
   '!cancelled()',
   ...skippableValidators.map(acceptableValidation),
   "needs.test-combined-runtime.result == 'success'",
   "needs.test-production-runtime.result == 'success'",
+  "needs.test-portal-accessibility.result == 'success'",
   mainPushCondition,
 ].join(' && ');
 
@@ -62,7 +63,7 @@ function allowsPublication(condition, context) {
     if (term === '!cancelled()') return !context.cancelled;
     const result = /^contains\(fromJSON\('([^']+)'\), needs\.([a-z-]+)\.result\)$/.exec(term);
     if (result) return JSON.parse(result[1]).includes(context.needs[result[2]]?.result);
-    const match = /^(github\.(event_name|ref|repository)|needs\.(test-combined-runtime|test-production-runtime)\.result) == '([^']+)'$/.exec(term);
+    const match = /^(github\.(event_name|ref|repository)|needs\.(test-combined-runtime|test-production-runtime|test-portal-accessibility)\.result) == '([^']+)'$/.exec(term);
     assert.ok(match, 'Unexpected publication expression; update the bounded evaluator deliberately.');
     const actual = match[2] ? context.github[match[2]] : context.needs[match[3]]?.result;
     return actual === match[4];

@@ -92,7 +92,34 @@ for (const field of document.querySelectorAll('input[type="email"]')) {
   suggest()
 }
 
-document.querySelector('#request-corrections')?.focus()
+// Server-rendered alerts are present at page load, before assistive technology
+// starts listening for changes. Make the summary the first stop after an error.
+const corrections = document.querySelector('#request-corrections, main [role="alert"]')
+if (corrections) {
+  corrections.tabIndex = -1
+  corrections.focus()
+}
+
+// Keep the customer on the form when a problem, question or requested change
+// needs details. Use the same localized description as the field itself.
+for (const form of document.querySelectorAll('.project-feedback-form')) {
+  const { outcome, details } = form.elements
+  const hint = form.querySelector('.field-limit')
+  if (!hint) continue
+  const limit = Number(details.dataset.characterLimit) || details.maxLength
+  const check = () => {
+    details.required = ['problem', 'question', 'change'].includes(outcome.value)
+    const missing = details.required && !details.value.trim()
+    const error = missing ? hint.textContent.trim() : requestCharacterError(details.value, limit, document.documentElement.lang)
+    details.setCustomValidity(error)
+    if (!error) details.removeAttribute('aria-invalid')
+  }
+  details.addEventListener('invalid', () => details.setAttribute('aria-invalid', 'true'))
+  details.addEventListener('input', check)
+  outcome.addEventListener('change', check)
+  window.addEventListener('pageshow', check)
+  check()
+}
 
 // The offer review is the answer to a form, so going back to it would ask to
 // send that form again. Its place in the history opens the request instead.
@@ -140,6 +167,12 @@ if (requestOptions) {
 
 const offerEditor = document.querySelector('.offer-editor')
 if (offerEditor) {
+  // A bilingual draft keeps both field languages when the operator switches the interface.
+  for (const language of ['en', 'da']) {
+    for (const field of document.querySelectorAll(`.offer-editor textarea[name$="_${language}"]`)) {
+      field.lang = language
+    }
+  }
   const { service_kind: service, delivery_days: delivery, one_time_dkk: setup, monthly_dkk: monthly, monthly_terms: hostingTerms, already_runs: running } = offerEditor.elements
   const appointment = offerEditor.querySelector('[data-offer-appointment]')
   const updates = offerEditor.querySelector('[data-offer-updates]')
