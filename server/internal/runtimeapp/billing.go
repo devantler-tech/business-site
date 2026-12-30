@@ -180,7 +180,9 @@ func checkNuminaKey(ctx context.Context, client *numina.Client, company string) 
 	case errors.As(err, &refused):
 		definite := refused.Status == http.StatusUnauthorized || refused.Status == http.StatusForbidden
 		return numinaKeyCheck{refusal: fmt.Sprintf("the Numina credential check returned status %d", refused.Status), definite: definite}
-	case err != nil:
+	// A partial success response cannot establish a different company or
+	// missing permissions. Keep the path closed and check again.
+	case err != nil || !numinaCompanyID.MatchString(strings.ToLower(me.Company.ID)) || me.Scopes == nil:
 		return numinaKeyCheck{refusal: "the Numina credential check failed or timed out"}
 	case strings.ToLower(me.Company.ID) != company:
 		return numinaKeyCheck{refusal: "the Numina key belongs to another company", definite: true}

@@ -62,33 +62,44 @@ func (s *Foundation) syncIntroductionCalendar(ctx context.Context, after string)
 	}
 	next := after
 	err := s.withRunLock(ctx, introductionCalendarRunLock, func(conn *pgx.Conn) error {
-		rows, err := conn.Query(ctx, `SELECT i.reservation_id
- FROM portal_appointment_introductions i
- JOIN portal_appointment_calendar_intents q USING(reservation_id,revision)
+		// Only a confirmed appointment queues an intent. Paid consultations
+		// have no introduction row. The reconciler checks the exact service
+		// consumer and its settled funding on both sides of provider I/O.
+		rows, err := conn.Query(ctx, `SELECT q.reservation_id,i.reservation_id IS NULL
+ FROM portal_appointment_calendar_intents q
+ LEFT JOIN portal_appointment_introductions i USING(reservation_id,revision)
  JOIN portal_appointment_revisions slot USING(reservation_id,revision)
  LEFT JOIN portal_appointment_introduction_cancellations c USING(reservation_id)
  LEFT JOIN portal_appointment_calendar_observations o USING(reservation_id)
  LEFT JOIN portal_appointment_calendar_attempts a USING(reservation_id)
  LEFT JOIN portal_appointment_calendar_removals d USING(reservation_id)
- WHERE q.calendar_binding=$1 AND ($2::text='' OR i.reservation_id>$2)
+ WHERE q.calendar_binding=$1 AND ($2::text='' OR q.reservation_id>$2)
+  AND (i.reservation_id IS NOT NULL OR $4)
   AND ((c.reservation_id IS NULL AND o.reservation_id IS NULL AND slot.starts_at>statement_timestamp())
    OR (c.reservation_id IS NOT NULL AND d.reservation_id IS NULL
     AND (o.outcome='created' OR (o.reservation_id IS NULL AND a.reservation_id IS NOT NULL))))
- ORDER BY i.reservation_id LIMIT $3`, s.introBooking.calendarBinding, after, introductionCalendarBatch)
+ ORDER BY q.reservation_id LIMIT $3`, s.introBooking.calendarBinding, after, introductionCalendarBatch, s.paidAppointmentsReady(ctx))
 		if err != nil {
 			return errTriageStorage
 		}
-		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		type pending struct {
+			ID   string
+			Paid bool
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowToStructByPos[pending])
 		if err != nil {
 			return errTriageStorage
 		}
 		var failures error
-		for _, id := range ids {
+		for _, item := range ids {
 			if !s.appointmentHistoryReady(ctx) {
 				return failures
 			}
-			next = id
-			failures = errors.Join(failures, reconcileAppointmentCalendar(ctx, s.pool, id, s.introCalendar, &s.introBooking.policy))
+			next = item.ID
+			if item.Paid && !s.paidAppointmentsReady(ctx) {
+				continue
+			}
+			failures = errors.Join(failures, reconcileAppointmentCalendar(ctx, s.pool, item.ID, s.introCalendar, &s.introBooking.policy))
 		}
 		if len(ids) < introductionCalendarBatch {
 			next = ""
