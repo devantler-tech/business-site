@@ -65,7 +65,7 @@ test('the delivery guide links every website add-on to instructions or an issue'
   const rows = readFileSync(new URL('../server/DELIVERY.md', import.meta.url), 'utf8').split('\n');
   for (const { id, offerings } of catalogue.addons) {
     if (!offerings.includes('website')) continue;
-    const row = rows.find(line => line.startsWith(`| \`${id}\` | `));
+    const row = rows.find(line => line.startsWith(`| \`${id}\` `));
     assert.ok(row?.includes('](') || row?.includes(']['), `Missing delivery link for ${id}`);
   }
 });

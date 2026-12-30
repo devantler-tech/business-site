@@ -71,6 +71,7 @@ chosen host. Test any agreed booking link manually pending [#492][booking].
 Set `draft` to `false`. Run the [checks][checks] and inspect [every page][look]
 on phone and desktop. When they pass, put a working HTTPS preview link under
 [Ready for review][updates]. Choose **Publish update** and check access.
+The steps for making such a link are still [open work](https://github.com/devantler-tech/business-site/issues/2169).
 
 The customer chooses **It looks right** or **Please change something** with
 details, then **Send answer**. Check **Answer received**. For corrections,
