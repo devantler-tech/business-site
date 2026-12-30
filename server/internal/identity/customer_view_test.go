@@ -32,17 +32,26 @@ import (
 var onInProduction = []string{"portal-identity", "portal-support", "portal-requests", "portal-triage", "portal-proposals",
 	"portal-proposal-sharing", "portal-proposal-acceptance", "portal-request-cancellation"}
 
-// TestOperatorCustomerViewIsTheCustomersPortal shows every customer page to a customer
+func TestOperatorCustomerViewIsTheCustomersPortal(t *testing.T) {
+	compareCustomerViews(t, 0)
+}
+
+func TestOperatorCustomerViewWithRemainingSwitches(t *testing.T) {
+	compareCustomerViews(t, 1)
+}
+
+// compareCustomerViews shows every customer page to a customer
 // and in the operator's customer view, with the same data, and compares them. The pages
 // and the switches come from the code, so a new one is compared without a change here. A
 // new action needs a step in the walk, which both must get through.
-func TestOperatorCustomerViewIsTheCustomersPortal(t *testing.T) {
+func compareCustomerViews(t *testing.T, half int) {
+	t.Helper()
 	withLaunch(t, 50)
 	v := newCustomerViews(t)
 	v.begin()
 	v.launchEnds()
 	v.finish()
-	v.compareUnderEverySwitch(v.everyKind())
+	v.compareUnderEverySwitch(v.everyKind(), half)
 	v.verifyContact()
 	for pattern := range v.todo {
 		t.Errorf("%s: the walk never got through it in both views", pattern)
@@ -1045,7 +1054,7 @@ func (v *customerViews) viewChecks(ids []string) []viewCheck {
 // compareUnderEverySwitch keeps the three complete walks. Each single switch
 // gets the pages and actions that asked about it in either language or browser,
 // plus the destinations offered by those responses with the switch off.
-func (v *customerViews) compareUnderEverySwitch(ids []string) {
+func (v *customerViews) compareUnderEverySwitch(ids []string, half int) {
 	v.t.Helper()
 	v.set(v.flags)
 	tokens := [2]string{}
@@ -1072,7 +1081,16 @@ func (v *customerViews) compareUnderEverySwitch(ids []string) {
 	if len(asked) < 10 || asked["portal-request-cancellation"] == nil {
 		v.t.Fatalf("the customer's pages asked about %d switches only", len(asked))
 	}
+	// Both fixtures discover dependencies. Alternate by position in the same
+	// sorted source list, never by map order. Even a switch outside that list
+	// belongs to exactly one half by its insertion position.
+	tested := 0
 	for flag, checks := range asked {
+		position, _ := slices.BinarySearch(v.flags, flag)
+		if position%2 != half {
+			continue
+		}
+		tested++
 		v.set(v.flags, flag)
 		var next []viewCheck
 		for _, check := range all {
@@ -1090,6 +1108,9 @@ func (v *customerViews) compareUnderEverySwitch(ids []string) {
 			})
 		}, "en")
 		v.compare(flag+" off", next[start:], tokens, nil, "en")
+	}
+	if tested == 0 {
+		v.t.Fatal("no switches checked in this half of the customer view")
 	}
 	v.set(v.flags)
 }

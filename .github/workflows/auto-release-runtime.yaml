@@ -127,7 +127,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: devantler-tech/.github/.github/workflows/create-release.yaml@8f2146f5ba6fbb3b9580503049b525965ae2c3a1
+    uses: devantler-tech/.github/.github/workflows/create-release.yaml@f737626c3e68216c0e821764177c77893d263329
     with:
       disable-issue-side-effects: true
       warn-missing-breaking-bang: true

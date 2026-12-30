@@ -1245,9 +1245,18 @@ The web signature stays the same. Notices reuse the v157 queue.
 Turning questions off hides the conversation and stops new emails. Reconcile
 existing holds from the operator view before rolling back. Keep the records.
 
-## v159 adds project activity and pauses
+## v159 reserves an order while its card payment pages are prepared
 
-Apply v159 to both stores after v158 and before deploying the runtime.
+Apply v159 to the live and practice stores before deploying the runtime.
+`portal_card_checkout_preparations` starts empty. It stores one temporary
+reservation per order, so a customer request and a recovery worker can share
+the same saved checkout pages. Reservations expire if a process stops. The
+web role can read, insert and update them. No payment is started by the
+migration.
+
+## v160 adds project activity and pauses
+
+Apply v160 to both stores after v159 and before deploying the runtime.
 The web role may execute four functions to read activity, list or change
 pauses as the maintainer and check a customer's own hold. It gets no direct
 access to `portal_work_pauses`. Project and customer records leave with
@@ -1258,9 +1267,9 @@ queue revision. It leaves the v158 candidate reader and the seven day
 wait clock unchanged. A worker needs a new lease after a pause. Continuing never
 restores a lease or settles a review, delivery or customer question.
 
-## v160 groups operator email
+## v161 groups operator email
 
-Apply v160 to both stores after v159. It adds a batch date to
+Apply v161 to both stores after v160. It adds a batch date to
 `portal_operator_mails` and creates `portal_agent_mails`. The runtime gets
 SELECT, INSERT and UPDATE on the new queue and may call the notice reader.
 Neither migration enables a setting or sends an email. Keep the migration

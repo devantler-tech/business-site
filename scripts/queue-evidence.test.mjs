@@ -36,7 +36,8 @@ function records() {
     "build-docs", "test-docs-audit-wrapper", "test-docs-npm-toolchain", "drift-check-active-projects",
     "test-repository-contracts", "test-portal-quality", "test-portal-identity", "test-tenant-admission",
     "test-portal-accessibility", "test-portal-flows (billing)", "test-portal-flows (flows)",
-    "test-portal-flows (operator)", "test-portal-flows (preview)", ...skipped,
+    "test-portal-flows (operator)", "test-portal-flows (preview)",
+    "test-portal-flows (access)", "test-portal-flows (orders)", ...skipped,
   ].map((name, i) => ({
     ...step(name), id: i + 1, run_id: 11, run_attempt: 1, workflow_name: "CI", head_sha: source, head_branch: branch,
     conclusion: skipped.includes(name) ? "skipped" : "success", steps: upload[name] ? [step(upload[name])] : [],
@@ -102,6 +103,9 @@ test("reject truncated pages, ambiguous evidence, missing jobs and failed matrix
   }
   for (const job of records().jobs.jobs) {
     const data = records();
+    const missing = records();
+    missing.jobs = page("jobs", missing.jobs.jobs.filter(item => item.name !== job.name));
+    assert.throws(() => inspect(missing), job.name);
     const changed = data.jobs.jobs.find(item => item.name === job.name);
     for (const result of ["success", "skipped", "failure", "cancelled"]) {
       if (result === job.conclusion) continue;

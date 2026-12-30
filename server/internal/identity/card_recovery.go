@@ -28,10 +28,9 @@ func (s *Foundation) runCardRecovery(ctx context.Context) {
 }
 
 // syncCardRecovery finishes what a stopped request or a failed reply left open.
-// It takes no run lock: that would keep one of the pool's few connections while
-// Stripe answers. Two replicas may therefore do the same work, and every step
-// allows it: Stripe repeats an end, a removal or a closed page without a second
-// effect, and an extra payment page is never shown and only expires.
+// It takes no run lock that would keep a connection while Stripe answers.
+// Endings and removals can be retried by more than one replica. Checkout
+// preparation reserves each order independently.
 func (s *Foundation) syncCardRecovery(ctx context.Context) error {
 	if !s.cardBillingReady(ctx) {
 		return nil
