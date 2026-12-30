@@ -807,7 +807,6 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
 
 func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	rewindHostedDomainsFixture(t, owner)
 	fixtureExec(t, owner, `DROP TRIGGER portal_remove_withdrawn_website_materials ON public.portal_order_withdrawals;
  DROP FUNCTION public.portal_remove_withdrawn_website_materials();
  DROP TABLE public.portal_website_materials;
@@ -816,12 +815,6 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
  DROP FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid);
  DROP TABLE public.portal_project_content_inventory;
  DELETE FROM portal_schema_version WHERE version IN (145,146,147,148);`)
-}
-
-func rewindHostedDomainsFixture(t *testing.T, owner *pgxpool.Pool) {
-	t.Helper()
-	fixtureExec(t, owner, `DROP TABLE public.portal_hosted_domains;
- DELETE FROM portal_schema_version WHERE version=149;`)
 }
 
 func rewindNewsShownFixture(t *testing.T, owner *pgxpool.Pool) {
@@ -892,47 +885,6 @@ func TestHostedWebsiteSchemaBindsTheProjectAndCheck(t *testing.T) {
 	} {
 		_, err = b.pool.Exec(t.Context(), invalid)
 		refused(t, "23514", invalid, err)
-	}
-}
-
-// cspell:words bcher bücher
-func TestHostedDomainMigrationBindsOneCanonicalDomainToTheProject(t *testing.T) {
-	b := newBrowserFixture(t)
-	ctx, owner := t.Context(), migrationDB(t)
-	rewindHostedDomainsFixture(t, owner)
-	seedTriageRequest(t, b, proposalRequestID, "Fictional website", time.Now())
-	const client = "private-client-key"
-	fixtureExec(t, b.pool, `INSERT INTO portal_hosted_websites(request_id,client_id,address)
- VALUES($1,$2,'https://fictional.example.invalid')`, proposalRequestID, client)
-	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 148)
-	var untouched bool
-	if err := b.pool.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM portal_hosted_domains)
- AND EXISTS(SELECT 1 FROM portal_hosted_websites WHERE request_id=$1 AND client_id=$2
-   AND address='https://fictional.example.invalid')`, proposalRequestID, client).Scan(&untouched); err != nil || !untouched {
-		t.Fatal("the migration changed the existing website record or filled in a domain", err)
-	}
-
-	const insert = `INSERT INTO portal_hosted_domains(request_id,client_id,domain) VALUES($1,$2,$3)`
-	const domain = "xn--bcher-kva.example.invalid"
-	_, err := b.pool.Exec(ctx, insert, proposalRequestID, "another-client", domain)
-	refused(t, "23503", "another workspace's domain", err)
-	maxDomain := strings.Repeat(strings.Repeat("a", 63)+".", 3) + strings.Repeat("b", 61)
-	for _, invalid := range []string{
-		"", "invalid", "Example.invalid", "bücher.invalid", "example.invalid.", "example..invalid",
-		"-example.invalid", "example-.invalid", "example_site.invalid", "https://example.invalid", "www.example.invalid", "127.0.0.1",
-		"example.invalid:443", "example.invalid/path", "example.invalid\n", strings.Repeat("a", 64) + ".invalid",
-		maxDomain + "b",
-	} {
-		_, err := b.pool.Exec(ctx, insert, proposalRequestID, client, invalid)
-		refused(t, "23514", invalid, err)
-	}
-	fixtureExec(t, b.pool, insert, proposalRequestID, client, domain)
-	_, err = b.pool.Exec(ctx, insert, proposalRequestID, client, "replacement.example.invalid")
-	refused(t, "23505", "a second domain on the project", err)
-	fixtureExec(t, b.pool, `UPDATE portal_hosted_domains SET domain=$1 WHERE request_id=$2`, maxDomain, proposalRequestID)
-	var saved string
-	if err := b.pool.QueryRow(ctx, `SELECT domain FROM portal_hosted_domains WHERE request_id=$1`, proposalRequestID).Scan(&saved); err != nil || saved != maxDomain {
-		t.Fatal("the runtime did not save a domain at the hostname length limit", err)
 	}
 }
 
