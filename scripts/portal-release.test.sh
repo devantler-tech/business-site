@@ -6,7 +6,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 yq -o=json '.jobs.portal' publish-runtime.yaml | jq -e '
   .needs==["admit","verify"] and .uses=="$/.github/workflows/check-signed-in-portal.yaml" and
-  .permissions=={"contents":"read","packages":"read"} and .with.version=="${{ needs.admit.outputs.version }}"
+  .permissions=={"actions":"read","contents":"read","packages":"read"} and .with.version=="${{ needs.admit.outputs.version }}"
 ' >/dev/null
 yq -o=json '.' check-signed-in-portal.yaml | jq -e '
   .on.workflow_call.inputs.version.required and .jobs.check.needs=="changes" and

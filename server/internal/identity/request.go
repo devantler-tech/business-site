@@ -312,7 +312,8 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	cursor := `AND ($6='' OR q.submitted_at<$7 OR (q.submitted_at=$7 AND q.id>$6))`
 	order := ` ORDER BY q.submitted_at DESC,q.id`
 	position := selection.position
-	if selection.home {
+	switch {
+	case selection.home:
 		// New changes belong under their project. A hosting order still
 		// belongs on Home even if someone closed the original request.
 		live := "false"
@@ -321,10 +322,10 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 			order = " ORDER BY " + live + " DESC,q.submitted_at DESC,q.id"
 		}
 		cursor += " AND q.project_order_id IS NULL AND (c.request_id IS NULL OR " + live + ")"
-	} else if selection.projectOrder != "" {
+	case selection.projectOrder != "":
 		// A project's open features fit on one page. Show the oldest first.
 		order = ` ORDER BY q.submitted_at,q.id`
-	} else if position.Newer {
+	case position.Newer:
 		cursor = `AND (q.submitted_at>$7 OR (q.submitted_at=$7 AND q.id<$6))`
 		order = ` ORDER BY q.submitted_at,q.id DESC`
 	}
