@@ -22,10 +22,13 @@ must say `enabled` and the repository variable `RUNTIME_PUBLICATION_ENABLED` mus
 Then set `RUNTIME_AUTO_RELEASE_ENABLED=true` under Settings → Secrets and variables → Actions
 → Variables. Leaving it unset or setting it to `false` keeps starts manual.
 
-**To pause**, set `RUNTIME_RELEASE_PAUSED=true` and let queued and running releases finish before
-starting maintenance. Set it to `false` or remove it to resume. Leave the publication switch
-alone so that existing tags can finish. No new push is needed. The schedule checks every ten
-minutes. GitHub can delay or miss a check.
+**To reserve production**, use the [production reservation](https://github.com/devantler-tech/platform/issues/9008).
+Scheduled releases defer when the issue is open or unreadable, including at the final handoff.
+Let queued and running releases finish before starting maintenance.
+
+**To pause the website schedule separately**, set `RUNTIME_RELEASE_PAUSED=true`. Set it to `false`
+or remove it to resume. Leave the publication switch enabled so that existing tags can finish.
+No new push is needed. The schedule checks every ten minutes. GitHub can delay or miss a check.
 
 - **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits during the
   backup from 03:00 until 05:30 Copenhagen time, including in summer. If GitHub delays an

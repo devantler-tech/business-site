@@ -14,6 +14,22 @@ defer() {
   exit 1
 }
 
+check_production_reservation() {
+  local state
+  # This is a public issue. Read it without the website job's token.
+  state="$(curl --silent --show-error --fail --max-time 10 \
+    --header 'Accept: application/vnd.github+json' \
+    --header 'Cache-Control: no-cache' \
+    https://api.github.com/repos/devantler-tech/platform/issues/9008 |
+    jq -er 'select(.number == 9008 and (has("pull_request") | not)) | .state')" ||
+    defer 'production reservation is unreadable'
+  case "$state" in
+    closed) ;;
+    open) defer 'production is reserved' ;;
+    *) defer 'production reservation is unreadable' ;;
+  esac
+}
+
 # Use the runner's Copenhagen time, including both changes of the UTC offset.
 check_clock() {
   local now
@@ -33,6 +49,7 @@ case "$GITHUB_EVENT_NAME/$1" in
 schedule/select | schedule/confirm)
   [[ "${RUNTIME_AUTO_RELEASE_ENABLED:-}" == true && "${RUNTIME_RELEASE_PAUSED:-false}" == false &&
     "${RUNTIME_PUBLICATION_ENABLED:-}" == true ]] || defer 'off or paused'
+  if [[ "$1" == select ]]; then check_production_reservation; fi
   ;;
 workflow_dispatch/confirm) ;;
 *) exit 1 ;;
@@ -62,6 +79,7 @@ while :; do
     ' >/dev/null
   check_clock
   if [[ "$waiting" == false ]]; then
+    if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then check_production_reservation; fi
     echo "confirmed-attempt=${GITHUB_RUN_ATTEMPT:?}" >>"$GITHUB_OUTPUT"
     exit 0
   fi

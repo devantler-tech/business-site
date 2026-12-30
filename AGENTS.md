@@ -135,9 +135,11 @@ stable version. It takes the newest signed commit on `main` once its own push CI
 Several merges can ship together. Keep work that has to wait behind a switch that is off or
 in a pull request labelled `blocked`. Keep the dates on scheduled content.
 
-Set the repository variable `RUNTIME_RELEASE_PAUSED=true` before server work. Let work already
-in the queue finish. Set it to `false` afterwards. The next check picks up outstanding work,
-including changes held during the 03:00–05:30 Copenhagen backup. Leave
+Scheduled releases check the [production reservation](https://github.com/devantler-tech/platform/issues/9008)
+when selecting a commit and again before handing it to the release job. They wait while the issue
+is open or unreadable. Let queued and running releases finish before starting server work.
+To pause the website separately, set `RUNTIME_RELEASE_PAUSED=true`, then set it to `false` to resume.
+The next check picks up outstanding work, including changes held during the 03:00–05:30 Copenhagen backup. Leave
 `RUNTIME_PUBLICATION_ENABLED=true` for publication.
 
 1. Watch `publish-runtime.yaml` and check its receipt for the source and version. Production
