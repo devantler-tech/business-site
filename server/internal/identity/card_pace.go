@@ -133,18 +133,28 @@ func (s *Foundation) SyncCardPace(ctx context.Context) error {
 	return errors.Join(result, s.syncCardPaceReversions(ctx, cfg))
 }
 
+// beginCardPace holds the candidate's request until the worker is done with it.
+func (s *Foundation) beginCardPace(ctx context.Context, candidate cardPaceCandidate) (pgx.Tx, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, errTriageStorage
+	}
+	if err := lockProposalRequest(ctx, tx, candidate.Request); err != nil {
+		rollbackProposalWrite(ctx, tx)
+		return nil, err
+	}
+	return tx, nil
+}
+
 // confirmSupersededPace records an earlier change that Stripe applied while its
 // reply was lost. The change that replaced it then starts from the bill Stripe
 // really has, and an invoice with the earlier change can still be matched.
 func (s *Foundation) confirmSupersededPace(ctx context.Context, cfg *CardBilling, candidate cardPaceCandidate) error {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.beginCardPace(ctx, candidate)
 	if err != nil {
-		return errTriageStorage
-	}
-	defer rollbackProposalWrite(ctx, tx)
-	if err := lockProposalRequest(ctx, tx, candidate.Request); err != nil {
 		return err
 	}
+	defer rollbackProposalWrite(ctx, tx)
 	var subscription string
 	var waiting []string
 	err = tx.QueryRow(ctx, `SELECT i.subscription_id,array_agg(i.change_id) FROM portal_card_pace_intents i
@@ -220,14 +230,11 @@ func (s *Foundation) applyCardPace(ctx context.Context, cfg *CardBilling, candid
 func (s *Foundation) changeDueCardPace(ctx context.Context, candidate cardPaceCandidate, query string, args func() []any, applied string,
 	change func(pgx.Tx, projectOrder) (bool, error),
 ) error {
-	tx, err := s.pool.Begin(ctx)
+	tx, err := s.beginCardPace(ctx, candidate)
 	if err != nil {
-		return errTriageStorage
-	}
-	defer rollbackProposalWrite(ctx, tx)
-	if err := lockProposalRequest(ctx, tx, candidate.Request); err != nil {
 		return err
 	}
+	defer rollbackProposalWrite(ctx, tx)
 	var due cardPaceCandidate
 	err = tx.QueryRow(ctx, query, args()...).Scan(&due.Order, &due.Request, &due.Workspace, &due.Change)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && due != candidate {
