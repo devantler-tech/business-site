@@ -310,6 +310,8 @@ The issue was so well-structured that Copilot could follow it as a specification
 
 ## Real-World Impact
 
+### Personal Projects (KSail)
+
 For [KSail](https://github.com/devantler-tech/ksail), my tool for creating, maintaining and operating
 Kubernetes clusters with ease, this workflow has been invaluable. When I notice something that needs
 improvement, I can quickly generate a detailed issue without interrupting my flow. The AI understands the Go
