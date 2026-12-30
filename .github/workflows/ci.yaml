@@ -287,6 +287,11 @@ jobs:
         run: bash scripts/runtime-verification.test.sh
       - name: Verify default-off release authority and immutable caller wiring
         run: bash scripts/runtime-publisher-contract.test.sh
+      - name: Verify automatic releases and portal checks
+        run: |
+          bash scripts/runtime-admission.test.sh
+          bash scripts/runtime-release-start.test.sh
+          bash scripts/portal-release.test.sh
 
   # Tool installation and quality observers have no database dependency.
   test-portal-quality:
@@ -939,6 +944,8 @@ jobs:
     with:
       flavor: cupcake
       validate-workflow-queues: true
+      use-current-actionlint: true
+      use-current-zizmor: true
       # This one still has old findings (#1405). Every other linter must be clean. Remove
       # it when its findings are gone; the check gives a notice when they are.
       linters-with-open-findings: TYPESCRIPT_STANDARD

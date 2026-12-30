@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Exercise the actual release range and issue writer without contacting GitHub.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.github/workflows"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+yq -o=json '.jobs.portal' publish-runtime.yaml | jq -e '
+  .needs==["admit","verify"] and .uses=="$/.github/workflows/check-signed-in-portal.yaml" and
+  .permissions=={"contents":"read","packages":"read"} and .with.version=="${{ needs.admit.outputs.version }}"
+' >/dev/null
+yq -o=json '.' check-signed-in-portal.yaml | jq -e '
+  .on.workflow_call.inputs.version.required and .jobs.check.needs=="changes" and
+  (.jobs.check.if | contains("needs.changes.outputs.portal")) and
+  .jobs.check.steps[-1].env.VERSION=="${{ inputs.version }}"
+' >/dev/null
+yq -o=json '.' report-portal-failure.yaml | jq -e '
+  (.on|keys)==["schedule"] and .permissions=={} and
+  .jobs.report.permissions=={"issues":"write","actions":"read"} and (.jobs.report.steps|length)==1
+' >/dev/null
+yq -r '.jobs.changes.steps[-1].run' check-signed-in-portal.yaml >"$work/range"
+yq -r '.jobs.report.steps[0].run' report-portal-failure.yaml >"$work/report"
+cd "$work"
+git init -q
+git config user.name Fixture
+git config user.email test@example.org
+git config commit.gpgSign false
+export VERSION=1.0.0 GITHUB_REF=refs/tags/v1.0.0 GITHUB_OUTPUT="$work/output" GITHUB_SHA
+
+# Build a history with a server change that is not the final commit of its release.
+change() {
+  echo changed >>"$1"
+  git add "$1"
+  git commit -qm change
+  GITHUB_SHA="$(git rev-parse HEAD)"
+}
+range_is() {
+  : >"$GITHUB_OUTPUT"
+  bash -eo pipefail range
+  [[ "$(cat "$GITHUB_OUTPUT")" == "$1" ]]
+}
+mkdir server
+change README.md
+range_is portal=true
+git tag v0.9.0
+change README.md
+range_is ''
+change server/main.go
+git tag v1.0.0-rc1
+git tag identity-9.9.9
+change README.md
+git tag v1.0.0
+range_is portal=true
+if VERSION=2.0.0 bash -eo pipefail range; then exit 1; fi
+VERSION=1.0.1 GITHUB_REF=refs/tags/v1.0.1
+change portal-copy.ts
+range_is portal=true
+
+# Reject unrelated runs and issue lookalikes. Update the same issue even after it was closed.
+export GITHUB_REPOSITORY=devantler-tech/business-site GITHUB_SERVER_URL=https://github.com
+cat >gh <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+case "$*" in
+*"publish-runtime.yaml/runs?event=release&per_page=20"*)
+  jq -n --arg event "${EVENT:-release}" --arg result "${RESULT:-failure}" --argjson attempt "${CURRENT:-2}" \
+    '{workflow_runs:[{event:$event,conclusion:$result,path:".github/workflows/publish-runtime.yaml",
+      id:123,run_attempt:$attempt,head_branch:"v1.0.1"}]}'
+  ;;
+*"issues?state=all"*) cat issues ;;
+*"runs/123/attempts/1/jobs"*) echo '{"jobs":[]}' ;;
+*"runs/123/attempts/2/jobs"*)
+  jq -n --arg name "${JOB:-Portal / Walk the signed-in portal}" '{jobs:[{name:$name,conclusion:"failure"}]}' ;;
+*"api -X POST "* | *"api -X PATCH "*) echo "$*" >>writes ;;
+*) exit 1 ;;
+esac
+MOCK
+chmod +x gh
+export PATH="$work:$PATH"
+fixture() {
+  jq -n --arg author "$1" --arg attempt "$2" '[[{}],[{
+    user:{login:$author},title:"Signed-in portal check failed",number:7,state:"closed",
+    body:("<!-- portal failure 123 "+$attempt+" -->")
+  }]]' >issues
+}
+fixture visitor 1
+JOB=verify bash -eo pipefail report
+EVENT=pull_request bash -eo pipefail report
+CURRENT=1 RESULT=success bash -eo pipefail report
+[[ ! -e writes ]]
+CURRENT=3 RESULT=success bash -eo pipefail report
+grep -q 'POST .*issues .*title=Signed-in portal check failed' writes
+grep -q 'v1.0.1' writes
+grep -q '/runs/123/attempts/2' writes
+fixture 'github-actions[bot]' 1
+bash -eo pipefail report
+grep -q 'PATCH .*issues/7 -f state=open' writes
+fixture 'github-actions[bot]' 2
+sed -i 's/Signed-in portal check failed/Investigating the failure/' issues
+bash -eo pipefail report
+[[ "$(grep -c '^api -X' writes)" == 2 ]]
+echo 'Portal release range, version and single failure issue passed.'

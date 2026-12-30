@@ -58,14 +58,21 @@ standards, bilingual content, the project catalogue, CV and build-time previews.
 canonical repository contract. Backend contributors must also follow the
 [portal runtime guide](server/README.md) and its own instructions.
 
-## Publication is separate from a source change
+## How a change goes live
 
-The devantler-tech platform serves devantler.tech from this repository's signed runtime image;
-GitHub Pages is retired. CI builds, tests and signs that image on every main push. A runtime
-release, started with [`release-runtime.yaml`](.github/workflows/release-runtime.yaml) and
-published by [`publish-runtime.yaml`](.github/workflows/publish-runtime.yaml), verifies it and
-hands it to the platform; releasing requires `RUNTIME_PUBLICATION_ENABLED=true`. The
-[runtime package guide](deploy/README.md) covers the release checks.
+CI builds, tests and signs the runtime on every push to `main`. With
+`RUNTIME_AUTO_RELEASE_ENABLED=true`, the [automatic release](.github/workflows/auto-release-runtime.yaml)
+checks every ten minutes for a new `feat` or `fix`. It waits for the newest commit to pass CI.
+One version can include several merges. The [publisher](.github/workflows/publish-runtime.yaml)
+verifies the image and hands it to the platform. Server and portal changes get a signed-in
+check against that version.
+
+Automatic starts are off by default. Set `RUNTIME_RELEASE_PAUSED=true` to pause them and
+`false` to resume. The next check catches up after a pause or the nightly backup.
+[Manual releases](.github/workflows/release-runtime.yaml) remain available either way.
+Both paths require `RUNTIME_PUBLICATION_ENABLED=true`. See the
+[release guide](docs/README.md#when-a-release-gets-stuck) and
+[runtime package guide](deploy/README.md).
 
 A source merge or preview artifact is not publication evidence. Operators check the
 [runtime release](https://github.com/devantler-tech/business-site/releases) and the

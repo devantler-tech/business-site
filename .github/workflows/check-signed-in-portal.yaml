@@ -2,9 +2,14 @@
 name: Check - Signed-In Portal
 # Walks the released portal as made-up people, together with the real sign-in broker
 # and sign-in service, in the versions and with the settings production uses. It runs
-# on a closed network, so it can never reach production. It gates nothing: start it
-# by hand when a change needs that evidence. See server/CUSTOMER-IDENTITY.md.
+# on a closed network, so it can never reach production. The publisher calls it
+# after verification. You can also run it by hand. See server/CUSTOMER-IDENTITY.md.
 "on":
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       version:
@@ -18,13 +23,45 @@ name: Check - Signed-In Portal
 
 concurrency:
   group: "signed-in-portal-${{ github.ref }}"
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'release' }}
 
 permissions: {}
 
 jobs:
+  changes:
+    name: Look for portal changes
+    if: ${{ github.event_name == 'release' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      portal: ${{ steps.range.outputs.portal }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare with the last stable version on this history
+        id: range
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF" == "refs/tags/v$VERSION" ]]
+          previous="$(git tag --merged "$GITHUB_SHA" --sort=-version:refname |
+            awk -v current="v$VERSION" '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && $0 != current' | sed -n '1p')"
+          if [[ -n "$previous" ]]; then
+            files="$(git diff --name-only "$previous" "$GITHUB_SHA" -- server/ '*portal*')"
+            [[ -n "$files" ]] || exit 0
+          fi
+          echo 'portal=true' >>"$GITHUB_OUTPUT"
+
   check:
     name: Walk the signed-in portal
+    needs: changes
+    if: ${{ !cancelled() && !failure() && (github.event_name != 'release' || needs.changes.outputs.portal == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
