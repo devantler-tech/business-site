@@ -71,7 +71,8 @@ type offeringCatalogue struct {
 	Offerings      []publishedOffering `json:"offerings"`
 	Hosting        map[string]string   `json:"hosting"`
 	PaceHosting    map[string]string   `json:"paceHosting"`
-	HostingEnd     map[string]string   `json:"hostingEnd"` // our notice and the handover, which the terms leave to the offer
+	ProjectStop    map[string]string   `json:"projectStop"` // what the customer gets when we have to stop a project early
+	HostingEnd     map[string]string   `json:"hostingEnd"`  // our notice and the handover, which the terms leave to the offer
 	VAT            map[string]string   `json:"vat"`
 	LaunchDiscount *launchOffer        `json:"launchDiscount"`
 	Consultation   map[string]string   `json:"consultation"`
@@ -97,6 +98,9 @@ func mustOfferings(raw []byte) offeringCatalogue {
 		panic("identity: invalid add-ons in embedded offerings")
 	}
 	for _, lang := range []string{"en", "da"} {
+		if c.ProjectStop[lang] == "" {
+			panic("identity: missing project stop terms in embedded offerings")
+		}
 		if c.HostingEnd[lang] == "" {
 			panic("identity: missing hosting end terms in embedded offerings")
 		}
@@ -132,7 +136,7 @@ func generatedProposal(product, title, lang string, paceOffer bool) (projectProp
 		}
 		return projectProposal{
 			Scope:        t.Title + ": " + strings.TrimSpace(title) + "\n\n" + t.Description,
-			Deliverables: "- " + strings.Join(t.Includes, "\n- ") + "\n- " + offerings.HostingEnd[lang],
+			Deliverables: "- " + strings.Join(t.Includes, "\n- ") + "\n- " + offerings.ProjectStop[lang] + "\n- " + offerings.HostingEnd[lang],
 			Currency:     "DKK",
 			OneTimeMinor: o.SetupDKK * 100,
 			MonthlyMinor: o.MonthlyDKK * 100,
