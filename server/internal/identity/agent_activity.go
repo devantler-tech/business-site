@@ -117,9 +117,9 @@ func projectApprovalWords(lang string) string {
 		"Du godkender projektet, når du deler tilbuddet. Kunden vælger selv, om de vil acceptere det.")
 }
 
-func (d triagePageData) PendingProject() string {
-	if d.Agents != nil && d.SharingEnabled && d.CanEditOffer() && d.Visibility.Active == 0 && d.Requests[0].ProjectOrder == "" {
-		return projectApprovalWords(d.Lang)
+func (p triagePageData) PendingProject() string {
+	if p.Agents != nil && p.SharingEnabled && p.CanEditOffer() && p.Visibility.Active == 0 && p.Requests[0].ProjectOrder == "" {
+		return projectApprovalWords(p.Lang)
 	}
 	return ""
 }
