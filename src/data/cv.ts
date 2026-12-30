@@ -54,7 +54,7 @@ export interface Cv {
 }
 
 export const cv: Cv = {
-  updated: '2026-10-29',
+  updated: '2026-12-30',
   name: 'Nikolai Emil Damm',
   title: 'Senior Platform, AI and DevEx Engineer',
   location: 'Funen, Denmark',
@@ -80,11 +80,7 @@ export const cv: Cv = {
       organisation: 'TV 2 Denmark',
       location: 'Odense',
       period: 'Jun 2025 — Present',
-      summary:
-        "I improve the developer experience for TV 2 Denmark's product teams — working closely with them to find where they get stuck, and with other enabling teams to keep our tools aligned with the wider organization.",
-      highlights: [
-        'In May 2026 the team was renamed from Developer Tooling to Development Platform, as the remit grew past internal tooling to cover running and securing software too.'
-      ]
+      summary: 'Developer experience and platform engineering.'
     },
     {
       title: 'Platform Engineer and Open Source Community Facilitator',
