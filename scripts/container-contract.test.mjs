@@ -376,7 +376,7 @@ function assertCI(w) {
   assert.ok(publish, 'Publication must be inside the successful CI chain, not a privileged workflow_run.');
   assert.deepEqual(publish.needs, publicationValidators);
   // The whole-repository scan judges pull requests. A push to main publishes what they already checked.
-  const required = [...publicationValidators, 'lint-repository', 'publish-container'];
+  const required = [...publicationValidators, 'portal-coverage', 'lint-repository', 'publish-container'];
   assert.deepEqual(w.jobs.status.needs, required);
   assert.deepEqual(Object.keys(w.jobs).sort(), [...required, 'status'].sort());
   assert.equal(w.jobs['lint-repository'].if, "github.event_name == 'pull_request'");

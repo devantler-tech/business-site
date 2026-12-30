@@ -30,7 +30,7 @@ function records() {
     path: ".github/workflows/ci.yaml", workflow_id: 377703496, head_branch: branch,
     head_sha: source, head_commit: { id: source }, repository: { ...repo }, head_repository: { ...repo },
   };
-  const skipped = ["queue", "audit-docs", "Lint the whole repository", "publish-container"];
+  const skipped = ["queue", "audit-docs", "portal-coverage", "Lint the whole repository", "publish-container"];
   const jobs = [
     "changes", "test-combined-runtime", "test-production-runtime", "CI - Required Checks",
     "build-docs", "test-docs-audit-wrapper", "test-docs-npm-toolchain", "drift-check-active-projects",
