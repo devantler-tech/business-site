@@ -111,8 +111,9 @@ const returnedCardMoney = `refunds AS (
 //     is returned. A dispute ends neither line before it is lost: an inquiry moves no
 //     money, and a won dispute gives it back.
 //   - subscription: monthly billing has ended here, but Stripe has not confirmed it.
-//   - pace-end: Stripe billed Pace after its end. Only the excess goes back. A withdrawal
-//     from a later Pace has its own line, because the customer can owe for work done.
+//   - pace-end: Stripe billed Pace after its end. Only the excess goes back. The months up
+//     to a withdrawal from a later Pace have their own line on the request, because the
+//     customer can owe for work done. Every month after it goes back in full.
 //
 // The one-row tables are read as subqueries, not joined: they are too small to get
 // statistics, and the planner then expects so many joined rows that PostgreSQL spends
@@ -151,7 +152,8 @@ const paymentAttentionRows = `WITH orders AS (
  WHERE o.collection='card' AND o.withdrawn_at IS NULL AND c.period<>'acceptance' AND c.state='settled'
  AND EXISTS (SELECT 1 FROM portal_pace_agreements p WHERE p.order_id=o.id AND p.addon_id='pace-none' AND to_char(p.effective_month,'YYYY-MM')<=c.period
   AND NOT EXISTS (SELECT 1 FROM portal_pace_agreements n JOIN portal_pace_withdrawals w ON w.change_id=n.id
-   WHERE n.order_id=o.id AND n.accepted_at>p.accepted_at AND to_char(n.effective_month,'YYYY-MM')<=c.period))
+   WHERE n.order_id=o.id AND n.accepted_at>p.accepted_at AND to_char(n.effective_month,'YYYY-MM')<=c.period
+    AND to_char(w.withdrawn_at AT TIME ZONE 'UTC','YYYY-MM')>=c.period))
  AND price.addon_id IS NULL AND c.gross_minor>price.gross_minor+coalesce(r.minor,0)
  UNION ALL
  SELECT 'subscription',o.*,c.subscription_id,CASE WHEN o.withdrawn_at IS NULL THEN to_char(o.last_month,'YYYY-MM') ELSE '' END,0,'',false,false,false,''

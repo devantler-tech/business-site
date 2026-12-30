@@ -179,8 +179,8 @@ func TestCardPaceLateEndFundsTheBillStripeIssued(t *testing.T) {
 }
 
 // A customer can end Pace, order it again and withdraw. The customer can then owe for
-// the work done, so only the withdrawal says what goes back.
-func TestCardPaceWithdrawalAfterAnEarlierEndHasOneRefundLine(t *testing.T) {
+// the month of the withdrawal, but not for a later one that Stripe still billed.
+func TestCardPaceWithdrawalAfterAnEarlierEndRefundsOnlyLaterMonthsInFull(t *testing.T) {
 	b, _, clock, start, order := startedCardPaceFixture(t)
 	payFixtureMonth(t, b, clock, order, start, 62500)
 	submitPaceChange(t, b, paceInvoiceForm(t, b, endPaceID))
@@ -192,15 +192,23 @@ func TestCardPaceWithdrawalAfterAnEarlierEndHasOneRefundLine(t *testing.T) {
 	syncCardPaceTwice(t, b)
 	payFixtureMonth(t, b, clock, order, again, 62500)
 	withdrawFixturePace(t, b)
-	// The refund check uses the database clock, not the simulated renewals.
+	later := again.AddDate(0, 1, 0)
+	payFixtureMonth(t, b, clock, order, later, 62500)
+	// The refund check uses the database clock, so every simulated month moves into the past.
 	owner := migrationDB(t)
-	fixtureExec(t, owner, `WITH shift AS (SELECT clock_timestamp()-interval '2 seconds'-max(accepted_at) AS by FROM portal_pace_agreements)
- UPDATE portal_pace_agreements SET accepted_at=accepted_at+shift.by,early_start_at=early_start_at+shift.by FROM shift`)
-	fixtureExec(t, owner, `UPDATE portal_pace_withdrawals SET withdrawn_at=clock_timestamp()-interval '1 second'`)
+	fixtureExec(t, owner, `DELETE FROM portal_invoice_mails`)
+	for _, move := range []string{
+		"portal_pace_agreements SET accepted_at=accepted_at-interval '5 months',early_start_at=early_start_at-interval '5 months',effective_month=effective_month-interval '5 months'",
+		"portal_pace_withdrawals SET withdrawn_at=withdrawn_at-interval '5 months'",
+		"portal_order_charges SET (period,identity)=(SELECT p,'portal-'||order_id||'-'||p FROM to_char(to_date(period,'YYYY-MM')-interval '5 months','YYYY-MM') p) WHERE period<>'acceptance'",
+	} {
+		fixtureExec(t, owner, "UPDATE "+move)
+	}
 	if !strings.Contains(operatorFixturePage(t, b), "Refund what was paid for Pace beyond the work done") {
 		t.Error("the operator is not told about the withdrawal")
 	}
-	if strings.Contains(operatorInbox(t, b, "en"), "Refund 500 DKK for Pace") {
-		t.Error("the operator is told to refund work the customer owes for")
+	inbox := operatorInbox(t, b, "en")
+	if strings.Count(inbox, "Refund 500 DKK for Pace") != 1 || !strings.Contains(inbox, "in_plan_renewal_"+later.Format("200601")) {
+		t.Error("want one full refund, for the month after the withdrawal")
 	}
 }
