@@ -22,4 +22,6 @@ node web/tests/check-feed-output.mjs enabled
 node web/tests/check-discovery-output.mjs enabled
 node web/tests/discovery-output-controls.mjs
 node web/tests/check-snapshot-builds.mjs
-bash scripts/check-svelte-company.sh
+if [[ ${1:-} != --frontend-only ]]; then
+  bash scripts/check-svelte-company.sh
+fi

@@ -32,6 +32,7 @@ const containerExample = examples.find(example => example.includes('docker build
 const mainPushCondition = "github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'devantler-tech/business-site'";
 const skippableValidators = [
   'build-docs',
+  'test-svelte-company',
   'audit-docs',
   'test-docs-audit-wrapper',
   'test-docs-npm-toolchain',
@@ -339,7 +340,7 @@ function assertCI(w) {
     assert.equal(job.needs, 'queue');
     assert.ok(!job['continue-on-error']);
   }
-  const filters = ['docs', 'docs-deps', 'docs-audit-contract', 'docs-npm-toolchain', 'active-projects'];
+  const filters = ['docs', 'docs', 'docs-deps', 'docs-audit-contract', 'docs-npm-toolchain', 'active-projects'];
   for (const [i, name] of skippableValidators.entries()) {
     assert.equal(w.jobs[name].if, '${{ ' + miss + " && needs.changes.outputs." + filters[i] + " == 'true' }}");
     assert.deepEqual(w.jobs[name].needs, ['changes', 'queue']);
@@ -395,6 +396,7 @@ test('CI must exercise and retain the actual container before distribution', asy
     w => { w.jobs.queue.outputs.evidence = 'unchecked'; },
     w => { w.jobs.queue.if = 'true'; },
     w => { w.jobs['build-docs'].if = 'false'; },
+    w => { w.jobs['test-svelte-company'].if = 'false'; },
     w => { w.jobs['test-portal-quality'].if = 'false'; },
     w => { w.jobs['test-portal-quality']['continue-on-error'] = true; },
     w => { w.jobs['test-combined-runtime'].needs = ['test-portal-identity']; },

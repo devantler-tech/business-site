@@ -124,19 +124,21 @@ jobs:
 
   build-docs:
     needs: [changes, queue]
-    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs == 'true' }}
+    if: &docs-changed ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     env:
       LC_ALL: C
     steps:
-      - name: Checkout
+      - &docs-checkout
+        name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Setup Node.js
+      - &docs-node
+        name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -147,17 +149,19 @@ jobs:
       - name: Verify lockfile with older supported npm
         working-directory: .
         run: npx --yes --package=npm@11.4.2 npm ci --ignore-scripts
-      - name: Install dependencies
+      - &docs-install
+        name: Install dependencies
         working-directory: .
         run: npm ci
       - name: Verify candidate frontend lockfile with older supported npm
         working-directory: web
         run: npx --yes --package=npm@11.4.2 npm ci --ignore-scripts
-      - name: Install candidate frontend dependencies
+      - &docs-web-install
+        name: Install candidate frontend dependencies
         working-directory: web
         run: npm ci
-      - name: Verify the Svelte frontend and independent business settings
-        run: bash scripts/check-svelte-frontend.sh
+      - name: Verify the Svelte frontend
+        run: bash scripts/check-svelte-frontend.sh --frontend-only
       - name: Verify native content and publication refusals
         run: |
           node --test scripts/public-build.test.mjs scripts/public-build-contract.test.mjs scripts/package-profile-contract.test.mjs scripts/scheduled-site.test.mjs
@@ -214,6 +218,23 @@ jobs:
           path: dist
           if-no-files-found: error
           retention-days: 7
+
+  # The company builds write the same output directories as the preview.
+  test-svelte-company:
+    needs: [changes, queue]
+    if: *docs-changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      LC_ALL: C
+    steps:
+      - *docs-checkout
+      - *docs-node
+      - *docs-install
+      - *docs-web-install
+      - name: Verify independent business settings
+        run: bash scripts/check-svelte-company.sh
 
   audit-docs:
     needs: [changes, queue]
@@ -1138,6 +1159,7 @@ jobs:
       - changes
       - queue
       - build-docs
+      - test-svelte-company
       - audit-docs
       - test-docs-audit-wrapper
       - test-docs-npm-toolchain
@@ -1172,6 +1194,7 @@ jobs:
                 needs.test-production-runtime.result == 'success' &&
                 needs.test-portal-accessibility.result == 'success') && 'success' || 'failure' }}
             ${{ needs.build-docs.result }}
+            ${{ needs.test-svelte-company.result }}
             ${{ needs.audit-docs.result }}
             ${{ needs.test-docs-audit-wrapper.result }}
             ${{ needs.test-docs-npm-toolchain.result }}
@@ -1209,6 +1232,7 @@ jobs:
       - changes
       - queue
       - build-docs
+      - test-svelte-company
       - audit-docs
       - test-docs-audit-wrapper
       - test-docs-npm-toolchain
@@ -1230,6 +1254,7 @@ jobs:
       needs.queue.result == 'success' &&
       ((needs.queue.outputs.evidence == '' &&
         contains(fromJSON('["success","skipped"]'), needs.build-docs.result) &&
+        contains(fromJSON('["success","skipped"]'), needs.test-svelte-company.result) &&
         contains(fromJSON('["success","skipped"]'), needs.audit-docs.result) &&
         contains(fromJSON('["success","skipped"]'), needs.test-docs-audit-wrapper.result) &&
         contains(fromJSON('["success","skipped"]'), needs.test-docs-npm-toolchain.result) &&
@@ -1244,6 +1269,7 @@ jobs:
         needs.test-portal-accessibility.result == 'success') ||
        (needs.queue.outputs.evidence != '' &&
         needs.build-docs.result == 'skipped' &&
+        needs.test-svelte-company.result == 'skipped' &&
         needs.audit-docs.result == 'skipped' &&
         needs.test-docs-audit-wrapper.result == 'skipped' &&
         needs.test-docs-npm-toolchain.result == 'skipped' &&
