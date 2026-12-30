@@ -71,13 +71,14 @@ function checkWorkflow(w) {
   const job = w.jobs["test-portal-identity"];
   const quality = w.jobs["test-portal-quality"];
   assert.ok(quality);
-  assert.equal(quality.if, undefined);
+  const validation = "${{ !cancelled() && needs.queue.outputs.evidence == '' }}";
+  assert.equal(quality.if, validation);
   assert.ok(quality["continue-on-error"] == null || quality["continue-on-error"] === false);
-  assert.equal(w.jobs["test-combined-runtime"].needs, undefined);
-  assert.equal(job.if, undefined);
+  assert.equal(w.jobs["test-combined-runtime"].needs, "queue");
+  assert.equal(job.if, validation);
   assert.ok(job["continue-on-error"] == null || job["continue-on-error"] === false);
   const flows = w.jobs["test-portal-flows"];
-  assert.equal(flows.if, undefined);
+  assert.equal(flows.if, validation);
   assert.deepEqual(flows.strategy, { "fail-fast": false, matrix: { cohort: ["flows", "billing", "operator", "preview"] } });
   assert.equal(flows.steps.find((s) => s.run?.startsWith("psql -h localhost"))?.if, undefined);
   assert.ok(flows["continue-on-error"] == null || flows["continue-on-error"] === false);

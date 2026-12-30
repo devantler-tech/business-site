@@ -114,6 +114,11 @@ filters_query() { # ci-workflow filter-name expected-json yq-expression
   printf '%s\n' "${filters}" | NAME="$2" EXPECTED="$3" yq -r "$4" 2>/dev/null
 }
 
+audit_gate() { # ci-workflow job filter
+  JOB="$2" GATE="\${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.$3 == 'true' }}" \
+    yq -e '.jobs[strenv(JOB)] | select((.needs | @json) == "[\"changes\",\"queue\"]") | .if == strenv(GATE)' "$1" >/dev/null 2>&1
+}
+
 # Validate how both workflows invoke the wrapper and what npm settings the audit runs
 # under. Prints the first violation and returns 1; returns 0 when the wiring holds.
 validate_wiring() { # ci-workflow scheduled-workflow npmrc
@@ -192,8 +197,7 @@ validate_wiring() { # ci-workflow scheduled-workflow npmrc
     return 1
   }
 
-  yq -e '.jobs.audit-docs.if == "needs.changes.outputs.docs-deps == '"'"'true'"'"'"' \
-    "${ci}" >/dev/null 2>&1 || {
+  audit_gate "${ci}" audit-docs docs-deps || {
     printf 'audit-docs is not gated on the docs-deps filter\n'
     return 1
   }
@@ -223,10 +227,7 @@ validate_wiring() { # ci-workflow scheduled-workflow npmrc
     return 1
   }
 
-  yq -e '
-    .jobs.test-docs-audit-wrapper.if
-      == "needs.changes.outputs.docs-audit-contract == '"'"'true'"'"'"
-  ' "${ci}" >/dev/null 2>&1 || {
+  audit_gate "${ci}" test-docs-audit-wrapper docs-audit-contract || {
     printf 'test-docs-audit-wrapper is not gated on the docs-audit-contract filter\n'
     return 1
   }
@@ -379,7 +380,7 @@ expect_violation "the live audit filter is not a list" \
   "docs-deps filter is not a readable list of paths"
 
 reset_fixture
-yq -i '.jobs.audit-docs.if = "needs.changes.outputs.docs-audit-contract == '"'"'true'"'"'"' \
+yq -i '.jobs.audit-docs.if |= sub("docs-deps"; "docs-audit-contract")' \
   "${fixture_ci}"
 expect_violation "the live audit is gated on the contract filter" \
   "audit-docs is not gated on the docs-deps filter"

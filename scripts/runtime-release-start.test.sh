@@ -25,7 +25,9 @@ yq -o=json '.' auto-release-runtime.yaml | jq -e --slurpfile manual "$work/manua
   ($s[] | select(.id=="admit") | .env.EXPECTED_CI_RUN_ID=="${{ needs.select.outputs.ci-run-id }}") and
   $s[-1].run=="bash scripts/runtime-release-start.sh confirm" and
   .jobs.admit.outputs["confirmed-attempt"]=="${{ steps.confirm.outputs.confirmed-attempt }}" and
-  .jobs.release.needs=="admit" and .jobs.release.if=="${{ needs.admit.outputs.confirmed-attempt == github.run_attempt }}" and
+  .jobs.release.needs=="admit" and
+  (.jobs.release.if | split(" ") | map(select(length>0)) | join(" ")) ==
+    "needs.admit.outputs.confirmed-attempt == github.run_attempt && vars.RUNTIME_AUTO_RELEASE_ENABLED == \u0027true\u0027 && vars.RUNTIME_PUBLICATION_ENABLED == \u0027true\u0027 && (vars.RUNTIME_RELEASE_PAUSED == \u0027\u0027 || vars.RUNTIME_RELEASE_PAUSED == \u0027false\u0027)" and
   .jobs.release.permissions==$hand.jobs.release.permissions and .jobs.release.secrets==null and
   .jobs.release.uses==$hand.jobs.release.uses and .jobs.release.with==($hand.jobs.release.with|del(.["dry-run"]))
 ' >/dev/null
@@ -60,6 +62,8 @@ echo "$*" >>calls
 case "${2#repos/"$GITHUB_REPOSITORY"/}" in
 git/ref/heads/main)
   if [[ -e cross && -e waited ]]; then echo moved; else echo "${TIP:-$GITHUB_SHA}"; fi ;;
+"compare/$GITHUB_SHA...${TIP:-}")
+  jq -n --arg status "${RELATION:-diverged}" --arg sha "${BASE:-$GITHUB_SHA}" '{status:$status,merge_base_commit:{sha:$sha}}' ;;
 "actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1")
   jq -n --arg status "${STATUS:-completed}" --arg result "${RESULT-success}" --argjson id "${ID:-47}" \
     '{workflow_runs:[{id:$id,status:$status,conclusion:($result | select(.!="") // null)}]}' ;;
@@ -139,6 +143,9 @@ commit_change 'feat!: change the order'
 newer="$GITHUB_SHA"
 git checkout -q --detach "$older"
 GITHUB_SHA="$older" TIP="$newer" expect confirm ''
+GITHUB_SHA="$older" TIP="$newer" RELATION=ahead BASE="$newer" expect confirm ''
+GITHUB_SHA="$older" TIP="$newer" RELATION=ahead expect confirm confirmed-attempt=3
+GITHUB_SHA="$older" TIP="$newer" RELATION=ahead CURRENT=3 reject
 git checkout -q --detach "$newer"
 ID=48 expect select ci-run-id=48
 expect select ci-run-id=47

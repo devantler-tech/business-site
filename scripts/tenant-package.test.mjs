@@ -692,14 +692,15 @@ for (const input of ["", "null\n", "apiVersion: v1\napiVersion: v2\n", "---\n", 
   });
 }
 
-/** The real CI execution must be unconditional and gate publication. */
+/** The real CI execution must gate publication whenever queue evidence is absent. */
 function assertCI(workflow) {
   for (const [name, command] of [
     ["test-combined-runtime", "node --test scripts/tenant-package.test.mjs"],
     ["test-production-runtime", "node scripts/tenant-runtime-smoke.test.mjs business-site:production-test"],
   ]) {
     const job = workflow.jobs[name];
-    assert.equal(job.if, undefined);
+    assert.equal(job.needs, "queue");
+    assert.equal(job.if, "${{ !cancelled() && needs.queue.outputs.evidence == '' }}");
     const steps = job.steps.filter((step) => step.run === command);
     assert.equal(steps.length, 1);
     assert.equal(steps[0].if, undefined);
@@ -710,6 +711,7 @@ function assertCI(workflow) {
   for (const name of ["test-combined-runtime", "test-production-runtime"]) {
     assert.ok(publisher.needs.includes(name));
     assert.ok(publisher.if.includes(`needs.${name}.result == 'success'`));
+    assert.ok(publisher.if.includes(`needs.${name}.result == 'skipped'`));
     assert.ok(workflow.jobs.status.needs.includes(name));
   }
   assert.equal(workflow.jobs.status.if, "always()");
@@ -732,8 +734,8 @@ test("actual tenant package and image checks cannot silently become optional in 
 function assertAdmissionCI(workflow) {
   const job = workflow.jobs["test-tenant-admission"];
   assert.ok(job, "the native tenant admission job must exist");
-  assert.equal(job.if, undefined);
-  assert.equal(job.needs, undefined);
+  assert.equal(job.if, "${{ !cancelled() && needs.queue.outputs.evidence == '' }}");
+  assert.equal(job.needs, "queue");
   assert.equal(job["continue-on-error"], undefined);
   assert.deepEqual(job.permissions, { contents: "read" });
   const source = job.steps.find((step) => step.with?.repository === "devantler-tech/platform");
@@ -788,7 +790,8 @@ function assertAdmissionCI(workflow) {
   assert.match(pin.run, /^\s*\*\) echo .*; exit 1 ;;$/m);
   const publisher = workflow.jobs["publish-container"];
   assert.ok(publisher.needs.includes("test-tenant-admission"));
-  assert.ok(publisher.if.includes(`contains(fromJSON('["success","skipped"]'), needs.test-tenant-admission.result)`));
+  assert.ok(publisher.if.includes("needs.test-tenant-admission.result == 'success'"));
+  assert.ok(publisher.if.includes("needs.test-tenant-admission.result == 'skipped'"));
   const status = workflow.jobs.status;
   assert.ok(status.needs.includes("test-tenant-admission"));
   const observer = status.steps.find((step) => step.with?.["job-results"]);
