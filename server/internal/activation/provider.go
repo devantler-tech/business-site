@@ -58,6 +58,7 @@ var productionFlags = map[string]string{
 	"portal-work-eligibility":           "PORTAL_WORK_ELIGIBILITY_FLAG",
 	"portal-hosting-periods":            "PORTAL_HOSTING_PERIODS_FLAG",
 	"portal-included-tasks":             "PORTAL_INCLUDED_TASKS_FLAG",
+	"portal-work-delivery":              "PORTAL_WORK_DELIVERY_FLAG",
 	"portal-work-queue":                 "PORTAL_WORK_QUEUE_FLAG",
 	"portal-pace-work":                  "PORTAL_PACE_WORK_FLAG",
 	"portal-pace-unattended":            "PORTAL_PACE_UNATTENDED_FLAG",

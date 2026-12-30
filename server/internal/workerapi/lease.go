@@ -3,6 +3,9 @@ package workerapi
 
 import "time"
 
+// ProofLimit leaves room for the private note in a bounded release call.
+const ProofLimit = 6 << 10
+
 // Lease is the response allowlist. Text fields are data supplied by the
 // customer or operator and must not be used to route or execute work.
 type Lease struct {

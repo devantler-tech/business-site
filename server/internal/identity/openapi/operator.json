@@ -609,6 +609,11 @@
                   ]
                 },
                 "note": { "type": "string", "minLength": 1, "maxLength": 1000 },
+                "proof": {
+                  "type": "string",
+                  "maxLength": 6144,
+                  "description": "Signed delivery evidence from the independent release system. Only for ready."
+                },
                 "reference": {
                   "type": "string",
                   "format": "uri",

@@ -28,6 +28,7 @@
         {{else if .PracticeAvailable}}<a class="operator-secondary" href="{{root}}/operator/practice/requests?lang={{.Lang}}">{{if eq .Lang `da`}}Forespørgsler fra kundevisningen{{else}}Practice requests{{end}}</a>{{end}}
       {{- end}}
     </div>
+{{- if .Deliveries}}{{template "operator-deliveries" .}}{{end}}
 {{with .WebsiteAlerts}}{{/* cspell:words hjemmesider hjemmesiden svaret siden tjekket */}}<section class="mail-attention" id="hosted-websites" aria-labelledby="website-alerts-title">
   <h2 id="website-alerts-title">{{if eq $.Lang `da`}}Hjemmesider, du skal se på{{else}}Websites that need attention{{end}}</h2>
   <ul>{{range .}}<li>
@@ -969,4 +970,36 @@
   </dl>
 </details>
 {{end}}
+{{end -}}
+
+{{define "operator-deliveries" -}}
+{{/* cspell:words leveringer kræver opgaver mislykkede gennemgå forsøg afventer åbnet levering ændring stadig kunden opgaven */ -}}
+{{$da := eq .Lang "da"}}
+<section class="mail-attention" id="work-delivery" aria-labelledby="work-delivery-title">
+  <h2 id="work-delivery-title">{{if .Detail}}{{if $da}}Levering{{else}}Delivery{{end}}{{else if $da}}Opgaver, du skal se på{{else}}Work that needs your attention{{end}}</h2>
+  <ul>{{range .Deliveries}}
+    <li>
+      {{if not $.Detail}}<a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#work-delivery">{{.Title}}</a>{{end}}
+      {{if eq .State "waiting"}}{{if $da}}Vi mangler stadig kundens svar.{{else}}We still need the customer’s answer.{{end}}
+      {{else if eq .State "stopped"}}{{if $da}}Arbejdet er stoppet efter to mislykkede forsøg.{{else}}Work stopped after two failed attempts.{{end}}
+      {{else if eq .State "reopened"}}{{if $da}}Opgaven er åbnet igen.{{else}}Work reopened.{{end}}
+      {{else if eq .State "finished"}}{{if $da}}Arbejdet er afsluttet.{{else}}Work finished.{{end}}
+      {{else if eq .State "retry"}}{{if $da}}Opgaven er stadig åben.{{else}}The work is still open.{{end}}{{end}}
+      {{.Explanation $.Lang}}
+      {{if $.Detail}}
+      {{if .Summary}}<p><a href="{{.URL}}" rel="noreferrer">{{.Summary}}</a></p>{{end}}
+      {{if .Details}}<p class="request-brief">{{.Details}}</p>{{end}}
+      {{if or .CanReopen .CanFinish}}
+      <form class="operator-form" method="post" action="{{root}}/operator/requests/{{.Request}}/delivery">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="lang" value="{{$.Lang}}">
+        <input type="hidden" name="delivery_event" value="{{.Event}}">
+        {{if .CanReopen}}<button type="submit" name="outcome" value="reopen">{{if $da}}Åbn opgaven igen{{else}}Reopen work{{end}}</button>{{end}}
+        {{if .CanFinish}}<button type="submit" name="outcome" value="finish">{{if $da}}Afslut opgaven{{else}}Finish work{{end}}</button>{{end}}
+      </form>
+      {{end}}
+      {{end}}
+    </li>
+  {{end}}</ul>
+</section>
 {{end -}}

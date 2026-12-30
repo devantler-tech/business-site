@@ -7,6 +7,7 @@ import (
 	"crypto"
 	"crypto/ed25519"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/devantler-tech/business-site/server/internal/websitecheck"
 )
 
 const (
@@ -51,6 +53,7 @@ type workerRegistration struct {
 
 type workerAccess struct {
 	registrations map[workerIdentity]workerRegistration
+	proof         workProofVerifier
 }
 
 type workerPolicyEntry struct {
@@ -88,11 +91,23 @@ func (entry *workerPolicyEntry) UnmarshalJSON(raw []byte) error {
 
 // ValidateWorkers checks the optional public worker policy before startup opens dependencies.
 func ValidateWorkers(brokerIssuer, browserAudience, raw string) error {
-	_, err := parseWorkers(brokerIssuer, browserAudience, raw)
+	return ValidateWorkerPolicy(brokerIssuer, browserAudience, raw, "")
+}
+
+// ValidateWorkerPolicy also checks the independent evidence key, if configured.
+func ValidateWorkerPolicy(brokerIssuer, browserAudience, raw, proofKey string) error {
+	_, err := parseWorkerPolicy(brokerIssuer, browserAudience, raw, proofKey)
 	return err
 }
 
 func parseWorkers(brokerIssuer, browserAudience, raw string) (*workerAccess, error) {
+	return parseWorkerPolicy(brokerIssuer, browserAudience, raw, "")
+}
+
+func parseWorkerPolicy(brokerIssuer, browserAudience, raw, proofKey string) (*workerAccess, error) {
+	if proofKey != "" && (raw == "" || !validWorkDigest(proofKey)) {
+		return nil, ErrDenied
+	}
 	if raw == "" {
 		return nil, nil
 	}
@@ -104,11 +119,22 @@ func parseWorkers(brokerIssuer, browserAudience, raw string) (*workerAccess, err
 	if decoder.Decode(&entries) != nil || decoder.Decode(new(any)) != io.EOF || entries == nil || len(entries) > 10 {
 		return nil, ErrDenied
 	}
-	if len(entries) == 0 {
+	if len(entries) == 0 && proofKey == "" {
 		return nil, nil
+	}
+	if len(entries) == 0 {
+		return nil, ErrDenied
 	}
 	access := &workerAccess{registrations: make(map[workerIdentity]workerRegistration, len(entries))}
 	keys := make(map[string]bool, len(entries))
+	if proofKey != "" {
+		key, err := hex.DecodeString(proofKey)
+		if err != nil {
+			return nil, ErrDenied
+		}
+		access.proof = workProofVerifier{key: key, check: websitecheck.Matches}
+		keys[string(key)] = true
+	}
 	for _, entry := range entries {
 		identity := workerIdentity{entry.Issuer, entry.Subject}
 		if _, duplicate := access.registrations[identity]; duplicate || entry.Issuer == brokerIssuer || entry.Audience == browserAudience ||

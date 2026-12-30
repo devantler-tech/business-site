@@ -68,6 +68,7 @@
 {{else if or (eq .View `receipt`) (eq .View `review`)}}
 {{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}{{if or $ordered (not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering))}}<h2>{{.ReceiptStage}}</h2>
 {{- end}}
+{{- if .Deliveries}}{{template "customer-deliveries" .}}{{end}}
 {{- range .WorkReplies}}
 {{- if .Reply}}
 <p><strong>{{if eq $.Lang "da"}}Vi har sagt nej til opgaven.{{else}}We’ve declined this work.{{end}}</strong> {{.Reply}}</p>
@@ -1060,4 +1061,40 @@
 </details>
 {{end -}}
 </div>{{end -}}
+{{end -}}
+
+{{define "customer-deliveries" -}}
+{{/* cspell:words leveret opgaven projektet ændret færdigt ændringen afsluttet åbnet fortryde påvirker fortrydelsesret galt tidligt */ -}}
+{{$da := eq .Lang "da"}}
+<section id="work-delivery" aria-labelledby="work-delivery-title">
+  <h2 id="work-delivery-title">{{if $da}}Det har vi ændret{{else}}What changed{{end}}</h2>
+  {{range .Deliveries}}
+  <p>{{.Summary}}</p>
+  {{if eq .State "reopened"}}
+  <p role="status">{{if $da}}Vi har åbnet opgaven igen.{{else}}We’ve reopened the work.{{end}}</p>
+  {{else}}
+  <p><a href="{{.URL}}" rel="noreferrer">{{if $da}}Se ændringen på hjemmesiden{{else}}See the change on the website{{end}}</a></p>
+  {{if eq .State "waiting"}}
+  <form class="request-form project-feedback-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="delivery_event" value="{{.Event}}">
+    <p>{{if $da}}Tjek hele projektet. Når du bekræfter, er arbejdet afsluttet. Hvis du bad os starte tidligt, og din bestilling ikke har en månedlig pris, slutter din fortrydelsesret. Det påvirker ikke din fortrydelsesret for hosting eller Pace.{{else}}Check the whole project. Confirming completes the work. If you asked us to start early and your order has no monthly charge, your right to withdraw ends. Your rights for hosting and Pace stay the same.{{end}}</p>
+    <button type="submit" name="outcome" value="works">{{if $da}}Bekræft, at projektet er færdigt{{else}}Confirm the project is complete{{end}}</button>
+  </form>
+  {{end}}
+  <details>
+    <summary>{{if $da}}Der er et problem{{else}}Something is wrong{{end}}</summary>
+    <form class="request-form project-feedback-form" method="post" action="{{root}}/requests/{{.Request}}/progress-answer">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="lang" value="{{$.Lang}}">
+      <input type="hidden" name="delivery_event" value="{{.Event}}">
+      <label>{{if $da}}Hvad er galt? (højst 1.000 tegn){{else}}What is wrong? (up to 1,000 characters){{end}}
+      <textarea name="details" required rows="3" maxlength="2000" data-character-limit="1000"></textarea></label>
+      <button type="submit" name="outcome" value="problem">{{if $da}}Send og åbn opgaven igen{{else}}Report the problem and reopen the work{{end}}</button>
+    </form>
+  </details>
+  {{end}}
+  {{end}}
+</section>
 {{end -}}

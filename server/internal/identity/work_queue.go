@@ -64,8 +64,8 @@ type workRenewal struct {
 }
 
 type workRelease struct {
-	Fence, Event                  int64
-	Key, Outcome, Note, Reference string
+	Fence, Event                         int64
+	Key, Outcome, Note, Reference, Proof string
 }
 
 // workQueueReady admits the calls of the queue. It opens no class.
@@ -521,6 +521,32 @@ func (s *Foundation) releaseWork(ctx context.Context, p Principal, input workRel
 		return err
 	}
 	defer cancel()
+	delivery := input.Outcome == "ready" && s.deliveryReady(ctx)
+	if input.Proof != "" && !delivery {
+		return workStopped
+	}
+	var proof verifiedWork
+	var reason, requestHash string
+	if delivery {
+		// Network I/O precedes the request, slot and revision locks.
+		lease, err := readWorkLease(ctx, s.pool, call.worker)
+		if err != nil {
+			return err
+		}
+		if lease != nil && lease.Fence == input.Fence {
+			if lease.Event != input.Event || !s.workClassReady(ctx, lease.Class) || (lease.Reviewed && !s.workReviewReady(ctx)) {
+				return workChanged
+			}
+			requestHash = workRequestDigest(lease)
+			proof, reason = s.verifyWorkProof(ctx, lease, call.worker, input)
+		}
+		call.check = func(ctx context.Context, tx pgx.Tx) error {
+			if !s.deliveryReady(ctx) {
+				return ErrDenied
+			}
+			return check(ctx, tx)
+		}
+	}
 	_, err = call.attempts(ctx, func(tx pgx.Tx) (*workLease, error) {
 		var held *workLease
 		query := `SELECT public.portal_release_work($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''))`
@@ -532,6 +558,9 @@ func (s *Foundation) releaseWork(ctx context.Context, p Principal, input workRel
 			if err != nil {
 				return nil, err
 			}
+			if delivery && held != nil && requestHash != workRequestDigest(held) {
+				return nil, workChanged
+			}
 			query = `SELECT public.portal_release_work_checked($1,$2,$3,$4,$5,NULLIF($6,''),NULLIF($7,''),$8)`
 			args = append(args, revision)
 		}
@@ -539,7 +568,13 @@ func (s *Foundation) releaseWork(ctx context.Context, p Principal, input workRel
 		if err := tx.QueryRow(ctx, query, args...).Scan(&word); err != nil {
 			return nil, errTriageStorage
 		}
-		return held, workOutcome(word)
+		if err := workOutcome(word); err != nil {
+			return nil, err
+		}
+		if delivery {
+			return held, call.applyDelivery(ctx, tx, held, input, proof, reason)
+		}
+		return held, nil
 	})
 	return err
 }

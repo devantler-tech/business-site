@@ -103,6 +103,7 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		return
 	}
 	if (page.AcceptanceEnabled && !b.foundation.acceptanceReady(ctx)) ||
+		(len(page.Deliveries) > 0 && (!b.foundation.deliveryReady(ctx) || !b.foundation.triageReady(ctx))) ||
 		(periods && !b.foundation.hostingCoverageReady(ctx)) ||
 		(page.HostedDomain != nil && !b.foundation.hostedDomainReady(ctx)) ||
 		((page.Progress.Website != nil || len(page.WebsiteAlerts) > 0) && !b.foundation.websiteReady(ctx)) ||

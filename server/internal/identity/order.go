@@ -723,7 +723,7 @@ func (s *Foundation) readOperatorOrder(ctx context.Context, p Principal, id stri
 	var feature *featureState
 	o, err := readOrderFor(ctx, tx, id, client, func() error {
 		var err error
-		if feature, err = readFeature(ctx, tx, client, id); err != nil {
+		if feature, err = s.readFeature(ctx, tx, client, id); err != nil {
 			return err
 		}
 		return commitProposalWrite(ctx, p, tx, s.portalOrdersReady)

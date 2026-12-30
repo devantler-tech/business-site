@@ -26,13 +26,21 @@ func main() {
 	}
 }
 
+func workerOptions(flags *flag.FlagSet) *workermcp.Options {
+	var options workermcp.Options
+	flags.BoolVar(&options.AtRoot, "at-root", true, "portal has its own host (use -at-root=false on a shared host)")
+	flags.BoolVar(&options.WorkProof, "work-proof", false, "let work_release pass on a signed delivery receipt")
+	return &options
+}
+
 func run(ctx context.Context, args []string, transport mcp.Transport) error {
 	flags := flag.NewFlagSet("worker-mcp", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	origin := flags.String("origin", "", "HTTPS origin of the worker API")
 	bearerFile := flags.String("bearer-file", "", "absolute path to the calling worker's proof file")
+	options := workerOptions(flags)
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
-		return errors.New("usage: worker-mcp -origin https://portal.example -bearer-file /path/to/proof")
+		return errors.New("usage: worker-mcp -origin https://portal.example -bearer-file /path/to/proof [-at-root=false] [-work-proof]")
 	}
 	base, err := url.Parse(*origin)
 	if err != nil || base.Scheme != "https" || base.Hostname() == "" || base.User != nil ||
@@ -50,7 +58,7 @@ func run(ctx context.Context, args []string, transport mcp.Transport) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	server := workermcp.NewServer(base, client, func() (string, error) { return readBearer(*bearerFile) })
+	server := workermcp.NewServerWithOptions(base, client, func() (string, error) { return readBearer(*bearerFile) }, *options)
 	if err := server.Run(ctx, transport); err != nil {
 		return errors.New("worker MCP connection failed")
 	}

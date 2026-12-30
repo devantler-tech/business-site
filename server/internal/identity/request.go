@@ -203,8 +203,9 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 	if err = s.checkPreviewWrite(ctx, tx, p, client); err != nil {
 		return projectRequest{}, err
 	}
+	delivery := d.ProjectOrder != "" && s.deliveryReady(ctx)
 	if d.ProjectOrder != "" {
-		if err = checkPaceRequestLimit(ctx, tx, client, d.Key); err != nil {
+		if err = checkPaceRequestLimit(ctx, tx, client, d.Key, delivery); err != nil {
 			return projectRequest{}, err
 		}
 	} else {
@@ -223,7 +224,7 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		return projectRequest{}, err
 	}
 	ready := func(ctx context.Context) bool {
-		return s.requestsReady(ctx) && (d.ProjectOrder == "" || s.paceWorkEnabled(ctx))
+		return s.requestsReady(ctx) && (d.ProjectOrder == "" || s.paceWorkEnabled(ctx)) && (!delivery || s.deliveryReady(ctx))
 	}
 	if err = s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, client, check); err != nil {
 		return projectRequest{}, err
@@ -323,7 +324,7 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
  `+requestProjectColumns+`
  FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+`
  JOIN portal_memberships m ON m.client_id=q.client_id
- LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
+ LEFT JOIN `+requestClosures(s.deliveryReady(ctx), false)+` c ON (c.request_id,c.client_id)=(q.id,q.client_id)
  WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked
  AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5)
  AND (NOT $8::boolean OR c.request_id IS NULL) AND ($10='' OR q.project_order_id=$10) `+cursor+order+` LIMIT $9`,
@@ -755,6 +756,18 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.triageError(w, r, err)
 		return
 	}
+	if page.View == "receipt" && !b.practice && !b.agentView {
+		page.Deliveries, err = b.foundation.deliveryViews(ctx, p, id, client, page.Lang, false)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		for _, change := range page.Deliveries {
+			if change.State == "waiting" {
+				page.Progress.Status = "awaiting-input"
+			}
+		}
+	}
 	if err = b.foundation.loadProjectQueue(ctx, p, client, &page); err != nil {
 		b.triageError(w, r, err)
 		return
@@ -763,6 +776,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	page.ReportFaults = (page.PaceProject != nil || receipt.ProjectOrder != "") && b.foundation.workReviewReady(ctx)
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
 		!b.foundation.workRepliesCurrent(ctx, &page) ||
+		(len(page.Deliveries) > 0 && !b.foundation.deliveryReady(ctx)) ||
 		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
 		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
@@ -831,6 +845,7 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 
 type requestPageData struct {
 	pageData
+	Deliveries        []deliveryView
 	Progress          projectProgressPage
 	CodeOffered       bool // the customer can download the project's code
 	NewsOffered       bool // the customer can write news for the website

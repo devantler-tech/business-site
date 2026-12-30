@@ -49,9 +49,13 @@ func ValidAddress(raw string) bool {
 
 // Check requests a public website directly. Each check has its own transport.
 func Check(ctx context.Context, raw string) Result {
+	return WithTransport(ctx, raw, publicTransport())
+}
+
+func publicTransport() *http.Transport {
 	dialer := net.Dialer{Timeout: time.Second}
 	n := network{lookup: net.DefaultResolver.LookupNetIP, dial: dialer.DialContext}
-	return WithTransport(ctx, raw, n.transport())
+	return n.transport()
 }
 
 // WithTransport applies the same check to a supplied transport. The worker uses

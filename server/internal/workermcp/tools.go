@@ -16,7 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const workerPath = "/portal/operator/api/work/v1/"
+const workerPath = "/operator/api/work/v1/"
 const workerResultLimit = 256 << 10
 const workerNoteLimit = 1000
 
@@ -50,19 +50,51 @@ type releaseInput struct {
 	Reference string `json:"reference,omitempty" jsonschema:"Portfolio pull request URL for a ready outcome. The adapter does not open it."`
 }
 
+func (input releaseInput) valid() bool {
+	if !input.positionInput.valid() || input.Note == "" || utf8.RuneCountInString(input.Note) > workerNoteLimit || len(input.Reference) > 2048 {
+		return false
+	}
+	switch input.Outcome {
+	case "paused", "failed", "customer", "operator", "hosting-price",
+		"unsupported", "technology", "money", "legal", "security", "irreversible", "doubt":
+		return true
+	case "ready":
+		return input.Reference != ""
+	}
+	return false
+}
+
+type releaseWithProof struct {
+	releaseInput
+	Proof string `json:"proof,omitempty" jsonschema:"Signed delivery receipt for this ready report. Do not write or edit the receipt."`
+}
+
 type leaseResult struct {
 	Lease *workerapi.Lease `json:"lease"`
 }
 
+// Options selects the API mount for this client. The zero value keeps the
+// shared-host mount used by callers of NewServer.
+type Options struct {
+	AtRoot    bool
+	WorkProof bool
+}
+
 type workerAPI struct {
-	origin *url.URL
-	client *http.Client
-	bearer func() (string, error)
+	origin  *url.URL
+	client  *http.Client
+	bearer  func() (string, error)
+	options Options
 }
 
 // NewServer binds one connection to its configured API origin and caller proof.
 func NewServer(origin *url.URL, client *http.Client, bearer func() (string, error)) *mcp.Server {
-	return newWorkerServer(&workerAPI{origin: origin, client: client, bearer: bearer})
+	return NewServerWithOptions(origin, client, bearer, Options{})
+}
+
+// NewServerWithOptions binds one fixed API mount before accepting any calls.
+func NewServerWithOptions(origin *url.URL, client *http.Client, bearer func() (string, error), options Options) *mcp.Server {
+	return newWorkerServer(&workerAPI{origin: origin, client: client, bearer: bearer, options: options})
 }
 
 func newWorkerServer(api *workerAPI) *mcp.Server {
@@ -78,20 +110,14 @@ func newWorkerServer(api *workerAPI) *mcp.Server {
 	registerWorkerTool(server, api, http.MethodPost, "renew", "Renew the calling worker's current window.", func(input renewInput) bool {
 		return input.valid() && utf8.RuneCountInString(input.Note) <= workerNoteLimit
 	})
-	registerWorkerTool(server, api, http.MethodPost, "release", "Release the calling worker's window with an outcome and private note.", func(input releaseInput) bool {
-		if !input.valid() || input.Note == "" || utf8.RuneCountInString(input.Note) > workerNoteLimit || len(input.Reference) > 2048 {
-			return false
-		}
-		switch input.Outcome {
-		case "paused", "failed", "customer", "operator", "hosting-price",
-			"unsupported", "technology", "money", "legal", "security", "irreversible", "doubt":
-			return true
-		case "ready":
-			return input.Reference != ""
-		default:
-			return false
-		}
-	})
+	const release = "Release the calling worker's window with an outcome and private note."
+	if api.options.WorkProof {
+		registerWorkerTool(server, api, http.MethodPost, "release", release, func(input releaseWithProof) bool {
+			return input.valid() && len(input.Proof) <= workerapi.ProofLimit && (input.Proof == "" || input.Outcome == "ready")
+		})
+	} else {
+		registerWorkerTool(server, api, http.MethodPost, "release", release, releaseInput.valid)
+	}
 	return server
 }
 
@@ -121,6 +147,9 @@ func (api *workerAPI) call(ctx context.Context, method, action string, input any
 	}
 	target := *api.origin
 	target.Path = workerPath + action
+	if !api.options.AtRoot {
+		target.Path = "/portal" + target.Path
+	}
 	req, err := http.NewRequestWithContext(ctx, method, target.String(), body)
 	if err != nil {
 		return leaseResult{}, errWorkerUnavailable

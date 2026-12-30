@@ -76,8 +76,8 @@ func requestStageCase(acceptanceEnabled string) string {
  ELSE 'request-received' END`
 }
 
-func requestStageJoins(billingEnabled, sharingEnabled string) string {
-	return ` LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
+func requestStageJoins(billingEnabled, sharingEnabled string, delivery bool) string {
+	return ` LEFT JOIN ` + requestClosures(delivery, false) + ` c ON (c.request_id,c.client_id)=(q.id,q.client_id)
  LEFT JOIN portal_orders o ON ` + billingEnabled + ` AND (o.request_id,o.client_id)=(q.id,q.client_id)
  LEFT JOIN portal_order_withdrawals w ON w.order_id=o.id
  LEFT JOIN LATERAL (
@@ -100,7 +100,7 @@ func (s *Foundation) readRequestStages(ctx context.Context, client string, reque
 		ids = append(ids, d.ID)
 	}
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestStageCase("$5")+` FROM portal_requests q`+
-		requestLatestRevision+requestStageJoins("$3", "$4")+` WHERE q.client_id=$1 AND q.id=ANY($2)`, client, ids, billing, sharing, acceptance)
+		requestLatestRevision+requestStageJoins("$3", "$4", s.deliveryReady(ctx))+` WHERE q.client_id=$1 AND q.id=ANY($2)`, client, ids, billing, sharing, acceptance)
 	if err != nil {
 		return nil, fmt.Errorf("read request list stages: %w", err)
 	}

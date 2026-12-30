@@ -19,9 +19,10 @@ type requestMail struct {
 
 // requestMailQueue is a table with one row per email about a request and its event.
 type requestMailQueue struct {
-	table    string // a fixed name
-	outdated string // is true for an email that would no longer help; q is the row and r its request
-	ready    func(context.Context) bool
+	table        string // a fixed name
+	recordSentAt bool   // the next reminder starts at successful submission
+	outdated     string // is true for an email that would no longer help; q is the row and r its request
+	ready        func(context.Context) bool
 }
 
 // requestMailClosed is true when the request or its workspace was closed, nobody has
@@ -105,7 +106,11 @@ func (s *Foundation) sendRequestMail(ctx context.Context, conn *pgx.Conn, m Mail
 	if err != nil {
 		return queue.retry(ctx, conn, item)
 	}
-	return queue.update(ctx, conn, item, `state='sent'`)
+	set := `state='sent'`
+	if queue.recordSentAt {
+		set += `,sent_at=clock_timestamp()`
+	}
+	return queue.update(ctx, conn, item, set)
 }
 
 // requestRecipient is the workspace's contact address. A customer who has not saved

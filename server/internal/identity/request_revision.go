@@ -62,6 +62,9 @@ func (s *Foundation) persistRequestRevision(ctx context.Context, p Principal, d 
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return errTriageStorage
 		}
+		if err = s.checkFeatureWrite(ctx, tx, d.ID, client, false); err != nil {
+			return err
+		}
 		if err = appendRequestRevision(ctx, tx, client, viewer.Incarnation, d); err != nil {
 			return err
 		}

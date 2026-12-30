@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // wholeDKK is an amount owed in whole DKK; the order's own amounts bound it
@@ -74,15 +76,26 @@ func (b *browser) settleWithdrawal(w http.ResponseWriter, r *http.Request) {
 // and lets the client order Pace. A client who has not approved the delivery is
 // not overruled by accident: the operator then confirms a final decision.
 func (s *Foundation) completeOrderWork(ctx context.Context, p Principal, id, orderID string, finalDecision bool) error {
-	err := s.recordOperatorOrderFact(ctx, p, id, orderID,
-		func(o projectOrder) bool {
-			return o.completableAt(time.Now()) && (finalDecision || o.Completed != nil || !o.NeedsFinalDecision())
-		},
-		`INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject) VALUES($1,$2,$3) ON CONFLICT(order_id) DO NOTHING`)
-	if err == nil {
-		s.startCompletedPace(ctx, orderID)
+	return s.recordOperatorOrderFact(ctx, p, id, orderID, func(ctx context.Context, tx pgx.Tx, o projectOrder, commit func() error) error {
+		return s.finishOrderWork(ctx, tx, o, p.issuer, p.subject, finalDecision, commit)
+	})
+}
+
+// finishOrderWork is the single completion path. Each caller supplies its
+// own final authorization and commit. Billing runs only after it succeeds.
+func (s *Foundation) finishOrderWork(ctx context.Context, tx pgx.Tx, o projectOrder, issuer, subject string, finalDecision bool, commit func() error) error {
+	if !o.completableAt(time.Now()) || !finalDecision && o.Completed == nil && o.NeedsFinalDecision() {
+		return errProposalConflict
 	}
-	return err
+	if _, err := tx.Exec(ctx, `INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject)
+ VALUES($1,$2,$3) ON CONFLICT(order_id) DO NOTHING`, o.ID, issuer, subject); err != nil {
+		return errTriageStorage
+	}
+	if err := commit(); err != nil {
+		return err
+	}
+	s.startCompletedPace(ctx, o.ID)
+	return nil
 }
 
 // recordWithdrawalSettlement records once what the client owes for the work
@@ -91,17 +104,20 @@ func (s *Foundation) completeOrderWork(ctx context.Context, p Principal, id, ord
 // what the client has been charged and not refunded (section 25). The same amount again is a retry and another a conflict.
 // Without an early start the client owes nothing, so nothing is recorded.
 func (s *Foundation) recordWithdrawalSettlement(ctx context.Context, p Principal, id, orderID string, owed int64) error {
-	return s.recordOperatorOrderFact(ctx, p, id, orderID,
-		func(o projectOrder) bool {
-			return o.Collection != "internal" && o.Withdrawn != nil && o.EarlyStart != nil && owed <= o.settlementLimitMinor() && (o.Owed == nil || *o.Owed == owed)
-		},
-		`INSERT INTO portal_withdrawal_settlements(order_id,operator_issuer,operator_subject,owed_minor) VALUES($1,$2,$3,$4) ON CONFLICT(order_id) DO NOTHING`, owed)
+	return s.recordOperatorOrderFact(ctx, p, id, orderID, func(ctx context.Context, tx pgx.Tx, o projectOrder, commit func() error) error {
+		if o.Collection == "internal" || o.Withdrawn == nil || o.EarlyStart == nil || owed > o.settlementLimitMinor() || (o.Owed != nil && *o.Owed != owed) {
+			return errProposalConflict
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO portal_withdrawal_settlements(order_id,operator_issuer,operator_subject,owed_minor)
+ VALUES($1,$2,$3,$4) ON CONFLICT(order_id) DO NOTHING`, o.ID, p.issuer, p.subject, owed); err != nil {
+			return errTriageStorage
+		}
+		return commit()
+	})
 }
 
-// recordOperatorOrderFact records one fact about the request's order once,
-// under the operator's request lock, when admit accepts the order as read.
-// The insert receives the order, the operator's issuer and subject, then args.
-func (s *Foundation) recordOperatorOrderFact(ctx context.Context, p Principal, id, orderID string, admit func(projectOrder) bool, insert string, args ...any) error {
+// Hold the request lock for the decision and the final operator check.
+func (s *Foundation) recordOperatorOrderFact(ctx context.Context, p Principal, id, orderID string, record func(context.Context, pgx.Tx, projectOrder, func() error) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	tx, o, err := s.orderWrite(ctx, p, id, orderID, s.beginOperatorWrite, false)
@@ -109,17 +125,11 @@ func (s *Foundation) recordOperatorOrderFact(ctx context.Context, p Principal, i
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	if !admit(o) {
-		return errProposalConflict
-	}
-	if _, err = tx.Exec(ctx, insert, append([]any{o.ID, p.issuer, p.subject}, args...)...); err != nil {
-		return errTriageStorage
-	}
 	ready := s.orderReady
 	if o.Collection == "internal" {
 		ready = s.internalOrderingReady
 	}
-	return commitProposalWrite(ctx, p, tx, ready)
+	return record(ctx, tx, o, func() error { return commitProposalWrite(ctx, p, tx, ready) })
 }
 
 // completableAt reports whether the work can be marked finished: at once after an
