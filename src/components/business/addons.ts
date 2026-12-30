@@ -109,8 +109,8 @@ export const standardAddons: readonly AddOn[] = [
     price: 2500,
     offerings: ['website'],
     text: {
-      en: { title: 'News section', description: 'A news section you can update yourself.' },
-      da: { title: 'Nyhedssektion', description: 'En nyhedssektion, du selv kan opdatere.' }
+      en: { title: 'News section', description: 'A news section and opening hours you can update yourself.' },
+      da: { title: 'Nyhedssektion', description: 'En nyhedssektion og åbningstider, du selv kan opdatere.' }
     }
   },
   {

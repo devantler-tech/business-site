@@ -713,7 +713,7 @@ bash ../scripts/check-portal-quality.sh
 GOTOOLCHAIN=local go test -race ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
-core_exclusions='^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
+core_exclusions='^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
 core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff'
 core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip "$core_exclusions" \
@@ -727,7 +727,7 @@ requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooks
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' | tee test-leases.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Sharing)' | tee test-private.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(HostedWebsite|Private|Sharing|Website)' | tee test-private.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval|CardPace)' | tee test-retention.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(CustomerView|Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
@@ -744,7 +744,7 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
 The ordinary suite runs seventeen complementary module-wide cohorts covering core,
-orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work leases, private access, agreements and billing evidence, privacy retention,
+orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work leases, private access with customer websites, agreements and billing evidence, privacy retention,
 operator, operator requests and offers, contact and migration, preview, journeys and the identity broker.
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
@@ -754,7 +754,7 @@ Only the inventory command compiles packages in parallel: it lists the tests wit
 In CI, the identity job verifies core runtime behavior and the broker,
 including sign-in, browser sessions, membership boundaries and news. The flows job uses four
 independent runners with separate disposable databases and ten-minute budgets.
-Its flows runner verifies work, work leases and private access in separate processes.
+Its flows runner verifies work, work leases and private access with customer websites in separate processes.
 The billing runner verifies agreements with billing evidence, privacy retention with card changes to Pace, payments, and offers with project
 progress and code in separate processes. Tests named "The …" run with the last of these. The operator runner verifies operator tests, operator requests and offers, contact and migration
 tests, and tests named "A …" in separate processes. The preview runner runs orders with Pace in one process and requests, services and

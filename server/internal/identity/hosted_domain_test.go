@@ -41,6 +41,13 @@ func TestHostedDomainInput(t *testing.T) {
 	}
 }
 
+// setHostedDomainFlag turns on what the domain needs, and gives its own flag the value.
+func setHostedDomainFlag(t *testing.T, b *browserFixture, value any) {
+	t.Helper()
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress", "portal-hosted-website-check", "portal-hosted-domain"),
+		[]any{true, true, true, true, true, true, true, true, true, value})
+}
+
 func TestHostedDomainOperatorSavesWithoutStartingWebsiteCheck(t *testing.T) {
 	const action = progressOperatorPath + "/hosted-domain"
 	const page = progressOperatorPath + "?lang=en"
@@ -49,11 +56,7 @@ func TestHostedDomainOperatorSavesWithoutStartingWebsiteCheck(t *testing.T) {
 	if strings.Contains(mustPage(t, b, page), "hosted-domain-name") {
 		t.Fatal("domain form appeared with the flag missing")
 	}
-	enable := func(value any) {
-		setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress", "portal-hosted-website-check", "portal-hosted-domain"),
-			[]any{true, true, true, true, true, true, true, true, true, value})
-	}
-	enable(true)
+	setHostedDomainFlag(t, b, true)
 	var queuedBefore, queuedAfter int
 	const queuedMail = `SELECT count(*) FROM portal_operator_mails`
 	if err := b.pool.QueryRow(t.Context(), queuedMail).Scan(&queuedBefore); err != nil {
@@ -98,7 +101,7 @@ func TestHostedDomainOperatorSavesWithoutStartingWebsiteCheck(t *testing.T) {
 		t.Fatal("the denied customer request changed the domain")
 	}
 	for _, value := range []any{false, "true"} {
-		enable(value)
+		setHostedDomainFlag(t, b, value)
 		if strings.Contains(mustPage(t, b, page), "hosted-domain-name") {
 			t.Fatal("domain form appeared without a valid true flag")
 		}
@@ -111,11 +114,7 @@ func TestHostedDomainOperatorSavesWithoutStartingWebsiteCheck(t *testing.T) {
 func TestHostedDomainCustomerSeesTheRecords(t *testing.T) {
 	const records = codeCustomerPath + "?lang=en"
 	b, customer, operator := hostedWebsiteFixture(t)
-	enable := func(value any) {
-		setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress", "portal-hosted-website-check", "portal-hosted-domain"),
-			[]any{true, true, true, true, true, true, true, true, true, value})
-	}
-	enable(true)
+	setHostedDomainFlag(t, b, true)
 	hidden := func(why string) {
 		t.Helper()
 		b.client = customer
@@ -159,10 +158,10 @@ func TestHostedDomainCustomerSeesTheRecords(t *testing.T) {
 		t.Fatalf("an unrelated customer reached the records: %d", status)
 	}
 	for _, value := range []any{false, "true"} {
-		enable(value)
+		setHostedDomainFlag(t, b, value)
 		hidden("without a valid true flag")
 	}
-	enable(true)
+	setHostedDomainFlag(t, b, true)
 	b.svc.hostedAddresses.Store(nil)
 	hidden("without our address")
 }
