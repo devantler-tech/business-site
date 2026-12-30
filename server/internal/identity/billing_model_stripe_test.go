@@ -438,17 +438,13 @@ func (m *billingModel) checkCardPayments() error {
 			status = "refunded"
 		} else if p.refunded > 0 {
 			status += ", " + modelMoney(p.refunded) + " refunded"
+		} else if p.failed > 0 {
+			status = "refund failed"
 		}
 		want := label + ": " + modelMoney(gross) + " — " + status
 		_, suffix, ok := strings.Cut(m.page, want)
 		if !ok || strings.HasPrefix(suffix, ",") {
-			// #2091 owns the receipt still showing the pre-failure total.
-			// Count only that exact mismatch. The ledger must already agree.
-			before := label + ": " + modelMoney(gross) + " — refunded"
-			if p.failed == 0 || p.refunded+p.failed != gross || !strings.Contains(m.page, before) {
-				return fmt.Errorf("expected charge on receipt %q", want)
-			}
-			m.knownRefund = true
+			return fmt.Errorf("expected charge on receipt %q", want)
 		}
 		found := false
 		for _, message := range m.invoiceBox.messages() {
