@@ -1096,3 +1096,10 @@ began. It keeps no page content. An address correction starts a new check histor
 The runtime may read and add rows and update the address, revision, check result, times and incident state. It cannot
 move a row to another project or workspace or delete it. No address is filled in for existing projects. Apply the
 migration to both stores before deploying the runtime.
+
+## v144 stores the weekly opening hours
+
+Two nullable columns on the existing website news record hold the schedule and its
+revision. Existing sites start without a schedule. The runtime can change these two
+columns after a customer saves the form. Apply v144 to both stores before deploying the
+runtime.

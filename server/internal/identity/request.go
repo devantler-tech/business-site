@@ -738,6 +738,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					return
 				}
 				page.NewsOffered = languages != ""
+				page.HoursOffered = page.NewsOffered && receipt.Closed == nil && b.foundation.hoursReady(ctx)
 			}
 			if page.Progress.Handoff != nil || page.Progress.Status != "" {
 				page.Intro = ""
@@ -753,6 +754,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
 		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
+		(page.HoursOffered && !b.foundation.hoursReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return
@@ -819,6 +821,7 @@ type requestPageData struct {
 	Progress          projectProgressPage
 	CodeOffered       bool // the customer can download the project's code
 	NewsOffered       bool // the customer can write news for the website
+	HoursOffered      bool // the customer can change the website opening hours
 	View, FormError   string
 	InputErrors       requestInputErrors
 	Request           projectRequest

@@ -230,7 +230,7 @@ the posts and never writes to the website's repository.
   /portal/operator/requests/{id}/news`) once the customer has ordered. The page then shows the address the website
   fetches its posts from. Another choice of languages keeps the address and the posts.
 - **On the website or not:** with the website's own address filled in, each post says if it is on the website, with a
-  link to it (migration v137). Every post in the list has `saved`, and the website sends the newest one it already
+  link to it (migration v141). Every post in the list has `saved`, and the website sends the newest one it already
   shows back as `?shown=` the next time it fetches. A post that changed after that is still on its way. When a post
   has waited six hours, the operator gets one email, and the page tells the customer that we know.
 - **A post:** a day, and a title of up to 60 characters and a text of up to 10,000 for each language. The day can't be
@@ -253,6 +253,16 @@ pictures for at least 30 days so the customer can ask for a copy. The nightly re
 then removes them and the feed address, even while the workspace stays open.
 
 The website's own part is in the application template (business-site#1987).
+
+## Weekly opening hours
+
+The project page links to an opening-hours form when the operator has opened the website
+for news and both the news and opening-hours flags are enabled. The opening-hours flag
+is `portal-opening-hours` (`PORTAL_OPENING_HOURS_FLAG`) and defaults to off. A member can
+save up to two periods per day. Leaving a day blank marks it as closed. A stale form
+cannot replace another member’s changes.
+
+The schedule stays in the portal until the website fetch and display are implemented.
 
 ## Download the code of a delivered project
 
