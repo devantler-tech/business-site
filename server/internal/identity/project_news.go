@@ -647,11 +647,16 @@ func (b *browser) publicNews(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	posts, err := b.foundation.publicNews(r.Context(), address, r.URL.Query().Get("shown"))
+	writePublicJSON(w, r, posts, err)
+}
+
+// writePublicJSON answers a website with a value, or with the reason that there is none.
+func writePublicJSON(w http.ResponseWriter, r *http.Request, value any, err error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
 	}
-	data, encodeErr := json.Marshal(posts)
+	data, encodeErr := json.Marshal(value)
 	if err != nil || encodeErr != nil {
 		http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
 		return

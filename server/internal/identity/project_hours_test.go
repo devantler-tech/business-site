@@ -16,6 +16,45 @@ func setHoursFlags(t *testing.T, b *browserFixture, on bool) {
 		[]any{true, true, true, true, true, true, true, true, true, on})
 }
 
+func TestAWebsiteFetchesItsOpeningHours(t *testing.T) {
+	b, _, feed := newsFixture(t, "da")
+	fetched := func(want int) string {
+		t.Helper()
+		status, body, header := b.request(http.MethodGet, feed+"/hours", nil, "")
+		if status != want || want == http.StatusOK && !strings.HasPrefix(header.Get("Content-Type"), "application/json") {
+			t.Fatalf("the website got %d, %s", status, header.Get("Content-Type"))
+		}
+		return body
+	}
+	fetched(http.StatusNotFound) // switched off
+	setHoursFlags(t, b, true)
+	if body := fetched(http.StatusOK); body != `{"week":[]}` {
+		t.Fatalf("a website without hours got %s", body)
+	}
+	form := workNativeForm(t, mustPage(t, b, hoursPath+"?lang=en"), "hours")
+	for name, value := range map[string]string{"start-0-0": "13:00", "end-0-0": "24:00", "start-0-1": "09:00", "end-0-1": "12:00", "start-6-0": "10:00", "end-6-0": "14:00"} {
+		form.Set(name, value)
+	}
+	if status, _, _ := b.request(http.MethodPost, hoursPath, form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("saving returned %d", status)
+	}
+	want := `{"week":[[{"start":"09:00","end":"12:00"},{"start":"13:00","end":"24:00"}],[],[],[],[],[],[{"start":"10:00","end":"14:00"}]]}`
+	if body := fetched(http.StatusOK); body != want {
+		t.Fatalf("the website got %s", body)
+	}
+	// The list of posts stays as websites know it.
+	if posts := fetchedNews(t, b, feed); len(posts) != 0 {
+		t.Fatalf("the news list changed: %+v", posts)
+	}
+	// A finished project keeps its hours on the website, until its hosting ends.
+	fixtureExec(t, migrationDB(t), endProject)
+	if body := fetched(http.StatusOK); body != want {
+		t.Fatalf("a closed project gave %s", body)
+	}
+	fixtureExec(t, migrationDB(t), withdrawProject)
+	fetched(http.StatusNotFound)
+}
+
 func TestCustomerSavesWeeklyOpeningHours(t *testing.T) {
 	b, _, _ := newsFixture(t, "da,en")
 	customer := b.client

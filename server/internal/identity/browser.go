@@ -445,6 +445,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(sharedAudience, "POST "+hostingNoticePath, b.submitIssueReport)
 	// A customer's website fetches its own news, without a sign-in.
 	routes.handle(sharedAudience, "GET /portal/news/{address}", b.publicNews)
+	routes.handle(sharedAudience, "GET /portal/news/{address}/hours", b.publicOpeningHours)
 	routes.handle(sharedAudience, "GET /portal/news/{address}/{picture}", b.publicNewsPicture)
 	routes.handle(sharedAudience, "GET "+issueReportPath, b.issueReportPageHandler)
 	routes.handle(sharedAudience, "POST "+issueReportPath, b.submitIssueReport)
