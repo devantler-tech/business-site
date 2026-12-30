@@ -108,7 +108,12 @@ for (const locale of ['en', 'da']) {
       localAsset(attr(portrait, 'src'));
     }
     if (section === 'about') assert.ok(nodes.some(node => node.tagName === 'a' && attr(node, 'href') === '/pdfs/nikolai-emil-damm-cv.pdf' && attr(node, 'download') !== undefined));
-    if (section !== 'about') await workExample(nodes, locale);
+    if (section === '') await workExample(nodes, locale);
+    if (section === 'projects') {
+      const example = nodes.find(node => attr(node, 'data-example') === 'websites');
+      assert.ok(example && all(example).some(node => node.tagName === 'h3' && text(node) === 'AS Coaching og Vaner'), 'Projects opens with the public AS Coaching example');
+      assert.ok(all(example).some(node => node.tagName === 'a' && attr(node, 'href') === 'https://ascoachingogvaner.dk/'), 'Visitors can open the example');
+    }
     if (section) continue;
     for (const id of ['services','work','products','process','contact']) assert.ok(nodes.some(node => attr(node, 'id') === id), `Missing visitor section: ${id}`);
     for (const [service, setup, monthly] of [['website','6000','300'],['app','15000','800'],['service','9500','500']]) {

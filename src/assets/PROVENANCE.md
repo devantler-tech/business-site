@@ -108,9 +108,10 @@ this illustration of a laptop, checklist and screwdriver.
 ## `ascoaching-homepage.jpg`
 
 Real desktop screenshot of the public [AS Coaching og Vaner homepage](https://ascoachingogvaner.dk/),
-captured in the browser on 2026-10-07. It shows the public opening section and portrait, not an
-invented design or a generated illustration. Astro emits compact responsive WebP thumbnails;
-the original JPEG is linked for visitors who choose the larger view. Family-work examples are
+captured in the browser on 2026-12-30 at 1440×900. It shows the public opening section and portrait, not an
+invented design or a generated illustration. The build makes small versions for each screen, and
+Home links the original for visitors who choose the larger view. `ascoaching-phone.jpg` is the same
+page on the same day on a phone screen of 390×844. Family-work examples are
 not presented as paid client commissions.
 
 ## `ksail-desktop.png`

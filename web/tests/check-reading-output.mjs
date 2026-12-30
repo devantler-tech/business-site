@@ -260,7 +260,7 @@ if (process.argv[2] === "disabled") {
   if (path !== "blog/building-ksail-from-shell-to-dotnet-to-go/index.html") continue;
   if (allOffers) {
     assert.throws(() => check(html.replace(/<p class="maker[\s\S]*?<\/p>/, "")), /shows once/, "reject a post without the line about who writes the Journal");
-    assert.throws(() => check(html.replace('href="/web-apps/"', 'href="/"')), /leads to the three service pages/, "reject a wrong service link");
+    assert.throws(() => check(html.replace(/(<p class="maker[\s\S]*?)href="\/web-apps\/"/, '$1href="/"')), /leads to the three service pages/, "reject a wrong service link");
   }
   const reference = parse(readFileSync(new URL(path, published), "utf8"));
   /** @type {[string,(value:string)=>string,RegExp][]} */
