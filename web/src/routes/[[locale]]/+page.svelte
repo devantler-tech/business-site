@@ -2,7 +2,6 @@
   import CustomerScope from "#lib/CustomerScope.svelte";
   import FilmStage from "#lib/FilmStage.svelte";
   import Shell from "#lib/Shell.svelte";
-  import { filmCopy } from "../../../../src/components/business/film-copy";
   import { statisticsEvent, statisticsEvents, type StatisticsEvent } from "../../../../src/components/business/visitor-statistics";
   import { withdrawalCopy, linkedInUrl } from "../../../../src/components/business/business-copy";
   import { homeStructuredData } from "../../../../src/components/business/structured-data";
@@ -13,7 +12,6 @@
   import type { load } from "./+page.server";
   let { data }: { data: ReturnType<typeof load> } = $props();
   let t = $derived(data.home);
-  let film = $derived(filmCopy[data.locale]);
   let portal = $derived(data.portal);
   let withdrawal = $derived(withdrawalCopy[data.locale]);
   // Click events for contact and sign-in links; no attributes while statistics are off.
@@ -61,13 +59,15 @@
         </aside>
       </div>
     </section>
-    <!-- The film and the three steps tell the same story, so it can be watched or read. -->
-    <section id="process" class="section container process" aria-labelledby="process-title">
-      <div class="section-heading"><h2 id="process-title">{film.title}</h2><p>{film.text}</p></div>
-      <FilmStage locale={data.locale} />
-      <h3 class="steps-title">{t.processTitle}</h3>
-      <ol>{#each t.steps as step}<li><h4>{step.title}</h4><p>{step.text}</p></li>{/each}</ol>
-    </section>
+    {#if t.film}
+      <!-- The film and the three steps tell the same story, so it can be watched or read. -->
+      <section id="process" class="section container process" aria-labelledby="process-title">
+        <div class="section-heading"><h2 id="process-title">{t.film.title}</h2><p>{t.film.text}</p></div>
+        <FilmStage locale={data.locale} />
+        <h3 class="steps-title">{t.processTitle}</h3>
+        <ol>{#each t.steps as step}<li><h4>{step.title}</h4><p>{step.text}</p></li>{/each}</ol>
+      </section>
+    {/if}
     <div class="promise container"><ul>{#each t.promise as item}<li>{item}</li>{/each}</ul></div>
     <section id="quality" data-client-quality data-engineering-quality class="quality container" aria-labelledby="quality-title">
       <div class="section-heading"><p class="eyebrow">{t.qualityEyebrow}</p><h2 id="quality-title">{t.qualityTitle}</h2><p>{t.qualityIntro}</p></div>
@@ -138,6 +138,12 @@
         <div id="products" class="portfolio-bridge"><p>{t.portfolioBridge}</p><a class="text-link" href={`${home}projects/`}>{t.portfolioLink}<span aria-hidden="true">↗</span></a></div>
       </div>
     </section>
+    {#if !t.film}
+      <section id="process" class="section container process" aria-labelledby="process-title">
+        <div class="section-heading"><h2 id="process-title">{t.processTitle}</h2></div>
+        <ol>{#each t.steps as step}<li><h3>{step.title}</h3><p>{step.text}</p></li>{/each}</ol>
+      </section>
+    {/if}
     {#if data.faq}
       <section id="faq" class="section container faq" aria-labelledby="faq-title">
         <div class="section-heading"><h2 id="faq-title">{data.faq.title}</h2></div>
@@ -256,7 +262,7 @@
   .steps-title { margin-block: 2.5rem 1.25rem; font-size: 1.35rem; }
   .process li { counter-increment: steps; }
   .process li::before { content: counter(steps); display: block; color: var(--accent); font-weight: 600; margin-bottom: .5rem; }
-  .process h4 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+  .process li :is(h3, h4) { margin: 0; font-size: 1.05rem; font-weight: 600; }
   .process li p { font-size: .9rem; margin-top: .5rem; }
   .faq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem 3rem; }
   .faq h3 { font-size: 1.1rem; }

@@ -124,7 +124,8 @@ Home shows a short film right after the opening: a made-up bakery asks for a web
 the work in the client portal and opens the finished site. The three steps under it say the same in words. There is a
 wide version for computers and a tall one for phones, in each language (`web/src/lib/FilmStage.svelte`, `film.js`).
 It has no sound, loads when it comes into view, can be paused, and waits for a click from visitors who prefer less
-movement or less data. Without JavaScript the browser's own controls stay.
+movement or less data. Without JavaScript the browser's own controls stay. `FEATURE_HOME_FILM` (default off, on in
+production) shows the film.
 Home then puts plain-language quality and security highlights before prices and one compact public website example.
 Projects leads with selected work, followed by up to six curated, maintained public tools.
 Home states that optional hosting runs in the EU on Hetzner servers, scoped to where the project runs;

@@ -13,7 +13,8 @@
     button.setAttribute('aria-label', video.paused ? button.dataset.play : button.dataset.pause)
   }
   const update = () => {
-    if (wanted && visible) video.play().catch(() => { wanted = false; show() })
+    // Scrolling past before the film has loaded also ends here. Only a browser that refuses to start it is final.
+    if (wanted && visible) video.play().catch(error => { if (error.name !== 'AbortError') wanted = false; show() })
     else video.pause()
   }
   button.addEventListener('click', () => { wanted = video.paused; visible = true; update() })
