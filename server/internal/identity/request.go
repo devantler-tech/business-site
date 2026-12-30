@@ -317,11 +317,11 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 		cursor = `AND (q.submitted_at>$7 OR (q.submitted_at=$7 AND q.id<$6))`
 		order = ` ORDER BY q.submitted_at,q.id DESC`
 	}
-	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentHeading+`,`+requestCurrentBrief+`,
+	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,`+requestDisplayBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
  EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),
  `+requestProjectColumns+`
- FROM portal_requests q`+requestLatestRevision+`
+ FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+`
  JOIN portal_memberships m ON m.client_id=q.client_id
  LEFT JOIN portal_request_closures c ON (c.request_id,c.client_id)=(q.id,q.client_id)
  WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked

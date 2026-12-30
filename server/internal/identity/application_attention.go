@@ -34,8 +34,8 @@ type unlistedApplication struct {
 
 // $1 and $2 are the operator, $3 their membership, $4 the company workspace, $5 how the
 // brief of a registered application begins and $6 the applications that a file lists.
-const unlistedApplicationRows = `SELECT q.id,` + requestCurrentTitle + `
- FROM portal_requests q` + requestLatestRevision + ` LEFT JOIN portal_orders o ON (o.request_id,o.client_id)=(q.id,q.client_id)
+const unlistedApplicationRows = `SELECT q.id,` + requestDisplayTitle + `
+ FROM portal_requests q` + requestLatestRevision + requestApplicationDetails + ` LEFT JOIN portal_orders o ON (o.request_id,o.client_id)=(q.id,q.client_id)
  WHERE q.client_id=$4 AND starts_with(q.brief,$5) AND q.submission_key<>ALL($6)
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
