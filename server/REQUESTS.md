@@ -450,12 +450,19 @@ English. Every field is optional. Saving the same text twice keeps one draft.
 A stale edit asks the customer to review the current text before saving again.
 
 The separate `portal-website-materials` flag (`PORTAL_WEBSITE_MATERIALS_FLAG`)
-defaults to off. This first step stores the editable text in the workspace.
-Website orders continue to show the existing email address for logos and photos.
-The draft is removed on withdrawal or 30 days after full handoff or project
-completion, whichever comes first. Apply
-[migration v148](MIGRATIONS.md#v148-stores-a-draft-of-the-website-text) before
-deploying the runtime.
+defaults to off. Website orders continue to show the existing email address for
+logos and photos.
+
+The same page takes one logo and up to 12 photos, each with a description of at
+most 150 characters. A photo may be 2,400 pixels on each side, so it can fill a
+front page. The page makes a larger one smaller before it sends it. The portal
+stores a new JPEG without the details of where the photo was taken. A refused
+upload keeps the saved photos and says what to change.
+
+Text, logo and photos are removed on withdrawal or 30 days after full handoff or
+project completion, whichever comes first. Apply the migrations up to
+[v152](MIGRATIONS.md#v152-stores-the-photos-for-a-website) before deploying the
+runtime.
 
 ## Agent rules
 
