@@ -138,7 +138,7 @@
   .ksail-story { min-width: 0; padding-left: 2rem; border-left: 2px solid var(--accent); }
   .product .workflow-lead { margin: 0; color: var(--ink); font-size: 1.35rem; font-weight: 600; line-height: 1.35; letter-spacing: -.025em; max-width: 30ch; }
   .ksail-story ol { list-style: none; margin: 1.5rem 0 .75rem; padding: 0; }
-  .ksail-story li { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 1rem; padding-block: .85rem; border-top: 1px solid var(--line); }
+  .ksail-story li { display: grid; grid-template-columns: min(5rem, 34%) minmax(0, 1fr); gap: 1rem; padding-block: .85rem; border-top: 1px solid var(--line); }
   .ksail-story h4 { margin: 0; font-size: .95rem; font-weight: 600; line-height: 1.65; }
   .ksail-story li p { margin: 0; font-size: .9rem; line-height: 1.65; }
   .product .interface-note { margin: .2rem 0 0; font-size: .75rem; }

@@ -10,7 +10,7 @@ bash scripts/build-journal-reference.sh >"$scratch/content.log" 2>&1 || {
   tail -80 "$scratch/content.log" >&2
   exit 1
 }
-for mode in false published preview hosted independent template unset statistics orphan-statistics; do
+for mode in false published preview hosted independent unset statistics orphan-statistics template; do
   unset FEATURE_COMPANY_IDENTITY FEATURE_OFFER_COPY FEATURE_PORTAL_PRIVACY FEATURE_PORTAL_SIGN_UP FEATURE_COACHING_CASE_STUDY FEATURE_INTEGRATION_OFFER_PAGE FEATURE_WEB_APP_OFFER_PAGE FEATURE_WEBSITE_OFFER_PAGE FEATURE_INDEXNOW FEATURE_WORKSHOP_CASE_STUDY \
     FEATURE_PROJECT_PRICE_CLARITY FEATURE_PROJECT_INQUIRY FEATURE_VISITOR_STATISTICS FEATURE_STATISTICS_QUESTION FEATURE_BOOKKEEPER_CASE_STUDY FEATURE_COMPANY_SPONSORSHIP PUBLIC_CONTENT_PROFILE COMPANY_POSTAL_ADDRESS
   case "$mode" in
@@ -48,6 +48,12 @@ for mode in false published preview hosted independent template unset statistics
   export COMPANY_POSTAL_ADDRESS=$'Example & <b>company-address-fixture-187</b> 1\n1234 Exampletown'
   if [[ "$mode" == template ]]; then
     export PUBLIC_CONTENT_PROFILE=production-template
+    # Include every scheduled route and translation, even before its publication day.
+    last="$(node scripts/scheduled-site.mjs moments | tail -1)"
+    if [[ -n "$last" ]]; then
+      export PUBLIC_SITE_AT="$last"
+      bash scripts/build-journal-reference.sh
+    fi
   fi
   if ! npm --prefix web run build >"$scratch/svelte-$mode.log" 2>&1; then
     tail -80 "$scratch/svelte-$mode.log" >&2
@@ -62,6 +68,7 @@ for mode in false published preview hosted independent template unset statistics
   node scripts/check-customer-scope.mjs web/build true
   node scripts/check-offer-rollout.mjs web/build
   node web/tests/check-statistics-output.mjs
+  if [[ "$mode" == template ]]; then node scripts/check-accessibility.mjs public web/build; fi
   printf 'Actual Svelte company configuration: %s PASS\n' "$mode"
 done
 
