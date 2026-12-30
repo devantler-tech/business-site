@@ -944,10 +944,12 @@ async function sendRequest(page, lang, title, brief) {
   await page.selectOption("#request-product", "website");
   await page.fill("#request-title", title);
   await page.fill("#request-brief", brief);
-  const form = await page
-    .locator("form.request-intake")
-    .evaluate((element) => new URLSearchParams(new FormData(element)).toString());
-  await press(page, lang === "da" ? "Send forespørgsel" : "Send request");
+  const [submitted] = await Promise.all([
+    page.waitForRequest((request) => request.method() === "POST" && request.url() === `${portal}/requests`),
+    press(page, lang === "da" ? "Send forespørgsel" : "Send request"),
+  ]);
+  const form = submitted.postData();
+  assert.ok(form, "the submitted request had no form data");
   const receipt = new URL(page.url());
   const request = receipt.pathname.match(/\/requests\/([A-Z2-7]{26})$/)?.[1];
   assert.ok(request, `sending a request led to ${page.url()}`);
