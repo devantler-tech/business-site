@@ -77,6 +77,8 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"missing test invoice insert", "REVOKE INSERT(billing_month) ON portal_company_stripe_invoices FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"editable test invoice", "GRANT UPDATE(amount_minor) ON portal_company_stripe_invoices TO portal_runtime; SET ROLE portal_runtime", false},
 		{"editable sign-up time", "GRANT UPDATE(signed_up_at) ON portal_workspace_settings TO portal_runtime; SET ROLE portal_runtime", false},
+		{"direct content inventory read", "GRANT SELECT ON portal_project_content_inventory TO portal_runtime; SET ROLE portal_runtime", false},
+		{"public content inventory function", "GRANT EXECUTE ON FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid) TO PUBLIC; SET ROLE portal_runtime", false},
 		{"assumable sign-up time", "CREATE ROLE portal_fixture_delete_mutator NOLOGIN; GRANT UPDATE(signed_up_at) ON portal_workspace_settings TO portal_fixture_delete_mutator; GRANT portal_fixture_delete_mutator TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
 		{"editable provider organization", "GRANT UPDATE(provider_organization) ON portal_customer_deletions TO portal_runtime; SET ROLE portal_runtime", false},
 		{"editable provider creation time", "GRANT UPDATE(provider_created_at) ON portal_customer_deletions TO portal_runtime; SET ROLE portal_runtime", false},

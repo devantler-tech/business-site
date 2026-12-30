@@ -518,6 +518,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/closeout", b.submitProjectCloseout)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/feedback-handled", b.submitFeedbackHandled)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/repository", b.submitProjectRepository)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/content-inventory", b.submitProjectContentInventory)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/news", b.submitNewsLanguages)
 	routes.handle(operatorAudience, "POST "+markAskedKindPath, b.operatorAPI(operatorRoute{
 		method: "POST", action: markAskedKindAction, run: (*browser).saveAskedKind,

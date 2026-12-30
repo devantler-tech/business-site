@@ -1074,3 +1074,11 @@ flag to each new handover receipt. Both stay null for older or default-branch-on
 through the original setting. No receipt is rewritten. The runtime keeps SELECT and INSERT on
 `portal_code_downloads` and gets EXECUTE on `portal_project_collection`. It gains no direct access
 to work events. The migration turns on no feature.
+
+## v141 records a hosted project's content inventory
+
+Apply v141 to both stores before deploying the runtime. It records the operator's answer as an
+append-only revision for an existing hosting entitlement. The runtime can insert revisions and call
+the operator-scoped read function. It gets no direct read, update or deletion grant on the inventory
+table. If the entitlement is removed, its inventory is removed with it. The migration turns on no
+feature.
