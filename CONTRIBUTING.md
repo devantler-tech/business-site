@@ -57,6 +57,18 @@ frontmatter and asset attribution. Preview the affected page with
 uses the existing default-off release-flag procedure; a documentation change is not activation
 permission. Do not introduce confidential examples or use real residential addresses in tests.
 
+## Register a Devantler Tech application in the portal
+
+When a first-party application is already running and should appear in the company workspace,
+put its entry in `.github/devantler-tech.yaml` on the application's default branch. Use a
+stable key for the application. An operator must add the repository to the portal's read
+policy if it is missing. Once registration is enabled, the next successful read starts
+registration from the merged declaration.
+
+Follow the [manifest fields and operator checks](server/BILLING.md#our-own-applications).
+The [KHoist declaration](https://github.com/devantler-tech/khoist/blob/main/.github/devantler-tech.yaml)
+is a working example of the file format.
+
 ## Check before every push
 
 After `npm ci`, run this before you push. It takes a few seconds and needs no build:

@@ -87,14 +87,12 @@ applications:
 
 The policy `portal-application-files` in `devantler-tech/.github` names the repositories that the portal may
 read, and only our own belong there. A file with a mistake registers nothing, and neither does a key that two
-repositories use. The operator's request list says which repository and which line, and so does the server's log.
-The other repositories go on.
+repositories use. The other repositories go on.
 
 To register a new application:
 
 1. Add its repository to the policy, unless it is already there.
 2. Merge the file in that repository.
-3. Within ten minutes the project is on the request list, or the list says what to correct.
 
 The portal reads the files in the background when it starts and every ten minutes, and registers what
 is new through the same functions as the pages: a project started by the operator, the offer for an
@@ -110,12 +108,31 @@ counts as a customer or a sale.
 - It reads what is there before each step, so it continues after an interruption, and a restart or a
   second server registers nothing twice.
 - It leaves what a person decided. It doesn't order an offer that someone changed or withdrew, and it
-  doesn't touch a project that was closed or withdrawn. Removing an entry doesn't end its order:
-  the request list names the application until the operator ends the project or the entry is back. While any
-  file has a mistake, the list shows only the mistakes, as nobody can then say what is missing.
+  doesn't touch a project that was closed or withdrawn.
   A changed title, address or Pace doesn't reach a project that is already there.
 - The records name the operator whose access it uses. The project and the record of the takeover say that
   the portal did it automatically.
+
+### Verify a new registration
+
+After the next poll, search for the declared title under **Project requests** in the operator portal.
+Open the company workspace's request and check that its **Brief** identifies the automatic registration
+and shows the declared address. Check the saved **Project repository** and the **Taken over by Devantler Tech**
+entry under **Project updates**. From the operator overview, choose **Open company workspace** and open
+the same request to check that its order says **0 DKK to pay** and shows the selected Pace if the file names one.
+
+- **Our own applications that can’t be registered** shows read and validation problems, with the repository
+  and line when available. Correct the file on the default branch or resolve the reported read problem, then
+  check again after the next poll. File errors take precedence over removal notices.
+- **Our own applications that no file names any more** links to requests whose entries are missing. Any
+  existing order continues. Restore the original entry if the application still runs. If it has been
+  retired, confirm the last month of service and use **End monthly services** on the linked request.
+- If the request is missing or incomplete and the list has no relevant message, check that the deployed
+  release includes registration, the prerequisites above are in place, and the repository is in the policy.
+  Both registration notices are absent before the first read or while registration is off. Once enabled,
+  check the server log if the request is still missing or incomplete after a poll. If it has an acceptance
+  and is still waiting for an order, check the [order confirmation requirements](#emails). Keep the same
+  key so the next poll can pick up where it left off.
 
 ## Orders: one collection path
 
