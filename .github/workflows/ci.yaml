@@ -435,14 +435,14 @@ jobs:
       - name: Test core runtime behavior
         shell: bash
         run: "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip
-          '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch)\
+          '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)\
           |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention\
           |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation\
           |ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription\
           |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress)' | tee test-core.jsonl"
-      - name: Test broker, browser sessions, membership boundaries, hosting and status
+      - name: Test broker, sign-in, browser sessions, membership boundaries, hosting, news and status
         shell: bash
-        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch))' | tee test-broker.jsonl
+        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
       - name: Verify every core and broker test ran exactly once
         run: node ../scripts/identity-cohorts.mjs core broker
       - name: Scan reachable Go vulnerabilities
@@ -572,14 +572,14 @@ jobs:
         if: matrix.cohort == 'billing'
         shell: bash
         run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
-      - name: Test privacy retention
+      - name: Test privacy retention and card changes to Pace
         if: matrix.cohort == 'billing'
         shell: bash
-        run: go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl
+        run: go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval|CardPace)' | tee test-retention.jsonl
       - name: Test payments
         if: matrix.cohort == 'billing'
         shell: bash
-        run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
+        run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' -skip '^TestCardPace' | tee test-payments.jsonl
       - name: Test offers, project progress and project code
         if: matrix.cohort == 'billing'
         shell: bash
@@ -610,14 +610,14 @@ jobs:
         if: matrix.cohort == 'preview'
         shell: bash
         run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
-      - name: Test requests and appointments
+      - name: Test requests, services and appointments
         if: matrix.cohort == 'preview'
         shell: bash
-        run: go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)' | tee test-requests-appointments.jsonl
-      - name: Test service flows and preview parity
+        run: go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)' | tee test-requests-appointments.jsonl
+      - name: Test preview parity
         if: matrix.cohort == 'preview'
         shell: bash
-        run: go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl
+        run: go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' | tee test-preview.jsonl
       - name: Test portal journeys, invitations and review delivery
         if: matrix.cohort == 'preview'
         shell: bash

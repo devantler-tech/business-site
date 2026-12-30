@@ -6,8 +6,9 @@ const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)
 const leasesFamily = /^TestWorkLease/;
 const privateFamily = /^Test(Private|Sharing)/;
 const agreementsFamily = /^Test(Proposal|Consent|Acceptance|Invoice|Credit)/;
-const retentionFamily = /^Test(Retention|RestoredCustomerRemoval)/;
-const previewFamily = /^Test(Service|OperatorCustomerView)/;
+// Card changes to Pace run beside the short retention tests, so payments stay within their time.
+const retentionFamily = /^Test(Retention|RestoredCustomerRemoval|CardPace)/;
+const previewFamily = /^TestOperatorCustomerView/;
 const operatorInboxFamily = /^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)/;
 const operatorFamily = /^TestOperator/;
 const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
@@ -16,9 +17,9 @@ const paymentsFamily = /^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)/;
 // New tests are named as sentences ("A …", "The …"). They run here and don't slow the core tests down.
 const statementsFamily = /^TestAn?[A-Z]/;
 const projectsFamily = /^Test(The[A-Z]|Code|Offer|Progress)/;
-const requestsAppointmentsFamily = /^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)/;
+const requestsAppointmentsFamily = /^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)/;
 const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
-const brokerFamily = /^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch))/;
+const brokerFamily = /^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch))/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
 
 /** Read complete go test JSON, retaining package completion and top-level test events. */

@@ -713,29 +713,29 @@ bash ../scripts/check-portal-quality.sh
 GOTOOLCHAIN=local go test -race ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
-core_exclusions='^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
+core_exclusions='^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|Private|Proposal|Sharing|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
 core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff'
 core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip "$core_exclusions" \
   | tee test-core.jsonl
 commerce_tests='^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' | tee test-payments.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' -skip '^TestCardPace' | tee test-payments.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
-requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest)'
+requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' | tee test-leases.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Private|Sharing)' | tee test-private.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval)' | tee test-retention.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval|CardPace)' | tee test-retention.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(CustomerView|Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Service|OperatorCustomerView)' | tee test-preview.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' | tee test-preview.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Workspace(Picker|Switch))' | tee test-broker.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
 node ../scripts/identity-cohorts.mjs
 GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
 GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
@@ -752,13 +752,13 @@ It runs packages one at a time with the same 90-second deadline per package.
 Only the inventory command compiles packages in parallel: it lists the tests without running them.
 
 In CI, the identity job verifies core runtime behavior and the broker,
-including browser sessions and membership boundaries. The flows job uses four
+including sign-in, browser sessions, membership boundaries and news. The flows job uses four
 independent runners with separate disposable databases and ten-minute budgets.
 Its flows runner verifies work, work leases and private access in separate processes.
-The billing runner verifies agreements with billing evidence, privacy retention, payments, and offers with project
+The billing runner verifies agreements with billing evidence, privacy retention with card changes to Pace, payments, and offers with project
 progress and code in separate processes. Tests named "The …" run with the last of these. The operator runner verifies operator tests, operator requests and offers, contact and migration
-tests, and tests named "A …" in separate processes. The preview runner runs orders with Pace in one process and requests and
-appointments in another, alongside service and operator preview parity, portal
+tests, and tests named "A …" in separate processes. The preview runner runs orders with Pace in one process and requests, services and
+appointments in another, alongside operator preview parity, portal
 journeys, invitations and review delivery. The cohort
 verifier checks each runner's results against the complete compiled inventory. Packaging and
 both required checks depend on every runner succeeding.
