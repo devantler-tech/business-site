@@ -287,6 +287,9 @@ invoices only for orders on the invoice collection path.
   replaced, not even past its expiry time, because Stripe never expires a completed session and
   its completion may still be on its way. A closed session stays closed when an unpaid completion
   arrives after its failure, and a replaced one still resolves to its own order.
+- **A page the order never got is prepared later.** The order is saved before Stripe is asked. If the
+  portal stops or Stripe fails in between, the card worker prepares the missing page from two minutes
+  until a day after the order. It never replaces a page that has expired: the customer does that.
 - **Funding comes only from signed webhooks.** `POST /stripe/webhook` sits outside
   sessions and CSRF, reads at most 256 KiB, verifies `Stripe-Signature` (HMAC-SHA256, five
   minutes' tolerance) and applies each event exactly once (`portal_stripe_events`). A failed
@@ -379,8 +382,8 @@ refuses to start with an add-on it cannot sell.
   (`POST /requests/{id}/addon-end`, `portal_addon_ends`). Later monthly charges, invoices and card
   renewals leave that add-on out. A card order's subscription then loses the add-on's item (its product carries
   `portal_addon` metadata), without proration. The end is recorded first, and Stripe's confirmation
-  on its own (`portal_addon_removals`): if Stripe fails or its answer is lost, the operator's page
-  offers to ask Stripe again until it confirms. An add-on ended while the monthly Checkout is still
+  on its own (`portal_addon_removals`): if Stripe fails or its answer is lost, the card worker asks
+  again every minute, and the operator's page offers to ask at once. An add-on ended while the monthly Checkout is still
   open is removed when its subscription completes, before that event counts as processed. Ending a pace drops the client's pace after that month.
 
 ## Pace and fair use
@@ -475,8 +478,8 @@ the sale of paces (#891).
   - On the invoice path, the Numina sync creates no monthly charge after that month.
   - On the card path, the portal asks Stripe to end the subscription at 00:00 UTC on the 1st
     after that month, exactly when it would renew, without proration. Stripe's confirmed date
-    is recorded (`portal_card_cancellations`) and shown. Until Stripe confirms, the page
-    offers to ask again, even after that month. Once the renewal has passed unconfirmed, the
+    is recorded (`portal_card_cancellations`) and shown. Until Stripe confirms, the card worker
+    asks again every minute, and the page offers to ask at once, even after that month. Once the renewal has passed unconfirmed, the
     portal ends the subscription at once; a month it charged never funds the order and is
     refunded by hand. A subscription that completes after the order ended is asked to end as
     soon as it is recorded.
@@ -496,8 +499,8 @@ the sale of paces (#891).
   and Stripe's confirmation are appended separately (`portal_earlier_order_ends` and
   `portal_earlier_card_cancellations`, v138). Neither replaces the original record.
   An equal or later month cannot extend the order. If Stripe does not confirm the card
-  subscription's end, the client's end still stands and the operator's page offers to ask
-  Stripe again.
+  subscription's end, the client's end still stands, and the card worker and the operator's
+  page ask again as above.
 - **The client withdraws.** The ordinary 14-day period starts when the customer receives the
   required withdrawal information on a durable medium if that is later than ordering
   (Consumer Contracts Act, sections 18, 19 and 20 a). While receipt is unproven, the portal
@@ -518,11 +521,12 @@ the sale of paces (#891).
     one scheduled earlier, unless the earlier one comes first, and Stripe's confirmation is
     recorded on its own (`portal_withdrawal_cancellations`); the earlier record stays as it
     was. No end of monthly billing is admitted after a withdrawal, so nothing can push that
-    end back. If Stripe does not confirm, the operator's page says so, to finish in the Stripe
-    Dashboard. A renewal after it never funds a month, and a withdrawn order funds no work
+    end back. If Stripe does not confirm, the card worker asks again every minute. Until then the
+    operator's page says so, to finish in the Stripe Dashboard. A renewal after it never funds a month, and a withdrawn order funds no work
     approval.
-  - The portal asks Stripe to close the order's open payment pages. A page that was just
-    paid cannot be closed; that payment then has to go back.
+  - The portal asks Stripe to close the order's open payment pages, again every minute until
+    Stripe reports them closed. A page that was just paid cannot be closed; that payment then has
+    to go back.
   - Refunds stay with the operator, whose page shows the withdrawal. They refund what was paid
     without undue delay and within 14 days by the same payment method: a Stripe refund, or a
     Numina credit note. They also confirm the withdrawal to the client by email. The client's
