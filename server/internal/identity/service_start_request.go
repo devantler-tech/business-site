@@ -60,3 +60,17 @@ func (s *Foundation) beginClientServiceRequest(ctx context.Context, p Principal,
 		return bound, viewer, nil
 	})
 }
+
+// beginServiceRequestAsViewer holds the client viewer through a write that uses
+// only the request's own workspace.
+func (s *Foundation) beginServiceRequestAsViewer(ctx context.Context, p Principal, id string, ready func(context.Context) bool) (pgx.Tx, string, error) {
+	tx, client, viewer, err := s.beginClientServiceRequest(ctx, p, id, ready)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := requireWorkViewer(ctx, tx, viewer); err != nil {
+		rollbackProposalWrite(ctx, tx)
+		return nil, "", err
+	}
+	return tx, client, nil
+}

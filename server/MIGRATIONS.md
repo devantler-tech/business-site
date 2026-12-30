@@ -1140,3 +1140,11 @@ after a completed delivery. Removing an order also removes its draft.
 date, its periods and the reason in the website's languages. It is empty until a customer saves the first one. The
 runtime may read and update it. Nothing is filled in by the migration, and `portal-opening-hours` still decides if the
 page is there. Apply v149 to both stores before deploying the runtime.
+
+## v150 stores one private logo with the website materials
+
+`portal_website_materials.logo` starts empty. It holds a normalized PNG up to
+512 KiB. The web role can replace it alongside the other materials fields. The
+existing withdrawal, delivery retention and order deletion remove the same
+materials row, including its logo. The migration turns on no feature. Apply
+v150 to both stores before deploying the runtime.

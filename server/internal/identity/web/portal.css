@@ -3193,7 +3193,8 @@ main:has(> .intro[data-project-flow]) {
   }
 }
 
-.news-picture {
+.news-picture,
+.materials-logo {
   display: block;
   max-width: min(100%, 24rem);
   height: auto;

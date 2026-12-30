@@ -188,7 +188,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_website_materials','SELECT')
  AND has_table_privilege(current_user,'portal_website_materials','INSERT')
  AND NOT EXISTS (
-  SELECT 1 FROM unnest(ARRAY['revision','business','services','contact','other']) col
+  SELECT 1 FROM unnest(ARRAY['revision','business','services','contact','other','logo']) col
   WHERE NOT has_column_privilege(current_user,'portal_website_materials',col,'UPDATE'))
  AND NOT EXISTS (
   SELECT 1 FROM pg_roles r

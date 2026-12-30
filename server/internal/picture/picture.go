@@ -11,7 +11,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
-	_ "image/png" // a drawing or a screenshot is often a PNG
+	"image/png"
 )
 
 const (
@@ -20,6 +20,8 @@ const (
 	Side = 1280
 	// Weight is the most bytes of a published picture. It is the website starter's limit.
 	Weight = 200_000
+	// LogoWeight is the most bytes of a published logo.
+	LogoWeight = 512 * 1024
 )
 
 var (
@@ -33,8 +35,57 @@ var (
 // kept, so where and when a photo was taken is gone. The size is read before the picture
 // is opened, because a small file can hold a very large one.
 func Publish(file []byte) ([]byte, error) {
-	size, _, err := image.DecodeConfig(bytes.NewReader(file))
+	opened, err := decode(file)
 	if err != nil {
+		return nil, err
+	}
+	// A JPEG can't be see-through, and black behind a logo is not what anybody drew.
+	page := image.NewRGBA(image.Rect(0, 0, opened.Bounds().Dx(), opened.Bounds().Dy()))
+	draw.Draw(page, page.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
+	draw.Draw(page, page.Bounds(), opened, opened.Bounds().Min, draw.Over)
+	turned := upright(page, orientation(file))
+	for _, quality := range []int{85, 70, 55, 40} {
+		var published bytes.Buffer
+		if err := jpeg.Encode(&published, turned, &jpeg.Options{Quality: quality}); err != nil {
+			return nil, err
+		}
+		if published.Len() <= Weight {
+			return published.Bytes(), nil
+		}
+	}
+	return nil, ErrLarge
+}
+
+// PublishLogo returns a fresh PNG with at most LogoWeight bytes, preserving transparency.
+func PublishLogo(file []byte) ([]byte, error) {
+	opened, err := decode(file)
+	if err != nil {
+		return nil, err
+	}
+	var published logoBuffer
+	if err := png.Encode(&published, upright(opened, orientation(file))); err != nil {
+		if errors.Is(err, ErrLarge) {
+			return nil, ErrLarge
+		}
+		return nil, ErrUnknown
+	}
+	return published.buffer.Bytes(), nil
+}
+
+type logoBuffer struct {
+	buffer bytes.Buffer
+}
+
+func (b *logoBuffer) Write(chunk []byte) (int, error) {
+	if len(chunk) > LogoWeight-b.buffer.Len() {
+		return 0, ErrLarge
+	}
+	return b.buffer.Write(chunk)
+}
+
+func decode(file []byte) (image.Image, error) {
+	size, format, err := image.DecodeConfig(bytes.NewReader(file))
+	if err != nil || (format != "jpeg" && format != "png") {
 		return nil, ErrUnknown
 	}
 	if size.Width > Side || size.Height > Side {
@@ -44,21 +95,7 @@ func Publish(file []byte) ([]byte, error) {
 	if err != nil {
 		return nil, ErrUnknown
 	}
-	// A JPEG can't be see-through, and black behind a logo is not what anybody drew.
-	page := image.NewRGBA(image.Rect(0, 0, opened.Bounds().Dx(), opened.Bounds().Dy()))
-	draw.Draw(page, page.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
-	draw.Draw(page, page.Bounds(), opened, opened.Bounds().Min, draw.Over)
-	page = upright(page, orientation(file))
-	for _, quality := range []int{85, 70, 55, 40} {
-		var published bytes.Buffer
-		if err := jpeg.Encode(&published, page, &jpeg.Options{Quality: quality}); err != nil {
-			return nil, err
-		}
-		if published.Len() <= Weight {
-			return published.Bytes(), nil
-		}
-	}
-	return nil, ErrLarge
+	return opened, nil
 }
 
 // orientation reads how a camera was held from a JPEG, as the number from 1 to 8 that Exif
@@ -106,7 +143,7 @@ func exifOrientation(exif []byte) int {
 }
 
 // upright turns and mirrors a picture to the way the camera was held.
-func upright(lying *image.RGBA, orientation int) *image.RGBA {
+func upright(lying image.Image, orientation int) image.Image {
 	if orientation == 1 {
 		return lying
 	}
@@ -131,7 +168,7 @@ func upright(lying *image.RGBA, orientation int) *image.RGBA {
 			if fromBottom {
 				fromY = height - 1 - fromY
 			}
-			turned.SetRGBA(x, y, lying.RGBAAt(fromX, fromY))
+			turned.Set(x, y, lying.At(fromX, fromY))
 		}
 	}
 	return turned

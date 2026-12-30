@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words åbningstider adresse andet blevet dage efter felter gemme gemmer gemt hjælper hvem hjemmesiden højst komme læs laver leveret mellemtiden ordren priser prøv senere sletter tegn tekster teksterne telefon tjeklisten undervejs valgfrie ændret ydelser */}}
+<!doctype html>{{/* cspell:words billede dit erstat kunne logofil logoet mindre vælg åbningstider adresse andet blevet dage efter felter gemme gemmer gemt hjælper hvem hjemmesiden højst komme læs laver leveret mellemtiden ordren priser prøv senere sletter tegn tekster teksterne telefon tjeklisten undervejs valgfrie ændret ydelser */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1">
@@ -15,7 +15,7 @@
   {{end}}
   <p id="materials-help">{{if eq .Lang "da"}}Alle felter er valgfrie. Du kan skrive op til 1.000 tegn i hvert felt, gemme undervejs og komme tilbage senere.{{else}}All fields are optional. You can enter up to 1,000 characters in each field, save what you have, and come back later.{{end}}</p>
   {{if .GuidePublished}}<p><a href="{{public .Lang}}blog/what-to-have-ready-before-you-order-a-website/" rel="noreferrer">{{if eq .Lang "da"}}Læs tjeklisten til din hjemmeside{{else}}Read the website checklist{{end}}</a></p>{{end}}
-  <p id="materials-retention">{{if eq .Lang "da"}}Vi sletter dine gemte tekster fra portalen, hvis ordren annulleres, eller 30 dage efter at hjemmesiden er leveret.{{else}}We delete your saved text from the portal when your order is cancelled or 30 days after your website is delivered.{{end}}</p>
+  <p id="materials-retention">{{if eq .Lang "da"}}Vi sletter dine gemte tekster og dit logo fra portalen, hvis ordren annulleres, eller 30 dage efter at hjemmesiden er leveret.{{else}}We delete your saved text and logo from the portal when your order is cancelled or 30 days after your website is delivered.{{end}}</p>
   <form class="contact-form request-form" method="post" action="{{.Path}}" aria-describedby="materials-help materials-retention">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="lang" value="{{.Lang}}">
@@ -39,5 +39,30 @@
 
     <button type="submit">{{if eq .Lang "da"}}Gem tekster{{else}}Save text{{end}}</button>
   </form>
+  <section aria-labelledby="materials-logo-title">
+    <h2 id="materials-logo-title">{{if eq .Lang "da"}}Dit logo{{else}}Your logo{{end}}</h2>
+    {{if .LogoProblem}}
+    <p role="alert" id="materials-logo-error" class="form-error">
+      {{if eq .LogoProblem "large"}}
+        {{if eq .Lang "da"}}Logoet er for stort. Vælg et mindre billede.{{else}}The logo is too large. Choose a smaller image.{{end}}
+      {{else}}
+        {{if eq .Lang "da"}}Vi kunne ikke åbne logoet. Vælg en PNG- eller JPEG-fil.{{else}}We could not open the logo. Choose a PNG or JPEG file.{{end}}
+      {{end}}
+    </p>
+    {{else if .LogoSaved}}
+    <p role="status" class="form-saved">{{if eq .Lang "da"}}Dit logo er gemt.{{else}}Your logo was saved.{{end}}</p>
+    {{end}}
+    {{if .HasLogo}}
+    <img class="materials-logo" src="{{.Path}}/logo" alt="{{if eq .Lang `da`}}Dit gemte logo{{else}}Your saved logo{{end}}">
+    {{end}}
+    <form class="contact-form request-form" method="post" action="{{.Path}}/logo?lang={{.Lang}}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <label for="materials-logo-file">{{if eq .Lang "da"}}Vælg en logofil{{else}}Choose a logo file{{end}}</label>
+      <input id="materials-logo-file" type="file" name="logo" accept="image/png,image/jpeg" required aria-describedby="materials-logo-help{{if .LogoProblem}} materials-logo-error{{end}}">
+      <p class="field-limit" id="materials-logo-help">{{if eq .Lang "da"}}PNG eller JPEG, højst 2 MB og 1.280 pixel på hver led.{{else}}PNG or JPEG, up to 2 MB and 1,280 pixels on each side.{{end}}</p>
+      <button type="submit">{{if .HasLogo}}{{if eq .Lang "da"}}Erstat logo{{else}}Replace logo{{end}}{{else}}{{if eq .Lang "da"}}Gem logo{{else}}Save logo{{end}}{{end}}</button>
+    </form>
+  </section>
   <a class="back" href="{{.Back}}?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til projektet{{else}}Back to the project{{end}}</a>
 </main>{{template "portal-footer" .}}

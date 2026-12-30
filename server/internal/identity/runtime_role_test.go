@@ -87,6 +87,7 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"direct content inventory read", "GRANT SELECT ON portal_project_content_inventory TO portal_runtime; SET ROLE portal_runtime", false},
 		{"public content inventory function", "GRANT EXECUTE ON FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid) TO PUBLIC; SET ROLE portal_runtime", false},
 		{"missing website materials update", "REVOKE UPDATE(contact) ON portal_website_materials FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"missing logo replacement", "REVOKE UPDATE(logo) ON portal_website_materials FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"website materials order reassignment", "GRANT UPDATE(order_id) ON portal_website_materials TO portal_runtime; SET ROLE portal_runtime", false},
 		{"deletable website materials", "GRANT DELETE ON portal_website_materials TO portal_runtime; SET ROLE portal_runtime", false},
 		{"assumable sign-up time", "CREATE ROLE portal_fixture_delete_mutator NOLOGIN; GRANT UPDATE(signed_up_at) ON portal_workspace_settings TO portal_fixture_delete_mutator; GRANT portal_fixture_delete_mutator TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},

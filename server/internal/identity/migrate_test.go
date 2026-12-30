@@ -815,7 +815,7 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
  DROP TABLE public.portal_code_snapshots;
  DROP FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid);
  DROP TABLE public.portal_project_content_inventory;
- DELETE FROM portal_schema_version WHERE version IN (145,146,147,148,149);`)
+ DELETE FROM portal_schema_version WHERE version IN (145,146,147,148,149,150);`)
 }
 
 func rewindNewsShownFixture(t *testing.T, owner *pgxpool.Pool) {

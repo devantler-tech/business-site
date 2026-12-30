@@ -55,6 +55,14 @@ func websiteMaterialsOffered(ctx context.Context, db queryRower, id, client stri
 	return offered, nil
 }
 
+func requireWebsiteMaterials(ctx context.Context, db queryRower, id, client string) error {
+	offered, err := websiteMaterialsOffered(ctx, db, id, client)
+	if err == nil && !offered {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+
 func readWebsiteMaterials(ctx context.Context, db queryRower, id, client string) (websiteMaterials, string, string, error) {
 	var stored websiteMaterials
 	var order, revision string
@@ -98,14 +106,11 @@ func parseWebsiteMaterials(r *http.Request) (websiteMaterials, string, bool) {
 }
 
 func (s *Foundation) saveWebsiteMaterials(ctx context.Context, p Principal, id, revision string, materials websiteMaterials, check workResponseCheck) error {
-	tx, client, viewer, err := s.beginClientServiceRequest(ctx, p, id, s.websiteMaterialsReady)
+	tx, client, err := s.beginServiceRequestAsViewer(ctx, p, id, s.websiteMaterialsReady)
 	if err != nil {
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	if err := requireWorkViewer(ctx, tx, viewer); err != nil {
-		return err
-	}
 	current, order, currentRevision, err := readWebsiteMaterials(ctx, tx, id, client)
 	if err != nil {
 		return err
@@ -126,17 +131,17 @@ func (s *Foundation) saveWebsiteMaterials(ctx context.Context, p Principal, id, 
 			return errWebsiteMaterialsChanged
 		}
 	}
+	return s.finishWebsiteMaterials(ctx, p, tx, id, client, check)
+}
+
+func (s *Foundation) finishWebsiteMaterials(ctx context.Context, p Principal, tx pgx.Tx, id, client string, check workResponseCheck) error {
 	return s.finishWorkResponse(ctx, p, tx, s.websiteMaterialsReady, time.Time{}, client, func(ctx context.Context, tx pgx.Tx, client string) error {
 		if check != nil {
 			if err := check(ctx, tx, client); err != nil {
 				return err
 			}
 		}
-		offered, err := websiteMaterialsOffered(ctx, tx, id, client)
-		if err == nil && !offered {
-			return pgx.ErrNoRows
-		}
-		return err
+		return requireWebsiteMaterials(ctx, tx, id, client)
 	})
 }
 
@@ -145,6 +150,8 @@ type websiteMaterialsPage struct {
 	websiteMaterials
 	Path, Back, Revision, Problem string
 	Saved, GuidePublished         bool
+	HasLogo, LogoSaved            bool
+	LogoProblem                   string
 }
 
 func (b *browser) websiteMaterialsFrame(r *http.Request, id string) websiteMaterialsPage {
@@ -175,12 +182,24 @@ func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, 
 	if !ok {
 		return
 	}
-	materials, _, currentRevision, err := readWebsiteMaterials(ctx, b.foundation.pool, id, client)
+	materials, order, currentRevision, err := readWebsiteMaterials(ctx, b.foundation.pool, id, client)
 	if b.websiteEditorReadFailed(w, r, err) {
 		return
 	}
 	page := b.websiteMaterialsFrame(r, id)
-	page.websiteMaterials, page.Revision, page.Problem = materials, currentRevision, problem
+	const logoErrorPrefix = "logo-"
+	if logoProblem, isLogoError := strings.CutPrefix(problem, logoErrorPrefix); isLogoError {
+		page.LogoProblem = logoProblem
+	} else {
+		page.Problem = problem
+	}
+	err = b.foundation.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_website_materials WHERE order_id=$1 AND logo IS NOT NULL)`, order).Scan(&page.HasLogo)
+	if err != nil {
+		b.triageError(w, r, errTriageStorage)
+		return
+	}
+	page.LogoSaved = page.HasLogo && page.LogoProblem == "" && r.URL.Query().Get("logo") == "saved"
+	page.websiteMaterials, page.Revision = materials, currentRevision
 	if submitted != nil {
 		page.websiteMaterials, page.Revision = *submitted, revision
 	}
@@ -190,19 +209,17 @@ func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, 
 		b.triageError(w, r, ErrDenied)
 		return
 	}
-	offered, err := websiteMaterialsOffered(ctx, b.foundation.pool, id, client)
-	if err != nil {
-		b.triageError(w, r, err)
-		return
-	}
-	if !offered {
-		http.NotFound(w, r)
+	if b.websiteEditorReadFailed(w, r, requireWebsiteMaterials(ctx, b.foundation.pool, id, client)) {
 		return
 	}
 	b.writeRequestDocument(w, r.WithContext(ctx), status, &document, snapshot, client)
 }
 
 func (b *browser) submitWebsiteMaterials(w http.ResponseWriter, r *http.Request) {
+	b.websiteMaterialsDecision(w, r, b.saveWebsiteMaterialsForm)
+}
+
+func (b *browser) websiteMaterialsDecision(w http.ResponseWriter, r *http.Request, apply func(context.Context, http.ResponseWriter, *http.Request, string, Principal, workResponseCheck)) {
 	id := r.PathValue("id")
 	if !opaqueRequestID.MatchString(id) {
 		http.NotFound(w, r)
@@ -213,6 +230,10 @@ func (b *browser) submitWebsiteMaterials(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	apply(ctx, w, r, id, principal, check)
+}
+
+func (b *browser) saveWebsiteMaterialsForm(ctx context.Context, w http.ResponseWriter, r *http.Request, id string, principal Principal, check workResponseCheck) {
 	materials, revision, valid := parseWebsiteMaterials(r)
 	if !valid {
 		b.writeWebsiteMaterials(w, r, http.StatusBadRequest, "invalid", &materials, revision)
