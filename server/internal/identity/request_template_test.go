@@ -114,6 +114,48 @@ func TestRequestTemplateShowsTheCurrentReceiptStage(t *testing.T) {
 	}
 }
 
+func TestRequestTemplatePlacesDomainInstructionsInTheWebsiteTab(t *testing.T) {
+	domain := &domainConnection{
+		Name: "bakery.example", Domain: "bakery.example", Host: "@", WWW: "www", IPv4: "192.0.2.7",
+	}
+	for _, tc := range []struct {
+		name   string
+		order  *projectOrder
+		domain *domainConnection
+		tab    bool
+	}{
+		{name: "ordered with only domain details", order: &projectOrder{}, domain: domain, tab: true},
+		{name: "ordered without domain details", order: &projectOrder{}},
+		{name: "standalone receipt with domain details", domain: domain},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := serviceQuoteClientPage("en")
+			page.View, page.Order, page.Domain = "receipt", tc.order, tc.domain
+			doc, body := serviceQuoteRender(t, "requests.html", page)
+			if strings.Contains(body, `href="#hosted-website">Website</a>`) != tc.tab {
+				t.Error("the Website tab must be reachable exactly when there are domain details on an ordered project")
+			}
+			sections := 0
+			for _, section := range serviceQuoteElements(doc, "section") {
+				if serviceQuoteAttr(section, "id") != "connect-domain" {
+					continue
+				}
+				sections++
+				if (serviceQuoteAttr(section.Parent, "id") == "hosted-website") != tc.tab {
+					t.Error("the DNS instructions are in the wrong project section")
+				}
+			}
+			want := 0
+			if tc.domain != nil {
+				want = 1
+			}
+			if sections != want {
+				t.Errorf("found %d DNS instruction sections, want %d", sections, want)
+			}
+		})
+	}
+}
+
 func TestRecordedCardCheckoutShowsAmountForEachAction(t *testing.T) {
 	for _, lang := range []string{"en", "da"} {
 		t.Run(lang, func(t *testing.T) {
