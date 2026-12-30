@@ -68,6 +68,7 @@ func (s *checkoutStripe) RoundTrip(r *http.Request) (*http.Response, error) {
 			t.Fatal("unexpected customer lookup")
 		}
 		body["data"] = []any{}
+		body["has_more"] = false
 	case "POST /v1/customers":
 		step = "customer"
 		f := r.PostForm

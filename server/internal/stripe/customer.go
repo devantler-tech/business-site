@@ -26,9 +26,7 @@ func (c *Client) SaveReverseChargeCustomer(ctx context.Context, key, id string, 
 	if id == "" {
 		var err error
 		id, err = c.orderCustomer(ctx, customer)
-		// The check must report missing read access. An ordinary payment
-		// can still go ahead with a new customer if the lookup failed.
-		if err != nil && c.sandbox {
+		if err != nil {
 			return "", err
 		}
 	}
@@ -71,20 +69,43 @@ func (c *Client) orderCustomer(ctx context.Context, customer ReverseChargeCustom
 	if order == "" || customer.Email == "" {
 		return "", nil
 	}
-	var list struct {
-		Data []struct {
-			ID        string            `json:"id"`
-			TaxExempt string            `json:"tax_exempt"`
-			Metadata  map[string]string `json:"metadata"`
-		} `json:"data"`
-	}
-	if err := c.call(ctx, http.MethodGet, "/v1/customers", url.Values{"email": {customer.Email}, "limit": {"100"}}, "", &list); err != nil {
-		return "", err
-	}
-	for _, found := range list.Data {
-		if found.Metadata["portal_order"] == order && found.TaxExempt == "reverse" && customerID.MatchString(found.ID) {
-			return found.ID, nil
+	ctx, cancel := context.WithTimeout(ctx, c.http.Timeout)
+	defer cancel()
+	query := url.Values{"email": {customer.Email}, "limit": {"100"}}
+	seen := make(map[string]bool)
+	for {
+		var list struct {
+			HasMore *bool `json:"has_more"`
+			Data    []struct {
+				ID        string            `json:"id"`
+				TaxExempt string            `json:"tax_exempt"`
+				Metadata  map[string]string `json:"metadata"`
+			} `json:"data"`
 		}
+		if err := c.call(ctx, http.MethodGet, "/v1/customers", query, "", &list); err != nil {
+			// Live checkout supports keys that Stripe denies access to the list.
+			// An interrupted lookup cannot establish that the customer is absent.
+			var refusal *Error
+			if !c.sandbox && query.Get("starting_after") == "" && errors.As(err, &refusal) && refusal.Status == http.StatusForbidden {
+				return "", nil
+			}
+			return "", err
+		}
+		if list.Data == nil || list.HasMore == nil || *list.HasMore && len(list.Data) == 0 {
+			return "", errors.New("stripe: malformed customer list")
+		}
+		for _, found := range list.Data {
+			if !customerID.MatchString(found.ID) || seen[found.ID] {
+				return "", errors.New("stripe: malformed customer list")
+			}
+			seen[found.ID] = true
+			if found.Metadata["portal_order"] == order && found.TaxExempt == "reverse" {
+				return found.ID, nil
+			}
+		}
+		if !*list.HasMore {
+			return "", nil
+		}
+		query.Set("starting_after", list.Data[len(list.Data)-1].ID)
 	}
-	return "", nil
 }

@@ -1,7 +1,7 @@
 ---
 title: "What to Have Ready Before You Order a Website"
-date: 2027-01-05
-visibleFrom: "2027-01-05T07:00:00+01:00"
+date: 2027-01-19
+visibleFrom: "2027-01-19T07:00:00+01:00"
 authors:
   - devantler
 tags:
