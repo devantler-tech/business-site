@@ -67,7 +67,7 @@ func workClient(t *testing.T) (*Client, map[string][]byte) {
 		"git/commits/" + mergeHead: []byte(`{"sha":"` + mergeHead + `","parents":[{"sha":"` + fixtureRevision + `"},{"sha":"` + changeHead + `"}],"message":"internal discussion"}`),
 		"compare/" + fixtureRevision + "..." + branchHead + "?per_page=1": []byte(`{"status":"diverged","ahead_by":1,"base_commit":{"sha":"` + fixtureRevision + `"}}`),
 		"compare/" + fixtureRevision + "..." + changeHead + "?per_page=1": []byte(`{"status":"ahead","ahead_by":1,"base_commit":{"sha":"` + fixtureRevision + `"}}`),
-		"zipball/" + changeHead: fixtureArchive(t, fixtureFile{"pr/app", "under review"}, fixtureFile{"pr/.github/private", "ours"}, fixtureFile{"pr/app2/deploy/internal", "ours"}),
+		"zipball/" + changeHead: fixtureArchive(t, fixtureFile{"pr/app", "under review"}, fixtureFile{"pr/.github/private", "ours"}, fixtureFile{"pr/app2/deploy/notes", "the customer's folder"}),
 		"zipball/" + branchHead: fixtureArchive(t, fixtureFile{"work/app", "draft"}, fixtureFile{"work/.claude/private", "ours"}),
 	}
 	client.http.Transport = workReplies{t, client.http.Transport, rows}
@@ -88,7 +88,7 @@ func TestExportWithWork(t *testing.T) {
 		t.Fatal("same revisions gave different downloads")
 	}
 	files := exportedFiles(t, body)
-	names := []string{"README.txt", "default/main", "unfinished/001/README.txt", "unfinished/001/files/app", "unfinished/002/README.txt", "unfinished/002/files/app"}
+	names := []string{"README.txt", "default/main", "unfinished/001/README.txt", "unfinished/001/files/app", "unfinished/001/files/app2/deploy/notes", "unfinished/002/README.txt", "unfinished/002/files/app"}
 	if len(files) != len(names) {
 		t.Fatal("unexpected file count")
 	}
@@ -102,9 +102,9 @@ func TestExportWithWork(t *testing.T) {
 			}
 		}
 	}
-	if files[1].body != "delivered" || files[3].body != "under review" || files[5].body != "draft" ||
+	if files[1].body != "delivered" || files[3].body != "under review" || files[4].body != "the customer's folder" || files[6].body != "draft" ||
 		!strings.Contains(files[0].body, "left out") || !strings.Contains(files[0].body, "udeladt") ||
-		!strings.Contains(files[2].body, "review") || !strings.Contains(files[4].body, "fix") {
+		!strings.Contains(files[2].body, "review") || !strings.Contains(files[5].body, "fix") {
 		t.Fatal("wrong snapshot or missing explanation")
 	}
 }
@@ -135,6 +135,23 @@ func TestWorkNeedsIndependentEvidence(t *testing.T) {
 				t.Fatal("an uncertain branch was not left out")
 			}
 		})
+	}
+}
+
+func TestADeliveredChangeIsNotLeftOut(t *testing.T) {
+	client, rows := workClient(t)
+	// GitHub drops the merge reference when a pull closes. The branch can stay.
+	delete(rows, "zipball/"+changeHead)
+	rows[refPath+"merge"] = nil
+	rows["compare/"+fixtureRevision+"..."+changeHead+"?per_page=1"] = []byte(`{"status":"behind","ahead_by":0,"base_commit":{"sha":"` + fixtureRevision + `"}}`)
+	rows[branchPage] = []byte(`[
+  {"name":"work/` + paidRequest + `/fix","commit":{"sha":"` + branchHead + `"}},
+  {"name":"customer-fix","commit":{"sha":"` + changeHead + `"}},
+  {"name":"main","commit":{"sha":"` + fixtureRevision + `"}}
+  ]`)
+	_, _, work, omitted, err := client.ExportWithWork(t.Context(), fixtureRepository, []string{paidRequest}, []int{42})
+	if err != nil || omitted || !slices.Equal(work, []string{branchHead}) {
+		t.Fatal("a change that is already in the default branch made the download incomplete")
 	}
 }
 

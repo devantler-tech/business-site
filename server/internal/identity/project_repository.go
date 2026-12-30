@@ -73,6 +73,7 @@ func (s *Foundation) recordProjectRepository(ctx context.Context, p Principal, i
 	if taken {
 		return errRepositoryRefused
 	}
+	ready := s.operatorProjectProgressReady
 	if repository != current {
 		// Once work stops, a missing repository can still be supplied for collection.
 		var missing bool
@@ -82,6 +83,11 @@ func (s *Foundation) recordProjectRepository(ctx context.Context, p Principal, i
 				return err
 			}
 			missing = status != nil && status.State == "missing-repository"
+		}
+		if missing {
+			ready = func(ctx context.Context) bool {
+				return s.operatorProjectProgressReady(ctx) && s.projectCodeReady(ctx) && s.collectionEnabled(ctx)
+			}
 		}
 		tag, err := review.tx.Exec(review.ctx, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
  SELECT $1,$2,$3,$4,$5 WHERE EXISTS(SELECT 1 FROM portal_orders WHERE (request_id,client_id)=($1,$2))
@@ -95,7 +101,7 @@ func (s *Foundation) recordProjectRepository(ctx context.Context, p Principal, i
 			return errProposalConflict
 		}
 	}
-	return s.finishWorkResponse(review.ctx, p, review.tx, s.operatorProjectProgressReady, time.Time{}, review.viewer.Client, check)
+	return s.finishWorkResponse(review.ctx, p, review.tx, ready, time.Time{}, review.viewer.Client, check)
 }
 
 func (b *browser) submitProjectRepository(w http.ResponseWriter, r *http.Request) {
