@@ -169,12 +169,7 @@ func (b *browser) writeWebsiteMaterials(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	materials, _, revision, err := readWebsiteMaterials(ctx, b.foundation.pool, id, client)
-	if errors.Is(err, pgx.ErrNoRows) {
-		http.NotFound(w, r)
-		return
-	}
-	if err != nil {
-		b.triageError(w, r, err)
+	if b.websiteEditorReadFailed(w, r, err) {
 		return
 	}
 	page := b.websiteMaterialsFrame(r, id)

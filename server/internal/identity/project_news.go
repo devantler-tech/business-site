@@ -521,6 +521,19 @@ func (b *browser) beginWebsiteEditor(w http.ResponseWriter, r *http.Request, id 
 	return ctx, cancel, snapshot, client, err == nil
 }
 
+// websiteEditorReadFailed gives an absent or inaccessible editor the same response.
+func (b *browser) websiteEditorReadFailed(w http.ResponseWriter, r *http.Request, err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+	} else {
+		b.triageError(w, r, err)
+	}
+	return true
+}
+
 // writeNews reads the page for a member of the project's workspace. Nothing is sent when
 // the session or the access ended meanwhile.
 func (b *browser) writeNews(w http.ResponseWriter, r *http.Request, status int, fill func(*newsPageData) bool) {
