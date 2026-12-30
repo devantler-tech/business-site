@@ -222,7 +222,7 @@
   </div>
   {{end}}
   {{if .Progress.HasActivity}}{{template "project-progress-entries" .}}{{end}}
-  {{if .Questions.Rows}}{{template "work-questions" .}}{{end}}
+  {{- if .Questions.Rows}}{{template "work-questions" .}}{{end}}
   {{if .Progress.DeliveryLate}}<p class="form-error" role="status">{{if eq .Lang `da`}}Leveringsfristen er overskredet. Skriv til kunden, hvornår projektet er klar.{{else}}The agreed delivery date has passed. Write to the customer and say when the project will be ready.{{end}}</p>{{end}}
   {{with .Progress.Mail}}<p>{{if eq . `sent`}}{{if eq $.Lang `da`}}Kunden har fået en e-mail om det.{{else}}The customer has been emailed about this.{{end}}{{else if eq . `queued`}}{{if eq $.Lang `da`}}E-mailen til kunden er på vej.{{else}}The email to the customer is on its way.{{end}}{{else if eq . `retrying`}}{{if eq $.Lang `da`}}E-mailen til kunden kunne ikke sendes. Portalen prøver igen.{{else}}The email to the customer could not be sent. The portal will try again.{{end}}{{else if eq . `unconfirmed`}}{{if eq $.Lang `da`}}Det er usikkert, om e-mailen til kunden nåede frem. Skriv selv til kunden.{{else}}It is uncertain whether the email reached the customer. Write to them yourself.{{end}}{{else}}{{if eq $.Lang `da`}}Kunden har ikke fået en e-mail om det.{{else}}The customer was not emailed about this.{{end}}{{end}}</p>{{end}}
   {{if .Progress.CloseoutNote}}
@@ -953,7 +953,7 @@
 {{end -}}
 
 {{define "operator-work-attention" -}}
-{{$questions := .Questions.Open}}
+{{$questions := .Questions.Open -}}
 {{if or .InboxStops .WorkStops .Deliveries $questions}}
 {{/* cspell:words leveringer kræver opgaver mislykkede gennemgå forsøg afventer åbnet levering ændring stadig kunden opgaven påmindelsen ansvarlige bedt spørgsmålet grænsen nået stoppet */ -}}
 {{$da := eq .Lang "da"}}
@@ -1018,5 +1018,5 @@
   {{end}}
   </ul>
 </section>
-{{end}}
+{{end -}}
 {{end -}}

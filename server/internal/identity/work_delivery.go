@@ -59,6 +59,38 @@ func (s *Foundation) checkDeliveryPage(ctx context.Context, p Principal, id stri
 	return nil
 }
 
+// A form only names the event. The lease behind that exact delivery
+// decides which switches apply. Read it under the request lock.
+type deliveryDecision struct {
+	class    workClass
+	task     *string
+	state    string
+	revision int64
+	reviewed bool
+}
+
+func readDeliveryDecision(ctx context.Context, tx pgx.Tx, id, client string, event int64, stale error) (deliveryDecision, error) {
+	var d deliveryDecision
+	err := tx.QueryRow(ctx, `SELECT d.class,d.task,d.state,r.revision,
+ (d.class='maintenance' AND d.task IS NULL OR d.class='pace' AND EXISTS (
+ SELECT 1 FROM portal_requests f JOIN portal_orders o ON (o.id,o.client_id)=(f.project_order_id,f.client_id)
+ WHERE f.id=d.request_id AND o.service_content_format IS NOT NULL))
+ FROM public.portal_delivery_history() d CROSS JOIN portal_work_queue_revision r
+ WHERE r.singleton AND d.request_id=$1 AND d.client_id=$2 AND d.event=$3 AND d.state<>'changed'`, id, client, event).
+		Scan(&d.class, &d.task, &d.state, &d.revision, &d.reviewed)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return d, stale
+	}
+	if err != nil {
+		return d, errTriageStorage
+	}
+	return d, nil
+}
+
+func (d deliveryDecision) allowed(ctx context.Context, s *Foundation) bool {
+	return s.deliveryReady(ctx) && s.workClassReady(ctx, d.class) && (!d.reviewed || s.workReviewReady(ctx))
+}
+
 func (s *Foundation) answerDelivery(ctx context.Context, p Principal, id string, event int64, feedback projectFeedback, check workResponseCheck) error {
 	if !s.deliveryReady(ctx) {
 		return ErrDenied
@@ -76,14 +108,18 @@ func (s *Foundation) answerDelivery(ctx context.Context, p Principal, id string,
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	var revision int64
-	if err := tx.QueryRow(ctx, `SELECT revision FROM portal_work_queue_revision WHERE singleton`).Scan(&revision); err != nil {
-		return errTriageStorage
+	d, err := readDeliveryDecision(ctx, tx, id, client, event, errAnswerOutdated)
+	if err != nil {
+		return err
+	}
+	ready := func(ctx context.Context) bool { return d.allowed(ctx, s) }
+	if !ready(ctx) {
+		return ErrDenied
 	}
 	var authority workEligibilityItem
 	var deadline time.Time
 	if confirm {
-		if !s.workClassReady(ctx, workProject) {
+		if d.class != workProject {
 			return ErrDenied
 		}
 		if err := lockWorkspace(ctx, tx, client); err != nil {
@@ -100,28 +136,28 @@ func (s *Foundation) answerDelivery(ctx context.Context, p Principal, id string,
 	var result string
 	if err := tx.QueryRow(ctx, `SELECT public.portal_answer_delivery($1,$2,$3,$4,$5::uuid,$6,$7,$8,$9,NULLIF($10,''),$11,$12)`,
 		id, client, viewer.Issuer, viewer.Subject, viewer.Incarnation, event, secret(), feedback.Answer, feedback.Details,
-		authority.Approval, authority.Generation, revision).Scan(&result); err != nil {
+		authority.Approval, authority.Generation, d.revision).Scan(&result); err != nil {
 		return errTriageStorage
 	}
 	if result != "recorded" {
 		return s.finishCustomerAnswer(ctx, p, tx, client, result, check)
 	}
 	if !confirm {
-		return s.finishWorkResponse(ctx, p, tx, s.deliveryReady, time.Time{}, client, check)
+		return s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, client, check)
 	}
 	// Read after recording the existing handoff and "works" feedback.
 	order, err := readOrderTx(ctx, tx, id, client)
 	if err != nil {
 		return err
 	}
-	if !order.Approved || order.Completed != nil || order.End != nil {
+	if !order.Approved || order.Completed != nil {
 		return errProposalConflict
 	}
-	ready := func(ctx context.Context) bool {
-		return s.deliveryReady(ctx) && s.workClassReady(ctx, workProject) && s.collectionReady(ctx, order.Collection)
+	confirmReady := func(ctx context.Context) bool {
+		return ready(ctx) && s.collectionReady(ctx, order.Collection)
 	}
 	return s.finishOrderWork(ctx, tx, order, "urn:portal:delivery", viewer.Incarnation, false, func() error {
-		return s.finishWorkResponse(ctx, p, tx, ready, deadline, client, check)
+		return s.finishWorkResponse(ctx, p, tx, confirmReady, deadline, client, check)
 	})
 }
 
@@ -134,25 +170,23 @@ func (s *Foundation) decideDelivery(ctx context.Context, p Principal, id string,
 		return err
 	}
 	defer review.close()
-	var task *string
-	var class, state string
-	err = review.tx.QueryRow(review.ctx, `SELECT task,class,state FROM public.portal_delivery_history()
- WHERE request_id=$1 AND client_id=$2 AND event=$3 AND state<>'changed'`, id, review.client, event).Scan(&task, &class, &state)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return errProposalConflict
-	}
+	d, err := readDeliveryDecision(review.ctx, review.tx, id, review.client, event, errProposalConflict)
 	if err != nil {
-		return errTriageStorage
+		return err
+	}
+	canDecide := func(ctx context.Context) bool { return d.allowed(ctx, s) && s.triageReady(ctx) }
+	if !canDecide(review.ctx) {
+		return ErrDenied
 	}
 	kind := "resumed"
 	switch {
-	case action == "finish" && class != "project" && state != "finished":
+	case action == "finish" && d.class != workProject && d.state != "finished":
 		kind = "finished"
-	case action == "reopen" && (class != "project" || state != "finished"):
+	case action == "reopen" && (d.class != workProject || d.state != "finished"):
 	default:
 		return errProposalConflict
 	}
-	return s.decideHeldWork(review, p, id, task, event, kind, ready, check)
+	return s.decideHeldWork(review, p, id, d.task, event, kind, canDecide, check)
 }
 
 func (s *Foundation) decideHeldWork(review *workReview, p Principal, reviewID string, task *string, event int64, kind string, ready func(context.Context) bool, check workResponseCheck) error {

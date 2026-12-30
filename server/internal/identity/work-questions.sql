@@ -32,6 +32,18 @@ CREATE TABLE public.portal_work_replies (
 );
 REVOKE ALL ON public.portal_question_drafts,public.portal_question_reviews,public.portal_work_replies FROM PUBLIC;
 
+-- A draft or a rewrite can change the next decision without a work event.
+-- Advance the same revision as the lease guards, once at commit.
+CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
+    AFTER INSERT OR UPDATE OR DELETE ON public.portal_question_drafts
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision();
+CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
+    AFTER INSERT OR UPDATE OR DELETE ON public.portal_question_reviews
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision();
+CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
+    AFTER INSERT OR UPDATE OR DELETE ON public.portal_work_replies
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision();
+
 -- Only a pass publishes the original text. Even the operator list gets
 -- just the reason for a stop. A rewrite produces no customer event at all.
 CREATE FUNCTION public.portal_question_history()
