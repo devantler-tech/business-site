@@ -450,7 +450,21 @@ function assertPublisher(w) {
   const publishedSmoke = steps.findIndex(s => s.run?.includes('node scripts/container-smoke.test.mjs "$PUBLISHED_IMAGE" runtime-production-dist'));
   assert.ok(exercise >= 0 && publish > exercise && verify > publish && publishedSmoke > verify);
   assert.equal(steps[verify].env.QUEUE_EVIDENCE, '${{ needs.queue.outputs.evidence }}');
-  assert.match(steps[verify].run, /devantler\.queue-evidence=\$QUEUE_EVIDENCE/);
+  // Run the step's own lines: cosign refuses a value with a comma or a quote.
+  const note = steps[verify].run.match(/if \[\[ -n "\$QUEUE_EVIDENCE" \]\]; then\n[\s\S]+?\nfi\n/)[0];
+  const annotations = evidence => spawnSync('bash', ['-euo', 'pipefail', '-c', `annotations=()\n${note}printf '%s\\n' "\${annotations[@]}"`], {
+    encoding: 'utf8', env: { PATH: process.env.PATH, QUEUE_EVIDENCE: evidence }, timeout: 10000,
+  });
+  const archive = digit => ({ id: 7, size: 9, digest: 'sha256:' + digit.repeat(64) });
+  const evidence = { run: 123, attempt: 1, source: 'a'.repeat(40), branch: 'gh-readonly-queue/main/pr-1-' + 'b'.repeat(40), combined: archive('c'), production: archive('d') };
+  assert.deepEqual(annotations(JSON.stringify(evidence)).stdout.trim().split('\n'), [
+    '-a', 'devantler.queue-run-id=123',
+    '-a', 'devantler.queue-combined-digest=sha256:' + 'c'.repeat(64),
+    '-a', 'devantler.queue-production-digest=sha256:' + 'd'.repeat(64),
+  ]);
+  for (const broken of ['{}', 'no JSON', JSON.stringify({ ...evidence, run: '1,2' }), JSON.stringify({ ...evidence, combined: { digest: 'sha256:c,d' } })]) {
+    assert.notEqual(annotations(broken).status, 0, broken);
+  }
   assert.equal(steps.find(s => s.with?.name === 'business-site-container-publication').with.overwrite, true);
   const queueStep = mode => {
     const index = steps.findIndex(s => s.run === 'node scripts/queue-evidence.mjs ' + mode);
