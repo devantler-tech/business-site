@@ -115,7 +115,7 @@ inventing client endorsements; the featured business presentation omits personal
 also supplies the sharing image. Built-page checks verify the portrait and profile journey.
 
 Selected work uses the same Svelte visitor presentation on Home and Projects in both languages.
-AS Coaching og Vaner includes a real public homepage capture, a compact responsive thumbnail
+AS - Coaching, vaner og ro includes a real public homepage capture, a compact responsive thumbnail
 linked to its original local JPEG in a new tab, and a separate link to the public website.
 Built-page checks verify the website example, its thumbnail, the readable full capture and the
 localized visit action.
@@ -132,7 +132,7 @@ software or unlimited maintenance. Project-specific checks and ongoing support r
 
 ### Featured portfolio (#5)
 
-The English and Danish Home and Projects pages show the public AS Coaching og Vaner website as a
+The English and Danish Home and Projects pages show the public AS - Coaching, vaner og ro website as a
 compact example. The original technical inventory and historical bookmarks remain available.
 The wider public-work link leads to the organization.
 

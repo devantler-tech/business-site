@@ -114,7 +114,7 @@
         <div class="section-heading"><h2 id="work-title">{t.work.heading}</h2><p>{t.work.intro}</p></div>
         <article class="work-example" data-work-example="coaching" data-compact-work>
           <div>
-            <p class="eyebrow">{t.work.kind}</p><h3>AS Coaching og Vaner</h3><p class="description">{t.work.text}</p>
+            <p class="eyebrow">{t.work.kind}</p><h3>AS - Coaching, vaner og ro</h3><p class="description">{t.work.text}</p>
             {#if t.workCase}
               <a class="text-link" href={`${home}projects/#${t.workCase.anchor}`}>{t.workCase.label}<span aria-hidden="true">→</span></a>
             {/if}

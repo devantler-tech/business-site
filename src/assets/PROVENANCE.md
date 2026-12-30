@@ -107,7 +107,7 @@ this illustration of a laptop, checklist and screwdriver.
 
 ## `ascoaching-homepage.jpg`
 
-Real desktop screenshot of the public [AS Coaching og Vaner homepage](https://ascoachingogvaner.dk/),
+Real desktop screenshot of the public [AS - Coaching, vaner og ro homepage](https://ascoachingogvaner.dk/),
 captured in the browser on 2026-12-30 at 1440×900. It shows the public opening section and portrait, not an
 invented design or a generated illustration. The build makes small versions for each screen, and
 Home links the original for visitors who choose the larger view. `ascoaching-phone.jpg` is the same

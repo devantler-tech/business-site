@@ -11,7 +11,7 @@ export const coachWebsiteCopy = {
     subject: 'Website for a coach or therapist',
     questions: ['What do you help people with, and who comes to you?', 'How do people book with you today?', 'When would you like it ready? (Optional)'],
     needsTitle: 'What your visitors want to know',
-    exampleIntro: 'AS Coaching og Vaner is a coach’s website that I built. This is how it answers the four questions:',
+    exampleIntro: 'AS - Coaching, vaner og ro is a coach’s website that I built. This is how it answers the four questions:',
     needsIntro: 'Four questions decide whether they write to you:',
     needs: [
       { question: 'Can you help with my problem?', advice: 'Name the problems in the words your clients use, not only the name of your method.', example: 'Stress, anxiety, habits and overeating each have their own card with a short text and what you work on together.' },
@@ -19,8 +19,8 @@ export const coachWebsiteCopy = {
       { question: 'What does it cost?', advice: 'Show the price. Many people would rather not have to ask.', example: 'Every card shows the price of one session and of a longer course, and the page says that you can pay in instalments.' },
       { question: 'What do I do now?', advice: 'Make the first step small and free of obligation.', example: 'The first step is a free introductory conversation. You can write, call or fill in the form.' }
     ],
-    imageAlt: 'The front page of the coach’s website AS Coaching og Vaner.',
-    visit: 'Visit AS Coaching og Vaner',
+    imageAlt: 'The front page of a coach’s website, AS - Coaching, vaner og ro.',
+    visit: 'Visit AS - Coaching, vaner og ro',
     caseLink: 'Read the case study',
     bookingTitle: 'Booking',
     booking: [
@@ -50,7 +50,7 @@ export const coachWebsiteCopy = {
     subject: 'Hjemmeside til coach eller terapeut',
     questions: ['Hvad hjælper du folk med, og hvem kommer hos dig?', 'Hvordan booker folk tid hos dig i dag?', 'Hvornår skal den være klar? (Valgfrit)'],
     needsTitle: 'Det vil dine besøgende vide',
-    exampleIntro: 'AS Coaching og Vaner er en coachs hjemmeside, som jeg har bygget. Sådan svarer den på de fire spørgsmål:',
+    exampleIntro: 'AS - Coaching, vaner og ro er en coachs hjemmeside, som jeg har bygget. Sådan svarer den på de fire spørgsmål:',
     needsIntro: 'Fire spørgsmål afgør, om de skriver til dig:',
     needs: [
       { question: 'Kan du hjælpe med mit problem?', advice: 'Nævn problemerne med de ord, dine klienter selv bruger, og ikke kun navnet på din metode.', example: 'Stress, angst, vaner og overspisning har hver sit kort med en kort tekst og det, man arbejder med sammen.' },
@@ -58,8 +58,8 @@ export const coachWebsiteCopy = {
       { question: 'Hvad koster det?', advice: 'Vis prisen. Mange vil helst være fri for at spørge.', example: 'Hvert kort viser prisen på én session og på et længere forløb, og siden siger, at man kan betale i rater.' },
       { question: 'Hvad gør jeg nu?', advice: 'Gør det første skridt lille og uforpligtende.', example: 'Det første skridt er en gratis startsamtale. Man kan skrive, ringe eller udfylde formularen.' }
     ],
-    imageAlt: 'Forsiden af coachens hjemmeside AS Coaching og Vaner.',
-    visit: 'Besøg AS Coaching og Vaner',
+    imageAlt: 'Forsiden af en coachs hjemmeside, AS - Coaching, vaner og ro.',
+    visit: 'Besøg AS - Coaching, vaner og ro',
     caseLink: 'Læs om projektet',
     bookingTitle: 'Booking',
     booking: [

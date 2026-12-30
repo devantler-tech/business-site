@@ -49,9 +49,9 @@ for (const locale of ["en", "da"]) {
   assert.ok(html.includes('href="https://ascoachingogvaner.dk/"'));
   const caseStudyPreview = process.env.FEATURE_COACHING_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
   const danishCaseInquiry = process.env.FEATURE_PROJECT_INQUIRY === "true"
-    ? "Hjemmeside – AS Coaching og Vaner"
+    ? "Hjemmeside (AS - Coaching, vaner og ro)"
     : "Hjemmeside på Fyn";
-  const inquirySubject = locale === "da" ? danishCaseInquiry : "Website enquiry from the AS Coaching case study";
+  const inquirySubject = locale === "da" ? danishCaseInquiry : "Website enquiry (AS - Coaching, vaner og ro)";
   assert.equal(html.includes('id="as-coaching-og-vaner"'), caseStudyPreview, "the case study has a shareable heading destination only in the preview");
   assert.equal(html.includes(`href="mailto:ned@devantler.tech?subject=${encodeURIComponent(inquirySubject)}"`), caseStudyPreview, "the preview has the localized inquiry link");
   const integrationPreview = process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";

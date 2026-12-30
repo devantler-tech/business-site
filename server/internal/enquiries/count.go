@@ -28,7 +28,9 @@ var subjects = []string{
 	"Free website check", "Gratis gennemgang af hjemmeside",
 	"Website for a coach or therapist", "Hjemmeside til coach eller terapeut",
 	"Fixed-price website enquiry", "Forespørgsel om hjemmeside til fast pris",
-	"Website enquiry from the AS Coaching case study", "Hjemmeside på Fyn", "Hjemmeside – AS Coaching og Vaner",
+	"Website enquiry (AS - Coaching, vaner og ro)", "Hjemmeside på Fyn", "Hjemmeside (AS - Coaching, vaner og ro)",
+	// Drafts before 30 December 2026 used these two.
+	"Website enquiry from the AS Coaching case study", "Hjemmeside – AS Coaching og Vaner",
 	"Integration enquiry from Bookkeeper", "Integrationsprojekt via Bookkeeper",
 	"Web app project – event app", "Webapp – arrangement",
 }
