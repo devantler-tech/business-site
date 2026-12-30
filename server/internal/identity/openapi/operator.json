@@ -508,42 +508,60 @@
     "requestBodies": {
       "WorkerClaim": {
         "required": true,
-        "content": { "application/json": { "schema": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["key"],
-          "properties": { "key": { "$ref": "#/components/schemas/WorkerKey" } }
-        } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["key"],
+              "properties": { "key": { "$ref": "#/components/schemas/WorkerKey" } }
+            }
+          }
+        }
       },
       "WorkerRenewal": {
         "required": true,
-        "content": { "application/json": { "schema": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["key", "fence", "event"],
-          "properties": {
-            "key": { "$ref": "#/components/schemas/WorkerKey" },
-            "fence": { "type": "integer", "minimum": 1 },
-            "event": { "type": "integer", "minimum": 0 },
-            "note": { "type": "string", "maxLength": 1000 }
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["key", "fence", "event"],
+              "properties": {
+                "key": { "$ref": "#/components/schemas/WorkerKey" },
+                "fence": { "type": "integer", "minimum": 1 },
+                "event": { "type": "integer", "minimum": 0 },
+                "note": { "type": "string", "maxLength": 1000 }
+              }
+            }
           }
-        } } }
+        }
       },
       "WorkerRelease": {
         "required": true,
-        "content": { "application/json": { "schema": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["key", "fence", "event", "outcome", "note"],
-          "properties": {
-            "key": { "$ref": "#/components/schemas/WorkerKey" },
-            "fence": { "type": "integer", "minimum": 1 },
-            "event": { "type": "integer", "minimum": 0 },
-            "outcome": { "enum": ["paused", "ready", "customer", "operator", "legal", "technology", "hosting-price"] },
-            "note": { "type": "string", "minLength": 1, "maxLength": 1000 },
-            "reference": { "type": "string", "format": "uri", "description": "Portfolio pull-request URL, required for ready." }
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["key", "fence", "event", "outcome", "note"],
+              "properties": {
+                "key": { "$ref": "#/components/schemas/WorkerKey" },
+                "fence": { "type": "integer", "minimum": 1 },
+                "event": { "type": "integer", "minimum": 0 },
+                "outcome": {
+                  "enum": ["paused", "ready", "customer", "operator", "legal", "technology", "hosting-price"]
+                },
+                "note": { "type": "string", "minLength": 1, "maxLength": 1000 },
+                "reference": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "Portfolio pull-request URL, required for ready."
+                }
+              }
+            }
           }
-        } } }
+        }
       },
       "NewWorkspace": {
         "required": true,
@@ -676,9 +694,11 @@
     "responses": {
       "WorkerLease": {
         "description": "The caller's lease. An idle claim or a worker without a current lease receives null.",
-        "content": { "application/json": { "schema": { "oneOf": [
-          { "$ref": "#/components/schemas/WorkerLease" }, { "type": "null" }
-        ] } } }
+        "content": {
+          "application/json": {
+            "schema": { "oneOf": [{ "$ref": "#/components/schemas/WorkerLease" }, { "type": "null" }] }
+          }
+        }
       },
       "WorkerGrant": {
         "description": "The worker lacks the grant for this exact action",
@@ -686,11 +706,15 @@
       },
       "WorkConflict": {
         "description": "The queue is busy, the input changed, or the lease cannot continue",
-        "content": { "application/json": { "schema": {
-          "type": "object",
-          "required": ["error"],
-          "properties": { "error": { "enum": ["busy", "changed", "lost", "turn-ended", "stopped", "stale"] } }
-        } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": ["error"],
+              "properties": { "error": { "enum": ["busy", "changed", "lost", "turn-ended", "stopped", "stale"] } }
+            }
+          }
+        }
       },
       "InvalidInput": {
         "description": "Invalid or conflicting action; recorded as refused",
@@ -718,7 +742,24 @@
       "WorkerLease": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["item", "class", "fence", "event", "expires", "turnEnds", "repository", "language", "customerTitle", "customerBrief", "scope", "deliverables", "taskKind", "task", "instruction", "notes"],
+        "required": [
+          "item",
+          "class",
+          "fence",
+          "event",
+          "expires",
+          "turnEnds",
+          "repository",
+          "language",
+          "customerTitle",
+          "customerBrief",
+          "scope",
+          "deliverables",
+          "taskKind",
+          "task",
+          "instruction",
+          "notes"
+        ],
         "properties": {
           "item": { "type": "string" },
           "class": { "enum": ["project", "maintenance", "pace"] },

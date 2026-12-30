@@ -5,10 +5,22 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func workerQueueFixture(t *testing.T) *queueFixture {
+	t.Helper()
+	q := newQueueFixture(t)
+	server := httptest.NewUnstartedServer(nil)
+	server.Config.Handler = browserHandler(t, q.svc, "https://"+server.Listener.Addr().String()+"/portal/callback")
+	t.Cleanup(server.Close)
+	server.StartTLS()
+	q.site = server
+	return q
+}
 
 func workerHTTPRequest(t *testing.T, q *queueFixture, method, path, token, body, cookie string, want int) string {
 	t.Helper()
@@ -39,7 +51,7 @@ func workerHTTPRequest(t *testing.T, q *queueFixture, method, path, token, body,
 }
 
 func TestOperatorWorkerHTTPFencesAuditAndVisibility(t *testing.T) {
-	q := newQueueFixture(t)
+	q := workerQueueFixture(t)
 	first := newWorkerPolicyFixture(t, "first", workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction)
 	other := newWorkerPolicyFixture(t, "other", workerCurrentAction, workerRenewAction)
 	if err := q.svc.LinkWorkers(workerFixtureJSON(t, []workerPolicyEntry{first.entry, other.entry})); err != nil {
@@ -100,7 +112,7 @@ func TestOperatorWorkerHTTPFencesAuditAndVisibility(t *testing.T) {
 }
 
 func TestOperatorWorkerHTTPRequiresIndependentGateAndGrant(t *testing.T) {
-	q := newQueueFixture(t)
+	q := workerQueueFixture(t)
 	worker := newWorkerPolicyFixture(t, "claim-only", workerClaimAction)
 	token := worker.token(t, nil)
 	claim := workerFixtureJSON(t, map[string]string{"key": secret()})
