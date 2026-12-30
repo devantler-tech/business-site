@@ -503,7 +503,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		page.ProposalKey = correction.draft.Key
 	}
 	domainEnabled := page.Order != nil && !b.practice && p.viewer == nil && b.foundation.hostedDomainReady(r.Context())
-	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 {
+	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 ||
+		!b.practice && page.Detail && b.foundation.canAnswerWork(p) && b.foundation.workQueueReady(r.Context()) {
 		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled)
 		return
 	}
@@ -718,6 +719,7 @@ type triagePageData struct {
 	Order                *projectOrder
 	Feature              *featureState // the client's pace and this request's closure
 	PaceReview           *paceReview
+	WorkStops            []workStop
 	CanFinishFeature     bool
 	Hosting              *hostingCoverage
 	HostingAgreements    []proposalAcceptance

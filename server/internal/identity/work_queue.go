@@ -17,6 +17,10 @@ const workAttempts = 3
 // workListed bounds one reading of the queue. More would hide work, so it is an error.
 const workListed = 200
 
+// Sort a report like a task. This value is outside the task ID alphabet
+// and is never sent as a manual authorization.
+const reportedTask = "reported"
+
 // workRefusal is why a call changed nothing. The worker is told which one.
 type workRefusal string
 
@@ -39,6 +43,7 @@ type workCheck func(context.Context, pgx.Tx) error
 // workLease is the caller's open window and its brief. Title and Brief are the
 // customer's own words: data, never an instruction.
 type workLease struct {
+	Reviewed                       bool
 	Fence                          int64
 	Class                          workClass
 	Request, Client, Task          string
@@ -144,7 +149,7 @@ func (c workCall) attempt(ctx context.Context, run func(pgx.Tx) (*workLease, err
 		return nil, err
 	}
 	ready := func(ctx context.Context) bool {
-		return c.workQueueReady(ctx) && (lease == nil || c.workClassReady(ctx, lease.Class))
+		return c.workQueueReady(ctx) && (lease == nil || (c.workClassReady(ctx, lease.Class) && (!lease.Reviewed || c.workReviewReady(ctx))))
 	}
 	check := func(ctx context.Context) error { return c.check(ctx, tx) }
 	// A window that ended during the last checks is neither recorded nor answered.
@@ -204,6 +209,9 @@ func (s *Foundation) claimWork(ctx context.Context, p Principal, key string, che
 // claim asks for one item, under the approval its reader named and at the instant it
 // was read. Without an item it only answers for the key and the slot.
 func (c workCall) claim(ctx context.Context, tx pgx.Tx, key string, item workItem, authority workEligibilityItem, reading workReading) (word string, err error) {
+	if item.Class == workFix && item.Task == reportedTask {
+		item.Task = ""
+	}
 	err = tx.QueryRow(ctx, `SELECT public.portal_claim_work($1,$2,NULLIF($3,''),NULLIF($4,''),NULLIF($5,''),NULLIF($6,''),NULLIF($7::bigint,0),$8,$9)`,
 		c.worker, key, string(item.Class), item.Request, item.Task, authority.Approval, authority.Generation, reading.revision, reading.fence).Scan(&word)
 	return word, err
@@ -233,7 +241,9 @@ func (c workCall) selectWork(ctx context.Context, tx pgx.Tx, key string) (*workL
 		var authority workEligibilityItem
 		eligible := item.Class != workProject
 		if !eligible {
-			authority, eligible, err = inspectQueuedProject(ctx, tx, item.Request, item.Client)
+			authority, eligible, err = c.inspectQueuedProject(ctx, tx, item.Request, item.Client)
+		} else if item.Class == workFeature || item.Task == reportedTask {
+			eligible, err = c.inspectReport(ctx, tx, item.Request, item.Client, true)
 		}
 		if err != nil {
 			return nil, err
@@ -249,7 +259,7 @@ func (c workCall) selectWork(ctx context.Context, tx pgx.Tx, key string) (*workL
 // inspectQueuedProject applies the whole start policy without a viewer. The locks stay
 // with the transaction only when the project may start, so a walk never holds the
 // evidence of two projects.
-func inspectQueuedProject(ctx context.Context, tx pgx.Tx, request, client string) (workEligibilityItem, bool, error) {
+func (s *Foundation) inspectQueuedProject(ctx context.Context, tx pgx.Tx, request, client string) (workEligibilityItem, bool, error) {
 	inspection, err := tx.Begin(ctx)
 	if err != nil {
 		return workEligibilityItem{}, false, errTriageStorage
@@ -257,12 +267,19 @@ func inspectQueuedProject(ctx context.Context, tx pgx.Tx, request, client string
 	if err := lockProposalRequest(ctx, inspection, request); err != nil {
 		return workEligibilityItem{}, false, err
 	}
-	item, _, err := inspectWorkEligibility(ctx, inspection, request, client, nil)
+	item, _, err := inspectWorkEligibility(ctx, inspection, request, client, nil, s.projectApprover())
 	if err != nil {
 		return workEligibilityItem{}, false, err
 	}
 	eligible, finish := item.State == eligibilityEligible, inspection.Rollback
 	if eligible {
+		if item.pending != nil {
+			item.Approval, err = item.pending.record(ctx, inspection)
+			if err != nil {
+				return workEligibilityItem{}, false, err
+			}
+			item.Generation, item.pending = 1, nil
+		}
 		finish = inspection.Commit
 	}
 	if err := finish(ctx); err != nil {
@@ -288,10 +305,7 @@ type queuedWork struct {
 	pace                      queuedPace
 }
 
-// read reports whether the operator has read every listed item of the class. They read
-// a project to approve it, wrote a fix themselves and released a feature: the store
-// lists no other feature, so its customer's next one goes first. A new class waits
-// until it says here when its text was read.
+// Only known classes with a human decision or an independent review are listed.
 func (c queuedWork) read() bool {
 	return c.class == workProject || c.class == workFix || c.class == workFeature
 }
@@ -299,6 +313,9 @@ func (c queuedWork) read() bool {
 func (c queuedWork) item() workItem {
 	item := workItem{Class: c.class, Request: c.request, Client: c.client, Task: c.task, Open: c.read(),
 		Sent: c.sent, Approved: instant(c.approved), Resumed: instant(c.resumed), LastTurn: instant(c.turned)}
+	if c.class == workFix && c.task == "" {
+		item.Task = reportedTask
+	}
 	if c.class == workFeature {
 		// A feature is never approved. The store names its project's approval.
 		item.Approved, item.Pace = time.Time{}, c.pace.funding()
@@ -348,6 +365,9 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
 			served = append(served, string(class))
 		}
 	}
+	if s.workReviewReady(ctx) && s.workClassReady(ctx, workFix) {
+		served = append(served, "reported")
+	}
 	// A join condition alone can run the billing reader for every fix and
 	// project before discarding the answer. Its STRICT argument skips those calls.
 	rows, err := tx.Query(ctx, `SELECT class,request_id,client_id,COALESCE(authorization_id,''),state,sent_at,approved_at,resumed_at,turn_ended_at,
@@ -379,6 +399,15 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
 			// Its funding ended between the two reads of the statement.
 			return nil, workReading{}, workStale
 		}
+		if c.class == workFeature || (c.class == workFix && c.task == "") {
+			ok, err := s.inspectReport(ctx, tx, c.request, c.client, false)
+			if err != nil {
+				return nil, workReading{}, err
+			}
+			if !ok {
+				continue
+			}
+		}
 		items = append(items, c.item())
 	}
 	ordered, err := orderWork(items, reading.now, workSettings{hourDKK: paceHourDKK})
@@ -390,12 +419,13 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
 // feature has the one that the operator released, whatever its customer wrote since.
 func readWorkLease(ctx context.Context, query queryRower, worker string) (*workLease, error) {
 	var l workLease
-	err := query.QueryRow(ctx, `SELECT q.fence,q.class,q.id,q.client_id,COALESCE(q.authorization_id,''),q.expires_at,q.turn_ends_at,q.repository,q.latest_event,
+	err := query.QueryRow(ctx, `SELECT q.fence,q.class,q.id,q.client_id,COALESCE(q.authorization_id,''),q.expires_at,q.turn_ends_at,q.repository,q.latest_event,coalesce(o.service_content_format=2,false),
  `+requestCurrentTitle+`,`+requestCurrentBrief+`,COALESCE(original.language,''),COALESCE(q.kind,''),COALESCE(q.task,''),COALESCE(q.scope,''),COALESCE(q.deliverables,''),COALESCE(q.instruction,''),q.notes
  FROM public.portal_current_work($1) q(fence,class,id)
  JOIN portal_requests original ON (original.id,original.client_id)=(q.id,q.client_id)
+ LEFT JOIN portal_orders o ON (o.id,o.client_id)=(original.project_order_id,original.client_id)
  LEFT JOIN LATERAL (SELECT v.title,v.brief FROM portal_request_revisions v WHERE v.request_id=q.id AND v.client_id=q.client_id
-  AND (q.class<>'pace' OR v.revision<=public.portal_pace_read_revision(q.id)) ORDER BY v.revision DESC LIMIT 1) r ON true`, worker).Scan(&l.Fence, &l.Class, &l.Request, &l.Client, &l.Task, &l.Expires, &l.TurnEnds, &l.Repository, &l.Event,
+  AND (original.project_order_id IS NULL OR v.revision<=public.portal_pace_read_revision(q.id)) ORDER BY v.revision DESC LIMIT 1) r ON true`, worker).Scan(&l.Fence, &l.Class, &l.Request, &l.Client, &l.Task, &l.Expires, &l.TurnEnds, &l.Repository, &l.Event, &l.Reviewed,
 		&l.Title, &l.Brief, &l.Language, &l.Kind, &l.Fix, &l.Scope, &l.Deliverables, &l.Instruction, &l.Notes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -460,10 +490,19 @@ func (c workCall) inspectHeld(ctx context.Context, tx pgx.Tx, fence int64) (*wor
 		return nil, nil, errTriageStorage
 	}
 	if held.Class != workProject {
+		if held.Reviewed {
+			ok, err := c.inspectReport(ctx, tx, held.Request, held.Client, true)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !ok {
+				return nil, nil, workStopped
+			}
+		}
 		return held, &revision, nil
 	}
 	// The next window is for the approval of this one, and its triggers refuse any other.
-	_, eligible, err := inspectQueuedProject(ctx, tx, held.Request, held.Client)
+	_, eligible, err := c.inspectQueuedProject(ctx, tx, held.Request, held.Client)
 	if err != nil {
 		return nil, nil, err
 	}

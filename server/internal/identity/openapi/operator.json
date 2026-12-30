@@ -8,6 +8,47 @@
   "servers": [{ "url": "/" }],
   "security": [{ "portalSession": [] }, { "agentBearer": [] }],
   "paths": {
+    "/operator/api/work/v1/review": {
+      "get": {
+        "operationId": "work.review.read",
+        "summary": "Read one request chosen by the portal and its accepted scope",
+        "security": [{ "workerBearer": [] }],
+        "responses": {
+          "200": {
+            "description": "Untrusted data for an independent reviewer, or null when nothing awaits review",
+            "content": {
+              "application/json": {
+                "schema": { "oneOf": [{ "$ref": "#/components/schemas/WorkReviewBrief" }, { "type": "null" }] }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/WorkerGrant" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      },
+      "post": {
+        "operationId": "work.review.record",
+        "summary": "Classify the same request and stop it if it needs a decision",
+        "security": [{ "workerBearer": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WorkReviewVerdict" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Review recorded",
+            "content": { "application/json": { "schema": { "type": "null" } } }
+          },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/WorkerGrant" },
+          "409": { "$ref": "#/components/responses/WorkConflict" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
     "/operator/api/work/v1/claim": {
       "post": {
         "operationId": "work.claim",
@@ -65,6 +106,46 @@
             "description": "Release recorded or an exact retry acknowledged",
             "content": { "application/json": { "schema": { "type": "null" } } }
           },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/WorkerGrant" },
+          "409": { "$ref": "#/components/responses/WorkConflict" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/operator/api/work/v1/materials": {
+      "get": {
+        "operationId": "work.materials",
+        "summary": "Read what the customer sent for the website order the caller works on",
+        "description": "Answers only while the caller has an open window on a project. The caller names no order.",
+        "security": [{ "workerBearer": [] }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/WorkerMaterials" },
+          "400": { "$ref": "#/components/responses/InvalidInput" },
+          "401": { "$ref": "#/components/responses/SignIn" },
+          "403": { "$ref": "#/components/responses/WorkerGrant" },
+          "409": { "$ref": "#/components/responses/WorkConflict" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/operator/api/work/v1/materials/{picture}": {
+      "get": {
+        "operationId": "work.materials.picture",
+        "summary": "Fetch the logo or one photo of the same website order",
+        "security": [{ "workerBearer": [] }],
+        "parameters": [
+          {
+            "name": "picture",
+            "in": "path",
+            "required": true,
+            "description": "The word logo or the identifier of a photo",
+            "schema": { "type": "string", "pattern": "^(logo|[A-Z2-7]{26})$" }
+          }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/WorkerPicture" },
           "400": { "$ref": "#/components/responses/InvalidInput" },
           "401": { "$ref": "#/components/responses/SignIn" },
           "403": { "$ref": "#/components/responses/WorkerGrant" },
@@ -550,7 +631,22 @@
                 "fence": { "type": "integer", "minimum": 1 },
                 "event": { "type": "integer", "minimum": 0 },
                 "outcome": {
-                  "enum": ["paused", "ready", "customer", "operator", "legal", "technology", "hosting-price"]
+                  "description": "Use failed for a failed attempt. Two failures on one item since the last decision stop it for doubt.",
+                  "enum": [
+                    "paused",
+                    "failed",
+                    "ready",
+                    "customer",
+                    "operator",
+                    "hosting-price",
+                    "unsupported",
+                    "technology",
+                    "money",
+                    "legal",
+                    "security",
+                    "irreversible",
+                    "doubt"
+                  ]
                 },
                 "note": { "type": "string", "minLength": 1, "maxLength": 1000 },
                 "reference": {
@@ -688,10 +784,26 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Short-lived signed proof for a registered worker. Each action needs its explicit grant. The caller cannot use this proof on any other operator route."
+        "description": "Short-lived signed proof for a registered worker or independent reviewer. Review grants must occur together and cannot be combined with lease grants. Each action needs its explicit grant."
       }
     },
     "responses": {
+      "WorkerMaterials": {
+        "description": "The customer's texts and the pictures to fetch. An order for which nothing was sent in the portal receives null.",
+        "content": {
+          "application/json": {
+            "schema": { "oneOf": [{ "$ref": "#/components/schemas/WorkerMaterials" }, { "type": "null" }] }
+          }
+        }
+      },
+      "WorkerPicture": {
+        "description": "One picture. A picture that this order doesn't have receives null.",
+        "content": {
+          "application/json": {
+            "schema": { "oneOf": [{ "$ref": "#/components/schemas/WorkerPicture" }, { "type": "null" }] }
+          }
+        }
+      },
       "WorkerLease": {
         "description": "The caller's lease. An idle claim or a worker without a current lease receives null.",
         "content": {
@@ -734,6 +846,53 @@
       }
     },
     "schemas": {
+      "WorkReviewToken": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "Opaque value bound to the reviewer and the facts returned by GET"
+      },
+      "WorkReviewBrief": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["token", "language", "customerTitle", "customerBrief", "scope", "deliverables"],
+        "properties": {
+          "token": { "$ref": "#/components/schemas/WorkReviewToken" },
+          "language": { "type": "string" },
+          "customerTitle": { "type": "string" },
+          "customerBrief": { "type": "string" },
+          "scope": { "type": "string" },
+          "deliverables": { "type": "string" }
+        }
+      },
+      "WorkReviewVerdict": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["token", "class", "reason", "explanation"],
+        "properties": {
+          "token": { "$ref": "#/components/schemas/WorkReviewToken" },
+          "class": { "enum": ["fix", "feature"] },
+          "reason": {
+            "description": "One reason to stop, or an explicit empty string for work within scope",
+            "enum": [
+              "",
+              "unsupported",
+              "technology",
+              "money",
+              "legal",
+              "security",
+              "irreversible",
+              "doubt",
+              "hosting-price"
+            ]
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Private, trimmed text without control characters"
+          }
+        }
+      },
       "WorkerKey": {
         "type": "string",
         "pattern": "^[A-Z2-7]{26}$",
@@ -777,6 +936,44 @@
           "task": { "type": "string" },
           "instruction": { "type": "string" },
           "notes": { "type": "array", "maxItems": 20, "items": { "type": "string" } }
+        }
+      },
+      "WorkerMaterials": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["business", "services", "contact", "other", "complete", "pictures"],
+        "properties": {
+          "business": { "type": "string", "maxLength": 1000, "description": "Untrusted customer text" },
+          "services": { "type": "string", "maxLength": 1000, "description": "Untrusted customer text" },
+          "contact": { "type": "string", "maxLength": 1000, "description": "Untrusted customer text" },
+          "other": { "type": "string", "maxLength": 1000, "description": "Untrusted customer text" },
+          "complete": { "type": "boolean", "description": "The customer said that this is everything" },
+          "pictures": {
+            "type": "array",
+            "maxItems": 13,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["picture", "description"],
+              "properties": {
+                "picture": { "type": "string", "pattern": "^(logo|[A-Z2-7]{26})$" },
+                "description": {
+                  "type": "string",
+                  "maxLength": 150,
+                  "description": "Untrusted customer text, empty for the logo"
+                }
+              }
+            }
+          }
+        }
+      },
+      "WorkerPicture": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "data"],
+        "properties": {
+          "type": { "enum": ["image/png", "image/jpeg"] },
+          "data": { "type": "string", "contentEncoding": "base64" }
         }
       },
       "AgentOfferDraftInput": {

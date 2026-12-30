@@ -1184,3 +1184,30 @@ read them. A scoped database function updates them after checking that the same 
 the project and no one has changed the request, offer or repository. Existing registrations keep their original
 details until the file changes. Removing the request also removes its details. Apply v154 to both stores before
 deploying the runtime.
+
+## v155 lets the offer cover the whole project
+
+Apply v155 to the live and practice stores before deploying the runtime. An
+optional column on each work approval binds it to the person who shared the
+exact offer. Only a paid order with that binding can use a project approval
+without a deadline. The original 168-hour dates stay in place for older
+readers and all manual decisions. No existing decision changes.
+
+The queue and project status functions keep their signatures, owners and
+grants. There are no new runtime permissions or switches. After the first
+project approval, use a release that understands it for recovery.
+
+## v156 records a review before a fault or feature can start
+
+Apply v156 to both the live and practice stores before deploying the runtime.
+The migration extends the existing event and lease records. Old rows keep
+their class and authority. The new columns record independent reviews, failed
+attempts, customer replies and the exact hosting period of a reported fault.
+Existing queue revision triggers and request deletion cover these records.
+
+The web role gains execution of five owner-controlled functions to read one
+request, record a review, list stops, answer one and read customer replies.
+The four agreement and coverage helpers are owner-only. Use the runtime grant
+job and startup checks together. No direct event or lease grants are needed.
+Recovery after the first review requires a version that understands the new
+events and lease bindings. No setting is enabled by the migration.

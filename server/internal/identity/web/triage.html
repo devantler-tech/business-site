@@ -116,6 +116,27 @@
   </div>
 </dl>
 {{- end}}
+{{- /* cspell:words Agentens */ -}}{{range .WorkStops}}
+<section>
+  <h2>{{if eq $.Lang "da"}}Arbejdet venter på dig{{else}}Work is waiting for you{{end}}</h2>
+  <p><strong>{{.Label $.Lang}}</strong></p>
+  {{if .Task}}<p>{{if eq $.Lang "da"}}Opgave{{else}}Task{{end}} <code>{{.Task}}</code></p>{{end}}
+  <p>{{if eq $.Lang "da"}}Agentens besked{{else}}Agent's note{{end}}</p>
+  <blockquote class="request-brief">{{.Explanation}}</blockquote>
+  <form class="operator-form pace-review-form" method="post" action="{{root}}/operator/requests/{{(index $.Requests 0).ID}}/work-answer">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="lang" value="{{$.Lang}}">
+    <input type="hidden" name="key" value="{{.Key}}">
+    <input type="hidden" name="seen" value="{{.Sequence}}">
+    <input type="hidden" name="task" value="{{.Task}}">
+    <label>{{if eq $.Lang "da"}}Hvis du siger nej, så skriv hvorfor. Kunden ser dit svar (højst 300 tegn).{{else}}If you say no, explain why. The customer will see your reply (up to 300 characters).{{end}}
+    <input name="reply" type="text" maxlength="300" required>
+    </label>
+    <button class="operator-secondary" type="submit" name="answer" value="no">{{if eq $.Lang "da"}}Sig nej{{else}}Say no{{end}}</button>
+    <button type="submit" name="answer" value="yes" formnovalidate>{{if eq $.Lang "da"}}Fortsæt arbejdet{{else}}Go ahead{{end}}</button>
+  </form>
+</section>
+{{- end}}
 {{- with .PaceReview}}
 {{if or .CanPause (eq .Kind `held`)}}
 <section aria-labelledby="pace-review-title">
