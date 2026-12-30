@@ -416,6 +416,24 @@ func TestTheEndOfHostingGivesTimeToCollectTheCode(t *testing.T) {
 	}
 }
 
+// Hosting by invoice ends at midnight in Copenhagen, and hosting by card at midnight UTC. A download
+// between the two is after the end of the first and before the end of the second.
+func TestTheLastHourOfHostingFollowsThePaymentMethod(t *testing.T) {
+	b, _ := projectCodeFixture(t, true)
+	owner := migrationDB(t)
+	month := billingMonth("invoice", time.Now())
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,$1::date,'stripe' FROM portal_orders`, month)
+	fixtureExec(t, owner, `INSERT INTO portal_code_downloads(request_id,client_id,client_issuer,client_subject,repository,revision,downloaded_at)
+ VALUES($1,'private-client-key','fixture','customer','devantler-tech/fictional-project',$2,$3)`,
+		proposalRequestID, codeRevision, month.AddDate(0, 1, 0).Add(-30*time.Minute))
+	for collection, want := range map[string]bool{"invoice": false, "card": true} {
+		fixtureExec(t, owner, `UPDATE portal_orders SET collection=$1`, collection)
+		if owed := fixtureCodeOwed(t, b); owed != want {
+			t.Errorf("%s: the code waits for the customer = %t, want %t", collection, owed, want)
+		}
+	}
+}
+
 // The first order ended long ago, and a new order for the same project hosts it until this month ends.
 func TestTheEndOfMovedHostingGivesTimeToCollectTheCode(t *testing.T) {
 	code := &collectionFixture{}
