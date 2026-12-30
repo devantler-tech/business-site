@@ -3,6 +3,7 @@ package identity
 // cspell:words bageri godkend kunde
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -96,6 +97,22 @@ func TestTheApprovalSettingOffChangesNothing(t *testing.T) {
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	if sharedFixtureOffers(t) != 1 {
 		t.Error("the setting blocks an offer while it is off")
+	}
+}
+
+// The setting can change while a share is under way. The last check before the commit then refuses it.
+func TestTheApprovalSettingIsReadAgainBeforeSharing(t *testing.T) {
+	b := sharingFixture(t)
+	tx := beginFixtureTransaction(t.Context(), t, b.pool)
+	last, err := b.svc.approvedCustomerGate(t.Context(), tx, "private-client-key", func(context.Context) bool { return true })
+	if err != nil || !last(t.Context()) {
+		t.Fatalf("the setting is off, but an offer can't be shared: %v", err)
+	}
+	for _, changed := range []any{true, "not a boolean"} {
+		customerApprovalFlags(t, b, changed)
+		if last(t.Context()) {
+			t.Errorf("an offer is still shared when the setting becomes %v", changed)
+		}
 	}
 }
 

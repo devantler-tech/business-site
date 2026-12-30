@@ -57,6 +57,13 @@ func prepareServiceDecision(t *testing.T, operation string, retry bool) serviceD
 		d.path = "/portal/operator/requests/" + proposalRequestID + "/proposal-visibility"
 		d.gate, d.subject = "portal-proposal-sharing", "proposal-operator"
 		d.countQuery = `SELECT count(*) FROM portal_proposal_visibility WHERE request_id=$1`
+	case "approve":
+		d.b = sharingFixture(t)
+		fixtureExec(t, migrationDB(t), `INSERT INTO portal_workspaces(id) VALUES('private-client-key') ON CONFLICT DO NOTHING`)
+		customerApprovalFlags(t, d.b, true)
+		d.form = workNativeForm(t, mustPage(t, d.b, "/portal/operator/requests/"+proposalRequestID+"?lang=en"), "approve-customer")
+		d.path, d.gate, d.subject = approveFixtureCustomer, "portal-customer-approval", "proposal-operator"
+		d.countQuery = `SELECT count(*) FROM portal_customer_approvals a JOIN portal_requests q USING (client_id) WHERE q.id=$1`
 	case "progress":
 		d.b = billingFixture(t)
 		placeInvoiceOrder(t, d.b)
@@ -188,6 +195,9 @@ func runServiceSessionDecision(t *testing.T, operation, checkpoint, change strin
 		}
 		flags := acceptanceMemoryFlags()
 		flags["portal-project-progress"] = memprovider.InMemoryFlag{State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+		if operation == "approve" {
+			flags[d.gate] = memprovider.InMemoryFlag{State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+		}
 		provider := &finalRequestProvider{FeatureProvider: memprovider.NewInMemoryProvider(flags), key: gate, blockAt: at, blocked: make(chan struct{}), release: make(chan struct{})}
 		if err := d.b.flags.SetProviderAndWait(ctx, provider); err != nil {
 			t.Fatal(err)
@@ -277,7 +287,7 @@ func TestServiceDecisionOriginalSession(t *testing.T) {
 // The outer portal gate runs before the ordinary session middleware. Pausing
 // that real SDK evaluation must not let a later row become the original session.
 func TestServiceDecisionOuterSDKOriginalSession(t *testing.T) {
-	for _, operation := range []string{"share", "accept", "progress"} {
+	for _, operation := range []string{"share", "accept", "progress", "approve"} {
 		for _, retry := range []bool{false, true} {
 			phase := "new"
 			if retry {
