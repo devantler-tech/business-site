@@ -1103,3 +1103,11 @@ Two nullable columns on the existing website news record hold the schedule and i
 revision. Existing sites start without a schedule. The runtime can change these two
 columns after a customer saves the form. Apply v144 to both stores before deploying the
 runtime.
+
+## v145 records a hosted project's content inventory
+
+Apply v145 to both stores before deploying the runtime. It records the operator's answer as an
+append-only revision for an existing hosting entitlement. The runtime can insert revisions and call
+the operator-scoped read function. It gets no direct read, update or deletion grant on the inventory
+table. If the entitlement is removed, its inventory is removed with it. The migration turns on no
+feature.

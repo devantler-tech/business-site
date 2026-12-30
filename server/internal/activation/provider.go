@@ -32,6 +32,7 @@ var productionFlags = map[string]string{
 	"portal-project-progress":           "PORTAL_PROJECT_PROGRESS_FLAG",
 	"portal-project-code":               "PORTAL_PROJECT_CODE_FLAG",
 	"portal-project-handover":           "PORTAL_PROJECT_HANDOVER_FLAG",
+	"portal-project-content-inventory":  "PORTAL_PROJECT_CONTENT_INVENTORY_FLAG",
 	"portal-news":                       "PORTAL_NEWS_FLAG",
 	"portal-hosted-website-check":       "PORTAL_HOSTED_WEBSITE_CHECK_FLAG",
 	"portal-opening-hours":              "PORTAL_OPENING_HOURS_FLAG",

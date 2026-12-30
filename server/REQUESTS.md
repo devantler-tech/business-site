@@ -353,6 +353,14 @@ read-only login. Apply [migration v140](MIGRATIONS.md#v140-records-the-code-a-cu
   workspace stays open. This exports source code only. It does not move a repository, end
   billing, shut down hosting or copy a running application's database.
 
+### Recording hosted content
+
+The operator can record whether a project with an existing hosting entitlement stores records,
+stores nothing, or is still undecided. `PORTAL_PROJECT_CONTENT_INVENTORY_FLAG`
+(`portal-project-content-inventory`, off by default) controls this inventory separately. It records
+the answer and its revisions without starting a download or removing hosted data. Apply
+[migration v145](MIGRATIONS.md#v145-records-a-hosted-projects-content-inventory) first.
+
 ## Features for an existing project
 
 The default-off `portal-pace-work` setting adds a project choice to the same
