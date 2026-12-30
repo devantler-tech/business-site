@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// cspell:words aftalen beregning bryder groft kortere loven mindst måneds skriftligt udgangen varsel varslet
+// cspell:words aftalen beregning bryder dages forpligtelse groft koden kortere loven mindst måneds siger skriftligt stoppe udgangen varsel varslet
 
 // TestGeneratedOfferStatesHowHostingEnds: the terms and the home page say that the offer
 // states the notice we give when we end hosting, and what the customer then receives.
