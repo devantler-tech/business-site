@@ -1167,3 +1167,12 @@ the order also remove its photos. The runtime may add, replace and delete
 photos. It cannot move one to another order or choose when it was added. The
 migration turns on no feature. Apply v152 to both stores before deploying the
 runtime.
+
+## v153 records the operator's approved domain for a hosted project
+
+`portal_hosted_domains` stores one domain per request and binds it to the request's workspace.
+The application converts international names to their ASCII encoding before storing them.
+The database requires lowercase ASCII hostname syntax and limits the value to 253 bytes. Existing projects
+start without an approved domain. The runtime can read and insert these rows and update
+only the `domain` column. Removing the request also removes the approved domain in the same
+transaction. Apply v153 to both stores before deploying the runtime.

@@ -50,7 +50,7 @@ func (s *Foundation) readHostingCoverage(ctx context.Context, p Principal, proje
 	return &coverage, nil
 }
 
-func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, project string, page triagePageData, periods bool) {
+func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, project string, page triagePageData, periods, domain bool) {
 	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
 	defer cancel()
 	if !current {
@@ -62,6 +62,13 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 	if err != nil || role != "operator" {
 		b.triageError(w, r, ErrDenied)
 		return
+	}
+	if domain {
+		page.HostedDomain, err = b.foundation.readHostedDomain(ctx, operator, project, page.Order.ID)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
 	}
 	if periods {
 		page.Hosting, err = b.foundation.readHostingCoverage(ctx, operator, project)
@@ -93,6 +100,7 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 	}
 	if (page.AcceptanceEnabled && !b.foundation.acceptanceReady(ctx)) ||
 		(periods && !b.foundation.hostingCoverageReady(ctx)) ||
+		(page.HostedDomain != nil && !b.foundation.hostedDomainReady(ctx)) ||
 		((page.Progress.Website != nil || len(page.WebsiteAlerts) > 0) && !b.foundation.websiteReady(ctx)) ||
 		((page.Progress.Key != "" || len(page.Progress.Updates) > 0) && !b.foundation.projectProgressReady(ctx)) ||
 		!b.durableSnapshotAllowed(ctx, snapshot, client, "operator", b.foundation.pool) {

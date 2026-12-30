@@ -229,6 +229,16 @@ when the last result is ten minutes old. A missed check breaks a pair of failure
 existing alert open until an answer arrives. Checks stop on withdrawal, after the last billed month
 or when the workspace closes. The check changes no terms.
 
+## Save a hosted project's domain
+
+`portal-hosted-domain` (`PORTAL_HOSTED_DOMAIN_FLAG`) defaults off. When enabled,
+the signed-in operator can save the base domain on the project page while monthly
+hosting is active. The form accepts a domain without `www` and stores its canonical
+DNS spelling. Saving a domain records the operator's choice without checking DNS,
+changing the monitored website address, or queuing an email. The record is visible
+on the operator's project page. Customer instructions and connection checks are
+separate delivery steps.
+
 ## News on a customer's website
 
 With `portal-news` on (`PORTAL_NEWS_FLAG`, off by default), a customer can write the news of their own website from the

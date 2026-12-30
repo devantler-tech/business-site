@@ -253,6 +253,8 @@ GRANT SELECT,INSERT,UPDATE(revision,business,services,contact,other,logo) ON por
 GRANT SELECT,DELETE,INSERT(id,order_id,photo,description),UPDATE(photo,description) ON portal_website_photos TO portal_runtime;
 GRANT SELECT,INSERT(order_id) ON portal_website_materials_completions TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(address,revision,checked_at,result,failed_since,down,incident) ON portal_hosted_websites TO portal_runtime;
+REVOKE ALL ON portal_hosted_domains FROM portal_runtime;
+GRANT SELECT,INSERT,UPDATE(domain) ON portal_hosted_domains TO portal_runtime;
 GRANT SELECT,INSERT,DELETE,UPDATE(code_digest,confirmed_at,state,failed_attempts,retry_at) ON portal_sign_up_requests TO portal_runtime;
 GRANT SELECT,INSERT ON portal_hosting_notice_receipts,portal_hosting_notice_decisions,portal_hosting_notice_outcomes,portal_hosting_notice_statements,portal_hosting_notice_follow_ups TO portal_runtime;
 GRANT UPDATE(attempt_count,last_attempt_at,submission_unconfirmed,sent_at) ON portal_hosting_notice_receipts TO portal_runtime;

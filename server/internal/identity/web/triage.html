@@ -315,6 +315,16 @@
     <button type="submit">{{if eq $.Lang `da`}}Gem adressen{{else}}Save address{{end}}</button>
   </form>
   {{- end}}
+  {{- if .HostedDomain}}{{/* cspell:words domæne domænet */}}
+  <h3 id="hosted-domain">{{if eq .Lang `da`}}Kundens domæne{{else}}Customer domain{{end}}</h3>
+  <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/hosted-domain">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <label for="hosted-domain-name">{{if eq .Lang `da`}}Domæne uden www{{else}}Domain without www{{end}}</label>
+    <input id="hosted-domain-name" name="domain" value="{{.HostedDomain}}" inputmode="url" maxlength="253" placeholder="example.org" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+    <button type="submit">{{if eq .Lang `da`}}Gem domænet{{else}}Save domain{{end}}</button>
+  </form>
+  {{- end}}
   {{- if or .Progress.RepositoryEditable (and .Progress.CodeHandoff (eq .Progress.CodeHandoff.State "missing-repository"))}}{{/* cspell:words agenterne arbejder hente koden udfyldt herfra */}}
   <h3 id="project-repository">{{if eq .Lang `da`}}Projektets repository{{else}}Project repository{{end}}</h3>
   <p>{{if .Progress.CodeHandoff}}{{if eq .Lang `da`}}Koden hentes herfra.{{else}}This is the source for the code download.{{end}}{{else if .Progress.Repository}}{{if eq .Lang `da`}}Agenterne arbejder her, og kunden kan hente koden herfra, når projektet er leveret.{{else}}Agents work here, and the customer can download the code from here once the project is delivered.{{end}}{{else}}{{if eq .Lang `da`}}Agenterne kan først begynde på projektet, når feltet er udfyldt.{{else}}Agents can’t start on the project until this is filled in.{{end}}{{end}} {{if eq .Lang `da`}}Kunden får ikke besked.{{else}}The customer isn’t told.{{end}}</p>

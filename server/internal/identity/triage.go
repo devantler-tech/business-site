@@ -502,8 +502,9 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		page.OfferCorrection = correction
 		page.ProposalKey = correction.draft.Key
 	}
-	if hostingEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 {
-		b.showHostingReview(w, r, id, page, hostingEnabled)
+	domainEnabled := page.Order != nil && !b.practice && p.viewer == nil && b.foundation.hostedDomainReady(r.Context())
+	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 {
+		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -683,6 +684,7 @@ type triagePageData struct {
 	QuestionKey       string // counts one question once
 
 	Progress             projectProgressPage
+	HostedDomain         *string // nil when the operator cannot set a domain
 	PaceFunding          string
 	WorkReviewEnabled    bool
 	IncludedTasksEnabled bool
