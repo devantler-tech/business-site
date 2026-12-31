@@ -307,6 +307,9 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	foundation := identity.New(pool, broker, flags)
+	foundation.LinkSupportChat(func(cfg *identity.SupportConfig) bool {
+		return readPrivateJSONProjection("/run/secrets/portal-support-chat/config.json", cfg)
+	})
 	calendarFile := c.calendarFile
 	if err := configureIntroductionCalendar(startup, foundation, calendarFile); err != nil {
 		slog.Warn("portal: introductory appointment configuration is unavailable")
@@ -398,7 +401,9 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	stopRegistration := startInternalRegistration(ctx, foundation)
 	stopSnapshots := startCodeSnapshots(ctx, foundation)
 	stopDomains := startHostedDomainChecks(ctx, foundation)
+	stopChat := startWorker(ctx, foundation.RunSupportChat)
 	return foundation.StatusPage(handler), func() {
+		stopChat()
 		stopDomains()
 		stopSnapshots()
 		stopRegistration()
