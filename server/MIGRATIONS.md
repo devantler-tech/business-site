@@ -1279,3 +1279,10 @@ SELECT, INSERT and UPDATE on the new queue and may call the notice reader.
 Neither migration enables a setting or sends an email. Keep the migration
 grants and startup checks together. Use a release that understands active
 pauses and pending batches for recovery.
+
+## v162 records whether a customer's domain reaches us
+
+Apply v162 after v161 and before deploying the runtime. `portal_hosted_domains` gets the time of the
+latest check and one state for each name, with and without `www`. Existing domains start unchecked.
+The runtime may update these three columns beside `domain`. An older release ignores them, so it can
+run again without a change to the store.

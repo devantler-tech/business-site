@@ -685,7 +685,7 @@ type triagePageData struct {
 	QuestionKey       string // counts one question once
 
 	Progress             projectProgressPage
-	HostedDomain         *string // nil when the operator cannot set a domain
+	HostedDomain         *hostedDomain // nil when the operator cannot set a domain
 	PaceFunding          string
 	WorkReviewEnabled    bool
 	IncludedTasksEnabled bool
