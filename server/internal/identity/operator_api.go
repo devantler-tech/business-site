@@ -495,13 +495,19 @@ func (b *browser) workspaces(ctx context.Context) ([]workspaceView, error) {
 }
 
 func (b *browser) workspacesIn(ctx context.Context, workspace string) ([]workspaceView, error) {
+	return b.workspaceInventory(ctx, workspace, false)
+}
+
+// workspaceInventory lists the active workspaces, or the closed ones whose people still have access.
+// Naming one workspace finds it either way.
+func (b *browser) workspaceInventory(ctx context.Context, workspace string, archived bool) ([]workspaceView, error) {
 	rows, err := b.foundation.pool.Query(ctx, `WITH inventory AS (`+activeWorkspaceInventory+`)
  SELECT i.id,COALESCE(w.display_name,i.id),COALESCE(m.subject,''),COALESCE(m.role,''),COALESCE(m.revoked,false),p.created_at,w.signed_up_at
  FROM inventory i LEFT JOIN portal_workspaces p ON p.id=i.id LEFT JOIN portal_memberships m ON m.client_id=i.id AND m.issuer=$1
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=i.id
  WHERE w.closed_at IS NULL AND ($3='' OR i.id=$3)
- AND ($3<>'' OR NOT EXISTS (SELECT 1 FROM portal_workspace_archives a WHERE a.workspace_id=i.id))
- ORDER BY i.id,m.role,m.subject LIMIT $2`, b.foundation.broker.issuer, operatorListLimit+1, workspace)
+ AND ($3<>'' OR EXISTS (SELECT 1 FROM portal_workspace_archives a WHERE a.workspace_id=i.id)=$4)
+ ORDER BY i.id,m.role,m.subject LIMIT $2`, b.foundation.broker.issuer, operatorListLimit+1, workspace, archived)
 	if err != nil {
 		return nil, fmt.Errorf("list workspaces: %w", err)
 	}
