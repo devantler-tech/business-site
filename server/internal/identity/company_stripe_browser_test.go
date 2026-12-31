@@ -556,6 +556,15 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	if !cancelledAt.Equal(after) {
 		t.Fatal("the test subscription did not end at the last month's renewal")
 	}
+	var confirmed time.Time
+	var mayRewrite bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT has_column_privilege(current_user,
+ 'portal_company_stripe_checkouts','cancel_at','UPDATE')`).Scan(&mayRewrite); err != nil || mayRewrite {
+		t.Fatalf("the old runtime refuses extra checkout grants: %v", err)
+	}
+	if err := b.pool.QueryRow(t.Context(), "SELECT cancel_at FROM portal_company_stripe_checkouts WHERE subscription_id=$1", subscriptionID).Scan(&confirmed); err != nil || !confirmed.Equal(after) {
+		t.Fatalf("missing the last confirmed renewal: %v, %v", confirmed, err)
+	}
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "medium", lastMonth)
 	assertProjectRenewal(t, b, operatorWorkspace, order, after)
 	now = after.Add(time.Hour)

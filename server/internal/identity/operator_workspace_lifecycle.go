@@ -15,6 +15,12 @@ import (
 const workspaceLock = 1869820525
 const customerClosureLock = 1869820527
 
+func lockWorkspaceProjects(ctx context.Context, tx pgx.Tx, workspaces ...string) (bool, error) {
+	var locked bool
+	err := tx.QueryRow(ctx, `SELECT public.portal_lock_workspace_projects($1)`, workspaces).Scan(&locked)
+	return locked, err
+}
+
 // Take the identity lock, if needed, before this lock. A workspace deletion
 // never waits on an identity lock. Both precede invitation and membership writes.
 func lockWorkspace(ctx context.Context, tx pgx.Tx, workspace string) error {
@@ -152,7 +158,8 @@ func (b *browser) changeWorkspace(ctx context.Context, workspace string, change 
 }
 
 func (b *browser) beginWorkspaceChange(ctx context.Context, workspace string) (pgx.Tx, error) {
-	if humanOperatorAuthority(ctx) == nil {
+	actor := humanOperatorAuthority(ctx)
+	if actor == nil {
 		return nil, ErrDenied
 	}
 	setOperatorTarget(ctx, workspace)
@@ -160,7 +167,16 @@ func (b *browser) beginWorkspaceChange(ctx context.Context, workspace string) (p
 	if err != nil {
 		return nil, err
 	}
-	if err = lockWorkspace(ctx, tx, workspace); err != nil {
+	if actor.action == "workspaces.purge" {
+		var current bool
+		current, err = lockWorkspaceProjects(ctx, tx, workspace)
+		if err == nil && !current {
+			err = errOperatorInput
+		}
+	} else {
+		err = lockWorkspace(ctx, tx, workspace)
+	}
+	if err != nil {
 		_ = tx.Rollback(ctx)
 		return nil, err
 	}

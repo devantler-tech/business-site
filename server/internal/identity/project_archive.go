@@ -44,10 +44,8 @@ func (a projectAction) Link(lang string) string {
 		return path + "&end=hosting"
 	case "payment":
 		return path + "#order-heading"
-	case "work":
+	case "agent", "work":
 		return path + "#project"
-	case "agent":
-		return path + "#agent-history"
 	}
 	return path
 }

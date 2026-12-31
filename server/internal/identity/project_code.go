@@ -65,15 +65,14 @@ func (s *Foundation) projectCodeOffered(ctx context.Context, p Principal, client
 // members can collect and nobody has. The terms give at least 30 days for that: from the
 // delivery, or from the end of the hosting when that is later. Hosting that moved to a
 // new order for the same project ends with that order.
-func (s *Foundation) codeStillOwed(ctx context.Context, tx pgx.Tx, workspace string) (bool, error) {
-	if !s.projectCodeReady(ctx) {
-		return false, nil
+func (s *Foundation) codeStillOwed(ctx context.Context, db queryRower, workspace string) (bool, error) {
+	downloads := s.projectCodeReady(ctx)
+	extended := downloads && s.collectionEnabled(ctx)
+	owed, err := collectionOwed(ctx, db, workspace, extended)
+	if err != nil || owed || !downloads || extended {
+		return owed, err
 	}
-	if s.collectionEnabled(ctx) {
-		return collectionOwed(ctx, tx, workspace)
-	}
-	var owed bool
-	err := tx.QueryRow(ctx, `WITH `+projectHosting+` SELECT EXISTS (SELECT 1 FROM portal_project_handoffs h
+	err = db.QueryRow(ctx, `WITH `+projectHosting+` SELECT EXISTS (SELECT 1 FROM portal_project_handoffs h
  CROSS JOIN LATERAL (SELECT greatest(h.verified_at,(SELECT max(o.ends_at) FROM hosting o
    WHERE (o.request_id,o.client_id)=(h.request_id,h.client_id))) AS at) since
  JOIN portal_memberships m ON m.client_id=h.client_id AND m.role='client' AND NOT m.revoked

@@ -35,10 +35,12 @@ func TestProgressDeliveryOneReminderThenOperatorAttention(t *testing.T) {
 		}
 	}
 	check(1, false)
+	fixtureExec(t, q.owner, archiveListedProject, proposalRequestID)
 	fixtureExec(t, q.owner, `UPDATE portal_work_notices SET sent_at=clock_timestamp()-interval '73 hours' WHERE event>0`)
 	check(2, false)
 	fixtureExec(t, q.owner, `UPDATE portal_work_notices SET sent_at=clock_timestamp()-interval '73 hours' WHERE event<0`)
 	check(2, true)
+	expectText(t, mustPage(t, q.browserFixture, overviewPath+"en"), "#work-delivery")
 	notices := m.messages()
 	if notices[0].ID == notices[1].ID || !strings.Contains(notices[1].Subject, "still need your answer") {
 		t.Fatal("missing distinct reminder")

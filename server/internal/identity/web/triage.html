@@ -528,7 +528,7 @@
 <div class="project-pane" data-first="{{if .ReviewVersion}}yes{{end}}" id="offer" tabindex="-1">
 {{if .CanEditOffer}}<a class="operator-secondary" href="#offer-editor-title">{{template "offer-editor-label" .}}</a>{{end}}
 {{if .OfferOrdered}}<p>{{$.Words "Offer history is read-only because the customer has placed an order." "Kunden har afgivet en ordre. Se tidligere versioner nedenfor."}}</p>
-{{else if and (not .CanEditOffer) (not .Cancelled)}}<p>{{$.Words "History is full at 50 versions. No earlier draft has changed." "Historikken er fuld med 50 versioner. Intet tidligere udkast er ændret."}}</p>{{end}}
+{{else if and (not .CanEditOffer) (not .OfferClosed)}}<p>{{$.Words "History is full at 50 versions. No earlier draft has changed." "Historikken er fuld med 50 versioner. Intet tidligere udkast er ændret."}}</p>{{end}}
 {{- with (index .Requests 0).DeclinedVersions}}
 <p><strong>{{$.Words "Offers declined by the customer" "Tilbud afvist af kunden"}}</strong></p>
 <ul>{{range .}}<li>Version {{.}}</li>{{end}}</ul>
@@ -583,12 +583,12 @@
   </dl>
 </details>
 {{- end}}{{end}}
-{{- if and $.SharingEnabled (not $.OfferOrdered) (not $.Cancelled) (index $.HostingEndMissing .Version) (not (index $.Visibility.Shared .Version))}}
+{{- if and $.SharingEnabled (not $.OfferOrdered) (not $.OfferClosed) (index $.HostingEndMissing .Version) (not (index $.Visibility.Shared .Version))}}
 <p>{{$.Words "This offer lacks the standard text on how hosting ends. The terms say that the offer states our notice. Add it to the deliverables before you share the offer:" "Tilbuddet mangler standardteksten om, hvordan hostingen ophører. Vilkårene siger, at tilbuddet oplyser vores varsel. Tilføj den under leverancer, før du deler tilbuddet:"}}</p>
 <blockquote>{{$.HostingEndText}}</blockquote>
 {{if $.CanEditOffer}}<a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;reissue={{.Version}}#deliverables">{{$.Words "Prepare new version" "Brug som nyt udkast"}}</a>{{end}}
 {{- end}}
-{{if not $.OfferOrdered}}{{if ne .RequestRevision (index $.Requests 0).Revision}}<p>{{$.Words "The customer revised the request. Save a new offer version before sharing." "Kunden har ændret forespørgslen. Gem en ny version af tilbuddet, før du deler det."}}</p>{{else if and $.DeliveryRequired .MissingDeliveryWindow (not $.Cancelled)}}<p>{{$.Words "Enter a delivery window before sharing the quote." "Angiv en leveringsfrist, før du deler tilbuddet."}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;reissue={{.Version}}#proposal-delivery-days">{{$.Words "Prepare new version" "Brug som nyt udkast"}}</a>{{else if and $.SharingEnabled ($.NeedsSchedule .) (not $.Cancelled)}}<p>{{template "processing-schedule-share-notice" $}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;reissue={{.Version}}#processing-schedule">{{$.Words "Prepare new version" "Brug som nyt udkast"}}</a>{{else if and $.UpdateTermsEnabled .MissingUpdateTerms (not $.Cancelled)}}<p>{{$.Words "Add the update coverage before sharing the quote." "Angiv, hvilke opdateringer tilbuddet omfatter, før du deler det."}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;reissue={{.Version}}#proposal-update-kind">{{$.Words "Prepare new version" "Brug som nyt udkast"}}</a>{{else if and $.SharingEnabled (not $.Cancelled) (not (index $.Visibility.Shared .Version))}}
+{{if not (or $.OfferOrdered $.OfferClosed)}}{{if ne .RequestRevision (index $.Requests 0).Revision}}<p>{{$.Words "The customer revised the request. Save a new offer version before sharing." "Kunden har ændret forespørgslen. Gem en ny version af tilbuddet, før du deler det."}}</p>{{else if and $.DeliveryRequired .MissingDeliveryWindow}}<p>{{$.Words "Enter a delivery window before sharing the quote." "Angiv en leveringsfrist, før du deler tilbuddet."}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;reissue={{.Version}}#proposal-delivery-days">{{$.Words "Prepare new version" "Brug som nyt udkast"}}</a>{{else if and $.SharingEnabled ($.NeedsSchedule .)}}<p>{{template "processing-schedule-share-notice" $}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;reissue={{.Version}}#processing-schedule">{{$.Words "Prepare new version" "Brug som nyt udkast"}}</a>{{else if and $.UpdateTermsEnabled .MissingUpdateTerms}}<p>{{$.Words "Add the update coverage before sharing the quote." "Angiv, hvilke opdateringer tilbuddet omfatter, før du deler det."}}</p><a href="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}{{template `request-inbox-query` $}}&amp;reissue={{.Version}}#proposal-update-kind">{{$.Words "Prepare new version" "Brug som nyt udkast"}}</a>{{else if and $.SharingEnabled (not (index $.Visibility.Shared .Version))}}
   {{- if .InvalidAppointmentPrice}}
   <p>
     {{if le .OneTimeMinor 0}}{{$.Words "Enter a one-time price above 0 DKK." "Angiv en engangspris over 0 DKK."}}{{end}}
@@ -602,7 +602,7 @@
 </details>
   {{- end}}
 {{- end}}{{end}}{{if $earlier}}</details>{{end}}</article>
-{{else}}<p>{{if .Cancelled}}{{$.Words "No saved drafts." "Ingen gemte udkast."}}{{else if eq .Lang `da`}}Ingen gemte udkast endnu. Forbered det første ovenfor.{{else}}No saved drafts yet. Prepare the first above.{{end}}</p>{{end}}
+{{else}}<p>{{if .OfferClosed}}{{$.Words "No saved drafts." "Ingen gemte udkast."}}{{else if eq .Lang `da`}}Ingen gemte udkast endnu. Forbered det første ovenfor.{{else}}No saved drafts yet. Prepare the first above.{{end}}</p>{{end}}
 </div>{{end}}
 </div>
 
@@ -702,7 +702,7 @@
       </p>{{- with .Inbox.Reported}}<p>{{$.Words "Customer’s own words" "Kundens egne ord"}} · {{.}}</p>{{end}}
     </div>
     <div class="operator-inbox-state">
-      {{if and $.ProjectList $.Search}}<span>{{if .InboxClosed}}{{$.Words "Closed" "Lukket"}}{{else}}{{$.Words "Active" "Aktivt"}}{{end}}</span>
+      {{if and $.ProjectList (or $.Search (and .InboxClosed (not $.ClosedOnly)))}}<span>{{if .InboxClosed}}{{$.Words "Closed" "Lukket"}}{{else}}{{$.Words "Active" "Aktivt"}}{{end}}</span>
       {{end}}<strong>{{if .Inbox.ReviewDelivery -}}
         <a class="operator-inbox-review" aria-label="{{$.Words `Review delivery for ` `Gennemgå leveringen for `}}{{.Title}}" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}#review-delivery">{{$.Words "Review delivery" "Gennemgå leveringen"}}</a>
       {{- else}}{{.Inbox.Label $.Lang}}{{end}}</strong>
@@ -1221,7 +1221,7 @@
   {{with .ProjectAction}}
   {{if eq .Result "cancelled"}}<p>{{.Message $.Lang}}</p>
   {{else if and .Result (ne .Result "reopen")}}
-  <p><a href="{{root}}{{.Link $.Lang}}">{{.Message $.Lang}}</a></p>
+  <p><a href="{{if and (eq .Result "agent") $.Agents (or $.Agents.History $.WorkPauses)}}#agent-history{{else}}{{root}}{{.Link $.Lang}}{{end}}">{{.Message $.Lang}}</a></p>
   {{else}}
   <form method="post" class="operator-form" action="{{root}}/operator/requests/archive">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
