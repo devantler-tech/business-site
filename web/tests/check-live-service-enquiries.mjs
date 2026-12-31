@@ -68,22 +68,22 @@ const blocksIndexing = value => value.split(",").some(directive =>
   /^(?:(?:googlebot(?:-news)?|bingbot)\s*:\s*)?(?:noindex|none)$/iu.test(directive.trim()),
 );
 
-/** @param {ReturnType<typeof parse>} document @param {string} path @param {string} page */
-function canonicalHead(document, path, page) {
-  const head = all(document).find(node => node.tagName === "head");
+/** @param {string} html @param {string} path @param {string} page */
+function canonicalHead(html, path, page) {
+  const documentNodes = all(parse(html));
+  const head = documentNodes.find(node => node.tagName === "head");
   assert.ok(head, `${page} has a document head`);
   const nodes = all(head);
   const canonical = nodes.filter(node => node.tagName === "link" && attr(node, "rel") === "canonical");
   assert.ok(canonical.length === 1 && attr(canonical[0], "href") === origin + path,
     `${page} has one self-canonical URL`);
-  return nodes;
+  return { nodes, documentNodes };
 }
 
 /** @param {string} html @param {string} path */
 function checkHomepageSiteName(html, path) {
-  const document = parse(html);
-  canonicalHead(document, path, "the homepage");
-  const scripts = all(document).filter(node => node.tagName === "script" &&
+  const { documentNodes } = canonicalHead(html, path, "the homepage");
+  const scripts = documentNodes.filter(node => node.tagName === "script" &&
     attr(node, "type")?.toLowerCase() === "application/ld+json");
   const websites = scripts.flatMap(script => {
     let data;
@@ -103,7 +103,7 @@ function checkHomepageSiteName(html, path) {
 
 /** @param {string} html @param {Headers} headers @param {string} path @param {string} service */
 function checkSearchMetadata(html, headers, path, service) {
-  const nodes = canonicalHead(parse(html), path, "the offer");
+  const { nodes } = canonicalHead(html, path, "the offer");
   const alternates = nodes.filter(node => node.tagName === "link" && attr(node, "rel") === "alternate");
   for (const [locale, prefix] of [["en", ""], ["da", "/da"]]) {
     const links = alternates.filter(node => attr(node, "hreflang")?.toLowerCase() === locale);
