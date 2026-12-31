@@ -42,7 +42,7 @@
   <label for="customer-summary">{{$.Words "The customer and the project" "Kunden og projektet"}}</label>
   <textarea id="customer-summary" rows="8" readonly>
 {{.Summary}}</textarea>
-  <button type="button" class="operator-secondary" data-copy="customer-summary" data-copied="{{$.Words "Copied" "Kopieret"}}" hidden>{{$.Words "Copy" "Kopiér"}}</button>
+  <button type="button" class="operator-secondary" data-copy="customer-summary" data-copied="{{$.Words `Copied` `Kopieret`}}" hidden>{{$.Words "Copy" "Kopiér"}}</button>
 </section>
 {{- end}}
 {{range .Requests}}
