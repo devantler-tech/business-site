@@ -1330,10 +1330,10 @@
   <textarea id="edit-brief" name="brief" rows="6" maxlength="1200" required>{{.Brief}}</textarea>
   <label for="edit-product">{{$.Words "Project type" "Projekttype"}}</label>
   <select name="product" id="edit-product" required>
-    <option value="website"{{if eq .Product "website"}} selected{{end}}>{{$.Words "Website" "Hjemmeside"}}</option>
-    <option value="app"{{if eq .Product "app"}} selected{{end}}>{{$.Words "Web app" "Webapp"}}</option>
-    <option value="service"{{if eq .Product "service"}} selected{{end}}>{{$.Words "Service or integration" "Service eller integration"}}</option>
-    <option value="other"{{if eq .Product "other"}} selected{{end}}>{{$.Words "Other" "Andet"}}</option>
+    <option value="website" {{if eq .Product `website`}}selected{{end}}>{{$.Words "Website" "Hjemmeside"}}</option>
+    <option value="app" {{if eq .Product `app`}}selected{{end}}>{{$.Words "Web app" "Webapp"}}</option>
+    <option value="service" {{if eq .Product `service`}}selected{{end}}>{{$.Words "Service or integration" "Service eller integration"}}</option>
+    <option value="other" {{if eq .Product `other`}}selected{{end}}>{{$.Words "Other" "Andet"}}</option>
   </select>
   {{if .Inbox.OfferEvent}}<p>{{$.Words "Saving changes withdraws any open proposal. Send a new proposal for the updated project." "Når du gemmer ændringer, trækker vi et eventuelt åbent tilbud tilbage. Send et nyt tilbud til det ændrede projekt."}}</p>{{end}}
   {{end}}
