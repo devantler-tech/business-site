@@ -58,7 +58,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/agent-activity.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/agent-activity.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html", "web/hosting-intake.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -153,7 +153,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		return nil, err
 	}
 	b.agent = &agent
-	routes := b.withCompanyWorkspace(table, b.withCSRF(b.redirectBookmarks(table)))
+	routes := b.withCompanyWorkspace(table, b.withHostingIntakeUpload(b.withCSRF(b.redirectBookmarks(table))))
 	secured := b.loadSession(routes)
 	gated := func(w http.ResponseWriter, r *http.Request, next http.Handler) {
 		w = b.withMissingPages(w, r)
@@ -192,6 +192,9 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		if r.Method != "GET" && r.Method != "HEAD" {
 			limit := int64(8192)
 			withFile := false
+			if r.Method == http.MethodPost && r.URL.Path == hostingIntakePath {
+				limit = hostingIntakeFormLimit
+			}
 			// A 1,200-character Unicode brief can expand under native form encoding, and
 			// so can an answer of 1,000 characters.
 			requestPath, requestPrefix := strings.CutPrefix(r.URL.Path, "/portal/requests/")
@@ -382,6 +385,8 @@ func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 		return s.issueReportsReady(ctx)
 	case path == introductionCancellationPath:
 		return s.appointmentCancellationReady(ctx)
+	case path == hostingIntakePath:
+		return s.hostingIntakeReady(ctx)
 	case path == "/portal/requests" || strings.HasPrefix(path, "/portal/requests/"):
 		return s.requestsReady(ctx)
 	case path == "/portal/contact/verify":
@@ -605,6 +610,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(customerAudience, "POST /portal/contact/verify", b.beginContactVerification)
 	routes.handle(companyCustomerAudience, "GET /portal/requests", b.requests)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/new", b.newRequest)
+	routes.handle(customerAudience, "GET "+hostingIntakePath, b.showHostingIntake)
+	routes.handle(customerAudience, "POST "+hostingIntakePath, b.checkHostingIntake)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}", b.requestReceipt)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/feedback", b.submitProjectFeedback)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/progress-answer", b.submitProgressAnswer)

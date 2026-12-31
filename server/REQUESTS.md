@@ -29,6 +29,19 @@ membership. The requirements for handling real customer data are tracked in busi
 and monorepo#3936/#3939. The review of the request setting is tracked in
 [#57](https://github.com/devantler-tech/business-site/issues/57).
 
+## Check an existing project's archive
+
+With `PORTAL_HOSTING_INTAKE_FLAG` enabled, a signed-in client can open the archive check from
+the new request page. The native form accepts one ZIP of up to 50 MB. It uses the project
+archive validator and discards the temporary upload after checking it. The result appears in
+Danish or English. Only the same current client session can receive the result, and only the
+private-file refusal lists filenames. The check is separate from submitting a hosting request.
+
+The flag defaults off and requires the ordinary request gate. The assessment, private storage,
+and privacy notice are tracked in [#2239](https://github.com/devantler-tech/business-site/issues/2239)
+and [ADR 0036](../docs/adr/0036-existing-project-intake.md). Keep the flag off in production until
+that work and its privacy approval are complete.
+
 ## Pause and restore requests
 
 Turn off `PORTAL_REQUESTS_FLAG` in the portal's production settings and roll out the settings

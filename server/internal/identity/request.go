@@ -944,6 +944,7 @@ type requestPageData struct {
 	NewsOffered       bool // the customer can write news for the website
 	HoursOffered      bool // the customer can change the website opening hours
 	MaterialsOffered  bool // the customer can save materials for the website order
+	IntakeOffered     bool
 	Domain            *domainConnection
 	View, FormError   string
 	InputErrors       requestInputErrors
@@ -1305,9 +1306,11 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	}
 	page.KeepDraft = page.Introduce && r.Method == http.MethodPost
 	page.ReportFaults = len(page.ProjectOptions) > 0 && b.foundation.workReviewReady(ctx)
+	page.IntakeOffered = r.Method != http.MethodPost && !page.Introduce && !b.agentView && !inCompanyWorkspace(ctx) && b.foundation.hostingIntakeReady(ctx)
 	if b.templates().ExecuteTemplate(&body, "requests.html", page) != nil ||
 		!b.foundation.workRepliesCurrent(ctx, &page) ||
 		(page.Introduce && !b.foundation.workPauseReady(ctx)) ||
+		(page.IntakeOffered && !b.foundation.hostingIntakeReady(ctx)) ||
 		(enabled && !b.foundation.paceWorkEnabled(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return
