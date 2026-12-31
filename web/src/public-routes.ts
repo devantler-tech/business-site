@@ -33,6 +33,15 @@ export function integrationOfferReleased (identity?: string, integration?: strin
   return identityReleased && integrationReleased
 }
 
+export const integrationExampleEntries = ['/integrations/example/', '/da/integrations/example/'] as const
+const integrationExampleRoute = '/[[locale]]/integrations/example'
+
+/** The example belongs to the integrations page, so it needs that one released too (#2290). */
+export function integrationExampleReleased (identity?: string, integration?: string, example?: string): boolean {
+  const exampleReleased = parseBooleanRelease(example)
+  return integrationOfferReleased(identity, integration) && exampleReleased
+}
+
 export const webAppOfferEntries = ['/web-apps/', '/da/web-apps/'] as const
 const webAppOfferRoute = '/[[locale]]/web-apps'
 
@@ -86,12 +95,13 @@ const indexNowRoute = `/${indexNowKey}.txt` as const
 const danishPostRoutes = ['/da/blog', '/da/blog/[slug]']
 
 /** Svelte owns every public route in every build. */
-export function frontendEntries (identity?: string, offer?: string, integration?: string, webApp?: string, indexNow?: string, website?: string, coachingCase?: string, hosting?: string): Array<`/${string}`> {
+export function frontendEntries (identity?: string, offer?: string, integration?: string, webApp?: string, indexNow?: string, website?: string, coachingCase?: string, hosting?: string, example?: string): Array<`/${string}`> {
   return [
     '/', '/da/', '/about/', '/da/about/', '/projects/', '/da/projects/',
     ...(parseBooleanRelease(identity) ? identityEntries : []),
     ...(processingAgreementReleased(identity, offer) ? processingAgreementEntries : []),
     ...(integrationOfferReleased(identity, integration) ? integrationOfferEntries : []),
+    ...(integrationExampleReleased(identity, integration, example) ? integrationExampleEntries : []),
     ...(webAppOfferReleased(identity, webApp) ? webAppOfferEntries : []),
     ...(websiteOfferReleased(identity, offer, website) ? websiteOfferEntries : []),
     ...(websiteCheckReleased(identity, offer, website) ? websiteCheckEntries : []),
@@ -105,10 +115,11 @@ export function frontendEntries (identity?: string, offer?: string, integration?
 }
 
 /** Every public handler must have an emitted route; only unreleased business pages and Danish posts that nobody may see yet may be absent. */
-export function checkUnseenRoutes (routes: string[], identity?: string, offer?: string, integration?: string, webApp?: string, indexNow?: string, website?: string, coachingCase?: string, hosting?: string): void {
+export function checkUnseenRoutes (routes: string[], identity?: string, offer?: string, integration?: string, webApp?: string, indexNow?: string, website?: string, coachingCase?: string, hosting?: string, example?: string): void {
   const remaining = routes.filter(route => {
     if (route === processingAgreementRoute) return processingAgreementReleased(identity, offer)
     if (route === integrationOfferRoute) return integrationOfferReleased(identity, integration)
+    if (route === integrationExampleRoute) return integrationExampleReleased(identity, integration, example)
     if (route === webAppOfferRoute) return webAppOfferReleased(identity, webApp)
     if (route === websiteOfferRoute) return websiteOfferReleased(identity, offer, website)
     if (route === websiteCheckRoute) return websiteCheckReleased(identity, offer, website)

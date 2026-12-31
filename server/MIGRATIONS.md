@@ -1280,9 +1280,16 @@ Neither migration enables a setting or sends an email. Keep the migration
 grants and startup checks together. Use a release that understands active
 pauses and pending batches for recovery.
 
-## v162 separates closing from ending service
+## v162 records whether a customer's domain reaches us
 
-Apply after v161 on the portal database. Run the normal grant and runtime role
+Apply v162 after v161 and before deploying the runtime. `portal_hosted_domains` gets the time of the
+latest check and one state for each name, with and without `www`. Existing domains start unchecked.
+The runtime may update these three columns beside `domain`. An older release ignores them, so it can
+run again without a change to the store.
+
+## v163 separates closing from ending service
+
+Apply after v162 on the portal database. Run the normal grant and runtime role
 checks before starting the portal. The project and workspace archives
 start empty. Their dates do not start retention or end access. An operator
 can reopen a project without changing its order or a customer cancellation.
@@ -1299,9 +1306,9 @@ The web role can read both archives. It can execute
 An upgrade must keep earlier checksums. Before rolling back, reopen any
 projects or customers that still need attention. Retain the audit log.
 
-## v163 deletes a closed project after confirmation
+## v164 deletes a closed project after confirmation
 
-Apply after v162. There is no data rewrite. Verify the migration owner and
+Apply after v163. There is no data rewrite. Verify the migration owner and
 runtime grants on the portal database. The web role calls `portal_project_delete_state`
 and `portal_delete_project`. Only the owner can inspect the inventory, snapshot,
 bookkeeping date and service history directly. No new table grant is needed.
@@ -1323,9 +1330,9 @@ The review date is the earliest date to check retention. The operator action
 never deletes real financial records. The test checkout belongs to the
 company workspace. A project can be deleted there, but not the workspace.
 
-## v164 records edits by the operator
+## v165 records edits by the operator
 
-Apply after v163. Retain the old revisions. Each revision has one author.
+Apply after v164. Retain the old revisions. Each revision has one author.
 Only a call through the owner may set the operator on a revision. The web
 role can read project titles and call `portal_edit_project` and
 `portal_edit_workspace`. Verify the trigger, runtime grants and inventory

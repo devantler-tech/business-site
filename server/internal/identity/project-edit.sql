@@ -98,11 +98,11 @@ CREATE TRIGGER portal_revision_author BEFORE INSERT ON public.portal_request_rev
  FOR EACH ROW EXECUTE FUNCTION public.portal_require_revision_author();
 
 -- Include title changes in both the counts and the confirmation fingerprint.
-ALTER FUNCTION public.portal_project_inventory() RENAME TO portal_project_inventory_v163;
+ALTER FUNCTION public.portal_project_inventory() RENAME TO portal_project_inventory_v164;
 CREATE FUNCTION public.portal_project_inventory()
 RETURNS TABLE(source text,section text,scope text)
 LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,pg_temp AS $$
- SELECT * FROM public.portal_project_inventory_v163()
+ SELECT * FROM public.portal_project_inventory_v164()
  UNION ALL SELECT 'portal_project_titles','other','request_id=ANY($1)'
 $$;
 REVOKE ALL ON FUNCTION public.portal_project_inventory() FROM PUBLIC;

@@ -355,10 +355,11 @@
 </div>
 {{if .HostedDomain}}<div class="project-pane">{{/* cspell:words domæne domænet */}}
   <h3 id="hosted-domain" tabindex="-1">{{$.Words "Customer domain" "Kundens domæne"}}</h3>
+  {{if .HostedDomain.Domain}}{{template "domain-states" (.HostedDomain.States .Lang)}}{{end}}
   <form class="operator-form project-progress-form" method="post" action="{{root}}/operator/requests/{{(index .Requests 0).ID}}/hosted-domain">
     {{template "project-fields" .}}
     <label for="hosted-domain-name">{{$.Words "Domain without www" "Domæne uden www"}}</label>
-    <input id="hosted-domain-name" name="domain" value="{{.HostedDomain}}" inputmode="url" maxlength="253" placeholder="example.org" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+    <input id="hosted-domain-name" name="domain" value="{{.HostedDomain.Domain}}" inputmode="url" maxlength="253" placeholder="example.org" autocomplete="off" autocapitalize="none" spellcheck="false" required>
     <button type="submit">{{$.Words "Save domain" "Gem domænet"}}</button>
   </form>
 </div>
