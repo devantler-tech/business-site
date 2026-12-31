@@ -244,6 +244,24 @@ test('the error summary receives focus after a form submission', () => {
   assert.equal(focused, true);
 });
 
+test('a private person is not stopped by the company fields they cannot see', () => {
+  const events = {};
+  const kind = { value: 'company', addEventListener(type, fn) { events[type] = fn; } };
+  const company = [{ disabled: false }, { disabled: false }];
+  const introduction = { querySelector: () => kind, querySelectorAll: selector => selector === '.introduction-company input' ? company : [] };
+  const document = { querySelector: () => null, querySelectorAll: selector => selector === '.request-introduction' ? [introduction] : [] };
+  const window = { addEventListener(type, fn) { events[type] = fn; } };
+  vm.runInNewContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), { document, window });
+  const disabled = () => company.map(field => field.disabled);
+  assert.deepEqual(disabled(), [false, false]);
+  kind.value = 'private';
+  events.change();
+  assert.deepEqual(disabled(), [true, true]);
+  kind.value = 'company';
+  events.pageshow();
+  assert.deepEqual(disabled(), [false, false]);
+});
+
 test('delivery feedback and project reviews require details only for corrections and questions', () => {
   const events = {};
   const outcome = { value: 'works', addEventListener(type, fn) { events[type] = fn; } };
