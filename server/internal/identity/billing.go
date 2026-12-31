@@ -309,6 +309,16 @@ func (s *Foundation) setCharge(ctx context.Context, c billingCharge, set string,
 	return nil
 }
 
+// voidCharge records once that a withdrawn order's invoice will not be paid, so that
+// the project can be closed.
+func (s *Foundation) voidCharge(ctx context.Context, c billingCharge) error {
+	if _, err := s.pool.Exec(ctx, `UPDATE portal_order_charges SET void_at=clock_timestamp(),updated_at=clock_timestamp()
+ WHERE order_id=$1 AND period=$2 AND void_at IS NULL`, c.Order.ID, c.Period); err != nil {
+		return errTriageStorage
+	}
+	return nil
+}
+
 // A reference on a pending charge identifies the draft. Only 'created'
 // records that we attempted to book it, so a lost reply still leaves sending
 // to us. Check for withdrawal in the same statement as that handoff.
@@ -375,7 +385,7 @@ func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now ti
 		return err
 	}
 	if c.Withdrawn && invoice.Status == "draft" {
-		return nil
+		return s.voidCharge(ctx, c)
 	}
 	if invoice.Type != "invoice" || !invoiceMatches(invoice, c.GrossMinor) {
 		return s.holdCharge(ctx, c)
@@ -385,7 +395,7 @@ func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now ti
 		// again. After a withdrawal the operator's credit note is the expected
 		// end, so nothing is left to finish by hand.
 		if c.Withdrawn {
-			return nil
+			return s.voidCharge(ctx, c)
 		}
 		return s.holdCharge(ctx, c)
 	}
@@ -419,7 +429,7 @@ func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now ti
 			// A booking we never attempted belongs to the operator.
 			c.Sent = c.State != "created"
 		}
-		if err = s.setCharge(ctx, c, `state='booked',provider_number=$3,sent=$4`, invoice.InvoiceNumber, c.Sent); err != nil {
+		if err = s.setCharge(ctx, c, `state='booked',provider_number=$3,sent=$4,void_at=NULL`, invoice.InvoiceNumber, c.Sent); err != nil {
 			return err
 		}
 	}

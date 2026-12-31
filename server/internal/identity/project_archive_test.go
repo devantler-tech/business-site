@@ -16,6 +16,14 @@ import (
 const archivePath = "/portal/operator/requests/archive"
 const archiveProjectPage = "/portal/operator/requests/" + proposalRequestID
 
+func assertCloseReason(t *testing.T, b *browserFixture, want string) {
+	t.Helper()
+	var got string
+	if err := b.pool.QueryRow(t.Context(), "SELECT public.portal_project_close_reason($1)", proposalRequestID).Scan(&got); err != nil || got != want {
+		t.Fatalf("what keeps the project open: got %q, want %q: %v", got, want, err)
+	}
+}
+
 func changeArchive(t *testing.T, b *browserFixture, token, action string, ids ...string) string {
 	t.Helper()
 	v := url.Values{"lang": {"en"}, "csrf_token": {token}, "project": ids, "action": {action}}

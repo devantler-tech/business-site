@@ -59,19 +59,23 @@ type agentFact struct {
 
 // All observations use one statement clock. A linked report is attributed to
 // its original project, never the order that happens to pay for its Pace.
-// Only the overview drops what happened before a project was closed, withdrawals and customer cancellations. Closing
-// the build as an operator leaves hosting and maintenance in view.
-const agentFacts = `SELECT f.*,coalesce(w.address,''),
+// Only the overview drops what happened before a project was closed, withdrawals and customer cancellations.
+// A maintenance stop stays until it is answered. Closing the build as an operator leaves hosting and
+// maintenance in view.
+const agentFacts = `WITH facts AS MATERIALIZED (SELECT * FROM public.portal_agent_history($1,$2,$3,$4::uuid))
+ SELECT f.*,coalesce(w.address,''),
  (o.id IS NOT NULL AND (` + currentlyBilling + ` OR $7 AND EXISTS
    (WITH ` + continuingHosting + ` SELECT 1 FROM running WHERE order_id=o.id))),statement_timestamp()
- FROM public.portal_agent_history($1,$2,$3,$4::uuid) f
+ FROM facts f
  LEFT JOIN portal_orders o ON o.request_id=f.project
  LEFT JOIN portal_hosted_websites w ON w.request_id=o.request_id AND w.client_id=o.client_id AND $5 AND ` + liveHostedProject + `
  WHERE f.source=ANY($6::text[])
  AND ($8 OR f.kind NOT LIKE 'delivery-%') AND ($9 OR f.kind NOT LIKE 'question-%')
  AND ($1<>'' OR (
   NOT EXISTS (SELECT 1 FROM portal_order_withdrawals v WHERE v.order_id=o.id)
-  AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives a WHERE a.request_id=f.project AND a.closed_at>=f.happened)
+  AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives a WHERE a.request_id=f.project AND a.closed_at>=f.happened
+    AND NOT EXISTS (SELECT 1 FROM facts s WHERE s.source='maintenance' AND s.kind='stop'
+      AND (s.request_key,s.task)=(f.request_key,f.task)))
   AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=f.request_key AND c.client_subject IS NOT NULL)))
  ORDER BY f.project COLLATE "C",f.happened DESC,f.seq DESC,f.request_key COLLATE "C",f.kind`
 

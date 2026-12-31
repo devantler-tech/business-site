@@ -1289,6 +1289,10 @@ can reopen a project without changing its order or a customer cancellation.
 An unordered project also uses the existing request closure under the same
 lock as a new order.
 
+The invoice check fills `portal_order_charges.void_at` when a withdrawn
+order's invoice was never sent or was credited. Such an invoice no longer
+keeps the project open.
+
 The web role can read both archives. It can execute
 `portal_project_close_reason`, `portal_archive_project` and
 `portal_archive_workspace`. The owner alone calls `portal_cleanup_operator`.

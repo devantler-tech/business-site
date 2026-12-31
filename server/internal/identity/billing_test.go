@@ -522,6 +522,22 @@ func TestInvoiceBillingWithdrawalDuringSync(t *testing.T) {
 			if step == "book" && chargeStates(t, b)["acceptance"] != "booked" {
 				t.Fatal("the booked invoice is missing for the credit note")
 			}
+			// An unsent draft doesn't keep the project open. A sent invoice does until it is credited.
+			if step == "create" {
+				assertCloseReason(t, b, "")
+				for _, inv := range fake.invoices {
+					inv.Status, inv.Booked, inv.InvoiceNumber = "sent", true, new(9)
+				}
+				if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil {
+					t.Fatal(err)
+				}
+			}
+			assertCloseReason(t, b, "payment")
+			fake.cancel()
+			if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil {
+				t.Fatal(err)
+			}
+			assertCloseReason(t, b, "")
 		})
 	}
 }
