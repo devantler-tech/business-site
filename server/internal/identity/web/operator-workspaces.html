@@ -322,11 +322,13 @@
           <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Prøv at sende igen{{else}}Retry email{{end}}</button>
         </form>
         {{end}}
+        <details class="ask-first"><summary>{{if eq $.Lang "da"}}Tilbagekald{{else}}Revoke{{end}}</summary>
+        <p>{{if eq $.Lang "da"}}Den kan så ikke længere bruges til at få adgang. Det kan ikke fortrydes, men du kan sende en ny invitation.{{else}}The person can then no longer join with it. This can’t be undone, but you can send a new invitation.{{end}}</p>
         <form method="post" action="{{root}}/operator/api/invitations/revoke?lang={{$.Lang}}&amp;focus=workspace">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           {{template "operator-invitation-fields" .}}
-          <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Tilbagekald{{else}}Revoke{{end}}</button>
-        </form>
+          <button type="submit" class="danger-button">{{if eq $.Lang "da"}}Ja, tilbagekald den{{else}}Yes, revoke it{{end}}</button>
+        </form></details>
       </div>
     </li>
     {{end}}
