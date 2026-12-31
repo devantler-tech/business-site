@@ -46,7 +46,7 @@ command -v jq >/dev/null 2>&1 || fail "jq is required to read package.json"
 bundled_npm_major() {
   case "$1" in
   22) printf '10\n' ;;
-  24) printf '11\n' ;;
+  24|26) printf '11\n' ;;
   *) return 1 ;;
   esac
 }
@@ -69,6 +69,7 @@ required_filter_paths=(
   package.json
   web/package.json
   web/package-lock.json
+  web/vendor/deepmerge/package.json
   .github/dependabot.yaml
   scripts/npm-toolchain.test.sh
   '.github/workflows/**'
@@ -143,17 +144,18 @@ check() {
     return 1
   declared_major="${BASH_REMATCH[1]}"
 
-  local root node_line engine package types
+  local root node_pin node_line engine package types
   root="$(dirname "${package_json}")"
-  node_line="$(cat "${root}/.node-version" 2>/dev/null)" ||
+  node_pin="$(cat "${root}/.node-version" 2>/dev/null)" ||
     violation "cannot read .node-version" || return 1
-  [[ "${node_line}" =~ ^[1-9][0-9]*$ ]] ||
-    violation ".node-version must declare one numeric Node major" || return 1
-  for package in package.json web/package.json; do
+  [[ "${node_pin}" =~ ^([1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+    violation ".node-version must declare one exact Node version" || return 1
+  node_line="${BASH_REMATCH[1]}"
+  for package in package.json web/package.json web/vendor/deepmerge/package.json; do
     engine="$(jq -er '.engines.node' "${root}/${package}")" ||
       violation "cannot read ${package} engines.node" || return 1
-    [ "${engine}" = "^${node_line}" ] ||
-      violation "${package} engines.node must match ^${node_line}" || return 1
+    [ "${engine}" = "^${node_pin}" ] ||
+      violation "${package} engines.node must match ^${node_pin}" || return 1
   done
   types="$(jq -er '.devDependencies["@types/node"]' "${root}/web/package.json")" || return 1
   [[ "${types}" == "${node_line}."* ]] ||
@@ -266,10 +268,11 @@ expect_failure() {
 reset_fixture() {
   fixture="${tmp_dir}/fixture"
   rm -rf "${fixture}"
-  mkdir -p "${fixture}/docs" "${fixture}/.github" "${fixture}/web"
+  mkdir -p "${fixture}/docs" "${fixture}/.github" "${fixture}/web/vendor/deepmerge"
   cp "${repo_root}/package.json" "${fixture}/package.json"
   cp "${repo_root}/web/package.json" "${fixture}/web/package.json"
   cp "${repo_root}/web/package-lock.json" "${fixture}/web/package-lock.json"
+  cp "${repo_root}/web/vendor/deepmerge/package.json" "${fixture}/web/vendor/deepmerge/package.json"
   cp "${repo_root}/.node-version" "${fixture}/.node-version"
   cp "${repo_root}/.github/dependabot.yaml" "${fixture}/.github/dependabot.yaml"
   cp -R "${repo_root}/.github/workflows" "${fixture}/.github/workflows"
@@ -279,15 +282,19 @@ reset_fixture() {
 
 output="$(check "${repo_root}/package.json" "${repo_root}/.github/workflows")" || fail "${output}"
 
-# A version-file consumer must fail closed on absent or conflicting authority,
-# and type checking must not admit APIs newer than the selected runtime.
+# A version-file consumer must fail closed on absent or conflicting authority.
+# The types must follow the runtime major.
 reset_fixture
 rm -f "${fixture}/.node-version"
 expect_failure "missing Node declaration" "cannot read .node-version"
 
 reset_fixture
 printf 'latest\n' >"${fixture}/.node-version"
-expect_failure "floating Node declaration" "must declare one numeric Node major"
+expect_failure "floating Node declaration" "must declare one exact Node version"
+
+reset_fixture
+printf '26\n' >"${fixture}/.node-version"
+expect_failure "major-only declaration admits unpatched releases" "must declare one exact Node version"
 
 reset_fixture
 jq '.engines.node = ">=22.18.0"' "${fixture}/package.json" >"${fixture}/package-broken.json"
@@ -300,9 +307,9 @@ mv "${fixture}/web/package-broken.json" "${fixture}/web/package.json"
 expect_failure "candidate engine drifts" "web/package.json engines.node"
 
 reset_fixture
-jq '.devDependencies["@types/node"] = "26.6.5"' "${fixture}/web/package.json" >"${fixture}/web/package-broken.json"
+jq '.devDependencies["@types/node"] = "24.19.5"' "${fixture}/web/package.json" >"${fixture}/web/package-broken.json"
 mv "${fixture}/web/package-broken.json" "${fixture}/web/package.json"
-expect_failure "types admit newer APIs" "@types/node must match Node"
+expect_failure "types belong to a different major" "@types/node must match Node"
 
 reset_fixture
 jq '.packages["node_modules/@types/node"].version = "26.6.5"' "${fixture}/web/package-lock.json" >"${fixture}/web/lock-broken.json"

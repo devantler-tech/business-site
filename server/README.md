@@ -172,8 +172,8 @@ to checking current membership; later handlers must preserve the same boundary.
 
 ## Build and run the combined package
 
-From a clean repository root, with Git, Bash, Node 24/npm 11, exact Go 1.27.5 and a fresh
-`runtime-dist` output directory:
+Use Git, Bash, the Node 26 version in [`.node-version`](../.node-version), npm 11,
+exact Go 1.27.5 and a fresh `runtime-dist` output directory. Run from a clean repository root.
 
 ```sh
 npm ci
@@ -753,8 +753,9 @@ GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identit
 GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 ```
 
-The Go database tests and explicit trial-host integration do not require Node;
-the complete ordinary-suite evidence check uses the repository's Node 24 line.
+The Go database tests and explicit trial-host integration run independently of Node.
+The complete ordinary-suite evidence check uses the Node 26 version in
+[`.node-version`](../.node-version).
 The ordinary suite runs nineteen complementary module-wide cohorts covering core,
 orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work reviews, work leases, lease claims, private access with customer websites, agreements and billing evidence, privacy retention,
 operator, operator requests and offers, contact and migration, journeys, the identity broker and the project lifecycle.
@@ -792,10 +793,10 @@ both required checks depend on every runner succeeding.
 The real-process integration is selected separately so it retains its complete
 refusal/journey controls without charging startup to the ordinary package's
 existing 90-second budget. Source CI requires both, with no conditional or error-tolerant
-step. Separately, use Node 24 from the
-repository root to run `node --test scripts/portal-request-limits.test.mjs` against
-the actual served browser asset. The required source CI job explicitly sets up
-Node 24 and runs every control unconditionally. Its runtime contract rejects
+step. Separately, run `node --test scripts/portal-request-limits.test.mjs` from the
+repository root against the actual served browser asset with the Node 26 version in
+[`.node-version`](../.node-version). The required source CI job installs that version and
+runs every control unconditionally. Its runtime contract rejects
 a missing, conditional or error-tolerant browser check. Moving these controls to
 their own runtime does not make them optional.
 

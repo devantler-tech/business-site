@@ -32,7 +32,7 @@ function productionPresentation(packager = packagerSource, inherited = {}) {
     cpSync('.node-version', join(root, '.node-version'));
     writeFileSync(join(root, 'scripts', 'refresh-public-stars.sh'), '#!/bin/sh\nprintf "{}" > "$1"\n');
     writeFileSync(join(root, 'bin', 'git'), `#!/bin/sh\nprintf '%s\\n' ${'a'.repeat(40)}\n`, { mode: 0o700 });
-    writeFileSync(join(root, 'bin', 'node'), `#!/bin/sh\nprintf 'v${node}.0.0\\n'\n`, { mode: 0o700 });
+    writeFileSync(join(root, 'bin', 'node'), `#!/bin/sh\nprintf 'v${node}\\n'\n`, { mode: 0o700 });
     writeFileSync(join(root, 'bin', 'go'), `#!/bin/sh\nprintf 'go version go${go} linux/amd64\\n'\n`, { mode: 0o700 });
     writeFileSync(join(root, 'bin', 'npm'), '#!/bin/bash\nif [[ "$1" == --version ]]; then printf \'11.0.0\\n\'; exit 0; fi\n[[ "$1 $2" == "run build" ]] || exit 41\nenv | grep \'^FEATURE_\' | sort > "$CAPTURE"\nexit 42\n', { mode: 0o700 });
     const env = { ...process.env };

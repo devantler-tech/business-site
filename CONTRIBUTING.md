@@ -14,8 +14,8 @@ disclosing sensitive details and wait before sending them.
 
 ## Set up your own copy
 
-Use Git, Bash, Node 24, npm 11, `jq` and Mike Farah's `yq` v4. The two YAML/JSON tools are needed
-by the documented fixture checks; Python-based tools also named `yq` are not interchangeable.
+Use Git, Bash, the Node 26 version in [`.node-version`](.node-version), npm 11, `jq` and
+Mike Farah's `yq` v4. The documented fixture checks rely on the syntax of these YAML and JSON tools.
 These checks install repository dependencies, but do not require
 publishing credentials, a cluster or a production database. Fork the repository on GitHub, then
 replace `YOUR-GITHUB-LOGIN` with your own login. From your chosen checkout directory:

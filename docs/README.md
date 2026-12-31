@@ -83,13 +83,14 @@ npm run dev -- --host 127.0.0.1  # stop with Ctrl+C
 LC_ALL=C npm run build          # production build and visitor checks
 ```
 
-Use the Node line declared in `.node-version` (24) and npm 11. Workflows and the runtime packager
-read that declaration; package engine ranges and candidate Node types are checked against it.
-CI clean-installs with npm 11.4.2 before repeating the install
-with the runner's current npm 11. This also checks older supported versions: they
-require a nested optional Markdown peer that newer npm releases can omit when
-generating a lockfile. For intentional dependency changes, regenerate rather than
-editing the lockfile:
+Use Node 26.15.1 or later in the Node 26 line and npm 11. Workflows install the exact
+version pinned in [`.node-version`](../.node-version). The runtime packager and package
+engine ranges use the pin as the minimum release within that major. The frontend's Node
+type definitions follow the major version.
+CI clean-installs with npm 11.4.2 before repeating the install with the runner's current
+npm 11. Older supported npm versions require a nested optional Markdown peer that
+newer npm releases can omit when generating a lockfile. For intentional dependency
+changes, regenerate the lockfile with the compatibility version:
 
 ```sh
 npx --yes --package=npm@11.4.2 npm install --package-lock-only --ignore-scripts
