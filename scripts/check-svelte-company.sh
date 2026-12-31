@@ -73,7 +73,10 @@ for mode in false published preview hosted independent unset statistics orphan-s
   node scripts/check-customer-scope.mjs web/build true
   node scripts/check-offer-rollout.mjs web/build
   node web/tests/check-statistics-output.mjs
-  if [[ "$mode" == template ]]; then node scripts/check-accessibility.mjs public web/build; fi
+  if [[ "$mode" == template ]]; then
+    node scripts/check-accessibility.mjs public web/build
+    node web/tests/check-statistics-consent-browser.mjs
+  fi
   printf 'Actual Svelte company configuration: %s PASS\n' "$mode"
 done
 

@@ -111,6 +111,42 @@ test('the production package keeps its resized pictures between runs', () => {
   }
 });
 
+/** Only main can share pictures with every pull request and the queue, and CI on main never packages. */
+function assertSavedOnMain(w) {
+  assert.deepEqual(w.on.push, { branches: ['main'] });
+  assert.equal('pull_request' in w.on, false);
+  const { look, keep } = w.jobs;
+  const found = look.steps.find(s => s.uses?.startsWith('actions/cache/restore@'));
+  assert.equal(found?.with['lookup-only'], true);
+  assert.equal(look.outputs.saved, `\${{ steps.${found.id}.outputs.cache-hit }}`);
+  assert.equal(keep.needs, 'look');
+  assert.equal(keep.if, "${{ needs.look.outputs.saved != 'true' }}", 'build only when nothing is saved');
+  const build = keep.steps.findIndex(s => s.run === 'bash scripts/package-runtime.sh --release --production-template');
+  const saved = keep.steps.at(-1);
+  assert.ok(build >= 0 && build < keep.steps.length - 1 && saved.uses?.startsWith('actions/cache/save@'), 'build, then save');
+  const ci = workflow.jobs['test-production-runtime'].steps.find(s => s.uses?.startsWith('actions/cache@')).with;
+  for (const { with: { path: folders, key } } of [found, saved]) {
+    assert.deepEqual({ folders, key }, { folders: ci.path, key: ci.key }, 'CI looks for these pictures under another name');
+  }
+}
+
+test('main saves the resized pictures that CI reads', () => {
+  const keep = load(readFileSync('.github/workflows/keep-resized-pictures.yaml', 'utf8'));
+  assertSavedOnMain(keep);
+  for (const mutate of [
+    w => { w.on.pull_request = null; },
+    w => { w.jobs.look.steps.at(-1).with.key = 'resized-pictures'; },
+    w => { delete w.jobs.keep.if; },
+    w => { w.jobs.keep.steps.at(-1).with.key = 'resized-pictures'; },
+    w => { w.jobs.keep.steps.at(-1).with.path = 'node_modules/.cache/content-images'; },
+    w => { w.jobs.keep.steps.pop(); },
+  ]) {
+    const changed = structuredClone(keep);
+    mutate(changed);
+    assert.throws(() => assertSavedOnMain(changed));
+  }
+});
+
 test('CI isolates setup and packaging without weakening the complete publication chain', () => assertStages(workflow));
 
 test('the actual renderer startup command propagates failure even after plausible version output', () => {

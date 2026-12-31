@@ -1074,7 +1074,8 @@ jobs:
       - name: Keep the resized pictures between runs
         # The packager finds a picture here by its source and settings, so an old one is never used for
         # a changed one. New versions of the image tools start again from nothing. GitHub lets a pull
-        # request read what main saved, but never the other way round.
+        # request read what main saved, but never the other way round. keep-resized-pictures.yaml saves
+        # them on main.
         # cspell:words vite
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
