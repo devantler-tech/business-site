@@ -114,6 +114,8 @@
 </nav>
 <div class="project-views">
 {{else if not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering)}}<h2>{{.ReceiptStage}}</h2>{{end}}
+{{- if .DeclineReceiptAvailable}}{{/* cspell:words afvisningen */}}
+<p><a href="{{root}}/requests/{{.Request.ID}}/proposal-decline/{{.SharedProposal.Version}}/receipt?lang={{.Lang}}">{{.Words "Download your decline receipt" "Hent din kvittering for afvisningen"}}</a></p>{{end}}
 {{- if .AwaitsDecision}}{{/* cspell:words aftalt */}}
 <p id="request-looked-at-first">{{.Words "We look at your project first. Nothing is agreed, and you pay nothing before you say yes to a proposal." "Vi ser på dit projekt først. Intet er aftalt, og du betaler ikke noget, før du har sagt ja til et tilbud."}}</p>
 {{- end}}
@@ -201,7 +203,6 @@
 {{if not (or $declined $ordered .AcceptanceHeld .DeliveryMissing .UpdateTermsHold .ScheduleHold)}}<p>{{if .AcceptanceEnabled}}{{.Words "Accepting saves your decision. Ordering is a separate step." "Accept gemmer dit svar. Bestilling sker i et særskilt trin."}}{{else}}{{.Words "Acceptance and ordering are not available here." "Accept og bestilling er ikke tilgængelig her."}}{{end}}</p>{{end}}
 {{if and $serviceArea (not $offerReady)}}{{template "checkout-service-area" .}}{{template "accepted-payment-methods" .}}{{end -}}
 {{with .SharedProposal}}{{if not (or $guided $declined)}}<h3>Version {{.Version}}</h3>{{end}}
-{{if $.DeclineReceiptAvailable}}{{/* cspell:words afvisningen */}}<p><a href="{{root}}/requests/{{$.Request.ID}}/proposal-decline/{{.Version}}/receipt?lang={{$.Lang}}">{{$.Words "Download your decline receipt" "Hent din kvittering for afvisningen"}}</a></p>{{end -}}
 {{$offer := .}}{{$launch := and (not $.OrderAcceptance) $.Launch}}
 <dl class="offer-prices">
   <div>

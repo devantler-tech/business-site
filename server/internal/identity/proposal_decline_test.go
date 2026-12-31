@@ -21,7 +21,9 @@ func TestCustomerCanDeclineOfferHeldForTerms(t *testing.T) {
 		t.Fatalf("the held offer could not be reviewed for a decline alone: %d", status)
 	}
 	form := workNativeForm(t, body, "proposal-decline")
-	if status, _, _ := b.request(http.MethodPost, request+"/proposal-acceptance", form, b.site.URL); status != http.StatusConflict {
+	accept := cloneValues(form)
+	accept.Del("reason")
+	if status, _, _ := b.request(http.MethodPost, request+"/proposal-acceptance", accept, b.site.URL); status != http.StatusConflict {
 		t.Fatalf("a direct acceptance bypassed the delivery hold: %d", status)
 	}
 	if status, _, _ := b.request(http.MethodPost, request+"/proposal-decline", form, b.site.URL); status != http.StatusSeeOther {

@@ -29,8 +29,11 @@ func TestProposalDeclineReceiptBelongsToTheOriginalMembership(t *testing.T) {
 		!strings.Contains(headers.Get("Cache-Control"), "no-store") {
 		t.Fatalf("the original member did not receive their private decline receipt: %d", status)
 	}
-	if page := mustPage(t, b, request+"?lang=en"); !strings.Contains(page, download) {
-		t.Error("the original member's receipt has no download link")
+	page := mustPage(t, b, request+"?lang=en")
+	link := strings.Index(page, `href="`+download+`?lang=en"`)
+	offer := strings.Index(page, `<details class="offer-original-request"><summary>Declined proposal`)
+	if link < 0 || offer < 0 || link >= offer {
+		t.Error("the original member's download link must appear before the collapsed proposal details")
 	}
 	for _, path := range []string{decline + "/2/receipt", "/portal/requests/" + secret() + "/proposal-decline/1/receipt"} {
 		if status, _, _ := b.request(http.MethodGet, path, nil, ""); status != http.StatusNotFound {
