@@ -174,7 +174,11 @@ func (b *browser) loadClosedWorkspaces(ctx context.Context, page *managementPage
 	if err != nil {
 		return err
 	}
-	page.Closed, err = b.closedWorkspaces(ctx, "", search, closedWorkspacePageSize+1, (number-1)*closedWorkspacePageSize)
+	people, err := b.closedWorkspacesByPerson(ctx, page.Lang, search)
+	if err != nil {
+		return err
+	}
+	page.Closed, err = b.closedWorkspaces(ctx, "", search, people, closedWorkspacePageSize+1, (number-1)*closedWorkspacePageSize)
 	if err != nil {
 		return err
 	}
@@ -207,7 +211,32 @@ func (b *browser) closedWorkspaceURL(lang, search string, page uint64) string {
 	return b.visible(customerWorkspacePath) + "?" + target.Encode()
 }
 
-func (b *browser) closedWorkspaces(ctx context.Context, workspace, search string, limit int, offset uint64) ([]closedCustomerWorkspace, error) {
+// closedWorkspacesByPerson finds the closed workspaces with a matching member or invitation.
+// Names and addresses come from the sign-in service, so the database cannot search them.
+func (b *browser) closedWorkspacesByPerson(ctx context.Context, lang, search string) ([]string, error) {
+	authority := humanOperatorAuthority(ctx)
+	if search == "" || authority == nil {
+		return nil, nil
+	}
+	held := managementPage{pageData: pageData{Lang: lang}}
+	var err error
+	if held.Workspaces, err = b.workspaceInventory(ctx, "", true); err != nil || len(held.Workspaces) == 0 {
+		return nil, err
+	}
+	if held.Invitations, err = b.pendingInvitationsFor(ctx, ""); err != nil {
+		return nil, err
+	}
+	b.identifyDirectoryPeople(ctx, &held, authority.principal.subject)
+	var found []string
+	for _, workspace := range held.Workspaces {
+		if workspaceMatchesSearch(workspace, held.Invitations, search) {
+			found = append(found, workspace.ID)
+		}
+	}
+	return found, nil
+}
+
+func (b *browser) closedWorkspaces(ctx context.Context, workspace, search string, people []string, limit int, offset uint64) ([]closedCustomerWorkspace, error) {
 	// Match the scheduled purge: the last membership event (including a
 	// successor event after a transfer) starts retention; use closure when
 	// this workspace never had a membership.
@@ -221,13 +250,13 @@ func (b *browser) closedWorkspaces(ctx context.Context, workspace, search string
        FROM portal_workspaces i LEFT JOIN portal_workspace_settings s ON s.workspace_id=i.id
        LEFT JOIN portal_workspace_archives a ON a.workspace_id=i.id
        WHERE (s.closed_at IS NOT NULL OR a.archived_at IS NOT NULL) AND ($1::text='' OR i.id=$1)
-       AND ($2::text='' OR strpos(lower(COALESCE(s.display_name,i.id)),lower($2)) > 0)
+       AND ($2::text='' OR strpos(lower(COALESCE(s.display_name,i.id)),lower($2)) > 0 OR i.id=ANY($5))
        ORDER BY closed_at DESC,i.id LIMIT $3 OFFSET $4) w
  LEFT JOIN LATERAL (SELECT max(greatest(a.recorded_at,n.recorded_at)) AS last_event
   FROM portal_membership_transitions a
   LEFT JOIN portal_membership_transitions n ON n.previous_incarnation=a.incarnation
   WHERE a.client_id=w.workspace_id) h ON true
- ORDER BY w.closed_at DESC,w.workspace_id`, workspace, search, limit, offset)
+ ORDER BY w.closed_at DESC,w.workspace_id`, workspace, search, limit, offset, people)
 	if err != nil {
 		return nil, err
 	}
