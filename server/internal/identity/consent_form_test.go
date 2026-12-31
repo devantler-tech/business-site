@@ -84,3 +84,29 @@ func TestEveryDeletionIsRed(t *testing.T) {
 		t.Fatalf("examined only %d deletions and %d typed texts", found, held)
 	}
 }
+
+// A withdrawal can't be undone, so its form lies behind a line that is opened first. That works without JavaScript.
+func TestEveryRevocationAsksFirst(t *testing.T) {
+	pages, err := fs.Glob(browserFiles, "web/*.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := regexp.MustCompile(`<form method="post" action="[^"]*revo(?:ke|cations)[^"]*">`)
+	found := 0
+	for _, page := range pages {
+		source, err := fs.ReadFile(browserFiles, page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, at := range form.FindAllIndex(source, -1) {
+			found++
+			before := string(source[:at[0]])
+			if opened := strings.LastIndex(before, "<details"); opened < 0 || strings.Contains(before[opened:], "</details>") || !strings.Contains(before[opened:], "</summary>") {
+				t.Errorf("%s: this revocation happens at once: %s", page, source[at[0]:at[1]])
+			}
+		}
+	}
+	if found < 3 {
+		t.Fatalf("found %d revocations, so the search no longer matches the pages", found)
+	}
+}

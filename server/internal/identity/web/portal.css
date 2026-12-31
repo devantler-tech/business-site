@@ -3038,6 +3038,7 @@ button.end-service {
   scroll-margin-block-start: 1.25rem;
 }
 
+.ask-first > summary,
 .offer-decline > summary,
 .order-withdrawal > summary {
   inline-size: fit-content;
@@ -3078,6 +3079,7 @@ button.end-service {
 
 .order-history > summary,
 :where(main:has(> .intro[data-project-flow])) .order-terms > summary,
+.ask-first > summary,
 .offer-decline > summary,
 .order-withdrawal > summary,
 .recorded-order details > summary {
@@ -3092,6 +3094,7 @@ button.end-service {
   margin-block: 0.75rem 1rem;
 }
 
+.ask-first > summary:hover,
 .offer-decline > summary:hover,
 .order-withdrawal > summary:hover {
   border-color: var(--accent);
