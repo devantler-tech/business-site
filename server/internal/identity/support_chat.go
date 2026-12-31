@@ -31,6 +31,7 @@ type SupportConfig struct {
 	Workspaces                                          map[string]SupportThread
 }
 
+// SupportThread binds one workspace to a private channel and a root post.
 type SupportThread struct {
 	Channel, Root string
 }
