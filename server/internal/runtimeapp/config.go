@@ -250,7 +250,7 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	c.endSession, c.endSessionClient = endSession, endSessionClient
 	c.operators, c.hostedAddresses = operators, hostedAddresses
 	c.customers, c.codeIdentity = customers, codeIdentity
-	c.customerRemoval = removal
+	c.customerRemoval, c.customerApp = removal, customerApp
 	c.agentAudience, c.agentSubjects = agentAudience, agentSubjects
 	c.workerSubjects = workerSubjects
 	issuer, err := url.Parse(c.issuer)

@@ -34,8 +34,12 @@ func TestTheCustomerAppNeedsProductionAndTheDirectory(t *testing.T) {
 		"PORTAL_ZITADEL_URL": "https://accounts.example.invalid", "PORTAL_ZITADEL_ORG_ID": "customers",
 		"PORTAL_ZITADEL_TOKEN_PROJECTION_FILE": "/private/directory-token",
 	})
-	if _, err := ReadConfig(settingsEnv(settings)); err != nil {
+	c, err := ReadConfig(settingsEnv(settings))
+	if err != nil {
 		t.Fatal("complete settings were refused")
+	}
+	if c.customerApp != settings[key] {
+		t.Fatal("the App's file was accepted but not kept, so the portal would start without the App")
 	}
 	for name, change := range map[string]map[string]string{
 		"a relative file": {key: "customer-app"},
