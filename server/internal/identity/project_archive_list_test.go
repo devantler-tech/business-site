@@ -125,3 +125,26 @@ func TestRetentionArchivedProjectHidesActivityButKeepsItsHistory(t *testing.T) {
 		t.Error("a request sent after closing is missing from the daily view")
 	}
 }
+
+func TestRetentionArchivedProjectKeepsItsMaintenanceStops(t *testing.T) {
+	q, _, task := newFixQueueFixture(t)
+	if err := q.svc.LinkOperators([]string{sharedOperator}); err != nil {
+		t.Fatal(err)
+	}
+	q.as(sharedOperator)
+	q.finish(q.start())
+	operator := authenticateExistingMember(t, q.browserFixture, sharedOperator)
+	q.release(t, q.claims(t, proposalRequestID, task), "security")
+	setEligibilityFlags(t, q.browserFixture, agentHistoryFlags())
+	for range 2 {
+		stops, err := q.svc.readInboxStops(t.Context(), operator)
+		if err != nil || len(stops) != 1 || !stops[0].Task {
+			t.Fatal("the maintenance stop is missing from the inbox", stops, err)
+		}
+		activity, err := q.svc.readAgentActivity(t.Context(), operator, "en", "")
+		if err != nil || len(activity.Needs) != 1 || activity.Needs[0].Stop.Task != task {
+			t.Fatal("the maintenance stop is missing from the activity", err)
+		}
+		fixtureExec(t, q.owner, archiveListedProject+" ON CONFLICT DO NOTHING", proposalRequestID)
+	}
+}

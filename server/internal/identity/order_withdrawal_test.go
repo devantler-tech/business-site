@@ -283,6 +283,7 @@ func TestInvoiceBillingInvoicesNothingAfterAWithdrawal(t *testing.T) {
 	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || fake.count() != 0 || fake.sends != 0 || chargeStates(t, b)["acceptance"] != "held" {
 		t.Fatal("a charge recorded before the withdrawal was invoiced after it", err)
 	}
+	assertCloseReason(t, b, "")
 }
 
 // TestPrivateCardWithdrawalOverridesALaterEnd ends the subscription before its
