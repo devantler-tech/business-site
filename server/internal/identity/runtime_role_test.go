@@ -54,6 +54,7 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"missing hosted domain read", "REVOKE SELECT ON portal_hosted_domains FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"missing hosted domain insert", "REVOKE INSERT ON portal_hosted_domains FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"missing hosted domain update", "REVOKE UPDATE(domain) ON portal_hosted_domains FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"missing hosted domain state update", "REVOKE UPDATE(www_state) ON portal_hosted_domains FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"editable hosted domain project", "GRANT UPDATE(request_id) ON portal_hosted_domains TO portal_runtime; SET ROLE portal_runtime", false},
 		{"deletable hosted domain", "GRANT DELETE ON portal_hosted_domains TO portal_runtime; SET ROLE portal_runtime", false},
 		{"delegated hosted domain", "GRANT UPDATE(domain) ON portal_hosted_domains TO portal_runtime WITH GRANT OPTION; SET ROLE portal_runtime", false},

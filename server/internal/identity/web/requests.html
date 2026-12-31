@@ -436,6 +436,11 @@
 {{end}}
 {{end}}
 </section>{{if and (ne .View `list`) (not $guided)}}<a class="back" href="{{root}}/requests?lang={{.Lang}}">{{.Words "Your requests" "Dine forespørgsler"}}</a>{{end}}<br><a class="back" href="{{root}}/?lang={{.Lang}}">{{.Words "Back to your workspace" "Tilbage til dit arbejdsområde"}}</a></main>{{template "portal-footer" .}}
+{{define "domain-states" -}}
+<ul class="domain-states">
+  {{range .}}<li><strong>{{.Name}}</strong> {{.Text}}</li>{{end}}
+</ul>
+{{end -}}
 {{define "request-connect-domain" -}}
 {{with .Domain}}{{/* cspell:words domæne domænet Knyt adgangskode Kopieret nogle gammel hvilken tvivl hjemmeside hjemmesiden beholder købte indstillingerne indstillinger udbyder udbydere mailserver mailudbyder erstat gamle oplysninger kopi hverken nyttig navneservere stå tomt kun viderestilling proxy certifikatet sikkerhedscertifikatet timer sørger peger */}}
 <section id="connect-domain" class="connect-domain" aria-labelledby="{{if $.Order}}connect-domain-tab-title{{else}}connect-domain-title{{end}}">
@@ -445,6 +450,7 @@
   {{else}}
     <h2 id="connect-domain-title">{{$title}}</h2>
   {{end}}
+  {{template "domain-states" (.States $.Lang)}}
   <p>{{if eq $.Lang `da`}}Du beholder domænet, hvor du købte det. Vi skal hverken have adgang til din konto eller din adgangskode.{{else}}You keep the domain where you bought it. We never need access to your account or your password.{{end}}</p>
   <ol>
     <li>{{if eq $.Lang `da`}}Log ind, hvor du købte domænet, og åbn DNS-indstillingerne. Gem en kopi af dem, før du ændrer noget.{{else}}Sign in where you bought the domain and open the DNS settings. Save a copy of them before you change anything.{{end}}</li>

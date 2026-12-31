@@ -85,7 +85,8 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
       FROM unnest(ARRAY['address','revision','checked_at','result','failed_since','down','incident']) fields(field))
  AND has_table_privilege(current_user,'portal_hosted_domains','SELECT')
  AND has_table_privilege(current_user,'portal_hosted_domains','INSERT')
- AND has_column_privilege(current_user,'portal_hosted_domains','domain','UPDATE')
+ AND (SELECT bool_and(has_column_privilege(current_user,'portal_hosted_domains',field,'UPDATE'))
+      FROM unnest(ARRAY['domain','checked_at','state','www_state']) fields(field))
  AND NOT EXISTS (
    SELECT 1 FROM pg_roles role
    CROSS JOIN unnest(ARRAY['portal_hosted_websites','portal_hosted_domains']) hosted(table_name)

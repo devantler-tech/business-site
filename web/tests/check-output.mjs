@@ -1,4 +1,4 @@
-// cspell:words introduktions playsinline
+// cspell:words butik introduktions opdigtet ordrer playsinline
 import { existsSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
@@ -210,6 +210,8 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   assert.equal(html.includes(`href="${home}projects/#bookkeeper-integration"`), process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true", "the example links only to a released case");
   assert.match(html, /id="numina-title"[^>]*>[^<]+ Numina\?</, "Numina users see what has been built for them");
 
+  await assertHomepagePrice(html.match(/<section\b[^>]*data-offer-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "service");
+
   assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
     "Hvordan foregår arbejdet i dag?", "Hvilke systemer skal sende og modtage oplysningerne?", "Hvornår skal det være klar? (Valgfrit)",
   ] : [
@@ -225,9 +227,24 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   assert.equal(html.includes(`href="${home}projects/#workshop-demo"`), process.env.FEATURE_WORKSHOP_CASE_STUDY === "true", "the demo links only to a released case");
   assert.match(html, /CSV/);
 
-  await assertHomepagePrice(html.match(/<section\b[^>]*data-web-app-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "app");
+  await assertHomepagePrice(html.match(/<section\b[^>]*data-offer-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "app");
 
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
+}
+
+const integrationExample = integrationOffer && process.env.FEATURE_INTEGRATION_EXAMPLE === "true";
+for (const locale of /** @type {const} */ (["en", "da"])) {
+  const start = locale === "da" ? "/da/integrations/" : "/integrations/";
+  const service = await readOutputPage(`${start.slice(1)}index.html`, integrationOffer, "the integrations page");
+  if (service !== null) assert.equal(service.includes(`href="${start}example/"`), integrationExample, "the integrations page leads to the example only when it is released");
+  const html = await readOutputPage(`${start.slice(1)}example/index.html`, integrationExample, "the integration example");
+  if (html === null) continue;
+  assert.ok(html.includes(`rel="canonical" href="https://devantler.tech${start}example/"`));
+  assert.ok(html.includes(`href="${start}#pricing-title"`) && html.includes('href="mailto:'), "the example leads to the price and to the way to ask");
+  assert.ok(service?.includes('id="pricing-title"'), "the price link has a place to land");
+  assert.match(html, locale === "da" ? /opdigtet butik og opdigtede ordrer/ : /made-up shop and made-up orders/, "the example says that it is made up");
+  assert.match(html, /data-example-controls[^>]* hidden/, "without a script there is no button that does nothing");
+  assert.equal(outputScripts(html).filter(script => /\/integration-example\.[A-Za-z0-9_-]+\.js$/.test(attributeOf(script, "src") ?? "")).length, 1, "one local script runs it");
 }
 
 /** @param {any} node @returns {string} */

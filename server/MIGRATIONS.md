@@ -1280,9 +1280,16 @@ Neither migration enables a setting or sends an email. Keep the migration
 grants and startup checks together. Use a release that understands active
 pauses and pending batches for recovery.
 
-## v162 separates closing from ending service
+## v162 records whether a customer's domain reaches us
 
-Apply after v161 on the portal database. Run the normal grant and runtime role
+Apply v162 after v161 and before deploying the runtime. `portal_hosted_domains` gets the time of the
+latest check and one state for each name, with and without `www`. Existing domains start unchecked.
+The runtime may update these three columns beside `domain`. An older release ignores them, so it can
+run again without a change to the store.
+
+## v163 separates closing from ending service
+
+Apply after v162 on the portal database. Run the normal grant and runtime role
 checks before starting the portal. The project and workspace archives
 start empty. Their dates do not start retention or end access. An operator
 can reopen a project without changing its order or a customer cancellation.

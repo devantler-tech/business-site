@@ -452,6 +452,9 @@ func buildWebsiteMaterialsCompletionSchema() string {
 //go:embed hosted-domains.sql
 var hostedDomainsSchema string
 
+//go:embed hosted-domain-states.sql
+var hostedDomainStatesSchema string
+
 //go:embed application-details.sql
 var applicationDetailsSchema string
 
@@ -777,7 +780,7 @@ var runtimeGrants = []string{
 	"SELECT,INSERT ON portal_hosted_websites",
 	"UPDATE(address,revision,checked_at,result,failed_since,down,incident) ON portal_hosted_websites",
 	"SELECT,INSERT ON portal_hosted_domains",
-	"UPDATE(domain) ON portal_hosted_domains",
+	"UPDATE(domain,checked_at,state,www_state) ON portal_hosted_domains",
 	"SELECT,INSERT ON portal_news_sites",
 	"UPDATE(languages,website,shown_at,weekly_hours,hours_revision,other_days) ON portal_news_sites",
 	"SELECT,INSERT ON portal_website_materials",
@@ -1036,7 +1039,7 @@ func orderedMigrations() []string {
 
 func beforeArchives() []string {
 	return append(beforeDelivery(), deliveryMigration(), questionMigration(), cardCheckoutPreparationsSchema,
-		activityMigration(), agentNoticesSchema)
+		activityMigration(), agentNoticesSchema, hostedDomainStatesSchema)
 }
 
 func beforeDelivery() []string {

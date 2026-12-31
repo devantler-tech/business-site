@@ -245,6 +245,8 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"ProjectTitle": agentFreeText, "Title": agentFreeText,
 	},
 	reflect.TypeFor[domainConnection]():   {"Domain": agentIdentifier, "Host": agentIdentifier, "WWW": agentIdentifier, "IPv4": agentIdentifier, "IPv6": agentIdentifier, "Name": agentIdentifier},
+	reflect.TypeFor[domainStates]():       {"State": agentSafe, "WWWState": agentSafe},
+	reflect.TypeFor[hostedDomain]():       {"Domain": agentIdentifier},
 	reflect.TypeFor[proposalAcceptance](): {"ID": agentSafe},
 	reflect.TypeFor[proposalReview]():     {"Hash": agentSafe, "Key": agentSafe},
 	reflect.TypeFor[proposalServiceTerms](): {
@@ -269,7 +271,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[projectAction](): {"ID": agentSafe, "Name": agentFreeText, "Result": agentSafe},
 	reflect.TypeFor[triagePageData](): {
 		"LastHostingDay":  agentSafe,
-		"CustomerCountry": agentSafe, "HostedDomain": agentIdentifier, "HostingPeriodID": agentSafe, "LanguageURL": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
+		"CustomerCountry": agentSafe, "HostingPeriodID": agentSafe, "LanguageURL": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
 		"ProposalKey": agentSafe, "QuestionKey": agentSafe, "SharingKey": agentSafe,
 	},
 	reflect.TypeFor[workApprovalInput](): {"Acceptance": agentSafe, "EvidenceHash": agentSafe, "Key": agentSafe, "Order": agentSafe},
