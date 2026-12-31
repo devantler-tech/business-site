@@ -19,10 +19,6 @@
       "words": ["hardis", "venv"]
     },
     {
-      "filename": "server/internal/identity/testdata/managed-dns-route53-policy.json",
-      "words": ["hostedzone"]
-    },
-    {
       "filename": [
         "scripts/portal-spelling-quality.test.mjs",
         "web/tests/legal-copy.test.ts",
