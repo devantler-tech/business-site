@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the real selector against Git history, UTC instants and local API responses.
+# Run the real selector against Git history and local API responses.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 work="$(mktemp -d)"
@@ -40,22 +40,18 @@ git config commit.gpgsign false
 export GITHUB_SHA GITHUB_REPOSITORY=devantler-tech/business-site GITHUB_REF=refs/heads/main
 export GITHUB_EVENT_NAME=schedule GITHUB_RUN_ATTEMPT=3 GITHUB_OUTPUT="$work/output" RUNTIME_PUBLICATION_ENABLED=true
 export RUNTIME_AUTO_RELEASE_ENABLED=true RUNTIME_RELEASE_PAUSED=false
-export ORIGINAL_CI_RUN_ID=47 ORIGINAL_CI_RUN_ATTEMPT=2 UTC_TIME='2026-07-14 08:00Z'
+export ORIGINAL_CI_RUN_ID=47 ORIGINAL_CI_RUN_ATTEMPT=2
 export RESERVATION_BODY='{"number":9008,"state":"closed"}' RESERVATION_REQUEST_FAIL=false
-system_date="$(command -v date)"
-export system_date
 
+# It is 03:30 in Copenhagen, in the middle of the nightly backup. No release waits for it.
 cat >./date <<'CLOCK'
 #!/usr/bin/env bash
-[[ "$TZ" == Europe/Copenhagen ]] || exit 1
-if [[ -e cross && -s calls ]]; then UTC_TIME='2026-07-14 01:00Z'; fi
-if [[ -f waited ]]; then UTC_TIME='2026-07-14 03:30Z'; fi
-exec "$system_date" --date "$UTC_TIME" "$@"
+echo 0330
 CLOCK
 cat >./sleep <<'WAIT'
 #!/usr/bin/env bash
-[[ ! -e waited ]] || exit 1
-touch waited
+echo 'A release waited.' >&2
+exit 1
 WAIT
 cat >gh <<'API'
 #!/usr/bin/env bash
@@ -64,7 +60,7 @@ echo "$*" >>calls
 [[ "$1" == api && "$2" == "repos/$GITHUB_REPOSITORY/"* ]]
 case "${2#repos/"$GITHUB_REPOSITORY"/}" in
 git/ref/heads/main)
-  if [[ -e cross && -e waited ]]; then echo moved; else echo "${TIP:-$GITHUB_SHA}"; fi ;;
+  echo "${TIP:-$GITHUB_SHA}" ;;
 "compare/$GITHUB_SHA...${TIP:-}")
   jq -n --arg status "${RELATION:-diverged}" --arg sha "${BASE:-$GITHUB_SHA}" '{status:$status,merge_base_commit:{sha:$sha}}' ;;
 "actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1")
@@ -248,36 +244,16 @@ execFileSync('git', ['tag', tag, nextRelease.gitHead]);
 NODE
 }
 
-queued_during_backup() {
-  UTC_TIME='2026-07-14 00:59Z' expect confirm confirmed-attempt=3
-  # 02:59 in Copenhagen at handoff, 03:01 when the release job gets a runner.
-  try_tag '2026-07-14T01:01Z' v1.4.1
-  if git rev-parse --verify --quiet refs/tags/v1.4.1; then
-    echo 'Queued automatic release created a tag at 03:01 in Copenhagen' >&2
-    exit 1
-  fi
-  try_tag '2026-01-14T02:00Z' v1.4.1
-  try_tag '2026-01-14T04:29Z' v1.4.1
-  [[ -z "$(git tag --list v1.4.1)" ]]
-  GITHUB_EVENT_NAME=workflow_dispatch try_tag '2026-07-14T01:01Z' manual
-  [[ "$(git rev-parse refs/tags/manual)" == "$GITHUB_SHA" ]]
-  UTC_TIME='2026-07-14 03:30Z' expect select ci-run-id=47
-  try_tag '2026-07-14T03:30Z' v1.4.1
+released_during_backup() {
+  expect select ci-run-id=47
+  expect confirm confirmed-attempt=3
+  try_tag '2026-07-14T01:30Z' v1.4.1
   [[ "$(git rev-parse refs/tags/v1.4.1)" == "$GITHUB_SHA" ]]
   expect select ''
 }
-queued_during_backup
+released_during_backup
 commit_change 'fix: keep the next delivery date'
 
-# Same local boundaries in winter and summer, including both clock changes.
-for instant in '01-14 02:00' '01-14 04:29' '07-14 01:00' '07-14 03:29' '03-29 01:00' '10-25 02:00'; do
-  UTC_TIME="2026-${instant}Z" expect select ''
-  UTC_TIME="2026-${instant}Z" expect confirm ''
-done
-for instant in '01-14 01:59' '01-14 04:30' '07-14 00:59' '07-14 03:30'; do
-  UTC_TIME="2026-${instant}Z" expect confirm confirmed-attempt=3
-done
-[[ ! -e waited ]]
 GITHUB_EVENT_NAME=workflow_dispatch
 # The manual caller still reaches the final guard with automation disabled.
 mkdir -p deploy scripts .runtime-publisher/.github/scripts
@@ -288,17 +264,10 @@ export RUNTIME_AUTO_RELEASE_ENABLED=false RUNTIME_RELEASE_PAUSED=true
 RESERVATION_BODY='{"number":9008,"state":"open"}'
 : >calls
 : >output
-UTC_TIME='2026-07-14 01:30Z' RELEASE_MODE=dry-run bash "$root/scripts/verify-runtime-origin.sh"
-[[ ! -e waited && ! -s output ]]
-UTC_TIME='2026-07-14 01:30Z' RELEASE_MODE=release bash "$root/scripts/verify-runtime-origin.sh"
-[[ -f waited && "$(cat output)" == confirmed-attempt=3 ]]
+RELEASE_MODE=dry-run bash "$root/scripts/verify-runtime-origin.sh"
+[[ ! -s output ]]
+RELEASE_MODE=release bash "$root/scripts/verify-runtime-origin.sh"
+[[ "$(cat output)" == confirmed-attempt=3 ]]
 TIP="$older" reject
 [[ "$(grep -c '^curl$' calls)" == 0 ]]
-# Backup begins during an API call. Main changes while the manual caller waits.
-mv waited earlier
-: >calls
-touch cross
-UTC_TIME='2026-07-14 00:59Z' reject
-[[ -e waited && "$(grep -c git/ref/heads/main calls)" == 2 ]]
-[[ "$(grep -c '^curl$' calls)" == 0 ]]
-echo 'Automatic release selection, backup and manual start passed.'
+echo 'Automatic release selection and manual start passed.'
