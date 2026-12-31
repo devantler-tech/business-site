@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { parse } from "parse5";
+import company from "../../src/data/company.json" with { type: "json" };
 import { all, attr } from "./markup.mjs";
 import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
@@ -67,14 +68,42 @@ const blocksIndexing = value => value.split(",").some(directive =>
   /^(?:(?:googlebot(?:-news)?|bingbot)\s*:\s*)?(?:noindex|none)$/iu.test(directive.trim()),
 );
 
-/** @param {string} html @param {Headers} headers @param {string} path @param {string} service */
-function checkSearchMetadata(html, headers, path, service) {
-  const head = all(parse(html)).find(node => node.tagName === "head");
-  assert.ok(head, "the offer has a document head");
+/** @param {ReturnType<typeof parse>} document @param {string} path @param {string} page */
+function canonicalHead(document, path, page) {
+  const head = all(document).find(node => node.tagName === "head");
+  assert.ok(head, `${page} has a document head`);
   const nodes = all(head);
   const canonical = nodes.filter(node => node.tagName === "link" && attr(node, "rel") === "canonical");
   assert.ok(canonical.length === 1 && attr(canonical[0], "href") === origin + path,
-    "the offer has one self-canonical URL");
+    `${page} has one self-canonical URL`);
+  return nodes;
+}
+
+/** @param {string} html @param {string} path */
+function checkHomepageSiteName(html, path) {
+  const document = parse(html);
+  canonicalHead(document, path, "the homepage");
+  const scripts = all(document).filter(node => node.tagName === "script" &&
+    attr(node, "type")?.toLowerCase() === "application/ld+json");
+  const websites = scripts.flatMap(script => {
+    let data;
+    try {
+      data = JSON.parse((script.childNodes ?? []).map(child => child.value).join(""));
+    } catch {
+      assert.fail("the homepage has valid JSON-LD");
+    }
+    const nodes = Array.isArray(data) ? data : [data];
+    return nodes.flatMap(node => Array.isArray(node?.["@graph"]) ? [node, ...node["@graph"]] : [node]);
+  }).filter(node => [node?.["@type"]].flat().includes("WebSite"));
+  assert.ok(websites.length === 1, "the homepage describes one WebSite");
+  const [website] = websites;
+  assert.ok(website.name === company.name, "the homepage declares the configured site name");
+  assert.ok(website.url === `${origin}/`, "the homepage declares the shared site root URL");
+}
+
+/** @param {string} html @param {Headers} headers @param {string} path @param {string} service */
+function checkSearchMetadata(html, headers, path, service) {
+  const nodes = canonicalHead(parse(html), path, "the offer");
   const alternates = nodes.filter(node => node.tagName === "link" && attr(node, "rel") === "alternate");
   for (const [locale, prefix] of [["en", ""], ["da", "/da"]]) {
     const links = alternates.filter(node => attr(node, "hreflang")?.toLowerCase() === locale);
@@ -106,6 +135,13 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
     sitemap = sitemapLocations(await (await getPublic(sitemapPath)).text());
   } catch (error) {
     failures.push(`${sitemapPath} ${error instanceof Error ? error.message : "Unable to read the sitemap"}`);
+  }
+  for (const path of ["/", "/da/"]) {
+    try {
+      checkHomepageSiteName(await (await getPublic(path)).text(), path);
+    } catch (error) {
+      failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the homepage"}`);
+    }
   }
   for (const [service, languages] of Object.entries(serviceEnquiries)) {
     for (const [locale, offer] of Object.entries(languages)) {
@@ -140,7 +176,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       for (const failure of failures) console.error(failure);
       process.exitCode = 1;
     } else {
-      console.log("Six live service enquiries and their search metadata passed for the expected release image.");
+      console.log("The two homepage site names and six service enquiries passed for the expected release image.");
     }
   }
 }
