@@ -35,7 +35,7 @@ function records() {
     "changes", "test-combined-runtime", "test-production-runtime", "CI - Required Checks",
     "build-docs", "test-svelte-company", "test-docs-audit-wrapper", "test-docs-npm-toolchain", "drift-check-active-projects",
     "test-repository-contracts", "test-portal-quality", "test-portal-identity", "test-tenant-admission",
-    "test-portal-accessibility", "test-portal-flows (billing)", "test-portal-flows (flows)",
+    "test-portal-accessibility", "test-portal-contact", "test-portal-flows (billing)", "test-portal-flows (flows)",
     "test-portal-flows (operator)", "test-portal-flows (journeys)",
     "test-portal-flows (access)", "test-portal-flows (orders)", "test-portal-flows (suggestions)",
     "test-portal-flows (additional)", ...skipped,
