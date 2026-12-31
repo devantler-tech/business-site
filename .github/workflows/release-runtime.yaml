@@ -96,26 +96,9 @@ jobs:
           ORIGINAL_CI_RUN_ATTEMPT: ${{ steps.admit.outputs.ci-run-attempt }}
         run: bash scripts/verify-runtime-origin.sh
 
-  checkout-candidate:
-    name: Checkout
-    needs: admit
-    if: ${{ inputs.mode == 'release' && needs.admit.outputs.confirmed-attempt == github.run_attempt }}
-    permissions:
-      actions: read
-      contents: read
-      packages: read
-    uses: $/.github/workflows/check-signed-in-portal.yaml
-    with:
-      candidate: true
-      candidate-digest: ${{ needs.admit.outputs.image-digest }}
-
   release:
-    needs: [admit, checkout-candidate]
-    if: >-
-      always() && !cancelled() && needs.admit.result == 'success' &&
-      ((inputs.mode == 'dry-run' && needs.checkout-candidate.result == 'skipped') ||
-      (inputs.mode == 'release' && needs.admit.outputs.confirmed-attempt == github.run_attempt &&
-      needs.checkout-candidate.result == 'success'))
+    needs: admit
+    if: ${{ inputs.mode == 'dry-run' || needs.admit.outputs.confirmed-attempt == github.run_attempt }}
     permissions:
       contents: read
       id-token: write # lets the shared release workflow prove its identity to the GitHub token broker (ADR 0020)

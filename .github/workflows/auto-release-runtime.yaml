@@ -56,7 +56,6 @@ jobs:
       packages: read
     outputs:
       confirmed-attempt: ${{ steps.confirm.outputs.confirmed-attempt }}
-      image-digest: ${{ steps.admit.outputs.image-digest }}
     env:
       RUNTIME_AUTO_RELEASE_ENABLED: ${{ vars.RUNTIME_AUTO_RELEASE_ENABLED }}
       RUNTIME_RELEASE_PAUSED: ${{ vars.RUNTIME_RELEASE_PAUSED }}
@@ -119,25 +118,11 @@ jobs:
           ORIGINAL_CI_RUN_ATTEMPT: ${{ steps.admit.outputs.ci-run-attempt }}
         run: bash scripts/runtime-release-start.sh confirm
 
-  checkout-candidate:
-    name: Checkout
-    needs: admit
-    if: ${{ needs.admit.outputs.confirmed-attempt == github.run_attempt }}
-    permissions:
-      actions: read
-      contents: read
-      packages: read
-    uses: $/.github/workflows/check-signed-in-portal.yaml
-    with:
-      candidate: true
-      candidate-digest: ${{ needs.admit.outputs.image-digest }}
-
   release:
-    needs: [admit, checkout-candidate]
+    needs: admit
     # A retry of just the failed release job cannot reuse yesterday's checks.
     if: >-
       needs.admit.outputs.confirmed-attempt == github.run_attempt &&
-      needs.checkout-candidate.result == 'success' &&
       vars.RUNTIME_AUTO_RELEASE_ENABLED == 'true' && vars.RUNTIME_PUBLICATION_ENABLED == 'true' &&
       (vars.RUNTIME_RELEASE_PAUSED == '' || vars.RUNTIME_RELEASE_PAUSED == 'false')
     permissions:

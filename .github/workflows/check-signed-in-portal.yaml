@@ -2,9 +2,10 @@
 name: Check - Signed-In Portal
 # Walks the released portal as made-up people, together with the real sign-in broker
 # and sign-in service, in the versions and with the settings production uses. It runs
-# on a closed network, so it can never reach production. The publisher calls it
-# after verification. You can also run it by hand. A pull request that changes the walk
-# gets it on the portal it builds. See server/CUSTOMER-IDENTITY.md.
+# on a closed network, so it can never reach production. CI on main calls it for a portal
+# change before a release, and the publisher calls it after verification. You can also run
+# it by hand. A pull request that changes the walk gets it on the portal it builds.
+# See server/CUSTOMER-IDENTITY.md.
 "on":
   workflow_call:
     inputs:
@@ -28,7 +29,8 @@ name: Check - Signed-In Portal
       - scripts/signed-in-portal-image*.mjs
 
 concurrency:
-  group: "signed-in-portal-${{ inputs.candidate && 'candidate-' || '' }}${{ github.ref }}"
+  # Every main commit gets its own walk. A later one must not cancel it.
+  group: "signed-in-portal-${{ inputs.candidate && github.run_id || github.ref }}"
   cancel-in-progress: ${{ !inputs.candidate && github.event_name != 'release' }}
 
 permissions: {}
@@ -161,23 +163,3 @@ jobs:
           fi
           version="${VERSION:-${BUILT:-$(gh release view --json tagName --jq .tagName)}}"
           node scripts/check-signed-in-portal.mjs "${version#v}"
-
-  proof:
-    name: Proof ${{ inputs.candidate-digest }}
-    needs: [changes, check]
-    if: ${{ always() && !cancelled() && inputs.candidate }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    permissions: {}
-    steps:
-      - name: Confirm the checkout gate passed
-        env:
-          CHANGES: ${{ needs.changes.result }}
-          PORTAL: ${{ needs.changes.outputs.portal }}
-          CHECK: ${{ needs.check.result }}
-        run: |
-          [[ "$CHANGES" == success ]] || exit 1
-          case "$PORTAL:$CHECK" in
-            true:success|:skipped) echo 'The admitted image passed the checkout gate.' ;;
-            *) exit 1 ;;
-          esac

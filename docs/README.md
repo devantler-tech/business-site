@@ -49,11 +49,11 @@ No new push is needed. The schedule checks every ten minutes. GitHub can delay o
   when main advances. A missing published version fails the result check. The next
   eligible start checks the unreleased range, time and CI again. If a tag exists,
   check the GitHub release and publication receipt before taking manual action.
-- **The candidate checkout check failed.** Releases with checkout changes first walk
-  invoice ordering on the signed image from admission, on an isolated network with
-  made-up customer data. A failed walk leaves the candidate unpublished. Read the failed
-  browser step before retrying the release. The job summary records the walk duration.
-  Publication checks that the image still matches the candidate that passed.
+- **The Checkout job failed in CI on `main`.** After a portal change, CI orders by invoice on
+  the image it just signed, on an isolated network with made-up customers. A failed order
+  makes that run red, so nothing is released. Read the failed browser step and fix the
+  fault. If it was not a fault of the portal, run all jobs again: a new attempt needs its
+  own publication receipt. The job summary says how long the walk took.
 - **The site is unchanged after 15 minutes.** Check the publication receipt in
   `publish-runtime.yaml`. If publication failed, inspect the failed job before retrying it.
   With a good receipt, check delivery on the platform. Avoid creating another release.

@@ -4,20 +4,13 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.github/workflows"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-for caller in auto-release-runtime.yaml release-runtime.yaml; do
-  yq -o=json '.jobs' "$caller" | jq -e '
-    ."checkout-candidate".needs == "admit" and
-    ."checkout-candidate".name == "Checkout" and
-    ."checkout-candidate".uses == "$/.github/workflows/check-signed-in-portal.yaml" and
-    ."checkout-candidate".permissions == {"actions":"read","contents":"read","packages":"read"} and
-    ."checkout-candidate".secrets == null and
-    (."checkout-candidate".if | contains("needs.admit.outputs.confirmed-attempt == github.run_attempt")) and
-    ."checkout-candidate".with.candidate == true and
-    ."checkout-candidate".with."candidate-digest" == "${{ needs.admit.outputs.image-digest }}" and
-    .release.needs == ["admit", "checkout-candidate"] and
-    (.release.if | contains("needs.checkout-candidate.result == '\''success'\''"))
-  ' >/dev/null
-done
+yq -o=json '.jobs."checkout-walk"' ci.yaml | jq -e '
+  .needs=="publish-container" and .secrets==null and
+  .if=="${{ !cancelled() && needs.publish-container.result == '\''success'\'' }}" and
+  .uses=="$/.github/workflows/check-signed-in-portal.yaml" and
+  .permissions=={"actions":"read","contents":"read","packages":"read"} and
+  .with=={"candidate":true,"candidate-digest":"${{ needs.publish-container.outputs.image-digest }}"}
+' >/dev/null
 yq -o=json '.jobs.portal' publish-runtime.yaml | jq -e '
   .needs==["admit","verify"] and .uses=="$/.github/workflows/check-signed-in-portal.yaml" and
   .permissions=={"actions":"read","contents":"read","packages":"read"} and .with.version=="${{ needs.admit.outputs.version }}"
@@ -28,14 +21,8 @@ yq -o=json '.' check-signed-in-portal.yaml | jq -e '
   (.jobs.check.if | contains("needs.changes.outputs.portal")) and
   .jobs.check.steps[-1].env.VERSION=="${{ inputs.version }}" and
   .jobs.check.steps[-1].env.DIGEST=="${{ inputs.candidate-digest }}" and
-  .jobs.proof.name=="Proof ${{ inputs.candidate-digest }}" and
-  .jobs.proof.needs==["changes","check"] and
-  .jobs.proof.if=="${{ always() && !cancelled() && inputs.candidate }}" and
-  .jobs.proof.steps[0].env=={
-    "CHANGES":"${{ needs.changes.result }}",
-    "PORTAL":"${{ needs.changes.outputs.portal }}",
-    "CHECK":"${{ needs.check.result }}"
-  }
+  .concurrency.group=="signed-in-portal-${{ inputs.candidate && github.run_id || github.ref }}" and
+  .concurrency."cancel-in-progress"=="${{ !inputs.candidate && github.event_name != '\''release'\'' }}"
 ' >/dev/null
 yq -o=json '.' report-portal-failure.yaml | jq -e '
   (.on|keys)==["schedule"] and .permissions=={} and
@@ -43,7 +30,6 @@ yq -o=json '.' report-portal-failure.yaml | jq -e '
 ' >/dev/null
 yq -r '.jobs.changes.steps[-1].run' check-signed-in-portal.yaml >"$work/range"
 yq -r '.jobs.check.steps[-1].run' check-signed-in-portal.yaml >"$work/walk"
-yq -r '.jobs.proof.steps[0].run' check-signed-in-portal.yaml >"$work/proof"
 yq -r '.jobs.report.steps[0].run' report-portal-failure.yaml >"$work/report"
 cd "$work"
 git init -q
@@ -103,7 +89,7 @@ VERSION=1.0.3 GITHUB_REF=refs/tags/v1.0.3 range_is ''
 (
   mkdir "$work/candidate"
   cd "$work/candidate"
-  cp "$work/range" "$work/walk" "$work/proof" .
+  cp "$work/range" "$work/walk" .
   git init -q
   git config user.name Fixture
   git config user.email test@example.org
@@ -137,11 +123,6 @@ MOCK
   PATH="$PWD:$PATH" WALK_RESULT=0 bash -eo pipefail walk
   if PATH="$PWD:$PATH" WALK_RESULT=17 bash -eo pipefail walk; then exit 1; else [[ "$?" == 17 ]]; fi
   grep -q '^Candidate checkout walk: [0-9][0-9]* seconds$' "$GITHUB_STEP_SUMMARY"
-  CHANGES=success PORTAL=true CHECK=success bash -eo pipefail proof
-  CHANGES=success PORTAL='' CHECK=skipped bash -eo pipefail proof
-  if CHANGES=success PORTAL=true CHECK=failure bash -eo pipefail proof; then exit 1; fi
-  if CHANGES=success PORTAL=true CHECK=skipped bash -eo pipefail proof; then exit 1; fi
-  if CHANGES=failure PORTAL='' CHECK=skipped bash -eo pipefail proof; then exit 1; fi
 )
 
 # Reject unrelated runs and issue lookalikes. Update the same issue even after it was closed.

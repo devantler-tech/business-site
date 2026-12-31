@@ -56,9 +56,8 @@ release_valid() {
     $s[1].env=={"GH_TOKEN":"\u0024{{ github.token }}","RELEASE_MODE":"\u0024{{ inputs.mode }}"} and
     all(.jobs.admit.steps[]|select(.run=="bash scripts/admit-runtime-release.sh"); .env.RELEASE_MODE=="\u0024{{ inputs.mode }}") and
     $s[-1].id=="verify" and .jobs.admit.outputs["confirmed-attempt"]=="\u0024{{ steps.verify.outputs.confirmed-attempt }}" and
-    .jobs.release.needs==["admit","checkout-candidate"] and
-    (.jobs.release.if // "" | split(" ") | map(select(length>0)) | join(" ")) ==
-      "always() && !cancelled() && needs.admit.result == \u0027success\u0027 && ((inputs.mode == \u0027dry-run\u0027 && needs.checkout-candidate.result == \u0027skipped\u0027) || (inputs.mode == \u0027release\u0027 && needs.admit.outputs.confirmed-attempt == github.run_attempt && needs.checkout-candidate.result == \u0027success\u0027))" and
+    .jobs.release.needs=="admit" and
+    .jobs.release.if=="\u0024{{ inputs.mode == \u0027dry-run\u0027 || needs.admit.outputs.confirmed-attempt == github.run_attempt }}" and
     (.jobs.release.uses|test("^devantler-tech/\\.github/\\.github/workflows/create-release\\.yaml@[0-9a-f]{40}$")) and
     .jobs.release.permissions=={"contents":"read","id-token":"write"} and
     .jobs.release.secrets==null and
@@ -72,10 +71,6 @@ publish_valid() {
     .on=={release:{types:["published"]}} and
     .jobs.admit.if=="\u0024{{ github.repository == \u0027devantler-tech/business-site\u0027 && github.event_name == \u0027release\u0027 && vars.RUNTIME_PUBLICATION_ENABLED == \u0027true\u0027 && ((github.event.sender.id == 185060876 && github.event.release.author.id == 185060876) || (github.event.sender.id == 296234498 && github.event.release.author.id == 296234498)) && !github.event.release.draft && !github.event.release.prerelease && !startsWith(github.event.release.tag_name, \u0027identity-\u0027) }}" and
     all(.jobs.admit.steps[]|select(.run=="bash scripts/admit-runtime-release.sh"); .env.RELEASE_MODE=="release") and
-    ([range(0; .jobs.admit.steps|length) as $i |
-      select(.jobs.admit.steps[$i].id=="admit") | .jobs.admit.steps[$i+1]] |
-      length==1 and .[0].run=="bash scripts/require-checkout-proof.sh" and
-      .[0].env=={"GH_TOKEN":"\u0024{{ github.token }}","IMAGE_DIGEST":"\u0024{{ steps.admit.outputs.image-digest }}"}) and
     .jobs.publish.needs=="admit" and .jobs.publish.if==null and .jobs.publish.uses==null and .jobs.publish.secrets==null and
     .jobs.publish["runs-on"]=="ubuntu-latest" and
     .jobs.publish.outputs=={"run-attempt":"\u0024{{ github.run_attempt }}"} and
@@ -133,8 +128,6 @@ for mutation in '.jobs.admit.if="always()"' '.on.workflow_dispatch.inputs.mode.d
 done
 publish_valid <<<"$publish" || fail 'unsafe publisher or missing independent readback'
 for mutation in '.on.push={tags:["v*"]}' '.jobs.admit.if="always()"' '.jobs.publish.steps[1].with.mode="deployment"' \
-  '.jobs.admit.steps |= map(select(.run!="bash scripts/require-checkout-proof.sh"))' \
-  '.jobs.admit.steps |= map(if .run=="bash scripts/require-checkout-proof.sh" then .env.IMAGE_DIGEST="sha256:other" else . end)' \
   '.jobs.admit.if|=sub("vars.RUNTIME_PUBLICATION_ENABLED";"vars.UNRELATED_VARIABLE")' \
   '.jobs.admit.if|=sub("github.event.sender.id";"github.actor_id")' \
   '.jobs.admit.if|=sub("github.event.release.author.id";"github.actor_id")' \

@@ -30,10 +30,9 @@ yq -o=json '.' auto-release-runtime.yaml | jq -e --slurpfile manual "$work/manua
   ($s[] | select(.id=="admit") | .env.EXPECTED_CI_RUN_ID=="${{ needs.select.outputs.ci-run-id }}") and
   $s[-1].run=="bash scripts/runtime-release-start.sh confirm" and
   .jobs.admit.outputs["confirmed-attempt"]=="${{ steps.confirm.outputs.confirmed-attempt }}" and
-  .jobs.admit.outputs["image-digest"]=="${{ steps.admit.outputs.image-digest }}" and
-  .jobs.release.needs==["admit","checkout-candidate"] and
+  .jobs.release.needs=="admit" and
   (.jobs.release.if | split(" ") | map(select(length>0)) | join(" ")) ==
-    "needs.admit.outputs.confirmed-attempt == github.run_attempt && needs.checkout-candidate.result == \u0027success\u0027 && vars.RUNTIME_AUTO_RELEASE_ENABLED == \u0027true\u0027 && vars.RUNTIME_PUBLICATION_ENABLED == \u0027true\u0027 && (vars.RUNTIME_RELEASE_PAUSED == \u0027\u0027 || vars.RUNTIME_RELEASE_PAUSED == \u0027false\u0027)" and
+    "needs.admit.outputs.confirmed-attempt == github.run_attempt && vars.RUNTIME_AUTO_RELEASE_ENABLED == \u0027true\u0027 && vars.RUNTIME_PUBLICATION_ENABLED == \u0027true\u0027 && (vars.RUNTIME_RELEASE_PAUSED == \u0027\u0027 || vars.RUNTIME_RELEASE_PAUSED == \u0027false\u0027)" and
   .jobs.release.permissions==$hand.jobs.release.permissions and .jobs.release.secrets==null and
   .jobs.release.uses==$hand.jobs.release.uses and .jobs.release.with==($hand.jobs.release.with|del(.["dry-run"]))
 ' >/dev/null
