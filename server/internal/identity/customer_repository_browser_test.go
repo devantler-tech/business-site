@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alexedwards/scs/v2"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 
@@ -253,34 +254,74 @@ func TestTheChosenLanguageComesBackFromGitHub(t *testing.T) {
 	}
 }
 
-// signOutDuringFlag signs the person out while the page's last setting is read.
+// signOutDuringFlag signs the person out while a setting is read, the one that is left after some others.
 type signOutDuringFlag struct {
 	openfeature.FeatureProvider
+	left    int
 	signOut func()
 }
 
 func (p *signOutDuringFlag) BooleanEvaluation(ctx context.Context, key string, fallback bool, evaluation openfeature.FlattenedContext) openfeature.BoolResolutionDetail {
-	if key == "portal-issue-reports" {
+	if p.left--; p.left == 0 {
 		p.signOut()
 	}
 	return p.FeatureProvider.BooleanEvaluation(ctx, key, fallback, evaluation)
 }
 
-func TestSigningOutBeforeLeavingForGitHubStays(t *testing.T) {
-	b, _ := repositoriesFixture(t)
-	token := b.csrf(repositoriesPath + "?lang=en")
+// A request reads settings at many points. Another tab signs out at each of them in turn, until the
+// request is done before it comes to that.
+func TestAnotherTabCanSignOutAtAnyMoment(t *testing.T) {
 	flags := map[string]memprovider.InMemoryFlag{}
 	for _, name := range repositoryFlags {
 		flags[name] = memprovider.InMemoryFlag{Key: name, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
 	}
-	signOuts := 0
-	provider := &signOutDuringFlag{memprovider.NewInMemoryProvider(flags), func() { signOuts++; fixtureExec(t, migrationDB(t), `DELETE FROM portal_sessions`) }}
-	if err := b.flags.SetProviderAndWait(t.Context(), provider); err != nil {
-		t.Fatal(err)
+	for name, request := range map[string]func(*browserFixture, string, url.Values) int{
+		"leaving": func(b *browserFixture, token string, _ url.Values) int {
+			status, _, _ := b.request(http.MethodPost, repositoriesPath+"/connect", url.Values{"lang": {"en"}, "csrf_token": {token}}, b.site.URL)
+			return status
+		},
+		"coming back": func(b *browserFixture, _ string, answer url.Values) int {
+			status, _, _ := comeBack(b, answer)
+			return status
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, _ := repositoriesFixture(t)
+			for moment := 1; ; moment++ {
+				token, answer := b.csrf(repositoriesPath+"?lang=en"), visitGitHub(t, b)
+				provider := &signOutDuringFlag{memprovider.NewInMemoryProvider(flags), moment, func() { fixtureExec(t, migrationDB(t), `DELETE FROM portal_sessions`) }}
+				if err := b.flags.SetProviderAndWait(t.Context(), provider); err != nil {
+					t.Fatal(err)
+				}
+				status := request(b, token, answer)
+				if provider.left > 0 {
+					if moment < 5 || status == http.StatusForbidden {
+						t.Fatalf("the request answered %d after only %d settings", status, moment-1)
+					}
+					return
+				}
+				if status != http.StatusForbidden || fixtureCount(t, "portal_sessions") != 0 {
+					t.Errorf("signing out at setting %d: answered %d and left %d sessions", moment, status, fixtureCount(t, "portal_sessions"))
+				}
+				setFixturePortalFlags(t, b, repositoryFlags, []any{true, true})
+				b.finish(b.start())
+			}
+		})
 	}
-	status, _, _ := b.request(http.MethodPost, repositoriesPath+"/connect", url.Values{"lang": {"en"}, "csrf_token": {token}}, b.site.URL)
-	if signOuts == 0 || status != http.StatusForbidden || fixtureCount(t, "portal_sessions") != 0 {
-		t.Errorf("answered %d after %d sign-outs and left a session", status, signOuts)
+}
+
+func TestTwoAnswersAtOnceUseOneVisitOnce(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	answer := visitGitHub(t, b)
+	inside, second := false, 0
+	fake.during = func() {
+		if !inside {
+			inside = true
+			second, _, _ = comeBack(b, answer)
+		}
+	}
+	if first, _, _ := comeBack(b, answer); first != http.StatusSeeOther || second != http.StatusBadRequest || len(fake.asked) != 1 {
+		t.Errorf("answered %d and %d, and asked GitHub %d times", first, second, len(fake.asked))
 	}
 }
 
@@ -528,5 +569,32 @@ func TestRepositoriesAreOffByDefault(t *testing.T) {
 	gone("no App")
 	if len(fake.asked) != 0 {
 		t.Error("GitHub was asked while the page is off")
+	}
+}
+
+// Everything the page stores goes through this one function. A session that another tab has signed
+// out or used meanwhile must stay as it is.
+func TestOnlyTheSessionThatTheRequestSawIsChanged(t *testing.T) {
+	b, _ := repositoriesFixture(t)
+	page := &browser{foundation: b.svc, sessions: &scs.SessionManager{Codec: scs.GobCodec{}}}
+	var first repositoryClient
+	if err := b.pool.QueryRow(t.Context(), `SELECT token,data FROM portal_sessions`).Scan(&first.snapshot.key, &first.snapshot.data); err != nil {
+		t.Fatal(err)
+	}
+	second := first
+	visit := repositoryVisit{Value: "value", Lang: "da"}
+	if err := page.keepForRepository(t.Context(), &first, repositoryVisitKey, visit); err != nil {
+		t.Fatal(err)
+	}
+	var found repositoryVisit
+	if !first.kept(page, repositoryVisitKey, &found) || found != visit || second.kept(page, repositoryVisitKey, &found) {
+		t.Error("the visit isn't kept, or an older look at the session shows it")
+	}
+	if err := page.keepForRepository(t.Context(), &second, repositoryChoicesKey, repositoryChoices{}); !errors.Is(err, ErrDenied) {
+		t.Errorf("a session that was used meanwhile gave %v", err)
+	}
+	fixtureExec(t, migrationDB(t), `DELETE FROM portal_sessions`)
+	if err := page.keepForRepository(t.Context(), &first, repositoryVisitKey, nil); !errors.Is(err, ErrDenied) || fixtureCount(t, "portal_sessions") != 0 {
+		t.Errorf("a session that was signed out gave %v", err)
 	}
 }
