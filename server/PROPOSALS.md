@@ -8,7 +8,7 @@ unshared versions remain private to the operator.
 ## Generated drafts
 
 Following [ADR 0030](../docs/adr/0030-numina-first-billing.md), a request for a website,
-web app or web service opens **Prepare offer** with a draft in the page language.
+web app or integration opens **Prepare offer** with a draft in the page language.
 The form fills in the scope, deliverables, terms and VAT-inclusive starting prices from
 the published catalogue. It shows reference prices for eligible requested add-ons
 and the one-time and monthly catalogue totals if the customer selects them all.
