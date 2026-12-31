@@ -113,7 +113,7 @@ func (b *browser) existingProjectFrame(r *http.Request, token string) existingPr
 	page.ArchivePath = address(hostingIntakePath, page.Lang)
 	page.LanguageURL = address(existingProjectPath, page.Words("da", "en"))
 	page.Title = page.Words("Host what I already have", "Host det, jeg allerede har")
-	page.Intro = page.Words("Do you have a website, web app or integration that runs somewhere else today? Tell us about it. We look at it and send you an offer before anything moves.",
-		"Har du en hjemmeside, webapp eller integration, der kører et andet sted i dag? Fortæl os om den. Vi ser på den og sender dig et tilbud, før noget bliver flyttet.")
+	page.Intro = page.Words("Do you have a website, web app or integration that runs somewhere else today? Tell us about it. If we can host it, you get an offer before anything moves.",
+		"Har du en hjemmeside, webapp eller integration, der kører et andet sted i dag? Fortæl os om den. Hvis vi kan hoste den, får du et tilbud, før noget bliver flyttet.")
 	return page
 }

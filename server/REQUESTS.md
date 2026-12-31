@@ -34,8 +34,8 @@ and monorepo#3936/#3939. The review of the request setting is tracked in
 With `PORTAL_HOSTING_INTAKE_FLAG` enabled, the new request page links to **Host what I already
 have**. The form asks what the project is, where it runs today and what must keep working. It
 sends an ordinary request with managed hosting, so the receipt, the limits, the assessment and
-the offer are the same as for any other request. The text of the request holds the answers. An
-offer for it follows [Applications that already run](#applications-that-already-run).
+the offer are the same as for any other request. The text of the request holds the answers. The
+offer can have a one-time price for our work on the project.
 
 ## Check an existing project's archive
 
