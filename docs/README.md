@@ -344,9 +344,11 @@ and only in a released build; it also inspects template content. `web/tests/chec
 and the `statistics` modes of `scripts/check-svelte-company.sh` check the built pages both ways.
 `web/tests/visitor-statistics.test.ts` runs the controller against a minimal page, and
 `web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium with
-the question released: asking after one screen, no tracker request before a yes, a yes loads the tracker, and a no and a withdrawal
-stop it. The settings panel opens and closes by keyboard and its answers look the same. That check needs Playwright, which the site does not
-install: set `PLAYWRIGHT_MODULE` (and `PLAYWRIGHT_CHROMIUM` if its own browser is missing).
+the question released. It exercises tracker consent, keyboard settings and mobile price visibility
+in both languages and themes. The company configuration check runs it on the template build with
+the same Chromium launcher as the other accessibility checks. For a local run, set
+`PLAYWRIGHT_CHROMIUM` if the executable is at a different path. Set
+`STATISTICS_CONSENT_SCREENSHOT_DIR` to capture a comparison from a published-content build.
 
 The Umami deletion job runs daily and removes statistics older than 12 months from the live
 database. The privacy notice also describes the database's 30-day recovery backup policy.
