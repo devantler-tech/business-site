@@ -89,11 +89,11 @@ func TestWorkLeasePauseBeforeRenewalAndReady(t *testing.T) {
 func TestWorkLeasePauseAfterQuestionMigration(t *testing.T) {
 	ctx := t.Context()
 	q, lease, reviewer := pendingFixture(t)
-	rewindAgentActivityFixture(t, q.owner)
 	ask := questionInput(lease, "Which page is missing?")
 	if status, err := q.svc.askWork(ctx, q.worker, ask, admitted); err != nil || status != "review" {
 		t.Fatal("draft before upgrade", status, err)
 	}
+	rewindAgentActivityFixture(t, q.owner)
 	if err := MigrateWithRuntimeRole(ctx, q.owner, "portal_runtime"); err != nil {
 		t.Fatal(err)
 	}
