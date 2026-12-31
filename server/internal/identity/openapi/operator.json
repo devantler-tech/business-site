@@ -1153,15 +1153,30 @@
       "DeliveryRecord": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["lease", "pull", "worker", "workerLogin", "reviewers", "checks", "rollout", "deployer", "url", "shows", "gone", "summaryEN", "summaryDA"],
+        "required": [
+          "lease",
+          "pull",
+          "worker",
+          "workerLogin",
+          "reviewers",
+          "checks",
+          "rollout",
+          "deployer",
+          "url",
+          "shows",
+          "gone",
+          "summaryEN",
+          "summaryDA"
+        ],
         "properties": {
           "lease": { "$ref": "#/components/schemas/WorkerLease" },
           "pull": { "type": "integer", "minimum": 1, "maximum": 9999999999 },
           "worker": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
           "workerLogin": { "type": "string" },
-          "reviewers": { "type": "array", "items": { "type": "string" } },
+          "reviewers": { "type": "array", "maxItems": 16, "items": { "type": "string" } },
           "checks": {
             "type": "array",
+            "maxItems": 24,
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -1172,8 +1187,8 @@
           "rollout": { "type": "string" },
           "deployer": { "type": "string" },
           "url": { "type": "string", "format": "uri" },
-          "shows": { "type": "array", "items": { "type": "string" } },
-          "gone": { "type": ["array", "null"], "items": { "type": "string" } },
+          "shows": { "type": "array", "maxItems": 16, "items": { "type": "string" } },
+          "gone": { "type": ["array", "null"], "maxItems": 16, "items": { "type": "string" } },
           "summaryEN": { "type": "string" },
           "summaryDA": { "type": "string" }
         }
