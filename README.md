@@ -71,7 +71,7 @@ verifies the image and hands it to the platform. Server and portal changes get a
 check against that version.
 
 Automatic starts are off by default. Set `RUNTIME_RELEASE_PAUSED=true` to pause them and
-`false` to resume. The next check catches up after a pause or the nightly backup.
+`false` to resume. The next check catches up after a pause.
 [Manual releases](.github/workflows/release-runtime.yaml) remain available either way.
 Both paths require `RUNTIME_PUBLICATION_ENABLED=true`. See the
 [release guide](docs/README.md#when-a-release-gets-stuck) and

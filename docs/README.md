@@ -30,10 +30,7 @@ Let queued and running releases finish before starting maintenance.
 or remove it to resume. Leave the publication switch enabled so that existing tags can finish.
 No new push is needed. The schedule checks every ten minutes. GitHub can delay or miss a check.
 
-- **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits during the
-  backup from 03:00 until 05:30 Copenhagen time, including in summer. If GitHub delays an
-  automatic release into that window, the release job checks again before creating a tag
-  and leaves the work for the next check after backup. It also waits for the
+- **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits for the
   newest commit on `main` to pass push CI. Check for a failed or cancelled run and fix the
   cause. The next good commit can ship. A long pause can outlast the 90-day CI archive.
   If the run can no longer be retried, let the next push produce fresh evidence.
@@ -58,9 +55,8 @@ No new push is needed. The schedule checks every ten minutes. GitHub can delay o
 
 ### Release by hand
 
-This works with automatic starts off or paused. A real request during backup waits until
-05:30. Check the latest `main` push CI, then run the first command. Continue only if the log
-says “The next release version is …”. Set `source` to the full signed commit from that run
+This works with automatic starts off or paused. Check the latest `main` push CI, then run
+the first command. Continue only if the log says “The next release version is …”. Set `source` to the full signed commit from that run
 before the second command. If `main` moves, start again with the newer commit.
 
 ```sh
