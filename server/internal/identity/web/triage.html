@@ -309,6 +309,12 @@
   <p>{{$.Words "Dealt with on" "Håndteret den"}} <time datetime="{{.Progress.Feedback.Handled.UTC.Format `2006-01-02T15:04:05Z`}}">{{.Progress.Feedback.HandledDate .Lang}}</time>.</p>
   {{end}}
   {{end}}
+  {{if .Progress.MonthCheck}}
+  <h3 id="month-check" tabindex="-1">{{$.Words "Ask whether everything works" "Spørg, om alt virker"}}</h3>
+  <p>{{$.Words "The project was delivered a month ago, and the customer hasn’t answered whether it works. Send them this from your own email." "Projektet blev leveret for en måned siden, og kunden har ikke svaret på, om det virker. Send dem dette fra din egen e-mail."}}</p>
+  <p class="request-brief" lang="da">Hej. Det er nu en måned siden, vi leverede dit projekt. Virker alt, som det skal? Mangler du noget? Svar gerne på denne e-mail.</p>
+  <p class="request-brief" lang="en">Hello. We delivered your project a month ago. Does everything work as it should? Is anything missing? Please reply to this email.</p>
+  {{end}}
 </section>
 {{if .CanDeliver}}<div class="project-pane">{{template "project-delivery" .}}</div>{{end}}
 <div class="project-pane">

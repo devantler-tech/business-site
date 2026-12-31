@@ -67,6 +67,35 @@ func TestOperatorOverviewFindsUnansweredFeedback(t *testing.T) {
 	if strings.Contains(mustPage(t, b, overviewPath+"en"), "Read message") {
 		t.Fatal("handled feedback still needs attention")
 	}
+
+	// A customer who has not answered is asked once, a month after the delivery.
+	owner := migrationDB(t)
+	fixtureExec(t, owner, `DELETE FROM portal_project_feedback`)
+	for _, trial := range []struct {
+		name, change string
+		listed       bool
+	}{
+		{"after 29 days", `UPDATE portal_project_handoffs SET verified_at=now()-interval '29 days'`, false},
+		{"after 31 days", `UPDATE portal_project_handoffs SET verified_at=now()-interval '31 days'`, true},
+		{"after 45 days", `UPDATE portal_project_handoffs SET verified_at=now()-interval '45 days'`, false},
+		{"a part of the work", `UPDATE portal_project_handoffs SET verified_at=now()-interval '31 days',outcome='partial'`, false},
+		{"all of the work", `UPDATE portal_project_handoffs SET outcome='complete'`, true},
+		{"an answer", `INSERT INTO portal_project_feedback(request_id,client_id,outcome,details) SELECT request_id,client_id,'works','' FROM portal_project_handoffs`, false},
+	} {
+		fixtureExec(t, owner, trial.change)
+		for lang, action := range map[string]string{"en": "Ask the customer", "da": "Spørg kunden"} {
+			overview, project := mustPage(t, b, overviewPath+lang), mustPage(t, b, progressOperatorPath+"?lang="+lang)
+			if strings.Contains(overview, action) != trial.listed || strings.Contains(overview, "#month-check") != trial.listed ||
+				strings.Contains(project, `id="month-check"`) != trial.listed {
+				t.Errorf("%s: the customer should be asked: %t", trial.name, trial.listed)
+			}
+		}
+	}
+	fixtureExec(t, owner, `DELETE FROM portal_project_feedback`)
+	fixtureExec(t, owner, archiveListedProject, proposalRequestID)
+	if strings.Contains(mustPage(t, b, overviewPath+"en"), "Ask the customer") {
+		t.Error("the customer of a closed project should not be asked")
+	}
 }
 
 func TestOperatorOverviewDropsTasksWhenOperatorAccessEnds(t *testing.T) {

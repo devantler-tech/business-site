@@ -175,7 +175,14 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 			return err
 		}
 	}
+	monthChecks, err := s.readMonthChecks(ctx, p)
+	if err != nil {
+		return err
+	}
 	d.followUpTasks(alerts)
+	for _, project := range monthChecks {
+		d.alert(project, "#month-check", "Delivered a month ago. The customer hasn’t said whether it works.", "Leveret for en måned siden. Kunden har ikke fortalt, om det virker.", "Ask the customer", "Spørg kunden")
+	}
 	if err := s.labelAlerts(ctx, p, d); err != nil {
 		return err
 	}
@@ -218,6 +225,7 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 		len(alerts.Questions.Rows) > 0 && !s.questionsReady(ctx) || !s.inboxStopsCurrent(ctx, p, alerts.InboxStops) ||
 		len(alerts.WebsiteAlerts) > 0 && !s.websiteReady(ctx) || len(alerts.CodeAttention) > 0 && !s.codeSnapshotsReady(ctx) ||
 		len(alerts.ContentAttention) > 0 && !s.contentInventoryEnabled(ctx) ||
+		len(monthChecks) > 0 && !s.operatorProjectProgressReady(ctx) ||
 		(len(alerts.Applications.Mistakes) > 0 || len(alerts.Applications.Unlisted) > 0) && !s.internalRegistrationReady(ctx) ||
 		d.Agents != nil && !s.agentActivityCurrent(ctx, p, d.Agents) ||
 		!s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, d.Client, "operator", s.pool) {
