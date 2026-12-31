@@ -867,7 +867,7 @@ var runtimeGrants = []string{
 	"SELECT,INSERT ON portal_suggestion_events",
 	"EXECUTE ON FUNCTION " + paceReleaseFunctions,
 	"EXECUTE ON FUNCTION " + orderWorkStartFunction,
-	"EXECUTE ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction,
+	"EXECUTE ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction + "," + technicalHoldTimingFunction,
 	"EXECUTE ON FUNCTION " + projectFeedbackFunction,
 	"EXECUTE ON FUNCTION " + projectCodeFunction,
 	"EXECUTE ON FUNCTION " + projectCollectionFunction,
@@ -914,6 +914,8 @@ const orderWorkStartFunction = "public.portal_order_work_start(text,text,text,te
 const operatorWaitTimingFunction = "public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid)"
 const operatorRequestWaitMinutesFunction = "public.portal_operator_request_wait_minutes(text,text,text,text,text,uuid)"
 const completedOperatorWaitsFunction = "public.portal_completed_operator_waits(text,text,timestamptz,timestamptz)"
+const completedWorkHoldsFunction = "public.portal_completed_work_holds(text,text,timestamptz,timestamptz,text)"
+const technicalHoldTimingFunction = "public.portal_technical_hold_timing(text,timestamptz,timestamptz,text,text,uuid)"
 const projectHandoffReadyAtFunction = "public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)"
 const projectFeedbackFunction = "public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)"
 const projectCodeFunction = "public.portal_project_code(text,text,text,text,uuid)"
@@ -965,6 +967,7 @@ var ownerOnlyFunctions = slices.Concat(workLeaseFunctions, deletionInternals, cl
 	"public.portal_suggestion_pending(text)",
 	"public.portal_suggestions_closed()",
 	completedOperatorWaitsFunction,
+	completedWorkHoldsFunction,
 })
 
 // errRuntimeRole hides which eligibility condition a named web role failed.
@@ -1067,7 +1070,7 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration())
+	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration(), technicalHoldTimingMigration())
 }
 
 // SuggestionVersionsReady checks that suggestions follow the version that shows customers their stored content.
@@ -1198,7 +1201,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON portal_suggestion_events FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReleaseFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + orderWorkStartFunction + " FROM " + grantee,
-		"REVOKE ALL ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction + "," + technicalHoldTimingFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectFeedbackFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectCodeFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectCollectionFunction + " FROM " + grantee,
