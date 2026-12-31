@@ -648,8 +648,8 @@
 
 {{if .ProjectList -}}{{/* cspell:words søger Kunderne Genåbn vente Slettet */ -}}
 <nav class="operator-actions" aria-label="{{.Words `Projects` `Projekter`}}">
-  <a class="client-task-link" href="{{template `request-inbox` .}}?lang={{.Lang}}"{{if not (or .ClosedOnly .Search)}} aria-current="page"{{end}}>{{.Words "Active" "Aktive"}}</a>
-  <a class="client-task-link" href="{{template `request-inbox` .}}?lang={{.Lang}}&amp;state=closed"{{if and .ClosedOnly (not .Search)}} aria-current="page"{{end}}>{{.Words "Closed" "Lukkede"}}</a>
+  <a class="client-task-link" href="{{template `request-inbox` .}}?lang={{.Lang}}" aria-current="{{if not (or .ClosedOnly .Search)}}page{{else}}false{{end}}">{{.Words "Active" "Aktive"}}</a>
+  <a class="client-task-link" href="{{template `request-inbox` .}}?lang={{.Lang}}&amp;state=closed" aria-current="{{if and .ClosedOnly (not .Search)}}page{{else}}false{{end}}">{{.Words "Closed" "Lukkede"}}</a>
 </nav>
 <p>{{.Words "Search includes active and closed projects." "Du søger i både aktive og lukkede projekter."}} {{.Words "Look under Closed for requests marked “Cancelled by the customer”." "Se under Lukkede for forespørgsler med teksten “Annulleret af kunden”."}}</p>
 {{end -}}
