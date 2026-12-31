@@ -16,7 +16,7 @@ func rewindSuggestionsFixture(t *testing.T, owner *pgxpool.Pool) {
 		paceLeaseRoutine(buildRequestReviewSchema(), "portal_pace_work_candidate")+
 		paceLeaseRoutine(earlierOrderEndsSchema, "portal_pace_work_authority")+
 		paceLeaseRoutine(reviewHistory, "portal_record_work_review")+paceLeaseRoutine(reviewHistory, "portal_next_work_review")+
-		projectInventoryBeforeSuggestions()+paceLeaseRoutine(projectArchiveSchema, "portal_project_close_reason")+
+		projectInventoryBeforeSuggestions()+paceLeaseRoutine(projectArchive(), "portal_project_close_reason")+
 		`DROP TRIGGER portal_suggestions_closed ON portal_project_archives;
  DROP TRIGGER portal_suggestions_closed ON portal_workspace_archives;
  DROP TRIGGER portal_suggestions_closed ON portal_suggestion_events;
