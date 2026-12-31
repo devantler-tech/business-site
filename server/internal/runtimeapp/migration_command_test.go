@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const migrationFixtureVersionCount = 171
+const migrationFixtureVersionCount = 172
 
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
@@ -763,6 +763,8 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  GRANT EXECUTE ON FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_order_work_start(text,text,text,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
+ GRANT EXECUTE ON FUNCTION public.portal_technical_hold_timing(text,timestamptz,timestamptz,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
+ GRANT EXECUTE ON FUNCTION public.portal_completed_work_holds(text,text,timestamptz,timestamptz,text) TO portal_runtime;
  GRANT EXECUTE ON FUNCTION public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_validate_work_lease_window() TO portal_runtime;
  GRANT ALL ON portal_work_pauses,portal_agent_mails TO portal_runtime;
@@ -842,6 +844,9 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND NOT has_function_privilege('portal_runtime','public.portal_order_work_start(text,text,text,text,text,uuid)','EXECUTE WITH GRANT OPTION')
  AND has_function_privilege('portal_runtime','public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid)','EXECUTE')
  AND NOT has_function_privilege('portal_runtime','public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid)','EXECUTE WITH GRANT OPTION')
+ AND has_function_privilege('portal_runtime','public.portal_technical_hold_timing(text,timestamptz,timestamptz,text,text,uuid)','EXECUTE')
+ AND NOT has_function_privilege('portal_runtime','public.portal_technical_hold_timing(text,timestamptz,timestamptz,text,text,uuid)','EXECUTE WITH GRANT OPTION')
+ AND NOT has_function_privilege('portal_runtime','public.portal_completed_work_holds(text,text,timestamptz,timestamptz,text)','EXECUTE')
  AND has_function_privilege('portal_runtime','public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)','EXECUTE')
  AND NOT has_function_privilege('portal_runtime','public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)','EXECUTE WITH GRANT OPTION')
  AND NOT has_table_privilege('portal_runtime','portal_work_leases','SELECT')

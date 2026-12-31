@@ -80,10 +80,21 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
 	b := monthlyDeliveryFixture(t)
 	owner := migrationDB(t)
 	april := copenhagenAt(t, "2026-04-01 00:00:00")
-	for _, event := range []struct {
+	type holdEvent struct {
 		kind, reason string
 		offset       time.Duration
-	}{
+	}
+	insertEvents := func(request string, events []holdEvent) {
+		t.Helper()
+		for _, event := range events {
+			fixtureExec(t, owner, `INSERT INTO portal_work_events
+ (request_id,client_id,submission_key,kind,reason,operator_issuer,operator_subject,recorded_at,note)
+ SELECT id,client_id,$2,$3,nullif($4,''),'fixture','operator',$5,
+        CASE WHEN $3='note' THEN 'Fixture note' END FROM portal_requests WHERE id=$1`,
+				request, secret(), event.kind, event.reason, april.Add(event.offset))
+		}
+	}
+	insertEvents(proposalRequestID, []holdEvent{
 		{"held", "operator", -2 * time.Hour},
 		{"held", "operator", -time.Hour},
 		{"resumed", "", time.Hour},
@@ -92,23 +103,40 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
 		{"held", "operator", 4 * time.Hour},
 		{"resumed", "", 5 * time.Hour},
 		{"held", "operator", 6 * time.Hour},
-	} {
-		fixtureExec(t, owner, `INSERT INTO portal_work_events
- (request_id,client_id,submission_key,kind,reason,operator_issuer,operator_subject,recorded_at)
- SELECT id,client_id,$2,$3,nullif($4,''),'fixture','operator',$5 FROM portal_requests WHERE id=$1`,
-			proposalRequestID, secret(), event.kind, event.reason, april.Add(event.offset))
-	}
+	})
+	_, technicalRequest := seedOrderForWaitTiming(t, owner, "private-client-key", april.Add(-6*time.Hour))
+	// This hold ends in April in Copenhagen while it is still March UTC. The
+	// repeated hold and note leave its start intact. The legal hold closes it.
+	insertEvents(technicalRequest, []holdEvent{
+		{"held", "technology", -2 * time.Hour},
+		{"held", "technology", -time.Hour},
+		{"note", "", -30 * time.Minute},
+		{"held", "legal", 30*time.Minute + 30*time.Second},
+		{"resumed", "", 90 * time.Minute},
+		{"held", "technology", 4 * time.Hour},
+		{"resumed", "", 10 * time.Hour},
+		{"held", "technology", 12 * time.Hour},
+	})
 
+	const technicalLabel = "Wait on a technical hold"
 	path := customerWorkspacePath + "?workspace=private-client-key&view=pace-usage"
 	requestPath := "/portal/operator/requests/" + proposalRequestID
-	for _, localized := range []struct{ lang, monthlyLabel, detailLabel, median, total string }{
-		{"en", "Wait for operator action", "Total recorded wait for operator action", "2 h 00 min", "4 h 00 min"},
-		{"da", "Ventetid hos os", "Samlet registreret ventetid hos os", "2 t 00 min", "4 t 00 min"},
+	for _, localized := range []struct {
+		lang, monthlyLabel, detailLabel, median, total string
+		technicalLabel, technicalMedian                string
+	}{
+		{"en", "Wait for operator action", "Total recorded wait for operator action", "2 h 00 min", "4 h 00 min", technicalLabel, "2 h 30 min"},
+		{"da", "Ventetid hos os", "Samlet registreret ventetid hos os", "2 t 00 min", "4 t 00 min", "Ventetid ved teknisk stop", "2 t 30 min"},
 	} {
 		report, _ := monthlyDeliverySection(mustPage(t, b, path+"&month=2026-04&lang="+localized.lang))
 		row := `<th scope="row">` + localized.monthlyLabel + "</th> <td>" + localized.median + "</td> <td>2</td>"
 		if !strings.Contains(report, row) {
 			t.Errorf("the %s April report does not show two completed operator waits", localized.lang)
+		}
+		// The completed technical holds lasted 60m, 150m30s and 360m.
+		row = `<th scope="row">` + localized.technicalLabel + "</th> <td>" + localized.technicalMedian + "</td> <td>3</td>"
+		if !strings.Contains(report, row) {
+			t.Errorf("the %s April report does not show three completed technical holds with a 150-minute median", localized.lang)
 		}
 		detail := strings.Join(strings.Fields(mustPage(t, b, requestPath+"?lang="+localized.lang)), " ")
 		row = `id="operator-action-wait"> <dt>` + localized.detailLabel + `</dt> <dd>` + localized.total + `</dd>`
@@ -117,18 +145,22 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
 		}
 	}
 	march, _ := monthlyDeliverySection(mustPage(t, b, path+"&month=2026-03&lang=en"))
-	if strings.Contains(march, "Wait for operator action") {
+	if strings.Contains(march, "Wait for operator action") || strings.Contains(march, technicalLabel) {
 		t.Fatal("the report assigned the wait to the month it started in")
 	}
 	otherPath := customerWorkspacePath + "?workspace=other-workspace&view=pace-usage&month=2026-04&lang=en"
 	other, _ := monthlyDeliverySection(mustPage(t, b, otherPath))
-	if strings.Contains(other, "Wait for operator action") {
+	if strings.Contains(other, "Wait for operator action") || strings.Contains(other, technicalLabel) {
 		t.Fatal("the report showed a hold from another workspace")
 	}
 
 	b.signOut()
 	b.as("consent-client")
 	b.finish(b.start())
+	if status, html, _ := b.request(http.MethodGet, path+"&month=2026-04&lang=en", nil, ""); status != http.StatusForbidden ||
+		strings.Contains(html, `id="monthly-delivery-timing"`) || strings.Contains(html, technicalLabel) {
+		t.Fatalf("the customer could read the operator report: %d", status)
+	}
 	if status, html, _ := b.request(http.MethodGet, requestPath, nil, ""); status != http.StatusForbidden ||
 		strings.Contains(html, `id="operator-action-wait"`) {
 		t.Fatalf("the customer could read the operator request timing: %d", status)
@@ -136,13 +168,14 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
 	if body := mustPage(t, b, "/portal/requests/"+proposalRequestID); strings.Contains(body, `id="operator-action-wait"`) {
 		t.Fatal("the customer receipt included the operator wait")
 	}
-	testOperatorWaitTimingAuthority(t, b, owner, april)
+	testDeliveryHoldTimingAuthority(t, b, owner, april)
 }
 
-func testOperatorWaitTimingAuthority(t *testing.T, b *browserFixture, owner *pgxpool.Pool, april time.Time) {
+func testDeliveryHoldTimingAuthority(t *testing.T, b *browserFixture, owner *pgxpool.Pool, april time.Time) {
 	t.Helper()
-	const query = `SELECT count(*) FROM public.portal_operator_wait_timing(
- 'private-client-key',$1,$2,$3,$4,$5::uuid)`
+	const query = `SELECT
+ (SELECT count(*) FROM public.portal_operator_wait_timing('private-client-key',$1,$2,$3,$4,$5::uuid)),
+ (SELECT count(*) FROM public.portal_technical_hold_timing('private-client-key',$1,$2,$3,$4,$5::uuid))`
 	for _, role := range []string{"client", "operator"} {
 		var issuer, subject, incarnation string
 		err := owner.QueryRow(t.Context(), `SELECT issuer,subject,incarnation::text FROM portal_memberships
@@ -154,10 +187,10 @@ func testOperatorWaitTimingAuthority(t *testing.T, b *browserFixture, owner *pgx
 			fixtureExec(t, owner, "UPDATE portal_memberships SET revoked=true WHERE incarnation=$1::uuid", incarnation)
 		}
 
-		var count int
-		err = b.pool.QueryRow(t.Context(), query, april, april.AddDate(0, 1, 0), issuer, subject, incarnation).Scan(&count)
-		if err != nil || count != 0 {
-			t.Fatalf("%s read %d operator wait rows, want none: %v", role, count, err)
+		var operatorRows, technicalRows int
+		err = b.pool.QueryRow(t.Context(), query, april, april.AddDate(0, 1, 0), issuer, subject, incarnation).Scan(&operatorRows, &technicalRows)
+		if err != nil || operatorRows != 0 || technicalRows != 0 {
+			t.Fatalf("%s read %d operator wait rows and %d technical hold rows, want none: %v", role, operatorRows, technicalRows, err)
 		}
 	}
 }

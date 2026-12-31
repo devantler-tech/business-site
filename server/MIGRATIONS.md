@@ -1450,3 +1450,16 @@ queue and work facts choose company funding for a suggestion. The ordinary
 Pace funding query still runs with the rights of the web login.
 Keep the switch off. Before returning to older code stop taking new work
 and check open company suggestions. Keep all events and checksums.
+
+## v172 counts completed technical holds in the delivery report
+
+Apply after v171 on the portal database. The monthly report counts recorded
+technical holds that ended in the selected Copenhagen month. The new reader
+returns totals for the selected workspace and a current operator membership.
+It shares the interval calculation with operator waits. No stored records or
+table grants change.
+
+Run the grant job and the normal runtime role check before taking traffic.
+The runtime can execute `portal_technical_hold_timing`. The interval reader
+`portal_completed_work_holds` stays owner-only. An older runtime can still
+read operator waits through the existing functions.
