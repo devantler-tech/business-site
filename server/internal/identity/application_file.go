@@ -25,11 +25,21 @@ var applicationKey = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$`)
 var applicationRequiredFields = []string{"key", "title", "product", "address"}
 var applicationOptionalFields = []string{"pace"}
 
+// Omitted suggestions mean off. With suggestions enabled, ask before going live
+// unless the file explicitly says automatic.
+type applicationSuggestions struct {
+	Enabled, Automatic bool
+}
+
 // parseApplicationFile reads .github/devantler-tech.yaml, where a repository says which
 // applications it holds. The file is data that anyone with write access there can change, so
 // a file with one mistake registers nothing. The error says where the mistake is and never
 // repeats what the file says.
 func parseApplicationFile(repository string, raw []byte) ([]internalApplication, error) {
+	return parseApplicationList(repository, raw, false)
+}
+
+func parseApplicationList(repository string, raw []byte, suggestions bool) ([]internalApplication, error) {
 	if len(raw) > maxApplicationFile {
 		return nil, errors.New("the file is too large")
 	}
@@ -53,7 +63,7 @@ func parseApplicationFile(repository string, raw []byte) ([]internalApplication,
 	applications := make([]internalApplication, 0, len(entries))
 	keys := make(map[string]bool, len(entries))
 	for _, entry := range entries {
-		application, err := parseApplication(repository, entry)
+		application, err := parseApplication(repository, entry, suggestions)
 		if err != nil {
 			return nil, err
 		}
@@ -66,14 +76,22 @@ func parseApplicationFile(repository string, raw []byte) ([]internalApplication,
 	return applications, nil
 }
 
-func parseApplication(repository string, entry *yaml.Node) (internalApplication, error) {
+func parseApplication(repository string, entry *yaml.Node, suggestions bool) (internalApplication, error) {
 	none := internalApplication{}
 	if entry.Kind != yaml.MappingNode {
 		return none, fmt.Errorf("line %d: an application must have named fields", entry.Line)
 	}
 	fields := make(map[string]string, len(applicationRequiredFields)+len(applicationOptionalFields))
+	var choice *yaml.Node
 	for i := 0; i+1 < len(entry.Content); i += 2 {
 		name, value := entry.Content[i], entry.Content[i+1]
+		if suggestions && name.Kind == yaml.ScalarNode && name.Tag == "!!str" && name.Value == "suggestions" {
+			if choice != nil {
+				return none, fmt.Errorf("line %d: suggestions is there twice", name.Line)
+			}
+			choice = value
+			continue
+		}
 		if name.Kind != yaml.ScalarNode || (!slices.Contains(applicationRequiredFields, name.Value) && !slices.Contains(applicationOptionalFields, name.Value)) {
 			return none, fmt.Errorf("line %d: this field is not known", name.Line)
 		}
@@ -95,7 +113,54 @@ func parseApplication(repository string, entry *yaml.Node) (internalApplication,
 	if problem := application.problem(); problem != "" {
 		return none, fmt.Errorf("line %d: %s", entry.Line, problem)
 	}
+	if choice != nil {
+		if application.Pace == "" {
+			return none, fmt.Errorf("line %d: suggestions need pace", choice.Line)
+		}
+		settings, err := parseApplicationSuggestions(choice)
+		if err != nil {
+			return none, err
+		}
+		application.Suggestions = settings
+	}
 	return application, nil
+}
+
+func parseApplicationSuggestions(choice *yaml.Node) (applicationSuggestions, error) {
+	var settings applicationSuggestions
+	if choice.Kind != yaml.MappingNode || choice.Tag != "!!map" {
+		return settings, fmt.Errorf("line %d: suggestions must have named fields", choice.Line)
+	}
+	seen := map[string]bool{}
+	for i := 0; i < len(choice.Content); i += 2 {
+		key, value := choice.Content[i], choice.Content[i+1]
+		if key.Kind != yaml.ScalarNode || key.Tag != "!!str" || (key.Value != "enabled" && key.Value != "goLive") {
+			return settings, fmt.Errorf("line %d: this field under suggestions is not known", key.Line)
+		}
+		if seen[key.Value] {
+			return settings, fmt.Errorf("line %d: %s is there twice", key.Line, key.Value)
+		}
+		seen[key.Value] = true
+		switch key.Value {
+		case "enabled":
+			if value.Kind != yaml.ScalarNode || value.Tag != "!!bool" || (value.Value != "true" && value.Value != "false") {
+				return settings, fmt.Errorf("line %d: use true or false for enabled", value.Line)
+			}
+			settings.Enabled = value.Value == "true"
+		case "goLive":
+			if value.Kind != yaml.ScalarNode || value.Tag != "!!str" || (value.Value != "ask" && value.Value != "automatic") {
+				return settings, fmt.Errorf("line %d: use ask or automatic for goLive", value.Line)
+			}
+			settings.Automatic = value.Value == "automatic"
+		}
+	}
+	if !seen["enabled"] {
+		return settings, fmt.Errorf("line %d: suggestions must include enabled", choice.Line)
+	}
+	if settings.Automatic && !settings.Enabled {
+		return settings, fmt.Errorf("line %d: automatic needs enabled set to true", choice.Line)
+	}
+	return settings, nil
 }
 
 // problem says what is wrong with an application, or nothing. The products and the Pace

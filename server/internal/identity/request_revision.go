@@ -12,7 +12,7 @@ import (
 
 // Evaluate the commercial state independently of display flags. An earlier
 // acceptance is still binding history after withdrawal or a gate change.
-const requestRevisionOpen = `NOT EXISTS (
+const requestRevisionOpen = `NOT ` + suggestionFeature + ` AND NOT EXISTS (
  SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=(q.id,q.client_id)
 ) AND NOT EXISTS (
  SELECT 1 FROM portal_orders WHERE (request_id,client_id)=(q.id,q.client_id)
