@@ -167,7 +167,8 @@ jobs:
         run: |
           node --test scripts/public-build.test.mjs scripts/public-build-contract.test.mjs scripts/package-profile-contract.test.mjs scripts/scheduled-site.test.mjs
           node --test scripts/theme.test.mjs scripts/visitor-privacy.test.mjs scripts/journal-navigation.test.mjs
-          node --test scripts/live-mobile-pricing.test.mjs
+          node --test scripts/live-mobile-pricing.test.mjs scripts/live-integration-journey.test.mjs
+          node --test web/tests/live-integration-browser.test.mjs
           node --test scripts/every-test-runs.test.mjs scripts/journal-rollout.test.mjs scripts/editorial-assets.test.mjs scripts/reader-text.test.mjs
           node --test scripts/customer-scope-rollout.test.mjs scripts/vat-prices-retirement.test.mjs scripts/proposal-offerings.test.mjs
           node --test scripts/customer-scope-vat.test.mjs scripts/vat-prices.test.mjs scripts/customer-copy.test.mjs
@@ -525,11 +526,16 @@ jobs:
           set -u
           first=$((PORTAL_TEST_BATCH * 4 + 1))
           last=$((first + 3))
-          # cspell:words endswith ltrimstr rtrimstr
+          # cspell:words endswith ltrimstr mapfile rtrimstr
           echo '### Portal identity package times (60-second target)' >> "$GITHUB_STEP_SUMMARY"
+          # Only these two packages use the database, so they take turns. The race detector keeps every
+          # other package waiting a second after its tests, so those run side by side.
+          mapfile -t others < <(go list ./... | grep -vE '/internal/(identity|runtimeapp)$')
           for ((shard = first; shard <= last; shard++)); do
             pattern="$(node ../scripts/identity-cohorts.mjs pattern 36 "$shard")"
-            go test -race -coverprofile="coverage-$shard.out" -p=1 ./... -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"
+            go test -race -coverprofile="coverage-$shard.out" -p=1 ./internal/identity ./internal/runtimeapp -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"
+            go test -race -coverprofile=others.out "${others[@]}" -count=1 -timeout=90s -json -run "$pattern" | tee -a "test-$shard.jsonl"
+            tail -n +2 others.out >> "coverage-$shard.out"
             node ../scripts/identity-cohorts.mjs verify 36 "$shard"
             jq -r 'select(.Action == "pass" and .Test == null and (.Package | endswith("/internal/identity")))
               | "- \(.Elapsed) seconds for shard \(input_filename | ltrimstr("test-") | rtrimstr(".jsonl"))"' \

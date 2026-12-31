@@ -19,7 +19,18 @@ function deployment (image = expectedImage): { items: [typeof liveDeployment] } 
   return { items: [item] }
 }
 
-const pages = Object.entries(serviceEnquiries).flatMap(([service, languages]) =>
+const englishHome = 'https://devantler.tech/'
+const danishHome = `${englishHome}da/`
+const site = { '@type': 'WebSite', name: 'Devantler Tech', url: englishHome }
+const organization = { '@type': 'Organization', name: 'Devantler Tech' }
+const schema = { '@context': 'https://schema.org' }
+const jsonLd = (data: unknown): string => `<script type="application/ld+json">${JSON.stringify(data)}</script>`
+const homepage = (canonical: string, ...scripts: string[]): string =>
+  `<html><head><link rel="canonical" href="${canonical}">${scripts.join('')}</head><body></body></html>`
+const directSite = jsonLd({ ...schema, ...site })
+const siteGraph = jsonLd({ ...schema, '@graph': [organization, site] })
+
+const servicePages = Object.entries(serviceEnquiries).flatMap(([service, languages]) =>
   Object.entries(languages).map(([locale, offer]) => {
     const url = `https://devantler.tech/${locale === 'da' ? 'da/' : ''}${service}/`
     const markup = `<html lang="${locale}"><head><link rel="canonical" href="${url}">` +
@@ -30,14 +41,18 @@ const pages = Object.entries(serviceEnquiries).flatMap(([service, languages]) =>
     return [url, markup] as const
   })
 )
-const pageIndex = new Map(pages)
+const pageIndex = new Map<string, string>([
+  [englishHome, homepage(englishHome, directSite)],
+  [danishHome, homepage(danishHome, siteGraph)],
+  ...servicePages
+])
 const sitemapURL = 'https://devantler.tech/sitemap-0.xml'
 const sitemap = (urls = [...pageIndex.keys()]): string =>
   `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(url => `<url><loc>${url}</loc></url>`).join('')}</urlset>`
 const pageResponse = (url: string): Response => new Response(pageIndex.get(url))
 const publicResponse = (url: string): Response => url === sitemapURL ? new Response(sitemap()) : pageResponse(url)
 
-void test('checks only the public sitemap and six service routes for a complete rollout', async () => {
+void test('checks the public sitemap, both homepages and six service routes for a complete rollout', async () => {
   const visited: string[] = []
   const result = await checkLiveServiceEnquiries(expectedImage, deployment, async (url, options) => {
     assert.equal(options.method, 'GET')
@@ -50,6 +65,28 @@ void test('checks only the public sitemap and six service routes for a complete 
   })
   assert.deepEqual(result, { status: 'passed', failures: [] })
   assert.deepEqual(visited, [sitemapURL, ...pageIndex.keys()])
+})
+
+void test('reports live site-name regressions on their homepage', async t => {
+  const cases = [
+    { name: 'missing WebSite', url: englishHome, html: homepage(englishHome, jsonLd({ ...schema, ...organization })), error: 'one WebSite' },
+    { name: 'invalid JSON-LD', url: danishHome, html: homepage(danishHome, siteGraph, '<script type="application/ld+json">{</script>'), error: 'valid JSON-LD' },
+    { name: 'duplicate within a graph', url: danishHome, html: homepage(danishHome, jsonLd({ ...schema, '@graph': [site, site] })), error: 'one WebSite' },
+    { name: 'duplicate across scripts', url: englishHome, html: homepage(englishHome, directSite, siteGraph), error: 'one WebSite' },
+    { name: 'wrong name', url: danishHome, html: homepage(danishHome, jsonLd({ ...schema, '@graph': [{ ...site, name: 'Another site' }] })), error: 'site name' },
+    { name: 'localized site root', url: danishHome, html: homepage(danishHome, jsonLd({ ...schema, ...site, url: danishHome })), error: 'site root URL' },
+    { name: 'wrong canonical', url: danishHome, html: homepage(englishHome, siteGraph), error: 'self-canonical URL' }
+  ]
+  for (const { name, url, html, error } of cases) {
+    await t.test(name, async () => {
+      const result = await checkLiveServiceEnquiries(expectedImage, deployment, async page =>
+        page === url ? new Response(html) : publicResponse(page))
+      assert.equal(result.status, 'failed')
+      assert.equal(result.failures.length, 1)
+      assert.ok(result.failures[0].startsWith(`${new URL(url).pathname} `), result.failures[0])
+      assert.ok(result.failures[0].includes(error), result.failures[0])
+    })
+  }
 })
 
 void test('an older or incomplete rollout leaves the visitor check pending', async () => {
@@ -114,10 +151,12 @@ void test('fails when the public sitemap is malformed', async () => {
   assert.deepEqual(result, { status: 'failed', failures: ['/sitemap-0.xml the sitemap must be valid XML'] })
 })
 
-void test('cannot claim success when the serving image changes during the public checks', async () => {
-  let observations = 0
-  const result = await checkLiveServiceEnquiries(expectedImage, () => deployment(observations++ === 0 ? expectedImage : olderImage),
-    async url => publicResponse(url))
-  assert.deepEqual(result, { status: 'pending', failures: [] })
-  assert.equal(observations, 2)
+void test('returns pending when the serving image changes during the public checks', async () => {
+  for (const home of [homepage(danishHome, siteGraph), homepage(danishHome)]) {
+    let observations = 0
+    const result = await checkLiveServiceEnquiries(expectedImage, () => deployment(observations++ === 0 ? expectedImage : olderImage),
+      async url => url === danishHome ? new Response(home) : publicResponse(url))
+    assert.deepEqual(result, { status: 'pending', failures: [] })
+    assert.equal(observations, 2)
+  }
 })

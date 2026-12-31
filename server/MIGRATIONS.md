@@ -1464,3 +1464,16 @@ works on it. Paid projects keep their bookkeeping period.
 runtime grants are unchanged. Rerun the grant job and check that startup
 refuses an extra grant. An older runtime can use the new routines. Its page
 then shows a general reason for a project that is shared or paused.
+
+## v173 counts completed technical holds in the delivery report
+
+Apply after v172 on the portal database. The monthly report counts recorded
+technical holds that ended in the selected Copenhagen month. The new reader
+returns totals for the selected workspace and a current operator membership.
+It shares the interval calculation with operator waits. No stored records or
+table grants change.
+
+Run the grant job and the normal runtime role check before taking traffic.
+The runtime can execute `portal_technical_hold_timing`. The interval reader
+`portal_completed_work_holds` stays owner-only. An older runtime can still
+read operator waits through the existing functions.

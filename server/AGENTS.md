@@ -29,6 +29,7 @@ required for a changed baseline, bind the change too. This file does not repeat 
 | Customer identity: `cmd/customer-identity-*`, sign-in, sessions, operators, `portal-identity` | [CUSTOMER-IDENTITY.md](CUSTOMER-IDENTITY.md#agent-rules)       |
 | Contact confirmation, `portal-contact-verification`                                           | [CONTACTS.md](CONTACTS.md#agent-rules)                         |
 | Project requests and operator triage, `portal-requests` and `portal-triage`                   | [REQUESTS.md](REQUESTS.md#agent-rules)                         |
+| Connected customer repositories, `internal/repository`                                        | [REPOSITORIES.md](REPOSITORIES.md#agent-rules)                 |
 | Draft proposals, sharing and client acceptance                                                | [PROPOSALS.md](PROPOSALS.md#agent-rules)                       |
 | Work approvals, and the retired invoice and credit evidence                                   | [WORK-APPROVALS.md](WORK-APPROVALS.md#agent-rules)             |
 | Orders, billing, card payments, withdrawal, order emails and the retention purge              | [BILLING.md](BILLING.md#agent-rules)                           |
@@ -52,7 +53,8 @@ Use the exact Go version in `go.mod` with `GOTOOLCHAIN=local`; run `gofmt`,
 `go mod verify`, `go vet ./...`, all ordinary race/coverage cohorts
 and the pinned `govulncheck` command in CI. Follow README.md's exact inventory,
 `-skip`/`-run` commands and complete result check; preserve `-p=1` on every command that
-runs tests (listing the inventory runs none, so it compiles in parallel), `-count=1`,
+runs tests in `internal/identity` or `internal/runtimeapp`, which share one database (the
+other packages have none, so they run side by side), `-count=1`,
 every test and each existing 90-second package/cohort bound. Database tests require BOTH fixture URLs
 documented in README.md and fail rather than skip if absent. Never point them at
 a real customer database; they refuse non-fixture database/role names and truncate
