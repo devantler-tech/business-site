@@ -33,7 +33,8 @@ type projectRequest struct {
 	DeclinedVersions               []int32
 	Revision                       int
 	Editable                       bool
-	suggestion                     bool   // only the delivery receipt can be opened by the customer
+	suggestion                     bool // only the delivery receipt can be opened by the customer
+	Renamed                        bool
 	StartedByOperator              bool   // the operator started it for the customer
 	lang                           string // the language it was written in
 }
@@ -119,6 +120,10 @@ func (e requestInputErrors) HasFields() bool {
 	return e.Project || e.Product || e.Options || e.Title != "" || e.Brief != ""
 }
 
+func validRequestProduct(product string) bool {
+	return product == "website" || product == "app" || product == "service" || product == "other"
+}
+
 // parseProjectRequestFields reads a request form. The caller reads the extra fields itself.
 func parseProjectRequestFields(r *http.Request, edit bool, extra ...string) (projectRequest, requestInputErrors) {
 	if err := r.ParseForm(); err != nil {
@@ -151,7 +156,7 @@ func parseProjectRequestFields(r *http.Request, edit bool, extra ...string) (pro
 	inputErrors := requestInputErrors{
 		Form:    !opaqueRequestID.MatchString(d.Key),
 		Project: d.ProjectOrder != "" && !opaqueRequestID.MatchString(d.ProjectOrder),
-		Product: d.Product != "website" && d.Product != "app" && d.Product != "service" && d.Product != "other",
+		Product: !validRequestProduct(d.Product),
 		Title:   requestTextIssue(title, 120, false),
 		Brief:   requestTextIssue(brief, 1200, true),
 	}
@@ -202,6 +207,8 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		if err = lockPaceProject(ctx, tx, bound, d.ProjectOrder); err != nil {
 			return projectRequest{}, err
 		}
+	} else if err = lockWorkspace(ctx, tx, bound); err != nil {
+		return projectRequest{}, errTriageStorage
 	}
 	var client string
 	if err = tx.QueryRow(ctx, `SELECT client_id FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='client' AND NOT revoked AND ($3='' OR incarnation::text=$3) FOR SHARE`, p.issuer, p.subject, p.membershipIncarnation).Scan(&client); err != nil {
@@ -267,6 +274,7 @@ func resentRequestKey(ctx context.Context, tx pgx.Tx, client string, d projectRe
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
  AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
  AND NOT EXISTS (SELECT 1 FROM portal_request_revisions e WHERE (e.request_id,e.client_id)=(q.id,q.client_id))
+ AND NOT `+projectRenamed+`
  ORDER BY q.submitted_at DESC LIMIT 1`, client, d.Key, d.Product, d.Title, d.Brief,
 		d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons).Scan(&key)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -332,14 +340,22 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	position := selection.position
 	switch {
 	case selection.home:
-		// New changes belong under their project. A hosting order still
-		// belongs on Home even if someone closed the original request.
-		live := "false"
+		// A closed project still belongs on Home while it is hosted
+		// or a question or delivery needs the customer's answer.
+		visible := "c.request_id IS NULL AND NOT " + projectArchived
 		if s.orderReady(ctx) {
-			live = `EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id) AND ` + currentlyBilling + `)`
+			progress := s.projectProgressReady(ctx)
+			live := `EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id) AND (` + hostingForRequest(progress) + `))`
 			order = " ORDER BY " + live + " DESC,q.submitted_at DESC,q.id"
+			visible += " OR " + live
+			if progress && s.questionsReady(ctx) {
+				visible += " OR c.client_subject IS NULL AND " + questionWaiting
+			}
+			if progress && s.deliveryReady(ctx) {
+				visible += " OR c.request_id IS NULL AND " + deliveryWaiting
+			}
 		}
-		cursor += " AND q.project_order_id IS NULL AND (c.request_id IS NULL OR " + live + ")"
+		cursor += " AND q.project_order_id IS NULL AND (" + visible + ")"
 	case selection.projectOrder != "":
 		// A project's open features fit on one page. Show the oldest first.
 		order = ` ORDER BY q.submitted_at,q.id`
@@ -355,7 +371,7 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,`+requestDisplayBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
  EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),
- `+requestProjectColumns+`,`+projectArchived+`
+ `+requestProjectColumns+`,`+projectArchived+`,$4<>'' AND `+projectRenamed+`
  FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+`
  JOIN portal_memberships m ON m.client_id=q.client_id
  LEFT JOIN `+requestClosures(s.deliveryReady(ctx), false)+` c ON (c.request_id,c.client_id)=(q.id,q.client_id)

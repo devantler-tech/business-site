@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"log/slog"
 	"slices"
 	"sync"
@@ -13,10 +14,14 @@ type testProjectJournal struct {
 	fixtureDeletionJournal
 	intents, confirmed         []ProjectRemoval
 	intentErr, confirmationErr error
+	during                     func()
 }
 
 func (j *testProjectJournal) RecordProjectIntent(_ context.Context, entry ProjectRemoval) error {
 	j.intents = append(j.intents, entry)
+	if j.during != nil {
+		j.during()
+	}
 	return j.intentErr
 }
 
@@ -51,10 +56,15 @@ func (w *projectLogWriter) Write(line []byte) (int, error) {
 
 func captureProjectDeletions(t *testing.T, b *browserFixture) func(...string) {
 	t.Helper()
-	previous := slog.Default()
+	// Replacing the default logger also redirects package log, and restoring it does not undo that.
+	previous, output, flags := slog.Default(), log.Writer(), log.Flags()
 	w := &projectLogWriter{b: b}
 	slog.SetDefault(slog.New(slog.NewJSONHandler(w, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	t.Cleanup(func() {
+		slog.SetDefault(previous)
+		log.SetOutput(output)
+		log.SetFlags(flags)
+	})
 	return func(ids ...string) {
 		t.Helper()
 		w.mu.Lock()

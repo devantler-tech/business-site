@@ -161,7 +161,17 @@ func (s *Foundation) sendOperatorEvents(ctx context.Context, conn *pgx.Conn, m M
 		if !s.operatorEventReady(ctx, item.Kind) {
 			return nil // It stays queued.
 		}
-		return sendOperatorMessage(ctx, m, item.message(portal, to), func(set string) error { return updateOperatorMail(ctx, conn, item, set) })
+		// Earlier messages can take time. Claim this one only if it still applies.
+		tag, err := conn.Exec(ctx, `UPDATE portal_operator_mails SET `+reserveOperatorMessage+`
+ WHERE (kind,request_id,version)=($1,$6,$7) AND state='queued' AND retry_at<=statement_timestamp()`+currentOperatorEvents,
+			item.Kind, s.newsReady(ctx), s.projectProgressReady(ctx), s.websiteReady(ctx), s.websiteMaterialsReady(ctx), item.Request, item.Version)
+		if err != nil {
+			return errTriageStorage
+		}
+		if tag.RowsAffected() == 0 {
+			return nil
+		}
+		return sendReservedOperatorMessage(ctx, m, item.message(portal, to), func(set string) error { return updateOperatorMail(ctx, conn, item, set) })
 	})
 }
 
@@ -208,10 +218,12 @@ func (s *Foundation) sendReportMail(ctx context.Context, conn *pgx.Conn, m Maile
 	})
 }
 
+const reserveOperatorMessage = `state='unconfirmed',retry_at=clock_timestamp()`
+
 // sendOperatorMessage sends one email. The attempt and its time are recorded first, and
 // only a definite failure returns it to the queue. update records an outcome.
 func sendOperatorMessage(ctx context.Context, m Mailer, message mail.Message, update func(set string) error) error {
-	if err := update(`state='unconfirmed',retry_at=clock_timestamp()`); err != nil {
+	if err := update(reserveOperatorMessage); err != nil {
 		return err
 	}
 	return sendReservedOperatorMessage(ctx, m, message, update)

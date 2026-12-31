@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -45,6 +46,7 @@ func TestWorkReviewProjectDeletionOneDecision(t *testing.T) {
 		v.Del("confirm")
 		v.Set("action", "review")
 		text := post(200)
+		expectText(t, text, `href="/portal/operator/requests?lang=da" lang="da"`)
 		expectText(t, text, "&lt;b&gt;Old garden&lt;/b&gt;", "Blue workshop", "cannot be undone", "files 0", "bookings 0")
 		match := regexp.MustCompile(`name="confirm" value="([a-f0-9]{64})"`).FindStringSubmatch(text)
 		if len(match) != 2 || strings.Contains(text, "<b>Old garden</b>") || strings.Contains(text, projectBackupWarning["en"]) {
@@ -116,6 +118,7 @@ func TestWorkReviewProjectDeletionOnlyOperator(t *testing.T) {
 	}
 }
 
+// cspell:words projekterne
 func TestRetentionProjectDeletionWithoutJournal(t *testing.T) {
 	for _, batch := range []struct {
 		lang string
@@ -131,6 +134,10 @@ func TestRetentionProjectDeletionWithoutJournal(t *testing.T) {
 			code := b.csrf(archiveProjectPage)
 			changeArchive(t, b, code, "close", batch.ids...)
 			assertLog := captureProjectDeletions(t, b)
+			// The pause belongs to the customer and is kept with the first project. Deleting that one
+			// moves it to the next, which is part of the same confirmation.
+			fixtureExec(t, migrationDB(t), `INSERT INTO portal_work_pauses(client_id,customer_record,paused,operator_incarnation,submission_key)
+ SELECT client_id,min(id),false,gen_random_uuid(),$1 FROM portal_requests GROUP BY client_id`, secret())
 			warning := projectBackupWarning[batch.lang]
 			detail := mustPage(t, b, archiveProjectPage+"?lang="+batch.lang)
 			if strings.Contains(detail, warning) {
@@ -153,28 +160,92 @@ func TestRetentionProjectDeletionWithoutJournal(t *testing.T) {
 				t.Fatal("missing operator evidence", err)
 			}
 			assertLog(batch.ids...)
-			if status, _, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL); status != http.StatusBadRequest {
+			status, retry, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL)
+			if status != http.StatusBadRequest {
 				t.Fatal("repeat confirmation", status)
 			}
+			expectText(t, retry, "/operator/requests?lang="+batch.lang+"&amp;state=closed", auditLabel(batch.lang, "Check the projects again.", "Tjek projekterne igen."))
 			assertLog(batch.ids...)
 		})
 	}
 }
 
-func TestRetentionProjectDeletionFailedConfirmation(t *testing.T) {
-	b := newBrowserFixture(t)
+// reviewedDeletion closes the projects and returns the form that deletes them.
+func reviewedDeletion(t *testing.T, b *browserFixture, projects ...string) url.Values {
+	t.Helper()
 	triageFlags(t, b, true, true, true)
 	triageSignIn(t, b, "archivist", "operator-workspace", "operator")
-	seedTriageRequest(t, b, proposalRequestID, "Private orchard", time.Now())
+	for _, id := range projects {
+		seedTriageRequest(t, b, id, "Private orchard", time.Now())
+	}
 	code := b.csrf(archiveProjectPage)
-	changeArchive(t, b, code, "close", proposalRequestID)
-	assertLog := captureProjectDeletions(t, b)
-	journal := &testProjectJournal{confirmationErr: errors.New("confirmation unavailable")}
-	b.svc.customerDeletionJournal = journal
-	v := url.Values{"lang": {"en"}, "csrf_token": {code}, "project": {proposalRequestID}, "action": {"review"}}
+	changeArchive(t, b, code, "close", projects...)
+	v := url.Values{"lang": {"en"}, "csrf_token": {code}, "project": projects, "action": {"review"}}
 	_, page, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL)
 	form := workNativeForm(t, page, "requests/delete")
 	form.Set("action", "delete")
+	return form
+}
+
+// Switching the page off also stops a deletion that waits for the recovery log.
+func TestRetentionProjectDeletionStopsWhenSwitchedOff(t *testing.T) {
+	b := newBrowserFixture(t)
+	journal := &testProjectJournal{during: func() { triageFlags(t, b, true, true, false) }}
+	b.svc.customerDeletionJournal = journal
+	form := reviewedDeletion(t, b, proposalRequestID)
+	if status, _, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL); status < 400 || len(journal.intents) != 1 || len(journal.confirmed) != 0 {
+		t.Fatal("the deletion went on", status)
+	}
+	var kept bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM portal_requests WHERE id=$1)`, proposalRequestID).Scan(&kept); err != nil || !kept {
+		t.Fatal("the project is gone", err)
+	}
+}
+
+// Reopening, or another deletion, locks a project before its row. A deletion that waits for it must
+// not hold a row already, or the database has to break off one of the two. That also goes for the
+// workspace's other projects, because its pauses can move to one of them.
+func TestRetentionProjectDeletionWaitsWithoutHoldingRows(t *testing.T) {
+	last := strings.Repeat("Z", len(proposalRequestID))
+	for _, selected := range [][]string{{proposalRequestID}, {proposalRequestID, last}} {
+		b := newBrowserFixture(t)
+		form := reviewedDeletion(t, b, selected...)
+		if len(selected) == 1 {
+			seedTriageRequest(t, b, last, "Private vineyard", time.Now())
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		owner := migrationDB(t)
+		tx := beginFixtureTransaction(ctx, t, owner)
+		defer func() { _ = tx.Rollback(ctx) }()
+		fixtureExec(t, tx, `SELECT pg_advisory_xact_lock(1869820518,hashtext($1))`, last)
+		done := make(chan int, 1)
+		go func() {
+			status, _, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL)
+			done <- status
+		}()
+		waitForFixtureDatabaseLock(ctx, t, owner, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::integer=ANY(pg_blocking_pids(pid)))`, tx.Conn().PgConn().PID())
+		fixtureExec(t, tx, `SET LOCAL lock_timeout='3s'`)
+		fixtureExec(t, tx, `SELECT 1 FROM public.portal_requests FOR UPDATE`)
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if status := <-done; status >= http.StatusBadRequest {
+			t.Fatal("the deletion failed after it had waited", status)
+		}
+		var left int
+		if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_requests`).Scan(&left); err != nil || left != 2-len(selected) {
+			t.Fatal("projects left after the deletion", left, err)
+		}
+	}
+}
+
+func TestRetentionProjectDeletionFailedConfirmation(t *testing.T) {
+	b := newBrowserFixture(t)
+	assertLog := captureProjectDeletions(t, b)
+	journal := &testProjectJournal{confirmationErr: errors.New("confirmation unavailable")}
+	b.svc.customerDeletionJournal = journal
+	form := reviewedDeletion(t, b, proposalRequestID)
 	status, _, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL)
 	if status != http.StatusServiceUnavailable || len(journal.intents) != 1 || len(journal.confirmed) != 1 || journal.intents[0] != journal.confirmed[0] {
 		t.Fatal("missing recovery hold", status)

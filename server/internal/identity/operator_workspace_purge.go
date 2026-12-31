@@ -13,7 +13,7 @@ func (b *browser) readWorkspacePurge(ctx context.Context, page *managementPage, 
 	if !validCustomerWorkspace(workspace) {
 		return errOperatorInput
 	}
-	closed, err := b.closedWorkspaces(ctx, workspace, "", 1, 0)
+	closed, err := b.closedWorkspaces(ctx, workspace, "", nil, 1, 0)
 	if err != nil {
 		return err
 	}
@@ -30,7 +30,7 @@ func (b *browser) readWorkspacePurge(ctx context.Context, page *managementPage, 
 			return err
 		}
 		page.Purge.ManualRecovery = len(projects) > 0 && b.foundation.customerDeletionJournal == nil
-		if len(projects) > 0 && token == "" && !workspaceRequestsOnly(projects) {
+		if len(projects) > 0 && (token == "" || !b.foundation.triageReady(ctx)) {
 			page.Purge.PurgeState = "records"
 		}
 		page.Purge.Projects, page.Purge.ProjectToken = projects, token
@@ -53,21 +53,21 @@ func (b *browser) purgeClosedWorkspace(ctx context.Context, r *http.Request) (an
 	if err != nil {
 		return nil, errOperatorInput
 	}
+	setOperatorTarget(ctx, workspace)
 	tx, err := b.foundation.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	setOperatorTarget(ctx, workspace)
+	if err := lockDeletion(ctx, tx, nil, workspace); err != nil {
+		return nil, err
+	}
 	selection, token, err := b.workspaceDeletionProjects(ctx, tx, workspace)
 	if err != nil {
 		return nil, err
 	}
-	if token != projects || len(selection) > 0 && token == "" && !workspaceRequestsOnly(selection) {
+	if token != projects || len(selection) > 0 && (token == "" || !b.foundation.triageReady(ctx)) {
 		return nil, errOperatorInput
-	}
-	if err = lockWorkspace(ctx, tx, workspace); err != nil {
-		return nil, err
 	}
 	var name string
 	err = tx.QueryRow(ctx, `SELECT COALESCE(display_name,workspace_id) FROM portal_workspace_settings
@@ -82,20 +82,8 @@ func (b *browser) purgeClosedWorkspace(ctx context.Context, r *http.Request) (an
 		return nil, ErrDenied
 	}
 	var records []ProjectRemoval
-	if workspaceRequestsOnly(selection) {
-		// The original purge deletes these never-ordered requests itself.
-		// The review above locked their roots. Include them in recovery too.
-		p := authority.principal
-		for _, item := range selection {
-			records = append(records, ProjectRemoval{Request: item.ID, Workspace: workspace, CreatedAt: item.Submitted.UTC(),
-				Issuer: p.issuer, Subject: p.subject, Incarnation: p.membershipIncarnation})
-		}
-	} else if len(selection) > 0 {
-		chosen := make(map[string]string, len(selection))
-		for _, project := range selection {
-			chosen[project.ID] = project.Token
-		}
-		records, err = b.prepareProjectDeletion(ctx, tx, chosen)
+	if len(selection) > 0 {
+		records, err = b.prepareProjectDeletion(ctx, tx, projectTokens(selection))
 		if err != nil {
 			return nil, err
 		}

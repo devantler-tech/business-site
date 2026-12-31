@@ -55,8 +55,8 @@ test("the contact note mentions only instant support, never booking", () => {
 test("offer copy and prices pair by position in the same order", () => {
   // The price cards and the hosting answer pair offer copy with prices by index.
   assert.deepEqual(vatInclusiveOffers.map(offer => offer.id), ["website", "app", "service"]);
-  assert.deepEqual(publishedOffer.copy.en.offerCopy.map(offer => offer.title), ["A website", "A web app", "A web service"]);
-  assert.deepEqual(publishedOffer.copy.da.offerCopy.map(offer => offer.title), ["En hjemmeside", "En webapp", "En webservice"]);
+  assert.deepEqual(publishedOffer.copy.en.offerCopy.map(offer => offer.title), ["A website", "A web app", "An integration"]);
+  assert.deepEqual(publishedOffer.copy.da.offerCopy.map(offer => offer.title), ["En hjemmeside", "En webapp", "En integration"]);
 });
 
 // The opening words of each terms paragraph an answer quotes, in order. The answers pick

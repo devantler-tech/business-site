@@ -9,7 +9,7 @@ deployed artifacts to the source repository and its required checks.
 
 A [scheduled check](../../.github/workflows/auto-release-runtime.yaml) looks every ten
 minutes for a `feat` or `fix` since the last stable tag. A timer lets the repository
-retry after a pause, a backup or a move of `main` without giving CI permission to
+retry after a pause or a move of `main` without giving CI permission to
 start releases. The [manual workflow](../../.github/workflows/release-runtime.yaml)
 keeps its dry run and exact commit confirmation. The two starts and the
 [publisher](../../.github/workflows/publish-runtime.yaml) share one queue.
@@ -23,11 +23,9 @@ the tagged commit independently, even if `main` has moved.
 
 Both paths require the signed source policy and `RUNTIME_PUBLICATION_ENABLED=true`
 to publish. Automatic starts also require `RUNTIME_AUTO_RELEASE_ENABLED=true`.
-`RUNTIME_RELEASE_PAUSED=true` pauses automatic starts. Both paths check the
-03:00–05:30 Copenhagen backup window before starting a release. For automatic
-starts, the shared release job also checks the clock immediately before creating
-the tag. If GitHub queued it into the backup, it exits without a tag and the next
-poll after backup picks up the changes. After verification,
+`RUNTIME_RELEASE_PAUSED=true` pauses automatic starts. For automatic starts, the
+shared release job also checks immediately before creating the tag that it points
+to the admitted commit. After verification,
 server or portal changes get a signed-in check for the exact published version.
 A separate reporter updates one issue so that the publisher needs no issue access.
 See [release and recovery steps](../README.md#when-a-release-gets-stuck).
@@ -36,6 +34,13 @@ Platform verifies the signed package and reconciles the Business Site tenant
 through Flux. The publication receipt records the source revision and artifact
 digests. Verify both the receipt and live visitor routes after rollout.
 [Runtime release and recovery guide](../../deploy/README.md)
+
+## Amendment, 31 December 2026: releases at any hour
+
+Releases used to stop while the nightly backup ran. A finished change could wait
+two and a half hours, so the maintainer decided that normal work goes on during
+the backup. A release restarts the website's programs, not the database, and the
+database keeps its own daily backup. All other checks stay as they were.
 
 ## Cutover evidence
 

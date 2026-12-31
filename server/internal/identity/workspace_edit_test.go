@@ -34,6 +34,12 @@ func TestAnOperatorEditsCustomerDetailsOnOnePage(t *testing.T) {
 		}
 	}
 	page := mustPage(t, b, customerWorkspacePath+"?lang=en")
+	for _, selection := range []string{"view=new", "workspace=fixture-workspace"} {
+		view := mustPage(t, b, customerWorkspacePath+"?lang=en&"+selection)
+		if !strings.Contains(view, `href="/portal/operator/customers?lang=da&amp;`+selection+`" lang="da"`) {
+			t.Errorf("switching languages lost %s", selection)
+		}
+	}
 	if !strings.Contains(page, "New customer") || !strings.Contains(page, "Sign-in accounts") ||
 		!strings.Contains(page, `href="/portal/operator/customers?lang=en" aria-current="page"`) {
 		t.Fatal("the customer list has no creation or sign-in account path")
@@ -88,7 +94,8 @@ func TestAnOperatorCannotOverwriteNewCustomerDetails(t *testing.T) {
 	}
 	newer.Set("name", "Obsolete name")
 	newer.Set("contact_name", "Obsolete contact")
-	if status, _ := managementNativeRequest(b, editWorkspacePath, newer); status != http.StatusBadRequest {
+	if status, body, _ := managementNativeResponse(b, editWorkspacePath, newer); status != http.StatusBadRequest ||
+		!strings.Contains(body, "Changes were not saved") || !strings.Contains(body, `href="/portal/operator/customers?lang=da" lang="da"`) {
 		t.Fatalf("stale revision: %d", status)
 	}
 	fresh := editCustomerForm(t, b)

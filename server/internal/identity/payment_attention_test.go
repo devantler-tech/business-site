@@ -101,6 +101,8 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 3,750 DKK in the Stripe Dashboard by "+deadline+".") {
 		t.Error("the amount to refund is not named once the work done is recorded")
 	}
+	// Closing the project doesn't end what is owed.
+	fixtureExec(t, migrationDB(t), archiveListedProject, proposalRequestID)
 	fixtureExec(t, migrationDB(t), `UPDATE portal_order_withdrawals SET withdrawn_at=withdrawn_at-interval '20 days'`)
 	if !strings.Contains(operatorInbox(t, b, "en"), "at once. The deadline was ") {
 		t.Error("a missed deadline is not named")

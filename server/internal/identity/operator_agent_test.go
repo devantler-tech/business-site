@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -64,6 +65,25 @@ func agentRequest(t *testing.T, b *browserFixture, client *http.Client, method, 
 		t.Fatal(err)
 	}
 	return res.StatusCode, string(body), res.Header
+}
+
+func postAgentForm(t *testing.T, b *browserFixture, client *http.Client, path, token string, form url.Values) int {
+	t.Helper()
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, b.site.URL+path, strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("Origin", b.site.URL)
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := response.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return response.StatusCode
 }
 
 // Machine reads use the real HTTP/JWKS/database/audit path without enrolling any

@@ -599,8 +599,19 @@ func TestOperatorInboxFiltersTrackOfferDecisions(t *testing.T) {
 		}
 	}
 	expect(true, false, false)
+	owner := migrationDB(t)
+	closed := func() {
+		fixtureExec(t, owner, archiveListedProject, proposalRequestID)
+		expect(false, false, false)
+		if strings.Contains(mustPage(t, b, overviewPath+"en"), progressOperatorPath) {
+			t.Error("overview still asks about a closed sale")
+		}
+		fixtureExec(t, owner, "DELETE FROM portal_project_archives")
+	}
+	closed()
 	saveVisibility(t, b, visibilityForm(t, b, "0", "1", "1", "share"))
 	expect(false, true, true)
+	closed()
 	acceptanceFlags(t, b, true, true, true, true, true, false)
 	expect(false, false, false)
 	acceptanceFlags(t, b, true, true, true, true, true, true)

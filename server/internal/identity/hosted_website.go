@@ -108,7 +108,6 @@ func readHostedWebsite(ctx context.Context, db queryRower, id, client string, p 
 func (s *Foundation) websiteAlerts(ctx context.Context, p Principal) ([]hostedWebsite, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+websiteFields+` FROM portal_hosted_websites w JOIN portal_orders o USING(request_id,client_id)
  WHERE w.down AND `+liveHostedProject+`
- AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives a WHERE a.request_id=w.request_id)
  AND EXISTS(SELECT 1 FROM portal_memberships m WHERE (m.issuer,m.subject,m.incarnation)=($1,$2,$3::uuid)
  AND m.role='operator' AND NOT m.revoked)
  ORDER BY w.failed_since,w.request_id`, p.issuer, p.subject, p.membershipIncarnation)

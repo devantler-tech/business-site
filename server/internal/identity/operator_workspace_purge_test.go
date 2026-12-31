@@ -61,6 +61,7 @@ func TestOperatorFindsOlderClosedWorkspaces(t *testing.T) {
 
 func TestOperatorPermanentlyDeletesExactClosedWorkspace(t *testing.T) {
 	b := operatorWithWorkspaceCustomer(t)
+	triageFlags(t, b, true, true, true)
 	ctx := t.Context()
 	db := migrationDB(t)
 	if _, err := db.Exec(ctx, `INSERT INTO portal_workspaces(id) VALUES('closed-sibling');
@@ -110,6 +111,7 @@ func TestOperatorPermanentlyDeletesExactClosedWorkspace(t *testing.T) {
 	path := "/portal/operator/customers/purge?lang=en"
 	form := url.Values{"workspace": {"fixture-workspace"}, "closed": {closed}, "confirm": {"fixture-workspace"},
 		"reason": {"request"}, "csrf_token": {token}}
+	form.Set("projects", workNativeForm(t, mustPage(t, b, confirmPath), "purge[?]lang=en").Get("projects"))
 	for field, bad := range map[string]string{"closed": "2020-01-01T00:00:00Z", "confirm": "other", "reason": "other"} {
 		valid := form.Get(field)
 		form.Set(field, bad)
