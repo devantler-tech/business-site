@@ -225,7 +225,7 @@ func clientPace(ctx context.Context, q interface {
 
 // requestBusy reports, under the client's fair-use lock, whether a new
 // submission from a client with hosting must wait for another project request.
-// A manual finish or verified delivery ends that wait. An existing submission
+// Finishing, delivering or closing ends that wait. An existing submission
 // keeps its original receipt.
 func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, error) {
 	if err := lockRequestIntake(ctx, tx, client); err != nil {
@@ -235,6 +235,7 @@ func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, erro
 	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
  AND EXISTS (SELECT 1 FROM portal_orders o WHERE `+billsMonthly+`)
  AND EXISTS (SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.submission_key<>$2 AND q.project_order_id IS NULL
+   AND NOT `+projectArchived+`
    AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
    AND NOT EXISTS (SELECT 1 FROM portal_project_handoffs h WHERE (h.request_id,h.client_id)=(q.id,q.client_id)))`, client, key).Scan(&busy)
 	if err != nil {

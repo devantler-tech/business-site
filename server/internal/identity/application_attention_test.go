@@ -45,6 +45,13 @@ func TestInternalOrderRegistrationTellsTheOperatorWhatToCorrect(t *testing.T) {
 	registrationFlags(t, b, false)
 	quiet("the registration is off")
 	registrationFlags(t, b, true)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, archiveListedProject, id)
+	quiet("the operator archived the application")
+	if strings.Contains(mustPage(t, b, overviewPath+"en"), "Check the list of company applications.") {
+		t.Error("archived application still needs review on Overview")
+	}
+	fixtureExec(t, owner, "DELETE FROM portal_project_archives")
 
 	// The operator ends the order, and that settles it.
 	operator, _, err := b.svc.internalRegistrationActors(t.Context())

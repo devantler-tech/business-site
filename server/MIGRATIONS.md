@@ -1296,9 +1296,24 @@ can reopen a project without changing its order or a customer cancellation.
 An unordered project also uses the existing request closure under the same
 lock as a new order.
 
-The invoice check fills `portal_order_charges.void_at` when a withdrawn
-order's invoice was never sent or was credited. Such an invoice no longer
-keeps the project open.
+The invoice check fills `portal_order_charges.void_at` after a credit note
+or an unsent draft on a withdrawn order. A replacement invoice clears it.
+The company checkout records the earliest confirmed subscription end in
+`cancel_at`. An earlier sandbox subscription without a recorded end needs
+confirmation through the existing end or withdrawal retry before deletion.
+Never infer a confirmed cancellation from the last billed month alone.
+
+`portal_confirm_company_end` records a confirmed end without changing
+the web role's writable columns. `portal_lock_workspace_projects` and
+`portal_lock_project_workspace` lock projects before workspace changes.
+The same migration updates hosting, maintenance, purge and lease functions
+in place.
+
+If the job fails, correct the cause and repeat it. To roll the application
+back to v162, drain the new processes and deploy the previous runtime without running its
+migration job. Verify startup and grants before restoring traffic. Older
+readers ignore archives and cannot record new sandbox end confirmations.
+Keep the schema, grants, audit records and ledger intact.
 
 The web role can read both archives. It can execute
 `portal_project_close_reason`, `portal_archive_project` and

@@ -10,9 +10,23 @@ CREATE TABLE public.portal_project_archives (
 );
 REVOKE ALL ON public.portal_project_archives FROM PUBLIC;
 
--- After a withdrawal the books say when an invoice will never be paid: it was
--- never sent, or it was credited. The invoice check records that here.
+-- A credit note or an abandoned draft is not a payment. Keep the provider's
+-- decision separate from funding, including a confirmed sandbox cancellation.
 ALTER TABLE public.portal_order_charges ADD COLUMN void_at timestamptz;
+ALTER TABLE public.portal_company_stripe_checkouts ADD COLUMN cancel_at timestamptz;
+
+-- A rolling older web process checks the exact writable checkout columns.
+-- Keep those grants. Accept only an earlier end on a stopped test order.
+CREATE FUNCTION public.portal_confirm_company_end(purchase text, subscription text, confirmed timestamptz)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+ UPDATE public.portal_company_stripe_checkouts k SET cancel_at=confirmed
+ FROM public.portal_orders o
+ WHERE o.id=purchase AND o.company_test_checkout AND k.order_id=o.id
+   AND k.subscription_id=subscription AND (k.cancel_at IS NULL OR k.cancel_at>confirmed)
+   AND (EXISTS (SELECT 1 FROM public.portal_order_ends e WHERE e.order_id=o.id)
+     OR EXISTS (SELECT 1 FROM public.portal_order_withdrawals w WHERE w.order_id=o.id))
+$$;
+REVOKE ALL ON FUNCTION public.portal_confirm_company_end(text,text,timestamptz) FROM PUBLIC;
 
 -- The browser checks the original durable session before and after the
 -- mutation. Hold its exact operator membership for the rest of the transaction.
@@ -33,27 +47,38 @@ RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_
      AND NOT EXISTS (SELECT 1 FROM public.portal_feedback_follow_ups u WHERE u.request_id=q.id)) THEN 'work'
    WHEN o.id IS NULL THEN ''
    WHEN EXISTS (SELECT 1 FROM public.portal_order_charges c WHERE c.order_id=o.id AND c.state<>'settled'
-       AND (w.order_id IS NULL OR c.provider_ref IS NOT NULL AND c.void_at IS NULL))
+       AND c.void_at IS NULL AND (w.order_id IS NULL OR c.provider_ref IS NOT NULL))
      OR EXISTS (SELECT 1 FROM public.portal_card_checkouts k WHERE k.order_id=o.id AND k.state IN ('open','processing'))
-     OR EXISTS (SELECT 1 FROM public.portal_company_stripe_checkouts k WHERE k.order_id=o.id AND k.state IN ('open','processing'))
+     OR EXISTS (SELECT 1 FROM public.portal_company_stripe_checkouts k WHERE k.order_id=o.id AND
+       (k.state IN ('open','processing') AND k.subscription_id IS NULL
+        OR k.subscription_id IS NOT NULL AND (k.cancel_at IS NULL OR k.cancel_at > greatest(clock_timestamp(),
+          CASE WHEN w.order_id IS NULL THEN (e.last_month+interval '1 month') AT TIME ZONE 'UTC' END))))
+     OR EXISTS (SELECT 1 FROM public.portal_company_stripe_checkout_intents i WHERE i.order_id=o.id
+       AND NOT EXISTS (SELECT 1 FROM public.portal_company_stripe_checkouts k
+         WHERE (k.order_id,k.purpose,k.attempt)=(i.order_id,i.purpose,i.attempt)))
      OR EXISTS (SELECT 1 FROM public.portal_card_checkout_preparations p WHERE p.order_id=o.id AND p.reserved_until>clock_timestamp())
      OR EXISTS (SELECT 1 FROM public.portal_card_checkouts k WHERE k.order_id=o.id AND k.subscription_id IS NOT NULL
        AND k.subscription_ended_at IS NULL
-       AND NOT EXISTS (SELECT 1 FROM public.portal_card_cancellations a WHERE a.subscription_id=k.subscription_id)
-       AND NOT EXISTS (SELECT 1 FROM public.portal_withdrawal_cancellations a WHERE a.subscription_id=k.subscription_id))
+       AND CASE WHEN w.order_id IS NULL THEN
+         NOT EXISTS (SELECT 1 FROM effective_cancellations a WHERE a.subscription_id=k.subscription_id)
+       ELSE NOT EXISTS (SELECT 1 FROM public.portal_withdrawal_cancellations a WHERE a.subscription_id=k.subscription_id) END)
      THEN 'payment'
-   WHEN w.order_id IS NULL AND o.monthly_minor>0 AND NOT EXISTS (
-     SELECT 1 FROM public.portal_order_ends e WHERE e.order_id=o.id) THEN 'hosting'
+   WHEN w.order_id IS NULL AND o.monthly_minor>0 AND e.order_id IS NULL THEN 'hosting'
    WHEN w.order_id IS NULL AND NOT EXISTS (SELECT 1 FROM public.portal_order_completions x WHERE x.order_id=o.id)
-     AND NOT EXISTS (SELECT 1 FROM public.portal_project_handoffs h WHERE h.request_id=q.id AND h.outcome='complete') THEN 'work'
+     AND NOT EXISTS (SELECT 1 FROM public.portal_project_handoffs h WHERE h.request_id=q.id) THEN 'work'
    WHEN EXISTS (SELECT 1 FROM public.portal_requests f WHERE f.project_order_id=o.id
      AND NOT EXISTS (SELECT 1 FROM public.portal_request_closures c WHERE c.request_id=f.id)
+     -- The retention pass may not yet have recorded an automatic cancellation.
+     AND NOT EXISTS (SELECT 1 FROM (WITH project_hosting SELECT * FROM hosting) h
+       WHERE h.order_id=o.id AND h.ends_at<=clock_timestamp()
+         AND NOT EXISTS (SELECT 1 FROM public.portal_work_leases l WHERE l.request_id=f.id AND l.class='pace'))
      AND NOT EXISTS (SELECT 1 FROM public.portal_delivery_history() d WHERE d.request_id=f.id AND d.task IS NULL AND d.state='finished'))
      THEN 'work'
    ELSE '' END
  FROM public.portal_requests q
  LEFT JOIN public.portal_orders o ON o.request_id=q.id
  LEFT JOIN public.portal_order_withdrawals w ON w.order_id=o.id
+ LEFT JOIN effective_ends e ON e.order_id=o.id
  WHERE q.id=item AND q.project_order_id IS NULL),'missing')
 $$;
 REVOKE ALL ON FUNCTION public.portal_project_close_reason(text) FROM PUBLIC;

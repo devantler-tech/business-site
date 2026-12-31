@@ -309,12 +309,19 @@ func (s *Foundation) setCharge(ctx context.Context, c billingCharge, set string,
 	return nil
 }
 
-// voidCharge records once that a withdrawn order's invoice will not be paid, so that
-// the project can be closed.
+// Keep a credited invoice on hold for a possible replacement. It cannot
+// fund work and it is no longer an outstanding payment.
 func (s *Foundation) voidCharge(ctx context.Context, c billingCharge) error {
-	if _, err := s.pool.Exec(ctx, `UPDATE portal_order_charges SET void_at=clock_timestamp(),updated_at=clock_timestamp()
- WHERE order_id=$1 AND period=$2 AND void_at IS NULL`, c.Order.ID, c.Period); err != nil {
+	if !s.invoiceBillingReady(ctx) {
+		return errBillingPaused
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE portal_order_charges SET void_at=clock_timestamp(),updated_at=clock_timestamp(),
+ state=CASE WHEN $4 THEN state ELSE 'held' END
+ WHERE order_id=$1 AND period=$2 AND provider_ref=$3 AND void_at IS NULL`, c.Order.ID, c.Period, c.Reference, c.Withdrawn); err != nil {
 		return errTriageStorage
+	}
+	if !c.Withdrawn {
+		return errChargeHeld
 	}
 	return nil
 }
@@ -394,10 +401,7 @@ func (s *Foundation) driveCharge(ctx context.Context, cfg InvoiceBilling, now ti
 		// Closed without being paid: never funding, and never booked or sent
 		// again. After a withdrawal the operator's credit note is the expected
 		// end, so nothing is left to finish by hand.
-		if c.Withdrawn {
-			return s.voidCharge(ctx, c)
-		}
-		return s.holdCharge(ctx, c)
+		return s.voidCharge(ctx, c)
 	}
 	if c.State != "booked" {
 		if invoice.Status == "draft" {
@@ -514,7 +518,7 @@ func (s *Foundation) attachInvoice(ctx context.Context, cfg InvoiceBilling, now 
 		if !invoiceMatches(found, c.GrossMinor) {
 			c.State = "held"
 		}
-		return s.setCharge(ctx, *c, `state=$3,provider_ref=$4,provider_number=$5,sent=true`, c.State, found.ID, found.InvoiceNumber)
+		return s.setCharge(ctx, *c, `state=$3,provider_ref=$4,provider_number=$5,sent=true,void_at=NULL`, c.State, found.ID, found.InvoiceNumber)
 	case ok && c.Reference == "":
 		c.Reference, c.State = found.ID, "pending"
 		return s.setCharge(ctx, *c, `state='pending',provider_ref=$3`, found.ID)

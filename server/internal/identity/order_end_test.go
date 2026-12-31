@@ -153,7 +153,7 @@ func confirmEarlierCardEnd(t *testing.T, b *browserFixture, last time.Time) {
 func TestPrivateCardEarlierEndNeedsItsOwnConfirmation(t *testing.T) {
 	for _, resolution := range []string{"operator retry", "card worker", "Stripe Dashboard"} {
 		t.Run(resolution, func(t *testing.T) {
-			b, fake := subscribedCardOrder(t)
+			b, fake := subscribedCardOrderWith(t, 0)
 			last := billingMonth("card", time.Now())
 			renewal := last.AddDate(0, 1, 0)
 			later := last.AddDate(0, 3, 0)
@@ -174,6 +174,7 @@ func TestPrivateCardEarlierEndNeedsItsOwnConfirmation(t *testing.T) {
 			if !strings.Contains(body, "Ask Stripe again") || !strings.Contains(operatorInbox(t, b, "en"), "Stripe has not confirmed that the monthly payment ends after "+monthPeriod(last)) {
 				t.Fatal("the old Stripe confirmation hid the failed earlier cancellation")
 			}
+			assertCloseReason(t, b, "payment")
 			if resolution == "operator retry" {
 				retry := workNativeForm(t, body, "operator/requests/"+proposalRequestID+"/order-end")
 				if status, _, _ := b.request("POST", orderEndPath, retry, b.site.URL); status != 303 {

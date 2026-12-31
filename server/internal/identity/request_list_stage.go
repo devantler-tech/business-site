@@ -61,17 +61,23 @@ func (s requestStage) Label(lang string) string {
 	return en
 }
 
-func requestStageCase(acceptanceEnabled string, progress bool) string {
-	delivered := "EXISTS(SELECT 1 FROM portal_order_completions x WHERE x.order_id=o.id)"
+func hostingForRequest(progress bool) string {
 	hosted := currentlyBilling
 	if progress {
 		hosted += " OR EXISTS (WITH " + continuingHosting + " SELECT 1 FROM running WHERE order_id=o.id)"
+	}
+	return hosted
+}
+
+func requestStageCase(acceptanceEnabled string, progress bool) string {
+	delivered := "EXISTS(SELECT 1 FROM portal_order_completions x WHERE x.order_id=o.id)"
+	if progress {
 		delivered += " OR EXISTS(SELECT 1 FROM portal_project_handoffs h WHERE (h.request_id,h.client_id)=(q.id,q.client_id) AND h.outcome='complete')"
 	}
 	return `CASE
  WHEN c.client_subject IS NOT NULL THEN 'request-cancelled'
  WHEN w.order_id IS NOT NULL THEN 'order-withdrawn'
- WHEN o.id IS NOT NULL AND (` + delivered + `) THEN CASE WHEN ` + hosted + ` THEN 'order-hosted' ELSE 'order-completed' END
+ WHEN o.id IS NOT NULL AND (` + delivered + `) THEN CASE WHEN ` + hostingForRequest(progress) + ` THEN 'order-hosted' ELSE 'order-completed' END
  WHEN o.id IS NOT NULL THEN 'order-recorded'
  WHEN c.request_id IS NOT NULL THEN 'request-closed'
  WHEN q.project_order_id IS NOT NULL THEN 'feature-received'
@@ -99,6 +105,15 @@ func requestStageJoins(billingEnabled, sharingEnabled string, delivery bool) str
  ) v ON v.request_revision=COALESCE(r.revision,0)`
 }
 
+const questionWaiting = `EXISTS (
+ SELECT 1 FROM public.portal_question_history() h WHERE (h.request_id,h.client_id)=(q.id,q.client_id)
+ AND (c.request_id IS NULL OR h.class='maintenance')
+ AND h.state='waiting' AND h.reason='' AND h.question<>'')`
+
+const deliveryWaiting = `EXISTS (
+ SELECT 1 FROM public.portal_delivery_history() d WHERE (d.request_id,d.client_id)=(q.id,q.client_id)
+ AND d.class='project' AND d.reason='' AND d.state='waiting')`
+
 // readRequestStages exposes only the customer-visible stage of the
 // already selected requests. Its caller owns the final session checkpoint.
 func (s *Foundation) readRequestStages(ctx context.Context, client string, requests []projectRequest) (map[string]requestStage, error) {
@@ -116,17 +131,12 @@ func (s *Foundation) readRequestStages(ctx context.Context, client string, reque
 	if questions && progress {
 		// Hosted work can continue after an operator closed the original request.
 		// Use the same closure rule as the customer question history.
-		stage = `CASE WHEN o.id IS NOT NULL AND c.client_subject IS NULL AND w.order_id IS NULL AND EXISTS (
- SELECT 1 FROM public.portal_question_history() h WHERE (h.request_id,h.client_id)=(q.id,q.client_id)
- AND (c.request_id IS NULL OR h.class='maintenance')
- AND h.state='waiting' AND h.reason='' AND h.question<>'') THEN 'question-waiting' ELSE ` + stage + ` END`
+		stage = `CASE WHEN o.id IS NOT NULL AND c.client_subject IS NULL AND w.order_id IS NULL AND ` + questionWaiting + ` THEN 'question-waiting' ELSE ` + stage + ` END`
 	}
 	if delivery && progress {
 		// Home and Projects only need to know whether a reply is due.
 		// The receipt reads the actual change and its current event.
-		stage = `CASE WHEN o.id IS NOT NULL AND c.request_id IS NULL AND w.order_id IS NULL AND EXISTS (
- SELECT 1 FROM public.portal_delivery_history() d WHERE (d.request_id,d.client_id)=(q.id,q.client_id)
- AND d.class='project' AND d.reason='' AND d.state='waiting') THEN 'delivery-waiting' ELSE ` + stage + ` END`
+		stage = `CASE WHEN o.id IS NOT NULL AND c.request_id IS NULL AND w.order_id IS NULL AND ` + deliveryWaiting + ` THEN 'delivery-waiting' ELSE ` + stage + ` END`
 	}
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+stage+` FROM portal_requests q`+
 		requestLatestRevision+requestStageJoins("$3", "$4", delivery)+` WHERE q.client_id=$1 AND q.id=ANY($2)`, client, ids, billing, sharing, acceptance)
