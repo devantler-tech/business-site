@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestWorkReviewSuggestionSingleNextStep(t *testing.T) {
+func TestSuggestionReviewSingleNextStep(t *testing.T) {
 	r, p := newSuggestion(t)
 	readySuggestion(t, r, p)
 	b := r.browserFixture
@@ -31,7 +31,7 @@ func TestWorkReviewSuggestionSingleNextStep(t *testing.T) {
 
 // Reproduce the gap between a scoped history read and the last SDK check.
 // History is separate from direct answers on a suggestion's own lease.
-func TestWorkLeaseSuggestionHistoryRechecksQuestionSwitch(t *testing.T) {
+func TestSuggestionLeaseHistoryRechecksQuestionSwitch(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	lease := buildSuggestion(t, r)

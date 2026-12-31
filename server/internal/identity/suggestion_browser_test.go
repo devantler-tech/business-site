@@ -43,7 +43,7 @@ func postSuggestionForm(t *testing.T, b *browserFixture, form url.Values, want i
 	}
 }
 
-func TestWorkApprovalSuggestionSettingsOnProject(t *testing.T) {
+func TestSuggestionApprovalSettingsOnProject(t *testing.T) {
 	r, p := newSuggestion(t)
 	b := r.browserFixture
 	suggestionCustomer(b, p)
@@ -84,7 +84,7 @@ func TestWorkApprovalSuggestionSettingsOnProject(t *testing.T) {
 	}
 }
 
-func TestWorkReviewSuggestionReadyAndHistory(t *testing.T) {
+func TestSuggestionReviewReadyAndHistory(t *testing.T) {
 	r, p := newSuggestion(t)
 	readySuggestion(t, r, p)
 	preview := suggestionState(t, r, p).Items[0].Preview

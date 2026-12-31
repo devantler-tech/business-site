@@ -84,7 +84,7 @@ func suggestionWindow() (*workLease, Principal) {
 	}, Principal{issuer: "https://workers.example.invalid", subject: "fictional-author"}
 }
 
-func TestWorkReviewSuggestionVerifiedPreview(t *testing.T) {
+func TestSuggestionReviewVerifiedPreview(t *testing.T) {
 	s := new(Foundation)
 	held, p := suggestionWindow()
 	key := installSuggestionFixture(t, s)
@@ -202,7 +202,7 @@ func TestWorkReviewSuggestionVerifiedPreview(t *testing.T) {
 	reject(t, raw)
 }
 
-func TestWorkLeaseDeliverySuggestionLiveRequiresApprovedChangeOnLatestProject(t *testing.T) {
+func TestSuggestionLeaseDeliveryLiveRequiresApprovedChangeOnLatestProject(t *testing.T) {
 	s := new(Foundation)
 	held, p := suggestionWindow()
 	preview := signedSuggestionPreview(t, s, p, held)
@@ -260,7 +260,7 @@ func TestWorkLeaseDeliverySuggestionLiveRequiresApprovedChangeOnLatestProject(t 
 	verify(t, good, "unreadable")
 }
 
-func TestWorkReviewSuggestionRequiresEveryClearanceAtBothSteps(t *testing.T) {
+func TestSuggestionReviewRequiresEveryClearanceAtBothSteps(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		remove func(*suggestionClearance)

@@ -12,7 +12,7 @@ import (
 
 // A suggestion borrows a feature ID so it can use the existing work queue.
 // Its preview belongs on the project, even when the customer knows the ID.
-func TestWorkLeaseSuggestionIsNotARequest(t *testing.T) {
+func TestSuggestionLeaseIsNotARequest(t *testing.T) {
 	r, p := newSuggestion(t)
 	ctx := t.Context()
 	event := readySuggestion(t, r, p)
@@ -114,7 +114,7 @@ func checkSuggestionIntake(t *testing.T, r *reportFixture, p Principal, feature,
 	}
 }
 
-func TestWorkLeaseDeliverySuggestionKeepsDeliveryReceipt(t *testing.T) {
+func TestSuggestionLeaseDeliveryKeepsDeliveryReceipt(t *testing.T) {
 	r, p := newSuggestion(t)
 	event := readySuggestion(t, r, p)
 	suggestionChoice(t, r, p, event, "accept", "")

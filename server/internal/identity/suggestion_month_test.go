@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestWorkLeaseStorageSuggestionMonthIsSharedByWorkspace(t *testing.T) {
+func TestSuggestionLeaseStorageMonthIsSharedByWorkspace(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	r.idle(t, "prepare a suggestion")

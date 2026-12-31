@@ -4,9 +4,9 @@ import "testing"
 
 // The activity page can be off after an operator paused work. Pauses
 // still apply to discovery and to items already accepted by a customer.
-func TestWorkLeaseClaimSuggestionPauseProject(t *testing.T)  { checkSuggestionPause(t, "project") }
-func TestWorkLeaseClaimSuggestionPauseCustomer(t *testing.T) { checkSuggestionPause(t, "customer") }
-func TestWorkLeaseClaimSuggestionPauseEveryone(t *testing.T) { checkSuggestionPause(t, "all") }
+func TestSuggestionLeaseClaimPauseProject(t *testing.T)  { checkSuggestionPause(t, "project") }
+func TestSuggestionLeaseClaimPauseCustomer(t *testing.T) { checkSuggestionPause(t, "customer") }
+func TestSuggestionLeaseClaimPauseEveryone(t *testing.T) { checkSuggestionPause(t, "all") }
 
 func checkSuggestionPause(t *testing.T, scope string) {
 	t.Helper()
@@ -42,7 +42,7 @@ func holdDiscovery(t *testing.T, r *reportFixture) (<-chan claimResult, func()) 
 }
 
 // The operator can pause all work from another project's page while a claim looks for an idea.
-func TestWorkLeaseClaimSuggestionPauseDuringDiscovery(t *testing.T) {
+func TestSuggestionLeaseClaimPauseDuringDiscovery(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	waiting, resume := holdDiscovery(t, r)
@@ -55,7 +55,7 @@ func TestWorkLeaseClaimSuggestionPauseDuringDiscovery(t *testing.T) {
 }
 
 // Both take the project lock, so a pause on the same project waits for the claim and then holds its work.
-func TestWorkLeaseClaimSuggestionPauseAfterDiscovery(t *testing.T) {
+func TestSuggestionLeaseClaimPauseAfterDiscovery(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	waiting, resume := holdDiscovery(t, r)
@@ -73,7 +73,7 @@ func TestWorkLeaseClaimSuggestionPauseAfterDiscovery(t *testing.T) {
 	r.idle(t, "the project is on hold")
 }
 
-func TestRetentionSuggestionNoticeAfterPause(t *testing.T) {
+func TestSuggestionRetentionNoticeAfterPause(t *testing.T) {
 	for _, step := range []string{"due", "reminder", "never sent", "later reminder"} {
 		t.Run(step, func(t *testing.T) {
 			r, _, _, send := suggestionMailFixture(t, "en")
