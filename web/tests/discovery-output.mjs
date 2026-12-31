@@ -168,7 +168,7 @@ export function assertServiceSharing(candidate) {
     // The sitemap check decides which pages this build must have.
     if (!page) continue;
     const elements = nodes(page);
-    const drawn = headings[`${locale}-${service}`]?.replace("\n"," ");
+    const drawn = headings[`${locale}-${service}`]?.replaceAll("\n"," ");
     assert.ok(drawn,`Public discovery service picture heading for ${localized}`);
     if (path === `/${service}/`) {
       const heading = elements.filter(node => node.tagName === "h1").flatMap(node => node.childNodes).map(node => "value" in node ? node.value : "").join("").trim();
