@@ -36,7 +36,12 @@ change() {
 range_is() {
   : >"$GITHUB_OUTPUT"
   bash -eo pipefail range
-  [[ "$(cat "$GITHUB_OUTPUT")" == "$1" ]]
+  local actual
+  actual="$(<"$GITHUB_OUTPUT")"
+  if [[ "$actual" != "$1" ]]; then
+    printf 'Release %s expected range output %q, got %q\n' "$VERSION" "$1" "$actual" >&2
+    return 1
+  fi
 }
 mkdir server
 change README.md
@@ -54,6 +59,19 @@ if VERSION=2.0.0 bash -eo pipefail range; then exit 1; fi
 VERSION=1.0.1 GITHUB_REF=refs/tags/v1.0.1
 change portal-copy.ts
 range_is portal=true
+git tag v1.0.1
+
+# The terms change qualifies even when the last commit only edits the README.
+mkdir -p src/components/business
+change src/components/business/legal-copy.ts
+change README.md
+git tag v1.0.2
+VERSION=1.0.2 GITHUB_REF=refs/tags/v1.0.2 range_is portal=true
+
+# Other copy in the same directory leaves the smoke test off.
+change src/components/business/business-copy.ts
+git tag v1.0.3
+VERSION=1.0.3 GITHUB_REF=refs/tags/v1.0.3 range_is ''
 
 # Reject unrelated runs and issue lookalikes. Update the same issue even after it was closed.
 export GITHUB_REPOSITORY=devantler-tech/business-site GITHUB_SERVER_URL=https://github.com
