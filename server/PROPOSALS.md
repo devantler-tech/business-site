@@ -243,7 +243,7 @@ A definite failure is tried again after one minute, later up to one hour. An unc
 never repeated. An email that no longer helps is not sent: the offer was withdrawn, replaced or
 answered, the request or workspace was closed, nobody has access, or three days have passed.
 The operator's page says whether the customer was emailed, and asks the operator to write when not.
-A failed email never blocks sharing. A portal without a mail sender, and practice requests, queue nothing.
+A failed email never blocks sharing. A portal without a mail sender queues nothing.
 
 ## Agent rules
 

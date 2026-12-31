@@ -209,13 +209,13 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Databehandleraftale', 'databehandleraftalen'],
   }, {
     filename: 'server/internal/identity/{operator_audit_labels.go,operator_api_test.go}',
-    words: ['aktivitet', 'beskrivelse', 'Gendan', 'invitationsformular', 'kundekonti', 'kundekonto', 'Omdøb', 'revisionshændelser', 'supportanmodning', 'tilgængeligt'],
+    words: ['aktivitet', 'beskrivelse', 'Gendan', 'invitationsformular', 'kundekonti', 'kundekonto', 'Omdøb', 'revisionshændelser', 'tilgængeligt'],
   }, {
     filename: 'server/internal/identity/operator_audit_search_test.go',
     words: ['Omdøb'],
   }, {
     filename: 'server/internal/identity/{operator_audit_labels.go,operator_audit_search_test.go}',
-    words: ['grundlag'],
+    words: ['grundlag', 'supportanmodning'],
   }, {
     filename: 'server/internal/identity/{request_revision.go,request_revision_test.go,web/requests.html}',
     words: ['ændringerne', 'Rediger'],
@@ -246,6 +246,9 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['foregår', 'testmiljø'],
+  }, {
+    filename: 'server/internal/identity/{company_workspace_entry_test.go,web/operator.html}',
+    words: ['testbetalinger'],
   }, {
     filename: 'server/internal/identity/company_stripe_browser_test.go',
     words: ['testbetaling'],

@@ -24,6 +24,8 @@ type Mailer interface {
 
 type mailer struct{ Mailer }
 
+func (s *Foundation) sender() *mailer { return s.mail.Load() }
+
 // mailLock makes one replica send each pass; others skip the tick.
 const mailLock = 1869820521
 

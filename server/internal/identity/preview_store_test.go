@@ -10,7 +10,7 @@ import (
 func TestOrdinaryRuntimeRefusesPracticeReceiptPrivileges(t *testing.T) {
 	b := newBrowserFixture(t)
 	ctx := t.Context()
-	if err := CheckPreviewReceiptRole(ctx, b.pool, false); err != nil {
+	if err := CheckPreviewReceiptRole(ctx, b.pool); err != nil {
 		t.Fatal("ordinary runtime was refused with its restricted grants", err)
 	}
 	migrator := migrationDB(t)
@@ -22,7 +22,7 @@ func TestOrdinaryRuntimeRefusesPracticeReceiptPrivileges(t *testing.T) {
 			t.Error("could not restore the disposable fixture's runtime grants", err)
 		}
 	})
-	if err := CheckPreviewReceiptRole(ctx, b.pool, false); !errors.Is(err, ErrDenied) {
+	if err := CheckPreviewReceiptRole(ctx, b.pool); !errors.Is(err, ErrDenied) {
 		t.Fatal("ordinary runtime with practice receipt privileges was accepted", err)
 	}
 }

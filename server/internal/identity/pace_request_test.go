@@ -7,8 +7,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func paceRequestFixture(t *testing.T) (*browserFixture, string) {
@@ -515,45 +513,6 @@ func submitPaceRequest(t *testing.T, b *browserFixture, order string) (url.Value
 		t.Fatalf("feature submission returned %d without a usable receipt", status)
 	}
 	return form, receipt
-}
-
-func checkPreviewPaceRequest(t *testing.T, b *browserFixture, demo *pgxpool.Pool, project string) {
-	t.Helper()
-	enablePaceRequestFixture(t, b)
-	var order string
-	if err := demo.QueryRow(t.Context(), `SELECT id FROM portal_orders WHERE request_id=$1`, project).Scan(&order); err != nil {
-		t.Fatal("read the fictional order", err)
-	}
-	for _, lang := range []string{"en", "da"} {
-		page := mustPage(t, b, "/requests/"+project+"?lang="+lang)
-		if !strings.Contains(page, `href="/requests/new?lang=`+lang+`&amp;project=`+project+`"`) {
-			t.Fatal("the customer view did not offer the project's own queue")
-		}
-		add := mustPage(t, b, "/requests/new?lang="+lang+"&project="+project)
-		if preselected := workNativeForm(t, add, "requests"); preselected.Get("project_order") != order || preselected.Get("product") != "website" {
-			t.Fatalf("the %s customer view did not preselect the project and its product", lang)
-		}
-	}
-	page := mustPage(t, b, "/requests/new?lang=en")
-	form := workNativeForm(t, page, "requests")
-	form.Set("project_order", order)
-	form.Del("request_addon") // The existing-project choice disables these checkboxes in the browser.
-	form.Set("product", "app")
-	form.Set("title", "Add appointment reminders")
-	form.Set("brief", "Let a fictional customer choose a reminder before an appointment.")
-	status, _, headers := b.request(http.MethodPost, "/requests", form, b.site.URL)
-	if status != http.StatusSeeOther {
-		t.Fatalf("the customer view refused its own feature request: %d", status)
-	}
-	receipt := mustPage(t, b, headers.Get("Location"))
-	if !strings.Contains(receipt, "Feature request received") || !strings.Contains(receipt, "Add appointment reminders") {
-		t.Fatal("the fictional customer receipt did not show the feature request")
-	}
-	var selected string
-	if err := demo.QueryRow(t.Context(), `SELECT project_order_id FROM portal_requests
- WHERE client_id=$1 AND submission_key=$2`, previewWorkspace, form.Get("submission_key")).Scan(&selected); err != nil || selected != order {
-		t.Fatal("the fictional feature did not preserve the exact order in the preview store", err)
-	}
 }
 
 func TestPaceRequestReceiptExplainsWhenWorkCanStart(t *testing.T) {

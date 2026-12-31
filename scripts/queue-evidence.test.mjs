@@ -36,7 +36,7 @@ function records() {
     "build-docs", "test-svelte-company", "test-docs-audit-wrapper", "test-docs-npm-toolchain", "drift-check-active-projects",
     "test-repository-contracts", "test-portal-quality", "test-portal-identity", "test-tenant-admission",
     "test-portal-accessibility", "test-portal-flows (billing)", "test-portal-flows (flows)",
-    "test-portal-flows (operator)", "test-portal-flows (preview)",
+    "test-portal-flows (operator)", "test-portal-flows (journeys)",
     "test-portal-flows (access)", "test-portal-flows (orders)", ...skipped,
   ].map((name, i) => ({
     ...step(name), id: i + 1, run_id: 11, run_attempt: 1, workflow_name: "CI", head_sha: source, head_branch: branch,

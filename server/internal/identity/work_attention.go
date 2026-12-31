@@ -18,7 +18,7 @@ func (stop inboxStop) Label(lang string) string {
 }
 
 func (s *Foundation) readInboxStops(ctx context.Context, p Principal) ([]inboxStop, error) {
-	if !s.canAnswerWork(p) || !s.workQueueReady(ctx) || p.issuer == previewQuoteIssuer {
+	if !s.canAnswerWork(p) || !s.workQueueReady(ctx) {
 		return nil, nil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestDisplayTitle+`,s.reason,q.project_order_id IS NOT NULL,s.task<>''

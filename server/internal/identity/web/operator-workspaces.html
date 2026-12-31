@@ -50,7 +50,6 @@
   {{else if eq .View "cleanup"}}{{template "operator-stale-workspaces" .}}
   {{else if eq .View "cleanup-confirm"}}{{template "operator-cleanup-confirm" .}}
   {{else if eq .View "new"}}{{template "operator-workspace-create" .}}
-  {{else if eq .View "support"}}{{template "operator-workspace-support" .}}
   {{else}}{{template "operator-workspace-list" .}}{{end}}
 {{end}}
 
@@ -248,7 +247,6 @@
 <div class="operator-detail-bar">
   {{template "operator-back-to-workspaces" .}}
   <div class="operator-actions">
-    {{if and .SupportAvailable .SupportMembers}}<a class="operator-secondary" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=support">{{if eq .Lang "da"}}Se som kunde{{else}}View as customer{{end}}</a>{{end}}
     {{if .Detail.Manageable}}
     <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=pace-usage">{{if eq .Lang "da"}}Pace-forbrug{{else}}Pace usage{{end}}</a>
     {{if .ProjectsEnabled}}<a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=start-project">{{if eq .Lang "da"}}Start projekt{{else}}Start project{{end}}</a>{{end}}
@@ -391,30 +389,6 @@
   </div>
 </section>
 {{end}}
-{{end}}
-
-{{define "operator-workspace-support"}}
-<section class="operator-panel operator-workspace-form" aria-labelledby="workspace-support">
-  <div class="operator-panel-heading">
-    <h2 id="workspace-support">{{if eq .Lang "da"}}Supportvisning{{else}}Support view{{end}}</h2>
-    {{template "operator-back-to-workspace" .}}
-  </div>
-  <form data-consent class="operator-form" method="post" action="{{root}}/operator/support?lang={{.Lang}}">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <input type="hidden" name="workspace" value="{{.Detail.ID}}">
-    <div><label for="support-member">{{if eq .Lang "da"}}Kunde{{else}}Customer{{end}}</label>
-      <select id="support-member" name="subject" required>
-        <option value="">{{if eq .Lang "da"}}Vælg en kunde{{else}}Choose a customer{{end}}</option>
-        {{range .Detail.Members}}{{if and (eq .Role "client") (not .Revoked)}}<option value="{{.Subject}}">{{.Person.Name}}{{if .Person.Email}} ({{.Person.Email}}){{end}}</option>{{end}}{{end}}
-      </select></div>
-    <div><label for="support-case">{{if eq .Lang "da"}}Reference til sag{{else}}Support case reference{{end}}</label>
-      <input id="support-case" name="case" type="text" maxlength="15" pattern="CASE-[0-9]{4,10}" placeholder="CASE-1234" required></div>
-    <label><input name="confirmed" type="checkbox" value="yes" required>
-      {{if eq .Lang "da"}}Jeg har dokumenteret kundens ønske om hjælp.{{else}}I have documented the client’s request for support.{{end}}</label>
-    {{template "consent-hint" .Lang}}
-    <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Vis kundeportal{{else}}View client portal status{{end}}</button>
-  </form>
-</section>
 {{end}}
 
 {{define "operator-back-to-workspaces"}}

@@ -27,7 +27,7 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 		{name: "card only", card: true, show: true},
 		{name: "both with hosting", invoice: true, card: true, monthly: true, show: true},
 		{name: "monthly card only", card: true, monthly: true, show: true, change: func(p *requestPageData) { p.SharedProposal.OneTimeMinor = 0 }},
-		{name: "practice card with hosting", card: true, monthly: true, show: true, change: func(p *requestPageData) { p.ClientPreview = true }},
+		{name: "card with hosting", card: true, monthly: true, show: true},
 		{name: "no collection method"},
 		{name: "billing disabled", invoice: true, change: func(p *requestPageData) { p.BillingEnabled = false }},
 		{name: "agreement unavailable", invoice: true, change: func(p *requestPageData) { p.OrderTerms = nil }},

@@ -253,7 +253,7 @@ func (s *Foundation) EnableEUSales(api VATChecker) error {
 }
 
 func (s *Foundation) euSalesReady(ctx context.Context) bool {
-	if s.vatChecker() == nil || !s.cardBillingReady(ctx) {
+	if s.vatChecks.Load() == nil || !s.cardBillingReady(ctx) {
 		return false
 	}
 	enabled, err := s.flags.BooleanValue(ctx, "portal-eu-sales", false, openfeature.NewEvaluationContext("", nil))
@@ -283,7 +283,7 @@ func (s *Foundation) saleFor(ctx context.Context, client string) (saleVAT, error
 		return sale, nil
 	}
 	sale.Number = number
-	answer, err := s.vatChecker().check(ctx, number)
+	answer, err := s.vatChecks.Load().check(ctx, number)
 	if err != nil {
 		return sale, err
 	}
