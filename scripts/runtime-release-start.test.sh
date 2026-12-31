@@ -316,16 +316,18 @@ only_verified_ci_and_source_signal() {
 
   CI_RUN_REQUEST_FAIL=true expect select ''
   CI_RUN_BODY='not JSON' expect select ''
-  for edit in '.id=48' '.head_sha=$other' '.head_branch="other"' '.event="pull_request"' \
+  CI_RUN_BODY="$(jq -c --arg other "$previous_sha" '.head_sha=$other' <<<"$run")" expect select ''
+  for edit in '.id=48' '.head_branch="other"' '.event="pull_request"' \
     '.path=".github/workflows/other.yaml"' '.status="in_progress"' '.conclusion="failure"' 'del(.path)'; do
-    CI_RUN_BODY="$(jq -c --arg other "$previous_sha" "$edit" <<<"$run")" expect select ''
+    CI_RUN_BODY="$(jq -c "$edit" <<<"$run")" expect select ''
   done
 
   COMMIT_REQUEST_FAIL=true expect select ''
   COMMIT_BODY='not JSON' expect select ''
-  for edit in '.sha=$other' '.commit.verification.verified=false' \
+  COMMIT_BODY="$(jq -c --arg other "$previous_sha" '.sha=$other' <<<"$commit")" expect select ''
+  for edit in '.commit.verification.verified=false' \
     '.commit.verification.verified="true"' 'del(.commit.verification)'; do
-    COMMIT_BODY="$(jq -c --arg other "$previous_sha" "$edit" <<<"$commit")" expect select ''
+    COMMIT_BODY="$(jq -c "$edit" <<<"$commit")" expect select ''
   done
 
   : >calls

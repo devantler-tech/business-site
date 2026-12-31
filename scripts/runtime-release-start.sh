@@ -42,13 +42,13 @@ report_platform_wait() {
     [[ "$entry" == '100644 blob '* ]] &&
     git cat-file blob "$GITHUB_SHA:$policy" | cmp -s - <(printf 'enabled\n') &&
     gh api "repos/$repo/actions/runs/$ci_run_id" |
-      jq -se --arg sha "$GITHUB_SHA" --argjson id "$ci_run_id" '
+    jq -se --arg sha "$GITHUB_SHA" --argjson id "$ci_run_id" '
         length==1 and (.[0] | .id==$id and .head_sha==$sha and .head_branch=="main" and
           .event=="push" and .path==".github/workflows/ci.yaml" and
           .status=="completed" and .conclusion=="success")
       ' >/dev/null &&
     gh api "repos/$repo/commits/$GITHUB_SHA" |
-      jq -se --arg sha "$GITHUB_SHA" '
+    jq -se --arg sha "$GITHUB_SHA" '
         length==1 and (.[0] | .sha==$sha and .commit.verification.verified==true)
       ' >/dev/null &&
     tip="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" &&
