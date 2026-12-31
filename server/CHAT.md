@@ -95,13 +95,13 @@ The [platform rollout](https://github.com/devantler-tech/platform/issues/9246) c
 the confined settings projection. The platform supplies `PORTAL_CHAT_CONNECTION`
 as one JSON object:
 
-| Field | Value |
-| --- | --- |
-| `endpoint` | Address of the Mattermost server, without a path |
-| `agent` | Address of the `portal-chat` agent. Leave it out to run chat without AI help |
-| `team`, `owner`, `bridge`, `announcements` | Mattermost IDs |
-| `workspaces` | `ActivePortalWorkspaces` |
-| `token` | The bridge account's token |
+| Field                                      | Value                                                                        |
+|--------------------------------------------|------------------------------------------------------------------------------|
+| `endpoint`                                 | Address of the Mattermost server, without a path                             |
+| `agent`                                    | Address of the `portal-chat` agent. Leave it out to run chat without AI help |
+| `team`, `owner`, `bridge`, `announcements` | Mattermost IDs                                                               |
+| `workspaces`                               | `ActivePortalWorkspaces`                                                     |
+| `token`                                    | The bridge account's token                                                   |
 
 Both addresses need HTTPS, except for a service inside the cluster. The portal
 refuses the whole object when a field is wrong and runs without chat. The object
