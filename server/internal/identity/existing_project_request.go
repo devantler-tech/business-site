@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words flyttet holde virke
+
 import (
 	"net/http"
 	"net/url"

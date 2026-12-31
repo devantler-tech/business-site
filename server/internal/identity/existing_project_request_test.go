@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words fiktiv holde kunderne udbyder virke
+
 import (
 	"net/http"
 	"net/url"
