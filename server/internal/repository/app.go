@@ -120,6 +120,9 @@ func (a *App) send(ctx context.Context, method, address, authorization string, b
 	}
 	req.Header.Set("Accept", "application/vnd.github+json, application/json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
 	}

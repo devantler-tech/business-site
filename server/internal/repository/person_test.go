@@ -52,6 +52,9 @@ func (v *visitor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if call != "POST /login/oauth/access_token" && call != "DELETE /applications/Iv23fixture/token" && r.Header.Get("Authorization") != "Bearer "+personToken {
 		v.t.Errorf("%s was called without the person's authorization", call)
 	}
+	if r.Method != http.MethodGet && r.Header.Get("Content-Type") != "application/json" {
+		v.t.Errorf("%s doesn't say that it sends JSON", call)
+	}
 	var answer any
 	switch call {
 	case "POST /login/oauth/access_token":
@@ -223,7 +226,9 @@ func TestChoicesEndsTheAuthorization(t *testing.T) {
 	v, app, signIn := newVisitor(t)
 	v.brokenOff = true
 	v.refused(t, app, signIn, StepPerson, 1)
-	v, app, signIn = newVisitor(t)
-	v.endings = []int{http.StatusBadGateway, http.StatusBadGateway}
-	v.refused(t, app, signIn, StepRevoke, 2)
+	for _, refusal := range []int{http.StatusBadGateway, http.StatusUnprocessableEntity} {
+		v, app, signIn = newVisitor(t)
+		v.endings = []int{refusal, refusal}
+		v.refused(t, app, signIn, StepRevoke, 2)
+	}
 }

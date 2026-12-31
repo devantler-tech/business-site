@@ -180,10 +180,10 @@ func (a *App) pages(ctx context.Context, token, path string, read func(json.RawM
 	return StepRepositories
 }
 
-// endSignIn ends the person's authorization for this one visit. GitHub answers 404 or 422
-// for one that no longer works.
+// endSignIn ends the person's authorization for this one visit. GitHub answers 404 for
+// one that no longer works. A refusal of the request confirms nothing.
 func (a *App) endSignIn(ctx context.Context, signIn SignIn, token string) bool {
-	return a.untilEnded(ctx, []int{http.StatusNoContent, http.StatusNotFound, http.StatusUnprocessableEntity}, func(ctx context.Context) (int, error) {
+	return a.untilEnded(ctx, []int{http.StatusNoContent, http.StatusNotFound}, func(ctx context.Context) (int, error) {
 		return a.call(ctx, http.MethodDelete, "/applications/"+a.client+"/token", basic(a.client, signIn.Secret),
 			map[string]string{"access_token": token}, nil)
 	})
