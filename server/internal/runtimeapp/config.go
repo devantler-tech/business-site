@@ -43,6 +43,7 @@ type Config struct {
 	customers       customerDirectoryConfig
 	codeIdentity    string // the file with the identity that the token broker takes
 	customerRemoval customerRemovalConfig
+	customerApp     string // the file with our public GitHub App
 	// Machine policy contains public identities and action grants, never credentials.
 	agentAudience, agentSubjects string
 	workerSubjects, workProofKey string
@@ -217,6 +218,10 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, ErrConfig
 	}
+	customerApp, err := readCustomerAppFile(getenv, customers, profile)
+	if err != nil || (count == 0 && customerApp != "") {
+		return Config{}, ErrConfig
+	}
 	codeIdentity := getenv("PORTAL_PROJECT_CODE_IDENTITY_PROJECTION_FILE")
 	if codeIdentity != "" && (count == 0 || !filepath.IsAbs(codeIdentity)) {
 		return Config{}, ErrConfig
@@ -348,6 +353,10 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		return nil, closed, ErrConfig
 	}
 	if err := linkProjectCode(foundation, c.codeIdentity); err != nil {
+		pool.Close()
+		return nil, closed, ErrConfig
+	}
+	if err := linkCustomerRepositories(foundation, c.customers, c.customerApp); err != nil {
 		pool.Close()
 		return nil, closed, ErrConfig
 	}

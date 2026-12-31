@@ -653,6 +653,7 @@
     "hardlinks",
     "pollable",
     "contactintegration",
+    "customerapp",
     "customeridentity",
     "ZITADEL",
     "masterkeyFile",

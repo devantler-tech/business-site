@@ -29,7 +29,7 @@ required for a changed baseline, bind the change too. This file does not repeat 
 | Customer identity: `cmd/customer-identity-*`, sign-in, sessions, operators, `portal-identity` | [CUSTOMER-IDENTITY.md](CUSTOMER-IDENTITY.md#agent-rules)       |
 | Contact confirmation, `portal-contact-verification`                                           | [CONTACTS.md](CONTACTS.md#agent-rules)                         |
 | Project requests and operator triage, `portal-requests` and `portal-triage`                   | [REQUESTS.md](REQUESTS.md#agent-rules)                         |
-| Connected customer repositories, `internal/repository`                                        | [REPOSITORIES.md](REPOSITORIES.md#agent-rules)                 |
+| Connected customer repositories, `internal/repository` and `internal/customerapp`              | [REPOSITORIES.md](REPOSITORIES.md#agent-rules)                 |
 | Draft proposals, sharing and client acceptance                                                | [PROPOSALS.md](PROPOSALS.md#agent-rules)                       |
 | Work approvals, and the retired invoice and credit evidence                                   | [WORK-APPROVALS.md](WORK-APPROVALS.md#agent-rules)             |
 | Orders, billing, card payments, withdrawal, order emails and the retention purge              | [BILLING.md](BILLING.md#agent-rules)                           |

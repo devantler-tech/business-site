@@ -5,6 +5,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -39,6 +40,10 @@ func (f *fakeRepositories) Account(context.Context, string) (int64, error) {
 		f.during()
 	}
 	return f.account, f.accountErr
+}
+
+func (*fakeRepositories) Message(body io.Reader, headers http.Header) (repository.InstallationWebhook, error) {
+	return repository.ReadInstallationWebhook(body, headers, []byte(madeUpWebhookSecret))
 }
 
 func (f *fakeRepositories) Choices(_ context.Context, code string, person, installation int64) ([]repository.Choice, error) {

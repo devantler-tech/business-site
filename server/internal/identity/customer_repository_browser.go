@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -49,6 +50,8 @@ type CustomerRepositories interface {
 	Choices(ctx context.Context, code string, person, installation int64) ([]repository.Choice, error)
 	// Names are what GitHub calls these repositories of one installation now.
 	Names(ctx context.Context, installation, owner int64, repositories []int64) (map[int64]string, error)
+	// Message is what GitHub sent about an installation, once its signature is checked.
+	Message(body io.Reader, headers http.Header) (repository.InstallationWebhook, error)
 }
 
 // LinkCustomerRepositories supplies the App before serving. Without it there is no page.

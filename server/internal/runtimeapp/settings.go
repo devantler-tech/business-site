@@ -65,6 +65,8 @@ var projectedPortalSettings = []string{
 	"PORTAL_ZITADEL_URL", "PORTAL_ZITADEL_ORG_ID", "PORTAL_ZITADEL_TOKEN_PROJECTION_FILE",
 	// The token that reads project repositories stays in its own rotating projection.
 	"PORTAL_PROJECT_CODE_IDENTITY_PROJECTION_FILE",
+	// Our public GitHub App for customers' repositories.
+	"PORTAL_GITHUB_APP_PROJECTION_FILE",
 	// Permanent removal reads its own confined identity and journal projections.
 	"PORTAL_ACCOUNT_REMOVAL_GUARD_PROJECTION_FILE", "PORTAL_ACCOUNT_REMOVAL_WRITER_PROJECTION_FILE",
 	"PORTAL_ACCOUNT_REMOVAL_JOURNAL_PROJECTION_FILE",
