@@ -496,6 +496,36 @@ function assertPublisher(w) {
   }
 }
 
+test('a registry that is a moment behind does not fail the publication', () => {
+  const folder = mkdtempSync(path.join(realpathSync(tmpdir()), 'registry-retry-'));
+  try {
+    // The command fails until its third call.
+    const publish = (works, delays) => {
+      const calls = path.join(folder, `calls-${works}`);
+      const result = spawnSync('bash', ['scripts/registry-retry.sh', 'bash', '-c',
+        'echo "$2" >> "$0"; test "$(wc -l < "$0")" -ge "$1" || { echo "blob unknown to registry" >&2; exit 7; }; echo done',
+        calls, String(works), 'one argument'], {
+        encoding: 'utf8', env: { PATH: process.env.PATH, REGISTRY_RETRY_DELAYS: delays }, timeout: 10000,
+      });
+      return { ...result, calls: readFileSync(calls, 'utf8').trim().split('\n') };
+    };
+    const late = publish(3, '0 0 0 0');
+    assert.equal(late.status, 0, late.stderr);
+    assert.equal(late.stdout, 'done\n');
+    assert.deepEqual(late.calls, ['one argument', 'one argument', 'one argument']);
+    const never = publish(9, '0 0');
+    assert.equal(never.status, 7, 'A registry that never answers must fail the run.');
+    assert.equal(never.calls.length, 3);
+    assert.match(never.stderr, /blob unknown to registry\n$/);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+  const source = readFileSync('.github/workflows/ci.yaml', 'utf8');
+  const registry = source.split('\n').filter(line => /^\s*[^#\s].*\b(docker push|cosign (sign|attest|verify|verify-attestation)) /.test(line));
+  assert.equal(registry.length, 5);
+  for (const line of registry) assert.match(line, /^\s+bash scripts\/registry-retry\.sh /);
+});
+
 test('publication accepts only successful same-repository main push CI and tests its exact image', async () => {
   const yaml = await import('js-yaml');
   const w = yaml.load(readFileSync('.github/workflows/ci.yaml', 'utf8'));
