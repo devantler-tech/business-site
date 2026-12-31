@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words projekt venter dit svar mangler kan arbejde videre klar gennemgang noget leveret fortælle hvordan fungerer deler
+// cspell:words projekt venter dit svar mangler kan arbejde videre klar gennemgang noget leveret fortælle hvordan fungerer deler domæne virker hjemmeside åbner eget både uden skal ikke gøre mere
 
 import (
 	"context"
@@ -16,6 +16,10 @@ const progressMailBatch = 20
 // deliveryMailEvent is the event of the email about a delivery. A project has one
 // delivery, and the revisions of the shared status start at 1.
 const deliveryMailEvent = 0
+
+// domainMailKind is the email about a domain whose names both work. Its event is the
+// negative revision of the saved domain.
+const domainMailKind = "domain-works"
 
 // progressMail tells a customer that their project needs them. It carries nothing
 // from the project: the customer signs in to read it.
@@ -42,6 +46,10 @@ var progressMailTexts = map[string]map[string][2]string{
 		"en": {"Part of your project is delivered", "Part of your project is delivered. Sign in to the portal to see it and tell us how it works for you."},
 		"da": {"En del af dit projekt er leveret", "En del af dit projekt er leveret. Log ind i portalen for at se det og fortælle os, hvordan det fungerer."},
 	},
+	domainMailKind: {
+		"en": {"Your domain works", "Your website now opens at your own domain, with and without www. You don’t have to do anything else. Sign in to the portal to see it."},
+		"da": {"Dit domæne virker", "Din hjemmeside åbner nu på dit eget domæne, både med og uden www. Du skal ikke gøre mere. Log ind i portalen for at se det."},
+	},
 }
 
 // queueProgressMail queues the email in the transaction that changes the project. A
@@ -58,8 +66,8 @@ func (s *Foundation) queueProgressMail(ctx context.Context, tx pgx.Tx, request, 
 }
 
 // progressMailQueue leaves out an email that would no longer help: the status moved
-// on, the customer answered it, the project was delivered, the order was withdrawn or
-// three days have passed.
+// on, the customer answered it, the project was delivered, the order was withdrawn, the
+// operator saved another domain or three days have passed.
 // A delivery is not announced after the email that the project is complete and its
 // Pace starts.
 func (s *Foundation) progressMailQueue() requestMailQueue {
@@ -68,6 +76,7 @@ func (s *Foundation) progressMailQueue() requestMailQueue {
  OR (q.event>0 AND (EXISTS (SELECT 1 FROM portal_project_progress p WHERE p.request_id=q.request_id AND p.revision>q.event)
   OR EXISTS (SELECT 1 FROM portal_project_progress_answers a WHERE a.request_id=q.request_id AND a.revision=q.event)
   OR EXISTS (SELECT 1 FROM portal_project_handoffs h WHERE h.request_id=q.request_id)))
+ OR (q.event<0 AND NOT EXISTS (SELECT 1 FROM portal_hosted_domains d WHERE d.request_id=q.request_id AND d.revision=-q.event))
  OR (q.event=0 AND EXISTS (SELECT 1 FROM portal_orders o JOIN portal_order_pace_choices c ON c.order_id=o.id
   JOIN portal_order_completions x ON x.order_id=o.id JOIN portal_pace_agreements p ON p.order_id=o.id AND p.accepted_at>=x.completed_at
   WHERE o.request_id=q.request_id)))`}
@@ -85,9 +94,12 @@ func (item progressMail) mail() requestMail {
 }
 
 func (item progressMail) message(portal, to string) mail.Message {
-	text := progressMailTexts[item.Kind][item.Lang]
+	text, place := progressMailTexts[item.Kind][item.Lang], "#project-progress"
+	if item.Kind == domainMailKind {
+		place = "#hosted-website"
+	}
 	return mail.Message{ID: "progress-" + item.Request + "-" + strconv.FormatInt(item.Event, 10), To: to, Subject: text[0],
-		Body: text[1] + "\n\n" + portal + "/requests/" + item.Request + "?lang=" + item.Lang + "#project-progress\n\n" + mailContact(item.Lang) + "\n"}
+		Body: text[1] + "\n\n" + portal + "/requests/" + item.Request + "?lang=" + item.Lang + place + "\n\n" + mailContact(item.Lang) + "\n"}
 }
 
 // readProgressMail says how the email about the current status or the delivery went.

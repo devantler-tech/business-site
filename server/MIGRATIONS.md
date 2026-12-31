@@ -1286,3 +1286,10 @@ Apply v162 after v161 and before deploying the runtime. `portal_hosted_domains` 
 latest check and one state for each name, with and without `www`. Existing domains start unchecked.
 The runtime may update these three columns beside `domain`. An older release ignores them, so it can
 run again without a change to the store.
+
+## v163 emails the customer when their domain works
+
+Apply v163 after v162 and before deploying the runtime. Each saved domain gets a revision, and
+`portal_progress_mails` accepts one more kind of email, `domain-works`, with a negative event. Existing
+rows keep their event and kind. An older release has no text for that kind, so let its queued rows be
+sent or mark them `declined` before going back to one.
