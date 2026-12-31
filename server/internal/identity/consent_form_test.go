@@ -83,14 +83,11 @@ func TestEveryDeletionIsRed(t *testing.T) {
 	if found < 12 || held != 4 {
 		t.Fatalf("examined only %d deletions and %d typed texts", found, held)
 	}
+	t.Run("revocations ask first", func(t *testing.T) { checkRevocationsAskFirst(t, pages) })
 }
 
 // A withdrawal can't be undone, so its form lies behind a line that is opened first. That works without JavaScript.
-func TestEveryRevocationAsksFirst(t *testing.T) {
-	pages, err := fs.Glob(browserFiles, "web/*.html")
-	if err != nil {
-		t.Fatal(err)
-	}
+func checkRevocationsAskFirst(t *testing.T, pages []string) {
 	form := regexp.MustCompile(`<form method="post" action="[^"]*revo(?:ke|cations)[^"]*">`)
 	found := 0
 	for _, page := range pages {
