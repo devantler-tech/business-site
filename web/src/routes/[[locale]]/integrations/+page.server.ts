@@ -13,7 +13,7 @@ export const load: PageServerLoad = ({ params }) => {
   return {
     locale,
     offer,
-    ...publishedOfferOf(locale, "service"),
+    ...publishedOfferOf(locale, "service", { route: "integrations", title: offer.title, intro: offer.intro }),
     pricingHref: `${home}#offer-service`,
     exampleHref: business.bookkeeperCaseEnabled ? `${home}projects/#bookkeeper-integration` : null,
     example: business.integrationExampleEnabled ? { href: `${home}integrations/example/`, title: integrationExampleCopy[locale].link } : null,

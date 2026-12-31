@@ -20,7 +20,8 @@ See the [Svelte-only decision](docs/adr/0027-svelte-only-public-build.md).
 
 ## Run the site locally
 
-Install Git, Bash, Node 24, npm 11 and `jq` (the build runs JSON-based fixture checks).
+Install Git, Bash, Node 26 (26.15.1 or later), npm 11 and `jq` for the build's JSON-based
+fixture checks. CI uses the Node version pinned in [`.node-version`](.node-version).
 From the directory where you want your checkout:
 
 ```sh

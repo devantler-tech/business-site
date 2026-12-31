@@ -2,6 +2,7 @@ import readings from 'virtual:journal-reading'
 import { business } from '#lib/business.server.ts'
 import { offerInquiryCopy } from '../../../src/components/business/offer-inquiry-copy'
 import { formatDkk, launchSetupOf } from '../../../src/components/business/business-copy'
+import { serviceStructuredData, type ServicePage } from '../../../src/components/business/structured-data'
 
 export interface PublishedPrice {
   starting: string
@@ -18,27 +19,36 @@ export interface PublishedPrice {
 }
 
 /** Everything an offer page says about price and scope, read from the same offer as its homepage card. */
-export function publishedOfferOf (locale: 'en' | 'da', id: 'website' | 'app' | 'service'): { includes: readonly string[], boundary: string, price: PublishedPrice } {
+export function publishedOfferOf (locale: 'en' | 'da', id: 'website' | 'app' | 'service', page?: ServicePage) {
   const t = business.copy[locale]
   const index = business.offers.findIndex(offer => offer.id === id)
   const { setup, monthly } = business.offers[index]
   const { includes, boundary } = t.offerCopy[index]
+  const launch = launchSetupOf(setup)
+  const price: PublishedPrice = {
+    starting: t.starting,
+    vatMarker: business.vatMarker(locale),
+    normalLabel: business.normalPriceLabel(locale),
+    normal: formatDkk(locale, setup),
+    launchOffered: business.launchOffered,
+    launchLabel: t.launchLabel,
+    launch: formatDkk(locale, launch),
+    hostingLabel: t.monthly,
+    hosting: `${formatDkk(locale, monthly)} ${t.perMonth}`,
+    hostingExcluded: t.hostingExcluded,
+    launchNote: business.launchNote(locale)
+  }
   return {
     includes,
     boundary,
-    price: {
-      starting: t.starting,
-      vatMarker: business.vatMarker(locale),
-      normalLabel: business.normalPriceLabel(locale),
-      normal: formatDkk(locale, setup),
-      launchOffered: business.launchOffered,
-      launchLabel: t.launchLabel,
-      launch: formatDkk(locale, launchSetupOf(setup)),
-      hostingLabel: t.monthly,
-      hosting: `${formatDkk(locale, monthly)} ${t.perMonth}`,
-      hostingExcluded: t.hostingExcluded,
-      launchNote: business.launchNote(locale)
-    }
+    price,
+    ...(page && { structuredData: serviceStructuredData({
+      ...page,
+      locale,
+      project: { name: price.normalLabel, price: setup },
+      hosting: { name: price.hostingLabel.replace(/:$/, ''), price: monthly },
+      launch: price.launchOffered ? { name: price.launchLabel, price: launch, description: price.launchNote } : undefined
+    }) })
   }
 }
 

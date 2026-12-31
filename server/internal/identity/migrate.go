@@ -468,6 +468,9 @@ var orderWorkStartSchema string
 //go:embed operator-wait-timing.sql
 var operatorWaitTimingSchema string
 
+//go:embed operator-request-wait-timing.sql
+var operatorRequestWaitTimingSchema string
+
 //go:embed pace-queue-candidates.sql
 var paceQueueCandidateFactsSchema string
 
@@ -861,7 +864,7 @@ var runtimeGrants = []string{
 	"SELECT,INSERT ON portal_suggestion_events",
 	"EXECUTE ON FUNCTION " + paceReleaseFunctions,
 	"EXECUTE ON FUNCTION " + orderWorkStartFunction,
-	"EXECUTE ON FUNCTION " + operatorWaitTimingFunction,
+	"EXECUTE ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction,
 	"EXECUTE ON FUNCTION " + projectFeedbackFunction,
 	"EXECUTE ON FUNCTION " + projectCodeFunction,
 	"EXECUTE ON FUNCTION " + projectCollectionFunction,
@@ -905,6 +908,8 @@ const paceReviewFunctions = "public.portal_pace_review_state(text,text,text,uuid
 const paceReleaseFunctions = "public.portal_pace_release_state(text,text,text,uuid),public.portal_release_pace_feature(text,text,text,uuid,bigint,integer,text,text),public.portal_pace_work_facts(text,timestamptz),public.portal_pace_read_revision(text)"
 const orderWorkStartFunction = "public.portal_order_work_start(text,text,text,text,text,uuid)"
 const operatorWaitTimingFunction = "public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid)"
+const operatorRequestWaitMinutesFunction = "public.portal_operator_request_wait_minutes(text,text,text,text,text,uuid)"
+const completedOperatorWaitsFunction = "public.portal_completed_operator_waits(text,text,timestamptz,timestamptz)"
 const projectHandoffReadyAtFunction = "public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)"
 const projectFeedbackFunction = "public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)"
 const projectCodeFunction = "public.portal_project_code(text,text,text,text,uuid)"
@@ -947,13 +952,14 @@ var workLeaseFunctions = []string{
 	"public.portal_lock_work_slot(text,text,text,text)",
 }
 
-// Cleanup helpers have the same privilege rules but do not participate
+// Other helpers have the same privilege rules but do not participate
 // in lease eligibility. The queue checks only its actual read set.
 var ownerOnlyFunctions = slices.Concat(workLeaseFunctions, deletionInternals, []string{
 	"public.portal_project_inventory_v165()",
 	"public.portal_require_revision_author()",
 	"public.portal_suggestion_pending(text)",
 	"public.portal_suggestions_closed()",
+	completedOperatorWaitsFunction,
 })
 
 // errRuntimeRole hides which eligibility condition a named web role failed.
@@ -1059,11 +1065,11 @@ func orderedMigrations() []string {
 	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration())
 }
 
-// SuggestionVersionsReady checks that v165 follows the v164 project editor.
-func SuggestionVersionsReady() bool { return len(beforeSuggestions()) == 166 }
+// SuggestionVersionsReady checks that suggestions follow the version that totals operator waits.
+func SuggestionVersionsReady() bool { return len(beforeSuggestions()) == 167 }
 
 func beforeSuggestions() []string {
-	return append(beforeArchives(), archiveMigration(), projectDeletionSchema, editMigration())
+	return append(beforeArchives(), archiveMigration(), projectDeletionSchema, editMigration(), operatorRequestWaitTimingSchema)
 }
 
 func beforeArchives() []string {
@@ -1187,7 +1193,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON portal_suggestion_events FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReleaseFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + orderWorkStartFunction + " FROM " + grantee,
-		"REVOKE ALL ON FUNCTION " + operatorWaitTimingFunction + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectFeedbackFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectCodeFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectCollectionFunction + " FROM " + grantee,

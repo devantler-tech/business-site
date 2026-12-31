@@ -92,6 +92,7 @@ type projectProgressPage struct {
 	Confirmable         *projectHandoffCandidate
 	Status              projectQueueStatus
 	customerWaitMinutes *int64
+	operatorWaitMinutes *int64
 	Repository          string // where the project is built
 	ContentStatus       string // the operator's inventory, empty when unavailable
 	ContentRevision     int64
@@ -327,11 +328,14 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 		return projectProgressPage{}, err
 	}
 	actor := review.viewer
+	// An agent view can borrow an operator membership. The wait total is for a signed-in operator.
 	err = review.tx.QueryRow(review.ctx, `SELECT public.portal_order_work_start($1,$2,$3,$4,$5,$6::uuid),
  (SELECT floor(extract(epoch FROM sum(w.ends_at-w.starts_at))/60)::bigint
   FROM portal_orders o CROSS JOIN LATERAL `+recordedCustomerWaits+` w
-  WHERE (o.id,o.request_id,o.client_id)=($1,$2,$3) AND w.ends_at<=statement_timestamp())`,
-		orderID, id, review.client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&page.FirstWorkAt, &page.customerWaitMinutes)
+  WHERE (o.id,o.request_id,o.client_id)=($1,$2,$3) AND w.ends_at<=statement_timestamp()),
+ CASE WHEN $7::boolean THEN public.portal_operator_request_wait_minutes($1,$2,$3,$4,$5,$6::uuid) END`,
+		orderID, id, review.client, actor.Issuer, actor.Subject, actor.Incarnation, p.viewer == nil).
+		Scan(&page.FirstWorkAt, &page.customerWaitMinutes, &page.operatorWaitMinutes)
 	if err != nil {
 		return projectProgressPage{}, errTriageStorage
 	}

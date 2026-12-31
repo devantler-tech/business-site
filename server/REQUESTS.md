@@ -29,6 +29,19 @@ membership. The requirements for handling real customer data are tracked in busi
 and monorepo#3936/#3939. The review of the request setting is tracked in
 [#57](https://github.com/devantler-tech/business-site/issues/57).
 
+## Check an existing project's archive
+
+With `PORTAL_HOSTING_INTAKE_FLAG` enabled, a signed-in client can open the archive check from
+the new request page. The native form accepts one ZIP of up to 50 MB. It uses the project
+archive validator and discards the temporary upload after checking it. The result appears in
+Danish or English. Only the same current client session can receive the result, and only the
+private-file refusal lists filenames. The check is separate from submitting a hosting request.
+
+The flag defaults off and requires the ordinary request gate. The assessment, private storage,
+and privacy notice are tracked in [#2239](https://github.com/devantler-tech/business-site/issues/2239)
+and [ADR 0036](../docs/adr/0036-existing-project-intake.md). Keep the flag off in production until
+that work and its privacy approval are complete.
+
 ## Pause and restore requests
 
 Turn off `PORTAL_REQUESTS_FLAG` in the portal's production settings and roll out the settings
@@ -134,6 +147,11 @@ Delivery review uses the current handoff candidate and drops a delivery after
 the operator confirms it. Reopened requests return to offer preparation. A private draft
 leaves the shared offer awaiting the customer's decision.
 
+When project progress is enabled, the operator's request detail shows the
+order's total recorded wait for operator action. It counts only completed
+periods, using the same events as the monthly workspace report. It appears on
+the signed-in operator's view when at least one such period has ended.
+
 While a project is under way, the customer and the operator see the agreed delivery date
 on its page: the day of the order in Denmark plus the calendar days in the ordered offer.
 The operator is also told when that date has passed. An order without a delivery time shows
@@ -175,8 +193,9 @@ revocation, operator denial, escaped text, native CSRF/origin rejection, malform
 and oversized forms, Danish character limits, safe draft recovery, flag closure,
 migration checksums and least-privilege startup. Separately, run
 `node --test scripts/portal-request-limits.test.mjs` from the repository root with
-Node 24. Required source CI always tests the served script's character limits,
-project selection and required consent checks. The Go database suite runs without Node.
+the Node 26 version in [`.node-version`](../.node-version). Required source CI always tests
+the served script's character limits, project selection and required consent checks.
+The Go database suite runs without Node.
 Operator controls additionally exercise current role/expiry/revocation, all three
 independent gates, two-client aggregate review, inert detail, reconnect durability,
 bounded tied pagination, malformed cursors and actual denied database reads.

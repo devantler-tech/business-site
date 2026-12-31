@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+const nodeVersion = readFileSync('.node-version', 'utf8').trim();
+
 test('actual default packager pins safe presentation inputs rather than inheriting dotenv values', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'package-profile-'));
   try {
@@ -12,7 +14,9 @@ test('actual default packager pins safe presentation inputs rather than inheriti
     cpSync('scripts/package-runtime.sh', path.join(root, 'scripts/package-runtime.sh'));
     cpSync('.node-version', path.join(root, '.node-version'));
     writeFileSync(path.join(root, 'bin/git'), '#!/bin/sh\nprintf "%s\\n" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n', { mode: 0o700 });
-    writeFileSync(path.join(root, 'bin/node'), '#!/bin/sh\nprintf "v24.19.0\\n"\n', { mode: 0o700 });
+    const nodeStub = path.join(root, 'bin/node');
+    const stubNodeVersion = (version) => writeFileSync(nodeStub, '#!/bin/sh\nprintf "v%s\\n" ' + version + '\n', { mode: 0o700 });
+    stubNodeVersion(nodeVersion);
     writeFileSync(path.join(root, 'bin/go'), '#!/bin/sh\nprintf "go version go1.27.5 linux/amd64\\n"\n', { mode: 0o700 });
     writeFileSync(path.join(root, 'bin/npm'), `#!/bin/bash
 if [[ "$1" == --version ]]; then printf '11.19.1\\n'; exit 0; fi
@@ -33,6 +37,13 @@ exit 42
       assert.equal(existsSync(capture), false, 'Never invoke the build with an unsupported runtime');
     }
     cpSync('.node-version', path.join(root, '.node-version'));
+    const [major, minor, patch] = nodeVersion.split('.').map(Number);
+    const lowerVersion = patch > 0 ? [major, minor, patch - 1] : [major, minor - 1, 0];
+    stubNodeVersion(lowerVersion.join('.'));
+    const unpatched = spawnSync('bash', ['scripts/package-runtime.sh', '--development'], { cwd: root, timeout: 10000, env: boundaryEnv });
+    assert.equal(unpatched.status, 1, 'The same major below the minimum cannot package the site');
+    assert.equal(existsSync(capture), false);
+    stubNodeVersion(nodeVersion);
     const result = spawnSync('bash', ['scripts/package-runtime.sh', '--development'], {
       cwd: root, timeout: 10000,
       env: { ...boundaryEnv,
@@ -41,6 +52,7 @@ exit 42
     assert.equal(result.status, 42, 'The boundary double stops immediately after capturing the actual build invocation');
     const defaults = JSON.parse(readFileSync(capture));
     assert.deepEqual(defaults, { profile: 'default', company: 'false', address: '', preview: 'false', offer: 'false', caseStudy: 'false', priceClarity: 'false', projectInquiry: 'false', statistics: 'false', statisticsQuestion: 'false', bookkeeperCase: 'false', integrationOffer: 'false', webAppOffer: 'false', websiteOffer: 'false', indexNow: 'false', workshopCase: 'false', sponsorship: 'false', signUp: 'false', hostingOffer: 'false', integrationExample: 'false' });
+    stubNodeVersion([major, minor, patch + 1].join('.'));
     const selected = spawnSync('bash',['scripts/package-runtime.sh','--development','--default','--svelte'], {cwd:root,timeout:10000,env:boundaryEnv});
     assert.equal(selected.status,42);
     assert.deepEqual(JSON.parse(readFileSync(capture)), defaults, 'The explicit Svelte argument uses the default build settings');
@@ -72,7 +84,7 @@ test('only the published package builds the site for later moments too', () => {
     // The packager stops at the digest check, after its last build.
     executable('go', 'echo "go version go1.27.5 linux/amd64"');
     executable('node', `case "$*" in
---version) echo v24.19.0 ;;
+--version) echo v${nodeVersion} ;;
 "scripts/scheduled-site.mjs moments") printf "%s\\n" 2027-01-05T06:00:00Z 2027-01-26T06:00:00Z 2027-02-09T06:00:00Z 2027-02-23T06:00:00Z 2027-03-09T06:00:00Z ;;
 "scripts/scheduled-site.mjs add "*)
   test "$(cat "$3/moment")" = "$5" || exit 1

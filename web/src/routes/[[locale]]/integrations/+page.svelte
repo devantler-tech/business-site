@@ -12,7 +12,7 @@
 
 <Shell locale={data.locale} title={data.offer.title} description={data.offer.description} page="integrations">
   <main id="main" tabindex="-1" class="container offer-page">
-    <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} locale={data.locale} service="integrations" more={data.exampleHref ? { href: data.exampleHref, label: data.offer.exampleLabel } : null} />
+    <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} locale={data.locale} service="integrations" structuredData={data.structuredData} more={data.exampleHref ? { href: data.exampleHref, label: data.offer.exampleLabel } : null} />
     <OfferPricing
       title={data.offer.priceTitle} intro={data.offer.priceIntro} price={data.price}
       includesTitle={data.offer.includesTitle} includes={data.includes} boundary={data.boundary}

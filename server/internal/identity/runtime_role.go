@@ -226,7 +226,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
     SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
       has_any_column_privilege(r.oid,a.t,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
       OR has_table_privilege(r.oid,a.t,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))
- AND (SELECT count(*)=81
+ AND (SELECT count(*)=82
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -292,6 +292,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_pace_read_revision(text)'::regprocedure,
                  'public.portal_order_work_start(text,text,text,text,text,uuid)'::regprocedure,
                  'public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid)'::regprocedure,
+                 'public.portal_operator_request_wait_minutes(text,text,text,text,text,uuid)'::regprocedure,
                  'public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)'::regprocedure,
                  'public.portal_project_code(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_project_collection(text,text,text,text,uuid,boolean)'::regprocedure,
@@ -319,6 +320,11 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
     AND NOT EXISTS (SELECT 1 FROM pg_roles r
      WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER'))
        AND has_function_privilege(r.oid,p.oid,'EXECUTE WITH GRANT OPTION')))
+ AND EXISTS (
+  SELECT 1 FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_work_events'::regclass
+  WHERE p.oid='public.portal_completed_operator_waits(text,text,timestamptz,timestamptz)'::regprocedure
+    AND p.proowner=w.relowner AND p.prokind='f' AND NOT p.prosecdef AND p.provolatile='s'
+    AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp'])
  AND NOT EXISTS (
   SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
    has_column_privilege(r.oid,'portal_workspace_settings','workspace_id','UPDATE')

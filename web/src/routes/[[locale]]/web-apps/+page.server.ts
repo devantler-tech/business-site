@@ -12,7 +12,7 @@ export const load: PageServerLoad = ({ params }) => {
   return {
     locale,
     offer,
-    ...publishedOfferOf(locale, "app"),
+    ...publishedOfferOf(locale, "app", { route: "web-apps", title: offer.title, intro: offer.intro }),
     guides: ["when-a-web-app-beats-a-shared-spreadsheet", "what-a-web-app-costs"].flatMap((id) => guideOf(locale, id) ?? []),
     pricingHref: `${home}#offer-web-app`,
     demoHref: business.workshopCaseEnabled ? `${home}projects/#workshop-demo` : null,

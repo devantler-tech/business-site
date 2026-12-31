@@ -1371,9 +1371,18 @@ and rerun the job. After commit, roll back only to a compatible application
 that reads both kinds of authors and preserves project titles. Keep the
 ledger and grants intact. Do not remove columns or replay an older schema.
 
-## v167 records Pace suggestions
+## v167 totals completed operator waits for one order
 
-Apply v167 after v166 on the portal database. Keep all earlier
+Apply after v166 on the portal database. The web role can execute
+`portal_operator_request_wait_minutes` with the exact order, request, workspace
+and current operator membership. The owner-only interval reader also feeds
+the existing monthly report, which keeps its signature and grants. There are
+no new table grants or stored values. Run the normal runtime role check
+before taking traffic. An older runtime can still read the monthly report.
+
+## v168 records Pace suggestions
+
+Apply v168 after v167 on the portal database. Keep all earlier
 checksums unchanged. Update the migration command and runtime grants together.
 
 The empty `portal_suggestion_events` history follows the project and feature
@@ -1389,7 +1398,7 @@ same repository, payer, tier and billing month.
 The queue revision now tracks handoffs, delivery checks and answers as well as
 suggestion events and archived projects and customers. The project deletion
 check counts suggestion events as work. A build, a preview and an accepted
-change block closing and deletion until the work ends. Closing a project or
+change block closing and deletion until the work or the hosting ends. Closing a project or
 archiving its workspace records a stop. Reopening restores no permission.
 Only the owner calls the new closure helpers. Close a linked repair when
 it is finished. A separate
@@ -1402,9 +1411,9 @@ Leave the switch off. Before returning to an older runtime, stop the queue
 and reconcile open suggestions. Keep the history. An older reader cannot
 distinguish a suggestion from an ordinary request.
 
-## v168 records advance approval and undo
+## v169 records advance approval and undo
 
-Apply after v167 on the portal database. Verify the migration owner and
+Apply after v168 on the portal database. Verify the migration owner and
 runtime grants before starting the runtime. Existing suggestions keep asking first.
 The new fields store the wording, language and membership for consent.
 An automatic publication links to that consent. An undo links one published
@@ -1416,9 +1425,9 @@ Grant the runtime execute on `portal_automatic_consent` and
 Keep the switch off. Drain live notices and check open undo requests before
 returning to older code. Keep all records and deployed checksums.
 
-## v169 reads the choices for company applications
+## v170 reads the choices for company applications
 
-Apply after v168 on the portal database. The new
+Apply after v169 on the portal database. The new
 columns on suggestion events are empty for all prior records. An application
 gets a time allowance only through a company order and its registration.
 An operator grant and a client membership must still be current. The new

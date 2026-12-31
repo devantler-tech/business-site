@@ -19,8 +19,8 @@ The whole directory is published as one artifact and split into Kustomize overla
 
 `deploy` and `deploy/prod` must render identical output.
 
-From the repository root, with Node 24, installed root dependencies, Kubectl and
-Docker available:
+Run the following from the repository root with the Node 26 version in
+[`.node-version`](../.node-version), installed root dependencies, Kubectl and Docker.
 
 ```sh
 kubectl kustomize deploy | node scripts/check-tenant-package.mjs
@@ -527,8 +527,9 @@ caller follows the actual stable tag and its original CI receipt as `main` advan
 `prebuilt-webapp` mode, directly in this workflow, so the image and the manifests are signed as
 `publish-runtime.yaml` on the release tag: this repository signs its own releases
 (devantler-tech/monorepo ADR 0017). The action stages, signs and verifies both digests before it
-exposes the version, and never rebuilds the image. The release-only tool uses its maintained
-Node 22/npm 11 environment; the application still builds and validates under Node 24/npm 11.
+exposes the version, and never rebuilds the image. The release-only tool uses Node 22 and npm 11.
+The application builds and validates with the Node 26 version in
+[`.node-version`](../.node-version) and npm 11.
 
 The final read-only job verifies both immutable subjects and both version aliases as signed by
 this repository's release workflow on the release tag, the only accepted publisher identity, with
