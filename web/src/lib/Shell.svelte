@@ -120,6 +120,9 @@
     <meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
   {/if}
+  {#if listed && !englishOnly}
+    <meta property="og:locale:alternate" content={locale === "da" ? "en_GB" : "da_DK"} />
+  {/if}
   <link rel="canonical" href={`${publishedHome}${suffix}`} />
   <link rel="alternate" hreflang="en" href={`https://devantler.tech/${suffix}`} />
   {#if !englishOnly}<link rel="alternate" hreflang="da" href={`https://devantler.tech/da/${suffix}`} />{/if}
