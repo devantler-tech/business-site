@@ -36,6 +36,19 @@ export async function inspectPortal(page) {
     for (const day of document.querySelectorAll('.booking-day-navigation [aria-current="date"]')) {
       if (!getComputedStyle(day).textDecorationLine.includes("underline")) errors.add("selected date relies on colour alone");
     }
+    // Text that was never saved must not be lost without a question. An ordinary page asks nothing.
+    const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const written = [...document.querySelectorAll('form[method="post"] textarea')];
+    const refused = written.some(field => field.value.trim() && field.form.matches('[data-unsaved="true"], :has([aria-invalid="true"])'));
+    if (asks() !== refused) errors.add(refused ? "refused text can be lost" : "leaving asks although nothing was typed");
+    for (const field of refused ? [] : written) {
+      const saved = field.value;
+      for (const [text, typed] of [[saved + " More", true], [saved, false]]) {
+        field.value = text;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        if (asks() !== typed) errors.add("wrong question about unsaved text on " + (field.id || field.name));
+      }
+    }
     const summary = document.querySelector('#request-corrections, main [role="alert"]');
     if (summary && summary.checkVisibility() && document.activeElement !== summary) errors.add("unfocused error summary");
     return [...errors];

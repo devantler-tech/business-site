@@ -114,7 +114,7 @@ func TestPaceRequestLimitSerializesAcrossProjectsAndKeepsReceipts(t *testing.T) 
 		form.Set("project_order", secondOrder)
 		status, body, _ := b.request(http.MethodPost, "/portal/requests", form, b.site.URL)
 		if status != http.StatusConflict || !strings.Contains(body, message) || !strings.Contains(body, `value="`+secondOrder+`" selected`) ||
-			!strings.Contains(body, form.Get("title")) || !strings.Contains(body, form.Get("brief")) {
+			!strings.Contains(body, form.Get("title")) || !strings.Contains(body, form.Get("brief")) || !strings.Contains(body, `data-unsaved="true"`) {
 			t.Fatalf("the %s limit response lost the explanation or draft: %d", lang, status)
 		}
 	}

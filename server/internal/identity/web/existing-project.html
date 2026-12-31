@@ -20,7 +20,7 @@
   {{end}}
   {{$bad_product := .Problems.Product}}{{$bad_title := .Problems.Title}}{{$bad_current := .Problems.Current}}{{$bad_keep := .Problems.Keep}}
   {{$is_website := eq .Project.Product "website"}}{{$is_app := eq .Project.Product "app"}}{{$is_service := eq .Project.Product "service"}}
-  <form class="contact-form request-form" method="post" action="{{.Path}}">
+  <form class="contact-form request-form" method="post" data-unsaved="{{if .Invalid}}true{{end}}" action="{{.Path}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="lang" value="{{.Lang}}">
     <input type="hidden" name="submission_key" value="{{.Project.Key}}">

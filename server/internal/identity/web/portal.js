@@ -288,6 +288,31 @@ for (const form of document.querySelectorAll('form')) {
   window.addEventListener('pageshow', refreshSending)
 }
 
+// Ask before text that was never saved is lost. The browser words the question itself.
+// A form the server refused comes back with the text, but nothing of it is saved.
+for (const form of document.querySelectorAll('form[method="post"]')) {
+  const texts = [...form.querySelectorAll('textarea')]
+  if (texts.length === 0) continue
+  const refused = form.matches('[data-unsaved="true"], :has([aria-invalid="true"])') && texts.some((text) => text.value.trim())
+  let sent = false
+  const ask = (event) => {
+    // The question of another form can stop this one from being sent.
+    if (sent) {
+      sent = false
+      return
+    }
+    if (refused || [...form.elements].some((field) => 'defaultValue' in field && field.value !== field.defaultValue)) event.preventDefault()
+  }
+  // Listen only once there is something to lose, so other pages stay quick to go back to.
+  const listen = () => {
+    sent = false
+    window.addEventListener('beforeunload', ask)
+  }
+  form.addEventListener('input', listen)
+  form.addEventListener('submit', (event) => { if (!event.defaultPrevented) sent = true })
+  if (refused) listen()
+}
+
 // The server shows the question on the same page. Without JavaScript it is an ordinary form.
 const deleteDialog = document.querySelector('[data-delete-dialog]')
 if (typeof deleteDialog?.showModal === 'function') {
