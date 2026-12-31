@@ -12,8 +12,8 @@ import (
 // Every generated offer also says what happens if we have to stop a project early.
 func TestGeneratedOfferStatesHowHostingEnds(t *testing.T) {
 	want := map[string]string{
-		"en": "\n- If hosting ends: your content and code as a zip file, at no cost. If I end it, you get at least one month’s written notice, to the end of a month. The notice can be shorter if the law or another obligation of mine requires it, or if you seriously breach the agreement. I then give at least seven days’ notice whenever I can.",
-		"da": "\n- Hvis hostingen ophører: dit indhold og din kode som en zip-fil uden beregning. Opsiger jeg den, får du mindst én måneds skriftligt varsel til udgangen af en måned. Varslet kan være kortere, hvis loven eller en anden forpligtelse, jeg har, kræver det, eller hvis du groft bryder aftalen. Så giver jeg mindst syv dages varsel, når jeg kan.",
+		"en": "\n- If hosting ends: your content and code as a zip file, at no cost. If I end it, you get at least one month’s written notice, to the end of a month. The notice can be shorter if the law or another obligation of mine requires it, or if you seriously breach the agreement. I then give at least seven days’ notice whenever I can. If you misuse the hosting, “What hosting may not be used for” in the terms applies instead.",
+		"da": "\n- Hvis hostingen ophører: dit indhold og din kode som en zip-fil uden beregning. Opsiger jeg den, får du mindst én måneds skriftligt varsel til udgangen af en måned. Varslet kan være kortere, hvis loven eller en anden forpligtelse, jeg har, kræver det, eller hvis du groft bryder aftalen. Så giver jeg mindst syv dages varsel, når jeg kan. Misbruger du hostingen, gælder »Det må hostingen ikke bruges til« i vilkårene i stedet.",
 	}
 	stop := map[string]string{
 		"en": "\n- If I have to stop before the project is finished, because the law or another obligation of mine requires it: I tell you at once, and you get what has been made, including the code. You pay only for the part you can use, and I refund the rest.",

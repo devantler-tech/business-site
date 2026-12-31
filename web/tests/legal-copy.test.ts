@@ -290,6 +290,46 @@ void test('the terms and the privacy notice say how to report illegal content on
   }
 })
 
+void test('the terms say what hosting may not be used for, in the approved words', () => {
+  const cases = [
+    {
+      locale: 'en',
+      title: 'What hosting may not be used for',
+      words: [
+        'You may not use hosting to harm others. That includes spreading harmful software, tricking people out of money or information, sending spam, attacking or searching other systems, trying to reach other customers’ data or my platform, using the servers for something other than your project, such as mining cryptocurrency, or hiding what your project does.',
+        'If you do this on purpose, it is a serious breach of our agreement. I can take the project offline and end the agreement at once. I don’t refund what you have paid, neither the one-time price nor the current month. You get the reasons in writing and can reply. You can still collect your own data for at least 30 days, except what is illegal or harmful.',
+        'If somebody else has broken in, or it was a mistake, it isn’t misuse. I can take the project offline to be safe, and then we solve it together.',
+        'If you are a private customer, this doesn’t limit the rights the law gives you.'
+      ],
+      refund: 'I refund that amount immediately. Misuse is an exception: see “What hosting may not be used for”.',
+      unlimited: /I refund that amount immediately\.(?! Misuse is an exception)/
+    },
+    {
+      locale: 'da',
+      title: 'Det må hostingen ikke bruges til',
+      words: [
+        'Du må ikke bruge hostingen til at skade andre. Det gælder blandt andet at sprede skadelig software, at franarre nogen penge eller oplysninger, at sende spam, at angribe eller afsøge andre systemer, at forsøge at få adgang til andre kunders data eller til min platform, at bruge serverne til andet end dit projekt, fx til at udvinde kryptovaluta, eller at skjule, hvad projektet gør.',
+        'Gør du det med vilje, er det en væsentlig misligholdelse af aftalen. Så kan jeg straks lukke for projektet og ophæve aftalen. Du får ikke det betalte tilbage, hverken engangsprisen eller den løbende måned. Du får begrundelsen på skrift og kan svare på den. Du kan stadig hente dine egne data i mindst 30 dage, undtagen det, der er ulovligt eller skadeligt.',
+        'Er andre brudt ind, eller er der tale om en fejl, er det ikke misbrug. Jeg kan lukke for projektet for en sikkerheds skyld, og så løser vi det sammen.',
+        'Er du privatkunde, begrænser det ikke de rettigheder, loven giver dig.'
+      ],
+      refund: 'tilbagebetaler jeg straks beløbet for den periode. Misbrug er en undtagelse: Se »Det må hostingen ikke bruges til«.',
+      unlimited: /tilbagebetaler jeg straks beløbet for den periode\.(?! Misbrug er en undtagelse)/
+    }
+  ] as const
+  for (const { locale, title, words, refund, unlimited } of cases) {
+    for (const revisedOffer of [false, true]) {
+      const { sections } = legalPage('terms', locale, true, revisedOffer)
+      const rules = sections.filter(section => section.title === title)
+      assert.equal(rules.length, 1)
+      assert.deepEqual(rules[0].blocks, words)
+      const everything = sections.flatMap(section => section.blocks).filter(block => typeof block === 'string').join('\n')
+      assert.ok(everything.includes(refund), `${locale} the refund after the end date must name the exception`)
+      assert.doesNotMatch(everything, unlimited)
+    }
+  }
+})
+
 void test('the terms describe the portal agreement and follow-up in both languages', () => {
   const cases = [
     {
