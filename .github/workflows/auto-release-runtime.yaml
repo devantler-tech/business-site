@@ -127,7 +127,7 @@ jobs:
       actions: read
       contents: read
       packages: read
-    uses: ./.github/workflows/check-signed-in-portal.yaml
+    uses: $/.github/workflows/check-signed-in-portal.yaml
     with:
       candidate: true
       candidate-digest: ${{ needs.admit.outputs.image-digest }}

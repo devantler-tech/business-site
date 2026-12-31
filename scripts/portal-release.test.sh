@@ -8,7 +8,7 @@ for caller in auto-release-runtime.yaml release-runtime.yaml; do
   yq -o=json '.jobs' "$caller" | jq -e '
     ."checkout-candidate".needs == "admit" and
     ."checkout-candidate".name == "Checkout" and
-    ."checkout-candidate".uses == "./.github/workflows/check-signed-in-portal.yaml" and
+    ."checkout-candidate".uses == "$/.github/workflows/check-signed-in-portal.yaml" and
     ."checkout-candidate".permissions == {"actions":"read","contents":"read","packages":"read"} and
     ."checkout-candidate".secrets == null and
     (."checkout-candidate".if | contains("needs.admit.outputs.confirmed-attempt == github.run_attempt")) and
