@@ -32,7 +32,7 @@ func closedWorkspaceWithProject(t *testing.T) *browserFixture {
 	return b
 }
 
-func TestWorkReviewProjectDeletionClosedWorkspace(t *testing.T) {
+func TestOperatorInboxProjectDeletionClosedWorkspace(t *testing.T) {
 	b := closedWorkspaceWithProject(t)
 	log := &testProjectJournal{}
 	b.svc.customerDeletionJournal = log
@@ -128,7 +128,7 @@ func submitWorkspacePurge(t *testing.T, b *browserFixture) int {
 	return status
 }
 
-func TestWorkReviewProjectDeletionExpiredQuote(t *testing.T) {
+func TestOperatorInboxProjectDeletionExpiredQuote(t *testing.T) {
 	b := proposalFixture(t)
 	owner := migrationDB(t)
 	ctx := t.Context()

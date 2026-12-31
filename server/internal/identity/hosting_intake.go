@@ -155,8 +155,17 @@ func (b *browser) renderHostingIntake(w http.ResponseWriter, r *http.Request, se
 	if status >= http.StatusBadRequest {
 		page.Problem = hostingIntakeProblem(page.Lang, reason)
 	}
+	b.writeHostingIntake(w, r, session, status, "hosting-intake.html", page)
+}
+
+// writeHostingIntake answers only while the setting is on and the session is current.
+func (b *browser) writeHostingIntake(w http.ResponseWriter, r *http.Request, session hostingIntakeSession, status int, name string, page any) {
+	if !b.foundation.hostingIntakeReady(r.Context()) {
+		http.NotFound(w, r)
+		return
+	}
 	var body bytes.Buffer
-	if b.templates().ExecuteTemplate(&body, "hosting-intake.html", page) != nil {
+	if b.templates().ExecuteTemplate(&body, name, page) != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}

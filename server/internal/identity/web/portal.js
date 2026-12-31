@@ -267,6 +267,67 @@ if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {
   workspaceDialog.addEventListener('close', () => workspaceCreate.focus())
 }
 
+// Show at once that a form is on its way, and send it only once.
+for (const form of document.querySelectorAll('form')) {
+  let sending = null
+  const refreshSending = () => {
+    if (sending) sending.ariaBusy = null
+    sending = null
+  }
+  form.addEventListener('submit', (event) => {
+    if (event.defaultPrevented || !event.submitter) return
+    if (sending) {
+      event.preventDefault()
+      return
+    }
+    sending = event.submitter
+    sending.ariaBusy = 'true'
+    // A download leaves the page open.
+    window.setTimeout(refreshSending, 8000)
+  })
+  window.addEventListener('pageshow', refreshSending)
+}
+
+// The server shows the question on the same page. Without JavaScript it is an ordinary form.
+const deleteDialog = document.querySelector('[data-delete-dialog]')
+if (typeof deleteDialog?.showModal === 'function') {
+  const cancel = deleteDialog.querySelector('[data-delete-cancel]')
+  deleteDialog.removeAttribute('open')
+  deleteDialog.showModal()
+  cancel.addEventListener('click', (event) => {
+    event.preventDefault()
+    deleteDialog.close()
+  })
+  // Reloading or going back must not ask again.
+  deleteDialog.addEventListener('close', () => {
+    window.history.replaceState(null, '', cancel.href)
+    const projects = deleteDialog.querySelectorAll('[name="project"]')
+    document.querySelector(`[data-delete-link="${projects.length === 1 ? projects[0].value : ''}"]`)?.focus()
+  })
+}
+
+// A deletion waits until the text it asks for is typed and the rest of its form is filled in.
+for (const typed of document.querySelectorAll('[data-match]')) {
+  const submit = typed.form.querySelector('button[type="submit"]')
+  const tidy = (text) => text.trim().replace(/\s+/g, ' ')
+  const refreshMatch = () => {
+    submit.disabled = tidy(typed.value) !== tidy(typed.dataset.match) || typed.form.matches(':invalid')
+  }
+  typed.form.addEventListener('input', refreshMatch)
+  window.addEventListener('pageshow', refreshMatch)
+  refreshMatch()
+}
+
+// Closing or deleting several projects waits until one is selected.
+for (const form of document.querySelectorAll('[data-selection]')) {
+  const boxes = [...form.elements].filter((field) => field.type === 'checkbox')
+  const submit = form.querySelector('button[type="submit"]')
+  const refreshSelected = () => { submit.disabled = !boxes.some((box) => box.checked) }
+  for (const box of boxes) box.addEventListener('change', refreshSelected)
+  window.addEventListener('pageshow', refreshSelected)
+  refreshSelected()
+}
+
 // cspell:words øjeblik gøres billedet billede formatet
 // A photo from a phone is often 20 times larger than a website needs, and it says where it was
 // taken. Drawing it again makes it small before it is sent. The server remains authoritative.

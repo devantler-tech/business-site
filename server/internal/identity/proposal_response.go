@@ -18,7 +18,7 @@ type proposalResponseCapture struct {
 
 func proposalDecisionRequest(r *http.Request) bool {
 	work := strings.HasSuffix(r.URL.Path, "/delivery") || strings.HasSuffix(r.URL.Path, "/question")
-	return r.Method == http.MethodPost && (r.URL.Path == "/portal/requests" || r.URL.Path == "/portal/operator/work-pause" ||
+	return r.Method == http.MethodPost && (r.URL.Path == "/portal/requests" || r.URL.Path == existingProjectPath || r.URL.Path == "/portal/operator/work-pause" ||
 		(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") &&
 			(strings.HasSuffix(r.URL.Path, "/work-pause") || strings.HasSuffix(r.URL.Path, "/work-answer") ||
 				strings.HasSuffix(r.URL.Path, "/proposal-visibility") || strings.HasSuffix(r.URL.Path, "/progress") || strings.HasSuffix(r.URL.Path, "/website") || work)) ||

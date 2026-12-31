@@ -278,6 +278,35 @@ function checkServicePrice(offer, id, shown, locale, monthly) {
     `${id} specifies the displayed billing period`);
 }
 
+/** @param {any[]} graph @param {string} path */
+function checkBusinessIdentity(graph, path) {
+  const organizations = graph.filter(item => item["@type"] === "Organization");
+  assert.equal(organizations.length, 1, `${path} describes one Organization`);
+  const [business] = organizations;
+  assert.equal(business["@id"], "https://devantler.tech/#business", `${path} uses the canonical Organization ID`);
+  for (const service of graph.filter(item => item["@type"] === "Service")) {
+    assert.deepEqual(service.provider, { "@id": business["@id"] }, `${service["@id"]} identifies its provider`);
+  }
+  return business;
+}
+
+/** @param {any[]} graph @param {string} brand @param {string} path */
+function checkWebsiteIdentity(graph, brand, path) {
+  const websites = graph.filter(item => item["@type"] === "WebSite");
+  assert.equal(websites.length, 1, `${path} describes one WebSite`);
+  const [website] = websites;
+  assert.equal(website.name, brand, `${path} uses the visible brand as the site name`);
+  assert.equal(website.url, "https://devantler.tech/", `${path} uses the domain root for the site URL`);
+  return website;
+}
+
+/** @param {import("parse5").DefaultTreeAdapterTypes.Element} footer @param {string} path */
+function footerBrand(footer, path) {
+  const brand = elementsIn(footer, "a").find(link => (attributeOf(link, "class") ?? "").split(/\s+/).includes("brand"));
+  assert.ok(brand, `${path} shows the name of the business in the footer`);
+  return brand;
+}
+
 /**
  * Check the service graph against this localized page's heading, introduction, prices and footer.
  * @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {"en"|"da"} locale @param {string} path
@@ -305,14 +334,12 @@ function checkServiceStructuredData(document, locale, path) {
   assert.ok(intro && textOf(intro).trim(), `${path} shows an introduction alongside the heading`);
 
   const [footer] = elementsIn(document, "footer");
-  const brand = elementsIn(footer, "a").find(link => (attributeOf(link, "class") ?? "").split(/\s+/).includes("brand"));
-  assert.ok(brand, `${path} shows the name of the business`);
+  const brand = footerBrand(footer, path);
   const home = `https://devantler.tech/${locale === "da" ? "da/" : ""}`;
   assert.equal(new URL(attributeOf(brand, "href") ?? "", url).href, home, `${path} links to the localized homepage`);
-  const business = graph.find(item => item["@type"] === "Organization");
+  const business = checkBusinessIdentity(graph, path);
   assert.equal(business.name, textOf(brand), `${path} identifies the business named in the footer`);
   assert.equal(business.url, home);
-  assert.equal(business["@id"], `${home}#business`);
   const place = locale === "da" ? "Fyn" : "Funen, Denmark";
   const country = locale === "da" ? "Danmark" : "Denmark";
   assert.deepEqual(business.location, { "@type": "Place", name: place });
@@ -327,7 +354,6 @@ function checkServiceStructuredData(document, locale, path) {
   assert.equal(service.name, textOf(heading), `${path} names the service shown in the heading`);
   assert.equal(service.description, textOf(intro), `${path} describes the service using the visible introduction`);
   for (const item of [service, hosting]) {
-    assert.deepEqual(item.provider, { "@id": business["@id"] }, `${item["@id"]} identifies its provider`);
     assert.deepEqual(item.areaServed, [{ "@type": "Country", name: country }, { "@type": "Place", name: "EU" }],
       `${item["@id"]} identifies the advertised service area`);
   }
@@ -538,17 +564,26 @@ if (websiteOffer) for (const locale of ["", "da/"]) for (const id of ["what-a-sm
 }
 
 /**
- * Check Home's schema.org data against the prices and questions the page itself shows.
+ * Check Home's schema.org data against the brand, prices and questions the page itself shows.
  * @param {string} html @param {string} locale @param {import("parse5").DefaultTreeAdapterTypes.Element} script
  */
 function checkHomeStructuredData(html, locale, script) {
   /** @type {any[]} */
   const graph = JSON.parse(script.childNodes.map(child => "value" in child ? child.value : "").join(""))["@graph"];
-  const business = graph.find(item => item["@type"] === "Organization");
-  assert.ok(business, "Home describes the business as an Organization, which needs no postal address");
+  const home = locale === "da" ? "/da/" : "/";
+  const document = parse(html);
+  const [footer] = elementsIn(document, "footer");
+  const siteName = textOf(footerBrand(footer, home));
+  const website = checkWebsiteIdentity(graph, siteName, home);
+  const business = checkBusinessIdentity(graph, home);
+  if (locale === "da") {
+    const mismatchedGraph = graph.map(item => item === website ? { ...item, name: "Other site" } : item);
+    assert.throws(() => checkWebsiteIdentity(mismatchedGraph, siteName, home), /uses the visible brand as the site name/);
+    const splitGraph = graph.map(item => item === business ? { ...item, "@id": "https://devantler.tech/da/#business" } : item);
+    assert.throws(() => checkBusinessIdentity(splitGraph, home), /uses the canonical Organization ID/, "a separate Danish Organization ID is rejected");
+  }
   assert.equal(business.name, "Devantler Tech");
-  assert.equal(business.url, `https://devantler.tech/${locale === "da" ? "da/" : ""}`);
-  assert.equal(business["@id"], `${business.url}#business`, "each language page has its own node");
+  assert.equal(business.url, `https://devantler.tech${home}`);
   assert.equal(business.logo, "https://devantler.tech/favicon.png", "the logo is the stable favicon route, not a hashed asset");
   assert.ok(existsSync(new URL("favicon.png", root)), "the build serves the logo at /favicon.png");
   const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
@@ -580,7 +615,7 @@ function checkHomeStructuredData(html, locale, script) {
   const faq = graph.find(item => item["@type"] === "FAQPage");
   /** @param {any} node @returns {any[]} */
   const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];
-  const visible = nodes(parse(html)).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
+  const visible = nodes(document).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
     .map(article => ["h3", "p"].map(tag => textOf(nodes(article).find(node => node.tagName === tag))));
   // The answers quote the customer terms, which are public only with company identity.
   const cardLink = html.includes('href="#faq"');

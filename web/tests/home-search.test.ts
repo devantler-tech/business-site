@@ -224,7 +224,8 @@ test("structured data repeats the page's offers without a postal address", () =>
   const faq = publishedFaq("en").entries;
   const base = { locale: "en" as const, description: "D", catalogue: "C", offers, logo: "/favicon.png", image: "https://devantler.tech/_astro/profile.webp", founderSameAs: ["https://example.invalid/"] };
   const data = JSON.parse(homeStructuredData({ ...base, faq, email: "ned@devantler.tech" }));
-  const [business, questions] = data["@graph"];
+  const [business, website, questions] = data["@graph"];
+  assert.deepEqual(website, { "@type": "WebSite", name: company.name, url: "https://devantler.tech/" });
   assert.equal(business["@type"], "Organization");
   assert.equal(business["@id"], "https://devantler.tech/#business");
   assert.equal(business.logo, "https://devantler.tech/favicon.png");
@@ -253,11 +254,12 @@ test("structured data repeats the page's offers without a postal address", () =>
   assert.deepEqual(questions.mainEntity.map((item: { name: string; acceptedAnswer: { text: string } }) => [item.name, item.acceptedAnswer.text]), faq.map(entry => [entry.question, entry.answer]));
   assert.ok(questions.mainEntity[0].acceptedAnswer.text.includes(launchAvailability("en")), "the structured launch price keeps its caveat");
   const withoutOptional = JSON.parse(homeStructuredData(base));
-  assert.equal(withoutOptional["@graph"].length, 1, "no FAQPage without visible answers");
+  assert.deepEqual(withoutOptional["@graph"].map((item: { "@type": string }) => item["@type"]), ["Organization", "WebSite"], "no FAQPage without visible answers");
   assert.ok(!("email" in withoutOptional["@graph"][0]), "no email unless the page shows it");
   assert.ok(!homeStructuredData({ ...base, description: "</script><script>" }).includes("</script>"), "inline data cannot close its element");
-  const danish = JSON.parse(homeStructuredData({ ...base, locale: "da" }))["@graph"][0];
-  assert.equal(danish["@id"], "https://devantler.tech/da/#business", "each language describes its own page's node");
+  const [danish, danishWebsite] = JSON.parse(homeStructuredData({ ...base, locale: "da" }))["@graph"];
+  assert.deepEqual(danishWebsite, website, "both homepages describe the same site");
+  assert.equal(danish["@id"], business["@id"], "both homepages describe the same business");
   assert.equal(danish.url, "https://devantler.tech/da/");
 });
 
@@ -276,6 +278,7 @@ test("hosting offer names keep acronyms in the project title", () => {
 const thing = ["name", "url", "description", "image", "sameAs"];
 const creativeWork = [...thing, "inLanguage", "mainEntity", "text"];
 const schemaProperties: Record<string, string[]> = {
+  WebSite: creativeWork,
   Organization: [...thing, "logo", "email", "founder", "areaServed", "knowsLanguage", "hasOfferCatalog", "makesOffer"],
   Person: thing,
   Country: thing,

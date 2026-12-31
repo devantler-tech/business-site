@@ -5,7 +5,7 @@
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content" id="main" tabindex="-1">
     {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}{{template `request-inbox-query` .}}">{{if .OfferFilter}}{{$.Words "Back to filtered requests" "Tilbage til resultater"}}{{else if .Search}}{{$.Words "Back to search results" "Tilbage til søgning"}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
-    {{if .Review}}{{template "delete-projects" .}}{{else if .NewProject}}{{template "project-customer" .}}{{else if .Results}}{{template "project-results" .}}{{else if .Ending}}{{template "operator-ending" .}}{{else}}
+    {{if .ProjectDone.Action}}<p class="form-saved" role="status">{{.ProjectDone.Message .Lang}}</p>{{end}}{{if .Review}}{{template "delete-projects" .}}{{end}}{{if .NewProject}}{{template "project-customer" .}}{{else if .Results}}{{template "project-results" .}}{{else if .Ending}}{{template "operator-ending" .}}{{else}}
     <div class="operator-heading">
       <div>
         <h1>{{.Title}}</h1>
@@ -708,7 +708,7 @@
   <li>
     <div>
       {{if and $.SelectProjects .CanSelectProject}}<label><input type="checkbox" form="close-projects" name="project" value="{{.ID}}" aria-label="{{$.Words `Select` `Vælg`}} {{.Title}}"> {{$.Words "Select" "Vælg"}}</label>
-      {{else if and $.SelectClosed .CanSelectClosed}}<label><input type="checkbox" form="delete-projects" name="project" value="{{.ID}}" aria-label="{{$.Words `Select for deletion` `Vælg til sletning`}} {{.Title}}"> {{$.Words "Select" "Vælg"}}</label>
+      {{else if and $.SelectClosed .CanSelectClosed}}<label><input type="checkbox" form="delete-projects" name="delete" value="{{.ID}}" aria-label="{{$.Words `Select for deletion` `Vælg til sletning`}} {{.Title}}"> {{$.Words "Select" "Vælg"}}</label>
       {{end}}<a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}">{{.Title}}</a>
       <p class="operator-inbox-workspace">
         {{- with .ProjectTitle}}<span>Pace · {{.}}</span>{{end}}
@@ -727,21 +727,24 @@
       {{end}}<strong>{{if .Inbox.ReviewDelivery -}}
         <a class="operator-inbox-review" aria-label="{{$.Words `Review delivery for ` `Gennemgå leveringen for `}}{{.Title}}" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}#review-delivery">{{$.Words "Review delivery" "Gennemgå leveringen"}}</a>
       {{- else}}{{.Inbox.Label $.Lang}}{{end}}</strong>
-      {{template "request-submitted-time" .Submitted}}
+      {{template "request-submitted-time" .Submitted}}{{if and $.ProjectList .CanSelectClosed}}
+      <a href="{{template `request-inbox` $}}{{template `request-inbox-query` $}}&amp;delete={{.ID}}" class="operator-danger-link" data-delete-link="{{.ID}}" aria-label="{{$.Words `Delete` `Slet`}} {{.Title}}">{{$.Words "Delete" "Slet"}}</a>{{end}}
     </div>
   </li>
   {{end}}
 </ul>
-{{if .SelectProjects}}<form class="operator-detail-bar" id="close-projects" method="post" action="{{root}}/operator/requests/archive">
+{{if .SelectProjects}}<form class="operator-detail-bar" id="close-projects" method="post" action="{{root}}/operator/requests/archive" data-selection>
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-  <input type="hidden" name="lang" value="{{.Lang}}">
+  {{template "project-return" .}}
   <p>{{.Words "Customers won’t get an email." "Kunderne får ingen e-mail."}}</p>
   <button type="submit" name="action" value="close">{{.Words "Close selected projects" "Luk valgte projekter"}}</button>
 </form>{{end}}
-{{- if .SelectClosed}}<form class="operator-detail-bar" id="delete-projects" method="post" action="{{root}}/operator/requests/delete">
-  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+{{- if .SelectClosed}}<form class="operator-detail-bar" id="delete-projects" method="get" action="{{root}}/operator/requests" data-selection>
   <input type="hidden" name="lang" value="{{.Lang}}">
-  <button type="submit" name="action" value="review">{{.Words "Review selected projects for deletion" "Tjek valgte projekter før sletning"}}</button>
+  <input type="hidden" name="state" value="closed">
+  {{if .OfferFilter}}<input type="hidden" name="offer" value="{{.OfferFilter}}">{{end}}
+  {{if .Cursor}}<input type="hidden" name="cursor" value="{{.Cursor}}">{{end}}
+  <button type="submit" class="operator-danger-button" data-delete-link>{{.Words "Delete selected projects" "Slet valgte projekter"}}</button>
 </form>{{end}}{{else if and .FilterUnavailable (eq .OfferFilter `missing-delivery-window`)}}
 <p class="form-error" role="status">{{$.Words "We can’t check for missing delivery windows right now. Try again later." "Vi kan ikke vise tilbud uden leveringsfrist lige nu. Prøv igen senere."}}</p>
 {{else if .FilterUnavailable}}<p>{{$.Words "Delivery review is currently unavailable." "Du kan ikke gennemgå en levering lige nu."}}</p>
@@ -1253,8 +1256,9 @@
   {{else}}
   <form method="post" class="operator-form" action="{{root}}/operator/requests/archive">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-    <input type="hidden" name="lang" value="{{$.Lang}}">
+    {{template "project-return" $}}
     <input type="hidden" name="project" value="{{.ID}}">
+    {{if and $.Order $.Order.CompanyTestCheckout (ne .Result "reopen")}}<p>{{$.Words "This is a test order. Closing it also ends its hosting and test subscription." "Dette er en testordre. Når du lukker den, stopper dens hosting og testabonnement også."}}</p>{{end}}
     {{if $.LastHostingDay}}<p>{{$.Words "Hosting ends on" "Hosting slutter den"}} {{$.LastHostingDay}}.</p>{{end}}
     <p>{{$.Words "No email will be sent." "Vi sender ingen mail."}}</p>
     {{if eq .Result "reopen"}}<button type="submit" class="operator-secondary" name="action" value="reopen">{{$.Words "Reopen project" "Genåbn projekt"}}</button>
@@ -1263,12 +1267,7 @@
   {{end}}
   {{with $.Deletion}}
     {{if eq .Reason "eligible"}}
-    <form method="post" class="operator-form" action="{{root}}/operator/requests/delete">
-      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <input type="hidden" name="lang" value="{{$.Lang}}">
-      <input type="hidden" name="project" value="{{.ID}}">
-      <button type="submit" class="operator-secondary" name="action" value="review">{{$.Words "Delete for good" "Slet permanent"}}</button>
-    </form>
+    <p><a class="button operator-danger-button" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}&amp;delete={{.ID}}" data-delete-link="{{.ID}}">{{$.Words "Delete project" "Slet projekt"}}</a></p>
     {{else}}<p>{{$.Words "Deletion is on hold." "Sletning må vente."}} <a href="{{root}}{{.Link $.Lang}}">{{.Explanation $.Lang}}</a></p>{{end}}
   {{else}}<p>{{$.Words "Close the project before deleting it." "Luk projektet, før du sletter det."}}</p>
   {{end}}
@@ -1289,28 +1288,44 @@
   <p>{{.Words "Backups keep a copy for up to 21 days. If an older backup is ever restored, delete the project again." "Sikkerhedskopier gemmer en kopi i op til 21 dage. Hvis en ældre kopi bliver gendannet, skal projektet slettes igen."}}</p>
 {{end -}}
 
-{{define "delete-projects"}}
-  <h1>{{.Title}}</h1>
-  {{if not .Deleted}}<p>{{.Words "This cannot be undone. Check each project before you confirm." "Du kan ikke fortryde. Tjek hvert projekt, før du bekræfter."}}</p>{{end}}
-  <ul>{{range .Review}}
-    <li>{{if $.Deleted}}<strong>{{.Name}}</strong> · {{$.Words "Deleted" "Slettet"}}
-      {{else}}<a href="{{root}}{{.Link $.Lang}}">{{.Name}}</a>
-      {{if eq .Reason "eligible"}}<p>{{.Summary $.Lang}}</p>
-      {{else}}<p>{{.Explanation $.Lang}}</p>{{end}}{{end}}
-    </li>
-  {{end}}</ul>
-  {{if and .Fingerprint (not .Deleted)}}
+{{define "delete-projects"}}{{/* cspell:words navn bekræfte passer slettes testordre testabonnement */}}
+{{$one := eq (len .Review) 1}}
+<dialog open id="delete-dialog" class="operator-panel operator-workspace-dialog" aria-labelledby="delete-title" data-delete-dialog>
+  <h2 id="delete-title">{{if $one}}{{.Words "Delete" "Slet"}} “{{(index .Review 0).Name}}”?{{else}}{{.Words "Delete the selected projects?" "Slet de valgte projekter?"}}{{end}}</h2>
+  {{if $one}}{{with index .Review 0}}<p>{{if eq .Reason "eligible"}}{{.Summary $.Lang}}{{else}}<a href="{{root}}{{.Link $.Lang}}">{{.Explanation $.Lang}}</a>{{end}}</p>{{end}}
+  {{else}}<ul>{{range .Review}}
+    <li><strong>{{.Name}}</strong>{{if eq .Reason "eligible"}}{{.Summary $.Lang}}{{else}}<a href="{{root}}{{.Link $.Lang}}">{{.Explanation $.Lang}}</a>{{end}}</li>
+  {{end}}</ul>{{end}}
+  {{if .Fingerprint}}
+  <p><strong>{{.Words "This cannot be undone." "Du kan ikke fortryde."}}</strong></p>
   {{if .ManualRecovery}}{{template "project-backup-warning" .}}{{end}}
-  <form data-consent method="post" class="operator-form" action="{{root}}/operator/requests/delete">
+  <form method="post" class="operator-form" action="{{root}}/operator/requests/delete">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="confirm" value="{{.Fingerprint}}">
+    {{template "project-return" .}}
     {{range .Review}}<input type="hidden" name="project" value="{{.ID}}">{{end}}
-    <label><input type="checkbox" name="confirm" value="{{.Fingerprint}}" required> {{.Words "I want to delete everything listed above." "Jeg vil slette alt på listen."}}</label>
-    {{template "consent-hint" .Lang}}
-    <button type="submit" name="action" value="delete">{{.Words "Delete for good" "Slet permanent"}}</button>
+    {{if .NameDiffers}}<p class="form-error" id="delete-error" role="alert" tabindex="-1" autofocus>{{.Words "The text did not match. Nothing was deleted." "Teksten passer ikke. Intet er slettet."}}</p>{{end}}
+    <label for="delete-name">{{if $one}}{{.Words "Type the project's name to confirm" "Skriv projektets navn for at bekræfte"}}{{else}}{{.Words "Type this to confirm" "Skriv dette for at bekræfte"}}{{end}}: <strong>{{.DeletionName}}</strong></label>
+    <input id="delete-name" name="name" autocomplete="off" required data-match="{{.DeletionName}}" aria-invalid="{{if .NameDiffers}}true{{else}}false{{end}}" aria-describedby="{{if .NameDiffers}}delete-error{{else}}delete-title{{end}}" autofocus>
+    <div class="operator-actions">
+      <button type="submit" class="operator-danger-button" name="action" value="delete">{{if $one}}{{.Words "Delete project" "Slet projekt"}}{{else}}{{.Words "Delete projects" "Slet projekter"}}{{end}}</button>
+      {{template "delete-cancel" .}}
+    </div>
   </form>
-  {{else if not .Deleted}}<p>{{.Words "Nothing was deleted. Select only projects that can be deleted." "Intet er slettet. Vælg kun projekter, der kan slettes."}}</p>{{end}}
-  <a href="{{root}}/operator/requests?lang={{.Lang}}&amp;state=closed">{{.Words "Back to closed projects" "Tilbage til lukkede projekter"}}</a>
+  {{else}}
+  <p>{{if $one}}{{.Words "This project cannot be deleted yet." "Projektet kan ikke slettes endnu."}}{{else}}{{.Words "Nothing was deleted. Select only projects that can be deleted." "Intet er slettet. Vælg kun projekter, der kan slettes."}}{{end}}</p>
+  <div class="operator-actions">{{template "delete-cancel" .}}</div>
+  {{end}}
+</dialog>
+{{end -}}
+
+{{define "delete-cancel"}}<a class="button operator-secondary" href="{{template `request-inbox` .}}{{if .Detail}}/{{(index .Requests 0).ID}}{{end}}{{template `request-inbox-query` .}}" data-delete-cancel>{{.Words "Cancel" "Annuller"}}</a>{{end -}}
+
+{{define "project-return"}}
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    {{if .ClosedOnly}}<input type="hidden" name="state" value="closed">{{end}}
+    {{if .Detail}}<input type="hidden" name="view" value="project">{{end}}
+    {{template "offer-inbox-context" .}}
 {{end -}}
 
 {{define "project-customer"}}

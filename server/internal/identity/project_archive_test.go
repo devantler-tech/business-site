@@ -27,7 +27,10 @@ func assertCloseReason(t *testing.T, b *browserFixture, want string) {
 func changeArchive(t *testing.T, b *browserFixture, token, action string, ids ...string) string {
 	t.Helper()
 	v := url.Values{"lang": {"en"}, "csrf_token": {token}, "project": ids, "action": {action}}
-	status, body, _ := b.request(http.MethodPost, archivePath, v, b.site.URL)
+	status, body, header := b.request(http.MethodPost, archivePath, v, b.site.URL)
+	if status == http.StatusSeeOther {
+		return mustPage(t, b, header.Get("Location"))
+	}
 	if status != http.StatusOK {
 		t.Fatalf("project action %d", status)
 	}
