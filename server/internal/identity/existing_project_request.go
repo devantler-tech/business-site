@@ -69,7 +69,7 @@ func (d existingProject) request(lang string) projectRequest {
 	brief := words("I already have this project and would like you to host it.", "Jeg har allerede projektet og vil gerne have, at I hoster det.") +
 		"\n\n" + words("It runs here today:", "Det kører her i dag:") + "\n" + d.Current +
 		"\n\n" + words("This must keep working:", "Det her må ikke holde op med at virke:") + "\n" + d.Keep
-	return projectRequest{Key: d.Key, Product: d.Product, Title: d.Title, Brief: brief, Preferences: requestPreferences{Hosting: "include"}, lang: lang}
+	return projectRequest{Key: d.Key, Product: d.Product, Title: d.Title, Brief: brief, Preferences: requestPreferences{Hosting: "include"}, lang: lang, hostExisting: true}
 }
 
 func (b *browser) showExistingProject(w http.ResponseWriter, r *http.Request) {

@@ -3,10 +3,14 @@ package identity
 // cspell:words fiktiv holde kunderne udbyder virke
 
 import (
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -16,6 +20,20 @@ func TestExistingProjectAnswersFitInARequest(t *testing.T) {
 		if issue := requestTextIssue(d.Brief, 1200, true); issue != "" {
 			t.Fatalf("the longest %s answers give a request of %d characters: %s", lang, utf8.RuneCountInString(d.Brief), issue)
 		}
+	}
+}
+
+// A sign-in that ended loses neither answer, and one that is replaced while the form is
+// being sent is noticed, as with the ordinary request.
+func TestExistingProjectFormIsTreatedLikeARequest(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, existingProjectPath, nil)
+	r.Header.Set("Origin", "https://portal.example")
+	r.PostForm = url.Values{"title": {"Fictional"}, "current": {"booking.example"}, "keep": {"The contact form"}, "product": {"app"}}
+	if texts := (&browser{origin: "https://portal.example"}).unsentTexts(r); !slices.Equal(texts, []string{"Fictional", "booking.example", "The contact form"}) {
+		t.Fatalf("the page after a refusal gives back %q", texts)
+	}
+	if !proposalDecisionRequest(r) {
+		t.Fatal("the session is not captured before the form waits for a switch")
 	}
 }
 
@@ -62,6 +80,14 @@ func TestExistingProjectRequest(t *testing.T) {
 	if count() != 0 {
 		t.Fatal("a refused form was saved")
 	}
+
+	setFixturePortalFlags(t, browser, flags, []any{true, true, false})
+	late := existingProject{Key: secret(), Product: "app", Title: "Late", Current: "booking.example", Keep: "The contact form"}.request("da")
+	p := Principal{issuer: browser.f.issuer, subject: "client-a", audience: "portal-fixture", expires: time.Now().Add(time.Hour)}
+	if _, err := browser.svc.persistRequest(t.Context(), p, late, nil); !errors.Is(err, ErrDenied) || count() != 0 {
+		t.Fatalf("a form that was sent while the switch closed was saved: %v", err)
+	}
+	setFixturePortalFlags(t, browser, flags, []any{true, true, true})
 
 	for range 2 {
 		if status, _, header := browser.request(http.MethodPost, action, form, browser.site.URL); status != http.StatusSeeOther || !strings.HasSuffix(header.Get("Location"), "?lang=da") {
