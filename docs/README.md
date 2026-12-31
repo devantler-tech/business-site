@@ -127,8 +127,8 @@ unset, as in the default package. CI checks all six routes with the flag enabled
 unset. Live verification and removal of the temporary flag are tracked in #18 and #891.
 
 The VAT-inclusive fixed prices the maintainer approved on 15 November 2026 are DKK 6,000 plus
-300/month for a website, 15,000 plus 800/month for a web app and 9,500 plus 500/month for a
-web service, with no hourly rates. Each price is marked "incl. VAT" / "inkl. moms" and the note
+300/month for a website, 15,000 plus 800/month for a web app and 9,500 plus 500/month for an
+integration, with no hourly rates. Each price is marked "incl. VAT" / "inkl. moms" and the note
 states the included 25% Danish VAT. The launch offer takes 25% off the one-time price for the first
 50 customers who order with hosting. The totals live in `vatInclusiveOffers` and `launchDiscount`
 in `business-copy.ts`; `scripts/vat-prices.test.mjs` guards the exact approved totals, launch
