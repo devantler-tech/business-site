@@ -284,9 +284,10 @@ The job only looks up the domain that the operator saved. A domain that isn't co
 that is down.
 
 When both names work, the customer gets one short email in their own language. It goes through the queue of the
-[emails about a project](BILLING.md#emails-about-a-project) and links to the page without naming the domain. The
-same domain never gives a second email, also when it stops working and comes back. Another domain does. A domain
-that was replaced before the email went out gives none.
+[emails about a project](BILLING.md#emails-about-a-project) and links to the page without naming the domain. A
+saved domain gives one email, also when it stops working and comes back. Saving another domain gives a new one, and so
+does going back to an earlier domain. A domain that was replaced before the email went out gives none. While domains
+are switched off, the email waits.
 
 ## News on a customer's website
 

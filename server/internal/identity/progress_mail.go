@@ -4,6 +4,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
@@ -70,8 +71,8 @@ func (s *Foundation) queueProgressMail(ctx context.Context, tx pgx.Tx, request, 
 // operator saved another domain or three days have passed.
 // A delivery is not announced after the email that the project is complete and its
 // Pace starts.
-func (s *Foundation) progressMailQueue() requestMailQueue {
-	return requestMailQueue{table: "portal_progress_mails", ready: s.projectProgressReady, outdated: `(` + requestMailClosed + `
+func progressMailQueue(ready func(context.Context) bool) requestMailQueue {
+	return requestMailQueue{table: "portal_progress_mails", ready: ready, outdated: `(` + requestMailClosed + `
  OR EXISTS (SELECT 1 FROM portal_orders o JOIN portal_order_withdrawals w ON w.order_id=o.id WHERE o.request_id=q.request_id)
  OR (q.event>0 AND (EXISTS (SELECT 1 FROM portal_project_progress p WHERE p.request_id=q.request_id AND p.revision>q.event)
   OR EXISTS (SELECT 1 FROM portal_project_progress_answers a WHERE a.request_id=q.request_id AND a.revision=q.event)
@@ -85,8 +86,16 @@ func (s *Foundation) progressMailQueue() requestMailQueue {
 // sendProgressMail emails each customer whose project needs them. A customer without a
 // known language gets Danish.
 func (s *Foundation) sendProgressMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
-	return sendRequestMails[progressMail](ctx, s, conn, m, s.progressMailQueue(), progressMailBatch, `SELECT q.request_id,r.client_id,coalesce(r.language,'da'),q.kind,q.event
- FROM portal_progress_mails q JOIN portal_requests r ON r.id=q.request_id`)
+	return errors.Join(
+		s.sendProgressMails(ctx, conn, m, s.projectProgressReady, "q.event>=0"),
+		// An email about a domain waits while the customer can't see domains.
+		s.sendProgressMails(ctx, conn, m, s.hostedDomainReady, "q.event<0"),
+	)
+}
+
+func (s *Foundation) sendProgressMails(ctx context.Context, conn *pgx.Conn, m Mailer, ready func(context.Context) bool, events string) error {
+	return sendRequestMails[progressMail](ctx, s, conn, m, progressMailQueue(ready), progressMailBatch, `SELECT q.request_id,r.client_id,coalesce(r.language,'da'),q.kind,q.event
+ FROM portal_progress_mails q JOIN portal_requests r ON r.id=q.request_id AND `+events)
 }
 
 func (item progressMail) mail() requestMail {

@@ -193,4 +193,15 @@ func TestHostedDomainEmailsTheCustomerOnceWhenBothNamesWork(t *testing.T) {
 	if sent := progressMails(t, b, m); len(sent) != 2 {
 		t.Fatalf("the new domain gave %d emails in all, want 2", len(sent))
 	}
+	saveHostedDomain(t, b, "fourth.example")
+	checkDueDomains(t, b, both("fourth.example"))
+	for _, step := range []struct {
+		on   bool
+		want int
+	}{{false, 2}, {true, 3}} {
+		setHostedDomainFlag(t, b, step.on)
+		if sent := progressMails(t, b, m); len(sent) != step.want {
+			t.Fatalf("with domains on=%t: %d emails, want %d", step.on, len(sent), step.want)
+		}
+	}
 }
