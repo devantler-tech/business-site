@@ -256,12 +256,7 @@ func runCommand(ctx, serving context.Context, args []string, output io.Writer, l
 	if err != nil {
 		return err
 	}
-	if settingsProjected {
-		if err := runtimeapp.ApplyPortalSettingsProjection(*portalSettings); err != nil {
-			return err
-		}
-	}
-	cfg, err := runtimeapp.ReadConfig(os.Getenv)
+	cfg, err := runtimeapp.ReadServingConfig(*portalSettings)
 	if err != nil {
 		return err
 	}

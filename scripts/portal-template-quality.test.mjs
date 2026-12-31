@@ -283,10 +283,10 @@ test('the pinned checker analyzes the actual Go HTML templates', () => {
   assert.ifError(version.error);
   assert.equal(version.status, 0);
   assert.equal(version.stdout.trim(), manifest.devDependencies.htmlhint);
-  const result = lint(['portal', 'operator', 'agent-activity', 'operator-workspaces', 'operator-customers', 'contact', 'requests', 'triage', 'work-review', 'issue-report', 'sign-up'].map(name =>
+  const result = lint(['portal', 'chat', 'operator', 'agent-activity', 'operator-workspaces', 'operator-customers', 'contact', 'requests', 'triage', 'work-review', 'issue-report', 'sign-up'].map(name =>
     join(root, 'server/internal/identity/web', `${name}.html`)));
   assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /Scanned 11 files/);
+  assert.match(result.output, /Scanned 12 files/);
 });
 
 for (const [name, content] of [
