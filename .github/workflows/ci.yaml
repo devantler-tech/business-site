@@ -1074,7 +1074,7 @@ jobs:
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
-    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@a22c33a12f8c4d8e96819d00e3ad6a7a9c4d366d # v28.22.9
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@80621c39a589072599a43d4813b5174a262a1e44 # v28.22.10
     with:
       flavor: cupcake
       validate-workflow-queues: true
@@ -1112,9 +1112,10 @@ jobs:
       - portal-coverage
       - lint-repository
       - publish-container
+      - checkout-walk
     steps:
       - name: Check job results
-        uses: devantler-tech/.github/actions/aggregate-job-checks@a22c33a12f8c4d8e96819d00e3ad6a7a9c4d366d # v28.22.9
+        uses: devantler-tech/.github/actions/aggregate-job-checks@80621c39a589072599a43d4813b5174a262a1e44 # v28.22.10
         with:
           check-workflow-startup: "true"
           job-results: >-
@@ -1148,6 +1149,7 @@ jobs:
             ${{ needs.test-portal-accessibility.result }}
             ${{ needs.lint-repository.result }}
             ${{ needs.publish-container.result }}
+            ${{ needs.checkout-walk.result }}
       - name: Require actual main-push container publication
         if: >-
           github.event_name == 'push' &&
@@ -1155,18 +1157,37 @@ jobs:
           github.repository == 'devantler-tech/business-site'
         env:
           PUBLICATION_RESULT: ${{ needs.publish-container.result }}
+          CHECKOUT_RESULT: ${{ needs.checkout-walk.result }}
           PUBLISHED_ATTEMPT: ${{ needs.publish-container.outputs.run-attempt }}
         run: |
           test "$PUBLICATION_RESULT" = success
+          test "$CHECKOUT_RESULT" = success
           if [[ "$PUBLISHED_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]]; then
             echo "::error::This attempt lacks a fresh publication receipt. Re-run publish-container or all jobs."
             exit 1
           fi
 
+  # A release needs this run to be green, so a broken checkout stops here, before
+  # anybody can get it. The walk uses the image that was just signed, on an isolated
+  # network, and only when the portal changed since the last release.
+  checkout-walk:
+    name: Checkout
+    needs: publish-container
+    if: ${{ !cancelled() && needs.publish-container.result == 'success' }}
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    uses: $/.github/workflows/check-signed-in-portal.yaml
+    with:
+      candidate: true
+      candidate-digest: ${{ needs.publish-container.outputs.image-digest }}
+
   # Only the main publisher can write. Require one complete path before setup.
   publish-container:
     outputs:
       run-attempt: ${{ github.run_attempt }}
+      image-digest: ${{ steps.image.outputs.digest }}
     needs:
       - changes
       - queue
@@ -1324,6 +1345,7 @@ jobs:
             jq -er --arg image "$image" 'map(select(startswith($image + "@"))) | unique | select(length == 1) | .[0]')"
           [[ "$ref" =~ ^ghcr.io/devantler-tech/business-site@sha256:[0-9a-f]{64}$ ]]
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "digest=${ref##*@}" >> "$GITHUB_OUTPUT"
       - name: Sign and verify source-bound digest and build provenance
         env:
           QUEUE_EVIDENCE: ${{ needs.queue.outputs.evidence }}

@@ -114,6 +114,8 @@
 </nav>
 <div class="project-views">
 {{else if not (or $lead (and .Review .CanDecline) $tracking $offerReady $ordering)}}<h2>{{.ReceiptStage}}</h2>{{end}}
+{{- if .DeclineReceiptAvailable}}{{/* cspell:words afvisningen */}}
+<p><a href="{{root}}/requests/{{.Request.ID}}/proposal-decline/{{.SharedProposal.Version}}/receipt?lang={{.Lang}}">{{.Words "Download your decline receipt" "Hent din kvittering for afvisningen"}}</a></p>{{end}}
 {{- if .AwaitsDecision}}{{/* cspell:words aftalt */}}
 <p id="request-looked-at-first">{{.Words "We look at your project first. Nothing is agreed, and you pay nothing before you say yes to a proposal." "Vi ser på dit projekt først. Intet er aftalt, og du betaler ikke noget, før du har sagt ja til et tilbud."}}</p>
 {{- end}}
@@ -244,6 +246,13 @@
 <input type="hidden" name="context_key" value="{{.Review.Key}}">
 <input type="hidden" name="confirm" value="yes">
 <p id="offer-decline-note">{{if eq .Lang `da`}}Vil du have noget ændret, så skriv til <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>, før du afviser. Du kan redigere din forespørgsel igen, hvis du afviser dit første tilbud.{{else}}If you want something changed, write to <a href="mailto:ned@devantler.tech">ned@devantler.tech</a> before you decline. Declining reopens editing if you haven’t accepted a proposal.{{end}}</p>
+{{if .DeclineFeedback}}{{/* cspell:words sagde ubesvaret */}}
+<label for="proposal-decline-reason">{{.Words "What made you say no? (optional)" "Hvorfor sagde du nej? (valgfrit)"}}</label>
+<select id="proposal-decline-reason" name="reason">
+  <option value="">{{.Words "Leave unanswered" "Lad stå ubesvaret"}}</option>
+  {{range .DeclineReasonOptions}}<option value="{{.Value}}">{{.Label $.Lang}}</option>{{end}}
+</select>
+{{end -}}
 <button type="submit" class="operator-secondary" aria-describedby="offer-decline-note">{{.Words "Yes, decline this proposal" "Ja, afvis tilbuddet"}}</button>
 </form></details>{{end -}}
 {{if .Review}}</div>

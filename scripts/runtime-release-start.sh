@@ -32,8 +32,33 @@ production_wait() {
   defer "$1"
 }
 
+report_platform_wait() {
+  local ci_run_id="$1" entry tip
+  [[ -n "$ci_run_id" && "${RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED:-}" == true ]] || return 0
+
+  # A release that could not start anyway must not ask Platform for a turn.
+  local policy=.github/runtime-publication
+  if entry="$(git ls-tree "$GITHUB_SHA" -- "$policy")" &&
+    [[ "$entry" == '100644 blob '* ]] &&
+    git cat-file blob "$GITHUB_SHA:$policy" | cmp -s - <(printf 'enabled\n') &&
+    gh api "repos/$repo/actions/runs/$ci_run_id" |
+    jq -se --arg sha "$GITHUB_SHA" --argjson id "$ci_run_id" '
+        length==1 and (.[0] | .id==$id and .head_sha==$sha and .head_branch=="main" and
+          .event=="push" and .path==".github/workflows/ci.yaml" and
+          .status=="completed" and .conclusion=="success")
+      ' >/dev/null &&
+    gh api "repos/$repo/commits/$GITHUB_SHA" |
+    jq -se --arg sha "$GITHUB_SHA" '
+        length==1 and (.[0] | .sha==$sha and .commit.verification.verified==true)
+      ' >/dev/null &&
+    tip="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" &&
+    [[ "$tip" == "$GITHUB_SHA" ]]; then
+    echo 'waiting-on-platform=true' >>"$GITHUB_OUTPUT"
+  fi
+}
+
 check_production_lane() {
-  local state size status busy
+  local state size status busy ci_run_id="${1:-}"
   if ! state="$(read_platform issues/9008 | jq -ser '
     select(length==1) | .[0] | select(.number==9008 and (has("pull_request")|not)) | .state
     | select(.=="open" or .=="closed")')"; then
@@ -55,6 +80,7 @@ check_production_lane() {
     return
   fi
   if [[ "$size" != 0 ]]; then
+    report_platform_wait "$ci_run_id"
     production_wait 'Platform merge queue is occupied'
     return
   fi
@@ -75,6 +101,7 @@ check_production_lane() {
       return
     fi
     if [[ "$busy" == true ]]; then
+      report_platform_wait "$ci_run_id"
       production_wait 'Platform deployment or recovery is active'
       return
     fi
@@ -136,5 +163,5 @@ run="$(gh api "repos/$repo/$path" | jq -r '
   .workflow_runs[0] | select(.status=="completed" and .conclusion=="success") | .id')"
 [[ -n "$run" ]] || defer 'waiting for successful main CI'
 [[ "$run" =~ ^[1-9][0-9]{0,14}$ ]]
-check_production_lane
+check_production_lane "$run"
 echo "ci-run-id=$run" >>"$GITHUB_OUTPUT"

@@ -4,6 +4,7 @@
 //
 // Usage: PLATFORM=<platform checkout> WEBSITE=<website starter with its packages installed> \
 //   node scripts/check-signed-in-portal.mjs <portal version>
+//   node scripts/check-signed-in-portal.mjs --candidate-digest sha256:<64 lowercase hex characters>
 // cspell:words addext axllent Acreateserial chromewebdata configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
 // cspell:words adgangskode cykelværksted Dans Dansker Linket værkstedet
 // cspell:words ændring åbningstider bager brød disken Exif ferie forbi klokken nyheder
@@ -19,13 +20,14 @@ import { load } from "js-yaml";
 import { chromium } from "playwright-core";
 import { readYaml } from "./repository-checks.mjs";
 import { containerGroupDisclosureFixture } from "./runtime-disclosure-fixture.mjs";
+import { resolvePortalImage } from "./signed-in-portal-image.mjs";
+
+const { image: portalImage, label: portalLabel } = resolvePortalImage(process.argv.slice(2));
+const checkoutOnly = process.argv[2] === "--candidate-digest";
 
 const caddyImage = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0";
 const mailImage = "axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721";
 
-const work = mkdtempSync(path.join(tmpdir(), "signed-in-portal-"));
-const run = `signed-in-portal-${randomUUID().slice(0, 8)}`;
-const cleanup = [() => rmSync(work, { recursive: true, force: true })];
 const containers = {};
 const secret = () => `Aa1!${randomBytes(24).toString("hex")}`;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -68,10 +70,8 @@ const inbox = "https://inbox.example.invalid";
 // The portal asks the accounting service which company its key belongs to before it takes an invoice order.
 const accounting = "https://api.numina.app";
 const mailService = zitadel.zitadel.configmapConfig.DefaultInstance.SMTPConfiguration.SMTP.Host.split(":");
-const portalVersion = process.argv[2];
-assert.match(portalVersion ?? "", /^\d+\.\d+\.\d+$/, "name one released portal version");
 const images = {
-  portal: `ghcr.io/devantler-tech/business-site:${portalVersion}`,
+  portal: portalImage,
   zitadel: imageOf(zitadel.image),
   dex: imageOf(dex.image),
   database: `postgres:${database}`,
@@ -90,6 +90,7 @@ const contactAdded = !runtime["portal-settings"].includes(`${contactSetting}=`);
 const signUpSetting = "PORTAL_SIGN_UP_FLAG";
 const signUpClosed = !runtime["portal-settings"].includes(`${signUpSetting}=`);
 const requestsSetting = "PORTAL_REQUESTS_FLAG";
+const declineFeedbackSetting = "PORTAL_PROPOSAL_DECLINE_FEEDBACK_FLAG";
 
 // Production leaves these off until this check has passed with them.
 const newsSetting = "PORTAL_NEWS_FLAG";
@@ -111,7 +112,10 @@ function portalSettings(values, signUp, requestsEnabled) {
     const closes = line.match(/\{\{-? *end/g)?.length ?? 0;
     const wanted = depth === 0 ? /^PORTAL_(?!CLIENT_PREVIEW_)/ : /^PORTAL_(NUMINA|INVOICE_BILLING)_/;
     const name = line.slice(0, line.indexOf("="));
-    if (opens === 0 && wanted.test(line) && name !== signUpSetting && (requestsEnabled || name !== requestsSetting)) {
+    if (
+      opens === 0 && wanted.test(line) && name !== signUpSetting && name !== declineFeedbackSetting &&
+      (requestsEnabled || name !== requestsSetting)
+    ) {
       lines.push(
         name in values
           ? `${name}=${values[name]}`
@@ -125,6 +129,7 @@ function portalSettings(values, signUp, requestsEnabled) {
   if (newsAdded) lines.push(switchedOn(newsSetting));
   if (hoursAdded) lines.push(switchedOn(hoursSetting));
   if (materialsAdded) lines.push(switchedOn(materialsSetting));
+  lines.push(switchedOn(declineFeedbackSetting));
   if (signUp) lines.push(switchedOn(signUpSetting));
   const settings = `${lines.join("\n")}\n`;
   assert.equal(depth, 0, "production's portal settings have an unclosed block");
@@ -1129,7 +1134,7 @@ async function followsProject(office, page, request) {
   step("The operator publishes an update. The customer sees it on the order, with the agreed delivery date.");
 }
 
-async function closedAccount(browser, { api, customers, operator }, restart) {
+async function customerCheckout(browser, operator, restart) {
   const customer = { email: "clara.customer@example.com", name: "Clara Customer", password: secret() };
   const office = await visit(browser);
   await office.goto(`${portal}/sign-in?lang=en`);
@@ -1185,8 +1190,12 @@ async function closedAccount(browser, { api, customers, operator }, restart) {
     "Retrying the request gives the same receipt. Switching requests off hides it and closes intake. Restoring the setting brings the same receipt back.",
   );
   await placesOrder(session.page, customer, request);
-  await followsProject(office, session.page, request);
-  const back = await cannotSignIn(browser, session.page, customer, { api, customers });
+  return { office, page: session.page, customer, request };
+}
+
+async function closedAccount(browser, { api, customers }, { office, page, customer, request }) {
+  await followsProject(office, page, request);
+  const back = await cannotSignIn(browser, page, customer, { api, customers });
   await back.context().close();
 
   await (await until("the customer in the directory", () => findCustomer(office, customer.email))).click();
@@ -1439,9 +1448,26 @@ async function declinesOffer(office, customer) {
   await remember(page, request, ways);
   const stale = [...ways.values()].find((way) => way.post && way.path.endsWith("/proposal-acceptance"));
   assert.ok(stale, "the check did not find the original proposal's acceptance form");
-  await press(page, "Yes, decline this proposal");
+  const reason = page.getByRole("combobox", { name: "What made you say no? (optional)", exact: true });
+  const decline = page.getByRole("button", { name: "Yes, decline this proposal", exact: true });
+  assert.equal(await reason.inputValue(), "", "an answer was selected before the customer chose one");
+  await decline.focus();
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await reason.evaluate((select) => select === document.activeElement), true);
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await reason.inputValue(), "price");
+  await page.keyboard.press("Tab");
+  assert.equal(await decline.evaluate((button) => button === document.activeElement), true);
+  await Promise.all([page.waitForEvent("load"), page.keyboard.press("Enter")]);
   assert.equal(await page.getByText("Proposal declined", { exact: true }).count(), 1);
   assert.equal(await page.getByRole("button", { name: "Review before accepting", exact: true }).count(), 0);
+  const receipt = page.getByRole("link", { name: "Download your decline receipt", exact: true });
+  // Only Chromium uses the isolated front door configured by the host resolver rules.
+  const [download] = await Promise.all([page.waitForEvent("download"), receipt.click()]);
+  assert.equal(download.suggestedFilename(), "devantler-tech-proposal-decline.json");
+  const declineReceipt = JSON.parse(readFileSync(await download.path(), "utf8"));
+  assert.equal(declineReceipt.reason, "price");
+  assert.equal(declineReceipt.proposal_version, 1);
 
   await page.getByRole("link", { name: "Edit request", exact: true }).click();
   const revisedBrief = "Add a page for seasonal bicycle repairs.";
@@ -1460,7 +1486,7 @@ async function declinesOffer(office, customer) {
   assert.equal(await agreement.count(), 1, "there is more than one recorded acceptance");
   assert.match(await agreement.innerText(), /Version 2/);
   assert.equal(await agreement.getByText(revisedScope, { exact: true }).count(), 1);
-  step("The customer declines an offer, edits the request and accepts only the revised version.");
+  step("The customer declines by keyboard, downloads their answer, edits the request and accepts only the revised version.");
 }
 
 /** Record a delivery by hand, then read the customer's single response from both sides. */
@@ -2353,9 +2379,15 @@ async function main() {
     args: [`--host-resolver-rules=MAP *.devantler.tech 127.0.0.1:${port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
   });
   cleanup.unshift(() => browser.close());
-  await strangers(browser, await closedAccount(browser, setup, restart), restart);
+  const checkout = await customerCheckout(browser, setup.operator, restart);
+  if (!checkoutOnly) {
+    await strangers(browser, await closedAccount(browser, setup, checkout), restart);
+  }
 }
 
+const run = `signed-in-portal-${randomUUID().slice(0, 8)}`;
+const work = mkdtempSync(path.join(tmpdir(), "signed-in-portal-"));
+const cleanup = [() => rmSync(work, { recursive: true, force: true })];
 let failure;
 try {
   await main();
@@ -2399,7 +2431,7 @@ const summary = [
   ...(signUpClosed ? ["Production has sign-up switched off. This check switched it on, and off again.", ""] : []),
   `The sign-in proof lasted ${proof} seconds here, and lasts five minutes in production.`,
   "",
-  `Portal ${portalVersion}, sign-in service ${zitadel.image.tag.split("@")[0]},`,
+  `Portal ${portalLabel}, sign-in service ${zitadel.image.tag.split("@")[0]},`,
   `broker ${dex.image.tag.split("@")[0]}, PostgreSQL ${database}.`,
 ];
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join("\n")}\n`);

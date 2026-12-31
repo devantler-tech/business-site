@@ -31,6 +31,8 @@
 </script>
 
 <svelte:head>
+  <link rel="alternate" type="application/rss+xml" href="/blog/rss.xml"
+    title={data.locale === "da" ? "Devantler Tech Journal (engelsk)" : "Devantler Tech Journal"} />
   {@html `<script type="application/ld+json">${structuredData}</script>`}
   {#if data.contactEmail}<script type="module" src={copyScript}></script>{/if}
 </svelte:head>

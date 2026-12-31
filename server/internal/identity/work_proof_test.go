@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/workerapi"
 )
 
 func fictionalReceipt(t *testing.T, p Principal, held *workLease, reference string) workReceipt {
@@ -20,14 +22,14 @@ func fictionalReceipt(t *testing.T, p Principal, held *workLease, reference stri
 		t.Fatal(err)
 	}
 	const head = "1234567890123456789012345678901234567890"
-	return workReceipt{
-		Item: workerLeaseResponse(held).Item, Class: held.Class, Fence: held.Fence, Event: held.Event,
+	return workReceipt{workerapi.Receipt{
+		Item: workerLeaseResponse(held).Item, Class: string(held.Class), Fence: held.Fence, Event: held.Event,
 		Worker: worker, Issued: time.Now().Unix(), Reference: reference, Head: head,
 		Author: worker, ChecksPassed: head, Reviewer: workProofDigest("independent reviewer"), Approved: head,
 		Deployed: head, URL: "https://bakery.example.invalid/menu", AcceptancePassed: head,
 		RequestSHA256: workRequestDigest(held), PageSHA256: workProofDigest("Today's menu"),
 		SummaryEN: "The menu is online.", SummaryDA: "Menuen er online.",
-	}
+	}}
 }
 
 func signWorkReceipt(key ed25519.PrivateKey, text string) string {
@@ -78,6 +80,9 @@ func TestWorkLeaseProofOnlyAdmitsIndependentEvidence(t *testing.T) {
 	}
 	raw := workerFixtureJSON(t, good)
 	signed := signWorkReceipt(key, raw)
+	if good.Sign(key) != signed {
+		t.Fatal("the release system and the portal write a receipt differently")
+	}
 	verify(t, signed, "")
 	verify(t, "", "missing")
 	verify(t, raw, "unreadable")
@@ -92,7 +97,7 @@ func TestWorkLeaseProofOnlyAdmitsIndependentEvidence(t *testing.T) {
 		change       func(*workReceipt)
 	}{
 		{"wrong task", "mismatch", func(r *workReceipt) { r.Item = held.Request }},
-		{"class", "mismatch", func(r *workReceipt) { r.Class = workProject }},
+		{"class", "mismatch", func(r *workReceipt) { r.Class = string(workProject) }},
 		{"another window", "mismatch", func(r *workReceipt) { r.Fence++ }},
 		{"stale event", "mismatch", func(r *workReceipt) { r.Event-- }},
 		{"different worker", "mismatch", func(r *workReceipt) { r.Worker = workProofDigest("other") }},
