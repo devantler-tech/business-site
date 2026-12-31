@@ -934,9 +934,9 @@ var errRuntimeRole = errors.New("runtime role is not eligible")
 var runtimeRoleName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
 // ValidRuntimeRoleName accepts one lowercase unquoted SQL identifier that cannot
-// name PUBLIC or a predefined role. Eligibility is checked again in SQL.
+// name PUBLIC, the retired web login or a predefined role. Eligibility is checked again in SQL.
 func ValidRuntimeRoleName(name string) bool {
-	return runtimeRoleName.MatchString(name) && name != "public" && !strings.HasPrefix(name, "pg_")
+	return runtimeRoleName.MatchString(name) && name != "public" && name != "portal_preview_web" && !strings.HasPrefix(name, "pg_")
 }
 
 // Migrate serializes ordered schema migrations across processes and records each
@@ -1151,13 +1151,6 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 	}
 	for _, grant := range runtimeGrants {
 		statements = append(statements, "GRANT "+grant+" TO "+grantee)
-	}
-	if role == "portal_preview_web" {
-		var previewDatabase bool
-		if err = tx.QueryRow(ctx, "SELECT current_database()='portal_preview'").Scan(&previewDatabase); err != nil || !previewDatabase {
-			return errRuntimeRole
-		}
-		statements = append(statements, "GRANT SELECT,INSERT ON portal_preview_receipts TO "+grantee)
 	}
 	for _, statement := range statements {
 		if _, err = tx.Exec(ctx, statement); err != nil {

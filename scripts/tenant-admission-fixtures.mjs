@@ -27,7 +27,7 @@ const workloads = [
   {
     kind: "Job",
     version: "batch/v1",
-    names: ["business-site-portal-migration", "business-site-practice-migration"],
+    names: ["business-site-portal-migration"],
     policy: podSecurity,
     deny: (object) => refusePrivilegedContainer(object.spec?.template?.spec, object.kind),
   },

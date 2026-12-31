@@ -26,8 +26,7 @@ missing broker/store also denies it. Changing the provider to false closes the
 boundary without creating a new service. Ordinary startup installs the maintained
 SDK's no-op provider. The optional [bounded staging provider](#bounded-identity-staging)
 uses operator-only process configuration; it is not production activation.
-Public static builds
-never import this module. The existing mock preview remains a separate simulation.
+Public static builds never import this module.
 The temporary release flag's retirement task is [#34](https://github.com/devantler-tech/business-site/issues/34),
 with a review date of 10 November 2026. An overdue review is not activation
 permission: keep it closed until the remaining parent release gates are proved.
@@ -455,7 +454,6 @@ production setting below uses the same maintained-provider JSON as the identity 
 | OpenFeature capability        | Production setting                 |
 |-------------------------------|------------------------------------|
 | `portal-contact-verification` | `PORTAL_CONTACT_VERIFICATION_FLAG` |
-| `portal-support`              | `PORTAL_SUPPORT_FLAG`              |
 | `portal-hosting-notices`      | `PORTAL_HOSTING_NOTICES_FLAG`      |
 | `portal-requests`             | `PORTAL_REQUESTS_FLAG`             |
 | `portal-request-cancellation` | `PORTAL_REQUEST_CANCELLATION_FLAG` |
@@ -502,8 +500,8 @@ uses Copenhagen time. Pauses cover a project, its customer or all work. Lift
 each applicable pause separately. Closing either switch prevents new pauses.
 The maintainer can still see and lift existing pauses on a project. A pause
 for all customers can also be lifted on Overview without a project. The customer
-and the read-only support view see the same hold. Continuing does not restore
-a lease. Activity counts projects with agent work. Customer and maintainer
+can see the hold on the request. Continuing does not restore a lease.
+Activity counts projects with agent work. Customer and maintainer
 entries stay on Timeline without resetting the date of the last agent action.
 A worker must renew its lease before each effect as in
 [ADR 0032](../docs/adr/0032-client-work-queue.md).
@@ -533,9 +531,9 @@ its emails and the operator’s case list. Keep it off until the terms text is a
 these reports have a stated retention period: the purge deletes only problem reports.
 A supplied malformed, wrong-type or oversized setting refuses production startup.
 The existing confined settings projection accepts these same named inputs and
-refuses mixing them with inherited values. Staging still maps identity only, and the
-preview only its own capabilities. Worker execution and unrecognized flags have no
-production mapping. `portal-work-queue` admits the base worker calls of the client-work queue
+refuses mixing them with inherited values. Staging maps identity only.
+Worker execution and unrecognized flags have no production mapping.
+`portal-work-queue` admits the base worker calls of the client-work queue
 ([ADR 0032](../docs/adr/0032-client-work-queue.md)). A project is
 served only while its own gates are open too, up to `portal-work-eligibility`, and an
 included fix only while `portal-included-tasks` and `portal-hosting-periods` are. A Pace
@@ -564,41 +562,16 @@ Source checks do not establish deployed acceptance: #305 retains runtime deliver
 [Issue #302](https://github.com/devantler-tech/business-site/issues/302) owns live
 identity acceptance and #21 owns later intake/payment activation.
 
-### Company workspace and customer support
+### Company workspace and customer projects
 
-**Open company workspace** opens the real Devantler Tech workspace for an active
-operator using their own identity. The workspace uses the customer portal and stays
-available when checkout is paused. Company requests reach the operator inbox.
+On the operator overview, choose **Open company workspace** to try the customer
+portal with your own login and [test payments](BILLING.md#company-test-payments).
+This is the real Devantler Tech workspace. Company requests reach the operator
+inbox. The workspace stays open when checkout is paused.
 
 **Start project** on a customer workspace creates a project there, so the operator can send an
 offer without waiting for a request. The customer sees that Devantler Tech created it, and then
 edits, cancels, answers and orders it like a request of their own.
-
-**View as customer** starts from a customer workspace. A human operator records the
-client’s support request, then sees the workspace’s access status, contact setup and
-recent request status in the customer layout. The view is read-only and audited.
-
-### Isolated practice fixture
-
-The test fixture exercises the same customer routes, templates and release gates
-over a fictional store with its own database and web role.
-
-- **Routes** are registered with an audience (`routes.go`). The view serves every
-  customer route and no other.
-- **Switches** are the portal's. A capability is on or off in both at once.
-- **What leaves the portal** has a stand-in (`preview_outside.go`): an order is stored
-  in the fictional database and confirmed to nobody, a payment link leads to the view's
-  own page, a project's code is an example, and no worker, provider, mail or launch
-  place is touched. The launch places that are left are read from the portal.
-- **The frame** above the page is all that tells the view apart.
-
-`TestOperatorCustomerViewIsTheCustomersPortal` and `TestOperatorCustomerViewWithRemainingSwitches`
-each compare the customer portal and the operator's view with all switches on,
-as in production and with none on. They discover the routes and switches from
-the code and take alternate switches for the checks with one switch off at a time.
-`TestCustomerViewDiffersOnlyWhereItSaysWhy` finds code that treats the view differently,
-and `TestOperatorCustomerViewHasWhatThePortalHas` a new link that the view lacks. A new
-customer action needs a step in the comparison's walk.
 
 ### Production public-content template
 
@@ -747,7 +720,7 @@ GOTOOLCHAIN=local go test -race ./... -list '^(Test|Example|Fuzz)' -count=1 -tim
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
 core_exclusions='^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
-core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff'
+core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff'
 core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress'
 core_exclusions+='|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail'
 core_exclusions+='|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)'
@@ -767,12 +740,10 @@ GOTOOLCHAIN=local go test -race -coverprofile=coverage-lease-claims.out -p=1 ./.
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(HostedWebsite|Private|Sharing|Website)' | tee test-private.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval|CardPace)' | tee test-retention.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(CustomerView|Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' -skip '^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$' | tee test-preview.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview-switches.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$' | tee test-preview-switches.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
 project_lifecycle_tests='^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail'
 project_lifecycle_tests+='|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)'
@@ -784,9 +755,9 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
 The Go database tests and explicit trial-host integration do not require Node;
 the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs twenty-one complementary module-wide cohorts covering core,
+The ordinary suite runs nineteen complementary module-wide cohorts covering core,
 orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work reviews, work leases, lease claims, private access with customer websites, agreements and billing evidence, privacy retention,
-operator, operator requests and offers, contact and migration, preview, preview switches, journeys, the identity broker and the project lifecycle.
+operator, operator requests and offers, contact and migration, journeys, the identity broker and the project lifecycle.
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
@@ -802,15 +773,17 @@ before adding the counts. The `go-coverage` artifact contains the complete Go
 profile and function report. Re-run all jobs together so every group comes
 from the same attempt.
 
-- `flows` checks orders with Pace and both lease groups. `lease-claims` takes
-  `TestWorkLease` names followed by `Calls`, `Claim`, `Delivery` or `Storage`.
-  `leases` takes all other `TestWorkLease` names. Both tagged contact checks run here too.
-- `billing` checks privacy retention with card changes to Pace, payments, the broker with sign-in and membership boundaries, contact and migration.
+- `flows` checks orders with Pace, both tagged contact checks and `leases`. The latter runs
+  all `TestWorkLease` tests outside `lease-claims`.
+- `billing` checks privacy retention with card changes to Pace, the broker with sign-in and membership boundaries, contact and migration.
 - `operator` checks operator flows, operator requests and offers, and tests named "A …".
-- `preview` checks requests, services and appointments, the first half of the switches and all other operator preview tests, portal journeys, invitations and review delivery.
-- `access` checks private access with customer websites, agreements with billing evidence, and the `preview-switches` group for the second half of the switches and store isolation.
+- `journeys` checks requests, services and appointments, offers with project progress and code
+  (including tests named "The …"), portal journeys, invitations and review delivery.
+- `access` checks private access with customer websites, agreements with billing evidence and payments.
 - `orders` runs approvals, eligibility, funding and queue revisions in `work`
-  and all `TestWorkReview` tests in `work-reviews`. It also checks offers with project progress and code (including tests named "The …"), and the project lifecycle covering delivery, order endings, hosting and news.
+  and all `TestWorkReview` tests in `work-reviews`. It runs `lease-claims` for `TestWorkLease`
+  names followed by `Calls`, `Claim`, `Delivery` or `Storage`. It also checks the project lifecycle
+  covering delivery, order endings, hosting and news.
 
 The identity, billing and orders job summaries show the identity package time
 for core, broker and project lifecycle respectively against a 60-second target.

@@ -15,7 +15,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 	settings["PORTAL_IDENTITY_PROFILE"] = "production"
 	settings["PORTAL_IDENTITY_FLAG"] = "{\"defaultVariant\":\"on\",\"variants\":[{\"name\":\"on\",\"value\":true}]}"
 	productionSettings := []string{
-		"PORTAL_CONTACT_VERIFICATION_FLAG", "PORTAL_REQUESTS_FLAG", "PORTAL_TRIAGE_FLAG", "PORTAL_SUPPORT_FLAG", "PORTAL_REQUEST_CANCELLATION_FLAG",
+		"PORTAL_CONTACT_VERIFICATION_FLAG", "PORTAL_REQUESTS_FLAG", "PORTAL_TRIAGE_FLAG", "PORTAL_REQUEST_CANCELLATION_FLAG",
 		"PORTAL_REVIEW_PREFERENCES_FLAG", "PORTAL_REVIEW_INVITATIONS_FLAG", "PORTAL_REVIEW_INVITATION_DISPATCH_FLAG",
 		"PORTAL_PROJECT_PROGRESS_FLAG", "PORTAL_PROJECT_CODE_FLAG", "PORTAL_PROJECT_HANDOVER_FLAG", "PORTAL_NEWS_FLAG", "PORTAL_HOSTED_WEBSITE_CHECK_FLAG", "PORTAL_OPENING_HOURS_FLAG", "PORTAL_WEBSITE_MATERIALS_FLAG",
 		"PORTAL_PROJECT_CONTENT_INVENTORY_FLAG", "PORTAL_PROJECT_SNAPSHOT_FLAG",
@@ -45,7 +45,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 	}
 	t.Cleanup(provider.(interface{ Shutdown() }).Shutdown)
 	for _, capability := range []string{
-		"portal-contact-verification", "portal-requests", "portal-triage", "portal-support", "portal-proposals",
+		"portal-contact-verification", "portal-requests", "portal-triage", "portal-proposals",
 		"portal-proposal-sharing", "portal-proposal-acceptance", "portal-invoice-billing", "portal-card-billing", "portal-eu-sales", "portal-order-intake-paused",
 		"portal-card-pace", "portal-pace-purchases",
 		"portal-internal-ordering", "portal-internal-registration",

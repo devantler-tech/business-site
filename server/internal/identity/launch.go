@@ -76,13 +76,6 @@ func openLaunchPlace(ctx context.Context, q interface {
 	if err := q.QueryRow(ctx, `SELECT count(*),coalesce(bool_or(client_id=$1),false),clock_timestamp() FROM portal_launch_places`, client).Scan(&taken, &held, &now); err != nil {
 		return nil, errTriageStorage
 	}
-	// The places are the portal's. The operator's customer view shows what is left of
-	// them, but takes one in its own store only.
-	if grant, _ := ctx.Value(previewAuthorityKey{}).(*previewAuthority); grant != nil {
-		if err := grant.tx.QueryRow(ctx, `SELECT count(*) FROM portal_launch_places`).Scan(&taken); err != nil {
-			return nil, errTriageStorage
-		}
-	}
 	if held || offerings.LaunchDiscount.ended(now) || int64(taken) >= offerings.LaunchDiscount.Limit {
 		return nil, nil
 	}

@@ -9,6 +9,13 @@
         <h1>{{.Title}}</h1>
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
+      {{if and (eq .Kind "operator") .CompanyAvailable}}
+        <p>{{.Words "Use the company workspace to try the portal as a customer with test payments." "I virksomhedens arbejdsområde kan du prøve portalen som kunde med testbetalinger."}}</p>
+        <form method="post" action="{{root}}/company/enter?lang={{.Lang}}">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <button type="submit" class="operator-secondary">{{.Words "Open company workspace" "Åbn virksomhedens arbejdsområde"}}</button>
+        </form>
+      {{end}}
       {{$workspaceIndex := and (eq .Kind "operator-customers") (not .View)}}
       {{if $workspaceIndex}}
       <div class="operator-actions">
@@ -41,21 +48,15 @@
       {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{.Words "Meetings" "Møder"}}</a></li>
       {{else}}<li><span aria-disabled="true">{{.Words "Meetings" "Møder"}}</span></li>{{end}}
     </ul>
-    {{$more := eq .Kind `operator-customers` `operator-invite` `operator-support` `operator-audit` `operator-issue-reports`}}
+    {{$more := eq .Kind `operator-customers` `operator-invite` `operator-audit` `operator-issue-reports`}}
     <details {{- if $more}} open{{end}}>
       <summary>{{.Words "More" "Mere"}}</summary>
       <ul>
-        <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}{{if .View}}location{{else}}page{{end}}{{else if or (eq .Kind `operator-invite`) (eq .Kind `operator-support`)}}location{{else}}false{{end}}">{{.Words "Workspaces" "Arbejdsområder"}}</a></li>
+        <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}{{if .View}}location{{else}}page{{end}}{{else if eq .Kind `operator-invite`}}location{{else}}false{{end}}">{{.Words "Workspaces" "Arbejdsområder"}}</a></li>
         {{if or .IssueReportsEnabled .HostingNoticesEnabled}}<li><a href="{{root}}/operator/{{if .IssueReportsEnabled}}reports{{else}}hosting-reports{{end}}?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-issue-reports`}}location{{else}}false{{end}}">{{.Words "Issue reports" "Indberetninger"}}</a></li>
         {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{.Words "Audit log" "Revisionslog"}}</a></li>
       </ul>
       {{if eq .Kind "operator"}}<p class="operator-summary">{{.Words "Workspace" "Arbejdsområde"}} <strong>{{.Client}}</strong></p>{{end}}
-      {{if .CompanyAvailable}}
-        <form method="post" action="{{root}}/company/enter?lang={{.Lang}}">
-          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-          <button type="submit" class="operator-secondary">{{.Words "Open company workspace" "Åbn virksomhedens arbejdsområde"}}</button>
-        </form>
-      {{end}}
     </details>
     {{template "workspace-logout" .}}
   </div>
@@ -267,7 +268,6 @@
 {{end}}
 
 {{define "operator-new-workspace-label"}}{{if eq .Lang "da"}}Nyt arbejdsområde{{else}}New workspace{{end}}{{end}}
-{{define "operator-requests-label"}}{{if eq .Lang "da"}}Projektforespørgsler{{else}}Project requests{{end}}{{end}}
 
 {{define "operator-calendar-conflicts"}}
 <section class="operator-panel" aria-label="{{.Title}}">

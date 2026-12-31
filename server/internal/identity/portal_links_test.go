@@ -500,7 +500,6 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				{"/operator/invitations/new", "operator-invite", true, false},
 				{"/operator/audit", "operator-audit", true, false},
 				{"/operator/audit", "operator-audit", true, true},
-				{"/operator/support", "operator-support", true, false},
 			} {
 				err := add("/portal"+view.path, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					d := b.operatorData(r, view.kind, "fictional-operator")
@@ -508,19 +507,12 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					d.CompanyAvailable = view.kind == "operator" && view.triage
 					if view.kind == "operator-customers" {
 						return templates.ExecuteTemplate(w, name, managementPage{
-							pageData: d, SupportAvailable: true,
+							pageData: d,
 							Workspaces: []workspaceView{{ID: "fictional-workspace", Name: "Fictional workspace", Manageable: true, Members: []workspaceMember{
 								{Subject: strings.Repeat("FictionalMember", 9), Role: "client"},
 								{Subject: "fictional-disabled", Role: "client", Revoked: true},
 							}}},
 							Invitations: []pendingInvitation{{Subject: "fictional-invitation", Workspace: "fictional-workspace", Expires: request.Submitted}},
-						})
-					}
-					if view.kind == "operator-support" {
-						d.RequestsEnabled = true
-						return templates.ExecuteTemplate(w, name, supportPage{
-							pageData: d, Case: "CASE-1234", ContactSaved: true, SharingOpen: true,
-							Requests: []supportRequest{{Product: "website", Submitted: request.Submitted, ProposalShared: true}},
 						})
 					}
 					if view.kind == "operator-invite" {
@@ -551,7 +543,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					return nil, err
 				}
 			}
-			for _, view := range []string{"workspace", "close", "remove", "closed", "cleanup", "cleanup-confirm", "purge-confirm", "new", "support", "pace-usage", startProjectView} {
+			for _, view := range []string{"workspace", "close", "remove", "closed", "cleanup", "cleanup-confirm", "purge-confirm", "new", "pace-usage", startProjectView} {
 				err := add(customerWorkspacePath, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					if view == startProjectView {
 						query := r.URL.Query()
@@ -572,7 +564,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					detail := workspaceView{ID: "fictional-workspace", Name: "Fictional workspace", Manageable: true, Members: []workspaceMember{member}}
 					closed := closedCustomerWorkspace{ID: detail.ID, Name: detail.Name, PurgeState: "eligible", At: request.Submitted, RetentionStart: request.Submitted}
 					d.Title, d.Intro = detail.Name, ""
-					data := managementPage{pageData: d, View: view, Detail: &detail, SelectedMember: &member, SupportAvailable: true, SupportMembers: true, ProjectsEnabled: true, ProjectKey: strings.Repeat("A", 26),
+					data := managementPage{pageData: d, View: view, Detail: &detail, SelectedMember: &member, ProjectsEnabled: true, ProjectKey: strings.Repeat("A", 26),
 						Invitations:  []pendingInvitation{{Subject: "fictional-invitation", Workspace: detail.ID, Expires: request.Submitted, Person: customeridentity.Profile{Name: "Robin Example", Email: "robin@example.test"}}},
 						Closed:       []closedCustomerWorkspace{closed},
 						Purge:        &closed,
@@ -1055,7 +1047,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 				if pattern == "GET "+customerWorkspacePath && validCustomerWorkspace(query.Get("workspace")) {
 					continue
 				}
-			case "closed", "cleanup", "cleanup-confirm", "purge-confirm", "close", "remove", "new", "support":
+			case "closed", "cleanup", "cleanup-confirm", "purge-confirm", "close", "remove", "new":
 				if pattern == "GET /portal/operator/customers" {
 					continue
 				}

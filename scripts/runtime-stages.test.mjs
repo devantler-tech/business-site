@@ -30,7 +30,7 @@ function assertStages(w) {
   for (const shared of ['runs-on', 'services', 'env', 'defaults']) assert.deepEqual(flows[shared], identity[shared], 'both database stages need the same isolated fixture');
   assert.deepEqual(flows.strategy, {
     'fail-fast': false,
-    matrix: { cohort: ['flows', 'billing', 'operator', 'preview', 'access', 'orders'] },
+    matrix: { cohort: ['flows', 'billing', 'operator', 'journeys', 'access', 'orders'] },
   });
   assert.ok(quality.steps.some(s => s.run === 'npm ci'));
   assert.ok(quality.steps.some(s => s.run === 'node --test scripts/identity-cohorts.test.mjs'));

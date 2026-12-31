@@ -12,15 +12,11 @@ The whole directory is published as one artifact and split into Kustomize overla
   only includes `prod/`.
 - `base/` holds the shared WebApp. The publisher pins its image in `base/webapp.yaml`.
 - `prod/` holds the production routes, network policy, disruption budget, secret
-  synchronization, both database migration Jobs, the portal purge and the
+  synchronization, the portal migration Job, the portal purge and the
   customer sign-in deadline check.
 - [`bookkeeper/`](bookkeeper/README.md) holds the separate voucher collector, with an
   independently published image and a suspended schedule.
-- `practice/` renders only the isolated practice database migration Job. It uses
-  the image pinned in `base/webapp.yaml` and the separate migration inputs. The
-  production overlay reuses the `practice-job/` template.
 
-`kubectl kustomize deploy/practice` must render only that Job.
 `deploy` and `deploy/prod` must render identical output.
 
 From the repository root, with Node 24, installed root dependencies, Kubectl and
@@ -37,7 +33,7 @@ newly tested production image as an explicit argument, retaining the rendered
 arguments and runtime restrictions. Neither mode verifies a registry signature;
 that remains mandatory in the signed publisher's independent receipt check.
 
-CI renders the production overlay and checks its WebApp, migration Jobs,
+CI renders the production overlay and checks its WebApp, migration Job,
 CronJobs, routes, SecretStore and network policies with
 the pinned Platform policies and Kyverno engine. The Tenant graph supplies the
 namespace labels. Each protected resource has an explicit refusal control for
@@ -64,7 +60,7 @@ lookup, which the platform's `business-site-dns-visibility` policy provides
 (devantler-tech/platform#6337); a tenant policy may not name kube-system itself.
 Other platform policies remain additive, so this is not an overriding deny
 of every platform-granted connection. The package itself sets no database, broker or
-activation value. The migration Jobs reference their separate Platform-owned Secrets. The checker accepts only the committed,
+activation value. The migration Job references its Platform-owned Secret. The checker accepts only the committed,
 independently verified baseline image; a same-repository digest alone is insufficient.
 That baseline predates the host and portal-settings arguments, so the smoke test
 needs an image built from current source, as CI supplies.
@@ -197,17 +193,6 @@ for the complete format, token limits and action names. Deploy a runtime with
 forward-compatible projection support before adding keys older versions do not
 recognize. A skipped setting takes effect once a runtime that supports it starts.
 
-The regular production portal can offer operators a fictional client workspace
-in their existing session. Leave `PORTAL_CLIENT_PREVIEW_DATABASE_URL` and
-`PORTAL_CLIENT_PREVIEW_DATABASE_CA` unset until a release that accepts them is
-serving. Supply them together. The URL uses `postgres://`, the isolated
-`portal_preview` database, its `portal_preview_web` login on port 5432 and
-`?sslmode=verify-full`. The CA value is the separate database's PEM trust root
-encoded as a single Base64 line. Use the preview database's restricted runtime
-login and current migration. Restart the runtime after changing the settings.
-The operator can return to their workspace through the regular portal if the
-preview database is unavailable.
-
 With sign-in on, invite customers from a web pod as
 [CUSTOMER-IDENTITY.md](../server/CUSTOMER-IDENTITY.md#invite-a-customer) describes.
 
@@ -239,14 +224,6 @@ With sign-in on, invite customers from a web pod as
   An authorized platform operator can then delete that failed Job. Flux recreates it
   from the signed release on the next reconcile. Verify that the replacement Job completes
   and the tenant Kustomization becomes Ready.
-
-The production package also includes `business-site-practice-migration`. It
-uses the same release image and Job restrictions with the
-`business-site-practice-migration` projection and `portal_preview_web` grant.
-Platform supplies the practice database credentials and CA independently of the
-ordinary portal. Its network policy grants access to the practice database and
-its DNS record. Deploy these Platform inputs before publishing the shared
-package. See [Platform #6751](https://github.com/devantler-tech/platform/issues/6751).
 
 ### Recovery after an additive migration
 
