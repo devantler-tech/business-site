@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
 import { business } from "#lib/business.server.ts";
-import { guideOf, inquiryOf, publishedOfferOf } from "#lib/offer-page.server.ts";
+import { costAnswersOf, guideOf, inquiryOf, publishedOfferOf } from "#lib/offer-page.server.ts";
 import { integrationCopy } from "../../../../../src/components/business/integration-copy";
 import { integrationExampleCopy } from "../../../../../src/components/business/integration-example-copy";
 import type { PageServerLoad } from "./$types";
@@ -14,6 +14,7 @@ export const load: PageServerLoad = ({ params }) => {
     locale,
     offer,
     ...publishedOfferOf(locale, "service", { route: "integrations", title: offer.title, intro: offer.intro }),
+    answers: costAnswersOf(locale, "service"),
     pricingHref: `${home}#offer-service`,
     exampleHref: business.bookkeeperCaseEnabled ? `${home}projects/#bookkeeper-integration` : null,
     example: business.integrationExampleEnabled ? { href: `${home}integrations/example/`, title: integrationExampleCopy[locale].link } : null,
