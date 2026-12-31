@@ -243,6 +243,9 @@ func TestAnIncompleteRecordReadsNothing(t *testing.T) {
 		"address with a query":         func(r *Record) { r.URL += "?preview" },
 		"internal address":             func(r *Record) { r.URL = "https://127.0.0.1/" },
 		"worker without an identity":   func(r *Record) { r.Worker = "worker" },
+		"text on two lines":            func(r *Record) { r.SummaryDA = "Tiderne er\nonline." },
+		"text with a link":             func(r *Record) { r.SummaryEN = "See https://example.com" },
+		"text that is too long":        func(r *Record) { r.SummaryEN = strings.Repeat("a", 181) },
 		"suggestion with other limits": func(r *Record) { r.Lease.Suggestion = &workerapi.SuggestionTask{} },
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -137,7 +137,7 @@ func (r *Record) complete() bool {
 		websitecheck.ValidAddress(r.URL) && !strings.Contains(r.URL, "?") &&
 		// A page that only answers proves nothing about the request.
 		len(r.Shows) > 0 && !slices.ContainsFunc(slices.Concat(r.Shows, r.Gone), func(words string) bool { return plain(words) == "" }) &&
-		r.SummaryEN != "" && r.SummaryDA != ""
+		workerapi.ValidSummary(r.SummaryEN) && workerapi.ValidSummary(r.SummaryDA)
 }
 
 func (r *Record) accepts(text string) bool {

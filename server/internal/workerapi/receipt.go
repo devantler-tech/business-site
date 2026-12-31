@@ -7,6 +7,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // ReceiptDomain keeps a delivery signature from being used for anything else.
@@ -43,6 +46,15 @@ func (r Receipt) Sign(key ed25519.PrivateKey) string {
 	encode := base64.RawURLEncoding.EncodeToString
 	body := encode(data)
 	return body + "." + encode(ed25519.Sign(key, []byte(ReceiptDomain+body)))
+}
+
+// ValidSummary reports whether a customer can be shown the text: one short line of
+// plain words. The signer and the portal must agree, or a signed delivery stays open.
+func ValidSummary(text string) bool {
+	return text != "" && strings.TrimSpace(text) == text && utf8.RuneCountInString(text) <= 180 &&
+		!strings.ContainsAny(text, "<>:/@\\") && !strings.ContainsFunc(text, func(r rune) bool {
+		return !unicode.IsPrint(r) || r == utf8.RuneError
+	})
 }
 
 // Actor names an account without showing it. The portal and the release system

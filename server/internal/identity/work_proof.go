@@ -10,8 +10,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/devantler-tech/business-site/server/internal/websitecheck"
 	"github.com/devantler-tech/business-site/server/internal/workerapi"
@@ -70,13 +68,6 @@ func decodeWorkReceipt[T any](v workProofVerifier, domain, raw string) (T, bool)
 	return receipt, err == nil && bytes.Equal(canonical, data)
 }
 
-func workSummary(text string) bool {
-	return text != "" && strings.TrimSpace(text) == text && utf8.RuneCountInString(text) <= 180 &&
-		!strings.ContainsAny(text, "<>:/@\\") && !strings.ContainsFunc(text, func(r rune) bool {
-		return !unicode.IsPrint(r) || r == utf8.RuneError
-	})
-}
-
 func (r workReceipt) validate(held *workLease, worker string, input workRelease) string {
 	prefix := "https://github.com/" + held.Repository + "/pull/"
 	number, bound := strings.CutPrefix(r.Reference, prefix)
@@ -99,7 +90,7 @@ func (r workReceipt) validate(held *workLease, worker string, input workRelease)
 	if r.AcceptancePassed != r.Head || r.RequestSHA256 != workRequestDigest(held) || !validWorkDigest(r.PageSHA256) {
 		return "acceptance"
 	}
-	if !workSummary(r.SummaryEN) || !workSummary(r.SummaryDA) {
+	if !workerapi.ValidSummary(r.SummaryEN) || !workerapi.ValidSummary(r.SummaryDA) {
 		return "unreadable"
 	}
 	return ""
