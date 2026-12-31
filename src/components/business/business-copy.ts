@@ -1,6 +1,6 @@
 import { publishedOffer } from './published-offer.ts'
 import { paceAvailability, paceHostingCopy, pacePriceSummary } from './addons.ts'
-import { customerScopeCopy } from './customer-scope.ts'
+import { customerScopeCopy, serviceAreas } from './customer-scope.ts'
 import { companyCopy } from './company-copy.ts'
 export type Locale = 'en' | 'da'
 
@@ -106,7 +106,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       projectsNav: 'Projects',
       aboutNav: 'About',
       journalNav: 'Journal',
-      footerIdentity: 'Nikolai Emil Damm’s one-person software business on Funen, Denmark.',
+      footerIdentity: `Nikolai Emil Damm’s one-person software business on ${serviceAreas.en.base}.`,
       services: 'Services & prices',
       work: 'Selected work',
       products: 'Products',
@@ -204,7 +204,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       projectsNav: 'Projekter',
       aboutNav: 'Om virksomheden',
       journalNav: 'Journal (engelsk)',
-      footerIdentity: 'En softwarevirksomhed på Fyn, drevet af Nikolai Emil Damm.',
+      footerIdentity: `En softwarevirksomhed på ${serviceAreas.da.base}, drevet af Nikolai Emil Damm.`,
       services: 'Ydelser og priser',
       work: 'Udvalgte projekter',
       products: 'Produkter',

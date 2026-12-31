@@ -13,15 +13,15 @@ const original = fs.readFileSync(file);
 const lstat = fs.lstatSync;
 let replaced = false;
 try {
-  mock.method(fs,"lstatSync",/** @type {typeof fs.lstatSync} */ ((path,...args) => {
-    const result = lstat(path,...args);
+  mock.method(fs,"lstatSync",(/** @type {fs.PathLike} */ path) => {
+    const result = lstat(path);
     if (String(path) === String(file) && !replaced) {
       fs.renameSync(file,backup);
       fs.symlinkSync(substitute,file);
       replaced = true;
     }
     return result;
-  }));
+  });
   syncBuiltinESMExports();
   capturePublicDiscoveryReference();
   assert.ok(replaced,"replacement control must exercise the actual capture path");

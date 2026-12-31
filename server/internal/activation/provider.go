@@ -21,6 +21,7 @@ var productionFlags = map[string]string{
 	"portal-identity":                   "PORTAL_IDENTITY_FLAG",
 	"portal-contact-verification":       "PORTAL_CONTACT_VERIFICATION_FLAG",
 	"portal-requests":                   "PORTAL_REQUESTS_FLAG",
+	"portal-hosting-intake":             "PORTAL_HOSTING_INTAKE_FLAG",
 	"portal-triage":                     "PORTAL_TRIAGE_FLAG",
 	"portal-proposals":                  "PORTAL_PROPOSALS_FLAG",
 	"portal-proposal-sharing":           "PORTAL_PROPOSAL_SHARING_FLAG",
