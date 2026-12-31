@@ -91,11 +91,13 @@ const signUpSetting = "PORTAL_SIGN_UP_FLAG";
 const signUpClosed = !runtime["portal-settings"].includes(`${signUpSetting}=`);
 const requestsSetting = "PORTAL_REQUESTS_FLAG";
 
-// Production leaves the news and the opening hours off until this check has passed with them.
+// Production leaves these off until this check has passed with them.
 const newsSetting = "PORTAL_NEWS_FLAG";
 const newsAdded = !runtime["portal-settings"].includes(`${newsSetting}=`);
 const hoursSetting = "PORTAL_OPENING_HOURS_FLAG";
 const hoursAdded = !runtime["portal-settings"].includes(`${hoursSetting}=`);
+const materialsSetting = "PORTAL_WEBSITE_MATERIALS_FLAG";
+const materialsAdded = !runtime["portal-settings"].includes(`${materialsSetting}=`);
 
 const switchedOn = (setting) => `${setting}={"defaultVariant":"on","variants":[{"name":"on","value":true}]}`;
 
@@ -122,6 +124,7 @@ function portalSettings(values, signUp, requestsEnabled) {
   if (contactAdded) lines.push(switchedOn(contactSetting));
   if (newsAdded) lines.push(switchedOn(newsSetting));
   if (hoursAdded) lines.push(switchedOn(hoursSetting));
+  if (materialsAdded) lines.push(switchedOn(materialsSetting));
   if (signUp) lines.push(switchedOn(signUpSetting));
   const settings = `${lines.join("\n")}\n`;
   assert.equal(depth, 0, "production's portal settings have an unclosed block");
@@ -1586,6 +1589,99 @@ function sides(jpeg) {
   return [jpeg.readUInt16BE(at + 7), jpeg.readUInt16BE(at + 5)];
 }
 
+/** The website material that a customer saves in the portal, from the order's email to the message to the operator. */
+async function sendsMaterials({ page, request, email }, other) {
+  const confirmation = await emailed(email, "Order confirmation");
+  assert.ok(
+    confirmation.Text.includes("Add your logo, text and photos on the order page."),
+    "the order confirmation does not say where to add the material",
+  );
+  const materials = `${portal}/requests/${request}/materials`;
+  assert.equal((await page.goto(`${portal}/requests/${request}?lang=en`)).status(), 200);
+  await page.locator('.project-tabs [href="#hosted-website"]').click();
+  await Promise.all([page.waitForEvent("load"), page.locator(`a[href*="/requests/${request}/materials"]`).click()]);
+
+  const business = "We bake bread for the neighbourhood.";
+  await page.fill("#materials-business", business);
+  await page.fill("#materials-services", "Rye bread, 35 kr.");
+  await page.fill("#materials-contact", "Example Street 1, 8000 Example City");
+  await press(page, "Save text");
+  await page.getByText("Your text was saved.", { exact: true }).waitFor();
+
+  // A logo with a see-through background has to stay see-through.
+  const logo = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 400, height: 100 });
+    const paper = canvas.getContext("2d");
+    paper.fillStyle = "#a33";
+    paper.fillRect(100, 25, 200, 50);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page
+    .locator("#materials-logo-file")
+    .setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from(logo, "base64") });
+  await press(page, "Save logo");
+  await page.getByText("Your logo was saved.", { exact: true }).waitFor();
+  const corner = await page.locator("img.materials-logo").evaluate(async (shown) => {
+    await shown.decode();
+    const canvas = Object.assign(document.createElement("canvas"), { width: 400, height: 100 });
+    const paper = canvas.getContext("2d");
+    paper.drawImage(shown, 0, 0);
+    return [shown.naturalWidth, shown.naturalHeight, paper.getImageData(0, 0, 1, 1).data[3]];
+  });
+  assert.deepEqual(corner, [400, 100, 0], "the saved logo has another size, or is no longer see-through");
+
+  const taken = await photo(page);
+  const chosen = page.locator("#materials-photo-file");
+  await chosen.setInputFiles({ name: "IMG_0002.jpg", mimeType: "image/jpeg", buffer: taken });
+  await until("a photo that is small enough to send", () =>
+    chosen.evaluate((field) => field.validity.valid && field.files[0].size < 4 * 1024 * 1024),
+  );
+  const form = page.locator("form", { has: chosen });
+  await form.locator("input[name=description]").fill("The oven in the bakery");
+  await press(page, "Save photo");
+  await page.getByText("Your photo was saved.", { exact: true }).waitFor();
+  const kept = new URL(await page.locator("img.materials-photo").getAttribute("src"), portal).href;
+
+  const ways = new Map();
+  for (const at of [`${materials}/logo`, kept]) {
+    const { pathname } = new URL(at);
+    ways.set(`GET ${pathname}`, { path: pathname, post: false });
+  }
+  await remember(page, request, ways);
+  await Promise.all([
+    page.waitForEvent("load"),
+    page.getByRole("link", { name: "Remove the photo: The oven in the bakery", exact: true }).click(),
+  ]);
+  await remember(page, request, ways);
+  for (const wanted of ["/materials", "/materials/logo", "/materials/photos", "/remove", "/materials/complete"]) {
+    assert.ok(
+      [...ways.keys()].some((name) => name.startsWith("POST ") && name.split("?")[0].endsWith(wanted)),
+      `the check did not find ${wanted}`,
+    );
+  }
+  await keptOut(other.page, request, ways);
+
+  // The customer comes back later and finds everything as it was.
+  const answer = await page.goto(kept);
+  const picture = await answer.body();
+  assert.deepEqual(sides(picture), [1800, 2400], "the photo is not the right way up, or has another size");
+  assert.ok(!picture.includes("Exif"), "the photo still says where it was taken");
+  assert.equal((await page.goto(`${materials}?lang=en`)).status(), 200);
+  assert.equal(await page.locator("#materials-business").inputValue(), business, "the saved text is gone");
+  assert.equal(await page.locator("img.materials-logo").count(), 1, "the saved logo is gone");
+  assert.equal(await page.locator("img.materials-photo").count(), 1, "the saved photo is gone");
+  await press(page, "That's everything");
+  await page.locator("#materials-completion-status").waitFor();
+
+  const operator = runtime["portal-settings"].match(/^PORTAL_OPERATOR_MAIL=(\S+)$/m)[1];
+  const { Text: told } = await emailed(operator, "En kunde har bekræftet materialet");
+  assert.ok(told.includes(request), "the email about the material does not lead to the project");
+  assert.ok(!told.includes(business), "the email shows what the customer wrote");
+  step(
+    `The order confirmation says where to add material for the website. The customer saves text, a see-through logo and a sideways photo of ${taken.length} bytes, finds them again, and says that it is everything. The portal keeps an upright photo of ${picture.length} bytes without the place. The operator gets one email with nothing from the customer, and the other customer can't see or change anything.`,
+  );
+}
+
 /** What the customer writes in the portal is on their website, and goes again, without anybody touching it. */
 async function writesNews(office, { page, request }, other) {
   assert.equal((await openAt(office, `${portal}/operator/requests/${request}?lang=en`, "#project-news")).status(), 200);
@@ -2190,6 +2286,7 @@ async function strangers(browser, office, restart) {
     "Both accept their offers, and the first one orders by invoice. The other customer can't open or change the order or download its confirmation.",
   );
 
+  await sendsMaterials(sara, dan);
   await deliversProject(office, sara, dan);
   await recordsHostedContent(office, sara);
   await writesNews(office, sara, dan);
@@ -2268,6 +2365,9 @@ const summary = [
   ...(contactAdded ? ["Production has contact confirmation switched off. This check switched it on.", ""] : []),
   ...(newsAdded ? ["Production has news on a customer's website switched off. This check switched it on.", ""] : []),
   ...(hoursAdded ? ["Production has opening hours switched off. This check switched them on.", ""] : []),
+  ...(materialsAdded
+    ? ["Production has saving material for a website switched off. This check switched it on.", ""]
+    : []),
   ...(signUpClosed ? ["Production has sign-up switched off. This check switched it on, and off again.", ""] : []),
   `The sign-in proof lasted ${proof} seconds here, and lasts five minutes in production.`,
   "",
