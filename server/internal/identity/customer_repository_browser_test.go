@@ -11,8 +11,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
 
 	"github.com/devantler-tech/business-site/server/internal/repository"
 )
@@ -178,8 +182,105 @@ func TestACustomerConnectsARepository(t *testing.T) {
 	if page := mustPage(t, b, repositoriesPath+"?lang=da"); !strings.Contains(page, "Repository nummer 31") {
 		t.Error("a repository without a name isn't shown")
 	}
-	if status, _, _ := b.postRepositories(repositoriesPath+"/disconnect", url.Values{"repository": {"31"}}); status != http.StatusSeeOther || fixtureCount(t, "portal_repository_connections") != 0 {
+	disconnectAfterTheQuestion(t, b)
+}
+
+// disconnectAfterTheQuestion follows the red link, and only the answer in the dialog disconnects.
+func disconnectAfterTheQuestion(t *testing.T, b *browserFixture) {
+	t.Helper()
+	const link = `href="/portal/repositories?lang=en&amp;disconnect=31#confirm-disconnect"`
+	if page := mustPage(t, b, repositoriesPath+"?lang=en"); !strings.Contains(page, link) || strings.Contains(page, "/repositories/disconnect") {
+		t.Error("the page disconnects without asking")
+	}
+	if page := mustPage(t, b, repositoriesPath+"?lang=en&disconnect=32"); strings.Contains(page, "<dialog") {
+		t.Error("the page asks about a repository that isn't connected")
+	}
+	if page := mustPage(t, b, repositoriesPath+"?lang=en&disconnect=31"); !strings.Contains(page, "<dialog open") || !strings.Contains(page, "/repositories/disconnect") {
+		t.Error("the page doesn't ask first")
+	}
+	if status, _, _ := b.postRepositories(repositoriesPath+"/disconnect", url.Values{"repository": {"31"}}); status != http.StatusBadRequest || fixtureCount(t, "portal_repository_connections") != 1 {
+		t.Errorf("disconnecting without an answer gave %d", status)
+	}
+	if status, _, _ := b.postRepositories(repositoriesPath+"/disconnect", url.Values{"repository": {"31"}, "confirm": {"yes"}}); status != http.StatusSeeOther || fixtureCount(t, "portal_repository_connections") != 0 {
 		t.Errorf("disconnecting answered %d", status)
+	}
+}
+
+func TestASilentGitHubDoesNotHoldThePage(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	for i, installation := range []int64{17, 18} {
+		one := exampleRepository
+		one.InstallationID, one.RepositoryID = installation, int64(31+i)
+		if err := b.svc.connectRepository(t.Context(), authenticateExistingMember(t, b, "ada"), "client-ada", one); err != nil {
+			t.Fatal(err)
+		}
+	}
+	silent := make(chan struct{})
+	var asked atomic.Int32
+	fake.naming = func() { asked.Add(1); <-silent }
+	started := time.Now()
+	page := mustPage(t, b, repositoriesPath+"?lang=en")
+	if took := time.Since(started); took > 2*repositoryNamesTime {
+		t.Errorf("the page took %s", took)
+	}
+	if !strings.Contains(page, "Repository number 31") || !strings.Contains(page, "Repository number 32") {
+		t.Error("the page doesn't show both by number")
+	}
+	close(silent)
+	time.Sleep(50 * time.Millisecond)
+	if asked.Load() != 1 {
+		t.Errorf("GitHub was asked %d times, also after the page had stopped waiting", asked.Load())
+	}
+}
+
+func TestTheChosenLanguageComesBackFromGitHub(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	leave := func() url.Values {
+		form := url.Values{"lang": {"da"}, "csrf_token": {b.csrf(repositoriesPath + "?lang=da")}}
+		_, body, _ := b.request(http.MethodPost, repositoriesPath+"/connect?lang=da", form, b.site.URL)
+		address, err := url.Parse(brokerHandoffAddress(t, body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return url.Values{"state": {address.Query().Get("state")}, "code": {"one-time-code"}, "installation_id": {"17"}}
+	}
+	if _, _, headers := comeBack(b, leave()); headers.Get("Location") != chooseRepositoryPath+"?lang=da" {
+		t.Errorf("a Danish customer comes back to %q", headers.Get("Location"))
+	}
+	fake.choices = nil
+	if _, page, _ := comeBack(b, leave()); !strings.Contains(page, `<html lang="da">`) {
+		t.Error("a Danish customer gets the message in English")
+	}
+}
+
+// signOutDuringFlag signs the person out while the page's last setting is read.
+type signOutDuringFlag struct {
+	openfeature.FeatureProvider
+	signOut func()
+}
+
+func (p *signOutDuringFlag) BooleanEvaluation(ctx context.Context, key string, fallback bool, evaluation openfeature.FlattenedContext) openfeature.BoolResolutionDetail {
+	if key == "portal-issue-reports" {
+		p.signOut()
+	}
+	return p.FeatureProvider.BooleanEvaluation(ctx, key, fallback, evaluation)
+}
+
+func TestSigningOutBeforeLeavingForGitHubStays(t *testing.T) {
+	b, _ := repositoriesFixture(t)
+	token := b.csrf(repositoriesPath + "?lang=en")
+	flags := map[string]memprovider.InMemoryFlag{}
+	for _, name := range repositoryFlags {
+		flags[name] = memprovider.InMemoryFlag{Key: name, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+	}
+	signOuts := 0
+	provider := &signOutDuringFlag{memprovider.NewInMemoryProvider(flags), func() { signOuts++; fixtureExec(t, migrationDB(t), `DELETE FROM portal_sessions`) }}
+	if err := b.flags.SetProviderAndWait(t.Context(), provider); err != nil {
+		t.Fatal(err)
+	}
+	status, _, _ := b.request(http.MethodPost, repositoriesPath+"/connect", url.Values{"lang": {"en"}, "csrf_token": {token}}, b.site.URL)
+	if signOuts == 0 || status != http.StatusForbidden || fixtureCount(t, "portal_sessions") != 0 {
+		t.Errorf("answered %d after %d sign-outs and left a session", status, signOuts)
 	}
 }
 

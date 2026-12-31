@@ -109,6 +109,9 @@ func accessibilityFrames(lang string, render renderDocument) {
 		repositories.Problem = problem
 		render("repositories-"+string(problem), "repositories", repositories)
 	}
+	repositories.Problem, repositories.Disconnecting = "", 31
+	render("repositories-disconnect", "repositories", repositories)
+	repositories.Disconnecting = 0
 	repositories.Choosing = true
 	repositories.Choices = []repository.Choice{{Connection: repository.Connection{ID: 31}, FullName: "example/" + strings.Repeat("long-name-", 9), Private: true}, {Connection: repository.Connection{ID: 32}, FullName: "example/blog"}}
 	for _, problem := range []repositoryProblem{"", repositoryNotChosen, repositoryElsewhere} {
