@@ -28,6 +28,7 @@ var reserveDailyEvents = `WITH notices AS (
  UPDATE portal_operator_mails SET batch_day=$1,state='unconfirmed',retry_at=clock_timestamp()
  WHERE state='queued' AND retry_at<=statement_timestamp() AND (retry_at<$6 OR failed_attempts>0)
  AND kind NOT IN ('feedback','hosting','website-down')
+ AND NOT EXISTS (SELECT 1 FROM portal_requests q WHERE q.id=portal_operator_mails.request_id AND ` + projectArchived + `)
  AND (kind<>'sign-in-due' OR (subject,due_on) IN (SELECT * FROM unnest($7::text[],$8::date[])))
  ` + currentOperatorEvents + `
  RETURNING CASE WHEN kind='new-customer' AND request_id IS NOT NULL THEN 'request' ELSE kind END AS kind),
@@ -36,6 +37,7 @@ var reserveDailyEvents = `WITH notices AS (
  FROM public.portal_agent_notices() a JOIN portal_requests q ON q.id=a.request_id
  LEFT JOIN portal_orders o ON (o.id,o.client_id)=(q.project_order_id,q.client_id)
  WHERE m.work_event=a.event_id AND m.state='queued' AND m.retry_at<=statement_timestamp()
+ AND NOT ` + projectArchived + `
  AND (m.retry_at<$6 OR m.failed_attempts>0) AND a.question IS NULL
  AND a.topic=ANY($9) AND a.scope=ANY($10)
  RETURNING coalesce(o.request_id,q.id) AS project)

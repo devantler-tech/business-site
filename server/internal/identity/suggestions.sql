@@ -12,7 +12,9 @@ CREATE TABLE public.portal_suggestion_events (
     idea text,
     reason text NOT NULL DEFAULT '' CHECK (char_length(reason)<=1000),
     url text NOT NULL DEFAULT '',
-    work_event bigint REFERENCES public.portal_work_events(seq) ON DELETE CASCADE,
+    -- Only the owning requests remove history. A receipt cannot delete a
+    -- different project's rows, even if an old backup links them wrongly.
+    work_event bigint REFERENCES public.portal_work_events(seq) DEFERRABLE INITIALLY DEFERRED,
     FOREIGN KEY (project,client_id) REFERENCES public.portal_requests(id,client_id) ON DELETE CASCADE,
     FOREIGN KEY (feature,client_id) REFERENCES public.portal_requests(id,client_id) ON DELETE CASCADE,
     CHECK ((feature IS NULL)=(state IN ('enable','disable'))),
@@ -36,6 +38,80 @@ CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
 CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
     AFTER INSERT OR UPDATE OR DELETE ON public.portal_delivery_answers DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision();
+CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
+    AFTER INSERT OR UPDATE OR DELETE ON public.portal_project_archives DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision();
+CREATE CONSTRAINT TRIGGER portal_work_queue_revision_changed
+    AFTER INSERT OR UPDATE OR DELETE ON public.portal_workspace_archives DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW EXECUTE FUNCTION public.portal_record_work_queue_revision();
+
+-- Closing, deleting and archiving a workspace all use the same project
+-- check. A terminal suggestion can go with its parent. Fail closed if a
+-- foreign key would carry any part of another project's history with it.
+CREATE FUNCTION public.portal_suggestion_pending(item text)
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
+ WITH RECURSIVE tree(id) AS (
+   SELECT item UNION
+   SELECT r.id FROM tree JOIN public.portal_orders o ON o.request_id=tree.id
+   JOIN public.portal_requests r ON r.project_order_id=o.id
+ )
+ SELECT EXISTS (
+   SELECT 1 FROM public.portal_suggestion_events e
+   LEFT JOIN public.portal_work_events w ON w.seq=e.work_event
+   WHERE (e.project=item AND (
+     (e.state IN ('build','ready','accepted') AND NOT EXISTS (
+       SELECT 1 FROM public.portal_suggestion_events n WHERE n.feature=e.feature AND n.seq>e.seq))
+     OR e.feature=item OR e.feature NOT IN (SELECT id FROM tree)
+     OR (e.work_event IS NOT NULL AND w.request_id IS DISTINCT FROM e.feature)))
+   OR (e.project<>item AND (e.project IN (SELECT id FROM tree)
+     OR e.feature IN (SELECT id FROM tree) OR w.request_id IN (SELECT id FROM tree)))
+ )
+$$;
+REVOKE ALL ON FUNCTION public.portal_suggestion_pending(text) FROM PUBLIC;
+
+-- The existing archive functions hold the project locks and work slot.
+-- Record a stop in the same transaction. Removing an archive never restores
+-- an earlier choice. Refuse late writes even when a caller saw an open page.
+CREATE FUNCTION public.portal_suggestions_closed()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+DECLARE
+  item text;
+  workspace text;
+BEGIN
+  IF TG_TABLE_NAME='portal_suggestion_events' THEN
+    -- An unordered project never has entries in the deletion inventory.
+    IF NOT EXISTS (SELECT 1 FROM public.portal_orders o
+      WHERE (o.request_id,o.client_id)=(NEW.project,NEW.client_id))
+    THEN RAISE EXCEPTION 'missing suggestion order' USING ERRCODE='55000'; END IF;
+    IF NEW.state<>'disable' AND (
+      EXISTS (SELECT 1 FROM public.portal_project_archives WHERE request_id=NEW.project)
+      OR EXISTS (SELECT 1 FROM public.portal_workspace_archives WHERE workspace_id=NEW.client_id)
+      OR EXISTS (SELECT 1 FROM public.portal_workspace_settings WHERE workspace_id=NEW.client_id AND closed_at IS NOT NULL))
+    THEN RAISE EXCEPTION 'suggestion is closed' USING ERRCODE='55000'; END IF;
+    RETURN NEW;
+  END IF;
+  IF TG_TABLE_NAME='portal_project_archives' THEN
+    item := NEW.request_id;
+    workspace := NEW.client_id;
+  ELSE
+    workspace := NEW.workspace_id;
+  END IF;
+  INSERT INTO public.portal_suggestion_events(project,client_id,state)
+    SELECT project,workspace,'disable' FROM (
+      SELECT DISTINCT ON (project) project,state FROM public.portal_suggestion_events
+      WHERE client_id=workspace AND (item IS NULL OR project=item) AND state IN ('enable','disable')
+      ORDER BY project,seq DESC
+    ) choice WHERE state='enable';
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.portal_suggestions_closed() FROM PUBLIC;
+CREATE TRIGGER portal_suggestions_closed AFTER INSERT ON public.portal_project_archives
+    FOR EACH ROW EXECUTE FUNCTION public.portal_suggestions_closed();
+CREATE TRIGGER portal_suggestions_closed AFTER INSERT ON public.portal_workspace_archives
+    FOR EACH ROW EXECUTE FUNCTION public.portal_suggestions_closed();
+CREATE TRIGGER portal_suggestions_closed AFTER INSERT ON public.portal_suggestion_events
+    FOR EACH ROW EXECUTE FUNCTION public.portal_suggestions_closed();
 
 ALTER TABLE public.portal_work_notices DROP CONSTRAINT portal_work_notices_kind_check,
     ADD CONSTRAINT portal_work_notices_kind_check CHECK (kind IN ('delivery','question','suggestion'));
@@ -48,6 +124,8 @@ SELECT EXISTS (
   WHERE f.period=to_char(statement_timestamp() AT TIME ZONE
      CASE WHEN sponsor.collection='card' OR sponsor.company_test_checkout THEN 'UTC' ELSE 'Europe/Copenhagen' END,'YYYY-MM')
     AND sponsor.collection<>'internal'
+    AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives WHERE request_id=item)
+    AND NOT EXISTS (SELECT 1 FROM public.portal_workspace_archives WHERE workspace_id=workspace)
 )
 $$;
 REVOKE ALL ON FUNCTION public.portal_suggestion_paid(text,text) FROM PUBLIC;
@@ -64,6 +142,7 @@ SELECT EXISTS (
   AND public.portal_suggestion_paid(item,workspace)
   AND NOT EXISTS (
     SELECT 1 FROM public.portal_requests f WHERE f.client_id=workspace
+      AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives WHERE request_id=f.id)
       AND NOT EXISTS (SELECT 1 FROM public.portal_suggestion_events e WHERE e.feature=f.id)
       AND NOT EXISTS (SELECT 1 FROM public.portal_request_closures c WHERE c.request_id=f.id)
       AND NOT EXISTS (SELECT 1 FROM public.portal_project_handoffs h WHERE h.request_id=f.id)
@@ -132,6 +211,8 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,
  CROSS JOIN LATERAL public.portal_work_pause_scopes(e.project,e.client_id) s
  LEFT JOIN public.portal_work_pauses p ON p.seq=s.seq
  WHERE e.state='ready' AND e.work_event=preview_event
+   AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives WHERE request_id=e.project)
+   AND NOT EXISTS (SELECT 1 FROM public.portal_workspace_archives WHERE workspace_id=e.client_id)
 $$;
 REVOKE ALL ON FUNCTION public.portal_suggestion_notice_current(bigint,boolean) FROM PUBLIC;
 

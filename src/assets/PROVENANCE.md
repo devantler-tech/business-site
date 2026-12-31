@@ -142,7 +142,7 @@ Astro emits responsive thumbnails and links the original anonymous capture for e
 ## `film/`
 
 The silent 30-second film on the front page (#2181), made on 2026-12-30. It comes in English and Danish,
-wide for computers and tall for phones, each as AV1 and H.264 with a still picture from the film.
+wide for computers and tall for phones, each as AV1 and H.264. The still picture is the first image of the same film.
 
 - **What is real:** the portal screens are drawn from this repository's own templates, texts and styles at
   `482763b`. The film leaves out parts of each page so that the rest can be read.

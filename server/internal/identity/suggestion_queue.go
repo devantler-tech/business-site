@@ -29,7 +29,9 @@ WHERE c.state='enable' AND public.portal_suggestion_enabled(c.project,c.client_i
  LIMIT 50`
 
 func (c workCall) queueSuggestion(ctx context.Context, tx pgx.Tx) error {
-	if err := withdrawSuggestions(ctx, tx); err != nil {
+	// A workspace close locks its projects in order. Never follow the
+	// sorted expiry sweep by locking an arbitrary earlier project.
+	if swept, err := withdrawSuggestions(ctx, tx); err != nil || swept {
 		return err
 	}
 	rows, err := tx.Query(ctx, nextSuggestion)
@@ -124,36 +126,41 @@ func startSuggestion(ctx context.Context, tx pgx.Tx, project, client string) (bo
 	return true, nil
 }
 
+// A restored, closed project must not block other customers' notices.
+const suggestionProjectOpen = `NOT EXISTS (SELECT 1 FROM portal_project_archives a WHERE a.request_id=e.project)
+ AND NOT EXISTS (SELECT 1 FROM portal_workspace_archives a WHERE a.workspace_id=e.client_id)
+ AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings s WHERE s.workspace_id=e.client_id AND s.closed_at IS NOT NULL)`
+
 // The same lock orders a reply, withdrawal and explicit opt-in. Time on
 // its own can close an unanswered preview, never approve one.
-func withdrawSuggestions(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, `SELECT e.project FROM portal_suggestion_events e WHERE state='ready'
+func withdrawSuggestions(ctx context.Context, tx pgx.Tx) (bool, error) {
+	rows, err := tx.Query(ctx, `SELECT e.project FROM portal_suggestion_events e WHERE state='ready' AND `+suggestionProjectOpen+`
  AND recorded_at<=statement_timestamp()-interval '720 hours' AND NOT EXISTS
  (SELECT 1 FROM portal_suggestion_events x WHERE x.feature=e.feature AND x.seq>e.seq)
  ORDER BY project LIMIT 20`)
 	if err != nil {
-		return errTriageStorage
+		return false, errTriageStorage
 	}
 	projects, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return errTriageStorage
+		return false, errTriageStorage
 	}
 	for _, id := range projects {
 		if err := lockProposalRequest(ctx, tx, id); err != nil {
-			return err
+			return false, err
 		}
 		if err := withdrawProjectSuggestion(ctx, tx, id); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return len(projects) > 0, nil
 }
 
 // The project lock also protects a fresh opt-in before the next sweep.
 func withdrawProjectSuggestion(ctx context.Context, tx pgx.Tx, id string) error {
 	_, err := tx.Exec(ctx, `WITH expired AS (
  INSERT INTO portal_suggestion_events(project,client_id,feature,state)
- SELECT project,client_id,feature,'withdrawn' FROM portal_suggestion_events e WHERE project=$1 AND state='ready'
+ SELECT project,client_id,feature,'withdrawn' FROM portal_suggestion_events e WHERE project=$1 AND state='ready' AND `+suggestionProjectOpen+`
  AND recorded_at<=clock_timestamp()-interval '720 hours'
  AND NOT EXISTS (SELECT 1 FROM portal_suggestion_events x WHERE x.feature=e.feature AND x.seq>e.seq)
  RETURNING project,client_id)

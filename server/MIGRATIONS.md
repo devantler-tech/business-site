@@ -6,6 +6,10 @@ only on an authorized store through the reviewed deployment job. Agent shell
 access remains read-only against production. The disposable tests described in
 [README.md](README.md#actual-database-tests) require no production access.
 
+Earlier releases used a second store for practice. References to both stores
+below describe those releases. This runtime uses only the portal database.
+Keep the existing migration history, checksums and grants intact.
+
 ## Prerequisites
 
 Use the verified signed immutable application image or its matching runtime
@@ -1276,13 +1280,66 @@ Neither migration enables a setting or sends an email. Keep the migration
 grants and startup checks together. Use a release that understands active
 pauses and pending batches for recovery.
 
-## v162 records Pace suggestions
+## v162 separates closing from ending service
 
-Apply v162 after v161 on both the live and practice stores. Keep all earlier
+Apply after v161 on the portal database. Run the normal grant and runtime role
+checks before starting the portal. The project and workspace archives
+start empty. Their dates do not start retention or end access. An operator
+can reopen a project without changing its order or a customer cancellation.
+An unordered project also uses the existing request closure under the same
+lock as a new order.
+
+The web role can read both archives. It can execute
+`portal_project_close_reason`, `portal_archive_project` and
+`portal_archive_workspace`. The owner alone calls `portal_cleanup_operator`.
+An upgrade must keep earlier checksums. Before rolling back, reopen any
+projects or customers that still need attention. Retain the audit log.
+
+## v163 deletes a closed project after confirmation
+
+Apply after v162. There is no data rewrite. Verify the migration owner and
+runtime grants on the portal database. The web role calls `portal_project_delete_state`
+and `portal_delete_project`. Only the owner can inspect the inventory, snapshot,
+bookkeeping date and service history directly. No new table grant is needed.
+
+Without the protected deletion journal, the portal checks and commits the
+same transaction. After commit it writes one structured server log entry per
+project. The only data field is the opaque request ID. This also applies when
+deleting a customer. Backups keep a copy for up to 21 days. If an older
+backup is ever restored, delete the project again. Use the IDs in the server
+log to find the affected projects before reopening the portal.
+
+With the journal connected, the portal records an intent before commit and
+confirms it afterwards. A failed intent rolls back the transaction. A missing
+confirmation holds recovery. Run the current recovery reader before opening
+a restored store. Older readers cannot read project records. A rollback must
+keep the recovery reader, log and migration history.
+
+The review date is the earliest date to check retention. The operator action
+never deletes real financial records. The test checkout belongs to the
+company workspace. A project can be deleted there, but not the workspace.
+
+## v164 records edits by the operator
+
+Apply after v163. Retain the old revisions. Each revision has one author.
+Only a call through the owner may set the operator on a revision. The web
+role can read project titles and call `portal_edit_project` and
+`portal_edit_workspace`. Verify the trigger, runtime grants and inventory
+on the portal database before taking traffic.
+
+Titles after acceptance belong to the display history. They do not update
+agreements. A rollback must keep this history, the new author check and
+the removal inventory. Older readers cannot show every edit. Reconcile
+pending proposals and keep the new recovery reader in use.
+
+## v165 records Pace suggestions
+
+Apply v165 after v164 on the portal database. Keep all earlier
 checksums unchanged. Update the migration command and runtime grants together.
 
 The empty `portal_suggestion_events` history follows the project and feature
-when either is removed. The runtime can select and insert. It can execute
+when either is removed. A suggestion needs a project order. An unordered
+project has no suggestion rows. The runtime can select and insert. It can execute
 `portal_suggestion_paid`, `portal_suggestion_enabled`, `portal_suggestion_window`,
 `portal_suggestion_pause` and `portal_suggestion_notice_current`. Only the owner
 runs the funding helper. The runtime has no access to the pause table.
@@ -1291,7 +1348,12 @@ reminders that were due before work resumed. A later reminder stays on time.
 A preview uses the existing checked release. The worker must still hold the
 same repository, payer, tier and billing month.
 The queue revision now tracks handoffs, delivery checks and answers as well as
-suggestion events. Close a linked repair when it is finished. A separate
+suggestion events and archived projects and customers. The project deletion
+check counts suggestion events as work. A build, a preview and an accepted
+change block closing and deletion until the work ends. Closing a project or
+archiving its workspace records a stop. Reopening restores no permission.
+Only the owner calls the new closure helpers. Close a linked repair when
+it is finished. A separate
 maintenance task still leaves its parent project alone.
 The mail queue accepts a suggestion notice. Existing leases, grants for
 review and payment records stay in place. Rerun the grant job. Check that

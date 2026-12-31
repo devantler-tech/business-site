@@ -74,7 +74,7 @@ func (b *browser) submitWorkPause(w http.ResponseWriter, r *http.Request) {
 	}
 	b.savePaceDecision(w, r, func(ctx context.Context, p Principal, request string, check workResponseCheck) error {
 		ready := func(ctx context.Context) bool {
-			return !b.practice && s.canAnswerWork(p) && s.triageReady(ctx) && (decision == "continue" || s.workPauseReady(ctx))
+			return s.canAnswerWork(p) && s.triageReady(ctx) && (decision == "continue" || s.workPauseReady(ctx))
 		}
 		review, err := s.beginWorkReview(ctx, p, request, ready)
 		if err != nil {
@@ -94,7 +94,7 @@ func (b *browser) liftGlobalPause(w http.ResponseWriter, r *http.Request, seen i
 	ctx, cancel, p, check, ok := b.captureProposalResponse(r, "operator")
 	defer cancel()
 	s := b.foundation
-	ready := func(ctx context.Context) bool { return !b.practice && s.canAnswerWork(p) && s.triageReady(ctx) }
+	ready := func(ctx context.Context) bool { return s.canAnswerWork(p) && s.triageReady(ctx) }
 	if !ok || !ready(ctx) {
 		b.triageError(w, r, ErrDenied)
 		return

@@ -82,7 +82,7 @@ func accessibilityFrames(lang string, render renderDocument) {
 	r.SetPathValue("id", proposalRequestID)
 	frame := func(kind string) pageData { return b.data(r, kind, "Example", "fixture") }
 	for _, kind := range []string{
-		"sign-in-required", "sign-in-interrupted", "no-workspaces", "preview-outside", "preview-refused", "preview-unavailable",
+		"sign-in-required", "sign-in-interrupted", "no-workspaces",
 		"operator-sign-in-required", "operator-access-denied", "operator-account-deletion-error", "operator-workspace-billing-error",
 		"operator-workspace-purge-error", "operator-billing-contact-error", "operator-project-error", "operator-project-exists-error",
 		"operator-action-error", "operator-invitation-error", "hosting-decision-error", "hosting-period-error", "included-task-error",
@@ -156,12 +156,6 @@ func accessibilityFrames(lang string, render renderDocument) {
 	dashboard.RecentRequests = []homeRequestSummary{{ID: proposalRequestID, Title: "Example", ProjectProgress: true}}
 	dashboard.NextAppointment = &next
 	render("customer-dashboard", "portal", dashboard)
-	support := supportPage{pageData: frame("operator-support"), Case: "CASE-1234", Workspace: "example"}
-	support.RequestsEnabled = true
-	render("empty-support", "portal", support)
-	support.ContactSaved, support.SharingOpen = true, true
-	support.Requests = []supportRequest{{Product: "service", Submitted: now, ProposalShared: true}, {Product: "app", Submitted: now, Cancelled: true}}
-	render("support", "portal", support)
 	history.UpcomingAppointments = []appointmentHistoryItem{next}
 	history.PastAppointments = []appointmentHistoryItem{appointmentHistoryLabel(start, end, true, true, lang)}
 	render("history", "portal", history)

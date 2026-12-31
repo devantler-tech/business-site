@@ -466,7 +466,7 @@ func readWorkLease(ctx context.Context, query queryRower, worker string) (*workL
 	var l workLease
 	var problem workerapi.DeliveryProblem
 	err := query.QueryRow(ctx, `SELECT q.fence,q.class,q.id,q.client_id,COALESCE(q.authorization_id,''),q.expires_at,q.turn_ends_at,q.repository,q.latest_event,coalesce(o.service_content_format=2,false),
- `+requestCurrentTitle+`,`+requestCurrentBrief+`,COALESCE(original.language,''),COALESCE(q.kind,''),COALESCE(q.task,''),COALESCE(q.scope,''),COALESCE(q.deliverables,''),COALESCE(q.instruction,''),q.notes,
+ COALESCE(r.title,q.title),`+requestCurrentBrief+`,COALESCE(original.language,''),COALESCE(q.kind,''),COALESCE(q.task,''),COALESCE(q.scope,''),COALESCE(q.deliverables,''),COALESCE(q.instruction,''),q.notes,
  COALESCE(d.problem_event,0),COALESCE(d.problem_details,'')
  FROM public.portal_current_work($1) q(fence,class,id)
  LEFT JOIN public.portal_delivery_history() d ON (d.request_id,d.client_id,d.class)=(q.id,q.client_id,q.class)
@@ -564,6 +564,13 @@ func (c workCall) inspectHeld(ctx context.Context, tx pgx.Tx, fence int64) (*wor
 	held, err := c.readLease(ctx, tx)
 	if err != nil || held == nil || held.Fence != fence {
 		return nil, nil, err
+	}
+	// Closing takes the parent before the lease slot. A preview or a live
+	// receipt also references that parent, even when the lease needs no review.
+	if held.Suggestion != nil {
+		if err := lockProposalRequest(ctx, tx, held.Suggestion.Project); err != nil {
+			return nil, nil, err
+		}
 	}
 	if !c.workClassReady(ctx, held.Class) || !c.suggestionCurrent(ctx, tx, held) ||
 		held.DeliveryProblem != nil && !c.deliveryReady(ctx) {

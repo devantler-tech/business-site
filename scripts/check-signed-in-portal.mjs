@@ -99,8 +99,8 @@ const hoursAdded = !runtime["portal-settings"].includes(`${hoursSetting}=`);
 
 const switchedOn = (setting) => `${setting}={"defaultVariant":"on","variants":[{"name":"on","value":true}]}`;
 
-/** Production's portal settings with the invoice block, but without its card and preview
- * blocks. Anything else that production fills in has to be listed here, or the check stops. */
+/** Use the invoice settings. The old platform template still includes two retired
+ * database fields. Never expand those in a signed-in test. */
 function portalSettings(values, signUp, requestsEnabled) {
   let depth = 0;
   const lines = [];

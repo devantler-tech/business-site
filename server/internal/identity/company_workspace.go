@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/justinas/nosurf"
 )
 
 const (
@@ -43,19 +44,18 @@ func (b *browser) companyOperator(ctx context.Context) Principal {
 	}
 	return b.sessionPrincipal(
 		b.sessions.GetString(ctx, "issuer"), b.sessions.GetString(ctx, "subject"), incarnation,
-		b.sessions.GetInt64(ctx, "expires"), "", "",
+		b.sessions.GetInt64(ctx, "expires"), "",
 	)
 }
 
 func (s *Foundation) companyWorkspaceReady(ctx context.Context) bool {
 	// Filing and following real internal projects does not depend on checkout.
-	return s != nil && s.pool != nil && s.pool.Stat().MaxConns() >= 2 &&
-		!s.isCustomerView() && s.ready(ctx)
+	return s != nil && s.pool != nil && s.pool.Stat().MaxConns() >= 2 && s.ready(ctx)
 }
 
 func (s *Foundation) companyOperatorAllowed(p Principal) bool {
 	return p.issuer == s.broker.issuer && p.audience == s.broker.clientID && s.operators[p.subject] &&
-		p.membershipIncarnation != "" && !p.isClientPreview() && time.Now().Before(p.expires)
+		p.membershipIncarnation != "" && time.Now().Before(p.expires)
 }
 
 func (s *Foundation) lockCompanyOperator(ctx context.Context, tx pgx.Tx, p Principal) error {
@@ -126,10 +126,10 @@ func (b *browser) lockCompanyRequest(ctx context.Context) (context.Context, func
 
 func (b *browser) withCompanyWorkspace(table *routeTable, secured http.Handler) http.Handler {
 	refuse := b.withCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b.finishPreviewTransition(w, r, "", ErrDenied)
+		b.finishCompanyTransition(w, r, "", ErrDenied)
 	}))
 	unavailable := b.withCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		b.finishPreviewTransition(w, r, "", errTriageStorage)
+		b.finishCompanyTransition(w, r, "", errTriageStorage)
 	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !b.sessions.Exists(r.Context(), companySessionKey) {
@@ -175,13 +175,13 @@ func (b *browser) leaveCompanyWorkspace(w http.ResponseWriter, r *http.Request) 
 }
 
 func (b *browser) changeCompanyWorkspace(w http.ResponseWriter, r *http.Request, enter bool) {
-	if !validPreviewForm(r) {
+	if !validCompanyForm(r) {
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return
 	}
 	if !b.foundation.companyTransactions.TryLock() {
 		w.Header().Set("Retry-After", "1")
-		b.finishPreviewTransition(w, r, "", errTriageStorage)
+		b.finishCompanyTransition(w, r, "", errTriageStorage)
 		return
 	}
 	defer b.foundation.companyTransactions.Unlock()
@@ -193,7 +193,7 @@ func (b *browser) changeCompanyWorkspace(w http.ResponseWriter, r *http.Request,
 	if err == nil {
 		b.csrf.RegenerateToken(w, r)
 	}
-	b.finishPreviewTransition(w, r, path, err)
+	b.finishCompanyTransition(w, r, path, err)
 }
 
 func (b *browser) switchCompanyWorkspace(ctx context.Context, w http.ResponseWriter, enter bool) error {
@@ -272,4 +272,27 @@ func companyClientMembership(ctx context.Context, tx pgx.Tx, owner Principal) (s
 		return "", ErrDenied
 	}
 	return incarnation, err
+}
+
+func validCompanyForm(r *http.Request) bool {
+	if r.ParseForm() != nil {
+		return false
+	}
+	for key, values := range r.Form {
+		if len(values) != 1 || (key != "csrf_token" && key != "lang") {
+			return false
+		}
+	}
+	return true
+}
+
+func (b *browser) finishCompanyTransition(w http.ResponseWriter, r *http.Request, path string, err error) {
+	switch {
+	case errors.Is(err, ErrDenied):
+		b.render(w, r, http.StatusForbidden, "error", "", nosurf.Token(r))
+	case err != nil:
+		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", nosurf.Token(r))
+	default:
+		http.Redirect(w, r, path+"?lang="+language(r), http.StatusSeeOther)
+	}
 }

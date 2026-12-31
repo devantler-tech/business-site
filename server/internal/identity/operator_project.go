@@ -35,6 +35,8 @@ func (p triagePageData) ProjectStep() projectStep {
 		}
 	}
 	switch {
+	case row.InboxClosed() && !row.ByCustomer && row.ProjectOrder == "":
+		return step(label("Project closed", "Projektet er lukket"), "project", "View project", "Se projekt")
 	case p.CurrentQuestion() != nil:
 		if stage == "" {
 			state = label("Work is waiting for you", "Arbejdet venter på dig")

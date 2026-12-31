@@ -13,9 +13,5 @@
 {#if price.launchOffered}<p class="note">{price.launchNote}</p>{/if}
 
 <style>
-  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; max-width: 65ch; margin-top: 1rem; }
-  dl > div { display: flex; flex-direction: column; justify-content: space-between; gap: .4rem; border: 1px solid var(--line); border-radius: 6px; padding: 1rem; background: var(--card); }
-  dt { color: var(--muted); font-size: .86rem; }
-  dd { margin: 0; font-size: 1.6rem; font-weight: 650; }
   .note { color: var(--muted); font-size: .86rem; }
 </style>

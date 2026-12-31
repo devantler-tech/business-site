@@ -418,7 +418,7 @@ func (b *browser) submitProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A successful save, including an identical retry, identifies Expected+1.
-	location := filter.url(b.requestInbox()+"/"+id, language(r)) + "&review_version=" + strconv.Itoa(d.Expected+1) + "#review-offer-version"
+	location := filter.url(operatorRequestInbox+"/"+id, language(r)) + "&review_version=" + strconv.Itoa(d.Expected+1) + "#review-offer-version"
 	http.Redirect(w, r, location, http.StatusSeeOther)
 }
 

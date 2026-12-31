@@ -55,7 +55,7 @@ const deliveryAttention = `(d.state='stopped' OR (d.state='reopened' AND ` + sug
     (SELECT 1 FROM portal_work_notices n WHERE n.request_id=d.request_id AND n.event=-d.ready_event AND n.sent_at IS NOT NULL))))`
 
 func (s *Foundation) deliveryViews(ctx context.Context, p Principal, id, client, lang string, operator bool) ([]deliveryView, error) {
-	if !s.deliveryReady(ctx) || p.issuer == previewQuoteIssuer {
+	if !s.deliveryReady(ctx) {
 		return nil, nil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentTitle+`,d.class,d.state,d.reason,
@@ -63,7 +63,7 @@ func (s *Foundation) deliveryViews(ctx context.Context, p Principal, id, client,
  CASE WHEN $7 THEN d.details ELSE '' END,d.event,d.confirmed
  FROM public.portal_delivery_history() d JOIN portal_requests q ON (q.id,q.client_id)=(d.request_id,d.client_id)`+requestLatestRevision+`
  JOIN portal_memberships m ON (m.issuer,m.subject,m.incarnation)=($1,$2,$3::uuid) AND NOT m.revoked
- WHERE (($7 AND m.role='operator' AND (q.id=$4 OR ($4='' AND `+deliveryAttention+`)))
+ WHERE (($7 AND m.role='operator' AND (q.id=$4 OR ($4='' AND NOT `+projectArchived+` AND `+deliveryAttention+`)))
  OR (NOT $7 AND m.role='client' AND m.client_id=q.client_id AND (q.id,q.client_id)=($4,$5)
      AND d.reason='' AND (d.state IN ('waiting','reopened') OR d.state='finished'
       AND (d.class<>'project' AND d.details='' OR d.class='project' AND d.confirmed))))
@@ -94,7 +94,7 @@ func (b *browser) submitWorkResponse(role, topic string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel, p, check, ok := b.captureProposalResponse(r, role)
 		defer cancel()
-		if !ok || b.practice {
+		if !ok {
 			b.triageError(w, r, ErrDenied)
 			return
 		}

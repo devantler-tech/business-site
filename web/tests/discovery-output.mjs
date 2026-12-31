@@ -5,7 +5,7 @@ import { parse } from "parse5";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { danishListPaths, listedJournalPaths } from "../../src/data/journal.mjs";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
-import { coachPageEntries, coachPageReleased, identityEntries, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased, websiteCheckEntries, websiteCheckReleased, websiteOfferEntries, websiteOfferReleased } from "../src/public-routes.ts";
+import { coachPageEntries, coachPageReleased, hostingOfferEntries, hostingOfferReleased, identityEntries, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased, websiteCheckEntries, websiteCheckReleased, websiteOfferEntries, websiteOfferReleased } from "../src/public-routes.ts";
 
 /** Read the complete actual artifact, not a success-shaped subset. @param {string} root @returns {Map<string,Buffer>} */
 export function artifact(root) {
@@ -84,6 +84,7 @@ export function assertSitemap(candidate, baseline) {
     ...(websiteOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE) ? websiteOfferEntries : []),
     ...(websiteCheckReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE) ? websiteCheckEntries : []),
     ...(coachPageReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE, process.env.FEATURE_COACHING_CASE_STUDY) ? coachPageEntries : []),
+    ...(hostingOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE, process.env.FEATURE_HOSTING_OFFER_PAGE) ? hostingOfferEntries : []),
     ...listedJournalPaths(), ...danishListPaths(), ...readingPaths(),
   ].map(path => origin + path);
   assert.ok(expected.length > 10,"Public discovery baseline must contain real route coverage");

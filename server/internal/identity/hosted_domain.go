@@ -23,7 +23,7 @@ func (s *Foundation) hostedDomainReady(ctx context.Context) bool {
 }
 
 func (b *browser) submitHostedDomain(w http.ResponseWriter, r *http.Request) {
-	if b.practice || !b.foundation.hostedDomainReady(r.Context()) {
+	if !b.foundation.hostedDomainReady(r.Context()) {
 		http.NotFound(w, r)
 		return
 	}

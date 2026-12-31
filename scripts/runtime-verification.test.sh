@@ -96,15 +96,10 @@ if [[ "${ALTER_MANIFEST:-false}" == true ]]; then yq -i '.spec.host="unapproved.
 if [[ "${EXTRA_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/extra.txt"; fi
 if [[ "${EXTRA_NESTED_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/prod/extra.yaml"; fi
 if [[ "${EXTRA_DIRECTORY:-false}" == true ]]; then mkdir "$5/other"; fi
-if [[ "${REINTRODUCE_DEV:-false}" == true && ! -e "$5/dev/kustomization.yaml" ]]; then
-  mkdir "$5/dev"
-  cp "$5/practice/kustomization.yaml" "$5/dev/kustomization.yaml"
+if [[ -n "${REINTRODUCE_OVERLAY:-}" ]]; then
+  mkdir "$5/$REINTRODUCE_OVERLAY"
+  cp "$5/base/kustomization.yaml" "$5/$REINTRODUCE_OVERLAY/kustomization.yaml"
 fi
-if [[ "${MISSING_PREVIEW_MIGRATION:-false}" == true ]]; then rm "$5/practice-job/job-preview-migration.yaml"; fi
-if [[ "${ALTER_PREVIEW_MIGRATION:-false}" == true ]]; then yq -i '.spec.template.spec.containers[0].args[4]="portal_web"' "$5/practice-job/job-preview-migration.yaml"; fi
-if [[ "${MISSING_PRACTICE:-false}" == true ]]; then rm "$5/practice/kustomization.yaml"; fi
-if [[ "${ALTER_PRACTICE:-false}" == true ]]; then yq -i 'del(.patches)' "$5/practice/kustomization.yaml"; fi
-if [[ "${EXTRA_PRACTICE_MEMBER:-false}" == true ]]; then printf 'unapproved\n' > "$5/practice/extra.yaml"; fi
 if [[ "${MISSING_STORE:-false}" == true ]]; then rm "$5/prod/secret-store.yaml"; fi
 if [[ "${ALTER_STORE:-false}" == true ]]; then yq -i '.spec.provider.vault.auth.kubernetes.role="foreign-tenant"' "$5/prod/secret-store.yaml"; fi
 if [[ "${REINTRODUCE_DISCLOSURE:-false}" == true ]]; then
@@ -175,10 +170,12 @@ jq -e --arg source "$source" --arg image "ghcr.io/devantler-tech/business-site@$
   .sourceRevision==$source and .image==$image and .manifests==$manifests and .version=="1.2.3" and
   .publicationRunId=="999" and .publicationRunAttempt=="1" and .ciRunId=="123" and .ciRunAttempt=="2"
 ' "$scratch/runner/runtime-publication.json" >/dev/null || fail 'verified receipt does not identify the pair'
-reset_fixture
-if verify REINTRODUCE_DEV=true; then fail 'the retired preview overlay was accepted'; fi
-grep -q 'unexpected manifest member' "$scratch/stderr" || fail 'the retired preview overlay was not refused by inventory'
-[[ ! -e "$scratch/runner/runtime-publication.json" ]] || fail 'the retired preview overlay left a receipt'
+for overlay in dev practice practice-job; do
+  reset_fixture
+  if verify "REINTRODUCE_OVERLAY=$overlay"; then fail "the retired $overlay overlay was accepted"; fi
+  grep -q 'unexpected manifest member' "$scratch/stderr" || fail "the retired $overlay overlay was not refused by inventory"
+  [[ ! -e "$scratch/runner/runtime-publication.json" ]] || fail "the retired $overlay overlay left a receipt"
+done
 reset_fixture
 if verify REINTRODUCE_BOOKKEEPER_DEV=true; then fail 'the retired Bookkeeper development overlay was accepted'; fi
 grep -q 'unexpected manifest member' "$scratch/stderr" || fail 'the retired Bookkeeper development overlay was not refused by inventory'
@@ -200,8 +197,7 @@ if verify TAG_SOURCE=1123456789abcdef0123456789abcdef01234567; then fail 'a move
 reset_fixture
 verify TAG_KIND=tag || fail 'a matching annotated release tag must verify'
 for context in VERIFY_FAIL=true PULL_FAIL=true CI_ATTEMPT=3 PUBLISH_ATTEMPT=2 ALTER_MANIFEST=true EXTRA_MEMBER=true \
-  EXTRA_NESTED_MEMBER=true EXTRA_DIRECTORY=true MISSING_PREVIEW_MIGRATION=true \
-  ALTER_PREVIEW_MIGRATION=true MISSING_PRACTICE=true ALTER_PRACTICE=true EXTRA_PRACTICE_MEMBER=true \
+  EXTRA_NESTED_MEMBER=true EXTRA_DIRECTORY=true \
   MISSING_STORE=true ALTER_STORE=true REINTRODUCE_DISCLOSURE=true \
   MISSING_MIGRATION=true ALTER_MIGRATION=true MISSING_RETENTION=true \
   ALTER_RETENTION=true MISSING_NUMBERS=true ALTER_NUMBERS=true MISSING_CUSTOMER_CHECK=true PAUSE_CUSTOMER_CHECK=true MISSING_CODE_CHECK=true PAUSE_CODE_CHECK=true \

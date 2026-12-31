@@ -1,4 +1,4 @@
-/* Shared by the offer pages: /integrations/, /web-apps/, /websites/ and /website-check/. */
+/* Shared by the offer pages: /integrations/, /web-apps/, /websites/, /website-check/ and /hosting/. */
 .offer-page { padding-block: clamp(2.5rem, 5vw, 4.5rem); }
 
 .offer-page h1 {
@@ -129,4 +129,41 @@
     grid-row: auto;
     margin-bottom: 0.5rem;
   }
+}
+
+/* Prices side by side, each with its name on top. */
+.offer-page dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+  max-width: 65ch;
+  margin-top: 1rem;
+}
+
+.offer-page dl > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1rem;
+  background: var(--card);
+}
+
+.offer-page dt {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.offer-page dd {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 650;
+}
+
+.offer-page dd small {
+  font-size: 0.9rem;
+  font-weight: 400;
+  white-space: nowrap;
 }

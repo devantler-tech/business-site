@@ -145,6 +145,7 @@ func productionClient(ctx context.Context, t *testing.T) (*openfeature.Client, *
 // TestProductionUsesTheSDKAndOnlyIdentity covers the actual decoder, false
 // values, malformed/wrong-type data and unsafe caller fallbacks on other keys.
 func TestProductionUsesTheSDKAndOnlyIdentity(t *testing.T) {
+	t.Setenv("PORTAL_SUPPORT_FLAG", on)
 	client, _ := productionClient(context.Background(), t)
 	if !enabled(t, client) {
 		t.Fatal("explicit production identity did not reach the real SDK")

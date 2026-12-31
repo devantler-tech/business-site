@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -843,6 +844,11 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + paceReviewFunctions,
 	"EXECUTE ON FUNCTION " + requestReviewCalls,
 	"EXECUTE ON FUNCTION " + agentCalls,
+	"EXECUTE ON FUNCTION " + archiveCalls,
+	"EXECUTE ON FUNCTION " + deletionCalls,
+	"EXECUTE ON FUNCTION " + editCalls,
+	"SELECT ON portal_project_titles",
+	"SELECT ON " + archiveTables,
 	"EXECUTE ON FUNCTION " + suggestionCalls,
 	"SELECT,INSERT ON portal_suggestion_events",
 	"EXECUTE ON FUNCTION " + paceReleaseFunctions,
@@ -910,6 +916,7 @@ var workLeaseFunctions = []string{
 	"public.portal_reported_fix_current(public.portal_work_leases,timestamptz)",
 	deliveryEventWriter,
 	questionRelease,
+	cleanupOperator,
 	suggestionFunding,
 	"public.portal_assign_work_lease_fence()",
 	"public.portal_require_active_work_lease()",
@@ -931,15 +938,24 @@ var workLeaseFunctions = []string{
 	"public.portal_lock_work_slot(text,text,text,text)",
 }
 
+// Cleanup helpers have the same privilege rules but do not participate
+// in lease eligibility. The queue checks only its actual read set.
+var ownerOnlyFunctions = slices.Concat(workLeaseFunctions, deletionInternals, []string{
+	"public.portal_project_inventory_v163()",
+	"public.portal_require_revision_author()",
+	"public.portal_suggestion_pending(text)",
+	"public.portal_suggestions_closed()",
+})
+
 // errRuntimeRole hides which eligibility condition a named web role failed.
 var errRuntimeRole = errors.New("runtime role is not eligible")
 
 var runtimeRoleName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
 // ValidRuntimeRoleName accepts one lowercase unquoted SQL identifier that cannot
-// name PUBLIC or a predefined role. Eligibility is checked again in SQL.
+// name PUBLIC, the retired web login or a predefined role. Eligibility is checked again in SQL.
 func ValidRuntimeRoleName(name string) bool {
-	return runtimeRoleName.MatchString(name) && name != "public" && !strings.HasPrefix(name, "pg_")
+	return runtimeRoleName.MatchString(name) && name != "public" && name != "portal_preview_web" && !strings.HasPrefix(name, "pg_")
 }
 
 // Migrate serializes ordered schema migrations across processes and records each
@@ -1034,10 +1050,14 @@ func orderedMigrations() []string {
 	return append(beforeSuggestions(), suggestionMigration())
 }
 
-// SuggestionVersionsReady checks that v162 follows the v161 notice queue.
-func SuggestionVersionsReady() bool { return len(beforeSuggestions()) == 161 }
+// SuggestionVersionsReady checks that v165 follows the v164 project editor.
+func SuggestionVersionsReady() bool { return len(beforeSuggestions()) == 164 }
 
 func beforeSuggestions() []string {
+	return append(beforeArchives(), archiveMigration(), projectDeletionSchema, editMigration())
+}
+
+func beforeArchives() []string {
 	return append(beforeDelivery(), deliveryMigration(), questionMigration(), cardCheckoutPreparationsSchema,
 		activityMigration(), agentNoticesSchema)
 }
@@ -1137,7 +1157,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_guard_hosting_period_operator() FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + maintenanceCalls + "," + strings.Join(maintenanceFunctions, ",") + " FROM " + grantee,
-		"REVOKE ALL ON FUNCTION " + workQueueCalls + "," + strings.Join(workLeaseFunctions, ",") + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + workQueueCalls + "," + strings.Join(ownerOnlyFunctions, ",") + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceFundedTimeFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + workReadyReleaseFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectHandoffFunctions + " FROM " + grantee,
@@ -1147,6 +1167,11 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION " + paceReviewFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + requestReviewCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + agentCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + archiveCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + deletionCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + editCalls + " FROM " + grantee,
+		"REVOKE ALL ON portal_project_titles FROM " + grantee,
+		"REVOKE ALL ON " + archiveTables + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + suggestionCalls + " FROM " + grantee,
 		"REVOKE ALL ON portal_suggestion_events FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReleaseFunctions + " FROM " + grantee,
@@ -1163,13 +1188,6 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 	}
 	for _, grant := range runtimeGrants {
 		statements = append(statements, "GRANT "+grant+" TO "+grantee)
-	}
-	if role == "portal_preview_web" {
-		var previewDatabase bool
-		if err = tx.QueryRow(ctx, "SELECT current_database()='portal_preview'").Scan(&previewDatabase); err != nil || !previewDatabase {
-			return errRuntimeRole
-		}
-		statements = append(statements, "GRANT SELECT,INSERT ON portal_preview_receipts TO "+grantee)
 	}
 	for _, statement := range statements {
 		if _, err = tx.Exec(ctx, statement); err != nil {

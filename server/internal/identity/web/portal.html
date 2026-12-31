@@ -2,7 +2,7 @@
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 {{if .OperatorMenu}}<div class="operator-page">{{template "operator-navigation" .}}{{end -}}
-<main id="main" tabindex="-1">{{if eq .Kind `home`}}{{template "client-home" .}}{{else if eq .Kind `operator-support`}}{{template "operator-support" .}}{{else if eq .Kind `email-preferences`}}{{template "email-preferences" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
+<main id="main" tabindex="-1">{{if eq .Kind `home`}}{{template "client-home" .}}{{else if eq .Kind `email-preferences`}}{{template "email-preferences" .}}{{else}}<div class="intro"><h1>{{.Title}}</h1>
 {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .Kind `appointments`}}
@@ -149,6 +149,9 @@
 {{else if eq .Kind `project-repository-refused`}}{{/* cspell:words kundes skriv navnet bruger */}}
 <p role="alert">{{$.Words `Enter the name of a repository in devantler-tech that no other customer’s project uses.` `Skriv navnet på et repository i devantler-tech, som ingen anden kundes projekt bruger.`}}</p>
 <a class="button" href="{{root}}/operator/requests/{{.RequestID}}?lang={{.Lang}}#project-repository">{{$.Words `Back to the project` `Tilbage til projektet`}}</a>
+{{else if eq .Kind `project-edit-error`}}{{/* cspell:words Ændringerne */}}
+<p role="alert">{{$.Words `Changes were not saved. Open the project again and check the latest details.` `Ændringerne blev ikke gemt. Åbn projektet igen, og tjek de nyeste oplysninger.`}}</p>
+<a href="{{root}}/operator/requests?lang={{.Lang}}">{{$.Words `Back to projects` `Tilbage til projekter`}}</a>
 {{else if eq .Kind `project-progress-conflict`}}
 <p role="alert">{{$.Words `Open the request to see the current project status.` `Åbn forespørgslen for at se projektets aktuelle status.`}}</p>
 <a class="button" href="{{root}}/operator/requests/{{.RequestID}}?lang={{.Lang}}#project-progress">{{$.Words `Open request` `Åbn forespørgslen`}}</a>
@@ -195,9 +198,6 @@
 {{else if or (eq .Kind `sharing-invalid`) (eq .Kind `sharing-conflict`)}}<p role="alert">{{$.Words `Sharing could not be changed. Nothing was overwritten. Reopen the request and check its version and current sharing state.` `Delingen kunne ikke ændres. Intet er overskrevet. Åbn forespørgslen igen og kontrollér versionen og den aktuelle deling.`}}</p><a class="button" href="{{if .InboxReturnURL}}{{.InboxReturnURL}}{{else}}{{template `request-inbox` .}}?lang={{.Lang}}{{end}}">{{$.Words `Back to requests` `Tilbage til forespørgsler`}}</a>
 {{else if eq .Kind `included-task-error`}}<p role="alert">{{$.Words `The task could not be saved. Nothing was changed. Reopen the page and check the description and the current hosting period.` `Opgaven kunne ikke gemmes. Intet er ændret. Åbn siden igen, og kontrollér beskrivelsen og den aktuelle hostingperiode.`}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{$.Words `Back to requests` `Tilbage til forespørgsler`}}</a>
 {{else if eq .Kind `hosting-period-error`}}<p role="alert">{{$.Words `The period could not be saved. Check the accepted terms, the agreed dates, and any overlap with another period. Reopen the request if the period has changed in the meantime.` `Perioden kunne ikke gemmes. Kontrollér de accepterede vilkår, de aftalte datoer og eventuelt overlap med en anden periode. Åbn forespørgslen igen, hvis perioden er ændret i mellemtiden.`}}</p><a class="button" href="{{root}}/operator/requests?lang={{.Lang}}">{{$.Words `Back to requests` `Tilbage til forespørgsler`}}</a>
-{{else if eq .Kind `preview-refused`}}<p role="alert">{{$.Words `This is not part of the customer’s portal.` `Denne handling hører ikke til kundens portal.`}}</p>
-{{else if eq .Kind `preview-unavailable`}}<p role="alert">{{$.Words `The customer view is temporarily unavailable.` `Kundevisningen er ikke tilgængelig. Prøv igen senere.`}}</p>
-{{else if eq .Kind `preview-outside`}}<p>{{$.Words `Here the customer leaves the portal, for example to pay or to confirm an email address. Nothing more happens in the customer view.` `Her forlader kunden portalen, for eksempel for at betale eller bekræfte en e-mail. I kundevisningen sker der ikke mere.`}}</p><a class="button" href="{{root}}/?lang={{.Lang}}">{{$.Words `Back to the client portal` `Tilbage til kundeportalen`}}</a>
 {{else if eq .Kind `invoice-unavailable`}}
 <p role="alert">{{$.Words `Go back to your order and try “Get invoice (PDF)” again in a moment.` `Gå tilbage til din ordre, og vælg “Hent faktura (PDF)” igen om lidt.`}}</p>
 <a class="button" href="{{.RetryURL}}#order-payment">{{$.Words `Back to your order` `Tilbage til din ordre`}}</a>
@@ -289,48 +289,7 @@
     </form>
     {{- end}}
   </div>
-</div>{{end}}{{define "client-workspace-name"}}<p class="client-workspace">{{.Words "Workspace" "Arbejdsområde"}} <strong>{{.Client}}</strong></p>{{end}}{{define "operator-support"}}
-<div class="client-home">
-  <h1>{{.Title}}</h1>
-  {{template "client-workspace-name" .}}
-  <div class="preview-mode support-mode">
-    <div>
-      <strong>{{if eq .Lang "da"}}Supportvisning{{else}}Read-only support view{{end}}</strong>
-      <p>{{if eq .Lang "da"}}Adgangen bliver logget under sag{{else}}Access is logged under case{{end}} <strong class="support-case">{{.Case}}</strong>.</p>
-    </div>
-    <a class="operator-secondary" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{.Workspace}}">{{if eq .Lang "da"}}Tilbage til arbejdsområdet{{else}}Back to workspace{{end}}</a>
-  </div>
-  <dl class="support-status">
-    <div>
-      <dt>{{if eq .Lang "da"}}Portaladgang{{else}}Portal access{{end}}</dt>
-      <dd>{{if eq .Lang "da"}}Aktiv{{else}}Active{{end}}</dd>
-    </div>
-    <div>
-      <dt>{{if eq .Lang "da"}}Kontaktoplysninger{{else}}Contact details{{end}}</dt>
-      <dd>{{if .ContactSaved}}{{if eq .Lang "da"}}Gemt{{else}}Saved{{end}}{{else}}{{if eq .Lang "da"}}Mangler{{else}}Missing{{end}}{{end}}</dd>
-    </div>
-    <div>
-      <dt>{{template "operator-requests-label" .}}</dt>
-      <dd>{{if .RequestsEnabled}}{{if eq .Lang "da"}}Aktive{{else}}Available{{end}}{{else}}{{if eq .Lang "da"}}Ikke tilgængelige{{else}}Unavailable{{end}}{{end}}</dd>
-    </div>
-  </dl>
-  {{if .RequestsEnabled}}
-  <h2>{{if eq .Lang "da"}}Seneste forespørgsler{{else}}Recent requests{{end}}</h2>
-  <ul class="request-list" role="list">
-    {{range .Requests}}
-    <li>
-      <div><strong>{{if eq .Product "website"}}{{if eq $.Lang "da"}}Hjemmeside{{else}}Website{{end}}{{else if eq .Product "app"}}{{if eq $.Lang "da"}}Webapp{{else}}Web app{{end}}{{else if eq .Product "service"}}{{if eq $.Lang "da"}}Service eller integration{{else}}Service or integration{{end}}{{else}}{{if eq $.Lang "da"}}Andre opgaver{{else}}Other requests{{end}}{{end}}</strong>
-      {{if .Cancelled}}<span class="request-list-status">{{if eq $.Lang "da"}}Annulleret af kunden{{else}}Cancelled by the client{{end}}</span>{{end}}
-      {{if and $.SharingOpen .ProposalShared}}<span class="request-list-status">{{if eq $.Lang "da"}}Tilbud delt{{else}}Proposal shared{{end}}</span>{{end}}
-      {{if .WorkPaused}}{{template "agent-hold" $.Lang}}{{end}}
-      </div>
-      {{template "request-submitted-time" .Submitted}}
-    </li>
-    {{else}}<li>{{if eq $.Lang "da"}}Ingen forespørgsler endnu.{{else}}No requests yet.{{end}}</li>{{end}}
-  </ul>
-  {{end}}
-  </div>
-{{end}}
+</div>{{end}}{{define "client-workspace-name"}}<p class="client-workspace">{{.Words "Workspace" "Arbejdsområde"}} <strong>{{.Client}}</strong></p>{{end}}
 
 {{define "portal-head"}}<html lang="{{.Lang}}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
@@ -429,17 +388,8 @@
 {{define "appointment-day-label"}}<time datetime="{{.Date}}"><span class="booking-weekday">{{.Weekday}}</span> {{.Label}}</time>{{end -}}
 
 {{define "portal-header"}}<a class="skip" href="#main" tabindex="0">{{if eq .Lang `da`}}Gå til indhold{{else}}Skip to content{{end}}</a>
-<header><a class="brand" href="{{public .Lang}}" aria-label="Devantler Tech"><img class="brand-logo brand-on-dark" src="{{root}}/assets/logo-dark.svg" alt="" width="191" height="36"><img class="brand-logo brand-on-light" src="{{root}}/assets/logo-light.svg" alt="" width="191" height="36"></a>{{if or .ClientTasks.Area .OperatorMenu}}<details class="workspace-toggle"><summary aria-controls="workspace-menu">Menu</summary></details>{{end}}<nav aria-label="{{if eq .Lang `da`}}Indstillinger{{else}}Preferences{{end}}"><a href="{{if eq .Kind `contact`}}?lang={{if eq .Lang `da`}}en{{else}}da{{end}}{{else}}{{.LanguageURL}}{{end}}" lang="{{if eq .Lang `da`}}en{{else}}da{{end}}">{{if eq .Lang `da`}}English{{else}}Dansk{{end}}</a><label>{{.Theme}}<select id="theme"><option value="auto">{{.System}}</option><option value="light">{{.Light}}</option><option value="dark">{{.Dark}}</option></select></label></nav></header>{{if .ClientPreview}}
-<div class="preview-mode">
-  <strong>{{if eq .Lang `da`}}Kundevisning med opdigtede data{{else}}Customer view with fictional data{{end}}</strong>
-  <span>{{if eq .Lang `da`}}Intet opkræves, sendes eller sættes i gang.{{else}}Nothing is charged, sent or started.{{end}}</span>
-  <form method="post" action="{{root}}/preview/leave?lang={{.Lang}}">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <button class="operator-secondary" type="submit">{{if eq .Lang `da`}}Tilbage til din operatørportal{{else}}Return to operator workspace{{end}}</button>
-  </form>
-</div>
-{{else if .CompanyClient}}
-<div class="preview-mode">
+<header><a class="brand" href="{{public .Lang}}" aria-label="Devantler Tech"><img class="brand-logo brand-on-dark" src="{{root}}/assets/logo-dark.svg" alt="" width="191" height="36"><img class="brand-logo brand-on-light" src="{{root}}/assets/logo-light.svg" alt="" width="191" height="36"></a>{{if or .ClientTasks.Area .OperatorMenu}}<details class="workspace-toggle"><summary aria-controls="workspace-menu">Menu</summary></details>{{end}}<nav aria-label="{{if eq .Lang `da`}}Indstillinger{{else}}Preferences{{end}}"><a href="{{if eq .Kind `contact`}}?lang={{if eq .Lang `da`}}en{{else}}da{{end}}{{else}}{{.LanguageURL}}{{end}}" lang="{{if eq .Lang `da`}}en{{else}}da{{end}}">{{if eq .Lang `da`}}English{{else}}Dansk{{end}}</a><label>{{.Theme}}<select id="theme"><option value="auto">{{.System}}</option><option value="light">{{.Light}}</option><option value="dark">{{.Dark}}</option></select></label></nav></header>{{if .CompanyClient}}
+<div class="company-mode">
   <strong>{{if eq .Lang "da"}}Virksomhedens arbejdsområde{{else}}Company workspace{{end}}</strong>
   <span>{{if .CompanyTestMode}}{{if eq .Lang "da"}}Betaling sker med testkort i Stripe. Der bliver ikke trukket penge.{{else}}Checkout uses Stripe test cards. No money is charged.{{end}}
   {{else if .CompanyOrderingEnabled}}{{if eq .Lang "da"}}Forespørgsler bruger den almindelige projektkø. Interne ordrer koster 0 kr.{{else}}Requests use the normal project queue. Internal orders cost DKK 0.{{end}}

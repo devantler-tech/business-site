@@ -16,6 +16,13 @@ func (s *Foundation) LinkBillingContactReader(reader BillingContactReader) {
 	s.billingContacts.Store(&cardCountryReader{reader})
 }
 
+func (s *Foundation) billingContactReader() BillingContactReader {
+	if reader := s.billingContacts.Load(); reader != nil {
+		return reader.BillingContactReader
+	}
+	return nil
+}
+
 // cardCountryConfirmed checks the workspace's linked Numina contact against the VAT
 // treatment, so what is charged and what is booked agree on the country. It never
 // matches by an address supplied at checkout or changes a provider contact.
@@ -23,11 +30,6 @@ func (s *Foundation) cardCountryConfirmed(ctx context.Context, db queryRower, cl
 	reader := s.billingContactReader()
 	if reader == nil {
 		return false
-	}
-	if outside, ok := reader.(outsideBillingContact); ok {
-		// Inside an order, a second connection could wait for this one.
-		outside.db = db
-		reader = outside
 	}
 	check, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()

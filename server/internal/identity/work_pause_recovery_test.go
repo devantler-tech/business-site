@@ -2,7 +2,6 @@ package identity
 
 import (
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -59,35 +58,32 @@ func TestWorkLeasePauseRemainsLiftable(t *testing.T) {
 	}
 }
 
-func TestOperatorSupportSeesTheSamePause(t *testing.T) {
+func TestCustomerSeesThePauseInBothLanguages(t *testing.T) {
 	r := newReport(t, false)
 	b := r.browserFixture
-	op := b.client
 	flags := agentHistoryFlags()
-	flags["portal-support"] = flags["portal-identity"]
 	setEligibilityFlags(t, b, flags)
 	r.setPause(t, proposalRequestID, "customer", true)
-	customer := triageSignIn(t, b, customerSubject, "private-client-key", "client")
-	b.client = op
-	form := url.Values{"subject": {customerSubject}, "workspace": {"private-client-key"}, "case": {"CASE-3925"}, "confirmed": {"yes"}, "csrf_token": {b.csrf("/portal/")}}
-	for lang, hold := range map[string]string{"en": "Work is on hold.", "da": "Arbejdet er sat på pause."} {
+	triageSignIn(t, b, customerSubject, "private-client-key", "client")
+	const path = "/portal/requests/" + proposalRequestID + "?lang="
+	holds := map[string]string{"en": "Work is on hold.", "da": "Arbejdet er sat på pause."}
+	for lang, hold := range holds {
 		if lang == "da" {
 			setEligibilityFlags(t, b, without(flags, "portal-agent-activity"))
 		} else {
 			setEligibilityFlags(t, b, flags)
 		}
-		b.client = customer
-		expectText(t, mustPage(t, b, "/portal/requests/"+proposalRequestID+"?lang="+lang), hold)
-		b.client = op
-		code, body, _ := b.request(http.MethodPost, "/portal/operator/support?lang="+lang, form, b.site.URL)
-		if code != http.StatusOK || strings.Count(body, hold) != 1 || strings.Contains(body, "work-pause") {
-			t.Errorf("support missed hold in %s, status %d", lang, code)
+		body := mustPage(t, b, path+lang)
+		expectText(t, body, hold)
+		if strings.Contains(body, "work-pause") {
+			t.Errorf("customer saw operator controls in %s", lang)
 		}
-		checkSupportLayout(t, body)
 	}
 	r.setPause(t, proposalRequestID, "customer", false)
-	if code, body, _ := b.request(http.MethodPost, "/portal/operator/support?lang=en", form, b.site.URL); code != http.StatusOK || strings.Contains(body, "Work is on hold.") {
-		t.Fatal("support kept lifted pause", code)
+	for lang, hold := range holds {
+		if strings.Contains(mustPage(t, b, path+lang), hold) {
+			t.Errorf("customer kept lifted pause in %s", lang)
+		}
 	}
 }
 

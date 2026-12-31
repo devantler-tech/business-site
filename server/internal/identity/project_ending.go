@@ -45,7 +45,7 @@ func (p triagePageData) CanEndHosting() bool {
 }
 
 func (p triagePageData) CanEnd() bool {
-	return p.Detail && !p.PracticeRequests && (p.CanCloseRequest() || p.CanEndHosting())
+	return p.Detail && (p.CanCloseRequest() || p.CanEndHosting())
 }
 
 func (p *triagePageData) selectEnding(q url.Values) {

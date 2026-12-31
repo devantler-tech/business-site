@@ -24,6 +24,11 @@ func TestMigrationSuggestionHistoryIsAppendOnly(t *testing.T) {
 		"REVOKE EXECUTE ON FUNCTION portal_suggestion_paid(text,text) FROM portal_runtime",
 		"REVOKE EXECUTE ON FUNCTION portal_suggestion_notice_current(bigint,boolean) FROM portal_runtime",
 		"GRANT EXECUTE ON FUNCTION portal_suggestion_funding(text,text,timestamptz) TO portal_runtime",
+		"GRANT EXECUTE ON FUNCTION portal_suggestion_pending(text) TO portal_runtime",
+		"GRANT EXECUTE ON FUNCTION portal_suggestions_closed() TO portal_runtime",
+		"REVOKE EXECUTE ON FUNCTION portal_suggestion_pause(text,bigint,text) FROM portal_runtime",
+		"REVOKE EXECUTE ON FUNCTION portal_suggestion_enabled(text,text) FROM portal_runtime",
+		"REVOKE EXECUTE ON FUNCTION portal_suggestion_window(text,timestamptz) FROM portal_runtime",
 	} {
 		if _, err := owner.Exec(ctx, statement); err != nil {
 			t.Fatal(err)

@@ -198,7 +198,7 @@ func (o projectOrder) OneTimeCharge() orderCharge {
 // invoiceBillingReady is the false-default gate for the invoice collection path:
 // order placement, order display and the Numina sync. It has no environment mapping.
 func (s *Foundation) invoiceBillingReady(ctx context.Context) bool {
-	if s == nil || s.invoiceBillingIsWithheld() || !s.acceptanceReady(ctx) {
+	if s == nil || s.invoiceBillingWithheld.Load() || !s.acceptanceReady(ctx) {
 		return false
 	}
 	enabled, err := s.flags.BooleanValue(ctx, "portal-invoice-billing", false, openfeature.NewEvaluationContext("", nil))
@@ -292,7 +292,7 @@ func namesPace(addonValues []string) bool {
 // placeOrder binds the client's current acceptance to one collection path. An
 // identical retry returns the existing order; a different path conflicts.
 func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance, collection string, earlyStart, launch, updateAcknowledged bool, addonValues []string, mc mailContext, selection appointmentOrderSelection) (projectOrder, error) {
-	if (p.isClientPreview() && !s.isCustomerView()) || !s.collectionReady(ctx, collection) {
+	if !s.collectionReady(ctx, collection) {
 		return projectOrder{}, ErrDenied
 	}
 	appointment := selection != (appointmentOrderSelection{})
@@ -476,7 +476,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	if pace != nil && collection == "card" {
 		baseReady := ready
-		ready = func(ctx context.Context) bool { return baseReady(ctx) && s.offersCardPace(ctx) }
+		ready = func(ctx context.Context) bool { return baseReady(ctx) && s.cardPaceReady(ctx) }
 	}
 	// The order takes the client's launch place, if one is open, at the price
 	// the client was shown; if the last place went or the offer ended in between, the client

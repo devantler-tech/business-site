@@ -210,9 +210,6 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 	if client != bound {
 		return projectRequest{}, ErrDenied
 	}
-	if err = s.checkPreviewWrite(ctx, tx, p, client); err != nil {
-		return projectRequest{}, err
-	}
 	review := d.ProjectOrder == "" && s.workPauseReady(ctx)
 	if review {
 		needed, err := needsIntroduction(ctx, tx, client)
@@ -358,7 +355,7 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,`+requestDisplayBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
  EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),
- `+requestProjectColumns+`
+ `+requestProjectColumns+`,`+projectArchived+`
  FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+`
  JOIN portal_memberships m ON m.client_id=q.client_id
  LEFT JOIN `+requestClosures(s.deliveryReady(ctx), false)+` c ON (c.request_id,c.client_id)=(q.id,q.client_id)
@@ -474,7 +471,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		receipt = rows[0]
 	}
 	// A cancelled request keeps its own text and its receipts. Nothing else applies.
-	if receipt.Cancelled() != nil {
+	if receipt.Cancelled() != nil || receipt.Inbox.Archived && !receipt.Ordered {
 		sharing, billing = false, false
 	}
 	if receipt.ProjectOrder != "" {
@@ -669,7 +666,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), *proposal)
-				if cardOption && !b.foundation.offersCardPace(ctx) {
+				if cardOption && !b.foundation.cardPaceReady(ctx) {
 					if !page.InvoiceOption {
 						page.withoutPace()
 					} else if page.CheckoutPace() != nil {
@@ -720,7 +717,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
 	}
-	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
 	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
@@ -823,7 +820,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.triageError(w, r, err)
 		return
 	}
-	if page.View == "receipt" && !b.practice && !b.agentView {
+	if page.View == "receipt" && !b.agentView {
 		page.Deliveries, err = b.foundation.deliveryViews(ctx, p, id, client, page.Lang, false)
 		if err != nil {
 			b.triageError(w, r, err)
@@ -1283,7 +1280,7 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	page := b.requestPage(r, "new", draft, nil, problem)
 	page.InputErrors = inputErrors
 	page.ClientTasks = tasks
-	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
 	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
