@@ -228,6 +228,7 @@ func accessibilityRequests(t *testing.T, lang string, render renderDocument) {
 	render("offer", "requests", page)
 	page.View = "review"
 	page.Review = &proposalReview{Key: request.ID, Proposal: offer}
+	page.DeclineFeedback = true
 	render("proposal-review", "requests", page)
 	page.View, page.Review = "receipt", nil
 	page.SharedProposal = nil

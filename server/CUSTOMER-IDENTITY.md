@@ -808,7 +808,8 @@ and each step that passed. A real Chrome browser then walks these steps:
     or download its confirmation.
 21. Sign-up is switched off again with the same setting. The page is gone, and both are still signed in.
 22. After an order, the operator records the delivery. The customer answers once, and nobody else can read it.
-    A customer who declined an offer accepts a new one, and cancels a request that was never ordered.
+    The check enables offer decline feedback in its own portal. A customer declines an offer by keyboard, downloads
+    the recorded answer, accepts a new offer and cancels a request that was never ordered.
 23. The operator opens the news of the customer's website. The customer writes a post in two languages with a
     large, sideways photo. The portal keeps a small, upright picture that doesn't say where it was taken. The
     other customer can't reach the post.
