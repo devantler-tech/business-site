@@ -135,7 +135,6 @@ func startMail(f *identity.Foundation, c mailConfig) (func(), error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var workers sync.WaitGroup
 	workers.Go(func() { f.RunMail(ctx, time.Minute) })
-	workers.Go(func() { f.RunHostedDomainChecks(ctx) })
 	if c.operator != "" {
 		workers.Go(func() { f.RunHostedWebsiteChecks(ctx) })
 	}

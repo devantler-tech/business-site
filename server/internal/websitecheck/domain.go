@@ -2,6 +2,7 @@ package websitecheck
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -23,6 +24,8 @@ const (
 	DomainWorks DomainState = "works"
 )
 
+var errRedirect = errors.New("redirect leaves the domain")
+
 // Domain looks one name up and opens it when it points at our addresses. The first
 // of them is the IPv4 address, which every name needs.
 func Domain(ctx context.Context, name string, ours []netip.Addr) DomainState {
@@ -35,6 +38,37 @@ func (n network) domain(ctx context.Context, name string, ours []netip.Addr, rt 
 	if ctx.Err() != nil || len(ours) == 0 || !ValidAddress(address) {
 		return DomainUnchecked
 	}
+	if state := n.direction(ctx, name, ours); state != DomainWaiting {
+		return state
+	}
+	// The page a visitor ends on decides, so a loop or a missing page never counts as working.
+	response, result := fetch(ctx, address, rt, func(next *http.Request, via []*http.Request) error {
+		host := strings.ToLower(next.URL.Hostname())
+		if len(via) > 3 || !ValidAddress(next.URL.Scheme+"://"+next.URL.Host+"/") ||
+			strings.TrimPrefix(host, "www.") != strings.TrimPrefix(name, "www.") {
+			return errRedirect
+		}
+		switch n.direction(ctx, host, ours) {
+		case DomainWaiting:
+			return nil
+		case DomainUnchecked:
+			return errUnchecked
+		default:
+			return errRedirect
+		}
+	})
+	switch {
+	case result == Unchecked:
+		return DomainUnchecked
+	case result == Answered && response.StatusCode/100 == 2:
+		return DomainWorks
+	default:
+		return DomainWaiting
+	}
+}
+
+// direction says where a name points. Waiting means at us, so it is worth opening.
+func (n network) direction(ctx context.Context, name string, ours []netip.Addr) DomainState {
 	lookup, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	answers, err := n.lookup(lookup, "ip", name+".")
@@ -47,13 +81,6 @@ func (n network) domain(ctx context.Context, name string, ours []netip.Addr, rt 
 		return DomainUnchecked
 	case !pointsAt(answers, ours):
 		return DomainElsewhere
-	}
-	response, result := fetch(ctx, address, rt, func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse })
-	switch {
-	case result == Unchecked:
-		return DomainUnchecked
-	case result == Answered && (response.StatusCode/100 == 2 || sendsToTheOtherName(response, name)):
-		return DomainWorks
 	default:
 		return DomainWaiting
 	}
@@ -70,13 +97,4 @@ func pointsAt(answers, ours []netip.Addr) bool {
 		reachesIPv4 = reachesIPv4 || answer == ours[0]
 	}
 	return reachesIPv4
-}
-
-// sendsToTheOtherName accepts the usual redirect between the names with and without www.
-func sendsToTheOtherName(response *http.Response, name string) bool {
-	next, err := response.Location()
-	if response.StatusCode/100 != 3 || err != nil || !ValidAddress(next.Scheme+"://"+next.Host+"/") {
-		return false
-	}
-	return strings.TrimPrefix(strings.ToLower(next.Hostname()), "www.") == strings.TrimPrefix(name, "www.")
 }
