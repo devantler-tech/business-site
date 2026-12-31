@@ -60,7 +60,14 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
    LEFT JOIN public.portal_work_events w ON w.seq=e.work_event
    WHERE (e.project=item AND (
      (e.state IN ('build','ready','accepted') AND NOT EXISTS (
-       SELECT 1 FROM public.portal_suggestion_events n WHERE n.feature=e.feature AND n.seq>e.seq))
+       SELECT 1 FROM public.portal_suggestion_events n WHERE n.feature=e.feature AND n.seq>e.seq)
+       -- Nobody can finish it after hosting ends or the customer turns
+       -- suggestions off. A finished preview still waits for its answer.
+       AND NOT EXISTS (SELECT 1 FROM (WITH project_hosting SELECT * FROM hosting) h
+         WHERE h.request_id=item AND h.ends_at<=clock_timestamp())
+       AND (e.state='ready' OR NOT EXISTS (SELECT 1 FROM public.portal_suggestion_events s
+         WHERE s.project=item AND s.state='disable' AND s.seq>e.seq AND NOT EXISTS (
+           SELECT 1 FROM public.portal_suggestion_events later WHERE later.project=item AND later.state='enable' AND later.seq>s.seq))))
      OR e.feature=item OR e.feature NOT IN (SELECT id FROM tree)
      OR (e.work_event IS NOT NULL AND w.request_id IS DISTINCT FROM e.feature)))
    OR (e.project<>item AND (e.project IN (SELECT id FROM tree)
@@ -137,8 +144,14 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,
 SELECT EXISTS (
   SELECT 1 FROM (SELECT * FROM public.portal_suggestion_events e
     WHERE e.project=item AND e.client_id=workspace AND e.feature IS NULL ORDER BY seq DESC LIMIT 1) choice
-  JOIN public.portal_memberships m ON (m.incarnation,m.client_id,m.role)=(choice.member,workspace,'client') AND NOT m.revoked
-  WHERE choice.state='enable' AND NOT public.portal_work_paused(item,workspace)
+  -- A later yes covers that one suggestion, also with new suggestions off.
+  JOIN LATERAL (SELECT choice.member WHERE choice.state='enable' UNION ALL
+    SELECT y.member FROM public.portal_suggestion_events y
+    WHERE (y.project,y.client_id,y.state)=(item,workspace,'accepted') AND y.seq>choice.seq
+      AND NOT EXISTS (SELECT 1 FROM public.portal_suggestion_events n WHERE n.feature=y.feature AND n.seq>y.seq)
+  ) permission ON true
+  JOIN public.portal_memberships m ON (m.incarnation,m.client_id,m.role)=(permission.member,workspace,'client') AND NOT m.revoked
+  WHERE NOT public.portal_work_paused(item,workspace)
   AND public.portal_suggestion_paid(item,workspace)
   AND NOT EXISTS (
     SELECT 1 FROM public.portal_requests f WHERE f.client_id=workspace

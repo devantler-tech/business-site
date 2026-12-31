@@ -6,7 +6,10 @@ import (
 )
 
 //go:embed suggestions.sql
-var suggestionTables string
+var suggestionSchema string
+
+// Closing a project uses the same hosting query as the archive.
+var suggestionTables = strings.Replace(suggestionSchema, "project_hosting", archivedHosting, 1)
 
 const suggestionCalls = "public.portal_suggestion_paid(text,text),public.portal_suggestion_enabled(text,text)," +
 	"public.portal_suggestion_window(text,timestamptz),public.portal_suggestion_pause(text,bigint,text)," +

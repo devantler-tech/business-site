@@ -28,7 +28,7 @@ func TestSuggestionLeaseStorageDeletion(t *testing.T) {
 	fixtureExec(t, db, `INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject)
  SELECT id,client_id,'fixture','operator' FROM portal_requests WHERE id IN ($1,$2)`, actor.Request, feature)
 	fixtureExec(t, db, `INSERT INTO portal_order_ends(order_id,last_month,source)
- SELECT id,date_trunc('month',now())-interval '2 months','stripe' FROM portal_orders WHERE request_id=$1`, actor.Request)
+ SELECT id,date_trunc('month',now() AT TIME ZONE 'Europe/Copenhagen')::date,'stripe' FROM portal_orders WHERE request_id=$1`, actor.Request)
 	fixtureExec(t, db, `INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject)
  SELECT id,'fixture','operator' FROM portal_orders WHERE request_id=$1`, actor.Request)
 	ctx := t.Context()
@@ -67,6 +67,16 @@ func TestSuggestionLeaseStorageDeletion(t *testing.T) {
 	trial(t, db, func(tx pgx.Tx) {
 		fixtureExec(t, tx, `INSERT INTO portal_suggestion_events(project,client_id,feature,state) VALUES($1,$2,$3,'accepted')`, actor.Request, actor.Workspace, feature)
 		blocked(tx)
+	})
+	// The unanswered preview stops counting once hosting is over.
+	fixtureExec(t, db, `ALTER TABLE portal_order_ends DISABLE TRIGGER USER;
+ UPDATE portal_order_ends SET last_month=last_month-interval '2 months';
+ ALTER TABLE portal_order_ends ENABLE TRIGGER USER`)
+	trial(t, db, func(tx pgx.Tx) {
+		var got string
+		if err := tx.QueryRow(ctx, `SELECT public.portal_project_close_reason($1)`, actor.Request).Scan(&got); err != nil || got != "" {
+			t.Fatal("an ended service kept the project open", got, err)
+		}
 	})
 	fixtureExec(t, db, `INSERT INTO portal_suggestion_events(project,client_id,feature,state) VALUES($1,$2,$3,'refused')`, actor.Request, actor.Workspace, feature)
 	// A restored link to a sibling cannot authorize deleting its history.

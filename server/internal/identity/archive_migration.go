@@ -14,13 +14,15 @@ const archiveCalls = "public.portal_archive_project(text,text,text,uuid,boolean)
 	"public.portal_confirm_company_end(text,text,timestamptz)"
 const cleanupOperator = "public.portal_cleanup_operator(text,text,uuid)"
 
+var archivedHosting = strings.ReplaceAll(projectHosting, "FROM portal_", "FROM public.portal_")
+
 // projectArchive fills in the hosting query and the effective ends. A later step
 // that extends one of these routines has to start from this text.
 func projectArchive() string {
 	return strings.NewReplacer(
 		"effective_ends", effectiveOrderEnds,
 		"effective_cancellations", effectiveCardCancellations,
-		"project_hosting", strings.ReplaceAll(projectHosting, "FROM portal_", "FROM public.portal_"),
+		"project_hosting", archivedHosting,
 	).Replace(projectArchiveSchema)
 }
 

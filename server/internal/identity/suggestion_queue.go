@@ -13,6 +13,7 @@ import (
 // A worker that exhausted the ordinary queue can leave one discovery
 // request for independent review. The review never gives a worker a lease.
 // The first lease pays for discovery as well as implementation and checks.
+// A customer whose share is used up keeps their place, so read every choice.
 const nextSuggestion = `WITH choices AS (
  SELECT DISTINCT ON (project) * FROM portal_suggestion_events WHERE state IN ('enable','disable') ORDER BY project,seq DESC
 )
@@ -25,8 +26,7 @@ WHERE c.state='enable' AND public.portal_suggestion_enabled(c.project,c.client_i
     max(recorded_at)>=date_trunc('month',statement_timestamp() AT TIME ZONE 'Europe/Copenhagen') AT TIME ZONE 'Europe/Copenhagen'
     FROM (SELECT e.state,e.recorded_at FROM portal_suggestion_events e WHERE e.project=c.project
       AND e.state IN ('refused','accepted','changed') ORDER BY e.seq DESC LIMIT 2) decisions)
- ORDER BY c.client_id='devantler-tech',(SELECT max(recorded_at) FROM portal_suggestion_events b WHERE b.project=c.project AND b.state='build') NULLS FIRST,c.seq
- LIMIT 50`
+ ORDER BY c.client_id='devantler-tech',(SELECT max(recorded_at) FROM portal_suggestion_events b WHERE b.project=c.project AND b.state='build') NULLS FIRST,c.seq`
 
 func (c workCall) queueSuggestion(ctx context.Context, tx pgx.Tx, applications bool) error {
 	// A workspace close locks its projects in order. Never follow the
@@ -178,19 +178,19 @@ func attachSuggestion(ctx context.Context, db queryRower, l *workLease, answers 
 	var task suggestionTask
 	var enabled bool
 	var preview suggestionPreview
-	err := db.QueryRow(ctx, `SELECT x.project,x.state='accepted',x.state='ready' AND public.portal_automatic_allowed(x.feature),coalesce(r.preview,'{}'::jsonb),q.brief,
- ARRAY(SELECT 'request: '||left(f.title||': '||f.brief,400) FROM portal_requests f
- WHERE f.project_order_id=o.id AND f.client_id=x.client_id
- AND NOT EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE e.feature=f.id)
- ORDER BY f.submitted_at DESC LIMIT 5) ||
+	err := db.QueryRow(ctx, `SELECT x.project,x.state='accepted',x.state='ready' AND public.portal_automatic_allowed(x.feature),coalesce(shown.preview,'{}'::jsonb),`+requestDisplayBrief+`,
+ ARRAY(SELECT 'request: '||left(`+requestCurrentTitle+`||': '||`+requestCurrentBrief+`,400) FROM portal_requests q`+requestLatestRevision+`
+ WHERE q.project_order_id=o.id AND q.client_id=x.client_id
+ AND NOT EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE e.feature=q.id)
+ ORDER BY q.submitted_at DESC LIMIT 5) ||
  ARRAY(SELECT 'answer: '||left(a.question||' '||a.answer,400) FROM public.portal_question_history() a
  JOIN portal_requests prior ON (a.request_id,a.client_id)=(prior.id,prior.client_id)
  WHERE $3 AND a.state='answered' AND a.client_id=x.client_id AND (prior.id=x.project OR prior.project_order_id=o.id)
  ORDER BY a.event DESC LIMIT 5)
  FROM (SELECT * FROM portal_suggestion_events WHERE feature=$1 AND client_id=$2 ORDER BY seq DESC LIMIT 1) x
- JOIN portal_requests q ON (x.project,x.client_id)=(q.id,q.client_id)
+ JOIN portal_requests q ON (x.project,x.client_id)=(q.id,q.client_id)`+requestApplicationDetails+requestLatestRevision+`
  JOIN portal_orders o ON (o.request_id,o.client_id)=(x.project,x.client_id)
- LEFT JOIN portal_suggestion_events r ON r.feature=x.feature AND r.state='ready'`, l.Request, l.Client, answers).
+ LEFT JOIN portal_suggestion_events shown ON shown.feature=x.feature AND shown.state='ready'`, l.Request, l.Client, answers).
 		Scan(&task.Project, &enabled, &task.Automatic, &preview, &task.Goals, &task.History)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil

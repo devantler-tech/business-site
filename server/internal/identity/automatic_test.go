@@ -125,7 +125,11 @@ func TestAutomaticLeaseLosesAuthority(t *testing.T) {
 			l := claimSuggestion(t, r, "publish")
 			fixtureExec(t, r.owner, sql)
 			r.refuses(t, label, workStopped, l)
-			if panel := suggestionState(t, r, r.operator); panel.Automatic || panel.Items[0].State != "ready" {
+			want := "ready"
+			if label == "ended" {
+				want = "withdrawn"
+			}
+			if panel := suggestionState(t, r, r.operator); panel.Automatic || panel.Items[0].State != want {
 				t.Fatal("stale authorization")
 			}
 			if label == "unpaid" {

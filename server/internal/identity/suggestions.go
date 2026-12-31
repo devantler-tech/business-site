@@ -120,12 +120,12 @@ func (s *Foundation) suggestionsAt(ctx context.Context, p Principal, project str
 		return panel, nil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT CASE WHEN x.state='ready' AND x.recorded_at<=statement_timestamp()-interval '720 hours'
- THEN 'withdrawn' WHEN x.state='ready' AND public.portal_automatic_allowed(x.feature) THEN 'automatic'
+ OR x.state IN ('build','ready','accepted') AND NOT $5 THEN 'withdrawn' WHEN x.state='ready' AND public.portal_automatic_allowed(x.feature) THEN 'automatic'
  ELSE x.state END,x.recorded_at,coalesce(r.preview,'{}'::jsonb),x.reason,x.url,coalesce(x.work_event,0),x.automatic
  FROM (SELECT DISTINCT ON (feature) * FROM portal_suggestion_events
  WHERE project=$1 AND client_id=$2 AND feature IS NOT NULL AND seq<=$3 ORDER BY feature,seq DESC) x
  LEFT JOIN portal_suggestion_events r ON r.feature=x.feature AND r.state='ready'
- ORDER BY (x.state='live' AND x.automatic AND x.work_event=$4) DESC,x.seq DESC LIMIT 100`, project, o.client, o.event, focus)
+ ORDER BY (x.state='live' AND x.automatic AND x.work_event=$4) DESC,x.seq DESC LIMIT 100`, project, o.client, o.event, focus, o.hosted)
 	if err != nil {
 		return panel, errTriageStorage
 	}
