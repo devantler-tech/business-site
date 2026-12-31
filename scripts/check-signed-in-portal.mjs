@@ -963,7 +963,7 @@ async function acceptOffer(page, request) {
 }
 
 /** The customer asks for a website, and the page they come to names the new request. */
-async function sendRequest(page, lang, title, brief) {
+async function sendRequest(page, lang, title, brief, earlier = 0) {
   await page.goto(`${portal}/requests/new?lang=${lang}`);
   await page.selectOption("#request-product", "website");
   await page.fill("#request-title", title);
@@ -992,7 +992,7 @@ async function sendRequest(page, lang, title, brief) {
   assert.equal(retry.status(), 303, "retrying the same request did not return a receipt");
   assert.equal(page.url(), receipt.href, "retrying the same request changed its receipt");
   assert.equal((await page.goto(`${portal}/requests?lang=${lang}`)).status(), 200);
-  assert.equal(await page.locator(".request-history-row").count(), 1, "retrying created another request");
+  assert.equal(await page.locator(".request-history-row").count(), earlier + 1, "retrying created another request");
   return request;
 }
 
@@ -1754,9 +1754,10 @@ async function cancelsRequest({ page, request }) {
   );
 }
 
-/** The operator corrects and closes a request, takes that back, and deletes it once the customer has cancelled it. */
-async function tidiesUp(office, customer) {
-  const { page, request, title } = customer;
+/** The operator corrects and closes a request, takes that back, and deletes it for good. An accepted offer is kept. */
+async function tidiesUp(office, { page, request: agreed }) {
+  const title = "A second website";
+  const request = await sendRequest(page, "en", title, "Only an idea so far.", 1);
   const project = `${portal}/operator/requests/${request}?lang=en`;
   const listed = async (state) => {
     assert.equal((await office.goto(`${portal}/operator/requests?lang=en${state}`)).status(), 200);
@@ -1783,7 +1784,11 @@ async function tidiesUp(office, customer) {
   assert.equal(await listed(""), true, "the reopened project is not back in the active list");
   step("The operator corrects a title, closes the project and reopens it. The customer keeps seeing their project.");
 
-  await cancelsRequest(customer);
+  await office.goto(`${portal}/operator/requests/${agreed}?lang=en`);
+  assert.match(await office.locator("main").innerText(), /Deletion is on hold/);
+  assert.equal(await office.getByRole("button", { name: "Delete for good", exact: true }).count(), 0);
+  await office.goto(project);
+  await press(office, "Close project");
   await office.goto(project);
   await press(office, "Delete for good");
   const review = office.locator("main");
@@ -1798,7 +1803,9 @@ async function tidiesUp(office, customer) {
   assert.equal((await page.goto(`${portal}/requests/${request}?lang=en`)).status(), 404);
   assert.equal((await page.goto(`${portal}/requests?lang=en`)).status(), 200);
   assert.ok(!(await page.locator("main").innerText()).includes(title), "the customer still sees the deleted project");
-  step("The operator deletes the cancelled request for good after confirming it. It's gone for the operator and the customer.");
+  step(
+    "The operator deletes a closed request for good after confirming it. It's gone for the operator and the customer. A request with an accepted offer can't be deleted.",
+  );
 }
 
 /** Give this fictional order a billing period that has already started in the disposable database. */
@@ -2153,6 +2160,7 @@ async function strangers(browser, office, restart) {
     "The one setting is switched off again. Sign-up is gone, and both customers are still signed in to their own requests.",
   );
 
+  await cancelsRequest(dan);
   await tidiesUp(office, dan);
   const order = startsBilling(sara.request);
   await managesPace(sara, order);
