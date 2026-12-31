@@ -290,6 +290,16 @@ function checkBusinessIdentity(graph, path) {
   return business;
 }
 
+/** @param {any[]} graph @param {string} brand @param {string} path */
+function checkWebsiteIdentity(graph, brand, path) {
+  const websites = graph.filter(item => item["@type"] === "WebSite");
+  assert.equal(websites.length, 1, `${path} describes one WebSite`);
+  const [website] = websites;
+  assert.equal(website.name, brand, `${path} uses the visible brand as the site name`);
+  assert.equal(website.url, "https://devantler.tech/", `${path} uses the domain root for the site URL`);
+  return website;
+}
+
 /**
  * Check the service graph against this localized page's heading, introduction, prices and footer.
  * @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {"en"|"da"} locale @param {string} path
@@ -548,15 +558,23 @@ if (websiteOffer) for (const locale of ["", "da/"]) for (const id of ["what-a-sm
 }
 
 /**
- * Check Home's schema.org data against the prices and questions the page itself shows.
+ * Check Home's schema.org data against the brand, prices and questions the page itself shows.
  * @param {string} html @param {string} locale @param {import("parse5").DefaultTreeAdapterTypes.Element} script
  */
 function checkHomeStructuredData(html, locale, script) {
   /** @type {any[]} */
   const graph = JSON.parse(script.childNodes.map(child => "value" in child ? child.value : "").join(""))["@graph"];
   const home = locale === "da" ? "/da/" : "/";
+  const document = parse(html);
+  const [footer] = elementsIn(document, "footer");
+  const brand = elementsIn(footer, "a").find(link => (attributeOf(link, "class") ?? "").split(/\s+/).includes("brand"));
+  assert.ok(brand, `${home} shows the site name in the footer`);
+  const siteName = textOf(brand);
+  const website = checkWebsiteIdentity(graph, siteName, home);
   const business = checkBusinessIdentity(graph, home);
   if (locale === "da") {
+    const mismatchedGraph = graph.map(item => item === website ? { ...item, name: "Other site" } : item);
+    assert.throws(() => checkWebsiteIdentity(mismatchedGraph, siteName, home), /uses the visible brand as the site name/);
     const splitGraph = graph.map(item => item === business ? { ...item, "@id": "https://devantler.tech/da/#business" } : item);
     assert.throws(() => checkBusinessIdentity(splitGraph, home), /uses the canonical Organization ID/, "a separate Danish Organization ID is rejected");
   }
@@ -593,7 +611,7 @@ function checkHomeStructuredData(html, locale, script) {
   const faq = graph.find(item => item["@type"] === "FAQPage");
   /** @param {any} node @returns {any[]} */
   const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];
-  const visible = nodes(parse(html)).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
+  const visible = nodes(document).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
     .map(article => ["h3", "p"].map(tag => textOf(nodes(article).find(node => node.tagName === tag))));
   // The answers quote the customer terms, which are public only with company identity.
   const cardLink = html.includes('href="#faq"');
