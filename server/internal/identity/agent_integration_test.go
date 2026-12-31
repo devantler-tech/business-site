@@ -142,6 +142,7 @@ func TestAgentHistoryOneDeliveryDecision(t *testing.T) {
 	for range 2 {
 		q.release(t, q.claim(t), "ready")
 	}
+	fixtureExec(t, q.owner, archiveListedProject, proposalRequestID)
 	b := q.browserFixture
 	activityOperator(t, b)
 	flags := deliveryFlags()
@@ -150,6 +151,7 @@ func TestAgentHistoryOneDeliveryDecision(t *testing.T) {
 	for lang, advice := range map[string]string{"en": "Check the change on the website.", "da": "Tjek ændringen på hjemmesiden."} {
 		home := mustPage(t, b, overviewPath+lang)
 		expectText(t, home, advice, (deliveryView{Reason: "missing"}).Explanation(lang), auditLabel(lang, "Reopen to request a fix.", "Åbn igen for at bede om en rettelse."))
+		expectText(t, home, `data-delayed=`)
 		if strings.Count(home, "#work-delivery") != 1 || strings.Contains(home, "#work-answer") {
 			t.Fatal("expected one delivery decision")
 		}

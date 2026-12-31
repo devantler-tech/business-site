@@ -76,8 +76,13 @@ func TestInternalOrderRegistrationRefreshesApplicationDetails(t *testing.T) {
 	operatorPath := "/portal/operator/requests/" + state.Request
 	original := internalApplications[0]
 	checkApplicationRequestDetails(t, b, operatorPath, original.Title, original.brief())
+	stale := workNativeForm(t, mustPage(t, b, operatorPath+"?edit=project&lang=en"), "requests/"+state.Request+"/edit")
+	stale.Set("title", "An outdated title")
 
 	registerFromFile(t, b, refreshedApplicationFile(), 2)
+	if code, _, _ := b.request(http.MethodPost, operatorPath+"/edit", stale, b.site.URL); code != http.StatusConflict {
+		t.Errorf("an old editor overwrote the registered application title: %d", code)
+	}
 	brief := internalApplicationBrief + "\n\n" + refreshedApplicationAddress
 	checkApplicationRequestDetails(t, b, operatorPath, refreshedApplicationTitle, brief)
 	if after := readApplicationCommercialRecords(t, b, state.Request); after != before {

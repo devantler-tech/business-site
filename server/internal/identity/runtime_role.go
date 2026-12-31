@@ -85,7 +85,8 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
       FROM unnest(ARRAY['address','revision','checked_at','result','failed_since','down','incident']) fields(field))
  AND has_table_privilege(current_user,'portal_hosted_domains','SELECT')
  AND has_table_privilege(current_user,'portal_hosted_domains','INSERT')
- AND has_column_privilege(current_user,'portal_hosted_domains','domain','UPDATE')
+ AND (SELECT bool_and(has_column_privilege(current_user,'portal_hosted_domains',field,'UPDATE'))
+      FROM unnest(ARRAY['domain','revision','checked_at','state','www_state']) fields(field))
  AND NOT EXISTS (
    SELECT 1 FROM pg_roles role
    CROSS JOIN unnest(ARRAY['portal_hosted_websites','portal_hosted_domains']) hosted(table_name)
@@ -225,7 +226,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
     SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
       has_any_column_privilege(r.oid,a.t,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
       OR has_table_privilege(r.oid,a.t,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))
- AND (SELECT count(*)=74
+ AND (SELECT count(*)=78
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -292,10 +293,14 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_project_code(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_project_collection(text,text,text,text,uuid,boolean)'::regprocedure,
                  'public.portal_operator_project_content_inventory(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_project_delete_preview(text,text,text,uuid)'::regprocedure,
                  'public.portal_archive_project(text,text,text,uuid,boolean)'::regprocedure,
                  'public.portal_archive_workspace(text,text,uuid,text,timestamptz)'::regprocedure,
+                 'public.portal_lock_workspace_projects(text[])'::regprocedure,
+                 'public.portal_lock_project_workspace(text,text)'::regprocedure,
+                 'public.portal_confirm_company_end(text,text,timestamptz)'::regprocedure,
                  'public.portal_project_close_reason(text)'::regprocedure,
-                 'public.portal_edit_project(text,text,text,uuid,integer,integer,integer,text,text,text,text)'::regprocedure,
+                 'public.portal_edit_project(text,text,text,uuid,integer,integer,integer,text,text,text,text,text[],text)'::regprocedure,
                  'public.portal_edit_workspace(text,text,uuid,text,text,text,bigint,text,text,text)'::regprocedure,
                  'public.portal_project_delete_state(text,text,text,uuid)'::regprocedure,
                  'public.portal_delete_project(text,text,text,uuid,text)'::regprocedure,

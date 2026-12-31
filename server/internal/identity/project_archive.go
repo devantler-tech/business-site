@@ -44,10 +44,8 @@ func (a projectAction) Link(lang string) string {
 		return path + "&end=hosting"
 	case "payment":
 		return path + "#order-heading"
-	case "work":
+	case "agent", "work":
 		return path + "#project"
-	case "agent":
-		return path + "#agent-history"
 	}
 	return path
 }
@@ -68,8 +66,11 @@ func (b *browser) loadProjectActions(ctx context.Context, p Principal, page *tri
 	page.ProjectAction = &a
 	if row.InboxClosed() {
 		items, _, err := b.inspectProjects(ctx, b.foundation.pool, p, []string{row.ID}, "")
-		if err != nil || len(items) != 1 {
+		if err != nil {
 			return errTriageStorage
+		}
+		if len(items) == 0 {
+			return pgx.ErrNoRows
 		}
 		page.Deletion = &items[0]
 	}
@@ -84,17 +85,26 @@ func (b *browser) loadProjectActions(ctx context.Context, p Principal, page *tri
 	return b.foundation.triageOperator(ctx, p)
 }
 
+// projectDecision reads what a signed-in operator chose to do with the selected projects.
+func (b *browser) projectDecision(ctx context.Context, r *http.Request, actions ...string) (*operatorAuthority, []string, string, error) {
+	actor := humanOperatorAuthority(ctx)
+	if actor == nil || actor.principal.viewer != nil || !b.foundation.triageReady(ctx) {
+		return nil, nil, "", ErrDenied
+	}
+	ids, action, ok := projectSelection(r)
+	if !ok || !slices.Contains(actions, action) {
+		return nil, nil, "", errOperatorInput
+	}
+	return actor, ids, action, nil
+}
+
 // The list and the detail form use the same action. One transaction per
 // project lets a later refusal leave earlier results intact.
 func (b *browser) archiveProjects(w http.ResponseWriter, r *http.Request) {
 	status, result := b.operatorCall(r, "projects.archive", func(ctx context.Context, client string) ([]byte, error) {
-		actor := humanOperatorAuthority(ctx)
-		if actor == nil || actor.principal.viewer != nil || !b.foundation.triageReady(ctx) {
-			return nil, ErrDenied
-		}
-		ids, action, ok := projectSelection(r)
-		if !ok || action != "close" && action != "reopen" {
-			return nil, errOperatorInput
+		actor, ids, action, err := b.projectDecision(ctx, r, "close", "reopen")
+		if err != nil {
+			return nil, err
 		}
 		page := triagePageData{pageData: b.operatorData(r, "triage", client)}
 		page.Title = page.Words("Project results", "Resultat for projekter")
@@ -106,7 +116,7 @@ func (b *browser) archiveProjects(w http.ResponseWriter, r *http.Request) {
 			page.Results = append(page.Results, a)
 		}
 		var out bytes.Buffer
-		err := b.templates().ExecuteTemplate(&out, "triage.html", page)
+		err = b.templates().ExecuteTemplate(&out, "triage.html", page)
 		return out.Bytes(), err
 	})
 	b.writeOperatorActionPage(w, r, status, result)

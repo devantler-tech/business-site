@@ -2,7 +2,7 @@
 export const publishedOffer = {
   copy: {
     en: {
-      description: 'Websites, web apps and web services for Danish businesses. Clear introductory prices, agreed scope and optional hosting from Devantler Tech.',
+      description: 'Websites, web apps and integrations for Danish businesses. Clear introductory prices, agreed scope and optional hosting from Devantler Tech.',
       intro: 'Devantler Tech is my independent software business on Funen, Denmark. I build websites, web apps and services for businesses—and I’m the person you’ll talk to about your project.',
       promise: [
         'Clearly defined projects',
@@ -34,7 +34,7 @@ export const publishedOffer = {
           boundary: 'The fixed price covers an agreed first version. Further development gets its own fixed-price quote. Complex permissions, payments, sensitive data and integrations need a separate scope.'
         },
         {
-          title: 'A web service',
+          title: 'An integration',
           description: 'Connect a process or let two systems exchange useful information.',
           includes: [
             'One bounded automation or connection',
@@ -52,7 +52,7 @@ export const publishedOffer = {
       qualityScope: 'Checks fit the project. Hosting includes monitoring, backups, security updates, minor fixes and clearly bounded feature requests; a large wish gets a fixed-price quote.'
     },
     da: {
-      description: 'Hjemmesider, webapps og webservices til danske virksomheder. Klare introduktionspriser, aftalt omfang og valgfri hosting hos Devantler Tech.',
+      description: 'Hjemmesider, webapps og integrationer til danske virksomheder. Klare introduktionspriser, aftalt omfang og valgfri hosting hos Devantler Tech.',
       intro: 'Devantler Tech er min uafhængige softwarevirksomhed på Fyn. Jeg bygger hjemmesider, webapps og services til virksomheder—og det er mig, du taler med om dit projekt.',
       promise: [
         'Klart afgrænsede projekter',
@@ -84,7 +84,7 @@ export const publishedOffer = {
           boundary: 'Den faste pris dækker en aftalt første version. Videreudvikling får sit eget fastpristilbud. Komplekse adgangsrettigheder, betaling, følsomme data og integrationer kræver en særskilt aftale.'
         },
         {
-          title: 'En webservice',
+          title: 'En integration',
           description: 'Forbind en proces, eller lad to systemer udveksle nyttig information.',
           includes: [
             'Én afgrænset automatisering eller forbindelse',

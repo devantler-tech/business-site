@@ -16,13 +16,13 @@ test('actual default packager pins safe presentation inputs rather than inheriti
     writeFileSync(path.join(root, 'bin/go'), '#!/bin/sh\nprintf "go version go1.27.5 linux/amd64\\n"\n', { mode: 0o700 });
     writeFileSync(path.join(root, 'bin/npm'), `#!/bin/bash
 if [[ "$1" == --version ]]; then printf '11.19.1\\n'; exit 0; fi
-"${process.execPath}" -e 'require("node:fs").writeFileSync(process.env.CAPTURE, JSON.stringify({profile:process.env.PUBLIC_CONTENT_PROFILE,company:process.env.FEATURE_COMPANY_IDENTITY,address:process.env.COMPANY_POSTAL_ADDRESS,preview:process.env.FEATURE_PREVIEW_BANNER,offer:process.env.FEATURE_OFFER_COPY,caseStudy:process.env.FEATURE_COACHING_CASE_STUDY,priceClarity:process.env.FEATURE_PROJECT_PRICE_CLARITY,projectInquiry:process.env.FEATURE_PROJECT_INQUIRY,statistics:process.env.FEATURE_VISITOR_STATISTICS,statisticsQuestion:process.env.FEATURE_STATISTICS_QUESTION,bookkeeperCase:process.env.FEATURE_BOOKKEEPER_CASE_STUDY,integrationOffer:process.env.FEATURE_INTEGRATION_OFFER_PAGE,webAppOffer:process.env.FEATURE_WEB_APP_OFFER_PAGE,websiteOffer:process.env.FEATURE_WEBSITE_OFFER_PAGE,indexNow:process.env.FEATURE_INDEXNOW,workshopCase:process.env.FEATURE_WORKSHOP_CASE_STUDY,sponsorship:process.env.FEATURE_COMPANY_SPONSORSHIP,signUp:process.env.FEATURE_PORTAL_SIGN_UP,hostingOffer:process.env.FEATURE_HOSTING_OFFER_PAGE}))'
+"${process.execPath}" -e 'require("node:fs").writeFileSync(process.env.CAPTURE, JSON.stringify({profile:process.env.PUBLIC_CONTENT_PROFILE,company:process.env.FEATURE_COMPANY_IDENTITY,address:process.env.COMPANY_POSTAL_ADDRESS,preview:process.env.FEATURE_PREVIEW_BANNER,offer:process.env.FEATURE_OFFER_COPY,caseStudy:process.env.FEATURE_COACHING_CASE_STUDY,priceClarity:process.env.FEATURE_PROJECT_PRICE_CLARITY,projectInquiry:process.env.FEATURE_PROJECT_INQUIRY,statistics:process.env.FEATURE_VISITOR_STATISTICS,statisticsQuestion:process.env.FEATURE_STATISTICS_QUESTION,bookkeeperCase:process.env.FEATURE_BOOKKEEPER_CASE_STUDY,integrationOffer:process.env.FEATURE_INTEGRATION_OFFER_PAGE,webAppOffer:process.env.FEATURE_WEB_APP_OFFER_PAGE,websiteOffer:process.env.FEATURE_WEBSITE_OFFER_PAGE,indexNow:process.env.FEATURE_INDEXNOW,workshopCase:process.env.FEATURE_WORKSHOP_CASE_STUDY,sponsorship:process.env.FEATURE_COMPANY_SPONSORSHIP,signUp:process.env.FEATURE_PORTAL_SIGN_UP,hostingOffer:process.env.FEATURE_HOSTING_OFFER_PAGE,integrationExample:process.env.FEATURE_INTEGRATION_EXAMPLE}))'
 exit 42
 `, { mode: 0o700 });
     const capture = path.join(root, 'captured.json');
     const boundaryEnv = { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, CAPTURE: capture,
       FEATURE_COACHING_CASE_STUDY: 'true', FEATURE_PROJECT_PRICE_CLARITY: 'true', FEATURE_VISITOR_STATISTICS: 'true', FEATURE_STATISTICS_QUESTION: 'true', FEATURE_BOOKKEEPER_CASE_STUDY: 'true', FEATURE_INTEGRATION_OFFER_PAGE: 'true', FEATURE_WEB_APP_OFFER_PAGE: 'true', FEATURE_WEBSITE_OFFER_PAGE: 'true', FEATURE_INDEXNOW: 'true',
-      FEATURE_WORKSHOP_CASE_STUDY: 'true', FEATURE_PROJECT_INQUIRY: 'true', FEATURE_COMPANY_SPONSORSHIP: 'true', FEATURE_PORTAL_SIGN_UP: 'true', FEATURE_HOSTING_OFFER_PAGE: 'true' };
+      FEATURE_WORKSHOP_CASE_STUDY: 'true', FEATURE_PROJECT_INQUIRY: 'true', FEATURE_COMPANY_SPONSORSHIP: 'true', FEATURE_PORTAL_SIGN_UP: 'true', FEATURE_HOSTING_OFFER_PAGE: 'true', FEATURE_INTEGRATION_EXAMPLE: 'true' };
     for (const declaration of [null, 'latest\n', '26\n']) {
       if (declaration === null) rmSync(path.join(root, '.node-version'));
       else writeFileSync(path.join(root, '.node-version'), declaration);
@@ -40,7 +40,7 @@ exit 42
     });
     assert.equal(result.status, 42, 'The boundary double stops immediately after capturing the actual build invocation');
     const defaults = JSON.parse(readFileSync(capture));
-    assert.deepEqual(defaults, { profile: 'default', company: 'false', address: '', preview: 'false', offer: 'false', caseStudy: 'false', priceClarity: 'false', projectInquiry: 'false', statistics: 'false', statisticsQuestion: 'false', bookkeeperCase: 'false', integrationOffer: 'false', webAppOffer: 'false', websiteOffer: 'false', indexNow: 'false', workshopCase: 'false', sponsorship: 'false', signUp: 'false', hostingOffer: 'false' });
+    assert.deepEqual(defaults, { profile: 'default', company: 'false', address: '', preview: 'false', offer: 'false', caseStudy: 'false', priceClarity: 'false', projectInquiry: 'false', statistics: 'false', statisticsQuestion: 'false', bookkeeperCase: 'false', integrationOffer: 'false', webAppOffer: 'false', websiteOffer: 'false', indexNow: 'false', workshopCase: 'false', sponsorship: 'false', signUp: 'false', hostingOffer: 'false', integrationExample: 'false' });
     const selected = spawnSync('bash',['scripts/package-runtime.sh','--development','--default','--svelte'], {cwd:root,timeout:10000,env:boundaryEnv});
     assert.equal(selected.status,42);
     assert.deepEqual(JSON.parse(readFileSync(capture)), defaults, 'The explicit Svelte argument uses the default build settings');
@@ -49,12 +49,12 @@ exit 42
       cwd: root, timeout: 10000,
       env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false', FEATURE_PROJECT_PRICE_CLARITY: 'false', FEATURE_PROJECT_INQUIRY: 'false',
         FEATURE_VISITOR_STATISTICS: 'false', FEATURE_STATISTICS_QUESTION: 'false', FEATURE_BOOKKEEPER_CASE_STUDY: 'false', FEATURE_INTEGRATION_OFFER_PAGE: 'false', FEATURE_WEB_APP_OFFER_PAGE: 'false', FEATURE_WEBSITE_OFFER_PAGE: 'false', FEATURE_INDEXNOW: 'false',
-        FEATURE_WORKSHOP_CASE_STUDY: 'false', FEATURE_COMPANY_SPONSORSHIP: 'false' },
+        FEATURE_WORKSHOP_CASE_STUDY: 'false', FEATURE_COMPANY_SPONSORSHIP: 'false', FEATURE_INTEGRATION_EXAMPLE: 'false' },
     });
     assert.equal(production.status, 42, 'The production boundary double stops at the real build invocation');
     assert.deepEqual(JSON.parse(readFileSync(capture)), { profile: 'production-template', company: 'true', address: '', preview: 'false',
       offer: 'true', caseStudy: 'true', priceClarity: 'true', projectInquiry: 'true', statistics: 'true', statisticsQuestion: 'true', bookkeeperCase: 'true', integrationOffer: 'true', webAppOffer: 'true', websiteOffer: 'true', indexNow: 'true',
-      workshopCase: 'true', sponsorship: 'true', signUp: 'false', hostingOffer: 'false' }, 'Production pins the approved public presentation settings');
+      workshopCase: 'true', sponsorship: 'true', signUp: 'false', hostingOffer: 'false', integrationExample: 'true' }, 'Production pins the approved public presentation settings');
   } finally { rmSync(root, { recursive: true }); }
 });
 

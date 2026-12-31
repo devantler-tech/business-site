@@ -16,6 +16,17 @@ func questionInput(lease *workLease, code string) workQuestion {
 	return workQuestion{Key: secret(), Fence: lease.Fence, Event: lease.Event, Question: code}
 }
 
+// draftFixture has one question that waits for the reviewer.
+func draftFixture(t *testing.T) (*queueFixture, *workLease, Principal, workQuestion) {
+	t.Helper()
+	q, lease, reviewer := pendingFixture(t)
+	ask := questionInput(lease, "Which page is missing?")
+	if status, err := q.svc.askWork(t.Context(), q.worker, ask, admitted); err != nil || status != "review" {
+		t.Fatal("draft", status, err)
+	}
+	return q, lease, reviewer, ask
+}
+
 func askFixture(t *testing.T, q *queueFixture, lease *workLease, text string) int64 {
 	t.Helper()
 	ask := questionInput(lease, text)

@@ -60,12 +60,15 @@ type agentFact struct {
 
 // All observations use one statement clock. A linked report is attributed to
 // its original project, never the order that happens to pay for its Pace.
-// Only the overview drops archives, withdrawals and customer cancellations. Closing
-// the build as an operator leaves hosting and maintenance in view.
-const agentFacts = `SELECT ` + activityColumns + `,coalesce(w.address,''),
+// Only the overview drops what happened before a project was closed, withdrawals and customer cancellations.
+// Pending work stays visible until it is answered.
+// Keep the agent event behind each new reply. A reply is a human event,
+// so by itself it cannot show up as work or set the time of the agent's last action.
+const agentFacts = `WITH facts AS MATERIALIZED (SELECT * FROM public.portal_agent_history($1,$2,$3,$4::uuid))
+ SELECT ` + activityColumns + `,coalesce(w.address,''),
  (o.id IS NOT NULL AND (` + currentlyBilling + ` OR $7 AND EXISTS
    (WITH ` + continuingHosting + ` SELECT 1 FROM running WHERE order_id=o.id))),statement_timestamp()
- FROM public.portal_agent_history($1,$2,$3,$4::uuid) f
+ FROM facts f
  LEFT JOIN portal_orders o ON o.request_id=f.project
  LEFT JOIN portal_hosted_websites w ON w.request_id=o.request_id AND w.client_id=o.client_id AND $5 AND ` + liveHostedProject + `
  ` + activitySuggestions + `
@@ -74,7 +77,15 @@ const agentFacts = `SELECT ` + activityColumns + `,coalesce(w.address,''),
  AND ($8 OR f.kind NOT LIKE 'delivery-%') AND ($9 OR f.kind NOT LIKE 'question-%')
  AND ($1<>'' OR (
   NOT EXISTS (SELECT 1 FROM portal_order_withdrawals v WHERE v.order_id=o.id)
-  AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives a WHERE a.request_id=f.project)
+  AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives a WHERE a.request_id=f.project AND a.closed_at>=f.happened
+    AND NOT EXISTS (SELECT 1 FROM facts s WHERE (s.source='maintenance' AND s.kind='stop'
+      OR $9 AND s.kind LIKE 'question-%' AND s.seq IN
+        (SELECT latest FROM public.portal_question_history() WHERE state IN ('waiting','escalated','blocked','limit'))
+      OR $8 AND s.kind LIKE 'delivery-%' AND s.seq IN
+        (SELECT event FROM public.portal_delivery_history() WHERE state IN ('waiting','stopped','reopened'))
+      OR s.happened>a.closed_at AND ($9 AND s.kind IN ('question-reply','question-referred')
+        OR $8 AND s.kind IN ('delivery-confirmed','delivery-problem')))
+      AND (s.request_key,s.task)=(f.request_key,f.task)))
   AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=f.request_key AND c.client_subject IS NOT NULL)))
  ORDER BY f.project COLLATE "C",happened DESC,f.seq DESC,f.request_key COLLATE "C",kind`
 

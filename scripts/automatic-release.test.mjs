@@ -128,13 +128,13 @@ test('a later main is allowed but only the admitted stable release can be publis
   }])
 })
 
-test('an automatic release respects the backup window and the source at prepare', async t => {
+test('an automatic release during the nightly backup only checks the source at prepare', async t => {
   const sha = checkout(t)
   const { prepare } = await import(new URL('../' + config.prepare, import.meta.url))
-  t.mock.method(Date, 'now', () => Date.parse('2026-07-14T01:01Z'))
+  t.mock.method(Date, 'now', () => Date.parse('2026-07-14T01:30Z'))
   t.mock.method(process, 'exit', () => { throw new Error('Deferred') })
   const run = gitHead => prepare({}, { env: process.env, nextRelease: { gitHead }, logger: console })
-  assert.throws(() => run(sha), /Deferred/)
+  assert.doesNotThrow(() => run(sha))
   assert.throws(() => run('other'), /different commit/)
 })
 

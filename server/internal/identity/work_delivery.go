@@ -136,7 +136,7 @@ func (s *Foundation) answerDelivery(ctx context.Context, p Principal, id string,
 		if d.class != workProject {
 			return ErrDenied
 		}
-		if err := lockWorkspace(ctx, tx, client); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT public.portal_lock_project_workspace($1,$2)`, id, client); err != nil {
 			return errTriageStorage
 		}
 		authority, deadline, err = inspectWorkEligibility(ctx, tx, id, client, &viewer, s.projectApprover())

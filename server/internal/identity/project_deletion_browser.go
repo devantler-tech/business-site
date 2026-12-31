@@ -34,13 +34,9 @@ func (w workspaceDeletionProject) Link(lang string) string {
 
 func (b *browser) removeProjects(w http.ResponseWriter, r *http.Request) {
 	status, result := b.operatorCall(r, "projects.remove", func(ctx context.Context, client string) ([]byte, error) {
-		actor := humanOperatorAuthority(ctx)
-		if actor == nil || actor.principal.viewer != nil || !b.foundation.triageReady(ctx) {
-			return nil, ErrDenied
-		}
-		ids, action, ok := projectSelection(r)
-		if !ok || (action != "review" && action != "delete") {
-			return nil, errOperatorInput
+		actor, ids, action, err := b.projectDecision(ctx, r, "review", "delete")
+		if err != nil {
+			return nil, err
 		}
 		page := triagePageData{pageData: b.operatorData(r, "triage", client)}
 		page.Title = page.Words("Check what will be deleted", "Tjek hvad der bliver slettet")
@@ -49,6 +45,11 @@ func (b *browser) removeProjects(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		defer rollbackProposalWrite(ctx, tx)
+		if action == "delete" {
+			if err := lockDeletion(ctx, tx, ids, ""); err != nil {
+				return nil, err
+			}
+		}
 		page.Review, page.Fingerprint, err = b.inspectProjects(ctx, tx, actor.principal, ids, "")
 		if err != nil {
 			return nil, err
@@ -61,14 +62,10 @@ func (b *browser) removeProjects(w http.ResponseWriter, r *http.Request) {
 			if page.Fingerprint == "" || r.PostForm.Get("confirm") != page.Fingerprint {
 				return nil, errOperatorInput
 			}
-			selected := make(map[string]string, len(ids))
-			for _, item := range page.Review {
-				selected[item.ID] = item.Token
-			}
 			if !b.foundation.triageReady(ctx) {
 				return nil, ErrDenied
 			}
-			if err = b.deleteProjects(ctx, tx, selected); err != nil {
+			if err = b.deleteProjects(ctx, tx, projectTokens(page.Review)); err != nil {
 				return nil, err
 			}
 			page.Deleted = true
@@ -78,7 +75,19 @@ func (b *browser) removeProjects(w http.ResponseWriter, r *http.Request) {
 		err = b.templates().ExecuteTemplate(&out, "triage.html", page)
 		return out.Bytes(), err
 	})
+	if status == http.StatusBadRequest {
+		b.render(w, r, status, "project-delete-error", "", "")
+		return
+	}
 	b.writeOperatorActionPage(w, r, status, result)
+}
+
+func projectTokens(items []workspaceDeletionProject) map[string]string {
+	selected := make(map[string]string, len(items))
+	for _, item := range items {
+		selected[item.ID] = item.Token
+	}
+	return selected
 }
 
 func (w workspaceDeletionProject) Summary(lang string) string {

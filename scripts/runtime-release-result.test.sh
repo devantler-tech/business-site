@@ -39,8 +39,14 @@ case "$2" in
 *) exit 1 ;;
 esac
 API
+cat >curl <<'RESERVATION'
+#!/usr/bin/env bash
+set -eu
+[[ "${!#}" == https://api.github.com/repos/devantler-tech/platform/issues/9008 ]]
+echo '{"number":9008,"state":"closed"}'
+RESERVATION
 printf '#!/bin/sh\necho 0930\n' >./date
-chmod +x gh date
+chmod +x gh curl date
 export PATH="$dir:$PATH"
 poll() {
   : >output

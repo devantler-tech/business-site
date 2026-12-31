@@ -78,8 +78,11 @@ one-time price applies when a project is ordered without hosting. The production
 package enables the clarification. The default package keeps it off.
 
 `FEATURE_INTEGRATION_OFFER_PAGE=true` adds `/integrations/` and `/da/integrations/` to a local
-build with company identity enabled. The pages link to the web service prices and the Bookkeeper
-example when its case is available. The production-template package enables the offer.
+build with company identity enabled. The pages show the price and scope of the homepage's web service card,
+and link to the Bookkeeper example when its case is available. The production-template package enables the offer.
+
+`FEATURE_INTEGRATION_EXAMPLE=true` adds `/integrations/example/` and `/da/integrations/example/`, a made-up connection
+to try, when the integrations page is there too. The production-template package enables it.
 
 `FEATURE_WEB_APP_OFFER_PAGE=true` adds `/web-apps/` and `/da/web-apps/` to a local build with
 company identity enabled. The homepage web-app card links to the page, and the workshop case links

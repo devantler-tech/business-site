@@ -268,8 +268,26 @@ on the operator's project page.
 
 The customer sees the DNS records to enter on the project page, each with a button that copies the value. This also
 needs `PORTAL_HOSTED_ADDRESSES`: the public IPv4 address that domains point at and, after a comma, the IPv6 address
-if there is one. The addresses are never in this repository. Without the setting, nobody sees the records. The page
-doesn't say yet whether the domain is connected; checking that is a separate delivery step.
+if there is one. The addresses are never in this repository. Without the setting, nobody sees the records.
+
+Above the records, the customer and the operator see how far each name has come, with and without `www`. A job
+updates it every five minutes and never runs on a page load:
+
+| Shown                                        | Meaning                                                                     |
+|----------------------------------------------|-----------------------------------------------------------------------------|
+| not checked                                  | the lookup could not run, or the latest result is more than ten minutes old |
+| doesn't point to us yet                      | the name has no address, another address, or another address beside ours    |
+| points to us, secure connection being set up | the address is right, but the website doesn't open over HTTPS yet           |
+| works                                        | the website opens over HTTPS, also when one name redirects to the other     |
+
+The job only looks up the domain that the operator saved. A domain that isn't connected never counts as a website
+that is down.
+
+When both names work, the customer gets one short email in their own language. It goes through the queue of the
+[emails about a project](BILLING.md#emails-about-a-project) and links to the page without naming the domain. A
+saved domain gives one email, also when it stops working and comes back. Saving another domain gives a new one, and so
+does going back to an earlier domain. A domain that was replaced before the email went out gives none. While domains
+are switched off, the email waits.
 
 ## News on a customer's website
 

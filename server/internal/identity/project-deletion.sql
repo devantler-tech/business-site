@@ -51,7 +51,7 @@ REVOKE ALL ON FUNCTION public.portal_project_inventory() FROM PUBLIC;
 -- even when the totals are unchanged. No content leaves this function.
 CREATE FUNCTION public.portal_project_snapshot(item text)
 RETURNS TABLE(items text[], purchases text[], bookings text[], counts jsonb, token text, protected boolean)
-LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog,pg_temp AS $$
 DECLARE
     tab record;
     n bigint;
@@ -72,7 +72,7 @@ BEGIN
     FOR tab IN SELECT * FROM public.portal_project_inventory() ORDER BY source LOOP
       EXECUTE format(
         'SELECT count(*), encode(sha256(convert_to(string_agg(v,'','' ORDER BY v),''UTF8'')),''hex'')
-         FROM (SELECT xmin::text||ctid::text v FROM public.%I r WHERE %s FOR UPDATE) rows',
+         FROM (SELECT xmin::text||ctid::text v FROM public.%I r WHERE %s) rows',
         tab.source,tab.scope)
         INTO n,digest USING items,purchases,bookings;
       IF n=0 THEN CONTINUE; END IF;
@@ -99,7 +99,10 @@ RETURNS date LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
       (SELECT max(placed_at) FROM public.portal_orders WHERE id=ANY(purchases)),
       (SELECT max(recorded_at) FROM public.portal_invoices WHERE request_id=ANY(items)),
       (SELECT max(recorded_at) FROM public.portal_credit_revisions WHERE request_id=ANY(items)),
-      (SELECT max(updated_at) FROM public.portal_order_charges WHERE order_id=ANY(purchases)),
+      (SELECT max(greatest(updated_at,settled_at,void_at)) FROM public.portal_order_charges WHERE order_id=ANY(purchases)),
+      (SELECT max(recorded_at) FROM public.portal_withdrawal_settlements WHERE order_id=ANY(purchases)),
+      (SELECT max(e.received_at) FROM public.portal_card_refund_observations f
+        JOIN public.portal_stripe_events e ON e.id=f.event_id WHERE f.order_id=ANY(purchases)),
       (SELECT max(recorded_at) FROM public.portal_card_money WHERE order_id=ANY(purchases)),
       (SELECT max(recorded_at) FROM public.portal_charge_reversals WHERE order_id=ANY(purchases)),
       (SELECT max(closed_at) FROM public.portal_project_archives WHERE request_id=ANY(items)),
@@ -138,10 +141,13 @@ RETURNS text LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
  )
  SELECT CASE
   WHEN EXISTS (SELECT 1 FROM hosting WHERE monthly_minor>0 AND (until IS NULL OR until>statement_timestamp()))
-    OR EXISTS (SELECT 1 FROM public.portal_hosted_websites w WHERE w.request_id=ANY(items)
-      AND NOT EXISTS (SELECT 1 FROM hosting WHERE request_id=w.request_id AND monthly_minor>0))
-    OR EXISTS (SELECT 1 FROM public.portal_hosted_domains d WHERE d.request_id=ANY(items)
-      AND NOT EXISTS (SELECT 1 FROM hosting WHERE request_id=d.request_id AND monthly_minor>0))
+    -- A saved address on an old, never ordered request has no service
+    -- behind it. Keep ambiguous addresses while access is still open.
+    OR EXISTS (SELECT 1 FROM public.portal_requests q WHERE q.id=ANY(items)
+      AND (EXISTS (SELECT 1 FROM public.portal_hosted_websites WHERE request_id=q.id)
+        OR EXISTS (SELECT 1 FROM public.portal_hosted_domains WHERE request_id=q.id))
+      AND NOT EXISTS (SELECT 1 FROM hosting WHERE request_id=q.id AND monthly_minor>0)
+      AND NOT EXISTS (SELECT 1 FROM public.portal_workspace_settings WHERE workspace_id=q.client_id AND closed_at IS NOT NULL))
     OR EXISTS (SELECT 1 FROM public.portal_hosting_period_heads h
       JOIN public.portal_hosting_period_revisions p USING(request_id,client_id,period_id,revision)
       WHERE h.request_id=ANY(items) AND p.state<>'cancelled' AND p.ends_at>statement_timestamp())
@@ -158,9 +164,11 @@ RETURNS text LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
 $$;
 REVOKE ALL ON FUNCTION public.portal_project_delete_service(text[],text,text,uuid) FROM PUBLIC;
 
-CREATE FUNCTION public.portal_project_delete_state(item text, who text, person text, epoch uuid)
+-- The page, its displayed title and the entire inventory share one snapshot.
+-- Never wait on a writer or reserve the worker queue just to display a page.
+CREATE FUNCTION public.portal_project_delete_preview(item text, who text, person text, epoch uuid)
 RETURNS TABLE(reason text, eligible_on date, counts jsonb, token text)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE
     workspace text;
     plan record;
@@ -170,8 +178,10 @@ BEGIN
     counts := '{}'::jsonb;
     token := '';
     SELECT q.client_id INTO workspace FROM public.portal_requests q
-      WHERE q.id=item AND q.project_order_id IS NULL FOR UPDATE;
-    IF NOT FOUND OR public.portal_cleanup_operator(who,person,epoch) IS NOT TRUE THEN RETURN NEXT; RETURN; END IF;
+      WHERE q.id=item AND q.project_order_id IS NULL;
+    IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM public.portal_memberships m WHERE NOT m.revoked
+        AND (m.issuer,m.subject,m.incarnation,m.role)=(who,person,epoch,'operator'))
+    THEN RETURN NEXT; RETURN; END IF;
     SELECT * INTO plan FROM public.portal_project_snapshot(item);
     counts := plan.counts;
     -- The agreement must belong to this order. A company label or test flag
@@ -195,23 +205,31 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM public.portal_project_archives WHERE request_id=item)
       AND NOT EXISTS (SELECT 1 FROM public.portal_request_closures c WHERE c.request_id=item
         AND (c.client_subject IS NOT NULL OR cardinality(plan.purchases)=0))
+      -- A closed workspace may predate individual archives. Its unordered
+      -- requests need the same inventory and active service checks too.
+      AND NOT (cardinality(plan.purchases)=0 AND EXISTS (SELECT 1 FROM public.portal_workspace_settings
+        WHERE workspace_id=workspace AND closed_at IS NOT NULL))
     THEN reason := 'not-closed'; RETURN NEXT; RETURN; END IF;
     trouble := public.portal_project_close_reason(item);
     IF trouble<>'' THEN
       reason := CASE WHEN trouble IN ('hosting','payment') THEN trouble ELSE 'work' END;
     ELSIF EXISTS (SELECT 1 FROM public.portal_work_leases WHERE request_id=ANY(plan.items)
         AND released_at IS NULL AND expires_at>clock_timestamp())
+      -- A corrected mistake alone is no conflict. Work that was done in a repository
+      -- another customer also has stays on record, as it does for the code download.
       OR EXISTS (SELECT 1 FROM public.portal_work_targets a JOIN public.portal_work_targets b USING(repository)
-        WHERE a.request_id=ANY(plan.items) AND b.client_id<>a.client_id)
+        WHERE a.request_id=ANY(plan.items) AND b.client_id<>a.client_id
+          AND ((public.portal_work_repository(a.request_id,a.client_id)=a.repository
+              AND public.portal_work_repository(b.request_id,b.client_id)=b.repository)
+            OR EXISTS (SELECT 1 FROM public.portal_work_leases l
+              WHERE l.repository=a.repository AND l.client_id=a.client_id)))
       OR (coalesce((SELECT p.paused FROM public.portal_work_pauses p WHERE p.client_id=workspace
         AND p.request_id IS NULL ORDER BY p.seq DESC LIMIT 1),false)
         AND NOT EXISTS (SELECT 1 FROM public.portal_requests WHERE client_id=workspace AND id<>ALL(plan.items)))
     THEN reason := 'work';
+    -- Closing accepts a confirmed future end. Deletion waits for it.
     ELSIF EXISTS (SELECT 1 FROM public.portal_company_stripe_checkouts WHERE order_id=ANY(plan.purchases)
-        AND state IN ('open','processing'))
-      OR EXISTS (SELECT 1 FROM public.portal_company_stripe_checkout_intents i WHERE i.order_id=ANY(plan.purchases)
-        AND NOT EXISTS (SELECT 1 FROM public.portal_company_stripe_checkouts k
-          WHERE (k.order_id,k.purpose,k.attempt)=(i.order_id,i.purpose,i.attempt)))
+        AND subscription_id IS NOT NULL AND (cancel_at IS NULL OR cancel_at>clock_timestamp()))
     THEN reason := 'payment';
     ELSIF EXISTS (SELECT 1 FROM public.portal_appointment_revisions a WHERE a.reservation_id=ANY(plan.bookings)
         AND (a.held_until>clock_timestamp() OR (a.ends_at>clock_timestamp()
@@ -227,6 +245,38 @@ BEGIN
       END IF;
     END IF;
     RETURN NEXT;
+END $$;
+REVOKE ALL ON FUNCTION public.portal_project_delete_preview(text,text,text,uuid) FROM PUBLIC;
+
+-- Writers lock every sibling before the workspace. Only after the parents
+-- and the queue are stable can we wait for outstanding dependent writes.
+CREATE FUNCTION public.portal_project_delete_state(item text, who text, person text, epoch uuid)
+RETURNS TABLE(reason text, eligible_on date, counts jsonb, token text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE
+    workspace text;
+    tab record;
+    plan record;
+BEGIN
+    SELECT client_id INTO workspace FROM public.portal_requests WHERE id=item AND project_order_id IS NULL;
+    IF FOUND THEN
+      IF NOT public.portal_lock_workspace_projects(ARRAY[workspace]) THEN
+        reason := 'changed';
+        token := '';
+        counts := '{}'::jsonb;
+        RETURN NEXT;
+        RETURN;
+      END IF;
+      IF public.portal_cleanup_operator(who,person,epoch) THEN
+        PERFORM public.portal_lock_work_slot(item,workspace,NULL,NULL);
+        SELECT * INTO plan FROM public.portal_project_snapshot(item);
+        FOR tab IN SELECT * FROM public.portal_project_inventory() ORDER BY source LOOP
+          EXECUTE format('SELECT 1 FROM public.%I WHERE %s FOR UPDATE',tab.source,tab.scope)
+            USING plan.items,plan.purchases,plan.bookings;
+        END LOOP;
+      END IF;
+    END IF;
+    RETURN QUERY SELECT * FROM public.portal_project_delete_preview(item,who,person,epoch);
 END $$;
 REVOKE ALL ON FUNCTION public.portal_project_delete_state(text,text,text,uuid) FROM PUBLIC;
 
@@ -244,15 +294,11 @@ DECLARE
     leaf text;
 BEGIN
     IF expected IS NULL OR expected='' THEN RETURN 'unavailable'; END IF;
-    PERFORM pg_advisory_xact_lock(1869820518,hashtext(item));
-    SELECT client_id INTO workspace FROM public.portal_requests WHERE id=item AND project_order_id IS NULL FOR UPDATE;
-    IF NOT FOUND THEN RETURN 'changed'; END IF;
-    PERFORM pg_advisory_xact_lock(1869820525,hashtext(workspace));
-    IF public.portal_cleanup_operator(who,person,epoch) IS NOT TRUE THEN RETURN 'unavailable'; END IF;
-    SELECT * INTO plan FROM public.portal_project_snapshot(item);
-    PERFORM public.portal_lock_work_slot(item,workspace,NULL,NULL);
     SELECT * INTO checked FROM public.portal_project_delete_state(item,who,person,epoch);
+    SELECT client_id INTO workspace FROM public.portal_requests WHERE id=item AND project_order_id IS NULL;
+    IF NOT FOUND THEN RETURN 'changed'; END IF;
     IF checked.reason<>'eligible' THEN RETURN checked.reason; END IF;
+    SELECT * INTO plan FROM public.portal_project_snapshot(item);
     IF checked.token IS DISTINCT FROM expected OR plan.token IS DISTINCT FROM expected THEN RETURN 'changed'; END IF;
 
     -- The pause belongs to the whole workspace. Preserve its history and
