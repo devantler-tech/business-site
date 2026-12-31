@@ -295,6 +295,10 @@ grant and current operator membership. Revoking either ends access at the next r
 An existing client membership requires explicit resolution before the same account can
 become an operator. Invited customers sign in to their own workspace.
 
+`zitadel.Client.GitHubAccount` reads the number of the GitHub account that a customer has linked.
+Connecting a repository (REPOSITORIES.md) will compare it with the person who comes back from
+GitHub. Compare the number, never the name: its owner can change a name. Nothing calls it yet.
+
 During the transition, a deployment with only legacy platform subjects retains its GitHub
 sign-in through platform SSO. Once a ZITADEL operator subject is configured, the old
 `/operator/sign-in` bookmark opens the same sign-in as `/sign-in`.
