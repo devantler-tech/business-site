@@ -46,7 +46,7 @@ command -v jq >/dev/null 2>&1 || fail "jq is required to read package.json"
 bundled_npm_major() {
   case "$1" in
   22) printf '10\n' ;;
-  24|26) printf '11\n' ;;
+  24 | 26) printf '11\n' ;;
   *) return 1 ;;
   esac
 }

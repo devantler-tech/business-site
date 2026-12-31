@@ -29,9 +29,9 @@ node_version_pattern='([1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
 }
 node_minimum_parts=("${BASH_REMATCH[@]}")
 [[ "$(node --version)" =~ ^v${node_version_pattern}$ &&
-  "${BASH_REMATCH[1]}" == "${node_minimum_parts[1]}" ]] &&
-  (( BASH_REMATCH[2] > node_minimum_parts[2] ||
-     (BASH_REMATCH[2] == node_minimum_parts[2] && BASH_REMATCH[3] >= node_minimum_parts[3]) )) &&
+"${BASH_REMATCH[1]}" == "${node_minimum_parts[1]}" ]] &&
+  ((BASH_REMATCH[2] > node_minimum_parts[2] || (\
+  BASH_REMATCH[2] == node_minimum_parts[2] && BASH_REMATCH[3] >= node_minimum_parts[3]))) &&
   [[ "$(npm --version)" == 11.* ]] || {
   printf 'Use Node %s or newer within major %s and npm 11 before packaging.\n' "$node_minimum" "${node_minimum_parts[1]}" >&2
   exit 1
