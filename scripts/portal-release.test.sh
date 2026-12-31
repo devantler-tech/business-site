@@ -67,10 +67,16 @@ case "$*" in
       id:123,run_attempt:$attempt,head_branch:"v1.0.1"}]}'
   ;;
 *"issues?state=all"*) cat issues ;;
-*"runs/123/attempts/1/jobs"*) echo '{"jobs":[]}' ;;
-*"runs/123/attempts/2/jobs"*)
-  jq -n --arg name "${JOB:-Portal / Walk the signed-in portal}" '{jobs:[{name:$name,conclusion:"failure"}]}' ;;
-*"api -X POST "* | *"api -X PATCH "*) echo "$*" >>writes ;;
+*"runs/123/attempts/1/jobs"*) echo '{"total_count":0,"jobs":[]}' ;;
+*"runs/123/attempts/2/jobs"*) cat attempt-2-jobs ;;
+*"api -X POST "* | *"api -X PATCH "*)
+  for argument; do
+    case "$argument" in
+      body=*) printf '%s\n' "${argument#body=}" >body ;;
+    esac
+  done
+  echo "$*" >>writes
+  ;;
 *) exit 1 ;;
 esac
 MOCK
@@ -82,8 +88,23 @@ fixture() {
     body:("<!-- portal failure 123 "+$attempt+" -->")
   }]]' >issues
 }
+publication_is() {
+  local actual
+  actual="$(sed -n '/^Published /p; /^Publication status /p' body)"
+  if [[ "$actual" != "$1" ]]; then
+    printf 'Expected publication result in issue body: %s\n' "$1" >&2
+    return 1
+  fi
+}
+jq -n '
+  def job($name; $conclusion): {name:$name, status:"completed", conclusion:$conclusion, run_attempt:2};
+  {total_count:3, jobs:[job("publish"; "success"), job("verify"; "success"),
+    job("Portal / Walk the signed-in portal"; "failure")]}
+' >complete-jobs
 fixture visitor 1
-JOB=verify bash -eo pipefail report
+jq 'del(.jobs[2]) | .total_count = 2' complete-jobs >attempt-2-jobs
+bash -eo pipefail report
+cp complete-jobs attempt-2-jobs
 EVENT=pull_request bash -eo pipefail report
 CURRENT=1 RESULT=success bash -eo pipefail report
 [[ ! -e writes ]]
@@ -91,6 +112,7 @@ CURRENT=3 RESULT=success bash -eo pipefail report
 grep -q 'POST .*issues .*title=Signed-in portal check failed' writes
 grep -q 'v1.0.1' writes
 grep -q '/runs/123/attempts/2' writes
+publication_is 'Published and independently verified in this attempt.'
 fixture 'github-actions[bot]' 1
 bash -eo pipefail report
 grep -q 'PATCH .*issues/7 -f state=open' writes
@@ -98,4 +120,24 @@ fixture 'github-actions[bot]' 2
 sed -i 's/Signed-in portal check failed/Investigating the failure/' issues
 bash -eo pipefail report
 [[ "$(grep -c '^api -X' writes)" == 2 ]]
-echo 'Portal release range, version and single failure issue passed.'
+
+publication_unknown_after() {
+  jq "$1" complete-jobs >attempt-2-jobs
+  rm -f body
+  bash -eo pipefail report
+  publication_is 'Publication status unknown for this attempt.'
+}
+fixture 'github-actions[bot]' 1
+publication_unknown_after 'del(.jobs[0]) | .total_count = 2'
+publication_unknown_after 'del(.jobs[1]) | .total_count = 2'
+publication_unknown_after '.jobs[1].run_attempt = 1'
+publication_unknown_after 'del(.jobs[0].run_attempt)'
+publication_unknown_after 'del(.jobs[1].status)'
+publication_unknown_after '.jobs[0].status = "in_progress"'
+publication_unknown_after '.jobs[0].conclusion = null'
+publication_unknown_after '.jobs[1].conclusion = "failure"'
+publication_unknown_after '.jobs[0].conclusion = "skipped"'
+publication_unknown_after '.jobs += [.jobs[0]] | .total_count += 1'
+publication_unknown_after '.total_count += 1'
+publication_unknown_after 'del(.total_count)'
+echo 'Portal release range, version, publication status and single failure issue passed.'
