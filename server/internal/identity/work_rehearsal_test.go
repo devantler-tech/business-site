@@ -3,8 +3,10 @@ package identity
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/workerapi"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -49,20 +51,32 @@ func (w *simulatedWorker) deliver(t *testing.T, held *workerapi.Lease) (stopped 
 	return nil
 }
 
-// TestWorkLeasePauseRehearsal follows one fictional project through a pause, from
-// the operator's form to the worker's next pickup, for the live rehearsal in #2203.
-func TestWorkLeasePauseRehearsal(t *testing.T) {
+// hold gives the work back for the operator, with one of the worker's own reasons.
+func (w *simulatedWorker) hold(t *testing.T, held *workerapi.Lease, reason, note string) {
+	t.Helper()
+	w.lease(t, "work_release", map[string]any{"fence": held.Fence, "event": held.Event, "key": secret(), "outcome": reason, "note": note})
+}
+
+// newWorkRehearsal has one confirmed project, the operator's session and a worker.
+func newWorkRehearsal(t *testing.T) (*queueFixture, *simulatedWorker) {
+	t.Helper()
 	q := sharedProjectFixture(t)
 	confirmSharedProject(t, q)
-	b := q.browserFixture
 	flags := agentHistoryFlags()
 	flags["portal-invoice-billing"] = flags["portal-identity"]
-	setEligibilityFlags(t, b, flags)
+	setEligibilityFlags(t, q.browserFixture, flags)
 	registration := newWorkerPolicyFixture(t, "rehearsal-worker", workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction)
 	if err := q.svc.LinkWorkers(registration.policy(t)); err != nil {
 		t.Fatal(err)
 	}
-	worker := &simulatedWorker{ClientSession: workerMCPSession(t, q, registration.token(t, nil))}
+	return q, &simulatedWorker{ClientSession: workerMCPSession(t, q, registration.token(t, nil))}
+}
+
+// TestWorkLeasePauseRehearsal follows one fictional project through a pause, from
+// the operator's form to the worker's next pickup, for the live rehearsal in #2203.
+func TestWorkLeasePauseRehearsal(t *testing.T) {
+	q, worker := newWorkRehearsal(t)
+	b := q.browserFixture
 
 	operator := b.client
 	customer := triageSignIn(t, b, "rehearsal-customer", "private-client-key", "client")
@@ -138,4 +152,82 @@ func TestWorkLeasePauseRehearsal(t *testing.T) {
 	}
 	see(customer, customerPage, "We’re reviewing the work", onHold)
 	see(operator, archiveProjectPage, "https://github.com/"+fixtureRepository+"/pull/1", lift)
+}
+
+// TestWorkLeaseDecisionRehearsal holds one fictional project for the operator while
+// the worker goes on with another customer's, for the live rehearsal in #2203.
+func TestWorkLeaseDecisionRehearsal(t *testing.T) {
+	const other, otherRepository = otherFixtureRequest, "devantler-tech/fictional-florist"
+	const note = "The new shop needs a separately approved scope."
+	q, worker := newWorkRehearsal(t)
+	b := q.browserFixture
+	q.project(t, other, "fictional-florist", time.Now())
+	q.approve(t, other)
+	q.confirm(t, other)
+	q.target(t, other, otherRepository)
+
+	// The operator's list names the held project and why, never the worker's note.
+	needsDecision := func(want bool) {
+		t.Helper()
+		items := 0
+		page := mustPage(t, b, "/portal/operator/requests?lang=en")
+		if _, rest, found := strings.Cut(page, `id="work-attention-title"`); found {
+			list, _, _ := strings.Cut(rest, "</section>")
+			items = strings.Count(list, "<li>")
+			if want {
+				expectText(t, list, archiveProjectPage+"?lang=en#work-attention", "Money or terms")
+			}
+		}
+		if (items == 1) != want || (items == 0) == want || strings.Contains(page, note) {
+			t.Fatalf("the operator's list has %d items, want a decision: %t", items, want)
+		}
+	}
+
+	held := worker.pickUp(t)
+	if held == nil || held.Item != proposalRequestID {
+		t.Fatalf("the worker did not get the oldest project: %+v", held)
+	}
+	needsDecision(false)
+	worker.hold(t, held, "money", note)
+	needsDecision(true)
+
+	next := worker.pickUp(t)
+	if next == nil || next.Item != other {
+		t.Fatalf("the held project delayed the other one: %+v", next)
+	}
+	needsDecision(true)
+	if stopped := worker.deliver(t, next); stopped != nil {
+		t.Fatalf("the other project's delivery was refused: %+v", stopped.Content)
+	}
+	if early := worker.pickUp(t); early != nil {
+		t.Fatalf("work was picked up before the decision: %+v", early)
+	}
+	needsDecision(true)
+
+	page := mustPage(t, b, archiveProjectPage+"?lang=en")
+	expectText(t, page, note)
+	answer := workNativeForm(t, page, "work-answer")
+	answer.Set("answer", "yes")
+	// A second click on the same form is still one decision.
+	for _, want := range []int{http.StatusSeeOther, http.StatusConflict} {
+		if code, _, _ := b.request(http.MethodPost, archiveProjectPage+"/work-answer", answer, b.site.URL); code != want {
+			t.Fatalf("the operator's answer returned %d, want %d", code, want)
+		}
+	}
+	needsDecision(false)
+
+	resumed := worker.pickUp(t)
+	if resumed == nil || resumed.Item != proposalRequestID || resumed.Fence <= next.Fence {
+		t.Fatalf("the worker did not get the project after the decision: %+v", resumed)
+	}
+	if stopped := worker.deliver(t, resumed); stopped != nil {
+		t.Fatalf("the delivery after the decision was refused: %+v", stopped.Content)
+	}
+	if worker.deliver(t, held) == nil || worker.pickUp(t) != nil {
+		t.Error("the work was handed out again after its delivery")
+	}
+	want := []string{otherRepository + ": " + next.CustomerTitle, fixtureRepository + ": " + held.CustomerTitle}
+	if !slices.Equal(worker.delivered, want) {
+		t.Errorf("the repositories recorded %q, want %q", worker.delivered, want)
+	}
 }
