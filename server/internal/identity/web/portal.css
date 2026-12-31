@@ -77,6 +77,7 @@
   margin: 0;
 }
 
+.support-chat textarea,
 .request-form textarea,
 .unsent-texts textarea,
 .project-progress-form textarea,
@@ -3417,7 +3418,8 @@ main:has(> .intro[data-project-flow]) {
   z-index: 20;
 }
 
-.support-chat [hidden] { display: none; }
+.support-chat [hidden],
+.support-chat .support-launcher[hidden] { display: none; }
 
 .support-chat .support-launcher {
   display: grid;
@@ -3460,7 +3462,28 @@ main:has(> .intro[data-project-flow]) {
   margin: 0;
 }
 
-#support-panel textarea { flex: 1 1 10rem; min-width: 0; min-height: 3rem; }
+#support-panel textarea {
+  flex: 1 1 10rem;
+  min-width: 0;
+  min-height: 3rem;
+  padding: .6rem;
+}
+
+#support-panel [data-close] {
+  background: var(--paper);
+  color: var(--ink);
+  padding: .35rem;
+  min-width: 3rem;
+  border-radius: 50%;
+  font-size: 1.25rem;
+}
+
+#support-panel [data-answer="decline"],
+#support-panel [data-answer="stop"] {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--control-line);
+}
 
 #support-panel [role="log"] {
   height: min(18rem, 35dvh);
