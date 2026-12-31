@@ -25,7 +25,8 @@ func TestSupportChatWaitAndConsent(t *testing.T) {
 		t.Fatal("only the first unanswered customer message starts the wait")
 	}
 	reply := chatPost{User: c.OwnerID, Message: "Here I am"}
-	if c.replay(append(posts, reply), "one").due(start.Add(time.Hour)) {
+	answered := c.replay(append(posts, reply), "one")
+	if answered.due(start.Add(time.Hour)) {
 		t.Fatal("the human replied before the timer")
 	}
 	posts = append(posts, message("offer", "offer", "", "first", chatWait))
