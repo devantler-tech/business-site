@@ -48,6 +48,7 @@ type managedDNSTrialChange struct {
 type managedDNSTrialApproval struct {
 	target managedDNSTrialTarget
 	zone   string
+	before map[managedDNSTrialRecord]string // what the customer saw would be replaced
 	values map[managedDNSTrialRecord]string
 }
 
@@ -92,6 +93,21 @@ func (trial managedDNSTrial) apply(target managedDNSTrialTarget, zone string, ch
 			!slices.Contains(all[trialActions], change.action) {
 			return trialRefused
 		}
+	}
+	// Compare the whole batch with the zone first. A plan that is already in place needs no
+	// update, and somebody else's change since the approval is never overwritten.
+	inPlace, asApproved := true, true
+	for _, change := range changes {
+		record := change.record
+		record.name = trialNormalizedName(record.name)
+		inPlace = inPlace && trial.records[record] == change.value
+		asApproved = asApproved && trial.records[record] == trial.approval.before[record]
+	}
+	if inPlace {
+		return trialApplied
+	}
+	if !asApproved {
+		return trialUseManualSetup
 	}
 	for _, change := range changes {
 		record := change.record
@@ -171,6 +187,7 @@ func TestTheManagedDNSTrialRequiresAnExactApprovalAndGrant(t *testing.T) {
 	trial.approval = &managedDNSTrialApproval{
 		target: target,
 		zone:   trialZoneARN,
+		before: map[managedDNSTrialRecord]string{apex: trial.records[apex], www: trial.records[www]},
 		values: map[managedDNSTrialRecord]string{apex: updateApex.value, www: updateWWW.value},
 	}
 
@@ -185,13 +202,13 @@ func TestTheManagedDNSTrialRequiresAnExactApprovalAndGrant(t *testing.T) {
 			changeTarget(&other)
 			assertRefused(t, trial, other, trialZoneARN, updateApex)
 			wrongApproval := trial
-			wrongApproval.approval = &managedDNSTrialApproval{other, trialZoneARN, trial.approval.values}
+			wrongApproval.approval = &managedDNSTrialApproval{other, trialZoneARN, trial.approval.before, trial.approval.values}
 			assertRefused(t, wrongApproval, target, trialZoneARN, updateApex)
 			assertRefused(t, wrongApproval, other, trialZoneARN, updateApex)
 		})
 	}
 	otherZone := trial
-	otherZone.approval = &managedDNSTrialApproval{target, trialZoneARN + "OTHER", trial.approval.values}
+	otherZone.approval = &managedDNSTrialApproval{target, trialZoneARN + "OTHER", trial.approval.before, trial.approval.values}
 	assertRefused(t, otherZone, target, trialZoneARN+"OTHER", updateApex)
 	assertRefused(t, trial, target, trialZoneARN)
 	changedValue := updateApex
@@ -208,10 +225,23 @@ func TestTheManagedDNSTrialRequiresAnExactApprovalAndGrant(t *testing.T) {
 			approvedValues := maps.Clone(trial.approval.values)
 			approvedValues[change.record] = change.value
 			malformedApproval := trial
-			malformedApproval.approval = &managedDNSTrialApproval{target, trialZoneARN, approvedValues}
+			malformedApproval.approval = &managedDNSTrialApproval{target, trialZoneARN, trial.records, approvedValues}
 			assertRefused(t, malformedApproval, target, trialZoneARN, updateApex, change)
 		})
 	}
+
+	assertEditKept := func(t *testing.T, label string, record managedDNSTrialRecord) {
+		t.Helper()
+		edited := trial
+		edited.records = maps.Clone(trial.records)
+		edited.records[record] = "192.0.2.77"
+		kept := maps.Clone(edited.records)
+		if edited.apply(target, trialZoneARN, updateApex, updateWWW) != trialUseManualSetup || !maps.Equal(edited.records, kept) {
+			t.Errorf("%s: the customer's own change must stay and lead to manual setup, got %v", label, edited.records)
+		}
+	}
+	assertEditKept(t, "changed after approval", apex)
+	assertEditKept(t, "second record changed after approval", www)
 
 	want := maps.Clone(trial.records)
 	want[apex], want[www] = updateApex.value, updateWWW.value
@@ -220,6 +250,7 @@ func TestTheManagedDNSTrialRequiresAnExactApprovalAndGrant(t *testing.T) {
 			t.Fatalf("approved UPSERT and its replay must produce %v, got %v", want, trial.records)
 		}
 	}
+	assertEditKept(t, "changed before a retry", apex)
 	trial.grant = nil
 	if trial.apply(target, trialZoneARN, updateApex, updateWWW) != trialUseManualSetup {
 		t.Fatal("withdrawing the grant must return the customer to manual setup")
