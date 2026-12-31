@@ -115,6 +115,18 @@ for (const form of document.querySelectorAll('.project-feedback-form')) {
   check()
 }
 
+// A private person doesn't see the company's fields. Something wrong in a field that nobody
+// sees would keep the form from being sent.
+for (const introduction of document.querySelectorAll('.request-introduction')) {
+  const kind = introduction.querySelector('select')
+  const match = () => {
+    for (const field of introduction.querySelectorAll('.introduction-company input')) field.disabled = kind.value === 'private'
+  }
+  kind.addEventListener('change', match)
+  window.addEventListener('pageshow', match)
+  match()
+}
+
 // The offer review is the answer to a form, so going back to it would ask to
 // send that form again. Its place in the history opens the request instead.
 const offerReview = /^(.*\/requests\/[^/]+)\/proposal-review$/.exec(document.location?.pathname)

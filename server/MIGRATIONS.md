@@ -1477,3 +1477,15 @@ Run the grant job and the normal runtime role check before taking traffic.
 The runtime can execute `portal_technical_hold_timing`. The interval reader
 `portal_completed_work_holds` stays owner-only. An older runtime can still
 read operator waits through the existing functions.
+
+## v174 keeps a new customer's answer to "Who are you?"
+
+Apply after v173 on the portal database and before deploying the runtime.
+`portal_customer_introductions` starts empty. A row holds what one new customer
+answered with the first request: private or company, name, company, CVR number,
+website and one sentence about what they do. The runtime may read and add rows. It
+cannot change or delete them, and it cannot choose the date. Removing the workspace
+also removes its row, both for an early deletion and at the end of the retention
+time. The migration asks nobody anything: the question follows
+`portal-customer-introduction`, which is off. Rerun the grant job, and check that
+startup refuses a missing grant and an extra one. An older runtime ignores the table.

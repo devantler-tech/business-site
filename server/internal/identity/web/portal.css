@@ -3468,3 +3468,24 @@ main:has(> .intro[data-project-flow]) {
   margin-block-start: 1.6rem;
   border-top: 1px solid var(--line);
 }
+
+.project-pane > .request-customer {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-end: 2rem;
+}
+.request-customer :where(h2, p) { margin: 0; }
+
+.request-customer :where(textarea) {
+  width: 100%;
+  padding: 0.75rem;
+  font: inherit;
+}
+.request-customer :where(button) { justify-self: start; }
+.request-customer :where([hidden]) { display: none; }
+
+/* Without CSS support for :has both fields stay visible, and a private person leaves them empty. */
+.request-introduction { margin-block: 0 2rem; }
+.request-introduction :where(input) { max-width: 34rem; }
+.introduction-company { margin-block-start: 1.5rem; }
+.request-introduction:has(option[value="private"]:checked) .introduction-company { display: none; }

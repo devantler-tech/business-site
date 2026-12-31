@@ -213,6 +213,10 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/progress")) {
 				limit = 20000
 			}
+			if r.Method == http.MethodPost && r.URL.Path == "/portal/requests" {
+				// A first request also says who the customer is, in up to 780 characters.
+				limit = 32 * 1024
+			}
 			if newsID, newsForm := strings.CutSuffix(requestPath, "/news"); r.Method == http.MethodPost && requestPrefix && newsForm && opaqueRequestID.MatchString(newsID) {
 				// A post has a text of 10,000 characters in up to two languages, and a form can
 				// encode each as four percent-escaped UTF-8 bytes. The page makes a picture

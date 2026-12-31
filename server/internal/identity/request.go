@@ -35,9 +35,10 @@ type projectRequest struct {
 	Editable                       bool
 	suggestion                     bool // only the delivery receipt can be opened by the customer
 	Renamed                        bool
-	StartedByOperator              bool   // the operator started it for the customer
-	lang                           string // the language it was written in
-	hostExisting                   bool   // it came from the form for a project that runs elsewhere
+	StartedByOperator              bool                  // the operator started it for the customer
+	lang                           string                // the language it was written in
+	hostExisting                   bool                  // it came from the form for a project that runs elsewhere
+	introduction                   *customerIntroduction // sent with a new customer's first request
 }
 
 // Language is the language the customer wrote in: "da", "en", or empty for a request
@@ -113,12 +114,12 @@ func requestTextIssue(text string, limit int, multiline bool) string {
 }
 
 type requestInputErrors struct {
-	Form, Project, Product, Options bool
-	Title, Brief                    string
+	Form, Project, Product, Options, Introduction bool
+	Title, Brief                                  string
 }
 
 func (e requestInputErrors) HasFields() bool {
-	return e.Project || e.Product || e.Options || e.Title != "" || e.Brief != ""
+	return e.Project || e.Product || e.Options || e.Introduction || e.Title != "" || e.Brief != ""
 }
 
 func validRequestProduct(product string) bool {
@@ -181,7 +182,11 @@ func parseProjectRequestFields(r *http.Request, edit bool, extra ...string) (pro
 
 var errRequestContact = errors.New("first request needs a contact")
 
-func needsIntroduction(ctx context.Context, db queryRower, client string) (bool, error) {
+func (s *Foundation) needsContact(ctx context.Context, db queryRower, client string) (bool, error) {
+	if s.customerIntroductionReady(ctx) {
+		// The first request asks the customer itself, so the contact step would ask twice.
+		return false, nil
+	}
 	var needed bool
 	err := db.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM portal_requests WHERE client_id=$1)
  AND NOT EXISTS(SELECT 1 FROM portal_contacts WHERE client_id=$1 AND btrim(name)<>'')`, client).Scan(&needed)
@@ -220,7 +225,7 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 	}
 	review := d.ProjectOrder == "" && s.workPauseReady(ctx)
 	if review {
-		needed, err := needsIntroduction(ctx, tx, client)
+		needed, err := s.needsContact(ctx, tx, client)
 		if err != nil {
 			return projectRequest{}, err
 		}
@@ -241,6 +246,11 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 			return projectRequest{}, err
 		}
 		if err = s.checkRequestInProgress(ctx, tx, client, d.Key); err != nil {
+			return projectRequest{}, err
+		}
+	}
+	if d.ProjectOrder == "" {
+		if err = s.saveIntroduction(ctx, tx, client, d.introduction); err != nil {
 			return projectRequest{}, err
 		}
 	}
@@ -518,6 +528,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	page := b.requestPage(r, kind, receipt, rows, "")
 	page.ClientTasks = tasks
 	page.HistoryNewer, page.HistoryOlder = listURL(newer), listURL(older)
+	page.SaysWhatIsNext = id != "" && b.foundation.customerIntroductionReady(ctx)
 	if position.ID != "" || payments {
 		other := "da"
 		if lang == "da" {
@@ -908,8 +919,18 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 }
 
 func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
-	b.sendRequest(w, r, func(w http.ResponseWriter, r *http.Request) (projectRequest, bool) {
-		d, inputErrors := parseProjectRequestFields(r, false)
+	b.sendRequest(w, r, func(w http.ResponseWriter, r *http.Request, client string) (projectRequest, bool) {
+		d, inputErrors := parseProjectRequestFields(r, false, introductionFields...)
+		if d.ProjectOrder == "" {
+			introduction := parseIntroduction(r.PostForm)
+			d.introduction = &introduction
+			needed, err := b.foundation.introductionNeeded(r.Context(), b.foundation.pool, client)
+			if err != nil {
+				b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+				return projectRequest{}, false
+			}
+			inputErrors.Introduction = needed && len(introduction.Errors()) > 0
+		}
 		if inputErrors != (requestInputErrors{}) {
 			if !opaqueRequestID.MatchString(d.Key) {
 				d.Key = secret()
@@ -923,7 +944,7 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 // sendRequest saves the request that read returns. read answers a form it refuses itself.
-func (b *browser) sendRequest(w http.ResponseWriter, r *http.Request, read func(http.ResponseWriter, *http.Request) (projectRequest, bool)) {
+func (b *browser) sendRequest(w http.ResponseWriter, r *http.Request, read func(http.ResponseWriter, *http.Request, string) (projectRequest, bool)) {
 	ctx, cancel, p, check, current := b.captureProposalResponse(r, "client")
 	defer cancel()
 	if !current {
@@ -931,11 +952,12 @@ func (b *browser) sendRequest(w http.ResponseWriter, r *http.Request, read func(
 		return
 	}
 	r = r.WithContext(ctx)
-	if _, err := b.foundation.requestClient(ctx, p); err != nil {
+	client, err := b.foundation.requestClient(ctx, p)
+	if err != nil {
 		b.render(w, r, 403, "error", "", "")
 		return
 	}
-	d, valid := read(w, r)
+	d, valid := read(w, r, client)
 	if !valid {
 		return
 	}
@@ -946,6 +968,15 @@ func (b *browser) sendRequest(w http.ResponseWriter, r *http.Request, read func(
 	}
 	if errors.Is(err, errRequestConflict) {
 		b.renderRequests(w, r, 409, "conflict", projectRequest{}, nil, "conflict")
+		return
+	}
+	if errors.Is(err, errIntroductionMissing) {
+		// The form for an existing project does not ask, and the question can be turned on
+		// after a form was checked. Both continue here, with what the customer wrote kept.
+		if d.introduction == nil {
+			d.introduction = &customerIntroduction{Checked: true}
+		}
+		b.renderNewRequest(w, r, 400, d, "invalid", requestInputErrors{Introduction: true})
 		return
 	}
 	if errors.Is(err, errRequestInProgress) {
@@ -992,6 +1023,8 @@ type requestPageData struct {
 	Domain            *domainConnection
 	View, FormError   string
 	InputErrors       requestInputErrors
+	Introduction      *customerIntroduction // a new customer is asked who they are
+	SaysWhatIsNext    bool                  // the receipt says that we look at the project first
 	Request           projectRequest
 	Requests          []projectRequest
 	HistoryNewer      string
@@ -1197,6 +1230,11 @@ func (p requestPageData) ReceiptStage() string {
 	return stage.Label(p.Lang)
 }
 
+// AwaitsDecision tells the customer what happens after a request has been sent.
+func (p requestPageData) AwaitsDecision() bool {
+	return p.SaysWhatIsNext && p.View == "receipt" && p.Request.Closed == nil && (p.receiptStage() == "request-received" || p.receiptStage() == "request-updated")
+}
+
 func (p requestPageData) LeadWithAcceptance() bool {
 	return p.View == "receipt" && p.receiptStage() == "proposal-accepted"
 }
@@ -1327,7 +1365,10 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	page := b.requestPage(r, "new", draft, nil, problem)
 	page.InputErrors = inputErrors
 	page.ClientTasks = tasks
-	page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
+	page.Introduction, err = b.foundation.draftIntroduction(ctx, p, client, draft.introduction)
+	if err == nil {
+		page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
+	}
 	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
@@ -1350,7 +1391,7 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	}
 	var body bytes.Buffer
 	if b.foundation.workPauseReady(ctx) {
-		page.Introduce, err = needsIntroduction(ctx, b.foundation.pool, client)
+		page.Introduce, err = b.foundation.needsContact(ctx, b.foundation.pool, client)
 		if err != nil {
 			b.render(w, r, 503, "unavailable", "", "")
 			return
@@ -1358,7 +1399,7 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	}
 	page.KeepDraft = page.Introduce && r.Method == http.MethodPost
 	page.ReportFaults = len(page.ProjectOptions) > 0 && b.foundation.workReviewReady(ctx)
-	page.IntakeOffered = r.Method != http.MethodPost && !page.Introduce && !b.agentView && !inCompanyWorkspace(ctx) && b.foundation.hostingIntakeReady(ctx)
+	page.IntakeOffered = r.Method != http.MethodPost && !page.Introduce && page.Introduction == nil && !b.agentView && !inCompanyWorkspace(ctx) && b.foundation.hostingIntakeReady(ctx)
 	if b.templates().ExecuteTemplate(&body, "requests.html", page) != nil ||
 		!b.foundation.workRepliesCurrent(ctx, &page) ||
 		(page.Introduce && !b.foundation.workPauseReady(ctx)) ||
