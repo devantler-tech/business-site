@@ -26,14 +26,15 @@ an address suitable for this check. Use the same operator configuration and host
 Show the monitored address, the last usable result and its time. Keep website editing links on
 their existing paths and present the reachability result consistently for the supported project types.
 
-| Evidence | Customer display |
-| --- | --- |
-| No approved address | Omit the status. The operator can see whether an address is configured. |
-| An address with no usable result, including one ten minutes old | Check unavailable. |
-| A current successful request | The address responded. Show the check time. |
-| One failed check before an incident is confirmed | We could not reach the address. We will check again. Show the check time. |
-| A current failure during a confirmed incident | We could not reach the address. Show when the first failed attempt occurred and that we have been told. |
-| A current answer after an incident | The address responded. The existing recovery record closes the operator alert. |
+- With no approved address, omit the status. The operator can see whether an address is configured.
+- With no usable result, including a result ten minutes old, show that the check is unavailable.
+- After a current successful request, show that the address responded and give the check time.
+- After one failed check, show that we could not reach the address, when we tried and that we will
+  check again.
+- During a confirmed incident, show that we could not reach the address, when the first failed attempt
+  occurred and that we have been told.
+- After a current answer closes the incident, show that the address responded. The existing recovery
+  record closes the operator alert.
 
 A missed check breaks an unconfirmed pair of failures. An open incident remains visible to the
 operator until a later answer, even while the latest customer result is unavailable. Leave the
