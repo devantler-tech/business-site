@@ -3316,7 +3316,20 @@ main:has(> .intro[data-project-flow]) {
   padding: 0;
   list-style: none;
 }
-.materials-photo-remove { margin-block-start: 0.75rem; }
+.materials-photo-removal-dialog {
+  position: static;
+  max-inline-size: 100%;
+  margin: 0.75rem 0 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.materials-photo-removal-dialog h3 { margin-block-start: 0; }
+.materials-photo-remove {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 
 /* Fragment links also reveal a field reached by a saved bookmark or error.
    Without :has, every section remains reachable in document order. */
