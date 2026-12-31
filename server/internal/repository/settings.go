@@ -52,6 +52,7 @@ type account struct {
 type installation struct {
 	ID          int64           `json:"id"`
 	Account     account         `json:"account"`
+	Client      string          `json:"client_id"`
 	SuspendedAt json.RawMessage `json:"suspended_at"`
 }
 
