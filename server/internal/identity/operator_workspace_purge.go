@@ -82,23 +82,23 @@ func (b *browser) purgeClosedWorkspace(ctx context.Context, r *http.Request) (an
 		return nil, ErrDenied
 	}
 	var records []ProjectRemoval
-	if workspaceRequestsOnly(selection) {
+	p, chosen := authority.principal, make(map[string]string, len(selection))
+	for _, item := range selection {
+		if item.Reason != "not-closed" {
+			chosen[item.ID] = item.Token
+			continue
+		}
 		// The original purge deletes these never-ordered requests itself.
 		// The review above locked their roots. Include them in recovery too.
-		p := authority.principal
-		for _, item := range selection {
-			records = append(records, ProjectRemoval{Request: item.ID, Workspace: workspace, CreatedAt: item.Submitted.UTC(),
-				Issuer: p.issuer, Subject: p.subject, Incarnation: p.membershipIncarnation})
-		}
-	} else if len(selection) > 0 {
-		chosen := make(map[string]string, len(selection))
-		for _, project := range selection {
-			chosen[project.ID] = project.Token
-		}
-		records, err = b.prepareProjectDeletion(ctx, tx, chosen)
+		records = append(records, ProjectRemoval{Request: item.ID, Workspace: workspace, CreatedAt: item.Submitted.UTC(),
+			Issuer: p.issuer, Subject: p.subject, Incarnation: p.membershipIncarnation})
+	}
+	if len(chosen) > 0 {
+		closedProjects, err := b.prepareProjectDeletion(ctx, tx, chosen)
 		if err != nil {
 			return nil, err
 		}
+		records = append(records, closedProjects...)
 	}
 	var deleted bool
 	if err = tx.QueryRow(ctx, `SELECT public.portal_purge_closed_workspace($1,$2,$3,$4,$5)`,
@@ -112,7 +112,7 @@ func (b *browser) purgeClosedWorkspace(ctx context.Context, r *http.Request) (an
 		return nil, ErrDenied
 	}
 	if len(records) > 0 {
-		return map[string]bool{"deleted": true}, b.commitProjectDeletion(ctx, tx, records)
+		return map[string]bool{"deleted": true}, b.commitProjectDeletion(ctx, tx, records, b.foundation.ready)
 	}
 	return map[string]bool{"deleted": true}, tx.Commit(ctx)
 }

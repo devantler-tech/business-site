@@ -182,3 +182,21 @@ func TestRetentionProjectDeletionLegacyWorkspace(t *testing.T) {
 	}
 	assertLog(strings.Repeat("X", 26))
 }
+
+// The same customer can also have closed one of the projects since then.
+func TestRetentionProjectDeletionWorkspaceWithBothKinds(t *testing.T) {
+	b := closedWorkspaceWithProject(t)
+	assertLog := captureProjectDeletions(t, b)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
+ VALUES(repeat('Y',26),'closed-bakery',repeat('Y',26),'other','Fictional kiosk','Fictional request')`)
+	expectText(t, mustPage(t, b, purgeWorkspaceReview+"en"), "Fictional library", "Fictional kiosk", `name="confirm"`)
+	if status := submitWorkspacePurge(t, b); status != http.StatusSeeOther {
+		t.Fatal(status)
+	}
+	var gone bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT NOT EXISTS(SELECT 1 FROM portal_workspaces WHERE id='closed-bakery')
+ AND NOT EXISTS(SELECT 1 FROM portal_requests)`).Scan(&gone); err != nil || !gone {
+		t.Fatal("the workspace or a project is left", err)
+	}
+	assertLog(strings.Repeat("Y", 26), strings.Repeat("X", 26))
+}

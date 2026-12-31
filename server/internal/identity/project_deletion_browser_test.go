@@ -131,6 +131,10 @@ func TestRetentionProjectDeletionWithoutJournal(t *testing.T) {
 			code := b.csrf(archiveProjectPage)
 			changeArchive(t, b, code, "close", batch.ids...)
 			assertLog := captureProjectDeletions(t, b)
+			// The pause belongs to the customer and is kept with the first project. Deleting that one
+			// moves it to the next, which is part of the same confirmation.
+			fixtureExec(t, migrationDB(t), `INSERT INTO portal_work_pauses(client_id,customer_record,paused,operator_incarnation,submission_key)
+ SELECT client_id,min(id),false,gen_random_uuid(),$1 FROM portal_requests GROUP BY client_id`, secret())
 			warning := projectBackupWarning[batch.lang]
 			detail := mustPage(t, b, archiveProjectPage+"?lang="+batch.lang)
 			if strings.Contains(detail, warning) {
@@ -158,6 +162,29 @@ func TestRetentionProjectDeletionWithoutJournal(t *testing.T) {
 			}
 			assertLog(batch.ids...)
 		})
+	}
+}
+
+// Switching the page off also stops a deletion that waits for the recovery log.
+func TestRetentionProjectDeletionStopsWhenSwitchedOff(t *testing.T) {
+	b := newBrowserFixture(t)
+	triageFlags(t, b, true, true, true)
+	triageSignIn(t, b, "archivist", "operator-workspace", "operator")
+	seedTriageRequest(t, b, proposalRequestID, "Private orchard", time.Now())
+	code := b.csrf(archiveProjectPage)
+	changeArchive(t, b, code, "close", proposalRequestID)
+	journal := &testProjectJournal{during: func() { triageFlags(t, b, true, true, false) }}
+	b.svc.customerDeletionJournal = journal
+	v := url.Values{"lang": {"en"}, "csrf_token": {code}, "project": {proposalRequestID}, "action": {"review"}}
+	_, page, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL)
+	form := workNativeForm(t, page, "requests/delete")
+	form.Set("action", "delete")
+	if status, _, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL); status < 400 || len(journal.intents) != 1 || len(journal.confirmed) != 0 {
+		t.Fatal("the deletion went on", status)
+	}
+	var kept bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM portal_requests WHERE id=$1)`, proposalRequestID).Scan(&kept); err != nil || !kept {
+		t.Fatal("the project is gone", err)
 	}
 }
 

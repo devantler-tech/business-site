@@ -13,10 +13,14 @@ type testProjectJournal struct {
 	fixtureDeletionJournal
 	intents, confirmed         []ProjectRemoval
 	intentErr, confirmationErr error
+	during                     func()
 }
 
 func (j *testProjectJournal) RecordProjectIntent(_ context.Context, entry ProjectRemoval) error {
 	j.intents = append(j.intents, entry)
+	if j.during != nil {
+		j.during()
+	}
 	return j.intentErr
 }
 

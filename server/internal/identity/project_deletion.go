@@ -43,7 +43,7 @@ func (b *browser) deleteProjects(ctx context.Context, tx pgx.Tx, expected map[st
 	if err != nil {
 		return err
 	}
-	return b.commitProjectDeletion(ctx, tx, records)
+	return b.commitProjectDeletion(ctx, tx, records, b.foundation.triageReady)
 }
 
 func (b *browser) prepareProjectDeletion(ctx context.Context, tx pgx.Tx, expected map[string]string) ([]ProjectRemoval, error) {
@@ -55,7 +55,13 @@ func (b *browser) prepareProjectDeletion(ctx context.Context, tx pgx.Tx, expecte
 	records := make([]ProjectRemoval, 0, len(expected))
 	// Stable lock order across overlapping selections. Defer journal writes
 	// until every selected project has passed its locked recheck.
-	for _, id := range slices.Sorted(maps.Keys(expected)) {
+	ids := slices.Sorted(maps.Keys(expected))
+	for _, id := range ids {
+		if token, err := deletionToken(ctx, tx, p, id); err != nil || token == "" || token != expected[id] {
+			return nil, errors.Join(err, errOperatorInput)
+		}
+	}
+	for _, id := range ids {
 		if !b.operatorMutationAllowed(ctx, tx) {
 			return nil, ErrDenied
 		}
@@ -68,12 +74,25 @@ func (b *browser) prepareProjectDeletion(ctx context.Context, tx pgx.Tx, expecte
 			return nil, err
 		}
 		record.CreatedAt = record.CreatedAt.UTC()
-		if err := record.delete(ctx, tx, expected[id]); err != nil {
+		// Every row was read and locked above, so only this transaction can have changed one since:
+		// deleting a project moves its workspace's pauses to the next project.
+		token, err := deletionToken(ctx, tx, p, id)
+		if err != nil {
+			return nil, err
+		}
+		if err := record.delete(ctx, tx, token); err != nil {
 			return nil, err
 		}
 		records = append(records, record)
 	}
 	return records, nil
+}
+
+// deletionToken names the rows of a project that can be deleted now, and locks them.
+func deletionToken(ctx context.Context, tx pgx.Tx, p Principal, id string) (token string, err error) {
+	err = tx.QueryRow(ctx, `SELECT token FROM public.portal_project_delete_state($1,$2,$3,$4::uuid)`,
+		id, p.issuer, p.subject, p.membershipIncarnation).Scan(&token)
+	return token, err
 }
 
 func (r ProjectRemoval) delete(ctx context.Context, tx pgx.Tx, token string) error {
@@ -88,7 +107,9 @@ func (r ProjectRemoval) delete(ctx context.Context, tx pgx.Tx, token string) err
 	return nil
 }
 
-func (b *browser) commitProjectDeletion(ctx context.Context, tx pgx.Tx, records []ProjectRemoval) error {
+// commitProjectDeletion ends the transaction. The setting behind the page can be switched off
+// while a lock or the recovery log is slow, so allowed is asked last.
+func (b *browser) commitProjectDeletion(ctx context.Context, tx pgx.Tx, records []ProjectRemoval, allowed func(context.Context) bool) error {
 	journal, ok := b.foundation.customerDeletionJournal.(projectDeletionJournal)
 	if len(records) == 0 || !ok && b.foundation.customerDeletionJournal != nil {
 		// A connected log that cannot record projects must never be bypassed.
@@ -104,7 +125,7 @@ func (b *browser) commitProjectDeletion(ctx context.Context, tx pgx.Tx, records 
 			}
 		}
 	}
-	if !b.operatorMutationAllowed(ctx, tx) {
+	if !allowed(ctx) || !b.operatorMutationAllowed(ctx, tx) {
 		return ErrDenied
 	}
 	if err := tx.Commit(ctx); err != nil {
