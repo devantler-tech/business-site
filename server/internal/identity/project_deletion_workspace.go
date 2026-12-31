@@ -55,13 +55,17 @@ func (b *browser) workspaceDeletionProjects(ctx context.Context, db cleanupQuery
 // List projects in a fixed order. The form binds all the named projects
 // and their dependent rows to a single irreversible decision.
 func (b *browser) inspectProjects(ctx context.Context, db cleanupQuery, p Principal, ids []string, workspace string) ([]workspaceDeletionProject, string, error) {
-	rows, err := db.Query(ctx, `SELECT q.id,`+requestDisplayTitle+`,d.token,d.reason,q.submitted_at,d.eligible_on,coalesce((d.counts->>'changes')::int,0),
+	// The names come out in order, and each project is locked before it is read. Two
+	// reviews, or a review and a reopening, then wait for each other instead of failing.
+	rows, err := db.Query(ctx, `WITH chosen AS MATERIALIZED (
+  SELECT id,pg_advisory_xact_lock(1869820518,hashtext(id)) FROM (SELECT id FROM portal_requests
+   WHERE project_order_id IS NULL AND (id=ANY($1::text[]) OR ($5<>'' AND client_id=$5)) ORDER BY id OFFSET 0) o)
+ SELECT q.id,`+requestDisplayTitle+`,d.token,d.reason,q.submitted_at,d.eligible_on,coalesce((d.counts->>'changes')::int,0),
  coalesce((d.counts->>'messages')::int,0),coalesce((d.counts->>'files')::int,0),
  coalesce((d.counts->>'offers')::int,0),coalesce((d.counts->>'work')::int,0),coalesce((d.counts->>'bookings')::int,0),
  coalesce((d.counts->>'orders')::int,0),coalesce((d.counts->>'other')::int,0)
- FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+`
- CROSS JOIN LATERAL public.portal_project_delete_state(q.id,$2,$3,$4) d
- WHERE q.project_order_id IS NULL AND (q.id=ANY($1::text[]) OR ($5<>'' AND q.client_id=$5))
+ FROM chosen JOIN portal_requests q ON q.id=chosen.id`+requestLatestRevision+requestApplicationDetails+`
+ CROSS JOIN LATERAL public.portal_project_delete_state(chosen.id,$2,$3,$4) d
  ORDER BY q.id`, ids, p.issuer, p.subject, p.membershipIncarnation, workspace)
 	if err != nil {
 		return nil, "", err

@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -185,6 +186,48 @@ func TestRetentionProjectDeletionStopsWhenSwitchedOff(t *testing.T) {
 	var kept bool
 	if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM portal_requests WHERE id=$1)`, proposalRequestID).Scan(&kept); err != nil || !kept {
 		t.Fatal("the project is gone", err)
+	}
+}
+
+// Reopening locks a project before its row. A deletion that waits for it must not hold the row
+// already, or the database has to break off one of the two.
+func TestRetentionProjectDeletionWaitsForReopening(t *testing.T) {
+	b := newBrowserFixture(t)
+	triageFlags(t, b, true, true, true)
+	triageSignIn(t, b, "archivist", "operator-workspace", "operator")
+	last := strings.Repeat("Z", len(proposalRequestID))
+	seedTriageRequest(t, b, proposalRequestID, "Private orchard", time.Now())
+	seedTriageRequest(t, b, last, "Private vineyard", time.Now())
+	code := b.csrf(archiveProjectPage)
+	changeArchive(t, b, code, "close", proposalRequestID, last)
+	v := url.Values{"lang": {"en"}, "csrf_token": {code}, "project": {proposalRequestID, last}, "action": {"review"}}
+	_, page, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL)
+	form := workNativeForm(t, page, "requests/delete")
+	form.Set("action", "delete")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	owner := migrationDB(t)
+	tx := beginFixtureTransaction(ctx, t, owner)
+	defer func() { _ = tx.Rollback(ctx) }()
+	fixtureExec(t, tx, `SELECT pg_advisory_xact_lock(1869820518,hashtext($1))`, last)
+	done := make(chan int, 1)
+	go func() {
+		status, _, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL)
+		done <- status
+	}()
+	waitForFixtureDatabaseLock(ctx, t, owner, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::integer=ANY(pg_blocking_pids(pid)))`, tx.Conn().PgConn().PID())
+	fixtureExec(t, tx, `SET LOCAL lock_timeout='3s'`)
+	fixtureExec(t, tx, `SELECT 1 FROM public.portal_requests WHERE id=$1 FOR UPDATE`, last)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status := <-done; status >= http.StatusBadRequest {
+		t.Fatal("the deletion failed after it had waited", status)
+	}
+	var left int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_requests WHERE id=ANY($1)`, []string{proposalRequestID, last}).Scan(&left); err != nil || left != 0 {
+		t.Fatal("projects left after the deletion", left, err)
 	}
 }
 
