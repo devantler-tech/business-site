@@ -3501,6 +3501,13 @@ main:has(> .intro[data-project-flow]) {
   overflow-wrap: anywhere;
 }
 
-#support-panel p.support-customer { margin-inline: 1.5rem 0; border: 1px solid var(--line); }
-#support-panel p strong { display: block; font-size: .8rem; color: var(--accent); }
+#support-panel p.support-customer {
+  margin-inline: 1.5rem 0;
+  border: 1px solid var(--line);
+}
+#support-panel p strong {
+  display: block;
+  font-size: .8rem;
+  color: var(--accent);
+}
 #support-panel [role="status"]:empty { display: none; }
