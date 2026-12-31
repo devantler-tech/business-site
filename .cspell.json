@@ -2,8 +2,6 @@
   "version": "0.2",
   "language": "en",
   "words": [
-    "fortalt",
-    "egen",
     "ascoaching",
     "popovertarget",
     "publicip",
@@ -603,6 +601,8 @@
     "nodev",
     "noexec",
     "nosuid",
+    "fortalt",
+    "egen",
     "pids",
     "volname",
     "nonroot",
