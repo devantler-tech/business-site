@@ -300,6 +300,13 @@ function checkWebsiteIdentity(graph, brand, path) {
   return website;
 }
 
+/** @param {import("parse5").DefaultTreeAdapterTypes.Element} footer @param {string} path */
+function footerBrand(footer, path) {
+  const brand = elementsIn(footer, "a").find(link => (attributeOf(link, "class") ?? "").split(/\s+/).includes("brand"));
+  assert.ok(brand, `${path} shows the name of the business in the footer`);
+  return brand;
+}
+
 /**
  * Check the service graph against this localized page's heading, introduction, prices and footer.
  * @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {"en"|"da"} locale @param {string} path
@@ -327,8 +334,7 @@ function checkServiceStructuredData(document, locale, path) {
   assert.ok(intro && textOf(intro).trim(), `${path} shows an introduction alongside the heading`);
 
   const [footer] = elementsIn(document, "footer");
-  const brand = elementsIn(footer, "a").find(link => (attributeOf(link, "class") ?? "").split(/\s+/).includes("brand"));
-  assert.ok(brand, `${path} shows the name of the business`);
+  const brand = footerBrand(footer, path);
   const home = `https://devantler.tech/${locale === "da" ? "da/" : ""}`;
   assert.equal(new URL(attributeOf(brand, "href") ?? "", url).href, home, `${path} links to the localized homepage`);
   const business = checkBusinessIdentity(graph, path);
@@ -567,9 +573,7 @@ function checkHomeStructuredData(html, locale, script) {
   const home = locale === "da" ? "/da/" : "/";
   const document = parse(html);
   const [footer] = elementsIn(document, "footer");
-  const brand = elementsIn(footer, "a").find(link => (attributeOf(link, "class") ?? "").split(/\s+/).includes("brand"));
-  assert.ok(brand, `${home} shows the site name in the footer`);
-  const siteName = textOf(brand);
+  const siteName = textOf(footerBrand(footer, home));
   const website = checkWebsiteIdentity(graph, siteName, home);
   const business = checkBusinessIdentity(graph, home);
   if (locale === "da") {
