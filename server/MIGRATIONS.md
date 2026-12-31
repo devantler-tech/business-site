@@ -1497,3 +1497,15 @@ Apply after v174 on the portal database and before deploying the runtime.
 the revision of any domain, so a project has at most one. No row is changed and no grant is new.
 Nothing queues the email until `portal-customer-introduction` is on. An older runtime never
 reads the new kind.
+
+## v176 stores which repository a customer has connected
+
+Apply after v175 on the portal database and before deploying the runtime.
+`portal_repository_connections` starts empty. A row holds GitHub's numbers for the App, the
+installation, the owner and the repository, with the customer's workspace. A repository belongs to
+one workspace at a time. The runtime may read, add and delete rows. It cannot change one, and it
+cannot choose the date. Removing the workspace also removes its rows.
+
+`portal_repository_messages` holds the number of each handled message from GitHub for 30 days, so
+that a repeated one does nothing. Rerun the grant job, and check that startup refuses a missing grant
+and an extra one. Nothing uses either table yet, and an older runtime ignores them.
