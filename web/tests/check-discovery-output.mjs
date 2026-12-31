@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { artifact, assertDownloads, assertSitemap, assertSharing } from "./discovery-output.mjs";
+import { artifact, assertDownloads, assertServiceSharing, assertSitemap, assertSharing } from "./discovery-output.mjs";
 
 const enabled = process.argv[2] === "enabled";
 assert.ok(enabled || process.argv[2] === "disabled","Declare discovery enabled or disabled");
@@ -17,4 +17,5 @@ if (!enabled) {
     assert.equal(published, process.env.FEATURE_INDEXNOW === "true" ? "devantler-tech-indexnow" : undefined);
   });
   test("actual candidate retains complete bilingual business sharing", () => assertSharing(candidate,baseline));
+  test("actual candidate shows each service in the preview of its own pages", () => assertServiceSharing(candidate));
 }
