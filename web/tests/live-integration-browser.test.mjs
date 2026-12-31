@@ -14,7 +14,9 @@ test("Chromium captures the localized offer and example at both buyer walkthroug
   t.after(() => browser.close());
   const captures = [];
   const expectedFiles = [];
-  for (const [locale, prefix] of [["en", ""], ["da", "/da"]]) {
+  const screens = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
+  for (const locale of /** @type {const} */ (["en", "da"])) {
+    const prefix = locale === "da" ? "/da" : "";
     const offer = `${prefix}/integrations/`;
     const example = `${offer}example/`;
     const html = new Map([
@@ -22,9 +24,10 @@ test("Chromium captures the localized offer and example at both buyer walkthroug
       [offer, `<section data-offer-price><dl><dt>Starting price</dt><dd>7.500 kr.</dd></dl></section><a href="${example}">Example</a>`],
       [example, '<h1>An example integration</h1><div data-integration-example><div data-example-controls>Example controls</div></div>'],
     ]);
-    for (const [screen, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1440, height: 900 }]]) {
+    for (const [screen, viewport] of Object.entries(screens)) {
       const context = await browser.newContext({ viewport });
       try {
+        /** @type {string[]} */
         const visited = [];
         await context.route("**/*", route => {
           const request = route.request();

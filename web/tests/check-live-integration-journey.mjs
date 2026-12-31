@@ -12,6 +12,9 @@ const journeys = {
 };
 const journeyScreens = { phone: mobilePricingViewport, desktop: { width: 1440, height: 900 } };
 
+/** @typedef {{label: string, versions: string[], price: string, example: string}} JourneyCapture */
+
+/** @param {JourneyCapture[]} captures */
 export function checkIntegrationJourneys(captures) {
   const expected = Object.keys(journeys).flatMap(locale => Object.keys(journeyScreens).map(screen => `${locale}-${screen}`));
   assert.deepEqual(captures.map(({ label }) => label).sort(), expected.sort());
@@ -24,6 +27,7 @@ export function checkIntegrationJourneys(captures) {
   }
 }
 
+/** @param {import("playwright-core").Page} page @param {string} url @param {string} locale */
 async function openPage(page, url, locale) {
   const response = await page.goto(url);
   assert.ok(response?.ok(), `${url} returned HTTP ${response?.status() ?? "unknown"}`);
@@ -32,20 +36,24 @@ async function openPage(page, url, locale) {
   return (await page.locator("footer[data-business-footer] .release-version").innerText()).trim();
 }
 
+/** @param {import("playwright-core").Page} page @param {string} pathname @param {string} locale */
 export async function followIntegrationLink(page, pathname, locale) {
   const link = page.locator(`main a[href="${pathname}"]`).first();
   await link.waitFor({ state: "visible" });
-  const url = new URL(await link.getAttribute("href"), page.url());
+  const href = await link.getAttribute("href");
+  assert.ok(href, `${pathname} has a destination`);
+  const url = new URL(href, page.url());
   assert.equal(url.href, `${liveSiteOrigin}${pathname}`);
   // Use document navigation so only the exact public route needs to be fetched.
   return openPage(page, url.href, locale);
 }
 
+/** @param {import("playwright-core").Page} page @param {import("playwright-core").Locator} target @param {string} directory @param {string} label @param {string} stage */
 async function saveView(page, target, directory, label, stage) {
   await target.evaluate(element => element.scrollIntoView({ block: "center", behavior: "instant" }));
   const box = await target.boundingBox();
   const viewport = page.viewportSize();
-  assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,
+  assert.ok(box && viewport && box.x >= 0 && box.y >= 0 && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,
     `${label} ${stage} fits in the screenshot`);
   const banner = page.locator('[data-statistics-consent="banner"]');
   if (await banner.isVisible()) {
@@ -57,6 +65,7 @@ async function saveView(page, target, directory, label, stage) {
   await page.screenshot({ path: join(directory, `integration-${label}-${stage}.png`) });
 }
 
+/** @param {import("playwright-core").Page} page @param {string} directory @param {keyof typeof journeys} locale @param {string} screen */
 export async function captureIntegrationJourney(page, directory, locale, screen) {
   const label = `${locale}-${screen}`;
   const journey = journeys[locale];
@@ -76,16 +85,20 @@ export async function captureIntegrationJourney(page, directory, locale, screen)
   return { label, versions: [homeVersion, offerVersion, exampleVersion], price, example };
 }
 
+/** @param {string} directory */
 async function captureIntegrationJourneys(directory) {
   await mkdir(directory, { recursive: true });
   const { launchBrowser } = await import("../../scripts/browser.mjs");
   const browser = await launchBrowser();
+  /** @type {JourneyCapture[]} */
   const captures = [];
   try {
-    for (const [locale, journey] of Object.entries(journeys)) {
+    for (const locale of /** @type {const} */ (["en", "da"])) {
+      const journey = journeys[locale];
       const pages = Object.values(journey).map(pathname => `${liveSiteOrigin}${pathname}`);
       for (const [screen, viewport] of Object.entries(journeyScreens)) {
         const label = `${locale}-${screen}`;
+        /** @type {string[]} */
         const failures = [];
         const context = await newLiveCaptureContext(browser, { viewport, colorScheme: "light" }, pages, failures);
         try {
