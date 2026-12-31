@@ -27,7 +27,7 @@ Anybody can write another number in that address, so the number alone proves not
 1. It exchanges the code for the person's authorization, and checks that this is the GitHub account that is
    linked in the portal.
 2. It finds the installation among those that GitHub lists for this person. It must be one of our App's and
-   not be paused.
+   not be paused. A person who comes from GitHub's sign-in page names none, and then gets all of these.
 3. It lists the repositories there that the person administers. A list that isn't complete is refused.
 4. It ends the authorization. When GitHub doesn't confirm that, the list is thrown away.
 
@@ -46,15 +46,19 @@ that reads only names. GitHub puts the names in the answer with the token, and t
 Without both, every address answers 404 and there is no link.
 
 1. **Continue to GitHub** needs a GitHub account that is linked to the customer's sign-in. The portal keeps a
-   one-time value in the customer's session and opens GitHub's install page with it.
+   one-time value in the customer's session and opens GitHub's sign-in page with it. Somebody without our App goes
+   on to its install page, with a new value.
 2. GitHub opens `/repositories/return`. The value is used up before anything else. It must match, belong to the
    same workspace membership and be less than ten minutes old, and the linked account must be the same.
 3. The portal keeps the list that GitHub confirms in the session for ten minutes. The customer picks one, and
    only a repository from that list can be connected.
 4. The page shows what is connected, with a button to disconnect. That works also when GitHub gives no names.
 
-Still to build: the pull request that adds the file. A repository of an account that already installed the App has no way back from GitHub's
-install page yet.
+Still to build: the pull request that adds the file.
+
+GitHub's install page sends nobody back when the App is already installed there. That's why the button goes to the
+sign-in page first. **Choose repositories on GitHub**, below the list, is the way to give the App access to more.
+The customer then comes back to the page by themselves.
 
 ## The App's settings
 

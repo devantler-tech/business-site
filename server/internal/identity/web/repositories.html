@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words afbryd annullér beskriver dets ejer forbinde forbindelsen forbundet forfra godkende helst knyt knyttet navne nummer organisationen projekter sket stoppe står tilknyttede */}}
+<!doctype html>{{/* cspell:words tryk afbryd annullér beskriver dets ejer forbinde forbindelsen forbundet forfra godkende helst knyt knyttet navne nummer organisationen projekter sket stoppe står tilknyttede */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1">
@@ -11,7 +11,7 @@
     {{else if eq . "account"}}{{$.Words "First link GitHub to your sign-in: sign out, choose GitHub when you sign in again, and come back to this page. Contact Devantler Tech if that opens another account." "Knyt først GitHub til dit login: log ud, vælg GitHub, når du logger ind igen, og kom tilbage til denne side. Kontakt Devantler Tech, hvis det åbner en anden konto."}}
     {{else if eq . "approval"}}{{$.Words "GitHub has asked an owner of the organization to approve our app. Start again here when they have." "GitHub har bedt en ejer af organisationen om at godkende vores app. Start forfra her, når det er sket."}}
     {{else if eq . "unconfirmed"}}{{$.Words "GitHub did not confirm your repositories. Sign in to GitHub with the account that is linked to your sign-in here, and try again." "GitHub bekræftede ikke dine repositories. Log ind på GitHub med den konto, der er knyttet til dit login her, og prøv igen."}}
-    {{else if eq . "none"}}{{$.Words "You are not an administrator of any repository that you gave our app access to. Choose another one on GitHub, or ask its administrator to connect it." "Du er ikke administrator af nogen af de repositories, du gav vores app adgang til. Vælg et andet på GitHub, eller bed dets administrator om at forbinde det."}}
+    {{else if eq . "none"}}{{$.Words "You are not an administrator of any repository that you gave our app access to. Choose another one below, or ask its administrator to connect it." "Du er ikke administrator af nogen af de repositories, du gav vores app adgang til. Vælg et andet nedenfor, eller bed dets administrator om at forbinde det."}}
     {{else if eq . "not-chosen"}}{{$.Words "Choose one of the repositories in the list." "Vælg et af de repositories, der står på listen."}}
     {{else if eq . "elsewhere"}}{{$.Words "That repository is connected to another workspace. Disconnect it there first, or contact Devantler Tech." "Det repository er forbundet til et andet arbejdsområde. Afbryd forbindelsen dér først, eller kontakt Devantler Tech."}}
     {{else}}{{$.Words "We could not check your linked GitHub account. Try again in a few minutes." "Vi kunne ikke kontrollere din tilknyttede GitHub-konto. Prøv igen om et par minutter."}}{{end}}
@@ -29,6 +29,7 @@
     </fieldset>
     <button type="submit">{{.Words "Connect repository" "Forbind repository"}}</button>
   </form>
+  {{template "repository-install" .}}
   <p><a class="back" href="{{root}}/repositories?lang={{.Lang}}">{{.Words "Cancel" "Annullér"}}</a></p>
   {{else}}
   {{if .Connected}}
@@ -63,7 +64,20 @@
       <button type="submit" aria-describedby="repository-access-list">{{.Words "Continue to GitHub" "Fortsæt til GitHub"}}</button>
     </form>
   </section>
+  {{if eq .Problem "none"}}{{template "repository-install" .}}{{end}}
   <p><a class="back" href="{{root}}/contact?lang={{.Lang}}">{{.Words "Back to your account" "Tilbage til din konto"}}</a></p>
   {{end}}
 </main>
 {{template "portal-footer" .}}
+
+{{define "repository-install"}}
+<section aria-labelledby="repository-install">
+  <h2 id="repository-install">{{.Words "Is a repository missing?" "Mangler der et repository?"}}</h2>
+  <p>{{.Words "Give our app access to it on GitHub. If GitHub does not send you back, come back to this page and press Continue to GitHub." "Giv vores app adgang til det på GitHub. Hvis GitHub ikke sender dig tilbage, så gå selv tilbage til denne side, og tryk på Fortsæt til GitHub."}}</p>
+  <form method="post" action="{{root}}/repositories/install?lang={{.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <button class="operator-secondary" type="submit">{{.Words "Choose repositories on GitHub" "Vælg repositories på GitHub"}}</button>
+  </form>
+</section>
+{{end -}}

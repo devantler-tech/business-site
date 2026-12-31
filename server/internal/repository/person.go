@@ -22,6 +22,8 @@ const (
 	StepPerson StepError = "person"
 	// StepRepositories means that the person's repositories can't be read completely.
 	StepRepositories StepError = "repositories"
+	// StepNotInstalled means that our App is on none of the accounts that the person can reach.
+	StepNotInstalled StepError = "not installed"
 )
 
 // oauthCode is the shape of GitHub's one-time codes. Nothing else is sent on.
@@ -43,15 +45,38 @@ type SignIn struct{ Origin, Secret string }
 // that is linked in the portal. The installation's number comes from the address the browser
 // opened, where anybody can write another one, so it counts only once GitHub lists it for
 // this person.
-func (a *App) Choices(ctx context.Context, signIn SignIn, code string, person, installation int64) (choices []Choice, err error) {
+func (a *App) Choices(ctx context.Context, signIn SignIn, code string, person, number int64) ([]Choice, error) {
+	if number <= 0 {
+		return nil, StepInstallation
+	}
+	return a.confirmed(ctx, signIn, code, person, func(installations []installation) ([]installation, error) {
+		for _, one := range installations {
+			if one.ID == number {
+				return []installation{one}, nil
+			}
+		}
+		return nil, StepInstallation
+	})
+}
+
+// AllChoices does the same for a person who comes back from GitHub's sign-in page, where no
+// installation is named. It returns the repositories of every installation of our App that
+// GitHub lists for this person.
+func (a *App) AllChoices(ctx context.Context, signIn SignIn, code string, person int64) ([]Choice, error) {
+	return a.confirmed(ctx, signIn, code, person, func(installations []installation) ([]installation, error) {
+		if len(installations) == 0 {
+			return nil, StepNotInstalled
+		}
+		return installations, nil
+	})
+}
+
+func (a *App) confirmed(ctx context.Context, signIn SignIn, code string, person int64, pick func([]installation) ([]installation, error)) (choices []Choice, err error) {
 	if !validOrigin(signIn.Origin) || !credential(signIn.Secret) {
 		return nil, StepSetup
 	}
 	if person <= 0 || !oauthCode.MatchString(code) {
 		return nil, StepPerson
-	}
-	if installation <= 0 {
-		return nil, StepInstallation
 	}
 	token, usable := a.exchange(ctx, signIn, code)
 	if !credential(token) {
@@ -69,11 +94,23 @@ func (a *App) Choices(ctx context.Context, signIn SignIn, code string, person, i
 	if status, err := a.call(ctx, http.MethodGet, "/user", "Bearer "+token, nil, &who); err != nil || status != http.StatusOK || who.ID != person {
 		return nil, StepPerson
 	}
-	installed, err := a.reachable(ctx, token, installation)
+	reachable, err := a.reachable(ctx, token)
 	if err != nil {
 		return nil, err
 	}
-	return a.administered(ctx, token, installed)
+	picked, err := pick(reachable)
+	if err != nil {
+		return nil, err
+	}
+	choices = []Choice{}
+	for _, one := range picked {
+		administered, err := a.administered(ctx, token, one)
+		if err != nil {
+			return nil, err
+		}
+		choices = append(choices, administered...)
+	}
+	return choices, nil
 }
 
 type authorization struct {
@@ -98,30 +135,30 @@ func (a *App) exchange(ctx context.Context, signIn SignIn, code string) (token s
 	return answer.Token, answer.Type == "bearer"
 }
 
-// reachable finds the installation among those of this App that the person can reach.
-func (a *App) reachable(ctx context.Context, token string, number int64) (installation, error) {
-	var found installation
+// reachable lists the installations of this App that the person can reach, without paused ones.
+func (a *App) reachable(ctx context.Context, token string) ([]installation, error) {
+	var found []installation
 	err := a.pages(ctx, token, "/user/installations", func(raw json.RawMessage) (int, error) {
 		var page []installation
 		if err := json.Unmarshal(raw, &page); err != nil {
 			return 0, err
 		}
 		for _, one := range page {
-			if one.ID == number {
-				found = one
+			if one.ID > 0 && one.Client == a.client && one.Account.ID > 0 && absent(one.SuspendedAt) {
+				found = append(found, one)
 			}
 		}
 		return len(page), nil
 	})
-	if err != nil || found.Client != a.client || found.Account.ID <= 0 || !absent(found.SuspendedAt) {
-		return installation{}, StepInstallation
+	if err != nil {
+		return nil, StepInstallation
 	}
 	return found, nil
 }
 
-func (a *App) administered(ctx context.Context, token string, installed installation) ([]Choice, error) {
+func (a *App) administered(ctx context.Context, token string, from installation) ([]Choice, error) {
 	choices := []Choice{}
-	path := "/user/installations/" + strconv.FormatInt(installed.ID, 10) + "/repositories"
+	path := "/user/installations/" + strconv.FormatInt(from.ID, 10) + "/repositories"
 	err := a.pages(ctx, token, path, func(raw json.RawMessage) (int, error) {
 		var page []struct {
 			ID          int64           `json:"id"`
@@ -134,11 +171,11 @@ func (a *App) administered(ctx context.Context, token string, installed installa
 			return 0, err
 		}
 		for _, one := range page {
-			if one.ID <= 0 || one.Owner.ID != installed.Account.ID || !fullName.MatchString(one.FullName) {
+			if one.ID <= 0 || one.Owner.ID != from.Account.ID || !fullName.MatchString(one.FullName) {
 				return 0, StepRepositories
 			}
 			if one.Permissions["admin"] {
-				choices = append(choices, Choice{Connection: Connection{Installation: installed.ID, Owner: one.Owner.ID, ID: one.ID},
+				choices = append(choices, Choice{Connection: Connection{Installation: from.ID, Owner: one.Owner.ID, ID: one.ID},
 					FullName: one.FullName, Private: one.Private})
 			}
 		}
@@ -162,8 +199,7 @@ func (a *App) pages(ctx context.Context, token, path string, read func(json.RawM
 		}
 		query := url.Values{"per_page": {strconv.Itoa(pageSize)}, "page": {strconv.Itoa(page)}}
 		status, err := a.send(ctx, http.MethodGet, a.origin+path+"?"+query.Encode(), "Bearer "+token, nil, &answer, maxListAnswer)
-		// An answer can still arrive just as the caller gives up.
-		if err != nil || ctx.Err() != nil || status != http.StatusOK || answer.Total == nil {
+		if err != nil || status != http.StatusOK || answer.Total == nil {
 			return StepRepositories
 		}
 		items := answer.Repositories

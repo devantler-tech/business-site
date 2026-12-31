@@ -626,6 +626,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(customerAudience, "GET "+repositoriesPath, b.showRepositories)
 	routes.handle(customerAudience, "POST "+repositoriesPath, b.pickRepository)
 	routes.handle(customerAudience, "POST "+repositoriesPath+"/connect", b.beginRepositoryVisit)
+	routes.handle(customerAudience, "POST "+repositoriesPath+"/install", b.beginRepositoryInstallation)
 	routes.handle(customerAudience, "GET "+repositoriesPath+"/return", b.endRepositoryVisit)
 	routes.handle(customerAudience, "GET "+chooseRepositoryPath, b.chooseRepository)
 	routes.handle(customerAudience, "POST "+repositoriesPath+"/disconnect", b.disconnectChosenRepository)
