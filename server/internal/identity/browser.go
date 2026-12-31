@@ -59,7 +59,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/chat.html", "web/agent-activity.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html", "web/hosting-intake.html", "web/existing-project.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/chat.html", "web/agent-activity.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html", "web/hosting-intake.html", "web/existing-project.html", "web/repositories.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -401,6 +401,8 @@ func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 		return s.appointmentCancellationReady(ctx)
 	case path == hostingIntakePath:
 		return s.hostingIntakeReady(ctx)
+	case path == repositoriesPath || strings.HasPrefix(path, repositoriesPath+"/"):
+		return s.repositoriesReady(ctx)
 	case path == "/portal/requests" || strings.HasPrefix(path, "/portal/requests/"):
 		return s.requestsReady(ctx)
 	case path == "/portal/contact/verify":
@@ -630,6 +632,12 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "GET /portal/requests/new", b.newRequest)
 	routes.handle(customerAudience, "GET "+existingProjectPath, b.showExistingProject)
 	routes.handle(customerAudience, "POST "+existingProjectPath, b.submitExistingProject)
+	routes.handle(customerAudience, "GET "+repositoriesPath, b.showRepositories)
+	routes.handle(customerAudience, "POST "+repositoriesPath, b.pickRepository)
+	routes.handle(customerAudience, "POST "+repositoriesPath+"/connect", b.beginRepositoryVisit)
+	routes.handle(customerAudience, "GET "+repositoriesPath+"/return", b.endRepositoryVisit)
+	routes.handle(customerAudience, "GET "+chooseRepositoryPath, b.chooseRepository)
+	routes.handle(customerAudience, "POST "+repositoriesPath+"/disconnect", b.disconnectChosenRepository)
 	routes.handle(customerAudience, "GET "+hostingIntakePath, b.showHostingIntake)
 	routes.handle(customerAudience, "POST "+hostingIntakePath, b.checkHostingIntake)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}", b.requestReceipt)
@@ -1141,7 +1149,7 @@ type pageData struct {
 	SignUpOffered                              bool // a refused visitor can ask for an account
 	InboxReturnURL                             string
 
-	ReviewPreferencesAvailable                                                                                                       bool
+	ReviewPreferencesAvailable, RepositoriesAvailable                                                                                bool
 	ReviewInvitationsOptedOut                                                                                                        bool
 	RequestID                                                                                                                        string
 	BrokerURL                                                                                                                        string
@@ -1258,6 +1266,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if path == "/portal/sign-in/retry" {
 		path = "/portal/sign-in"
+	}
+	if strings.HasPrefix(path, repositoriesPath+"/") && path != chooseRepositoryPath {
+		path = repositoriesPath
 	}
 	if path == hostingNoticeRecipientPath {
 		path = hostingNoticeInbox
