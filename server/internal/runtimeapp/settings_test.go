@@ -243,3 +243,18 @@ func TestPortalSettingsProjectionFeedsExistingConfiguration(t *testing.T) {
 		}
 	})
 }
+
+func TestChatConnectionStaysInServingProcess(t *testing.T) {
+	unsetPortalEnvironment(t)
+	settings := fictionalDependencies()
+	settings["PORTAL_IDENTITY_PROFILE"] = "production"
+	record := `{"endpoint":"https://chat.example.invalid","workspaces":"ActivePortalWorkspaces","bridge":"aaaaaaaaaaaaaaaaaaaaaaaaaa","owner":"bbbbbbbbbbbbbbbbbbbbbbbbbb","team":"cccccccccccccccccccccccccc","announcements":"dddddddddddddddddddddddddd","token":"eeeeeeeeeeeeeeeeeeeeeeeeee"}`
+	data := settingsText(settings) + chatConnection + "=" + record + "\n"
+	c, err := ReadServingConfig(projectedIdentityFixture(t, []byte(data), 0440))
+	if err != nil || c.chat == nil {
+		t.Fatal("valid projected chat connection was not installed")
+	}
+	if _, found := os.LookupEnv(chatConnection); found {
+		t.Fatal("private connection was exported")
+	}
+}

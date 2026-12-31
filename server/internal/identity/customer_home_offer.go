@@ -149,7 +149,8 @@ func (s *Foundation) nextCustomerOffer(ctx context.Context, p Principal, client 
 }
 
 func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page pageData, client string) {
-	if !page.RequestsEnabled && !page.AppointmentsEnabled {
+	chatEnabled := !b.agentView && !page.CompanyClient && validCustomerWorkspace(client) && b.foundation.chatReady(r.Context())
+	if !chatEnabled && !page.RequestsEnabled && !page.AppointmentsEnabled {
 		b.renderPortalPage(w, http.StatusOK, page)
 		return
 	}
@@ -158,6 +159,9 @@ func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page 
 	if !current {
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
+	}
+	if chatEnabled {
+		b.chatNavigation(ctx, &page.ClientTasks)
 	}
 	if page.RequestsEnabled {
 		if b.foundation.acceptanceReady(ctx) {
@@ -188,6 +192,7 @@ func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page 
 	if b.templates().ExecuteTemplate(&body, "portal.html", page) != nil ||
 		(len(page.RecentRequests) > 0 && !b.foundation.requestsReady(ctx)) ||
 		slices.ContainsFunc(page.RecentRequests, unavailable) ||
+		(chatEnabled && !b.foundation.chatReady(ctx)) ||
 		(page.NextAppointment != nil && !b.foundation.appointmentHistoryReady(ctx)) ||
 		(page.NextOffer != nil && !b.foundation.acceptanceReady(ctx)) {
 		b.render(w, r, http.StatusForbidden, "error", "", "")

@@ -16,6 +16,7 @@ import (
 
 	"github.com/devantler-tech/business-site/server/internal/activation"
 	"github.com/devantler-tech/business-site/server/internal/identity"
+	"github.com/devantler-tech/business-site/server/internal/mattermost"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -41,6 +42,7 @@ type Config struct {
 	// hostedAddresses are the optional public addresses that customers' own domains point at.
 	hostedAddresses string
 	customers       customerDirectoryConfig
+	chat            *mattermost.Client
 	codeIdentity    string // the file with the identity that the token broker takes
 	customerRemoval customerRemovalConfig
 	// Machine policy contains public identities and action grants, never credentials.
@@ -377,6 +379,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	if err := enableCompanyStripeCheckout(foundation, c.companyStripe); err != nil {
 		slog.Warn("portal: company test checkout is unavailable")
 	}
+	foundation.LinkChat(c.chat)
 	handler, err := foundation.Browser(c.callback, secret)
 	if err != nil {
 		pool.Close()
@@ -398,7 +401,11 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	stopRegistration := startInternalRegistration(ctx, foundation)
 	stopSnapshots := startCodeSnapshots(ctx, foundation)
 	stopDomains := startHostedDomainChecks(ctx, foundation)
+	stopChat := startWorker(ctx, foundation.RunChat)
+	stopChatAI := startWorker(ctx, foundation.RunChatAI)
 	return foundation.StatusPage(handler), func() {
+		stopChatAI()
+		stopChat()
 		stopDomains()
 		stopSnapshots()
 		stopRegistration()

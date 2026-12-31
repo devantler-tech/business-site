@@ -202,6 +202,19 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    has_column_privilege(r.oid,'portal_customer_introductions','answered_at','INSERT')
    OR has_any_column_privilege(r.oid,'portal_customer_introductions','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_customer_introductions','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
+ AND NOT EXISTS (
+  SELECT 1 FROM unnest(ARRAY['portal_repository_connections','portal_repository_messages']) a(t)
+  WHERE NOT has_table_privilege(current_user,a.t,'SELECT') OR NOT has_table_privilege(current_user,a.t,'DELETE'))
+ AND NOT EXISTS (
+  SELECT 1 FROM unnest(ARRAY['repository_id','owner_id','installation_id','app_id','client_id']) col
+  WHERE NOT has_column_privilege(current_user,'portal_repository_connections',col,'INSERT'))
+ AND has_column_privilege(current_user,'portal_repository_messages','id','INSERT')
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r CROSS JOIN (VALUES ('portal_repository_connections','connected_at'),('portal_repository_messages','handled_at')) a(t,set_by_database)
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+   has_column_privilege(r.oid,a.t,a.set_by_database,'INSERT')
+   OR has_any_column_privilege(r.oid,a.t,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,a.t,'DELETE WITH GRANT OPTION,TRUNCATE,TRIGGER,MAINTAIN')))
  AND has_table_privilege(current_user,'portal_website_materials','SELECT')
  AND has_table_privilege(current_user,'portal_website_materials','INSERT')
  AND has_table_privilege(current_user,'portal_website_photos','SELECT')

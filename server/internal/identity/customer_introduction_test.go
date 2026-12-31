@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -21,7 +22,7 @@ func customerIntroductionFlags(t *testing.T, b *browserFixture, setting any) {
 
 func rewindCustomerIntroductionsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, "DROP TABLE public.portal_customer_introductions; DELETE FROM portal_schema_version WHERE version>=174;")
+	fixtureExec(t, owner, "DROP TABLE public.portal_repository_connections,public.portal_repository_messages,public.portal_customer_introductions; DELETE FROM portal_schema_version WHERE version>=174;")
 }
 
 func introductionFixture(t *testing.T, setting any) *browserFixture {
@@ -202,6 +203,47 @@ func TestCustomersWeKnowAreNotAsked(t *testing.T) {
 			t.Errorf("%s is asked = %t, want %t: %v", workspace, got, asked, err)
 		}
 	}
+}
+
+func TestAnswersWithoutAnOrderAreDeletedAfterSixMonths(t *testing.T) {
+	owner := migrationDB(t)
+	asked := time.Date(2026, time.March, 2, 12, 0, 0, 0, time.UTC)
+	answer := func(t *testing.T, client string) {
+		t.Helper()
+		fixtureExec(t, owner, `INSERT INTO portal_workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, client)
+		fixtureExec(t, owner, `INSERT INTO portal_customer_introductions(client_id,kind,name,company,cvr,website,about,answered_at)
+ VALUES($1,'private','Ada','','','','I bake.',$2)`, client, asked.AddDate(0, -1, 0))
+		fixtureExec(t, owner, `UPDATE portal_requests SET submitted_at=$2 WHERE client_id=$1`, client, asked)
+	}
+	left := func(t *testing.T, at time.Time) int {
+		t.Helper()
+		if _, err := PurgeExpiredClients(t.Context(), owner, at); err != nil {
+			t.Fatal(err)
+		}
+		return fixtureCount(t, "portal_customer_introductions")
+	}
+	deadline := asked.AddDate(0, introductionMonths, 0)
+	t.Run("never ordered", func(t *testing.T) {
+		b := introductionFixture(t, false)
+		if status, _, _ := b.request(http.MethodPost, "/portal/requests", requestForm(t, b), b.site.URL); status != http.StatusSeeOther {
+			t.Fatalf("the request returned %d", status)
+		}
+		answer(t, "client-a")
+		if left(t, deadline.Add(-time.Second)) != 1 {
+			t.Error("the answers went before six months had passed since the latest request")
+		}
+		if left(t, deadline) != 0 || fixtureCount(t, "portal_requests") != 1 {
+			t.Error("the answers stayed after six months, or the request went with them")
+		}
+	})
+	t.Run("ordered", func(t *testing.T) {
+		b, _ := cardOrderFixture(t, 375000, 0)
+		placeCardOrder(t, b)
+		answer(t, "private-client-key")
+		if left(t, deadline.AddDate(1, 0, 0)) != 1 {
+			t.Error("the answers of a customer who ordered were deleted")
+		}
+	})
 }
 
 func TestTheQuestionReplacesTheContactStep(t *testing.T) {

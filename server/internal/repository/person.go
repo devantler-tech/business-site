@@ -162,7 +162,8 @@ func (a *App) pages(ctx context.Context, token, path string, read func(json.RawM
 		}
 		query := url.Values{"per_page": {strconv.Itoa(pageSize)}, "page": {strconv.Itoa(page)}}
 		status, err := a.send(ctx, http.MethodGet, a.origin+path+"?"+query.Encode(), "Bearer "+token, nil, &answer, maxListAnswer)
-		if err != nil || status != http.StatusOK || answer.Total == nil {
+		// An answer can still arrive just as the caller gives up.
+		if err != nil || ctx.Err() != nil || status != http.StatusOK || answer.Total == nil {
 			return StepRepositories
 		}
 		items := answer.Repositories

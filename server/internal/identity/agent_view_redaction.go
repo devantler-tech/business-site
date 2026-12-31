@@ -102,7 +102,8 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	},
 	reflect.TypeFor[calendarReviewEntry]():      {"Workspace": agentName},
 	reflect.TypeFor[clientHostingPeriod]():      {"Scope": agentFreeText, "State": agentSafe},
-	reflect.TypeFor[clientTaskNavigation]():     {"Area": agentSafe, "Current": agentSafe},
+	reflect.TypeFor[clientTaskNavigation]():     {"Area": agentSafe, "Current": agentSafe, "ChatBinding": agentIdentifier},
+	reflect.TypeFor[announcementBanner]():       {"ID": agentSafe, "Dismiss": agentIdentifier, "Text": agentFreeText},
 	reflect.TypeFor[cleanupPage]():              {"CleanupFingerprint": agentSafe},
 	reflect.TypeFor[closedCustomerWorkspace]():  {"ID": agentSafe, "Name": agentName, "PurgeState": agentSafe, "ProjectToken": agentIdentifier},
 	reflect.TypeFor[workspaceDeletionProject](): {"ID": agentSafe, "Name": agentFreeText, "Token": agentIdentifier, "Reason": agentSafe},
@@ -279,7 +280,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Country": agentSafe, "Name": agentName, "Number": agentIdentifier, "Reference": agentIdentifier, "Treatment": agentSafe,
 	},
 	reflect.TypeFor[projectDone]():   {"Action": agentSafe},
-	reflect.TypeFor[projectAction](): {"ID": agentSafe, "Name": agentFreeText, "Result": agentSafe},
+	reflect.TypeFor[projectAction](): {"ID": agentSafe, "Name": agentFreeText, "Result": agentSafe, "Mail": agentSafe},
 	reflect.TypeFor[triagePageData](): {
 		"LastHostingDay": agentSafe, "Fingerprint": agentIdentifier,
 		"CustomerCountry": agentSafe, "HostingPeriodID": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,

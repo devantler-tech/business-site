@@ -279,8 +279,39 @@ if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {
   workspaceDialog.addEventListener('close', () => workspaceCreate.focus())
 }
 
+const memberRemovalDialog = document.querySelector('#remove-member-dialog')
+if (typeof memberRemovalDialog?.showModal === 'function') {
+  const memberSubject = memberRemovalDialog.querySelector('[name="subject"]')
+  const memberTarget = memberRemovalDialog.querySelector('[data-member-removal-target]')
+  const removeMember = memberRemovalDialog.querySelector('button[type="submit"]')
+  const keepMember = memberRemovalDialog.querySelector('[data-member-removal-cancel]')
+  let opener = null
+  for (const link of document.querySelectorAll('[data-member-removal]')) {
+    link.setAttribute('aria-haspopup', 'dialog')
+    link.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      event.preventDefault()
+      opener = link
+      memberSubject.value = link.dataset.memberRemoval
+      memberTarget.textContent = link.dataset.memberName
+      removeMember.disabled = false
+      memberRemovalDialog.showModal()
+      keepMember.focus()
+    })
+  }
+  keepMember.addEventListener('click', () => memberRemovalDialog.close())
+  memberRemovalDialog.addEventListener('close', () => {
+    memberSubject.value = ''
+    memberTarget.textContent = ''
+    removeMember.disabled = true
+    opener?.focus()
+    opener = null
+  })
+}
+
 // Show at once that a form is on its way, and send it only once.
 for (const form of document.querySelectorAll('form')) {
+  if (form.closest?.('#support-panel')) continue
   let sending = null
   const refreshSending = () => {
     if (sending) sending.ariaBusy = null
@@ -411,5 +442,197 @@ for (const button of document.querySelectorAll('button[data-copy]')) {
     await navigator.clipboard.writeText(document.getElementById(button.dataset.copy).value)
     button.textContent = button.dataset.copied
     button.removeAttribute('aria-label')
+  })
+}
+
+// Both the floating panel and the no-JavaScript page use the same portal
+// conversation. Only the server knows which Mattermost channel to use.
+// cspell:words chatten henter
+const chatLog = document.querySelector('#chat-log')
+if (chatLog) {
+  const panel = chatLog.closest('#support-panel')
+  const widget = panel?.closest('.support-chat')
+  const launcher = widget?.querySelector('.support-launcher')
+  const form = document.querySelector('.chat-composer')
+  const input = form.elements.namedItem('message')
+  const send = form.querySelector('button[type="submit"]')
+  const status = panel?.querySelector('[role="status"]')
+  const da = document.documentElement.lang === 'da'
+  const headers = { 'X-Chat-Workspace': chatLog.dataset.binding }
+  const endpoint = widget?.dataset.endpoint ?? window.location.href
+  const choice = document.querySelector('#assistant-choice')
+  let pending
+  let timer
+  let revision = 0
+  let sending = false
+  let failed = false
+  let opener = launcher
+
+  const clearChat = () => {
+    revision++
+    window.clearTimeout(timer)
+    chatLog.replaceChildren()
+  }
+  const closeChat = () => {
+    clearChat()
+    panel.hidden = true
+    launcher.setAttribute('aria-expanded', 'false')
+    if (opener?.getClientRects().length) opener.focus()
+    else launcher.focus()
+  }
+  const stale = () => {
+    clearChat()
+    input.value = ''
+    input.disabled = send.disabled = true
+    chatLog.textContent = da ? 'Åbn chatten igen fra dit aktuelle arbejdsområde.' : 'Reopen chat from your current workspace.'
+    if (status) status.textContent = ''
+  }
+  const refresh = async () => {
+    window.clearTimeout(timer)
+    if (panel?.hidden || document.hidden || input.disabled || sending) return
+    const current = ++revision
+    try {
+      const response = await window.fetch(endpoint, { headers, cache: 'no-store', redirect: 'error' })
+      if (current !== revision) return
+      if ([401, 403, 404, 409].includes(response.status)) return stale()
+      if (!response.ok) throw new Error()
+      const doc = new window.DOMParser().parseFromString(await response.text(), 'text/html')
+      if (current !== revision) return
+      const next = doc.querySelector('#chat-log')
+      if (!next || next.dataset.binding !== chatLog.dataset.binding) return stale()
+      if (next.querySelector('[role="alert"]')) throw new Error()
+      if (status && !failed) status.textContent = ''
+      chatLog.dataset.thinking = next.dataset.thinking
+      if (next.innerHTML === chatLog.innerHTML) return
+      const atEnd = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 48
+      chatLog.replaceChildren(...next.childNodes)
+      if (atEnd) chatLog.scrollTop = chatLog.scrollHeight
+    } catch {
+      if (current !== revision) return
+      chatLog.textContent = da ? 'Chatten er ikke tilgængelig. Prøver igen…' : 'Chat unavailable. Retrying…'
+    } finally {
+      if (current === revision) timer = window.setTimeout(refresh, chatLog.dataset.thinking === 'true' ? 1000 : 10000)
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearChat()
+    else refresh()
+  })
+  window.addEventListener('pagehide', () => {
+    clearChat()
+    input.value = ''
+    if (panel) {
+      panel.hidden = true
+      launcher.setAttribute('aria-expanded', 'false')
+    }
+  })
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) refresh()
+  })
+
+  if (!panel) {
+    chatLog.scrollTop = chatLog.scrollHeight
+    timer = window.setTimeout(refresh, chatLog.dataset.thinking === 'true' ? 1000 : 10000)
+  } else {
+    const arrange = () => {
+      if (!input.value) input.value = da ? 'Jeg vil gerne aftale en samtale om ' : 'I’d like to arrange a call about '
+      input.focus()
+    }
+    const openChat = (source) => {
+      opener = source
+      panel.hidden = false
+      launcher.setAttribute('aria-expanded', 'true')
+      if (input.disabled) return stale()
+      if (!failed) status.textContent = da ? 'Henter beskeder…' : 'Loading messages…'
+      if (source.hasAttribute('data-call')) arrange()
+      else input.focus()
+      refresh()
+    }
+    for (const link of document.querySelectorAll('a[data-open-chat]')) {
+      link.addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || input.disabled) return
+        event.preventDefault()
+        if (menu) menu.open = false
+        openChat(link)
+      })
+    }
+    launcher.hidden = false
+    launcher.addEventListener('click', () => panel.hidden ? openChat(launcher) : closeChat())
+    panel.querySelector('[data-close]').addEventListener('click', closeChat)
+    panel.querySelector('[data-call]').addEventListener('click', arrange)
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !panel.hidden) closeChat()
+    })
+    const submit = async event => {
+      event.preventDefault()
+      const action = event.target === choice ? event.submitter?.value : ''
+      const text = input.value
+      if (sending || input.disabled || (event.target === choice ? !action : !text.trim())) return
+      sending = true
+      send.disabled = true
+      revision++
+      window.clearTimeout(timer)
+      try {
+        const body = new URLSearchParams(new FormData(form))
+        if (action) {
+          body.delete('message')
+          body.set('action', action)
+          body.set('ref', choice.elements.namedItem('ref').value)
+        }
+        // A manual retry of an interrupted request keeps its original receipt.
+        const key = action ? action + ':' + body.get('ref') : 'message:' + text
+        if (pending?.key !== key) pending = { key, nonce: crypto.randomUUID() }
+        body.set('nonce', pending.nonce)
+        const response = await window.fetch(form.action, { method: 'POST', headers, body, redirect: 'error' })
+        if ([401, 403, 404, 409].includes(response.status)) return stale()
+        if (response.status !== 204) throw new Error()
+        pending = undefined
+        if (!action && input.value === text) input.value = ''
+        failed = false
+        status.textContent = ''
+        if (!panel.hidden) input.focus()
+      } catch {
+        // Never retry an ambiguous send automatically.
+        failed = true
+        status.textContent = da ? 'Tjek samtalen, før du sender igen.' : 'Check the conversation before sending again.'
+      } finally {
+        sending = false
+        send.disabled = input.disabled
+        refresh()
+      }
+    }
+    form.addEventListener('submit', submit)
+    choice.addEventListener('submit', submit)
+  }
+}
+
+// The post reference stays in the URL fragment. Without JS the link still opens the archive.
+for (const post of document.querySelectorAll('#announcements [data-anchor]')) {
+  post.id = post.dataset.anchor
+  if (document.location.hash === '#' + post.id) post.focus()
+}
+
+// Save only the opaque dismissal key. The archive remains available in the menu.
+for (const banner of document.querySelectorAll('.announcement-banner')) {
+  const button = banner.querySelector('button')
+  const key = 'announcement:' + banner.dataset.dismiss
+  try {
+    if (window.localStorage.getItem(key)) {
+      banner.remove()
+      continue
+    }
+  } catch {
+    // When storage is disabled the close button still works for this page.
+  }
+  button.hidden = false
+  button.addEventListener('click', () => {
+    const next = banner.nextElementSibling?.querySelector('a') ?? document.querySelector('#main')
+    banner.remove()
+    next?.focus({ preventScroll: true })
+    try {
+      window.localStorage.setItem(key, '1')
+    } catch {
+      // Storage is optional.
+    }
   })
 }
