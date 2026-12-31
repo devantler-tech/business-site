@@ -42,7 +42,7 @@ func TestParseDeliveryApprovalFields(t *testing.T) {
 }
 
 func TestApprovedDeliveryRecordFromOperatorToSigner(t *testing.T) {
-	q := newQueueFixture(t)
+	q := workerQueueFixture(t)
 	flags := approvedDeliveryFlags()
 	setEligibilityFlags(t, q.browserFixture, flags)
 	if err := q.svc.LinkDeliveryProjects(`[{"repository":"` + fixtureRepository + `","origin":"https://bakery.example.com",
@@ -85,7 +85,6 @@ func TestApprovedDeliveryRecordFromOperatorToSigner(t *testing.T) {
 		t.Fatal("the fixture did not attach the customer reply to the lease")
 	}
 
-	q.site.Client().Jar = nil
 	pathFor := func(l *workLease) string {
 		return fmt.Sprintf("%s?worker=%s&item=%s&fence=%d&event=%d&pull=23", deliveryRecordPath, q.actor(t), l.Request, l.Fence, l.Event)
 	}
