@@ -114,24 +114,29 @@ test('the production package keeps its resized pictures between runs', () => {
 /** Only main can share pictures with every pull request and the queue, and CI on main never packages. */
 function assertSavedOnMain(w) {
   assert.deepEqual(w.on.push, { branches: ['main'] });
-  const { steps } = w.jobs.keep;
-  const step = action => steps.findIndex(s => s.uses?.startsWith(`actions/cache/${action}@`));
-  const [found, saved] = [step('restore'), step('save')];
-  const build = steps.findIndex(s => s.run === 'bash scripts/package-runtime.sh --release --production-template');
-  assert.ok(found >= 0 && found < build && build < saved, 'look first, then build, then save');
-  assert.equal(steps[found].with['lookup-only'], true);
+  assert.equal('pull_request' in w.on, false);
+  const { look, keep } = w.jobs;
+  const found = look.steps.find(s => s.uses?.startsWith('actions/cache/restore@'));
+  assert.equal(found?.with['lookup-only'], true);
+  assert.equal(look.outputs.saved, `\${{ steps.${found.id}.outputs.cache-hit }}`);
+  assert.equal(keep.needs, 'look');
+  assert.equal(keep.if, "${{ needs.look.outputs.saved != 'true' }}", 'build only when nothing is saved');
+  const build = keep.steps.findIndex(s => s.run === 'bash scripts/package-runtime.sh --release --production-template');
+  const saved = keep.steps.at(-1);
+  assert.ok(build >= 0 && build < keep.steps.length - 1 && saved.uses?.startsWith('actions/cache/save@'), 'build, then save');
   const ci = workflow.jobs['test-production-runtime'].steps.find(s => s.uses?.startsWith('actions/cache@')).with;
-  for (const { with: { path: folders, key } } of [steps[found], steps[saved]]) {
+  for (const { with: { path: folders, key } } of [found, saved]) {
     assert.deepEqual({ folders, key }, { folders: ci.path, key: ci.key }, 'CI looks for these pictures under another name');
   }
-  for (const s of steps.slice(found + 1)) assert.equal(s.if, `steps.${steps[found].id}.outputs.cache-hit != 'true'`);
 }
 
 test('main saves the resized pictures that CI reads', () => {
   const keep = load(readFileSync('.github/workflows/keep-resized-pictures.yaml', 'utf8'));
   assertSavedOnMain(keep);
   for (const mutate of [
-    w => { w.on = { pull_request: null }; },
+    w => { w.on.pull_request = null; },
+    w => { w.jobs.look.steps.at(-1).with.key = 'resized-pictures'; },
+    w => { delete w.jobs.keep.if; },
     w => { w.jobs.keep.steps.at(-1).with.key = 'resized-pictures'; },
     w => { w.jobs.keep.steps.at(-1).with.path = 'node_modules/.cache/content-images'; },
     w => { w.jobs.keep.steps.pop(); },
