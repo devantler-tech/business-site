@@ -247,7 +247,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
  ) handoff(pending)
  WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator'
   AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7))
- AND ($3='' OR q.id=$3)
+ AND ($3='' OR q.id=$3) AND ($3<>'' OR NOT `+suggestionFeature+`)
  AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C"))
  AND ($3<>'' OR $11<>'' OR (inbox.archived OR c.request_id IS NOT NULL AND o.id IS NULL)=$14
    OR NOT $14 AND (inbox.needs_answer OR handoff.pending))
@@ -422,7 +422,9 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		}
 	}
 	if id != "" && rows[0].ProjectOrder != "" {
-		page.CanFinishFeature = proposalsEnabled && rows[0].Closed == nil
+		// Stop and delivery reviews still link to this detail. A queued
+		// suggestion never uses the ordinary feature completion form.
+		page.CanFinishFeature = proposalsEnabled && rows[0].Closed == nil && !rows[0].suggestion
 		page.Boundary = ""
 		proposalsEnabled, sharingEnabled, acceptanceEnabled, billingEnabled = false, false, false, false
 		workEnabled, includedEnabled, hostingEnabled = false, false, false
@@ -570,10 +572,17 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		} else if len(page.Questions.Open()) > 0 {
 			page.CanFinishFeature = false
 		}
+		if page.OfferOrdered() && rows[0].ProjectOrder == "" && b.foundation.suggestionsReady(r.Context()) {
+			page.Suggestions, err = b.foundation.readSuggestions(r.Context(), p, id)
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 	}
 	domainEnabled := page.Order != nil && p.viewer == nil && b.foundation.hostedDomainReady(r.Context())
 	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 ||
-		len(page.Deliveries) > 0 || len(page.Questions.Rows) > 0 || len(page.InboxStops) > 0 ||
+		len(page.Deliveries) > 0 || len(page.Questions.Rows) > 0 || len(page.InboxStops) > 0 || page.Suggestions.Visible() || page.Applications.Choices ||
 		page.Detail && b.foundation.canAnswerWork(p) && b.foundation.workQueueReady(r.Context()) {
 		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled)
 		return
@@ -744,9 +753,10 @@ type triagePageData struct {
 	ProjectAction  *projectAction
 	LastHostingDay string
 	pageData
-	Deliveries []deliveryView
-	Questions  questionHistory
-	InboxStops []inboxStop
+	Deliveries  []deliveryView
+	Questions   questionHistory
+	Suggestions suggestionPanel
+	InboxStops  []inboxStop
 	triageListQuery
 	ProjectList       bool
 	NewProject        bool

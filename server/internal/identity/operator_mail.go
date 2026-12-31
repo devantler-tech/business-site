@@ -75,6 +75,7 @@ func (s *Foundation) EnableOperatorMail(to string) error {
 // about the requests of customers who opened a workspace themselves.
 var queueOperatorMail = `INSERT INTO portal_operator_mails(kind,request_id,version)
  SELECT 'request',q.id,0 FROM portal_requests q WHERE NOT q.started_by_operator AND q.submitted_at>clock_timestamp()-interval '7 days' AND NOT ` + newCustomer("q.client_id") + `
+ AND NOT ` + suggestionFeature + `
  AND NOT EXISTS (SELECT 1 FROM portal_operator_mails m WHERE m.kind='new-customer' AND m.request_id=q.id)
  UNION ALL
  SELECT 'accepted',request_id,proposal_version FROM portal_proposal_acceptances WHERE recorded_at>clock_timestamp()-interval '7 days'

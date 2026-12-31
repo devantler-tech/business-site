@@ -10,6 +10,7 @@ import (
 func TestOperatorRequestWaitTimingMigration(t *testing.T) {
 	runtime, owner := fixtureDB(t), migrationDB(t)
 	ctx := t.Context()
+	rewindSuggestionsFixture(t, owner)
 	rewindOperatorRequestWaitTiming(t, owner)
 	const workspace = "fictional-wait-workspace"
 	const issuer, operator, customer = "https://fictional.example.invalid", "wait-operator", "wait-customer"

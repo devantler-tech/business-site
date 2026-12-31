@@ -91,7 +91,7 @@ func lockProposalClient(ctx context.Context, tx pgx.Tx, p Principal, id string) 
 		}
 		return "", errTriageStorage
 	}
-	if err := tx.QueryRow(ctx, `SELECT client_id FROM portal_requests WHERE id=$1`, id).Scan(&client); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT client_id FROM portal_requests q WHERE id=$1 AND NOT `+suggestionFeature, id).Scan(&client); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", err
 		}

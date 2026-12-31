@@ -719,7 +719,7 @@ bash ../scripts/check-portal-quality.sh
 GOTOOLCHAIN=local go test -race ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Use bash with pipefail so tee cannot hide a failing Go process.
 set -o pipefail
-core_exclusions='^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
+core_exclusions='^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Suggestion|Automatic|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
 core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff'
 core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress'
 core_exclusions+='|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail'
@@ -737,6 +737,9 @@ GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -coun
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-work-reviews.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkReview' | tee test-work-reviews.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' -skip '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-leases.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-lease-claims.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-lease-claims.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion' -skip '^TestSuggestion(Lease|Retention)' | tee test-suggestions.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-suggestion-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion(Lease|Retention)' | tee test-suggestion-leases.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-automatic-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAutomatic' | tee test-automatic-suggestions.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(HostedWebsite|Private|Sharing|Website)' | tee test-private.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval|CardPace)' | tee test-retention.jsonl
@@ -756,15 +759,15 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 The Go database tests and explicit trial-host integration run independently of Node.
 The complete ordinary-suite evidence check uses the Node 26 version in
 [`.node-version`](../.node-version).
-The ordinary suite runs nineteen complementary module-wide cohorts covering core,
-orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work reviews, work leases, lease claims, private access with customer websites, agreements and billing evidence, privacy retention,
+The ordinary suite runs twenty-two complementary module-wide cohorts covering core,
+orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work reviews, work leases, lease claims, suggestions, suggestion tasks, automatic suggestions, private access with customer websites, agreements and billing evidence, privacy retention,
 operator, operator requests and offers, contact and migration, journeys, the identity broker and the project lifecycle.
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
 It runs packages one at a time with the same 90-second deadline per package.
 Only the inventory command compiles packages in parallel: it lists the tests without running them.
 
-In CI, the identity job verifies core runtime behavior. The flows job uses six
+In CI, the identity job verifies core runtime behavior. The flows job uses seven
 independent runners with separate disposable databases and ten-minute budgets.
 Each group runs in its own process.
 
@@ -785,6 +788,8 @@ from the same attempt.
   and all `TestWorkReview` tests in `work-reviews`. It runs `lease-claims` for `TestWorkLease`
   names followed by `Calls`, `Claim`, `Delivery` or `Storage`. It also checks the project lifecycle
   covering delivery, order endings, hosting and news.
+- `suggestions` runs all `TestSuggestion` tests. Those for tasks, notices and deletion run in `suggestion-leases`.
+  All `TestAutomatic` tests run in `automatic-suggestions`.
 
 The identity, billing and orders job summaries show the identity package time
 for core, broker and project lifecycle respectively against a 60-second target.

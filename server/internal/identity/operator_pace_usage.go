@@ -125,9 +125,9 @@ func paceUsageTotals(delivery bool) string {
  ), feature_activity AS (
  SELECT count(*) FILTER (WHERE c.finished AND c.closed_at >= p.starts_at) AS finished,
    count(*) FILTER (WHERE c.request_id IS NULL) AS outstanding
- FROM portal_requests r CROSS JOIN feature_period p
- LEFT JOIN LATERAL ` + requestClosures(delivery, true) + ` c ON (c.request_id,c.client_id)=(r.id,r.client_id) AND c.closed_at < p.cutoff
- WHERE r.client_id=$2 AND r.project_order_id IS NOT NULL AND r.submitted_at < p.cutoff
+ FROM portal_requests q CROSS JOIN feature_period p
+ LEFT JOIN LATERAL ` + requestClosures(delivery, true) + ` c ON (c.request_id,c.client_id)=(q.id,q.client_id) AND c.closed_at < p.cutoff
+ WHERE q.client_id=$2 AND q.project_order_id IS NOT NULL AND q.submitted_at < p.cutoff AND NOT ` + suggestionFeature + `
  )
  SELECT COALESCE((SELECT worked FROM public.portal_work_time($1) WHERE client_id=$2 AND class='pace'),0),
   COALESCE((SELECT sum(pace) FROM eligible),0),

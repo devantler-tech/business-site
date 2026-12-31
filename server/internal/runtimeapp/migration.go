@@ -40,7 +40,7 @@ func MigrateDatabase(ctx context.Context, filename, runtimeRole string, projecte
 			return identity.MigrateWithRuntimeRole(ctx, pool, runtimeRole)
 		}
 	}
-	if !identity.DeliveryVersionsReady() || !migrationRoleAllowed(ctx, pool, false) || migrate(ctx, pool) != nil || !migrationRoleAllowed(ctx, pool, true) || identity.CheckMembershipRecorder(ctx, pool) != nil {
+	if !identity.DeliveryVersionsReady() || !identity.SuggestionVersionsReady() || !migrationRoleAllowed(ctx, pool, false) || migrate(ctx, pool) != nil || !migrationRoleAllowed(ctx, pool, true) || identity.CheckMembershipRecorder(ctx, pool) != nil {
 		return ErrMigration
 	}
 	return nil
@@ -168,7 +168,7 @@ func migrationRoleAllowed(ctx context.Context, pool *pgxpool.Pool, complete bool
  AND NOT EXISTS (SELECT 1 FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND starts_with(p.proname,'portal_') AND p.proowner<>r.oid)
  AND (NOT $1::boolean OR (
    SELECT bool_and(c.oid IS NOT NULL AND c.relowner=r.oid AND c.relkind='r')
-   FROM unnest(ARRAY['portal_delivery_checks','portal_delivery_answers','portal_work_notices','portal_question_drafts','portal_question_reviews','portal_work_replies','portal_work_pauses','portal_agent_mails','portal_project_archives','portal_workspace_archives','portal_project_titles']) managed(name)
+   FROM unnest(ARRAY['portal_delivery_checks','portal_delivery_answers','portal_work_notices','portal_question_drafts','portal_question_reviews','portal_work_replies','portal_work_pauses','portal_agent_mails','portal_project_archives','portal_workspace_archives','portal_project_titles','portal_suggestion_events']) managed(name)
    LEFT JOIN pg_class c ON c.relname=managed.name AND c.relnamespace='public'::regnamespace))
  AND (NOT $1::boolean OR (
    SELECT bool_and(c.oid IS NOT NULL AND c.relowner=r.oid AND c.relkind IN ('r','p'))

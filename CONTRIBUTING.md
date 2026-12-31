@@ -65,6 +65,25 @@ stable key for the application. An operator must add the repository to the porta
 policy if it is missing. Once registration is enabled, the next successful read starts
 registration from the merged declaration.
 
+For every new company application with Pace, include both choices. Use the same
+entry on the next read to change either choice. The example uses a made up site.
+
+```yaml
+applications:
+  - key: atlas-guide
+    title: Atlas guide
+    product: website
+    address: https://atlas.example.invalid/
+    pace: pace-slow
+    suggestions:
+      enabled: true
+      goLive: automatic
+```
+
+Set `goLive: ask` to see each change before it goes live. Set `enabled: false`
+and leave out `goLive` to stop suggestions. These settings apply only to a
+company registration. Leave the release switches off until approval.
+
 Follow the [manifest fields and operator checks](server/BILLING.md#our-own-applications).
 The [KHoist declaration](https://github.com/devantler-tech/khoist/blob/main/.github/devantler-tech.yaml)
 is a working example of the file format.

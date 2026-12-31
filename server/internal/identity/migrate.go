@@ -861,6 +861,10 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + editCalls,
 	"SELECT ON portal_project_titles",
 	"SELECT ON " + archiveTables,
+	"EXECUTE ON FUNCTION " + suggestionCalls,
+	"EXECUTE ON FUNCTION " + automaticCalls,
+	"EXECUTE ON FUNCTION " + applicationAuthority,
+	"SELECT,INSERT ON portal_suggestion_events",
 	"EXECUTE ON FUNCTION " + paceReleaseFunctions,
 	"EXECUTE ON FUNCTION " + orderWorkStartFunction,
 	"EXECUTE ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction,
@@ -931,6 +935,8 @@ var workLeaseFunctions = []string{
 	deliveryEventWriter,
 	questionRelease,
 	cleanupOperator,
+	suggestionFunding,
+	applicationBudget,
 	"public.portal_assign_work_lease_fence()",
 	"public.portal_require_active_work_lease()",
 	"public.portal_validate_work_lease_selection()",
@@ -956,6 +962,8 @@ var workLeaseFunctions = []string{
 var ownerOnlyFunctions = slices.Concat(workLeaseFunctions, deletionInternals, []string{
 	"public.portal_project_inventory_v165()",
 	"public.portal_require_revision_author()",
+	"public.portal_suggestion_pending(text)",
+	"public.portal_suggestions_closed()",
 	completedOperatorWaitsFunction,
 })
 
@@ -1059,6 +1067,13 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
+	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration())
+}
+
+// SuggestionVersionsReady checks that suggestions follow the version that shows customers their stored content.
+func SuggestionVersionsReady() bool { return len(beforeSuggestions()) == 168 }
+
+func beforeSuggestions() []string {
 	return append(beforeArchives(), archiveMigration(), projectDeletionSchema, editMigration(), operatorRequestWaitTimingSchema, customerProjectContentSchema)
 }
 
@@ -1177,6 +1192,10 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION " + editCalls + " FROM " + grantee,
 		"REVOKE ALL ON portal_project_titles FROM " + grantee,
 		"REVOKE ALL ON " + archiveTables + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + suggestionCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + automaticCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + applicationAuthority + " FROM " + grantee,
+		"REVOKE ALL ON portal_suggestion_events FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReleaseFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + orderWorkStartFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction + " FROM " + grantee,
