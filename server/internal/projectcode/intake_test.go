@@ -78,7 +78,7 @@ func TestIntakeRefusesNames(t *testing.T) {
 		"./index.html":           IntakeName,
 		`site\index.html`:        IntakeName,
 		"index.html:hidden":      IntakeName,
-		"index.html ":            IntakeName,
+		"index.html" + " ":      IntakeName,
 		"folder./index.html":     IntakeName,
 		"fil\x91.html":           IntakeName,
 		"fil\u202elmth.html":     IntakeName,
