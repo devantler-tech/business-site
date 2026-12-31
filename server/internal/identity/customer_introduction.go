@@ -121,14 +121,6 @@ const customerUnknown = `SELECT $1<>$2
  AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=$1)
  AND NOT EXISTS (SELECT 1 FROM portal_internal_funding_workspaces i WHERE i.workspace_id=$1)`
 
-// introductionMonths is how long the answers of somebody who never ordered stay after their
-// latest request. An email that led to no agreement is kept as long.
-const introductionMonths = 6
-
-const deleteOldIntroductions = `DELETE FROM portal_customer_introductions n WHERE n.answered_at<=$1
- AND NOT EXISTS (SELECT 1 FROM portal_requests q WHERE q.client_id=n.client_id AND q.submitted_at>$1)
- AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=n.client_id)`
-
 // introductionNeeded reports whether a request from this client waits for the answers. It asks
 // the store nothing while the setting is off. A setting that can't be read stops only the
 // customers who have not answered.

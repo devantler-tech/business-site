@@ -1489,11 +1489,3 @@ also removes its row, both for an early deletion and at the end of the retention
 time. The migration asks nobody anything: the question follows
 `portal-customer-introduction`, which is off. Rerun the grant job, and check that
 startup refuses a missing grant and an extra one. An older runtime ignores the table.
-
-## v175 allows the email about a declined project
-
-Apply after v174 on the portal database and before deploying the runtime.
-`portal_progress_mails` also accepts the kind `project-declined`, with one fixed event far below
-the revision of any domain, so a project has at most one. No row is changed and no grant is new.
-Nothing queues the email until `portal-customer-introduction` is on. An older runtime never
-reads the new kind.
