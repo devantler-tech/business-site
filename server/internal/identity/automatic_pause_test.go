@@ -34,6 +34,27 @@ func TestAutomaticLeaseDeliveryUndoWhenUnpaid(t *testing.T) {
 	}
 }
 
+// There is no website left to change once hosting has ended.
+func TestAutomaticLeaseUndoIsOfferedDuringHosting(t *testing.T) {
+	r, p := newSuggestion(t)
+	automaticSuggestion(t, r, p)
+	suggestionCustomer(r.browserFixture, p)
+	offered := func() bool {
+		section := suggestionSection(t, r.browserFixture, progressCustomerPath, "en")
+		if !strings.Contains(section, "This suggestion went live automatically.") {
+			t.Fatal("the published suggestion is missing")
+		}
+		return strings.Contains(section, `value="undo"`)
+	}
+	if !offered() {
+		t.Fatal("undo is missing during hosting")
+	}
+	fixtureExec(t, r.owner, `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())-interval '1 month','stripe' FROM portal_orders`)
+	if offered() {
+		t.Fatal("undo is offered after hosting ended")
+	}
+}
+
 func TestAPausedAutomaticChoiceStaysVisible(t *testing.T) {
 	r, p := newSuggestion(t)
 	b := r.browserFixture

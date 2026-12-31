@@ -1374,7 +1374,7 @@
         <p><a href="{{.URL}}" rel="noreferrer">{{if $da}}Se den nye funktion{{else}}See the new feature{{end}}</a></p>
         {{if and .Automatic .WorkEvent}}
         <p>{{if eq $.Suggestions.Focus .WorkEvent}}<span id="undo"></span>{{end}}{{if $da}}Forslaget er offentliggjort automatisk.{{else}}This suggestion went live automatically.{{end}}</p>
-        {{if $.Suggestions.Owner}}
+        {{if $.Suggestions.CanUndo}}
         <form class="request-form" method="post" action="{{root}}/requests/{{$.Request.ID}}/progress-answer">
           {{template "suggestion-fields" $}}
           <input type="hidden" name="details" value="{{.WorkEvent}}">
