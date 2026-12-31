@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { checkLivePricingResults, handleLivePricingRequest } from "../web/tests/check-live-mobile-pricing.mjs";
+import { handleLiveCaptureRequest, liveSiteOrigin } from "../web/tests/live-public-capture.mjs";
 
 function pricingCaptures() {
   return ["en", "da"].flatMap(locale => ["light", "dark"].map(colorScheme => ({
@@ -38,17 +39,23 @@ test("the live result needs four matching versioned views with a readable first 
 });
 
 const homepage = "https://devantler.tech/da/";
-async function routeRequest({ url = homepage, method = "GET", navigation = true, status = 200 } = {}) {
+async function routeRequest({ url = homepage, method = "GET", navigation = true, status = 200, fetchError = false } = {}, pages) {
   const calls = [];
   const failures = [];
   const response = { status: () => status, ok: () => status >= 200 && status < 300 };
   const route = {
     request: () => ({ url: () => url, method: () => method, isNavigationRequest: () => navigation }),
-    fetch: async options => { assert.equal(options.maxRedirects, 0); calls.push("fetch"); return response; },
+    fetch: async options => {
+      assert.deepEqual(options, { maxRedirects: 0, timeout: 15000 });
+      calls.push("fetch");
+      if (fetchError) throw new Error("fixture fetch failed");
+      return response;
+    },
     fulfill: async options => { assert.equal(options.response, response); calls.push("fulfill"); },
     abort: async () => { calls.push("abort"); },
   };
-  await handleLivePricingRequest(route, homepage, failures);
+  if (pages === undefined) await handleLivePricingRequest(route, homepage, failures);
+  else await handleLiveCaptureRequest(route, pages, failures);
   return { calls, failures };
 }
 
@@ -69,4 +76,35 @@ test("live routing only fetches the fixed homepage and public assets with read-o
 test("live routing refuses redirects and reports unsuccessful responses", async () => {
   assert.deepEqual(await routeRequest({ status: 302 }), { calls: ["fetch", "abort"], failures: ["/da/ returned HTTP 302"] });
   assert.deepEqual(await routeRequest({ status: 404 }), { calls: ["fetch", "fulfill"], failures: ["/da/ returned HTTP 404"] });
+  assert.deepEqual(await routeRequest({ fetchError: true }), { calls: ["fetch", "abort"], failures: ["/da/ could not be fetched"] });
+});
+
+test("shared live routing allows only the exact supplied navigation URLs and public assets", async () => {
+  const pages = ["/da/", "/da/integrations/", "/da/integrations/example/"].map(path => `${liveSiteOrigin}${path}`);
+  const offer = pages[1];
+  const example = pages[2];
+  const allowed = { calls: ["fetch", "fulfill"], failures: [] };
+  const denied = { calls: ["abort"], failures: [] };
+  assert.equal(liveSiteOrigin, "https://devantler.tech");
+  for (const url of pages) assert.deepEqual(await routeRequest({ url }, pages), allowed, url);
+  for (const path of ["/_app/immutable/theme.js", "/_astro/font.woff2", "/favicon.png"])
+    assert.deepEqual(await routeRequest({ url: `${liveSiteOrigin}${path}`, navigation: false, method: "HEAD" }, pages), allowed, path);
+  for (const input of [
+    { url: `${liveSiteOrigin}/integrations/` },
+    { url: offer.slice(0, -1) },
+    { url: `${example}other/` },
+    { url: `${example}?preview=1` },
+    { url: `${example}#worked-example` },
+    { url: example, navigation: false },
+    { url: `${offer}__data.json`, navigation: false },
+    { url: `${liveSiteOrigin}/favicon.png` },
+    { url: offer, method: "POST" },
+    { url: `${liveSiteOrigin}/_app/immutable/theme.js`, navigation: false, method: "DELETE" },
+    { url: "https://example.invalid/_astro/font.woff2", navigation: false },
+  ]) assert.deepEqual(await routeRequest(input, pages), denied, JSON.stringify(input));
+
+  const external = "https://example.invalid/da/integrations/";
+  assert.deepEqual(await routeRequest({ url: external }, [...pages, external]), denied);
+  assert.deepEqual(await routeRequest({ url: example, status: 307 }, pages),
+    { calls: ["fetch", "abort"], failures: ["/da/integrations/example/ returned HTTP 307"] });
 });

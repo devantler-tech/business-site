@@ -3,31 +3,14 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { consentStorageKey } from "../../src/components/business/visitor-statistics.ts";
+import { handleLiveCaptureRequest, liveSiteOrigin, newLiveCaptureContext } from "./live-public-capture.mjs";
 import { checkMobilePricing, measureMobilePricing, mobilePricingViewport } from "./mobile-pricing.mjs";
 
-const origin = "https://devantler.tech";
-const homepages = { en: `${origin}/`, da: `${origin}/da/` };
+const homepages = { en: `${liveSiteOrigin}/`, da: `${liveSiteOrigin}/da/` };
 
 /** @param {import("playwright-core").Route} route @param {string} homepage @param {string[]} failures */
 export async function handleLivePricingRequest(route, homepage, failures) {
-  const request = route.request();
-  const url = new URL(request.url());
-  const asset = url.pathname.startsWith("/_app/immutable/") || url.pathname.startsWith("/_astro/") || url.pathname === "/favicon.png";
-  const allowed = request.isNavigationRequest() ? url.href === homepage : asset;
-  if (url.origin !== origin || url.username || url.password || !["GET", "HEAD"].includes(request.method()) || !allowed) return route.abort();
-
-  let response;
-  try {
-    // Playwright routing sees only the first URL in a redirect chain. Fetch just that URL.
-    response = await route.fetch({ maxRedirects: 0, timeout: 15000 });
-  } catch {
-    failures.push(`${url.pathname} could not be fetched`);
-    return route.abort();
-  }
-  const status = response.status();
-  if (!response.ok()) failures.push(`${url.pathname} returned HTTP ${status}`);
-  if (status >= 300 && status < 400) return route.abort();
-  return route.fulfill({ response });
+  return handleLiveCaptureRequest(route, [homepage], failures);
 }
 
 /** @typedef {{label: string, colorScheme: string, version: string, view: Awaited<ReturnType<typeof measureMobilePricing>>}} PricingCapture */
@@ -55,13 +38,10 @@ async function captureLivePricing(directory) {
     for (const [locale, homepage] of Object.entries(homepages)) {
       for (const colorScheme of /** @type {const} */ (["light", "dark"])) {
         const label = `${locale}-${colorScheme}`;
-        const context = await browser.newContext({ viewport: mobilePricingViewport, colorScheme, serviceWorkers: "block" });
+        /** @type {string[]} */
+        const failures = [];
+        const context = await newLiveCaptureContext(browser, { viewport: mobilePricingViewport, colorScheme }, [homepage], failures);
         try {
-          context.setDefaultTimeout(10000);
-          /** @type {string[]} */
-          const failures = [];
-          await context.route("**/*", route => handleLivePricingRequest(route, homepage, failures));
-          await context.routeWebSocket("**/*", socket => socket.close());
           const page = await context.newPage();
           const response = await page.goto(homepage);
           assert.ok(response?.ok(), `${label} homepage returned HTTP ${response?.status() ?? "unknown"}`);
