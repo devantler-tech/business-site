@@ -34,13 +34,9 @@ func (w workspaceDeletionProject) Link(lang string) string {
 
 func (b *browser) removeProjects(w http.ResponseWriter, r *http.Request) {
 	status, result := b.operatorCall(r, "projects.remove", func(ctx context.Context, client string) ([]byte, error) {
-		actor := humanOperatorAuthority(ctx)
-		if actor == nil || actor.principal.viewer != nil || !b.foundation.triageReady(ctx) {
-			return nil, ErrDenied
-		}
-		ids, action, ok := projectSelection(r)
-		if !ok || (action != "review" && action != "delete") {
-			return nil, errOperatorInput
+		actor, ids, action, err := b.projectDecision(ctx, r, "review", "delete")
+		if err != nil {
+			return nil, err
 		}
 		page := triagePageData{pageData: b.operatorData(r, "triage", client)}
 		page.Title = page.Words("Check what will be deleted", "Tjek hvad der bliver slettet")

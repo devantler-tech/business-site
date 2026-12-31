@@ -53,12 +53,12 @@ func (b *browser) purgeClosedWorkspace(ctx context.Context, r *http.Request) (an
 	if err != nil {
 		return nil, errOperatorInput
 	}
+	setOperatorTarget(ctx, workspace)
 	tx, err := b.foundation.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	setOperatorTarget(ctx, workspace)
 	selection, token, err := b.workspaceDeletionProjects(ctx, tx, workspace)
 	if err != nil {
 		return nil, err
