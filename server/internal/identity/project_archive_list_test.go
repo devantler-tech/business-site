@@ -131,6 +131,26 @@ func TestRetentionArchivedProjectHidesActivityButKeepsItsHistory(t *testing.T) {
 	}
 }
 
+// An agent can stop on work that a customer reopened after the project was closed.
+func TestRetentionStopAfterClosingNeedsAnAnswer(t *testing.T) {
+	r := newReport(t, false)
+	id := r.review(t, "Please fix the missing link.", "fix", "legal")
+	setEligibilityFlags(t, r.browserFixture, without(agentHistoryFlags(), "portal-agent-activity"))
+	fixtureExec(t, r.owner, archiveListedProject, proposalRequestID)
+	stops := func(want int) {
+		t.Helper()
+		items, err := r.svc.readInboxStops(t.Context(), r.operator)
+		if err != nil || len(items) != want || want == 1 && items[0].Request != id {
+			t.Errorf("found %+v, want %d stops: %v", items, want, err)
+		}
+	}
+	stops(0)
+	// The request is older than the closing and its latest stop is newer.
+	fixtureExec(t, r.owner, `UPDATE portal_requests SET submitted_at=submitted_at-interval '3 hours' WHERE id=$1`, id)
+	fixtureExec(t, r.owner, `UPDATE portal_project_archives SET closed_at=closed_at-interval '1 hour'`)
+	stops(1)
+}
+
 func maintenanceOperator(t *testing.T, q *queueFixture) Principal {
 	t.Helper()
 	activityOperator(t, q.browserFixture)
