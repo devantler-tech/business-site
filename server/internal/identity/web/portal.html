@@ -6,6 +6,7 @@
 {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
 {{if eq .Kind `appointments`}}
+{{if .ClientTasks.ChatBinding}}<p>{{template "arrange-call" .}}</p>{{end -}}
 {{if .AppointmentBookingEnabled}}<p><a class="button" href="{{root}}/appointments/new?lang={{.Lang}}">{{$.Words `Book an introduction` `Book en indledende samtale`}}</a></p>{{end -}}
 {{if .UpcomingAppointments}}
 <ol class="request-list" role="list" aria-label="{{$.Words `Upcoming appointments` `Kommende aftaler`}}">
@@ -43,6 +44,7 @@
 {{end}}
 {{if .AppointmentsLimited}}<p>{{$.Words `Showing 20 appointments.` `Viser 20 aftaler.`}}</p>{{end}}
 {{else if eq .Kind `appointment-booking`}}
+{{if .ClientTasks.ChatBinding}}<p>{{template "arrange-call" .}}</p>{{end -}}
 {{template "appointment-week-toolbar" .}}
 <details class="booking-date-jump">
 <summary>{{$.Words `Jump to date` `Gå til dato`}}</summary>
@@ -245,6 +247,10 @@
   {{$single := .SingleProject -}}
   <h1>{{if $single}}{{$single.Title}}{{else if .OtherRequests}}{{.Words "Your projects" "Dine projekter"}}{{else}}{{.Title}}{{end}}</h1>
   {{template "client-workspace-name" .}}
+  {{if .ClientTasks.ChatBinding}}<div class="workspace-actions">
+    <a class="button" data-open-chat href="{{root}}/chat?lang={{.Lang}}">{{.Words "Chat with me" "Chat med mig"}}</a>
+    {{template "arrange-call" .}}
+  </div>{{end -}}
   {{with .NextOffer -}}
   <section class="project-next">
     <div><h2>{{if $single}}{{$single.Stage}}{{else}}{{.Title}}{{end}}</h2></div>
@@ -299,7 +305,7 @@
 </div>{{end}}{{define "client-workspace-name"}}<p class="client-workspace">{{.Words "Workspace" "Arbejdsområde"}} <strong>{{.Client}}</strong></p>{{end}}
 
 {{define "portal-head"}}<html lang="{{.Lang}}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`) (eq .Kind `github-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`) (eq .Kind `github-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css">{{if .ClientTasks.ChatBinding}}<link rel="stylesheet" href="{{root}}/assets/chat.css">{{end}}</head>
 <body>{{end}}
 
 {{define "appointment-time"}}<div><strong>{{.Service}}</strong>
@@ -406,10 +412,19 @@
     <button class="operator-secondary" type="submit">{{if eq .Lang "da"}}Tilbage til din operatørportal{{else}}Return to operator workspace{{end}}</button>
   </form>
 </div>
-{{end}}{{template "client-task-navigation" .}}{{end}}{{define "client-task-navigation"}}{{$nav := .ClientTasks}}{{if $nav.Area}}<nav class="client-task-navigation" id="workspace-menu" aria-label="{{.Words `Workspace` `Arbejdsområde`}}">
+{{end}}{{/* cspell:words aftal besked chatten meddelelse meddelelser */}}{{if .ClientTasks.Banners}}<aside class="announcement-banners" aria-label="{{.Words `Announcements` `Meddelelser`}}">
+{{range .ClientTasks.Banners}}<div class="announcement-banner" data-dismiss="{{.Dismiss}}">
+  <a href="{{root}}/announcements?lang={{$.Lang}}#post-{{.ID}}"><strong>{{$.Words "News" "Nyt"}}</strong> <span>{{.Text}}</span><span aria-hidden="true">→</span></a>
+  <button type="button" hidden aria-label="{{$.Words `Dismiss announcement` `Luk meddelelse`}}">×</button>
+</div>{{end}}</aside>{{end -}}
+{{template "client-task-navigation" .}}{{end}}{{define "client-task-navigation"}}{{$nav := .ClientTasks}}{{if $nav.Area}}<nav class="client-task-navigation" id="workspace-menu" aria-label="{{.Words `Workspace` `Arbejdsområde`}}">
   <a class="client-task-link" href="{{root}}/?lang={{.Lang}}" aria-current="{{if eq $nav.Area `home`}}page{{else}}false{{end}}">{{.Words "Home" "Hjem"}}</a>
   {{if $nav.Requests}}<a class="client-task-link" href="{{root}}/requests?lang={{.Lang}}" aria-current="{{if eq $nav.Area `requests`}}{{$nav.Current}}{{else}}false{{end}}">{{.Words "Projects" "Projekter"}}</a>
   <a class="client-task-link" href="{{root}}/requests?lang={{.Lang}}&amp;view=payments" aria-current="{{if eq $nav.Area `payments`}}page{{else}}false{{end}}">{{.Words "Payments" "Betalinger"}}</a>{{end}}
+  {{if $nav.ChatBinding}}
+  <a class="client-task-link" data-open-chat href="{{root}}/chat?lang={{.Lang}}" aria-current="{{if eq $nav.Area `chat`}}page{{else}}false{{end}}">{{.Words "Chat" "Chat"}}</a>
+  <a class="client-task-link" href="{{root}}/announcements?lang={{.Lang}}" aria-current="{{if eq $nav.Area `announcements`}}page{{else}}false{{end}}">{{.Words "Announcements" "Meddelelser"}}</a>
+  {{end -}}
   {{if $nav.Appointments}}<a class="client-task-link" href="{{root}}/appointments?lang={{.Lang}}" aria-current="{{if eq $nav.Area `appointments`}}{{$nav.Current}}{{else}}false{{end}}">{{.Words "Meetings" "Møder"}}</a>{{end}}
   <a class="client-task-link" href="{{root}}/contact?lang={{.Lang}}" aria-current="{{if eq $nav.Area `contact`}}{{$nav.Current}}{{else}}false{{end}}">{{.Words "Account" "Konto"}}</a>
   {{if $nav.Workspaces}}<a class="client-task-link client-workspaces-link" href="{{root}}/workspaces?lang={{.Lang}}" aria-current="{{if eq $nav.Area `workspaces`}}page{{else}}false{{end}}">{{.Words "Workspaces" "Arbejdsområder"}}</a>{{end}}
@@ -459,6 +474,7 @@
     {{template "trustpilot-link" .}}
   </nav>
 </footer>
+{{if and .ClientTasks.ChatBinding .CSRF (ne .Kind "chat") (not .CompanyClient) (not .OperatorMenu)}}{{template "floating-chat" .}}{{end -}}
 <script src="{{root}}/assets/portal.js" defer></script>
 </body></html>{{end}}
 {{define "unsent-texts" -}}
@@ -472,3 +488,38 @@
 {{define "trustpilot-link" -}}
 <a class="trustpilot-link" href="/trustpilot/" rel="noreferrer"><span>{{if eq .Lang `da`}}Anmeldelser på{{else}}Reviews on{{end}} <strong>Trustpilot</strong></span><span class="trustpilot-link-arrow" aria-hidden="true">↗</span></a>
 {{- end -}}
+{{define "arrange-call"}}<a data-open-chat data-call href="{{root}}/chat?lang={{.Lang}}&amp;call=1#message">{{.Words "Arrange a call in chat" "Aftal en samtale i chatten"}}</a>{{end -}}
+{{define "floating-chat"}}
+<div class="support-chat" data-workspace="{{.ClientTasks.ChatBinding}}" data-endpoint="{{root}}/chat?lang={{.Lang}}">
+  <button type="button" class="support-launcher" aria-expanded="false" aria-controls="support-panel" aria-label="{{.Words `Chat with Nikolai` `Chat med Nikolai`}}" hidden>
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path stroke-linejoin="round" d="M21 11.5a8.6 8.6 0 0 1-9 8.5 10 10 0 0 1-4-.8L3 21l1.5-5a8 8 0 0 1-1.5-4.5 9 8.5 0 1 1 18 0Z"/>
+      <path stroke-linecap="round" d="M8 10h8m-8 4h5"/>
+    </svg>
+  </button>
+  <section id="support-panel" role="dialog" aria-labelledby="support-title" hidden>
+    <div class="support-head">
+      <strong id="support-title">{{.Words "Chat with Nikolai" "Chat med Nikolai"}}</strong>
+      <button type="button" data-close aria-label="{{.Words `Close chat` `Luk chatten`}}">×</button>
+    </div>
+    <small>{{.Words "Everyone in this workspace can read this chat. Leave out passwords and sensitive details." "Alle i arbejdsområdet kan læse chatten. Undlad adgangskoder og følsomme oplysninger."}}</small>
+    <div id="chat-log" role="log" tabindex="0" aria-labelledby="support-title" data-binding="{{.ClientTasks.ChatBinding}}"></div>
+    <small role="status"></small>
+    <form method="post" action="{{root}}/chat" class="chat-composer">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <input type="hidden" name="binding" value="{{.ClientTasks.ChatBinding}}">
+      <textarea id="message" name="message" rows="2" data-character-limit="600" required aria-label="{{.Words `Message (up to 600 characters)` `Besked (højst 600 tegn)`}}" placeholder="{{.Words `Write a message…` `Skriv en besked…`}}"></textarea>
+      <div class="support-actions">
+        <button type="button" data-call>{{.Words "Arrange a call" "Aftal en samtale"}}</button>
+        <button type="submit">{{.Words "Send" "Send"}}</button>
+      </div>
+    </form>
+    <form id="assistant-choice" method="post" action="{{root}}/chat" hidden>
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <input type="hidden" name="binding" value="{{.ClientTasks.ChatBinding}}">
+    </form>
+  </section>
+</div>
+{{end -}}

@@ -115,6 +115,10 @@ func (b *Broker) verifiedToken(ctx context.Context, raw, nonce string) (*oidc.ID
 
 // Foundation has no in-memory identity/entitlement authority. New defaults off.
 type Foundation struct {
+	chat                  workspaceChat
+	chatWake              chan chatTurn
+	chatClassify          func(context.Context, string, string) (chatVerdict, error)
+	recentForwards        sync.Map // per-replica double-submit protection for announcement mail
 	pool                  *pgxpool.Pool
 	broker                *Broker
 	flags                 *openfeature.Client
