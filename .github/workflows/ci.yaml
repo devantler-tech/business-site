@@ -506,24 +506,28 @@ jobs:
           go vet ./...
       - name: List the complete compiled ordinary test inventory
         run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
-      - name: Test and verify the assigned ordinary shards
+      - name: Test core runtime behavior
+        shell: bash
+        run: "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip
+          '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)\
+          |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Suggestion|Automatic|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention\
+          |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation\
+          |ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription\
+          |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress\
+          |StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
+          |Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-core.jsonl"
+      - name: Verify every core test ran exactly once
+        run: node ../scripts/identity-cohorts.mjs core
+      - name: Summarize portal identity package times
         shell: bash
         env:
-          PORTAL_TEST_BATCH: '0'
-        run: &ordinary-shards |
-          set -u
-          first=$((PORTAL_TEST_BATCH * 5 + 1))
-          last=$((first + 4))
+          COHORT: core
+        run: &identity-times |
           # cspell:words endswith ltrimstr rtrimstr
           echo '### Portal identity package times (60-second target)' >> "$GITHUB_STEP_SUMMARY"
-          for ((shard = first; shard <= last; shard++)); do
-            pattern="$(node ../scripts/identity-cohorts.mjs pattern 40 "$shard")"
-            go test -race -coverprofile="coverage-$shard.out" -p=1 ./... -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"
-            node ../scripts/identity-cohorts.mjs verify 40 "$shard"
-            jq -r 'select(.Action == "pass" and .Test == null and (.Package | endswith("/internal/identity")))
-              | "- \(.Elapsed) seconds for shard \(input_filename | ltrimstr("test-") | rtrimstr(".jsonl"))"' \
-              "test-$shard.jsonl" >> "$GITHUB_STEP_SUMMARY"
-          done
+          jq -r 'select(.Action == "pass" and .Test == null and (.Package | endswith("/internal/identity")))
+            | "- \(.Elapsed) seconds for \(input_filename | ltrimstr("test-") | rtrimstr(".jsonl"))"' \
+            "test-$COHORT.jsonl" >> "$GITHUB_STEP_SUMMARY"
       - name: Scan reachable Go vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
       - name: Check plain test parity and record the complete atomic block list
@@ -535,7 +539,7 @@ jobs:
           go list -race -f "$format" ./... >"$RUNNER_TEMP/race"
           diff -u "$RUNNER_TEMP/plain" "$RUNNER_TEMP/race"
           go test -race -p=1 -count=1 -timeout=90s -run '^$' -coverprofile=portal-shape.out ./...
-      - name: Retain the inventory and verified ordinary shards
+      - name: Retain the inventory and verified core group
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -593,7 +597,6 @@ jobs:
 
   # Each matrix runner has its own fixture and job budget.
   test-portal-flows:
-    name: test-portal-flows (${{ matrix.cohort }})
     needs: queue
     if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
     runs-on: ubuntu-latest
@@ -601,14 +604,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { cohort: flows, batch: 1 }
-          - { cohort: billing, batch: 2 }
-          - { cohort: operator, batch: 3 }
-          - { cohort: journeys, batch: 4 }
-          - { cohort: access, batch: 5 }
-          - { cohort: orders, batch: 6 }
-          - { cohort: suggestions, batch: 7 }
+        cohort: [flows, billing, operator, journeys, access, orders, suggestions]
     permissions:
       contents: read
     defaults:
@@ -664,11 +660,119 @@ jobs:
         run: bash scripts/check-go-contact.sh
       - name: List the complete compiled ordinary test inventory
         run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
-      - name: Test and verify the assigned ordinary shards
+      - name: Test orders and Pace
+        if: matrix.cohort == 'flows'
+        shell: bash
+        run: go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl
+      - name: Test work leases outside calls, claims, delivery and storage
+        if: matrix.cohort == 'flows'
+        shell: bash
+        run: go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' -skip '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-leases.jsonl
+      - name: Verify every test assigned to the flows runner ran exactly once
+        if: matrix.cohort == 'flows'
+        run: node ../scripts/identity-cohorts.mjs commerce leases
+      - name: Test privacy retention and card changes to Pace
+        if: matrix.cohort == 'billing'
+        shell: bash
+        run: go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval|CardPace)' | tee test-retention.jsonl
+      - name: Test broker, sign-in, browser sessions, membership boundaries and status
+        if: matrix.cohort == 'billing'
+        shell: bash
+        run: go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
+      - name: Test contact and migration flows
+        if: matrix.cohort == 'billing'
+        shell: bash
+        run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
+      - name: Verify every retention, broker, contact and migration test ran exactly once
+        if: matrix.cohort == 'billing'
+        run: node ../scripts/identity-cohorts.mjs retention contact-migration broker
+      - name: Test operator flows
+        if: matrix.cohort == 'operator'
+        shell: bash
+        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
+      - name: Test operator requests and offers
+        if: matrix.cohort == 'operator'
+        shell: bash
+        run: go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl
+      - name: Test the flows whose names start with "A" or "The"
+        if: matrix.cohort == 'operator'
+        shell: bash
+        run: go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?|The)[A-Z]' | tee test-statements.jsonl
+      - name: Verify every operator, "A" and "The" test ran exactly once
+        if: matrix.cohort == 'operator'
+        run: node ../scripts/identity-cohorts.mjs operator operator-inbox statements
+      - name: Test requests, services and appointments
+        if: matrix.cohort == 'journeys'
+        shell: bash
+        run: go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)' | tee test-requests-appointments.jsonl
+      - name: Test offers, project progress and project code
+        if: matrix.cohort == 'journeys'
+        shell: bash
+        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Code|Offer|Progress)' | tee test-projects.jsonl
+      - name: Test portal journeys, invitations and review delivery
+        if: matrix.cohort == 'journeys'
+        shell: bash
+        run: go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
+      - name: Verify every request, appointment, project and journey test ran exactly once
+        if: matrix.cohort == 'journeys'
+        run: node ../scripts/identity-cohorts.mjs requests-appointments projects journeys
+      - name: Test private flows and customer websites
+        if: matrix.cohort == 'access'
+        shell: bash
+        run: go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(HostedWebsite|Private|Sharing|Website)' | tee test-private.jsonl
+      - name: Test offers, consent and billing evidence
+        if: matrix.cohort == 'access'
+        shell: bash
+        run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
+      - name: Test payments
+        if: matrix.cohort == 'access'
+        shell: bash
+        run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' -skip '^TestCardPace' | tee test-payments.jsonl
+      - name: Verify every private, agreement and payment test ran exactly once
+        if: matrix.cohort == 'access'
+        run: node ../scripts/identity-cohorts.mjs private agreements payments
+      - name: Test work approval, eligibility, funding and queue revisions
+        if: matrix.cohort == 'orders'
+        shell: bash
+        run: go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
+      - name: Test work reviews
+        if: matrix.cohort == 'orders'
+        shell: bash
+        run: go test -race -coverprofile=coverage-work-reviews.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkReview' | tee test-work-reviews.jsonl
+      - name: Test work lease calls, claims, delivery and storage
+        if: matrix.cohort == 'orders'
+        shell: bash
+        run: go test -race -coverprofile=coverage-lease-claims.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-lease-claims.jsonl
+      - name: Test project delivery, endings, hosting and news
+        if: matrix.cohort == 'orders'
+        shell: bash
+        run: "go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run
+          '^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
+          |Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-project-lifecycle.jsonl"
+      - name: Verify every work, review, lease claim and project lifecycle test ran exactly once
+        if: matrix.cohort == 'orders'
+        run: node ../scripts/identity-cohorts.mjs work work-reviews lease-claims project-lifecycle
+      - name: Test suggestions and answers
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion' -skip '^TestSuggestion(Lease|Retention)' | tee test-suggestions.jsonl
+      - name: Test suggestion tasks, notices and deletion
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-suggestion-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion(Lease|Retention)' | tee test-suggestion-leases.jsonl
+      - name: Test automatic publishing of suggestions
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-automatic-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAutomatic' | tee test-automatic-suggestions.jsonl
+      - name: Verify every suggestion test ran exactly once
+        if: matrix.cohort == 'suggestions'
+        run: node ../scripts/identity-cohorts.mjs suggestions suggestion-leases automatic-suggestions
+      - name: Summarize portal identity package times
+        if: matrix.cohort == 'billing' || matrix.cohort == 'orders'
         shell: bash
         env:
-          PORTAL_TEST_BATCH: ${{ matrix.batch }}
-        run: *ordinary-shards
+          COHORT: ${{ matrix.cohort == 'billing' && 'broker' || 'project-lifecycle' }}
+        run: *identity-times
       - name: Retain verified portal groups for this attempt
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
