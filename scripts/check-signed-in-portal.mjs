@@ -1188,8 +1188,36 @@ async function closedAccount(browser, { api, customers, operator }, restart) {
 
   await (await until("the customer in the directory", () => findCustomer(office, customer.email))).click();
   assert.equal(await office.locator(".customer-account-details .operator-status").innerText(), "Active");
-  await office.locator("a.operator-danger-link[href*='view=remove']").click();
-  await office.locator("form[action*='/operator/api/members/remove'] button[type=submit]").click();
+  const workspaceLink = office.locator(".operator-workspace-index a[href*='/operator/customers?'][href*='workspace=']").first();
+  const workspaceName = (await workspaceLink.innerText()).trim();
+  const workspaceURL = new URL(await workspaceLink.getAttribute("href"), office.url());
+  const removeLink = office.getByRole("link", { name: customer.email, exact: false })
+    .and(office.locator("a.operator-danger-link[href*='view=remove']"));
+  const removalDialog = office.locator("#remove-member-dialog");
+  const confirmRemoval = office.locator("form[action*='/operator/api/members/remove'] button[type=submit]");
+  for (const lang of ["da", "en"]) {
+    workspaceURL.searchParams.set("lang", lang);
+    await office.goto(workspaceURL.href);
+    await removeLink.click();
+    if (await removalDialog.count() === 0) {
+      // Older releases use the same confirmation on a separate page.
+      await confirmRemoval.click();
+      break;
+    }
+    assert.equal(office.url(), workspaceURL.href);
+    assert.ok(await removalDialog.isVisible(), "the workspace removal dialog did not open");
+    assert.equal(await removalDialog.locator("p strong").innerText(), workspaceName);
+    assert.ok((await removalDialog.locator("[data-member-removal-target]").innerText()).includes(customer.email));
+    await removalDialog.getByRole("button", { name: lang === "da" ? "Annuller" : "Cancel" }).click();
+    await removalDialog.waitFor({ state: "hidden" });
+    assert.equal(await removeLink.evaluate((link) => document.activeElement === link), true);
+    if (lang === "en") {
+      await removeLink.click();
+      await Promise.all([office.waitForEvent("load"), confirmRemoval.click()]);
+      assert.equal(office.url(), workspaceURL.href);
+      assert.equal(await removeLink.count(), 0, "the removed member is still on the same workspace page");
+    }
+  }
   await (await until("the former customer in the directory", () => findCustomer(office, customer.email))).click();
   assert.equal(await office.locator(".customer-account-details .operator-status").innerText(), "Former customer");
   const deadline = await office.locator(".customer-account-details time").getAttribute("datetime");
