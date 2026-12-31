@@ -247,7 +247,8 @@ test('staging publication selects the exact repository digest and rejects ambigu
         esac ;;
       *) return 64 ;;
     esac
-  }\n`;
+  }
+export -f docker\n`;
   for (const [digests, accepted, pushResult = '0'] of [
     [[other, expected], true],
     [[expected, other], true],
@@ -269,6 +270,7 @@ test('staging publication selects the exact repository digest and rejects ambigu
         env: {
           PATH: process.env.PATH, RUN_ID: '123', RUN_ATTEMPT: '2',
           GITHUB_OUTPUT: output, REPO_DIGESTS: JSON.stringify(digests), PUSH_RESULT: pushResult,
+          REGISTRY_RETRY_DELAYS: '',
         },
         timeout: 5000, encoding: 'utf8',
       });

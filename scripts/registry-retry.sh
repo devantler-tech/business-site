@@ -11,4 +11,4 @@ for delay in ${REGISTRY_RETRY_DELAYS-2 5 10 20}; do
   echo "The registry may be a moment behind. Trying again in $delay seconds." >&2
   sleep "$delay"
 done
-exec "$@"
+"$@"
