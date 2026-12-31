@@ -146,9 +146,12 @@ func (d projectRequest) CanSelectProject() bool {
 	return d.ProjectOrder == "" && !d.InboxClosed()
 }
 
-// Linked requests follow their own project, not the order funding its Pace.
+// Linked requests follow their own project, not the order funding its Pace. Closing tidies the
+// lists and stops reminders about sales and dates. What a customer sends afterwards is new, and
+// outages, money and emails that fail are shown however the project is listed.
 const projectArchived = `EXISTS (SELECT 1 FROM public.portal_project_archives archived
- WHERE archived.client_id=q.client_id AND archived.request_id=coalesce((
+ WHERE archived.client_id=q.client_id AND (q.project_order_id IS NULL OR q.submitted_at<=archived.closed_at)
+ AND archived.request_id=coalesce((
   SELECT parent.request_id FROM portal_orders parent
   WHERE (parent.id,parent.client_id)=(q.project_order_id,q.client_id)),q.id))`
 
