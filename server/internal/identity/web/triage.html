@@ -1233,7 +1233,7 @@
   {{with .ProjectAction}}
   {{if eq .Result "cancelled"}}<p>{{.Message $.Lang}}</p>
   {{else if and .Result (ne .Result "reopen")}}
-  <p><a href="{{if and (eq .Result "agent") $.Agents (or $.Agents.History $.WorkPauses)}}#agent-history{{else}}{{root}}{{.Link $.Lang}}{{end}}">{{.Message $.Lang}}</a></p>
+  <p><a href="{{if and (eq .Result `agent`) $.Agents (or $.Agents.History $.WorkPauses)}}#agent-history{{else}}{{root}}{{.Link $.Lang}}{{end}}">{{.Message $.Lang}}</a></p>
   {{else}}
   <form method="post" class="operator-form" action="{{root}}/operator/requests/archive">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
