@@ -82,6 +82,7 @@ async function worker() {
     const path = isPublic ? doc.Name : "/portal/?lang=" + doc.Language;
     await page.goto(origin + path);
     await page.evaluate(() => document.fonts.ready);
+    if (!isPublic && doc.Name.startsWith("workspace-chat-")) await checkWorkspaceChat(page, doc.Language);
     const issues = new Map();
     for (const scheme of ["light", "dark"]) {
       if (scheme === "dark") {
@@ -145,4 +146,55 @@ try {
   assert.equal(failures.length, 0, "accessibility regressions");
 } finally {
   await browser.close();
+}
+
+// Exercise the rendered portal script and template without contacting Mattermost.
+async function checkWorkspaceChat(page, lang) {
+  const pattern = "**/support-chat?lang=" + lang;
+  const actions = [];
+  let active = false;
+  await page.route(pattern, async route => {
+    const request = route.request();
+    assert.equal(request.headers()["x-chat-workspace"], "fictional-workspace");
+    if (request.method() === "POST") {
+      const fields = new URLSearchParams(request.postData());
+      assert.equal(fields.get("csrf_token"), "fixture");
+      const action = fields.get("action");
+      actions.push(action);
+      if (action === "accept") {
+        assert.equal(fields.get("offer"), "invitation");
+        active = true;
+      }
+      if (action === "stop") active = false;
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: {
+      lines: [{ from: "assistant", text: lang === "da" ? "Må jeg hjælpe dig?" : "May I help you?" }],
+      offer: actions.length ? "" : "invitation", agent: active,
+    } });
+  });
+  const button = page.locator(".support-launcher");
+  const panel = page.locator("#support-panel");
+  await button.click();
+  const accept = panel.locator('[data-answer="accept"]');
+  await accept.waitFor({ state: "visible", timeout: 5000 });
+  assert.deepEqual(actions, []);
+  const initial = page.viewportSize();
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    const box = await panel.boundingBox();
+    assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= 720);
+  }
+  if (initial) await page.setViewportSize(initial);
+  await accept.click();
+  await panel.locator('[data-answer="stop"]').click({ timeout: 5000 });
+  await panel.locator('[data-answer="stop"]').waitFor({ state: "hidden", timeout: 5000 });
+  await panel.locator("textarea").fill("Example");
+  await panel.locator('button[type="submit"]').click();
+  await page.waitForFunction(() => document.querySelector("#support-panel textarea").value === "");
+  assert.deepEqual(actions, ["accept", "stop", "message"]);
+  await page.keyboard.press("Escape");
+  assert.ok(await panel.isHidden());
+  assert.ok(await button.evaluate(element => element === document.activeElement));
+  await page.unroute(pattern);
 }
