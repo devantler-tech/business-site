@@ -243,11 +243,16 @@ func TestSuggestionFundingApplicationTimeIsSeparate(t *testing.T) {
 		if before <= 0 {
 			t.Fatal("no time for this application")
 		}
+		// Work never overlaps, and on the last evening of a month the build above is still going on then.
+		start := at.Add(-3 * time.Hour)
+		if now.Add(12 * time.Hour).After(start) {
+			start = now.Add(-4 * time.Hour)
+		}
 		fixtureExec(t, tx, withoutSelection+`, DISABLE TRIGGER portal_assign_work_lease_fence, DISABLE TRIGGER portal_admit_active_work_lease`)
 		fixtureExec(t, tx, `INSERT INTO portal_work_leases
  (fence,turn,class,request_id,client_id,order_id,addon_id,charge_period,queue_revision,actor_key,submission_key,acquired_at,expires_at)
  VALUES(100,100,'pace',$1,$2,$3,'pace-slow',$4,0,repeat('b',64),$5,$6,$7)`,
-			state.Request, operatorWorkspace, state.Order, monthPeriod(now), secret(), at.Add(-3*time.Hour), at)
+			state.Request, operatorWorkspace, state.Order, monthPeriod(now), secret(), start, start.Add(3*time.Hour))
 		if left() != before {
 			t.Fatal("unrelated time used this allowance")
 		}
