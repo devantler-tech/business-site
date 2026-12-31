@@ -93,7 +93,8 @@ func TestOperatorOverviewFindsUnansweredFeedback(t *testing.T) {
 	}
 	fixtureExec(t, owner, `DELETE FROM portal_project_feedback`)
 	fixtureExec(t, owner, archiveListedProject, proposalRequestID)
-	if strings.Contains(mustPage(t, b, overviewPath+"en"), "Ask the customer") {
+	if strings.Contains(mustPage(t, b, overviewPath+"en"), "Ask the customer") ||
+		strings.Contains(mustPage(t, b, progressOperatorPath+"?lang=en"), `id="month-check"`) {
 		t.Error("the customer of a closed project should not be asked")
 	}
 }

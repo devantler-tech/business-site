@@ -28,7 +28,7 @@ const monthCheckRows = `SELECT q.id FROM portal_requests q
  ORDER BY h.verified_at,q.id COLLATE "C"`
 
 func (s *Foundation) readMonthChecks(ctx context.Context, p Principal) ([]string, error) {
-	if !s.operatorProjectProgressReady(ctx) {
+	if !s.inboxDeliveryReviewReady(ctx) {
 		return nil, nil
 	}
 	now := time.Now()
@@ -44,11 +44,3 @@ func (s *Foundation) readMonthChecks(ctx context.Context, p Principal) ([]string
 	return projects, s.triageOperator(ctx, p)
 }
 
-// MonthCheck says that the project's page shows the text for the customer.
-func (p projectProgressPage) MonthCheck() bool {
-	if !p.Delivered() || p.Handoff.TakenOver || p.Feedback != nil {
-		return false
-	}
-	age := time.Since(p.Handoff.At)
-	return age >= monthCheckAfter && age < monthCheckEnds
-}

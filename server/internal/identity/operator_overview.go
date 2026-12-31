@@ -225,7 +225,7 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 		len(alerts.Questions.Rows) > 0 && !s.questionsReady(ctx) || !s.inboxStopsCurrent(ctx, p, alerts.InboxStops) ||
 		len(alerts.WebsiteAlerts) > 0 && !s.websiteReady(ctx) || len(alerts.CodeAttention) > 0 && !s.codeSnapshotsReady(ctx) ||
 		len(alerts.ContentAttention) > 0 && !s.contentInventoryEnabled(ctx) ||
-		len(monthChecks) > 0 && !s.operatorProjectProgressReady(ctx) ||
+		len(monthChecks) > 0 && !s.inboxDeliveryReviewReady(ctx) ||
 		(len(alerts.Applications.Mistakes) > 0 || len(alerts.Applications.Unlisted) > 0) && !s.internalRegistrationReady(ctx) ||
 		d.Agents != nil && !s.agentActivityCurrent(ctx, p, d.Agents) ||
 		!s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, d.Client, "operator", s.pool) {

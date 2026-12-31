@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -105,6 +106,7 @@ type projectProgressPage struct {
 	open                bool // the project can still get a status and an answer
 	Answerable          bool // the customer is asked to answer the newest status
 	TakenOver           bool // the order is for an application that already ran
+	MonthCheck          bool // the operator should ask whether everything works
 }
 
 type projectQueueStatus string
@@ -420,6 +422,13 @@ func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id s
 			progress.PartOnly = true
 			page.LanguageURL += "&tab=delivery&part=1#review-delivery"
 		}
+	}
+	if progress.Handoff != nil && progress.Feedback == nil {
+		monthChecks, err := b.foundation.readMonthChecks(ctx, p)
+		if err != nil {
+			return err
+		}
+		progress.MonthCheck = slices.Contains(monthChecks, id)
 	}
 	progress.RepositoryEditable = page.Requests[0].Closed == nil
 	if progress.Website != nil && progress.Website.Address == "" && r.URL.Query().Get("website") != "edit" {
