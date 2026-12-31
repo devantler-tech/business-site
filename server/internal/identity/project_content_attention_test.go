@@ -23,7 +23,7 @@ func TestOperatorIsAskedWhatAStoppedProjectStored(t *testing.T) {
 		}
 	}
 	flags(true)
-	fixtureExec(t, owner, endProject+"; "+endHosting)
+	fixtureExec(t, owner, endProject+"; "+strings.Replace(endHosting, "'1 month'", "'3 months'", 1))
 	listed(false, "a project without hosting")
 	fixtureExec(t, owner, `INSERT INTO portal_hosting_entitlements(request_id,client_id)
 	 SELECT id,client_id FROM portal_requests WHERE id=$1`, proposalRequestID)
@@ -37,6 +37,9 @@ func TestOperatorIsAskedWhatAStoppedProjectStored(t *testing.T) {
 	flags(false)
 	listed(false, "the setting is off")
 	flags(true)
+
+	fixtureExec(t, owner, `UPDATE portal_request_closures SET closed_at=closed_at-interval '60 days'`)
+	listed(true, "a project that stopped two months ago")
 
 	form := workNativeForm(t, mustPage(t, b, progressOperatorPath+"?lang=en"), "content-inventory")
 	form.Set("content", "none")

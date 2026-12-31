@@ -7,9 +7,9 @@ import (
 )
 
 // contentAttentionRows lists the stopped projects that were hosted and whose customer still
-// reads that we are checking what the project stored. The inventory function answers only
+// reads that we are checking what the project stored, however long ago it stopped. The inventory function answers only
 // the current operator. $1 and $2 are the operator and $3 their membership.
-const contentAttentionRows = owedCode + ` SELECT l.request,` + requestCurrentTitle + `,'content' FROM (
+const contentAttentionRows = stoppedCode + `) SELECT l.request,` + requestCurrentTitle + `,'content' FROM (
   SELECT request,max(until) AS until FROM owed GROUP BY request
  ) l JOIN portal_requests q ON q.id=l.request` + requestLatestRevision + `
  CROSS JOIN LATERAL public.portal_operator_project_content_inventory(q.id,q.client_id,$1,$2,NULLIF($3,'')::uuid) i
