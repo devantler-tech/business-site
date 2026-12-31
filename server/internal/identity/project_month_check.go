@@ -43,4 +43,3 @@ func (s *Foundation) readMonthChecks(ctx context.Context, p Principal) ([]string
 	}
 	return projects, s.triageOperator(ctx, p)
 }
-
