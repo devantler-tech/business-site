@@ -1,0 +1,51 @@
+<!doctype html>{{/* cspell:words almindelig betalingsside blive flytter givet kender projektarkiv tjekke udbyderen */}}
+{{template "portal-head" .}}
+{{template "portal-header" .}}
+<main id="main" tabindex="-1">
+  <div class="intro">
+    <h1>{{.Title}}</h1>
+    <p>{{.Intro}}</p>
+  </div>
+  {{if .Invalid}}
+  <div class="request-corrections" id="existing-corrections" role="alert" aria-labelledby="existing-corrections-title">
+    <h2 id="existing-corrections-title">{{.Words "Your request was not sent" "Forespørgslen blev ikke sendt"}}</h2>
+    {{if .Problems.Form}}<p>{{.Words "Review your answers and send them again." "Gennemgå dine svar, og send dem igen."}}</p>{{end}}
+    <ul>
+      {{if .Problems.Product}}<li><a id="existing-product-error" href="#existing-product">{{.Words "Choose what the project is." "Vælg, hvad projektet er."}}</a></li>{{end}}
+      {{if .Problems.Title}}<li><a id="existing-title-error" href="#existing-title">{{.Words "Give the project a name of up to 120 characters on one line." "Giv projektet et navn på højst 120 tegn på én linje."}}</a></li>{{end}}
+      {{if .Problems.Current}}<li><a id="existing-current-error" href="#existing-current">{{.Words "Say where it runs today, in up to 200 characters on one line." "Skriv, hvor det kører i dag, med højst 200 tegn på én linje."}}</a></li>{{end}}
+      {{if .Problems.Keep}}<li><a id="existing-keep-error" href="#existing-keep">{{.Words "Say what must keep working, in up to 800 characters of plain text." "Skriv, hvad der skal blive ved med at virke, med højst 800 tegn almindelig tekst."}}</a></li>{{end}}
+    </ul>
+  </div>
+  {{end}}
+  <form class="contact-form request-form" method="post" action="{{.Path}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="submission_key" value="{{.Project.Key}}">
+
+    <label for="existing-product">{{.Words "What is it?" "Hvad er det?"}}</label>
+    <select id="existing-product" name="product" required {{- if .Problems.Product}} aria-invalid="true" aria-describedby="existing-product-error"{{end}}>
+      <option value="website"{{if eq .Project.Product "website"}} selected{{end}}>{{.Words "Website" "Hjemmeside"}}</option>
+      <option value="app"{{if eq .Project.Product "app"}} selected{{end}}>{{.Words "Web app" "Webapp"}}</option>
+      <option value="service"{{if eq .Project.Product "service"}} selected{{end}}>{{.Words "Service or integration" "Service eller integration"}}</option>
+    </select>
+
+    <label for="existing-title">{{.Words "Project name" "Projektets navn"}}</label>
+    <input id="existing-title" name="title" value="{{.Project.Title}}" maxlength="240" data-character-limit="120" required {{- if .Problems.Title}} aria-invalid="true" aria-describedby="existing-title-error"{{end}}>
+
+    <label for="existing-current">{{.Words "Where does it run today?" "Hvor kører det i dag?"}}</label>
+    <input id="existing-current" name="current" value="{{.Project.Current}}" maxlength="400" data-character-limit="200" required aria-describedby="existing-current-help{{if .Problems.Current}} existing-current-error{{end}}" {{- if .Problems.Current}} aria-invalid="true"{{end}}>
+    <p id="existing-current-help" class="field-limit">{{.Words "The address, and the provider if you know it (up to 200 characters)." "Adressen, og udbyderen, hvis du kender den (højst 200 tegn)."}}</p>
+
+    <label for="existing-keep">{{.Words "What must keep working while we move it?" "Hvad skal blive ved med at virke, mens vi flytter det?"}}</label>
+    <textarea id="existing-keep" name="keep" rows="5" maxlength="1600" data-character-limit="800" required aria-describedby="existing-keep-help existing-privacy{{if .Problems.Keep}} existing-keep-error{{end}}" {{- if .Problems.Keep}} aria-invalid="true"{{end}}>
+{{.Project.Keep}}</textarea>
+    <p id="existing-keep-help" class="field-limit">{{.Words "For example your email address, the contact form or a payment page (up to 800 characters)." "For eksempel din mailadresse, kontaktformularen eller en betalingsside (højst 800 tegn)."}}</p>
+    <p id="existing-privacy">{{.Words "Do not include passwords, payment details or sensitive personal information." "Medtag ikke adgangskoder, betalingsoplysninger eller følsomme personoplysninger."}}</p>
+
+    <button type="submit">{{.Words "Send request" "Send forespørgsel"}}</button>
+    <p>{{.Words "Sending a request is free." "Det er gratis at sende en forespørgsel."}}</p>
+  </form>
+  <p>{{.Words "You don’t need to send any files now. If you want, you can check whether your files are ready to hand over:" "Du skal ikke sende filer nu. Hvis du vil, kan du tjekke, om dine filer er klar til at blive givet videre:"}} <a href="{{.ArchivePath}}">{{.Words "Check a project archive" "Tjek et projektarkiv"}}</a>.</p>
+</main>
+{{template "portal-footer" .}}

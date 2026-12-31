@@ -885,6 +885,22 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 }
 
 func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
+	b.sendRequest(w, r, func(w http.ResponseWriter, r *http.Request) (projectRequest, bool) {
+		d, inputErrors := parseProjectRequestFields(r, false)
+		if inputErrors != (requestInputErrors{}) {
+			if !opaqueRequestID.MatchString(d.Key) {
+				d.Key = secret()
+			}
+			b.renderNewRequest(w, r, 400, d, "invalid", inputErrors)
+			return projectRequest{}, false
+		}
+		d.lang = language(r)
+		return d, true
+	})
+}
+
+// sendRequest saves the request that read returns. read answers a form it refuses itself.
+func (b *browser) sendRequest(w http.ResponseWriter, r *http.Request, read func(http.ResponseWriter, *http.Request) (projectRequest, bool)) {
 	ctx, cancel, p, check, current := b.captureProposalResponse(r, "client")
 	defer cancel()
 	if !current {
@@ -896,15 +912,10 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 403, "error", "", "")
 		return
 	}
-	d, inputErrors := parseProjectRequestFields(r, false)
-	if inputErrors != (requestInputErrors{}) {
-		if !opaqueRequestID.MatchString(d.Key) {
-			d.Key = secret()
-		}
-		b.renderNewRequest(w, r, 400, d, "invalid", inputErrors)
+	d, valid := read(w, r)
+	if !valid {
 		return
 	}
-	d.lang = language(r)
 	saved, err := b.foundation.persistRequest(ctx, p, d, check)
 	if errors.Is(err, errRequestContact) {
 		b.renderNewRequest(w, r, 409, d, "", requestInputErrors{})

@@ -90,8 +90,8 @@ func TestHostingIntakeArchive(t *testing.T) {
 func TestHostingIntakeBrowser(t *testing.T) {
 	browser, _ := clientRequestForm(t)
 	const requests = "/portal/requests/new"
-	if strings.Contains(mustPage(t, browser, requests), hostingIntakePath) {
-		t.Fatal("the default-off archive check is linked from the request page")
+	if strings.Contains(mustPage(t, browser, requests), existingProjectPath) {
+		t.Fatal("the default-off hosting request is linked from the request page")
 	}
 	if status, _, _ := browser.request(http.MethodGet, hostingIntakePath, nil, ""); status != http.StatusNotFound {
 		t.Fatalf("default-off archive check returned %d", status)
@@ -99,8 +99,8 @@ func TestHostingIntakeBrowser(t *testing.T) {
 
 	flags := []string{"portal-identity", "portal-requests", "portal-hosting-intake"}
 	setFixturePortalFlags(t, browser, flags, []any{true, true, true})
-	if !strings.Contains(mustPage(t, browser, requests), hostingIntakePath) {
-		t.Fatal("the enabled archive check is missing from the request page")
+	if !strings.Contains(mustPage(t, browser, existingProjectPath), hostingIntakePath) {
+		t.Fatal("the enabled archive check is missing from the hosting request")
 	}
 	valid := fixtureHostingZIP(t, "index.html")
 	for _, trial := range []struct{ lang, success string }{
