@@ -21,12 +21,15 @@ func TestCustomerCanDeclineOfferHeldForTerms(t *testing.T) {
 		t.Fatalf("the held offer could not be reviewed for a decline alone: %d", status)
 	}
 	form := workNativeForm(t, body, "proposal-decline")
-	if status, _, _ := b.request(http.MethodPost, request+"/proposal-acceptance", form, b.site.URL); status != http.StatusConflict {
+	accept := cloneValues(form)
+	accept.Del("reason")
+	if status, _, _ := b.request(http.MethodPost, request+"/proposal-acceptance", accept, b.site.URL); status != http.StatusConflict {
 		t.Fatalf("a direct acceptance bypassed the delivery hold: %d", status)
 	}
 	if status, _, _ := b.request(http.MethodPost, request+"/proposal-decline", form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("a customer could not decline the held offer: %d", status)
 	}
+	assertStoredDeclineReason(t, b, "")
 }
 
 // Declining takes two steps, so one wrong click never rejects an offer (#1715).
@@ -77,8 +80,44 @@ func TestCustomerCannotDeclineASupersededOffer(t *testing.T) {
 	if err := b.svc.persistVisibilityChecked(t.Context(), operator, proposalRequestID, share, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.svc.declineProposal(t.Context(), client, proposalRequestID, review.Key, nil); !errors.Is(err, errProposalConflict) {
+	if err := b.svc.declineProposal(t.Context(), client, proposalRequestID, review.Key, "", nil); !errors.Is(err, errProposalConflict) {
 		t.Fatalf("superseded shared offer recorded a decision: %v", err)
+	}
+}
+
+func TestCustomerDeclineRejectsUnknownAndRepeatedReasons(t *testing.T) {
+	b := acceptanceFixture(t)
+	form := acceptanceForm(t, b)
+	path := "/portal/requests/" + proposalRequestID + "/proposal-decline"
+	for _, reasons := range [][]string{{"too-expensive"}, {" price"}, {"price", ""}, {"price", "price"}} {
+		form["reason"] = reasons
+		if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusBadRequest {
+			t.Errorf("invalid reason fields %q returned %d", reasons, status)
+		}
+	}
+	if fixtureCount(t, "portal_proposal_declines") != 0 {
+		t.Fatal("an invalid reason recorded a decline")
+	}
+	form.Set("reason", "price")
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests/"+proposalRequestID+"/proposal-acceptance", form, b.site.URL); status != http.StatusBadRequest {
+		t.Fatalf("acceptance admitted a decline-only field: %d", status)
+	}
+	form.Set("reason", "")
+	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("an explicitly empty reason blocked the decline: %d", status)
+	}
+	assertStoredDeclineReason(t, b, "")
+	if status, body, _ := b.request(http.MethodGet, path+"/1/receipt", nil, ""); status != http.StatusOK || strings.Contains(body, `"reason"`) {
+		t.Fatalf("the download did not omit an empty reason: %d", status)
+	}
+}
+
+func assertStoredDeclineReason(t *testing.T, b *browserFixture, expected string) {
+	t.Helper()
+	var matches bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT reason IS NOT DISTINCT FROM NULLIF($2,'')
+ FROM portal_proposal_declines WHERE request_id=$1`, proposalRequestID, expected).Scan(&matches); err != nil || !matches {
+		t.Fatalf("decline did not store %q (empty means NULL): %v", expected, err)
 	}
 }
 
@@ -93,6 +132,7 @@ func TestCustomerCanDeclineOfferWithoutCancellingRequest(t *testing.T) {
 			t.Fatalf("decline or exact retry: %d", status)
 		}
 	}
+	assertStoredDeclineReason(t, b, "")
 	for _, trial := range []struct{ lang, stage, cancelled, offer, original, acceptTip string }{
 		{"en", "Proposal declined", "You cancelled this request", "Declined proposal", "Your original request", "Accepting saves your decision"},
 		{"da", "Tilbud afvist", "Du annullerede forespørgslen", "Afvist tilbud", "Din oprindelige forespørgsel", "Accept gemmer dit svar"},

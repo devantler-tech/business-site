@@ -21,6 +21,48 @@ import (
 // This test-only option selects ADR 0014's identical source task, not an app flag.
 var maintenanceTask = flag.Bool("contact-maintenance-task", false, "check the frozen bilingual source task instead of the unchanged presentation")
 
+// TestContactMaintenanceDeclineReasonReference checks the optional review form
+// outside the frozen inventory, whose review does not offer a decline.
+func TestContactMaintenanceDeclineReasonReference(t *testing.T) {
+	// cspell:words sagde ubesvaret fandt
+	for _, trial := range []struct {
+		lang, question string
+		answers        [6]string
+	}{
+		{"en", "What made you say no? (optional)", [6]string{"Leave unanswered", "The price is too high", "It isn&#39;t what I need", "It takes too long", "I found another solution", "Something else"}},
+		{"da", "Hvorfor sagde du nej? (valgfrit)", [6]string{"Lad stå ubesvaret", "Prisen er for høj", "Det er ikke det, jeg har brug for", "Det tager for lang tid", "Jeg fandt en anden løsning", "Noget andet"}},
+	} {
+		t.Run(trial.lang, func(t *testing.T) {
+			const requestPath = "/portal/requests/ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+			r := httptest.NewRequest("GET", "https://portal.example.invalid"+requestPath+"?lang="+trial.lang, nil)
+			request := projectRequest{ID: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Product: "website", Title: "Fictional request"}
+			offer := projectProposal{Version: 1}
+			page := (&browser{}).requestPage(r, "review", request, nil, "")
+			page.CanDecline = true
+			page.SharedProposal = &offer
+			page.Review = &proposalReview{Key: request.ID, Proposal: offer}
+			var markup strings.Builder
+			if err := browserPage.ExecuteTemplate(&markup, "requests.html", page); err != nil {
+				t.Fatal(err)
+			}
+			_, decline, found := strings.Cut(markup.String(), `action="`+requestPath+`/proposal-decline">`)
+			form, _, closed := strings.Cut(decline, "</form>")
+			question := `<label for="proposal-decline-reason">` + trial.question + `</label>`
+			expected := question + "\n" + `<select id="proposal-decline-reason" name="reason">` + "\n  "
+			for i, code := range []string{"", "price", "fit", "timing", "alternative", "other"} {
+				expected += `<option value="` + code + `">` + trial.answers[i] + `</option>`
+				if i == 0 {
+					expected += "\n  "
+				}
+			}
+			expected += "\n</select>\n" + `<button type="submit" class="operator-secondary" aria-describedby="offer-decline-note">`
+			if !found || !closed || strings.Count(form, expected) != 1 || strings.Count(markup.String(), `name="reason"`) != 1 {
+				t.Fatal("the decline form differs from its independent optional reason reference")
+			}
+		})
+	}
+}
+
 // maintenanceContactViews is the frozen order shared by inventory consumers.
 var maintenanceContactViews = [...]string{"", "invalid", "conflict", "verification", "confirm", "confirmed"}
 

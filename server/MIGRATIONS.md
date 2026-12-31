@@ -1497,3 +1497,11 @@ Apply after v174 on the portal database and before deploying the runtime.
 the revision of any domain, so a project has at most one. No row is changed and no grant is new.
 Nothing queues the email until `portal-customer-introduction` is on. An older runtime never
 reads the new kind.
+
+## v176 stores an optional reason with a declined offer
+
+Apply after v175 on the portal database. Existing declines and inserts from an
+older runtime leave `portal_proposal_declines.reason` empty. The column accepts
+one of five reason codes. Deleting a decline also removes its reason. The
+runtime keeps its existing SELECT and INSERT access. Retain the column and the
+migration ledger when returning to an older runtime.
