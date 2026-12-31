@@ -443,6 +443,15 @@ jobs:
         run: node --test scripts/identity-test-durations.test.mjs
       - name: Check coverage collection and failure cases
         run: node --test scripts/portal-coverage.test.mjs
+      - name: Verify dependencies and formatting
+        working-directory: server
+        run: |
+          go mod verify
+          test -z "$(gofmt -l .)"
+          go vet ./...
+      - name: Scan reachable Go vulnerabilities
+        working-directory: server
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
   test-portal-identity:
     needs: queue
@@ -506,11 +515,6 @@ jobs:
         env:
           PGPASSWORD: fixture-only
         run: psql -h localhost -U portal_fixture_owner -d postgres -v ON_ERROR_STOP=1 -f testdata/provision.sql
-      - name: Verify dependencies and formatting
-        run: |
-          go mod verify
-          test -z "$(gofmt -l .)"
-          go vet ./...
       - name: List the complete compiled ordinary test inventory
         run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test and verify the assigned ordinary shards
@@ -531,8 +535,6 @@ jobs:
               | "- \(.Elapsed) seconds for shard \(input_filename | ltrimstr("test-") | rtrimstr(".jsonl"))"' \
               "test-$shard.jsonl" >> "$GITHUB_STEP_SUMMARY"
           done
-      - name: Scan reachable Go vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
       - name: Check plain test parity and record the complete atomic block list
         if: github.event_name == 'pull_request'
         shell: bash

@@ -51,6 +51,13 @@ function assertStages(w) {
   assert.equal(shardTests[0]['working-directory'], '.');
   assert.equal(shardTests[0].if, undefined);
   assert.ok(shardTests[0]['continue-on-error'] == null || shardTests[0]['continue-on-error'] === false);
+  for (const command of ['go vet ./...', 'govulncheck@']) {
+    const checks = quality.steps.filter(s => s.run?.includes(command));
+    assert.equal(checks.length, 1, 'the quality runner has the time for the Go source checks');
+    assert.equal(checks[0]['working-directory'], 'server');
+    assert.equal(checks[0].if, undefined);
+    assert.ok(checks[0]['continue-on-error'] == null || checks[0]['continue-on-error'] === false);
+  }
   const publisher = w.jobs['publish-container'];
   const status = w.jobs.status;
   const jobResults = status.steps[0].with['job-results'];
@@ -263,6 +270,8 @@ for (const [name, mutate] of [
   ['conditional quality stage', w => { w.jobs['test-portal-quality'].if = 'false'; }],
   ['ignored quality failure', w => { w.jobs['test-portal-quality']['continue-on-error'] = true; }],
   ['packaging waits for identity tests', w => { w.jobs['test-combined-runtime'].needs = ['test-portal-identity']; }],
+  ['missing vulnerability scan', w => { const quality = w.jobs['test-portal-quality']; quality.steps = quality.steps.filter(s => !s.run?.includes('govulncheck@')); }],
+  ['ignored Go source check failure', w => { w.jobs['test-portal-quality'].steps.find(s => s.run?.includes('go vet'))['continue-on-error'] = true; }],
   ['extended quality budget', w => { w.jobs['test-portal-quality']['timeout-minutes'] = 15; }],
   ['quality database coupling', w => { w.jobs['test-portal-quality'].services = {postgres: {}}; }],
   ['frontend setup inside database stage', w => { w.jobs['test-portal-identity'].steps.push({run: 'npm ci'}); }],
