@@ -5,6 +5,11 @@
 
 // Confirmed public invitation only (#149), not server-side order authorization.
 // Outside-EU obligations and portal enforcement remain open under #147 and #146.
+export const serviceAreas = {
+  en: { base: 'Funen, Denmark', country: 'Denmark', region: 'EU' },
+  da: { base: 'Fyn', country: 'Danmark', region: 'EU' }
+} as const
+
 export const customerScope = {
   en: {
     title: 'Who I work with',
@@ -24,7 +29,7 @@ export const customerScopeCopy = {
   en: {
     intro: 'I offer Software Development as a Service (SDaaS) from Funen, Denmark. I build websites, web apps and integrations for private customers and businesses across the EU, with optional hosting.',
     contactText: 'Send me a few lines about your project and what you’d like to make easier. A rough budget and timing help, but you don’t need to arrive with a technical specification.',
-    footer: 'Websites and software for private customers and businesses in Denmark and the EU.',
+    footer: `Websites and software for private customers and businesses in ${serviceAreas.en.country} and the ${serviceAreas.en.region}.`,
     websiteDescription: 'Present what you do with a clear, professional website.',
     processTitle: 'How we’ll work together',
     steps: [
@@ -37,7 +42,7 @@ export const customerScopeCopy = {
   da: {
     intro: 'Jeg tilbyder softwareudvikling som en tjeneste (SDaaS) fra Fyn. Jeg bygger hjemmesider, webapps og integrationer til privatkunder og virksomheder i Danmark og resten af EU. Du kan også vælge hosting.',
     contactText: 'Send mig et par linjer om dit projekt og det, du gerne vil gøre lettere. Et omtrentligt budget og en tidsplan hjælper, men du behøver ikke en teknisk specifikation.',
-    footer: 'Hjemmesider og software til privatkunder og virksomheder i Danmark og EU.',
+    footer: `Hjemmesider og software til privatkunder og virksomheder i ${serviceAreas.da.country} og ${serviceAreas.da.region}.`,
     websiteDescription: 'Præsenter det, du laver, med en klar og professionel hjemmeside.',
     processTitle: 'Sådan arbejder vi sammen',
     steps: [

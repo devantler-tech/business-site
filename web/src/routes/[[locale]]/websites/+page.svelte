@@ -17,7 +17,7 @@
 
 <Shell locale={data.locale} title={data.offer.title} description={data.offer.description} page="websites">
   <main id="main" tabindex="-1" class="container offer-page">
-    <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} locale={data.locale} service="websites" more={{ href: "#pricing-title", label: data.offer.priceTitle }} />
+    <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} locale={data.locale} service="websites" structuredData={data.structuredData} more={{ href: "#pricing-title", label: data.offer.priceTitle }} />
     <OfferScope title={data.offer.scopeTitle} includes={data.includes} boundary={data.boundary} />
     <WebsitePricing title={data.offer.priceTitle} intro={data.offer.priceIntro} price={data.price}>
       <div data-website-answers>{@render answers(data.costAnswers)}</div>
