@@ -438,8 +438,20 @@ jobs:
       - name: Verify complete ordinary-suite composition
         working-directory: .
         run: node --test scripts/identity-cohorts.test.mjs
+      - name: Test the portal timing snapshot generator
+        working-directory: .
+        run: node --test scripts/identity-test-durations.test.mjs
       - name: Check coverage collection and failure cases
         run: node --test scripts/portal-coverage.test.mjs
+      - name: Verify dependencies and formatting
+        working-directory: server
+        run: |
+          go mod verify
+          test -z "$(gofmt -l .)"
+          go vet ./...
+      - name: Scan reachable Go vulnerabilities
+        working-directory: server
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
   test-portal-identity:
     needs: queue
@@ -470,11 +482,13 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - name: Checkout
+      - &portal-fixture-checkout
+        name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Setup Go
+      - &portal-fixture-go
+        name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: server/go.mod
@@ -496,15 +510,11 @@ jobs:
       - name: Test the served workspace creation dialog
         working-directory: .
         run: node --test scripts/operator-directory.test.mjs
-      - name: Provision isolated test database roles
+      - &portal-fixture-database
+        name: Provision isolated test database roles
         env:
           PGPASSWORD: fixture-only
         run: psql -h localhost -U portal_fixture_owner -d postgres -v ON_ERROR_STOP=1 -f testdata/provision.sql
-      - name: Verify dependencies and formatting
-        run: |
-          go mod verify
-          test -z "$(gofmt -l .)"
-          go vet ./...
       - name: List the complete compiled ordinary test inventory
         run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test and verify the assigned ordinary shards
@@ -525,8 +535,6 @@ jobs:
               | "- \(.Elapsed) seconds for shard \(input_filename | ltrimstr("test-") | rtrimstr(".jsonl"))"' \
               "test-$shard.jsonl" >> "$GITHUB_STEP_SUMMARY"
           done
-      - name: Scan reachable Go vulnerabilities
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
       - name: Check plain test parity and record the complete atomic block list
         if: github.event_name == 'pull_request'
         shell: bash
@@ -656,14 +664,6 @@ jobs:
         env:
           PGPASSWORD: fixture-only
         run: psql -h localhost -U portal_fixture_owner -d postgres -v ON_ERROR_STOP=1 -f testdata/provision.sql
-      - name: Verify real Go trial host with its own unchanged test budget
-        if: matrix.cohort == 'flows'
-        working-directory: server
-        run: go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
-      - name: Verify retained Go contact HTTP and post-wait authority
-        if: matrix.cohort == 'flows'
-        working-directory: .
-        run: bash scripts/check-go-contact.sh
       - name: List the complete compiled ordinary test inventory
         run: go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
       - name: Test and verify the assigned ordinary shards
@@ -682,6 +682,29 @@ jobs:
             server/coverage-*.out
           retention-days: 1
           if-no-files-found: error
+
+  test-portal-contact:
+    needs: queue
+    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: server
+    env: *portal-test-env
+    services: *portal-test-services
+    steps:
+      - *portal-fixture-checkout
+      - *portal-fixture-go
+      - *portal-fixture-database
+      - name: Verify real Go trial host with its own unchanged test budget
+        working-directory: server
+        run: go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
+      - name: Verify retained Go contact HTTP and post-wait authority
+        working-directory: .
+        run: bash scripts/check-go-contact.sh
 
   portal-coverage:
     if: >-
@@ -1074,6 +1097,7 @@ jobs:
       - test-repository-contracts
       - test-portal-identity
       - test-portal-flows
+      - test-portal-contact
       - test-portal-quality
       - test-tenant-admission
       - test-combined-runtime
@@ -1095,6 +1119,7 @@ jobs:
                 needs.test-repository-contracts.result == 'success' &&
                 needs.test-portal-identity.result == 'success' &&
                 needs.test-portal-flows.result == 'success' &&
+                needs.test-portal-contact.result == 'success' &&
                 needs.test-portal-quality.result == 'success' &&
                 needs.test-tenant-admission.result == 'success' &&
                 needs.test-combined-runtime.result == 'success' &&
@@ -1109,6 +1134,7 @@ jobs:
             ${{ needs.test-repository-contracts.result }}
             ${{ needs.test-portal-identity.result }}
             ${{ needs.test-portal-flows.result }}
+            ${{ needs.test-portal-contact.result }}
             ${{ needs.test-portal-quality.result }}
             ${{ needs.test-tenant-admission.result }}
             ${{ needs.test-combined-runtime.result }}
@@ -1147,6 +1173,7 @@ jobs:
       - test-repository-contracts
       - test-portal-identity
       - test-portal-flows
+      - test-portal-contact
       - test-portal-quality
       - test-tenant-admission
       - test-combined-runtime
@@ -1169,6 +1196,7 @@ jobs:
         needs.test-repository-contracts.result == 'success' &&
         needs.test-portal-identity.result == 'success' &&
         needs.test-portal-flows.result == 'success' &&
+        needs.test-portal-contact.result == 'success' &&
         needs.test-portal-quality.result == 'success' &&
         needs.test-tenant-admission.result == 'success' &&
         needs.test-combined-runtime.result == 'success' &&
@@ -1184,6 +1212,7 @@ jobs:
         needs.test-repository-contracts.result == 'skipped' &&
         needs.test-portal-identity.result == 'skipped' &&
         needs.test-portal-flows.result == 'skipped' &&
+        needs.test-portal-contact.result == 'skipped' &&
         needs.test-portal-quality.result == 'skipped' &&
         needs.test-tenant-admission.result == 'skipped' &&
         needs.test-combined-runtime.result == 'skipped' &&

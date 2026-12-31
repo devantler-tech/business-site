@@ -53,7 +53,7 @@ func (a *App) Choices(ctx context.Context, signIn SignIn, code string, person, i
 	if installation <= 0 {
 		return nil, StepInstallation
 	}
-	token := a.exchange(ctx, signIn, code)
+	token, usable := a.exchange(ctx, signIn, code)
 	if !credential(token) {
 		return nil, StepPerson
 	}
@@ -62,6 +62,9 @@ func (a *App) Choices(ctx context.Context, signIn SignIn, code string, person, i
 			choices, err = nil, StepRevoke
 		}
 	}()
+	if !usable {
+		return nil, StepPerson
+	}
 	var who account
 	if status, err := a.call(ctx, http.MethodGet, "/user", "Bearer "+token, nil, &who); err != nil || status != http.StatusOK || who.ID != person {
 		return nil, StepPerson
@@ -73,20 +76,26 @@ func (a *App) Choices(ctx context.Context, signIn SignIn, code string, person, i
 	return a.administered(ctx, token, installed)
 }
 
+type authorization struct {
+	Token string `json:"access_token"`
+	Type  string `json:"token_type"`
+}
+
+func (g *authorization) keepToken(raw []byte) {
+	*g = authorization{Token: received(raw, "access_token")}
+}
+
 // exchange waits for the answer also when the caller gives up, so that the authorization
 // that GitHub just made can be ended.
-func (a *App) exchange(ctx context.Context, signIn SignIn, code string) string {
-	var answer struct {
-		Token string `json:"access_token"`
-		Type  string `json:"token_type"`
-	}
-	status, err := a.send(context.WithoutCancel(ctx), http.MethodPost, signIn.Origin+"/login/oauth/access_token", "",
+func (a *App) exchange(ctx context.Context, signIn SignIn, code string) (token string, usable bool) {
+	var answer authorization
+	status, _ := a.send(context.WithoutCancel(ctx), http.MethodPost, signIn.Origin+"/login/oauth/access_token", "",
 		map[string]string{"client_id": a.client, "client_secret": signIn.Secret, "code": code}, &answer, maxAnswer)
 	// GitHub answers 200 also for a code that is wrong or used, and then sends no token.
-	if err != nil || status != http.StatusOK || answer.Type != "bearer" {
-		return ""
+	if status != http.StatusOK {
+		return "", false
 	}
-	return answer.Token
+	return answer.Token, answer.Type == "bearer"
 }
 
 // reachable finds the installation among those of this App that the person can reach.

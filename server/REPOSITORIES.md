@@ -14,7 +14,7 @@ describes both ways to connect. Nothing in production uses this yet.
 2. It asks GitHub for a token for that repository's number and the right to read this file. GitHub enforces
    both. When the token reaches more, it isn't used.
 3. It reads the file, or reports that there is none.
-4. It revokes the token. When GitHub doesn't confirm that, the file is thrown away.
+4. It revokes the token, also when the answer that held it broke off or was too long. When GitHub doesn't confirm that, the file is thrown away.
 
 GitHub grants the right to a single file only for the paths in the App's own settings. The App must
 therefore list `.github/devantler-tech.yaml` as its one file with read access.

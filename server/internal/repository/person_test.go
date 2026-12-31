@@ -21,6 +21,7 @@ type visitor struct {
 	statuses                 map[string]int
 	endings                  []int
 	exchanged, listed, ended int
+	brokenOff                bool
 	during                   map[string]func()
 }
 
@@ -58,6 +59,9 @@ func (v *visitor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var sent map[string]string
 		if json.NewDecoder(r.Body).Decode(&sent) != nil || fmt.Sprint(sent) != "map[client_id:Iv23fixture client_secret:made-up-secret code:made-up-code]" {
 			v.t.Errorf("sent %v", sent)
+		}
+		if v.brokenOff {
+			w.Header().Set("Content-Length", "4096")
 		}
 		answer = v.exchange
 	case "GET /user":
@@ -126,7 +130,7 @@ func TestChoicesRefusesSomebodyElse(t *testing.T) {
 		"another person's code": {func(v *visitor) { v.who["id"] = 6 }, StepPerson, 1},
 		"an unknown person":     {func(v *visitor) { v.statuses["GET /user"] = http.StatusUnauthorized }, StepPerson, 1},
 		"a used code":           {func(v *visitor) { v.exchange = map[string]any{"error": "bad_verification_code"} }, StepPerson, 0},
-		"another kind of token": {func(v *visitor) { v.exchange["token_type"] = "mac" }, StepPerson, 0},
+		"another kind of token": {func(v *visitor) { v.exchange["token_type"] = "mac" }, StepPerson, 1},
 		"a refused exchange":    {func(v *visitor) { v.statuses["POST /login/oauth/access_token"] = http.StatusBadGateway }, StepPerson, 0},
 		"a forged number":       {func(v *visitor) { v.installations = v.installations[:1] }, StepInstallation, 1},
 		"another App":           {func(v *visitor) { v.installations[1]["client_id"] = "Iv23other" }, StepInstallation, 1},
@@ -217,6 +221,9 @@ func TestChoicesEndsTheAuthorization(t *testing.T) {
 		})
 	}
 	v, app, signIn := newVisitor(t)
+	v.brokenOff = true
+	v.refused(t, app, signIn, StepPerson, 1)
+	v, app, signIn = newVisitor(t)
 	v.endings = []int{http.StatusBadGateway, http.StatusBadGateway}
 	v.refused(t, app, signIn, StepRevoke, 2)
 }
