@@ -38,6 +38,12 @@ Let queued and running releases finish before starting maintenance.
 or remove it to resume. Leave the publication switch enabled so that existing tags can finish.
 No new push is needed. The schedule checks every ten minutes. GitHub can delay or miss a check.
 
+- **Website release waiting for Platform.** With `RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true`,
+  the scheduled run shows this step after a signed, unreleased `main` commit passes push CI and
+  the Platform queue is occupied or a production run is active. The run identifies the commit and
+  the step records when the wait was observed. Use the latest scheduled run for the current
+  unreleased commit and disregard a wait older than 20 minutes. The release still goes through
+  the usual admission checks. Leave the variable unset to keep the signal off.
 - **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits for the
   newest commit on `main` to pass push CI. Check for a failed or cancelled run and fix the
   cause. The next good commit can ship. A long pause can outlast the 90-day CI archive.

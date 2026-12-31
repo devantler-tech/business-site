@@ -43,7 +43,11 @@ jobs:
           RUNTIME_AUTO_RELEASE_ENABLED: ${{ vars.RUNTIME_AUTO_RELEASE_ENABLED }}
           RUNTIME_RELEASE_PAUSED: ${{ vars.RUNTIME_RELEASE_PAUSED }}
           RUNTIME_PUBLICATION_ENABLED: ${{ vars.RUNTIME_PUBLICATION_ENABLED }}
+          RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED: ${{ vars.RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED }}
         run: bash scripts/runtime-release-start.sh select
+      - name: Website release waiting for Platform
+        if: ${{ steps.select.outputs.waiting-on-platform == 'true' }}
+        run: echo 'The signed main commit passed CI and is waiting for Platform.'
 
   admit:
     needs: select
