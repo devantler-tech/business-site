@@ -9,7 +9,7 @@ import { collect } from "./portal-coverage.mjs";
 const { jobs } = load(readFileSync(".github/workflows/ci.yaml", "utf8"));
 const matrix = jobs["test-portal-flows"];
 const runners = [{ cohort: "identity", batch: 0 }, ...matrix.strategy.matrix.include];
-const shardCount = 36;
+const shardCount = 48;
 const env = { GITHUB_SHA: "a".repeat(40), GITHUB_RUN_ID: "43", GITHUB_RUN_ATTEMPT: "2" };
 const prefix = `portal-${env.GITHUB_SHA}-43-2-`;
 const pr = "github.event_name == 'pull_request'";
@@ -76,6 +76,11 @@ function fixture(t) {
 }
 
 test("all groups contribute once, excluding reference initialization hits", t => {
+  assert.deepEqual(runners.slice(-3), [
+    { cohort: "batch-10", batch: 9 },
+    { cohort: "batch-11", batch: 10 },
+    { cohort: "batch-12", batch: 11 },
+  ]);
   const { root } = fixture(t);
   assert.equal(collect(root, env), profile.replace(" 1 1\n", ` 1 ${shardCount}\n`));
 });
@@ -84,6 +89,11 @@ for (const [label, mutate] of [
   ["missing runner", (f, root) => rmSync(join(root, prefix + "flows"), { recursive: true })],
   ["missing shard", f => { rmSync(f["test-5.jsonl"]); rmSync(f["coverage-5.out"]); }],
   ["duplicate shard", (f, root) => copyFileSync(f["coverage-1.out"], join(root, prefix + "access", "coverage-1.out"))],
+  ["missing final runner", (f, root) => rmSync(join(root, prefix + "batch-12"), { recursive: true })],
+  ["final shard moved to a different runner", (f, root) => {
+    for (const name of ["test-48.jsonl", "coverage-48.out"])
+      renameSync(f[name], join(root, prefix + "batch-11", name));
+  }],
   ["repeated test", f => writeFileSync(f["test-1.jsonl"], events(["run", "pass", "run", "pass"].map(Action => ({ Action, Test: testName(1) }))))],
   ["failed test", f => writeFileSync(f["test-1.jsonl"], events([{ Action: "run", Test: testName(1) }, { Action: "fail", Test: testName(1) }]))],
   ["missing test", f => writeFileSync(f["test-1.jsonl"], events([]))],

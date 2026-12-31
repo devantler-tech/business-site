@@ -22,27 +22,32 @@ function blocks(profile) {
 
 export function collect(root, env) {
   const prefix = `portal-${env.GITHUB_SHA}-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}-`;
-  const runners = ["identity", "flows", "billing", "operator", "journeys", "access", "orders", "suggestions", "additional"];
-  const expected = runners.map((runner) => prefix + runner);
+  const runners = ["identity", "flows", "billing", "operator", "journeys", "access", "orders", "suggestions", "additional",
+    "batch-10", "batch-11", "batch-12"];
+  const shardsPerRunner = 4;
+  const batches = new Map(runners.map((runner, batch) => [prefix + runner, batch]));
   const folders = readdirSync(root, { withFileTypes: true });
-  assert.deepEqual(folders.map((dir) => dir.name).sort(), expected.sort());
+  assert.deepEqual(folders.map((dir) => dir.name).sort(), [...batches.keys()].sort());
 
   const files = new Map();
   for (const dir of folders) {
     assert.ok(dir.isDirectory());
     const folder = join(root, dir.name);
     const names = readdirSync(folder);
-    assert.ok(names.some((name) => name.startsWith("coverage-")));
+    const batch = batches.get(dir.name);
+    const batchShards = Array.from({ length: shardsPerRunner }, (_, index) => batch * shardsPerRunner + index + 1);
+    const expected = batchShards.flatMap(shard => [`test-${shard}.jsonl`, `coverage-${shard}.out`]);
+    if (batch === 0) expected.push("test-inventory.jsonl", "portal-shape.out");
+    assert.deepEqual(names.sort(), expected.sort(), "runner must supply exactly its assigned shard evidence");
     for (const name of names) {
       assert.ok(!files.has(name), "duplicate group evidence");
       files.set(name, join(folder, name));
     }
   }
-  const shardCount = 36;
+  const shardCount = runners.length * shardsPerRunner;
   const shards = Array.from({ length: shardCount }, (_, index) => index + 1);
   const events = shards.map((shard) => `test-${shard}.jsonl`);
   const profiles = shards.map((shard) => `coverage-${shard}.out`);
-  assert.deepEqual([...files.keys()].sort(), ["test-inventory.jsonl", "portal-shape.out", ...events, ...profiles].sort());
   const read = (name) => readEvidence(files.get(name));
   const coverage = profiles.map(read);
   checkShards(["test-inventory.jsonl", ...events].map(read), coverage, shardCount, undefined, loadTestDurations());

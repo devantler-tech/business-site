@@ -38,7 +38,8 @@ function checkJobs(jobs, run, filters) {
   const required = [
     "changes", "test-repository-contracts", "test-portal-identity", "test-portal-quality",
     "test-tenant-admission", "test-portal-accessibility", "test-portal-contact", "CI - Required Checks", ...Object.keys(uploads),
-    ...["flows", "billing", "operator", "journeys", "access", "orders", "suggestions", "additional"].map(name => `test-portal-flows (${name})`),
+    ...["flows", "billing", "operator", "journeys", "access", "orders", "suggestions", "additional",
+      "batch-10", "batch-11", "batch-12"].map(name => `test-portal-flows (${name})`),
   ];
   const skipped = ["queue", "portal-coverage", "Lint the whole repository", "publish-container"];
   (filters.includes("docs") ? required : skipped).push("test-svelte-company");

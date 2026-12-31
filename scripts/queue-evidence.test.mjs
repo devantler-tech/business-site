@@ -23,7 +23,7 @@ const upload = {
   "test-production-runtime": "Upload tested production container",
 };
 
-// Model queue run 52811715256 with the new main-only probe skipped.
+// Model the merge-group job census with the main-only probe skipped.
 function records() {
   const run = {
     id: 11, ...step("CI"), run_attempt: 1, previous_attempt_url: null, event: "merge_group",
@@ -38,7 +38,8 @@ function records() {
     "test-portal-accessibility", "test-portal-contact", "test-portal-flows (billing)", "test-portal-flows (flows)",
     "test-portal-flows (operator)", "test-portal-flows (journeys)",
     "test-portal-flows (access)", "test-portal-flows (orders)", "test-portal-flows (suggestions)",
-    "test-portal-flows (additional)", ...skipped,
+    "test-portal-flows (additional)", "test-portal-flows (batch-10)", "test-portal-flows (batch-11)",
+    "test-portal-flows (batch-12)", ...skipped,
   ].map((name, i) => ({
     ...step(name), id: i + 1, run_id: 11, run_attempt: 1, workflow_name: "CI", head_sha: source, head_branch: branch,
     conclusion: skipped.includes(name) ? "skipped" : "success", steps: upload[name] ? [step(upload[name])] : [],
