@@ -33,6 +33,15 @@ export async function inspectPortal(page) {
       if (localized && field.lang !== localized[1]) errors.add("wrong language on " + localized[0]);
     }
 
+    // A picture that a customer saved has no size in the page, so its frame must reserve the space.
+    for (const name of ["news-picture", "materials-photo", "materials-logo"]) {
+      const picture = new Image();
+      picture.className = name;
+      document.body.append(picture);
+      if (!/^\d/.test(getComputedStyle(picture).aspectRatio)) errors.add("no space reserved for ." + name);
+      picture.remove();
+    }
+
     for (const day of document.querySelectorAll('.booking-day-navigation [aria-current="date"]')) {
       if (!getComputedStyle(day).textDecorationLine.includes("underline")) errors.add("selected date relies on colour alone");
     }

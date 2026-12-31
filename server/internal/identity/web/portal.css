@@ -3340,12 +3340,17 @@ main:has(> .intro[data-project-flow]) {
 .materials-photo,
 .materials-logo {
   display: block;
-  max-width: min(100%, 24rem);
-  height: auto;
+  inline-size: min(100%, 24rem);
+
+  /* A fixed frame keeps the page still while the picture loads. */
+  aspect-ratio: 4 / 3;
+  object-fit: scale-down;
+  object-position: left center;
   margin-block: 0.75rem;
   border-radius: 0.4rem;
 }
-.work-history-item .news-picture { max-width: min(100%, 12rem); }
+.work-history-item .news-picture { inline-size: min(100%, 12rem); }
+.materials-logo { aspect-ratio: 3 / 1; }
 
 .materials-photos {
   display: grid;
