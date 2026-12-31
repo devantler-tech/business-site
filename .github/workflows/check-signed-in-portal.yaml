@@ -54,7 +54,8 @@ jobs:
           previous="$(git tag --merged "$GITHUB_SHA" --sort=-version:refname |
             awk -v current="v$VERSION" '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && $0 != current' | sed -n '1p')"
           if [[ -n "$previous" ]]; then
-            files="$(git diff --name-only "$previous" "$GITHUB_SHA" -- server/ '*portal*')"
+            files="$(git diff --name-only "$previous" "$GITHUB_SHA" -- \
+              server/ '*portal*' src/components/business/legal-copy.ts)"
             [[ -n "$files" ]] || exit 0
           fi
           echo 'portal=true' >>"$GITHUB_OUTPUT"
