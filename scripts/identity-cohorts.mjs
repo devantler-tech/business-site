@@ -16,8 +16,8 @@ const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
 const commerceFamily = /^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)/;
 const paymentsFamily = /^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)/;
 // New tests are named as sentences ("A …", "The …"). They run here and don't slow the core tests down.
-const statementsFamily = /^TestAn?[A-Z]/;
-const projectsFamily = /^Test(The[A-Z]|Code|Offer|Progress)/;
+const statementsFamily = /^Test(An?|The)[A-Z]/;
+const projectsFamily = /^Test(Code|Offer|Progress)/;
 const requestsAppointmentsFamily = /^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)/;
 const journeysFamily = /^Test(Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
 const brokerFamily = /^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))/;

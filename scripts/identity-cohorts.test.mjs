@@ -18,8 +18,8 @@ test("operator validation gets its own database runner and checks its complete i
   assert.deepEqual(operator.map((step) => step.name), [
     "Test operator flows",
     "Test operator requests and offers",
-    'Test the flows whose names start with "A"',
-    'Verify every operator and "A" test ran exactly once',
+    'Test the flows whose names start with "A" or "The"',
+    'Verify every operator, "A" and "The" test ran exactly once',
   ]);
   assert.equal(operator[3].run, "node ../scripts/identity-cohorts.mjs operator operator-inbox statements");
 });
@@ -33,7 +33,7 @@ const commands = [
   "node ../scripts/identity-cohorts.mjs commerce leases",
   "go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl",
   "go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl",
-  "go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl",
+  "go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Code|Offer|Progress)' | tee test-projects.jsonl",
   "go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl",
   "node ../scripts/identity-cohorts.mjs requests-appointments projects journeys",
   "go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl",
@@ -47,7 +47,7 @@ const commands = [
   "node ../scripts/identity-cohorts.mjs retention contact-migration broker",
   "go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl",
   "go test -race -coverprofile=coverage-work-reviews.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkReview' | tee test-work-reviews.jsonl",
-  "go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl",
+  "go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?|The)[A-Z]' | tee test-statements.jsonl",
   "go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-project-lifecycle.jsonl",
   "node ../scripts/identity-cohorts.mjs private agreements payments",
   "node ../scripts/identity-cohorts.mjs work work-reviews lease-claims project-lifecycle",
@@ -241,8 +241,8 @@ const agreementNames = [
   "TestInvoiceRead",
   "TestCreditRead",
 ];
-const statementNames = ["TestAPortalSaysWhatItNeeds", "TestAnAnswerIsKept"];
-const projectNames = ["TestProgressIsShared", "TestTheCustomerSeesTheirCode", "TestOfferRead"];
+const statementNames = ["TestAPortalSaysWhatItNeeds", "TestTheCustomerSeesTheirCode"];
+const projectNames = ["TestProgressIsShared", "TestCodeIsCollected", "TestOfferRead"];
 const retentionNames = ["TestRetentionKeepsEvidenceOtherClientsNeed", "TestRestoredCustomerRemovalProtectsOperators"];
 const operatorNames = ["TestOperatorDirectory"];
 const operatorInboxNames = ["TestOperatorInbox"];
