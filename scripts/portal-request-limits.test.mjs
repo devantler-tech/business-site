@@ -291,3 +291,49 @@ test('delivery feedback and project reviews require details only for corrections
   assert.equal(details.required, false);
   assert.equal(details.error, '');
 });
+
+test('leaving a page asks first when a longer text on it is not saved', () => {
+  const page = ({ text = '', saved = text, refused = false } = {}) => {
+    const field = { value: text, defaultValue: saved };
+    const listeners = {};
+    const shown = {};
+    const form = {
+      elements: [{ value: 'a choice has no first value' }, field],
+      matches: () => refused,
+      querySelectorAll: () => [field],
+      addEventListener: (type, listener) => { listeners[type] = listener; },
+    };
+    portalContext({
+      document: { querySelector: () => null, querySelectorAll: selector => selector === 'form[method="post"]' ? [form] : [] },
+      window: { addEventListener: (type, listener) => { shown[type] = listener; } },
+    });
+    return {
+      type (value) { field.value = value; listeners.input(); },
+      submit: (stopped = false) => listeners.submit({ defaultPrevented: stopped }),
+      asks () {
+        let asked = false;
+        shown.beforeunload?.({ preventDefault: () => { asked = true; } });
+        return asked;
+      },
+    };
+  };
+
+  const fresh = page({ text: 'Saved' });
+  assert.equal(fresh.asks(), false, 'saved text is safe');
+  fresh.type('Saved and more');
+  assert.equal(fresh.asks(), true, 'typed text would be lost');
+  fresh.submit(true);
+  assert.equal(fresh.asks(), true, 'a stopped form was not sent');
+  fresh.submit();
+  assert.equal(fresh.asks(), false, 'sending the form saves the text');
+  fresh.type('Saved again');
+  assert.equal(fresh.asks(), true, 'text typed after sending would be lost');
+  fresh.type('Saved');
+  assert.equal(fresh.asks(), false, 'the saved text is back');
+
+  const refused = page({ text: 'Refused', refused: true });
+  assert.equal(refused.asks(), true, 'a refused text is not saved');
+  refused.submit();
+  assert.equal(refused.asks(), false, 'the correction is on its way');
+  assert.equal(page({ refused: true }).asks(), false, 'an empty form has nothing to lose');
+});
