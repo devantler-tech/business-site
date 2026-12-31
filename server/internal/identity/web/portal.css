@@ -3316,6 +3316,7 @@ main:has(> .intro[data-project-flow]) {
   padding: 0;
   list-style: none;
 }
+
 .materials-photo-removal-dialog {
   position: static;
   max-inline-size: 100%;
@@ -3325,6 +3326,7 @@ main:has(> .intro[data-project-flow]) {
 }
 
 .materials-photo-removal-dialog h3 { margin-block-start: 0; }
+
 .materials-photo-remove {
   display: flex;
   flex-wrap: wrap;
