@@ -3355,6 +3355,12 @@ main:has(> .intro[data-project-flow]) {
   list-style: none;
 }
 
+/* Keeps a finger that aims for Save changes away from the removal. */
+.materials-photos .danger-link {
+  display: inline-block;
+  margin-block-start: 0.75rem;
+}
+
 .materials-photo-removal-dialog {
   position: static;
   max-inline-size: 100%;
