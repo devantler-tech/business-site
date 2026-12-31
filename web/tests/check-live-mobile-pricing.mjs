@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { consentStorageKey } from "../../src/components/business/visitor-statistics.ts";
-import { handleLiveCaptureRequest, liveSiteOrigin, newLiveCaptureContext } from "./live-public-capture.mjs";
+import { handleLiveCaptureRequest, liveCaptureDirectory, liveReleaseVersion, liveSiteOrigin, newLiveCaptureContext } from "./live-public-capture.mjs";
 import { checkMobilePricing, measureMobilePricing, mobilePricingViewport } from "./mobile-pricing.mjs";
 
 const homepages = { en: `${liveSiteOrigin}/`, da: `${liveSiteOrigin}/da/` };
@@ -20,7 +19,7 @@ export function checkLivePricingResults(captures) {
   assert.deepEqual(captures.map(({ label }) => label).sort(), ["da-dark", "da-light", "en-dark", "en-light"]);
   const [{ version: liveVersion }] = captures;
   for (const { label, colorScheme, version, view } of captures) {
-    assert.match(version, /^v(?:0|[1-9]\d{0,14})(?:\.(?:0|[1-9]\d{0,14})){2}$/, `${label} reports a stable runtime version in the footer`);
+    assert.match(version, liveReleaseVersion, `${label} reports a stable runtime version in the footer`);
     assert.equal(version, liveVersion, `${label} serves the same live version as the other views`);
     checkMobilePricing(view, colorScheme, label);
   }
@@ -67,7 +66,5 @@ async function captureLivePricing(directory) {
   checkLivePricingResults(captures);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  assert.ok(process.argv.length === 3 && process.argv[2], "Supply the directory for the four pricing screenshots");
-  await captureLivePricing(process.argv[2]);
-}
+const directory = liveCaptureDirectory(import.meta.url, "Supply the directory for the four pricing screenshots");
+if (directory) await captureLivePricing(directory);

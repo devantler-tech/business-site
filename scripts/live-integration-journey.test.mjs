@@ -62,13 +62,17 @@ test("the capture follows only a visible link to the expected localized page", a
   assert.equal(visits, 1);
 });
 
-test("only a reviewed main dispatch can select the integration browser capture", () => {
+test("only a reviewed main dispatch can select a public browser capture", () => {
   const path = new URL("../.github/workflows/check-live-mobile-pricing.yaml", import.meta.url);
   const workflow = load(readFileSync(path, "utf8"));
   assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"]);
-  assert.equal(workflow.on.workflow_dispatch.inputs.journey.default, "mobile-pricing");
+  const { journey } = workflow.on.workflow_dispatch.inputs;
+  assert.equal(journey.default, "mobile-pricing");
+  assert.deepEqual(journey.options, ["mobile-pricing", "integration", "service-offers"]);
   const job = workflow.jobs.capture;
   assert.match(job.if, /github\.event_name == 'workflow_dispatch'.*github\.ref == 'refs\/heads\/main'/);
   assert.deepEqual(job.permissions, { contents: "read" });
-  assert.equal(job.steps.find(step => step.id === "capture-integration").if, "${{ inputs.journey == 'integration' }}");
+  for (const [id, option] of [["capture", "mobile-pricing"], ["capture-integration", "integration"], ["capture-service-offers", "service-offers"]]) {
+    assert.equal(job.steps.find(step => step.id === id).if, `\${{ inputs.journey == '${option}' }}`);
+  }
 });
