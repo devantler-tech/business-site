@@ -315,3 +315,132 @@ for (const button of document.querySelectorAll('button[data-copy]')) {
     button.removeAttribute('aria-label')
   })
 }
+
+// One shared, workspace-bound conversation. Keep message bodies out of browser storage.
+const supportChat = document.querySelector('.support-chat')
+if (supportChat) {
+  const panel = supportChat.querySelector('#support-panel')
+  const toggle = supportChat.querySelector('.support-launcher')
+  const form = panel.querySelector('form')
+  const input = form.elements.namedItem('text')
+  const history = panel.querySelector('[role="log"]')
+  const status = panel.querySelector('[role="status"]')
+  const choices = panel.querySelector('.support-choices')
+  const stop = panel.querySelector('[data-answer="stop"]')
+  const da = document.documentElement.lang === 'da'
+  const labels = { customer: da ? 'Arbejdsområde' : 'Workspace', owner: 'Nikolai', assistant: da ? 'AI-assistent' : 'AI assistant' }
+  const headers = { 'X-Chat-Workspace': supportChat.dataset.workspace }
+  let offer = ''
+  let last = ''
+  let timer
+  let pending
+  let sending = false
+  let revision = 0
+
+  const clearChat = () => {
+    revision++
+    clearTimeout(timer)
+    history.replaceChildren()
+    last = offer = ''
+    choices.hidden = stop.hidden = true
+  }
+  const closeChat = () => {
+    clearChat()
+    panel.hidden = true
+    toggle.setAttribute('aria-expanded', 'false')
+    toggle.focus()
+  }
+  const refresh = async () => {
+    if (panel.hidden || sending) return
+    const current = ++revision
+    clearTimeout(timer)
+    try {
+      const response = await window.fetch(supportChat.dataset.endpoint, { headers, cache: 'no-store', redirect: 'error' })
+      if (!response.ok) throw new Error()
+      const state = await response.json()
+      if (current !== revision || panel.hidden) return
+      const next = JSON.stringify(state.lines)
+      if (next !== last) {
+        const atEnd = !last || history.scrollHeight - history.scrollTop - history.clientHeight < 48
+        const rows = state.lines.map(({ from, text }) => {
+          const row = document.createElement('p')
+          row.className = 'support-' + from
+          const who = document.createElement('strong')
+          who.textContent = labels[from]
+          row.append(who, document.createTextNode(text))
+          return row
+        })
+        history.replaceChildren(...rows)
+        if (atEnd) history.scrollTop = history.scrollHeight
+        last = next
+      }
+      offer = state.offer || ''
+      choices.hidden = !offer
+      stop.hidden = !state.agent
+      if (!pending) status.textContent = state.agent
+        ? (da ? 'AI-hjælp er aktiv.' : 'AI help is active.')
+        : ''
+    } catch {
+      if (current !== revision) return
+      history.replaceChildren()
+      last = offer = ''
+      choices.hidden = stop.hidden = true
+      status.textContent = da ? 'Chatten er ikke tilgængelig. Prøver igen…' : 'Chat unavailable. Retrying…'
+    } finally {
+      if (current === revision && !panel.hidden) timer = setTimeout(refresh, 8000)
+    }
+  }
+  const send = async (action) => {
+    if (sending) return
+    const text = action === 'message' ? input.value.trim() : ''
+    if (action === 'message' && !text) return
+    sending = true
+    revision++
+    clearTimeout(timer)
+    const key = JSON.stringify([action, text, action === 'message' ? '' : offer])
+    if (pending?.key !== key) pending = { key, nonce: window.crypto.randomUUID() }
+    const body = new URLSearchParams({ action, text, offer, nonce: pending.nonce, csrf_token: form.elements.namedItem('csrf_token').value })
+    for (const button of panel.querySelectorAll('button:not([data-close])')) button.disabled = true
+    try {
+      const response = await window.fetch(form.action, { method: 'POST', headers, body, redirect: 'error' })
+      if (response.status !== 204) throw new Error()
+      if (action === 'message' && input.value.trim() === text) input.value = ''
+      pending = null
+      status.textContent = ''
+      choices.hidden = true
+      if (!panel.hidden) input.focus()
+    } catch {
+      status.textContent = da ? 'Kunne ikke bekræfte afsendelsen. Prøv igen.' : 'Could not confirm delivery. Try again.'
+    } finally {
+      sending = false
+      for (const button of panel.querySelectorAll('button')) button.disabled = false
+      void refresh()
+    }
+  }
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    void send('message')
+  })
+  for (const button of panel.querySelectorAll('[data-answer]')) {
+    button.addEventListener('click', () => { void send(button.dataset.answer) })
+  }
+  toggle.hidden = false
+  toggle.addEventListener('click', () => {
+    if (!panel.hidden) return closeChat()
+    panel.hidden = false
+    toggle.setAttribute('aria-expanded', 'true')
+    input.focus()
+    void refresh()
+  })
+  panel.querySelector('[data-close]').addEventListener('click', closeChat)
+  panel.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeChat()
+  })
+  window.addEventListener('pagehide', () => {
+    clearChat()
+    input.value = ''
+    pending = null
+    panel.hidden = true
+    toggle.setAttribute('aria-expanded', 'false')
+  })
+}
