@@ -206,13 +206,13 @@ func TestCustomersWeKnowAreNotAsked(t *testing.T) {
 
 func TestTheQuestionReplacesTheContactStep(t *testing.T) {
 	b := newBrowserFixture(t)
-	flags := []string{"portal-identity", "portal-requests", "portal-hosting-intake", "portal-agent-activity", "portal-customer-introduction"}
+	flags := []string{"portal-identity", "portal-requests", "portal-hosting-intake", "portal-agent-activity", "portal-work-queue", "portal-customer-introduction"}
 	b.finish(b.startInvited("client-a", "client-a", "client"))
-	setFixturePortalFlags(t, b, flags, []any{true, true, true, true, false})
+	setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, false})
 	if page := mustPage(t, b, newRequestPage+"?lang=en"); !strings.Contains(page, "Add contact details") {
 		t.Fatal("the contact step is gone while the question is off")
 	}
-	setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true})
+	setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true, true})
 	page := mustPage(t, b, newRequestPage+"?lang=en")
 	if strings.Contains(page, "Add contact details") || strings.Count(page, "Who are you?") != 1 || strings.Contains(page, existingProjectPath) {
 		t.Fatal("a new customer is asked twice, or is led past the question")
