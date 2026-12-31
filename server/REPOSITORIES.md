@@ -65,15 +65,15 @@ The customer then comes back to the page by themselves.
 `PORTAL_GITHUB_APP_PROJECTION_FILE` names one private file with everything about the App. It is optional, and it
 needs the production portal and the customer directory (`PORTAL_ZITADEL_URL` and its two companions).
 
-| Field            | Value                                                            |
-|------------------|------------------------------------------------------------------|
-| `appId`          | the App's number                                                 |
-| `clientId`       | the App's client ID                                              |
-| `slug`           | the App's name in its address, `github.com/apps/<slug>`          |
-| `privateKey`     | the App's private key, in PEM format                             |
-| `clientSecret`   | the App's client secret                                          |
-| `webhookSecret`  | at least 32 random characters, used for nothing else             |
-| `signInProvider` | the ID of the GitHub sign-in in ZITADEL                          |
+| Field            | Value                                                   |
+|------------------|---------------------------------------------------------|
+| `appId`          | the App's number                                        |
+| `clientId`       | the App's client ID                                     |
+| `slug`           | the App's name in its address, `github.com/apps/<slug>` |
+| `privateKey`     | the App's private key, in PEM format                    |
+| `clientSecret`   | the App's client secret                                 |
+| `webhookSecret`  | at least 32 random characters, used for nothing else    |
+| `signInProvider` | the ID of the GitHub sign-in in ZITADEL                 |
 
 The portal reads the file once, when it starts. A new key therefore needs a restart. When a field is missing or
 the file isn't usable, the portal doesn't start, and the error doesn't say which value was wrong.

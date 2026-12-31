@@ -3511,7 +3511,7 @@ main:has(> .intro[data-project-flow]) {
   list-style: none;
 }
 
-.connected-repositories li {
+.connected-repository {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3537,7 +3537,7 @@ main:has(> .intro[data-project-flow]) {
   font-weight: 650;
 }
 
-.request-form.repository-choices label {
+.request-form .repository-choice {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
@@ -3556,4 +3556,4 @@ main:has(> .intro[data-project-flow]) {
   accent-color: var(--accent);
 }
 .repository-choices small { color: var(--muted); }
-#repository-access-list li + li { margin-block-start: 0.4rem; }
+.repository-access { display: grid; gap: 0.4rem; }
