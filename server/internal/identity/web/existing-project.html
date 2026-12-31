@@ -18,27 +18,29 @@
     </ul>
   </div>
   {{end}}
+  {{$bad_product := .Problems.Product}}{{$bad_title := .Problems.Title}}{{$bad_current := .Problems.Current}}{{$bad_keep := .Problems.Keep}}
+  {{$is_website := eq .Project.Product "website"}}{{$is_app := eq .Project.Product "app"}}{{$is_service := eq .Project.Product "service"}}
   <form class="contact-form request-form" method="post" action="{{.Path}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="lang" value="{{.Lang}}">
     <input type="hidden" name="submission_key" value="{{.Project.Key}}">
 
     <label for="existing-product">{{.Words "What is it?" "Hvad er det?"}}</label>
-    <select id="existing-product" name="product" required {{- if .Problems.Product}} aria-invalid="true" aria-describedby="existing-product-error"{{end}}>
-      <option value="website"{{if eq .Project.Product "website"}} selected{{end}}>{{.Words "Website" "Hjemmeside"}}</option>
-      <option value="app"{{if eq .Project.Product "app"}} selected{{end}}>{{.Words "Web app" "Webapp"}}</option>
-      <option value="service"{{if eq .Project.Product "service"}} selected{{end}}>{{.Words "Service or integration" "Service eller integration"}}</option>
+    <select id="existing-product" name="product" required {{if $bad_product}} aria-invalid="true" aria-describedby="existing-product-error" {{end}}>
+      <option value="website" {{if $is_website}} selected {{end}}>{{.Words "Website" "Hjemmeside"}}</option>
+      <option value="app" {{if $is_app}} selected {{end}}>{{.Words "Web app" "Webapp"}}</option>
+      <option value="service" {{if $is_service}} selected {{end}}>{{.Words "Service or integration" "Service eller integration"}}</option>
     </select>
 
     <label for="existing-title">{{.Words "Project name" "Projektets navn"}}</label>
-    <input id="existing-title" name="title" value="{{.Project.Title}}" maxlength="240" data-character-limit="120" required {{- if .Problems.Title}} aria-invalid="true" aria-describedby="existing-title-error"{{end}}>
+    <input id="existing-title" name="title" value="{{.Project.Title}}" maxlength="240" data-character-limit="120" required {{if $bad_title}} aria-invalid="true" aria-describedby="existing-title-error" {{end}}>
 
     <label for="existing-current">{{.Words "Where does it run today?" "Hvor kører det i dag?"}}</label>
-    <input id="existing-current" name="current" value="{{.Project.Current}}" maxlength="400" data-character-limit="200" required aria-describedby="existing-current-help{{if .Problems.Current}} existing-current-error{{end}}" {{- if .Problems.Current}} aria-invalid="true"{{end}}>
+    <input id="existing-current" name="current" value="{{.Project.Current}}" maxlength="400" data-character-limit="200" required aria-describedby="existing-current-help{{if .Problems.Current}} existing-current-error{{end}}" {{if $bad_current}} aria-invalid="true" {{end}}>
     <p id="existing-current-help" class="field-limit">{{.Words "The address, and the provider if you know it (up to 200 characters)." "Adressen, og udbyderen, hvis du kender den (højst 200 tegn)."}}</p>
 
     <label for="existing-keep">{{.Words "What must keep working while we move it?" "Hvad skal blive ved med at virke, mens vi flytter det?"}}</label>
-    <textarea id="existing-keep" name="keep" rows="5" maxlength="1600" data-character-limit="800" required aria-describedby="existing-keep-help existing-privacy{{if .Problems.Keep}} existing-keep-error{{end}}" {{- if .Problems.Keep}} aria-invalid="true"{{end}}>
+    <textarea id="existing-keep" name="keep" rows="5" maxlength="1600" data-character-limit="800" required aria-describedby="existing-keep-help existing-privacy{{if .Problems.Keep}} existing-keep-error{{end}}" {{if $bad_keep}} aria-invalid="true" {{end}}>
 {{.Project.Keep}}</textarea>
     <p id="existing-keep-help" class="field-limit">{{.Words "For example your email address, the contact form or a payment page (up to 800 characters)." "For eksempel din mailadresse, kontaktformularen eller en betalingsside (højst 800 tegn)."}}</p>
     <p id="existing-privacy">{{.Words "Do not include passwords, payment details or sensitive personal information." "Medtag ikke adgangskoder, betalingsoplysninger eller følsomme personoplysninger."}}</p>
