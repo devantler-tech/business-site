@@ -25,8 +25,8 @@ const chatWait = 5 * time.Minute
 // private channel and a dedicated thread within it. Channel history is private.
 type SupportConfig struct {
 	Origin, Token, RelayID, OwnerID, AgentID, AgentName string
-	ReturnAt                                           time.Time
-	Workspaces                                         map[string]SupportThread
+	ReturnAt                                            time.Time
+	Workspaces                                          map[string]SupportThread
 }
 
 type SupportThread struct {
