@@ -38,12 +38,22 @@
       {{range .Connected}}
       <li class="connected-repository">
         <bdi>{{if .Name}}{{.Name}}{{else}}{{$.Words "Repository number" "Repository nummer"}} {{.ID}}{{end}}</bdi>
-        <form method="post" action="{{root}}/repositories/disconnect?lang={{$.Lang}}">
-          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          <input type="hidden" name="lang" value="{{$.Lang}}">
-          <input type="hidden" name="repository" value="{{.ID}}">
-          <button class="operator-secondary" type="submit">{{$.Words "Disconnect" "Afbryd forbindelsen"}}<span class="workspace-action-context"> {{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</span></button>
-        </form>
+        {{if eq .ID $.Disconnecting}}{{/* cspell:words afbryde indstillingsfil */}}
+        <dialog open id="confirm-disconnect" class="operator-panel materials-photo-removal-dialog" aria-labelledby="confirm-disconnect-title">
+          <h3 id="confirm-disconnect-title">{{$.Words "Disconnect this repository?" "Vil du afbryde forbindelsen?"}}</h3>
+          <p>{{$.Words "We can then no longer read its settings file. Nothing changes on GitHub, and you can connect it again." "Så kan vi ikke længere læse dets indstillingsfil. Intet ændres på GitHub, og du kan forbinde det igen."}}</p>
+          <form class="materials-photo-remove" method="post" action="{{root}}/repositories/disconnect?lang={{$.Lang}}">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <input type="hidden" name="lang" value="{{$.Lang}}">
+            <input type="hidden" name="repository" value="{{.ID}}">
+            <input type="hidden" name="confirm" value="yes">
+            <a class="operator-secondary" autofocus href="{{root}}/repositories?lang={{$.Lang}}">{{$.Words "Cancel" "Annullér"}}</a>
+            <button type="submit" class="danger-button">{{$.Words "Disconnect" "Afbryd forbindelsen"}}</button>
+          </form>
+        </dialog>
+        {{else}}
+        <a class="danger-link" href="{{root}}/repositories?lang={{$.Lang}}&amp;disconnect={{.ID}}#confirm-disconnect">{{$.Words "Disconnect" "Afbryd forbindelsen"}}<span class="workspace-action-context"> {{if .Name}}{{.Name}}{{else}}{{.ID}}{{end}}</span></a>
+        {{end}}
       </li>
       {{end}}
     </ul>

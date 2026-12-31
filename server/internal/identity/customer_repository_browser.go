@@ -90,6 +90,8 @@ type repositoryVisit struct {
 	repositoryScope
 	Value   string
 	Account int64
+	// Lang is the customer's choice, because GitHub sends nobody back with it.
+	Lang string
 }
 
 // answers reports whether the person who came back is the one who left, for the same workspace.
@@ -129,6 +131,8 @@ type repositoriesPage struct {
 	// Choosing shows the confirmed list instead of what is connected.
 	Choosing bool
 	Choices  []repository.Choice
+	// Disconnecting is the connected repository that the page asks about.
+	Disconnecting int64
 }
 
 // repositoryClient is a signed-in owner of a workspace, as they were when the request started.
@@ -181,12 +185,16 @@ func (b *browser) beginRepositoryVisit(w http.ResponseWriter, r *http.Request) {
 		b.renderRepositories(w, r, client, http.StatusConflict, repositoryNoAccount)
 		return
 	}
-	visit := repositoryVisit{repositoryScope: newRepositoryScope(client.principal), Value: secret(), Account: account}
+	d := b.data(r, "github-handoff", "", "")
+	// The page's own settings were just read, and that can take a while too.
+	if !b.stillSignedIn(w, r, client) {
+		return
+	}
+	visit := repositoryVisit{repositoryScope: newRepositoryScope(client.principal), Value: secret(), Account: account, Lang: d.Lang}
 	if !b.keepForRepository(r.Context(), repositoryVisitKey, visit) {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
-	d := b.data(r, "github-handoff", "", "")
 	d.Title = d.Words("Connect a GitHub repository", "Forbind et GitHub-repository")
 	d.Action, d.BrokerURL = d.Words("Continue", "Fortsæt"), b.foundation.repositories.InstallPage(visit.Value)
 	b.renderPortalPage(w, http.StatusOK, d)
@@ -197,6 +205,9 @@ func (b *browser) beginRepositoryVisit(w http.ResponseWriter, r *http.Request) {
 func (b *browser) endRepositoryVisit(w http.ResponseWriter, r *http.Request) {
 	var visit repositoryVisit
 	found := b.takeForRepository(r.Context(), repositoryVisitKey, &visit)
+	if visit.Lang != "" {
+		r = withLanguage(r, visit.Lang)
+	}
 	// Used up for good before anything else, also when the rest of this request fails.
 	if found {
 		if _, _, err := b.sessions.Commit(r.Context()); err != nil {
@@ -332,9 +343,9 @@ func (b *browser) disconnectChosenRepository(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
-	valid := singleFormFields(r, "csrf_token", "lang", "repository")
+	valid := singleFormFields(r, "csrf_token", "lang", "repository", "confirm")
 	id, err := strconv.ParseInt(r.PostForm.Get("repository"), 10, 64)
-	if !valid || err != nil {
+	if !valid || err != nil || r.PostForm.Get("confirm") != "yes" {
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return
 	}
@@ -383,6 +394,8 @@ func (b *browser) renderRepositories(w http.ResponseWriter, r *http.Request, cli
 	page := b.repositoriesFrame(r, nosurf.Token(r))
 	page.Problem = problem
 	page.Connected = b.namedRepositories(r.Context(), stored)
+	// Anything that isn't a number asks about nothing.
+	page.Disconnecting, _ = strconv.ParseInt(r.URL.Query().Get("disconnect"), 10, 64)
 	b.writeRepositories(w, r, client, status, page)
 }
 
@@ -426,12 +439,29 @@ func (b *browser) namedRepositories(ctx context.Context, stored []customerReposi
 		from := installation{one.InstallationID, one.OwnerID}
 		numbers[from] = append(numbers[from], one.RepositoryID)
 	}
+	// GitHub gets a key for the names, and handing that back may outlast the page's own time.
+	answers := make(chan map[int64]string, len(numbers))
+	go func() {
+		defer close(answers)
+		for from, ids := range numbers {
+			if ctx.Err() != nil {
+				return
+			}
+			// Without an answer the page shows the number instead.
+			found, _ := b.foundation.repositories.Names(ctx, from.id, from.owner, ids)
+			answers <- found
+		}
+	}()
 	names := map[int64]string{}
-	for from, ids := range numbers {
-		// Without an answer the page shows the number instead.
-		found, _ := b.foundation.repositories.Names(ctx, from.id, from.owner, ids)
-		for id, name := range found {
-			names[id] = name
+	for waiting := true; waiting; {
+		select {
+		case found, more := <-answers:
+			for id, name := range found {
+				names[id] = name
+			}
+			waiting = more
+		case <-ctx.Done():
+			waiting = false
 		}
 	}
 	shown := make([]connectedRepository, 0, len(stored))
