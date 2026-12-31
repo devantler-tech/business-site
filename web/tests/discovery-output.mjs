@@ -5,7 +5,7 @@ import { parse } from "parse5";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { danishListPaths, listedJournalPaths } from "../../src/data/journal.mjs";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
-import { coachPageEntries, coachPageReleased, hostingOfferEntries, hostingOfferReleased, identityEntries, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased, websiteCheckEntries, websiteCheckReleased, websiteOfferEntries, websiteOfferReleased } from "../src/public-routes.ts";
+import { coachPageEntries, coachPageReleased, hostingOfferEntries, hostingOfferReleased, identityEntries, integrationExampleEntries, integrationExampleReleased, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased, websiteCheckEntries, websiteCheckReleased, websiteOfferEntries, websiteOfferReleased } from "../src/public-routes.ts";
 
 /** Read the complete actual artifact, not a success-shaped subset. @param {string} root @returns {Map<string,Buffer>} */
 export function artifact(root) {
@@ -80,6 +80,7 @@ export function assertSitemap(candidate, baseline) {
     ...(process.env.FEATURE_COMPANY_IDENTITY === "true" ? identityEntries : []),
     ...(processingAgreementReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY) ? processingAgreementEntries : []),
     ...(integrationOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_INTEGRATION_OFFER_PAGE) ? integrationOfferEntries : []),
+    ...(integrationExampleReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_INTEGRATION_OFFER_PAGE, process.env.FEATURE_INTEGRATION_EXAMPLE) ? integrationExampleEntries : []),
     ...(webAppOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_WEB_APP_OFFER_PAGE) ? webAppOfferEntries : []),
     ...(websiteOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE) ? websiteOfferEntries : []),
     ...(websiteCheckReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE) ? websiteCheckEntries : []),

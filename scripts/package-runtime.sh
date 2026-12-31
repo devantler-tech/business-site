@@ -57,6 +57,7 @@ build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=false")
 build_env+=("FEATURE_WEB_APP_OFFER_PAGE=false")
 build_env+=("FEATURE_WEBSITE_OFFER_PAGE=false")
 build_env+=("FEATURE_HOSTING_OFFER_PAGE=false")
+build_env+=("FEATURE_INTEGRATION_EXAMPLE=false")
 build_env+=("FEATURE_INDEXNOW=false")
 build_env+=("FEATURE_PORTAL_SIGN_UP=false")
 if [[ "$profile" == production-template ]]; then

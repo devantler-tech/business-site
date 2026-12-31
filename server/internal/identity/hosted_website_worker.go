@@ -16,6 +16,12 @@ const websiteRunLock = 1869820540
 // wakes up, so another can take over when a pod stops. The check never runs on a
 // customer's page load or in the mail worker.
 func (s *Foundation) RunHostedWebsiteChecks(ctx context.Context) {
+	runEveryFiveMinutes(ctx, "portal: website checks did not finish", func(run context.Context) error {
+		return s.checkHostedWebsites(run, websitecheck.Check)
+	})
+}
+
+func runEveryFiveMinutes(ctx context.Context, warning string, check func(context.Context) error) {
 	// The database decides what is due, and its clock can be a little behind this one.
 	const every, after = 5 * time.Minute, 5 * time.Second
 	for {
@@ -25,8 +31,8 @@ func (s *Foundation) RunHostedWebsiteChecks(ctx context.Context) {
 		case <-time.After(time.Until(time.Now().Truncate(every).Add(every + after))):
 		}
 		run, cancel := context.WithTimeout(ctx, every-2*after)
-		if err := s.checkHostedWebsites(run, websitecheck.Check); err != nil && ctx.Err() == nil {
-			slog.Warn("portal: website checks did not finish")
+		if err := check(run); err != nil && ctx.Err() == nil {
+			slog.Warn(warning)
 		}
 		cancel()
 	}
