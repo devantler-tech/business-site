@@ -56,7 +56,7 @@ type takeoverOffer struct {
 var takeoverOffers = map[string]takeoverOffer{
 	"en": {
 		scope:   "Takeover and hosting",
-		promise: "Your project runs somewhere else today. I change its code to my standards, move it to my hosting, and then run and maintain it.",
+		promise: "Your project runs somewhere else today. I change its code to my standards, move it to my hosting, and then run and maintain it. My agreement terms say what hosting may not be used for.",
 		oneTime: "The one-time price is fixed for the takeover described here. When you accept, you agree that I change the project’s code to my standards before it goes live. New features are agreed separately.",
 		deliverables: []string{
 			"A test address, where you approve the result before your domain is moved",
@@ -65,7 +65,7 @@ var takeoverOffers = map[string]takeoverOffer{
 	},
 	"da": {
 		scope:   "Overtagelse og hosting",
-		promise: "Dit projekt kører et andet sted i dag. Jeg ændrer koden, så den følger mine standarder, flytter projektet til min hosting og driver og vedligeholder det derefter.",
+		promise: "Dit projekt kører et andet sted i dag. Jeg ændrer koden, så den følger mine standarder, flytter projektet til min hosting og driver og vedligeholder det derefter. Mine aftalebetingelser siger, hvad hostingen ikke må bruges til.",
 		oneTime: "Engangsprisen er fast for den overtagelse, der er beskrevet her. Når du accepterer, siger du ja til, at jeg ændrer projektets kode, så den følger mine standarder, før det går i luften. Nye funktioner aftales særskilt.",
 		deliverables: []string{
 			"En testadresse, hvor du godkender resultatet, før dit domæne flyttes",
