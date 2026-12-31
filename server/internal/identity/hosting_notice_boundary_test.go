@@ -90,22 +90,8 @@ func checkHostingNoticeMachine(t *testing.T, allowed string, grants []string) {
 			{"the token and an operator session", b.client, http.StatusUnauthorized},
 		} {
 			audited := refusals()
-			request, err := http.NewRequestWithContext(t.Context(), http.MethodPost, b.site.URL+act.path, strings.NewReader(act.form.Encode()))
-			if err != nil {
-				t.Fatal(err)
-			}
-			request.Header.Set("Authorization", "Bearer "+raw)
-			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			request.Header.Set("Origin", b.site.URL)
-			response, err := caller.client.Do(request)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := response.Body.Close(); err != nil {
-				t.Error(err)
-			}
-			if response.StatusCode != caller.want {
-				t.Errorf("%s with %s returned %d, not %d", act.path, caller.name, response.StatusCode, caller.want)
+			if status := postAgentForm(t, b, caller.client, act.path, raw, act.form); status != caller.want {
+				t.Errorf("%s with %s returned %d, not %d", act.path, caller.name, status, caller.want)
 			}
 			if refusals() != audited+1 {
 				t.Errorf("%s with %s was not refused as a verified machine", act.path, caller.name)
