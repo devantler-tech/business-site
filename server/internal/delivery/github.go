@@ -244,33 +244,28 @@ func (s Signer) sameFiles(ctx context.Context, repository string, change landedC
 	return trees[0] == trees[1], nil
 }
 
-// deployment returns the newest production deployment when the release system
-// recorded it as finished for exactly the landed commit.
+// deployment returns the newest rollout status of the landed commit, when the
+// release system reported that production runs it and is healthy.
 func (s Signer) deployment(ctx context.Context, record *Record, landed string) (int64, error) {
-	path := "/repos/" + record.Lease.Repository + "/deployments"
-	var deployments []struct {
-		ID      int64   `json:"id"`
-		SHA     string  `json:"sha"`
-		Creator account `json:"creator"`
-	}
-	query := url.Values{"environment": {record.Environment}, "per_page": {"1"}}
-	if err := s.GitHub.read(ctx, path+"?"+query.Encode(), &deployments); err != nil {
-		return 0, err
-	}
-	if len(deployments) != 1 || deployments[0].ID == 0 || deployments[0].SHA != landed ||
-		!sameLogin(deployments[0].Creator.Login, record.Deployer) {
-		return 0, Deployment
-	}
-	id := deployments[0].ID
 	var statuses []struct {
+		ID      int64   `json:"id"`
+		Context string  `json:"context"`
 		State   string  `json:"state"`
 		Creator account `json:"creator"`
 	}
-	if err := s.GitHub.read(ctx, path+"/"+strconv.FormatInt(id, 10)+"/statuses?per_page=1", &statuses); err != nil {
+	// GitHub gives the newest first.
+	path := "/repos/" + record.Lease.Repository + "/commits/" + url.PathEscape(landed) + "/statuses?per_page=" + strconv.Itoa(pageSize)
+	if err := s.GitHub.read(ctx, path, &statuses); err != nil {
 		return 0, err
 	}
-	if len(statuses) != 1 || statuses[0].State != "success" || !sameLogin(statuses[0].Creator.Login, record.Deployer) {
-		return 0, Deployment
+	for _, status := range statuses {
+		if status.Context != record.Rollout {
+			continue
+		}
+		if status.ID == 0 || status.State != "success" || !sameLogin(status.Creator.Login, record.Deployer) {
+			break
+		}
+		return status.ID, nil
 	}
-	return id, nil
+	return 0, Deployment
 }

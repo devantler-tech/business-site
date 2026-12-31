@@ -33,7 +33,7 @@ const (
 	Author     Refusal = "someone other than the worker wrote part of the change"
 	Review     Refusal = "no independent account approved the final change"
 	Checks     Refusal = "a required check did not pass"
-	Deployment Refusal = "the change is not what production runs now"
+	Deployment Refusal = "production has not reported a healthy rollout of the change"
 	Website    Refusal = "the page could not be read"
 	Acceptance Refusal = "the page does not show what was asked for"
 )
@@ -50,11 +50,11 @@ type Record struct {
 	// Reviewers are the GitHub accounts whose approval counts.
 	Reviewers []string `json:"reviewers"`
 	Checks    []Check  `json:"checks"`
-	// Environment is the deployment environment that serves customers, and
-	// Deployer is the account of the release system that records it.
-	Environment string `json:"environment"`
-	Deployer    string `json:"deployer"`
-	URL         string `json:"url"`
+	// Rollout names the commit status that says production runs a commit, and
+	// Deployer is the account of the release system that reports it.
+	Rollout  string `json:"rollout"`
+	Deployer string `json:"deployer"`
+	URL      string `json:"url"`
 	// Shows and Gone are the acceptance test: words a visitor must and must not see.
 	Shows     []string `json:"shows"`
 	Gone      []string `json:"gone"`
@@ -129,7 +129,7 @@ func (r *Record) complete() bool {
 	// A Pace suggestion has a receipt of its own with more to check.
 	return r != nil && r.Lease.Suggestion == nil && r.Lease.Item != "" && r.Lease.Fence > 0 &&
 		repositoryName.MatchString(r.Lease.Repository) && r.Pull > 0 &&
-		actorDigest.MatchString(r.Worker) && r.WorkerLogin != "" && r.Environment != "" &&
+		actorDigest.MatchString(r.Worker) && r.WorkerLogin != "" && r.Rollout != "" &&
 		r.Deployer != "" && !sameLogin(r.Deployer, r.WorkerLogin) &&
 		len(r.Reviewers) > 0 && !slices.Contains(r.Reviewers, "") &&
 		!slices.ContainsFunc(r.Reviewers, func(login string) bool { return sameLogin(login, r.WorkerLogin) }) &&

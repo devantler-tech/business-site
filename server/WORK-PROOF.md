@@ -54,10 +54,16 @@ this itself:
 - a named reviewer's last decision approves exactly the last commit;
 - each required check passed there, reported by the named app. When other work
   landed in between, the checks passed on the combined result as well;
-- the newest production deployment is the landed commit, recorded as finished by
-  the release system;
+- the release system reports, as a status on the landed commit, that production
+  runs it and is healthy;
 - the live page shows the agreed words and not the old ones;
-- the deployment is still the same after the page was read.
+- that status is still the newest one after the page was read.
+
+Flux can post that status by itself: a [`github` provider](https://fluxcd.io/flux/components/notification/providers/#git-commit-status-updates)
+reports each healthy rollout on the commit it was built from. A project needs one
+release for each merged change, because a commit that shares a release with a later
+one gets no status. The status is not taken back when an older version returns, so
+the words on the live page decide what visitors get.
 
 Anything else gives an error that names the missing evidence, and the work stays
 open. The page is read as text. It can't prove that a style sheet leaves the words

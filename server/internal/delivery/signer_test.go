@@ -16,11 +16,12 @@ import (
 )
 
 const (
-	repository = "example/bakery"
-	reviewed   = "1111111111111111111111111111111111111111"
-	landed     = "2222222222222222222222222222222222222222"
-	pullPath   = "/repos/" + repository + "/pulls/3"
-	pageDigest = "fictional page digest"
+	repository  = "example/bakery"
+	reviewed    = "1111111111111111111111111111111111111111"
+	landed      = "2222222222222222222222222222222222222222"
+	pullPath    = "/repos/" + repository + "/pulls/3"
+	rolloutPath = "/repos/" + repository + "/commits/" + landed + "/statuses?per_page=100"
+	pageDigest  = "fictional page digest"
 )
 
 func fictionalRecord() *Record {
@@ -30,7 +31,7 @@ func fictionalRecord() *Record {
 		},
 		Pull: 3, Worker: workerapi.Actor("https://worker.example.invalid", "fictional"), WorkerLogin: "bakery-worker[bot]",
 		Reviewers: []string{"bakery-reviewer[bot]"}, Checks: []Check{{Name: "Tests", App: "github-actions"}},
-		Environment: "production", Deployer: "bakery-release[bot]", URL: "https://bakery.example.com/hours",
+		Rollout: "bakery/production", Deployer: "bakery-release[bot]", URL: "https://bakery.example.com/hours",
 		Shows: []string{"Open every day from 7 to 17"}, Gone: []string{"Closed on Mondays"},
 		SummaryEN: "The opening hours are online.", SummaryDA: "Tiderne er online.",
 	}
@@ -56,10 +57,10 @@ func newFakeGitHub() *fakeGitHub {
 		pullPath + "/reviews?per_page=100": `[{"user":{"login":"bakery-reviewer[bot]","id":42},"state":"APPROVED","commit_id":"` + reviewed + `"}]`,
 		checks(reviewed):                   passed,
 		checks(landed):                     passed,
-		"/repos/" + repository + "/git/commits/" + reviewed:                       `{"tree":{"sha":"same"}}`,
-		"/repos/" + repository + "/git/commits/" + landed:                         `{"tree":{"sha":"same"}}`,
-		"/repos/" + repository + "/deployments?environment=production&per_page=1": `[{"id":9,"sha":"` + landed + `","creator":{"login":"bakery-release[bot]"}}]`,
-		"/repos/" + repository + "/deployments/9/statuses?per_page=1":             `[{"state":"success","creator":{"login":"bakery-release[bot]"}}]`,
+		"/repos/" + repository + "/git/commits/" + reviewed: `{"tree":{"sha":"same"}}`,
+		"/repos/" + repository + "/git/commits/" + landed:   `{"tree":{"sha":"same"}}`,
+		rolloutPath: `[{"id":10,"context":"preview","state":"failure","creator":{"login":"bakery-release[bot]"}},
+			{"id":9,"context":"bakery/production","state":"success","creator":{"login":"bakery-release[bot]"}}]`,
 	}}
 }
 
@@ -126,8 +127,6 @@ func TestSignsAChangeThatIsLive(t *testing.T) {
 }
 
 func TestMissingEvidenceKeepsTheWorkOpen(t *testing.T) {
-	const deployments = "/repos/" + repository + "/deployments?environment=production&per_page=1"
-	const statuses = "/repos/" + repository + "/deployments/9/statuses?per_page=1"
 	const commits, reviews = pullPath + "/commits?per_page=100", pullPath + "/reviews?per_page=100"
 	checks := "/repos/" + repository + "/commits/" + reviewed + "/check-runs?check_name=Tests&filter=latest&per_page=100"
 	for _, tc := range []struct {
@@ -154,11 +153,11 @@ func TestMissingEvidenceKeepsTheWorkOpen(t *testing.T) {
 		{"unfinished check", Checks, checks, `"completed"`, `"in_progress"`},
 		{"check from another app", Checks, checks, `"slug":"github-actions"`, `"slug":"stranger"`},
 		{"checks left out", Unreadable, checks, `"total_count":1`, `"total_count":2`},
-		{"other version deployed", Deployment, deployments, landed, reviewed},
-		{"deployment by the worker", Deployment, deployments, "bakery-release[bot]", "bakery-worker[bot]"},
-		{"deployment not finished", Deployment, statuses, `"success"`, `"in_progress"`},
-		{"status by the worker", Deployment, statuses, "bakery-release[bot]", "bakery-worker[bot]"},
-		{"unreadable answer", Unreadable, statuses, `[{`, `{`},
+		{"not rolled out yet", Deployment, rolloutPath, `"bakery/production"`, `"bakery/preview"`},
+		{"rollout failed", Deployment, rolloutPath, `"success"`, `"failure"`},
+		{"rollout reported by the worker", Deployment, rolloutPath, `"success","creator":{"login":"bakery-release[bot]"`, `"success","creator":{"login":"bakery-worker[bot]"`},
+		{"rollout failed after a good one", Deployment, rolloutPath, `"context":"preview"`, `"context":"bakery/production"`},
+		{"unreadable answer", Unreadable, rolloutPath, `[{`, `{`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			github := newFakeGitHub()
@@ -189,12 +188,11 @@ func TestMissingEvidenceKeepsTheWorkOpen(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	t.Run("new deployment while the page was read", func(t *testing.T) {
+	t.Run("new rollout report while the page was read", func(t *testing.T) {
 		github := newFakeGitHub()
 		github.onRead = func(address string, count int) {
-			if address == deployments && count == 2 {
-				github.change(t, deployments, `"id":9`, `"id":10`)
-				github.answers[strings.Replace(statuses, "/9/", "/10/", 1)] = github.answers[statuses]
+			if address == rolloutPath && count == 2 {
+				github.change(t, rolloutPath, `"id":9`, `"id":11`)
 			}
 		}
 		if receipt, err := sign(t, github, fictionalRecord(), livePage); receipt != "" || !errors.Is(err, Deployment) {
