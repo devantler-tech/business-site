@@ -89,7 +89,6 @@ func (s *Foundation) sendAlerts(ctx context.Context, conn *pgx.Conn, m Mailer, p
 	}
 	rows, err := conn.Query(ctx, `SELECT * FROM (`+maintainerAlerts+`) alerts
  WHERE (kind<>'website-down' OR $2) AND (question=0 OR kind=ANY($3) AND scope=ANY($4))
- AND NOT EXISTS (SELECT 1 FROM portal_requests q WHERE q.id=alerts.request_id AND `+projectArchived+`)
  ORDER BY kind='website-down' DESC,event,request_id LIMIT $1`, operatorMailBatch, s.websiteReady(ctx),
 		topics, scopes)
 	if err != nil {

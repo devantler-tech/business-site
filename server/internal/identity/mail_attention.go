@@ -31,8 +31,7 @@ const mailAttentionRows = `WITH failing AS (
 )
 SELECT l.request_id,` + requestCurrentTitle + `,l.kind
  FROM listed l JOIN portal_requests q ON q.id=l.request_id` + requestLatestRevision + `
- WHERE NOT ` + projectArchived + `
- AND EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($3='' OR m.incarnation::text=$3))
+ WHERE EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($3='' OR m.incarnation::text=$3))
  ORDER BY l.since,l.request_id COLLATE "C",l.kind`
 
 // readMailAttention lists the emails that do not reach customers.

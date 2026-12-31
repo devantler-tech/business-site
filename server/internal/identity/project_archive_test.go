@@ -164,3 +164,17 @@ func TestRetentionProjectCloseAgainstOrder(t *testing.T) {
 		})
 	}
 }
+
+// A quote sent before closing can't become an order afterwards, until the project is reopened.
+func TestRetentionProjectCloseWithdrawsTheOffer(t *testing.T) {
+	b, p, review := preparedConsentFixture(t, "closed-offer")
+	owner := migrationDB(t)
+	fixtureExec(t, owner, archiveListedProject, proposalRequestID)
+	if _, err := b.svc.acceptProposalChecked(t.Context(), p, proposalRequestID, review.Key, nil); err == nil {
+		t.Fatal("a closed project was accepted")
+	}
+	fixtureExec(t, owner, `DELETE FROM portal_project_archives`)
+	if _, err := b.svc.acceptProposalChecked(t.Context(), p, proposalRequestID, review.Key, nil); err != nil {
+		t.Fatal("a reopened project was refused", err)
+	}
+}

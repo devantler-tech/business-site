@@ -126,4 +126,9 @@ func TestRetentionArchivedProjectHidesActivityButKeepsItsHistory(t *testing.T) {
 	if len(read(proposalRequestID).History) == 0 {
 		t.Error("closing hid the project history on its own page")
 	}
+	// The customer can still write while hosting runs out.
+	fixtureExec(t, r.owner, `UPDATE portal_project_archives SET closed_at=closed_at-interval '2 hours'`)
+	if after := read(""); len(after.Needs) != 1 || after.Needs[0].Request != id || len(list(false)) != 1 || list(false)[0].ID != id || len(list(true)) != 1 {
+		t.Error("a request sent after closing is missing from the daily view")
+	}
 }

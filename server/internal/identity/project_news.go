@@ -61,7 +61,6 @@ const lateNewsPost = `(s.website IS NOT NULL AND p.saved_at>coalesce(s.shown_at,
 const lateNews = `WITH ` + projectHosting + ` SELECT 'news-late',request_id,extract(epoch FROM min(p.saved_at)-'2026-01-01 00:00Z'::timestamptz)::integer
  FROM portal_news_posts p JOIN portal_news_sites s USING (request_id,client_id) JOIN hosting h USING (request_id,client_id)
  WHERE ` + lateNewsPost + ` AND (h.ends_at IS NULL OR h.ends_at>statement_timestamp()) AND p.texts ?& string_to_array(s.languages,',')
-  AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives a WHERE a.request_id=s.request_id)
   AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings x WHERE x.workspace_id=s.client_id AND x.closed_at IS NOT NULL)
  GROUP BY request_id`
 
