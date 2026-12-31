@@ -1,3 +1,5 @@
+// cspell:words hvornår forventer assistenten
+
 package identity
 
 import (
@@ -201,7 +203,7 @@ func (c SupportConfig) api(ctx context.Context, method, path string, body []byte
 	if err != nil {
 		return errChat
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return errChat
 	}
