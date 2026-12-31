@@ -12,7 +12,7 @@
   {{else if eq .Problem `changed`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Nyheden blev ikke gemt, fordi den er ændret eller fjernet i mellemtiden. Åbn den igen fra listen. Din egen tekst står stadig i felterne, så du kan kopiere den.{{else}}The post was not saved, because it was changed or removed meanwhile. Open it again from the list. Your own text is still in the fields, so you can copy it.{{end}}</p>
   {{else if eq .Problem `full`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har 200 nyheder, og det er det højeste antal. Fjern en gammel nyhed først.{{else}}You have 200 posts, which is the most you can have. Remove an old post first.{{end}}</p>{{end}}
   {{if .PictureLost}}<p>{{if eq .Lang `da`}}Vælg billedet igen, før du gemmer.{{else}}Choose the picture again before you save.{{end}}</p>{{end}}
-  <form class="contact-form request-form" method="post" enctype="multipart/form-data" action="{{.Path}}"{{if .Problem}} data-unsaved{{end}}>
+  <form class="contact-form request-form" method="post" enctype="multipart/form-data" data-unsaved="{{if .Problem}}true{{end}}" action="{{.Path}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="lang" value="{{.Lang}}">
     <input type="hidden" name="submission_key" value="{{.Form.Key}}">

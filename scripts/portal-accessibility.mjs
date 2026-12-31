@@ -39,7 +39,7 @@ export async function inspectPortal(page) {
     // Text that was never saved must not be lost without a question. An ordinary page asks nothing.
     const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
     const written = [...document.querySelectorAll('form[method="post"] textarea')];
-    const refused = written.some(field => field.value.trim() && field.form.matches('[data-unsaved], :has([aria-invalid="true"])'));
+    const refused = written.some(field => field.value.trim() && field.form.matches('[data-unsaved="true"], :has([aria-invalid="true"])'));
     if (asks() !== refused) errors.add(refused ? "refused text can be lost" : "leaving asks although nothing was typed");
     for (const field of refused ? [] : written) {
       const saved = field.value;

@@ -326,6 +326,7 @@ test('leaving a page asks first when a longer text on it is not saved', () => {
   assert.equal(fresh.asks(), true, 'a stopped form was not sent');
   fresh.submit();
   assert.equal(fresh.asks(), false, 'sending the form saves the text');
+  assert.equal(fresh.asks(), true, 'a question from another form kept the page open, so the text was not sent');
   fresh.type('Saved again');
   assert.equal(fresh.asks(), true, 'text typed after sending would be lost');
   fresh.type('Saved');

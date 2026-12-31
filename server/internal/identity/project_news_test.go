@@ -147,7 +147,7 @@ func TestARefusedPostKeepsWhatTheCustomerWrote(t *testing.T) {
 		form := newsForm(t, b, "", "Kursus", "Vi mødes på torvet.")
 		change(form)
 		page := postNews(t, b, form, http.StatusBadRequest)
-		if !strings.Contains(page, "Vi mødes på torvet.") || !strings.Contains(page, `role="alert"`) || !strings.Contains(page, " data-unsaved>") {
+		if !strings.Contains(page, "Vi mødes på torvet.") || !strings.Contains(page, `role="alert"`) || !strings.Contains(page, `data-unsaved="true"`) {
 			t.Errorf("%s: the page lost the text, or doesn't say what is wrong or that nothing is saved", name)
 		}
 	}

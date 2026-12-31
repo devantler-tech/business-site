@@ -110,7 +110,7 @@ func TestWebsiteMaterialsTemplate(t *testing.T) {
 			if err := templates.ExecuteTemplate(&document, "website-materials.html", page); err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(document.String(), " data-unsaved>") != unsaved {
+			if strings.Contains(document.String(), `data-unsaved="true"`) != unsaved {
 				t.Errorf("after %q, the %s form must say whether its text is unsaved", problem, trial.lang)
 			}
 		}

@@ -29,7 +29,7 @@
 <a class="button" href="{{root}}/contact?lang={{.Lang}}&amp;draft=1" target="_blank" rel="noopener">{{.Words "Add contact details (new tab)" "Tilføj kontaktoplysninger (ny fane)"}}</a>
 {{else}}<a class="button" href="{{root}}/contact?lang={{.Lang}}">{{.Words "Add contact details" "Tilføj kontaktoplysninger"}}</a>{{end}}
 {{end}}{{if or (not .Introduce) .KeepDraft}}
-<form class="contact-form request-form project-panel project-intake" method="post" {{- if $picker}} aria-labelledby="request-heading" {{end}} action="{{root}}/requests{{if eq .View `edit`}}/{{.Request.ID}}/edit{{end}}">
+<form class="contact-form request-form project-panel project-intake" method="post" {{- if $picker}} aria-labelledby="request-heading" {{end}} data-unsaved="{{if or .FormError .KeepDraft}}true{{end}}" action="{{root}}/requests{{if eq .View `edit`}}/{{.Request.ID}}/edit{{end}}">
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="submission_key" value="{{.Request.Key}}"><input type="hidden" name="lang" value="{{.Lang}}">
 {{- if eq .View `edit`}}<input type="hidden" name="request_revision" value="{{.Request.Revision}}">{{end}}
 {{$bad_project := .InputErrors.Project -}}

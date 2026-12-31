@@ -46,7 +46,7 @@
     {{if and .EmailOnly (not .Receipt)}}
     <p>{{if eq .Lang "da"}}Beskriv, hvad der skete, i en e-mail til{{else}}Tell us what happened by emailing{{end}} <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.</p>
     {{else if not .Receipt}}
-    <form data-consent class="operator-form issue-report-form" method="post" action="{{root}}{{if .IsProblem}}/report-a-problem{{else}}/hosting/report{{end}}">
+    <form data-consent class="operator-form issue-report-form" method="post" data-unsaved="{{if .Problem}}true{{end}}" action="{{root}}{{if .IsProblem}}/report-a-problem{{else}}/hosting/report{{end}}">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="lang" value="{{.Lang}}">
       <input type="hidden" name="submission_key" value="{{.Form.Key}}">

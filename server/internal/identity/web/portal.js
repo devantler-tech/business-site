@@ -293,10 +293,14 @@ for (const form of document.querySelectorAll('form')) {
 for (const form of document.querySelectorAll('form[method="post"]')) {
   const texts = [...form.querySelectorAll('textarea')]
   if (texts.length === 0) continue
-  const refused = form.matches('[data-unsaved], :has([aria-invalid="true"])') && texts.some((text) => text.value.trim())
+  const refused = form.matches('[data-unsaved="true"], :has([aria-invalid="true"])') && texts.some((text) => text.value.trim())
   let sent = false
   const ask = (event) => {
-    if (sent) return
+    // The question of another form can stop this one from being sent.
+    if (sent) {
+      sent = false
+      return
+    }
     if (refused || [...form.elements].some((field) => 'defaultValue' in field && field.value !== field.defaultValue)) event.preventDefault()
   }
   // Listen only once there is something to lose, so other pages stay quick to go back to.
