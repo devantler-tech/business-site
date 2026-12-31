@@ -423,13 +423,13 @@ func (s *Foundation) readWorkQueue(ctx context.Context, tx pgx.Tx) ([]workItem, 
 }
 
 // readWorkLease reads the worker's own open window and the brief for that exact
-// request and workspace in the same statement. A project has its latest brief. A
+// request and workspace in the same statement. A project has its latest name and brief. A
 // feature has the one that the operator released, whatever its customer wrote since.
 func readWorkLease(ctx context.Context, query queryRower, worker string) (*workLease, error) {
 	var l workLease
 	var problem workerapi.DeliveryProblem
 	err := query.QueryRow(ctx, `SELECT q.fence,q.class,q.id,q.client_id,COALESCE(q.authorization_id,''),q.expires_at,q.turn_ends_at,q.repository,q.latest_event,coalesce(o.service_content_format=2,false),
- COALESCE(r.title,q.title),`+requestCurrentBrief+`,COALESCE(original.language,''),COALESCE(q.kind,''),COALESCE(q.task,''),COALESCE(q.scope,''),COALESCE(q.deliverables,''),COALESCE(q.instruction,''),q.notes,
+ `+requestCurrentTitle+`,`+requestCurrentBrief+`,COALESCE(original.language,''),COALESCE(q.kind,''),COALESCE(q.task,''),COALESCE(q.scope,''),COALESCE(q.deliverables,''),COALESCE(q.instruction,''),q.notes,
  COALESCE(d.problem_event,0),COALESCE(d.problem_details,'')
  FROM public.portal_current_work($1) q(fence,class,id)
  LEFT JOIN public.portal_delivery_history() d ON (d.request_id,d.client_id,d.class)=(q.id,q.client_id,q.class)
