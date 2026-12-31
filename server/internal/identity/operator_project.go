@@ -54,6 +54,8 @@ func (p triagePageData) ProjectStep() projectStep {
 		return step(state, "order-heading", "Check payments", "Tjek betalinger")
 	case p.CanDeliver() && work.Confirmable != nil && !work.Confirmable.Closeout:
 		return step(state, "review-delivery", "Review delivery", "Gennemgå leveringen")
+	case row.InboxClosed() && !row.ByCustomer && row.ProjectOrder == "":
+		return step(label("Project closed", "Projektet er lukket"), "project", "View project", "Se projekt")
 	case work.Handoff == nil && row.Closed == nil && work.Key != "":
 		if work.TakenOver && p.CanDeliver() && work.Confirmable != nil {
 			return step(state, "review-delivery", "Review takeover", "Gennemgå overtagelsen")
@@ -111,7 +113,7 @@ func (p triagePageData) hasOpenDelivery() bool {
 
 func (p triagePageData) HasProjectWork() bool {
 	w := p.Progress
-	return len(p.Questions.Rows) > 0 || len(p.Deliveries) > 0 || p.CanDeliver() || p.WorkReviewEnabled || p.IncludedTasksEnabled || w.Key != "" || w.HasActivity() || w.Confirmable != nil || w.RepositoryEditable || w.CodeHandoff != nil || w.ContentStatus != "" || w.Website != nil || w.Feedback != nil
+	return p.Suggestions.Visible() || len(p.Questions.Rows) > 0 || len(p.Deliveries) > 0 || p.CanDeliver() || p.WorkReviewEnabled || p.IncludedTasksEnabled || w.Key != "" || w.HasActivity() || w.Confirmable != nil || w.RepositoryEditable || w.CodeHandoff != nil || w.ContentStatus != "" || w.Website != nil || w.Feedback != nil
 }
 
 // Only select from the stops the maintainer may still answer. An old link

@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const migrationFixtureVersionCount = 161
+const migrationFixtureVersionCount = 171
 
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
@@ -727,7 +727,7 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
 	// The migration login, an administrator, an absent role, an invalid name,
 	// a predefined role and PUBLIC are refused. Those reaching SQL fail inside
 	// the migration transaction, so no partial schema or grant remains.
-	for _, role := range []string{"portal_migrator", "portal_fixture_owner", "portal_absent_runtime", "Portal_Runtime", "pg_monitor", "public"} {
+	for _, role := range []string{"portal_migrator", "portal_fixture_owner", "portal_absent_runtime", "portal_preview_web", "Portal_Runtime", "pg_monitor", "public"} {
 		if output, err := runMigrationCommand(t, binary, append(args, "--runtime-role", role)...); err == nil || output != "portal schema migration failed\n" {
 			t.Fatalf("ineligible runtime role %s was accepted or exposed", role)
 		}
@@ -826,6 +826,7 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND has_table_privilege('portal_runtime','portal_hosted_domains','SELECT')
  AND has_table_privilege('portal_runtime','portal_hosted_domains','INSERT')
  AND has_column_privilege('portal_runtime','portal_hosted_domains','domain','UPDATE')
+ AND has_column_privilege('portal_runtime','portal_hosted_domains','www_state','UPDATE')
  AND NOT has_column_privilege('portal_runtime','portal_hosted_domains','client_id','UPDATE')
  AND NOT has_column_privilege('portal_runtime','portal_hosted_domains','request_id','UPDATE')
  AND NOT has_table_privilege('portal_runtime','portal_hosted_domains','UPDATE,DELETE')

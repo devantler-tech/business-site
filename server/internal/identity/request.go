@@ -33,6 +33,8 @@ type projectRequest struct {
 	DeclinedVersions               []int32
 	Revision                       int
 	Editable                       bool
+	suggestion                     bool // only the delivery receipt can be opened by the customer
+	Renamed                        bool
 	StartedByOperator              bool   // the operator started it for the customer
 	lang                           string // the language it was written in
 }
@@ -118,6 +120,10 @@ func (e requestInputErrors) HasFields() bool {
 	return e.Project || e.Product || e.Options || e.Title != "" || e.Brief != ""
 }
 
+func validRequestProduct(product string) bool {
+	return product == "website" || product == "app" || product == "service" || product == "other"
+}
+
 // parseProjectRequestFields reads a request form. The caller reads the extra fields itself.
 func parseProjectRequestFields(r *http.Request, edit bool, extra ...string) (projectRequest, requestInputErrors) {
 	if err := r.ParseForm(); err != nil {
@@ -150,7 +156,7 @@ func parseProjectRequestFields(r *http.Request, edit bool, extra ...string) (pro
 	inputErrors := requestInputErrors{
 		Form:    !opaqueRequestID.MatchString(d.Key),
 		Project: d.ProjectOrder != "" && !opaqueRequestID.MatchString(d.ProjectOrder),
-		Product: d.Product != "website" && d.Product != "app" && d.Product != "service" && d.Product != "other",
+		Product: !validRequestProduct(d.Product),
 		Title:   requestTextIssue(title, 120, false),
 		Brief:   requestTextIssue(brief, 1200, true),
 	}
@@ -201,6 +207,8 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		if err = lockPaceProject(ctx, tx, bound, d.ProjectOrder); err != nil {
 			return projectRequest{}, err
 		}
+	} else if err = lockWorkspace(ctx, tx, bound); err != nil {
+		return projectRequest{}, errTriageStorage
 	}
 	var client string
 	if err = tx.QueryRow(ctx, `SELECT client_id FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='client' AND NOT revoked AND ($3='' OR incarnation::text=$3) FOR SHARE`, p.issuer, p.subject, p.membershipIncarnation).Scan(&client); err != nil {
@@ -208,9 +216,6 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 	}
 	if client != bound {
 		return projectRequest{}, ErrDenied
-	}
-	if err = s.checkPreviewWrite(ctx, tx, p, client); err != nil {
-		return projectRequest{}, err
 	}
 	review := d.ProjectOrder == "" && s.workPauseReady(ctx)
 	if review {
@@ -269,6 +274,7 @@ func resentRequestKey(ctx context.Context, tx pgx.Tx, client string, d projectRe
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
  AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
  AND NOT EXISTS (SELECT 1 FROM portal_request_revisions e WHERE (e.request_id,e.client_id)=(q.id,q.client_id))
+ AND NOT `+projectRenamed+`
  ORDER BY q.submitted_at DESC LIMIT 1`, client, d.Key, d.Product, d.Title, d.Brief,
 		d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons).Scan(&key)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -334,14 +340,22 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	position := selection.position
 	switch {
 	case selection.home:
-		// New changes belong under their project. A hosting order still
-		// belongs on Home even if someone closed the original request.
-		live := "false"
+		// A closed project still belongs on Home while it is hosted
+		// or a question or delivery needs the customer's answer.
+		visible := "c.request_id IS NULL AND NOT " + projectArchived
 		if s.orderReady(ctx) {
-			live = `EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id) AND ` + currentlyBilling + `)`
+			progress := s.projectProgressReady(ctx)
+			live := `EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id) AND (` + hostingForRequest(progress) + `))`
 			order = " ORDER BY " + live + " DESC,q.submitted_at DESC,q.id"
+			visible += " OR " + live
+			if progress && s.questionsReady(ctx) {
+				visible += " OR c.client_subject IS NULL AND " + questionWaiting
+			}
+			if progress && s.deliveryReady(ctx) {
+				visible += " OR c.request_id IS NULL AND " + deliveryWaiting
+			}
 		}
-		cursor += " AND q.project_order_id IS NULL AND (c.request_id IS NULL OR " + live + ")"
+		cursor += " AND q.project_order_id IS NULL AND (" + visible + ")"
 	case selection.projectOrder != "":
 		// A project's open features fit on one page. Show the oldest first.
 		order = ` ORDER BY q.submitted_at,q.id`
@@ -352,15 +366,19 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	if selection.ordersOnly {
 		cursor += " AND EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))"
 	}
+	// A delivery email links to the live change so the customer can report
+	// a problem. The original project holds the preview and its decisions.
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,`+requestDisplayBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
  EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),
- `+requestProjectColumns+`
+ `+requestProjectColumns+`,`+projectArchived+`,$4<>'' AND `+projectRenamed+`
  FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+`
  JOIN portal_memberships m ON m.client_id=q.client_id
  LEFT JOIN `+requestClosures(s.deliveryReady(ctx), false)+` c ON (c.request_id,c.client_id)=(q.id,q.client_id)
  WHERE q.client_id=$1 AND m.issuer=$2 AND m.subject=$3 AND m.role='client' AND NOT m.revoked
  AND ($4='' OR q.id=$4) AND ($5='' OR m.incarnation::text=$5)
+ AND (NOT `+suggestionFeature+` OR ($4<>'' AND EXISTS (
+   SELECT 1 FROM portal_suggestion_events s WHERE s.feature=q.id AND s.state='live')))
  AND (NOT $8::boolean OR c.request_id IS NULL) AND ($10='' OR q.project_order_id=$10) `+cursor+order+` LIMIT $9`,
 		client, p.issuer, p.subject, id, p.membershipIncarnation, position.ID, position.Submitted, selection.openOnly, selection.limit, selection.projectOrder)
 	if err != nil {
@@ -469,7 +487,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		receipt = rows[0]
 	}
 	// A cancelled request keeps its own text and its receipts. Nothing else applies.
-	if receipt.Cancelled() != nil {
+	if receipt.Cancelled() != nil || receipt.Inbox.Archived && !receipt.Ordered {
 		sharing, billing = false, false
 	}
 	if receipt.ProjectOrder != "" {
@@ -664,7 +682,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			page.OrderIntakePaused = !intakeOpen && page.Order == nil && proposal != nil && (proposal.OneTimeMinor > 0 || proposal.MonthlyMinor > 0)
 			if intakeOpen && page.Order == nil && proposal != nil {
 				page.checkoutAddons(r.URL.Query(), *proposal)
-				if cardOption && !b.foundation.offersCardPace(ctx) {
+				if cardOption && !b.foundation.cardPaceReady(ctx) {
 					if !page.InvoiceOption {
 						page.withoutPace()
 					} else if page.CheckoutPace() != nil {
@@ -707,7 +725,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 	}
-	page.Cancellable = cancellable && receipt.Closed == nil && !receipt.Ordered
+	page.Cancellable = cancellable && receipt.Closed == nil && !receipt.Ordered && !receipt.suggestion
 	// The complete page is buffered, so a customer who signed out or left while
 	// the last release check waited receives none of it.
 	client, err := b.foundation.requestClient(ctx, p)
@@ -715,7 +733,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
 	}
-	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
 	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
@@ -774,6 +792,10 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					return
 				}
 			}
+			if page.Domain, err = b.foundation.readDomainConnection(ctx, p, id, client); err != nil {
+				b.triageError(w, r, err)
+				return
+			}
 			if b.foundation.projectCodeReady(ctx) && b.foundation.collectionEnabled(ctx) {
 				var selected codeSelection
 				selected, page.Progress.CodeHandoff, err = readCollection(ctx, b.foundation.pool, p, client, id, false)
@@ -784,6 +806,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 				page.CodeOffered = selected.repository != ""
 			} else if page.Progress.Handoff != nil {
 				if page.CodeOffered, err = b.foundation.projectCodeOffered(ctx, p, client, id); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+			}
+			if page.CodeOffered {
+				if page.Progress.ContentStatus, err = b.foundation.customerProjectContent(ctx, p, client, id); err != nil {
 					b.triageError(w, r, err)
 					return
 				}
@@ -814,7 +842,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		b.triageError(w, r, err)
 		return
 	}
-	if page.View == "receipt" && !b.practice && !b.agentView {
+	if page.View == "receipt" && !b.agentView {
 		page.Deliveries, err = b.foundation.deliveryViews(ctx, p, id, client, page.Lang, false)
 		if err != nil {
 			b.triageError(w, r, err)
@@ -832,6 +860,19 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			}
 			page.Progress.Answerable = false
 		}
+		if receipt.Ordered && receipt.ProjectOrder == "" && p.viewer == nil && b.foundation.suggestionsReady(ctx) {
+			// Keep the published change from an email within the page limit.
+			// Only the authenticated POST can ask for an undo.
+			focus, parseErr := strconv.ParseInt(r.URL.Query().Get("change"), 10, 64)
+			if parseErr != nil || focus < 1 {
+				focus = 0
+			}
+			page.Suggestions, err = b.foundation.suggestionsAt(ctx, p, id, focus)
+			if err != nil {
+				b.triageError(w, r, err)
+				return
+			}
+		}
 	}
 	if err = b.foundation.loadProjectQueue(ctx, p, client, &page); err != nil {
 		b.triageError(w, r, err)
@@ -847,9 +888,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		!b.foundation.workRepliesCurrent(ctx, &page) ||
 		(len(page.Deliveries) > 0 && !b.foundation.deliveryReady(ctx)) ||
 		(len(page.Questions.Rows) > 0 && !b.foundation.questionsReady(ctx)) ||
+		(page.Suggestions.Visible() && !b.foundation.suggestionsReady(ctx)) ||
+		(page.Suggestions.AutoAvailable && !b.foundation.automaticReady(ctx)) ||
+		(page.Suggestions.SourceRepository != "" && !b.foundation.applicationChoices(ctx)) ||
 		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
+		(page.Domain != nil && !b.foundation.hostedDomainReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
-		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
+		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) ||
+		(page.Progress.ContentStatus != "" && !b.foundation.contentInventoryEnabled(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
 		(page.HoursOffered && !b.foundation.hoursReady(ctx)) ||
 		(page.MaterialsOffered && !b.foundation.websiteMaterialsReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {
@@ -921,11 +967,14 @@ type requestPageData struct {
 	pageData
 	Deliveries        []deliveryView
 	Questions         questionHistory
+	Suggestions       suggestionPanel
 	Progress          projectProgressPage
 	CodeOffered       bool // the customer can download the project's code
 	NewsOffered       bool // the customer can write news for the website
 	HoursOffered      bool // the customer can change the website opening hours
 	MaterialsOffered  bool // the customer can save materials for the website order
+	IntakeOffered     bool
+	Domain            *domainConnection
 	View, FormError   string
 	InputErrors       requestInputErrors
 	Request           projectRequest
@@ -1112,6 +1161,14 @@ func (p requestPageData) AwaitingQuestion() bool {
 	})
 }
 
+// A ready preview may be declined even after the paid period ends.
+// Never prompt for an unverified preview or a choice already recorded.
+func (p requestPageData) AwaitingSuggestion() bool {
+	return p.Suggestions.Owner && slices.ContainsFunc(p.Suggestions.Items, func(item suggestionView) bool {
+		return item.State == "ready" && item.Preview.URL != "" && item.Copy(p.Lang).What != ""
+	})
+}
+
 // ReceiptStage describes the recorded commercial step using this page's
 // authorized records. Payment and delivery have separate evidence.
 func (p requestPageData) ReceiptStage() string {
@@ -1255,7 +1312,7 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	page := b.requestPage(r, "new", draft, nil, problem)
 	page.InputErrors = inputErrors
 	page.ClientTasks = tasks
-	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
 	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
@@ -1286,9 +1343,11 @@ func (b *browser) renderNewRequest(w http.ResponseWriter, r *http.Request, statu
 	}
 	page.KeepDraft = page.Introduce && r.Method == http.MethodPost
 	page.ReportFaults = len(page.ProjectOptions) > 0 && b.foundation.workReviewReady(ctx)
+	page.IntakeOffered = r.Method != http.MethodPost && !page.Introduce && !b.agentView && !inCompanyWorkspace(ctx) && b.foundation.hostingIntakeReady(ctx)
 	if b.templates().ExecuteTemplate(&body, "requests.html", page) != nil ||
 		!b.foundation.workRepliesCurrent(ctx, &page) ||
 		(page.Introduce && !b.foundation.workPauseReady(ctx)) ||
+		(page.IntakeOffered && !b.foundation.hostingIntakeReady(ctx)) ||
 		(enabled && !b.foundation.paceWorkEnabled(ctx)) {
 		b.render(w, r, 403, "error", "", "")
 		return

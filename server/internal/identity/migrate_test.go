@@ -821,8 +821,23 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version IN (145,146,147,148,149,150,151,152);`+priorOperatorMailConstraint())
 }
 
+func rewindHostedDomainStatesFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, `ALTER TABLE public.portal_progress_mails DROP CONSTRAINT portal_progress_mails_kind_check;
+ ALTER TABLE public.portal_progress_mails ADD CONSTRAINT portal_progress_mails_event_check CHECK (event>=0),
+  ADD CONSTRAINT portal_progress_mails_kind_check CHECK (kind IN ('awaiting-input','ready-for-review','complete','partial')),
+  ADD CONSTRAINT portal_progress_mails_check CHECK ((event=0)=(kind IN ('complete','partial')));
+ ALTER TABLE public.portal_hosted_domains DROP COLUMN revision;
+ DELETE FROM portal_schema_version WHERE version=163;
+ ALTER TABLE public.portal_hosted_domains DROP COLUMN checked_at,DROP COLUMN state,DROP COLUMN www_state;
+ DELETE FROM portal_schema_version WHERE version=162;`)
+}
+
 func rewindAgentActivityFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindSuggestionsFixture(t, owner)
+	rewindArchives(t, owner)
+	rewindHostedDomainStatesFixture(t, owner)
 	fixtureExec(t, owner, paceLeaseRoutine(workStops, "portal_work_item_open")+
 		`DROP FUNCTION `+agentCalls+`,public.portal_work_paused(text,text),public.portal_work_pause_scopes(text,text);
  DROP TABLE public.portal_work_pauses,public.portal_agent_mails;
@@ -1539,11 +1554,10 @@ func TestRequestPreferencesMigrationPreservesExistingRequests(t *testing.T) {
 	if err := CheckSchemaCurrent(t.Context(), b.pool); err == nil {
 		t.Fatal("the current runtime admitted a store without request preferences")
 	}
-	if err := Migrate(t.Context(), owner); err != nil {
+	// As in production, the migration also gives the web role its grants on the new tables.
+	if err := MigrateWithRuntimeRole(t.Context(), owner, "portal_runtime"); err != nil {
 		t.Fatal(err)
 	}
-	// Production's migration gives the web role its grants on the new tables as well.
-	fixtureExec(t, owner, `GRANT SELECT,INSERT ON portal_request_revisions TO portal_runtime`)
 	status, _, rerun := b.request("POST", "/portal/requests", form, b.site.URL)
 	if status != 303 || rerun.Get("Location") != headers.Get("Location") {
 		t.Fatalf("existing request lost after migration: %d", status)

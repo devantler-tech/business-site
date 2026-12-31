@@ -14,15 +14,17 @@ Homepage hero background for the English and Danish Svelte pages.
 
 Closes the acceptance criteria of [#2176](https://github.com/devantler-tech/monorepo/issues/2176).
 
-## `brand/share-en.jpg` and `brand/share-da.jpg`
+## `brand/share-*.jpg`
 
-The link preview for every page without its own, in the page's language (#1676).
+The link previews, in the page's language: one for each service page and the pages below it (#2307),
+and `share-en.jpg` and `share-da.jpg` for every other page without its own (#1676).
 
 - **Origin:** screenshots of [brand/share-card.html](brand/share-card.html) at 1200×630, saved as
   JPEG. It uses the maintained logo, Inter and a crop of `profile.jpg`.
 - **To change them:** edit the HTML page, run `npm ci`, open it at 1200×630 in a browser with
-  `#en` and then `#da` at the end of the address, and save each screenshot as a JPEG. The text
-  repeats the homepage headline, so change both together. Keep prices and dates out of the picture.
+  each name from its list at the end of the address, such as `#da-websites`, and save each screenshot
+  as a JPEG. The text repeats the heading of the page, so change both together, and
+  `src/components/business/share-cards.ts` with them. Keep prices and dates out of the picture.
 
 ## `agentic-engineering-process.png`
 
@@ -142,7 +144,7 @@ Astro emits responsive thumbnails and links the original anonymous capture for e
 ## `film/`
 
 The silent 30-second film on the front page (#2181), made on 2026-12-30. It comes in English and Danish,
-wide for computers and tall for phones, each as AV1 and H.264 with a still picture from the film.
+wide for computers and tall for phones, each as AV1 and H.264. The still picture is the first image of the same film.
 
 - **What is real:** the portal screens are drawn from this repository's own templates, texts and styles at
   `482763b`. The film leaves out parts of each page so that the rest can be read.

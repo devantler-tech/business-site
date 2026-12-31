@@ -23,6 +23,9 @@ func (s *Foundation) loadInboxAttention(ctx context.Context, p Principal, d *tri
 	if d.CodeAttention, err = s.readCodeAttention(ctx, p); err != nil {
 		return err
 	}
+	if d.ContentAttention, err = s.readContentAttention(ctx, p); err != nil {
+		return err
+	}
 	if d.ReturnedMail, err = s.readReturnedEmails(ctx, p); err != nil {
 		return err
 	}
@@ -121,62 +124,60 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 		return err
 	}
 	var alerts triagePageData
-	payments := !b.practice && s.portalOrdersReady(ctx)
-	delivery := !b.practice && s.inboxDeliveryReviewReady(ctx)
+	payments := s.portalOrdersReady(ctx)
+	delivery := s.inboxDeliveryReviewReady(ctx)
 	offers := s.sharingReady(ctx)
 	windows := s.acceptanceReady(ctx) && s.deliveryWindowRequired(ctx)
-	if !b.practice {
-		if err := s.loadInboxAttention(ctx, p, &alerts); err != nil {
-			return err
-		}
-		if payments {
-			var err error
-			if alerts.Payments, err = s.readPaymentAttention(ctx, p, ""); err != nil {
-				return err
-			}
-		}
-		d.urgentTasks(alerts)
+	if err := s.loadInboxAttention(ctx, p, &alerts); err != nil {
+		return err
+	}
+	if payments {
 		var err error
-		alerts.Deliveries, err = s.deliveryViews(ctx, p, "", "", d.Lang, true)
-		if err != nil {
+		if alerts.Payments, err = s.readPaymentAttention(ctx, p, ""); err != nil {
 			return err
 		}
-		if alerts.Questions, err = s.questionViews(ctx, p, "", "", true); err != nil {
+	}
+	d.urgentTasks(alerts)
+	var err error
+	alerts.Deliveries, err = s.deliveryViews(ctx, p, "", "", d.Lang, true)
+	if err != nil {
+		return err
+	}
+	if alerts.Questions, err = s.questionViews(ctx, p, "", "", true); err != nil {
+		return err
+	}
+	pauses, err := s.readWorkPauses(ctx, p, "", false)
+	if err != nil {
+		return err
+	}
+	if len(pauses) > 0 {
+		d.GlobalPause = &pauses[0]
+	}
+	if err := s.loadAgentActivity(ctx, p, d, ""); err != nil {
+		return err
+	}
+	d.deliveryTasks(alerts.Deliveries)
+	if d.Agents != nil {
+		d.agentDecisions(alerts)
+	} else {
+		if alerts.InboxStops, err = s.readInboxStops(ctx, p); err != nil {
 			return err
 		}
-		pauses, err := s.readWorkPauses(ctx, p, "", false)
-		if err != nil {
+		for _, stop := range alerts.InboxStops {
+			d.alert(stop.Request, "#work-attention", stop.Label("en"), stop.Label("da"), "Answer question", "Svar på spørgsmål")
+		}
+		for _, question := range alerts.Questions.Open() {
+			d.alert(question.Request, "#work-questions", question.Attention("en"), question.Attention("da"), "Review question", "Se spørgsmålet")
+		}
+	}
+	if delivery {
+		if err := s.deliveryDates(ctx, p, d); err != nil {
 			return err
 		}
-		if len(pauses) > 0 {
-			d.GlobalPause = &pauses[0]
-		}
-		if err := s.loadAgentActivity(ctx, p, d, ""); err != nil {
-			return err
-		}
-		d.deliveryTasks(alerts.Deliveries)
-		if d.Agents != nil {
-			d.agentDecisions(alerts)
-		} else {
-			if alerts.InboxStops, err = s.readInboxStops(ctx, p); err != nil {
-				return err
-			}
-			for _, stop := range alerts.InboxStops {
-				d.alert(stop.Request, "#work-attention", stop.Label("en"), stop.Label("da"), "Answer question", "Svar på spørgsmål")
-			}
-			for _, question := range alerts.Questions.Open() {
-				d.alert(question.Request, "#work-questions", question.Attention("en"), question.Attention("da"), "Review question", "Se spørgsmålet")
-			}
-		}
-		if delivery {
-			if err := s.deliveryDates(ctx, p, d); err != nil {
-				return err
-			}
-		}
-		d.followUpTasks(alerts)
-		if err := s.labelAlerts(ctx, p, d); err != nil {
-			return err
-		}
+	}
+	d.followUpTasks(alerts)
+	if err := s.labelAlerts(ctx, p, d); err != nil {
+		return err
 	}
 	// Filter before the inbox page limit. Older projects that need nothing
 	// must never push a customer's unanswered question out of sight.
@@ -216,6 +217,7 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 		len(alerts.Deliveries) > 0 && !s.deliveryReady(ctx) ||
 		len(alerts.Questions.Rows) > 0 && !s.questionsReady(ctx) || !s.inboxStopsCurrent(ctx, p, alerts.InboxStops) ||
 		len(alerts.WebsiteAlerts) > 0 && !s.websiteReady(ctx) || len(alerts.CodeAttention) > 0 && !s.codeSnapshotsReady(ctx) ||
+		len(alerts.ContentAttention) > 0 && !s.contentInventoryEnabled(ctx) ||
 		(len(alerts.Applications.Mistakes) > 0 || len(alerts.Applications.Unlisted) > 0) && !s.internalRegistrationReady(ctx) ||
 		d.Agents != nil && !s.agentActivityCurrent(ctx, p, d.Agents) ||
 		!s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, d.Client, "operator", s.pool) {
@@ -228,7 +230,10 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 func (d *pageData) deliveryTasks(deliveries []deliveryView) {
 	for _, delivery := range deliveries {
 		en, da := "We still need the customer’s answer.", "Vi mangler stadig kundens svar."
-		if delivery.State == "stopped" {
+		switch delivery.State {
+		case "reopened":
+			en, da = "Work reopened.", "Opgaven er åbnet igen."
+		case "stopped":
 			en, da = "Work stopped after two failed attempts.", "Arbejdet er stoppet efter to mislykkede forsøg."
 		}
 		d.alert(delivery.Request, "#work-delivery", en, da, "Check delivery", "Tjek levering")
@@ -293,6 +298,9 @@ func (s *Foundation) deliveryDates(ctx context.Context, p Principal, d *pageData
 func (d *pageData) followUpTasks(alerts triagePageData) {
 	for _, code := range alerts.CodeAttention {
 		d.alert(code.Request, "#project-code-handoff", "The customer cannot download the code.", "Kunden kan ikke hente koden.", "Check code", "Tjek kode")
+	}
+	for _, project := range alerts.ContentAttention {
+		d.alert(project.Request, "#project-content-inventory", "The customer cannot see whether the project stored records.", "Kunden kan ikke se, om projektet har gemt data.", "Check records", "Tjek data")
 	}
 	if len(alerts.Applications.Mistakes) != 0 || len(alerts.Applications.Unlisted) != 0 {
 		d.task(auditLabel(d.Lang, "Applications", "Applikationer"), "/operator/requests?lang="+d.Lang, "Check the list of company applications.", "Tjek listen over virksomhedens applikationer.", "See problems", "Se problemer")

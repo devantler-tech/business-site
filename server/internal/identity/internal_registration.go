@@ -16,12 +16,13 @@ import (
 // registers it in the company workspace, so nobody has to click through an order. Its
 // repository says so in a file, and removing it there leaves its order as it is.
 type internalApplication struct {
-	Key        string // stays the same for as long as the application is registered
-	Title      string // as the portal shows it
-	Product    string
-	Address    string
-	Repository string
-	Pace       string // a monthly add-on, or empty
+	Key         string // stays the same for as long as the application is registered
+	Title       string // as the portal shows it
+	Product     string
+	Address     string
+	Repository  string
+	Pace        string // a monthly add-on, or empty
+	Suggestions applicationSuggestions
 }
 
 // submissionKey names one step of the registration, so a repeated run finds the same record.
@@ -65,7 +66,7 @@ func (s *Foundation) RunInternalRegistration(ctx context.Context, every time.Dur
 	var logged []applicationMistake
 	for {
 		if s.internalRegistrationReady(ctx) {
-			applications, mistakes := readApplicationFiles(ctx, s.applicationFiles)
+			applications, mistakes := readSuggestionFiles(ctx, s.applicationFiles, s.applicationChoices(ctx))
 			if ctx.Err() != nil {
 				return
 			}
@@ -124,7 +125,11 @@ func (s *Foundation) registerInternalApplications(ctx context.Context, applicati
 	}
 	var result error
 	for _, application := range applications {
-		result = errors.Join(result, s.registerInternalApplication(ctx, operator, client, application))
+		if err := s.registerInternalApplication(ctx, operator, client, application); err != nil {
+			result = errors.Join(result, err)
+		} else {
+			result = errors.Join(result, s.applyApplicationChoices(ctx, operator, client, application))
+		}
 	}
 	return result
 }
@@ -269,6 +274,9 @@ func (s *Foundation) firstRepository(id string) workResponseCheck {
 
 func (s *Foundation) requestInternalApplication(ctx context.Context, application internalApplication) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockWorkspace(ctx, tx, operatorWorkspace); err != nil {
+			return err
+		}
 		if err := lockRequestIntake(ctx, tx, operatorWorkspace); err != nil {
 			return err
 		}

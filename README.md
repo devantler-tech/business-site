@@ -20,7 +20,8 @@ See the [Svelte-only decision](docs/adr/0027-svelte-only-public-build.md).
 
 ## Run the site locally
 
-Install Git, Bash, Node 24, npm 11 and `jq` (the build runs JSON-based fixture checks).
+Install Git, Bash, Node 26 (26.15.1 or later), npm 11 and `jq` for the build's JSON-based
+fixture checks. CI uses the Node version pinned in [`.node-version`](.node-version).
 From the directory where you want your checkout:
 
 ```sh
@@ -71,7 +72,7 @@ verifies the image and hands it to the platform. Server and portal changes get a
 check against that version.
 
 Automatic starts are off by default. Set `RUNTIME_RELEASE_PAUSED=true` to pause them and
-`false` to resume. The next check catches up after a pause or the nightly backup.
+`false` to resume. The next check catches up after a pause.
 [Manual releases](.github/workflows/release-runtime.yaml) remain available either way.
 Both paths require `RUNTIME_PUBLICATION_ENABLED=true`. See the
 [release guide](docs/README.md#when-a-release-gets-stuck) and

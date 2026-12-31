@@ -635,6 +635,7 @@ func TestThePageSaysWhichPostsAreOnTheWebsite(t *testing.T) {
 func TestTheOperatorIsToldWhenAPostDoesNotReachTheWebsite(t *testing.T) {
 	b, operator, feed := newsFixture(t, "da")
 	followFixtureNews(t, b, operator, "https://kunde.dk", http.StatusSeeOther)
+	fixtureExec(t, migrationDB(t), archiveListedProject, proposalRequestID)
 	postNews(t, b, newsForm(t, b, "", "Nyhed", "Tekst."), http.StatusSeeOther)
 	owner := migrationDB(t)
 	// Only the news is recent in this fixture, so nothing else is announced.

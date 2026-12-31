@@ -14,6 +14,7 @@ import (
 var capabilityCases = []struct{ key, setting string }{
 	{"portal-contact-verification", "PORTAL_CONTACT_VERIFICATION_FLAG"},
 	{"portal-requests", "PORTAL_REQUESTS_FLAG"},
+	{"portal-hosting-intake", "PORTAL_HOSTING_INTAKE_FLAG"},
 	{"portal-request-cancellation", "PORTAL_REQUEST_CANCELLATION_FLAG"},
 	{"portal-triage", "PORTAL_TRIAGE_FLAG"},
 	{"portal-proposals", "PORTAL_PROPOSALS_FLAG"},
@@ -30,7 +31,6 @@ var capabilityCases = []struct{ key, setting string }{
 	{"portal-card-pace", "PORTAL_CARD_PACE_FLAG"},
 	{"portal-pace-purchases", "PORTAL_PACE_PURCHASES_FLAG"},
 	{"portal-order-intake-paused", "PORTAL_ORDER_INTAKE_PAUSED_FLAG"},
-	{"portal-support", "PORTAL_SUPPORT_FLAG"},
 	{"portal-work-approvals", "PORTAL_WORK_APPROVALS_FLAG"},
 	{"portal-work-eligibility", "PORTAL_WORK_ELIGIBILITY_FLAG"},
 	{"portal-project-progress", "PORTAL_PROJECT_PROGRESS_FLAG"},

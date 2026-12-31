@@ -127,9 +127,6 @@ func (s *Foundation) saveContact(ctx context.Context, p Principal, d contactData
 	if err = tx.QueryRow(ctx, `SELECT client_id FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='client' AND NOT revoked AND ($3='' OR incarnation::text=$3) FOR SHARE`, p.issuer, p.subject, p.membershipIncarnation).Scan(&client); err != nil {
 		return ErrDenied
 	}
-	if err = s.checkPreviewWrite(ctx, tx, p, client); err != nil {
-		return err
-	}
 	var revision int64
 	if d.Revision == 0 {
 		err = tx.QueryRow(ctx, `INSERT INTO portal_contacts(client_id,name,email,company,billing_country,cvr,street,zip,city,invoice_emails,invoice_email,vat_number,revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,1) ON CONFLICT(client_id) DO NOTHING RETURNING revision`, client, d.Name, d.Email, d.Company,
@@ -149,9 +146,6 @@ func (s *Foundation) saveContact(ctx context.Context, p Principal, d contactData
 		return errContactConflict
 	}
 	if err != nil {
-		return ErrDenied
-	}
-	if p.isClientPreview() && (!s.ready(ctx) || ctx.Err() != nil || !time.Now().Before(p.expires)) {
 		return ErrDenied
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -190,9 +184,6 @@ func (b *browser) contact(w http.ResponseWriter, r *http.Request) {
 
 func (s *Foundation) suggestedContactEmail(ctx context.Context, p Principal) string {
 	id := customeridentity.DexUser(p.subject, customeridentity.ZitadelConnectorID)
-	if p.isClientPreview() {
-		return s.previewContactEmail()
-	}
 	if s.customers == nil || id == "" {
 		return ""
 	}
@@ -269,16 +260,11 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 	}
 	authority := b.contactAuthority(r.Context(), client)
 	ctx := r.Context()
-	if authority.principal.isClientPreview() {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithDeadline(ctx, authority.deadline)
-		defer cancel()
-	}
 	// The checkout a form names decides which workspace issued it. A form this
 	// workspace cannot read is refused before any submitted field is used, so
 	// neither a save nor the recovery of an invalid draft carries another
 	// workspace's details here.
-	if b.checkoutContactForeign(r.WithContext(ctx), authority.principal) {
+	if b.checkoutContactForeign(r, authority.principal) {
 		current, scopedClient, readErr := b.foundation.readContactScoped(ctx, authority.principal)
 		if readErr != nil || scopedClient != client {
 			b.render(w, r, 503, "unavailable", "", "")
@@ -320,7 +306,7 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
 	}
-	if checkout, ok := b.resolveCheckoutContact(r.WithContext(ctx), authority.principal); ok &&
+	if checkout, ok := b.resolveCheckoutContact(r, authority.principal); ok &&
 		b.contactResponseAllowed(ctx, authority, false) {
 		http.Redirect(w, r, checkout.orderURL(language(r)), http.StatusSeeOther)
 		return

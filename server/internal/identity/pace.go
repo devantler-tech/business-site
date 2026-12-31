@@ -82,7 +82,7 @@ func (s *Foundation) loadProjectQueue(ctx context.Context, p Principal, client s
 	return err
 }
 
-func (page *requestPageData) selectPaceProject(query url.Values) bool {
+func (p *requestPageData) selectPaceProject(query url.Values) bool {
 	ids, supplied := query["project"]
 	if !supplied {
 		return true
@@ -90,10 +90,10 @@ func (page *requestPageData) selectPaceProject(query url.Values) bool {
 	if len(ids) != 1 || !opaqueRequestID.MatchString(ids[0]) {
 		return false
 	}
-	for _, project := range page.ProjectOptions {
+	for _, project := range p.ProjectOptions {
 		if project.Request == ids[0] {
-			page.Request.ProjectOrder, page.Request.Product = project.Order, project.Product
-			page.LanguageURL += "&project=" + url.QueryEscape(project.Request)
+			p.Request.ProjectOrder, p.Request.Product = project.Order, project.Product
+			p.LanguageURL += "&project=" + url.QueryEscape(project.Request)
 			return true
 		}
 	}
@@ -225,7 +225,7 @@ func clientPace(ctx context.Context, q interface {
 
 // requestBusy reports, under the client's fair-use lock, whether a new
 // submission from a client with hosting must wait for another project request.
-// A manual finish or verified delivery ends that wait. An existing submission
+// Finishing, delivering or closing ends that wait. An existing submission
 // keeps its original receipt.
 func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, error) {
 	if err := lockRequestIntake(ctx, tx, client); err != nil {
@@ -235,6 +235,7 @@ func requestBusy(ctx context.Context, tx pgx.Tx, client, key string) (bool, erro
 	err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
  AND EXISTS (SELECT 1 FROM portal_orders o WHERE `+billsMonthly+`)
  AND EXISTS (SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.submission_key<>$2 AND q.project_order_id IS NULL
+   AND NOT `+projectArchived+`
    AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
    AND NOT EXISTS (SELECT 1 FROM portal_project_handoffs h WHERE (h.request_id,h.client_id)=(q.id,q.client_id)))`, client, key).Scan(&busy)
 	if err != nil {
@@ -282,6 +283,10 @@ func requestClosures(delivery, monthly bool) string {
    WHERE (c.request_id,c.client_id)=(d.request_id,d.client_id)` + before + "))"
 }
 
+// The queue uses a feature ID for a suggestion. Only a separate request
+// from the customer, including a change to that suggestion, counts as intake.
+const suggestionFeature = `EXISTS (SELECT 1 FROM portal_suggestion_events s WHERE s.feature=q.id)`
+
 // checkPaceRequestLimit holds one workspace's admission lock through commit.
 // An existing key still reaches content comparison and the original receipt.
 func checkPaceRequestLimit(ctx context.Context, tx pgx.Tx, client, key string, delivery ...bool) error {
@@ -290,6 +295,7 @@ func checkPaceRequestLimit(ctx context.Context, tx pgx.Tx, client, key string, d
  SELECT 1 FROM portal_requests r WHERE r.client_id=$1 AND r.submission_key=$2)
  AND (SELECT count(*) FROM (
    SELECT 1 FROM portal_requests q WHERE q.client_id=$1 AND q.project_order_id IS NOT NULL
+   AND NOT `+suggestionFeature+`
    AND NOT EXISTS (SELECT 1 FROM `+closures+` c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
    LIMIT $3
  ) AS open_features) = $3`, client, key, paceRequestLimit)

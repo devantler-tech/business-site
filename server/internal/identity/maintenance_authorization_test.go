@@ -73,9 +73,7 @@ func (m *maintenanceFixture) acceptor(t *testing.T) (incarnation string) {
 // waitForWriter returns once another session waits for the workspace lock.
 func (m *maintenanceFixture) waitForWriter(ctx context.Context, t *testing.T) {
 	t.Helper()
-	waitForFixtureDatabaseLock(ctx, t, m.pool, `SELECT EXISTS(SELECT 1 FROM pg_locks
- WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
-   AND classid=$1::oid AND objid=hashtext($2)::oid AND objsubid=2 AND NOT granted)`, workspaceLock, m.workspace)
+	waitForFixtureProposalWrite(ctx, t, m.pool, proposalRequestID)
 }
 
 func (m *maintenanceFixture) exec(t *testing.T, sql string, args ...any) {

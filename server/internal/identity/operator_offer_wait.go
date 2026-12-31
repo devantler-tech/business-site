@@ -145,6 +145,13 @@ func (p triagePageData) CustomerInputWait() string {
 	return formatTurnaroundMinutes(*p.Progress.customerWaitMinutes, p.Lang)
 }
 
+func (p triagePageData) OperatorActionWait() string {
+	if p.Progress.operatorWaitMinutes == nil {
+		return ""
+	}
+	return formatTurnaroundMinutes(*p.Progress.operatorWaitMinutes, p.Lang)
+}
+
 func (p triagePageData) elapsedBetween(start, end time.Time) string {
 	if start.IsZero() || end.IsZero() || end.Before(start) {
 		return ""
@@ -170,8 +177,8 @@ func formatTurnaroundMinutes(minutes int64, lang string) string {
 	return fmt.Sprintf("%d %s %02d min", hours, hourLabel, minutes%60)
 }
 
-func (p pageData) Words(en, da string) string {
-	if p.Lang == "da" {
+func (d pageData) Words(en, da string) string {
+	if d.Lang == "da" {
 		return da
 	}
 	return en

@@ -49,9 +49,10 @@ const examples = {
   core: "TestRuntime", commerce: "TestOrder", payments: "TestPaid", projects: "TestProgress",
   statements: "TestAChange", "requests-appointments": "TestRequest", work: "TestWorkApproval",
   "work-reviews": "TestWorkReview", leases: "TestWorkLeaseRenewal", "lease-claims": "TestWorkLeaseClaim",
+  suggestions: "TestSuggestionReview", "suggestion-leases": "TestSuggestionLease",
+  "automatic-suggestions": "TestAutomaticLease",
   private: "TestPrivate", agreements: "TestProposal", retention: "TestRetention", operator: "TestOperatorDirectory",
-  "operator-inbox": "TestOperatorInbox", "contact-migration": "TestContact", preview: "TestOperatorCustomerView",
-  "preview-switches": "TestOperatorCustomerViewWithRemainingSwitches", journeys: "TestCustomerHome",
+  "operator-inbox": "TestOperatorInbox", "contact-migration": "TestContact", journeys: "TestCustomerHome",
   broker: "TestBroker", "project-lifecycle": "TestHosting",
 };
 const profile = "mode: atomic\nexample.test/p.go:1.1,2.2 1 1\nexample.test/p.go:3.1,4.2 2 0\n";

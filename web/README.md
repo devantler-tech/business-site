@@ -7,7 +7,8 @@ application/compiler are retired by [ADR 0027](../docs/adr/0027-svelte-only-publ
 
 ## Develop and build
 
-Use Node 24, npm 11, Bash and a complete Git checkout. From the repository root:
+Use the Node 26 version in [`.node-version`](../.node-version), npm 11, Bash and a
+complete Git checkout. From the repository root:
 
 ```sh
 npm ci
@@ -78,15 +79,15 @@ one-time price applies when a project is ordered without hosting. The production
 package enables the clarification. The default package keeps it off.
 
 `FEATURE_INTEGRATION_OFFER_PAGE=true` adds `/integrations/` and `/da/integrations/` to a local
-build with company identity enabled. The pages link to the web service prices and the Bookkeeper
-example when its case is available. The production-template package enables the offer.
+build with company identity enabled. The pages show the price and scope of the homepage's web service card,
+and link to the Bookkeeper example when its case is available. The production-template package enables the offer.
+
+`FEATURE_INTEGRATION_EXAMPLE=true` adds `/integrations/example/` and `/da/integrations/example/`, a made-up connection
+to try, when the integrations page is there too. The production-template package enables it.
 
 `FEATURE_WEB_APP_OFFER_PAGE=true` adds `/web-apps/` and `/da/web-apps/` to a local build with
 company identity enabled. The homepage web-app card links to the page, and the workshop case links
 to the card. The production-template package enables the offer.
-
-`FEATURE_HOME_FILM=true` shows the short film on the home page. Without it, the three steps stand in their earlier
-place near the end.
 
 `FEATURE_WEBSITE_OFFER_PAGE=true` adds `/websites/` and `/da/websites/` to a local build with company
 identity and `FEATURE_OFFER_COPY` enabled. Its price, scope and answers are the homepage's own, and the
@@ -94,6 +95,11 @@ footer of every page links to it. The production-template package enables the of
 `src/data/schedule.mjs` the page also offers a free website check, and `/website-check/` and
 `/da/website-check/` describe it. From `coachPageFrom`, with `FEATURE_COACHING_CASE_STUDY` enabled too,
 `/websites/coaches-and-therapists/` and `/da/websites/coaches-and-therapists/` show what a coach needs, with a real website.
+
+`FEATURE_HOSTING_OFFER_PAGE=true` adds `/hosting/` and `/da/hosting/` when the website page is there too. They tell an owner
+how to move an existing website, web app or integration here, with the homepage's own monthly prices. The menu, the
+homepage and the two posts about changing supplier link to them. Every package keeps the page off until the prices and
+terms are approved and we have tried a move ourselves (#2243).
 
 `FEATURE_PORTAL_SIGN_UP=true` shows visitors that they can create a portal account themselves: a link on the
 home page and the matching text in the privacy notice. Every package keeps it off. It belongs to the portal's own

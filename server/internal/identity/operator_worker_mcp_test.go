@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"reflect"
 	"strings"
@@ -61,7 +62,9 @@ func workerMCPSession(t *testing.T, q *queueFixture, proof string) *mcp.ClientSe
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := workermcp.NewServer(origin, q.site.Client(), func() (string, error) { return proof, nil })
+	// A worker has no browser session, also when the fixture's own client has one.
+	client := &http.Client{Transport: q.site.Client().Transport}
+	server := workermcp.NewServer(origin, client, func() (string, error) { return proof, nil })
 	local, remote := mcp.NewInMemoryTransports()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})

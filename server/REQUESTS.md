@@ -30,6 +30,19 @@ membership. The requirements for handling real customer data are tracked in busi
 and monorepo#3936/#3939. The review of the request setting is tracked in
 [#57](https://github.com/devantler-tech/business-site/issues/57).
 
+## Check an existing project's archive
+
+With `PORTAL_HOSTING_INTAKE_FLAG` enabled, a signed-in client can open the archive check from
+the new request page. The native form accepts one ZIP of up to 50 MB. It uses the project
+archive validator and discards the temporary upload after checking it. The result appears in
+Danish or English. Only the same current client session can receive the result, and only the
+private-file refusal lists filenames. The check is separate from submitting a hosting request.
+
+The flag defaults off and requires the ordinary request gate. The assessment, private storage,
+and privacy notice are tracked in [#2239](https://github.com/devantler-tech/business-site/issues/2239)
+and [ADR 0036](../docs/adr/0036-existing-project-intake.md). Keep the flag off in production until
+that work and its privacy approval are complete.
+
 ## Pause and restore requests
 
 Turn off `PORTAL_REQUESTS_FLAG` in the portal's production settings and roll out the settings
@@ -135,6 +148,11 @@ Delivery review uses the current handoff candidate and drops a delivery after
 the operator confirms it. Reopened requests return to offer preparation. A private draft
 leaves the shared offer awaiting the customer's decision.
 
+When project progress is enabled, the operator's request detail shows the
+order's total recorded wait for operator action. It counts only completed
+periods, using the same events as the monthly workspace report. It appears on
+the signed-in operator's view when at least one such period has ended.
+
 While a project is under way, the customer and the operator see the agreed delivery date
 on its page: the day of the order in Denmark plus the calendar days in the ordered offer.
 The operator is also told when that date has passed. An order without a delivery time shows
@@ -176,8 +194,9 @@ revocation, operator denial, escaped text, native CSRF/origin rejection, malform
 and oversized forms, Danish character limits, safe draft recovery, flag closure,
 migration checksums and least-privilege startup. Separately, run
 `node --test scripts/portal-request-limits.test.mjs` from the repository root with
-Node 24. Required source CI always tests the served script's character limits,
-project selection and required consent checks. The Go database suite runs without Node.
+the Node 26 version in [`.node-version`](../.node-version). Required source CI always tests
+the served script's character limits, project selection and required consent checks.
+The Go database suite runs without Node.
 Operator controls additionally exercise current role/expiry/revocation, all three
 independent gates, two-client aggregate review, inert detail, reconnect durability,
 bounded tied pagination, malformed cursors and actual denied database reads.
@@ -225,7 +244,6 @@ The check uses the list on main when it reviews the policy change.
 
 `portal-hosted-website-check` (`PORTAL_HOSTED_WEBSITE_CHECK_FLAG`) defaults off. Keep it off through
 the database rollout. It uses project updates, operator review, the mail sender and `PORTAL_OPERATOR_MAIL`.
-The practice workspace makes no checks.
 
 1. Get the exact public hostname approved for HTTPS in the Platform network policy. Start with one of
    our own applications. The policy must allow DNS and TCP 443 to that host.
@@ -266,8 +284,30 @@ the signed-in operator can save the base domain on the project page while monthl
 hosting is active. The form accepts a domain without `www` and stores its canonical
 DNS spelling. Saving a domain records the operator's choice without checking DNS,
 changing the monitored website address, or queuing an email. The record is visible
-on the operator's project page. Customer instructions and connection checks are
-separate delivery steps.
+on the operator's project page.
+
+The customer sees the DNS records to enter on the project page, each with a button that copies the value. This also
+needs `PORTAL_HOSTED_ADDRESSES`: the public IPv4 address that domains point at and, after a comma, the IPv6 address
+if there is one. The addresses are never in this repository. Without the setting, nobody sees the records.
+
+Above the records, the customer and the operator see how far each name has come, with and without `www`. A job
+updates it every five minutes and never runs on a page load:
+
+| Shown                                        | Meaning                                                                     |
+|----------------------------------------------|-----------------------------------------------------------------------------|
+| not checked                                  | the lookup could not run, or the latest result is more than ten minutes old |
+| doesn't point to us yet                      | the name has no address, another address, or another address beside ours    |
+| points to us, secure connection being set up | the address is right, but the website doesn't open over HTTPS yet           |
+| works                                        | the website opens over HTTPS, also when one name redirects to the other     |
+
+The job only looks up the domain that the operator saved. A domain that isn't connected never counts as a website
+that is down.
+
+When both names work, the customer gets one short email in their own language. It goes through the queue of the
+[emails about a project](BILLING.md#emails-about-a-project) and links to the page without naming the domain. A
+saved domain gives one email, also when it stops working and comes back. Saving another domain gives a new one, and so
+does going back to an earlier domain. A domain that was replaced before the email went out gives none. While domains
+are switched off, the email waits.
 
 ## News on a customer's website
 
@@ -430,6 +470,12 @@ stores nothing, or is still undecided. `PORTAL_PROJECT_CONTENT_INVENTORY_FLAG`
 the answer and its revisions without starting a download or removing hosted data. Apply
 [migration v145](MIGRATIONS.md#v145-records-a-hosted-projects-content-inventory) first.
 
+The customer sees the answer next to their code download, so they know that records such as
+registrations are not in the zip file. After hosting ends, a missing or undecided answer says that we
+are still checking. It never says that the project stores nothing. The operator's request list and overview
+name each of these projects until somebody chooses the answer. Apply
+[migration v168](MIGRATIONS.md#v168-lets-a-customer-read-their-projects-content-inventory) first.
+
 ## Features for an existing project
 
 The default-off `portal-pace-work` setting adds a project choice to the same
@@ -502,8 +548,8 @@ English. Every field is optional. Saving the same text twice keeps one draft.
 A stale edit asks the customer to review the current text before saving again.
 
 The separate `portal-website-materials` flag (`PORTAL_WEBSITE_MATERIALS_FLAG`)
-defaults to off. Website orders continue to show the existing email address for
-logos and photos.
+defaults to off. When a website order offers materials in the portal, its confirmation
+points the customer to the order page to add them. The email option remains available.
 
 The same page takes one logo and up to 12 photos, each with a description of at
 most 150 characters. A photo may be 2,400 pixels on each side, so it can fill a

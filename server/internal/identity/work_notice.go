@@ -56,9 +56,10 @@ const activeWorkNotice = `(d.request_id,d.client_id)=(q.request_id,r.client_id)
  AND NOT EXISTS (SELECT 1 FROM portal_orders o JOIN portal_order_withdrawals v ON v.order_id=o.id
     WHERE o.client_id=r.client_id AND (o.request_id=r.id OR o.id=r.project_order_id))`
 
-const staleWorkNotice = `q.queued_at<clock_timestamp()-interval '3 days'
- OR EXISTS (SELECT 1 FROM portal_workspace_settings w WHERE w.workspace_id=r.client_id AND w.closed_at IS NOT NULL)
+const inactiveWorkContact = `EXISTS (SELECT 1 FROM portal_workspace_settings w WHERE w.workspace_id=r.client_id AND w.closed_at IS NOT NULL)
  OR NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.client_id=r.client_id AND m.role='client' AND NOT m.revoked)`
+
+const staleWorkNotice = `q.queued_at<clock_timestamp()-interval '3 days' OR ` + inactiveWorkContact
 
 const currentDeliveryNotice = ` FROM public.portal_delivery_history() d
  WHERE ` + activeWorkNotice + `

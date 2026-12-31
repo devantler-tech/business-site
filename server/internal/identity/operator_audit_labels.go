@@ -1,17 +1,30 @@
 package identity
 
+// cspell:words genåbn genåbnet projekter Rediger Projekttype ændring
+
 // cspell:words bygger løst markér retur besked klage
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
 
+// Older support entries show only the case reference, never the membership ID.
+const (
+	supportViewAction = "support.view"
+	supportBasisAudit = "support.request-recorded"
+)
+
+var supportCase = regexp.MustCompile(`^CASE-[0-9]{4,10}$`)
+
 var auditWorkspaceActions = []string{
 	"company.enter", "company.leave",
 	"workspaces.create", "workspaces.rename", "workspaces.delete", "workspaces.purge",
+	archiveWorkspaceAction, reopenWorkspaceAction, "workspaces.archived", "workspaces.reopened",
+	editWorkspaceAction, "workspaces.contact", "workspaces.invoice-email",
 	linkBillingContactAction, recordReturnedEmailAction, handleReturnedEmailAction,
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
@@ -19,6 +32,8 @@ var auditWorkspaceActions = []string{
 var auditOfferActions = []string{auditOfferDraft, auditOfferShare, auditOfferWithdraw}
 
 var auditRequestActions = append([]string{
+	"projects.close", "projects.reopen", "projects.archive",
+	"projects.edit", "projects.title", "projects.description", "projects.kind", "projects.withdraw",
 	markAskedKindAction, startProjectAction, agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
 }, auditOfferActions...)
 
@@ -138,11 +153,29 @@ var auditActions = map[string][2]string{
 	auditOfferWithdraw:          {"Withdraw offer", "Træk tilbud tilbage"},
 	agentPortalView:             {"View portal page as agent", "Se side i portalen som agent"},
 	"workspaces.create":         {"Create workspace", "Opret arbejdsområde"},
-	"workspaces.delete":         {"Close workspace", "Luk arbejdsområde"},
+	archiveWorkspaceAction:      {"Close workspace", "Luk arbejdsområde"},
+	reopenWorkspaceAction:       {"Reopen workspace", "Genåbn arbejdsområde"},
+	"workspaces.archived":       {"Workspace closed", "Arbejdsområde lukket"},
+	"workspaces.reopened":       {"Workspace reopened", "Arbejdsområde genåbnet"},
+	"projects.close":            {"Close project", "Luk projekt"},
+	"projects.reopen":           {"Reopen project", "Genåbn projekt"},
+	"projects.archive":          {"Manage projects", "Administrer projekter"},
+	"projects.delete":           {"Delete project", "Slet projekt"},
+	"projects.remove":           {"Review project deletion", "Tjek sletning af projekter"},
+	"projects.new":              {"Choose customer for project", "Vælg kunde til projekt"},
+	"projects.edit":             {"Edit project", "Rediger projekt"},
+	"projects.title":            {"Project title changed", "Projektets titel ændret"},
+	"projects.description":      {"Project description changed", "Projektets beskrivelse ændret"},
+	"projects.kind":             {"Project type changed", "Projekttype ændret"},
+	"projects.withdraw":         {"Proposal withdrawn after edit", "Tilbud trukket tilbage efter ændring"},
+	"workspaces.delete":         {"End workspace access", "Fjern adgang til arbejdsområde"},
 	"workspaces.list":           {"List workspaces", "Vis arbejdsområder"},
 	"workspaces.members.list":   {"View workspace members", "Se medlemmer af arbejdsområde"},
 	"workspaces.purge":          {"Delete closed workspace", "Slet lukket arbejdsområde"},
 	"workspaces.rename":         {"Rename workspace", "Omdøb arbejdsområde"},
+	editWorkspaceAction:         {"Edit customer", "Ret kunde"},
+	"workspaces.contact":        {"Change contact details", "Ret kontaktoplysninger"},
+	"workspaces.invoice-email":  {"Change invoice email", "Ret mail til fakturaer"},
 	startProjectAction:          {"Start project for customer", "Start projekt for kunde"},
 	markAskedKindAction:         {"Mark the kind a request asks for", "Markér, hvad en forespørgsel handler om"},
 	countAskedKindAction:        {"Count a question about something we don’t build", "Tæl et spørgsmål om noget, vi ikke bygger"},

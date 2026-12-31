@@ -9,14 +9,14 @@ tags:
   - websites
   - web-apps
   - hosting
-description: Devantler Tech now builds websites, web apps and web services at fixed prices, with optional hosting in the EU. Here is what you can order and how a project runs.
-excerpt: Devantler Tech now takes customers. Fixed-price websites, web apps and web services, optional hosting in the EU, and a free first conversation.
+description: Devantler Tech now builds websites, web apps and integrations at fixed prices, with optional hosting in the EU. Here is what you can order and how a project runs.
+excerpt: Devantler Tech now takes customers. Fixed-price websites, web apps and integrations, optional hosting in the EU, and a free first conversation.
 cover:
   alt: Illustration of an open workshop door with a blank order sheet and pencil on the bench inside
   image: ../../../assets/editorial/journal-open-for-customers.webp
 ---
 
-From today, Devantler Tech takes customers. I build websites, web apps and web services for businesses and private customers, at a price we agree before the work starts.
+From today, Devantler Tech takes customers. I build websites, web apps and integrations for businesses and private customers, at a price we agree before the work starts.
 
 This post says what you can order, how a project runs and where to find the prices.
 
@@ -32,7 +32,7 @@ The second is what happens afterwards. Someone has to keep the thing running, up
 
 - **A website.** A site that makes your business easy to find, understand and contact.
 - **A web app.** A tool built around the way you work, starting with one clearly defined workflow.
-- **A web service.** One bounded automation, or a connection that lets two systems exchange information.
+- **An integration.** One bounded automation, or a connection that lets two systems exchange information.
 
 Each project starts with a written proposal: the scope, the schedule and one fixed price. New wishes outside that scope get their own fixed-price proposal unless Pace covers them. When you order a project with hosting, you can also choose Pace, a monthly add-on for developing new features. For now, only customers in Denmark can order Pace. There are no hourly rates.
 

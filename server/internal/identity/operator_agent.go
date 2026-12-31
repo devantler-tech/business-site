@@ -207,7 +207,6 @@ type operatorAuthority struct {
 	kind, action, client, target string
 	current                      func(context.Context, privateResponseQuery) bool
 	mutating                     bool
-	support                      *supportMember
 }
 
 func humanOperatorAuthority(ctx context.Context) *operatorAuthority {

@@ -90,6 +90,11 @@ func TestOperatorOverviewShowsOutagesBeforeOffers(t *testing.T) {
 	for i, letter := range []string{"B", "C", "D", "E", "F", "G"} {
 		seedTriageRequest(t, b, strings.Repeat(letter, 26), "Bakery "+letter, time.Now().Add(time.Duration(i)*time.Minute))
 	}
+	// Closed work must not count against the five tasks, or hide the outage or the returned email.
+	fixtureExec(t, migrationDB(t), archiveListedProject, proposalRequestID)
+	old := secret()
+	seedTriageRequest(t, b, old, "Another closed request", time.Now().Add(-time.Hour))
+	fixtureExec(t, migrationDB(t), archiveListedProject, old)
 	page := mustPage(t, b, overviewPath+"en")
 	expectText(t, page, "The website is down.", "#hosted-website", "Check address", "Bakery B", "Bakery F", "View all", "offer=needs-offer")
 	if strings.Index(page, "Check website") > strings.Index(page, "Check address") || strings.Index(page, "Check address") > strings.Index(page, "Bakery B") || strings.Contains(page, "Bakery G") {
@@ -104,6 +109,7 @@ func TestOperatorOverviewShowsOutagesBeforeOffers(t *testing.T) {
 
 func TestOperatorOverviewUnsettledPayment(t *testing.T) {
 	b, stripe := withdrawnPaidOrder(t)
+	fixtureExec(t, migrationDB(t), archiveListedProject, proposalRequestID)
 	triageSignIn(t, b, "refund-operator", "operator-workspace", "operator")
 	expectText(t, mustPage(t, b, overviewPath+"en"), "Check the refund by", "#order-heading")
 	refundSession(t, b, stripe, "evt_refund", 375000, 300000)
@@ -116,6 +122,7 @@ func TestOperatorOverviewCodeAndEmailFollowUp(t *testing.T) {
 	b, _, m := stoppedProjectMail(t)
 	triageSignIn(t, b, "attention-operator", "operator-workspace", "operator")
 	fixtureExec(t, migrationDB(t), endProject+"; "+endHosting+"; "+lateStop)
+	fixtureExec(t, migrationDB(t), archiveListedProject, proposalRequestID)
 	expectText(t, mustPage(t, b, overviewPath+"en"), "Check code", "#project-code-handoff")
 	snapshotFlags(t, b, false)
 	if strings.Contains(mustPage(t, b, overviewPath+"en"), "Check code") {
@@ -139,6 +146,12 @@ func TestOperatorOverviewDeliveryDeadlineAndReview(t *testing.T) {
 	expectText(t, mustPage(t, b, overviewPath+"en"), "Delivery is due within three days.", "#project-progress")
 	placeDaysAgo(t, 22)
 	expectText(t, mustPage(t, b, overviewPath+"en"), "The delivery date has passed.")
+	owner := migrationDB(t)
+	fixtureExec(t, owner, archiveListedProject, proposalRequestID)
+	if strings.Contains(mustPage(t, b, overviewPath+"en"), "Check progress") {
+		t.Error("closed project still has a date reminder")
+	}
+	fixtureExec(t, owner, "DELETE FROM portal_project_archives")
 	seedProjectHandoffReady(t, migrationDB(t))
 	expectText(t, mustPage(t, b, overviewPath+"en"), "Review delivery", "#review-delivery")
 	confirmProjectHandoff(t, b, progressOperatorPath)
@@ -179,10 +192,12 @@ func TestOperatorOverviewUrgencyAndCustomerNames(t *testing.T) {
 		WebsiteAlerts: []hostedWebsite{{Request: proposalRequestID, Result: "failed"}},
 		CodeAttention: []codeAttention{{Request: proposalRequestID}},
 		ReturnedMail:  []returnedEmail{{Name: "Example", Workspace: "example", Kind: "offer"}},
+
+		ContentAttention: []codeAttention{{Request: proposalRequestID}},
 	}
 	d.urgentTasks(alerts)
 	d.followUpTasks(alerts)
-	want := []string{"Check website", "Check payment", "Check address", "Check code"}
+	want := []string{"Check website", "Check payment", "Check address", "Check code", "Check records"}
 	if len(d.OperatorTasks) != len(want) {
 		t.Fatalf("got %d tasks, want %d", len(d.OperatorTasks), len(want))
 	}

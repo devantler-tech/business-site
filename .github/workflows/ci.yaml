@@ -70,6 +70,7 @@ jobs:
               - '.node-version'
               - 'web/package.json'
               - 'web/package-lock.json'
+              - 'web/vendor/deepmerge/package.json'
               - '.github/dependabot.yaml'
               - 'package.json'
               - 'scripts/npm-toolchain.test.sh'
@@ -124,19 +125,21 @@ jobs:
 
   build-docs:
     needs: [changes, queue]
-    if: ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs == 'true' }}
+    if: &docs-changed ${{ !cancelled() && needs.queue.outputs.evidence == '' && needs.changes.outputs.docs == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
     env:
       LC_ALL: C
     steps:
-      - name: Checkout
+      - &docs-checkout
+        name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Setup Node.js
+      - &docs-node
+        name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -147,17 +150,19 @@ jobs:
       - name: Verify lockfile with older supported npm
         working-directory: .
         run: npx --yes --package=npm@11.4.2 npm ci --ignore-scripts
-      - name: Install dependencies
+      - &docs-install
+        name: Install dependencies
         working-directory: .
         run: npm ci
       - name: Verify candidate frontend lockfile with older supported npm
         working-directory: web
         run: npx --yes --package=npm@11.4.2 npm ci --ignore-scripts
-      - name: Install candidate frontend dependencies
+      - &docs-web-install
+        name: Install candidate frontend dependencies
         working-directory: web
         run: npm ci
-      - name: Verify the Svelte frontend and independent business settings
-        run: bash scripts/check-svelte-frontend.sh
+      - name: Verify the Svelte frontend
+        run: bash scripts/check-svelte-frontend.sh --frontend-only
       - name: Verify native content and publication refusals
         run: |
           node --test scripts/public-build.test.mjs scripts/public-build-contract.test.mjs scripts/package-profile-contract.test.mjs scripts/scheduled-site.test.mjs
@@ -214,6 +219,23 @@ jobs:
           path: dist
           if-no-files-found: error
           retention-days: 7
+
+  # The company builds write the same output directories as the preview.
+  test-svelte-company:
+    needs: [changes, queue]
+    if: *docs-changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      LC_ALL: C
+    steps:
+      - *docs-checkout
+      - *docs-node
+      - *docs-install
+      - *docs-web-install
+      - name: Verify independent business settings
+        run: bash scripts/check-svelte-company.sh
 
   audit-docs:
     needs: [changes, queue]
@@ -488,8 +510,8 @@ jobs:
         shell: bash
         run: "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip
           '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)\
-          |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention\
-          |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation\
+          |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Suggestion|Automatic|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention\
+          |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation\
           |ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription\
           |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress\
           |StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
@@ -582,7 +604,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cohort: [flows, billing, operator, preview, access, orders]
+        cohort: [flows, billing, operator, journeys, access, orders, suggestions]
     permissions:
       contents: read
     defaults:
@@ -646,21 +668,13 @@ jobs:
         if: matrix.cohort == 'flows'
         shell: bash
         run: go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' -skip '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-leases.jsonl
-      - name: Test work lease calls, claims, delivery and storage
-        if: matrix.cohort == 'flows'
-        shell: bash
-        run: go test -race -coverprofile=coverage-lease-claims.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-lease-claims.jsonl
       - name: Verify every test assigned to the flows runner ran exactly once
         if: matrix.cohort == 'flows'
-        run: node ../scripts/identity-cohorts.mjs commerce leases lease-claims
+        run: node ../scripts/identity-cohorts.mjs commerce leases
       - name: Test privacy retention and card changes to Pace
         if: matrix.cohort == 'billing'
         shell: bash
         run: go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval|CardPace)' | tee test-retention.jsonl
-      - name: Test payments
-        if: matrix.cohort == 'billing'
-        shell: bash
-        run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' -skip '^TestCardPace' | tee test-payments.jsonl
       - name: Test broker, sign-in, browser sessions, membership boundaries and status
         if: matrix.cohort == 'billing'
         shell: bash
@@ -669,13 +683,13 @@ jobs:
         if: matrix.cohort == 'billing'
         shell: bash
         run: go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-      - name: Verify every retention, payment, broker, contact and migration test ran exactly once
+      - name: Verify every retention, broker, contact and migration test ran exactly once
         if: matrix.cohort == 'billing'
-        run: node ../scripts/identity-cohorts.mjs payments retention contact-migration broker
+        run: node ../scripts/identity-cohorts.mjs retention contact-migration broker
       - name: Test operator flows
         if: matrix.cohort == 'operator'
         shell: bash
-        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(CustomerView|Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
+        run: go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
       - name: Test operator requests and offers
         if: matrix.cohort == 'operator'
         shell: bash
@@ -688,20 +702,20 @@ jobs:
         if: matrix.cohort == 'operator'
         run: node ../scripts/identity-cohorts.mjs operator operator-inbox statements
       - name: Test requests, services and appointments
-        if: matrix.cohort == 'preview'
+        if: matrix.cohort == 'journeys'
         shell: bash
         run: go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)' | tee test-requests-appointments.jsonl
-      - name: Test preview parity
-        if: matrix.cohort == 'preview'
+      - name: Test offers, project progress and project code
+        if: matrix.cohort == 'journeys'
         shell: bash
-        run: go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' -skip '^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$' | tee test-preview.jsonl
+        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
       - name: Test portal journeys, invitations and review delivery
-        if: matrix.cohort == 'preview'
+        if: matrix.cohort == 'journeys'
         shell: bash
-        run: go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-      - name: Verify every request, appointment, preview and journey test ran exactly once
-        if: matrix.cohort == 'preview'
-        run: node ../scripts/identity-cohorts.mjs requests-appointments preview journeys
+        run: go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
+      - name: Verify every request, appointment, project and journey test ran exactly once
+        if: matrix.cohort == 'journeys'
+        run: node ../scripts/identity-cohorts.mjs requests-appointments projects journeys
       - name: Test private flows and customer websites
         if: matrix.cohort == 'access'
         shell: bash
@@ -710,13 +724,13 @@ jobs:
         if: matrix.cohort == 'access'
         shell: bash
         run: go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
-      - name: Test remaining preview switches and store isolation
+      - name: Test payments
         if: matrix.cohort == 'access'
         shell: bash
-        run: go test -race -coverprofile=coverage-preview-switches.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$' | tee test-preview-switches.jsonl
-      - name: Verify every private, agreement and preview switch test ran exactly once
+        run: go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' -skip '^TestCardPace' | tee test-payments.jsonl
+      - name: Verify every private, agreement and payment test ran exactly once
         if: matrix.cohort == 'access'
-        run: node ../scripts/identity-cohorts.mjs private agreements preview-switches
+        run: node ../scripts/identity-cohorts.mjs private agreements payments
       - name: Test work approval, eligibility, funding and queue revisions
         if: matrix.cohort == 'orders'
         shell: bash
@@ -725,19 +739,34 @@ jobs:
         if: matrix.cohort == 'orders'
         shell: bash
         run: go test -race -coverprofile=coverage-work-reviews.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkReview' | tee test-work-reviews.jsonl
-      - name: Test offers, project progress and project code
+      - name: Test work lease calls, claims, delivery and storage
         if: matrix.cohort == 'orders'
         shell: bash
-        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
+        run: go test -race -coverprofile=coverage-lease-claims.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-lease-claims.jsonl
       - name: Test project delivery, endings, hosting and news
         if: matrix.cohort == 'orders'
         shell: bash
         run: "go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run
           '^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail\
           |Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-project-lifecycle.jsonl"
-      - name: Verify every work, review, project and project lifecycle test ran exactly once
+      - name: Verify every work, review, lease claim and project lifecycle test ran exactly once
         if: matrix.cohort == 'orders'
-        run: node ../scripts/identity-cohorts.mjs projects work work-reviews project-lifecycle
+        run: node ../scripts/identity-cohorts.mjs work work-reviews lease-claims project-lifecycle
+      - name: Test suggestions and answers
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion' -skip '^TestSuggestion(Lease|Retention)' | tee test-suggestions.jsonl
+      - name: Test suggestion tasks, notices and deletion
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-suggestion-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion(Lease|Retention)' | tee test-suggestion-leases.jsonl
+      - name: Test automatic publishing of suggestions
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-automatic-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAutomatic' | tee test-automatic-suggestions.jsonl
+      - name: Verify every suggestion test ran exactly once
+        if: matrix.cohort == 'suggestions'
+        run: node ../scripts/identity-cohorts.mjs suggestions suggestion-leases automatic-suggestions
       - name: Summarize portal identity package times
         if: matrix.cohort == 'billing' || matrix.cohort == 'orders'
         shell: bash
@@ -1046,7 +1075,8 @@ jobs:
       - name: Keep the resized pictures between runs
         # The packager finds a picture here by its source and settings, so an old one is never used for
         # a changed one. New versions of the image tools start again from nothing. GitHub lets a pull
-        # request read what main saved, but never the other way round.
+        # request read what main saved, but never the other way round. keep-resized-pictures.yaml saves
+        # them on main.
         # cspell:words vite
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1138,6 +1168,7 @@ jobs:
       - changes
       - queue
       - build-docs
+      - test-svelte-company
       - audit-docs
       - test-docs-audit-wrapper
       - test-docs-npm-toolchain
@@ -1172,6 +1203,7 @@ jobs:
                 needs.test-production-runtime.result == 'success' &&
                 needs.test-portal-accessibility.result == 'success') && 'success' || 'failure' }}
             ${{ needs.build-docs.result }}
+            ${{ needs.test-svelte-company.result }}
             ${{ needs.audit-docs.result }}
             ${{ needs.test-docs-audit-wrapper.result }}
             ${{ needs.test-docs-npm-toolchain.result }}
@@ -1209,6 +1241,7 @@ jobs:
       - changes
       - queue
       - build-docs
+      - test-svelte-company
       - audit-docs
       - test-docs-audit-wrapper
       - test-docs-npm-toolchain
@@ -1230,6 +1263,7 @@ jobs:
       needs.queue.result == 'success' &&
       ((needs.queue.outputs.evidence == '' &&
         contains(fromJSON('["success","skipped"]'), needs.build-docs.result) &&
+        contains(fromJSON('["success","skipped"]'), needs.test-svelte-company.result) &&
         contains(fromJSON('["success","skipped"]'), needs.audit-docs.result) &&
         contains(fromJSON('["success","skipped"]'), needs.test-docs-audit-wrapper.result) &&
         contains(fromJSON('["success","skipped"]'), needs.test-docs-npm-toolchain.result) &&
@@ -1244,6 +1278,7 @@ jobs:
         needs.test-portal-accessibility.result == 'success') ||
        (needs.queue.outputs.evidence != '' &&
         needs.build-docs.result == 'skipped' &&
+        needs.test-svelte-company.result == 'skipped' &&
         needs.audit-docs.result == 'skipped' &&
         needs.test-docs-audit-wrapper.result == 'skipped' &&
         needs.test-docs-npm-toolchain.result == 'skipped' &&

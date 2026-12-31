@@ -22,7 +22,7 @@ func TestWorkReviewStopAuthority(t *testing.T) {
 		"subject":    func(p *Principal) { p.subject = "another" },
 		"membership": func(p *Principal) { p.membershipIncarnation = "" },
 		"machine":    func(p *Principal) { p.viewer = &agentViewer{} },
-		"preview":    func(p *Principal) { p.preview = previewOperator{subject: sharedOperator} },
+		"reserved":   func(p *Principal) { p.subject = previewSubject },
 	} {
 		other := person
 		apply(&other)

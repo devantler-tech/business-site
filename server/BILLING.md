@@ -749,7 +749,7 @@ uses the language and the address of the [offer email](PROPOSALS.md#email-when-a
 again in the same way.
 
 - The email is queued in the transaction that changes the project (`portal_progress_mails`, migration v124), once per
-  change. The change never waits for the email. A portal without a mail sender, and the practice workspace, queue nothing.
+  change. The change never waits for the email. A portal without a mail sender queues nothing.
 - An email that no longer helps is not sent: the status moved on, the customer has answered it, the order was withdrawn,
   the request or workspace was closed, nobody has access, or three days have passed.
 - Completing a project with Pace ordered at checkout gives its own email about when Pace starts.

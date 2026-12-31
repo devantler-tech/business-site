@@ -18,12 +18,11 @@ const RetentionYears = 3
 
 // Keep a workspace available for account management while it still bills.
 // Card subscriptions must have a confirmed end at the provider.
-const activeWorkspaceBilling = `o.monthly_minor>0 AND (
-  NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
-    AND NOT EXISTS (SELECT 1 FROM ` + effectiveOrderEnds + ` e WHERE e.order_id=o.id AND e.last_month<date_trunc('month',now() AT TIME ZONE 'Europe/Copenhagen')::date)
+const activeWorkspaceBilling = currentlyBilling + `
   OR EXISTS (SELECT 1 FROM portal_card_checkouts k WHERE k.order_id=o.id AND k.subscription_id IS NOT NULL
+    AND (k.subscription_ended_at IS NULL OR k.subscription_ended_at>now())
     AND NOT EXISTS (SELECT 1 FROM ` + effectiveCardCancellations + ` c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now())
-    AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now())))`
+    AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now()))`
 
 // retentionDue lists the clients due for purging; with a nonempty $2, only that
 // client. Every membership event of theirs was a client membership, the last
@@ -165,7 +164,7 @@ func clientHasRecords(column string) string {
 // migration role: the web runtime can delete none of this history.
 func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int, error) {
 	cutoff := now.AddDate(-RetentionYears, 0, 0)
-	// Support access is checked more frequently and has a shorter audit window.
+	// Earlier support entries retain their 90-day audit window.
 	if _, err := pool.Exec(ctx, `DELETE FROM portal_operator_audit WHERE at<$1 OR (at<$2 AND action LIKE 'support.%')`,
 		cutoff, now.AddDate(0, 0, -90)); err != nil {
 		return 0, errTriageStorage
@@ -188,6 +187,9 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
 	}
 	// Individual projects can end while their workspace remains active.
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := closeWaitingFeatures(ctx, tx, now); err != nil {
+			return err
+		}
 		if err := purgeExpiredNews(ctx, tx, now); err != nil {
 			return err
 		}
@@ -196,7 +198,7 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
  WHERE least(c.completed_at,h.verified_at) + interval '30 days' <= $1::timestamptz)`, now); err != nil {
 			return err
 		}
-		return closeWaitingFeatures(ctx, tx, now)
+		return nil
 	}); err != nil {
 		return 0, errTriageStorage
 	}
@@ -236,8 +238,12 @@ func purgeOne(ctx context.Context, pool *pgxpool.Pool, client string, cutoff tim
 		return false, errTriageStorage
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err = lockWorkspace(ctx, tx, client); err != nil {
+	locked, err := lockWorkspaceProjects(ctx, tx, client)
+	if err != nil {
 		return false, errors.Join(errTriageStorage, err)
+	}
+	if !locked {
+		return false, nil
 	}
 	if _, err = tx.Exec(ctx, `LOCK TABLE portal_invitations, portal_memberships IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 		return false, errors.Join(errTriageStorage, err)

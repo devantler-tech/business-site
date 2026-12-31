@@ -263,6 +263,8 @@ func TestCodeCollectionAfterPartialDelivery(t *testing.T) {
 	form := projectHandoffForm(t, b, progressOperatorPath, mustPage(t, b, progressOperatorPath))
 	form.Set("outcome", "partial")
 	recordProjectHandoffAndRetry(t, b, progressOperatorPath, form)
+	fixtureExec(t, migrationDB(t), lastHostingMonth)
+	assertCloseReason(t, b, "")
 	b.client = customer
 	collectDeliveredCode(t, b)
 	if !slices.Equal(code.pulls, []int{42}) {

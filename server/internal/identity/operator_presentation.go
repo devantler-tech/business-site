@@ -45,6 +45,10 @@ func (b *browser) writeOperatorActionPage(w http.ResponseWriter, r *http.Request
 // authority. Existing operator handlers keep their final authorization checks.
 func (b *browser) operatorData(r *http.Request, kind, client string) pageData {
 	d := b.data(r, kind, client, nosurf.Token(r))
+	if kind == "triage" && r.Method == http.MethodPost {
+		// Changing language must never replay a project action.
+		d.LanguageURL = b.visible(operatorRequestInbox) + "?lang=" + d.Words("da", "en")
+	}
 	if kind == "operator" && b.foundation.companyWorkspaceReady(r.Context()) && b.foundation.companyOperatorAllowed(b.principal(r.Context())) {
 		_ = b.foundation.pool.QueryRow(r.Context(), "SELECT EXISTS (SELECT 1 FROM portal_workspaces WHERE id=$1)", operatorWorkspace).Scan(&d.CompanyAvailable)
 	}

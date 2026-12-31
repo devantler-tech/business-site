@@ -15,6 +15,12 @@ import (
 const workspaceLock = 1869820525
 const customerClosureLock = 1869820527
 
+func lockWorkspaceProjects(ctx context.Context, tx pgx.Tx, workspaces ...string) (bool, error) {
+	var locked bool
+	err := tx.QueryRow(ctx, `SELECT public.portal_lock_workspace_projects($1)`, workspaces).Scan(&locked)
+	return locked, err
+}
+
 // Take the identity lock, if needed, before this lock. A workspace deletion
 // never waits on an identity lock. Both precede invitation and membership writes.
 func lockWorkspace(ctx context.Context, tx pgx.Tx, workspace string) error {
@@ -70,6 +76,9 @@ func workspaceDisplayName(ctx context.Context, query queryRower, workspace strin
 }
 
 func (b *browser) renameCustomerWorkspace(ctx context.Context, r *http.Request) (any, error) {
+	if actor := humanOperatorAuthority(ctx); actor != nil && actor.action == editWorkspaceAction {
+		return b.editWorkspace(ctx, r, actor)
+	}
 	var input struct {
 		Workspace string `json:"workspace"`
 		Name      string `json:"name"`
@@ -152,7 +161,8 @@ func (b *browser) changeWorkspace(ctx context.Context, workspace string, change 
 }
 
 func (b *browser) beginWorkspaceChange(ctx context.Context, workspace string) (pgx.Tx, error) {
-	if humanOperatorAuthority(ctx) == nil {
+	actor := humanOperatorAuthority(ctx)
+	if actor == nil {
 		return nil, ErrDenied
 	}
 	setOperatorTarget(ctx, workspace)
@@ -160,7 +170,16 @@ func (b *browser) beginWorkspaceChange(ctx context.Context, workspace string) (p
 	if err != nil {
 		return nil, err
 	}
-	if err = lockWorkspace(ctx, tx, workspace); err != nil {
+	if actor.action == "workspaces.purge" {
+		var current bool
+		current, err = lockWorkspaceProjects(ctx, tx, workspace)
+		if err == nil && !current {
+			err = errOperatorInput
+		}
+	} else {
+		err = lockWorkspace(ctx, tx, workspace)
+	}
+	if err != nil {
 		_ = tx.Rollback(ctx)
 		return nil, err
 	}
@@ -190,7 +209,12 @@ func (b *browser) closeWorkspace(ctx context.Context, tx pgx.Tx, workspace strin
 		return err
 	}
 	var billing bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=$1 AND (`+activeWorkspaceBilling+`))`, workspace).Scan(&billing); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=$1 AND (`+activeWorkspaceBilling+`))
+ OR EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE e.client_id=$1
+  AND e.state IN ('build','ready','accepted') AND NOT EXISTS (
+   SELECT 1 FROM portal_suggestion_events done WHERE done.feature=e.feature AND done.seq>e.seq))
+ OR EXISTS (SELECT 1 FROM portal_workspace_archives a JOIN portal_requests r ON r.client_id=a.workspace_id
+  WHERE a.workspace_id=$1 AND r.project_order_id IS NULL AND public.portal_project_close_reason(r.id) IS DISTINCT FROM '')`, workspace).Scan(&billing); err != nil {
 		return err
 	}
 	if billing {

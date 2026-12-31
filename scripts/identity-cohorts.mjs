@@ -6,12 +6,13 @@ const workFamily = /^TestWork(Approval|Eligibility|Funding|QueueRevision)/;
 const workReviewsFamily = /^TestWorkReview/;
 const leasesFamily = /^TestWorkLease/;
 const leaseClaimsFamily = /^TestWorkLease(Calls|Claim|Delivery|Storage)/;
+const suggestionsFamily = /^TestSuggestion/;
+const suggestionLeasesFamily = /^TestSuggestion(Lease|Retention)/;
+const automaticSuggestionsFamily = /^TestAutomatic/;
 const privateFamily = /^Test(HostedWebsite|Private|Sharing|Website)/;
 const agreementsFamily = /^Test(Proposal|Consent|Acceptance|Invoice|Credit)/;
 // Card changes to Pace run beside the short retention tests, so payments stay within their time.
 const retentionFamily = /^Test(Retention|RestoredCustomerRemoval|CardPace)/;
-const previewFamily = /^TestOperatorCustomerView/;
-const previewSwitchesFamily = /^TestOperatorCustomerView(WithRemainingSwitches|KeepsOrdersAndIdentityInSeparateStores)$/;
 const operatorInboxFamily = /^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)/;
 const operatorFamily = /^TestOperator/;
 const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
@@ -21,7 +22,7 @@ const paymentsFamily = /^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)/;
 const statementsFamily = /^TestAn?[A-Z]/;
 const projectsFamily = /^Test(The[A-Z]|Code|Offer|Progress)/;
 const requestsAppointmentsFamily = /^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)/;
-const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
+const journeysFamily = /^Test(Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
 const brokerFamily = /^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))/;
 const projectLifecycleFamily = /^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
@@ -69,7 +70,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "work-reviews", "leases", "lease-claims", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "preview", "preview-switches", "journeys", "broker", "project-lifecycle"];
+const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "work-reviews", "leases", "lease-claims", "suggestions", "suggestion-leases", "automatic-suggestions", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "journeys", "broker", "project-lifecycle"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -87,11 +88,12 @@ function familyOf(test) {
   if (workReviewsFamily.test(test)) return "work-reviews";
   if (leaseClaimsFamily.test(test)) return "lease-claims";
   if (leasesFamily.test(test)) return "leases";
+  if (suggestionLeasesFamily.test(test)) return "suggestion-leases";
+  if (suggestionsFamily.test(test)) return "suggestions";
+  if (automaticSuggestionsFamily.test(test)) return "automatic-suggestions";
   if (privateFamily.test(test)) return "private";
   if (agreementsFamily.test(test)) return "agreements";
   if (retentionFamily.test(test)) return "retention";
-  if (previewSwitchesFamily.test(test)) return "preview-switches";
-  if (previewFamily.test(test)) return "preview";
   if (operatorInboxFamily.test(test)) return "operator-inbox";
   if (operatorFamily.test(test)) return "operator";
   if (contactMigrationFamily.test(test)) return "contact-migration";

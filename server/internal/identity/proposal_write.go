@@ -21,9 +21,6 @@ const (
 
 // Keep the event in the same transaction as the new immutable offer record.
 func recordOperatorOffer(ctx context.Context, tx pgx.Tx, p Principal, action, id string, version int) error {
-	if p.issuer == previewQuoteIssuer {
-		return nil
-	}
 	target := id + "/" + strconv.Itoa(version)
 	if _, err := tx.Exec(ctx, operatorAuditInsert, p.issuer, p.subject, "operator", action, target, "allowed"); err != nil {
 		return errTriageStorage
@@ -94,14 +91,11 @@ func lockProposalClient(ctx context.Context, tx pgx.Tx, p Principal, id string) 
 		}
 		return "", errTriageStorage
 	}
-	if err := tx.QueryRow(ctx, `SELECT client_id FROM portal_requests WHERE id=$1`, id).Scan(&client); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT client_id FROM portal_requests q WHERE id=$1 AND NOT `+suggestionFeature, id).Scan(&client); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "", err
 		}
 		return "", errTriageStorage
-	}
-	if p.issuer == previewQuoteIssuer && client != previewWorkspace {
-		return "", pgx.ErrNoRows
 	}
 	return client, nil
 }
@@ -166,7 +160,7 @@ func (b *browser) proposalInboxError(w http.ResponseWriter, r *http.Request, err
 		return
 	}
 	page := b.data(r, kind, "", "")
-	inbox := b.requestInbox()
+	inbox := operatorRequestInbox
 	page.InboxReturnURL = b.visible(filter.url(inbox, page.Lang))
 	other := "da"
 	if page.Lang == "da" {
@@ -201,5 +195,5 @@ func (b *browser) proposalMutationResult(w http.ResponseWriter, r *http.Request,
 		b.triageError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, b.requestInbox()+"/"+r.PathValue("id")+"?lang="+language(r), http.StatusSeeOther)
+	http.Redirect(w, r, operatorRequestInbox+"/"+r.PathValue("id")+"?lang="+language(r), http.StatusSeeOther)
 }

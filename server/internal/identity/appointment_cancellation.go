@@ -86,12 +86,9 @@ func appointmentFormReservation(r *http.Request, actionField string) (string, bo
 	return reservation, opaqueRequestID.MatchString(reservation)
 }
 
-func (s *Foundation) requireAppointmentWriteMember(ctx context.Context, tx pgx.Tx, p Principal, client string) error {
+func requireAppointmentWriteMember(ctx context.Context, tx pgx.Tx, p Principal, client string) error {
 	if p.membershipIncarnation == "" {
 		return ErrDenied
-	}
-	if err := s.checkPreviewWrite(ctx, tx, p, client); err != nil {
-		return err
 	}
 	member := workMember{Issuer: p.issuer, Subject: p.subject, Client: client, Role: "client", Incarnation: p.membershipIncarnation}
 	return requireWorkViewer(ctx, tx, member)
@@ -109,10 +106,10 @@ func (b *browser) cancelAppointmentWithAuthority(ctx context.Context, snapshot d
 	s := b.foundation
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		_, err := cancelIntroductionGuarded(ctx, tx, reservation, client, revision, func() error {
-			if err := s.requireAppointmentWriteMember(ctx, tx, p, client); err != nil {
+			if err := requireAppointmentWriteMember(ctx, tx, p, client); err != nil {
 				return err
 			}
-			if s.previewAuthority == nil && lockBrowserSession(ctx, tx, snapshot).IsZero() {
+			if lockBrowserSession(ctx, tx, snapshot).IsZero() {
 				return ErrDenied
 			}
 			// The reservation and authority locks can wait. Recheck all gates

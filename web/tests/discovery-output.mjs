@@ -5,7 +5,7 @@ import { parse } from "parse5";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { danishListPaths, listedJournalPaths } from "../../src/data/journal.mjs";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
-import { coachPageEntries, coachPageReleased, identityEntries, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased, websiteCheckEntries, websiteCheckReleased, websiteOfferEntries, websiteOfferReleased } from "../src/public-routes.ts";
+import { coachPageEntries, coachPageReleased, hostingOfferEntries, hostingOfferReleased, identityEntries, integrationExampleEntries, integrationExampleReleased, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased, websiteCheckEntries, websiteCheckReleased, websiteOfferEntries, websiteOfferReleased } from "../src/public-routes.ts";
 
 /** Read the complete actual artifact, not a success-shaped subset. @param {string} root @returns {Map<string,Buffer>} */
 export function artifact(root) {
@@ -80,10 +80,12 @@ export function assertSitemap(candidate, baseline) {
     ...(process.env.FEATURE_COMPANY_IDENTITY === "true" ? identityEntries : []),
     ...(processingAgreementReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY) ? processingAgreementEntries : []),
     ...(integrationOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_INTEGRATION_OFFER_PAGE) ? integrationOfferEntries : []),
+    ...(integrationExampleReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_INTEGRATION_OFFER_PAGE, process.env.FEATURE_INTEGRATION_EXAMPLE) ? integrationExampleEntries : []),
     ...(webAppOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_WEB_APP_OFFER_PAGE) ? webAppOfferEntries : []),
     ...(websiteOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE) ? websiteOfferEntries : []),
     ...(websiteCheckReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE) ? websiteCheckEntries : []),
     ...(coachPageReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE, process.env.FEATURE_COACHING_CASE_STUDY) ? coachPageEntries : []),
+    ...(hostingOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE, process.env.FEATURE_HOSTING_OFFER_PAGE) ? hostingOfferEntries : []),
     ...listedJournalPaths(), ...danishListPaths(), ...readingPaths(),
   ].map(path => origin + path);
   assert.ok(expected.length > 10,"Public discovery baseline must contain real route coverage");
@@ -148,5 +150,37 @@ export function assertSharing(candidate, baseline) {
   }
 }
 
+/** The headings that the pictures show, read from the page they are drawn from. @returns {Record<string,string>} */
+const drawnHeadings = () => {
+  const source = /<script type="application\/json" id="cards">([\s\S]*?)<\/script>/.exec(readFileSync(new URL("../../src/assets/brand/share-card.html",import.meta.url),"utf8"));
+  assert.ok(source,"Public discovery sharing card headings");
+  return JSON.parse(source[1]);
+};
+/** The service whose picture a page shows, for every service page and the pages below one. */
+const servicePages = { "/websites/":"websites", "/websites/coaches-and-therapists/":"websites", "/web-apps/":"web-apps", "/integrations/":"integrations", "/integrations/example/":"integrations" };
+
+/** A shared link to a service shows that service, in words the page itself uses. @param {Map<string,Buffer>} candidate */
+export function assertServiceSharing(candidate) {
+  const headings = drawnHeadings();
+  for (const [path,service] of Object.entries(servicePages)) for (const locale of ["en","da"]) {
+    const localized = locale === "da" ? `/da${path}` : path;
+    const page = candidate.get(fileFor(localized));
+    // The sitemap check decides which pages this build must have.
+    if (!page) continue;
+    const elements = nodes(page);
+    const drawn = headings[`${locale}-${service}`]?.replaceAll("\n"," ");
+    assert.ok(drawn,`Public discovery service picture heading for ${localized}`);
+    if (path === `/${service}/`) {
+      const heading = elements.filter(node => node.tagName === "h1").flatMap(node => node.childNodes).map(node => "value" in node ? node.value : "").join("").trim();
+      assert.equal(drawn,heading,`Public discovery service picture shows the heading of ${localized}`);
+    }
+    const [image,...others] = meta(elements,"og:image");
+    assert.equal(others.length,0,`Public discovery one service picture at ${localized}`);
+    assert.match(image,new RegExp(`^${origin}/_app/immutable/assets/share-${service}-${locale}\\.[A-Za-z0-9_-]+\\.jpeg$`),`Public discovery service picture at ${localized}`);
+    assert.deepEqual(jpegSize(get(candidate,new URL(image).pathname.slice(1))),[1200,630],`Public discovery service picture size at ${localized}`);
+    assert.ok(meta(elements,"og:image:alt")[0]?.includes(`: ${drawn}. `),`Public discovery service picture is described at ${localized}`);
+  }
+}
+
 /** Downloads are source-bound; canonical route/locale expectations are independent of adapter output. @param {Map<string,Buffer>} candidate @param {Map<string,Buffer>} baseline */
-export function assertDiscovery(candidate,baseline) { assertDownloads(candidate,baseline); const count=assertSitemap(candidate,baseline); assertSharing(candidate,baseline); return count; }
+export function assertDiscovery(candidate,baseline) { assertDownloads(candidate,baseline); const count=assertSitemap(candidate,baseline); assertSharing(candidate,baseline); assertServiceSharing(candidate); return count; }

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBusinessCopy, formatDkk, launchAvailability, launchDiscount, launchEnds, launchSetupOf, searchCopy, vatInclusiveOffers, withdrawalCopy } from "../../src/components/business/business-copy.ts";
-import { publishedFaq, websiteFaq } from "../../src/components/business/faq-copy.ts";
+import { costFaq, publishedFaq, websiteFaq } from "../../src/components/business/faq-copy.ts";
 import { legalPage } from "../../src/components/business/legal-copy.ts";
 import { publishedOffer } from "../../src/components/business/published-offer.ts";
 import { homeStructuredData } from "../../src/components/business/structured-data.ts";
@@ -55,8 +55,8 @@ test("the contact note mentions only instant support, never booking", () => {
 test("offer copy and prices pair by position in the same order", () => {
   // The price cards and the hosting answer pair offer copy with prices by index.
   assert.deepEqual(vatInclusiveOffers.map(offer => offer.id), ["website", "app", "service"]);
-  assert.deepEqual(publishedOffer.copy.en.offerCopy.map(offer => offer.title), ["A website", "A web app", "A web service"]);
-  assert.deepEqual(publishedOffer.copy.da.offerCopy.map(offer => offer.title), ["En hjemmeside", "En webapp", "En webservice"]);
+  assert.deepEqual(publishedOffer.copy.en.offerCopy.map(offer => offer.title), ["A website", "A web app", "An integration"]);
+  assert.deepEqual(publishedOffer.copy.da.offerCopy.map(offer => offer.title), ["En hjemmeside", "En webapp", "En integration"]);
 });
 
 // The opening words of each terms paragraph an answer quotes, in order. The answers pick
@@ -152,6 +152,27 @@ test("website answers follow the offer data and the revised terms", () => {
     assert.match(answer("without-hosting"), locale === "da" ? /Introduktionsprisen gælder kun sammen med hosting/ : /The introductory price only applies together with hosting/);
     // No delivery time is promised (#903).
     for (const { question, answer: text } of entries) assert.doesNotMatch(question + text, /How long|Hvor lang tid|\b(?:weeks|uger)\b/i);
+  }
+});
+
+test("the web app and integration answers use their own prices and the website's terms", () => {
+  for (const locale of locales) for (const offer of vatInclusiveOffers) {
+    const { entries } = costFaq(locale, offer.id);
+    const site = websiteFaq(locale).entries;
+    assert.deepEqual(entries.map(entry => entry.id), ["first-year", "without-hosting", "hosting-end"]);
+    // The terms are the same for every service, and the test above compares the website's answers with them.
+    assert.deepEqual(entries[2], site.find(entry => entry.id === "hosting-end"));
+    const year = 12 * offer.monthly;
+    const launch = launchSetupOf(offer.setup);
+    for (const amount of [offer.setup, offer.monthly, offer.setup + year, launch, launch + year]) assert.ok(entries[0].answer.includes(formatDkk(locale, amount)), `${locale} ${offer.id}: ${amount}`);
+    assert.ok(entries[1].answer.includes(formatDkk(locale, offer.setup)));
+    assert.ok(entries[0].answer.includes(launchAvailability(locale)), "the introductory price keeps its caveat");
+    // A price names its own service, also in the middle of a sentence.
+    const others = { website: /website|hjemmeside/i, app: /web ?app/i, service: /integration/i };
+    for (const [id, name] of Object.entries(others)) assert.equal(name.test(entries.slice(0, 2).map(entry => entry.question + entry.answer).join(" ")), id === offer.id, `${locale} ${offer.id}: ${id}`);
+    const ended = costFaq(locale, offer.id, false).entries.map(entry => entry.answer).join("\n");
+    assert.doesNotMatch(ended, /introductory|introduktions(?:pris|tilbud)| {2}|\.\.|undefined|false/i, `${locale} ${offer.id}: the offer is gone and the sentences are whole`);
+    for (const amount of [launch, launch + year]) assert.ok(!ended.includes(formatDkk(locale, amount)), `${locale} ${offer.id}: no introductory amount`);
   }
 });
 

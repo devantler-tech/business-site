@@ -529,6 +529,24 @@ func auditPaginationLink(t *testing.T, body, label string) string {
 	return target
 }
 
+func TestOperatorAuditKeepsEarlierSupportEntries(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	const membership = "a0000000-0000-4000-8000-000000000099"
+	fixtureExec(t, b.pool, `INSERT INTO portal_operator_audit(actor_issuer,actor_subject,actor_kind,action,target,outcome)
+ VALUES ($1,$2,'operator','support.request-recorded',$3,'allowed'),
+        ($1,$2,'operator','support.view',$3,'allowed')`, b.f.issuer, operatorSubject, "CASE-1234/"+membership)
+	for lang, labels := range map[string][]string{
+		"en": {"Record support request", "View customer portal for support"},
+		"da": {"Registrer supportanmodning", "Se kundeportal for support"},
+	} {
+		body := mustPage(t, b, "/portal/operator/audit?lang="+lang)
+		expectText(t, body, labels...)
+		if strings.Count(body, "CASE-1234") != 2 || strings.Contains(body, membership) {
+			t.Fatal("the log must show the case reference alone for both entries")
+		}
+	}
+}
+
 func TestOperatorAuditHidesRoutineViewsWithoutLosingEvents(t *testing.T) {
 	b := newOperatorBrowserFixture(t)
 	if _, err := b.pool.Exec(t.Context(), `

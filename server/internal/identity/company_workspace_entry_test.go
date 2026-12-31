@@ -2,8 +2,6 @@ package identity
 
 import (
 	"bytes"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -21,24 +19,16 @@ func TestOperatorOverviewOffersOneCustomerEntry(t *testing.T) {
 				t.Fatal(err)
 			}
 			html := page.String()
+			sentence := map[string]string{"en": "try the portal as a customer with test payments.", "da": "prøve portalen som kunde med testbetalinger."}[lang]
+			_, content, ok := strings.Cut(html, `id="main"`)
+			if !ok || strings.Contains(content, sentence) != company || strings.Contains(content, "/company/enter?") != company || strings.Contains(html, "/operator/practice") {
+				t.Fatalf("lang=%s company available=%t: wrong workspace entry in main content", lang, company)
+			}
 			companyAction := strings.Contains(html, `action="/company/enter?lang=`+lang+`"`)
 			previewAction := strings.Contains(html, `action="/preview?lang=`+lang+`"`)
 			if companyAction != company || previewAction {
 				t.Fatalf("lang=%s company available=%t: company action=%t, preview action=%t", lang, company, companyAction, previewAction)
 			}
 		}
-	}
-}
-
-func TestRetiringPracticePreservesExitForExistingSessions(t *testing.T) {
-	foundation := &Foundation{clientPreview: &Foundation{}, previewSessions: true}
-	foundation.RetirePracticeEntry()
-	routes, err := (&browser{foundation: foundation}).routes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if routes.audience(httptest.NewRequest(http.MethodPost, "/portal/preview", nil)) != 0 ||
-		routes.audience(httptest.NewRequest(http.MethodPost, "/portal/preview/leave", nil)) != sharedAudience {
-		t.Fatal("practice must refuse new entry and still let an existing session leave")
 	}
 }

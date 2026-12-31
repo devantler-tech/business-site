@@ -33,7 +33,7 @@ func (item questionView) Paused() bool {
 // Never show customers a rejected attempt, even in the history.
 func (s *Foundation) questionViews(ctx context.Context, p Principal, id, client string, operator bool) (questionHistory, error) {
 	var history questionHistory
-	if !s.questionsReady(ctx) || p.issuer == previewQuoteIssuer {
+	if !s.questionsReady(ctx) {
 		return history, nil
 	}
 	history.Operator = operator

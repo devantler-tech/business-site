@@ -63,6 +63,9 @@ func (s *Foundation) askWork(ctx context.Context, p Principal, ask workQuestion,
 		}
 		hash := ""
 		if lease != nil {
+			if lease.Suggestion != nil {
+				return nil, workStopped
+			}
 			if ask.Event != lease.Event {
 				return nil, workChanged
 			}
@@ -122,8 +125,8 @@ func (c workCall) pending(ctx context.Context, tx pgx.Tx) (pendingQuestion, erro
 	return q, nil
 }
 
-func (a *workerAccess) canAsk(worker string) bool {
-	for id, registration := range a.registrations {
+func (access *workerAccess) canAsk(worker string) bool {
+	for id, registration := range access.registrations {
 		actor, err := workActor(Principal{issuer: id.issuer, subject: id.subject})
 		if err == nil && actor == worker {
 			return registration.grants[workerAskAction]

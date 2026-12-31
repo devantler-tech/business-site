@@ -30,7 +30,7 @@ function assertStages(w) {
   for (const shared of ['runs-on', 'services', 'env', 'defaults']) assert.deepEqual(flows[shared], identity[shared], 'both database stages need the same isolated fixture');
   assert.deepEqual(flows.strategy, {
     'fail-fast': false,
-    matrix: { cohort: ['flows', 'billing', 'operator', 'preview', 'access', 'orders'] },
+    matrix: { cohort: ['flows', 'billing', 'operator', 'journeys', 'access', 'orders', 'suggestions'] },
   });
   assert.ok(quality.steps.some(s => s.run === 'npm ci'));
   assert.ok(quality.steps.some(s => s.run === 'node --test scripts/identity-cohorts.test.mjs'));
@@ -108,6 +108,42 @@ test('the production package keeps its resized pictures between runs', () => {
     const changed = structuredClone(workflow);
     changed.jobs['test-production-runtime'].steps = mutate(changed.jobs['test-production-runtime'].steps);
     assert.throws(() => assertKeptPictures(changed));
+  }
+});
+
+/** Only main can share pictures with every pull request and the queue, and CI on main never packages. */
+function assertSavedOnMain(w) {
+  assert.deepEqual(w.on.push, { branches: ['main'] });
+  assert.equal('pull_request' in w.on, false);
+  const { look, keep } = w.jobs;
+  const found = look.steps.find(s => s.uses?.startsWith('actions/cache/restore@'));
+  assert.equal(found?.with['lookup-only'], true);
+  assert.equal(look.outputs.saved, `\${{ steps.${found.id}.outputs.cache-hit }}`);
+  assert.equal(keep.needs, 'look');
+  assert.equal(keep.if, "${{ needs.look.outputs.saved != 'true' }}", 'build only when nothing is saved');
+  const build = keep.steps.findIndex(s => s.run === 'bash scripts/package-runtime.sh --release --production-template');
+  const saved = keep.steps.at(-1);
+  assert.ok(build >= 0 && build < keep.steps.length - 1 && saved.uses?.startsWith('actions/cache/save@'), 'build, then save');
+  const ci = workflow.jobs['test-production-runtime'].steps.find(s => s.uses?.startsWith('actions/cache@')).with;
+  for (const { with: { path: folders, key } } of [found, saved]) {
+    assert.deepEqual({ folders, key }, { folders: ci.path, key: ci.key }, 'CI looks for these pictures under another name');
+  }
+}
+
+test('main saves the resized pictures that CI reads', () => {
+  const keep = load(readFileSync('.github/workflows/keep-resized-pictures.yaml', 'utf8'));
+  assertSavedOnMain(keep);
+  for (const mutate of [
+    w => { w.on.pull_request = null; },
+    w => { w.jobs.look.steps.at(-1).with.key = 'resized-pictures'; },
+    w => { delete w.jobs.keep.if; },
+    w => { w.jobs.keep.steps.at(-1).with.key = 'resized-pictures'; },
+    w => { w.jobs.keep.steps.at(-1).with.path = 'node_modules/.cache/content-images'; },
+    w => { w.jobs.keep.steps.pop(); },
+  ]) {
+    const changed = structuredClone(keep);
+    mutate(changed);
+    assert.throws(() => assertSavedOnMain(changed));
   }
 });
 
@@ -213,7 +249,8 @@ for (const [name, mutate] of [
   ['final verdict uses the x64 runner pool', w => { w.jobs.status['runs-on'] = 'ubuntu-latest'; }],
   ['missing flows stage', w => { delete w.jobs['test-portal-flows']; }],
   ['missing access runner', w => { w.jobs['test-portal-flows'].strategy.matrix.cohort.splice(4, 1); }],
-  ['missing orders runner', w => { w.jobs['test-portal-flows'].strategy.matrix.cohort.pop(); }],
+  ['missing orders runner', w => { w.jobs['test-portal-flows'].strategy.matrix.cohort.splice(5, 1); }],
+  ['missing suggestions runner', w => { w.jobs['test-portal-flows'].strategy.matrix.cohort.pop(); }],
   ['conditional flows stage', w => { w.jobs['test-portal-flows'].if = 'false'; }],
   ['ignored flows failure', w => { w.jobs['test-portal-flows']['continue-on-error'] = true; }],
   ['extended flows budget', w => { w.jobs['test-portal-flows']['timeout-minutes'] = 15; }],

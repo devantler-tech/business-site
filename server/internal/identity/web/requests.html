@@ -8,7 +8,7 @@
 {{$declined := .LeadWithDecline -}}
 {{$tracking := or .CodeOffered .Progress.Handoff .Progress.Status (.Progress.DeliverBy .Lang) (and .Order (not .Order.Withdrawn) .Progress.Updates)}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and (not $declined) .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$picker := and (eq .View `new`) .ProjectOptions}}{{$guided := or $composing $offerReady .Review $ordering -}}
 {{$ordered := .Order -}}
-{{$website := or .Progress.Website .NewsOffered .HoursOffered .MaterialsOffered -}}
+{{$website := or .Progress.Website .NewsOffered .HoursOffered .MaterialsOffered (and $ordered .Domain) -}}
 <main id="main" tabindex="-1"><div class="intro" {{- if $guided}} data-project-flow{{end}}>{{if $guided}}
 <nav class="project-breadcrumb" aria-label="{{.Words `Location` `Placering`}}"><a href="{{root}}/requests?lang={{.Lang}}">{{.Words "Your requests" "Dine forespørgsler"}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1 {{- if $picker}} id="request-heading" {{end}}>{{if $picker}}{{.Words "New request" "Ny forespørgsel"}}{{else if eq .View `new`}}{{.Words "Request a proposal" "Bed om et tilbud"}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $ordered $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}{{if ne .ClientTasks.Area `payments`}}
 <a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{.Words "New request" "Ny forespørgsel"}}</a>{{end}}</div>{{end}}{{if .Client}}{{template "client-workspace-name" .}}{{end}}
@@ -18,6 +18,8 @@
 {{else}}{{.Words "Choose a new project to request a proposal. With an active, paid Pace plan, we can work on features for an existing project." "Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt."}}{{end}}</p>
 {{else if and .Intro (not (or .LeadWithAcceptance $declined $ordered $tracking $featureReceipt $editableReceipt .Review)) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{.Words "Tell us about your project. You can decide when you receive a proposal." "Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud."}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
+{{if .IntakeOffered}}{{/* cspell:words projektarkiv */}}<p><a href="{{root}}/requests/hosting-intake?lang={{.Lang}}">{{.Words "Check a project archive for hosting" "Tjek et projektarkiv til hosting"}}</a></p>
+{{end -}}
 {{if eq .FormError `invalid`}}{{if .InputErrors.HasFields}}{{template "request-corrections" .}}{{else}}<p role="alert" class="form-error">{{.Words "The request was not saved. Complete all fields within the shown limits and try again." "Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen."}}</p>{{end}}{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{.Words "You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished." "Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig."}}</p>{{end}}
 {{if $composing}}{{if .Introduce}}
 <h2>{{.Words "Who are you?" "Hvem er du?"}}</h2>
@@ -79,7 +81,7 @@
 {{template "pace-change-review" .}}
 {{template "back-to-billing" .}}
 {{else if or (eq .View `receipt`) (eq .View `review`)}}{{if and .Request.Ordered (not $ordered)}}{{template "recorded-order" .}}{{end}}
-{{if .WorkPaused}}{{template "agent-hold" .Lang}}{{end}}{{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}
+{{if .Request.Inbox.Archived}}<p role="status">{{.Words "This project is closed." "Projektet er lukket."}}</p>{{end}}{{if .WorkPaused}}{{template "agent-hold" .Lang}}{{end}}{{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}
 {{- if $ordered}}
 {{$feedback := and .Progress.Handoff (not .Progress.TakenOver)}}
 <div class="project-next">
@@ -88,6 +90,7 @@
   {{else if .AwaitingQuestion}}<a class="button" href="#work-questions">{{.Words "Answer the question" "Svar på spørgsmålet"}}</a>
   {{else if and .BillingEnabled (eq .Progress.Status "awaiting-payment")}}<a class="button" href="#order-payment">{{.Words "See payments" "Se betalinger"}}</a>
   {{else if .Progress.Answerable}}<a class="button" href="#project-progress">{{.Words "Reply" "Svar"}}</a>
+  {{else if .AwaitingSuggestion}}<a class="button" href="#work-suggestions">{{.Words "Review the suggestion" "Se forslaget"}}</a>
   {{else if .Progress.Website}}<a class="button" href="{{.Progress.Website.Address}}" rel="noreferrer">{{.Words "Visit website" "Se hjemmeside"}}</a>
   {{else if and $feedback (not .Progress.Feedback)}}<a class="button" href="#project-feedback">{{.Words "Give feedback" "Giv feedback"}}</a>
   {{else if $tracking}}<a class="button" href="#project-progress">{{.Words "See updates" "Se status"}}</a>
@@ -101,7 +104,8 @@
   {{if $feedback}}<a href="#project-feedback">Feedback</a>{{end}}
   {{if $website}}<a href="#hosted-website">{{.Words "Website" "Hjemmeside"}}</a>{{end}}
   {{if .CodeOffered}}<a href="#project-code">{{.Words "Code" "Kode"}}</a>{{end}}
-  {{if .PaceProject}}<a href="#pace-queue">{{.Words "Changes" "Ændringer"}}</a>{{end}}
+  {{if .PaceProject}}<a href="#pace-queue">{{.Words "Changes" "Ændringer"}}</a>{{end}}{{if and .Suggestions.Owner .Suggestions.Visible}}
+  <a href="#work-suggestions">{{.Words "Suggestions" "Forslag"}}</a>{{end}}
   {{if .BillingEnabled}}<a href="#order-payment">{{.Words "Payments" "Betalinger"}}</a>{{end}}
   {{if .PaceChange}}<a href="#pace-review">Pace</a>{{end}}
   <a href="#project-details">{{if and .BillingEnabled .Order.Withdrawable}}{{.Words "Agreement and withdrawal" "Aftale og fortrydelse"}}{{else}}{{.Words "Agreement" "Aftale"}}{{end}}</a>
@@ -137,8 +141,10 @@
     <p><a href="{{root}}/requests/{{.Request.ID}}/hours?lang={{.Lang}}">{{.Words "Edit weekly opening hours" "Ret ugens åbningstider"}}</a></p>
   </div>
   {{end}}
+  {{if $ordered}}{{template "request-connect-domain" .}}{{end}}
 </section>
 {{end -}}
+{{if not $ordered}}{{template "request-connect-domain" .}}{{end -}}
 {{if and .PaceProject .Request.Ordered}}
 <section class="project-pane" id="pace-queue" tabindex="-1" aria-labelledby="pace-queue-title">
   <div class="request-history-heading">
@@ -161,6 +167,7 @@
   {{else}}<p>{{if .ReportFaults}}{{.Words "This project has no open requests." "Der er ingen åbne forespørgsler til dette projekt."}}{{else}}{{.Words "This project has no open feature requests." "Der er ingen åbne ændringsønsker til dette projekt."}}{{end}}</p>{{end}}
 </section>
 {{end -}}
+{{if and .Suggestions.Owner .Suggestions.Visible}}{{template "work-suggestions" .}}{{end -}}
 {{if $ordered}}
 <div class="project-pane" id="project-details" tabindex="-1">
 {{if .PaceAgreementID}}<p><a href="{{root}}/requests/{{.Request.ID}}/pace-change/{{.PaceAgreementID}}/agreement">{{.Words "Download your latest Pace confirmation" "Hent din seneste Pace-bekræftelse"}}</a></p>{{end -}}
@@ -178,7 +185,7 @@
 {{template "billing-end-reviews" .}}
 {{end}}
 <div class="project-pane" id="project" tabindex="-1" data-first="{{if not (or $pay $pace)}}yes{{end}}">
-{{template "work-replies" .}}{{if and .PaceProject (not .AwaitingDelivery) (not .AwaitingQuestion)}}<p>{{template "project-change" .}}</p>{{end}}
+{{template "work-replies" .}}{{if and .PaceProject (not .AwaitingDelivery) (not .AwaitingQuestion) (not .AwaitingSuggestion)}}<p>{{template "project-change" .}}</p>{{end}}
 {{template "order-material" .}}
 <details class="order-history order-terms"><summary>{{.Words "Request and proposal history" "Forespørgsel og tidligere tilbud"}}</summary>
 {{end -}}
@@ -235,7 +242,7 @@
 <button type="submit" class="operator-secondary" aria-describedby="offer-decline-note">{{.Words "Yes, decline this proposal" "Ja, afvis tilbuddet"}}</button>
 </form></details>{{end -}}
 {{if .Review}}</div>
-{{end}}{{end}}</section>{{if $declined}}</details>{{end}}{{end}}{{if $discloseRequest}}<details class="offer-original-request"><summary>{{if .Request.StartedByOperator}}{{.Words "Project description" "Projektets beskrivelse"}}{{else if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
+{{end}}{{end}}</section>{{if $declined}}</details>{{end}}{{end}}{{if $discloseRequest}}<details class="offer-original-request"><summary>{{if or .Request.StartedByOperator .Request.Revision .Request.Renamed}}{{.Words "Project description" "Projektets beskrivelse"}}{{else if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
 {{if not $ordered}}{{template "order-confirmation-download" .}}{{end -}}
 {{with .Request.ProjectTitle}}<p>{{$.Words "Project" "Projekt"}} <strong>{{.}}</strong></p>
 {{with $.PaceProject}}<p><a href="{{root}}/requests/{{.Request}}?lang={{$.Lang}}#pace-queue">{{$.Words "View this project’s Pace queue" "Se projektets Pace-kø"}}</a></p>{{end}}
@@ -434,6 +441,48 @@
 {{end}}
 {{end}}
 </section>{{if and (ne .View `list`) (not $guided)}}<a class="back" href="{{root}}/requests?lang={{.Lang}}">{{.Words "Your requests" "Dine forespørgsler"}}</a>{{end}}<br><a class="back" href="{{root}}/?lang={{.Lang}}">{{.Words "Back to your workspace" "Tilbage til dit arbejdsområde"}}</a></main>{{template "portal-footer" .}}
+{{define "domain-states" -}}
+<ul class="domain-states">
+  {{range .}}<li><strong>{{.Name}}</strong> {{.Text}}</li>{{end}}
+</ul>
+{{end -}}
+{{define "request-connect-domain" -}}
+{{with .Domain}}{{/* cspell:words domæne domænet Knyt adgangskode Kopieret nogle gammel hvilken tvivl hjemmeside hjemmesiden beholder købte indstillingerne indstillinger udbyder udbydere mailserver mailudbyder erstat gamle oplysninger kopi hverken nyttig navneservere stå tomt kun viderestilling proxy certifikatet sikkerhedscertifikatet timer sørger peger */}}
+<section id="connect-domain" class="connect-domain" aria-labelledby="{{if $.Order}}connect-domain-tab-title{{else}}connect-domain-title{{end}}">
+  {{$title := printf ($.Words "Connect %s to your website" "Knyt %s til din hjemmeside") .Name -}}
+  {{if $.Order}}
+    <h3 id="connect-domain-tab-title">{{$title}}</h3>
+  {{else}}
+    <h2 id="connect-domain-title">{{$title}}</h2>
+  {{end}}
+  {{template "domain-states" (.States $.Lang)}}
+  <p>{{if eq $.Lang `da`}}Du beholder domænet, hvor du købte det. Vi skal hverken have adgang til din konto eller din adgangskode.{{else}}You keep the domain where you bought it. We never need access to your account or your password.{{end}}</p>
+  <ol>
+    <li>{{if eq $.Lang `da`}}Log ind, hvor du købte domænet, og åbn DNS-indstillingerne. Gem en kopi af dem, før du ændrer noget.{{else}}Sign in where you bought the domain and open the DNS settings. Save a copy of them before you change anything.{{end}}</li>
+    <li>{{if eq $.Lang `da`}}Erstat de gamle oplysninger om hjemmesiden med disse:{{else}}Replace the old website records with these:{{end}}
+      <dl>
+        <dt><label for="domain-a">{{if eq $.Lang `da`}}Navn{{else}}Name{{end}} <strong>{{.Host}}</strong>, type <strong>A</strong></label></dt>
+        <dd><input id="domain-a" value="{{.IPv4}}" readonly>
+          <button type="button" class="operator-secondary" data-copy="domain-a" data-copied="{{if eq $.Lang `da`}}Kopieret{{else}}Copied{{end}}" aria-label="{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}} {{.Host}} A" hidden>{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}}</button></dd>
+        {{if .IPv6}}
+        <dt><label for="domain-aaaa">{{if eq $.Lang `da`}}Navn{{else}}Name{{end}} <strong>{{.Host}}</strong>, type <strong>AAAA</strong></label></dt>
+        <dd><input id="domain-aaaa" value="{{.IPv6}}" readonly>
+          <button type="button" class="operator-secondary" data-copy="domain-aaaa" data-copied="{{if eq $.Lang `da`}}Kopieret{{else}}Copied{{end}}" aria-label="{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}} {{.Host}} AAAA" hidden>{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}}</button></dd>
+        {{end}}
+        <dt><label for="domain-www">{{if eq $.Lang `da`}}Navn{{else}}Name{{end}} <strong>{{.WWW}}</strong>, type <strong>CNAME</strong></label></dt>
+        <dd><input id="domain-www" value="{{.Domain}}" readonly>
+          <button type="button" class="operator-secondary" data-copy="domain-www" data-copied="{{if eq $.Lang `da`}}Kopieret{{else}}Copied{{end}}" aria-label="{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}} {{.WWW}} CNAME" hidden>{{if eq $.Lang `da`}}Kopiér{{else}}Copy{{end}}</button></dd>
+      </dl>
+      <p>{{if eq .Host "@"}}{{if eq $.Lang `da`}}Hos nogle udbydere skal feltet stå tomt i stedet for <strong>@</strong>.{{else}}Some providers want the field left blank instead of <strong>@</strong>.{{end}}{{end}}
+        {{if not .IPv6}}{{if eq $.Lang `da`}}Fjern en gammel AAAA-post for hjemmesiden, hvis der er en ved <strong>{{.Host}}</strong>.{{else}}Remove an old AAAA record for the website if there is one at <strong>{{.Host}}</strong>.{{end}}{{end}}
+        {{if eq $.Lang `da`}}Slå viderestilling fra, og vælg <strong>Kun DNS</strong>, hvis du kan vælge en proxy.{{else}}Turn forwarding off, and choose <strong>DNS only</strong> if there is a proxy.{{end}}</p></li>
+    <li>{{if eq $.Lang `da`}}Gem. Der kan gå nogle timer, før alle kan se ændringen. Vi sørger selv for sikkerhedscertifikatet.{{else}}Save. The change can take a few hours to reach everyone. We set up the security certificate ourselves.{{end}}</li>
+    <li>{{if eq $.Lang `da`}}Åbn hjemmesiden på {{.Name}} både med og uden <strong>www</strong>. Hvis det ikke virker, så skriv til os, hvilken adresse du prøvede, og hvad du så.{{else}}Open the website at {{.Name}}, both with and without <strong>www</strong>. If it doesn’t work, tell us which address you tried and what you saw.{{end}}</li>
+  </ol>
+  <p>{{if eq $.Lang `da`}}<strong>Lad mail og alt andet være.</strong> Ret ikke navneservere, MX eller TXT. Er {{.Name}} også adressen på din mailserver, eller er du i tvivl, så spørg din mailudbyder først.{{else}}<strong>Leave mail and everything else alone.</strong> Don’t change nameservers, MX or TXT. If {{.Name}} is also the address of your mail server, or you are unsure, ask your mail provider first.{{end}}</p>
+</section>
+{{end -}}
+{{end -}}
 {{define "order-confirmation-download" -}}
 {{if .OriginalAgreement}}<p><a href="{{root}}/requests/{{.Request.ID}}/agreement">{{.Words "Download your order confirmation" "Hent din ordrebekræftelse"}}</a></p>
 {{else if .OtherBuyer}}<p>{{.Words "Only the person who ordered can download the order confirmation." "Kun den, der bestilte, kan hente ordrebekræftelsen."}}</p>{{end -}}
@@ -874,8 +923,14 @@
     {{else}}
     {{.Words "You get the finished code for your project in a zip file. Files that are only used for hosting with us are left out." "Du får den færdige kode til dit projekt i en zip-fil. Filer, der kun bruges til hosting hos os, er ikke med."}}
     {{end}}</p>
-    {{if or (and .Progress.CodeHandoff .Progress.CodeHandoff.Hosting) (and .Order .Order.ActiveHosting)}}{{template "code-while-hosted" .Lang}}
+    {{$hosted := or (and .Progress.CodeHandoff .Progress.CodeHandoff.Hosting) (and .Order .Order.ActiveHosting)}}{{if $hosted}}{{template "code-while-hosted" .Lang}}
     {{else if and .Progress.CodeHandoff .Progress.CodeHandoff.Until}}{{template "code-collection-date" .}}{{end}}
+    {{- if and .Progress.ContentStatus (or (ne .Progress.ContentStatus "undecided") (not $hosted))}}{{/* cspell:words projektet gemmer gemte tilmeldinger hent hostingen undersøger */}}
+    <p id="project-records">
+      {{- if eq .Progress.ContentStatus "none"}}{{.Words "The project stores nothing besides the code, so there is nothing else to collect." "Projektet gemmer ikke andet end koden, så der er ikke mere at hente."}}
+      {{- else if eq .Progress.ContentStatus "records"}}{{if $hosted}}{{.Words "The project also stores records, such as registrations. They are not in the zip file. Save your own copy from the project before the hosting ends." "Projektet gemmer også data, for eksempel tilmeldinger. De er ikke med i zip-filen. Hent din egen kopi i projektet, inden hostingen stopper."}}{{else}}{{.Words "The project also stored records, such as registrations. They are not in the zip file." "Projektet gemte også data, for eksempel tilmeldinger. De er ikke med i zip-filen."}}{{end}} {{.Words "If you need help, write to" "Har du brug for hjælp, så skriv til"}} <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.
+      {{- else}}{{.Words "We are still checking whether the project stored anything besides the code." "Vi undersøger stadig, om projektet gemte andet end koden."}}{{end}}</p>
+    {{- end}}
     <form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/code">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="lang" value="{{.Lang}}">
@@ -1240,4 +1295,150 @@
     </li>
   {{end}}</ol>
 </section>
+{{end -}}
+
+{{define "work-suggestions" -}}
+{{/* cspell:words automatisk offentliggørelse offentliggør offentliggjort */ -}}
+{{/* cspell:words forslag projektet opgaver kommer først højst halvdelen måned finde bygge tjekke ekstra online stopper næste færdigt nyeste udgave slået prøv tak valgfrit ændre trækker påmindelse afslag brugt afvist siger slår derfor hjælper forslaget adgangen mister trukket grund uden undervejs træk */ -}}
+{{$da := eq .Lang "da"}}
+{{$customer := .Suggestions.Owner}}<section {{if $customer}}class="project-pane" tabindex="-1" {{end}}id="work-suggestions" aria-labelledby="suggestions-title">
+  <h2 id="suggestions-title">{{if $da}}Forslag til projektet{{else}}Suggestions for this project{{end}}</h2>
+  <p role="status">{{if .Suggestions.Enabled}}{{if $da}}Forslag er slået til.{{else}}Suggestions are on.{{end}}{{else if $da}}Forslag er slået fra.{{else}}Suggestions are off.{{end}}</p>
+  {{if .Suggestions.SourceRepository}}
+  {{/* cspell:words filen styrer applikationen beregning betalende kunder */}}
+  <p>{{if $da}}Filen{{else}}The file{{end}} {{with .Suggestions.SourceLink}}<a href="{{.}}" rel="noreferrer">.github/devantler-tech.yaml</a>{{else}}<code>.github/devantler-tech.yaml</code>{{end}} {{if $da}}styrer forslag og automatisk offentliggørelse.{{else}}controls suggestions and automatic publishing.{{end}}</p>
+  {{with .Suggestions.SourcePlan .Lang}}
+  <p>{{if $da}}Applikationen har {{.}} uden beregning. Betalende kunder kommer først.{{else}}This application has {{.}} at no charge. Paying customers come first.{{end}}</p>
+  {{else}}
+  <p>{{if $da}}Applikationen har ikke Pace.{{else}}This application has no Pace.{{end}}</p>
+  {{end}}
+  {{else if .Suggestions.Owner}}
+  <p>{{if $da}}Dine egne opgaver kommer først. Vores AI-agenter kan bruge op til halvdelen af din tid med Pace hver måned på at finde, bygge og tjekke nye funktioner. Det koster ikke ekstra.{{else}}Your requests come first. Our AI agents can use up to half your monthly Pace time to find, build and check new features. It costs nothing extra.{{end}}</p>
+  {{if .Suggestions.AutoChosen}}
+  <p>{{if $da}}Slår du forslag fra, stopper vi før næste trin. Det slår også automatisk offentliggørelse fra.{{else}}If you turn suggestions off, we stop before the next step. This also turns automatic publishing off.{{end}}</p>
+  {{else}}
+  <p>{{if $da}}Du kan prøve ét forslag ad gangen. Det kommer kun online, hvis du siger ja. Slår du forslag fra, stopper vi før næste trin. Du kan stadig svare på et færdigt forslag.{{else}}You can try one suggestion at a time. It only goes live if you say yes. If you turn suggestions off, we stop before the next step. You can still answer a finished suggestion.{{end}}</p>
+  {{end}}
+  <p>{{if $da}}Efter to afslag i træk venter vi til næste måned. Hvis den, der slog forslag til, mister adgangen, skal en anden slå dem til igen.{{else}}After two refusals in a row, we wait until next month. If the person who turned suggestions on loses access, someone must turn them on again.{{end}}</p>
+  {{if or .Suggestions.Paid .Suggestions.Enabled}}
+  <form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/progress-answer">
+    {{template "suggestion-fields" .}}
+    {{if .Suggestions.Enabled}}
+    <button type="submit" name="outcome" value="disable">{{if $da}}Slå forslag fra{{else}}Turn suggestions off{{end}}</button>
+    {{else}}
+    <button type="submit" name="outcome" value="enable">{{if $da}}Slå forslag til{{else}}Turn suggestions on{{end}}</button>
+    {{end}}
+  </form>
+  {{end}}
+  {{end}}
+  {{if not (or .Suggestions.Paid .Suggestions.SourceRepository)}}<p>{{if $da}}Nye forslag kræver et aktivt, betalt Pace-abonnement.{{else}}New suggestions need an active, paid Pace plan.{{end}}</p>{{end}}
+  {{if or .Suggestions.SourceRepository .Suggestions.AutoChosen .Suggestions.AutoStopped (and .Suggestions.AutoAvailable .Suggestions.Enabled .Suggestions.Paid)}}
+  <h3>{{if $da}}Automatisk offentliggørelse{{else}}Automatic publishing{{end}}</h3>
+  {{if .Suggestions.AutoStopped}}
+  <p role="status">{{if $da}}Du har fortrudt to forslag i træk. Vi har slået automatisk offentliggørelse fra.{{else}}You’ve undone two suggestions in a row. We’ve turned automatic publishing off.{{end}}</p>
+  {{else if .Suggestions.AutoPaused}}
+  <p role="status">{{if $da}}Automatisk offentliggørelse er sat på pause. Dit valg er gemt.{{else}}Automatic publishing is paused. Your choice is saved.{{end}}</p>
+  {{else if .Suggestions.Automatic}}
+  <p role="status">{{if $da}}Automatisk offentliggørelse er slået til.{{else}}Automatic publishing is on.{{end}}</p>
+  {{else}}
+  <p role="status">{{if $da}}Automatisk offentliggørelse er slået fra.{{else}}Automatic publishing is off.{{end}}</p>
+  {{end}}
+  {{if and .Suggestions.Owner (not .Suggestions.SourceRepository)}}
+  <p id="automatic-wording">{{.Suggestions.Wording .Lang}}</p>
+  {{if or .Suggestions.AutoChosen (and .Suggestions.AutoAvailable .Suggestions.Enabled .Suggestions.Paid)}}
+  <form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/progress-answer">
+    {{template "suggestion-fields" .}}
+    {{if .Suggestions.AutoChosen}}
+    <button type="submit" name="outcome" value="ask">{{if $da}}Spørg mig hver gang{{else}}Ask me every time{{end}}</button>
+    {{else}}
+    <input type="hidden" name="details" value="{{.Suggestions.Consent .Lang}}">
+    <button type="submit" name="outcome" value="automatic" aria-describedby="automatic-wording">{{if $da}}Offentliggør forslag automatisk{{else}}Put suggestions live automatically{{end}}</button>
+    {{end}}
+  </form>
+  {{end}}
+  {{end}}
+  {{end}}
+  {{if .Suggestions.Items}}
+  <ol class="request-list">{{range .Suggestions.Items}}
+    <li>
+      <time datetime="{{.Created.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Created.UTC $.Lang}}</time>
+      {{if eq .State "build"}}
+      <p>{{if $da}}Et forslag er undervejs.{{else}}A suggestion is in progress.{{end}}</p>
+      {{else}}
+      {{$copy := .Copy $.Lang}}
+      {{if $copy.What}}
+      <h3>{{$copy.What}}</h3>
+      <dl>
+        <dt>{{if $da}}Derfor hjælper det{{else}}Why it helps{{end}}</dt><dd>{{$copy.Why}}</dd>
+        <dt>{{if $da}}Før{{else}}Before{{end}}</dt><dd>{{$copy.Before}}</dd>
+        <dt>{{if $da}}Efter{{else}}After{{end}}</dt><dd>{{$copy.After}}</dd>
+        <dt>{{if $da}}Det har vi brugt{{else}}What we used{{end}}</dt><dd>{{.Sources $.Lang}}</dd>
+      </dl>
+      {{end}}
+      {{if eq .State "ready"}}
+        <p>{{if $da}}Forslaget er klart til at prøve.{{else}}The suggestion is ready to try.{{end}}</p>
+        {{if and .Preview.URL $copy.What}}
+        <a href="{{.Preview.URL}}" rel="noreferrer">{{if $da}}Prøv forslaget{{else}}Try the suggestion{{end}}</a>
+        {{if $.Suggestions.Owner}}{{template "suggestion-answers" $}}{{end}}
+        {{end}}
+      {{else if eq .State "automatic"}}<p>{{if $da}}Vi tjekker forslaget igen, før det kommer online automatisk.{{else}}We’ll check this suggestion again before publishing it automatically.{{end}}</p>
+      {{else if eq .State "accepted"}}<p>{{if $da}}Godkendt. Vi tjekker forslaget igen, før det kommer online.{{else}}Approved. We’ll check the suggestion again before it goes live.{{end}}</p>
+      {{else if eq .State "refused"}}<p>{{if $da}}Afvist.{{else}}Declined.{{end}}</p>
+      {{else if eq .State "changed"}}<p>{{if $da}}Ændringen er oprettet som en opgave.{{else}}The change is now a request.{{end}}</p>
+      {{else if eq .State "withdrawn"}}<p>{{if $da}}Forslaget er trukket tilbage.{{else}}The suggestion was withdrawn.{{end}}</p>
+      {{else if eq .State "live"}}
+        <p><a href="{{.URL}}" rel="noreferrer">{{if $da}}Se den nye funktion{{else}}See the new feature{{end}}</a></p>
+        {{if and .Automatic .WorkEvent}}
+        <p>{{if eq $.Suggestions.Focus .WorkEvent}}<span id="undo"></span>{{end}}{{if $da}}Forslaget er offentliggjort automatisk.{{else}}This suggestion went live automatically.{{end}}</p>
+        {{if $.Suggestions.CanUndo}}
+        <form class="request-form" method="post" action="{{root}}/requests/{{$.Request.ID}}/progress-answer">
+          {{template "suggestion-fields" $}}
+          <input type="hidden" name="details" value="{{.WorkEvent}}">
+          <button type="submit" name="outcome" value="undo">{{if $da}}Fortryd{{else}}Undo{{end}}</button>
+        </form>
+        {{end}}
+        {{end}}
+      {{else if eq .State "undo"}}
+        <p role="status">{{if $da}}En agent skal fortryde ændringen. Vi har oprettet en opgave.{{else}}An agent needs to undo the change. We’ve opened a request.{{end}}</p>
+        {{if .URL}}<a href="{{root}}/requests/{{.URL}}?lang={{$.Lang}}">{{if $da}}Se opgaven{{else}}View the request{{end}}</a>{{end}}
+      {{end}}
+      {{if and .Reason (or (eq .State "refused") (eq .State "changed"))}}<p class="request-brief">{{.Reason}}</p>{{end}}
+      {{end}}
+    </li>
+  {{end}}</ol>
+  {{end}}
+</section>
+{{end -}}
+
+{{define "suggestion-fields" -}}
+<input type="hidden" name="csrf_token" value="{{.CSRF}}">
+<input type="hidden" name="lang" value="{{.Lang}}">
+<input type="hidden" name="suggestion_event" value="{{.Suggestions.Event}}">
+{{end -}}
+
+{{define "suggestion-answers" -}}
+{{$da := eq .Lang "da"}}
+{{if .Suggestions.Paid}}
+<p>{{if $da}}Siger du ja, tjekker vi forslaget på den nyeste udgave af projektet først.{{else}}If you say yes, we’ll check it against the latest version of the project first.{{end}}</p>
+<p>{{if $da}}Vi sender en påmindelse efter 14 dage. Efter 30 dage uden svar trækker vi forslaget tilbage og slår forslag fra.{{else}}We’ll send a reminder after 14 days. After 30 days without a reply, we’ll withdraw the suggestion and turn suggestions off.{{end}}</p>
+<form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/progress-answer">
+  {{template "suggestion-fields" .}}
+  <button type="submit" name="outcome" value="accept">{{if $da}}Sæt den nye funktion online{{else}}Put it live{{end}}</button>
+</form>
+{{end}}
+<form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/progress-answer">
+  {{template "suggestion-fields" .}}
+  <label>{{if $da}}Grund (valgfrit, højst 1.000 tegn){{else}}Reason (optional, up to 1,000 characters){{end}}
+  <textarea name="details" rows="2" maxlength="2000" data-character-limit="1000"></textarea></label>
+  <button type="submit" class="operator-secondary" name="outcome" value="refuse">{{if $da}}Nej tak{{else}}No thanks{{end}}</button>
+</form>
+{{if .Suggestions.Paid}}
+<form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/progress-answer">
+  {{template "suggestion-fields" .}}
+  <label>{{if $da}}Hvad skal vi ændre? (højst 1.000 tegn){{else}}What should we change? (up to 1,000 characters){{end}}
+  <textarea name="details" required rows="3" maxlength="2000" data-character-limit="1000"></textarea></label>
+  <p>{{if $da}}Dit svar bliver til en ny opgave.{{else}}Your reply becomes a new request.{{end}}</p>
+  <button type="submit" class="operator-secondary" name="outcome" value="change">{{if $da}}Bed om en ændring{{else}}Change something{{end}}</button>
+</form>
+{{end}}
 {{end -}}

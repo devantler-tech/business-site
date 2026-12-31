@@ -62,9 +62,7 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   retained HTTP journey and authority checkpoints without a Node worker. ADR 0017
   records the rejected private-frontend experiment; public Svelte remains selected.
 - Operators use the real company workspace as customers. Company access is independent
-  of ordering. Viewing another customer’s workspace for support requires a documented
-  request and uses the customer portal layout with read-only, scoped data.
-  The isolated practice fixture still uses the shared customer routes and templates.
+  of ordering.
 - `.github/workflows/ci.yaml` validates source and uploads a downloadable production preview.
 - `deploy/` is the Kustomize package for the namespace-bound Platform WebApp contract;
   read `deploy/README.md`, including its [agent rules](deploy/README.md#agent-rules), before changing it.
@@ -77,10 +75,11 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
 
 ## Maintenance
 
-Use the Node line in `.node-version` (24), npm 11 and `LC_ALL=C`. Both package engines and the
-candidate's Node type definitions must match that line; application workflows read the same file.
+Use Node 26.15.1 or later in the Node 26 line, npm 11 and `LC_ALL=C`. Application workflows
+install the exact version pinned in `.node-version`. Keep package engines aligned with
+that minimum and the frontend's Node type definitions aligned with the Node major.
 The immutable shared release-only workflow separately uses Node 22 and aligns npm 11 before
-running semantic-release. This is not an application build or a relaxation of its toolchain.
+running semantic-release.
 From this repository's root:
 
 ```sh
@@ -135,10 +134,11 @@ stable version. It takes the newest signed commit on `main` once its own push CI
 Several merges can ship together. Keep work that has to wait behind a switch that is off or
 in a pull request labelled `blocked`. Keep the dates on scheduled content.
 
-Set the repository variable `RUNTIME_RELEASE_PAUSED=true` before server work. Let work already
-in the queue finish. Set it to `false` afterwards. The next check picks up outstanding work,
-including changes held during the 03:00–05:30 Copenhagen backup. Leave
-`RUNTIME_PUBLICATION_ENABLED=true` for publication.
+Scheduled releases check the [production reservation](https://github.com/devantler-tech/platform/issues/9008)
+when selecting a commit and again before handing it to the release job. They wait while the issue
+is open or unreadable. Let queued and running releases finish before starting server work.
+To pause the website separately, set `RUNTIME_RELEASE_PAUSED=true`, then set it to `false` to resume.
+The next check picks up outstanding work. Leave `RUNTIME_PUBLICATION_ENABLED=true` for publication.
 
 1. Watch `publish-runtime.yaml` and check its receipt for the source and version. Production
    takes that version and migrates the database. Check the changed pages on the live site.

@@ -77,4 +77,12 @@
   }
   .choice:hover { border-color: var(--accent-hover); }
   .choice:focus-visible, .dismiss:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 520px) {
+    .banner { padding-block: .625rem; }
+    .banner > .container { width: calc(100% - 1.5rem); }
+    .banner .dismiss { min-width: 44px; }
+    .banner p { margin-top: .125rem; line-height: 1.35; }
+    .banner .choices { gap: .5rem; margin-top: .5rem; }
+    .banner .choice { flex: 1 1 7rem; }
+  }
 </style>

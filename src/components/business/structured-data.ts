@@ -1,4 +1,5 @@
 import { lowerFirst, type Locale } from './business-copy.ts';
+import { serviceAreas } from './customer-scope.ts';
 import type { FaqEntry } from './faq-copy.ts';
 import company from '../../data/company.json' with { type: 'json' };
 
@@ -29,10 +30,20 @@ const areas = {
 const hostingName = { en: (title: string) => `Hosting for ${lowerFirst(title)}`, da: (title: string) => `Hosting af ${lowerFirst(title)}` };
 
 const vatIncluded = (price: number) => ({ '@type': 'PriceSpecification', price, priceCurrency: 'DKK', valueAddedTaxIncluded: true });
+const monthlyVatIncluded = (price: number) => ({
+  ...vatIncluded(price),
+  '@type': 'UnitPriceSpecification',
+  referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'MON' },
+});
+
+const homeUrl = (locale: Locale) => `${origin}/${locale === 'da' ? 'da/' : ''}`;
+
+const jsonLd = (graph: readonly object[]) =>
+  JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replaceAll('<', '\\u003c');
 
 /** The home page's JSON-LD, escaped for an inline data block. */
 export function homeStructuredData(input: HomeStructuredInput): string {
-  const url = `${origin}/${input.locale === 'da' ? 'da/' : ''}`;
+  const url = homeUrl(input.locale);
   const absolute = (path: string) => new URL(path, origin).href;
   const business = {
     '@type': 'Organization',
@@ -66,11 +77,7 @@ export function homeStructuredData(input: HomeStructuredInput): string {
           itemOffered: { '@type': 'Service', name: hostingName[input.locale](offer.title) },
           price: offer.monthly,
           priceCurrency: 'DKK',
-          priceSpecification: {
-            ...vatIncluded(offer.monthly),
-            '@type': 'UnitPriceSpecification',
-            referenceQuantity: { '@type': 'QuantitativeValue', value: 1, unitCode: 'MON' },
-          },
+          priceSpecification: monthlyVatIncluded(offer.monthly),
         },
       ]),
     },
@@ -85,6 +92,49 @@ export function homeStructuredData(input: HomeStructuredInput): string {
       acceptedAnswer: { '@type': 'Answer', text: entry.answer },
     })),
   }] : [];
-  const data = { '@context': 'https://schema.org', '@graph': [business, ...faq] };
-  return JSON.stringify(data).replaceAll('<', '\\u003c');
+  return jsonLd([business, ...faq]);
+}
+
+export type ServicePage = {
+  route: 'websites' | 'web-apps' | 'integrations';
+  title: string;
+  intro: string;
+};
+
+type ServiceStructuredInput = ServicePage & {
+  locale: Locale;
+  project: { name: string; price: number };
+  hosting: { name: string; price: number };
+  launch?: { name: string; price: number; description: string };
+};
+
+/** Public service-page copy and offers from the same data as the rendered prices. */
+export function serviceStructuredData(input: ServiceStructuredInput): string {
+  const home = homeUrl(input.locale);
+  const url = `${home}${input.route}/`;
+  const area = serviceAreas[input.locale];
+  const provider = { '@id': `${home}#business` };
+  const areaServed = [{ '@type': 'Country', name: area.country }, { '@type': 'Place', name: area.region }];
+  function offer(fragment: string, price: number, name: string, priceSpecification = vatIncluded(price)) {
+    return { '@type': 'Offer', '@id': `${url}#${fragment}`, name, price, priceCurrency: 'DKK', priceSpecification };
+  }
+  const launch = input.launch;
+  const introductoryOffers = launch ? [{ ...offer('introductory-offer', launch.price, launch.name), description: launch.description }] : [];
+  return jsonLd([
+    { '@type': 'Organization', ...provider, name: company.name, url: home, location: { '@type': 'Place', name: area.base } },
+    {
+      '@type': 'Service', '@id': `${url}#service`, url, name: input.title, description: input.intro, provider, areaServed,
+      offers: [offer('project-offer', input.project.price, input.project.name), ...introductoryOffers],
+    },
+    {
+      '@type': 'Service', '@id': `${url}#hosting`, name: input.hosting.name, provider, areaServed,
+      offers: offer('hosting-offer', input.hosting.price, input.hosting.name, monthlyVatIncluded(input.hosting.price)),
+    },
+    {
+      '@type': 'BreadcrumbList', '@id': `${url}#breadcrumbs`, itemListElement: [
+        { '@type': 'ListItem', position: 1, name: company.name, item: home },
+        { '@type': 'ListItem', position: 2, name: input.title, item: url },
+      ],
+    },
+  ]);
 }

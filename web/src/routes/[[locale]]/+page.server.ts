@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit'
 import type { PageServerLoad } from './$types'
-import { FEATURE_ADDONS, FEATURE_HOME_FILM, FEATURE_OFFER_COPY, FEATURE_PORTAL_SIGN_UP, FEATURE_PROJECT_INQUIRY } from '$app/env/private'
+import { FEATURE_ADDONS, FEATURE_OFFER_COPY, FEATURE_PORTAL_SIGN_UP, FEATURE_PROJECT_INQUIRY } from '$app/env/private'
 import { business } from '#lib/business.server.ts'
 import { launchSetupOf } from '../../../../src/components/business/business-copy'
 import { coachingCase, coachingCaseId, professionalWork } from '../../../../src/components/business/professional-work'
@@ -9,6 +9,7 @@ import { companyFacts } from '../../../../src/components/business/company-copy'
 import { publishedFaq, websiteFaq } from '../../../../src/components/business/faq-copy'
 import { filmCopy } from '../../../../src/components/business/film-copy'
 import { homePortalCopy } from '../../../../src/components/business/portal-copy'
+import { hostingCopy } from '../../../../src/components/business/hosting-copy'
 import { integrationCopy } from '../../../../src/components/business/integration-copy'
 import { isVisible, openForProjectsFrom } from '../../../../src/data/schedule.mjs'
 import { webAppCopy } from '../../../../src/components/business/web-app-copy'
@@ -46,6 +47,7 @@ export const load = (({ params }) => {
       integrationOffer: business.integrationOfferEnabled ? integrationCopy[locale].homeLink : null,
       webAppOffer: business.webAppOfferEnabled ? webAppCopy[locale].homeLink : null,
       websiteOffer: business.websiteOfferEnabled ? websiteCopy[locale].homeLink : null,
+      hostingOffer: business.hostingOfferEnabled ? { text: hostingCopy[locale].blockText, link: hostingCopy[locale].blockLink } : null,
       normalLabel: business.normalPriceLabel(locale),
       launchOffered: business.launchOffered,
       launchLabel: t.launchLabel,
@@ -74,8 +76,7 @@ export const load = (({ params }) => {
       workVisitAction: t.workVisitAction,
       portfolioBridge: c.portfolioBridge,
       portfolioLink: t.portfolioLink,
-      film: FEATURE_HOME_FILM ? filmCopy[locale] : null,
-      processTitle: t.processTitle,
+      film: filmCopy[locale],
       steps: t.steps,
       contact: t.contact,
       contactAbout: t.contactAbout,

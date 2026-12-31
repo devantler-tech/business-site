@@ -221,7 +221,7 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 		enabled = b.foundation.projectProgressReady
 	case startProjectAction:
 		enabled = b.foundation.requestsReady
-	case markAskedKindAction, countAskedKindAction:
+	case markAskedKindAction, countAskedKindAction, "projects.edit", "projects.new":
 		enabled = b.foundation.triageReady
 	case hostingNoticeViewAction, hostingDecisionAction, hostingOutcomeAction, hostingStatementAction,
 		hostingToldAction, hostingComplaintAction:
@@ -293,7 +293,12 @@ func (b *browser) beginOperatorWrite(ctx context.Context, bound *operatorAuthori
 func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		worker := isWorkerAction(route.action)
-		status, result := b.operatorCall(r, route.action, func(ctx context.Context, _ string) ([]byte, error) {
+		action := route.action
+		if action == "workspaces.rename" && strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") &&
+			r.ParseForm() == nil && r.PostForm.Has("revision") {
+			action = editWorkspaceAction
+		}
+		status, result := b.operatorCall(r, action, func(ctx context.Context, _ string) ([]byte, error) {
 			if worker && r.URL.RawQuery != "" {
 				return nil, errOperatorInput
 			}
@@ -321,7 +326,9 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 				}
 				b.render(w, r, status, kind, "", "")
 			case http.StatusBadRequest:
-				switch route.action {
+				switch action {
+				case editWorkspaceAction:
+					b.render(w, r, status, "workspace-edit-error", "", "")
 				case "invitations.create":
 					b.render(w, r, status, "operator-invitation-error", "", "")
 				case "workspaces.purge":
@@ -397,8 +404,10 @@ func (b *browser) operatorFormReturn(r *http.Request, action string, result []by
 		return b.visible(customerAccountsPath) + "?" + query.Encode()
 	case action == "invitations.cleanup":
 		query.Set("view", "cleanup")
-	case action == "workspaces.purge" || action == "workspaces.delete" && r.URL.Query().Get("focus") == "workspace":
+	case action == archiveWorkspaceAction || action == "workspaces.purge" || action == "workspaces.delete" && r.URL.Query().Get("focus") == "workspace":
 		query.Set("view", "closed")
+	case action == reopenWorkspaceAction:
+		query.Set("workspace", r.PostForm.Get("workspace"))
 	case action == "workspaces.create" && r.PostForm.Has("display_name"):
 		var workspace workspaceView
 		if json.Unmarshal(result, &workspace) == nil && validCustomerWorkspace(workspace.ID) {
@@ -488,12 +497,19 @@ func (b *browser) workspaces(ctx context.Context) ([]workspaceView, error) {
 }
 
 func (b *browser) workspacesIn(ctx context.Context, workspace string) ([]workspaceView, error) {
+	return b.workspaceInventory(ctx, workspace, false)
+}
+
+// workspaceInventory lists the active workspaces, or the closed ones whose people still have access.
+// Naming one workspace finds it either way.
+func (b *browser) workspaceInventory(ctx context.Context, workspace string, archived bool) ([]workspaceView, error) {
 	rows, err := b.foundation.pool.Query(ctx, `WITH inventory AS (`+activeWorkspaceInventory+`)
  SELECT i.id,COALESCE(w.display_name,i.id),COALESCE(m.subject,''),COALESCE(m.role,''),COALESCE(m.revoked,false),p.created_at,w.signed_up_at
  FROM inventory i LEFT JOIN portal_workspaces p ON p.id=i.id LEFT JOIN portal_memberships m ON m.client_id=i.id AND m.issuer=$1
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=i.id
  WHERE w.closed_at IS NULL AND ($3='' OR i.id=$3)
- ORDER BY i.id,m.role,m.subject LIMIT $2`, b.foundation.broker.issuer, operatorListLimit+1, workspace)
+ AND ($3<>'' OR EXISTS (SELECT 1 FROM portal_workspace_archives a WHERE a.workspace_id=i.id)=$4)
+ ORDER BY i.id,m.role,m.subject LIMIT $2`, b.foundation.broker.issuer, operatorListLimit+1, workspace, archived)
 	if err != nil {
 		return nil, fmt.Errorf("list workspaces: %w", err)
 	}

@@ -47,14 +47,17 @@ func (s *Foundation) RunCodeSnapshots(ctx context.Context, every time.Duration) 
 // owedCode lists the stopped projects whose code a customer can still collect, as owed.
 // Any member's own view of the project decides what is owed, as in collectionOwed. A project
 // whose hosting still runs has no final revision yet.
-const owedCode = `WITH ` + projectHosting + `, owed AS (
+const owedCode = stoppedCode + ` AND since.at>statement_timestamp()-interval '30 days')`
+
+// stoppedCode starts owedCode without the 30 days. End it with a closing parenthesis.
+const stoppedCode = `WITH ` + projectHosting + `, owed AS (
  SELECT DISTINCT q.request,q.client,a.repository,handover.state,since.at AS since,since.at+interval '30 days' AS until,a.paid,a.pulls
  FROM (SELECT DISTINCT request_id AS request,client_id AS client FROM portal_orders) q
  CROSS JOIN LATERAL (SELECT issuer,subject,incarnation FROM portal_memberships
    WHERE client_id=q.client AND role='client' AND NOT revoked LIMIT 1) m
  CROSS JOIN LATERAL public.portal_project_collection(q.request,q.client,m.issuer,m.subject,m.incarnation,false) a` + movedHosting + `
- WHERE since.at<=statement_timestamp() AND since.at>statement_timestamp()-interval '30 days'
- AND NOT EXISTS (SELECT 1 FROM hosting h WHERE (h.request_id,h.client_id)=(q.request,q.client) AND h.monthly_minor>0 AND h.ends_at IS NULL))`
+ WHERE since.at<=statement_timestamp()
+ AND NOT EXISTS (SELECT 1 FROM hosting h WHERE (h.request_id,h.client_id)=(q.request,q.client) AND h.monthly_minor>0 AND h.ends_at IS NULL)`
 
 // recordedCode is true when the revisions for the row o of owedCode are recorded.
 const recordedCode = `EXISTS (SELECT 1 FROM portal_code_snapshots n
@@ -73,7 +76,7 @@ type snapshotTarget struct {
 // recordCodeSnapshots goes on with the next project after a failure. The next run tries again.
 // The random order keeps projects that fail each time from using up every run before the others.
 func (s *Foundation) recordCodeSnapshots(ctx context.Context) error {
-	exporter, ok := s.projectCode().(snapshotExporter)
+	exporter, ok := s.code.(snapshotExporter)
 	if !ok || !s.codeSnapshotsReady(ctx) {
 		return nil
 	}

@@ -30,15 +30,15 @@ must say `enabled` and the repository variable `RUNTIME_PUBLICATION_ENABLED` mus
 Then set `RUNTIME_AUTO_RELEASE_ENABLED=true` under Settings → Secrets and variables → Actions
 → Variables. Leaving it unset or setting it to `false` keeps starts manual.
 
-**To pause**, set `RUNTIME_RELEASE_PAUSED=true` and let queued and running releases finish before
-starting maintenance. Set it to `false` or remove it to resume. Leave the publication switch
-alone so that existing tags can finish. No new push is needed. The schedule checks every ten
-minutes. GitHub can delay or miss a check.
+**To reserve production**, use the [production reservation](https://github.com/devantler-tech/platform/issues/9008).
+Scheduled releases defer when the issue is open or unreadable, including at the final handoff.
+Let queued and running releases finish before starting maintenance.
 
-- **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits during the
-  backup from 03:00 until 05:30 Copenhagen time, including in summer. If GitHub delays an
-  automatic release into that window, the release job checks again before creating a tag
-  and leaves the work for the next check after backup. It also waits for the
+**To pause the website schedule separately**, set `RUNTIME_RELEASE_PAUSED=true`. Set it to `false`
+or remove it to resume. Leave the publication switch enabled so that existing tags can finish.
+No new push is needed. The schedule checks every ten minutes. GitHub can delay or miss a check.
+
+- **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits for the
   newest commit on `main` to pass push CI. Check for a failed or cancelled run and fix the
   cause. The next good commit can ship. A long pause can outlast the 90-day CI archive.
   If the run can no longer be retried, let the next push produce fresh evidence.
@@ -63,9 +63,8 @@ minutes. GitHub can delay or miss a check.
 
 ### Release by hand
 
-This works with automatic starts off or paused. A real request during backup waits until
-05:30. Check the latest `main` push CI, then run the first command. Continue only if the log
-says “The next release version is …”. Set `source` to the full signed commit from that run
+This works with automatic starts off or paused. Check the latest `main` push CI, then run
+the first command. Continue only if the log says “The next release version is …”. Set `source` to the full signed commit from that run
 before the second command. If `main` moves, start again with the newer commit.
 
 ```sh
@@ -88,13 +87,14 @@ npm run dev -- --host 127.0.0.1  # stop with Ctrl+C
 LC_ALL=C npm run build          # production build and visitor checks
 ```
 
-Use the Node line declared in `.node-version` (24) and npm 11. Workflows and the runtime packager
-read that declaration; package engine ranges and candidate Node types are checked against it.
-CI clean-installs with npm 11.4.2 before repeating the install
-with the runner's current npm 11. This also checks older supported versions: they
-require a nested optional Markdown peer that newer npm releases can omit when
-generating a lockfile. For intentional dependency changes, regenerate rather than
-editing the lockfile:
+Use Node 26.15.1 or later in the Node 26 line and npm 11. Workflows install the exact
+version pinned in [`.node-version`](../.node-version). The runtime packager and package
+engine ranges use the pin as the minimum release within that major. The frontend's Node
+type definitions follow the major version.
+CI clean-installs with npm 11.4.2 before repeating the install with the runner's current
+npm 11. Older supported npm versions require a nested optional Markdown peer that
+newer npm releases can omit when generating a lockfile. For intentional dependency
+changes, regenerate the lockfile with the compatibility version:
 
 ```sh
 npx --yes --package=npm@11.4.2 npm install --package-lock-only --ignore-scripts
@@ -158,12 +158,13 @@ linked to its original local JPEG in a new tab, and a separate link to the publi
 Built-page checks verify the website example, its thumbnail, the readable full capture and the
 localized visit action.
 
-Home shows a short film right after the opening: a made-up bakery asks for a website, accepts a fixed price, follows
-the work in the client portal and opens the finished site. The three steps under it say the same in words. There is a
-wide version for computers and a tall one for phones, in each language (`web/src/lib/FilmStage.svelte`, `film.js`).
-It has no sound, loads when it comes into view, can be paused, and waits for a click from visitors who prefer less
-movement or less data. Without JavaScript the browser's own controls stay. `FEATURE_HOME_FILM` (default off, on in
-production) shows the film.
+Home opens with a short film beside the headline: a made-up bakery asks for a website, accepts a fixed price, follows
+the work in the client portal and opens the finished site. The three steps further down say the same in words. There is
+a wide version for computers and a tall one for phones, in each language (`web/src/lib/FilmStage.svelte`, `film.js`).
+It stands still on its first picture until somebody starts it, and only then loads. It has no sound, can be paused, stops
+out of view and ends on the picture it started with. The portrait lies over one corner and makes room while it plays.
+Where two columns don't fit, the film stands between the headline and the description. Without JavaScript the browser's
+own controls stay.
 Home then puts plain-language quality and security highlights before prices and one compact public website example.
 Projects leads with selected work, followed by up to six curated, maintained public tools.
 Home states that optional hosting runs in the EU on Hetzner servers, scoped to where the project runs;
@@ -342,9 +343,11 @@ and only in a released build; it also inspects template content. `web/tests/chec
 and the `statistics` modes of `scripts/check-svelte-company.sh` check the built pages both ways.
 `web/tests/visitor-statistics.test.ts` runs the controller against a minimal page, and
 `web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium with
-the question released: asking after one screen, no tracker request before a yes, a yes loads the tracker, and a no and a withdrawal
-stop it. The settings panel opens and closes by keyboard and its answers look the same. That check needs Playwright, which the site does not
-install: set `PLAYWRIGHT_MODULE` (and `PLAYWRIGHT_CHROMIUM` if its own browser is missing).
+the question released. It exercises tracker consent, keyboard settings and mobile price visibility
+in both languages and themes. The company configuration check runs it on the template build with
+the same Chromium launcher as the other accessibility checks. For a local run, set
+`PLAYWRIGHT_CHROMIUM` if the executable is at a different path. Set
+`STATISTICS_CONSENT_SCREENSHOT_DIR` to capture a comparison from a published-content build.
 
 The Umami deletion job runs daily and removes statistics older than 12 months from the live
 database. The privacy notice also describes the database's 30-day recovery backup policy.
@@ -421,7 +424,7 @@ falls on another day. A `draft: true` post is never built. The post's text is pu
 repository from the day it is pushed. Leave `visibleFrom` in place afterwards: a
 build made after the time simply includes the post. The front page's availability line follows
 `openForProjectsFrom` in `src/data/schedule.mjs` in the same way, and the introductory offer leaves
-the prices and answers at `launchOfferEnds`. The free website check appears at `websiteCheckFrom`, and the page for coaches and therapists at `coachPageFrom`. The terms keep it, because they state its last day and
+the prices and answers at `launchOfferEnds`. The free website check appears at `websiteCheckFrom`, the page for coaches and therapists at `coachPageFrom`, and the answers about cost on the pages about web apps and integrations at `serviceAnswersFrom`. The terms keep it, because they state its last day and
 orders placed before then still count. To see a later version locally, build with `PUBLIC_SITE_AT` set to a time.
 
 Before CI accepts the package, it checks every post that is still hidden. No page, file name, feed or
