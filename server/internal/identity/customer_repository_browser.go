@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/alexedwards/scs/v2"
 	"github.com/justinas/nosurf"
 	"github.com/open-feature/go-sdk/openfeature"
 
@@ -186,13 +185,9 @@ func (b *browser) beginRepositoryVisit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := b.data(r, "github-handoff", "", "")
-	// The page's own settings were just read, and that can take a while too.
-	if !b.stillSignedIn(w, r, client) {
-		return
-	}
 	visit := repositoryVisit{repositoryScope: newRepositoryScope(client.principal), Value: secret(), Account: account, Lang: d.Lang}
-	if !b.keepForRepository(r.Context(), repositoryVisitKey, visit) {
-		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+	if err := b.keepForRepository(r.Context(), &client, repositoryVisitKey, visit); err != nil {
+		b.endRepositoryChange(w, r, err)
 		return
 	}
 	d.Title = d.Words("Connect a GitHub repository", "Forbind et GitHub-repository")
@@ -203,21 +198,21 @@ func (b *browser) beginRepositoryVisit(w http.ResponseWriter, r *http.Request) {
 // endRepositoryVisit is where GitHub sends the person afterwards. Anybody can open this address
 // with anything in it, so it changes nothing but the one-time value until that has matched.
 func (b *browser) endRepositoryVisit(w http.ResponseWriter, r *http.Request) {
+	client, ok := b.repositoryClient(w, r)
+	if !ok {
+		return
+	}
 	var visit repositoryVisit
-	found := b.takeForRepository(r.Context(), repositoryVisitKey, &visit)
+	found := client.kept(b, repositoryVisitKey, &visit)
 	if visit.Lang != "" {
 		r = withLanguage(r, visit.Lang)
 	}
 	// Used up for good before anything else, also when the rest of this request fails.
 	if found {
-		if _, _, err := b.sessions.Commit(r.Context()); err != nil {
-			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+		if err := b.keepForRepository(r.Context(), &client, repositoryVisitKey, nil); err != nil {
+			b.endRepositoryChange(w, r, err)
 			return
 		}
-	}
-	client, ok := b.repositoryClient(w, r)
-	if !ok {
-		return
 	}
 	query := r.URL.Query()
 	if !found || !visit.answers(query.Get("state"), client.principal, time.Now()) {
@@ -236,8 +231,8 @@ func (b *browser) endRepositoryVisit(w http.ResponseWriter, r *http.Request) {
 		b.renderRepositories(w, r, client, status, problem)
 		return
 	}
-	if !b.keepForRepository(r.Context(), repositoryChoicesKey, repositoryChoices{newRepositoryScope(client.principal), choices}) {
-		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+	if err := b.keepForRepository(r.Context(), &client, repositoryChoicesKey, repositoryChoices{newRepositoryScope(client.principal), choices}); err != nil {
+		b.endRepositoryChange(w, r, err)
 		return
 	}
 	// The next address holds nothing that GitHub sent.
@@ -272,18 +267,11 @@ func (b *browser) confirmRepositories(ctx context.Context, p Principal, visit re
 	return choices, ""
 }
 
-// stillSignedIn runs after every wait for another service. The person may have signed out in the
-// meantime, and saving this request's session would then sign them in again.
+// stillSignedIn runs after every wait for another service, because the person may have signed out
+// in the meantime.
 func (b *browser) stillSignedIn(w http.ResponseWriter, r *http.Request, client repositoryClient) bool {
 	if b.durableSnapshotAllowed(r.Context(), client.snapshot, client.workspace, "client", b.foundation.pool) {
 		return true
-	}
-	// A request that only reads saves nothing, so another tab's session stays as it is.
-	if b.sessions.Status(r.Context()) != scs.Unmodified {
-		if err := b.sessions.Destroy(r.Context()); err != nil {
-			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
-			return false
-		}
 	}
 	b.render(w, r, http.StatusForbidden, "error", "", "")
 	return false
@@ -294,7 +282,7 @@ func (b *browser) chooseRepository(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	choices, ok := b.confirmedRepositories(r.Context(), client.principal)
+	choices, ok := b.confirmedRepositories(client)
 	if !ok {
 		http.Redirect(w, r, repositoriesPath+"?lang="+language(r), http.StatusSeeOther)
 		return
@@ -312,7 +300,7 @@ func (b *browser) pickRepository(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return
 	}
-	choices, ok := b.confirmedRepositories(r.Context(), client.principal)
+	choices, ok := b.confirmedRepositories(client)
 	if !ok {
 		b.renderRepositories(w, r, client, http.StatusConflict, repositoryVisitEnded)
 		return
@@ -333,7 +321,7 @@ func (b *browser) pickRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil {
-		b.sessions.Remove(r.Context(), repositoryChoicesKey)
+		err = b.keepForRepository(r.Context(), &client, repositoryChoicesKey, nil)
 	}
 	b.endRepositoryChange(w, r, err)
 }
@@ -364,22 +352,45 @@ func (b *browser) endRepositoryChange(w http.ResponseWriter, r *http.Request, er
 	b.render(w, r, status, page, "", "")
 }
 
-// keepForRepository stores something for this trip in the person's session, never in the page.
-func (b *browser) keepForRepository(ctx context.Context, key string, value any) bool {
-	kept, err := json.Marshal(value)
-	if err == nil {
-		b.sessions.Put(ctx, key, kept)
+// keepForRepository stores something for this trip in the person's session, never in the page. Nil
+// removes it. It is the only way this page changes a session. It replaces the exact session that the
+// request started with, so one that was signed out or used by another request meanwhile stays as it is.
+func (b *browser) keepForRepository(ctx context.Context, client *repositoryClient, key string, value any) error {
+	deadline, values, err := b.sessions.Codec.Decode(client.snapshot.data)
+	if err != nil {
+		return err
 	}
-	return err == nil
+	if value == nil {
+		delete(values, key)
+	} else if values[key], err = json.Marshal(value); err != nil {
+		return err
+	}
+	data, err := b.sessions.Codec.Encode(deadline, values)
+	if err != nil {
+		return err
+	}
+	saved, err := b.foundation.pool.Exec(ctx, `UPDATE portal_sessions SET data=$3
+ WHERE token=$1 AND data=$2 AND expiry>clock_timestamp()`, client.snapshot.key, client.snapshot.data, data)
+	if err != nil {
+		return err
+	}
+	if saved.RowsAffected() != 1 {
+		return ErrDenied
+	}
+	client.snapshot.data = data
+	return nil
 }
 
-func (b *browser) takeForRepository(ctx context.Context, key string, value any) bool {
-	return json.Unmarshal(b.sessions.PopBytes(ctx, key), value) == nil
+// kept reads what an earlier request stored.
+func (c repositoryClient) kept(b *browser, key string, value any) bool {
+	_, values, err := b.sessions.Codec.Decode(c.snapshot.data)
+	stored, ok := values[key].([]byte)
+	return err == nil && ok && json.Unmarshal(stored, value) == nil
 }
 
-func (b *browser) confirmedRepositories(ctx context.Context, p Principal) ([]repository.Choice, bool) {
+func (b *browser) confirmedRepositories(client repositoryClient) ([]repository.Choice, bool) {
 	var confirmed repositoryChoices
-	if json.Unmarshal(b.sessions.GetBytes(ctx, repositoryChoicesKey), &confirmed) != nil || !confirmed.current(p, time.Now()) {
+	if !client.kept(b, repositoryChoicesKey, &confirmed) || !confirmed.current(client.principal, time.Now()) {
 		return nil, false
 	}
 	return confirmed.Repositories, true
