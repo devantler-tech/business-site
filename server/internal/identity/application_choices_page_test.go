@@ -22,7 +22,7 @@ func TestSuggestionEligibilityApplicationSettingsComeFromTheFile(t *testing.T) {
 	copyText := suggestionCopy{What: "Menu"}
 	const link = `href="https://github.com/devantler-tech/sample-guide/blob/HEAD/.github/devantler-tech.yaml"`
 	for lang, note := range map[string]string{"en": "Paying customers come first.", "da": "Betalende kunder kommer først."} {
-		panel := suggestionPanel{Owner: true, Enabled: true, Automatic: true, AutoAvailable: true, Paid: true,
+		panel := suggestionPanel{Owner: true, Enabled: true, Automatic: true, AutoAvailable: true, Paid: true, CanUndo: true,
 			SourceRepository: suggestionRepository, SourcePace: "pace-slow",
 			Items: []suggestionView{
 				{State: "ready", Preview: suggestionPreview{URL: "https://preview.example.test/", EN: copyText, DA: copyText}},
@@ -55,7 +55,7 @@ func TestSuggestionEligibilityApplicationSettingsComeFromTheFile(t *testing.T) {
 		if hidden.SourceLink() != "" || hidden.SourcePlan(lang) != "" || hidden.SourceRepository == panel.SourceRepository || hidden.SourcePace == panel.SourcePace {
 			t.Fatal("the machine view exposed the registration")
 		}
-		panel.Owner = false
+		panel.Owner, panel.CanUndo = false, false
 		operator := renderApplicationChoices(t, "work-suggestions", triagePageData{pageData: pageData{Lang: lang}, Suggestions: panel})
 		if !strings.Contains(operator, link) || strings.Contains(operator, "<form") {
 			t.Fatal("the operator should see the file and no controls")

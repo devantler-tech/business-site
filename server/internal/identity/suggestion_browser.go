@@ -15,6 +15,7 @@ type suggestionPanel struct {
 	Automatic, AutoAvailable, AutoStopped bool
 	AutoPaused                            bool
 	SourceRepository, SourcePace          string
+	CanUndo                               bool // an agent can only change a website that we still host
 	Focus                                 int64
 	Event                                 int64
 	Items                                 []suggestionView

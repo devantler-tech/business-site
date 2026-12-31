@@ -25,6 +25,7 @@ type suggestionOrder struct {
 	repository, tier                  string
 	declaredAuto                      bool
 	paid, enabled, automatic, stopped bool
+	hosted                            bool
 	event                             int64
 }
 
@@ -41,7 +42,8 @@ func readSuggestionOrder(ctx context.Context, db queryRower, project, client str
  coalesce((SELECT max(e.seq) FROM portal_suggestion_events e WHERE e.project=q.id),0),
  public.portal_automatic_consent(q.id,q.client_id) IS NOT NULL,
  coalesce(declaration.source_repository,''),coalesce(declaration.source_pace,''),coalesce(declaration.source_automatic,false),
- coalesce((SELECT state='auto-stopped' FROM portal_suggestion_events e WHERE e.project=q.id AND e.feature IS NULL ORDER BY seq DESC LIMIT 1),false)
+ coalesce((SELECT state='auto-stopped' FROM portal_suggestion_events e WHERE e.project=q.id AND e.feature IS NULL ORDER BY seq DESC LIMIT 1),false),
+ `+currentlyBilling+`
  FROM portal_orders o JOIN portal_requests q ON (q.id,q.client_id)=(o.request_id,o.client_id)
  LEFT JOIN LATERAL (SELECT source_repository,source_pace,source_automatic FROM portal_suggestion_events
     WHERE project=q.id AND source_repository IS NOT NULL ORDER BY seq DESC LIMIT 1) declaration ON true
@@ -50,7 +52,7 @@ func readSuggestionOrder(ctx context.Context, db queryRower, project, client str
  WHERE o.request_id=$1 AND ($2='' OR o.client_id=$2)
  AND NOT EXISTS (SELECT 1 FROM portal_project_archives a WHERE a.request_id=q.id)
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_archives a WHERE a.workspace_id=q.client_id)
- AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings s WHERE s.workspace_id=q.client_id AND s.closed_at IS NOT NULL)`, project, client).Scan(&o.id, &o.client, &o.product, &o.lang, &o.paid, &o.enabled, &o.event, &o.automatic, &o.repository, &o.tier, &o.declaredAuto, &o.stopped)
+ AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings s WHERE s.workspace_id=q.client_id AND s.closed_at IS NOT NULL)`, project, client).Scan(&o.id, &o.client, &o.product, &o.lang, &o.paid, &o.enabled, &o.event, &o.automatic, &o.repository, &o.tier, &o.declaredAuto, &o.stopped, &o.hosted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, errAnswerOutdated
 	}
@@ -92,6 +94,7 @@ func (s *Foundation) suggestionsAt(ctx context.Context, p Principal, project str
 		return panel, err
 	}
 	panel.Paid, panel.Enabled, panel.Event = o.paid, o.enabled, o.event
+	panel.CanUndo = panel.Owner && o.hosted
 	panel.AutoAvailable = s.automaticReady(ctx)
 	panel.Automatic = panel.AutoAvailable && o.enabled && o.automatic
 	panel.AutoStopped = o.stopped
