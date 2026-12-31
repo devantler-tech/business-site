@@ -84,6 +84,16 @@ func fileAnswer(content string) map[string]any {
 		"content": base64.StdEncoding.EncodeToString([]byte(content)) + "\n"}
 }
 
+// RoundTrip serves a started response in full, even if the caller cancels during it.
+func (g *github) RoundTrip(r *http.Request) (*http.Response, error) {
+	if err := r.Context().Err(); err != nil {
+		return nil, err
+	}
+	response := httptest.NewRecorder()
+	g.ServeHTTP(response, r)
+	return response.Result(), nil
+}
+
 func (g *github) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	sent := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	status, answer := http.StatusNotFound, any(map[string]any{})
@@ -255,16 +265,20 @@ func TestSettingsRefusesAnotherAnswerThanTheFile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			g, app := newGitHub(t)
 			change(g)
-			content, found, err := app.Settings(t.Context(), connected)
-			if !errors.Is(err, StepFile) || found || content != nil || g.fileReads != 1 || g.revocations != 1 {
-				t.Fatalf("got %q, %t, %v, %d reads, %d revoked", content, found, err, g.fileReads, g.revocations)
-			}
+			g.requireRejectedFile(app.Settings(t.Context(), connected))
 		})
 	}
 	g, app := newGitHub(t)
 	g.file = fileAnswer(strings.Repeat("a", maxSettings))
 	if content, _, err := app.Settings(t.Context(), connected); err != nil || len(content) != maxSettings {
 		t.Errorf("the largest allowed file: got %d bytes, %v", len(content), err)
+	}
+}
+
+func (g *github) requireRejectedFile(content []byte, found bool, err error) {
+	g.t.Helper()
+	if !errors.Is(err, StepFile) || found || content != nil || g.fileReads != 1 || g.revocations != 1 {
+		g.t.Fatalf("got %q, %t, %v, %d reads, %d revoked", content, found, err, g.fileReads, g.revocations)
 	}
 }
 
@@ -281,6 +295,19 @@ func TestSettingsEndsTheTokenAfterTheCallerGaveUp(t *testing.T) {
 			if content, _, err := app.Settings(ctx, connected); err == nil || content != nil || g.revocations != 1 {
 				t.Fatalf("got %q, %v, %d revoked", content, err, g.revocations)
 			}
+		})
+	}
+}
+
+func TestSettingsDiscardsACompletedReadAfterCancellation(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusNotFound} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			g, app := newGitHub(t)
+			app.http.Transport = g
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			g.fileStatus, g.onFile = status, stop
+			g.requireRejectedFile(app.Settings(ctx, connected))
 		})
 	}
 }

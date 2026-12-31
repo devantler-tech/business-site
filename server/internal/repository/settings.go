@@ -90,6 +90,8 @@ func (a *App) Settings(ctx context.Context, connected Connection) (content []byt
 	defer func() {
 		if !a.revoke(ctx, given.Token) {
 			content, found, err = nil, false, StepRevoke
+		} else if err == nil && ctx.Err() != nil {
+			content, found, err = nil, false, StepFile
 		}
 	}()
 	if err != nil || status != http.StatusCreated || !given.onlySettings(connected) {
