@@ -61,13 +61,25 @@ test('the portal sells exactly the published add-ons at the published prices', (
   assert.deepEqual(catalogue.addons, JSON.parse(JSON.stringify(standardAddons)));
 });
 
-test('the delivery guide links every website add-on to instructions or an issue', () => {
-  const rows = readFileSync(new URL('../server/DELIVERY.md', import.meta.url), 'utf8').split('\n');
+function checkWebsiteAddonLinks(read) {
+  const text = read(new URL('../server/WEBSITE-ADDONS.md', import.meta.url), 'utf8');
+  assert.ok(text.trim(), 'Empty website add-on reference');
+  const rows = text.split('\n');
   for (const { id, offerings } of catalogue.addons) {
     if (!offerings.includes('website')) continue;
     const row = rows.find(line => line.startsWith(`| \`${id}\` `));
     assert.ok(row?.includes('](') || row?.includes(']['), `Missing delivery link for ${id}`);
   }
+}
+
+test('the public code reference links every website add-on to instructions or an issue', () => {
+  checkWebsiteAddonLinks(readFileSync);
+});
+
+test('website add-on checks reject unreadable, empty and incomplete references', () => {
+  assert.throws(() => checkWebsiteAddonLinks(() => { throw new Error('read failed'); }), /read failed/);
+  assert.throws(() => checkWebsiteAddonLinks(() => ''), /Empty website add-on reference/);
+  assert.throws(() => checkWebsiteAddonLinks(() => '# Only a title'), /Missing delivery link/);
 });
 
 // cspell:words månedens højeste niveau

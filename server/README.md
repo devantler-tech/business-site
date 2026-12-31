@@ -332,7 +332,7 @@ operator audit trail follow their own deadlines.
 
 ### Weekly business numbers
 
-The weekly business review needs to know where customers drop out (#1835). The exclusive
+The exclusive
 one-shot `--weekly-numbers` mode takes the same connection options as the retention purge and
 prints totals for the last seven full days in Denmark and the seven before them: the name, the
 last week, the week before. `requests-waiting` and `offers-waiting` are snapshots at each

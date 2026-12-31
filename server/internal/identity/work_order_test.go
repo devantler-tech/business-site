@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// measuredHour is the proposed floor: 4, 12 and 24 hours a month for the paces.
+// measuredHour exercises the allowance boundaries independently of the live setting.
 var measuredHour = workSettings{hourDKK: 100}
 
 var paceNetMinor = map[string]int64{"slow": 40000, "medium": 120000, "fast": 240000}
