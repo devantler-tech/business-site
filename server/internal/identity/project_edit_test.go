@@ -66,6 +66,11 @@ func TestWorkReviewProjectEditReplacesPendingOffer(t *testing.T) {
 	form.Set("title", "Lille butik")
 	form.Set("brief", "Vis vores udvalg.\r\nVis priserne.")
 	form.Set("product", "website")
+	// While sharing is paused, nobody withdraws the offer through an edit either.
+	acceptanceFlags(t, b, true, true, true, true, false, true)
+	postProjectEdit(t, b, form, http.StatusServiceUnavailable)
+	acceptanceFlags(t, b, true, true, true, true, true, true)
+	// Nothing was saved, so the same form still fits.
 	postProjectEdit(t, b, form, http.StatusSeeOther)
 	changed := cloneValues(form)
 	changed.Set("title", "Stale title")

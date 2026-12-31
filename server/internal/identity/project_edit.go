@@ -76,8 +76,9 @@ func (b *browser) editOperatorProject(w http.ResponseWriter, r *http.Request) {
 		defer rollbackProposalWrite(ctx, tx)
 		p := actor.principal
 		var outcome string
+		nonce := secret()
 		err = tx.QueryRow(ctx, "SELECT public.portal_edit_project($1,$2,$3,$4::uuid,$5,$6,$7,$8,$9,$10,$11)",
-			id, p.issuer, p.subject, p.membershipIncarnation, seen, title, event, strings.TrimSpace(name), description, kind, secret()).Scan(&outcome)
+			id, p.issuer, p.subject, p.membershipIncarnation, seen, title, event, strings.TrimSpace(name), description, kind, nonce).Scan(&outcome)
 		if err != nil {
 			return nil, err
 		}
@@ -88,7 +89,13 @@ func (b *browser) editOperatorProject(w http.ResponseWriter, r *http.Request) {
 		default:
 			return nil, errOperatorInput
 		}
-		if !b.operatorMutationAllowed(ctx, tx) {
+		// Editing an open offer also withdraws it. That is sharing, which has a setting of its own.
+		var withdrawn bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_proposal_visibility
+ WHERE request_id=$1 AND submission_key=$2)`, id, nonce).Scan(&withdrawn); err != nil {
+			return nil, err
+		}
+		if !b.operatorMutationAllowed(ctx, tx) || withdrawn && !b.foundation.sharingReady(ctx) {
 			return nil, ErrDenied
 		}
 		return nil, tx.Commit(ctx)
