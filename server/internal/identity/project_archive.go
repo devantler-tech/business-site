@@ -66,8 +66,11 @@ func (b *browser) loadProjectActions(ctx context.Context, p Principal, page *tri
 	page.ProjectAction = &a
 	if row.InboxClosed() {
 		items, _, err := b.inspectProjects(ctx, b.foundation.pool, p, []string{row.ID}, "")
-		if err != nil || len(items) != 1 {
+		if err != nil {
 			return errTriageStorage
+		}
+		if len(items) == 0 {
+			return pgx.ErrNoRows
 		}
 		page.Deletion = &items[0]
 	}

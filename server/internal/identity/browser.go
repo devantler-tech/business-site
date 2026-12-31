@@ -1233,7 +1233,7 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind == "appointment-booking-error" {
 		path = "/portal/appointments/new"
 	}
-	if kind == "triage-invalid" || kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" {
+	if kind == "triage-invalid" || kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" || kind == "project-delete-error" {
 		path = operatorRequestInbox
 	}
 	if kind == "proposal-ordered" || kind == "pace-review-conflict" || kind == "delivery-window-unavailable" {

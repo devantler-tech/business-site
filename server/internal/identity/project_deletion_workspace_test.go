@@ -21,6 +21,7 @@ var projectBackupWarning = map[string]string{
 func closedWorkspaceWithProject(t *testing.T) *browserFixture {
 	t.Helper()
 	b := newOperatorBrowserFixture(t)
+	triageFlags(t, b, true, true, true)
 	owner := migrationDB(t)
 	fixtureExec(t, owner, `INSERT INTO portal_workspaces(id) VALUES('closed-bakery');
  INSERT INTO portal_workspace_settings(workspace_id,closed_at) VALUES('closed-bakery','2026-03-01 10:00:00Z');
@@ -157,6 +158,7 @@ func TestWorkReviewProjectDeletionExpiredQuote(t *testing.T) {
 	check("records")
 	deletionState(t, p, b.pool, "booking")
 	fixtureExec(t, owner, `UPDATE portal_appointment_revisions SET held_until=now()-interval '1 hour'`)
+	fixtureExec(t, owner, `DELETE FROM portal_project_archives`)
 	check("eligible")
 	token := deletionState(t, p, b.pool, "eligible")
 	tx := beginFixtureTransaction(ctx, t, b.pool)
@@ -171,7 +173,7 @@ func TestWorkReviewProjectDeletionExpiredQuote(t *testing.T) {
 }
 
 // An older closed customer may have requests without a separate archive
-// record. The original workspace purge removes them in its own function.
+// record. The review still binds every request to its snapshot.
 func TestRetentionProjectDeletionLegacyWorkspace(t *testing.T) {
 	b := closedWorkspaceWithProject(t)
 	assertLog := captureProjectDeletions(t, b)

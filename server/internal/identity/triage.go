@@ -509,6 +509,10 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	}
 	if id != "" {
 		if err = b.loadProjectActions(r.Context(), p, &page); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				http.NotFound(w, r)
+				return
+			}
 			b.triageError(w, r, err)
 			return
 		}

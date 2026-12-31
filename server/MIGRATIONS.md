@@ -1324,8 +1324,9 @@ projects or customers that still need attention. Retain the audit log.
 ## v164 deletes a closed project after confirmation
 
 Apply after v163. There is no data rewrite. Verify the migration owner and
-runtime grants on the portal database. The web role calls `portal_project_delete_state`
-and `portal_delete_project`. Only the owner can inspect the inventory, snapshot,
+runtime grants on the portal database. The web role calls `portal_project_delete_preview`
+for a read-only review. The write path calls `portal_project_delete_state`
+and `portal_delete_project` under lock. Only the owner can inspect the inventory, snapshot,
 bookkeeping date and service history directly. No new table grant is needed.
 
 Without the protected deletion journal, the portal checks and commits the

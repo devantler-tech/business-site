@@ -203,6 +203,14 @@ func TestWorkLeaseStorageProjectDeletionCompanyOrders(t *testing.T) {
 			deletionState(t, p, b.pool, "payment")
 			fixtureExec(t, db, `UPDATE portal_company_stripe_checkouts SET state='paid',paid_at=clock_timestamp()`)
 			mixedCompanyLedger(t, db, p)
+			fixtureExec(t, db, `INSERT INTO portal_company_stripe_checkout_intents(order_id,purpose,attempt,stripe_key,selection,expected_minor)
+ VALUES($1,'monthly',1,$2,'{}',5000)`, order, "portal-company-"+secret())
+			fixtureExec(t, db, `INSERT INTO portal_company_stripe_checkouts(session_id,order_id,purpose,attempt,expires_at,state,subscription_id,paid_at)
+ VALUES('cs_test_monthly',$1,'monthly',1,now(),'paid','sub_monthly',now())`, order)
+			deletionState(t, p, b.pool, "payment")
+			fixtureExec(t, db, `UPDATE portal_company_stripe_checkouts SET cancel_at=now()+interval '1 day' WHERE purpose='monthly'`)
+			deletionState(t, p, b.pool, "payment")
+			fixtureExec(t, db, `UPDATE portal_company_stripe_checkouts SET state='processing', paid_at=NULL, cancel_at=now()-interval '1 day' WHERE purpose='monthly'`)
 		}
 		token := deletionState(t, p, b.pool, "eligible")
 		if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error { return p.delete(t.Context(), tx, token) }); err != nil {

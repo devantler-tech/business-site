@@ -46,6 +46,7 @@ func TestWorkReviewProjectDeletionOneDecision(t *testing.T) {
 		v.Del("confirm")
 		v.Set("action", "review")
 		text := post(200)
+		expectText(t, text, `href="/portal/operator/requests?lang=da" lang="da"`)
 		expectText(t, text, "&lt;b&gt;Old garden&lt;/b&gt;", "Blue workshop", "cannot be undone", "files 0", "bookings 0")
 		match := regexp.MustCompile(`name="confirm" value="([a-f0-9]{64})"`).FindStringSubmatch(text)
 		if len(match) != 2 || strings.Contains(text, "<b>Old garden</b>") || strings.Contains(text, projectBackupWarning["en"]) {
@@ -117,6 +118,7 @@ func TestWorkReviewProjectDeletionOnlyOperator(t *testing.T) {
 	}
 }
 
+// cspell:words projekterne
 func TestRetentionProjectDeletionWithoutJournal(t *testing.T) {
 	for _, batch := range []struct {
 		lang string
@@ -158,9 +160,11 @@ func TestRetentionProjectDeletionWithoutJournal(t *testing.T) {
 				t.Fatal("missing operator evidence", err)
 			}
 			assertLog(batch.ids...)
-			if status, _, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL); status != http.StatusBadRequest {
+			status, retry, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL)
+			if status != http.StatusBadRequest {
 				t.Fatal("repeat confirmation", status)
 			}
+			expectText(t, retry, "/operator/requests?lang="+batch.lang+"&amp;state=closed", auditLabel(batch.lang, "Check the projects again.", "Tjek projekterne igen."))
 			assertLog(batch.ids...)
 		})
 	}
