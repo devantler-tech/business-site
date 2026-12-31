@@ -386,7 +386,7 @@ func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 		return s.contactVerificationReady(ctx)
 	case path == reviewInvitationPreferencesPath || path == operatorReviewEmailOptOutPath:
 		return s.reviewInvitationPreferencesReady(ctx)
-	case path == "/portal/operator/requests" || strings.HasPrefix(path, "/portal/operator/requests/"):
+	case path == "/portal/operator/requests" || path == "/portal/operator/projects/new" || strings.HasPrefix(path, "/portal/operator/requests/"):
 		if !s.triageReady(ctx) {
 			return false
 		}
@@ -556,6 +556,8 @@ func (b *browser) routes() (*routeTable, error) {
 	}
 	routes.handle(operatorAudience, "POST /portal/operator/requests/archive", b.archiveProjects)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/delete", b.removeProjects)
+	routes.handle(operatorAudience, "GET /portal/operator/projects/new", b.newOperatorProject)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/edit", b.editOperatorProject)
 	routes.handle(operatorAudience, "GET /portal/operator/requests", b.triageList)
 	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}", b.triageDetail)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-periods", b.submitHostingPeriod)

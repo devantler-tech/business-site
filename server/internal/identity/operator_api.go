@@ -221,7 +221,7 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 		enabled = b.foundation.projectProgressReady
 	case startProjectAction:
 		enabled = b.foundation.requestsReady
-	case markAskedKindAction, countAskedKindAction:
+	case markAskedKindAction, countAskedKindAction, "projects.edit", "projects.new":
 		enabled = b.foundation.triageReady
 	case hostingNoticeViewAction, hostingDecisionAction, hostingOutcomeAction, hostingStatementAction,
 		hostingToldAction, hostingComplaintAction:
@@ -293,7 +293,12 @@ func (b *browser) beginOperatorWrite(ctx context.Context, bound *operatorAuthori
 func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		worker := isWorkerAction(route.action)
-		status, result := b.operatorCall(r, route.action, func(ctx context.Context, _ string) ([]byte, error) {
+		action := route.action
+		if action == "workspaces.rename" && strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") &&
+			r.ParseForm() == nil && r.PostForm.Has("revision") {
+			action = editWorkspaceAction
+		}
+		status, result := b.operatorCall(r, action, func(ctx context.Context, _ string) ([]byte, error) {
 			if worker && r.URL.RawQuery != "" {
 				return nil, errOperatorInput
 			}

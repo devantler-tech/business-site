@@ -5,11 +5,12 @@
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content" id="main" tabindex="-1">
     {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}{{template `request-inbox-query` .}}">{{if .OfferFilter}}{{$.Words "Back to filtered requests" "Tilbage til resultater"}}{{else if .Search}}{{$.Words "Back to search results" "Tilbage til søgning"}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
-    {{if .Review}}{{template "delete-projects" .}}{{else if .Results}}{{template "project-results" .}}{{else if .Ending}}{{template "operator-ending" .}}{{else}}
+    {{if .Review}}{{template "delete-projects" .}}{{else if .NewProject}}{{template "project-customer" .}}{{else if .Results}}{{template "project-results" .}}{{else if .Ending}}{{template "operator-ending" .}}{{else}}
     <div class="operator-heading">
       <div>
         <h1>{{.Title}}</h1>
-        {{if .Intro}}<p>{{.Intro}}</p>{{end}}
+        {{if .Intro}}<p>{{.Intro}}</p>{{end}}{{if .ProjectList}}
+        <a class="button" href="{{root}}/operator/projects/new?lang={{.Lang}}">{{.Words "New project" "Nyt projekt"}}</a>{{end}}
       </div>
     </div>
 {{- $draft := .LatestOfferDraftForReview -}}
@@ -582,6 +583,9 @@
   </dl>
 </details>
 {{- end}}{{end}}
+{{- if and (not $.OfferOrdered) (index $.Requests 0).Inbox.OperatorRevision (ne .RequestRevision (index $.Requests 0).Revision)}}
+<p>{{$.Words "The project has changed. Save a new proposal before sharing." "Projektet er ændret. Gem en ny version af tilbuddet, før du deler det."}}</p>
+{{- else -}}
 {{- if and $.SharingEnabled (not $.OfferOrdered) (not $.Cancelled) (index $.HostingEndMissing .Version) (not (index $.Visibility.Shared .Version))}}
 <p>{{$.Words "This offer lacks the standard text on how hosting ends. The terms say that the offer states our notice. Add it to the deliverables before you share the offer:" "Tilbuddet mangler standardteksten om, hvordan hostingen ophører. Vilkårene siger, at tilbuddet oplyser vores varsel. Tilføj den under leverancer, før du deler tilbuddet:"}}</p>
 <blockquote>{{$.HostingEndText}}</blockquote>
@@ -600,7 +604,7 @@
   <form method="post" action="{{template `request-inbox` $}}/{{(index $.Requests 0).ID}}/proposal-visibility"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}">{{template "offer-inbox-context" $}}<input type="hidden" name="submission_key" value="{{$.SharingKey}}"><input type="hidden" name="expected_event" value="{{$.Visibility.Event}}"><input type="hidden" name="expected_proposal" value="{{$.ExpectedVersion}}"><input type="hidden" name="proposal_version" value="{{.Version}}"><input type="hidden" name="action" value="share"><button type="submit">{{if eq $.Lang `da`}}Del version {{.Version}} til gennemgang{{else}}Share version {{.Version}} for review{{end}}</button></form>
 </details>
   {{- end}}
-{{- end}}{{end}}{{if $earlier}}</details>{{end}}</article>
+{{- end}}{{end}}{{end}}{{if $earlier}}</details>{{end}}</article>
 {{else}}<p>{{if .Cancelled}}{{$.Words "No saved drafts." "Ingen gemte udkast."}}{{else if eq .Lang `da`}}Ingen gemte udkast endnu. Forbered det første ovenfor.{{else}}No saved drafts yet. Prepare the first above.{{end}}</p>{{end}}
 </div>{{end}}
 </div>
@@ -711,13 +715,13 @@
   </li>
   {{end}}
 </ul>
-{{if .SelectProjects}}<form id="close-projects" method="post" action="{{root}}/operator/requests/archive">
+{{if .SelectProjects}}<form class="operator-detail-bar" id="close-projects" method="post" action="{{root}}/operator/requests/archive">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <p>{{.Words "Customers won’t get an email." "Kunderne får ingen e-mail."}}</p>
   <button type="submit" name="action" value="close">{{.Words "Close selected projects" "Luk valgte projekter"}}</button>
 </form>{{end}}
-{{- if .SelectClosed}}<form id="delete-projects" method="post" action="{{root}}/operator/requests/delete">
+{{- if .SelectClosed}}<form class="operator-detail-bar" id="delete-projects" method="post" action="{{root}}/operator/requests/delete">
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   <input type="hidden" name="lang" value="{{.Lang}}">
   <button type="submit" name="action" value="review">{{.Words "Review selected projects for deletion" "Tjek valgte projekter før sletning"}}</button>
@@ -1221,8 +1225,10 @@
 {{end -}}
 
 {{define "project-actions"}}
-<section aria-labelledby="project-actions-title">
+<section class="operator-panel operator-workspace-form" aria-labelledby="project-actions-title">
   <h2 id="project-actions-title">{{.Words "Manage project" "Administrer projekt"}}</h2>
+  {{if .EditProject}}{{template "edit-project" .}}
+  {{else}}<a href="{{template `request-inbox-query` .}}&amp;edit=project#edit-project">{{.Words "Edit project" "Rediger projekt"}}</a>{{end}}
   {{with .ProjectAction}}
   {{if eq .Result "cancelled"}}<p>{{.Message $.Lang}}</p>
   {{else if and .Result (ne .Result "reopen")}}
@@ -1287,4 +1293,54 @@
   </form>
   {{else if not .Deleted}}<p>{{.Words "Nothing was deleted. Select only projects that can be deleted." "Intet er slettet. Vælg kun projekter, der kan slettes."}}</p>{{end}}
   <a href="{{root}}/operator/requests?lang={{.Lang}}&amp;state=closed">{{.Words "Back to closed projects" "Tilbage til lukkede projekter"}}</a>
+{{end -}}
+
+{{define "project-customer"}}
+<h1>{{.Title}}</h1>
+{{if .ProjectCustomers}}
+<form class="operator-form" method="get" action="{{root}}/operator/customers">
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  <input type="hidden" name="view" value="start-project">
+  <label for="project-customer">{{.Words "Choose a customer" "Vælg en kunde"}}</label>
+  <select id="project-customer" name="workspace" required>
+    <option value="">{{.Words "Choose a customer" "Vælg en kunde"}}</option>
+    {{range .ProjectCustomers}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+  </select>
+  <button type="submit">{{.Words "Continue" "Fortsæt"}}</button>
+</form>
+{{else}}<p>{{.Words "Create a customer first." "Opret først en kunde."}}</p>{{end}}
+<a href="{{root}}/operator/customers?view=new&amp;lang={{.Lang}}">{{.Words "New customer" "Ny kunde"}}</a>
+{{end -}}
+
+{{define "edit-project"}}{{/* cspell:words titlen Projekttype trækker ændrede */}}
+<form method="post" class="operator-form" action="{{root}}/operator/requests/{{.ProjectAction.ID}}/edit" aria-labelledby="edit-project">
+  <h3 id="edit-project" tabindex="-1">{{.Words "Edit project" "Rediger projekt"}}</h3>
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  {{with index .Requests 0}}
+  <input type="hidden" name="revision" value="{{.Revision}}">
+  <input type="hidden" name="title_version" value="{{.Inbox.TitleVersion}}">
+  <input type="hidden" name="offer_event" value="{{.Inbox.OfferEvent}}">
+  <label for="edit-title">{{$.Words "Title" "Titel"}}</label>
+  <input id="edit-title" name="title" value="{{.Title}}" maxlength="120" required>
+  {{if .Inbox.Accepted}}
+  <p>{{$.Words "Only the title can change. The customer has accepted a proposal." "Du kan kun ændre titlen. Kunden har accepteret et tilbud."}}</p>
+  {{else}}
+  <label for="edit-brief">{{$.Words "Description" "Beskrivelse"}}</label>
+  <textarea id="edit-brief" name="brief" rows="6" maxlength="1200" required>{{.Brief}}</textarea>
+  <label for="edit-product">{{$.Words "Project type" "Projekttype"}}</label>
+  <select name="product" id="edit-product" required>
+    <option value="website"{{if eq .Product "website"}} selected{{end}}>{{$.Words "Website" "Hjemmeside"}}</option>
+    <option value="app"{{if eq .Product "app"}} selected{{end}}>{{$.Words "Web app" "Webapp"}}</option>
+    <option value="service"{{if eq .Product "service"}} selected{{end}}>{{$.Words "Service or integration" "Service eller integration"}}</option>
+    <option value="other"{{if eq .Product "other"}} selected{{end}}>{{$.Words "Other" "Andet"}}</option>
+  </select>
+  {{if .Inbox.OfferEvent}}<p>{{$.Words "Saving changes withdraws any open proposal. Send a new proposal for the updated project." "Når du gemmer ændringer, trækker vi et eventuelt åbent tilbud tilbage. Send et nyt tilbud til det ændrede projekt."}}</p>{{end}}
+  {{end}}
+  {{end}}
+  <div class="operator-actions">
+    <button type="submit">{{.Words "Save changes" "Gem ændringer"}}</button>
+    <a href="{{template `request-inbox-query` .}}">{{.Words "Cancel" "Annuller"}}</a>
+  </div>
+</form>
 {{end -}}

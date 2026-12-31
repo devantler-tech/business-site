@@ -149,6 +149,9 @@
 {{else if eq .Kind `project-repository-refused`}}{{/* cspell:words kundes skriv navnet bruger */}}
 <p role="alert">{{$.Words `Enter the name of a repository in devantler-tech that no other customer’s project uses.` `Skriv navnet på et repository i devantler-tech, som ingen anden kundes projekt bruger.`}}</p>
 <a class="button" href="{{root}}/operator/requests/{{.RequestID}}?lang={{.Lang}}#project-repository">{{$.Words `Back to the project` `Tilbage til projektet`}}</a>
+{{else if eq .Kind `project-edit-error`}}{{/* cspell:words Ændringerne */}}
+<p role="alert">{{$.Words `Changes were not saved. Open the project again and check the latest details.` `Ændringerne blev ikke gemt. Åbn projektet igen, og tjek de nyeste oplysninger.`}}</p>
+<a href="{{root}}/operator/requests?lang={{.Lang}}">{{$.Words `Back to projects` `Tilbage til projekter`}}</a>
 {{else if eq .Kind `project-progress-conflict`}}
 <p role="alert">{{$.Words `Open the request to see the current project status.` `Åbn forespørgslen for at se projektets aktuelle status.`}}</p>
 <a class="button" href="{{root}}/operator/requests/{{.RequestID}}?lang={{.Lang}}#project-progress">{{$.Words `Open request` `Åbn forespørgslen`}}</a>

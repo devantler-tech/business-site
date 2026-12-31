@@ -79,9 +79,9 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 	switch view {
 	case "new":
 		page.View = view
-		page.Title, page.Intro = "New workspace", ""
+		page.Title, page.Intro = "New customer", ""
 		if page.Lang == "da" {
-			page.Title = "Nyt arbejdsområde"
+			page.Title = "Ny kunde"
 		}
 		return nil
 	case "closed":

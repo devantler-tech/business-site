@@ -299,7 +299,7 @@ func (f agentFact) text(lang string) string {
 	case "brief":
 		line = words("Project started", "Projekt oprettet")
 	case "revision":
-		line = words("The customer changed the request", "Kunden ændrede forespørgslen")
+		line = words("Request updated", "Forespørgsel ændret")
 	case "order":
 		line = words("Order received", "Bestilling modtaget")
 	case "task":

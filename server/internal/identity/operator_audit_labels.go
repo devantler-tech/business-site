@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words genåbn genåbnet projekter
+// cspell:words genåbn genåbnet projekter Rediger Projekttype ændring
 
 // cspell:words bygger løst markér retur besked klage
 
@@ -24,6 +24,7 @@ var auditWorkspaceActions = []string{
 	"company.enter", "company.leave",
 	"workspaces.create", "workspaces.rename", "workspaces.delete", "workspaces.purge",
 	archiveWorkspaceAction, reopenWorkspaceAction, "workspaces.archived", "workspaces.reopened",
+	editWorkspaceAction, "workspaces.contact", "workspaces.invoice-email",
 	linkBillingContactAction, recordReturnedEmailAction, handleReturnedEmailAction,
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
@@ -32,6 +33,7 @@ var auditOfferActions = []string{auditOfferDraft, auditOfferShare, auditOfferWit
 
 var auditRequestActions = append([]string{
 	"projects.close", "projects.reopen", "projects.archive",
+	"projects.edit", "projects.title", "projects.description", "projects.kind", "projects.withdraw",
 	markAskedKindAction, startProjectAction, agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
 }, auditOfferActions...)
 
@@ -160,11 +162,20 @@ var auditActions = map[string][2]string{
 	"projects.archive":          {"Manage projects", "Administrer projekter"},
 	"projects.delete":           {"Delete project", "Slet projekt"},
 	"projects.remove":           {"Review project deletion", "Tjek sletning af projekter"},
+	"projects.new":              {"Choose customer for project", "Vælg kunde til projekt"},
+	"projects.edit":             {"Edit project", "Rediger projekt"},
+	"projects.title":            {"Project title changed", "Projektets titel ændret"},
+	"projects.description":      {"Project description changed", "Projektets beskrivelse ændret"},
+	"projects.kind":             {"Project type changed", "Projekttype ændret"},
+	"projects.withdraw":         {"Proposal withdrawn after edit", "Tilbud trukket tilbage efter ændring"},
 	"workspaces.delete":         {"End workspace access", "Fjern adgang til arbejdsområde"},
 	"workspaces.list":           {"List workspaces", "Vis arbejdsområder"},
 	"workspaces.members.list":   {"View workspace members", "Se medlemmer af arbejdsområde"},
 	"workspaces.purge":          {"Delete closed workspace", "Slet lukket arbejdsområde"},
 	"workspaces.rename":         {"Rename workspace", "Omdøb arbejdsområde"},
+	editWorkspaceAction:         {"Edit customer", "Ret kunde"},
+	"workspaces.contact":        {"Change contact details", "Ret kontaktoplysninger"},
+	"workspaces.invoice-email":  {"Change invoice email", "Ret mail til fakturaer"},
 	startProjectAction:          {"Start project for customer", "Start projekt for kunde"},
 	markAskedKindAction:         {"Mark the kind a request asks for", "Markér, hvad en forespørgsel handler om"},
 	countAskedKindAction:        {"Count a question about something we don’t build", "Tæl et spørgsmål om noget, vi ikke bygger"},

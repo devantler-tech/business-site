@@ -846,6 +846,8 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + agentCalls,
 	"EXECUTE ON FUNCTION " + archiveCalls,
 	"EXECUTE ON FUNCTION " + deletionCalls,
+	"EXECUTE ON FUNCTION " + editCalls,
+	"SELECT ON portal_project_titles",
 	"SELECT ON " + archiveTables,
 	"EXECUTE ON FUNCTION " + paceReleaseFunctions,
 	"EXECUTE ON FUNCTION " + orderWorkStartFunction,
@@ -935,7 +937,10 @@ var workLeaseFunctions = []string{
 
 // Cleanup helpers have the same privilege rules but do not participate
 // in lease eligibility. The queue checks only its actual read set.
-var ownerOnlyFunctions = slices.Concat(workLeaseFunctions, deletionInternals)
+var ownerOnlyFunctions = slices.Concat(workLeaseFunctions, deletionInternals, []string{
+	"public.portal_project_inventory_v163()",
+	"public.portal_require_revision_author()",
+})
 
 // errRuntimeRole hides which eligibility condition a named web role failed.
 var errRuntimeRole = errors.New("runtime role is not eligible")
@@ -1037,7 +1042,7 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(beforeArchives(), archiveMigration(), projectDeletionSchema)
+	return append(beforeArchives(), archiveMigration(), projectDeletionSchema, editMigration())
 }
 
 func beforeArchives() []string {
@@ -1152,6 +1157,8 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION " + agentCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + archiveCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + deletionCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + editCalls + " FROM " + grantee,
+		"REVOKE ALL ON portal_project_titles FROM " + grantee,
 		"REVOKE ALL ON " + archiveTables + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReleaseFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + orderWorkStartFunction + " FROM " + grantee,

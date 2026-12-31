@@ -35,6 +35,7 @@ type triageListQuery struct {
 	OfferFilter string
 	Cursor      string
 	ClosedOnly  bool
+	EditProject bool
 }
 
 func (b *browser) submittedInboxQuery(w http.ResponseWriter, r *http.Request) (triageListQuery, bool) {
@@ -120,18 +121,22 @@ func encodeTriageCursor(d projectRequest) string {
 }
 
 type operatorInboxStatus struct {
-	Archived       bool
-	Workspace      string
-	Reported       string // Contact name and company provided by the customer.
-	Stage          requestStage
-	Draft          bool
-	SharingOpen    bool
-	DecisionsOpen  bool
-	ReviewDelivery bool
-	Internal       bool // the company's own workspace
-	NeedsSchedule  bool // the shared hosting offer cannot be ordered yet
-	NewCustomer    bool // opened the workspace without an invitation and has no order yet
-	NeedsAnswer    bool // had a problem or a question after the delivery
+	OperatorRevision bool
+	TitleVersion     int
+	OfferEvent       int
+	Accepted         bool
+	Archived         bool
+	Workspace        string
+	Reported         string // Contact name and company provided by the customer.
+	Stage            requestStage
+	Draft            bool
+	SharingOpen      bool
+	DecisionsOpen    bool
+	ReviewDelivery   bool
+	Internal         bool // the company's own workspace
+	NeedsSchedule    bool // the shared hosting offer cannot be ordered yet
+	NewCustomer      bool // opened the workspace without an invitation and has no order yet
+	NeedsAnswer      bool // had a problem or a question after the delivery
 	// Something we don't build yet, as the operator marked it.
 	AskedKind askedKind
 }
@@ -215,6 +220,10 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,
  CASE WHEN $3='' THEN '' ELSE `+requestDisplayBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
+ r.operator_incarnation IS NOT NULL,
+ CASE WHEN $15 THEN coalesce((SELECT max(t.version) FROM public.portal_project_titles t WHERE t.request_id=q.id),0) ELSE 0 END,
+ CASE WHEN $15 THEN coalesce((SELECT max(x.event) FROM portal_proposal_visibility x WHERE x.request_id=q.id),0) ELSE 0 END,
+ $15 AND (o.id IS NOT NULL OR EXISTS (SELECT 1 FROM portal_proposal_acceptances a WHERE a.request_id=q.id)),
  inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,`+newCustomer("q.client_id")+`,`+openProjectFeedback+`,
  COALESCE((SELECT k.kind FROM portal_asked_kinds k WHERE (k.id,k.client_id)=(q.id,q.client_id)),''),COALESCE(q.language,''),
  concat_ws(' · ',nullif(contact.name,''),nullif(contact.company,'')),inbox.archived
@@ -248,7 +257,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
    EXISTS (SELECT 1 FROM public.portal_project_handoff_candidate(q.id,q.client_id,$1,$2,NULLIF($7,'')::uuid))
   ELSE false END)
  ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit,
-		p.membershipIncarnation, reported, sharing, acceptance, filter.Search, filter.OfferFilter, operatorWorkspace, filter.ClosedOnly)
+		p.membershipIncarnation, reported, sharing, acceptance, filter.Search, filter.OfferFilter, operatorWorkspace, filter.ClosedOnly, filter.EditProject)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -302,6 +311,9 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	if id != "" {
 		// On a detail route the cursor is only the position to return to.
 		cursor = triageCursor{}
+		// Read the edit versions with the displayed fields in one snapshot.
+		// A later proposal must not change the ordinary request record.
+		filter.EditProject = !b.agentView && p.viewer == nil && q.Get("edit") == "project"
 	}
 	if correction != nil {
 		filter = correction.filters
@@ -503,6 +515,9 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		if err = b.loadProjectActions(r.Context(), p, &page); err != nil {
 			b.triageError(w, r, err)
 			return
+		}
+		if page.ProjectAction != nil && page.EditProject {
+			page.LanguageURL += "&edit=project#edit-project"
 		}
 	}
 	if correction != nil {
@@ -722,6 +737,8 @@ type triagePageData struct {
 	InboxStops []inboxStop
 	triageListQuery
 	ProjectList       bool
+	NewProject        bool
+	ProjectCustomers  []workspaceView
 	SelectProjects    bool
 	FilterUnavailable bool
 	SignUpOpen        bool

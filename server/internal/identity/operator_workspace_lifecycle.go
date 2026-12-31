@@ -70,6 +70,9 @@ func workspaceDisplayName(ctx context.Context, query queryRower, workspace strin
 }
 
 func (b *browser) renameCustomerWorkspace(ctx context.Context, r *http.Request) (any, error) {
+	if actor := humanOperatorAuthority(ctx); actor != nil && actor.action == editWorkspaceAction {
+		return b.editWorkspace(ctx, r, actor)
+	}
 	var input struct {
 		Workspace string `json:"workspace"`
 		Name      string `json:"name"`
