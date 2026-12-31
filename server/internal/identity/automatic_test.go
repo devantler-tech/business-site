@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestWorkLeaseAutomaticChoice(t *testing.T) {
+func TestAutomaticLeaseChoice(t *testing.T) {
 	r, p := newSuggestion(t)
 	ctx := t.Context()
 	panel := suggestionState(t, r, p)
@@ -66,7 +66,7 @@ func TestWorkLeaseAutomaticChoice(t *testing.T) {
 	}
 }
 
-func TestWorkReviewAutomaticAsksWithoutAssessment(t *testing.T) {
+func TestAutomaticReviewAsksWithoutAssessment(t *testing.T) {
 	r, p := newSuggestion(t)
 	enableAutomatic(t, r, p)
 	l := buildSuggestion(t, r)
@@ -79,7 +79,7 @@ func TestWorkReviewAutomaticAsksWithoutAssessment(t *testing.T) {
 	r.idle(t, "needs manual answer")
 }
 
-func TestWorkLeaseDeliveryAutomaticEvidence(t *testing.T) {
+func TestAutomaticLeaseDeliveryEvidence(t *testing.T) {
 	r, p := newSuggestion(t)
 	enableAutomatic(t, r, p)
 	automaticBuild(t, r, "intro")
@@ -111,7 +111,7 @@ func TestWorkLeaseDeliveryAutomaticEvidence(t *testing.T) {
 	}
 }
 
-func TestWorkLeaseAutomaticLosesAuthority(t *testing.T) {
+func TestAutomaticLeaseLosesAuthority(t *testing.T) {
 	for label, sql := range map[string]string{
 		"removed": `UPDATE portal_memberships SET revoked=true WHERE incarnation=(SELECT member FROM portal_suggestion_events WHERE state='auto-on')`,
 		"ended":   `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())-interval '1 month','stripe' FROM portal_orders`,
@@ -138,7 +138,7 @@ func TestWorkLeaseAutomaticLosesAuthority(t *testing.T) {
 	}
 }
 
-func TestWorkLeaseAutomaticUndoAfterNewerChange(t *testing.T) {
+func TestAutomaticLeaseUndoAfterNewerChange(t *testing.T) {
 	r, p := newSuggestion(t)
 	first := automaticSuggestion(t, r, p)
 	second := publishAutomatic(t, r, p, "contrast")
@@ -201,7 +201,7 @@ func checkUndoScope(t *testing.T, r *reportFixture, p Principal, event int64) {
 	}
 }
 
-func TestWorkLeaseAutomaticUndoRefusesManual(t *testing.T) {
+func TestAutomaticLeaseUndoRefusesManual(t *testing.T) {
 	r, p := newSuggestion(t)
 	event := readySuggestion(t, r, p)
 	suggestionChoice(t, r, p, event, "accept", "")
@@ -214,7 +214,7 @@ func TestWorkLeaseAutomaticUndoRefusesManual(t *testing.T) {
 	}
 }
 
-func TestWorkLeaseAutomaticUndoRespectsNewConsent(t *testing.T) {
+func TestAutomaticLeaseUndoRespectsNewConsent(t *testing.T) {
 	r, p := newSuggestion(t)
 	first := automaticSuggestion(t, r, p)
 	panel := suggestionState(t, r, p)

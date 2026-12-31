@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestWorkApprovalAutomaticPublishingConsent(t *testing.T) {
+func TestAutomaticApprovalPublishingConsent(t *testing.T) {
 	r, p := newSuggestion(t)
 	b := r.browserFixture
 	setEligibilityFlags(t, b, automaticFlags())
@@ -90,7 +90,7 @@ func TestAnAutomaticPreviewWaitsForPermissionToEndBeforeAsking(t *testing.T) {
 	}
 }
 
-func TestWorkLeaseDeliveryAutomaticEmailAndUndo(t *testing.T) {
+func TestAutomaticLeaseDeliveryEmailAndUndo(t *testing.T) {
 	for lang, phrase := range map[string][]string{
 		"en": {"A suggestion went live automatically", "A shortcut to the menu.", "Undo", "An agent needs to undo the change."},
 		"da": {"Et forslag er offentliggjort automatisk", "En genvej til menuen.", "Fortryd", "En agent skal fortryde ændringen."},

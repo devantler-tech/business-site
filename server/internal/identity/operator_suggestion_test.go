@@ -9,7 +9,7 @@ import (
 	"github.com/devantler-tech/business-site/server/internal/workerapi"
 )
 
-func TestWorkLeaseSuggestionKeepsTheWorkspacePrivate(t *testing.T) {
+func TestSuggestionLeaseKeepsTheWorkspacePrivate(t *testing.T) {
 	lease := &workLease{Class: workFeature, Request: proposalRequestID, Task: otherFixtureRequest, Client: "private-workspace"}
 	if strings.Contains(workerFixtureJSON(t, workerLeaseResponse(lease)), `"suggestion"`) {
 		t.Fatal("an ordinary Pace lease must not include suggestion data")
@@ -27,7 +27,7 @@ func TestWorkLeaseSuggestionKeepsTheWorkspacePrivate(t *testing.T) {
 	}
 }
 
-func TestWorkLeaseOnlyAcceptsAPreviewOnPausedRelease(t *testing.T) {
+func TestSuggestionLeaseOnlyAcceptsAPreviewOnPausedRelease(t *testing.T) {
 	decode := func(outcome, fields string) (workRelease, error) {
 		body := `{"key":"` + proposalRequestID + `","event":0,"fence":8,"note":"Saved","outcome":"` + outcome + `"` + fields + `}`
 		r := httptest.NewRequest(http.MethodPost, "/work/v1/release", strings.NewReader(body))

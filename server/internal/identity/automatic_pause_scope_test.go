@@ -2,7 +2,7 @@ package identity
 
 import "testing"
 
-func TestWorkLeaseAutomaticPausePreservesConsent(t *testing.T) {
+func TestAutomaticLeasePausePreservesConsent(t *testing.T) {
 	for _, scope := range []string{"project", "customer", "all"} {
 		t.Run(scope, func(t *testing.T) {
 			r, p := newSuggestion(t)

@@ -9,7 +9,7 @@ import (
 
 // A fictional month uses Slow at 400 DKK net. Discovery has a two
 // hour ceiling and must also fit inside the four hour total.
-func TestWorkFundingSuggestionUsesOnlyRemainingHalf(t *testing.T) {
+func TestSuggestionFundingUsesOnlyRemainingHalf(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	r.idle(t, "initial discovery")

@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestWorkLeaseClaimPreviewKeepsItsAuthority(t *testing.T) {
+func TestSuggestionLeaseClaimPreviewKeepsItsAuthority(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	held := buildSuggestion(t, r)
@@ -42,7 +42,7 @@ func TestWorkLeaseClaimPreviewKeepsItsAuthority(t *testing.T) {
 	}
 }
 
-func TestWorkLeaseClaimPreviewKeepsItsSponsor(t *testing.T) {
+func TestSuggestionLeaseClaimPreviewKeepsItsSponsor(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	held := buildSuggestion(t, r)

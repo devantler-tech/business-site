@@ -69,7 +69,7 @@ func TestASuggestionGetsOneReminder(t *testing.T) {
 	}
 }
 
-func TestRetentionSuggestionEmailStopsWithTheProject(t *testing.T) {
+func TestSuggestionRetentionEmailStopsWithTheProject(t *testing.T) {
 	for _, outcome := range []string{"refuse", "expiry", "revoked", "unpaid"} {
 		t.Run(outcome, func(t *testing.T) {
 			r, p, seen, send := suggestionMailFixture(t, "da")

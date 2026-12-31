@@ -2,7 +2,7 @@ package identity
 
 import "testing"
 
-func TestWorkLeaseAutomaticLinkBeyondFirstPage(t *testing.T) {
+func TestAutomaticLeaseLinkBeyondFirstPage(t *testing.T) {
 	r, p := newSuggestion(t)
 	live := automaticSuggestion(t, r, p)
 	fixtureExec(t, r.owner, `WITH history AS (

@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestRetentionSuggestionWorkspaceArchive(t *testing.T) {
+func TestSuggestionRetentionWorkspaceArchive(t *testing.T) {
 	r, p := newSuggestion(t)
 	event := readySuggestion(t, r, p)
 	finishSuggestionOrder(t, r)
