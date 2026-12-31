@@ -76,10 +76,15 @@ func (b *browser) inspectProjects(ctx context.Context, db cleanupQuery, p Princi
 		_, _ = hash.Write([]byte("manual:"))
 	}
 	for _, project := range projects {
-		if project.Token == "" {
+		binding := project.Token
+		if workspace != "" && project.Reason == "not-closed" && !workspaceRequestsOnly(projects) {
+			// The workspace's own deletion removes a request that nobody closed or ordered.
+			binding = "not-closed:" + project.ID
+		}
+		if binding == "" {
 			return projects, "", nil
 		}
-		_, _ = hash.Write([]byte(project.Token))
+		_, _ = hash.Write([]byte(binding))
 	}
 	return projects, hex.EncodeToString(hash.Sum(nil)), nil
 }

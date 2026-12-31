@@ -126,7 +126,6 @@ const paymentAttentionRows = `WITH orders AS (
   (SELECT e.source FROM ` + effectiveOrderEnds + ` e WHERE e.order_id=o.id) AS source
  FROM portal_orders o JOIN portal_requests q ON q.id=o.request_id` + requestLatestRevision + `
  WHERE o.collection IN ('card','invoice') AND NOT o.company_test_checkout AND ($4='' OR o.request_id=$4)
-  AND ($4<>'' OR NOT ` + projectArchived + `)
   AND EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($3='' OR m.incarnation::text=$3))
 ), ` + returnedCardMoney + `, attention AS (
  SELECT 'refund' AS kind,o.*,''::text AS reference,''::text AS period,p.held-coalesce(o.owed_minor,0) AS minor,'dkk'::text AS currency,p.last>o.withdrawn_at AS after_withdrawal,p.disputed,
