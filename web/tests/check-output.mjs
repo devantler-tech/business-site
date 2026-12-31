@@ -20,6 +20,7 @@ const websiteOffer = enabled && process.env.FEATURE_WEBSITE_OFFER_PAGE === "true
 const hostingOffer = websiteOffer && process.env.FEATURE_HOSTING_OFFER_PAGE === "true";
 const enquiries = { ...serviceEnquiries, hosting: hostingEnquiry };
 const githubOrganizationProfile = "https://github.com/devantler-tech";
+const githubHost = new URL(githubOrganizationProfile).hostname;
 const founderLinkedInProfile = "https://www.linkedin.com/in/nikolai-emil-damm-14a786150/";
 /** @type {{ addons: { id: string, price: number }[] }} What the portal sells, and for how much. */
 const { addons: soldAddons } = JSON.parse(await readFile(new URL("../../server/internal/identity/offerings.json", import.meta.url), "utf8"));
@@ -118,8 +119,8 @@ for (const [path, locale, title] of pages) {
     assert.ok(html.includes('href="/" lang="en"') && html.includes('href="/da/" lang="da"'));
     assert.doesNotMatch(html, /Family project|family member|Familieprojekt|familiemedlem|Wedding App/);
     const publicHosts = elementsIn(document, "a").map(link => new URL(attributeOf(link, "href") ?? "", "https://devantler.tech").hostname);
-    assert.ok(!publicHosts.some(host => host === "github.com" || host.endsWith(".github.com")), "Home has no visible GitHub links");
-    assert.doesNotMatch(readerText(html), /github\.com/i, "Home has no visible GitHub address");
+    assert.ok(!publicHosts.some(host => host === githubHost || host.endsWith(`.${githubHost}`)), "Home has no visible GitHub links");
+    assert.ok(!readerText(html).toLowerCase().includes(githubHost), "Home has no visible GitHub address");
     assert.equal(/mailto:|CVR|46830385/.test(html),process.env.FEATURE_COMPANY_IDENTITY === "true", "company disclosure follows the declared build profile");
     assert.ok(html.includes(`href="${founderLinkedInProfile}"`));
     assert.ok(html.includes("<picture") && html.includes('type="image/avif"') && html.includes('type="image/webp"'));
