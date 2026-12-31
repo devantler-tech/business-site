@@ -498,6 +498,15 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 					page.LanguageURL += "&draft=running#offer-editor-title"
 				}
 			}
+			if page.GeneratedOK && b.foundation.hostingIntakeReady(r.Context()) {
+				page.TakeoverSizes = takeoverChoices(page.Lang)
+				if id, ok := strings.CutPrefix(q.Get("draft"), "takeover-"); ok {
+					if draft, ok := takeoverProposal(rows[0], id, rows[0].offerLanguage(page.Lang), b.foundation.usesPaceOffer()); ok {
+						page.TakeoverSize, page.Takeover = id, &draft
+						page.LanguageURL += "&draft=takeover-" + id + "#offer-editor-title"
+					}
+				}
+			}
 			if rows[0].Closed == nil && page.CanEditOffer() {
 				page.AgentDraft, err = b.foundation.latestAgentOfferDraft(r.Context(), p, id, rows[0].Revision)
 				if err != nil {
@@ -861,6 +870,9 @@ type triagePageData struct {
 	AgentDraft           *projectProposal
 	UseAgentDraft        bool
 	Running              *projectProposal // the draft for an application that already runs
+	TakeoverSizes        []takeoverChoice // offered while customers can hand in a project they have
+	TakeoverSize         string
+	Takeover             *projectProposal // the draft for taking over a project of that size
 	OfferCorrection      *offerCorrection
 	ExpectedVersion      int
 	ReviewVersion        int
