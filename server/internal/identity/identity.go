@@ -115,6 +115,7 @@ func (b *Broker) verifiedToken(ctx context.Context, raw, nonce string) (*oidc.ID
 
 // Foundation has no in-memory identity/entitlement authority. New defaults off.
 type Foundation struct {
+	readSupport           func(*SupportConfig) bool
 	pool                  *pgxpool.Pool
 	broker                *Broker
 	flags                 *openfeature.Client
