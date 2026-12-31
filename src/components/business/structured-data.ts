@@ -3,7 +3,7 @@ import { serviceAreas } from './customer-scope.ts';
 import type { FaqEntry } from './faq-copy.ts';
 import company from '../../data/company.json' with { type: 'json' };
 
-// schema.org data for the home page: the business, its fixed VAT-inclusive prices and
+// schema.org data for the home page: the site, the business, its fixed VAT-inclusive prices and
 // the visible buyer questions. Callers pass the page's own offer data, so prices are
 // never copied here. No postal address: the address belongs only on the company page,
 // so the business is an Organization, not a LocalBusiness type, which expects one.
@@ -46,6 +46,7 @@ const jsonLd = (graph: readonly object[]) =>
 export function homeStructuredData(input: HomeStructuredInput): string {
   const url = homeUrl(input.locale);
   const absolute = (path: string) => new URL(path, origin).href;
+  const website = { '@type': 'WebSite', name: company.name, url: `${origin}/` };
   const business = {
     '@type': 'Organization',
     '@id': businessId,
@@ -93,7 +94,7 @@ export function homeStructuredData(input: HomeStructuredInput): string {
       acceptedAnswer: { '@type': 'Answer', text: entry.answer },
     })),
   }] : [];
-  return jsonLd([business, ...faq]);
+  return jsonLd([business, website, ...faq]);
 }
 
 export type ServicePage = {

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { launchBrowser } from "../../scripts/browser.mjs";
 import { statisticsReleased } from "../../scripts/visitor-privacy.mjs";
 import { consentStorageKey, statisticsConsentCopy, statisticsRetentionMonths, trackerAttributes } from "../../src/components/business/visitor-statistics.ts";
+import { checkMobilePricing, measureMobilePricing, mobilePricingViewport, scrollOneScreen } from "./mobile-pricing.mjs";
 import { outputRoot } from "./site-output-fixture.mjs";
 
 // The consent behaviour of a built statistics page, in a real browser. Every request to the
@@ -74,47 +75,28 @@ async function visitor() {
     await banner.getByRole("button", { name }).click();
   };
   /** Scroll one screen and let the page answer the scroll event. */
-  const scrollDown = () => page.evaluate(() => new Promise(resolve => {
-    window.scrollTo({ top: window.innerHeight, behavior: "instant" });
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
-  }));
+  const scrollDown = () => scrollOneScreen(page);
   return { context, page, requests, open, runs, started, stored, banner, answer, scrollDown };
 }
 
 async function checkMobilePriceVisibility() {
-  const viewport = { width: 390, height: 844 };
   const screenshotDirectory = process.env.STATISTICS_CONSENT_SCREENSHOT_DIR;
   if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
   const views = [];
 
   for (const locale of ["en", "da"]) {
     for (const colorScheme of ["light", "dark"]) {
-      const { context, page, requests, open, stored, banner, scrollDown } = await visitor();
+      const { context, page, requests, open, stored, banner } = await visitor();
       const label = `${locale}-${colorScheme}`;
       try {
-        await page.setViewportSize(viewport);
+        await page.setViewportSize(mobilePricingViewport);
         await page.emulateMedia({ colorScheme });
         await open(locale === "da" ? "/da/" : "/");
-        await page.evaluate(async () => { await document.fonts.ready; });
-        await scrollDown();
-        await banner.waitFor({ state: "visible" });
-        await page.locator("#services-title").evaluate((/** @type {HTMLElement} */ title) => {
-          title.scrollIntoView({ block: "start", behavior: "instant" });
-        });
-
-        const [prompt, price, close, yes, no] = await Promise.all([
-          banner.boundingBox(),
-          page.locator('[data-offer="website"] .price').boundingBox(),
-          banner.locator("[data-statistics-close]").boundingBox(),
-          banner.locator('[data-statistics-choice="yes"]').boundingBox(),
-          banner.locator('[data-statistics-choice="no"]').boundingBox(),
-        ]);
-        assert.ok(prompt && price && close && yes && no, `${label}: price and consent controls have boxes`);
-        const screen = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight, theme: document.documentElement.dataset.theme }));
-        const fits = await banner.evaluate((/** @type {HTMLElement} */ element) => element.scrollHeight <= element.clientHeight);
-        console.log(`${label}: viewport ${screen.width}×${screen.height}px, prompt ${prompt.width}×${prompt.height}px, price bottom ${price.y + price.height}px`);
+        const view = await measureMobilePricing(page, banner);
+        const { screen, prompt, price } = view;
+        console.log(`${label} ${JSON.stringify({ screen, prompt, price })}`);
         if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, `statistics-pricing-${label}.png`) });
-        views.push({ label, colorScheme, screen, prompt, price, close, yes, no, fits });
+        views.push({ label, colorScheme, view });
         assert.deepEqual(requests, [], `${label}: reading prices sends no statistics request`);
         assert.equal(await stored(), null, `${label}: nobody made a choice`);
       } finally {
@@ -124,17 +106,7 @@ async function checkMobilePriceVisibility() {
   }
 
   // Capture all four views before checking the geometry, so a baseline can be compared too.
-  for (const { label, colorScheme, screen, prompt, price, close, yes, no, fits } of views) {
-    assert.deepEqual(screen, { ...viewport, theme: colorScheme }, label);
-    assert.ok(prompt.y >= 0 && Math.abs(prompt.y + prompt.height - screen.height) <= 1, `${label}: the prompt sits at the bottom of the viewport`);
-    assert.ok(prompt.height <= screen.height * .28, `${label}: the prompt covers at most 28% of the viewport`);
-    assert.ok(fits, `${label}: the prompt contents fit without scrolling`);
-    assert.ok(price.y >= 0 && price.y + price.height <= prompt.y, `${label}: the website price is clear of the prompt`);
-    assert.ok(close.width >= 44 && close.height >= 44, `${label}: the close control has a 44px touch target`);
-    assert.deepEqual([yes.width, yes.height], [no.width, no.height], `${label}: the choices have equal sizes`);
-    assert.ok(yes.width >= 48 && yes.height >= 48, `${label}: both choices have 48px touch targets`);
-    assert.ok(yes.x < no.x && yes.y === no.y, `${label}: both choices fit on one row in the original order`);
-  }
+  for (const { label, colorScheme, view } of views) checkMobilePricing(view, colorScheme, label);
 }
 
 let checks = 0;

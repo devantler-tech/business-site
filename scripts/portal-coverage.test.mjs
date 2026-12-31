@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { load } from "js-yaml";
-import { selectFamilies } from "./identity-cohorts.mjs";
 import { collect } from "./portal-coverage.mjs";
 
 const { jobs } = load(readFileSync(".github/workflows/ci.yaml", "utf8"));
 const matrix = jobs["test-portal-flows"];
-const runners = ["identity", ...matrix.strategy.matrix.cohort];
+const runners = [{ cohort: "identity", batch: 0 }, ...matrix.strategy.matrix.include];
+const shardCount = 36;
 const env = { GITHUB_SHA: "a".repeat(40), GITHUB_RUN_ID: "43", GITHUB_RUN_ATTEMPT: "2" };
 const prefix = `portal-${env.GITHUB_SHA}-43-2-`;
 const pr = "github.event_name == 'pull_request'";
@@ -45,16 +45,7 @@ test("even a documentation PR requires complete coverage with read-only jobs", (
   assert.match(report.steps.at(-2).run, /^node \.\.\/scripts\/portal-coverage.mjs\ngo tool cover -func=coverage.out /);
 });
 
-const examples = {
-  core: "TestRuntime", commerce: "TestOrder", payments: "TestPaid", projects: "TestProgress",
-  statements: "TestAChange", "requests-appointments": "TestRequest", work: "TestWorkApproval",
-  "work-reviews": "TestWorkReview", leases: "TestWorkLeaseRenewal", "lease-claims": "TestWorkLeaseClaim",
-  suggestions: "TestSuggestionReview", "suggestion-leases": "TestSuggestionLease",
-  "automatic-suggestions": "TestAutomaticLease",
-  private: "TestPrivate", agreements: "TestProposal", retention: "TestRetention", operator: "TestOperatorDirectory",
-  "operator-inbox": "TestOperatorInbox", "contact-migration": "TestContact", journeys: "TestCustomerHome",
-  broker: "TestBroker", "project-lifecycle": "TestHosting",
-};
+const testName = shard => `TestRuntime${String(shard).padStart(2, "0")}`;
 const profile = "mode: atomic\nexample.test/p.go:1.1,2.2 1 1\nexample.test/p.go:3.1,4.2 2 0\n";
 const events = rows => [{ Action: "start" }, ...rows, { Action: "pass" }]
   .map(row => JSON.stringify({ Package: "example.test", ...row })).join("\n") + "\n";
@@ -67,21 +58,18 @@ function fixture(t) {
     files[name] = join(dir, name);
     writeFileSync(files[name], data, { flag: "wx" });
   };
-  for (const runner of runners) {
-    const dir = join(root, prefix + runner);
+  for (const { cohort, batch } of runners) {
+    const dir = join(root, prefix + cohort);
     mkdirSync(dir);
-    const steps = runner === "identity" ? jobs["test-portal-identity"].steps :
-      matrix.steps.filter(step => step.if === "matrix.cohort == '" + runner + "'");
-    for (const step of steps) {
-      const group = step.run?.match(/-coverprofile=coverage-([a-z-]+)\.out/)?.[1];
-      if (!group) continue;
-      const Test = examples[group];
-      put(dir, "test-" + group + ".jsonl", events([{ Action: "run", Test }, { Action: "pass", Test }]));
-      put(dir, "coverage-" + group + ".out", profile);
+    for (let shard = batch * 4 + 1; shard <= (batch + 1) * 4; shard++) {
+      const Test = testName(shard);
+      put(dir, `test-${shard}.jsonl`, events([{ Action: "run", Test }, { Action: "pass", Test }]));
+      put(dir, `coverage-${shard}.out`, profile);
     }
-    if (runner === "identity") {
+    if (cohort === "identity") {
       put(dir, "portal-shape.out", profile);
-      put(dir, "test-inventory.jsonl", events(Object.values(examples).map(Output => ({ Action: "output", Output }))));
+      const inventory = Array.from({ length: shardCount }, (_, index) => ({ Action: "output", Output: testName(index + 1) }));
+      put(dir, "test-inventory.jsonl", events(inventory));
     }
   }
   return { root, files };
@@ -89,27 +77,27 @@ function fixture(t) {
 
 test("all groups contribute once, excluding reference initialization hits", t => {
   const { root } = fixture(t);
-  assert.equal(collect(root, env), profile.replace(" 1 1\n", " 1 " + selectFamilies([]).length + "\n"));
+  assert.equal(collect(root, env), profile.replace(" 1 1\n", ` 1 ${shardCount}\n`));
 });
 
 for (const [label, mutate] of [
   ["missing runner", (f, root) => rmSync(join(root, prefix + "flows"), { recursive: true })],
-  ["missing group", f => { rmSync(f["test-leases.jsonl"]); rmSync(f["coverage-leases.out"]); }],
-  ["duplicate group", (f, root) => copyFileSync(f["coverage-core.out"], join(root, prefix + "access", "coverage-core.out"))],
-  ["repeated test", f => writeFileSync(f["test-core.jsonl"], events(["run", "pass", "run", "pass"].map(Action => ({ Action, Test: "TestRuntime" }))))],
-  ["failed test", f => writeFileSync(f["test-core.jsonl"], events([{ Action: "run", Test: "TestRuntime" }, { Action: "fail", Test: "TestRuntime" }]))],
-  ["missing test", f => writeFileSync(f["test-core.jsonl"], events([]))],
-  ["missing profile", f => rmSync(f["coverage-core.out"])],
+  ["missing shard", f => { rmSync(f["test-5.jsonl"]); rmSync(f["coverage-5.out"]); }],
+  ["duplicate shard", (f, root) => copyFileSync(f["coverage-1.out"], join(root, prefix + "access", "coverage-1.out"))],
+  ["repeated test", f => writeFileSync(f["test-1.jsonl"], events(["run", "pass", "run", "pass"].map(Action => ({ Action, Test: testName(1) }))))],
+  ["failed test", f => writeFileSync(f["test-1.jsonl"], events([{ Action: "run", Test: testName(1) }, { Action: "fail", Test: testName(1) }]))],
+  ["missing test", f => writeFileSync(f["test-1.jsonl"], events([]))],
+  ["missing profile", f => rmSync(f["coverage-1.out"])],
   ["missing reference", f => rmSync(f["portal-shape.out"])],
   ["same missing block everywhere", f => {
-    for (const group of selectFamilies([])) writeFileSync(f["coverage-" + group + ".out"], profile.slice(0, profile.lastIndexOf("example.test")));
+    for (let shard = 1; shard <= shardCount; shard++) writeFileSync(f[`coverage-${shard}.out`], profile.slice(0, profile.lastIndexOf("example.test")));
   }],
-  ["one truncated profile", f => writeFileSync(f["coverage-core.out"], profile.slice(0, profile.lastIndexOf("example.test")))],
-  ["unsafe counter", f => writeFileSync(f["coverage-core.out"], profile.replace(" 2 0", " 2 9007199254740992"))],
-  ["wrong mode", f => writeFileSync(f["coverage-core.out"], profile.replace("atomic", "set"))],
-  ["foreign block", f => writeFileSync(f["coverage-core.out"], profile.replace("p.go", "q.go"))],
-  ["changed statement count", f => writeFileSync(f["coverage-core.out"], profile.replace(" 2 0", " 1 0"))],
-  ["duplicate block", f => writeFileSync(f["coverage-core.out"], profile.replace("3.1,4.2", "1.1,2.2"))],
+  ["one truncated profile", f => writeFileSync(f["coverage-1.out"], profile.slice(0, profile.lastIndexOf("example.test")))],
+  ["unsafe counter", f => writeFileSync(f["coverage-1.out"], profile.replace(" 2 0", " 2 9007199254740992"))],
+  ["wrong mode", f => writeFileSync(f["coverage-1.out"], profile.replace("atomic", "set"))],
+  ["foreign block", f => writeFileSync(f["coverage-1.out"], profile.replace("p.go", "q.go"))],
+  ["changed statement count", f => writeFileSync(f["coverage-1.out"], profile.replace(" 2 0", " 1 0"))],
+  ["duplicate block", f => writeFileSync(f["coverage-1.out"], profile.replace("3.1,4.2", "1.1,2.2"))],
   ["earlier attempt", (f, root) => renameSync(join(root, prefix + "orders"), join(root, prefix.replace("-2-", "-1-") + "orders"))],
 ]) test("coverage refuses " + label, t => {
   const { root, files } = fixture(t);
