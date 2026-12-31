@@ -2,8 +2,6 @@ import readings from 'virtual:journal-reading'
 import { business } from '#lib/business.server.ts'
 import { offerInquiryCopy } from '../../../src/components/business/offer-inquiry-copy'
 import { formatDkk, launchSetupOf } from '../../../src/components/business/business-copy'
-import { costFaq } from '../../../src/components/business/faq-copy'
-import { isVisible, serviceAnswersFrom } from '../../../src/data/schedule.mjs'
 
 export interface PublishedPrice {
   starting: string
@@ -42,11 +40,6 @@ export function publishedOfferOf (locale: 'en' | 'da', id: 'website' | 'app' | '
       launchNote: business.launchNote(locale)
     }
   }
-}
-
-/** The answers about cost on the pages about web apps and integrations, or nothing before their time. */
-export function costAnswersOf (locale: 'en' | 'da', id: 'app' | 'service'): ReturnType<typeof costFaq> | null {
-  return isVisible(serviceAnswersFrom) ? costFaq(locale, id, business.launchOffered) : null
 }
 
 /** The post that helps a buyer decide, in the page's language. It is missing until its time. */
