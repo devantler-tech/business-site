@@ -4,6 +4,7 @@
 //
 // Usage: PLATFORM=<platform checkout> WEBSITE=<website starter with its packages installed> \
 //   node scripts/check-signed-in-portal.mjs <portal version>
+//   node scripts/check-signed-in-portal.mjs --candidate-digest sha256:<64 lowercase hex characters>
 // cspell:words addext axllent Acreateserial chromewebdata configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
 // cspell:words adgangskode cykelværksted Dans Dansker Linket værkstedet
 // cspell:words ændring åbningstider bager brød disken Exif ferie forbi klokken nyheder
@@ -19,13 +20,14 @@ import { load } from "js-yaml";
 import { chromium } from "playwright-core";
 import { readYaml } from "./repository-checks.mjs";
 import { containerGroupDisclosureFixture } from "./runtime-disclosure-fixture.mjs";
+import { resolvePortalImage } from "./signed-in-portal-image.mjs";
+
+const { image: portalImage, label: portalLabel } = resolvePortalImage(process.argv.slice(2));
+const checkoutOnly = process.argv[2] === "--candidate-digest";
 
 const caddyImage = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0";
 const mailImage = "axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721";
 
-const work = mkdtempSync(path.join(tmpdir(), "signed-in-portal-"));
-const run = `signed-in-portal-${randomUUID().slice(0, 8)}`;
-const cleanup = [() => rmSync(work, { recursive: true, force: true })];
 const containers = {};
 const secret = () => `Aa1!${randomBytes(24).toString("hex")}`;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -68,10 +70,8 @@ const inbox = "https://inbox.example.invalid";
 // The portal asks the accounting service which company its key belongs to before it takes an invoice order.
 const accounting = "https://api.numina.app";
 const mailService = zitadel.zitadel.configmapConfig.DefaultInstance.SMTPConfiguration.SMTP.Host.split(":");
-const portalVersion = process.argv[2];
-assert.match(portalVersion ?? "", /^\d+\.\d+\.\d+$/, "name one released portal version");
 const images = {
-  portal: `ghcr.io/devantler-tech/business-site:${portalVersion}`,
+  portal: portalImage,
   zitadel: imageOf(zitadel.image),
   dex: imageOf(dex.image),
   database: `postgres:${database}`,
@@ -1126,7 +1126,7 @@ async function followsProject(office, page, request) {
   step("The operator publishes an update. The customer sees it on the order, with the agreed delivery date.");
 }
 
-async function closedAccount(browser, { api, customers, operator }, restart) {
+async function customerCheckout(browser, operator, restart) {
   const customer = { email: "clara.customer@example.com", name: "Clara Customer", password: secret() };
   const office = await visit(browser);
   await office.goto(`${portal}/sign-in?lang=en`);
@@ -1182,8 +1182,12 @@ async function closedAccount(browser, { api, customers, operator }, restart) {
     "Retrying the request gives the same receipt. Switching requests off hides it and closes intake. Restoring the setting brings the same receipt back.",
   );
   await placesOrder(session.page, customer, request);
-  await followsProject(office, session.page, request);
-  const back = await cannotSignIn(browser, session.page, customer, { api, customers });
+  return { office, page: session.page, customer, request };
+}
+
+async function closedAccount(browser, { api, customers }, { office, page, customer, request }) {
+  await followsProject(office, page, request);
+  const back = await cannotSignIn(browser, page, customer, { api, customers });
   await back.context().close();
 
   await (await until("the customer in the directory", () => findCustomer(office, customer.email))).click();
@@ -2228,9 +2232,15 @@ async function main() {
     args: [`--host-resolver-rules=MAP *.devantler.tech 127.0.0.1:${port}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
   });
   cleanup.unshift(() => browser.close());
-  await strangers(browser, await closedAccount(browser, setup, restart), restart);
+  const checkout = await customerCheckout(browser, setup.operator, restart);
+  if (!checkoutOnly) {
+    await strangers(browser, await closedAccount(browser, setup, checkout), restart);
+  }
 }
 
+const run = `signed-in-portal-${randomUUID().slice(0, 8)}`;
+const work = mkdtempSync(path.join(tmpdir(), "signed-in-portal-"));
+const cleanup = [() => rmSync(work, { recursive: true, force: true })];
 let failure;
 try {
   await main();
@@ -2271,7 +2281,7 @@ const summary = [
   ...(signUpClosed ? ["Production has sign-up switched off. This check switched it on, and off again.", ""] : []),
   `The sign-in proof lasted ${proof} seconds here, and lasts five minutes in production.`,
   "",
-  `Portal ${portalVersion}, sign-in service ${zitadel.image.tag.split("@")[0]},`,
+  `Portal ${portalLabel}, sign-in service ${zitadel.image.tag.split("@")[0]},`,
   `broker ${dex.image.tag.split("@")[0]}, PostgreSQL ${database}.`,
 ];
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join("\n")}\n`);

@@ -357,6 +357,7 @@ jobs:
           bash scripts/runtime-release-start.test.sh
           bash scripts/runtime-release-result.test.sh
           bash scripts/portal-release.test.sh
+          bash scripts/require-checkout-proof.test.sh
 
   # Tool installation and quality observers have no database dependency.
   test-portal-quality:

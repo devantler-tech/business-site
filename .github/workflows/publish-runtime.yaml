@@ -50,6 +50,11 @@ jobs:
           RELEASE_MODE: release
           RUNTIME_PUBLICATION_ENABLED: ${{ vars.RUNTIME_PUBLICATION_ENABLED }}
         run: bash scripts/admit-runtime-release.sh
+      - name: Verify that the admitted image passed the checkout gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_DIGEST: ${{ steps.admit.outputs.image-digest }}
+        run: bash scripts/require-checkout-proof.sh
       - name: Setup Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Authenticate only for registry reads

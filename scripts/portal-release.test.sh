@@ -4,20 +4,46 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.github/workflows"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+for caller in auto-release-runtime.yaml release-runtime.yaml; do
+  yq -o=json '.jobs' "$caller" | jq -e '
+    ."checkout-candidate".needs == "admit" and
+    ."checkout-candidate".name == "Checkout" and
+    ."checkout-candidate".uses == "./.github/workflows/check-signed-in-portal.yaml" and
+    ."checkout-candidate".permissions == {"actions":"read","contents":"read","packages":"read"} and
+    ."checkout-candidate".secrets == null and
+    (."checkout-candidate".if | contains("needs.admit.outputs.confirmed-attempt == github.run_attempt")) and
+    ."checkout-candidate".with.candidate == true and
+    ."checkout-candidate".with."candidate-digest" == "${{ needs.admit.outputs.image-digest }}" and
+    .release.needs == ["admit", "checkout-candidate"] and
+    (.release.if | contains("needs.checkout-candidate.result == '\''success'\''"))
+  ' >/dev/null
+done
 yq -o=json '.jobs.portal' publish-runtime.yaml | jq -e '
   .needs==["admit","verify"] and .uses=="$/.github/workflows/check-signed-in-portal.yaml" and
   .permissions=={"actions":"read","contents":"read","packages":"read"} and .with.version=="${{ needs.admit.outputs.version }}"
 ' >/dev/null
 yq -o=json '.' check-signed-in-portal.yaml | jq -e '
-  .on.workflow_call.inputs.version.required and .jobs.check.needs=="changes" and
+  .on.workflow_call.inputs.version.type=="string" and .on.workflow_call.inputs.candidate.type=="boolean" and
+  .on.workflow_call.inputs."candidate-digest".type=="string" and .jobs.check.needs=="changes" and
   (.jobs.check.if | contains("needs.changes.outputs.portal")) and
-  .jobs.check.steps[-1].env.VERSION=="${{ inputs.version }}"
+  .jobs.check.steps[-1].env.VERSION=="${{ inputs.version }}" and
+  .jobs.check.steps[-1].env.DIGEST=="${{ inputs.candidate-digest }}" and
+  .jobs.proof.name=="Proof ${{ inputs.candidate-digest }}" and
+  .jobs.proof.needs==["changes","check"] and
+  .jobs.proof.if=="${{ always() && !cancelled() && inputs.candidate }}" and
+  .jobs.proof.steps[0].env=={
+    "CHANGES":"${{ needs.changes.result }}",
+    "PORTAL":"${{ needs.changes.outputs.portal }}",
+    "CHECK":"${{ needs.check.result }}"
+  }
 ' >/dev/null
 yq -o=json '.' report-portal-failure.yaml | jq -e '
   (.on|keys)==["schedule"] and .permissions=={} and
   .jobs.report.permissions=={"issues":"write","actions":"read"} and (.jobs.report.steps|length)==1
 ' >/dev/null
 yq -r '.jobs.changes.steps[-1].run' check-signed-in-portal.yaml >"$work/range"
+yq -r '.jobs.check.steps[-1].run' check-signed-in-portal.yaml >"$work/walk"
+yq -r '.jobs.proof.steps[0].run' check-signed-in-portal.yaml >"$work/proof"
 yq -r '.jobs.report.steps[0].run' report-portal-failure.yaml >"$work/report"
 cd "$work"
 git init -q
@@ -54,6 +80,40 @@ if VERSION=2.0.0 bash -eo pipefail range; then exit 1; fi
 VERSION=1.0.1 GITHUB_REF=refs/tags/v1.0.1
 change portal-copy.ts
 range_is portal=true
+
+# The candidate checks the same range before a tag exists and never substitutes another image.
+(
+  digest="sha256:$(printf '%064d' 1)"
+  export CANDIDATE=true DIGEST="$digest" VERSION='' GITHUB_REF=refs/heads/main
+  range_is portal=true
+  git tag v1.0.1
+  change README.md
+  range_is ''
+  mkdir -p src/components/business
+  change src/components/business/legal-copy.ts
+  change README.md
+  range_is portal=true
+  if DIGEST=3.178.0 bash -eo pipefail range; then exit 1; fi
+  if GITHUB_SHA="$(git rev-parse HEAD^)" bash -eo pipefail range; then exit 1; fi
+  if VERSION=1.0.2 bash -eo pipefail range; then exit 1; fi
+
+  cat >node <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+[[ "$#" == 3 && "$1" == scripts/check-signed-in-portal.mjs && "$2" == --candidate-digest && "$3" == "$DIGEST" ]]
+exit "${WALK_RESULT:?}"
+MOCK
+  chmod +x node
+  export GITHUB_STEP_SUMMARY="$work/summary"
+  PATH="$work:$PATH" WALK_RESULT=0 bash -eo pipefail walk
+  if PATH="$work:$PATH" WALK_RESULT=17 bash -eo pipefail walk; then exit 1; else [[ "$?" == 17 ]]; fi
+  grep -q '^Candidate checkout walk: [0-9][0-9]* seconds$' "$GITHUB_STEP_SUMMARY"
+  CHANGES=success PORTAL=true CHECK=success bash -eo pipefail proof
+  CHANGES=success PORTAL='' CHECK=skipped bash -eo pipefail proof
+  if CHANGES=success PORTAL=true CHECK=failure bash -eo pipefail proof; then exit 1; fi
+  if CHANGES=success PORTAL=true CHECK=skipped bash -eo pipefail proof; then exit 1; fi
+  if CHANGES=failure PORTAL='' CHECK=skipped bash -eo pipefail proof; then exit 1; fi
+)
 
 # Reject unrelated runs and issue lookalikes. Update the same issue even after it was closed.
 export GITHUB_REPOSITORY=devantler-tech/business-site GITHUB_SERVER_URL=https://github.com
