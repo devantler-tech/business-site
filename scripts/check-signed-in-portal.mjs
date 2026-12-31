@@ -7,7 +7,7 @@
 // cspell:words addext axllent Acreateserial chromewebdata configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
 // cspell:words adgangskode cykelværksted Dans Dansker Linket værkstedet
 // cspell:words ændring åbningstider bager brød disken Exif ferie forbi klokken nyheder
-// cspell:words forespørgsel portalen tilbud accepteret bestilling mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery ændringsønske
+// cspell:words forespørgsel portalen tilbud accepteret bestilling mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery ændringsønske materialet
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
@@ -1601,7 +1601,7 @@ async function sendsMaterials({ page, request, email }, other) {
   await page.locator('.project-tabs [href="#hosted-website"]').click();
   await Promise.all([page.waitForEvent("load"), page.locator(`a[href*="/requests/${request}/materials"]`).click()]);
 
-  const business = "We bake bread for the neighbourhood.";
+  const business = "We bake bread for our town.";
   await page.fill("#materials-business", business);
   await page.fill("#materials-services", "Rye bread, 35 kr.");
   await page.fill("#materials-contact", "Example Street 1, 8000 Example City");
