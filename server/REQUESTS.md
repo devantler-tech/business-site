@@ -204,8 +204,14 @@ The operator approves a project, never a customer. While a project waits for an 
 page begins with **Who is asking?**: what we know about the customer, what is missing, and
 one text to copy with the customer and the project. Sharing the offer is the approval.
 
+The other answer is **Decline and email the customer** on the same page. It closes the project
+and queues one email in the customer's language (migration v175), which gives no reason and no
+promise. The email goes to a customer once. Reopening the project before it is sent stops it.
+An ordered project, one with an offer the customer can still accept, and a list of several
+projects are refused. Closing a project still sends nothing.
+
 [#2188](https://github.com/devantler-tech/business-site/issues/2188) tracks what is left:
-declining a project with an email, and the privacy text. The flag stays off until the
+the privacy text. The flag stays off until the
 maintainer has approved that text.
 
 ## Migration and verification
