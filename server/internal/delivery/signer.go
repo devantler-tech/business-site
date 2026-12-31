@@ -5,6 +5,7 @@ package delivery
 // cspell:words noscript
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"regexp"
@@ -151,41 +152,35 @@ func plain(text string) string { return strings.Join(strings.Fields(text), " ") 
 // visibleText leaves out what a visitor never sees. Words hidden by a style
 // sheet still count, so an acceptance test can't prove that something is visible.
 func visibleText(body []byte) string {
-	var text strings.Builder
-	tokens := html.NewTokenizer(strings.NewReader(string(body)))
-	hidden := ""
-	for {
-		switch tokens.Next() {
-		case html.ErrorToken:
-			return plain(text.String())
-		case html.StartTagToken:
-			name, _ := tokens.TagName()
-			if tag := string(name); hidden == "" && slices.Contains([]string{"head", "script", "style", "template", "noscript"}, tag) {
-				hidden = tag
-			}
-			text.WriteString(gap(string(name)))
-		case html.EndTagToken:
-			name, _ := tokens.TagName()
-			if string(name) == hidden {
-				hidden = ""
-			}
-			text.WriteString(gap(string(name)))
-		case html.SelfClosingTagToken:
-			name, _ := tokens.TagName()
-			text.WriteString(gap(string(name)))
-		case html.TextToken:
-			if hidden == "" {
-				text.Write(tokens.Text())
-			}
-		}
-	}
-}
-
-// gap keeps words in separate blocks apart, and leaves a word with part of it in
-// bold in one piece.
-func gap(tag string) string {
-	if slices.Contains([]string{"a", "abbr", "b", "em", "i", "mark", "small", "span", "strong", "sub", "sup", "u"}, tag) {
+	page, err := html.Parse(bytes.NewReader(body))
+	if err != nil {
 		return ""
 	}
-	return " "
+	var text strings.Builder
+	addVisible(&text, page)
+	return plain(text.String())
+}
+
+func addVisible(text *strings.Builder, node *html.Node) {
+	switch node.Type {
+	case html.TextNode:
+		text.WriteString(node.Data)
+		return
+	case html.ElementNode:
+		if slices.Contains([]string{"head", "script", "style", "template", "noscript"}, node.Data) ||
+			slices.ContainsFunc(node.Attr, func(a html.Attribute) bool { return a.Key == "hidden" }) {
+			return
+		}
+	}
+	// Words in separate blocks stay apart. A word with part of it in bold stays in one piece.
+	inline := slices.Contains([]string{"a", "abbr", "b", "em", "i", "mark", "small", "span", "strong", "sub", "sup", "u"}, node.Data)
+	if !inline {
+		text.WriteByte(' ')
+	}
+	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		addVisible(text, child)
+	}
+	if !inline {
+		text.WriteByte(' ')
+	}
 }

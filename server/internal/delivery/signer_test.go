@@ -219,6 +219,8 @@ func TestThePageMustShowWhatWasAskedFor(t *testing.T) {
 		{"wrong hours", strings.Replace(livePage, "17", "18", 1), Acceptance},
 		{"only in a script", `<body><script>Open every day from 7 to 17</script></body>`, Acceptance},
 		{"only in the title", `<head><title>Open every day from 7 to 17</title></head><body>Hours</body>`, Acceptance},
+		{"after a nested template", `<body><template><template></template>Open every day from 7 to 17</template></body>`, Acceptance},
+		{"in a hidden part", `<body><div hidden><p>Open every day from 7 to 17</p></div></body>`, Acceptance},
 		{"only in a comment", `<body><!-- Open every day from 7 to 17 --></body>`, Acceptance},
 		{"the old text is still there", strings.Replace(livePage, "Hours", "Closed <br/> on Mondays", 1), Acceptance},
 	} {
