@@ -3038,6 +3038,7 @@ button.end-service {
   scroll-margin-block-start: 1.25rem;
 }
 
+.ask-first > summary,
 .offer-decline > summary,
 .order-withdrawal > summary {
   inline-size: fit-content;
@@ -3078,6 +3079,7 @@ button.end-service {
 
 .order-history > summary,
 :where(main:has(> .intro[data-project-flow])) .order-terms > summary,
+.ask-first > summary,
 .offer-decline > summary,
 .order-withdrawal > summary,
 .recorded-order details > summary {
@@ -3092,6 +3094,7 @@ button.end-service {
   margin-block: 0.75rem 1rem;
 }
 
+.ask-first > summary:hover,
 .offer-decline > summary:hover,
 .order-withdrawal > summary:hover {
   border-color: var(--accent);
@@ -3340,12 +3343,17 @@ main:has(> .intro[data-project-flow]) {
 .materials-photo,
 .materials-logo {
   display: block;
-  max-width: min(100%, 24rem);
-  height: auto;
+  inline-size: min(100%, 24rem);
+
+  /* A fixed frame keeps the page still while the picture loads. */
+  aspect-ratio: 4 / 3;
+  object-fit: scale-down;
+  object-position: left center;
   margin-block: 0.75rem;
   border-radius: 0.4rem;
 }
-.work-history-item .news-picture { max-width: min(100%, 12rem); }
+.work-history-item .news-picture { inline-size: min(100%, 12rem); }
+.materials-logo { aspect-ratio: 3 / 1; }
 
 .materials-photos {
   display: grid;
@@ -3468,3 +3476,24 @@ main:has(> .intro[data-project-flow]) {
   margin-block-start: 1.6rem;
   border-top: 1px solid var(--line);
 }
+
+.project-pane > .request-customer {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-end: 2rem;
+}
+.request-customer :where(h2, p) { margin: 0; }
+
+.request-customer :where(textarea) {
+  width: 100%;
+  padding: 0.75rem;
+  font: inherit;
+}
+.request-customer :where(button) { justify-self: start; }
+.request-customer :where([hidden]) { display: none; }
+
+/* Without CSS support for :has both fields stay visible, and a private person leaves them empty. */
+.request-introduction { margin-block: 0 2rem; }
+.request-introduction :where(input) { max-width: 34rem; }
+.introduction-company { margin-block-start: 1.5rem; }
+.request-introduction:has(option[value="private"]:checked) .introduction-company { display: none; }

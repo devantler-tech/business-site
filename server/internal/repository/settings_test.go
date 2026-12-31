@@ -55,14 +55,28 @@ func newGitHub(t *testing.T) (*github, *App) {
 		file:               fileAnswer(fixtureFile),
 		installationStatus: http.StatusOK, grantStatus: http.StatusCreated, fileStatus: http.StatusOK,
 	}
-	server := httptest.NewServer(g)
-	t.Cleanup(server.Close)
-	encoded := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
-	app, err := New(server.URL, "Iv23fixture", encoded, nil)
+	_, app := fakeAppWithKey(t, g, key)
+	return g, app
+}
+
+func fakeApp(t *testing.T, github http.Handler) (string, *App) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return g, app
+	return fakeAppWithKey(t, github, key)
+}
+
+func fakeAppWithKey(t *testing.T, github http.Handler, key *rsa.PrivateKey) (string, *App) {
+	t.Helper()
+	server := httptest.NewServer(github)
+	t.Cleanup(server.Close)
+	app, err := New(server.URL, "Iv23fixture", pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server.URL, app
 }
 
 func fileAnswer(content string) map[string]any {

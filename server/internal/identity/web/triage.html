@@ -34,6 +34,16 @@
 </nav>{{end}}
 <div class="project-views">{{if or .WorkPauses (and .Agents .Agents.History)}}{{template "agent-history" .}}{{end}}
 <div class="project-pane" data-first="{{if not (or .OfferCorrection .Running .UseAgentDraft .Reissue .ReviewVersion)}}yes{{end}}" id="project" tabindex="-1">
+{{- with .Customer}}{{/* cspell:words kopiér kopieret kunden mangler opsummering spørger */}}
+<section id="request-customer" class="request-customer" aria-labelledby="request-customer-title">
+  <h2 id="request-customer-title">{{$.Words "Who is asking?" "Hvem spørger?"}}</h2>
+  {{with .Missing $.Lang}}<p>{{$.Words "We don’t know yet:" "Vi mangler:"}} {{.}}.</p>{{end}}
+  <label for="customer-summary">{{$.Words "The customer and the project" "Kunden og projektet"}}</label>
+  <textarea id="customer-summary" rows="8" readonly>
+{{.Summary}}</textarea>
+  <button type="button" class="operator-secondary" data-copy="customer-summary" data-copied="{{$.Words `Copied` `Kopieret`}}" hidden>{{$.Words "Copy" "Kopiér"}}</button>
+</section>
+{{- end}}
 {{- if .ProjectAction}}{{template "project-actions" .}}{{end}}
 {{range .Requests}}
 {{- with .ProjectTitle}}

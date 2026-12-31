@@ -223,8 +223,8 @@ func TestOperatorManagementPageUsesNativeActions(t *testing.T) {
 		for _, page := range []string{body, detail} {
 			menu, rows, found := strings.Cut(page, `<div class="operator-content" id="main"`)
 			if !found || strings.Count(menu, "<details") != 2 || !strings.Contains(menu, `<details class="workspace-toggle">`) ||
-				!strings.Contains(menu, "<details open>") || strings.Contains(rows, "<details") {
-				t.Fatal("only the phone menu and More can use disclosures")
+				!strings.Contains(menu, "<details open>") || strings.Contains(strings.ReplaceAll(rows, `<details class="ask-first">`, ""), "<details") {
+				t.Fatal("only the phone menu, More and a step that can't be undone can use disclosures")
 			}
 		}
 		if strings.Contains(detail, "data-workspace-create") ||

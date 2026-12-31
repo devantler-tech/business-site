@@ -492,6 +492,9 @@ for the exact caller commit. Each reads current API metadata, downloads only the
 bounded publication ZIP without extraction and executes the source-owned receipt reader. The
 accepted immutable shared verifier then authenticates the original image signature and complete
 provenance against a temporary deployment copy; source manifests are never edited by admission.
+Both callers check the [Platform production lane](https://github.com/devantler-tech/platform/blob/main/docs/production-lane.md)
+before admission and again after verifying the original image. An open reservation, an occupied
+merge queue, an active deploy or recovery, or an incomplete status read postpones the release.
 Only then can the shared release tool obtain its GitHub App token, which it gets from the GitHub
 token broker with the release job's OIDC identity (devantler-tech/monorepo ADR 0020). The caller
 forwards no secret, disables issue side effects and uses the main-only GitHub release
@@ -504,8 +507,9 @@ gh workflow run release-runtime.yaml --ref main -f mode=dry-run
 ```
 
 The dry run exercises the effective App credentials and release decision without
-creating a tag, release or registry publication. Require it to pass for the
-reviewed source before dispatching a release.
+creating a tag, release or registry publication. It reports whether the production
+lane would postpone a release. Require it to pass for the reviewed source before
+dispatching a release.
 
 Pass the full verified commit as `expected_source` to release the same source.
 Both release dispatch and stable-tag publication require the repository setting

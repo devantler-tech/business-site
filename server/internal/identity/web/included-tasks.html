@@ -44,12 +44,14 @@
     <p>{{if .Revoked}}{{if eq $.Lang `da`}}Tilbagekaldt{{else}}Revoked{{end}} <time datetime="{{.Revoked.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Revoked.UTC.Format `2006-01-02 15:04`}} UTC</time>{{else if eq .State `valid`}}{{if eq $.Lang `da`}}Dækket{{else}}Covered{{end}}{{else if eq .State `paused`}}{{if eq $.Lang `da`}}På pause{{else}}Paused{{end}}{{else if eq .State `absent`}}{{if eq $.Lang `da`}}Ophørt{{else}}Ended{{end}}{{else}}{{if eq $.Lang `da`}}Kan ikke bekræftes{{else}}Cannot be verified{{end}}{{end}}</p>
     <p>{{if eq $.Lang `da`}}Registreret{{else}}Recorded{{end}} <time datetime="{{.Recorded.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Recorded.UTC.Format `2006-01-02 15:04`}} UTC</time></p>
     {{if not .Revoked}}
+    <details class="ask-first"><summary>{{if eq $.Lang `da`}}Tilbagekald opgaven{{else}}Revoke the task{{end}}</summary>
+    <p>{{if eq $.Lang `da`}}Opgaven er så ikke længere dækket. Det kan ikke fortrydes, men du kan oprette den igen.{{else}}The task is then no longer covered. This can’t be undone, but you can record it again.{{end}}</p>
     <form method="post" action="{{$.Base}}/included-task-revocations">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
       <input type="hidden" name="lang" value="{{$.Lang}}">
       <input type="hidden" name="task_id" value="{{.ID}}">
-      <button type="submit">{{if eq $.Lang `da`}}Tilbagekald opgaven{{else}}Revoke the task{{end}}</button>
-    </form>
+      <button type="submit" class="danger-button">{{if eq $.Lang `da`}}Ja, tilbagekald den{{else}}Yes, revoke it{{end}}</button>
+    </form></details>
     {{end}}
   </article>
   {{else}}<p>{{if eq .Lang `da`}}Ingen opgaver er registreret.{{else}}No tasks are recorded.{{end}}</p>{{end}}

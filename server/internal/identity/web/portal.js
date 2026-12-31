@@ -115,6 +115,18 @@ for (const form of document.querySelectorAll('.project-feedback-form')) {
   check()
 }
 
+// A private person doesn't see the company's fields. Something wrong in a field that nobody
+// sees would keep the form from being sent.
+for (const introduction of document.querySelectorAll('.request-introduction')) {
+  const kind = introduction.querySelector('select')
+  const match = () => {
+    for (const field of introduction.querySelectorAll('.introduction-company input')) field.disabled = kind.value === 'private'
+  }
+  kind.addEventListener('change', match)
+  window.addEventListener('pageshow', match)
+  match()
+}
+
 // The offer review is the answer to a form, so going back to it would ask to
 // send that form again. Its place in the history opens the request instead.
 const offerReview = /^(.*\/requests\/[^/]+)\/proposal-review$/.exec(document.location?.pathname)
@@ -286,6 +298,31 @@ for (const form of document.querySelectorAll('form')) {
     window.setTimeout(refreshSending, 8000)
   })
   window.addEventListener('pageshow', refreshSending)
+}
+
+// Ask before text that was never saved is lost. The browser words the question itself.
+// A form the server refused comes back with the text, but nothing of it is saved.
+for (const form of document.querySelectorAll('form[method="post"]')) {
+  const texts = [...form.querySelectorAll('textarea')]
+  if (texts.length === 0) continue
+  const refused = form.matches('[data-unsaved="true"], :has([aria-invalid="true"])') && texts.some((text) => text.value.trim())
+  let sent = false
+  const ask = (event) => {
+    // The question of another form can stop this one from being sent.
+    if (sent) {
+      sent = false
+      return
+    }
+    if (refused || [...form.elements].some((field) => 'defaultValue' in field && field.value !== field.defaultValue)) event.preventDefault()
+  }
+  // Listen only once there is something to lose, so other pages stay quick to go back to.
+  const listen = () => {
+    sent = false
+    window.addEventListener('beforeunload', ask)
+  }
+  form.addEventListener('input', listen)
+  form.addEventListener('submit', (event) => { if (!event.defaultPrevented) sent = true })
+  if (refused) listen()
 }
 
 // The server shows the question on the same page. Without JavaScript it is an ordinary form.
