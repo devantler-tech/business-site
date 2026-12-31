@@ -251,16 +251,20 @@ func TestSettingsRefusesAnotherAnswerThanTheFile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			g, app := newGitHub(t)
 			change(g)
-			content, found, err := app.Settings(t.Context(), connected)
-			if !errors.Is(err, StepFile) || found || content != nil || g.fileReads != 1 || g.revocations != 1 {
-				t.Fatalf("got %q, %t, %v, %d reads, %d revoked", content, found, err, g.fileReads, g.revocations)
-			}
+			g.requireRejectedFile(app.Settings(t.Context(), connected))
 		})
 	}
 	g, app := newGitHub(t)
 	g.file = fileAnswer(strings.Repeat("a", maxSettings))
 	if content, _, err := app.Settings(t.Context(), connected); err != nil || len(content) != maxSettings {
 		t.Errorf("the largest allowed file: got %d bytes, %v", len(content), err)
+	}
+}
+
+func (g *github) requireRejectedFile(content []byte, found bool, err error) {
+	g.t.Helper()
+	if !errors.Is(err, StepFile) || found || content != nil || g.fileReads != 1 || g.revocations != 1 {
+		g.t.Fatalf("got %q, %t, %v, %d reads, %d revoked", content, found, err, g.fileReads, g.revocations)
 	}
 }
 
@@ -289,11 +293,7 @@ func TestSettingsDiscardsACompletedReadAfterCancellation(t *testing.T) {
 			ctx, stop := context.WithCancel(t.Context())
 			defer stop()
 			g.fileStatus, g.onFile = status, stop
-
-			content, found, err := app.Settings(ctx, connected)
-			if !errors.Is(err, StepFile) || found || content != nil || g.fileReads != 1 || g.revocations != 1 {
-				t.Fatalf("got %q, %t, %v, %d reads, %d revoked", content, found, err, g.fileReads, g.revocations)
-			}
+			g.requireRejectedFile(app.Settings(ctx, connected))
 		})
 	}
 }
