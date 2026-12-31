@@ -1380,9 +1380,18 @@ the existing monthly report, which keeps its signature and grants. There are
 no new table grants or stored values. Run the normal runtime role check
 before taking traffic. An older runtime can still read the monthly report.
 
-## v168 records Pace suggestions
+## v168 lets a customer read their project's content inventory
 
-Apply v168 after v167 on the portal database. Keep all earlier
+Apply after v167 on the portal database. The web role can execute
+`portal_customer_project_content` with the exact request, workspace and
+current client membership. It returns the latest answer from v145 and
+nothing for another workspace. There is no data rewrite, new table grant or
+stored value. Run the normal runtime role check before taking traffic. An
+older runtime does not call it.
+
+## v169 records Pace suggestions
+
+Apply v169 after v168 on the portal database. Keep all earlier
 checksums unchanged. Update the migration command and runtime grants together.
 
 The empty `portal_suggestion_events` history follows the project and feature
@@ -1411,9 +1420,9 @@ Leave the switch off. Before returning to an older runtime, stop the queue
 and reconcile open suggestions. Keep the history. An older reader cannot
 distinguish a suggestion from an ordinary request.
 
-## v169 records advance approval and undo
+## v170 records advance approval and undo
 
-Apply after v168 on the portal database. Verify the migration owner and
+Apply after v169 on the portal database. Verify the migration owner and
 runtime grants before starting the runtime. Existing suggestions keep asking first.
 The new fields store the wording, language and membership for consent.
 An automatic publication links to that consent. An undo links one published
@@ -1425,9 +1434,9 @@ Grant the runtime execute on `portal_automatic_consent` and
 Keep the switch off. Drain live notices and check open undo requests before
 returning to older code. Keep all records and deployed checksums.
 
-## v170 reads the choices for company applications
+## v171 reads the choices for company applications
 
-Apply after v169 on the portal database. The new
+Apply after v170 on the portal database. The new
 columns on suggestion events are empty for all prior records. An application
 gets a time allowance only through a company order and its registration.
 An operator grant and a client membership must still be current. The new

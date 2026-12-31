@@ -98,6 +98,8 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"editable test invoice", "GRANT UPDATE(amount_minor) ON portal_company_stripe_invoices TO portal_runtime; SET ROLE portal_runtime", false},
 		{"editable sign-up time", "GRANT UPDATE(signed_up_at) ON portal_workspace_settings TO portal_runtime; SET ROLE portal_runtime", false},
 		{"direct content inventory read", "GRANT SELECT ON portal_project_content_inventory TO portal_runtime; SET ROLE portal_runtime", false},
+		{"missing customer content reader", "REVOKE EXECUTE ON FUNCTION " + customerProjectContentFunction + " FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"public customer content reader", "GRANT EXECUTE ON FUNCTION " + customerProjectContentFunction + " TO PUBLIC; SET ROLE portal_runtime", false},
 		{"public content inventory function", "GRANT EXECUTE ON FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid) TO PUBLIC; SET ROLE portal_runtime", false},
 		{"missing website materials update", "REVOKE UPDATE(contact) ON portal_website_materials FROM portal_runtime; SET ROLE portal_runtime", false},
 		{"missing logo replacement", "REVOKE UPDATE(logo) ON portal_website_materials FROM portal_runtime; SET ROLE portal_runtime", false},

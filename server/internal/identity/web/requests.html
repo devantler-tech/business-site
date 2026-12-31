@@ -923,8 +923,14 @@
     {{else}}
     {{.Words "You get the finished code for your project in a zip file. Files that are only used for hosting with us are left out." "Du får den færdige kode til dit projekt i en zip-fil. Filer, der kun bruges til hosting hos os, er ikke med."}}
     {{end}}</p>
-    {{if or (and .Progress.CodeHandoff .Progress.CodeHandoff.Hosting) (and .Order .Order.ActiveHosting)}}{{template "code-while-hosted" .Lang}}
+    {{$hosted := or (and .Progress.CodeHandoff .Progress.CodeHandoff.Hosting) (and .Order .Order.ActiveHosting)}}{{if $hosted}}{{template "code-while-hosted" .Lang}}
     {{else if and .Progress.CodeHandoff .Progress.CodeHandoff.Until}}{{template "code-collection-date" .}}{{end}}
+    {{- if and .Progress.ContentStatus (or (ne .Progress.ContentStatus "undecided") (not $hosted))}}{{/* cspell:words projektet gemmer gemte tilmeldinger hent hostingen undersøger */}}
+    <p id="project-records">
+      {{- if eq .Progress.ContentStatus "none"}}{{.Words "The project stores nothing besides the code, so there is nothing else to collect." "Projektet gemmer ikke andet end koden, så der er ikke mere at hente."}}
+      {{- else if eq .Progress.ContentStatus "records"}}{{if $hosted}}{{.Words "The project also stores records, such as registrations. They are not in the zip file. Save your own copy from the project before the hosting ends." "Projektet gemmer også data, for eksempel tilmeldinger. De er ikke med i zip-filen. Hent din egen kopi i projektet, inden hostingen stopper."}}{{else}}{{.Words "The project also stored records, such as registrations. They are not in the zip file." "Projektet gemte også data, for eksempel tilmeldinger. De er ikke med i zip-filen."}}{{end}} {{.Words "If you need help, write to" "Har du brug for hjælp, så skriv til"}} <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.
+      {{- else}}{{.Words "We are still checking whether the project stored anything besides the code." "Vi undersøger stadig, om projektet gemte andet end koden."}}{{end}}</p>
+    {{- end}}
     <form class="request-form" method="post" action="{{root}}/requests/{{.Request.ID}}/code">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="lang" value="{{.Lang}}">

@@ -34,6 +34,11 @@ const controls = [
   ["incorrect language alternative",files => replace(files,"da/about/index.html",'hreflang="da"','hreflang="sv"')],
   ["broken social image",files => replace(files,"about/index.html",/property="og:image" content="[^"]+"/,'property="og:image" content="https://devantler.tech/missing.webp"')],
   ["duplicate social description",files => replace(files,"about/index.html","</head>",'<meta property="og:description" content="duplicate"></head>')],
+  ...(healthy.has("websites/index.html") ? /** @type {typeof controls} */ ([
+    ["general picture on a service page",files => replace(files,"websites/index.html",/share-websites-en\.[^".]+\.jpeg/,english.split("/").at(-1) ?? "")],
+    ["service heading that its picture doesn't show",files => replace(files,"da/websites/index.html",/<h1([^>]*)>[^<]*/,"<h1$1>Another heading")],
+    ["service picture without a description",files => replace(files,"websites/index.html",/property="og:image:alt" content="[^"]+"/,'property="og:image:alt" content="Devantler Tech"')],
+  ]) : []),
   ["publisher configuration leaked",files => { files.set("CNAME",Buffer.from("devantler.tech")); }],
 ];
 for (const [name,mutate] of controls) {

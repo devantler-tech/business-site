@@ -810,6 +810,12 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					return
 				}
 			}
+			if page.CodeOffered {
+				if page.Progress.ContentStatus, err = b.foundation.customerProjectContent(ctx, p, client, id); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+			}
 			if b.foundation.newsReady(ctx) {
 				languages, err := readNewsLanguages(ctx, b.foundation.pool, id, client)
 				if err != nil {
@@ -888,7 +894,8 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		(page.Progress.Website != nil && !b.foundation.websiteReady(ctx)) ||
 		(page.Domain != nil && !b.foundation.hostedDomainReady(ctx)) ||
 		(page.PaceProject != nil && !b.foundation.paceWorkEnabled(ctx)) ||
-		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
+		(page.Progress.HasActivity() && !b.foundation.projectProgressReady(ctx)) || (page.CodeOffered && !b.foundation.projectCodeReady(ctx)) ||
+		(page.Progress.ContentStatus != "" && !b.foundation.contentInventoryEnabled(ctx)) || (page.NewsOffered && !b.foundation.newsReady(ctx)) ||
 		(page.HoursOffered && !b.foundation.hoursReady(ctx)) ||
 		(page.MaterialsOffered && !b.foundation.websiteMaterialsReady(ctx)) ||
 		(page.Hosting != nil && !b.foundation.hostingCoverageReady(ctx)) || (included && !b.foundation.includedTasksReady(ctx)) {

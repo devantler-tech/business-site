@@ -94,7 +94,7 @@ type projectProgressPage struct {
 	customerWaitMinutes *int64
 	operatorWaitMinutes *int64
 	Repository          string // where the project is built
-	ContentStatus       string // the operator's inventory, empty when unavailable
+	ContentStatus       string // what a hosted project stores besides the code, empty when unavailable
 	ContentRevision     int64
 	Mail                string // the email about the current status or the delivery, for the operator
 	RepositoryEditable  bool   // the operator can record or correct it
