@@ -1422,6 +1422,10 @@
       "words": ["Ændringsønske"]
     },
     {
+      "filename": "server/internal/identity/{hosting_end_offer_test.go,offerings.json}",
+      "words": ["Misbruger"]
+    },
+    {
       "filename": "server/internal/identity/{pace_review_test.go,web/triage.html}",
       "words": ["juridisk", "vurdering"]
     },
