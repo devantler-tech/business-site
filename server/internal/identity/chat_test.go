@@ -89,7 +89,7 @@ func TestFloatingWorkspaceChat(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		body, err := io.ReadAll(res.Body)
 		if err != nil || res.StatusCode != want || res.Header.Get("Cache-Control") != "no-store" {
 			t.Fatalf("panel returned %d, want %d", res.StatusCode, want)

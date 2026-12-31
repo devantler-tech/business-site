@@ -20,8 +20,8 @@ import (
 )
 
 var (
-	unavailable = errors.New("chat unavailable")
-	identifier  = regexp.MustCompile("^[a-z0-9]{26}$")
+	errUnavailable = errors.New("chat unavailable")
+	identifier     = regexp.MustCompile("^[a-z0-9]{26}$")
 )
 
 type credentials struct {
@@ -45,14 +45,14 @@ type Client struct {
 func New(data []byte) (*Client, error) {
 	var c credentials
 	if json.Unmarshal(data, &c) != nil || c.Owner == c.Bridge || c.Workspaces != "ActivePortalWorkspaces" {
-		return nil, unavailable
+		return nil, errUnavailable
 	}
 	if !address(c.Endpoint, false) || c.Agent != "" && !address(c.Agent, true) {
-		return nil, unavailable
+		return nil, errUnavailable
 	}
 	for _, id := range []string{c.Team, c.Bridge, c.Owner, c.Announcements, c.Token} {
 		if !identifier.MatchString(id) {
-			return nil, unavailable
+			return nil, errUnavailable
 		}
 	}
 	return &Client{c, strings.TrimSuffix(c.Endpoint, "/") + "/api/v4", &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
@@ -80,28 +80,28 @@ func (c *Client) call(ctx context.Context, path string, input, output any) (int,
 		method = http.MethodPost
 		data, err := json.Marshal(input)
 		if err != nil {
-			return 0, unavailable
+			return 0, errUnavailable
 		}
 		body = bytes.NewReader(data)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
-		return 0, unavailable
+		return 0, errUnavailable
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Content-Type", "application/json")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return 0, unavailable
+		return 0, errUnavailable
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != 200 && res.StatusCode != 201 {
-		return res.StatusCode, unavailable
+		return res.StatusCode, errUnavailable
 	}
 	const limit = 2 << 20
 	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err != nil || len(data) > limit || json.Unmarshal(data, output) != nil {
-		return 0, unavailable
+		return 0, errUnavailable
 	}
 	return res.StatusCode, nil
 }
@@ -139,7 +139,7 @@ func (c *Client) lookup(ctx context.Context, w Workspace) (string, error) {
 		return "", nil
 	}
 	if err != nil || !c.private(ch, name) || ch.Creator != c.Bridge || ch.Purpose != name || ch.ID == c.Announcements {
-		return "", unavailable
+		return "", errUnavailable
 	}
 	return ch.ID, nil
 }
@@ -153,7 +153,7 @@ func (c *Client) Ensure(ctx context.Context, w Workspace, allowed func() bool) (
 	}
 	if id == "" {
 		if !allowed() {
-			return "", unavailable
+			return "", errUnavailable
 		}
 		label := []rune(w.Label)
 		payload := map[string]string{"team_id": c.Team, "name": w.Key(), "type": "P", "purpose": w.Key(), "display_name": string(label[:min(48, len(label))]) + " · " + w.Key()[3:11]}
@@ -161,7 +161,7 @@ func (c *Client) Ensure(ctx context.Context, w Workspace, allowed func() bool) (
 		_, _ = c.call(ctx, "/channels", payload, &created)
 		id, err = c.lookup(ctx, w)
 		if err != nil || id == "" {
-			return "", unavailable
+			return "", errUnavailable
 		}
 	}
 	type membership struct {
@@ -175,22 +175,22 @@ func (c *Client) Ensure(ctx context.Context, w Workspace, allowed func() bool) (
 		_, err = c.call(ctx, path, map[string]string{"user_id": c.Owner}, &member)
 	}
 	if err != nil || member.User != c.Owner || member.Channel != id {
-		return "", unavailable
+		return "", errUnavailable
 	}
 	// Refuse to send customer data into a channel with unexpected participants.
 	var members []membership
 	if _, err := c.call(ctx, path+"?per_page=3", nil, &members); err != nil || len(members) != 2 {
-		return "", unavailable
+		return "", errUnavailable
 	}
 	have := map[string]bool{}
 	for _, m := range members {
 		if m.Channel != id {
-			return "", unavailable
+			return "", errUnavailable
 		}
 		have[m.User] = true
 	}
 	if !have[c.Bridge] || !have[c.Owner] {
-		return "", unavailable
+		return "", errUnavailable
 	}
 	return id, nil
 }
@@ -257,7 +257,7 @@ func (c *Client) posts(ctx context.Context, id, before string) (Page, error) {
 	path := "/channels/" + id + "/posts?per_page=50"
 	if before != "" {
 		if !identifier.MatchString(before) {
-			return Page{}, unavailable
+			return Page{}, errUnavailable
 		}
 		path += "&before=" + before
 	}
@@ -268,7 +268,7 @@ func (c *Client) posts(ctx context.Context, id, before string) (Page, error) {
 	for _, key := range page.Order {
 		p := page.Posts[key]
 		if p.ID != key || !identifier.MatchString(key) || p.Channel != id {
-			return Page{}, unavailable
+			return Page{}, errUnavailable
 		}
 		if p.Deleted != 0 || p.Type != "" || strings.TrimSpace(p.Message) == "" {
 			continue
@@ -317,7 +317,7 @@ func (c *Client) posts(ctx context.Context, id, before string) (Page, error) {
 func (c *Client) Updates(ctx context.Context, before string) (Page, error) {
 	var ch channel
 	if _, err := c.call(ctx, "/channels/"+c.Announcements, nil, &ch); err != nil || ch.ID != c.Announcements || !c.private(ch, "announcements") {
-		return Page{}, unavailable
+		return Page{}, errUnavailable
 	}
 	return c.posts(ctx, ch.ID, before)
 }
@@ -339,11 +339,11 @@ func (c *Client) Send(ctx context.Context, w Workspace, text string, allowed fun
 func (c *Client) Post(ctx context.Context, w Workspace, text string, event Event, allowed func() bool) error {
 	text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
 	if text == "" || !utf8.ValidString(text) || utf8.RuneCountInString(text) > 600 || strings.ContainsAny(text, "\x00\r") {
-		return unavailable
+		return errUnavailable
 	}
 	id, err := c.Ensure(ctx, w, allowed)
 	if err != nil || !allowed() {
-		return unavailable
+		return errUnavailable
 	}
 	// Keep customer text literal in Mattermost too, including channel mentions and links.
 	fence := "```"
@@ -361,7 +361,7 @@ func (c *Client) Post(ctx context.Context, w Workspace, text string, event Event
 	var sent post
 	_, err = c.call(ctx, "/posts", payload, &sent)
 	if err != nil || sent.Channel != id || sent.User != c.Bridge || !identifier.MatchString(sent.ID) || sent.Props.Event != event {
-		return unavailable
+		return errUnavailable
 	}
 	return nil
 }
@@ -400,15 +400,15 @@ func (c *Client) Notify(ctx context.Context, w Workspace, b Booking, allowed fun
 			continue
 		}
 		if !allowed() {
-			return unavailable
+			return errUnavailable
 		}
 		payload := map[string]any{"channel_id": id, "message": b.Text, "props": map[string]string{"portal_booking": b.Key}}
 		var sent post
 		_, err = c.call(ctx, "/posts", payload, &sent)
 		if err != nil || sent.Channel != id || sent.User != c.Bridge || sent.Props.Booking != b.Key || !identifier.MatchString(sent.ID) {
-			return unavailable
+			return errUnavailable
 		}
 		return nil
 	}
-	return unavailable
+	return errUnavailable
 }

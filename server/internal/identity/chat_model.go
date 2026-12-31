@@ -80,7 +80,7 @@ func (a chatAgent) call(ctx context.Context, method string, params any, result a
 	if err != nil {
 		return ErrDenied
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode != http.StatusOK {
 		return ErrDenied
 	}
