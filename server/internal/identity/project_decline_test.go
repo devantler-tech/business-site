@@ -95,12 +95,28 @@ func TestReopeningStopsTheEmailAboutADeclinedProject(t *testing.T) {
 	b, m := declineFixture(t)
 	postDecision(t, b, "decline", http.StatusSeeOther)
 	postDecision(t, b, "reopen", http.StatusSeeOther)
+	// Closing it without an answer, before the mail worker ran, doesn't bring the email back.
+	postDecision(t, b, "close", http.StatusSeeOther)
 	if sent := declineMails(t, b, m); len(sent) != 0 {
 		t.Fatalf("a reopened project sent %+v", sent)
 	}
+	postDecision(t, b, "reopen", http.StatusSeeOther)
 	postDecision(t, b, "decline", http.StatusSeeOther)
 	if sent := declineMails(t, b, m); len(sent) != 1 {
 		t.Fatalf("declining again sent %d emails", len(sent))
+	}
+}
+
+func TestTheEmailWaitsWhileRequestsAreOff(t *testing.T) {
+	b, m := declineFixture(t)
+	postDecision(t, b, "decline", http.StatusSeeOther)
+	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-requests", "portal-customer-introduction"}, []any{true, false, true})
+	if sent := declineMails(t, b, m); len(sent) != 0 {
+		t.Fatalf("an email with a link nobody can open was sent: %+v", sent)
+	}
+	customerIntroductionFlags(t, b, true)
+	if sent := declineMails(t, b, m); len(sent) != 1 {
+		t.Fatalf("%d emails after requests came back", len(sent))
 	}
 }
 

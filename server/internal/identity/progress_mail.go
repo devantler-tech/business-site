@@ -89,6 +89,21 @@ func (s *Foundation) queueDeclineMail(ctx context.Context, tx pgx.Tx, request st
 	return nil
 }
 
+// cancelDeclineMail stops a waiting email in the transaction that opens the project again, so
+// closing the project later sends nothing.
+func (s *Foundation) cancelDeclineMail(ctx context.Context, tx pgx.Tx, request string) error {
+	if _, err := tx.Exec(ctx, `UPDATE portal_progress_mails SET state='declined' WHERE request_id=$1 AND event=$2 AND state='queued'`,
+		request, int64(declineMailEvent)); err != nil {
+		return errTriageStorage
+	}
+	return nil
+}
+
+// declineMailReady is false while customers can't open their requests, because the email links to one.
+func (s *Foundation) declineMailReady(ctx context.Context) bool {
+	return s.requestsReady(ctx) && s.customerIntroductionReady(ctx)
+}
+
 // progressMailQueue leaves out an email that would no longer help: the status moved
 // on, the customer answered it, the project was delivered, the order was withdrawn, the
 // operator saved another domain or three days have passed. An email about a declined
@@ -117,7 +132,7 @@ func (s *Foundation) sendProgressMail(ctx context.Context, conn *pgx.Conn, m Mai
 		s.sendProgressMails(ctx, conn, m, s.projectProgressReady, "q.event>=0"),
 		// An email about a domain waits while the customer can't see domains.
 		s.sendProgressMails(ctx, conn, m, s.hostedDomainReady, "q.kind='"+domainMailKind+"'"),
-		s.sendProgressMails(ctx, conn, m, s.customerIntroductionReady, "q.kind='"+declineMailKind+"'"),
+		s.sendProgressMails(ctx, conn, m, s.declineMailReady, "q.kind='"+declineMailKind+"'"),
 	)
 }
 

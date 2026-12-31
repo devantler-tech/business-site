@@ -253,7 +253,7 @@ func projectSelection(r *http.Request) ([]string, string, bool) {
 
 // declineReady reports whether a project can be declined with an email to the customer.
 func (s *Foundation) declineReady(ctx context.Context) bool {
-	return s.sender() != nil && s.customerIntroductionReady(ctx)
+	return s.sender() != nil && s.declineMailReady(ctx)
 }
 
 func (b *browser) archiveProject(ctx context.Context, p Principal, id, action string) (projectAction, error) {
@@ -279,6 +279,11 @@ func (b *browser) archiveProject(ctx context.Context, p Principal, id, action st
 	}
 	if err != nil {
 		return a, err
+	}
+	if a.Result == "reopened" {
+		if err = b.foundation.cancelDeclineMail(ctx, tx, id); err != nil {
+			return a, err
+		}
 	}
 	if decline && a.Result == "closed" {
 		if err = b.declineProject(ctx, tx, id); err != nil {
