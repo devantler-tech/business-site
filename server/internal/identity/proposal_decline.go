@@ -34,6 +34,16 @@ func (s *Foundation) declineProposal(ctx context.Context, p Principal, id, key, 
 	if err != nil {
 		return err
 	}
+	ready := s.acceptanceReady
+	if reason != "" {
+		if s.proposalDeclineFeedbackReady(ctx) {
+			ready = func(ctx context.Context) bool {
+				return s.acceptanceReady(ctx) && s.proposalDeclineFeedbackReady(ctx)
+			}
+		} else {
+			reason = ""
+		}
+	}
 	tag, err := tx.Exec(ctx, `INSERT INTO portal_proposal_declines(request_id,client_id,proposal_version,visibility_event,content_hash,context_key,client_incarnation,reason)
  SELECT $1,$2,$3,$4,$5,$6,$7::uuid,NULLIF($8,'')
  WHERE NOT EXISTS (SELECT 1 FROM portal_proposal_acceptances WHERE request_id=$1 AND client_id=$2 AND proposal_version=$3)`,
@@ -44,7 +54,7 @@ func (s *Foundation) declineProposal(ctx context.Context, p Principal, id, key, 
 	if tag.RowsAffected() != 1 {
 		return errProposalConflict
 	}
-	return s.finishProposalResponse(ctx, p, tx, s.acceptanceReady, review.Expires, client, check)
+	return s.finishProposalResponse(ctx, p, tx, ready, review.Expires, client, check)
 }
 
 func (b *browser) confirmProposalDecline(w http.ResponseWriter, r *http.Request) {

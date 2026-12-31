@@ -4,7 +4,15 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/open-feature/go-sdk/openfeature"
 )
+
+const proposalDeclineFeedbackFlag = "portal-proposal-decline-feedback"
+
+func (s *Foundation) proposalDeclineFeedbackReady(ctx context.Context) bool {
+	on, err := s.flags.BooleanValue(ctx, proposalDeclineFeedbackFlag, false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && on
+}
 
 type proposalDeclineCount struct {
 	Reason string

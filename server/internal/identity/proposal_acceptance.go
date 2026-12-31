@@ -460,6 +460,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	cardOption = cardOption && !cardCountryHold
 	_, deliveryErr := b.foundation.proposalDeliveryGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
 	_, updatesErr := b.foundation.proposalUpdateTermsGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
+	declineFeedback := b.foundation.proposalDeclineFeedbackReady(ctx)
 	if !b.foundation.acceptanceReady(r.Context()) {
 		b.triageError(w, r, ErrDenied)
 		return
@@ -487,6 +488,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	page.Client, page.ClientTasks = workspace, tasks
 	page.AcceptanceEnabled = true
 	page.CanDecline = true
+	page.DeclineFeedback = declineFeedback
 	page.DeliveryMissing = errors.Is(deliveryErr, errDeliveryWindowRequired)
 	page.UpdateTermsHold = errors.Is(updatesErr, errUpdateTermsRequired)
 	page.ScheduleHold = proposalScheduleGate(client, review.Proposal) != nil

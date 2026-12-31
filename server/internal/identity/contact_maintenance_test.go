@@ -39,6 +39,7 @@ func TestContactMaintenanceDeclineReasonReference(t *testing.T) {
 			offer := projectProposal{Version: 1}
 			page := (&browser{}).requestPage(r, "review", request, nil, "")
 			page.CanDecline = true
+			page.DeclineFeedback = true
 			page.SharedProposal = &offer
 			page.Review = &proposalReview{Key: request.ID, Proposal: offer}
 			var markup strings.Builder

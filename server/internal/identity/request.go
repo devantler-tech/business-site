@@ -1020,6 +1020,7 @@ type requestPageData struct {
 	pageData
 	ApplicationReachability bool
 	DeclineReceiptAvailable bool
+	DeclineFeedback         bool
 
 	Deliveries        []deliveryView
 	Questions         questionHistory

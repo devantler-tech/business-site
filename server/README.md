@@ -464,6 +464,7 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-proposals`            | `PORTAL_PROPOSALS_FLAG`            |
 | `portal-proposal-sharing`     | `PORTAL_PROPOSAL_SHARING_FLAG`     |
 | `portal-proposal-acceptance`  | `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`  |
+| `portal-proposal-decline-feedback` | `PORTAL_PROPOSAL_DECLINE_FEEDBACK_FLAG` |
 | `portal-delivery-window`      | `PORTAL_DELIVERY_WINDOW_FLAG`      |
 | `portal-update-terms`         | `PORTAL_UPDATE_TERMS_FLAG`         |
 | `portal-invoice-billing`      | `PORTAL_INVOICE_BILLING_FLAG`      |

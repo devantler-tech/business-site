@@ -9,6 +9,7 @@ import (
 
 func TestProposalDeclineReceiptBelongsToTheOriginalMembership(t *testing.T) {
 	b := acceptanceFixture(t)
+	setDeclineFeedbackFlag(t, b, true)
 	request := "/portal/requests/" + proposalRequestID
 	decline := request + "/proposal-decline"
 	download := decline + "/1/receipt"
@@ -20,6 +21,7 @@ func TestProposalDeclineReceiptBelongsToTheOriginalMembership(t *testing.T) {
 		}
 	}
 	assertStoredDeclineReason(t, b, "price")
+	setDeclineFeedbackFlag(t, b, false)
 	status, body, headers := b.request(http.MethodGet, download, nil, "")
 	var receipt proposalDeclineReceipt
 	if status != http.StatusOK || json.Unmarshal([]byte(body), &receipt) != nil ||
@@ -61,6 +63,7 @@ func TestProposalDeclineReceiptBelongsToTheOriginalMembership(t *testing.T) {
 
 func TestProposalDeclineReceiptRefusesRevocationAfterReading(t *testing.T) {
 	b := acceptanceFixture(t)
+	setDeclineFeedbackFlag(t, b, true)
 	path := "/portal/requests/" + proposalRequestID + "/proposal-decline"
 	form := acceptanceForm(t, b)
 	form.Set("reason", "alternative")

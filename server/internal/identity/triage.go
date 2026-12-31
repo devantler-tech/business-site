@@ -364,7 +364,10 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	hostingEnabled := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	filter.Search = strings.TrimSpace(filter.Search)
 	unfiltered := !filter.ClosedOnly && filter.Search == "" && filter.OfferFilter == ""
-	inboxDeclineFeedback := !b.agentView && p.viewer == nil && id == "" && unfiltered && filter.Cursor == "" && b.foundation.acceptanceReady(ctx)
+	inboxDeclineFeedback := id == "" && unfiltered && filter.Cursor == ""
+	declineFeedbackEnabled := !b.agentView && p.viewer == nil &&
+		(acceptanceEnabled || inboxDeclineFeedback && b.foundation.acceptanceReady(ctx)) &&
+		b.foundation.proposalDeclineFeedbackReady(ctx)
 	filterDeliveryReview := id == "" && filter.OfferFilter == deliveryReviewFilter
 	var rows []projectRequest
 	if filterDeliveryReview {
@@ -613,7 +616,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		}
 	}
 	domainEnabled := page.Order != nil && p.viewer == nil && b.foundation.hostedDomainReady(r.Context())
-	if !b.agentView && p.viewer == nil && (page.AcceptanceEnabled || inboxDeclineFeedback) {
+	if declineFeedbackEnabled && (page.AcceptanceEnabled || inboxDeclineFeedback) {
 		if err := b.foundation.loadProposalDeclineFeedback(ctx, p, &page, id); err != nil {
 			b.triageError(w, r, err)
 			return
@@ -629,14 +632,21 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 }
 
 func (b *browser) writeTriagePage(w http.ResponseWriter, r *http.Request, page triagePageData, snapshot durableResponseSnapshot, workspace string) {
+	ctx := r.Context()
+	checkAcceptance := page.AcceptanceEnabled || page.DeclineFeedback
+	if page.DeclineFeedback && !b.foundation.proposalDeclineFeedbackReady(ctx) {
+		page.DeclineFeedback = false
+		page.DeclineReasons = nil
+		page.DeclineCounts = nil
+	}
 	var body bytes.Buffer
 	if err := b.templates().ExecuteTemplate(&body, "triage.html", page); err != nil {
 		b.triageError(w, r, err)
 		return
 	}
-	ctx := r.Context()
-	if ((page.AcceptanceEnabled || page.DeclineFeedback) && !b.foundation.acceptanceReady(ctx)) ||
-		!b.foundation.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", b.foundation.pool) {
+	if (checkAcceptance && !b.foundation.acceptanceReady(ctx)) || !b.foundation.triageReady(ctx) ||
+		(page.DeclineFeedback && !b.foundation.proposalDeclineFeedbackReady(ctx)) ||
+		!b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", b.foundation.pool) {
 		b.triageError(w, r, ErrDenied)
 		return
 	}

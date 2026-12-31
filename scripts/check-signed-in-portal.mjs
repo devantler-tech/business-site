@@ -90,6 +90,7 @@ const contactAdded = !runtime["portal-settings"].includes(`${contactSetting}=`);
 const signUpSetting = "PORTAL_SIGN_UP_FLAG";
 const signUpClosed = !runtime["portal-settings"].includes(`${signUpSetting}=`);
 const requestsSetting = "PORTAL_REQUESTS_FLAG";
+const declineFeedbackSetting = "PORTAL_PROPOSAL_DECLINE_FEEDBACK_FLAG";
 
 // Production leaves these off until this check has passed with them.
 const newsSetting = "PORTAL_NEWS_FLAG";
@@ -111,7 +112,10 @@ function portalSettings(values, signUp, requestsEnabled) {
     const closes = line.match(/\{\{-? *end/g)?.length ?? 0;
     const wanted = depth === 0 ? /^PORTAL_(?!CLIENT_PREVIEW_)/ : /^PORTAL_(NUMINA|INVOICE_BILLING)_/;
     const name = line.slice(0, line.indexOf("="));
-    if (opens === 0 && wanted.test(line) && name !== signUpSetting && (requestsEnabled || name !== requestsSetting)) {
+    if (
+      opens === 0 && wanted.test(line) && name !== signUpSetting && name !== declineFeedbackSetting &&
+      (requestsEnabled || name !== requestsSetting)
+    ) {
       lines.push(
         name in values
           ? `${name}=${values[name]}`
@@ -125,6 +129,7 @@ function portalSettings(values, signUp, requestsEnabled) {
   if (newsAdded) lines.push(switchedOn(newsSetting));
   if (hoursAdded) lines.push(switchedOn(hoursSetting));
   if (materialsAdded) lines.push(switchedOn(materialsSetting));
+  lines.push(switchedOn(declineFeedbackSetting));
   if (signUp) lines.push(switchedOn(signUpSetting));
   const settings = `${lines.join("\n")}\n`;
   assert.equal(depth, 0, "production's portal settings have an unclosed block");

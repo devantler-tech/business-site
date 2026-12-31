@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestCustomerCanDeclineOfferHeldForTerms(t *testing.T) {
@@ -50,6 +51,9 @@ func TestCustomerIsAskedBeforeDecliningAnOffer(t *testing.T) {
 		if !strings.Contains(body[closed:confirm], `href="mailto:ned@devantler.tech"`) {
 			t.Fatalf("%s: the customer is not told how to ask for a change instead", lang)
 		}
+		if strings.Contains(body, `name="reason"`) {
+			t.Errorf("%s: the decline asks for feedback by default", lang)
+		}
 	}
 }
 
@@ -87,6 +91,7 @@ func TestCustomerCannotDeclineASupersededOffer(t *testing.T) {
 
 func TestCustomerDeclineRejectsUnknownAndRepeatedReasons(t *testing.T) {
 	b := acceptanceFixture(t)
+	setDeclineFeedbackFlag(t, b, true)
 	form := acceptanceForm(t, b)
 	path := "/portal/requests/" + proposalRequestID + "/proposal-decline"
 	for _, reasons := range [][]string{{"too-expensive"}, {" price"}, {"price", ""}, {"price", "price"}} {
@@ -110,6 +115,69 @@ func TestCustomerDeclineRejectsUnknownAndRepeatedReasons(t *testing.T) {
 	if status, body, _ := b.request(http.MethodGet, path+"/1/receipt", nil, ""); status != http.StatusOK || strings.Contains(body, `"reason"`) {
 		t.Fatalf("the download did not omit an empty reason: %d", status)
 	}
+}
+
+func TestCustomerDeclineIgnoresAReasonWhenFeedbackIsOff(t *testing.T) {
+	b := acceptanceFixture(t)
+	setDeclineFeedbackFlag(t, b, true)
+	request := "/portal/requests/" + proposalRequestID
+	status, body, _ := b.request(http.MethodPost, request+"/proposal-review", acceptanceReviewForm(t, b), b.site.URL)
+	if status != http.StatusOK || !strings.Contains(body, `name="reason"`) {
+		t.Fatalf("the enabled decline form did not ask for a reason: %d", status)
+	}
+	form := workNativeForm(t, body, "proposal-decline")
+	setDeclineFeedbackFlag(t, b, false)
+
+	path := request + "/proposal-decline"
+	form.Set("reason", "unlisted")
+	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusBadRequest {
+		t.Fatalf("an unlisted reason with feedback off returned %d", status)
+	}
+	if fixtureCount(t, "portal_proposal_declines") != 0 {
+		t.Fatal("an unlisted reason recorded a decline with feedback off")
+	}
+	form.Set("reason", "price")
+	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("a stale reason blocked the decline: %d", status)
+	}
+	assertStoredDeclineReason(t, b, "")
+}
+
+func TestCustomerDeclineRechecksFeedbackBeforeCommit(t *testing.T) {
+	b := acceptanceFixture(t)
+	form := acceptanceForm(t, b)
+	form.Set("reason", "price")
+	provider := installReadProvider(t, b, proposalDeclineFeedbackFlag, 2, "portal-proposal-acceptance", proposalDeclineFeedbackFlag)
+	release := onceRelease(provider.release)
+	path := "/portal/requests/" + proposalRequestID + "/proposal-decline"
+	result, _ := startBrowserRequest(t, b, http.MethodPost, path, form, b.site.URL, release)
+	select {
+	case <-provider.blocked:
+	case <-time.After(5 * time.Second):
+		t.Fatal("decline did not recheck feedback before commit")
+	}
+	provider.denied.Store(true)
+	release()
+	select {
+	case got := <-result:
+		if got.status != http.StatusForbidden {
+			t.Fatalf("decline with feedback closed during commit returned %d", got.status)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("decline did not return after the feedback check")
+	}
+	if fixtureCount(t, "portal_proposal_declines") != 0 {
+		t.Fatal("feedback closed during commit but recorded a decline")
+	}
+	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("decline retried with feedback off returned %d", status)
+	}
+	assertStoredDeclineReason(t, b, "")
+}
+
+func setDeclineFeedbackFlag(t *testing.T, b *browserFixture, value bool) {
+	t.Helper()
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), proposalDeclineFeedbackFlag), []any{true, true, true, true, true, true, value})
 }
 
 func assertStoredDeclineReason(t *testing.T, b *browserFixture, expected string) {

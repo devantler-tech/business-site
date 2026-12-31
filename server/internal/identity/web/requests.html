@@ -246,12 +246,13 @@
 <input type="hidden" name="context_key" value="{{.Review.Key}}">
 <input type="hidden" name="confirm" value="yes">
 <p id="offer-decline-note">{{if eq .Lang `da`}}Vil du have noget ændret, så skriv til <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>, før du afviser. Du kan redigere din forespørgsel igen, hvis du afviser dit første tilbud.{{else}}If you want something changed, write to <a href="mailto:ned@devantler.tech">ned@devantler.tech</a> before you decline. Declining reopens editing if you haven’t accepted a proposal.{{end}}</p>
-{{/* cspell:words sagde ubesvaret */}}
+{{if .DeclineFeedback}}{{/* cspell:words sagde ubesvaret */}}
 <label for="proposal-decline-reason">{{.Words "What made you say no? (optional)" "Hvorfor sagde du nej? (valgfrit)"}}</label>
 <select id="proposal-decline-reason" name="reason">
   <option value="">{{.Words "Leave unanswered" "Lad stå ubesvaret"}}</option>
   {{range .DeclineReasonOptions}}<option value="{{.Value}}">{{.Label $.Lang}}</option>{{end}}
 </select>
+{{end -}}
 <button type="submit" class="operator-secondary" aria-describedby="offer-decline-note">{{.Words "Yes, decline this proposal" "Ja, afvis tilbuddet"}}</button>
 </form></details>{{end -}}
 {{if .Review}}</div>
