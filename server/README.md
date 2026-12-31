@@ -719,9 +719,12 @@ bash ../scripts/check-portal-quality.sh
 GOTOOLCHAIN=local go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Bash needs pipefail to propagate a failing Go process through tee.
 set -e -o pipefail
+others=($(GOTOOLCHAIN=local go list ./... | grep -vE '/internal/(identity|runtimeapp)$'))
 for ((shard = 1; shard <= 36; shard++)); do
   pattern="$(node ../scripts/identity-cohorts.mjs pattern 36 "$shard")"
-  GOTOOLCHAIN=local go test -race -coverprofile="coverage-$shard.out" -p=1 ./... -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"
+  GOTOOLCHAIN=local go test -race -coverprofile="coverage-$shard.out" -p=1 ./internal/identity ./internal/runtimeapp -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"
+  GOTOOLCHAIN=local go test -race -coverprofile=others.out "${others[@]}" -count=1 -timeout=90s -json -run "$pattern" | tee -a "test-$shard.jsonl"
+  tail -n +2 others.out >> "coverage-$shard.out"
   node ../scripts/identity-cohorts.mjs verify 36 "$shard"
 done
 GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
@@ -734,8 +737,9 @@ Every runner and the coverage check use the same checked-in timing snapshot.
 New tests use the mean duration until the next snapshot. The inventory includes
 examples and fuzz seeds. Tests with the same name in different packages share a shard.
 The verifier checks every package and requires each assigned test to pass exactly
-once. Each shard runs packages one at a time with a 90-second deadline per package
-and retains its own atomic coverage profile. The selection and verification
+once. In each shard the two packages that use the database run one at a time, and the
+others run side by side. Every package has a 90-second deadline, and the shard retains
+its own atomic coverage profile. The selection and verification
 commands use the Node 26 version in [`.node-version`](../.node-version).
 
 The identity job and the eight flows runners each run four shards. Each runner has

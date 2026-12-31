@@ -485,6 +485,9 @@ func newPortalStore(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, er
 	cfg.ConnConfig.RuntimeParams["search_path"] = "public"
 	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "5000"
 	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "1000"
+	// The portal reads few rows with long queries. Compiling one can take many seconds, and
+	// the database chooses to when its estimates are off.
+	cfg.ConnConfig.RuntimeParams["jit"] = "off"
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, ErrConfig
