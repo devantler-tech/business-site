@@ -58,14 +58,14 @@
     {{if .Picture}}<img class="news-picture" loading="lazy" src="{{$.Pictures}}{{.Picture}}" alt="{{.Words $.Lang}}">{{end}}
     <p><a href="{{$.Path}}?post={{.ID}}&amp;lang={{$.Lang}}" aria-label="{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}</a></p>
     <details>
-      <summary aria-label="{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}</summary>
+      <summary class="danger-link" aria-label="{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}</summary>
       <p>{{if eq $.Lang `da`}}Nyheden slettes her og forsvinder fra hjemmesiden. Du kan ikke få den tilbage.{{else}}The post is deleted here and disappears from the website. You can’t get it back.{{end}}</p>
       <form method="post" action="{{$.Path}}/removal">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
         <input type="hidden" name="lang" value="{{$.Lang}}">
         <input type="hidden" name="post" value="{{.ID}}">
         <input type="hidden" name="version" value="{{.Version}}">
-        <button type="submit">{{if eq $.Lang `da`}}Fjern nyheden{{else}}Remove the post{{end}}</button>
+        <button type="submit" class="danger-button">{{if eq $.Lang `da`}}Fjern nyheden{{else}}Remove the post{{end}}</button>
       </form>
     </details>
   </article>

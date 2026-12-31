@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -84,18 +83,11 @@ func TestWorkReviewProjectEditInvalidatesDeletion(t *testing.T) {
 	b.svc.customerDeletionJournal = journal
 	csrf := b.csrf(archiveProjectPage)
 	changeArchive(t, b, csrf, "close", proposalRequestID)
-	v := url.Values{"lang": {"en"}, "project": {proposalRequestID}, "csrf_token": {csrf}, "action": {"review"}}
-	status, body, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL)
-	match := regexp.MustCompile(`name="confirm" value="([a-f0-9]{64})"`).FindStringSubmatch(body)
-	if status != 200 || len(match) != 2 {
-		t.Fatal("missing confirmation", status)
-	}
+	v := deletionForm(t, deletionDialog(t, b, "en", proposalRequestID))
 	form := editProjectFields(t, b, "en")
 	form.Set("title", "Updated garden")
 	form.Set("brief", "A larger garden.")
 	postProjectEdit(t, b, form, http.StatusSeeOther)
-	v.Set("action", "delete")
-	v.Set("confirm", match[1])
 	if status, _, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL); status != 400 || len(journal.intents) != 0 {
 		t.Fatal("deleted an edited project", status)
 	}

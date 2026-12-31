@@ -104,7 +104,7 @@
           </form>
         </dialog>
         {{else}}
-        <a class="operator-secondary" href="{{$.Path}}?lang={{$.Lang}}&amp;remove-photo={{.ID}}#confirm-photo" aria-label="{{if eq $.Lang `da`}}Fjern billedet{{else}}Remove the photo{{end}}: {{.Description}}">{{if eq $.Lang "da"}}Fjern billedet{{else}}Remove the photo{{end}}</a>
+        <a class="danger-link" href="{{$.Path}}?lang={{$.Lang}}&amp;remove-photo={{.ID}}#confirm-photo" aria-label="{{if eq $.Lang `da`}}Fjern billedet{{else}}Remove the photo{{end}}: {{.Description}}">{{if eq $.Lang "da"}}Fjern billedet{{else}}Remove the photo{{end}}</a>
         {{end}}
       </li>
       {{end}}

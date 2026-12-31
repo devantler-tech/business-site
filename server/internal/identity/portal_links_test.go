@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 52, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8, "hosting-intake.html": 6} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 52, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8, "hosting-intake.html": 6, "existing-project.html": 4} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -700,6 +700,19 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					if state == "refused" {
 						page.Problem = page.Words("Remove the listed files and try again.", "Fjern de viste filer, og prøv igen.")
 						page.Files = []string{"example.txt"}
+					}
+					return templates.ExecuteTemplate(w, name, page)
+				}); err != nil {
+					return nil, err
+				}
+			}
+		case "existing-project.html":
+			for _, refused := range []bool{false, true} {
+				if err := add(existingProjectPath, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					page := b.existingProjectFrame(r, "fictional-csrf")
+					if refused {
+						page.Invalid = true
+						page.Problems = existingProjectProblems{Form: true, Product: true, Title: "length", Current: "required", Keep: "characters"}
 					}
 					return templates.ExecuteTemplate(w, name, page)
 				}); err != nil {
