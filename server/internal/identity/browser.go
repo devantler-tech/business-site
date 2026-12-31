@@ -203,8 +203,10 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				materialsFile = websiteMaterialsFile(requestPath)
 			}
 			editID, editPath := strings.CutSuffix(requestPath, "/edit")
+			operatorID, operatorEdit := strings.CutPrefix(editID, operatorRequestInbox+"/")
 			answerID, answerPath := strings.CutSuffix(requestPath, "/progress-answer")
-			requestText := r.Method == http.MethodPost && requestPrefix && (editPath && opaqueRequestID.MatchString(editID) || answerPath && opaqueRequestID.MatchString(answerID))
+			requestText := r.Method == http.MethodPost && (operatorEdit && editPath && opaqueRequestID.MatchString(operatorID) ||
+				requestPrefix && (editPath && opaqueRequestID.MatchString(editID) || answerPath && opaqueRequestID.MatchString(answerID)))
 			if r.URL.Path == "/portal/requests" || r.URL.Path == startProjectPath || requestText ||
 				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) ||
 				// A status has a message of 1,000 characters and a link of 2,000 bytes.
@@ -391,7 +393,7 @@ func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 		return s.contactVerificationReady(ctx)
 	case path == reviewInvitationPreferencesPath || path == operatorReviewEmailOptOutPath:
 		return s.reviewInvitationPreferencesReady(ctx)
-	case path == "/portal/operator/requests" || strings.HasPrefix(path, "/portal/operator/requests/"):
+	case path == "/portal/operator/requests" || path == "/portal/operator/projects/new" || strings.HasPrefix(path, "/portal/operator/requests/"):
 		if !s.triageReady(ctx) {
 			return false
 		}
@@ -537,6 +539,12 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/customers/purge", b.operatorAPI(operatorRoute{
 		method: "POST", action: "workspaces.purge", run: (*browser).purgeClosedWorkspace,
 	}))
+	routes.handle(operatorAudience, "POST "+customerWorkspacePath+"/archive", b.operatorAPI(operatorRoute{
+		method: "POST", action: archiveWorkspaceAction, run: (*browser).archiveWorkspace,
+	}))
+	routes.handle(operatorAudience, "POST "+customerWorkspacePath+"/reopen", b.operatorAPI(operatorRoute{
+		method: "POST", action: reopenWorkspaceAction, run: (*browser).archiveWorkspace,
+	}))
 	routes.handle(operatorAudience, "POST /portal/operator/customers/billing-contact", b.operatorAPI(operatorRoute{
 		method: "POST", action: linkBillingContactAction, run: (*browser).linkWorkspaceBillingContact,
 	}))
@@ -553,6 +561,10 @@ func (b *browser) routes() (*routeTable, error) {
 	for _, route := range operatorRoutes {
 		routes.handle(operatorAudience, route.method+" "+operatorAPIRoot+route.path, b.operatorAPI(route))
 	}
+	routes.handle(operatorAudience, "POST /portal/operator/requests/archive", b.archiveProjects)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/delete", b.removeProjects)
+	routes.handle(operatorAudience, "GET /portal/operator/projects/new", b.newOperatorProject)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/edit", b.editOperatorProject)
 	routes.handle(operatorAudience, "GET /portal/operator/requests", b.triageList)
 	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}", b.triageDetail)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-periods", b.submitHostingPeriod)
@@ -1232,7 +1244,8 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind == "appointment-booking-error" {
 		path = "/portal/appointments/new"
 	}
-	if kind == "triage-invalid" || kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" {
+	if kind == "triage-invalid" || kind == "proposal-invalid" || kind == "proposal-conflict" ||
+		kind == "sharing-invalid" || kind == "sharing-conflict" || kind == "project-delete-error" || kind == "project-edit-error" {
 		path = operatorRequestInbox
 	}
 	if kind == "proposal-ordered" || kind == "pace-review-conflict" || kind == "delivery-window-unavailable" {
@@ -1248,7 +1261,7 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		path = "/portal/requests/" + r.PathValue("id")
 	}
 	if kind == "operator-action-error" || kind == "operator-workspace-billing-error" || kind == "operator-workspace-purge-error" ||
-		kind == "operator-billing-contact-error" || kind == "operator-project-error" || kind == "operator-project-exists-error" {
+		kind == "operator-billing-contact-error" || kind == "operator-project-error" || kind == "operator-project-exists-error" || kind == "workspace-edit-error" {
 		path = "/portal/operator/customers"
 	}
 	if kind == "operator-invitation-error" {

@@ -144,6 +144,10 @@ func TestOperatorFindsRequestsFromNewCustomers(t *testing.T) {
 	if !strings.Contains(page, "From a new customer") || strings.Contains(page, "From an invited customer") {
 		t.Error("the filter doesn't show exactly the new customer's request")
 	}
+	fixtureExec(t, migrationDB(t), archiveListedProject, thirdFixtureRequest)
+	if strings.Contains(mustPage(t, b, inbox+"&offer=new-customer"), "From a new customer") {
+		t.Error("a closed project still counts as a new customer's request")
+	}
 	// Nobody needs the choice before sign-up opens.
 	flags(false)
 	if strings.Contains(mustPage(t, b, inbox), "new-customer") {

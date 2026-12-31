@@ -49,7 +49,7 @@ func (s *Foundation) persistRequestRevision(ctx context.Context, p Principal, d 
 	}
 	var saved projectRequest
 	var by string
-	err = tx.QueryRow(ctx, `SELECT revision,client_incarnation::text,product,title,brief,request_hosting,request_pace,request_addons
+	err = tx.QueryRow(ctx, `SELECT revision,coalesce(client_incarnation::text,''),product,title,brief,request_hosting,request_pace,request_addons
  FROM portal_request_revisions WHERE request_id=$1 AND client_id=$2 AND submission_key=$3`, d.ID, client, d.Key).
 		Scan(&saved.Revision, &by, &saved.Product, &saved.Title, &saved.Brief,
 			&saved.Preferences.Hosting, &saved.Preferences.Pace, &saved.Preferences.Addons)

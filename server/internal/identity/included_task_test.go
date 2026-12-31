@@ -327,7 +327,7 @@ func TestWorkApprovalIncludedTaskWritesRecheckAfterWaiting(t *testing.T) {
 			if control.revoke {
 				path, form = b.detail+"/included-task-revocations", url.Values{"csrf_token": form["csrf_token"], "task_id": {task}, "lang": {"en"}}
 			}
-			ctx, held := b.holdWorkspace(t)
+			ctx, held := b.holdProject(t)
 			answered := make(chan int, 1)
 			go func() {
 				status, _, _ := b.request(http.MethodPost, path, form, b.site.URL)

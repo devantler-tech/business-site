@@ -63,11 +63,14 @@ func cancellationNotice(lang string, quote int, accepted bool) []string {
 		"It leaves the list of your requests. You can still read it under cancelled requests, and it is kept as long as your other requests."}
 }
 
-// requestCancelled reports whether the customer cancelled the request. Its callers
+// requestCancelled reports whether the customer cancelled the request, or the operator closed
+// the project before anyone ordered it. A finished build's own closure is neither. Its callers
 // hold the request lock, under which a cancellation is written too.
 func requestCancelled(ctx context.Context, tx pgx.Tx, id, client string) (bool, error) {
 	var cancelled bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_request_closures WHERE request_id=$1 AND client_id=$2 AND client_subject IS NOT NULL)`, id, client).Scan(&cancelled); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_request_closures WHERE request_id=$1 AND client_id=$2 AND client_subject IS NOT NULL)
+ OR EXISTS(SELECT 1 FROM public.portal_project_archives WHERE request_id=$1 AND client_id=$2)
+  AND NOT EXISTS(SELECT 1 FROM portal_orders WHERE request_id=$1)`, id, client).Scan(&cancelled); err != nil {
 		return false, errTriageStorage
 	}
 	return cancelled, nil

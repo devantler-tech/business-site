@@ -43,6 +43,7 @@ func TestWorkReviewQuestionClassAtCommit(t *testing.T) {
 
 func TestOperatorOverviewQuestionInProject(t *testing.T) {
 	q, _, event := questionMailFixture(t, "en")
+	fixtureExec(t, q.owner, archiveListedProject, proposalRequestID)
 	if err := q.svc.answerQuestion(t.Context(), deliveryClient(t, q), proposalRequestID, event, projectFeedback{Answer: "maintainer"}, nil); err != nil {
 		t.Fatal(err)
 	}

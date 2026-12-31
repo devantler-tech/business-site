@@ -221,7 +221,12 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
    OR has_any_column_privilege(r.oid,'portal_website_materials_completions','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
    OR has_table_privilege(r.oid,'portal_website_materials_completions','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_function_privilege(r.oid,'public.portal_remove_withdrawn_website_materials()','EXECUTE')))
- AND (SELECT count(*)=62
+ AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY['portal_project_archives','portal_workspace_archives','portal_project_titles']) a(t)
+   WHERE NOT has_table_privilege(current_user,a.t,'SELECT') OR EXISTS (
+    SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+      has_any_column_privilege(r.oid,a.t,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
+      OR has_table_privilege(r.oid,a.t,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))
+ AND (SELECT count(*)=73
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -283,6 +288,17 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_project_code(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_project_collection(text,text,text,text,uuid,boolean)'::regprocedure,
                  'public.portal_operator_project_content_inventory(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_project_delete_preview(text,text,text,uuid)'::regprocedure,
+                 'public.portal_archive_project(text,text,text,uuid,boolean)'::regprocedure,
+                 'public.portal_archive_workspace(text,text,uuid,text,timestamptz)'::regprocedure,
+                 'public.portal_lock_workspace_projects(text[])'::regprocedure,
+                 'public.portal_lock_project_workspace(text,text)'::regprocedure,
+                 'public.portal_confirm_company_end(text,text,timestamptz)'::regprocedure,
+                 'public.portal_project_close_reason(text)'::regprocedure,
+                 'public.portal_edit_project(text,text,text,uuid,integer,integer,integer,text,text,text,text,text[],text)'::regprocedure,
+                 'public.portal_edit_workspace(text,text,uuid,text,text,text,bigint,text,text,text)'::regprocedure,
+                 'public.portal_project_delete_state(text,text,text,uuid)'::regprocedure,
+                 'public.portal_delete_project(text,text,text,uuid,text)'::regprocedure,
                  'public.portal_lock_company_workspace()'::regprocedure,
                  'public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)'::regprocedure)
     AND has_function_privilege(current_user,p.oid,'EXECUTE')
@@ -501,7 +517,7 @@ func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
    OR has_function_privilege(role.oid,'public.portal_lock_work_queue_revision(bigint)','EXECUTE WITH GRANT OPTION')
    OR has_function_privilege(role.oid,'public.portal_pace_funding(text,text,timestamptz)','EXECUTE WITH GRANT OPTION')
    OR has_function_privilege(role.oid,'public.portal_pace_pricing(text,text,timestamptz)','EXECUTE WITH GRANT OPTION')
-   OR has_function_privilege(role.oid,'public.portal_record_work_queue_revision()','EXECUTE')))`, workLeaseFunctions).Scan(&allowed)
+   OR has_function_privilege(role.oid,'public.portal_record_work_queue_revision()','EXECUTE')))`, ownerOnlyFunctions).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied
 	}

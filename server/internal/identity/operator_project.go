@@ -54,6 +54,8 @@ func (p triagePageData) ProjectStep() projectStep {
 		return step(state, "order-heading", "Check payments", "Tjek betalinger")
 	case p.CanDeliver() && work.Confirmable != nil && !work.Confirmable.Closeout:
 		return step(state, "review-delivery", "Review delivery", "Gennemgå leveringen")
+	case row.InboxClosed() && !row.ByCustomer && row.ProjectOrder == "":
+		return step(label("Project closed", "Projektet er lukket"), "project", "View project", "Se projekt")
 	case work.Handoff == nil && row.Closed == nil && work.Key != "":
 		if work.TakenOver && p.CanDeliver() && work.Confirmable != nil {
 			return step(state, "review-delivery", "Review takeover", "Gennemgå overtagelsen")

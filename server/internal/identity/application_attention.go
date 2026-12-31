@@ -37,6 +37,7 @@ type unlistedApplication struct {
 const unlistedApplicationRows = `SELECT q.id,` + requestDisplayTitle + `
  FROM portal_requests q` + requestLatestRevision + requestApplicationDetails + ` LEFT JOIN portal_orders o ON (o.request_id,o.client_id)=(q.id,q.client_id)
  WHERE q.client_id=$4 AND starts_with(q.brief,$5) AND q.submission_key<>ALL($6)
+ AND NOT ` + projectArchived + `
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
  AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id)

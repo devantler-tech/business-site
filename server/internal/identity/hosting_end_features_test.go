@@ -105,6 +105,7 @@ func TestHostingEndWithdrawalKeepsTheClosedFeatureReceipt(t *testing.T) {
 		if status, _, _ := b.request("POST", withdrawalPath, withdrawalForm(t, b, lang), b.site.URL); status != 303 {
 			t.Fatal("withdrawal refused", status)
 		}
+		assertCloseReason(t, b, "")
 		// The database keeps its own clock, which can run slightly ahead of this one.
 		if _, err := PurgeExpiredClients(t.Context(), migrationDB(t), time.Now().Add(time.Second)); err != nil {
 			t.Fatal(err)
