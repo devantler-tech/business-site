@@ -173,6 +173,8 @@ func accessibilityFrames(lang string, render renderDocument) {
 	dashboard.RecentRequests = []homeRequestSummary{{ID: proposalRequestID, Title: "Example", ProjectProgress: true}}
 	dashboard.NextAppointment = &next
 	render("customer-dashboard", "portal", dashboard)
+	dashboard.ClientTasks = clientTaskNavigation{Area: "home", ChatBinding: "fictional-workspace"}
+	render("workspace-chat", "portal", dashboard)
 	history.UpcomingAppointments = []appointmentHistoryItem{next}
 	history.PastAppointments = []appointmentHistoryItem{appointmentHistoryLabel(start, end, true, true, lang)}
 	render("history", "portal", history)
