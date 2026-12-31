@@ -19,7 +19,7 @@ func suggestionWorkCount(t *testing.T, db queryRower, id string) int {
 // Model restored history. The ordinary child already has a closure and
 // the company has no outstanding bill or service. Each live state must
 // independently stop both operations, including a direct delete call.
-func TestWorkLeaseStorageSuggestionDeletion(t *testing.T) {
+func TestSuggestionLeaseStorageDeletion(t *testing.T) {
 	b := internalOrderFixture(t, operatorWorkspace)
 	db := migrationDB(t)
 	fixtureExec(t, db, `INSERT INTO portal_internal_funding_workspaces(workspace_id) VALUES('devantler-tech')`)

@@ -18,7 +18,7 @@ func renderApplicationChoices(t *testing.T, name string, model any) string {
 	return html.UnescapeString(page.String())
 }
 
-func TestWorkEligibilityApplicationSuggestionSettingsComeFromTheFile(t *testing.T) {
+func TestSuggestionEligibilityApplicationSettingsComeFromTheFile(t *testing.T) {
 	copyText := suggestionCopy{What: "Menu"}
 	const link = `href="https://github.com/devantler-tech/sample-guide/blob/HEAD/.github/devantler-tech.yaml"`
 	for lang, note := range map[string]string{"en": "Paying customers come first.", "da": "Betalende kunder kommer først."} {
@@ -75,7 +75,7 @@ func TestWorkEligibilityApplicationSuggestionSettingsComeFromTheFile(t *testing.
 	}
 }
 
-func TestWorkEligibilityApplicationSuggestionMistakesInBothLanguages(t *testing.T) {
+func TestSuggestionEligibilityApplicationMistakesInBothLanguages(t *testing.T) {
 	_, problems := readSuggestionFiles(t.Context(), fixtureFiles{
 		names: []string{suggestionRepository, "devantler-tech/offline"},
 		files: map[string]string{suggestionRepository: suggestionFile + "    suggestions: {enabled: true, goLive: PRIVATE}\n",

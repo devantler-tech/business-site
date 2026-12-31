@@ -57,7 +57,7 @@ func readChoices(t *testing.T, r *reportFixture, p Principal, id string) suggest
 	return panel
 }
 
-func TestWorkLeaseApplicationFileOwnsChoices(t *testing.T) {
+func TestSuggestionLeaseApplicationFileOwnsChoices(t *testing.T) {
 	r, p, a := fileChoiceFixture(t)
 	ctx := t.Context()
 	setEligibilityFlags(t, r.browserFixture, without(fileChoiceFlags(), applicationSwitch))
@@ -99,7 +99,7 @@ func TestWorkLeaseApplicationFileOwnsChoices(t *testing.T) {
 	}
 }
 
-func TestWorkLeaseApplicationAfterPayingWork(t *testing.T) {
+func TestSuggestionLeaseApplicationAfterPayingWork(t *testing.T) {
 	now := time.Now()
 	app := queuedFeature("application", "fast", now.Add(-30*24*time.Hour), now, 0)
 	app.Suggestion, app.Client = true, operatorWorkspace
@@ -108,7 +108,7 @@ func TestWorkLeaseApplicationAfterPayingWork(t *testing.T) {
 	expectOrder(t, "customer application", now, workSettings{}, app, customer)
 }
 
-func TestWorkEligibilityApplicationCannotUseCustomerRepository(t *testing.T) {
+func TestSuggestionEligibilityApplicationCannotUseCustomerRepository(t *testing.T) {
 	r, _, a := fileChoiceFixture(t)
 	fixtureExec(t, r.owner, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
  VALUES($1,'fictional-customer',$1,'website','Visitor guide','A visitor guide')`, otherFixtureRequest)
@@ -159,7 +159,7 @@ func releaseApplicationPreview(t *testing.T, r *reportFixture, build *workLease)
 	}
 }
 
-func TestWorkLeaseDeliveryApplicationLiveAndUndo(t *testing.T) {
+func TestSuggestionLeaseDeliveryApplicationLiveAndUndo(t *testing.T) {
 	r, p, a := fileChoiceFixture(t)
 	ctx := t.Context()
 	state, build := beginApplicationSuggestion(t, r, p, a)
@@ -184,7 +184,7 @@ func TestWorkLeaseDeliveryApplicationLiveAndUndo(t *testing.T) {
 	}
 }
 
-func TestWorkReviewApplicationAskFirst(t *testing.T) {
+func TestSuggestionReviewApplicationAskFirst(t *testing.T) {
 	r, p, a := fileChoiceFixture(t)
 	ctx := t.Context()
 	state, build := beginApplicationSuggestion(t, r, p, a)
@@ -209,7 +209,7 @@ func TestWorkReviewApplicationAskFirst(t *testing.T) {
 	}
 }
 
-func TestWorkEligibilityApplicationFileStopsWork(t *testing.T) {
+func TestSuggestionEligibilityApplicationFileStopsWork(t *testing.T) {
 	r, p, a := fileChoiceFixture(t)
 	state, build := beginApplicationSuggestion(t, r, p, a)
 	releaseApplicationPreview(t, r, build)
@@ -225,7 +225,7 @@ func TestWorkEligibilityApplicationFileStopsWork(t *testing.T) {
 	}
 }
 
-func TestWorkFundingApplicationTimeIsSeparate(t *testing.T) {
+func TestSuggestionFundingApplicationTimeIsSeparate(t *testing.T) {
 	r, p, a := fileChoiceFixture(t)
 	state, build := beginApplicationSuggestion(t, r, p, a)
 	ctx := t.Context()
@@ -265,7 +265,7 @@ func TestWorkFundingApplicationTimeIsSeparate(t *testing.T) {
 	}
 }
 
-func TestWorkLeaseApplicationMailWaitsForReader(t *testing.T) {
+func TestSuggestionLeaseApplicationMailWaitsForReader(t *testing.T) {
 	r, p, a := fileChoiceFixture(t)
 	a.Suggestions.Automatic = false
 	state, build := beginApplicationSuggestion(t, r, p, a)

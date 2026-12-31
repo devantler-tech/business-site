@@ -29,7 +29,7 @@ func checkSuggestionArchive(t *testing.T, r *reportFixture, project, want string
 	}
 }
 
-func TestRetentionSuggestionArchive(t *testing.T) {
+func TestSuggestionRetentionArchive(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	finishSuggestionOrder(t, r)
@@ -85,7 +85,7 @@ func TestRetentionSuggestionArchive(t *testing.T) {
 	suggestionChoice(t, r, p, panel.Event, "enable", "")
 }
 
-func TestRetentionSuggestionTerminal(t *testing.T) {
+func TestSuggestionRetentionTerminal(t *testing.T) {
 	for _, action := range []string{"refuse", "withdraw", "change"} {
 		t.Run(action, func(t *testing.T) {
 			r, p := newSuggestion(t)
@@ -118,7 +118,7 @@ func TestRetentionSuggestionTerminal(t *testing.T) {
 
 // A discovery selected before the operator closes the project must check
 // the choice again once it acquires the same request lock.
-func TestRetentionSuggestionArchiveRace(t *testing.T) {
+func TestSuggestionRetentionArchiveRace(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	finishSuggestionOrder(t, r)

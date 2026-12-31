@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-func TestWorkLeaseSuggestionLastEvenAfterAWeek(t *testing.T) {
+func TestSuggestionLeaseLastEvenAfterAWeek(t *testing.T) {
 	now := time.Now()
 	old := queuedFeature("suggestion", "fast", now.Add(-8*24*time.Hour), now, 0)
 	old.Suggestion = true
@@ -18,7 +18,7 @@ func TestWorkLeaseSuggestionLastEvenAfterAWeek(t *testing.T) {
 	expectOrder(t, "own", now, workSettings{}, old, own)
 }
 
-func TestWorkReviewSuggestionSwitchAndMembership(t *testing.T) {
+func TestSuggestionReviewSwitchAndMembership(t *testing.T) {
 	r, p := newSuggestion(t)
 	ctx := t.Context()
 	panel := suggestionState(t, r, p)
@@ -54,7 +54,7 @@ func TestWorkReviewSuggestionSwitchAndMembership(t *testing.T) {
 	}
 }
 
-func TestWorkReviewSuggestionGivesWayAndRechecksConsent(t *testing.T) {
+func TestSuggestionReviewGivesWayAndRechecksConsent(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	l := buildSuggestion(t, r)
@@ -85,7 +85,7 @@ func publishSuggestion(t *testing.T, r *reportFixture, l *workLease) {
 	}
 }
 
-func TestWorkReviewSuggestionNeedsYesAndLiveProof(t *testing.T) {
+func TestSuggestionReviewNeedsYesAndLiveProof(t *testing.T) {
 	r, p := newSuggestion(t)
 	event := readySuggestion(t, r, p)
 	r.idle(t, "unanswered preview")
@@ -113,7 +113,7 @@ func TestWorkReviewSuggestionNeedsYesAndLiveProof(t *testing.T) {
 }
 
 // A worker whose first reply was lost sends the same release again.
-func TestWorkReviewSuggestionPreviewRetry(t *testing.T) {
+func TestSuggestionReviewPreviewRetry(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	l := buildSuggestion(t, r)
@@ -148,7 +148,7 @@ func TestWorkReviewSuggestionPreviewRetry(t *testing.T) {
 	}
 }
 
-func TestWorkReviewSuggestionSilenceAndTwoRefusals(t *testing.T) {
+func TestSuggestionReviewSilenceAndTwoRefusals(t *testing.T) {
 	r, p := newSuggestion(t)
 	event := readySuggestion(t, r, p)
 	suggestionChoice(t, r, p, event, "refuse", "We already have a menu.")
@@ -185,7 +185,7 @@ func TestWorkReviewSuggestionSilenceAndTwoRefusals(t *testing.T) {
 	}
 }
 
-func TestWorkFundingSuggestionPausedWhenPaceUnpaid(t *testing.T) {
+func TestSuggestionFundingPausedWhenPaceUnpaid(t *testing.T) {
 	r, p := newSuggestion(t)
 	event := readySuggestion(t, r, p)
 	suggestionChoice(t, r, p, event, "accept", "")
@@ -201,7 +201,7 @@ func TestWorkFundingSuggestionPausedWhenPaceUnpaid(t *testing.T) {
 		t.Fatal("unpaid opt-in")
 	}
 }
-func TestWorkLeaseSuggestionWithdrawalRecordedOnce(t *testing.T) {
+func TestSuggestionLeaseWithdrawalRecordedOnce(t *testing.T) {
 	r, p := newSuggestion(t)
 	event := readySuggestion(t, r, p)
 	ageSuggestionPreview(t, r, 720)

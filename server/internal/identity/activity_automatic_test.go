@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestWorkApprovalSuggestionDetailAutomatic(t *testing.T) {
+func TestAutomaticApprovalDetail(t *testing.T) {
 	r, p := newSuggestion(t)
 	enableAutomatic(t, r, p)
 	// Distinguish the Copenhagen date from both the UTC date and publication.

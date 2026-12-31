@@ -55,7 +55,7 @@ func requireSuggestionActivity(t *testing.T, r *reportFixture, lang, action, nex
 	}
 }
 
-func TestWorkApprovalSuggestionDetailChoices(t *testing.T) {
+func TestSuggestionApprovalDetailChoices(t *testing.T) {
 	r, p := newSuggestion(t)
 	event := readySuggestion(t, r, p)
 	suggestionActivityFlags(t, r, suggestionFlags())
@@ -89,7 +89,7 @@ func TestWorkApprovalSuggestionDetailChoices(t *testing.T) {
 	expectText(t, mustPage(t, r.browserFixture, overviewPath+"en"), "The customer accepted the suggestion")
 }
 
-func TestWorkApprovalSuggestionDetailExpiry(t *testing.T) {
+func TestSuggestionApprovalDetailExpiry(t *testing.T) {
 	r, p := newSuggestion(t)
 	readySuggestion(t, r, p)
 	suggestionActivityFlags(t, r, suggestionFlags())

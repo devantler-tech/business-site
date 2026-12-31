@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestWorkLeaseAutomaticSuggestionArchive(t *testing.T) {
+func TestAutomaticLeaseArchive(t *testing.T) {
 	r, p := newSuggestion(t)
 	event := automaticSuggestion(t, r, p)
 	suggestionChoice(t, r, p, suggestionState(t, r, p).Event, "undo", strconv.FormatInt(event, 10))
@@ -37,7 +37,7 @@ func TestWorkLeaseAutomaticSuggestionArchive(t *testing.T) {
 	}
 }
 
-func TestWorkLeaseAutomaticClosedProjectMail(t *testing.T) {
+func TestAutomaticLeaseClosedProjectMail(t *testing.T) {
 	r, p := newSuggestion(t)
 	m := mailFixture(t, r.browserFixture)
 	automaticSuggestion(t, r, p)

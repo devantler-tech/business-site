@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestWorkLeaseStorageApplicationSuggestionDeletion(t *testing.T) {
+func TestSuggestionLeaseStorageApplicationDeletion(t *testing.T) {
 	r, p, a := fileChoiceFixture(t)
 	app, build := beginApplicationSuggestion(t, r, p, a)
 	releaseApplicationPreview(t, r, build)

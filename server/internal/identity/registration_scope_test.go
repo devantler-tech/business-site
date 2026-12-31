@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestWorkEligibilityApplicationNeedsCurrentAuthority(t *testing.T) {
+func TestSuggestionEligibilityApplicationNeedsCurrentAuthority(t *testing.T) {
 	r, p, a := fileChoiceFixture(t)
 	state := registerChoices(t, r, a)
 	fixtureExec(t, r.owner, `UPDATE portal_orders SET monthly_from=date_trunc('month',now())::date,placed_at=now()-interval '2 months' WHERE id=$1`, state.Order)

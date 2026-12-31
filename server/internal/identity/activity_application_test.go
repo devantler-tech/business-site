@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestWorkApprovalSuggestionDetailCompany(t *testing.T) {
+func TestSuggestionApprovalDetailCompany(t *testing.T) {
 	r, p, application := fileChoiceFixture(t)
 	state, lease := beginApplicationSuggestion(t, r, p, application)
 	releaseApplicationPreview(t, r, lease)

@@ -2,7 +2,7 @@ package identity
 
 import "testing"
 
-func TestWorkLeaseSuggestionRestartBeforeSweep(t *testing.T) {
+func TestSuggestionLeaseRestartBeforeSweep(t *testing.T) {
 	r, p := newSuggestion(t)
 	event := readySuggestion(t, r, p)
 	ageSuggestionPreview(t, r, 720)

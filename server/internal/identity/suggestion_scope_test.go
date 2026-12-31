@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestWorkEligibilitySuggestionBelongsToOneCustomer(t *testing.T) {
+func TestSuggestionEligibilityBelongsToOneCustomer(t *testing.T) {
 	r, p := newSuggestion(t)
 	ctx := t.Context()
 	event := readySuggestion(t, r, p)
@@ -47,7 +47,7 @@ func TestWorkEligibilitySuggestionBelongsToOneCustomer(t *testing.T) {
 	suggestionChoice(t, r, p, event, "accept", "")
 }
 
-func TestWorkLeaseClaimSuggestionChecksTheLastSwitch(t *testing.T) {
+func TestSuggestionLeaseClaimChecksTheLastSwitch(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	checked := false
@@ -71,7 +71,7 @@ func TestWorkLeaseClaimSuggestionChecksTheLastSwitch(t *testing.T) {
 	}
 }
 
-func TestWorkLeaseClaimSuggestionAfterPaceStops(t *testing.T) {
+func TestSuggestionLeaseClaimAfterPaceStops(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	waiting, resume := holdDiscovery(t, r)

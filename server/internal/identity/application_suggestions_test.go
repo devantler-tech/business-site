@@ -17,7 +17,7 @@ const (
 	suggestionFile = "applications:\n" + suggestionEntry + suggestionPace
 )
 
-func TestWorkEligibilityApplicationSuggestionChoices(t *testing.T) {
+func TestSuggestionEligibilityApplicationChoices(t *testing.T) {
 	files := fixtureFiles{names: []string{suggestionRepository}, files: map[string]string{}}
 	for _, tc := range []struct {
 		setting string
@@ -54,7 +54,7 @@ func TestWorkEligibilityApplicationSuggestionChoices(t *testing.T) {
 	}
 }
 
-func TestWorkEligibilityApplicationSuggestionMistakesRejectTheWholeFile(t *testing.T) {
+func TestSuggestionEligibilityApplicationMistakesRejectTheWholeFile(t *testing.T) {
 	first := strings.Replace(suggestionEntry, "key: guide", "key: index", 1)
 	for _, tc := range []struct{ field, reason string }{
 		{"true", "named fields"},
@@ -107,7 +107,7 @@ func requireSuggestionFileError(t *testing.T, raw, reason string) {
 	}
 }
 
-func TestWorkEligibilityApplicationSuggestionFileBoundaries(t *testing.T) {
+func TestSuggestionEligibilityApplicationFileBoundaries(t *testing.T) {
 	const (
 		other       = "outside/sample"
 		copyOfGuide = "devantler-tech/guide-copy"

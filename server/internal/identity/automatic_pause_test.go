@@ -12,7 +12,7 @@ import (
 const pausePaceTest = `INSERT INTO portal_charge_reversals(order_id,period,reason,reference)
  SELECT order_id,period,'disputed','du_fixture_pause' FROM portal_order_charges WHERE period<>'acceptance'`
 
-func TestWorkLeaseDeliveryAutomaticUndoWhenUnpaid(t *testing.T) {
+func TestAutomaticLeaseDeliveryUndoWhenUnpaid(t *testing.T) {
 	r, p := newSuggestion(t)
 	first := automaticSuggestion(t, r, p)
 	second := publishAutomatic(t, r, p, "contrast")
