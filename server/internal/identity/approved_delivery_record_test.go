@@ -84,14 +84,33 @@ func TestApprovedDeliveryRecordFromOperatorToSigner(t *testing.T) {
 	if len(lease.Answers) != 1 {
 		t.Fatal("the fixture did not attach the customer reply to the lease")
 	}
+	actor := q.actor(t)
+	var saved []byte
+	if err := q.pool.QueryRow(t.Context(), `SELECT public.portal_approved_delivery_record($1,$2)`, actor, lease.Fence).Scan(&saved); err != nil {
+		t.Fatalf("read the approved record as the runtime role: %v", err)
+	}
+	var stored delivery.ApprovedRecord
+	if err := json.Unmarshal(saved, &stored); err != nil {
+		t.Fatalf("decode the approval on the active lease: %v", err)
+	}
+	if stored.Acceptance.URL != approval.delivery.URL {
+		t.Fatal("the active lease did not retain the approved delivery record")
+	}
 
 	pathFor := func(l *workLease) string {
-		return fmt.Sprintf("%s?worker=%s&item=%s&fence=%d&event=%d&pull=23", deliveryRecordPath, q.actor(t), l.Request, l.Fence, l.Event)
+		return fmt.Sprintf("%s?worker=%s&item=%s&fence=%d&event=%d&pull=23", deliveryRecordPath, actor, l.Request, l.Fence, l.Event)
 	}
 	path := pathFor(lease)
 	workerHTTPRequest(t, q, http.MethodGet, path, worker.token(t, nil), "", "", http.StatusForbidden)
 	var record delivery.Record
 	token := signer.token(t, nil)
+	signerPrincipal, err := q.svc.workers.verify(t.Context(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.svc.approvedDeliveryRecord(t.Context(), signerPrincipal, actor, lease.Request, lease.Fence, lease.Event, 23, admitted); err != nil {
+		t.Fatalf("read the approved record through the signer service: %v", err)
+	}
 	workerHTTPRequest(t, q, http.MethodGet, pathFor(first), token, "", "", http.StatusConflict)
 	raw := workerHTTPRequest(t, q, http.MethodGet, path, token, "", "", http.StatusOK)
 	if err := json.Unmarshal([]byte(raw), &record); err != nil {
