@@ -83,8 +83,19 @@ range_is portal=true
 
 # The candidate checks the same range before a tag exists and never substitutes another image.
 (
+  mkdir "$work/candidate"
+  cd "$work/candidate"
+  cp "$work/range" "$work/walk" "$work/proof" .
+  git init -q
+  git config user.name Fixture
+  git config user.email test@example.org
+  git config commit.gpgSign false
   digest="sha256:$(printf '%064d' 1)"
-  export CANDIDATE=true DIGEST="$digest" VERSION='' GITHUB_REF=refs/heads/main
+  export CANDIDATE=true DIGEST="$digest" VERSION='' GITHUB_REF=refs/heads/main GITHUB_OUTPUT="$PWD/output"
+  change README.md
+  git tag v1.0.0
+  mkdir server
+  change server/main.go
   range_is portal=true
   git tag v1.0.1
   change README.md
@@ -104,9 +115,9 @@ set -eu
 exit "${WALK_RESULT:?}"
 MOCK
   chmod +x node
-  export GITHUB_STEP_SUMMARY="$work/summary"
-  PATH="$work:$PATH" WALK_RESULT=0 bash -eo pipefail walk
-  if PATH="$work:$PATH" WALK_RESULT=17 bash -eo pipefail walk; then exit 1; else [[ "$?" == 17 ]]; fi
+  export GITHUB_STEP_SUMMARY="$PWD/summary"
+  PATH="$PWD:$PATH" WALK_RESULT=0 bash -eo pipefail walk
+  if PATH="$PWD:$PATH" WALK_RESULT=17 bash -eo pipefail walk; then exit 1; else [[ "$?" == 17 ]]; fi
   grep -q '^Candidate checkout walk: [0-9][0-9]* seconds$' "$GITHUB_STEP_SUMMARY"
   CHANGES=success PORTAL=true CHECK=success bash -eo pipefail proof
   CHANGES=success PORTAL='' CHECK=skipped bash -eo pipefail proof
