@@ -49,6 +49,7 @@ const examples = {
   core: "TestRuntime", commerce: "TestOrder", payments: "TestPaid", projects: "TestProgress",
   statements: "TestAChange", "requests-appointments": "TestRequest", work: "TestWorkApproval",
   "work-reviews": "TestWorkReview", leases: "TestWorkLeaseRenewal", "lease-claims": "TestWorkLeaseClaim",
+  suggestions: "TestSuggestionReview", "suggestion-leases": "TestSuggestionLease",
   private: "TestPrivate", agreements: "TestProposal", retention: "TestRetention", operator: "TestOperatorDirectory",
   "operator-inbox": "TestOperatorInbox", "contact-migration": "TestContact", journeys: "TestCustomerHome",
   broker: "TestBroker", "project-lifecycle": "TestHosting",
