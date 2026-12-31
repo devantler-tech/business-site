@@ -154,9 +154,7 @@ func TestHostingPeriodRevisionRechecksOverlapAfterWaiting(t *testing.T) {
 		result, err := b.revise(ctx, b.pool, b.operator, period, 1, "agreed", start, end.Add(time.Microsecond))
 		second <- outcome{result, err}
 	}()
-	waitForFixtureDatabaseLock(ctx, t, b.pool, `SELECT EXISTS(SELECT 1 FROM pg_locks
- WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
-   AND classid=$1::oid AND objid=hashtext($2)::oid AND objsubid=2 AND NOT granted)`, workspaceLock, b.workspace)
+	waitForFixtureProposalWrite(ctx, t, b.pool, proposalRequestID)
 	if err := first.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
