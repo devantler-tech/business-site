@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/devantler-tech/business-site/server/internal/mattermost"
 )
 
 // ErrPortalSettings is the entire diagnostic; setting names, values and paths stay private.
@@ -27,6 +29,7 @@ var projectedPortalSettings = []string{
 	"PORTAL_CONTACT_VERIFICATION_FLAG", "PORTAL_REQUESTS_FLAG", "PORTAL_TRIAGE_FLAG", "PORTAL_PROPOSALS_FLAG",
 	"PORTAL_HOSTING_INTAKE_FLAG",
 	"PORTAL_REQUEST_CANCELLATION_FLAG", "PORTAL_PROJECT_PROGRESS_FLAG", "PORTAL_PROJECT_CODE_FLAG", "PORTAL_PROJECT_HANDOVER_FLAG", "PORTAL_NEWS_FLAG",
+	"PORTAL_CHAT_FLAG", "PORTAL_CHAT_AI_FLAG", "PORTAL_CHAT_BOOKINGS_FLAG", "PORTAL_ANNOUNCEMENT_MAIL_FLAG",
 	"PORTAL_HOSTED_WEBSITE_CHECK_FLAG", "PORTAL_OPENING_HOURS_FLAG", "PORTAL_WEBSITE_MATERIALS_FLAG",
 	"PORTAL_HOSTED_APPLICATION_REACHABILITY_FLAG",
 	"PORTAL_HOSTED_DOMAIN_FLAG", "PORTAL_CUSTOMER_INTRODUCTION_FLAG",
@@ -76,7 +79,7 @@ var projectedPortalSettings = []string{
 // inheritedPortalSettings are every setting ReadConfig and the activation
 // provider read. With a projection none may also come from the environment,
 // so a single source decides the portal's dependencies and activation.
-var inheritedPortalSettings = slices.Concat(environmentOnlyPortalSettings, projectedPortalSettings)
+var inheritedPortalSettings = slices.Concat(environmentOnlyPortalSettings, projectedPortalSettings, []string{chatConnection})
 
 // ApplyPortalSettingsProjection reads one confined projected file, using the
 // company-disclosure projection's ownership, mode and size checks, and installs
@@ -86,27 +89,59 @@ var inheritedPortalSettings = slices.Concat(environmentOnlyPortalSettings, proje
 // A file with no keys keeps the portal's dependencies absent and sign-in off.
 // Restart the process to rotate the projection.
 func ApplyPortalSettingsProjection(filename string) error {
+	_, err := applyPortalSettingsProjection(filename)
+	return err
+}
+
+const chatConnection = "PORTAL_CHAT_CONNECTION"
+
+// ReadServingConfig takes the private chat record from the same confined snapshot
+// as the flags. Never export the bearer credential into the process environment.
+func ReadServingConfig(filename string) (Config, error) {
+	if filename == "" {
+		return ReadConfig(os.Getenv)
+	}
+	record, err := applyPortalSettingsProjection(filename)
+	if err != nil {
+		return Config{}, err
+	}
+	c, err := ReadConfig(os.Getenv)
+	if err != nil {
+		return Config{}, err
+	}
+	if record != "" && record != "{}" && c.issuer != "" && os.Getenv("PORTAL_IDENTITY_PROFILE") == "production" {
+		c.chat, err = mattermost.New([]byte(record))
+		if err != nil {
+			slog.Warn("portal: chat is unavailable")
+		}
+	}
+	return c, nil
+}
+
+func applyPortalSettingsProjection(filename string) (string, error) {
 	if !filepath.IsAbs(filename) || os.Geteuid() <= 0 || os.Getegid() <= 0 {
-		return ErrPortalSettings
+		return "", ErrPortalSettings
 	}
 	for _, key := range inheritedPortalSettings {
 		if _, inherited := os.LookupEnv(key); inherited {
-			return ErrPortalSettings
+			return "", ErrPortalSettings
 		}
 	}
 	data, err := projectionSnapshot(filename)
 	if err != nil {
-		return ErrPortalSettings
+		return "", ErrPortalSettings
 	}
 	settings, err := parsePortalSettings(data)
 	if err != nil {
-		return ErrPortalSettings
+		return "", ErrPortalSettings
 	}
+	record := settings[chatConnection]
+	delete(settings, chatConnection)
 	unsupported := len(settings)
 	for _, key := range projectedPortalSettings {
 		if value, ok := settings[key]; ok {
 			if err := os.Setenv(key, value); err != nil {
-				return ErrPortalSettings
+				return "", ErrPortalSettings
 			}
 			unsupported--
 		}
@@ -114,7 +149,7 @@ func ApplyPortalSettingsProjection(filename string) error {
 	if unsupported > 0 {
 		slog.Warn("ignored unsupported portal settings", "count", unsupported)
 	}
-	return nil
+	return record, nil
 }
 
 // parsePortalSettings accepts LF-separated KEY=value lines. Blank lines and

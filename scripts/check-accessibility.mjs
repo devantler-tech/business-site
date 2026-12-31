@@ -82,6 +82,7 @@ async function worker() {
     const path = isPublic ? doc.Name : "/portal/?lang=" + doc.Language;
     await page.goto(origin + path);
     await page.evaluate(() => document.fonts.ready);
+    if (!isPublic && doc.Name.startsWith("workspace-chat-")) await checkWorkspaceChat(page, doc.Language);
     const issues = new Map();
     for (const scheme of ["light", "dark"]) {
       if (scheme === "dark") {
@@ -145,4 +146,66 @@ try {
   assert.equal(failures.length, 0, "accessibility regressions");
 } finally {
   await browser.close();
+}
+
+// Exercise only the local fixture. No portal or Mattermost server is contacted.
+async function checkWorkspaceChat(page, lang) {
+  const pattern = "**/portal/chat*";
+  const actions = [];
+  await page.route(pattern, async route => {
+    const request = route.request();
+    assert.equal(request.headers()["x-chat-workspace"], "fictional-workspace");
+    if (request.method() === "POST") {
+      const fields = new URLSearchParams(request.postData());
+      assert.equal(fields.get("csrf_token"), "fixture");
+      assert.equal(fields.get("binding"), "fictional-workspace");
+      assert.ok(fields.get("nonce"));
+      const action = fields.get("action") || "message";
+      if (action === "message") assert.equal(fields.get("message"), "Example");
+      else {
+        assert.equal(fields.get("ref"), action === "accept" ? "offer" : "active");
+        assert.ok(!fields.has("message"));
+      }
+      actions.push(action);
+      return route.fulfill({ status: 204 });
+    }
+    const active = actions.length === 1;
+    const action = active ? "stop" : "accept";
+    const controls = actions.length > 1 ? "" :
+      `<input type="hidden" form="assistant-choice" name="ref" value="${active ? "active" : "offer"}">
+       <button type="submit" form="assistant-choice" name="action" value="${action}">${action}</button>`;
+    return route.fulfill({
+      contentType: "text/html",
+      body: `<div id="chat-log" data-binding="fictional-workspace">${controls}</div>`,
+    });
+  });
+  const button = page.locator(".support-launcher");
+  const panel = page.locator("#support-panel");
+  await button.click();
+  const accept = panel.locator('[value="accept"]');
+  await accept.waitFor({ timeout: 5000 });
+  assert.deepEqual(actions, []);
+  const initial = page.viewportSize();
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    const box = await panel.boundingBox();
+    assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= 720);
+  }
+  if (initial) await page.setViewportSize(initial);
+  await panel.locator("[data-call]").click();
+  const input = panel.locator("textarea");
+  assert.match(await input.inputValue(), lang === "da" ? /samtale/ : /call/);
+  await input.fill("Example");
+  await accept.click();
+  const stop = panel.locator('[value="stop"]');
+  await stop.click({ timeout: 5000 });
+  await stop.waitFor({ state: "hidden", timeout: 5000 });
+  assert.equal(await input.inputValue(), "Example");
+  await panel.locator('.chat-composer [type="submit"]').click();
+  await page.waitForFunction(() => document.querySelector("#support-panel textarea").value === "");
+  assert.deepEqual(actions, ["accept", "stop", "message"]);
+  await page.keyboard.press("Escape");
+  assert.ok(await panel.isHidden());
+  assert.ok(await button.evaluate(element => element === document.activeElement));
+  await page.unroute(pattern);
 }

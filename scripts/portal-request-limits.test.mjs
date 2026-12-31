@@ -15,6 +15,20 @@ function portalContext (globals) {
 }
 
 const context = portalContext({ document: { querySelector: () => null, querySelectorAll: () => [] } });
+test('a banner targets only its announcement and moves keyboard focus to it', () => {
+  const focused = [];
+  const posts = ['first', 'second'].map(id => ({
+    dataset: { anchor: 'post-' + id },
+    focus () { focused.push(this.id); },
+  }));
+  portalContext({ document: {
+    location: { hash: '#post-second' },
+    querySelector: () => null,
+    querySelectorAll: selector => selector === '#announcements [data-anchor]' ? posts : [],
+  } });
+  assert.deepEqual(posts.map(post => post.id), ['post-first', 'post-second']);
+  assert.deepEqual(focused, ['post-second']);
+});
 for (const [name, value, limit, lang, want] of [
   ['title ASCII at boundary', 'a'.repeat(120), 120, 'en', ''],
   ['title supplementary characters at boundary', '🚀'.repeat(120), 120, 'en', ''],

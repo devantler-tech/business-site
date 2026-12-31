@@ -1,0 +1,92 @@
+<!doctype html>
+{{/* cspell:words aftal altid artiklen assistent besked detaljer hente journalen meddelelser opfølgende slået stoppe vigtige */ -}}
+{{template "portal-head" .}}
+{{template "portal-header" .}}
+<main class="workspace-chat" id="main" tabindex="-1">
+  <div class="intro">
+    <a href="{{root}}/?lang={{.Lang}}">← {{.Client}}</a>
+    <h1>{{.Title}}</h1>
+    {{if eq .Kind "chat"}}
+    <p>{{.Words "Everyone in this workspace can read this conversation with Devantler Tech. Leave out passwords and sensitive details." "Alle i arbejdsområdet kan læse samtalen med Devantler Tech. Undlad adgangskoder og følsomme oplysninger."}}</p>
+    {{if .AppointmentBookingEnabled}}<a href="{{root}}/appointments/new?lang={{.Lang}}">{{.Words "Book an introduction" "Book en indledende samtale"}}</a> · {{else if .ClientTasks.Appointments}}<a href="{{root}}/appointments?lang={{.Lang}}">{{.Words "Your appointments" "Dine aftaler"}}</a> · {{end}}<a href="{{root}}/chat?lang={{.Lang}}&amp;call=1#message">{{.Words "Arrange a call" "Aftal en samtale"}}</a>
+    {{end}}
+  </div>
+  {{if eq .Kind "chat"}}
+  <section aria-label="{{.Title}}">
+    {{template "chat-log" .}}
+    <form class="chat-composer" method="post" action="{{root}}/chat">
+      {{template "chat-fields" .}}
+      <input type="hidden" name="nonce" value="{{.Nonce}}">
+      {{if .SendFailed}}<p class="form-error" role="alert">{{.Words "Delivery could not be confirmed. Check the conversation before sending again." "Vi kunne ikke bekræfte leveringen. Tjek samtalen, før du sender igen."}}</p>{{end}}
+      <label for="message">{{.Words "Message (up to 600 characters)" "Besked (højst 600 tegn)"}}</label>
+      <textarea id="message" name="message" rows="3" data-character-limit="600" required>{{.Draft}}</textarea>
+      <button type="submit">{{.Words "Send message" "Send besked"}}</button>
+    </form>
+    <form id="assistant-choice" method="post" action="{{root}}/chat" hidden>
+      {{template "chat-fields" .}}
+      <input type="hidden" name="nonce" value="{{.Nonce}}">
+    </form>
+    <a href="{{root}}/chat?lang={{.Lang}}">{{.Words "Refresh messages" "Opdater beskeder"}}</a>
+  </section>
+  {{else}}
+  <section id="announcements" aria-label="{{.Title}}">
+    {{if .Forwarded}}<p role="status">{{.Words "Sent to your sign-in email." "Sendt til den mailadresse, du logger ind med."}}</p>{{end}}
+    {{if .UpdatesUnavailable}}<p role="alert">{{.Words "Could not load announcements." "Kunne ikke hente meddelelser."}}</p>
+    {{else}}{{range .Announcements}}
+      <article class="chat-post" tabindex="-1" data-anchor="post-{{.ID}}">
+        {{template "chat-time" .}}
+        <p>{{.Text}}</p>
+        {{if .Journal}}<p><a href="{{.Journal}}">{{$.Words "Read the journal post" "Læs artiklen i journalen"}} →</a></p>{{end}}
+        {{if $.CanForward}}<form method="post" action="{{root}}/announcements/forward">
+          <input type="hidden" name="before" value="{{$.Before}}">
+          {{template "chat-fields" $}}
+          <input type="hidden" name="announcement" value="{{.ID}}">
+          <button type="submit" class="operator-secondary">{{$.Words "Email this to my sign-in address" "Send til den mailadresse, jeg logger ind med"}}</button>
+        </form>{{end}}
+      </article>
+    {{else}}<p>{{.Words "No announcements yet." "Ingen meddelelser endnu."}}</p>{{end}}{{end}}
+  </section>
+  <div class="archive-pagination">
+  {{if .Before}}<a href="{{root}}/announcements?lang={{.Lang}}">{{.Words "Latest announcements" "Nyeste meddelelser"}}</a>{{end}}
+  {{if .Older}}<a href="{{root}}/announcements?lang={{.Lang}}&amp;before={{.Older}}">{{.Words "Older announcements" "Ældre meddelelser"}} →</a>{{end}}
+  </div>{{end}}
+</main>
+{{template "portal-footer" .}}
+
+{{define "chat-fields"}}
+<input type="hidden" name="csrf_token" value="{{.CSRF}}">
+<input type="hidden" name="lang" value="{{.Lang}}">
+<input type="hidden" name="binding" value="{{.Binding}}">
+{{end}}
+{{define "chat-time"}}<time datetime="{{.Time.Format `2006-01-02T15:04:05Z07:00`}}">{{(copenhagenTime .Time).Format "02.01.2006 · 15:04 MST"}}</time>{{end}}
+
+{{define "chat-log"}}
+    <div id="chat-log" data-thinking="{{.Thinking}}" data-binding="{{.Binding}}" role="log" tabindex="0" aria-label="{{.Words `Recent messages` `Seneste beskeder`}}">
+    {{if .ChatUnavailable}}<p role="alert">{{.Words "Could not load messages. Please try again." "Kunne ikke hente beskeder. Prøv igen."}}</p>
+    {{else}}{{range .Messages}}
+      <article class="chat-post" data-author="{{if .Booking}}booking{{else if .Assistant}}assistant{{else if .Customer}}customer{{else}}owner{{end}}">
+        <strong>{{if .Booking}}{{$.Words "Booking" "Aftale"}}{{else if .Assistant}}{{$.Words "AI assistant" "AI-assistent"}}{{else if .Customer}}{{$.Words "Your workspace" "Dit arbejdsområde"}}{{else}}Nikolai{{end}}</strong>
+        {{template "chat-time" .}}
+        {{if .Text}}<p>{{.Text}}</p>{{end}}
+        {{if .Invite}}
+          {{if $.AppointmentBookingEnabled}}<p><a class="button" href="{{root}}/appointments/new?lang={{$.Lang}}">{{$.Words "Choose a time for a free 30-minute call" "Vælg en tid til en gratis samtale på 30 minutter"}}</a></p>
+          {{else}}<p><a href="#message">{{$.Words "Reply to arrange a call" "Svar for at aftale en samtale"}}</a></p>{{end}}
+        {{else if .Booking}}<p><a href="{{root}}/appointments?lang={{$.Lang}}">{{$.Words "View appointments" "Se aftaler"}}</a></p>{{end}}
+      </article>
+    {{else}}<p>{{.Words "Send the first message below." "Skriv den første besked herunder."}}</p>{{end}}{{end}}
+    {{if .Offer}}
+      <div class="ai-choice">
+        <p>{{.Words "Ask AI sends your latest question and up to three follow-ups to Anthropic within 30 minutes. You can stop at any time." "Spørg AI sender dit seneste spørgsmål og op til tre opfølgende beskeder til Anthropic inden for 30 minutter. Du kan altid stoppe."}}</p>
+        <input type="hidden" form="assistant-choice" name="ref" value="{{.Offer}}">
+        <button form="assistant-choice" type="submit" name="action" value="accept-anthropic">{{.Words "Ask AI" "Spørg AI"}}</button>
+        <button form="assistant-choice" type="submit" name="action" value="decline" class="operator-secondary">{{.Words "Wait for Nikolai" "Vent på Nikolai"}}</button>
+      </div>
+    {{else if .Active}}
+      <div class="ai-choice">
+        <p>{{if .Thinking}}{{.Words "AI is reading your question…" "AI læser dit spørgsmål…"}}{{else}}{{.Words "AI help is on. Check important details with Nikolai." "AI-hjælp er slået til. Tjek vigtige detaljer med Nikolai."}}{{end}}</p>
+        <input type="hidden" form="assistant-choice" name="ref" value="{{.Active}}">
+        <button form="assistant-choice" type="submit" name="action" value="stop" class="operator-secondary">{{.Words "Stop AI help" "Stop AI-hjælp"}}</button>
+      </div>
+    {{end}}
+    </div>
+{{end}}
