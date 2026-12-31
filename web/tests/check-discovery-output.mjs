@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { artifact, assertDownloads, assertSitemap, assertSharing } from "./discovery-output.mjs";
 
@@ -11,6 +12,10 @@ if (!enabled) {
 } else {
   const baseline = artifact(".generated/content");
   test("actual candidate independently retains the authoritative downloads", () => assertDownloads(candidate,baseline));
+  test("actual candidate publishes the generated application schema at its public address", () => {
+    const schema = readFileSync(new URL("../../server/internal/identity/application-file.schema.json", import.meta.url));
+    assert.ok(candidate.get("schemas/devantler-tech.schema.json")?.equals(schema), "Published schema must match its generated source");
+  });
   test("actual candidate discovers exactly its admitted canonical pages", () => { assertSitemap(candidate,baseline); });
   test("actual candidate publishes the IndexNow ownership file only when enabled", () => {
     const published = candidate.get("devantler-tech-indexnow.txt")?.toString();

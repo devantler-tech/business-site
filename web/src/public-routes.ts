@@ -109,7 +109,7 @@ export function frontendEntries (identity?: string, offer?: string, integration?
     ...(hostingOfferReleased(identity, offer, website, hosting) ? hostingOfferEntries : []),
     ...(parseBooleanRelease(indexNow) ? [indexNowRoute] : []),
     '/projects/active/', '/projects/completed/', ...retiredGuidePaths, '/blog/rss.xml',
-    '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt',
+    '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt', '/schemas/devantler-tech.schema.json',
     ...journalPaths() as Array<`/${string}`>, ...danishListPaths() as Array<`/${string}`>, ...readingPaths() as Array<`/${string}`>
   ]
 }

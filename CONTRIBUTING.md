@@ -69,6 +69,12 @@ Follow the [manifest fields and operator checks](server/BILLING.md#our-own-appli
 The [KHoist declaration](https://github.com/devantler-tech/khoist/blob/main/.github/devantler-tech.yaml)
 is a working example of the file format.
 
+Add this first line to get suggestions and see missing or unknown fields in a YAML editor.
+
+```yaml
+# yaml-language-server: $schema=https://devantler.tech/schemas/devantler-tech.schema.json
+```
+
 ## Check before every push
 
 After `npm ci`, run this before you push. It takes a few seconds and needs no build:
