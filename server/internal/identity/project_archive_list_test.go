@@ -40,7 +40,7 @@ func TestRetentionProjectListsSearchAndSelectAcrossPages(t *testing.T) {
 		{"da", "Aktive", "Lukkede", "Luk valgte projekter", "Aktivt", "Lukket"},
 	} {
 		inbox := mustPage(t, b, path+w.lang)
-		expectText(t, inbox, `aria-current="page">`+w.active, path+w.lang+`&amp;state=closed">`+w.closed, "New shop", "New bakery",
+		expectText(t, inbox, `aria-current="page">`+w.active, path+w.lang+`&amp;state=closed" aria-current="false">`+w.closed, "New shop", "New bakery",
 			`type="checkbox" form="close-projects" name="project" value="`+bakery+`"`, `id="close-projects" method="post" action="/portal/operator/requests/archive"`,
 			`name="action" value="close">`+w.button)
 		if strings.Count(inbox, `name="project"`) != 2 || strings.Count(inbox, w.button) != 1 || strings.Contains(inbox, "Old shop") ||
