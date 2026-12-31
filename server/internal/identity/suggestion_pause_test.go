@@ -41,15 +41,36 @@ func holdDiscovery(t *testing.T, r *reportFixture) (<-chan claimResult, func()) 
 	return waiting, resume
 }
 
+// The operator can pause all work from another project's page while a claim looks for an idea.
 func TestWorkLeaseClaimSuggestionPauseDuringDiscovery(t *testing.T) {
 	r, p := newSuggestion(t)
 	suggestionChoice(t, r, p, 0, "enable", "")
 	waiting, resume := holdDiscovery(t, r)
-	r.setPause(t, proposalRequestID, "all", true)
+	fixtureExec(t, r.owner, `INSERT INTO portal_work_pauses(paused,operator_incarnation,submission_key) VALUES(true,$1::uuid,$2)`,
+		r.operator.membershipIncarnation, secret())
 	resume()
 	if got := <-waiting; got.err != nil || got.lease != nil || len(suggestionState(t, r, p).Items) != 0 {
 		t.Fatal("discovery survived the pause", got.err)
 	}
+}
+
+// Both take the project lock, so a pause on the same project waits for the claim and then holds its work.
+func TestWorkLeaseClaimSuggestionPauseAfterDiscovery(t *testing.T) {
+	r, p := newSuggestion(t)
+	suggestionChoice(t, r, p, 0, "enable", "")
+	waiting, resume := holdDiscovery(t, r)
+	paused := make(chan struct{})
+	go func() {
+		defer close(paused)
+		r.setPause(t, proposalRequestID, "project", true)
+	}()
+	waitForFixtureProposalWrite(raceContext(t), t, r.pool, proposalRequestID)
+	resume()
+	if got := <-waiting; got.err != nil || got.lease != nil {
+		t.Fatal("the claim did not finish before the pause", got.err)
+	}
+	<-paused
+	r.idle(t, "the project is on hold")
 }
 
 func TestRetentionSuggestionNoticeAfterPause(t *testing.T) {
