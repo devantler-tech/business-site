@@ -101,6 +101,9 @@ Retain the closed receipt/member schema, bounded same-descriptor snapshot, compl
 CRC checks and caller-bound original source/run/attempt. Its ordinary tests include
 the compiled command. Admission is not signature, current-CI, release or deployment
 proof; #276 owns the separate publisher caller and independent signed-pair proof.
+`cmd/delivery-signer` signs that a customer's change is live, and only from
+results it reads itself. Never give it a result as input, and never run it where
+code from the change runs. Read `WORK-PROOF.md`.
 `Browser` and the executable use Go presentation. Buffer the complete frame before
 headers and revalidate the original durable session, expiry and query client after
 SDK waits, including optional confirmation evaluation. Use the maintained context store and
