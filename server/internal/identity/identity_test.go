@@ -221,6 +221,7 @@ func fixtureDB(t testing.TB) *pgxpool.Pool {
 	if err != nil || cfg.ConnConfig.Database != "portal_identity_test" || cfg.ConnConfig.User != "portal_runtime" {
 		t.Fatal("refusing to test against a non-fixture database/role")
 	}
+	cfg.ConnConfig.RuntimeParams["jit"] = "off" // As in the deployed portal.
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)

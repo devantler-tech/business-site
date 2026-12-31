@@ -91,11 +91,21 @@
           <input type="file" name="photo" accept="image/jpeg,image/png" data-picture-side="{{$.Photos.Side}}"></label>
           <button type="submit" aria-label="{{if eq $.Lang `da`}}Gem ændringer{{else}}Save changes{{end}}: {{.Description}}">{{if eq $.Lang "da"}}Gem ændringer{{else}}Save changes{{end}}</button>
         </form>
-        <form class="materials-photo-remove" method="post" action="{{$at}}/remove">
-          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          <input type="hidden" name="lang" value="{{$.Lang}}">
-          <button type="submit" class="danger-button" aria-label="{{if eq $.Lang `da`}}Fjern billedet{{else}}Remove the photo{{end}}: {{.Description}}">{{if eq $.Lang "da"}}Fjern billedet{{else}}Remove the photo{{end}}</button>
-        </form>
+        {{if eq $.Photos.ConfirmRemoval .ID}}
+        <dialog open id="confirm-photo" class="operator-panel materials-photo-removal-dialog" aria-labelledby="confirm-photo-title">
+          <h3 id="confirm-photo-title">{{if eq $.Lang "da"}}Vil du fjerne billedet?{{else}}Remove this photo?{{end}}</h3>
+          <p>{{.Description}}</p>
+          <form class="materials-photo-remove" method="post" action="{{$at}}/remove">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <input type="hidden" name="lang" value="{{$.Lang}}">
+            <input type="hidden" name="confirm" value="yes">
+            <a class="operator-secondary" autofocus href="{{$.Path}}?lang={{$.Lang}}#materials-photos">{{if eq $.Lang "da"}}Annuller{{else}}Cancel{{end}}</a>
+            <button type="submit" class="danger-button">{{if eq $.Lang "da"}}Fjern billedet{{else}}Remove the photo{{end}}</button>
+          </form>
+        </dialog>
+        {{else}}
+        <a class="danger-link" href="{{$.Path}}?lang={{$.Lang}}&amp;remove-photo={{.ID}}#confirm-photo" aria-label="{{if eq $.Lang `da`}}Fjern billedet{{else}}Remove the photo{{end}}: {{.Description}}">{{if eq $.Lang "da"}}Fjern billedet{{else}}Remove the photo{{end}}</a>
+        {{end}}
       </li>
       {{end}}
     </ol>
