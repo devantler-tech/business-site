@@ -285,7 +285,7 @@
       <span class="operator-status">{{if eq .Role "operator"}}{{$.Operator}}{{else if .Revoked}}{{if eq $.Lang "da"}}Ingen adgang{{else}}No access{{end}}{{else}}{{if eq $.Lang "da"}}Aktiv{{else}}Active{{end}}{{end}}</span>
       {{if eq .Role "client"}}
       <div class="operator-actions">
-        <a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{$workspace}}&amp;view=remove&amp;member={{.Subject}}"
+        <a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{$workspace}}&amp;view=remove&amp;member={{.Subject}}" class="operator-danger-link"
           aria-label="{{template `customer-remove-label` $.Lang}} – {{.RemovalTarget}}">{{template "customer-remove-label" $.Lang}}</a>
       </div>
       {{end}}
@@ -476,7 +476,7 @@
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{.Detail.ID}}">
     <div><label for="confirm-workspace">{{if eq .Lang "da"}}Skriv arbejdsområdets navn for at bekræfte{{else}}Enter the workspace name to confirm{{end}}</label>
-      <input id="confirm-workspace" name="confirm" maxlength="100" spellcheck="false" autocomplete="off" required></div>
+      <input id="confirm-workspace" name="confirm" maxlength="100" spellcheck="false" autocomplete="off" required data-match="{{.Detail.Name}}"></div>
     <div class="operator-actions"><button class="operator-danger-button" type="submit">{{if eq .Lang "da"}}Fjern al adgang{{else}}End all access{{end}}</button>{{template "operator-back-to-workspace" .}}</div>
   </form>
   {{end}}
@@ -525,7 +525,7 @@
         {{if ne .PurgeState "archived"}}<div><dt>{{if eq $.Lang "da"}}Opbevaring udløber{{else}}Retention ends{{end}}</dt><dd><time datetime="{{.RetentionDate}}">{{.RetentionDate}}</time></dd></div>{{end}}
       </dl>
       {{if eq .PurgeState "eligible"}}
-      <a class="operator-secondary" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;view=purge-confirm&amp;workspace={{.ID}}{{if $.Query}}&amp;q={{$.Query}}{{end}}{{if gt $.ClosedPage 1}}&amp;page={{$.ClosedPage}}{{end}}" aria-label="{{if eq $.Lang `da`}}Slet permanent – {{.Name}}{{else}}Delete permanently – {{.Name}}{{end}}">{{if eq $.Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</a>
+      <a class="button operator-danger-button" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;view=purge-confirm&amp;workspace={{.ID}}{{if $.Query}}&amp;q={{$.Query}}{{end}}{{if gt $.ClosedPage 1}}&amp;page={{$.ClosedPage}}{{end}}" aria-label="{{if eq $.Lang `da`}}Slet permanent – {{.Name}}{{else}}Delete permanently – {{.Name}}{{end}}">{{if eq $.Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</a>
       {{else if eq .PurgeState "access"}}
       <span class="operator-help">{{if eq $.Lang "da"}}Adgang er stadig åben{{else}}Access is still open{{end}}</span>
       {{else if eq .PurgeState "records"}}
@@ -575,7 +575,7 @@
     </div>
     <div>
       <label for="confirm-purge">{{if eq .Lang "da"}}Skriv arbejdsområdets navn for at bekræfte{{else}}Enter the workspace name to confirm{{end}}</label>
-      <input id="confirm-purge" name="confirm" maxlength="100" spellcheck="false" autocomplete="off" required>
+      <input id="confirm-purge" name="confirm" maxlength="100" spellcheck="false" autocomplete="off" required data-match="{{.Purge.Name}}">
     </div>
     <div class="operator-actions">
       <button class="operator-danger-button" type="submit">{{if eq .Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</button>

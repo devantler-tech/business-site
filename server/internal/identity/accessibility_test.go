@@ -5,6 +5,7 @@ package identity
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -269,6 +270,7 @@ func accessibilityRequests(t *testing.T, lang string, render renderDocument) {
 		operator.selectEnding(q)
 		render("operator-end-"+action, "triage", operator)
 	}
+	accessibilityDeletion(b, r, request, render)
 	page.Order.Withdrawn = &now
 	render("withdrawn", "requests", page)
 	page.Order.Withdrawn = nil
@@ -280,4 +282,21 @@ func accessibilityRequests(t *testing.T, lang string, render renderDocument) {
 	render("delivered", "requests", page)
 	page.Progress.Feedback = &projectFeedback{Answer: "works", At: now}
 	render("feedback", "requests", page)
+}
+
+func accessibilityDeletion(b *browser, r *http.Request, request projectRequest, render renderDocument) {
+	closed := request.Submitted
+	request.Closed = &closed
+	first := workspaceDeletionProject{ID: request.ID, Name: request.Title, Reason: "eligible"}
+	second := workspaceDeletionProject{ID: otherFixtureRequest, Name: "Example 2", Reason: "payment"}
+	for name, items := range map[string][]workspaceDeletionProject{"one": {first}, "several": {first, {ID: otherFixtureRequest, Name: "Example 2", Reason: "eligible"}}, "refused": {first, second}} {
+		page := b.triagePage(r, []projectRequest{request}, "", triageListQuery{ClosedOnly: true})
+		token := "fixture"
+		if name == "refused" {
+			token = ""
+		}
+		page.reviewDeletion(items, token, true)
+		page.NameDiffers = name == "one"
+		render("delete-"+name, "triage", page)
+	}
 }

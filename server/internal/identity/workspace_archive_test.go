@@ -72,6 +72,8 @@ func TestRetentionCustomerWorkspaceKeepsPaidAccessAfterClosing(t *testing.T) {
 
 func TestRetentionCustomerWorkspaceCannotCloseWithWorkLeft(t *testing.T) {
 	b, _ := projectCodeFixture(t, false)
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor,state,provider_ref,settled_at)
+ SELECT id,'acceptance','portal-'||id||'-acceptance',100,80,20,'settled','FICTIONAL',clock_timestamp() FROM portal_orders`)
 	fixtureExec(t, migrationDB(t), lastHostingMonth)
 	triageSignIn(t, b, "archive-operator", "operator-workspace", "operator")
 	form := url.Values{"workspace": {"private-client-key"}, "csrf_token": {b.csrf("/portal/")}}
