@@ -45,6 +45,9 @@ func (b *browser) removeProjects(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		defer rollbackProposalWrite(ctx, tx)
+		if err := lockDeletion(ctx, tx, ids, ""); err != nil {
+			return nil, err
+		}
 		page.Review, page.Fingerprint, err = b.inspectProjects(ctx, tx, actor.principal, ids, "")
 		if err != nil {
 			return nil, err

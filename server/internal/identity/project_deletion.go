@@ -161,6 +161,9 @@ func ReplayProjectRemoval(ctx context.Context, pool *pgxpool.Pool, issuer string
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockDeletion(ctx, tx, []string{r.Request}, ""); err != nil {
+		return err
+	}
 	var workspace string
 	var submitted time.Time
 	err = tx.QueryRow(ctx, `SELECT client_id,submitted_at FROM public.portal_requests WHERE id=$1`, r.Request).Scan(&workspace, &submitted)

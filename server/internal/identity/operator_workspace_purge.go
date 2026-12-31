@@ -59,6 +59,9 @@ func (b *browser) purgeClosedWorkspace(ctx context.Context, r *http.Request) (an
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockDeletion(ctx, tx, nil, workspace); err != nil {
+		return nil, err
+	}
 	selection, token, err := b.workspaceDeletionProjects(ctx, tx, workspace)
 	if err != nil {
 		return nil, err

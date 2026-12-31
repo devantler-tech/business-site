@@ -52,6 +52,16 @@ func (b *browser) workspaceDeletionProjects(ctx context.Context, db cleanupQuery
 	return b.inspectProjects(ctx, db, actor.principal, nil, workspace)
 }
 
+// lockDeletion locks every project of the workspaces involved, in one order and before any row.
+// A deletion can hand a workspace's pauses to a project nobody selected, so two deletions in one
+// workspace have to wait for each other from the start.
+func lockDeletion(ctx context.Context, tx pgx.Tx, ids []string, workspace string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1869820518,hashtext(id)) FROM (SELECT id FROM portal_requests
+ WHERE project_order_id IS NULL AND (client_id=$2 OR client_id IN (SELECT client_id FROM portal_requests WHERE id=ANY($1::text[])))
+ ORDER BY id OFFSET 0) projects`, ids, workspace)
+	return err
+}
+
 // List projects in a fixed order. The form binds all the named projects
 // and their dependent rows to a single irreversible decision.
 func (b *browser) inspectProjects(ctx context.Context, db cleanupQuery, p Principal, ids []string, workspace string) ([]workspaceDeletionProject, string, error) {

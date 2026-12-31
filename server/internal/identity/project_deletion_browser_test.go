@@ -198,36 +198,41 @@ func TestRetentionProjectDeletionStopsWhenSwitchedOff(t *testing.T) {
 	}
 }
 
-// Reopening locks a project before its row. A deletion that waits for it must not hold the row
-// already, or the database has to break off one of the two.
-func TestRetentionProjectDeletionWaitsForReopening(t *testing.T) {
-	b := newBrowserFixture(t)
+// Reopening, or another deletion, locks a project before its row. A deletion that waits for it must
+// not hold a row already, or the database has to break off one of the two. That also goes for the
+// workspace's other projects, because its pauses can move to one of them.
+func TestRetentionProjectDeletionWaitsWithoutHoldingRows(t *testing.T) {
 	last := strings.Repeat("Z", len(proposalRequestID))
-	form := reviewedDeletion(t, b, proposalRequestID, last)
-
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	defer cancel()
-	owner := migrationDB(t)
-	tx := beginFixtureTransaction(ctx, t, owner)
-	defer func() { _ = tx.Rollback(ctx) }()
-	fixtureExec(t, tx, `SELECT pg_advisory_xact_lock(1869820518,hashtext($1))`, last)
-	done := make(chan int, 1)
-	go func() {
-		status, _, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL)
-		done <- status
-	}()
-	waitForFixtureDatabaseLock(ctx, t, owner, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::integer=ANY(pg_blocking_pids(pid)))`, tx.Conn().PgConn().PID())
-	fixtureExec(t, tx, `SET LOCAL lock_timeout='3s'`)
-	fixtureExec(t, tx, `SELECT 1 FROM public.portal_requests WHERE id=$1 FOR UPDATE`, last)
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if status := <-done; status >= http.StatusBadRequest {
-		t.Fatal("the deletion failed after it had waited", status)
-	}
-	var left int
-	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_requests WHERE id=ANY($1)`, []string{proposalRequestID, last}).Scan(&left); err != nil || left != 0 {
-		t.Fatal("projects left after the deletion", left, err)
+	for _, selected := range [][]string{{proposalRequestID}, {proposalRequestID, last}} {
+		b := newBrowserFixture(t)
+		form := reviewedDeletion(t, b, selected...)
+		if len(selected) == 1 {
+			seedTriageRequest(t, b, last, "Private vineyard", time.Now())
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		owner := migrationDB(t)
+		tx := beginFixtureTransaction(ctx, t, owner)
+		defer func() { _ = tx.Rollback(ctx) }()
+		fixtureExec(t, tx, `SELECT pg_advisory_xact_lock(1869820518,hashtext($1))`, last)
+		done := make(chan int, 1)
+		go func() {
+			status, _, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL)
+			done <- status
+		}()
+		waitForFixtureDatabaseLock(ctx, t, owner, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1::integer=ANY(pg_blocking_pids(pid)))`, tx.Conn().PgConn().PID())
+		fixtureExec(t, tx, `SET LOCAL lock_timeout='3s'`)
+		fixtureExec(t, tx, `SELECT 1 FROM public.portal_requests FOR UPDATE`)
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if status := <-done; status >= http.StatusBadRequest {
+			t.Fatal("the deletion failed after it had waited", status)
+		}
+		var left int
+		if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_requests`).Scan(&left); err != nil || left != 2-len(selected) {
+			t.Fatal("projects left after the deletion", left, err)
+		}
 	}
 }
 
