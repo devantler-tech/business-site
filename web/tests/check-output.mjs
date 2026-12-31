@@ -5,7 +5,7 @@ import { readingPaths } from "../../src/data/journal-reading.mjs";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
 import { readerText } from "../../scripts/reader-text.mjs";
-import { coachPageFrom, isVisible, launchOffered, websiteCheckFrom } from "../../src/data/schedule.mjs";
+import { coachPageFrom, isVisible, launchOffered, serviceAnswersFrom, websiteCheckFrom } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 import { checkServiceEnquiry, hostingEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
@@ -120,7 +120,7 @@ for (const [path, locale, title] of pages) {
   }
   const emitted = outputScripts(html);
   const structured = emitted.filter(script => script.attrs.some(attribute => attribute.name === "type" && attribute.value === "application/ld+json"));
-  assert.equal(structured.length, isHome ? 1 : 0, "Home alone carries the business structured data");
+  assert.equal(structured.length, isHome ? 1 : 0, "Home carries the business structured data and About carries none");
   if (isHome) checkHomeStructuredData(html, locale, structured[0]);
   const scripts = emitted.filter(script => !structured.includes(script));
   const expected = [/^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/];
@@ -176,7 +176,9 @@ async function readOfferPage(released, locale, route, priceCard) {
   const bar = html.match(/<nav class="service-nav[^"]*"[\s\S]*?<\/nav>/)?.[0] ?? "";
   assert.match(bar, new RegExp(`<a href="${path}" aria-current="page"`), "the service bar marks this page");
   // The questions and the address can be read without an email app.
-  const closing = elementsIn(parse(html), "section").find(section => attributeOf(section, "aria-labelledby") === "closing-title");
+  const document = parse(html);
+  if (route !== "hosting") checkServiceStructuredData(document, locale, path);
+  const closing = elementsIn(document, "section").find(section => attributeOf(section, "aria-labelledby") === "closing-title");
   assert.ok(closing, `${path} ends with the inquiry`);
   assert.deepEqual(elementsIn(closing, "li").map(textOf), inquiry.searchParams.get("body")?.split("\r\n\r\n"), `${path} shows the questions the email asks`);
   assert.ok(elementsIn(closing, "p").some(node => node.childNodes.length === 1 && textOf(node).includes(inquiry.pathname)), `${path} shows the address as plain text`);
@@ -252,6 +254,131 @@ function textOf(node) {
   return node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(textOf).join("");
 }
 
+/**
+ * Check the structured price against the amount a visitor reads.
+ * @param {any} offer @param {string} id @param {string} shown @param {"en"|"da"} locale @param {boolean} monthly
+ */
+function checkServicePrice(offer, id, shown, locale, monthly) {
+  assert.equal(offer?.["@id"], id, `${id} is published`);
+  assert.equal(offer["@type"], "Offer", `${id} is an Offer`);
+  const period = locale === "da" ? " / måned" : " / month";
+  if (monthly) assert.ok(shown.endsWith(period), `${id} shows the monthly period`);
+  const amount = monthly ? shown.slice(0, -period.length) : shown;
+  const digits = amount.match(locale === "da" ? /^(\d+(?:\.\d{3})*) kr\.$/ : /^DKK (\d+(?:,\d{3})*)$/)?.[1];
+  assert.ok(digits, `${id} shows a DKK amount`);
+  const price = Number(digits.replace(/[.,]/g, ""));
+  assert.equal(offer.price, price, `${id} matches the amount on the page`);
+  assert.equal(offer.priceCurrency, "DKK", `${id} is in DKK`);
+  const specification = offer.priceSpecification;
+  assert.equal(specification?.["@type"], monthly ? "UnitPriceSpecification" : "PriceSpecification", `${id} has the right billing type`);
+  assert.equal(specification.price, price, `${id} specifies the displayed price`);
+  assert.equal(specification.priceCurrency, "DKK", `${id} specifies DKK`);
+  assert.equal(specification.valueAddedTaxIncluded, true, `${id} includes VAT`);
+  assert.deepEqual(specification.referenceQuantity, monthly ? { "@type": "QuantitativeValue", value: 1, unitCode: "MON" } : undefined,
+    `${id} specifies the displayed billing period`);
+}
+
+/**
+ * Check the service graph against this localized page's heading, introduction, prices and footer.
+ * @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {"en"|"da"} locale @param {string} path
+ */
+function checkServiceStructuredData(document, locale, path) {
+  const [head] = elementsIn(document, "head");
+  const scripts = elementsIn(document, "script").filter(script => attributeOf(script, "type") === "application/ld+json");
+  assert.equal(scripts.length, 1, `${path} has one structured data block`);
+  assert.ok(scripts[0].parentNode === head, `${path} publishes structured data in the head`);
+  const { "@context": context, "@graph": graph } = JSON.parse(textOf(scripts[0]));
+  assert.equal(context, "https://schema.org", `${path} uses Schema.org`);
+  assert.ok(Array.isArray(graph), `${path} publishes a graph`);
+  assert.deepEqual(graph.map(item => item["@type"]).sort(), ["BreadcrumbList", "Organization", "Service", "Service"],
+    `${path} describes the business, project, optional hosting and breadcrumbs`);
+  assert.doesNotMatch(JSON.stringify(graph), /"(?:aggregateRating|review|streetAddress|postalCode)"\s*:/,
+    `${path} carries no ratings, reviews or private address`);
+
+  const canonical = elementsIn(head, "link").find(link => attributeOf(link, "rel") === "canonical");
+  assert.ok(canonical, `${path} has a canonical link`);
+  const url = attributeOf(canonical, "href");
+  assert.equal(url, `https://devantler.tech${path}`);
+  const [heading] = elementsIn(document, "h1");
+  assert.ok(heading?.parentNode, `${path} shows a service heading`);
+  const [intro] = elementsIn(heading.parentNode, "p");
+  assert.ok(intro && textOf(intro).trim(), `${path} shows an introduction alongside the heading`);
+
+  const [footer] = elementsIn(document, "footer");
+  const brand = elementsIn(footer, "a").find(link => (attributeOf(link, "class") ?? "").split(/\s+/).includes("brand"));
+  assert.ok(brand, `${path} shows the name of the business`);
+  const home = `https://devantler.tech/${locale === "da" ? "da/" : ""}`;
+  assert.equal(new URL(attributeOf(brand, "href") ?? "", url).href, home, `${path} links to the localized homepage`);
+  const business = graph.find(item => item["@type"] === "Organization");
+  assert.equal(business.name, textOf(brand), `${path} identifies the business named in the footer`);
+  assert.equal(business.url, home);
+  assert.equal(business["@id"], `${home}#business`);
+  const place = locale === "da" ? "Fyn" : "Funen, Denmark";
+  const country = locale === "da" ? "Danmark" : "Denmark";
+  assert.deepEqual(business.location, { "@type": "Place", name: place });
+  assert.ok(textOf(footer).includes(place), `${path} shows the business location`);
+  assert.ok(textOf(footer).includes(locale === "da" ? "i Danmark og EU" : "in Denmark and the EU"), `${path} shows the service area`);
+
+  const service = graph.find(item => item["@id"] === `${url}#service`);
+  const hosting = graph.find(item => item["@id"] === `${url}#hosting`);
+  assert.equal(service?.["@type"], "Service", `${path} identifies the project service`);
+  assert.equal(hosting?.["@type"], "Service", `${path} identifies the hosting service`);
+  assert.equal(service.url, url, `${path} identifies the canonical service page`);
+  assert.equal(service.name, textOf(heading), `${path} names the service shown in the heading`);
+  assert.equal(service.description, textOf(intro), `${path} describes the service using the visible introduction`);
+  for (const item of [service, hosting]) {
+    assert.deepEqual(item.provider, { "@id": business["@id"] }, `${item["@id"]} identifies its provider`);
+    assert.deepEqual(item.areaServed, [{ "@type": "Country", name: country }, { "@type": "Place", name: "EU" }],
+      `${item["@id"]} identifies the advertised service area`);
+  }
+
+  const pricingHeading = elementsIn(document, "h2").find(node => attributeOf(node, "id") === "pricing-title");
+  const pricingSection = pricingHeading?.parentNode;
+  assert.ok(pricingSection, `${path} shows the prices`);
+  const pricing = pricingSection.childNodes.find(node => "tagName" in node && attributeOf(node, "data-website-price") !== undefined) ?? pricingSection;
+  const amounts = elementsIn(pricing, "dd").map(node => textOf(node).trim());
+  const labels = elementsIn(pricing, "dt").map(textOf);
+  const vat = locale === "da" ? ", inkl. moms" : ", incl. VAT";
+  const offered = launchOffered();
+  assert.equal(amounts.length, offered ? 2 : 1, `${path} shows the introductory price only while eligible`);
+  assert.equal(labels.length, amounts.length, `${path} labels each project price`);
+  assert.ok(labels.every(label => label.endsWith(vat)), `${path} shows that all project prices include VAT`);
+  assert.ok(Array.isArray(service.offers), `${path} lists its project offers`);
+  assert.equal(service.offers.length, amounts.length, `${path} publishes exactly the visible project offers`);
+  const projectId = `${url}#project-offer`;
+  const project = service.offers.find((/** @type {any} */ item) => item["@id"] === projectId);
+  checkServicePrice(project, projectId, amounts[0], locale, false);
+  assert.equal(project.name, labels[0].slice(0, -vat.length), `${path} names the visible regular price`);
+  const introId = `${url}#introductory-offer`;
+  const introductory = service.offers.find((/** @type {any} */ item) => item["@id"] === introId);
+  const note = elementsIn(pricing, "p").find(node => (attributeOf(node, "class") ?? "").split(/\s+/).includes("note"));
+  if (offered) {
+    checkServicePrice(introductory, introId, amounts[1], locale, false);
+    assert.equal(introductory.name, labels[1].slice(0, -vat.length), `${path} names the visible introductory price`);
+    assert.ok(note, `${path} shows the introductory conditions`);
+    assert.equal(introductory.description, textOf(note), `${path} publishes the visible introductory conditions`);
+  } else {
+    assert.equal(note, undefined, `${path} has no visible introductory conditions after expiry`);
+    assert.doesNotMatch(JSON.stringify(graph), /introductory-offer|introductory (?:price|offer|discount)|introduktions(?:pris|rabat|tilbud)/i,
+      `${path} carries no structured introductory offer after expiry`);
+  }
+  const hostingLabel = locale === "da" ? "Valgfri hosting" : "Optional hosting";
+  const hostingLine = elementsIn(pricing, "p").find(node => textOf(node).startsWith(`${hostingLabel}:`));
+  assert.ok(hostingLine, `${path} shows that hosting is optional`);
+  assert.ok(textOf(hostingLine).includes(vat.slice(2)), `${path} shows that hosting includes VAT`);
+  const [monthly] = elementsIn(hostingLine, "b");
+  assert.ok(monthly, `${path} shows a hosting amount`);
+  checkServicePrice(hosting.offers, `${url}#hosting-offer`, textOf(monthly).trim(), locale, true);
+  assert.equal(hosting.name, hostingLabel, `${path} names the optional hosting service`);
+  assert.equal(hosting.offers.name, hostingLabel, `${path} names the optional hosting offer`);
+
+  const breadcrumbs = graph.find(item => item["@type"] === "BreadcrumbList");
+  assert.deepEqual(breadcrumbs.itemListElement, [
+    { "@type": "ListItem", position: 1, name: textOf(brand), item: home },
+    { "@type": "ListItem", position: 2, name: textOf(heading), item: url },
+  ], `${path} breadcrumbs use the localized canonical pages and visible names`);
+}
+
 /** Each question heading with the paragraph right after it, as a reader sees them. @param {string} html @returns {string[]} */
 function questionsIn(html) {
   return elementsIn(parse(html), "h3").flatMap(heading => {
@@ -259,6 +386,15 @@ function questionsIn(html) {
     const answer = siblings[siblings.indexOf(heading) + 1];
     return textOf(heading).endsWith("?") && answer?.tagName === "p" ? [`${textOf(heading)} ${textOf(answer)}`] : [];
   });
+}
+
+// The pages about web apps and integrations answer the questions about cost from their moment on, never before (#2309).
+for (const locale of /** @type {const} */ (["en", "da"])) for (const [service, released, card] of /** @type {const} */ ([["web-apps", webAppOffer, "offer-web-app"], ["integrations", integrationOffer, "offer-service"]])) {
+  const page = await readOfferPage(released, locale, service, card);
+  if (page === null) continue;
+  const answers = questionsIn(page.html);
+  assert.equal(answers.length, isVisible(serviceAnswersFrom) ? 3 : 0, `${locale} ${service}: the answers about cost appear at their moment`);
+  assert.equal(page.html.includes("data-offer-answers"), answers.length > 0, "the hidden answers leave no empty section");
 }
 
 /** The email the free website check opens, for each language that shows the check. @type {Map<string, string>} */

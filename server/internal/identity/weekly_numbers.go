@@ -36,7 +36,7 @@ const (
 var weeklyEvents = []struct{ name, events string }{
 	// A project that the operator starts for a customer is not demand. Its offer still counts.
 	{"requests", `SELECT submitted_at,1 FROM portal_requests WHERE project_order_id IS NULL AND NOT started_by_operator AND ` + weeklyCustomer},
-	{"pace-requests", `SELECT submitted_at,1 FROM portal_requests WHERE project_order_id IS NOT NULL AND ` + weeklyCustomer},
+	{"pace-requests", `SELECT submitted_at,1 FROM portal_requests q WHERE project_order_id IS NOT NULL AND NOT ` + suggestionFeature + ` AND ` + weeklyCustomer},
 	{"offers-shared", `SELECT recorded_at,1 FROM portal_proposal_visibility WHERE action='share' AND ` + weeklyCustomer},
 	{"offers-accepted", `SELECT recorded_at,1 FROM portal_proposal_acceptances WHERE ` + weeklyCustomer},
 	{"orders", `SELECT o.placed_at,1 FROM ` + weeklyOrders},

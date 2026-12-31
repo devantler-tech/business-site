@@ -104,12 +104,13 @@ void test('ordinary builds admit the complete public site with company identity 
   assert.ok(!routes.includes('/company/'))
   assert.ok(frontendEntries('true').includes('/company/'))
   assert.ok(frontendEntries('true').includes('/da/company/'))
+  assert.ok(routes.includes('/schemas/devantler-tech.schema.json'))
   assert.equal(new Set(routes).size, routes.length)
 })
 
 void test('a missing public route fails the build while disabled company pages may remain absent', () => {
   assert.doesNotThrow(() => checkUnseenRoutes(['/[[locale]]/company']))
-  for (const route of ['/[[locale]]', '/[[locale]]/about', '/[[locale]]/projects', '/blog/[[page]]', '/agentic-engineering', '/unreviewed']) assert.throws(() => checkUnseenRoutes([route]), /Unexpected/)
+  for (const route of ['/[[locale]]', '/[[locale]]/about', '/[[locale]]/projects', '/blog/[[page]]', '/agentic-engineering', '/schemas/devantler-tech.schema.json', '/unreviewed']) assert.throws(() => checkUnseenRoutes([route]), /Unexpected/)
   assert.throws(() => checkUnseenRoutes(['/[[locale]]/company'], 'true'), /Unexpected/)
 })
 

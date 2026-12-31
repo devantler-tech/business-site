@@ -1,6 +1,7 @@
 <script lang="ts">
+  import OfferAnswers from "./OfferAnswers.svelte";
   import OfferPrice from "./OfferPrice.svelte";
-  import type { PublishedPrice } from "./offer-page.server";
+  import type { costAnswersOf, PublishedPrice } from "./offer-page.server";
 
   interface Props {
     title: string;
@@ -10,9 +11,10 @@
     includes: readonly string[];
     boundary: string;
     compare: { href: string; label: string };
+    answers: ReturnType<typeof costAnswersOf>;
   }
 
-  let { title, intro, price, includesTitle, includes, boundary, compare }: Props = $props();
+  let { title, intro, price, includesTitle, includes, boundary, compare, answers }: Props = $props();
 </script>
 
 <section aria-labelledby="pricing-title" data-offer-price>
@@ -24,3 +26,5 @@
   <p>{boundary}</p>
   <p><a href={compare.href}>{compare.label}</a></p>
 </section>
+
+{#if answers}<OfferAnswers title={answers.title} entries={answers.entries} />{/if}

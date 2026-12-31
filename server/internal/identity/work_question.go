@@ -63,6 +63,9 @@ func (s *Foundation) askWork(ctx context.Context, p Principal, ask workQuestion,
 		}
 		hash := ""
 		if lease != nil {
+			if lease.Suggestion != nil {
+				return nil, workStopped
+			}
 			if ask.Event != lease.Event {
 				return nil, workChanged
 			}

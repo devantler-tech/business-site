@@ -147,6 +147,11 @@ Delivery review uses the current handoff candidate and drops a delivery after
 the operator confirms it. Reopened requests return to offer preparation. A private draft
 leaves the shared offer awaiting the customer's decision.
 
+When project progress is enabled, the operator's request detail shows the
+order's total recorded wait for operator action. It counts only completed
+periods, using the same events as the monthly workspace report. It appears on
+the signed-in operator's view when at least one such period has ended.
+
 While a project is under way, the customer and the operator see the agreed delivery date
 on its page: the day of the order in Denmark plus the calendar days in the ordered offer.
 The operator is also told when that date has passed. An order without a delivery time shows
@@ -188,8 +193,9 @@ revocation, operator denial, escaped text, native CSRF/origin rejection, malform
 and oversized forms, Danish character limits, safe draft recovery, flag closure,
 migration checksums and least-privilege startup. Separately, run
 `node --test scripts/portal-request-limits.test.mjs` from the repository root with
-Node 24. Required source CI always tests the served script's character limits,
-project selection and required consent checks. The Go database suite runs without Node.
+the Node 26 version in [`.node-version`](../.node-version). Required source CI always tests
+the served script's character limits, project selection and required consent checks.
+The Go database suite runs without Node.
 Operator controls additionally exercise current role/expiry/revocation, all three
 independent gates, two-client aggregate review, inert detail, reconnect durability,
 bounded tied pagination, malformed cursors and actual denied database reads.
@@ -469,6 +475,12 @@ stores nothing, or is still undecided. `PORTAL_PROJECT_CONTENT_INVENTORY_FLAG`
 (`portal-project-content-inventory`, off by default) controls this inventory separately. It records
 the answer and its revisions without starting a download or removing hosted data. Apply
 [migration v145](MIGRATIONS.md#v145-records-a-hosted-projects-content-inventory) first.
+
+The customer sees the answer next to their code download, so they know that records such as
+registrations are not in the zip file. After hosting ends, a missing or undecided answer says that we
+are still checking. It never says that the project stores nothing. The operator's request list and overview
+name each of these projects until somebody chooses the answer. Apply
+[migration v168](MIGRATIONS.md#v168-lets-a-customer-read-their-projects-content-inventory) first.
 
 ## Features for an existing project
 

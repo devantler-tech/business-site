@@ -43,6 +43,11 @@ func (m applicationMistake) String() string {
 // with the rest. A repository that has a mistake or gives no answer adds nothing and holds
 // no other one back.
 func readApplicationFiles(ctx context.Context, files ApplicationFiles) ([]internalApplication, []applicationMistake) {
+	return readSuggestionFiles(ctx, files, false)
+}
+
+// readSuggestionFiles admits the optional suggestions field only when enabled.
+func readSuggestionFiles(ctx context.Context, files ApplicationFiles, enabled bool) ([]internalApplication, []applicationMistake) {
 	repositories, err := files.Repositories(ctx)
 	if err != nil {
 		return nil, []applicationMistake{{Problem: "the list of repositories can't be read"}}
@@ -63,7 +68,7 @@ func readApplicationFiles(ctx context.Context, files ApplicationFiles) ([]intern
 			mistakes = append(mistakes, applicationMistake{repository, "the file can't be read"})
 			continue
 		}
-		applications, err := parseApplicationFile(repository, raw)
+		applications, err := parseApplicationList(repository, raw, enabled)
 		if err != nil {
 			mistakes = append(mistakes, applicationMistake{repository, err.Error()})
 			continue

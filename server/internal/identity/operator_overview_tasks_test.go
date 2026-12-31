@@ -192,10 +192,12 @@ func TestOperatorOverviewUrgencyAndCustomerNames(t *testing.T) {
 		WebsiteAlerts: []hostedWebsite{{Request: proposalRequestID, Result: "failed"}},
 		CodeAttention: []codeAttention{{Request: proposalRequestID}},
 		ReturnedMail:  []returnedEmail{{Name: "Example", Workspace: "example", Kind: "offer"}},
+
+		ContentAttention: []codeAttention{{Request: proposalRequestID}},
 	}
 	d.urgentTasks(alerts)
 	d.followUpTasks(alerts)
-	want := []string{"Check website", "Check payment", "Check address", "Check code"}
+	want := []string{"Check website", "Check payment", "Check address", "Check code", "Check records"}
 	if len(d.OperatorTasks) != len(want) {
 		t.Fatalf("got %d tasks, want %d", len(d.OperatorTasks), len(want))
 	}

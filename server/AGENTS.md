@@ -67,10 +67,10 @@ before copying upstream notices. A new version passes while its license files ar
 unchanged. Missing/extra modules, changed license files and incomplete reads fail;
 test-only dependencies are not linked runtime modules. License links use verified
 immutable raw files, not HTML presentation pages. This is not legal clearance.
-Run the actual browser-script controls separately from the repository root with
-Node 24: `node --test scripts/portal-request-limits.test.mjs`. The required source CI
-job runs that exact command unconditionally after explicitly setting up Node 24;
-do not make it optional or couple the Go database suite to an ambient Node version.
+Run `node --test scripts/portal-request-limits.test.mjs` separately from the repository
+root with the Node 26 version in [`.node-version`](../.node-version). The required source
+CI job installs that version and runs the command unconditionally. Keep the Go database
+suite independent of Node.
 Linters, scanners and the optional full quality check are in [QUALITY.md](QUALITY.md); read it
 before changing one.
 

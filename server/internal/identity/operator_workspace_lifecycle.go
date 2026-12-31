@@ -210,6 +210,9 @@ func (b *browser) closeWorkspace(ctx context.Context, tx pgx.Tx, workspace strin
 	}
 	var billing bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=$1 AND (`+activeWorkspaceBilling+`))
+ OR EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE e.client_id=$1
+  AND e.state IN ('build','ready','accepted') AND NOT EXISTS (
+   SELECT 1 FROM portal_suggestion_events done WHERE done.feature=e.feature AND done.seq>e.seq))
  OR EXISTS (SELECT 1 FROM portal_workspace_archives a JOIN portal_requests r ON r.client_id=a.workspace_id
   WHERE a.workspace_id=$1 AND r.project_order_id IS NULL AND public.portal_project_close_reason(r.id) IS DISTINCT FROM '')`, workspace).Scan(&billing); err != nil {
 		return err

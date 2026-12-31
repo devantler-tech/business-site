@@ -1370,3 +1370,83 @@ migration or grant rolls back in the same transaction. Correct the failure
 and rerun the job. After commit, roll back only to a compatible application
 that reads both kinds of authors and preserves project titles. Keep the
 ledger and grants intact. Do not remove columns or replay an older schema.
+
+## v167 totals completed operator waits for one order
+
+Apply after v166 on the portal database. The web role can execute
+`portal_operator_request_wait_minutes` with the exact order, request, workspace
+and current operator membership. The owner-only interval reader also feeds
+the existing monthly report, which keeps its signature and grants. There are
+no new table grants or stored values. Run the normal runtime role check
+before taking traffic. An older runtime can still read the monthly report.
+
+## v168 lets a customer read their project's content inventory
+
+Apply after v167 on the portal database. The web role can execute
+`portal_customer_project_content` with the exact request, workspace and
+current client membership. It returns the latest answer from v145 and
+nothing for another workspace. There is no data rewrite, new table grant or
+stored value. Run the normal runtime role check before taking traffic. An
+older runtime does not call it.
+
+## v169 records Pace suggestions
+
+Apply v169 after v168 on the portal database. Keep all earlier
+checksums unchanged. Update the migration command and runtime grants together.
+
+The empty `portal_suggestion_events` history follows the project and feature
+when either is removed. A suggestion needs a project order. An unordered
+project has no suggestion rows. The runtime can select and insert. It can execute
+`portal_suggestion_paid`, `portal_suggestion_enabled`, `portal_suggestion_window`,
+`portal_suggestion_pause` and `portal_suggestion_notice_current`. Only the owner
+runs the funding helper. The runtime has no access to the pause table.
+A pause stops discovery and publication. After a restart, skip notices and
+reminders that were due before work resumed. A later reminder stays on time.
+A preview uses the existing checked release. The worker must still hold the
+same repository, payer, tier and billing month.
+The queue revision now tracks handoffs, delivery checks and answers as well as
+suggestion events and archived projects and customers. The project deletion
+check counts suggestion events as work. A build, a preview and an accepted
+change block closing and deletion until the work or the hosting ends. Closing a project or
+archiving its workspace records a stop. Reopening restores no permission.
+Only the owner calls the new closure helpers. Close a linked repair when
+it is finished. A separate
+maintenance task still leaves its parent project alone.
+The mail queue accepts a suggestion notice. Existing leases, grants for
+review and payment records stay in place. Rerun the grant job. Check that
+startup refuses a missing grant, update access or direct funding access.
+
+Leave the switch off. Before returning to an older runtime, stop the queue
+and reconcile open suggestions. Keep the history. An older reader cannot
+distinguish a suggestion from an ordinary request.
+
+## v170 records advance approval and undo
+
+Apply after v169 on the portal database. Verify the migration owner and
+runtime grants before starting the runtime. Existing suggestions keep asking first.
+The new fields store the wording, language and membership for consent.
+An automatic publication links to that consent. An undo links one published
+work event to one new request. The deletion check includes this request.
+The mail outbox accepts an automatic notice.
+
+Grant the runtime execute on `portal_automatic_consent` and
+`portal_automatic_allowed`. Keep the same read and insert access on events.
+Keep the switch off. Drain live notices and check open undo requests before
+returning to older code. Keep all records and deployed checksums.
+
+## v171 reads the choices for company applications
+
+Apply after v170 on the portal database. The new
+columns on suggestion events are empty for all prior records. An application
+gets a time allowance only through a company order and its registration.
+An operator grant and a client membership must still be current. The new
+calculation leaves all payments and existing orders unchanged.
+
+Give the runtime execute on `portal_suggestion_registration`. Keep
+`portal_application_budget` private to the owner. Rerun the grant job. Check
+both the missing grant and an extra grant before starting the runtime.
+The earlier grants on funding, review and leases stay in place. Only the
+queue and work facts choose company funding for a suggestion. The ordinary
+Pace funding query still runs with the rights of the web login.
+Keep the switch off. Before returning to older code stop taking new work
+and check open company suggestions. Keep all events and checksums.

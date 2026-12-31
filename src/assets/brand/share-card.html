@@ -23,13 +23,23 @@
   <p>Name and place</p>
 </div>
 <div class="face"></div>
+<!-- Each address after the # is a picture: en, da, and one for each service page in each language. -->
+<script type="application/json" id="cards">
+{
+  "en": "I build websites\nand useful software.",
+  "da": "Jeg bygger hjemmesider\nog nyttig software.",
+  "en-websites": "Fixed-price\nwebsite development",
+  "da-websites": "Få lavet en hjemmeside\ntil fast pris",
+  "en-web-apps": "Fixed-price\nweb app development",
+  "da-web-apps": "Få lavet en webapp\ntil fast pris",
+  "en-integrations": "Fixed-price\nsystems integration",
+  "da-integrations": "Systemintegration\ntil fast pris"
+}
+</script>
 <script>
-  const copy = {
-    en: ["I build websites\nand useful software.", "Nikolai Emil Damm · Funen, Denmark"],
-    da: ["Jeg bygger hjemmesider\nog nyttig software.", "Nikolai Emil Damm · Fyn, Danmark"]
-  }[location.hash.slice(1) || "en"];
-  document.querySelector("h1").textContent = copy[0];
-  document.querySelector("p").textContent = copy[1];
+  const card = location.hash.slice(1) || "en";
+  document.querySelector("h1").textContent = JSON.parse(document.querySelector("#cards").textContent)[card];
+  document.querySelector("p").textContent = card.startsWith("da") ? "Nikolai Emil Damm · Fyn, Danmark" : "Nikolai Emil Damm · Funen, Denmark";
 </script>
 </body>
 </html>

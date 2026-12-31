@@ -6,8 +6,8 @@ The root [`AGENTS.md`](../AGENTS.md) governs the application, build and publicat
 
 ## Build and validate
 
-Run these before opening a site PR, from the repository root, as
-CI runs them (Node 24 with npm 11).
+Run these from the repository root before opening a site PR. Use the Node 26 version
+pinned in [`.node-version`](../.node-version) and npm 11, as CI does.
 
 | Check                                                                      | Command                                                                   |
 |----------------------------------------------------------------------------|---------------------------------------------------------------------------|

@@ -70,6 +70,7 @@ jobs:
               - '.node-version'
               - 'web/package.json'
               - 'web/package-lock.json'
+              - 'web/vendor/deepmerge/package.json'
               - '.github/dependabot.yaml'
               - 'package.json'
               - 'scripts/npm-toolchain.test.sh'
@@ -509,7 +510,7 @@ jobs:
         shell: bash
         run: "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip
           '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)\
-          |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention\
+          |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Suggestion|Automatic|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention\
           |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation\
           |ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription\
           |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress\
@@ -603,7 +604,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cohort: [flows, billing, operator, journeys, access, orders]
+        cohort: [flows, billing, operator, journeys, access, orders, suggestions]
     permissions:
       contents: read
     defaults:
@@ -751,6 +752,21 @@ jobs:
       - name: Verify every work, review, lease claim and project lifecycle test ran exactly once
         if: matrix.cohort == 'orders'
         run: node ../scripts/identity-cohorts.mjs work work-reviews lease-claims project-lifecycle
+      - name: Test suggestions and answers
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion' -skip '^TestSuggestion(Lease|Retention)' | tee test-suggestions.jsonl
+      - name: Test suggestion tasks, notices and deletion
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-suggestion-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion(Lease|Retention)' | tee test-suggestion-leases.jsonl
+      - name: Test automatic publishing of suggestions
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-automatic-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAutomatic' | tee test-automatic-suggestions.jsonl
+      - name: Verify every suggestion test ran exactly once
+        if: matrix.cohort == 'suggestions'
+        run: node ../scripts/identity-cohorts.mjs suggestions suggestion-leases automatic-suggestions
       - name: Summarize portal identity package times
         if: matrix.cohort == 'billing' || matrix.cohort == 'orders'
         shell: bash

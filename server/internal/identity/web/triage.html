@@ -89,7 +89,8 @@
 {{- $review := $.ReviewToHandoffTurnaround}}
 {{- $delivery := $.WorkStartToHandoffTurnaround}}
 {{- $customerWait := $.CustomerInputWait}}
-{{- if or $firstOffer $order $start $ready $review $delivery $customerWait}}
+{{- $operatorWait := $.OperatorActionWait}}
+{{- if or $firstOffer $order $start $ready $review $delivery $customerWait $operatorWait}}
 <details class="request-timing">
 <summary>{{$.Words "Time between milestones" "Tid mellem milepæle"}}</summary>
 <dl class="request-receipt request-detail-summary request-detail-timing">
@@ -132,6 +133,12 @@
   {{- with $customerWait}}
   <div id="customer-input-wait">
     <dt>{{$.Words "Total recorded wait for customer input" "Samlet ventetid på svar fra kunden"}}</dt>
+    <dd>{{.}}</dd>
+  </div>
+  {{- end}}
+  {{- with $operatorWait}}
+  <div id="operator-action-wait">
+    <dt>{{$.Words "Total recorded wait for operator action" "Samlet registreret ventetid hos os"}}</dt>
     <dd>{{.}}</dd>
   </div>
   {{- end}}
@@ -250,6 +257,7 @@
   <h2 id="project-progress-title">{{$.Words "Project updates" "Status for projektet"}}</h2>
   {{- if .Deliveries}}{{template "operator-deliveries" .}}{{end}}
   {{- if .Questions.Rows}}{{template "work-questions" .}}{{end}}
+  {{- if .Suggestions.Visible}}{{template "work-suggestions" .}}{{end}}
   <div class="project-tools">
     {{if .Progress.Key}}<a class="operator-secondary" href="#update-status">{{.Words "Update status" "Opdater status"}}</a>{{end}}
     {{if .CanDeliver}}<a class="operator-secondary" href="#review-delivery">{{if .Progress.TakenOver}}{{.Words "Review takeover" "Gennemgå overtagelsen"}}{{else}}{{.Words "Review delivery" "Gennemgå leveringen"}}{{end}}</a>{{end}}
@@ -631,17 +639,25 @@
   <ul>
   {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#project-code-handoff">{{.Title}}</a>: {{if eq .Kind `repository`}}{{$.Words "The project has no repository, or another customer uses it. Check it on the project’s page." "Projektet mangler et repository, eller en anden kunde bruger det. Tjek det på projektets side."}}{{else}}{{$.Words "The code can’t be packed. Check that the repository exists, and that it holds no credentials and is not too large." "Koden kan ikke pakkes. Tjek, at repositoryet findes, og at det ikke indeholder adgangsoplysninger eller er for stort."}}{{end}}</li>
   {{end}}</ul>
+</section>{{end}}{{- /* cspell:words gemt kunderne gemte undersøger projekterne stoppet kunde vælg svaret */ -}}{{with .ContentAttention}}<section class="mail-attention" id="content-attention" aria-labelledby="content-attention-title">
+  <h2 id="content-attention-title">{{$.Words "Stopped projects that may have stored records" "Stoppede projekter, der kan have gemt data"}}</h2>
+  <p>{{$.Words "The customer reads that we are still checking. Look at what the project stored and choose the answer on its page." "Kunden kan læse, at vi stadig undersøger det. Se, hvad projektet gemte, og vælg svaret på projektets side."}}</p>
+  <ul>
+  {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#project-content-inventory">{{.Title}}</a></li>
+  {{end}}</ul>
 </section>{{end}}{{with .ReturnedMail}}<section class="mail-attention" aria-labelledby="returned-mail-title">
   <h2 id="returned-mail-title">{{$.Words "Returned emails" "E-mails, der kom retur"}}</h2>
   <p>{{$.Words "The customer did not get these emails. Ask them to correct their address, or mark the email as handled." "Kunden har ikke fået disse e-mails. Bed kunden om at rette sin adresse, eller markér e-mailen som løst."}}</p>
   <ul>
   {{range .}}<li><a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{.Workspace}}#returned-emails">{{.Name}}</a>: {{if eq $.Lang `da`}}{{template "returned-email-kind-da" .Kind}}{{else}}{{template "returned-email-kind-en" .Kind}}{{end}}, <time datetime="{{.Day}}">{{.Day}}</time></li>
   {{end}}</ul>
-</section>{{end}}{{- /* cspell:words applikation applikationen applikationens applikationer filen nævner ordrer */ -}}{{with .Applications.Mistakes}}<section class="mail-attention" aria-labelledby="application-mistakes-title">
+</section>{{end}}{{- /* cspell:words applikation applikationen applikationens applikationer filen nævner ordrer gyldige */ -}}{{with .Applications.Mistakes}}<section class="mail-attention" aria-labelledby="application-mistakes-title">
   <h2 id="application-mistakes-title">{{$.Words "Our own applications that can’t be registered" "Vores egne applikationer, der ikke kan registreres"}}</h2>
   <p>{{if eq $.Lang `da`}}Ret filen <code>.github/devantler-tech.yaml</code> i applikationens repository. Portalen læser den igen inden for ti minutter.{{else}}Correct the file <code>.github/devantler-tech.yaml</code> in the application’s repository. The portal reads it again within ten minutes.{{end}}</p>
+  {{if $.Applications.Choices}}<p>{{$.Words "We keep the last valid settings for suggestions." "Vi beholder de seneste gyldige valg for forslag."}}</p>
+  {{end -}}
   <ul>
-  {{range .}}<li>{{with .Repository}}{{.}}: {{end}}<span lang="en">{{.Problem}}</span></li>
+  {{range .}}<li>{{with .Repository}}{{.}}: {{end}}{{with and $.Applications.Choices (eq $.Lang "da") .DanishProblem}}{{.}}{{else}}<span lang="en">{{.Problem}}</span>{{end}}</li>
   {{end}}</ul>
 </section>{{end}}{{with .Applications.Unlisted}}<section class="mail-attention" aria-labelledby="unlisted-applications-title">
   <h2 id="unlisted-applications-title">{{$.Words "Our own applications that no file names any more" "Vores egne applikationer, som ingen fil nævner længere"}}</h2>

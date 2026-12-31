@@ -835,6 +835,7 @@ func rewindHostedDomainStatesFixture(t *testing.T, owner *pgxpool.Pool) {
 
 func rewindAgentActivityFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindSuggestionsFixture(t, owner)
 	rewindArchives(t, owner)
 	rewindHostedDomainStatesFixture(t, owner)
 	fixtureExec(t, owner, paceLeaseRoutine(workStops, "portal_work_item_open")+

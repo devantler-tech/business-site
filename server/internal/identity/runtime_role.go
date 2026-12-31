@@ -226,7 +226,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
     SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
       has_any_column_privilege(r.oid,a.t,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
       OR has_table_privilege(r.oid,a.t,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))
- AND (SELECT count(*)=73
+ AND (SELECT count(*)=83
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -239,6 +239,14 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_revoke_maintenance(text,text,text,uuid,text)'::regprocedure,
                  'public.portal_client_hosting_periods(text,text,text,uuid,integer)'::regprocedure,
                  'public.portal_client_maintenance_authorizations(text,text,text,uuid,integer)'::regprocedure,
+                 'public.portal_automatic_consent(text,text)'::regprocedure,
+                 'public.portal_automatic_allowed(text)'::regprocedure,
+                 'public.portal_suggestion_registration(text,text,text,uuid,text,text,text,text,text,text)'::regprocedure,
+                 'public.portal_suggestion_paid(text,text)'::regprocedure,
+                 'public.portal_suggestion_enabled(text,text)'::regprocedure,
+                 'public.portal_suggestion_window(text,timestamptz)'::regprocedure,
+                 'public.portal_suggestion_pause(text,bigint,text)'::regprocedure,
+                 'public.portal_suggestion_notice_current(bigint,boolean)'::regprocedure,
                  'public.portal_question_history()'::regprocedure,
                  'public.portal_pending_question(text)'::regprocedure,
                  'public.portal_review_question(text,bigint,text,text,text,bigint)'::regprocedure,
@@ -284,10 +292,12 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_pace_read_revision(text)'::regprocedure,
                  'public.portal_order_work_start(text,text,text,text,text,uuid)'::regprocedure,
                  'public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid)'::regprocedure,
+                 'public.portal_operator_request_wait_minutes(text,text,text,text,text,uuid)'::regprocedure,
                  'public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)'::regprocedure,
                  'public.portal_project_code(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_project_collection(text,text,text,text,uuid,boolean)'::regprocedure,
                  'public.portal_operator_project_content_inventory(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_customer_project_content(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_project_delete_preview(text,text,text,uuid)'::regprocedure,
                  'public.portal_archive_project(text,text,text,uuid,boolean)'::regprocedure,
                  'public.portal_archive_workspace(text,text,uuid,text,timestamptz)'::regprocedure,
@@ -311,6 +321,11 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
     AND NOT EXISTS (SELECT 1 FROM pg_roles r
      WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER'))
        AND has_function_privilege(r.oid,p.oid,'EXECUTE WITH GRANT OPTION')))
+ AND EXISTS (
+  SELECT 1 FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_work_events'::regclass
+  WHERE p.oid='public.portal_completed_operator_waits(text,text,timestamptz,timestamptz)'::regprocedure
+    AND p.proowner=w.relowner AND p.prokind='f' AND NOT p.prosecdef AND p.provolatile='s'
+    AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp'])
  AND NOT EXISTS (
   SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
    has_column_privilege(r.oid,'portal_workspace_settings','workspace_id','UPDATE')
@@ -411,7 +426,7 @@ func checkBillingRole(ctx context.Context, pool queryRower) error {
    OR EXISTS (SELECT 1 FROM unnest($2::text[]) state(table_name)
     WHERE has_any_column_privilege(role.oid,state.table_name,'REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION'))
    OR EXISTS (SELECT 1 FROM unnest($1::text[]||$2::text[]) billing(table_name)
-    WHERE has_table_privilege(role.oid,billing.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))`, billingFixedTables, append(billingStateTables, "portal_agent_mails")).Scan(&allowed)
+    WHERE has_table_privilege(role.oid,billing.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))`, append(billingFixedTables, "portal_suggestion_events"), append(billingStateTables, "portal_agent_mails")).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied
 	}

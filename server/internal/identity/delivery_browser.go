@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -48,7 +49,7 @@ func (d deliveryView) CanReopen() bool {
 
 // Only a sent reminder starts the second wait. Missing mail also needs attention.
 // Neither condition creates a customer response or changes the queue.
-const deliveryAttention = `(d.state='stopped' OR (d.state='waiting' AND (
+const deliveryAttention = `(d.state='stopped' OR (d.state='reopened' AND ` + suggestionFeature + `) OR (d.state='waiting' AND (
  EXISTS (SELECT 1 FROM portal_work_notices n WHERE n.request_id=d.request_id
     AND n.event=-d.ready_event AND n.sent_at<=statement_timestamp()-interval '72 hours')
  OR d.attempted_at<=statement_timestamp()-interval '7 days' AND NOT EXISTS
@@ -85,8 +86,11 @@ func (s *Foundation) deliveryViews(ctx context.Context, p Principal, id, client,
 // Role comes from the route. Each topic accepts only its own event and actions.
 func (b *browser) submitWorkResponse(role, topic string) http.HandlerFunc {
 	ready, anchor := b.foundation.deliveryReady, "#work-delivery"
-	if topic == "question" {
+	switch topic {
+	case "question":
 		ready, anchor = b.foundation.questionsReady, "#work-questions"
+	case "suggestion":
+		ready, anchor = b.foundation.suggestionsReady, "#work-suggestions"
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel, p, check, ok := b.captureProposalResponse(r, role)
@@ -102,7 +106,7 @@ func (b *browser) submitWorkResponse(role, topic string) http.HandlerFunc {
 		}
 		var event int64
 		feedback, valid := parseCustomerAnswer(r, map[string]*int64{topic + "_event": &event})
-		if !valid || event <= 0 {
+		if !valid || event == 0 && topic != "suggestion" {
 			b.render(w, r, http.StatusBadRequest, "error", "", "")
 			return
 		}
@@ -120,6 +124,9 @@ func (b *browser) submitWorkResponse(role, topic string) http.HandlerFunc {
 			err = b.foundation.answerQuestion(ctx, p, id, event, feedback, check)
 		case topic == "question" && role == "operator" && feedback.Answer == "resume" && feedback.Details == "":
 			err = b.foundation.resumeQuestion(ctx, p, id, event, check)
+		case topic == "suggestion" && role == "client" && validSuggestionAnswer(feedback, event) &&
+			(feedback.Answer != "automatic" || strings.HasPrefix(feedback.Details, r.PostForm.Get("lang")+":")):
+			err = b.foundation.answerSuggestion(ctx, p, id, event, string(feedback.Answer), feedback.Details, check)
 		default:
 			b.render(w, r, http.StatusBadRequest, "error", "", "")
 			return
