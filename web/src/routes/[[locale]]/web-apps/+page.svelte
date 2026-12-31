@@ -16,7 +16,7 @@
     <OfferPricing
       title={data.offer.priceTitle} intro={data.offer.priceIntro} price={data.price}
       includesTitle={data.offer.scopeTitle} includes={data.includes} boundary={data.boundary}
-      compare={{ href: data.pricingHref, label: data.offer.priceLink }}
+      compare={{ href: data.pricingHref, label: data.offer.priceLink }} answers={data.answers}
     />
     <section aria-labelledby="examples-title">
       <h2 id="examples-title">{data.offer.examplesTitle}</h2>

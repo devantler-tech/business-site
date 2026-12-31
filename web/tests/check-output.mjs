@@ -5,7 +5,7 @@ import { readingPaths } from "../../src/data/journal-reading.mjs";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
 import { readerText } from "../../scripts/reader-text.mjs";
-import { coachPageFrom, isVisible, launchOffered, websiteCheckFrom } from "../../src/data/schedule.mjs";
+import { coachPageFrom, isVisible, launchOffered, serviceAnswersFrom, websiteCheckFrom } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 import { checkServiceEnquiry, hostingEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
@@ -259,6 +259,15 @@ function questionsIn(html) {
     const answer = siblings[siblings.indexOf(heading) + 1];
     return textOf(heading).endsWith("?") && answer?.tagName === "p" ? [`${textOf(heading)} ${textOf(answer)}`] : [];
   });
+}
+
+// The pages about web apps and integrations answer the questions about cost from their moment on, never before (#2309).
+for (const locale of /** @type {const} */ (["en", "da"])) for (const [service, released, card] of /** @type {const} */ ([["web-apps", webAppOffer, "offer-web-app"], ["integrations", integrationOffer, "offer-service"]])) {
+  const page = await readOfferPage(released, locale, service, card);
+  if (page === null) continue;
+  const answers = questionsIn(page.html);
+  assert.equal(answers.length, isVisible(serviceAnswersFrom) ? 3 : 0, `${locale} ${service}: the answers about cost appear at their moment`);
+  assert.equal(page.html.includes("data-offer-answers"), answers.length > 0, "the hidden answers leave no empty section");
 }
 
 /** The email the free website check opens, for each language that shows the check. @type {Map<string, string>} */
