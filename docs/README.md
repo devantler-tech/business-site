@@ -161,12 +161,13 @@ linked to its original local JPEG in a new tab, and a separate link to the publi
 Built-page checks verify the website example, its thumbnail, the readable full capture and the
 localized visit action.
 
-Home shows a short film right after the opening: a made-up bakery asks for a website, accepts a fixed price, follows
-the work in the client portal and opens the finished site. The three steps under it say the same in words. There is a
-wide version for computers and a tall one for phones, in each language (`web/src/lib/FilmStage.svelte`, `film.js`).
-It has no sound, loads when it comes into view, can be paused, and waits for a click from visitors who prefer less
-movement or less data. Without JavaScript the browser's own controls stay. `FEATURE_HOME_FILM` (default off, on in
-production) shows the film.
+Home opens with a short film beside the headline: a made-up bakery asks for a website, accepts a fixed price, follows
+the work in the client portal and opens the finished site. The three steps further down say the same in words. There is
+a wide version for computers and a tall one for phones, in each language (`web/src/lib/FilmStage.svelte`, `film.js`).
+It stands still on its first picture until somebody starts it, and only then loads. It has no sound, can be paused, stops
+out of view and ends on the picture it started with. The portrait lies over one corner and makes room while it plays.
+Where two columns don't fit, the film stands between the headline and the description. Without JavaScript the browser's
+own controls stay.
 Home then puts plain-language quality and security highlights before prices and one compact public website example.
 Projects leads with selected work, followed by up to six curated, maintained public tools.
 Home states that optional hosting runs in the EU on Hetzner servers, scoped to where the project runs;

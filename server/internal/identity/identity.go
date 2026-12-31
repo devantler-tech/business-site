@@ -47,7 +47,6 @@ type Principal struct {
 	// Browser sessions retain the exact server-owned membership that admitted
 	// sign-in. Unbound broker/domain proofs have not become browser sessions.
 	membershipIncarnation string
-	preview               previewOperator
 	// viewer marks an agent's read-only page view. The principal then reads with
 	// the scope of the internal membership the server selected for it, has no
 	// browser session, and is recorded as the verified machine identity.
@@ -155,13 +154,6 @@ type Foundation struct {
 	// Company requests hold a guard transaction while ordinary customer handlers
 	// use the same pool. Admit one guarded operation per server to leave room for both.
 	companyTransactions sync.Mutex
-	// The primary portal owns the browser session. A linked preview serves
-	// fictional records from its own store on the same HTTP surface.
-	clientPreview, previewAuthority *Foundation
-	previewSessions                 bool
-	practiceEntryRetired            bool
-	previewStoreCheck               func(context.Context) error
-	previewStoreVerified            atomic.Bool
 	// customers is the optional organization-scoped provider for operator actions.
 	customers CustomerDirectory
 	// code is the optional export of a delivered project's code.
@@ -209,6 +201,12 @@ func ValidateUpstreamLogout(endpoint, client string) error {
 	}
 	return nil
 }
+
+// Historical practice identifiers remain reserved for existing records.
+const (
+	previewWorkspace = "preview-demo"
+	previewSubject   = "preview:fictional-client"
+)
 
 // operatorWorkspace is the workspace every configured operator's membership names.
 const operatorWorkspace = "devantler-tech"
@@ -261,7 +259,7 @@ func platformIdentity(subject string) bool {
 // out of customer invitations. The customer Dex cannot invite an operator.
 func (s *Foundation) canInvite(subject, role string) bool {
 	connector := customeridentity.DexConnector(subject)
-	return !s.isCustomerView() && !s.operators[subject] && !isCompanyClient(subject) && connector != customeridentity.PlatformConnectorID && (connector == "" || role != "operator")
+	return !s.operators[subject] && !isCompanyClient(subject) && connector != customeridentity.PlatformConnectorID && (connector == "" || role != "operator")
 }
 
 // enrollOperator gives a listed operator its operator membership on first sign-in.
@@ -308,9 +306,7 @@ func (s *Foundation) ready(ctx context.Context) bool {
 	if err != nil || !enabled {
 		return false
 	}
-	// Fictional capabilities depend on the current ordinary portal identity
-	// gate, including at the final checkpoints that call ready.
-	return (s.previewAuthority == nil || s.previewAuthority.ready(ctx)) && s.flags.State() == openfeature.ReadyState
+	return s.flags.State() == openfeature.ReadyState
 }
 
 // Attempt secrets are for the trusted browser handler, never logs, public
@@ -481,9 +477,8 @@ func (s *Foundation) completeSignInProof(ctx context.Context, nonce, raw string,
 	if err != nil {
 		return Principal{}, ErrDenied
 	}
-	// Listed operators enroll directly. Private preview and legacy platform
-	// sign-ins use this branch exclusively, with no invitation fallback.
-	if s.isCustomerView() || s.operators[p.subject] || platformIdentity(p.subject) {
+	// Listed operators and legacy platform identities have no invitation fallback.
+	if s.operators[p.subject] || platformIdentity(p.subject) {
 		if err = s.enrollOperator(ctx, p); err != nil {
 			return Principal{}, err
 		}
@@ -642,9 +637,6 @@ func (s *Foundation) membershipState(ctx context.Context, p Principal) (string, 
 	if !s.ready(ctx) || p.subject == "" || p.issuer != s.broker.issuer || p.audience != s.broker.clientID || !time.Now().Before(p.expires) {
 		return "", "", "", ErrDenied
 	}
-	if p.isClientPreview() {
-		return s.previewClient(ctx, p)
-	}
 	// An agent view reads with its selected membership only while the verified
 	// machine still holds its view grant.
 	if p.viewer != nil && !s.agentViewAllowed(ctx, p) {
@@ -653,7 +645,7 @@ func (s *Foundation) membershipState(ctx context.Context, p Principal) (string, 
 	// Legacy platform identities can only be operators.
 	connector := customeridentity.DexConnector(p.subject)
 	listed := s.operators[p.subject]
-	if (s.isCustomerView() || connector == customeridentity.PlatformConnectorID) && !listed {
+	if connector == customeridentity.PlatformConnectorID && !listed {
 		return "", "", "", ErrDenied
 	}
 	var own, role, incarnation string

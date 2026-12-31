@@ -4,17 +4,13 @@
 <main class="operator-page">
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content" id="main" tabindex="-1">
-    {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}{{template `request-inbox-query` .}}">{{if .OfferFilter}}{{$.Words "Back to filtered requests" "Tilbage til resultater"}}{{else if .Search}}{{$.Words "Back to search results" "Tilbage til søgning"}}{{else if .PracticeRequests}}{{$.Words "All practice requests" "Forespørgsler fra kundevisningen"}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
+    {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}{{template `request-inbox-query` .}}">{{if .OfferFilter}}{{$.Words "Back to filtered requests" "Tilbage til resultater"}}{{else if .Search}}{{$.Words "Back to search results" "Tilbage til søgning"}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
     {{if .Ending}}{{template "operator-ending" .}}{{else}}
     <div class="operator-heading">
       <div>
         <h1>{{.Title}}</h1>
         {{if .Intro}}<p>{{.Intro}}</p>{{end}}
       </div>
-      {{- if and (not .Detail) (or .PracticeRequests .PracticeAvailable)}}
-        {{if .PracticeRequests}}<a class="operator-secondary" href="{{root}}/operator/requests?lang={{.Lang}}">{{$.Words "Customer requests" "Forespørgsler fra kunder"}}</a>
-        {{else if .PracticeAvailable}}<a class="operator-secondary" href="{{root}}/operator/practice/requests?lang={{.Lang}}">{{$.Words "Practice requests" "Forespørgsler fra kundevisningen"}}</a>{{end}}
-      {{- end}}
     </div>
 {{- $draft := .LatestOfferDraftForReview -}}
 {{if .Detail}}
@@ -81,7 +77,7 @@
 <p><strong>{{$.Words "Requested options" "Ønsker til tilbuddet"}}</strong></p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
 {{- end}}
 {{- if .PendingProject}}<p>{{.PendingProject}}</p>{{end}}
-{{if and .Boundary (not .PracticeRequests) (not .OfferOrdered)}}<p>{{.Boundary}}. {{$.Words "Reading a request does not approve work." "At læse en forespørgsel godkender ikke arbejde."}}</p>{{end}}
+{{if and .Boundary (not .OfferOrdered)}}<p>{{.Boundary}}. {{$.Words "Reading a request does not approve work." "At læse en forespørgsel godkender ikke arbejde."}}</p>{{end}}
 {{if .AskedKinds}}<p><a class="operator-secondary" href="#asked-kind">{{.Words "Record the type of request" "Registrer typen af forespørgsel"}}</a></p>{{end}}
 {{if and .PaceReview (or .PaceReview.CanPause (eq .PaceReview.Kind "held"))}}<p><a class="operator-secondary" href="#pace-review-title">{{.Words "Review request" "Gennemgå forespørgsel"}}</a></p>{{end}}
 {{- $firstOffer := $.FirstOfferTurnaround}}
@@ -662,12 +658,10 @@
       {{$needsOffer := "Needs an offer"}}{{if eq .Lang `da`}}{{$needsOffer = "Kræver et tilbud"}}{{end}}{{if eq .OfferFilter `needs-offer`}}<option value="needs-offer" selected>{{$needsOffer}}</option>{{else}}<option value="needs-offer">{{$needsOffer}}</option>{{end}}
       {{$waiting := "Waiting for customer"}}{{if eq .Lang `da`}}{{$waiting = "Afventer kunden"}}{{end}}{{if eq .OfferFilter `waiting`}}<option value="waiting" selected>{{$waiting}}</option>{{else}}<option value="waiting">{{$waiting}}</option>{{end}}
       {{$missingDelivery := "Missing delivery window"}}{{if eq .Lang `da`}}{{$missingDelivery = "Mangler leveringsfrist"}}{{end}}{{if eq .OfferFilter `missing-delivery-window`}}<option value="missing-delivery-window" selected>{{$missingDelivery}}</option>{{else}}<option value="missing-delivery-window">{{$missingDelivery}}</option>{{end}}
-      {{- if not .PracticeRequests}}
       {{$deliveryReview := "Delivery ready for review"}}{{if eq .Lang `da`}}{{$deliveryReview = "Levering klar til gennemgang"}}{{end}}{{if eq .OfferFilter `delivery-review`}}<option value="delivery-review" selected>{{$deliveryReview}}</option>{{else}}<option value="delivery-review">{{$deliveryReview}}</option>{{end}}
       {{$feedback := "Customer needs an answer"}}{{if eq .Lang `da`}}{{$feedback = "Kunden mangler svar"}}{{end}}{{if eq .OfferFilter `feedback`}}<option value="feedback" selected>{{$feedback}}</option>{{else}}<option value="feedback">{{$feedback}}</option>{{end}}
       {{- if or .SignUpOpen (eq .OfferFilter `new-customer`)}}
       {{$newCustomer := "New customers without an order"}}{{if eq .Lang `da`}}{{$newCustomer = "Nye kunder uden en ordre"}}{{end}}{{if eq .OfferFilter `new-customer`}}<option value="new-customer" selected>{{$newCustomer}}</option>{{else}}<option value="new-customer">{{$newCustomer}}</option>{{end}}
-      {{- end}}
       {{- end}}
     </select>
   </div>
@@ -686,7 +680,7 @@
       <a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}">{{.Title}}</a>
       <p class="operator-inbox-workspace">
         {{- with .ProjectTitle}}<span>Pace · {{.}}</span>{{end}}
-        {{if .Inbox.Workspace}}{{.Inbox.Workspace}}{{else if $.PracticeRequests}}{{$.Words "Client Preview" "Kundevisning"}}{{else}}{{$.Words "Unnamed workspace" "Arbejdsområde uden navn"}}{{end}}
+        {{if .Inbox.Workspace}}{{.Inbox.Workspace}}{{else}}{{$.Words "Unnamed workspace" "Arbejdsområde uden navn"}}{{end}}
         {{- if .Inbox.NeedsAnswer}}
         <span>{{$.Words "Customer needs an answer" "Kunden mangler svar"}}</span>{{end}}
         {{- if .Inbox.NewCustomer}}
@@ -710,7 +704,7 @@
 {{else if .FilterUnavailable}}<p>{{$.Words "Delivery review is currently unavailable." "Du kan ikke gennemgå en levering lige nu."}}</p>
 {{else if .OfferFilter}}<p>{{$.Words "No project requests match these filters." "Ingen forespørgsler matcher de valgte filtre."}}</p>
 {{else if .Search}}<p>{{$.Words "No project requests match this search." "Ingen forespørgsler matcher din søgning."}}</p>
-{{else if .PracticeRequests}}<p>{{$.Words "No practice requests yet." "Ingen forespørgsler endnu."}}</p>{{else}}<p>{{$.Words "No project requests yet. New requests appear here when an invited client submits one." "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."}}</p>{{end}}
+{{else}}<p>{{$.Words "No project requests yet. New requests appear here when an invited client submits one." "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."}}</p>{{end}}
 {{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{$.Words "Next requests" "Næste forespørgsler"}}</a>{{end}}
 {{- with .AskedKinds}}
 <details id="asked-kinds"><summary>{{$.Words "Questions about something we don’t build yet" "Spørgsmål om noget, vi ikke bygger endnu"}}</summary>
@@ -959,7 +953,7 @@
 </div>
 {{end -}}
 
-{{define "request-inbox"}}{{if .PracticeRequests}}{{root}}/operator/practice/requests{{else}}{{root}}/operator/requests{{end}}{{end -}}
+{{define "request-inbox"}}{{root}}/operator/requests{{end -}}
 {{define "offer-delivery-sharing-unavailable"}}{{if eq .Lang "da"}}Deling af tilbud med leveringsfrist er ikke tilgængelig.{{else}}Sharing offers with a delivery time is currently unavailable.{{end}}{{end -}}
 {{define "offer-catalogue-change"}}{{if .}}<small class="field-limit offer-catalogue-change">{{.}}</small>{{end}}{{end -}}
 

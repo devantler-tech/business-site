@@ -31,7 +31,6 @@ func TestProjectRequestDatesUseCopenhagenTime(t *testing.T) {
 					{"customer receipt", "requests.html", season.localDate + " " + season.localTime, requestPageData{pageData: page, View: "receipt", Request: active}, 1},
 					{"operator inbox", "triage.html", season.localDate + " " + season.localTime, triagePageData{pageData: page, Requests: []projectRequest{active}}, 1},
 					{"operator detail", "triage.html", season.localDate + " " + season.localTime, triagePageData{pageData: page, Detail: true, Requests: []projectRequest{active}}, 1},
-					{"operator support", "operator-support", season.localDate + " " + season.localTime, supportPage{pageData: page, Requests: []supportRequest{{Submitted: season.submitted}}}, 1},
 				} {
 					var body strings.Builder
 					if err := browserPage.ExecuteTemplate(&body, view.template, view.data); err != nil {

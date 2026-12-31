@@ -3,11 +3,20 @@ package identity
 // cspell:words bygger løst markér retur besked klage
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
+
+// Older support entries show only the case reference, never the membership ID.
+const (
+	supportViewAction = "support.view"
+	supportBasisAudit = "support.request-recorded"
+)
+
+var supportCase = regexp.MustCompile(`^CASE-[0-9]{4,10}$`)
 
 var auditWorkspaceActions = []string{
 	"company.enter", "company.leave",

@@ -215,3 +215,22 @@ func seedSharedOffer(t *testing.T, owner *pgxpool.Pool, workspace string, shared
  action,submission_key,operator_issuer,operator_subject,recorded_at)
  VALUES($1,$2,1,0,1,1,'share',$3,'fixture','operator',$4)`, id, workspace, secret(), shared)
 }
+
+func seedVerifiedDelivery(t *testing.T, owner *pgxpool.Pool, id string) {
+	t.Helper()
+	tag, err := owner.Exec(t.Context(), `WITH delivered AS (
+ INSERT INTO portal_work_events(seq,request_id,client_id,submission_key,kind,operator_issuer,operator_subject)
+ OVERRIDING SYSTEM VALUE
+ SELECT e.seq,q.id,q.client_id,e.submission,e.kind,'fixture','operator'
+ FROM portal_requests q CROSS JOIN (VALUES
+   (1001,'AAAAAAAAAAAAAAAAAAAAAAAAAA','ready'), (1002,'BBBBBBBBBBBBBBBBBBBBBBBBBB','finished')
+ ) e(seq,submission,kind)
+ WHERE q.id=$1 RETURNING request_id,client_id,seq
+)
+INSERT INTO portal_project_handoffs(request_id,client_id,ready_event,finished_event,outcome,verified_at)
+SELECT request_id,client_id,min(seq),max(seq),'complete','2026-01-05T13:15:00Z'::timestamptz
+FROM delivered GROUP BY request_id,client_id`, id)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatal("could not seed a verified delivery", err)
+	}
+}

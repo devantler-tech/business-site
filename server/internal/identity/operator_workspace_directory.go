@@ -96,7 +96,7 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 		page.View = view
 		page.Intro = ""
 		return b.readStaleWorkspaces(ctx, page)
-	case "", "close", "remove", "support", "pace-usage", startProjectView:
+	case "", "close", "remove", "pace-usage", startProjectView:
 	default:
 		return errOperatorInput
 	}

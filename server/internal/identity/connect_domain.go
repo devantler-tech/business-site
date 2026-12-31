@@ -49,8 +49,8 @@ func (s *Foundation) EnableHostedAddresses(list string) error {
 // readDomainConnection returns nothing until the operator has saved the domain of a hosted
 // project. The customer must still be a member of its workspace at the time of the read.
 func (s *Foundation) readDomainConnection(ctx context.Context, p Principal, id, client string) (*domainConnection, error) {
-	addresses := s.domainAddresses()
-	if addresses == nil || !s.hostedDomainReady(ctx) {
+	addresses := s.hostedAddresses.Load()
+	if addresses == nil || len(*addresses) == 0 || !s.hostedDomainReady(ctx) {
 		return nil, nil
 	}
 	var domain string
@@ -64,7 +64,7 @@ func (s *Foundation) readDomainConnection(ctx context.Context, p Principal, id, 
 	if err != nil {
 		return nil, errTriageStorage
 	}
-	return connectDomain(domain, addresses), nil
+	return connectDomain(domain, *addresses), nil
 }
 
 func connectDomain(domain string, addresses []netip.Addr) *domainConnection {

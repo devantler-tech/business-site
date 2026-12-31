@@ -16,7 +16,6 @@ const enabled = outputEnabled(process.argv[2]);
 const readings = readingPaths();
 const integrationOffer = enabled && process.env.FEATURE_INTEGRATION_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const webAppOffer = enabled && process.env.FEATURE_WEB_APP_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
-const homeFilm = enabled && process.env.FEATURE_HOME_FILM === "true";
 const websiteOffer = enabled && process.env.FEATURE_WEBSITE_OFFER_PAGE === "true" && process.env.FEATURE_OFFER_COPY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const hostingOffer = websiteOffer && process.env.FEATURE_HOSTING_OFFER_PAGE === "true";
 const enquiries = { ...serviceEnquiries, hosting: hostingEnquiry };
@@ -125,7 +124,7 @@ for (const [path, locale, title] of pages) {
   if (isHome) checkHomeStructuredData(html, locale, structured[0]);
   const scripts = emitted.filter(script => !structured.includes(script));
   const expected = [/^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/];
-  if (isHome && homeFilm) expected.push(/^\/_app\/immutable\/assets\/film\.[A-Za-z0-9_-]+\.js$/);
+  if (isHome) expected.push(/^\/_app\/immutable\/assets\/film\.[A-Za-z0-9_-]+\.js$/);
   if (isHome && html.includes("data-copy-address")) expected.unshift(/^\/_app\/immutable\/assets\/copy-address\.[A-Za-z0-9_-]+\.js$/);
   assert.equal(scripts.length, expected.length, "only the local controllers for this route");
   for (const [index, script] of scripts.entries()) {
@@ -137,12 +136,13 @@ for (const [path, locale, title] of pages) {
     await readFile(new URL(src.slice(1), root));
   }
   const film = elementsIn(parse(html), "figure").find(node => attributeOf(node, "data-film") !== undefined);
-  assert.equal(film !== undefined, isHome && homeFilm, "only the home page shows the film, once it is released");
+  assert.equal(film !== undefined, isHome, "only the home page shows the film");
   if (film) {
     const [video] = elementsIn(film, "video");
-    // It starts without sound, waits until it is seen, and can be controlled without the script.
-    for (const name of ["muted", "loop", "playsinline", "controls"]) assert.notEqual(attributeOf(video, name), undefined, `the film is ${name}`);
-    assert.equal(attributeOf(video, "preload"), "none", "the film costs nothing until it is in view");
+    // It has no sound, waits for a click, stops by itself, and can be controlled without the script.
+    for (const name of ["muted", "playsinline", "controls"]) assert.notEqual(attributeOf(video, name), undefined, `the film is ${name}`);
+    for (const name of ["autoplay", "loop"]) assert.equal(attributeOf(video, name), undefined, `the film has no ${name}`);
+    assert.equal(attributeOf(video, "preload"), "none", "the film costs nothing until somebody starts it");
     assert.ok(attributeOf(video, "aria-label"), "the film says what it shows");
     const sources = elementsIn(video, "source").map(node => attributeOf(node, "src") ?? "");
     assert.equal(new Set(sources).size, 4, "one film for computers and one for phones, each in two formats");

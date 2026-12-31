@@ -73,7 +73,7 @@ type snapshotTarget struct {
 // recordCodeSnapshots goes on with the next project after a failure. The next run tries again.
 // The random order keeps projects that fail each time from using up every run before the others.
 func (s *Foundation) recordCodeSnapshots(ctx context.Context) error {
-	exporter, ok := s.projectCode().(snapshotExporter)
+	exporter, ok := s.code.(snapshotExporter)
 	if !ok || !s.codeSnapshotsReady(ctx) {
 		return nil
 	}

@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"html"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -314,6 +315,7 @@ func TestPrivateCardEndsMonthlyBillingAtTheNextRenewal(t *testing.T) {
 	order := orderID(t, b)
 	f, _ := operatorEndForm(t, b, "card-end-operator")
 	now := currentMonth(time.Now())
+	assertMachineCannotEndOrder(t, b, fake, order, endForm(f, now))
 	fake.mu.Lock()
 	fake.failCancel = true
 	fake.mu.Unlock()
@@ -354,6 +356,36 @@ func TestPrivateCardEndsMonthlyBillingAtTheNextRenewal(t *testing.T) {
 	_, body, _ = b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
 	if !strings.Contains(html.UnescapeString(body), "Monthly billing ends after "+now.Format("2006-01")+" · Stripe ended the subscription on "+danishTime(renewal, "en")) || strings.Contains(body, "Stripe ends the subscription on") {
 		t.Fatal("the operator page does not show when the subscription ended")
+	}
+}
+
+func assertMachineCannotEndOrder(t *testing.T, b *browserFixture, fake *fakeStripe, order string, form url.Values) {
+	t.Helper()
+	subject := linkFixtureAgent(t, b, []string{agentPortalView})
+	token := fixtureAgentToken(t, b, subject)
+	principal, err := b.svc.agents.verifyMachine(t.Context(), token)
+	if err != nil || !b.svc.agentAllowed(t.Context(), principal, agentPortalView, "") {
+		t.Fatalf("the machine lacks its own portal view access: %v", err)
+	}
+
+	for _, caller := range []struct {
+		client *http.Client
+		want   int
+	}{
+		{agentClient(b), http.StatusForbidden},
+		{b.client, http.StatusUnauthorized},
+	} {
+		if status := postAgentForm(t, b, caller.client, orderEndPath, token, form); status != caller.want {
+			t.Errorf("agent's agreement end returned %d, want %d", status, caller.want)
+		}
+	}
+
+	var ended bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM portal_order_ends WHERE order_id=$1)`, order).Scan(&ended); err != nil {
+		t.Fatal(err)
+	}
+	if ended || len(stripeCancels(fake)) != 0 {
+		t.Fatal("an agent ended the agreement in the portal or at the payment provider")
 	}
 }
 

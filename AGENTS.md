@@ -62,9 +62,7 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   retained HTTP journey and authority checkpoints without a Node worker. ADR 0017
   records the rejected private-frontend experiment; public Svelte remains selected.
 - Operators use the real company workspace as customers. Company access is independent
-  of ordering. Viewing another customer’s workspace for support requires a documented
-  request and uses the customer portal layout with read-only, scoped data.
-  The isolated practice fixture still uses the shared customer routes and templates.
+  of ordering.
 - `.github/workflows/ci.yaml` validates source and uploads a downloadable production preview.
 - `deploy/` is the Kustomize package for the namespace-bound Platform WebApp contract;
   read `deploy/README.md`, including its [agent rules](deploy/README.md#agent-rules), before changing it.

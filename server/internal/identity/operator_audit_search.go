@@ -19,7 +19,7 @@ const auditPageSize = 25
 const auditSearchDate = "2006-01-02"
 
 // Only these successful browser reads are hidden in the focused view. Failed
-// and refused reads, support access, and unidentified actions stay visible.
+// and refused reads, earlier support access, and unidentified actions stay visible.
 var auditRoutineViews = []string{"audit.view", "customers.view", "customers.accounts.view", "invitations.view"}
 
 type auditSearch struct {

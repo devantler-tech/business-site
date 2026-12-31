@@ -73,7 +73,7 @@ func (b *browser) recordIntroductoryBooking(ctx context.Context, snapshot durabl
 	if _, err := lockAppointmentCalendarTx(ctx, tx); err != nil {
 		return err
 	}
-	if err := s.requireAppointmentWriteMember(ctx, tx, p, client); err != nil {
+	if err := requireAppointmentWriteMember(ctx, tx, p, client); err != nil {
 		return err
 	}
 	check := func(ctx context.Context, tx pgx.Tx, client string) error {

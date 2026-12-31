@@ -36,8 +36,6 @@ type managementPage struct {
 	pageData
 	Workspaces       []workspaceView
 	Invitations      []pendingInvitation
-	SupportAvailable bool
-	SupportMembers   bool
 	View, Query      string
 	Origin           string // limits the directory to workspaces we created or customers opened
 	HasSignedUp      bool
@@ -70,6 +68,7 @@ type managementPage struct {
 }
 
 func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) {
+	var oldBookmark bool
 	status, result := b.operatorCall(r, "customers.view", func(ctx context.Context, client string) ([]byte, error) {
 		authority := humanOperatorAuthority(ctx)
 		if authority == nil {
@@ -78,6 +77,10 @@ func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) 
 		query, err := url.ParseQuery(r.URL.RawQuery)
 		if err != nil {
 			return nil, errOperatorInput
+		}
+		if query.Get("view") == "support" {
+			oldBookmark = true
+			return nil, nil
 		}
 		data := managementPage{pageData: b.operatorData(r, "operator-customers", client)}
 		if query.Get("view") == "cleanup-confirm" {
@@ -99,15 +102,11 @@ func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) 
 				return data.Origin != "" && workspace.signedUp() != (data.Origin == signedUpOrigin) || !workspaceMatchesSearch(workspace, data.Invitations, data.Query)
 			})
 		}
-		if len(data.Workspaces) == 1 && (data.View == "workspace" || data.View == "close" || data.View == "remove" || data.View == "support") {
+		if len(data.Workspaces) == 1 && (data.View == "workspace" || data.View == "close" || data.View == "remove") {
 			b.identifyDirectoryPeople(ctx, &data, authority.principal.subject)
 			data.Detail = &data.Workspaces[0]
 			data.Title = data.Detail.Name
 			data.Intro = ""
-			data.SupportAvailable = b.foundation.supportReady(ctx)
-			data.SupportMembers = slices.ContainsFunc(data.Detail.Members, func(member workspaceMember) bool {
-				return member.Role == "client" && !member.Revoked
-			})
 			if data.View == "workspace" && data.Detail.Manageable {
 				data.ProjectsEnabled = b.foundation.requestsReady(ctx)
 				if err := b.loadReturnedEmails(ctx, &data); err != nil {
@@ -116,9 +115,6 @@ func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) 
 				if err := b.loadWorkspaceBillingContact(ctx, &data); err != nil {
 					return nil, err
 				}
-			}
-			if data.View == "support" && (!data.SupportAvailable || !data.SupportMembers) {
-				return nil, errOperatorInput
 			}
 		}
 		if data.View == "remove" {
@@ -142,6 +138,10 @@ func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) 
 			status = http.StatusForbidden
 		}
 		b.render(w, r, status, "unavailable", "", "")
+		return
+	}
+	if oldBookmark {
+		http.Redirect(w, r, b.visible("/portal/operator")+"?lang="+language(r), http.StatusSeeOther)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

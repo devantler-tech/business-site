@@ -2,12 +2,11 @@ package identity
 
 import "net/http"
 
-// A route's audience says whose it is. Every route is registered with one, so a new
-// customer page is in the operator's customer view without being listed a second time.
+// Company sessions and redacted agent pages check each route’s audience.
 type routeAudience uint8
 
 const (
-	// operatorAudience is the operator's own work. It never answers in the customer view.
+	// operatorAudience is the operator's own work.
 	operatorAudience routeAudience = iota + 1
 	// customerAudience is what a customer sees and does.
 	customerAudience
@@ -19,27 +18,18 @@ const (
 	sharedAudience
 )
 
-// routeTable is the one registration of the portal's routes. A customer view's table
-// takes the customer's routes only, so no other handler exists in it.
 type routeTable struct {
 	*http.ServeMux
-	audiences    map[string]routeAudience
-	customerView bool
+	audiences map[string]routeAudience
 }
 
-func newRouteTable(customerView bool) *routeTable {
-	return &routeTable{http.NewServeMux(), map[string]routeAudience{}, customerView}
+func newRouteTable() *routeTable {
+	return &routeTable{http.NewServeMux(), map[string]routeAudience{}}
 }
 
 func (t *routeTable) handle(audience routeAudience, pattern string, handler http.HandlerFunc) {
 	t.audiences[pattern] = audience
-	if !t.customerView || audience.availableInCustomerView() {
-		t.HandleFunc(pattern, handler)
-	}
-}
-
-func (a routeAudience) availableInCustomerView() bool {
-	return a == customerAudience || a == companyCustomerAudience
+	t.HandleFunc(pattern, handler)
 }
 
 // audience is whose route answers r, or zero when none does.
