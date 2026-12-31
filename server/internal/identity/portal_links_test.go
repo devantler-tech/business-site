@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 52, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 52, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8, "hosting-intake.html": 6} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -687,6 +687,20 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				if err := add("/portal/requests/"+request.ID+"/hours", func(w *httptest.ResponseRecorder, r *http.Request) error {
 					page := b.hoursFrame(r, request.ID)
 					page.Problem = problem
+					return templates.ExecuteTemplate(w, name, page)
+				}); err != nil {
+					return nil, err
+				}
+			}
+		case "hosting-intake.html":
+			for _, state := range []string{"form", "checked", "refused"} {
+				if err := add(hostingIntakePath, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					page := b.hostingIntakeFrame(r, "fictional-csrf")
+					page.Checked = state == "checked"
+					if state == "refused" {
+						page.Problem = page.Words("Remove the listed files and try again.", "Fjern de viste filer, og prøv igen.")
+						page.Files = []string{"example.txt"}
+					}
 					return templates.ExecuteTemplate(w, name, page)
 				}); err != nil {
 					return nil, err

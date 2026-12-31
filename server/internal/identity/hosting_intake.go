@@ -148,18 +148,9 @@ func (b *browser) renderHostingIntake(w http.ResponseWriter, r *http.Request, se
 		b.render(w, r, status, "unavailable", "", "")
 		return
 	}
-	page := hostingIntakePage{
-		pageData: b.data(r, "hosting-intake", "", nosurf.Token(r)),
-		Path:     b.visible(hostingIntakePath) + "?lang=" + language(r),
-		Files:    files,
-		Checked:  r.Method == http.MethodPost && status == http.StatusOK,
-	}
-	page.Title = "Check a project archive"
-	other := "da"
-	if page.Lang == "da" {
-		page.Title, other = "Tjek et projektarkiv", "en"
-	}
-	page.LanguageURL = b.visible(hostingIntakePath) + "?lang=" + other
+	page := b.hostingIntakeFrame(r, nosurf.Token(r))
+	page.Files = files
+	page.Checked = r.Method == http.MethodPost && status == http.StatusOK
 	page.ClientTasks = b.clientTasks(r.Context(), "requests")
 	if status >= http.StatusBadRequest {
 		page.Problem = hostingIntakeProblem(page.Lang, reason)
@@ -174,4 +165,13 @@ func (b *browser) renderHostingIntake(w http.ResponseWriter, r *http.Request, se
 		return
 	}
 	b.writeRequestDocument(w, r, status, &body, session.snapshot, session.client)
+}
+
+func (b *browser) hostingIntakeFrame(r *http.Request, token string) hostingIntakePage {
+	page := hostingIntakePage{pageData: b.data(r, "hosting-intake", "", token)}
+	path := b.visible(hostingIntakePath)
+	page.Path = path + "?lang=" + page.Lang
+	page.Title = page.Words("Check a project archive", "Tjek et projektarkiv")
+	page.LanguageURL = path + "?lang=" + page.Words("da", "en")
+	return page
 }
