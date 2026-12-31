@@ -8,6 +8,7 @@ const leasesFamily = /^TestWorkLease/;
 const leaseClaimsFamily = /^TestWorkLease(Calls|Claim|Delivery|Storage)/;
 const suggestionsFamily = /^TestSuggestion/;
 const suggestionLeasesFamily = /^TestSuggestion(Lease|Retention)/;
+const automaticSuggestionsFamily = /^TestAutomatic/;
 const privateFamily = /^Test(HostedWebsite|Private|Sharing|Website)/;
 const agreementsFamily = /^Test(Proposal|Consent|Acceptance|Invoice|Credit)/;
 // Card changes to Pace run beside the short retention tests, so payments stay within their time.
@@ -69,7 +70,7 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "work-reviews", "leases", "lease-claims", "suggestions", "suggestion-leases", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "journeys", "broker", "project-lifecycle"];
+const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "work-reviews", "leases", "lease-claims", "suggestions", "suggestion-leases", "automatic-suggestions", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "journeys", "broker", "project-lifecycle"];
 
 /** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
 export function selectFamilies(requested) {
@@ -89,6 +90,7 @@ function familyOf(test) {
   if (leasesFamily.test(test)) return "leases";
   if (suggestionLeasesFamily.test(test)) return "suggestion-leases";
   if (suggestionsFamily.test(test)) return "suggestions";
+  if (automaticSuggestionsFamily.test(test)) return "automatic-suggestions";
   if (privateFamily.test(test)) return "private";
   if (agreementsFamily.test(test)) return "agreements";
   if (retentionFamily.test(test)) return "retention";

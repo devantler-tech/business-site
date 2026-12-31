@@ -50,6 +50,7 @@ const examples = {
   statements: "TestAChange", "requests-appointments": "TestRequest", work: "TestWorkApproval",
   "work-reviews": "TestWorkReview", leases: "TestWorkLeaseRenewal", "lease-claims": "TestWorkLeaseClaim",
   suggestions: "TestSuggestionReview", "suggestion-leases": "TestSuggestionLease",
+  "automatic-suggestions": "TestAutomaticLease",
   private: "TestPrivate", agreements: "TestProposal", retention: "TestRetention", operator: "TestOperatorDirectory",
   "operator-inbox": "TestOperatorInbox", "contact-migration": "TestContact", journeys: "TestCustomerHome",
   broker: "TestBroker", "project-lifecycle": "TestHosting",
