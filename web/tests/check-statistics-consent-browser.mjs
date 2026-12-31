@@ -4,7 +4,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { launchBrowser } from "../../scripts/accessibility.mjs";
+import { launchBrowser } from "../../scripts/browser.mjs";
 import { statisticsReleased } from "../../scripts/visitor-privacy.mjs";
 import { consentStorageKey, statisticsConsentCopy, statisticsRetentionMonths, trackerAttributes } from "../../src/components/business/visitor-statistics.ts";
 import { outputRoot } from "./site-output-fixture.mjs";
