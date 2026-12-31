@@ -1210,12 +1210,17 @@ async function closedAccount(browser, { api, customers, operator }, restart) {
 const computer = { viewport: { width: 1280, height: 900 } };
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
+/** Nobody should have to scroll sideways. */
+async function fits(page, name) {
+  const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(wider <= 0, `"${name}" is ${wider} pixels wider than the screen`);
+}
+
 /** One page has to be in this language, have this heading, and fit the screen. */
 async function readable(page, lang, heading) {
   assert.equal(await page.locator("html").getAttribute("lang"), lang, `${page.url()} is in another language`);
   assert.equal((await page.locator("h1").innerText()).trim(), heading);
-  const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  assert.ok(wider <= 0, `"${heading}" is ${wider} pixels wider than the screen`);
+  await fits(page, heading);
 }
 
 const signUpWords = {
@@ -1770,8 +1775,23 @@ async function tidiesUp(office, { page, request: agreed }) {
     await press(office, "Save changes");
     assert.ok((await ownView(page, request)).includes(name), "the customer does not see the corrected title");
   };
-  await rename(`${title} (corrected)`);
-  await rename(title);
+  for (const [screen, name] of [[phone, `${title} (corrected)`], [computer, title]]) {
+    await office.setViewportSize(screen.viewport);
+    for (const [address, controls] of [
+      ["/operator/requests?lang=en", ["New project"]],
+      [`/operator/requests/${request}?lang=en`, ["Edit project", "Close project"]],
+      ["/operator/customers?lang=en", ["New customer"]],
+      [`/operator/customers?lang=en&workspace=${workspaceOf(request)}`, ["Edit customer", "Close workspace"]],
+    ]) {
+      await office.goto(`${portal}${address}`);
+      await fits(office, address);
+      for (const control of controls) {
+        const found = office.locator("main").locator("a, button, summary").filter({ hasText: control }).first();
+        assert.ok(await found.isVisible(), `"${control}" is missing on ${address}`);
+      }
+    }
+    await rename(name);
+  }
 
   await office.goto(project);
   await press(office, "Close project");
@@ -1782,6 +1802,7 @@ async function tidiesUp(office, { page, request: agreed }) {
   await office.goto(project);
   await press(office, "Reopen project");
   assert.equal(await listed(""), true, "the reopened project is not back in the active list");
+  step("On a phone and a computer, the operator finds where to create, edit and close projects and customers.");
   step("The operator corrects a title, closes the project and reopens it. The customer keeps seeing their project.");
 
   await office.goto(`${portal}/operator/requests/${agreed}?lang=en`);
