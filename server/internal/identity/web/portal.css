@@ -3556,4 +3556,8 @@ main:has(> .intro[data-project-flow]) {
   accent-color: var(--accent);
 }
 .repository-choices small { color: var(--muted); }
-.repository-access { display: grid; gap: 0.4rem; }
+
+.repository-access {
+  display: grid;
+  gap: 0.4rem;
+}
