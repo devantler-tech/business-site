@@ -1,6 +1,7 @@
 # Private project requests
 
-For an approved website order, follow [Deliver a website](DELIVERY.md).
+For an approved website order, start at [Deliver a website](DELIVERY.md). It points to the private handbook.
+For the code behind each option, see the [website add-on reference](WEBSITE-ADDONS.md).
 
 An invited client can send a free website, web-app, service or other brief, revisit its
 receipt and see up to 50 recent requests. Older receipt links remain usable while requests
@@ -16,7 +17,7 @@ Sharing an offer approves that project. It does not approve any other project
 or accept the offer for the customer. No new permission or payment follows.
 
 “Other requests” / “Andre opgaver” covers work outside the three standard
-categories. Devantler Tech first assesses whether it can help; any work, price
+categories. For this option, any work, price
 and timeline require a separate agreement. The category appears in the native
 client form, saved receipt and operator list/detail. It creates no automatic
 quote, payment, work approval, queue claim or agent execution.

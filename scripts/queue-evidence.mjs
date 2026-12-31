@@ -37,8 +37,8 @@ function checkJobs(jobs, run, filters) {
   assert.equal(new Set(filters).size, filters.length);
   const required = [
     "changes", "test-repository-contracts", "test-portal-identity", "test-portal-quality",
-    "test-tenant-admission", "test-portal-accessibility", "CI - Required Checks", ...Object.keys(uploads),
-    ...["flows", "billing", "operator", "journeys", "access", "orders", "suggestions"].map(name => `test-portal-flows (${name})`),
+    "test-tenant-admission", "test-portal-accessibility", "test-portal-contact", "CI - Required Checks", ...Object.keys(uploads),
+    ...["flows", "billing", "operator", "journeys", "access", "orders", "suggestions", "additional"].map(name => `test-portal-flows (${name})`),
   ];
   const skipped = ["queue", "portal-coverage", "Lint the whole repository", "publish-container"];
   (filters.includes("docs") ? required : skipped).push("test-svelte-company");

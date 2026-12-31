@@ -1,3 +1,4 @@
+// cspell:words mapfile
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -107,6 +108,15 @@ test("the shipped source does not track generated lint reports", () => {
   assert.equal(tracked.status, 0);
   assert.equal(tracked.stdout, "", "lint artifacts belong in the workflow artifact, not the application source");
 });
+const ordinaryShards = (step) => step.name === "Test and verify the assigned ordinary shards";
+const ordinaryInventory = (step) => step.run ===
+  "go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl";
+const databaseProvision = (step) => step.run ===
+  "psql -h localhost -U portal_fixture_owner -d postgres -v ON_ERROR_STOP=1 -f testdata/provision.sql";
+const contactHost = (step) => step.run ===
+  "go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s";
+const contactHTTP = (step) => step.run === "bash scripts/check-go-contact.sh";
+
 /** Reject missing, conditional or error-tolerant runtime checks in the actual CI workflow. */
 function assertRuntime(workflow) {
   const job = workflow.jobs["test-portal-identity"];
@@ -114,6 +124,9 @@ function assertRuntime(workflow) {
   const steps = job.steps;
   const flows = workflow.jobs["test-portal-flows"];
   const flowSteps = flows.steps;
+  const contact = workflow.jobs["test-portal-contact"];
+  assert.ok(contact, "retain the dedicated tagged contact job");
+  const contactSteps = contact.steps;
   const quality = workflow.jobs["test-portal-quality"];
   assert.equal(quality.if, validation);
   assert.ok(quality["continue-on-error"] == null || quality["continue-on-error"] === false);
@@ -129,27 +142,17 @@ function assertRuntime(workflow) {
   const go = steps.findIndex((s) => s.uses?.startsWith("actions/setup-go@"));
   const flowGo = flowSteps.findIndex((s) => s.uses?.startsWith("actions/setup-go@"));
   const compilerInstall = packageSteps.findIndex((s) => s.run === "npm --prefix web ci" && s["working-directory"] === ".");
-  const contactIntegration = flowSteps.findIndex(
-    (s) => s.run === "bash scripts/check-go-contact.sh" && s["working-directory"] === ".",
-  );
-  const databaseProvision = (s) =>
-    s.run === "psql -h localhost -U portal_fixture_owner -d postgres -v ON_ERROR_STOP=1 -f testdata/provision.sql";
   const database = steps.findIndex(databaseProvision);
   const flowDatabase = flowSteps.findIndex(databaseProvision);
-  const host = flowSteps.findIndex(
-    (s) =>
-      s.run ===
-        "go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s" &&
-      s["working-directory"] === "server",
-  );
-  const ordinary = steps.findIndex(
-    (s) =>
-      s.run ===
-      "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Suggestion|Automatic|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-core.jsonl",
-  );
-  const identityEvidence = steps.findIndex((s) => s.run === "node ../scripts/identity-cohorts.mjs core");
-  const broker = flowSteps.findIndex((s) => s.run?.startsWith("go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run "));
-  const projectLifecycle = flowSteps.findIndex((s) => s.run?.startsWith("go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run "));
+  const contactCheckout = contactSteps.findIndex((s) => s.uses?.startsWith("actions/checkout@"));
+  const contactGo = contactSteps.findIndex((s) => s.uses?.startsWith("actions/setup-go@"));
+  const contactDatabase = contactSteps.findIndex(databaseProvision);
+  const host = contactSteps.findIndex(contactHost);
+  const contactIntegration = contactSteps.findIndex(contactHTTP);
+  const ordinary = steps.findIndex(ordinaryShards);
+  const flowOrdinary = flowSteps.findIndex(ordinaryShards);
+  const identityInventory = steps.findIndex(ordinaryInventory);
+  const flowInventory = flowSteps.findIndex(ordinaryInventory);
   const browser = steps.findIndex(
     (s) => s.run === "node --test scripts/portal-request-limits.test.mjs" && s["working-directory"] === ".",
   );
@@ -178,45 +181,69 @@ function assertRuntime(workflow) {
   assert.ok(node >= 0 && qualityNode >= 0 && qualityGo >= 0 && install > qualityNode && packageInstall > packageNode && compilerInstall > packageInstall && build > compilerInstall && smoke > build);
   assert.equal(qualitySteps[qualityNode].with["node-version-file"], ".node-version");
   assert.equal(qualitySteps[qualityGo].with["go-version-file"], "server/go.mod");
-  assert.ok(flowGo >= 0 && flowDatabase > flowGo && host > flowDatabase && contactIntegration > host,
-    "run both real contact checks after provisioning the flows database and before packaging");
+  assert.ok(flowGo >= 0 && flowDatabase > flowGo && flowInventory > flowDatabase && flowOrdinary > flowInventory);
   assert.deepEqual(flowSteps[flowGo].with, steps[go]?.with);
   assert.deepEqual(flowSteps[flowDatabase], steps[database]);
-  assert.equal(flowSteps[flowGo].if, undefined);
-  assert.equal(flowSteps[flowDatabase].if, undefined);
-  for (const index of [flowGo, flowDatabase, host, contactIntegration]) {
-    assert.ok(flowSteps[index]["continue-on-error"] == null || flowSteps[index]["continue-on-error"] === false);
+  for (const step of [flowSteps[flowGo], flowSteps[flowDatabase]]) {
+    assert.equal(step.if, undefined);
+    assert.ok(step["continue-on-error"] == null || step["continue-on-error"] === false);
+  }
+  assert.ok(contactCheckout >= 0 && contactGo > contactCheckout && contactDatabase > contactGo &&
+    host > contactDatabase && contactIntegration > host,
+    "check out and provision the dedicated fixture before running both tagged contact checks");
+  assert.equal(contactSteps[contactCheckout].uses, steps.find((s) => s.uses?.startsWith("actions/checkout@")).uses);
+  assert.equal(contactSteps[contactCheckout].with?.["persist-credentials"], false);
+  assert.equal(contactSteps[contactGo].uses, steps[go]?.uses);
+  assert.equal(contactSteps[contactGo].with?.["go-version-file"], "server/go.mod");
+  assert.equal(contactSteps[contactGo].with?.["go-version"], undefined);
+  assert.deepEqual(contactSteps[contactDatabase], steps[database]);
+  assert.equal(contactSteps[host]["working-directory"] ?? contact.defaults?.run?.["working-directory"], "server");
+  assert.equal(contactSteps[contactIntegration]["working-directory"], ".");
+  for (const index of [contactCheckout, contactGo, contactDatabase, host, contactIntegration]) {
+    assert.equal(contactSteps[index].if, undefined);
+    assert.ok(contactSteps[index]["continue-on-error"] == null || contactSteps[index]["continue-on-error"] === false);
   }
   const allSteps = Object.values(workflow.jobs).flatMap((job) => job.steps ?? []);
-  for (const index of [host, contactIntegration]) {
-    const step = flowSteps[index];
-    assert.equal(step.if, "matrix.cohort == 'flows'");
-    assert.equal(allSteps.filter((candidate) => candidate.run === step.run).length, 1);
-  }
+  assert.equal(allSteps.filter(ordinaryInventory).length, 2);
+  assert.equal(allSteps.filter(ordinaryShards).length, 2);
+  assert.equal(allSteps.filter((step) => step.run?.includes("TestContactTrialHost")).length, 1);
+  assert.equal(allSteps.filter((step) => step.run?.includes("scripts/check-go-contact.sh")).length, 1);
   assert.ok(
-    go >= 0 && database > go && ordinary > database && identityEvidence > ordinary,
+    go >= 0 && database > go && identityInventory > database && ordinary > identityInventory,
     "retain the complete ordinary Go suite, serialized packages and its original timeout",
   );
-  for (const [runner, testIndex, families] of [
-    ["billing", broker, "retention contact-migration broker"],
-    ["orders", projectLifecycle, "work work-reviews lease-claims project-lifecycle"],
+  assert.equal(steps[ordinary].run, flowSteps[flowOrdinary].run);
+  assert.deepEqual(steps[ordinary].env, { PORTAL_TEST_BATCH: "0" });
+  assert.deepEqual(flowSteps[flowOrdinary].env, { PORTAL_TEST_BATCH: "${{ matrix.batch }}" });
+  for (const [stage, stageSteps, listing, running] of [
+    [job, steps, identityInventory, ordinary],
+    [flows, flowSteps, flowInventory, flowOrdinary],
   ]) {
-    const verifier = flowSteps.findIndex((s) => s.run === "node ../scripts/identity-cohorts.mjs " + families);
-    assert.ok(flows.strategy.matrix.cohort.includes(runner));
-    assert.ok(testIndex > flowDatabase && verifier > testIndex);
-    for (const step of [flowSteps[testIndex], flowSteps[verifier]]) {
-      assert.equal(step.if, "matrix.cohort == '" + runner + "'");
-      assert.equal(step["working-directory"] ?? flows.defaults?.run?.["working-directory"], "server");
+    for (const index of [listing, running]) {
+      const step = stageSteps[index];
+      assert.equal(step["working-directory"] ?? stage.defaults?.run?.["working-directory"], "server");
+      assert.equal(step.if, undefined);
       assert.ok(step["continue-on-error"] == null || step["continue-on-error"] === false);
-      assert.equal(allSteps.filter((candidate) => candidate.run === step.run).length, 1);
     }
+    assert.equal(stageSteps[running].shell, "bash");
   }
-  for (const index of [ordinary, identityEvidence]) {
-    assert.equal(
-      steps[index]["working-directory"] ?? job.defaults?.run?.["working-directory"],
-      "server",
-      "run the complete ordinary Go suite from its server module",
-    );
+  const lines = steps[ordinary].run.split("\n").map(line => line.trim());
+  let before = -1;
+  for (const command of [
+    "first=$((PORTAL_TEST_BATCH * 4 + 1))",
+    "last=$((first + 3))",
+    "mapfile -t others < <(go list ./... | grep -vE '/internal/(identity|runtimeapp)$')",
+    "for ((shard = first; shard <= last; shard++)); do",
+    'pattern="$(node ../scripts/identity-cohorts.mjs pattern 36 "$shard")"',
+    'go test -race -coverprofile="coverage-$shard.out" -p=1 ./internal/identity ./internal/runtimeapp -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"',
+    'go test -race -coverprofile=others.out "${others[@]}" -count=1 -timeout=90s -json -run "$pattern" | tee -a "test-$shard.jsonl"',
+    'tail -n +2 others.out >> "coverage-$shard.out"',
+    'node ../scripts/identity-cohorts.mjs verify 36 "$shard"',
+    "done",
+  ]) {
+    const index = lines.indexOf(command);
+    assert.ok(index > before);
+    before = index;
   }
   assert.ok(inventory > packageInstall && inventory < build, "verify compiled-module inventory before packaging");
   assert.ok(
@@ -229,8 +256,6 @@ function assertRuntime(workflow) {
     node,
     go,
     database,
-    ordinary,
-    identityEvidence,
     browser,
   ]) {
     assert.equal(steps[index].if, undefined, "required runtime steps cannot be conditional");
@@ -269,7 +294,7 @@ test("an explicit server directory overrides the ordinary suite job default", ()
   const job = explicit.jobs["test-portal-identity"];
   job.defaults.run["working-directory"] = ".";
   for (const step of job.steps) {
-    if (/^(go test -race -coverprofile=|node \.\.\/scripts\/identity-cohorts\.mjs )/.test(step.run)) {
+    if (ordinaryShards(step) || ordinaryInventory(step)) {
       step["working-directory"] = "server";
     }
   }
@@ -357,7 +382,7 @@ for (const [name, mutate] of [
   [
     "ordinary Go suite from repository root",
     (w) => {
-      w.jobs["test-portal-identity"].steps.find((s) => s.run?.startsWith("go test -race -coverprofile="))[
+      w.jobs["test-portal-identity"].steps.find(ordinaryShards)[
         "working-directory"
       ] = ".";
     },
@@ -377,21 +402,21 @@ for (const [name, mutate] of [
   [
     "concurrent ordinary package execution",
     (w) => {
-      const step = w.jobs["test-portal-identity"].steps.find((s) => s.run?.startsWith("go test -race -coverprofile="));
+      const step = w.jobs["test-portal-identity"].steps.find(ordinaryShards);
       step.run = step.run.replace(" -p=1", "");
     },
   ],
   [
     "widened ordinary package execution",
     (w) => {
-      const step = w.jobs["test-portal-identity"].steps.find((s) => s.run?.startsWith("go test -race -coverprofile="));
+      const step = w.jobs["test-portal-identity"].steps.find(ordinaryShards);
       step.run = step.run.replace("-p=1", "-p=2");
     },
   ],
   [
     "extended ordinary package deadline",
     (w) => {
-      const step = w.jobs["test-portal-identity"].steps.find((s) => s.run?.startsWith("go test -race -coverprofile="));
+      const step = w.jobs["test-portal-identity"].steps.find(ordinaryShards);
       step.run = step.run.replace("-timeout=90s", "-timeout=120s");
     },
   ],
@@ -399,34 +424,55 @@ for (const [name, mutate] of [
     "missing complete ordinary Go suite",
     (w) => {
       w.jobs["test-portal-identity"].steps = w.jobs["test-portal-identity"].steps.filter(
-        (s) => !s.run?.startsWith("go test -race -coverprofile="),
+        (s) => !ordinaryShards(s),
       );
     },
   ],
   [
-    "missing project lifecycle cohort",
+    "missing ordinary shards on the flows runner",
     (w) => {
       const job = w.jobs["test-portal-flows"];
-      job.steps = job.steps.filter((s) => !s.run?.startsWith("go test -race -coverprofile=coverage-project-lifecycle.out"));
+      job.steps = job.steps.filter((s) => !ordinaryShards(s));
+    },
+  ],
+  [
+    "missing shard verification",
+    (w) => {
+      const step = w.jobs["test-portal-identity"].steps.find(ordinaryShards);
+      step.run = step.run.replace('node ../scripts/identity-cohorts.mjs verify 36 "$shard"', "true");
+    },
+  ],
+  [
+    "duplicated ordinary shards",
+    (w) => {
+      const steps = w.jobs["test-portal-identity"].steps;
+      steps.push(structuredClone(steps.find(ordinaryShards)));
+    },
+  ],
+  [
+    "ordinary shards ignore errors from the Go pipeline",
+    (w) => {
+      const step = w.jobs["test-portal-identity"].steps.find(ordinaryShards);
+      step.run = step.run.replace('tee "test-$shard.jsonl"', 'tee "test-$shard.jsonl" || true');
     },
   ],
   [
     "narrowed ordinary Go suite",
     (w) => {
-      const step = w.jobs["test-portal-identity"].steps.find((s) => s.run?.startsWith("go test -race -coverprofile="));
+      const step = w.jobs["test-portal-identity"].steps.find(ordinaryShards);
       step.run = step.run.replace("./...", "./internal/contacttrialhost");
     },
   ],
   [
     "conditional ordinary Go suite",
     (w) => {
-      w.jobs["test-portal-identity"].steps.find((s) => s.run?.startsWith("go test -race -coverprofile=")).if = "false";
+      w.jobs["test-portal-identity"].steps.find(ordinaryShards).if = "false";
     },
   ],
   [
     "ignored ordinary Go suite failures",
     (w) => {
-      w.jobs["test-portal-identity"].steps.find((s) => s.run?.startsWith("go test -race -coverprofile="))[
+      w.jobs["test-portal-identity"].steps.find(ordinaryShards)[
         "continue-on-error"
       ] = true;
     },
@@ -434,109 +480,113 @@ for (const [name, mutate] of [
   [
     "missing real Go host controls",
     (w) => {
-      w.jobs["test-portal-flows"].steps = w.jobs["test-portal-flows"].steps.filter(
-        (s) => !s.run?.startsWith("go test -race -tags=contacttrialintegration"),
-      );
+      const { steps } = w.jobs["test-portal-contact"];
+      steps.splice(steps.findIndex(contactHost), 1);
     },
   ],
   [
     "conditional real Go host controls",
     (w) => {
-      w.jobs["test-portal-flows"].steps.find((s) =>
-        s.run?.startsWith("go test -race -tags=contacttrialintegration"),
-      ).if = "false";
+      w.jobs["test-portal-contact"].steps.find(contactHost).if = "false";
     },
   ],
   [
     "ignored real Go host failures",
     (w) => {
-      w.jobs["test-portal-flows"].steps.find((s) =>
-        s.run?.startsWith("go test -race -tags=contacttrialintegration"),
-      )["continue-on-error"] = true;
+      w.jobs["test-portal-contact"].steps.find(contactHost)["continue-on-error"] = true;
     },
   ],
   [
     "Go host controls before database provision",
     (w) => {
-      const steps = w.jobs["test-portal-flows"].steps;
-      steps.unshift(
-        ...steps.splice(
-          steps.findIndex((s) => s.run?.startsWith("go test -race -tags=contacttrialintegration")),
-          1,
-        ),
-      );
+      const { steps } = w.jobs["test-portal-contact"];
+      steps.unshift(...steps.splice(steps.findIndex(contactHost), 1));
+    },
+  ],
+  [
+    "conditional checkout for the dedicated contact job",
+    (w) => {
+      const { steps } = w.jobs["test-portal-contact"];
+      const index = steps.findIndex((s) => s.uses?.startsWith("actions/checkout@"));
+      steps[index] = { ...steps[index], if: "false" };
+    },
+  ],
+  [
+    "unpinned Go for the dedicated contact job",
+    (w) => {
+      const { steps } = w.jobs["test-portal-contact"];
+      const index = steps.findIndex((s) => s.uses?.startsWith("actions/setup-go@"));
+      steps[index] = { ...steps[index], with: { "go-version": "stable" } };
     },
   ],
   [
     "missing contact integration database provision",
     (w) => {
-      w.jobs["test-portal-flows"].steps = w.jobs["test-portal-flows"].steps.filter(
-        (s) => !s.run?.startsWith("psql -h localhost"),
-      );
+      const { steps } = w.jobs["test-portal-contact"];
+      steps.splice(steps.findIndex(databaseProvision), 1);
     },
   ],
   [
     "conditional contact integration database provision",
     (w) => {
-      w.jobs["test-portal-flows"].steps.find((s) => s.run?.startsWith("psql -h localhost")).if = "false";
+      const { steps } = w.jobs["test-portal-contact"];
+      const index = steps.findIndex(databaseProvision);
+      steps[index] = { ...steps[index], if: "false" };
     },
   ],
   [
     "ignored contact integration database provision",
     (w) => {
-      w.jobs["test-portal-flows"].steps.find((s) => s.run?.startsWith("psql -h localhost"))["continue-on-error"] =
-        true;
+      const { steps } = w.jobs["test-portal-contact"];
+      const index = steps.findIndex(databaseProvision);
+      steps[index] = { ...steps[index], "continue-on-error": true };
     },
   ],
   [
     "contact integration before database provision",
     (w) => {
-      const steps = w.jobs["test-portal-flows"].steps;
-      steps.push(
-        ...steps.splice(
-          steps.findIndex((s) => s.run?.startsWith("psql -h localhost")),
-          1,
-        ),
-      );
+      const { steps } = w.jobs["test-portal-contact"];
+      steps.push(...steps.splice(steps.findIndex(databaseProvision), 1));
     },
   ],
   [
     "missing real Go contact controls",
     (w) => {
-      w.jobs["test-portal-flows"].steps = w.jobs["test-portal-flows"].steps.filter(
-        (s) => s.run !== "bash scripts/check-go-contact.sh",
-      );
+      const { steps } = w.jobs["test-portal-contact"];
+      steps.splice(steps.findIndex(contactHTTP), 1);
     },
   ],
   [
     "conditional real Go contact controls",
     (w) => {
-      w.jobs["test-portal-flows"].steps.find(
-        (s) => s.run === "bash scripts/check-go-contact.sh",
-      ).if = "false";
+      w.jobs["test-portal-contact"].steps.find(contactHTTP).if = "false";
     },
   ],
   [
-    "contact controls in the wrong flows cohort",
+    "contact controls moved back into an ordinary flows shard",
     (w) => {
-      w.jobs["test-portal-flows"].steps.find(
-        (s) => s.run === "bash scripts/check-go-contact.sh",
-      ).if = "matrix.cohort == 'operator'";
+      const { steps } = w.jobs["test-portal-contact"];
+      w.jobs["test-portal-flows"].steps.push(...steps.splice(steps.findIndex(contactHTTP), 1));
     },
   ],
   [
     "contact controls duplicated in identity",
     (w) => {
-      const contact = w.jobs["test-portal-flows"].steps.find((s) => s.run === "bash scripts/check-go-contact.sh");
+      const contact = w.jobs["test-portal-contact"].steps.find(contactHTTP);
       w.jobs["test-portal-identity"].steps.push(structuredClone(contact));
+    },
+  ],
+  [
+    "host controls duplicated in flows",
+    (w) => {
+      const host = w.jobs["test-portal-contact"].steps.find(contactHost);
+      w.jobs["test-portal-flows"].steps.push(structuredClone(host));
     },
   ],
   [
     "ignored real Go contact failures",
     (w) => {
-      w.jobs["test-portal-flows"].steps.find(
-        (s) => s.run === "bash scripts/check-go-contact.sh",
-      )["continue-on-error"] = true;
+      w.jobs["test-portal-contact"].steps.find(contactHTTP)["continue-on-error"] = true;
     },
   ],
   [

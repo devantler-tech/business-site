@@ -332,7 +332,7 @@ operator audit trail follow their own deadlines.
 
 ### Weekly business numbers
 
-The weekly business review needs to know where customers drop out (#1835). The exclusive
+The exclusive
 one-shot `--weekly-numbers` mode takes the same connection options as the retention purge and
 prints totals for the last seven full days in Denmark and the seven before them: the name, the
 last week, the week before. `requests-waiting` and `offers-waiting` are snapshots at each
@@ -716,85 +716,55 @@ export PORTAL_TEST_DATABASE_URL='postgres://portal_runtime:fixture-only@localhos
 GOTOOLCHAIN=local go mod verify
 GOTOOLCHAIN=local go vet ./...
 bash ../scripts/check-portal-quality.sh
-GOTOOLCHAIN=local go test -race ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
-# Use bash with pipefail so tee cannot hide a failing Go process.
-set -o pipefail
-core_exclusions='^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Suggestion|Automatic|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
-core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff'
-core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress'
-core_exclusions+='|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail'
-core_exclusions+='|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)'
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip "$core_exclusions" \
-  | tee test-core.jsonl
-commerce_tests='^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' -skip '^TestCardPace' | tee test-payments.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Code|Offer|Progress)' | tee test-projects.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?|The)[A-Z]' | tee test-statements.jsonl
-requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)'
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-work-reviews.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkReview' | tee test-work-reviews.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' -skip '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-leases.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-lease-claims.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-lease-claims.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion' -skip '^TestSuggestion(Lease|Retention)' | tee test-suggestions.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-suggestion-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion(Lease|Retention)' | tee test-suggestion-leases.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-automatic-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAutomatic' | tee test-automatic-suggestions.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(HostedWebsite|Private|Sharing|Website)' | tee test-private.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval|CardPace)' | tee test-retention.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
-project_lifecycle_tests='^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail'
-project_lifecycle_tests+='|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)'
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run "$project_lifecycle_tests" | tee test-project-lifecycle.jsonl
-node ../scripts/identity-cohorts.mjs
+GOTOOLCHAIN=local go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+# Bash needs pipefail to propagate a failing Go process through tee.
+set -e -o pipefail
+others=($(GOTOOLCHAIN=local go list ./... | grep -vE '/internal/(identity|runtimeapp)$'))
+for ((shard = 1; shard <= 36; shard++)); do
+  pattern="$(node ../scripts/identity-cohorts.mjs pattern 36 "$shard")"
+  GOTOOLCHAIN=local go test -race -coverprofile="coverage-$shard.out" -p=1 ./internal/identity ./internal/runtimeapp -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"
+  GOTOOLCHAIN=local go test -race -coverprofile=others.out "${others[@]}" -count=1 -timeout=90s -json -run "$pattern" | tee -a "test-$shard.jsonl"
+  tail -n +2 others.out >> "coverage-$shard.out"
+  node ../scripts/identity-cohorts.mjs verify 36 "$shard"
+done
 GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
 GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 ```
 
-The Go database tests and explicit trial-host integration run independently of Node.
-The complete ordinary-suite evidence check uses the Node 26 version in
-[`.node-version`](../.node-version).
-The ordinary suite runs twenty-two complementary module-wide cohorts covering core,
-orders and Pace, payments, offers with project progress and code, tests named "A …" or "The …", requests and appointments, work, work reviews, work leases, lease claims, suggestions, suggestion tasks, automatic suggestions, private access with customer websites, agreements and billing evidence, privacy retention,
-operator, operator requests and offers, contact and migration, journeys, the identity broker and the project lifecycle.
-The compiled inventory includes examples and fuzz seeds and requires every test to
-pass exactly once. Each cohort retains its own atomic coverage profile.
-It runs packages one at a time with the same 90-second deadline per package.
-Only the inventory command compiles packages in parallel: it lists the tests without running them.
+The ordinary suite sorts the distinct top-level names from the compiled inventory
+by estimated duration, then adds each name to the least loaded of 36 shards.
+Every runner and the coverage check use the same checked-in timing snapshot.
+New tests use the mean duration until the next snapshot. The inventory includes
+examples and fuzz seeds. Tests with the same name in different packages share a shard.
+The verifier checks every package and requires each assigned test to pass exactly
+once. In each shard the two packages that use the database run one at a time, and the
+others run side by side. Every package has a 90-second deadline, and the shard retains
+its own atomic coverage profile. The selection and verification
+commands use the Node 26 version in [`.node-version`](../.node-version).
 
-In CI, the identity job verifies core runtime behavior. The flows job uses seven
-independent runners with separate disposable databases and ten-minute budgets.
-Each group runs in its own process.
+The identity job and the eight flows runners each run four shards. Each runner has
+a disposable database and a ten-minute budget. The two tagged contact checks run
+in their own job with the same database setup and time limits. Each ordinary
+runner reports the identity package time for its shards against a 60-second target.
 
-On pull requests, `portal-coverage` checks all groups against the compiled
+Refresh the snapshot from a pull-request CI run that passed all database jobs
+and combined coverage. From the repository root, use the completed run ID below.
+
+```sh
+gh api "repos/devantler-tech/business-site/actions/runs/$run/logs" > portal-run.zip
+unzip -p portal-run.zip '*_test-portal-identity.txt' '*_test-portal-flows *.txt' \
+  | sed -n 's/^.*Z \({"Time":.*}\)$/\1/p' > portal-timings.jsonl
+node scripts/build-identity-test-durations.mjs portal-timings.jsonl "$run" 36 \
+  > scripts/identity-test-durations.json
+```
+
+On pull requests, `portal-coverage` checks all 36 shards against the compiled
 inventory. It checks every profile against the blocks from a run with no tests
 before adding the counts. The `go-coverage` artifact contains the complete Go
-profile and function report. Re-run all jobs together so every group comes
+profile and function report. Re-run all jobs together so every shard comes
 from the same attempt.
 
-- `flows` checks orders with Pace, both tagged contact checks and `leases`. The latter runs
-  all `TestWorkLease` tests outside `lease-claims`.
-- `billing` checks privacy retention with card changes to Pace, the broker with sign-in and membership boundaries, contact and migration.
-- `operator` checks operator flows, operator requests and offers, and tests named "A …" or "The …".
-- `journeys` checks requests, services and appointments, offers with project progress and code,
-  portal journeys, invitations and review delivery.
-- `access` checks private access with customer websites, agreements with billing evidence and payments.
-- `orders` runs approvals, eligibility, funding and queue revisions in `work`
-  and all `TestWorkReview` tests in `work-reviews`. It runs `lease-claims` for `TestWorkLease`
-  names followed by `Calls`, `Claim`, `Delivery` or `Storage`. It also checks the project lifecycle
-  covering delivery, order endings, hosting and news.
-- `suggestions` runs all `TestSuggestion` tests. Those for tasks, notices and deletion run in `suggestion-leases`.
-  All `TestAutomatic` tests run in `automatic-suggestions`.
-
-The identity, billing and orders job summaries show the identity package time
-for core, broker and project lifecycle respectively against a 60-second target.
-The cohort verifier checks each runner's results against the complete compiled inventory. Packaging and
-both required checks depend on every runner succeeding.
+Packaging and both required checks depend on every runner succeeding.
 The real-process integration is selected separately so it retains its complete
 refusal/journey controls without charging startup to the ordinary package's
 existing 90-second budget. Source CI requires both, with no conditional or error-tolerant
@@ -806,10 +776,10 @@ a missing, conditional or error-tolerant browser check. Moving these controls to
 their own runtime does not make them optional.
 
 CI gives quality observers and database tests independent ten-minute jobs.
-The quality job owns the locked npm install, checker controls and cohort-verifier
+The quality job owns the locked npm install, checker controls and shard-verifier
 self-tests. The database jobs use Go, Node's built-in modules and disposable PostgreSQL.
 Each runner retains its compiled inventory and the evidence for its assigned
-cohorts. Packaging has its own ten-minute budget and requires the quality and
+shards. Packaging has its own ten-minute budget and requires the quality and
 database jobs to succeed.
 
 The constructor test also creates and drops its own uniquely named fixture database,

@@ -60,8 +60,7 @@ The pull request has to be live before the link works. Then check:
 - Every page opens at the preview address, and shows `noindex`.
 - A message from the form arrives in our mailbox.
 
-Put the link under **Ready for review** as [step 5](DELIVERY.md#5-let-the-customer-try-it-before-launch)
-says.
+For **Ready for review**, follow [step 5](DELIVERY.md#5-let-the-customer-try-it-before-launch) in the private handbook.
 
 **A correction** goes to `main` in the project's repository with a `fix:` title.
 The new release appears at the same link within minutes, without a change to the
