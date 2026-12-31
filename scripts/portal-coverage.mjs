@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkCohorts, readEvidence, selectFamilies } from "./identity-cohorts.mjs";
+import { checkShards, readEvidence } from "./identity-cohorts.mjs";
 
 // The independent no-test run defines the blocks, including packages without tests.
 // Its initialization hits must never contribute to the total.
@@ -38,13 +38,14 @@ export function collect(root, env) {
       files.set(name, join(folder, name));
     }
   }
-  const groups = selectFamilies([]);
-  const events = groups.map((group) => `test-${group}.jsonl`);
-  const profiles = groups.map((group) => `coverage-${group}.out`);
+  const shardCount = 40;
+  const shards = Array.from({ length: shardCount }, (_, index) => index + 1);
+  const events = shards.map((shard) => `test-${shard}.jsonl`);
+  const profiles = shards.map((shard) => `coverage-${shard}.out`);
   assert.deepEqual([...files.keys()].sort(), ["test-inventory.jsonl", "portal-shape.out", ...events, ...profiles].sort());
   const read = (name) => readEvidence(files.get(name));
   const coverage = profiles.map(read);
-  checkCohorts(["test-inventory.jsonl", ...events].map(read), coverage);
+  checkShards(["test-inventory.jsonl", ...events].map(read), coverage, shardCount);
 
   const total = blocks(read("portal-shape.out"));
   for (const row of total.values()) row.hits = 0;

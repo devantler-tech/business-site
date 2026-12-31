@@ -28,12 +28,21 @@ function assertStages(w) {
     assert.equal(database.steps.some(s => s.run?.includes('scripts/package-runtime.sh')), false);
   }
   for (const shared of ['runs-on', 'services', 'env', 'defaults']) assert.deepEqual(flows[shared], identity[shared], 'both database stages need the same isolated fixture');
+  assert.equal(flows.name, 'test-portal-flows (${{ matrix.cohort }})', 'keep the names recorded by the queue evidence');
   assert.deepEqual(flows.strategy, {
     'fail-fast': false,
-    matrix: { cohort: ['flows', 'billing', 'operator', 'journeys', 'access', 'orders', 'suggestions'] },
+    matrix: {
+      include: ['flows', 'billing', 'operator', 'journeys', 'access', 'orders', 'suggestions']
+        .map((cohort, index) => ({ cohort, batch: index + 1 })),
+    },
   });
-  assert.ok(quality.steps.some(s => s.run === 'npm ci'));
-  assert.ok(quality.steps.some(s => s.run === 'node --test scripts/identity-cohorts.test.mjs'));
+  const install = quality.steps.findIndex(s => s.run === 'npm ci');
+  const shardTests = quality.steps.filter(s => s.run === 'node --test scripts/identity-cohorts.test.mjs');
+  assert.equal(shardTests.length, 1);
+  assert.ok(install >= 0 && quality.steps.indexOf(shardTests[0]) > install);
+  assert.equal(shardTests[0]['working-directory'], '.');
+  assert.equal(shardTests[0].if, undefined);
+  assert.ok(shardTests[0]['continue-on-error'] == null || shardTests[0]['continue-on-error'] === false);
   for (const [name, job] of [['test-portal-quality', quality], ['test-portal-identity', identity], ['test-portal-flows', flows], ['test-combined-runtime', runtime], ['test-production-runtime', production]]) {
     assert.equal(job.if, "${{ !cancelled() && needs.queue.outputs.evidence == '' }}");
     assert.ok(job['continue-on-error'] == null || job['continue-on-error'] === false);
@@ -248,9 +257,10 @@ for (const [name, mutate] of [
   ['ignored package stage failure', w => { w.jobs['test-combined-runtime']['continue-on-error'] = true; }],
   ['final verdict uses the x64 runner pool', w => { w.jobs.status['runs-on'] = 'ubuntu-latest'; }],
   ['missing flows stage', w => { delete w.jobs['test-portal-flows']; }],
-  ['missing access runner', w => { w.jobs['test-portal-flows'].strategy.matrix.cohort.splice(4, 1); }],
-  ['missing orders runner', w => { w.jobs['test-portal-flows'].strategy.matrix.cohort.splice(5, 1); }],
-  ['missing suggestions runner', w => { w.jobs['test-portal-flows'].strategy.matrix.cohort.pop(); }],
+  ['missing access runner', w => { w.jobs['test-portal-flows'].strategy.matrix.include.splice(4, 1); }],
+  ['missing orders runner', w => { w.jobs['test-portal-flows'].strategy.matrix.include.splice(5, 1); }],
+  ['missing suggestions runner', w => { w.jobs['test-portal-flows'].strategy.matrix.include.pop(); }],
+  ['repeated shard batch', w => { w.jobs['test-portal-flows'].strategy.matrix.include[1].batch = 1; }],
   ['conditional flows stage', w => { w.jobs['test-portal-flows'].if = 'false'; }],
   ['ignored flows failure', w => { w.jobs['test-portal-flows']['continue-on-error'] = true; }],
   ['extended flows budget', w => { w.jobs['test-portal-flows']['timeout-minutes'] = 15; }],
