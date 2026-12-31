@@ -705,6 +705,8 @@ func TestWorkLeaseClassesPreserveEarlierLeases(t *testing.T) {
  WHERE c.relname IN ('portal_work_targets','portal_work_events') AND acl.grantee=0`).Scan(&open); err != nil || open != 0 {
 		t.Fatalf("the upgrade left the new tables open to PUBLIC: %d, %v", open, err)
 	}
+	// The other tables that the migration made again are open now. Later tests must not inherit that.
+	fixtureExec(t, db, `REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM PUBLIC`)
 	var historical bool
 	if err := db.QueryRow(ctx, rows).Scan(&after); err != nil || before != after {
 		t.Fatalf("the upgrade changed an earlier lease: %s, %s, %v", before, after, err)
