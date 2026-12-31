@@ -111,6 +111,37 @@ test('the production package keeps its resized pictures between runs', () => {
   }
 });
 
+/** Only main can share pictures with every pull request and the queue, and CI on main never packages. */
+function assertSavedOnMain(w) {
+  assert.deepEqual(w.on.push, { branches: ['main'] });
+  const { steps } = w.jobs.keep;
+  const step = action => steps.findIndex(s => s.uses?.startsWith(`actions/cache/${action}@`));
+  const [found, saved] = [step('restore'), step('save')];
+  const build = steps.findIndex(s => s.run === 'bash scripts/package-runtime.sh --release --production-template');
+  assert.ok(found >= 0 && found < build && build < saved, 'look first, then build, then save');
+  assert.equal(steps[found].with['lookup-only'], true);
+  const ci = workflow.jobs['test-production-runtime'].steps.find(s => s.uses?.startsWith('actions/cache@')).with;
+  for (const { with: { path: folders, key } } of [steps[found], steps[saved]]) {
+    assert.deepEqual({ folders, key }, { folders: ci.path, key: ci.key }, 'CI looks for these pictures under another name');
+  }
+  for (const s of steps.slice(found + 1)) assert.equal(s.if, `steps.${steps[found].id}.outputs.cache-hit != 'true'`);
+}
+
+test('main saves the resized pictures that CI reads', () => {
+  const keep = load(readFileSync('.github/workflows/keep-resized-pictures.yaml', 'utf8'));
+  assertSavedOnMain(keep);
+  for (const mutate of [
+    w => { w.on = { pull_request: null }; },
+    w => { w.jobs.keep.steps.at(-1).with.key = 'resized-pictures'; },
+    w => { w.jobs.keep.steps.at(-1).with.path = 'node_modules/.cache/content-images'; },
+    w => { w.jobs.keep.steps.pop(); },
+  ]) {
+    const changed = structuredClone(keep);
+    mutate(changed);
+    assert.throws(() => assertSavedOnMain(changed));
+  }
+});
+
 test('CI isolates setup and packaging without weakening the complete publication chain', () => assertStages(workflow));
 
 test('the actual renderer startup command propagates failure even after plausible version output', () => {
