@@ -29,10 +29,18 @@ membership. The requirements for handling real customer data are tracked in busi
 and monorepo#3936/#3939. The review of the request setting is tracked in
 [#57](https://github.com/devantler-tech/business-site/issues/57).
 
+## Ask us to host an existing project
+
+With `PORTAL_HOSTING_INTAKE_FLAG` enabled, the new request page links to **Host what I already
+have**. The form asks what the project is, where it runs today and what must keep working. It
+sends an ordinary request with managed hosting, so the receipt, the limits, the assessment and
+the offer are the same as for any other request. The text of the request holds the answers. The
+offer can have a one-time price for our work on the project.
+
 ## Check an existing project's archive
 
 With `PORTAL_HOSTING_INTAKE_FLAG` enabled, a signed-in client can open the archive check from
-the new request page. The native form accepts one ZIP of up to 50 MB. It uses the project
+the page for an existing project. The native form accepts one ZIP of up to 50 MB. It uses the project
 archive validator and discards the temporary upload after checking it. The result appears in
 Danish or English. Only the same current client session can receive the result, and only the
 private-file refusal lists filenames. The check is separate from submitting a hosting request.

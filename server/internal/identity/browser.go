@@ -58,7 +58,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/agent-activity.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html", "web/hosting-intake.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/agent-activity.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html", "web/hosting-intake.html", "web/existing-project.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -207,7 +207,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			answerID, answerPath := strings.CutSuffix(requestPath, "/progress-answer")
 			requestText := r.Method == http.MethodPost && (operatorEdit && editPath && opaqueRequestID.MatchString(operatorID) ||
 				requestPrefix && (editPath && opaqueRequestID.MatchString(editID) || answerPath && opaqueRequestID.MatchString(answerID)))
-			if r.URL.Path == "/portal/requests" || r.URL.Path == startProjectPath || requestText ||
+			if r.URL.Path == "/portal/requests" || r.URL.Path == existingProjectPath || r.URL.Path == startProjectPath || requestText ||
 				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/included-tasks")) ||
 				// A status has a message of 1,000 characters and a link of 2,000 bytes.
 				(strings.HasPrefix(r.URL.Path, "/portal/operator/requests/") && strings.HasSuffix(r.URL.Path, "/progress")) {
@@ -610,6 +610,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(customerAudience, "POST /portal/contact/verify", b.beginContactVerification)
 	routes.handle(companyCustomerAudience, "GET /portal/requests", b.requests)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/new", b.newRequest)
+	routes.handle(customerAudience, "GET "+existingProjectPath, b.showExistingProject)
+	routes.handle(customerAudience, "POST "+existingProjectPath, b.submitExistingProject)
 	routes.handle(customerAudience, "GET "+hostingIntakePath, b.showHostingIntake)
 	routes.handle(customerAudience, "POST "+hostingIntakePath, b.checkHostingIntake)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}", b.requestReceipt)

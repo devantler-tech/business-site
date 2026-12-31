@@ -37,6 +37,7 @@ type projectRequest struct {
 	Renamed                        bool
 	StartedByOperator              bool   // the operator started it for the customer
 	lang                           string // the language it was written in
+	hostExisting                   bool   // it came from the form for a project that runs elsewhere
 }
 
 // Language is the language the customer wrote in: "da", "en", or empty for a request
@@ -248,7 +249,7 @@ func (s *Foundation) persistRequest(ctx context.Context, p Principal, d projectR
 		return projectRequest{}, err
 	}
 	ready := func(ctx context.Context) bool {
-		return (!review || s.workPauseReady(ctx)) && s.requestsReady(ctx) && (d.ProjectOrder == "" || s.paceWorkEnabled(ctx)) && (!delivery || s.deliveryReady(ctx))
+		return (!review || s.workPauseReady(ctx)) && s.requestsReady(ctx) && (!d.hostExisting || s.hostingIntakeReady(ctx)) && (d.ProjectOrder == "" || s.paceWorkEnabled(ctx)) && (!delivery || s.deliveryReady(ctx))
 	}
 	if err = s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, client, check); err != nil {
 		return projectRequest{}, err
@@ -907,6 +908,22 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 }
 
 func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
+	b.sendRequest(w, r, func(w http.ResponseWriter, r *http.Request) (projectRequest, bool) {
+		d, inputErrors := parseProjectRequestFields(r, false)
+		if inputErrors != (requestInputErrors{}) {
+			if !opaqueRequestID.MatchString(d.Key) {
+				d.Key = secret()
+			}
+			b.renderNewRequest(w, r, 400, d, "invalid", inputErrors)
+			return projectRequest{}, false
+		}
+		d.lang = language(r)
+		return d, true
+	})
+}
+
+// sendRequest saves the request that read returns. read answers a form it refuses itself.
+func (b *browser) sendRequest(w http.ResponseWriter, r *http.Request, read func(http.ResponseWriter, *http.Request) (projectRequest, bool)) {
 	ctx, cancel, p, check, current := b.captureProposalResponse(r, "client")
 	defer cancel()
 	if !current {
@@ -918,15 +935,10 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 403, "error", "", "")
 		return
 	}
-	d, inputErrors := parseProjectRequestFields(r, false)
-	if inputErrors != (requestInputErrors{}) {
-		if !opaqueRequestID.MatchString(d.Key) {
-			d.Key = secret()
-		}
-		b.renderNewRequest(w, r, 400, d, "invalid", inputErrors)
+	d, valid := read(w, r)
+	if !valid {
 		return
 	}
-	d.lang = language(r)
 	saved, err := b.foundation.persistRequest(ctx, p, d, check)
 	if errors.Is(err, errRequestContact) {
 		b.renderNewRequest(w, r, 409, d, "", requestInputErrors{})
