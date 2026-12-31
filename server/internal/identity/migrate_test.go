@@ -821,8 +821,15 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version IN (145,146,147,148,149,150,151,152);`+priorOperatorMailConstraint())
 }
 
+func rewindHostedDomainStatesFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, `ALTER TABLE public.portal_hosted_domains DROP COLUMN checked_at,DROP COLUMN state,DROP COLUMN www_state;
+ DELETE FROM portal_schema_version WHERE version=162;`)
+}
+
 func rewindAgentActivityFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindHostedDomainStatesFixture(t, owner)
 	fixtureExec(t, owner, paceLeaseRoutine(workStops, "portal_work_item_open")+
 		`DROP FUNCTION `+agentCalls+`,public.portal_work_paused(text,text),public.portal_work_pause_scopes(text,text);
  DROP TABLE public.portal_work_pauses,public.portal_agent_mails;
