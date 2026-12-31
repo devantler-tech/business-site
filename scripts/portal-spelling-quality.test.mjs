@@ -368,6 +368,9 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/workspace_request_test.go',
     words: ['projekter'],
+  }, {
+    filename: 'server/internal/identity/testdata/managed-dns-route53-policy.json',
+    words: ['hostedzone'],
   }]);
 });
 
