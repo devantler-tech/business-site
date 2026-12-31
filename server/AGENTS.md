@@ -52,7 +52,8 @@ Use the exact Go version in `go.mod` with `GOTOOLCHAIN=local`; run `gofmt`,
 `go mod verify`, `go vet ./...`, all ordinary race/coverage cohorts
 and the pinned `govulncheck` command in CI. Follow README.md's exact inventory,
 `-skip`/`-run` commands and complete result check; preserve `-p=1` on every command that
-runs tests (listing the inventory runs none, so it compiles in parallel), `-count=1`,
+runs tests in `internal/identity` or `internal/runtimeapp`, which share one database (the
+other packages have none, so they run side by side), `-count=1`,
 every test and each existing 90-second package/cohort bound. Database tests require BOTH fixture URLs
 documented in README.md and fail rather than skip if absent. Never point them at
 a real customer database; they refuse non-fixture database/role names and truncate
