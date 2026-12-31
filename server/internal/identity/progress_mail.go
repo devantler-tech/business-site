@@ -45,8 +45,8 @@ var progressMailTexts = map[string]map[string][2]string{
 }
 
 // queueProgressMail queues the email in the transaction that changes the project. A
-// status without a text needs nothing from the customer. A portal without a sender,
-// such as the practice workspace, queues nothing, and the same change gives one email.
+// status without a text needs nothing from the customer. A portal without a sender
+// queues nothing, and the same change gives one email.
 func (s *Foundation) queueProgressMail(ctx context.Context, tx pgx.Tx, request, kind string, event int64) error {
 	if _, tells := progressMailTexts[kind]; !tells || s.sender() == nil {
 		return nil

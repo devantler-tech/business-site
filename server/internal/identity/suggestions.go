@@ -47,7 +47,10 @@ func readSuggestionOrder(ctx context.Context, db queryRower, project, client str
     WHERE project=q.id AND source_repository IS NOT NULL ORDER BY seq DESC LIMIT 1) declaration ON true
  LEFT JOIN LATERAL (SELECT state,member FROM portal_suggestion_events e WHERE e.project=q.id AND e.state IN ('enable','disable')
  ORDER BY e.seq DESC LIMIT 1) choice ON true
- WHERE o.request_id=$1 AND ($2='' OR o.client_id=$2)`, project, client).Scan(&o.id, &o.client, &o.product, &o.lang, &o.paid, &o.enabled, &o.event, &o.automatic, &o.repository, &o.tier, &o.declaredAuto, &o.stopped)
+ WHERE o.request_id=$1 AND ($2='' OR o.client_id=$2)
+ AND NOT EXISTS (SELECT 1 FROM portal_project_archives a WHERE a.request_id=q.id)
+ AND NOT EXISTS (SELECT 1 FROM portal_workspace_archives a WHERE a.workspace_id=q.client_id)
+ AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings s WHERE s.workspace_id=q.client_id AND s.closed_at IS NOT NULL)`, project, client).Scan(&o.id, &o.client, &o.product, &o.lang, &o.paid, &o.enabled, &o.event, &o.automatic, &o.repository, &o.tier, &o.declaredAuto, &o.stopped)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, errAnswerOutdated
 	}

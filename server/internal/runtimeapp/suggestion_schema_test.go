@@ -26,6 +26,11 @@ func TestMigrationSuggestionHistoryIsAppendOnly(t *testing.T) {
 		"REVOKE EXECUTE ON FUNCTION portal_automatic_consent(text,text) FROM portal_runtime",
 		"REVOKE EXECUTE ON FUNCTION portal_automatic_allowed(text) FROM portal_runtime",
 		"GRANT EXECUTE ON FUNCTION portal_suggestion_funding(text,text,timestamptz) TO portal_runtime",
+		"GRANT EXECUTE ON FUNCTION portal_suggestion_pending(text) TO portal_runtime",
+		"GRANT EXECUTE ON FUNCTION portal_suggestions_closed() TO portal_runtime",
+		"REVOKE EXECUTE ON FUNCTION portal_suggestion_pause(text,bigint,text) FROM portal_runtime",
+		"REVOKE EXECUTE ON FUNCTION portal_suggestion_enabled(text,text) FROM portal_runtime",
+		"REVOKE EXECUTE ON FUNCTION portal_suggestion_window(text,timestamptz) FROM portal_runtime",
 		"REVOKE EXECUTE ON FUNCTION portal_suggestion_registration(text,text,text,uuid,text,text,text,text,text,text) FROM portal_runtime",
 		"GRANT EXECUTE ON FUNCTION portal_application_budget(text,timestamptz) TO portal_runtime",
 	} {

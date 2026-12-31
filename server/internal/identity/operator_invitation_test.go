@@ -389,3 +389,29 @@ func TestCustomerCannotInviteAnotherWorkspace(t *testing.T) {
 		t.Fatal("refusal was not audited")
 	}
 }
+
+func TestOperatorCanStartAnInvitationWithoutClientPreview(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	b.invite("pending-customer", "fixture-customer", "client")
+	b.atRoot()
+	checkOperatorWorkspaceActions(t, b)
+}
+
+func checkOperatorWorkspaceActions(t *testing.T, b *browserFixture) {
+	t.Helper()
+	for _, lang := range []string{"en", "da"} {
+		invitePath := "/operator/invitations/new?lang=" + lang
+		previewForm := `method="post" action="/preview?lang=` + lang + `"`
+		for _, path := range []string{"/operator", "/operator/customers"} {
+			status, page, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
+			if status != http.StatusOK || !strings.Contains(page, `href="/operator/customers?lang=`+lang+`"`) ||
+				strings.Contains(page, invitePath) || strings.Contains(page, previewForm) {
+				t.Fatalf("%s (%s): workspace navigation or preview does not match, status=%d", path, lang, status)
+			}
+		}
+		status, page, _ := b.request(http.MethodGet, invitePath, nil, "")
+		if status != http.StatusOK || !strings.Contains(page, `action="/operator/api/invitations?lang=`+lang+`&amp;focus=workspace"`) && !strings.Contains(page, `href="/operator/customers?lang=`+lang+`"`) {
+			t.Fatalf("operator could not reach the invitation form (%s), status=%d", lang, status)
+		}
+	}
+}

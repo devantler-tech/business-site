@@ -111,7 +111,7 @@ func TestWorkLeaseDeliveryAutomaticEvidence(t *testing.T) {
 	}
 }
 
-func TestRetentionAutomaticLosesAuthority(t *testing.T) {
+func TestWorkLeaseAutomaticLosesAuthority(t *testing.T) {
 	for label, sql := range map[string]string{
 		"removed": `UPDATE portal_memberships SET revoked=true WHERE incarnation=(SELECT member FROM portal_suggestion_events WHERE state='auto-on')`,
 		"ended":   `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())-interval '1 month','stripe' FROM portal_orders`,
@@ -214,7 +214,7 @@ func TestWorkLeaseAutomaticUndoRefusesManual(t *testing.T) {
 	}
 }
 
-func TestRetentionAutomaticUndoRespectsNewConsent(t *testing.T) {
+func TestWorkLeaseAutomaticUndoRespectsNewConsent(t *testing.T) {
 	r, p := newSuggestion(t)
 	first := automaticSuggestion(t, r, p)
 	panel := suggestionState(t, r, p)

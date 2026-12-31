@@ -86,26 +86,6 @@ func TestLinkOperatorsAcceptsOnlySupportedDexSubjects(t *testing.T) {
 	}
 }
 
-func TestPrivatePracticeStoreRefusesOrdinaryCustomerIdentities(t *testing.T) {
-	b := newBrowserFixture(t)
-	existing := enroll(t, b.svc, b.f, customerSubject, "fixture-client", "client")
-	demo := linkBrowserPractice(t, b)
-	// Even a customer principal matching a membership in the fictional
-	// database must arrive through the operator's bound practice session.
-	err := demo.QueryRow(t.Context(), `INSERT INTO portal_memberships(issuer,subject,client_id,role)
- VALUES($1,$2,'fixture-client','client') RETURNING incarnation::text`, b.f.issuer, customerSubject).Scan(&existing.membershipIncarnation)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := b.svc.clientPreview.Authorize(t.Context(), existing, "fixture-client", false); !errors.Is(err, ErrDenied) {
-		t.Error("an existing customer was authorized in the preview")
-	}
-	newSubject := customeridentity.DexSubject("678901234567890123", customeridentity.ZitadelConnectorID)
-	if err := b.svc.clientPreview.Invite(t.Context(), Invitation{b.f.issuer, newSubject, "fixture-client", "client", time.Now().Add(time.Hour)}); !errors.Is(err, ErrDenied) {
-		t.Error("a customer invitation could be issued in the preview")
-	}
-}
-
 func TestSharedSignInOffersConfiguredMethods(t *testing.T) {
 	b := newBrowserFixture(t)
 	for _, path := range []string{"/portal/?lang=da", "/portal/sign-in?lang=da"} {

@@ -27,6 +27,8 @@ func registrationAuthority() string {
  ) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
  SELECT EXISTS (SELECT 1 ` + from + checks + ` AND o.internal_funding_workspace=q.client_id
  AND EXISTS (SELECT 1 FROM public.portal_internal_funding_workspaces g WHERE g.workspace_id=q.client_id)
+ AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives WHERE request_id=q.id)
+ AND NOT EXISTS (SELECT 1 FROM public.portal_workspace_archives WHERE workspace_id=q.client_id)
  AND NOT EXISTS (SELECT 1 FROM public.portal_work_targets other WHERE other.repository=t.repository AND other.client_id<>q.client_id))
 $$;
 REVOKE ALL ON FUNCTION ` + applicationAuthority + ` FROM PUBLIC;

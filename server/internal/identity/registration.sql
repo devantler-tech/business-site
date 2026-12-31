@@ -36,6 +36,8 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
  AND NOT EXISTS (SELECT 1 FROM public.portal_order_ends e WHERE e.order_id=o.id)
  AND NOT EXISTS (SELECT 1 FROM public.portal_earlier_order_ends e WHERE e.order_id=o.id)
  AND NOT EXISTS (SELECT 1 FROM public.portal_workspace_settings s WHERE s.workspace_id=d.client_id AND s.closed_at IS NOT NULL)
+ AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives WHERE request_id=item)
+ AND NOT EXISTS (SELECT 1 FROM public.portal_workspace_archives WHERE workspace_id=d.client_id)
  AND NOT EXISTS (SELECT 1 FROM public.portal_request_closures x WHERE x.request_id=item)
  AND EXISTS (SELECT 1 FROM public.portal_project_handoffs h WHERE h.request_id=item AND h.ready_event IS NULL AND h.outcome='complete')
 $$;

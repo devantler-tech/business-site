@@ -11,6 +11,8 @@ func rewindAutomaticFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
 	rewindRegistrationSuggestions(t, owner)
 	fixtureExec(t, owner, paceLeaseRoutine(suggestionTables, "portal_suggestion_enabled")+paceLeaseRoutine(suggestionTables, "portal_suggestion_window")+
+		paceLeaseRoutine(suggestionMigration(), "portal_project_inventory")+
+		paceLeaseRoutine(suggestionTables, "portal_suggestion_pending")+
 		`DROP FUNCTION `+automaticCalls+`;
  ALTER TABLE portal_work_notices DROP CONSTRAINT portal_work_notices_kind_check,
  ADD CONSTRAINT portal_work_notices_kind_check CHECK (kind IN ('delivery','question','suggestion'));

@@ -70,6 +70,9 @@ func workspaceDisplayName(ctx context.Context, query queryRower, workspace strin
 }
 
 func (b *browser) renameCustomerWorkspace(ctx context.Context, r *http.Request) (any, error) {
+	if actor := humanOperatorAuthority(ctx); actor != nil && actor.action == editWorkspaceAction {
+		return b.editWorkspace(ctx, r, actor)
+	}
 	var input struct {
 		Workspace string `json:"workspace"`
 		Name      string `json:"name"`
@@ -190,7 +193,12 @@ func (b *browser) closeWorkspace(ctx context.Context, tx pgx.Tx, workspace strin
 		return err
 	}
 	var billing bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=$1 AND (`+activeWorkspaceBilling+`))`, workspace).Scan(&billing); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=$1 AND (`+activeWorkspaceBilling+`))
+ OR EXISTS (SELECT 1 FROM portal_suggestion_events e WHERE e.client_id=$1
+  AND e.state IN ('build','ready','accepted') AND NOT EXISTS (
+   SELECT 1 FROM portal_suggestion_events done WHERE done.feature=e.feature AND done.seq>e.seq))
+ OR EXISTS (SELECT 1 FROM portal_workspace_archives a JOIN portal_requests r ON r.client_id=a.workspace_id
+  WHERE a.workspace_id=$1 AND r.project_order_id IS NULL AND public.portal_project_close_reason(r.id) IS DISTINCT FROM '')`, workspace).Scan(&billing); err != nil {
 		return err
 	}
 	if billing {

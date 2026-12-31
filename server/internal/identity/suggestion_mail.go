@@ -32,7 +32,7 @@ func (s *Foundation) sendSuggestionNotices(ctx context.Context, conn *pgx.Conn, 
 	// full of customer work must not postpone withdrawal until it is idle.
 	applications := s.applicationChoices(ctx)
 	if err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		if err := withdrawSuggestions(ctx, tx, applications); err != nil {
+		if _, err := withdrawSuggestions(ctx, tx, applications); err != nil {
 			return err
 		}
 		if !s.suggestionsReady(ctx) || applications != s.applicationChoices(ctx) {

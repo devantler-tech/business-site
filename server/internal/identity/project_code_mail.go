@@ -81,7 +81,8 @@ const codeAttentionRows = owedCode + ` SELECT l.request_id,` + requestCurrentTit
   FROM owed o WHERE o.state IN ('missing-repository','unavailable')
    OR o.state IN ('ready','omitted') AND o.since<statement_timestamp()-interval '1 hour' AND NOT ` + recordedCode + `
  ) l JOIN portal_requests q ON q.id=l.request_id` + requestLatestRevision + `
- WHERE EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($3='' OR m.incarnation::text=$3))
+ WHERE NOT ` + projectArchived + `
+ AND EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($3='' OR m.incarnation::text=$3))
  ORDER BY l.until,l.request_id COLLATE "C",l.kind`
 
 // readCodeAttention lists the stopped projects that need the operator, the most urgent first.

@@ -165,7 +165,7 @@ func clientHasRecords(column string) string {
 // migration role: the web runtime can delete none of this history.
 func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int, error) {
 	cutoff := now.AddDate(-RetentionYears, 0, 0)
-	// Support access is checked more frequently and has a shorter audit window.
+	// Earlier support entries retain their 90-day audit window.
 	if _, err := pool.Exec(ctx, `DELETE FROM portal_operator_audit WHERE at<$1 OR (at<$2 AND action LIKE 'support.%')`,
 		cutoff, now.AddDate(0, 0, -90)); err != nil {
 		return 0, errTriageStorage

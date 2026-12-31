@@ -19,7 +19,7 @@ type automaticNotice struct {
 // A later change of preference cannot hide a change already published.
 // Do not send an Undo link after an agent has been asked to undo it.
 const publishedSuggestion = `(e.project,e.client_id,e.work_event)=(q.request_id,r.client_id,q.event)
- AND e.state='live' AND e.automatic AND e.preview IS NOT NULL AND e.url<>''
+ AND ` + suggestionProjectOpen + ` AND e.state='live' AND e.automatic AND e.preview IS NOT NULL AND e.url<>''
  AND NOT EXISTS (SELECT 1 FROM portal_suggestion_events u WHERE u.reverses=e.work_event)`
 
 func (s *Foundation) sendAutomaticNotices(ctx context.Context, conn *pgx.Conn, m Mailer) error {
