@@ -109,9 +109,10 @@ func TestDailyRepositoryCheck(t *testing.T) {
 				}
 			}
 			want := []customerRepository{exampleRepository, retained, otherApp}
-			if name == "complete" {
+			switch name {
+			case "complete":
 				want = want[1:]
-			} else if name == "reconnected" {
+			case "reconnected":
 				want = []customerRepository{retained, otherApp, exampleRepository}
 			}
 			connected(t, b, ada, "client-ada", want...)
