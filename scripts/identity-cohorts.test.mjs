@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkShards, failureDiagnostic, readEvidence, shardPattern } from "./identity-cohorts.mjs";
+import { checkShards, failureDiagnostic, loadTestDurations, readEvidence, shardPattern } from "./identity-cohorts.mjs";
 
 const identity = "example.test/identity";
 const other = "example.test/other";
@@ -86,6 +86,63 @@ test("complete shards count package/test pairs including shared names, examples 
     tests: 5,
     shards: { 1: 3, 3: 2 },
   });
+});
+
+test("weighted shards put the longest tests first and break ties by name and shard index", () => {
+  const durations = { TestSlowB: 10, TestRegularB: 4, TestSlowA: 10, TestRegularA: 3 };
+  const names = ["TestRegularB", "TestSlowB", "TestSlowA", "TestNew", "TestRegularA"];
+  const listed = jsonLines([...listing(identity, names), ...listing(other, ["TestSlowA"])]);
+  const reordered = jsonLines([...listing(other, ["TestSlowA"]), ...listing(identity, [...names].reverse())]);
+  const secondDurations = Object.fromEntries(Object.entries(durations).reverse());
+  for (const [source, timings] of [[listed, durations], [reordered, secondDurations]]) {
+    assert.equal(shardPattern(source, 2, 1, timings), "^(TestNew|TestSlowA)$");
+    assert.equal(shardPattern(source, 2, 2, timings), "^(TestRegularA|TestRegularB|TestSlowB)$");
+  }
+  const results = [
+    [...execution(identity, ["TestNew", "TestSlowA"]), ...execution(other, ["TestSlowA"])],
+    [...execution(identity, ["TestRegularA", "TestRegularB", "TestSlowB"]), ...execution(other, [])],
+  ];
+  assert.deepEqual(checkShards([listed, ...results.map(jsonLines)], [coverage, coverage], 2, undefined, durations), {
+    packages: 2,
+    tests: 6,
+    shards: { 1: 3, 2: 3 },
+  });
+  assert.throws(() => checkShards([listed, jsonLines(results[0])], [coverage], 2, [2], durations),
+    /test shard must exactly match compiled inventory/);
+});
+
+test("unmeasured tests use the exact mean of the entire baseline", () => {
+  const listed = jsonLines(listing(identity, ["TestLong", "TestMedium", "TestKnown", "TestNew"]));
+  const durations = { TestLong: 8, TestMedium: 5, TestKnown: 4, TestRemoved: 1 };
+  // The missing estimate is 4.5, so it is placed before TestKnown (4).
+  assert.equal(shardPattern(listed, 2, 1, durations), "^(TestKnown|TestLong)$");
+  assert.equal(shardPattern(listed, 2, 2, durations), "^(TestMedium|TestNew)$");
+  const slowerBaseline = { ...durations, TestRemoved: 21 };
+  assert.equal(shardPattern(listed, 2, 1, slowerBaseline), "^(TestKnown|TestNew)$");
+  assert.equal(shardPattern(listed, 2, 2, slowerBaseline), "^(TestLong|TestMedium)$");
+});
+
+test("invalid duration maps and baseline files fail closed", (t) => {
+  const path = evidenceFile(t);
+  const milliseconds = { TestAlpha: 1, TestΩ: Number.MAX_SAFE_INTEGER };
+  const baseline = { sourceRun: 123, milliseconds };
+  fs.writeFileSync(path, JSON.stringify(baseline));
+  assert.deepEqual(loadTestDurations(path), milliseconds);
+  for (const invalid of [null, [], {}, { "TestAlpha/subcase": 1 }, { TestAlpha: "1" },
+    { TestAlpha: 0 }, { TestAlpha: -1 }, { TestAlpha: 0.5 }, { TestAlpha: Number.MAX_SAFE_INTEGER + 1 }]) {
+    assert.throws(() => shardPattern(jsonLines(inventory), 3, 1, invalid), /positive safe integer milliseconds/);
+    assert.throws(() => checkShards([jsonLines(inventory), jsonLines(first)], [coverage], 3, [1], invalid),
+      /positive safe integer milliseconds/);
+    fs.writeFileSync(path, JSON.stringify({ ...baseline, milliseconds: invalid }));
+    assert.throws(() => loadTestDurations(path), /positive safe integer milliseconds/);
+  }
+  for (const invalid of [{ milliseconds }, { ...baseline, sourceRun: "123" }, { ...baseline, sourceRun: 0 },
+    { ...baseline, sourceRun: 1.5 }, { ...baseline, extra: true }]) {
+    fs.writeFileSync(path, JSON.stringify(invalid));
+    assert.throws(() => loadTestDurations(path), /invalid test duration baseline/);
+  }
+  fs.writeFileSync(path, "{");
+  assert.throws(() => loadTestDurations(path), SyntaxError);
 });
 
 test("newly compiled tests join shards regardless of their old cohort prefixes", () => {
@@ -207,10 +264,15 @@ test("CLI prints only the exact Go pattern and verifies the matching shard files
   const inventoryPath = join(dir, "test-inventory.jsonl");
   const resultPath = join(dir, "test-1.jsonl");
   const coveragePath = join(dir, "coverage-1.out");
-  const result = execution(identity, ["TestFixture00"]);
+  const result = execution(identity, ["TestFixture17"]);
   fs.writeFileSync(inventoryPath, jsonLines(listing(identity, names)));
 
-  const script = fileURLToPath(new URL("./identity-cohorts.mjs", import.meta.url));
+  const scriptDir = join(dir, "scripts");
+  fs.mkdirSync(scriptDir);
+  const script = join(scriptDir, "identity-cohorts.mjs");
+  const durationPath = join(scriptDir, "identity-test-durations.json");
+  fs.copyFileSync(fileURLToPath(new URL("./identity-cohorts.mjs", import.meta.url)), script);
+  fs.writeFileSync(durationPath, JSON.stringify({ sourceRun: 123, milliseconds: { TestFixture17: 500, TestFixture00: 10 } }));
   const run = (...args) => {
     const runResult = spawnSync(process.execPath, [script, ...args], {
       cwd: dir,
@@ -222,7 +284,7 @@ test("CLI prints only the exact Go pattern and verifies the matching shard files
   };
   const pattern = run("pattern", "32", "1");
   assert.equal(pattern.status, 0);
-  assert.equal(pattern.stdout, "^(TestFixture00)$\n");
+  assert.equal(pattern.stdout, "^(TestFixture17)$\n");
   assert.equal(pattern.stderr, "");
 
   fs.writeFileSync(resultPath, jsonLines(result));
@@ -254,6 +316,12 @@ test("CLI prints only the exact Go pattern and verifies the matching shard files
   checkFailure(run("verify", "32", "1"), prefix + ".");
   fs.writeFileSync(inventoryPath, jsonLines(listing(identity, ["Test(FICTIONAL_PRIVATE_SENTINEL)"])));
   checkFailure(run("pattern", "1", "1"), prefix + ": invalid inventory test name");
+
+  fs.writeFileSync(inventoryPath, jsonLines(listing(identity, names)));
+  fs.writeFileSync(resultPath, jsonLines(result));
+  fs.writeFileSync(durationPath, JSON.stringify({ sourceRun: 0, milliseconds: { TestFixture17: 500 } }));
+  for (const mode of ["pattern", "verify"])
+    checkFailure(run(mode, "32", "1"), prefix + ": invalid test duration baseline");
 });
 
 /** Own and clean one private temporary file tree for descriptor tests. */

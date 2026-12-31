@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkShards, readEvidence } from "./identity-cohorts.mjs";
+import { checkShards, loadTestDurations, readEvidence } from "./identity-cohorts.mjs";
 
 // The independent no-test run defines the blocks, including packages without tests.
 // Its initialization hits must never contribute to the total.
@@ -45,7 +45,7 @@ export function collect(root, env) {
   assert.deepEqual([...files.keys()].sort(), ["test-inventory.jsonl", "portal-shape.out", ...events, ...profiles].sort());
   const read = (name) => readEvidence(files.get(name));
   const coverage = profiles.map(read);
-  checkShards(["test-inventory.jsonl", ...events].map(read), coverage, shardCount);
+  checkShards(["test-inventory.jsonl", ...events].map(read), coverage, shardCount, undefined, loadTestDurations());
 
   const total = blocks(read("portal-shape.out"));
   for (const row of total.values()) row.hits = 0;

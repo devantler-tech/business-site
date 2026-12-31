@@ -555,6 +555,10 @@
       "words": ["eoverride"]
     },
     {
+      "filename": "scripts/identity-test-durations.json",
+      "words": ["rebooking"]
+    },
+    {
       "filename": "scripts/portal-spelling-quality.test.mjs",
       "words": [
         "authentciation",
