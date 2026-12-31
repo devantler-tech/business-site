@@ -1509,3 +1509,12 @@ cannot choose the date. Removing the workspace also removes its rows.
 `portal_repository_messages` holds the number of each handled message from GitHub for 30 days, so
 that a repeated one does nothing. Rerun the grant job, and check that startup refuses a missing grant
 and an extra one. Nothing uses either table yet, and an older runtime ignores them.
+
+## v177 records daily repository checks
+
+Apply after v176 and before deploying the repository worker. The new
+`portal_repository_check_days` table starts empty. Rerun the grant job. The
+runtime may read and add an App ID, and the database assigns the UTC day. The
+runtime cannot change, delete or backdate an attempt. Startup checks that these
+grants are present and that the runtime has no wider access. Older runtimes
+ignore the table.

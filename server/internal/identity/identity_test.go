@@ -318,6 +318,7 @@ GRANT SELECT,INSERT ON portal_workspaces TO portal_runtime;
 GRANT SELECT ON portal_internal_funding_workspaces TO portal_runtime;
 GRANT SELECT,INSERT(client_id,kind,name,company,cvr,website,about) ON portal_customer_introductions TO portal_runtime;
 GRANT SELECT,DELETE,INSERT(repository_id,owner_id,installation_id,app_id,client_id) ON portal_repository_connections TO portal_runtime;
+GRANT SELECT,INSERT(app_id) ON portal_repository_check_days TO portal_runtime;
 GRANT SELECT,DELETE,INSERT(id) ON portal_repository_messages TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(display_name,closed_at) ON portal_workspace_settings TO portal_runtime;
 GRANT SELECT,INSERT ON portal_service_fulfillments,portal_service_consumers TO portal_runtime;
