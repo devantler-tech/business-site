@@ -210,6 +210,8 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   assert.equal(html.includes(`href="${home}projects/#bookkeeper-integration"`), process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true", "the example links only to a released case");
   assert.match(html, /id="numina-title"[^>]*>[^<]+ Numina\?</, "Numina users see what has been built for them");
 
+  await assertHomepagePrice(html.match(/<section\b[^>]*data-offer-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "service");
+
   assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
     "Hvordan foregår arbejdet i dag?", "Hvilke systemer skal sende og modtage oplysningerne?", "Hvornår skal det være klar? (Valgfrit)",
   ] : [
@@ -225,7 +227,7 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   assert.equal(html.includes(`href="${home}projects/#workshop-demo"`), process.env.FEATURE_WORKSHOP_CASE_STUDY === "true", "the demo links only to a released case");
   assert.match(html, /CSV/);
 
-  await assertHomepagePrice(html.match(/<section\b[^>]*data-web-app-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "app");
+  await assertHomepagePrice(html.match(/<section\b[^>]*data-offer-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "app");
 
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
 }
