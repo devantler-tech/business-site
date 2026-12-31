@@ -17,6 +17,8 @@ func (stop inboxStop) Label(lang string) string {
 	return workStop{Reason: stop.Reason}.Label(lang)
 }
 
+// Maintenance can go on after a project is closed, so its stops stay until they are answered.
+// A reported problem can also reopen finished work. A stop after closing is new.
 func (s *Foundation) readInboxStops(ctx context.Context, p Principal) ([]inboxStop, error) {
 	if !s.canAnswerWork(p) || !s.workQueueReady(ctx) {
 		return nil, nil
@@ -26,6 +28,10 @@ func (s *Foundation) readInboxStops(ctx context.Context, p Principal) ([]inboxSt
  CROSS JOIN LATERAL public.portal_work_stops(q.id,$1,$2,$3::uuid) s
  WHERE CASE WHEN q.project_order_id IS NOT NULL THEN s.task='' AND $4
             WHEN s.task<>'' THEN $5 ELSE $6 END
+ AND (s.task<>'' OR NOT `+projectArchived+` OR EXISTS (
+  SELECT 1 FROM public.portal_agent_history(q.id,$1,$2,$3::uuid) h
+  JOIN public.portal_project_archives a ON (a.request_id,a.client_id)=(h.project,q.client_id)
+  WHERE (h.request_key,h.kind,h.seq)=(q.id,'stop',s.seq) AND h.happened>a.closed_at))
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings w WHERE w.workspace_id=q.client_id AND w.closed_at IS NOT NULL)
  ORDER BY s.seq DESC LIMIT 100`, p.issuer, p.subject, p.membershipIncarnation,
 		s.stopReady(ctx, true, false), s.stopReady(ctx, false, true), s.stopReady(ctx, false, false))

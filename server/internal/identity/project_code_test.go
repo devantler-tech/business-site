@@ -320,6 +320,9 @@ func TestWorkspaceStaysOpenUntilTheCodeIsCollected(t *testing.T) {
 		"partly delivered":              {change: `UPDATE portal_project_handoffs SET outcome='partial'`, want: http.StatusOK},
 		"without a repository":          {change: `DELETE FROM portal_work_targets`, want: http.StatusOK},
 		"download switched off":         {off: true, want: http.StatusOK},
+		"paused after workspace close":  {change: archiveWorkspaceForReminder, off: true, want: http.StatusConflict},
+		"paused after project close":    {change: archiveDeliveredProject, off: true, want: http.StatusConflict},
+		"collected before pause":        {change: collect("0 hours") + ";" + archiveDeliveredProject, off: true, want: http.StatusOK},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, _ := projectCodeFixture(t, true)

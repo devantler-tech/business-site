@@ -79,7 +79,7 @@
 {{template "pace-change-review" .}}
 {{template "back-to-billing" .}}
 {{else if or (eq .View `receipt`) (eq .View `review`)}}{{if and .Request.Ordered (not $ordered)}}{{template "recorded-order" .}}{{end}}
-{{if .WorkPaused}}{{template "agent-hold" .Lang}}{{end}}{{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}
+{{if .Request.Inbox.Archived}}<p role="status">{{.Words "This project is closed." "Projektet er lukket."}}</p>{{end}}{{if .WorkPaused}}{{template "agent-hold" .Lang}}{{end}}{{$lead := .LeadWithAcceptance}}{{$discloseRequest := or (and .Review .CanDecline) $lead $offerReady $declined}}
 {{- if $ordered}}
 {{$feedback := and .Progress.Handoff (not .Progress.TakenOver)}}
 <div class="project-next">
@@ -237,7 +237,7 @@
 <button type="submit" class="operator-secondary" aria-describedby="offer-decline-note">{{.Words "Yes, decline this proposal" "Ja, afvis tilbuddet"}}</button>
 </form></details>{{end -}}
 {{if .Review}}</div>
-{{end}}{{end}}</section>{{if $declined}}</details>{{end}}{{end}}{{if $discloseRequest}}<details class="offer-original-request"><summary>{{if .Request.StartedByOperator}}{{.Words "Project description" "Projektets beskrivelse"}}{{else if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
+{{end}}{{end}}</section>{{if $declined}}</details>{{end}}{{end}}{{if $discloseRequest}}<details class="offer-original-request"><summary>{{if or .Request.StartedByOperator .Request.Revision .Request.Renamed}}{{.Words "Project description" "Projektets beskrivelse"}}{{else if eq .Lang `da`}}Din oprindelige forespørgsel{{else}}Your original request{{end}}</summary>{{end}}{{if and .Progress.Updates (not $tracking)}}{{template "project-progress-section" .}}{{end}}
 {{if not $ordered}}{{template "order-confirmation-download" .}}{{end -}}
 {{with .Request.ProjectTitle}}<p>{{$.Words "Project" "Projekt"}} <strong>{{.}}</strong></p>
 {{with $.PaceProject}}<p><a href="{{root}}/requests/{{.Request}}?lang={{$.Lang}}#pace-queue">{{$.Words "View this project’s Pace queue" "Se projektets Pace-kø"}}</a></p>{{end}}

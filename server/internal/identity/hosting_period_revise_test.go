@@ -154,9 +154,7 @@ func TestHostingPeriodRevisionRechecksOverlapAfterWaiting(t *testing.T) {
 		result, err := b.revise(ctx, b.pool, b.operator, period, 1, "agreed", start, end.Add(time.Microsecond))
 		second <- outcome{result, err}
 	}()
-	waitForFixtureDatabaseLock(ctx, t, b.pool, `SELECT EXISTS(SELECT 1 FROM pg_locks
- WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
-   AND classid=$1::oid AND objid=hashtext($2)::oid AND objsubid=2 AND NOT granted)`, workspaceLock, b.workspace)
+	waitForFixtureProposalWrite(ctx, t, b.pool, proposalRequestID)
 	if err := first.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -360,15 +358,13 @@ func TestOperatorHostingWritesRecheckAuthorityAfterWaiting(t *testing.T) {
 			form.Set("end_date", end.Format(time.DateOnly))
 			form.Set("end_time", end.Format("15:04:05.999999"))
 
-			ctx, held := b.holdWorkspace(t)
+			ctx, held := b.holdProject(t)
 			answered := make(chan int, 1)
 			go func() {
 				status, _, _ := b.request(http.MethodPost, detail+control.path, form, b.site.URL)
 				answered <- status
 			}()
-			waitForFixtureDatabaseLock(ctx, t, b.pool, `SELECT EXISTS(SELECT 1 FROM pg_locks
- WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
-   AND classid=$1::oid AND objid=hashtext($2)::oid AND objsubid=2 AND NOT granted)`, workspaceLock, b.workspace)
+			waitForFixtureProposalWrite(ctx, t, b.pool, proposalRequestID)
 			if !control.session {
 				if _, err := b.pool.Exec(ctx, `DELETE FROM portal_sessions`); err != nil {
 					t.Fatal(err)
@@ -389,14 +385,10 @@ func TestOperatorHostingWritesRecheckAuthorityAfterWaiting(t *testing.T) {
 	}
 }
 
-// holdWorkspace takes the workspace lock that every hosting write waits for.
-func (b *hostingRevisionFixture) holdWorkspace(t *testing.T) (context.Context, pgx.Tx) {
+// holdProject takes the project lock that every hosting write waits for.
+func (b *hostingRevisionFixture) holdProject(t *testing.T) (context.Context, pgx.Tx) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	t.Cleanup(cancel)
-	held := beginFixtureTransaction(ctx, t, b.pool)
-	if _, err := held.Exec(ctx, `SELECT pg_advisory_xact_lock($1,hashtext($2))`, workspaceLock, b.workspace); err != nil {
-		t.Fatal(err)
-	}
-	return ctx, held
+	return ctx, blockFixtureProposalWrite(ctx, t, b.pool)
 }

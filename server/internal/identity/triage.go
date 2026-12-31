@@ -34,6 +34,8 @@ type triageListQuery struct {
 	Search      string
 	OfferFilter string
 	Cursor      string
+	ClosedOnly  bool
+	EditProject bool
 }
 
 func (b *browser) submittedInboxQuery(w http.ResponseWriter, r *http.Request) (triageListQuery, bool) {
@@ -119,20 +121,48 @@ func encodeTriageCursor(d projectRequest) string {
 }
 
 type operatorInboxStatus struct {
-	Workspace      string
-	Reported       string // Contact name and company provided by the customer.
-	Stage          requestStage
-	Draft          bool
-	SharingOpen    bool
-	DecisionsOpen  bool
-	ReviewDelivery bool
-	Internal       bool // the company's own workspace
-	NeedsSchedule  bool // the shared hosting offer cannot be ordered yet
-	NewCustomer    bool // opened the workspace without an invitation and has no order yet
-	NeedsAnswer    bool // had a problem or a question after the delivery
+	OperatorRevision bool
+	TitleVersion     int
+	OfferEvent       int
+	Accepted         bool
+	Archived         bool
+	Workspace        string
+	Reported         string // Contact name and company provided by the customer.
+	Stage            requestStage
+	Draft            bool
+	SharingOpen      bool
+	DecisionsOpen    bool
+	ReviewDelivery   bool
+	Internal         bool // the company's own workspace
+	NeedsSchedule    bool // the shared hosting offer cannot be ordered yet
+	NewCustomer      bool // opened the workspace without an invitation and has no order yet
+	NeedsAnswer      bool // had a problem or a question after the delivery
 	// Something we don't build yet, as the operator marked it.
 	AskedKind askedKind
 }
+
+// Closing a request for work on an order does not close its hosting.
+// Only archiving the project removes the whole order from daily use.
+func (d projectRequest) InboxClosed() bool {
+	return d.Inbox.Archived || d.Closed != nil && !d.Ordered
+}
+
+func (d projectRequest) CanSelectClosed() bool {
+	return d.ProjectOrder == "" && d.InboxClosed()
+}
+
+func (d projectRequest) CanSelectProject() bool {
+	return d.ProjectOrder == "" && !d.InboxClosed()
+}
+
+// Linked requests follow their own project, not the order funding its Pace. Closing tidies the
+// lists and stops reminders about sales and dates. What a customer sends afterwards is new, and
+// outages, money and emails that fail are shown however the project is listed.
+const projectArchived = `EXISTS (SELECT 1 FROM public.portal_project_archives archived
+ WHERE archived.client_id=q.client_id AND (q.project_order_id IS NULL OR q.submitted_at<=archived.closed_at)
+ AND archived.request_id=coalesce((
+  SELECT parent.request_id FROM portal_orders parent
+  WHERE (parent.id,parent.client_id)=(q.project_order_id,q.client_id)),q.id))`
 
 func (s operatorInboxStatus) Label(lang string) string {
 	var en, da string
@@ -193,9 +223,13 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,
  CASE WHEN $3='' THEN '' ELSE `+requestDisplayBrief+` END,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,o.id IS NOT NULL,`+requestProjectColumns+`,
- inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,`+newCustomer("q.client_id")+`,`+openProjectFeedback+`,
+ r.operator_incarnation IS NOT NULL,
+ CASE WHEN $15 THEN coalesce((SELECT max(t.version) FROM public.portal_project_titles t WHERE t.request_id=q.id),0) ELSE 0 END,
+ CASE WHEN $15 THEN coalesce((SELECT max(x.event) FROM portal_proposal_visibility x WHERE x.request_id=q.id),0) ELSE 0 END,
+ $15 AND (o.id IS NOT NULL OR EXISTS (SELECT 1 FROM portal_proposal_acceptances a WHERE a.request_id=q.id)),
+ inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,`+newCustomer("q.client_id")+`,inbox.needs_answer,
  COALESCE((SELECT k.kind FROM portal_asked_kinds k WHERE (k.id,k.client_id)=(q.id,q.client_id)),''),COALESCE(q.language,''),
- concat_ws(' · ',nullif(contact.name,''),nullif(contact.company,''))
+ concat_ws(' · ',nullif(contact.name,''),nullif(contact.company,'')),inbox.archived
  FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+requestStageJoins("true", "$9", s.deliveryReady(ctx))+`
  LEFT JOIN portal_contacts contact ON $8 AND contact.client_id=q.client_id
  LEFT JOIN portal_workspace_settings wsp ON wsp.workspace_id=q.client_id
@@ -203,29 +237,35 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
  CROSS JOIN LATERAL (
   SELECT COALESCE(wsp.display_name,company.id,''),
    CASE WHEN $3='' THEN `+requestStageCase("$10", progress)+` ELSE '' END,
-   CASE WHEN $9 THEN `+operatorInboxDraft+` ELSE false END
- ) inbox(workspace,stage,draft)
+   CASE WHEN $9 THEN `+operatorInboxDraft+` ELSE false END,`+projectArchived+`,`+openProjectFeedback+`
+ ) inbox(workspace,stage,draft,archived,needs_answer)
+ CROSS JOIN LATERAL (
+  SELECT CASE WHEN $16 AND ($12='delivery-review' OR inbox.archived) AND o.id IS NOT NULL
+   AND c.request_id IS NULL AND q.project_order_id IS NULL THEN
+   EXISTS (SELECT 1 FROM public.portal_project_handoff_candidate(q.id,q.client_id,$1,$2,NULLIF($7,'')::uuid))
+  ELSE false END
+ ) handoff(pending)
  WHERE EXISTS(SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator'
   AND NOT m.revoked AND ($7='' OR m.incarnation::text=$7))
  AND ($3='' OR q.id=$3)
  AND ($4='' OR (q.submitted_at,q.id COLLATE "C") > ($5::timestamptz,$4 COLLATE "C"))
+ AND ($3<>'' OR $11<>'' OR (inbox.archived OR c.request_id IS NOT NULL AND o.id IS NULL)=$14
+   OR NOT $14 AND (inbox.needs_answer OR handoff.pending))
  AND ($3<>'' OR $11='' OR strpos(lower(`+requestDisplayTitle+`),lower($11))>0 OR strpos(lower(inbox.workspace),lower($11))>0)
  AND ($3<>'' OR $12='' OR
   ($12='needs-offer' AND $9 AND inbox.stage IN ('request-received','proposal-declined','proposal-withdrawn')) OR
   ($12='waiting' AND $10 AND inbox.stage='proposal-ready') OR
   ($12='new-customer' AND `+newCustomer("q.client_id")+`) OR
-  ($12='feedback' AND `+openProjectFeedback+`) OR
+  ($12='feedback' AND inbox.needs_answer) OR
   ($12='missing-delivery-window' AND $10 AND inbox.stage IN ('proposal-ready','proposal-accepted')
    AND EXISTS(SELECT 1 FROM portal_proposals p
     WHERE (p.request_id,p.client_id,p.version)=(q.id,q.client_id,v.proposal_version)
     AND p.request_revision=COALESCE(r.revision,0)
     AND p.service_kind IS DISTINCT FROM 'appointment' AND p.delivery_days IS NULL
     AND (p.one_time_minor>0 OR p.monthly_minor>0) AND NOT `+alreadyRunsOffer+`)) OR
-  CASE WHEN $12='delivery-review' AND $10 AND o.id IS NOT NULL AND c.request_id IS NULL AND q.project_order_id IS NULL THEN
-   EXISTS (SELECT 1 FROM public.portal_project_handoff_candidate(q.id,q.client_id,$1,$2,NULLIF($7,'')::uuid))
-  ELSE false END)
+  ($12='delivery-review' AND handoff.pending))
  ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit,
-		p.membershipIncarnation, reported, sharing, acceptance, filter.Search, filter.OfferFilter, operatorWorkspace)
+		p.membershipIncarnation, reported, sharing, acceptance, filter.Search, filter.OfferFilter, operatorWorkspace, filter.ClosedOnly, filter.EditProject, progress)
 	if err != nil {
 		return nil, errTriageStorage
 	}
@@ -268,9 +308,10 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		return
 	}
 	q, err := url.ParseQuery(r.URL.RawQuery)
-	filter := triageListQuery{Search: q.Get("q"), OfferFilter: q.Get("offer"), Cursor: q.Get("cursor")}
+	filter := triageListQuery{Search: q.Get("q"), OfferFilter: q.Get("offer"), Cursor: q.Get("cursor"), ClosedOnly: q.Get("state") == "closed"}
 	cursor, valid := filter.validate()
 	if err != nil || !valid || len(q["q"]) > 1 || len(q["offer"]) > 1 ||
+		q.Has("state") && (len(q["state"]) != 1 || !filter.ClosedOnly) ||
 		(q.Has("cursor") && (len(q["cursor"]) != 1 || filter.Cursor == "")) {
 		b.render(w, r, 400, "triage-invalid", "", "")
 		return
@@ -278,6 +319,9 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	if id != "" {
 		// On a detail route the cursor is only the position to return to.
 		cursor = triageCursor{}
+		// Read the edit versions with the displayed fields in one snapshot.
+		// A later proposal must not change the ordinary request record.
+		filter.EditProject = !b.agentView && p.viewer == nil && q.Get("edit") == "project"
 	}
 	if correction != nil {
 		filter = correction.filters
@@ -299,7 +343,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	acceptanceEnabled := sharingEnabled && b.foundation.acceptanceReady(r.Context())
 	billingEnabled := acceptanceEnabled && b.foundation.portalOrdersReady(r.Context())
 	// The request list has no offer gates of its own.
-	paymentsEnabled := billingEnabled || id == "" && b.foundation.portalOrdersReady(r.Context())
+	paymentsEnabled := billingEnabled || id == "" && !filter.ClosedOnly && b.foundation.portalOrdersReady(r.Context())
 	signUpOpen := id == "" && b.foundation.signUpReady(r.Context())
 	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
 	includedEnabled := id != "" && b.foundation.includedTasksReady(r.Context())
@@ -352,13 +396,19 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	// Emails about earlier orders are still retried when ordering is off, so the operator
 	// sees them then too. One order page shows its own emails.
 	if id == "" {
-		if err := b.foundation.loadInboxAttention(r.Context(), p, &page); err != nil {
-			b.triageError(w, r, err)
-			return
+		page.ProjectList = !b.agentView && p.viewer == nil
+		page.SelectClosed = page.ProjectList && filter.ClosedOnly && filter.Search == "" && slices.ContainsFunc(page.Requests, projectRequest.CanSelectClosed)
+		page.SelectProjects = page.ProjectList && slices.ContainsFunc(page.Requests, projectRequest.CanSelectProject)
+		if !filter.ClosedOnly {
+			if err := b.foundation.loadInboxAttention(r.Context(), p, &page); err != nil {
+				b.triageError(w, r, err)
+				return
+			}
 		}
 	}
 	// Search results and filtered lists stay a list only.
-	if id != "" || filter.Search == "" && filter.OfferFilter == "" {
+	unfiltered := !filter.ClosedOnly && filter.Search == "" && filter.OfferFilter == ""
+	if id != "" || unfiltered {
 		if page.AskedKinds, err = b.foundation.readAskedKinds(r.Context(), p); err != nil {
 			b.triageError(w, r, err)
 			return
@@ -469,6 +519,19 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			return
 		}
 	}
+	if id != "" {
+		if err = b.loadProjectActions(r.Context(), p, &page); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				http.NotFound(w, r)
+				return
+			}
+			b.triageError(w, r, err)
+			return
+		}
+		if page.ProjectAction != nil && page.EditProject {
+			page.LanguageURL += "&edit=project#edit-project"
+		}
+	}
 	if correction != nil {
 		if err := b.foundation.proposalOperator(r.Context(), p); err != nil {
 			b.triageError(w, r, err)
@@ -484,7 +547,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	if correction == nil && page.CanEnd() {
 		page.selectEnding(q)
 	}
-	if !b.agentView && page.Ending == nil && (id != "" || filter.Search == "" && filter.OfferFilter == "") {
+	if !b.agentView && page.Ending == nil && (id != "" || unfiltered) {
 		page.Deliveries, err = b.foundation.deliveryViews(r.Context(), p, id, "", page.Lang, true)
 		if err != nil {
 			b.triageError(w, r, err)
@@ -664,15 +727,31 @@ func (q triageListQuery) url(path, lang string) string {
 	if q.Search != "" {
 		values.Set("q", q.Search)
 	}
+	if q.ClosedOnly {
+		values.Set("state", "closed")
+	}
 	return path + "?" + values.Encode()
 }
 
 type triagePageData struct {
+	SelectClosed   bool
+	Deletion       *workspaceDeletionProject
+	Review         []workspaceDeletionProject
+	Fingerprint    string
+	Deleted        bool
+	ManualRecovery bool
+	Results        []projectAction
+	ProjectAction  *projectAction
+	LastHostingDay string
 	pageData
 	Deliveries []deliveryView
 	Questions  questionHistory
 	InboxStops []inboxStop
 	triageListQuery
+	ProjectList       bool
+	NewProject        bool
+	ProjectCustomers  []workspaceView
+	SelectProjects    bool
 	FilterUnavailable bool
 	SignUpOpen        bool
 	Payments          []paymentAttention
@@ -691,7 +770,7 @@ type triagePageData struct {
 	IncludedTasksEnabled bool
 	Requests             []projectRequest
 	Detail               bool
-	Next, LanguageURL    string
+	Next                 string
 	ProposalsEnabled     bool
 	Proposals            []projectProposal
 	Reissue              *projectProposal
@@ -731,12 +810,12 @@ type triagePageData struct {
 }
 
 func (p triagePageData) CanEditOffer() bool {
-	return p.Detail && p.ProposalsEnabled && !p.Cancelled() && !p.OfferOrdered() && p.ExpectedVersion < 50
+	return p.Detail && p.ProposalsEnabled && !p.OfferClosed() && !p.OfferOrdered() && p.ExpectedVersion < 50
 }
 
 func (p triagePageData) LatestOfferDraftForReview() int {
 	if !p.Detail || !p.SharingEnabled || len(p.Requests) != 1 || len(p.Proposals) == 0 ||
-		p.Cancelled() || p.OfferOrdered() || p.Visibility.Event >= 100 {
+		p.OfferClosed() || p.OfferOrdered() || p.Visibility.Event >= 100 {
 		return 0
 	}
 	draft := p.Proposals[0]
@@ -776,7 +855,7 @@ func (p triagePageData) CataloguePriceComparison() *cataloguePriceComparison {
 	return &comparison
 }
 
-// Cancelled reports that the customer cancelled the request this page is about.
-func (p triagePageData) Cancelled() bool {
-	return p.Detail && len(p.Requests) == 1 && p.Requests[0].Cancelled() != nil
+// Sales actions stop for cancellations and for projects the operator closed.
+func (p triagePageData) OfferClosed() bool {
+	return p.Detail && len(p.Requests) == 1 && p.Requests[0].InboxClosed()
 }

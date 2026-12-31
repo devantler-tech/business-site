@@ -522,6 +522,22 @@ func TestInvoiceBillingWithdrawalDuringSync(t *testing.T) {
 			if step == "book" && chargeStates(t, b)["acceptance"] != "booked" {
 				t.Fatal("the booked invoice is missing for the credit note")
 			}
+			// An unsent draft doesn't keep the project open. A sent invoice does until it is credited.
+			if step == "create" {
+				assertCloseReason(t, b, "")
+				for _, inv := range fake.invoices {
+					inv.Status, inv.Booked, inv.InvoiceNumber = "sent", true, new(9)
+				}
+				if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil {
+					t.Fatal(err)
+				}
+			}
+			assertCloseReason(t, b, "payment")
+			fake.cancel()
+			if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil {
+				t.Fatal(err)
+			}
+			assertCloseReason(t, b, "")
 		})
 	}
 }
@@ -622,6 +638,7 @@ func TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment(t *testing.T) {
 			t.Fatalf("an invoice closed without payment was not held: %v %v sends=%d invoices=%d", err, chargeStates(t, b), fake.sends, fake.count())
 		}
 	}
+	assertCloseReason(t, b, "hosting")
 	// The operator books a replacement with the reference: the charge follows
 	// that invoice, and its payment settles the order.
 	var total json.Number
@@ -633,6 +650,7 @@ func TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment(t *testing.T) {
 	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "booked" || fake.sends != 0 {
 		t.Fatalf("the replacement invoice was not adopted: %v %v", err, chargeStates(t, b))
 	}
+	assertCloseReason(t, b, "payment")
 	paid, zero := "paid", json.Number("0")
 	fake.invoices["replacement"].PaymentState, fake.invoices["replacement"].OutstandingBalance = &paid, &zero
 	fake.invoices["replacement"].Settlement = &numina.Settlement{Paid: total, Credited: "0", WrittenOff: "0"}

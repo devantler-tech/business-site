@@ -86,7 +86,10 @@ func ReplayRestoredCustomerRemovals(ctx context.Context, filename string) (strin
 		return "", ErrConfig
 	}
 	replay, err := identity.NewRestoredCustomerRemoval(pool, input.Issuer, input.Operators, provider, held)
-	if err != nil || store.ReplayConfirmed(ctx, input.Issuer, input.Organization, held, replay) != nil {
+	project := func(ctx context.Context, removal identity.ProjectRemoval) error {
+		return identity.ReplayProjectRemoval(ctx, pool, input.Issuer, input.Operators, removal, held)
+	}
+	if err != nil || store.ReplayRemovals(ctx, input.Issuer, input.Organization, held, replay, project) != nil {
 		return "", ErrConfig
 	}
 	// Bind the successful result to the protected run and the journal scope.

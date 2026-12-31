@@ -44,15 +44,15 @@
     <ul>
       <li><a href="{{root}}/operator?lang={{.Lang}}" aria-current="{{if eq .Kind `operator`}}page{{else}}false{{end}}">{{.Words "Overview" "Oversigt"}}</a></li>
       {{if .TriageEnabled}}<li><a href="{{root}}/operator/requests?lang={{.Lang}}" aria-current="{{if or (eq .Kind `triage`) (eq .Kind `work-review`) (eq .Kind `included-tasks`)}}location{{else}}false{{end}}">{{.Words "Projects" "Projekter"}}</a></li>{{else}}<li><span aria-disabled="true">{{.Words "Projects" "Projekter"}}</span></li>{{end}}
-      <li><a href="{{root}}/operator/customer-accounts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customer-accounts`}}{{if .Account}}location{{else}}page{{end}}{{else}}false{{end}}">{{.Words "Customers" "Kunder"}}</a></li>
+      <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}{{if .View}}location{{else}}page{{end}}{{else if eq .Kind `operator-invite`}}location{{else}}false{{end}}" title="{{.Words `Workspaces` `Arbejdsområder`}}">{{.Words "Customers" "Kunder"}}</a></li>
       {{if .CalendarConflictsEnabled}}<li><a href="{{root}}/operator/calendar-conflicts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-calendar-conflicts`}}page{{else}}false{{end}}">{{.Words "Meetings" "Møder"}}</a></li>
       {{else}}<li><span aria-disabled="true">{{.Words "Meetings" "Møder"}}</span></li>{{end}}
     </ul>
-    {{$more := eq .Kind `operator-customers` `operator-invite` `operator-audit` `operator-issue-reports`}}
+    {{$more := eq .Kind `operator-customers` `operator-customer-accounts` `operator-invite` `operator-audit` `operator-issue-reports`}}
     <details {{- if $more}} open{{end}}>
       <summary>{{.Words "More" "Mere"}}</summary>
       <ul>
-        <li><a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customers`}}{{if .View}}location{{else}}page{{end}}{{else if eq .Kind `operator-invite`}}location{{else}}false{{end}}">{{.Words "Workspaces" "Arbejdsområder"}}</a></li>
+        <li><a href="{{root}}/operator/customer-accounts?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-customer-accounts`}}{{if .Account}}location{{else}}page{{end}}{{else}}false{{end}}">{{.Words "Sign-in accounts" "Loginkonti"}}</a></li>
         {{if or .IssueReportsEnabled .HostingNoticesEnabled}}<li><a href="{{root}}/operator/{{if .IssueReportsEnabled}}reports{{else}}hosting-reports{{end}}?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-issue-reports`}}location{{else}}false{{end}}">{{.Words "Issue reports" "Indberetninger"}}</a></li>
         {{end}}<li><a href="{{root}}/operator/audit?lang={{.Lang}}" aria-current="{{if eq .Kind `operator-audit`}}page{{else}}false{{end}}">{{.Words "Audit log" "Revisionslog"}}</a></li>
       </ul>
@@ -267,7 +267,8 @@
 </section>
 {{end}}
 
-{{define "operator-new-workspace-label"}}{{if eq .Lang "da"}}Nyt arbejdsområde{{else}}New workspace{{end}}{{end}}
+{{define "operator-new-workspace-label"}}{{if eq .Lang "da"}}Ny kunde{{else}}New customer{{end}}{{end}}
+{{define "operator-requests-label"}}{{if eq .Lang "da"}}Projektforespørgsler{{else}}Project requests{{end}}{{end}}
 
 {{define "operator-calendar-conflicts"}}
 <section class="operator-panel" aria-label="{{.Title}}">
