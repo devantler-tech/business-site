@@ -466,7 +466,7 @@ if (chatLog) {
       if (current !== revision) return
       if ([401, 403, 404, 409].includes(response.status)) return stale()
       if (!response.ok) throw new Error()
-      const doc = new DOMParser().parseFromString(await response.text(), 'text/html')
+      const doc = new window.DOMParser().parseFromString(await response.text(), 'text/html')
       if (current !== revision) return
       const next = doc.querySelector('#chat-log')
       if (!next || next.dataset.binding !== chatLog.dataset.binding) return stale()
@@ -486,7 +486,7 @@ if (chatLog) {
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearChat()
-    else void refresh()
+    else refresh()
   })
   window.addEventListener('pagehide', () => {
     clearChat()
@@ -497,7 +497,7 @@ if (chatLog) {
     }
   })
   window.addEventListener('pageshow', event => {
-    if (event.persisted) void refresh()
+    if (event.persisted) refresh()
   })
 
   if (!panel) {
@@ -516,7 +516,7 @@ if (chatLog) {
       if (!failed) status.textContent = da ? 'Henter beskeder…' : 'Loading messages…'
       if (source.hasAttribute('data-call')) arrange()
       else input.focus()
-      void refresh()
+      refresh()
     }
     for (const link of document.querySelectorAll('a[data-open-chat]')) {
       link.addEventListener('click', event => {
@@ -568,7 +568,7 @@ if (chatLog) {
       } finally {
         sending = false
         send.disabled = input.disabled
-        void refresh()
+        refresh()
       }
     }
     form.addEventListener('submit', submit)
