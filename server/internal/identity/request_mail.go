@@ -33,12 +33,15 @@ func (queue requestMailQueue) available() string {
 	return " AND NOT (" + queue.hold + ")"
 }
 
-// requestMailClosed is true when the request or its workspace was closed, nobody has
-// access, or the email has waited for three days.
-const requestMailClosed = `q.queued_at<clock_timestamp()-interval '3 days'
- OR EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=q.request_id)
+// requestMailUnreachable is true when the workspace was closed, nobody has access, or the
+// email has waited for three days.
+const requestMailUnreachable = `q.queued_at<clock_timestamp()-interval '3 days'
  OR EXISTS (SELECT 1 FROM portal_workspace_settings w WHERE w.workspace_id=r.client_id AND w.closed_at IS NOT NULL)
  OR NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.client_id=r.client_id AND m.role='client' AND NOT m.revoked)`
+
+// requestMailClosed is also true when the request itself was closed.
+const requestMailClosed = requestMailUnreachable + `
+ OR EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=q.request_id)`
 
 // requestMailState is the state of row q for the operator's page.
 const requestMailState = `CASE WHEN q.state='queued' AND q.failed_attempts>0 THEN 'retrying' ELSE q.state END`

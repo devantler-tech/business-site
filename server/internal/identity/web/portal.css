@@ -3455,6 +3455,11 @@ main:has(> .intro[data-project-flow]) {
 }
 .request-customer :where(h2, p) { margin: 0; }
 
+.project-pane > .operator-workspace-form {
+  padding-block: 1.25rem;
+  margin-block-end: 2rem;
+}
+
 .request-customer :where(textarea) {
   width: 100%;
   padding: 0.75rem;

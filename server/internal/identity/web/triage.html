@@ -1254,7 +1254,7 @@
   {{end}}
 {{end -}}
 
-{{define "project-actions"}}
+{{define "project-actions"}}{{/* cspell:words afviser genåbner */}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="project-actions-title">
   <h2 id="project-actions-title">{{.Words "Manage project" "Administrer projekt"}}</h2>
   {{if .EditProject}}{{template "edit-project" .}}
@@ -1270,7 +1270,9 @@
     <input type="hidden" name="project" value="{{.ID}}">
     {{if and $.Order $.Order.CompanyTestCheckout (ne .Result "reopen")}}<p>{{$.Words "This is a test order. Closing it also ends its hosting and test subscription." "Dette er en testordre. Når du lukker den, stopper dens hosting og testabonnement også."}}</p>{{end}}
     {{if $.LastHostingDay}}<p>{{$.Words "Hosting ends on" "Hosting slutter den"}} {{$.LastHostingDay}}.</p>{{end}}
-    <p>{{$.Words "No email will be sent." "Vi sender ingen mail."}}</p>
+    {{with .Mail}}<p>{{if eq . `sent`}}{{$.Words "The customer has been emailed about this." "Kunden har fået en e-mail om det."}}{{else if eq . `queued`}}{{$.Words "The email to the customer is on its way." "E-mailen til kunden er på vej."}}{{else if eq . `retrying`}}{{$.Words "The email to the customer could not be sent. The portal will try again." "E-mailen til kunden kunne ikke sendes. Portalen prøver igen."}}{{else if eq . `unconfirmed`}}{{$.Words "It is uncertain whether the email reached the customer. Write to them yourself." "Det er usikkert, om e-mailen til kunden nåede frem. Skriv selv til kunden."}}{{else}}{{$.Words "The customer was not emailed about this." "Kunden har ikke fået en e-mail om det."}}{{end}}</p>{{end}}
+    <p>{{if .CanDecline}}{{$.Words "Declining closes the project and sends the customer one friendly email. Closing it sends nothing." "Når du afviser projektet, lukker det, og kunden får én venlig e-mail. Hvis du kun lukker det, sender vi ingen."}}{{else if .Mail}}{{$.Words "Reopening the project sends no email." "Vi sender ingen mail, når du genåbner projektet."}}{{else}}{{$.Words "No email will be sent." "Vi sender ingen mail."}}{{end}}</p>
+    {{if .CanDecline}}<button type="submit" class="operator-secondary" name="action" value="decline">{{$.Words "Decline and email the customer" "Afvis og skriv til kunden"}}</button>{{end}}
     {{if eq .Result "reopen"}}<button type="submit" class="operator-secondary" name="action" value="reopen">{{$.Words "Reopen project" "Genåbn projekt"}}</button>
     {{else}}<button type="submit" class="operator-secondary" name="action" value="close">{{$.Words "Close project" "Luk projekt"}}</button>{{end}}
   </form>
