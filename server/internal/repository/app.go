@@ -120,13 +120,38 @@ func (a *App) call(ctx context.Context, method, path, authorization string, body
 		return res.StatusCode, nil
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
-	if err != nil {
-		return res.StatusCode, err
+	if err == nil && len(raw) > maxAnswer {
+		err = io.ErrShortBuffer
 	}
-	if len(raw) > maxAnswer {
-		return res.StatusCode, io.ErrShortBuffer
+	if err == nil {
+		err = json.Unmarshal(raw, answer)
 	}
-	return res.StatusCode, json.Unmarshal(raw, answer)
+	if issued, ok := answer.(interface{ keepToken(raw []byte) }); ok && err != nil {
+		issued.keepToken(raw)
+	}
+	return res.StatusCode, err
+}
+
+// received finds a text field in an answer that broke off or was too long. A token in it
+// already works, so it has to be known to be ended. The rest of such an answer is never used.
+func received(raw []byte, field string) string {
+	fields := json.NewDecoder(bytes.NewReader(raw))
+	if start, err := fields.Token(); err != nil || start != json.Delim('{') {
+		return ""
+	}
+	for fields.More() {
+		name, err := fields.Token()
+		var value json.RawMessage
+		if err != nil || fields.Decode(&value) != nil {
+			return ""
+		}
+		if name == field {
+			var text string
+			_ = json.Unmarshal(value, &text) // Another kind of value is no token.
+			return text
+		}
+	}
+	return ""
 }
 
 // revoke ends the token, also when the caller has already given up. GitHub answers 401 for a

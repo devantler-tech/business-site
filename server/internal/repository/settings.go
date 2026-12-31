@@ -68,6 +68,8 @@ type grant struct {
 	} `json:"repositories"`
 }
 
+func (g *grant) keepToken(raw []byte) { *g = grant{Token: received(raw, "token")} }
+
 // Settings returns the repository's settings file from its default branch. found is false
 // when the repository has none. The content is the customer's and still has to be checked.
 func (a *App) Settings(ctx context.Context, connected Connection) (content []byte, found bool, err error) {

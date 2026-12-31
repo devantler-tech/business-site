@@ -37,6 +37,7 @@ type github struct {
 	asked                          map[string]any
 	issued, fileReads, revocations int
 	onGrant, onFile                func()
+	onGrantAnswer                  func(http.ResponseWriter)
 }
 
 func newGitHub(t *testing.T) (*github, *App) {
@@ -84,6 +85,10 @@ func (g *github) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		g.issued++
 		if g.onGrant != nil {
 			g.onGrant()
+		}
+		if g.onGrantAnswer != nil {
+			g.onGrantAnswer(w)
+			return
 		}
 		status, answer = g.grantStatus, g.grant
 	case "GET /repos/made-up/shop/contents/" + SettingsPath:
@@ -261,6 +266,33 @@ func TestSettingsEndsTheTokenAfterTheCallerGaveUp(t *testing.T) {
 			at(g, stop)
 			if content, _, err := app.Settings(ctx, connected); err == nil || content != nil || g.revocations != 1 {
 				t.Fatalf("got %q, %v, %d revoked", content, err, g.revocations)
+			}
+		})
+	}
+}
+
+func TestSettingsEndsATokenFromAnAnswerThatCannotBeRead(t *testing.T) {
+	begun := `{"permissions":{"single_file":"read"},"token":"` + fixtureToken + `"`
+	for name, body := range map[string]string{
+		"broken off": begun + `,"repositories":[{"id":`,
+		"too long":   begun + `,"padding":"` + strings.Repeat("x", maxAnswer) + `"}`,
+		"not JSON":   begun + "}}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			g, app := newGitHub(t)
+			g.onGrantAnswer = func(w http.ResponseWriter) {
+				if name == "broken off" {
+					w.Header().Set("Content-Length", "4096")
+				}
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(body))
+			}
+			content, found, err := app.Settings(t.Context(), connected)
+			if !errors.Is(err, StepToken) || found || content != nil || g.fileReads != 0 {
+				t.Errorf("the answer was used: %q, %v, %v", content, found, err)
+			}
+			if g.revocations != 1 {
+				t.Errorf("the token was revoked %d times, want 1", g.revocations)
 			}
 		})
 	}
