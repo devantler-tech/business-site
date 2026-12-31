@@ -25,10 +25,11 @@ import (
 var browserFiles embed.FS
 
 // presentationAssets are the only files served from web/, never template
-// source: the stylesheet, the scripts, and the Devantler Tech tab icon and
+// source: the stylesheets, the scripts, and the Devantler Tech tab icon and
 // wordmarks, each with its content type.
 var presentationAssets = map[string]string{
 	"portal.css":          "text/css; charset=utf-8",
+	"chat.css":            "text/css; charset=utf-8",
 	"portal.js":           "text/javascript; charset=utf-8",
 	"trustpilot-link.css": "text/css; charset=utf-8",
 	"icon.png":            "image/png",

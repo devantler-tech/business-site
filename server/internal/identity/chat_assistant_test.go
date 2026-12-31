@@ -24,7 +24,7 @@ type assistantFixture struct {
 func (c *assistantFixture) Conversation(context.Context, mattermost.Workspace) ([]mattermost.Message, error) {
 	return c.history, nil
 }
-func (c *assistantFixture) Post(_ context.Context, w mattermost.Workspace, text string, e mattermost.Event, allowed func() bool) error {
+func (c *assistantFixture) Post(_ context.Context, _ mattermost.Workspace, text string, e mattermost.Event, allowed func() bool) error {
 	if !allowed() || c.dropAnswer && e.Action == "answer" {
 		return ErrDenied
 	}
@@ -41,7 +41,7 @@ func TestChatAssistantHandoff(t *testing.T) {
 			s.chat = c
 			s.chatWake = make(chan chatTurn, 2)
 			called := 0
-			s.chatClassify = func(ctx context.Context, key, question string) (chatVerdict, error) {
+			s.chatClassify = func(_ context.Context, key, question string) (chatVerdict, error) {
 				called++
 				if len(key) != 64 || question != "Kan vi aftale et møde?" {
 					t.Fatal("wrong model input")

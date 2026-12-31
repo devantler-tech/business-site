@@ -30,8 +30,7 @@ const chatBookingsSQL = `WITH eligible AS (` + chatWorkspaces + `), meetings AS 
  SELECT o.client_id,o.appointment_reservation_id,o.appointment_revision,true,r.created_at,NULL::timestamptz
  FROM portal_orders o
  JOIN portal_service_fulfillments f ON f.order_id=o.id AND f.client_id=o.client_id AND f.service_kind='appointment'
- JOIN portal_service_consumers c ON c.fulfillment_id=f.id AND c.service_kind=f.service_kind
- AND c.aggregate_id=o.appointment_reservation_id::text
+ JOIN portal_service_consumers c ON c.service_kind=f.service_kind AND c.fulfillment_id=f.id AND c.aggregate_id=o.appointment_reservation_id::text
  JOIN portal_appointment_reservations r ON r.id=o.appointment_reservation_id AND r.client_id=o.client_id
  WHERE $4
 )

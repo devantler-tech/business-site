@@ -35,6 +35,7 @@ type credentials struct {
 	Workspaces    string `json:"workspaces"`
 }
 
+// Client talks to the one configured Mattermost team as the bridge account.
 type Client struct {
 	credentials
 	base string
@@ -127,6 +128,7 @@ type Workspace struct {
 	Created   time.Time
 }
 
+// Key names the private channel of this workspace.
 func (w Workspace) Key() string {
 	return fmt.Sprintf("ws-%x", sha256.Sum256([]byte(fmt.Sprintf("%d\n%s", w.Created.UnixMicro(), w.ID))))[:51]
 }
@@ -220,6 +222,7 @@ type Event struct {
 	Nonce  string `json:"nonce,omitempty"`
 }
 
+// Message is one post that a customer may see.
 type Message struct {
 	ID, Text  string
 	Time      time.Time
@@ -243,6 +246,7 @@ func announcement(text string) (string, string) {
 	return text, ""
 }
 
+// Page is one page of messages. Next leads to the older ones.
 type Page struct {
 	Messages []Message
 	Next     string
@@ -314,6 +318,7 @@ func (c *Client) posts(ctx context.Context, id, before string) (Page, error) {
 	return result, nil
 }
 
+// Updates reads the owner's announcements, newest first.
 func (c *Client) Updates(ctx context.Context, before string) (Page, error) {
 	var ch channel
 	if _, err := c.call(ctx, "/channels/"+c.Announcements, nil, &ch); err != nil || ch.ID != c.Announcements || !c.private(ch, "announcements") {
@@ -322,6 +327,7 @@ func (c *Client) Updates(ctx context.Context, before string) (Page, error) {
 	return c.posts(ctx, ch.ID, before)
 }
 
+// Conversation reads the recent messages of a workspace, oldest first.
 func (c *Client) Conversation(ctx context.Context, w Workspace) ([]Message, error) {
 	id, err := c.lookup(ctx, w)
 	if err != nil || id == "" {
@@ -332,10 +338,12 @@ func (c *Client) Conversation(ctx context.Context, w Workspace) ([]Message, erro
 	return page.Messages, err
 }
 
+// Send posts a customer's message.
 func (c *Client) Send(ctx context.Context, w Workspace, text string, allowed func() bool) error {
 	return c.Post(ctx, w, text, Event{}, allowed)
 }
 
+// Post sends a message, with the assistant's event when there is one.
 func (c *Client) Post(ctx context.Context, w Workspace, text string, event Event, allowed func() bool) error {
 	text = strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))
 	if text == "" || !utf8.ValidString(text) || utf8.RuneCountInString(text) > 600 || strings.ContainsAny(text, "\x00\r") {

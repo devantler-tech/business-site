@@ -4,6 +4,7 @@
 // cspell:words mailknappen meddelelser møde møder nævn nødvendige offentlige persondata projekter
 // cspell:words projektforespørgsel sidemenuen sikkert slået står tidspunkter tidszone tjekket udgifter
 // cspell:words vælge
+
 package identity
 
 import (

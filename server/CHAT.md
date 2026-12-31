@@ -91,8 +91,7 @@ is available in Meetings. No chat failure blocks a booking or cancellation.
 
 ## Release and checks
 
-Use the [platform runbook](https://github.com/devantler-tech/platform/blob/main/k8s/bases/apps/mattermost/README.md)
-before activation. The production portal reads a single private connection from
+The [platform rollout](https://github.com/devantler-tech/platform/issues/9246) comes before activation. The production portal reads a single private connection from
 the confined settings projection. The platform supplies `PORTAL_CHAT_CONNECTION`
 as one JSON object:
 

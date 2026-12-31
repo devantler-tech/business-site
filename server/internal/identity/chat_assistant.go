@@ -1,5 +1,6 @@
 // cspell:words hashtextextended
 // cspell:words besked kagent svaret svartid
+
 package identity
 
 import (
@@ -251,17 +252,18 @@ func (s *Foundation) checkAssistant(ctx context.Context, w mattermost.Workspace,
 	}
 	a, _ := replayChat(history, time.Now())
 	deadline := a.pendingSince.Add(chatDeadline)
-	if turn != nil {
+	switch {
+	case turn != nil:
 		if !a.pending || a.actor != turn.actor || turn.nonce == "" || a.pendingNonce != turn.nonce {
 			return nil
 		}
-	} else if a.pending {
+	case a.pending:
 		// A restarted worker cannot know whether the model received this message.
 		// Leave time for a result in flight. Never spend the allowance twice.
 		if time.Now().Before(deadline.Add(2 * time.Second)) {
 			return nil
 		}
-	} else if !a.due(time.Now()) {
+	case !a.due(time.Now()):
 		return nil
 	}
 	allowed := func() bool { return s.assistantAllowed(ctx, w, a.actor) }
@@ -306,7 +308,7 @@ func (s *Foundation) checkAssistant(ctx context.Context, w mattermost.Workspace,
 	})
 }
 
-// Run the timer independently of the answer queue. No database connection
+// RunChatAI runs the timer independently of the answer queue. No database connection
 // or cross-workspace lock is held during an external classification.
 func (s *Foundation) RunChatAI(ctx context.Context, _ time.Duration) {
 	if s.chat == nil {

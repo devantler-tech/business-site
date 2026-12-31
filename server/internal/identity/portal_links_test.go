@@ -397,7 +397,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 						page.Messages = []mattermost.Message{{Text: "Call", Invite: true}, {Text: "Confirmed", Booking: "fixture"}}
 						page.AppointmentBookingEnabled = state == "invited"
 					} else {
-						page.Announcements = []mattermost.Message{{ID: linkPostID, Text: "News", Journal: "https://devantler.tech/blog/change-website-supplier-checklist/"}}
+						page.Announcements = []mattermost.Message{{ID: linkPostID, Text: "News", Journal: "https://devantler.tech/blog/autonomous-oss-with-github-agentic-workflows/"}}
 						if state == "latest" {
 							page.CanForward, page.Older = true, linkPostID
 						} else {
