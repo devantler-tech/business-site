@@ -169,6 +169,8 @@ BEGIN
     reason := 'unavailable';
     counts := '{}'::jsonb;
     token := '';
+    -- Reopening takes this lock before the row. Take both in the same order.
+    PERFORM pg_advisory_xact_lock(1869820518,hashtext(item));
     SELECT q.client_id INTO workspace FROM public.portal_requests q
       WHERE q.id=item AND q.project_order_id IS NULL FOR UPDATE;
     IF NOT FOUND OR public.portal_cleanup_operator(who,person,epoch) IS NOT TRUE THEN RETURN NEXT; RETURN; END IF;
@@ -201,8 +203,14 @@ BEGIN
       reason := CASE WHEN trouble IN ('hosting','payment') THEN trouble ELSE 'work' END;
     ELSIF EXISTS (SELECT 1 FROM public.portal_work_leases WHERE request_id=ANY(plan.items)
         AND released_at IS NULL AND expires_at>clock_timestamp())
+      -- A corrected mistake alone is no conflict. Work that was done in a repository
+      -- another customer also has stays on record, as it does for the code download.
       OR EXISTS (SELECT 1 FROM public.portal_work_targets a JOIN public.portal_work_targets b USING(repository)
-        WHERE a.request_id=ANY(plan.items) AND b.client_id<>a.client_id)
+        WHERE a.request_id=ANY(plan.items) AND b.client_id<>a.client_id
+          AND ((public.portal_work_repository(a.request_id,a.client_id)=a.repository
+              AND public.portal_work_repository(b.request_id,b.client_id)=b.repository)
+            OR EXISTS (SELECT 1 FROM public.portal_work_leases l
+              WHERE l.repository=a.repository AND l.client_id=a.client_id)))
       OR (coalesce((SELECT p.paused FROM public.portal_work_pauses p WHERE p.client_id=workspace
         AND p.request_id IS NULL ORDER BY p.seq DESC LIMIT 1),false)
         AND NOT EXISTS (SELECT 1 FROM public.portal_requests WHERE client_id=workspace AND id<>ALL(plan.items)))

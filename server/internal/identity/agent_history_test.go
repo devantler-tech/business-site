@@ -108,20 +108,22 @@ func TestAgentHistoryFollowsTheOriginalProject(t *testing.T) {
 	})
 }
 
+func (r *reportFixture) history(t *testing.T, request string) *agentActivity {
+	t.Helper()
+	a, err := r.svc.readAgentActivity(t.Context(), r.operator, "en", request)
+	if err != nil || a == nil {
+		t.Fatal("missing history", err)
+	}
+	return a
+}
+
 func TestAgentHistoryChecksWorkAndDelivery(t *testing.T) {
 	r := newReport(t, false)
 	id := r.review(t, "Repair the shop page.", "fix", "")
 	setEligibilityFlags(t, r.browserFixture, agentHistoryFlags())
 	fixtureExec(t, r.owner, `INSERT INTO portal_hosted_websites(request_id,client_id,address)
  SELECT request_id,client_id,'https://bakery.example.invalid' FROM portal_orders`)
-	read := func(request string) *agentActivity {
-		t.Helper()
-		a, err := r.svc.readAgentActivity(t.Context(), r.operator, "en", request)
-		if err != nil || a == nil {
-			t.Fatal("missing history", err)
-		}
-		return a
-	}
+	read := func(request string) *agentActivity { return r.history(t, request) }
 	lease := r.claims(t, id, "")
 	r.release(t, lease, "security")
 	a := read("")

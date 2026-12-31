@@ -237,6 +237,44 @@ func TestWorkLeaseStorageProjectDeletionAccounting(t *testing.T) {
 
 // Hold the same request lock an incoming writer takes. Wait for the
 // permanent deletion to reach the database, then let that writer win.
+// A repository recorded by mistake must not keep a project for good once it is corrected.
+// Work that was done there stays on record, because the other customer's download reads it.
+func TestWorkLeaseStorageProjectDeletionAfterRepositoryCorrection(t *testing.T) {
+	b := acceptanceFixture(t)
+	owner := migrationDB(t)
+	p := deletionActor(t, owner)
+	fixtureExec(t, owner, `INSERT INTO portal_project_archives(request_id,client_id,operator_issuer,operator_subject)
+ SELECT id,client_id,'fixture','operator' FROM portal_requests`)
+	addOtherCustomersProject(t, owner)
+	record := func(project, workspace, repository string) {
+		t.Helper()
+		fixtureExec(t, owner, `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
+ VALUES($1,$2,'devantler-tech/'||$3,'fixture','operator')`, project, workspace, repository)
+	}
+	record(p.Request, p.Workspace, "orchard")
+	deletionState(t, p, b.pool, "eligible")
+	record(otherFixtureRequest, "other-workspace", "orchard")
+	deletionState(t, p, b.pool, "work")
+	record(p.Request, p.Workspace, "vineyard")
+	deletionState(t, p, b.pool, "eligible")
+	record(otherFixtureRequest, "other-workspace", "vineyard")
+	deletionState(t, p, b.pool, "work")
+	record(otherFixtureRequest, "other-workspace", "orchard")
+	deletionState(t, p, b.pool, "eligible")
+
+	tx := beginFixtureTransaction(t.Context(), t, owner)
+	const unguarded = withoutSelection + `, DISABLE TRIGGER portal_admit_active_work_lease`
+	fixtureExec(t, tx, unguarded)
+	fixtureExec(t, tx, `INSERT INTO portal_work_leases(class,request_id,client_id,repository,order_id,addon_id,charge_period,queue_revision,actor_key,submission_key,acquired_at,expires_at,released_at)
+ VALUES('pace',$1,$2,'devantler-tech/orchard','fictional-order','pace-slow',to_char(now(),'YYYY-MM'),0,repeat('a',64),$3,now(),now()+interval '1 hour',now()+interval '1 minute')`,
+		p.Request, p.Workspace, secret())
+	fixtureExec(t, tx, strings.ReplaceAll(unguarded, "DISABLE", "ENABLE"))
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	deletionState(t, p, b.pool, "work")
+}
+
 func TestWorkLeaseClaimProjectDeletionWaitsForWrites(t *testing.T) {
 	b := acceptanceFixture(t)
 	owner := migrationDB(t)
