@@ -72,9 +72,8 @@ type browser struct {
 	origin     string
 	// atRoot serves the portal at the root of its own host: visitors see "/sign-in"
 	// for the internal "/portal/sign-in". Routes and gates stay on internal paths.
-	atRoot   bool
-	page     *template.Template
-	practice bool
+	atRoot bool
+	page   *template.Template
 	// agentView marks the copy that renders pages for agent views: its principal
 	// comes only from the verified view, and every page model is redacted.
 	agentView bool
@@ -154,17 +153,8 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		return nil, err
 	}
 	b.agent = &agent
-	routes := b.withCSRF(table)
-	if s.previewSessions {
-		routes, err = b.withCustomerView(table, routes)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if !s.isCustomerView() {
-		routes = b.withCompanyWorkspace(table, routes)
-	}
-	secured := sm.LoadAndSave(routes)
+	routes := b.withCompanyWorkspace(table, b.withCSRF(b.redirectBookmarks(table)))
+	secured := b.loadSession(routes)
 	gated := func(w http.ResponseWriter, r *http.Request, next http.Handler) {
 		w = b.withMissingPages(w, r)
 		if !s.ready(r.Context()) {
@@ -174,7 +164,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		// Every request with a bearer outside the operator API is an agent page view.
 		// It checks its own page switches so that a refusal is recorded too.
 		agentPage := len(r.Header.Values("Authorization")) > 0 && !strings.HasPrefix(r.URL.Path, operatorAPIRoot+"/")
-		if !s.previewSessions && !agentPage && !s.browserRouteAvailable(r) {
+		if !agentPage && !s.browserRouteAvailable(r) {
 			http.NotFound(w, r)
 			return
 		}
@@ -246,7 +236,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				// form can encode each as four percent-escaped UTF-8 bytes.
 				limit = 54 * 1024
 			}
-			if (strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") || strings.HasPrefix(r.URL.Path, practiceRequestInbox+"/")) &&
+			if strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") &&
 				strings.HasSuffix(r.URL.Path, "/proposals") {
 				// The common offer fields and either appointment terms or a
 				// hosting schedule allow 7,600 runes that can use up to
@@ -301,8 +291,7 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		next.ServeHTTP(w, r)
 	}
 	// Decision requests load their session before the shared feature checks.
-	// Pass them through the same preview router without loading it a second time.
-	decisions := sm.LoadAndSave(b.captureProposalDecisionSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	decisions := b.loadSession(b.captureProposalDecisionSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gated(w, r, routes)
 	})))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -321,6 +310,51 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		}
 		gated(w, r, secured)
 	}), nil
+}
+
+// Older sessions kept a full operator identity under this marker. Destroy
+// them before interpreting any claims, including on decision requests.
+const previewSessionKey = "preview_membership_incarnation"
+
+func (b *browser) loadSession(next http.Handler) http.Handler {
+	return b.sessions.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if b.sessions.Exists(r.Context(), previewSessionKey) {
+			if err := b.sessions.Destroy(r.Context()); err != nil {
+				http.Error(w, "Portal unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			http.Redirect(w, r, "/portal/sign-in?lang="+language(r), http.StatusSeeOther)
+			return
+		}
+		next.ServeHTTP(w, r)
+	}))
+}
+
+const operatorRequestInbox = "/portal/operator/requests"
+
+// Discard old IDs and filters. A bookmark must never replay a form.
+func (b *browser) redirectBookmarks(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			path := r.URL.Path
+			target := ""
+			switch {
+			case path == "/portal/operator/practice" || strings.HasPrefix(path, "/portal/operator/practice/"):
+				target = operatorRequestInbox
+			case path == "/portal/operator/support" || path == "/portal/preview" || strings.HasPrefix(path, "/portal/preview/"):
+				target = "/portal/operator"
+			}
+			if target != "" {
+				if _, err := b.foundation.triageMembership(r.Context(), b.principal(r.Context())); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+				http.Redirect(w, r, target+"?lang="+language(r), http.StatusSeeOther)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (b *browser) withCSRF(handler http.Handler) http.Handler {
@@ -352,7 +386,7 @@ func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 		return s.contactVerificationReady(ctx)
 	case path == reviewInvitationPreferencesPath || path == operatorReviewEmailOptOutPath:
 		return s.reviewInvitationPreferencesReady(ctx)
-	case path == "/portal/operator/requests" || strings.HasPrefix(path, "/portal/operator/requests/"):
+	case path == "/portal/operator/requests" || path == "/portal/operator/projects/new" || strings.HasPrefix(path, "/portal/operator/requests/"):
 		if !s.triageReady(ctx) {
 			return false
 		}
@@ -447,10 +481,10 @@ func (w rootRedirects) WriteHeader(status int) {
 func (w rootRedirects) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // routes is the single method-aware registration used by the secured Browser, the
-// operator's customer view and the rendered-link contract. Registration is not
+// agent page views and the rendered-link contract. Registration is not
 // authentication evidence.
 func (b *browser) routes() (*routeTable, error) {
-	routes := newRouteTable(b.foundation.isCustomerView())
+	routes := newRouteTable()
 	routes.handle(entryAudience, "GET /portal/sign-in", b.signIn)
 	routes.handle(entryAudience, "POST /portal/sign-in/retry", b.retrySignIn)
 	routes.handle(entryAudience, "GET /portal/operator/sign-in", b.operatorSignIn)
@@ -460,7 +494,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(entryAudience, "POST "+signUpPath, b.submitSignUp)
 	routes.handle(entryAudience, "GET "+signUpConfirmPath, b.signUpConfirmation)
 	routes.handle(entryAudience, "POST "+signUpConfirmPath, b.confirmSignUp)
-	// Public feedback is available across sign-in, customer and practice pages.
+	// Public feedback is available across sign-in and customer pages.
 	routes.handle(sharedAudience, "GET "+hostingNoticePath, b.issueReportPageHandler)
 	routes.handle(sharedAudience, "POST "+hostingNoticePath, b.submitIssueReport)
 	// A customer's website fetches its own news, without a sign-in.
@@ -498,6 +532,12 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/customers/purge", b.operatorAPI(operatorRoute{
 		method: "POST", action: "workspaces.purge", run: (*browser).purgeClosedWorkspace,
 	}))
+	routes.handle(operatorAudience, "POST "+customerWorkspacePath+"/archive", b.operatorAPI(operatorRoute{
+		method: "POST", action: archiveWorkspaceAction, run: (*browser).archiveWorkspace,
+	}))
+	routes.handle(operatorAudience, "POST "+customerWorkspacePath+"/reopen", b.operatorAPI(operatorRoute{
+		method: "POST", action: reopenWorkspaceAction, run: (*browser).archiveWorkspace,
+	}))
 	routes.handle(operatorAudience, "POST /portal/operator/customers/billing-contact", b.operatorAPI(operatorRoute{
 		method: "POST", action: linkBillingContactAction, run: (*browser).linkWorkspaceBillingContact,
 	}))
@@ -510,26 +550,16 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST "+startProjectPath, b.operatorAPI(operatorRoute{
 		method: "POST", action: startProjectAction, run: (*browser).startProject,
 	}))
-	routes.handle(operatorAudience, "POST /portal/operator/support", b.operatorSupportPage)
 	routes.handle(operatorAudience, "GET /portal/operator/invitations/new", b.operatorInvitationPage)
-	if b.foundation.previewAvailable() {
-		routes.handle(operatorAudience, "POST /portal/preview", b.enterClientPreview)
-	}
-	if b.foundation.isCustomerView() {
-		routes.handle(customerAudience, "GET "+outsidePath, b.outside)
-	}
-	if b.foundation.canLeaveClientPreview() {
-		routes.handle(sharedAudience, "POST /portal/preview/leave", b.leaveClientPreview)
-	}
 	for _, route := range operatorRoutes {
 		routes.handle(operatorAudience, route.method+" "+operatorAPIRoot+route.path, b.operatorAPI(route))
 	}
+	routes.handle(operatorAudience, "POST /portal/operator/requests/archive", b.archiveProjects)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/delete", b.removeProjects)
+	routes.handle(operatorAudience, "GET /portal/operator/projects/new", b.newOperatorProject)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/edit", b.editOperatorProject)
 	routes.handle(operatorAudience, "GET /portal/operator/requests", b.triageList)
 	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}", b.triageDetail)
-	routes.handle(operatorAudience, "GET "+practiceRequestInbox, b.practiceRequests((*browser).triageList))
-	routes.handle(operatorAudience, "GET "+practiceRequestInbox+"/{id}", b.practiceRequests((*browser).triageDetail))
-	routes.handle(operatorAudience, "POST "+practiceRequestInbox+"/{id}/proposals", b.practiceRequests((*browser).submitProposal))
-	routes.handle(operatorAudience, "POST "+practiceRequestInbox+"/{id}/proposal-visibility", b.practiceRequests((*browser).submitVisibility))
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-periods", b.submitHostingPeriod)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-period-revisions", b.submitHostingRevision)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/proposals", b.submitProposal)
@@ -965,16 +995,10 @@ func (b *browser) principal(ctx context.Context) Principal {
 		}
 		return Principal{}
 	}
-	if b.practice {
-		if grant, _ := ctx.Value(previewAuthorityKey{}).(*previewAuthority); grant != nil {
-			return grant.practice
-		}
-		return Principal{}
-	}
 	return b.sessionPrincipal(
 		b.sessions.GetString(ctx, "issuer"), b.sessions.GetString(ctx, "subject"),
 		b.sessions.GetString(ctx, "membership_incarnation"), b.sessions.GetInt64(ctx, "expires"),
-		b.sessions.GetString(ctx, previewSessionKey), b.sessions.GetString(ctx, companySessionKey),
+		b.sessions.GetString(ctx, companySessionKey),
 	)
 }
 
@@ -987,7 +1011,7 @@ func (b *browser) signedInCustomer(ctx context.Context) bool {
 		b.foundation.isCustomerSignIn(b.sessions.GetString(ctx, "subject"))
 }
 
-func (b *browser) sessionPrincipal(issuer, subject, incarnation string, expiry int64, previewIncarnation, companyOperatorIncarnation string) Principal {
+func (b *browser) sessionPrincipal(issuer, subject, incarnation string, expiry int64, companyOperatorIncarnation string) Principal {
 	if incarnation == "" {
 		// Legacy authenticated payloads must sign in again; pre-authentication
 		// sessions remain anonymous and can complete their ordinary sign-in flow.
@@ -995,17 +1019,7 @@ func (b *browser) sessionPrincipal(issuer, subject, incarnation string, expiry i
 	}
 	p := Principal{issuer: issuer, subject: subject, audience: b.foundation.broker.clientID, expires: time.Unix(expiry, 0), membershipIncarnation: incarnation}
 	if companyOperatorIncarnation != "" {
-		if previewIncarnation != "" || b.foundation.isCustomerView() {
-			return Principal{}
-		}
 		p.subject = companyClientSubject(subject)
-	}
-	if previewIncarnation != "" {
-		if !b.foundation.canLeaveClientPreview() {
-			return Principal{}
-		}
-		p.preview = previewOperator{subject: subject, incarnation: incarnation}
-		p.subject, p.membershipIncarnation = previewSubject, previewIncarnation
 	}
 	return p
 }
@@ -1038,7 +1052,7 @@ func (b *browser) home(w http.ResponseWriter, r *http.Request) {
 		Area: "home", Current: "page", Requests: page.RequestsEnabled,
 		Appointments: page.AppointmentsEnabled, Workspaces: b.customerWorkspacePicker(ctx),
 	}
-	page.Client, err = b.foundation.clientWorkspaceName(ctx, p, client, page.Lang)
+	page.Client, err = workspaceDisplayName(ctx, b.foundation.pool, client)
 	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
@@ -1100,7 +1114,6 @@ type pageData struct {
 
 	ReviewPreferencesAvailable                                                                                                       bool
 	ReviewInvitationsOptedOut                                                                                                        bool
-	PracticeRequests                                                                                                                 bool
 	RequestID                                                                                                                        string
 	BrokerURL                                                                                                                        string
 	SignInRequest                                                                                                                    string // the request a sign-in from this page returns to
@@ -1129,7 +1142,6 @@ type pageData struct {
 	GlobalPause                                                                                                                      *workPause
 
 	OperatorTasks                                                            []operatorTask
-	ClientPreview                                                            bool
 	Workspaces                                                               []customerWorkspaceChoice
 	ClientTasks                                                              clientTaskNavigation
 	NextOffer                                                                *homeOfferAction
@@ -1200,12 +1212,6 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 			d.CSRF = nosurf.Token(r)
 		}
 	}
-	if b.foundation.canLeaveClientPreview() {
-		if d.CSRF == "" {
-			d.CSRF = nosurf.Token(r)
-		}
-		d.ClientPreview = d.CSRF != "" && b.principal(r.Context()).isClientPreview()
-	}
 	other, path := "da", r.URL.Path
 	if d.Lang == "da" {
 		other = "en"
@@ -1213,9 +1219,6 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	// Recovery links must not GET a POST-only route or replay an OIDC callback.
 	if kind == "error" || kind == "unavailable" || path == "/portal/logout" || path == "/portal/callback" {
 		path = "/portal/sign-in"
-	}
-	if kind == "preview-refused" || kind == "preview-unavailable" {
-		path = "/portal/"
 	}
 	if path == "/portal/contact/verify" {
 		path = "/portal/contact"
@@ -1232,13 +1235,11 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	if kind == "appointment-booking-error" {
 		path = "/portal/appointments/new"
 	}
-	d.PracticeRequests = b.practice
 	if kind == "triage-invalid" || kind == "proposal-invalid" || kind == "proposal-conflict" || kind == "sharing-invalid" || kind == "sharing-conflict" {
-		path = b.requestInbox()
+		path = operatorRequestInbox
 	}
-	if kind == "proposal-ordered" || kind == "pace-review-conflict" || kind == "delivery-window-unavailable" ||
-		b.practice && (kind == "delivery-window-share" || kind == "delivery-window-invalid" || kind == "update-terms-share" || kind == "update-terms-invalid" || kind == "processing-schedule-share") {
-		path = b.requestInbox() + "/" + r.PathValue("id")
+	if kind == "proposal-ordered" || kind == "pace-review-conflict" || kind == "delivery-window-unavailable" {
+		path = operatorRequestInbox + "/" + r.PathValue("id")
 	}
 	if kind == "included-task-error" {
 		path = "/portal/operator/requests/" + r.PathValue("id") + "/included-tasks"
@@ -1250,7 +1251,7 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 		path = "/portal/requests/" + r.PathValue("id")
 	}
 	if kind == "operator-action-error" || kind == "operator-workspace-billing-error" || kind == "operator-workspace-purge-error" ||
-		kind == "operator-billing-contact-error" || kind == "operator-project-error" || kind == "operator-project-exists-error" || kind == "operator-support" {
+		kind == "operator-billing-contact-error" || kind == "operator-project-error" || kind == "operator-project-exists-error" {
 		path = "/portal/operator/customers"
 	}
 	if kind == "operator-invitation-error" {

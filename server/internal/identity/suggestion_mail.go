@@ -31,7 +31,7 @@ func (s *Foundation) sendSuggestionNotices(ctx context.Context, conn *pgx.Conn, 
 	// The ordinary mail run also retires unanswered previews. A queue
 	// full of customer work must not postpone withdrawal until it is idle.
 	if err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		if err := withdrawSuggestions(ctx, tx); err != nil {
+		if _, err := withdrawSuggestions(ctx, tx); err != nil {
 			return err
 		}
 		if !s.suggestionsReady(ctx) {

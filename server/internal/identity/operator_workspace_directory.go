@@ -19,6 +19,9 @@ import (
 type closedCustomerWorkspace struct {
 	ID, Name, PurgeState string
 	At, RetentionStart   time.Time
+	Projects             []workspaceDeletionProject `db:"-"`
+	ProjectToken         string                     `db:"-"`
+	ManualRecovery       bool                       `db:"-"`
 }
 
 func (w closedCustomerWorkspace) ClosedDate() string {
@@ -76,9 +79,9 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 	switch view {
 	case "new":
 		page.View = view
-		page.Title, page.Intro = "New workspace", ""
+		page.Title, page.Intro = "New customer", ""
 		if page.Lang == "da" {
-			page.Title = "Nyt arbejdsområde"
+			page.Title = "Ny kunde"
 		}
 		return nil
 	case "closed":
@@ -96,7 +99,7 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 		page.View = view
 		page.Intro = ""
 		return b.readStaleWorkspaces(ctx, page)
-	case "", "close", "remove", "support", "pace-usage", startProjectView:
+	case "", "close", "remove", "pace-usage", startProjectView:
 	default:
 		return errOperatorInput
 	}
@@ -115,6 +118,11 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 		if view != "" {
 			page.View = view
 		}
+		if page.Workspaces[0].Manageable && (view == "" || view == "close") {
+			if err := b.readWorkspaceArchive(ctx, page, workspace); err != nil {
+				return err
+			}
+		}
 		if view == "pace-usage" {
 			page.Detail = &page.Workspaces[0]
 			return b.readPaceUsage(ctx, page, query["month"])
@@ -125,6 +133,10 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 		}
 	} else if view != "" {
 		return errOperatorInput
+	} else if page.Query != "" && page.Origin == "" {
+		if err := b.loadClosedWorkspaces(ctx, page, query); err != nil {
+			return err
+		}
 	}
 	page.Invitations, err = b.pendingInvitationsFor(ctx, workspace)
 	page.InvitationCounts = map[string]int{}
@@ -177,7 +189,9 @@ func (b *browser) loadClosedWorkspaces(ctx context.Context, page *managementPage
 	if page.Lang == "da" {
 		other = "en"
 	}
-	page.LanguageURL = b.closedWorkspaceURL(other, search, number)
+	if page.View == "closed" {
+		page.LanguageURL = b.closedWorkspaceURL(other, search, number)
+	}
 	return nil
 }
 
@@ -197,11 +211,17 @@ func (b *browser) closedWorkspaces(ctx context.Context, workspace, search string
 	// successor event after a transfer) starts retention; use closure when
 	// this workspace never had a membership.
 	rows, err := b.foundation.pool.Query(ctx, `SELECT w.workspace_id,COALESCE(w.display_name,w.workspace_id),
- public.portal_workspace_purge_state(w.workspace_id),w.closed_at,COALESCE(h.last_event,w.closed_at)
- FROM (SELECT workspace_id,display_name,closed_at FROM portal_workspace_settings
-       WHERE closed_at IS NOT NULL AND ($1::text='' OR workspace_id=$1)
-       AND ($2::text='' OR strpos(lower(COALESCE(display_name,workspace_id)),lower($2)) > 0)
-       ORDER BY closed_at DESC,workspace_id LIMIT $3 OFFSET $4) w
+ CASE WHEN NOT w.access_ended THEN 'archived'
+      WHEN public.portal_workspace_purge_state(w.workspace_id)='records' AND `+expiredWorkspaceQuotes+` THEN 'eligible'
+      ELSE public.portal_workspace_purge_state(w.workspace_id) END,
+ w.closed_at,COALESCE(h.last_event,w.closed_at)
+ FROM (SELECT i.id AS workspace_id,s.display_name,COALESCE(s.closed_at,a.archived_at) AS closed_at,
+         s.closed_at IS NOT NULL AS access_ended
+       FROM portal_workspaces i LEFT JOIN portal_workspace_settings s ON s.workspace_id=i.id
+       LEFT JOIN portal_workspace_archives a ON a.workspace_id=i.id
+       WHERE (s.closed_at IS NOT NULL OR a.archived_at IS NOT NULL) AND ($1::text='' OR i.id=$1)
+       AND ($2::text='' OR strpos(lower(COALESCE(s.display_name,i.id)),lower($2)) > 0)
+       ORDER BY closed_at DESC,i.id LIMIT $3 OFFSET $4) w
  LEFT JOIN LATERAL (SELECT max(greatest(a.recorded_at,n.recorded_at)) AS last_event
   FROM portal_membership_transitions a
   LEFT JOIN portal_membership_transitions n ON n.previous_incarnation=a.incarnation

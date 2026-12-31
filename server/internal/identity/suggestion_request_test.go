@@ -80,7 +80,7 @@ func TestWorkLeaseSuggestionIsNotARequest(t *testing.T) {
 		t.Fatalf("missing customer request: %v", err)
 	}
 	request := rows[0]
-	checkSuggestionIntake(t, r, p, client, id, request.ID)
+	checkSuggestionIntake(t, r, p, id, request.ID)
 	request.Key = secret()
 	request.Brief = "Show the soup of the day."
 	if err := r.svc.persistRequestRevision(ctx, p, request, nil); err != nil {
@@ -95,14 +95,12 @@ func TestWorkLeaseSuggestionIsNotARequest(t *testing.T) {
 	}
 }
 
-func checkSuggestionIntake(t *testing.T, r *reportFixture, p Principal, client, feature, request string) {
+func checkSuggestionIntake(t *testing.T, r *reportFixture, p Principal, feature, request string) {
 	t.Helper()
 	ctx := t.Context()
-	member := &supportMember{workspace: client, subject: p.subject, incarnation: p.membershipIncarnation}
-	authority := &operatorAuthority{principal: r.operator, support: member}
-	support, err := (&browser{foundation: r.svc}).supportRequests(ctx, authority, true)
-	if err != nil || len(support) != 2 {
-		t.Errorf("support sees %d requests: %v", len(support), err)
+	rows, err := r.svc.readRequests(ctx, p, "")
+	if err != nil || len(rows) != 2 {
+		t.Errorf("customer sees %d requests: %v", len(rows), err)
 	}
 	report := ReadWeeklyNumbers(ctx, r.owner, time.Now().AddDate(0, 0, 1))
 	if !strings.Contains(report.String(), "\npace-requests 1 0\n") {

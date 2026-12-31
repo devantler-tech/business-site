@@ -170,7 +170,7 @@ void test('the revised offer changes the privacy notice only where hosting needs
       locale: 'en',
       customers: 'Customers',
       updated: 'Last updated 17 December 2026.',
-      portalUpdated: 'Last updated 27 December 2026.',
+      portalUpdated: 'Last updated 31 December 2026.',
       before: 'When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.',
       after: 'When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.',
       link: { href: '/processing-agreement/', label: 'Data processing agreement for hosting' },
@@ -188,7 +188,7 @@ void test('the revised offer changes the privacy notice only where hosting needs
       locale: 'da',
       customers: 'Kunder',
       updated: 'Senest opdateret 17. december 2026.',
-      portalUpdated: 'Senest opdateret 27. december 2026.',
+      portalUpdated: 'Senest opdateret 31. december 2026.',
       before: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       after: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       link: { href: '/da/processing-agreement/', label: 'Databehandleraftale for hosting' },
@@ -211,7 +211,7 @@ void test('the revised offer changes the privacy notice only where hosting needs
       const customerBlocks = current.sections[index].blocks
       assert.equal(customerBlocks.at(-1), before, `${locale} current notice ends the customer section with the general agreement`)
       // The whole page, field by field: only the date, the customer paragraph and link, and the hosted section may differ.
-      // The portal section changed later (#1651), so a notice with it carries that date.
+      // The portal section changed later (#2271), so a notice with it carries that date.
       // proposal-offerings.test.mjs checks the other date: the day the revised offer went live.
       assert.deepEqual(revised, {
         ...current,
@@ -231,8 +231,8 @@ void test('the revised offer changes the privacy notice only where hosting needs
 
 void test('the portal support notice states the purpose, basis, retention and right to object in both languages', () => {
   const cases = [
-    { locale: 'en', title: 'Portal support', text: [/record your request/, /read-only/, /legitimate interest/, /90 days/, /can object/] },
-    { locale: 'da', title: 'Support i kundeportalen', text: [/dokumenterer jeg din henvendelse/, /læseadgang/, /berettigede interesse/, /90 dage/, /gøre indsigelse/] }
+    { locale: 'en', title: 'Portal support', text: [/Until 31 December 2026/, /read-only view/, /no longer exists/, /case reference/, /legitimate interest in checking/, /older than 90 days/, /can object/] },
+    { locale: 'da', title: 'Support i kundeportalen', text: [/Indtil den 31. december 2026/, /kun læseadgang/, /findes ikke længere/, /hvilken sag/, /berettigede interesse i at kontrollere/, /mere end 90 dage/, /gøre indsigelse/] }
   ] as const
   for (const { locale, title, text } of cases) {
     assert.ok(!legalPage('privacy', locale, false).sections.some(section => section.title === title))

@@ -33,6 +33,7 @@ var subjects = []string{
 	"Website enquiry from the AS Coaching case study", "Hjemmeside – AS Coaching og Vaner",
 	"Integration enquiry from Bookkeeper", "Integrationsprojekt via Bookkeeper",
 	"Web app project – event app", "Webapp – arrangement",
+	"Move to your hosting", "Flytning til din hosting",
 }
 
 // Known says who the portal knows by address: true for a customer with an

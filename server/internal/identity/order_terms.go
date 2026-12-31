@@ -76,19 +76,12 @@ func (s *Foundation) LinkOrderTerms(terms webapp.TermsSnapshot) error {
 }
 
 func (s *Foundation) usesPaceOffer() bool {
-	terms := s.publishedOrderTerms()
+	terms := s.orderTerms.Load()
 	return terms != nil && terms.PaceOffer
 }
 
-func (s *Foundation) publishedOrderTerms() *webapp.TermsSnapshot {
-	if s.isCustomerView() {
-		return s.previewAuthority.orderTerms.Load()
-	}
-	return s.orderTerms.Load()
-}
-
 func (s *Foundation) termsFor(lang string, hosted bool) (*orderTermsCopy, string) {
-	terms := s.publishedOrderTerms()
+	terms := s.orderTerms.Load()
 	if terms == nil {
 		return nil, ""
 	}

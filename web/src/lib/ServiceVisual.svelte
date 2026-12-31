@@ -6,7 +6,7 @@
   // One picture for each service. They only decorate: the text beside them says the same.
   let { service, locale, eager = false }: { service: Service; locale: "en" | "da"; eager?: boolean } = $props();
   let app = $derived(workshopCase[locale]);
-  let t = $derived(serviceVisualCopy[locale]);
+  let t = $derived(serviceVisualCopy[locale][service === "hosting" ? "hosting" : "integrations"]);
 </script>
 
 <div class="stage {service}" aria-hidden="true">
@@ -35,11 +35,11 @@
     </div>
   {:else}
     <div class="flow">
-      <div class="card"><small>{t.inbox}</small><b>{t.invoice}</b><i></i><i></i><i class="short"></i><span class="file">PDF</span></div>
+      <div class="card"><small>{t.from}</small><b>{t.thing}</b><i></i><i></i><i class="short"></i><span class="file">{t.kind}</span></div>
       <div class="wire"><i></i></div>
       <div class="hub"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8H6a4 4 0 0 0 0 8h3M15 8h3a4 4 0 0 1 0 8h-3M8.5 12h7" /></svg></div>
       <div class="wire"><i></i></div>
-      <div class="card"><small>{t.books}</small><b>{t.voucher}</b><i></i><i></i><i class="short"></i><span class="ready">✓ {t.ready}</span></div>
+      <div class="card"><small>{t.to}</small><b>{t.result}</b><i></i><i></i><i class="short"></i><span class="ready">✓ {t.ready}</span></div>
     </div>
   {/if}
 </div>
@@ -84,7 +84,7 @@
   .choice.on { border-color: #146a34; background: #e3f2e7; font-weight: 600; }
   .save { padding: .55em .7em; border-radius: 8px; background: #146a34; color: #fff; font-weight: 600; text-align: center; }
   .web-apps .window { margin-bottom: 8%; }
-  .integrations { padding-inline: 6%; }
+  :is(.integrations, .hosting) { padding-inline: 6%; }
   .flow { display: grid; grid-template-columns: minmax(0, 1fr) 9% auto 9% minmax(0, 1fr); align-items: center; inline-size: 100%; font-size: clamp(.62rem, 2.7cqi, 1.1rem); }
   .card { display: grid; gap: .4em; justify-items: start; padding: 1.4em 1.1em; border-radius: 14px; background: #fff; color: #152b1c; box-shadow: 0 24px 44px -16px #000c; }
   .card small { font-size: .85em; color: #53655a; }

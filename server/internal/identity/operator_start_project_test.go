@@ -144,7 +144,7 @@ func TestStartingAProjectRefusesWrongInput(t *testing.T) {
 		"closed workspace":          {"workspace", "closed-workspace"},
 		"the operator's workspace":  {"workspace", "operator-workspace"},
 		"the company's workspace":   {"workspace", operatorWorkspace},
-		"the customer view's space": {"workspace", previewWorkspace},
+		"retired preview workspace": {"workspace", previewWorkspace},
 	} {
 		wrong := cloneValues(form)
 		wrong.Set(change[0], change[1])

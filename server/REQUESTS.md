@@ -224,7 +224,6 @@ The check uses the list on main when it reviews the policy change.
 
 `portal-hosted-website-check` (`PORTAL_HOSTED_WEBSITE_CHECK_FLAG`) defaults off. Keep it off through
 the database rollout. It uses project updates, operator review, the mail sender and `PORTAL_OPERATOR_MAIL`.
-The practice workspace makes no checks.
 
 1. Get the exact public hostname approved for HTTPS in the Platform network policy. Start with one of
    our own applications. The policy must allow DNS and TCP 443 to that host.

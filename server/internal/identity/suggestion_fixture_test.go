@@ -17,7 +17,14 @@ func rewindSuggestionsFixture(t *testing.T, owner *pgxpool.Pool) {
 		paceLeaseRoutine(buildRequestReviewSchema(), "portal_pace_work_candidate")+
 		paceLeaseRoutine(earlierOrderEndsSchema, "portal_pace_work_authority")+
 		paceLeaseRoutine(reviewHistory, "portal_record_work_review")+paceLeaseRoutine(reviewHistory, "portal_next_work_review")+
-		`DROP FUNCTION `+suggestionCalls+","+suggestionFunding+`;
+		projectInventoryBeforeSuggestions()+paceLeaseRoutine(projectArchiveSchema, "portal_project_close_reason")+
+		`DROP TRIGGER portal_suggestions_closed ON portal_project_archives;
+ DROP TRIGGER portal_suggestions_closed ON portal_workspace_archives;
+ DROP TRIGGER portal_suggestions_closed ON portal_suggestion_events;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_project_archives;
+ DROP TRIGGER portal_work_queue_revision_changed ON portal_workspace_archives;
+ DROP FUNCTION public.portal_suggestions_closed(),public.portal_suggestion_pending(text);
+ DROP FUNCTION `+suggestionCalls+","+suggestionFunding+`;
  ALTER TABLE portal_work_notices DROP CONSTRAINT portal_work_notices_kind_check,
  ADD CONSTRAINT portal_work_notices_kind_check CHECK (kind IN ('delivery','question'));
  DROP TRIGGER portal_work_queue_revision_changed ON portal_project_handoffs;

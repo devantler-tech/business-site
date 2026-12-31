@@ -13,6 +13,13 @@ const suggestionCalls = "public.portal_suggestion_paid(text,text),public.portal_
 	"public.portal_suggestion_notice_current(bigint,boolean)"
 const suggestionFunding = "public.portal_suggestion_funding(text,text,timestamptz)"
 
+// v164 renamed the original inventory and wrapped it to include project
+// titles. Extract the definition after that rename, including the titles.
+func projectInventoryBeforeSuggestions() string {
+	_, source, _ := strings.Cut(projectEditSchema, "RENAME TO portal_project_inventory_v163;")
+	return paceLeaseRoutine(source, "portal_project_inventory")
+}
+
 // Reuse the effective end dates, exact settled amounts and reversal checks.
 // The first choice precedes the feature, so resolve its parent order directly.
 func suggestionMigration() string {
@@ -25,6 +32,11 @@ func suggestionMigration() string {
 	const review = "WHERE actor ~"
 	const queued = "EXISTS (SELECT 1 FROM public.portal_suggestion_events e WHERE e.feature=f.id)"
 	return funding + "REVOKE ALL ON FUNCTION " + suggestionFunding + " FROM PUBLIC;\n" + suggestionTables +
+		paceLeaseRoutine(projectInventoryBeforeSuggestions(), "portal_project_inventory",
+			"UNION ALL SELECT 'portal_project_titles'", "UNION ALL SELECT 'portal_suggestion_events','work','project=ANY($1) OR feature=ANY($1)'\n UNION ALL SELECT 'portal_project_titles'") +
+		paceLeaseRoutine(projectArchiveSchema, "portal_project_close_reason",
+			"WHEN o.id IS NULL", "WHEN public.portal_suggestion_pending(item) THEN 'work'\n   WHEN o.id IS NULL",
+			"WHERE f.project_order_id=o.id", "WHERE f.project_order_id=o.id AND NOT EXISTS (SELECT 1 FROM public.portal_suggestion_events s WHERE s.feature=f.id)") +
 		paceLeaseRoutine(buildRequestReviewSchema(), "portal_pace_work_candidate",
 			"AND target.repository IS NOT NULL", "AND target.repository IS NOT NULL AND public.portal_suggestion_window(feature,at_time) IS NOT NULL") +
 		paceLeaseRoutine(earlierOrderEndsSchema, "portal_pace_work_authority",

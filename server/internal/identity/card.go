@@ -75,6 +75,8 @@ func (s *Foundation) confirmVATRate(ctx context.Context, cfg *CardBilling) error
 	return nil
 }
 
+func (s *Foundation) cardBilling() *CardBilling { return s.cards.Load() }
+
 // cardBillingReady is the false-default gate for card orders, their Checkout
 // links and the Stripe webhook. It has no environment mapping.
 func (s *Foundation) cardBillingReady(ctx context.Context) bool {

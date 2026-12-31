@@ -179,7 +179,7 @@ func (b *browser) submitWorkAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	b.savePaceDecision(w, r, func(ctx context.Context, p Principal, request string, check workResponseCheck) error {
 		s := b.foundation
-		if b.practice || !s.canAnswerWork(p) {
+		if !s.canAnswerWork(p) {
 			return ErrDenied
 		}
 		review, err := s.beginWorkReview(ctx, p, request, s.workQueueReady)
