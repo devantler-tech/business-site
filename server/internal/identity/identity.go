@@ -20,6 +20,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/delivery"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -171,6 +172,8 @@ type Foundation struct {
 	// agents is immutable policy and a distinct verifier, installed at startup.
 	agents  *agentAccess
 	workers *workerAccess
+	// The operator's evidence sources are fixed before requests are served.
+	deliveryProjects map[string]delivery.ProjectPolicy
 	// Introductory booking requires an explicitly configured private calendar.
 	introBooking  *appointmentHoldPolicy
 	introCalendar appointmentCalendarProvider

@@ -33,21 +33,35 @@ const (
 	workerTokenLifetime        = 5 * time.Minute
 	reviewerReadAction         = "work.review.read"
 	reviewerRecordAction       = "work.review.record"
+	deliveryRecordReadAction   = "delivery.record.read"
 )
 
-// All work API calls require a registered signing key. A reviewer has its
-// own identity and both review grants, without any access to a lease.
+type workCallerRole uint8
+
+const (
+	unknownWorkRole workCallerRole = iota
+	workerRole
+	reviewerRole
+	deliverySignerRole
+)
+
+// All work API calls require a registered signing key. Each role has a closed
+// set of actions, and the delivery signer can only read an approved record.
 func isWorkerAction(action string) bool {
-	switch action {
-	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerMaterialsAction, workerPictureAction, workerAskAction:
-		return true
-	}
-	return isReviewerAction(action)
+	return workGrantRole(action) != unknownWorkRole
 }
 
-func isReviewerAction(action string) bool {
-	return action == reviewerReadAction || action == reviewerRecordAction ||
-		action == workerQuestionReadAction || action == workerQuestionReviewAction
+func workGrantRole(action string) workCallerRole {
+	switch action {
+	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction, workerMaterialsAction, workerPictureAction, workerAskAction:
+		return workerRole
+	case reviewerReadAction, reviewerRecordAction, workerQuestionReadAction, workerQuestionReviewAction:
+		return reviewerRole
+	case deliveryRecordReadAction:
+		return deliverySignerRole
+	default:
+		return unknownWorkRole
+	}
 }
 
 // Match the queue actor's identity so registrations cannot share a lease owner.
@@ -144,7 +158,7 @@ func parseWorkerPolicy(brokerIssuer, browserAudience, raw, proofKey string) (*wo
 	}
 	access := &workerAccess{registrations: make(map[workerIdentity]workerRegistration, len(entries))}
 	keys := make(map[string]bool, len(entries))
-	reviewers := make(map[string]bool, len(entries))
+	roles := make(map[string]workCallerRole, len(entries))
 	if proofKey != "" {
 		key, err := hex.DecodeString(proofKey)
 		if err != nil {
@@ -165,15 +179,18 @@ func parseWorkerPolicy(brokerIssuer, browserAudience, raw, proofKey string) (*wo
 		}
 		keys[string(key)] = true
 		grants := make(map[string]bool, len(entry.Grants))
-		reviewer := len(entry.Grants) != 0 && isReviewerAction(entry.Grants[0])
-		// Different issuers cannot turn the same subject into both the
-		// worker and the independent reviewer. Keys are unique above.
-		if previous, found := reviewers[entry.Subject]; found && previous != reviewer {
+		role := workerRole
+		if len(entry.Grants) != 0 {
+			role = workGrantRole(entry.Grants[0])
+		}
+		// Preserve existing separation between workers and reviewers, and
+		// require a unique subject for the independent signer across issuers.
+		if previous, found := roles[entry.Subject]; found && (previous != role || role == deliverySignerRole) {
 			return nil, ErrDenied
 		}
-		reviewers[entry.Subject] = reviewer
+		roles[entry.Subject] = role
 		for _, action := range entry.Grants {
-			if !isWorkerAction(action) || grants[action] || isReviewerAction(action) != reviewer {
+			if actionRole := workGrantRole(action); actionRole == unknownWorkRole || actionRole != role || grants[action] {
 				return nil, ErrDenied
 			}
 			grants[action] = true
@@ -214,7 +231,7 @@ func workerPublicKey(raw string) (ed25519.PublicKey, error) {
 	return key, nil
 }
 
-// Only a registered worker's static public key can admit this token.
+// Only a registered work caller's static public key can admit this token.
 func (access *workerAccess) verify(ctx context.Context, raw string) (Principal, error) {
 	if access == nil || raw == "" || len(raw) > 16384 || ctx.Err() != nil {
 		return Principal{}, ErrDenied

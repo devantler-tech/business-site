@@ -51,6 +51,7 @@ var operatorRoutes = append([]operatorRoute{
 	{"GET", workerAPIRoot + "/current", workerCurrentAction, (*browser).currentWorkForWorker},
 	{"POST", workerAPIRoot + "/renew", workerRenewAction, (*browser).renewWorkForWorker},
 	{"POST", workerAPIRoot + "/release", workerReleaseAction, (*browser).releaseWorkForWorker},
+	{"GET", deliveryRecordPath, deliveryRecordReadAction, (*browser).readForDeliverySigner},
 	{"GET", workerAPIRoot + "/review", reviewerReadAction, (*browser).readForReviewer},
 	{"POST", workerAPIRoot + "/review", reviewerRecordAction, (*browser).recordForReviewer},
 	{"GET", workerAPIRoot + "/materials", workerMaterialsAction, (*browser).materialsForWorker},
@@ -207,6 +208,10 @@ func (b *browser) authorizedOperatorCall(ctx context.Context, bound *operatorAut
 	switch bound.action {
 	case workerClaimAction, workerCurrentAction, workerRenewAction, workerReleaseAction:
 		enabled = b.foundation.workQueueReady
+	case deliveryRecordReadAction:
+		enabled = func(ctx context.Context) bool {
+			return b.foundation.workQueueReady(ctx) && b.foundation.deliveryRecordReady(ctx)
+		}
 	case reviewerReadAction, reviewerRecordAction:
 		enabled = b.foundation.workReviewReady
 	case workerMaterialsAction, workerPictureAction:
@@ -293,13 +298,14 @@ func (b *browser) beginOperatorWrite(ctx context.Context, bound *operatorAuthori
 func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		worker := isWorkerAction(route.action)
+		signer := route.action == deliveryRecordReadAction
 		action := route.action
 		if action == "workspaces.rename" && strings.HasPrefix(r.Header.Get("Content-Type"), "application/x-www-form-urlencoded") &&
 			r.ParseForm() == nil && r.PostForm.Has("revision") {
 			action = editWorkspaceAction
 		}
 		status, result := b.operatorCall(r, action, func(ctx context.Context, _ string) ([]byte, error) {
-			if worker && r.URL.RawQuery != "" {
+			if worker && !signer && r.URL.RawQuery != "" {
 				return nil, errOperatorInput
 			}
 			data, err := route.run(b, ctx, r)
@@ -350,12 +356,16 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 		case http.StatusOK:
 		case http.StatusUnauthorized:
 			problem = "sign in as an operator"
-			if worker {
+			if signer {
+				problem = "authenticate as a delivery signer"
+			} else if worker {
 				problem = "authenticate as a worker"
 			}
 		case http.StatusForbidden:
 			problem = "operators only"
-			if worker {
+			if signer {
+				problem = "delivery record grant required"
+			} else if worker {
 				problem = "worker grant required"
 			}
 		case http.StatusBadRequest:

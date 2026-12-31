@@ -102,7 +102,7 @@ func (e workEvidence) checkProjectPrice(ctx context.Context, tx pgx.Tx) error {
 }
 
 func (a *projectApproval) record(ctx context.Context, tx pgx.Tx) (string, error) {
-	saved, err := insertWorkApproval(ctx, tx, a.evidence, a.data, a.hash, secret(), 0, true)
+	saved, err := insertWorkApproval(ctx, tx, a.evidence, a.data, a.hash, secret(), 0, true, nil)
 	if err != nil {
 		return "", err
 	}

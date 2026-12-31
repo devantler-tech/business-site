@@ -326,9 +326,10 @@ const (
 )
 
 var agentViewUnexported = map[reflect.Type]map[string]agentHidden{
-	reflect.TypeFor[projectOrder]():    {"appointment": agentUnread, "processing": agentUnread},
-	reflect.TypeFor[projectRequest]():  {"introduction": agentAbsent, "lang": agentUnread},
-	reflect.TypeFor[offerCorrection](): {"form": agentAbsent, "draft": agentAbsent, "filters": agentAbsent},
+	reflect.TypeFor[projectOrder]():      {"appointment": agentUnread, "processing": agentUnread},
+	reflect.TypeFor[projectRequest]():    {"introduction": agentAbsent, "lang": agentUnread},
+	reflect.TypeFor[offerCorrection]():   {"form": agentAbsent, "draft": agentAbsent, "filters": agentAbsent},
+	reflect.TypeFor[workApprovalInput](): {"delivery": agentAbsent},
 }
 
 var errAgentRedaction = errors.New("agent view cannot redact this page model")

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/delivery"
 	"github.com/jackc/pgx/v5"
 	"github.com/open-feature/go-sdk/openfeature"
 )
@@ -12,6 +13,7 @@ import (
 type workApprovalInput struct {
 	Key, Acceptance, Order, EvidenceHash string
 	Expected                             int64
+	delivery                             *delivery.Approval
 }
 
 type workRevocationInput struct {
@@ -32,6 +34,7 @@ type workApprovalReceipt struct {
 	EvidenceHash                                                         string
 	Decided, Expires                                                     time.Time
 	ByShare                                                              bool
+	approvedDelivery                                                     []byte
 }
 
 type workPointer struct {
@@ -132,11 +135,11 @@ func (s *Foundation) prepareWorkApproval(ctx context.Context, p Principal, id st
 	return workApprovalInput{Key: secret(), Acceptance: evidence.Acceptance, Order: evidence.Order.ID, EvidenceHash: hash, Expected: pointer.Generation}, nil
 }
 
-const workApprovalColumns = `id,request_id,client_id,submission_key,expected_generation,acceptance_id,COALESCE(order_id,''),COALESCE(charge_period,''),invoice_sequence,proposal_version,visibility_event,content_hash,net_minor,vat_minor,amount_minor,client_issuer,client_subject,client_incarnation::text,operator_issuer,operator_subject,operator_client,operator_incarnation::text,evidence,evidence_hash,decided_at,expires_at,shared_by IS NOT NULL`
+const workApprovalColumns = `id,request_id,client_id,submission_key,expected_generation,acceptance_id,COALESCE(order_id,''),COALESCE(charge_period,''),invoice_sequence,proposal_version,visibility_event,content_hash,net_minor,vat_minor,amount_minor,client_issuer,client_subject,client_incarnation::text,operator_issuer,operator_subject,operator_client,operator_incarnation::text,evidence,evidence_hash,decided_at,expires_at,shared_by IS NOT NULL,approved_delivery`
 
 func scanWorkApproval(row pgx.Row) (workApprovalReceipt, error) {
 	var d workApprovalReceipt
-	err := row.Scan(&d.ID, &d.Request, &d.Client, &d.Key, &d.Expected, &d.Acceptance, &d.Order, &d.Period, &d.Invoice, &d.Version, &d.Event, &d.Hash, &d.Net, &d.VAT, &d.Amount, &d.ClientIssuer, &d.ClientSubject, &d.ClientIncarnation, &d.OperatorIssuer, &d.OperatorSubject, &d.OperatorClient, &d.OperatorIncarnation, &d.Evidence, &d.EvidenceHash, &d.Decided, &d.Expires, &d.ByShare)
+	err := row.Scan(&d.ID, &d.Request, &d.Client, &d.Key, &d.Expected, &d.Acceptance, &d.Order, &d.Period, &d.Invoice, &d.Version, &d.Event, &d.Hash, &d.Net, &d.VAT, &d.Amount, &d.ClientIssuer, &d.ClientSubject, &d.ClientIncarnation, &d.OperatorIssuer, &d.OperatorSubject, &d.OperatorClient, &d.OperatorIncarnation, &d.Evidence, &d.EvidenceHash, &d.Decided, &d.Expires, &d.ByShare, &d.approvedDelivery)
 	if d.ByShare {
 		d.Expires = time.Time{}
 	}
@@ -170,7 +173,10 @@ func (s *Foundation) persistWorkApprovalChecked(ctx context.Context, p Principal
 	if !opaqueRequestID.MatchString(input.Key) || !opaqueRequestID.MatchString(input.Acceptance) || !opaqueRequestID.MatchString(input.Order) || input.Expected < 0 || input.Expected == 1<<63-1 {
 		return workApprovalReceipt{}, errProposalConflict
 	}
-	tx, client, viewer, err := s.beginWorkRequest(ctx, p, id, s.approvalsReady)
+	ready := func(ctx context.Context) bool {
+		return s.approvalsReady(ctx) && (input.delivery == nil || input.delivery.Empty() || s.deliveryRecordReady(ctx))
+	}
+	tx, client, viewer, err := s.beginWorkRequest(ctx, p, id, ready)
 	if err != nil {
 		return workApprovalReceipt{}, err
 	}
@@ -180,10 +186,10 @@ func (s *Foundation) persistWorkApprovalChecked(ctx context.Context, p Principal
 		if err := requireWorkViewer(ctx, tx, viewer); err != nil {
 			return workApprovalReceipt{}, err
 		}
-		if saved.OperatorIssuer != p.issuer || saved.OperatorSubject != p.subject || saved.Expected != input.Expected || saved.Order != input.Order || saved.Acceptance != input.Acceptance || saved.EvidenceHash != input.EvidenceHash {
+		if saved.OperatorIssuer != p.issuer || saved.OperatorSubject != p.subject || saved.Expected != input.Expected || saved.Order != input.Order || saved.Acceptance != input.Acceptance || saved.EvidenceHash != input.EvidenceHash || !sameDeliveryApproval(saved.approvedDelivery, input.delivery) {
 			return workApprovalReceipt{}, errProposalConflict
 		}
-		return saved, s.finishWorkResponse(ctx, p, tx, s.approvalsReady, time.Time{}, viewer.Client, check)
+		return saved, s.finishWorkResponse(ctx, p, tx, ready, time.Time{}, viewer.Client, check)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return workApprovalReceipt{}, errTriageStorage
@@ -199,10 +205,14 @@ func (s *Foundation) persistWorkApprovalChecked(ctx context.Context, p Principal
 	if evidence.Acceptance != input.Acceptance || evidence.Order.ID != input.Order || hash != input.EvidenceHash || pointer.Generation != input.Expected {
 		return workApprovalReceipt{}, errProposalConflict
 	}
-	if !s.approvalsReady(ctx) || !time.Now().Before(p.expires) || ctx.Err() != nil {
+	if !ready(ctx) || !time.Now().Before(p.expires) || ctx.Err() != nil {
 		return workApprovalReceipt{}, ErrDenied
 	}
-	saved, err = insertWorkApproval(ctx, tx, evidence, data, hash, input.Key, input.Expected, false)
+	approved, err := s.approveDelivery(ctx, tx, id, client, input.delivery)
+	if err != nil {
+		return workApprovalReceipt{}, err
+	}
+	saved, err = insertWorkApproval(ctx, tx, evidence, data, hash, input.Key, input.Expected, false, approved)
 	if err != nil {
 		return workApprovalReceipt{}, err
 	}
@@ -214,15 +224,15 @@ func (s *Foundation) persistWorkApprovalChecked(ctx context.Context, p Principal
 	if err := moveWorkPointer(ctx, tx, id, client, saved.ID, pointer.Generation); err != nil {
 		return workApprovalReceipt{}, err
 	}
-	return saved, s.finishWorkResponse(ctx, p, tx, s.approvalsReady, saved.Expires, viewer.Client, check)
+	return saved, s.finishWorkResponse(ctx, p, tx, ready, saved.Expires, viewer.Client, check)
 }
 
-func insertWorkApproval(ctx context.Context, tx pgx.Tx, evidence workEvidence, data []byte, hash, key string, expected int64, byShare bool) (workApprovalReceipt, error) {
+func insertWorkApproval(ctx context.Context, tx pgx.Tx, evidence workEvidence, data []byte, hash, key string, expected int64, byShare bool, approved []byte) (workApprovalReceipt, error) {
 	f := evidence.Funding
 	row := tx.QueryRow(ctx, `WITH decision AS (SELECT clock_timestamp() AS at)
- INSERT INTO portal_work_approvals(id,request_id,client_id,submission_key,expected_generation,acceptance_id,order_id,charge_period,proposal_version,visibility_event,content_hash,net_minor,vat_minor,amount_minor,client_issuer,client_subject,client_incarnation,operator_issuer,operator_subject,operator_client,operator_incarnation,evidence,evidence_hash,decided_at,expires_at,shared_by)
- SELECT $1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,at,at+interval '168 hours',CASE WHEN $24 THEN $21::uuid END FROM decision RETURNING `+workApprovalColumns,
-		secret(), evidence.Request, evidence.Client, key, expected, evidence.Acceptance, evidence.Order.ID, f.Period, evidence.Proposal.Version, evidence.Event, evidence.Hash, f.NetMinor, f.VATMinor, f.GrossMinor, evidence.Acceptor.Issuer, evidence.Acceptor.Subject, evidence.Acceptor.Incarnation, evidence.Actor.Issuer, evidence.Actor.Subject, evidence.Actor.Client, evidence.Actor.Incarnation, data, hash, byShare)
+ INSERT INTO portal_work_approvals(id,request_id,client_id,submission_key,expected_generation,acceptance_id,order_id,charge_period,proposal_version,visibility_event,content_hash,net_minor,vat_minor,amount_minor,client_issuer,client_subject,client_incarnation,operator_issuer,operator_subject,operator_client,operator_incarnation,evidence,evidence_hash,decided_at,expires_at,shared_by,approved_delivery)
+ SELECT $1,$2,$3,$4,$5,$6,$7,NULLIF($8,''),$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,at,at+interval '168 hours',CASE WHEN $24 THEN $21::uuid END,$25 FROM decision RETURNING `+workApprovalColumns,
+		secret(), evidence.Request, evidence.Client, key, expected, evidence.Acceptance, evidence.Order.ID, f.Period, evidence.Proposal.Version, evidence.Event, evidence.Hash, f.NetMinor, f.VATMinor, f.GrossMinor, evidence.Acceptor.Issuer, evidence.Acceptor.Subject, evidence.Acceptor.Incarnation, evidence.Actor.Issuer, evidence.Actor.Subject, evidence.Actor.Client, evidence.Actor.Incarnation, data, hash, byShare, approved)
 	saved, err := scanWorkApproval(row)
 	if err != nil {
 		return workApprovalReceipt{}, classifyWriteError(err)
