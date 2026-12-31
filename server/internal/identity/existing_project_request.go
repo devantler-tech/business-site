@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words flyttet holde virke
+// cspell:words flyttet holde virke hoste
 
 import (
 	"net/http"
