@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words teknisk
+
 import (
 	"context"
 	"fmt"

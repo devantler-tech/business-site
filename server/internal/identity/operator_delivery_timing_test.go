@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words teknisk
+
 import (
 	"net/http"
 	"strings"
