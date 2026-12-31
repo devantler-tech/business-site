@@ -39,7 +39,7 @@
   <main id="main" tabindex="-1">
     <section class="hero-scene" aria-labelledby="hero-title">
       <div class="hero-art" aria-hidden="true">
-        <enhanced:img src="../../../../src/assets/matrix.png?w=640;1280;1920" alt="" sizes="100vw" fetchpriority="high" />
+        <enhanced:img src="../../../../src/assets/matrix.png?w=640;1280;1920" alt="" sizes="100vw" />
       </div>
       <div class="hero container">
         <div class="hero-copy">
@@ -49,25 +49,26 @@
           <div class="actions"><a class="button" href="#contact" {...track(statisticsEvents.contact, { location: "hero" })}>{t.primary}<span aria-hidden="true">↗</span></a><a class="text-link" href="#services">{t.secondary}<span aria-hidden="true">↓</span></a></div>
           <p class="availability"><span aria-hidden="true"></span>{t.availability}</p>
         </div>
-        <aside class="developer" aria-labelledby="developer-name">
-          <figure>
-            <enhanced:img src="../../../../src/assets/profile.jpg?w=224;320;600" alt="Nikolai Emil Damm" sizes="(max-width: 760px) 112px, 320px" />
-            <figcaption><h2 id="developer-name">Nikolai Emil Damm</h2><p>{t.developerRole}</p></figcaption>
-          </figure>
-          <p class="developer-note">{t.developerNote}</p>
-          <a class="text-link" href={`${home}about/`}>{t.profile}</a>
-        </aside>
+        <!-- The portrait lies over a corner of the film and makes room while it plays. -->
+        <div class="stage">
+          <FilmStage locale={data.locale} />
+          <aside class="developer" aria-labelledby="developer-name">
+            <enhanced:img src="../../../../src/assets/profile.jpg?w=132;264;396" alt="Nikolai Emil Damm" sizes="132px" />
+            <div>
+              <h2 id="developer-name">Nikolai Emil Damm</h2><p>{t.developerRole}</p>
+              <p class="developer-note">{t.developerNote}</p>
+              <a class="text-link" href={`${home}about/`}>{t.profile}</a>
+            </div>
+          </aside>
+        </div>
       </div>
     </section>
-    {#if t.film}
-      <!-- The film and the three steps tell the same story, so it can be watched or read. -->
-      <section id="process" class="section container process" aria-labelledby="process-title">
-        <div class="section-heading"><h2 id="process-title">{t.film.title}</h2><p>{t.film.text}</p></div>
-        <FilmStage locale={data.locale} />
-        <h3 class="steps-title">{t.processTitle}</h3>
-        <ol>{#each t.steps as step}<li><h4>{step.title}</h4><p>{step.text}</p></li>{/each}</ol>
-      </section>
-    {/if}
+    <!-- The film and the three steps tell the same story, so it can be watched or read. -->
+    <section id="process" class="section container process" aria-labelledby="process-title">
+      <div class="section-heading"><h2 id="process-title">{t.film.title}</h2><p>{t.film.text}</p></div>
+      <ol>{#each t.steps as step}<li><h3>{step.title}</h3><p>{step.text}</p></li>{/each}</ol>
+      <p class="film-note">{t.film.note}</p>
+    </section>
     <div class="promise container"><ul>{#each t.promise as item}<li>{item}</li>{/each}</ul></div>
     <section id="quality" data-client-quality data-engineering-quality class="quality container" aria-labelledby="quality-title">
       <div class="section-heading"><p class="eyebrow">{t.qualityEyebrow}</p><h2 id="quality-title">{t.qualityTitle}</h2><p>{t.qualityIntro}</p></div>
@@ -115,6 +116,7 @@
             <p>{paragraph}</p>
           {/each}
           <p class="hosting-location" data-hosting-location>{t.hostingLocation}</p>
+          {#if t.hostingOffer}<p data-hosting-offer>{t.hostingOffer.text} <a href={`${home}hosting/`}>{t.hostingOffer.link}</a></p>{/if}
         </div>
         <div><h3>{t.fitTitle}</h3><p>{t.fitText}</p></div>
       </div>
@@ -138,12 +140,6 @@
         <div id="products" class="portfolio-bridge"><p>{t.portfolioBridge}</p><a class="text-link" href={`${home}projects/`}>{t.portfolioLink}<span aria-hidden="true">↗</span></a></div>
       </div>
     </section>
-    {#if !t.film}
-      <section id="process" class="section container process" aria-labelledby="process-title">
-        <div class="section-heading"><h2 id="process-title">{t.processTitle}</h2></div>
-        <ol>{#each t.steps as step}<li><h3>{step.title}</h3><p>{step.text}</p></li>{/each}</ol>
-      </section>
-    {/if}
     {#if data.faq}
       <section id="faq" class="section container faq" aria-labelledby="faq-title">
         <div class="section-heading"><h2 id="faq-title">{data.faq.title}</h2></div>
@@ -181,9 +177,9 @@
   .hero-art { position: absolute; inset: 0; z-index: -2; opacity: var(--art-opacity); }
   .hero-art :global(img) { width: 100%; height: 100%; object-fit: cover; }
   .hero-scene::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, var(--hero-shield) 10%, transparent 90%), linear-gradient(0deg, var(--canvas), transparent 30%); }
-  .hero { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 5rem; padding-block: 4.5rem 3.5rem; align-items: center; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 3.5rem; padding-block: 4rem 3rem; align-items: center; }
   .eyebrow { font-size: .8rem; font-weight: 600; color: var(--accent); margin-bottom: 1.2rem; }
-  h1 { font-size: clamp(2.7rem, 4.5vw, 4.15rem); line-height: 1.09; }
+  h1 { font-size: clamp(2.3rem, 3.2vw, 2.85rem); line-height: 1.1; }
   h1 span { display: block; }
   .hero > * { min-width: 0; }
   .hero-intro { max-width: 550px; font-size: 1.1rem; margin-top: 1.6rem; }
@@ -194,15 +190,16 @@
   .text-link:hover { text-decoration: underline; }
   .availability { display: flex; align-items: center; gap: .6rem; font-size: .8rem; margin-top: 1.25rem; }
   .availability span { width: 6px; height: 6px; background: var(--accent); border-radius: 50%; }
-  .developer { max-width: 320px; justify-self: center; }
-  .developer figure { margin: 0; }
-  .developer :global(img) { display: block; width: 100%; height: auto; aspect-ratio: 5 / 6; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; }
-  .developer figcaption { margin-top: 1rem; }
-  .developer h2 { font-size: 1.15rem; }
-  .developer figcaption p { font-size: .75rem; margin-top: .35rem; }
-  .developer-note { font-size: .85rem; margin-top: 1rem; }
+  /* On a wide window the film reaches past the text column, up to the edge of the window. */
+  .stage { --overlap: 5.5rem; margin-inline-end: calc(-1 * clamp(0rem, 50vw - 580px - 2.5rem, 8rem)); }
+  .developer { position: relative; display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 1.1rem; align-items: start; margin: calc(-1 * var(--overlap)) 0 0 -2.2rem; pointer-events: none; }
+  .developer :global(img) { display: block; box-sizing: content-box; width: 132px; height: auto; aspect-ratio: 5 / 6; object-fit: cover; border: 5px solid var(--canvas); border-radius: 18px; transform-origin: 100% 100%; transition: transform .5s cubic-bezier(.3, .7, .2, 1); }
+  .stage :global(.film.playing + .developer img) { transform: scale(.46); }
+  .developer > div { margin: calc(var(--overlap) + .9rem) 0 0 10px; pointer-events: auto; }
+  .developer h2 { font-size: 1.1rem; }
   /* This small text lies on the background picture, where the muted colour is too faint. */
-  .developer figcaption p, .developer-note { color: var(--ink); }
+  .developer p { font-size: .8rem; margin-top: .25rem; color: var(--ink); }
+  .developer .text-link { font-size: .85rem; }
   .promise ul { display: flex; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.5rem; margin: 0; border-radius: 16px; background: var(--paper); list-style: none; font-size: .85rem; color: var(--muted); }
   .section { padding-block: 5rem; }
   .section-heading { max-width: 730px; margin-bottom: 2.5rem; }
@@ -259,10 +256,10 @@
   .portfolio-bridge p { max-width: 650px; font-size: .9rem; }
   .portfolio-bridge a { flex-shrink: 0; }
   .process ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3rem; list-style: none; counter-reset: steps; margin: 0; padding: 0; }
-  .steps-title { margin-block: 2.5rem 1.25rem; font-size: 1.35rem; }
+  .film-note { margin-top: 2rem; font-size: .8rem; }
   .process li { counter-increment: steps; }
   .process li::before { content: counter(steps); display: block; color: var(--accent); font-weight: 600; margin-bottom: .5rem; }
-  .process li :is(h3, h4) { margin: 0; font-size: 1.05rem; font-weight: 600; }
+  .process li h3 { margin: 0; font-size: 1.05rem; font-weight: 600; }
   .process li p { font-size: .9rem; margin-top: .5rem; }
   .faq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem 3rem; }
   .faq h3 { font-size: 1.1rem; }
@@ -278,13 +275,22 @@
   .client-access { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 2rem; max-width: 700px; margin-top: 2rem; padding: 1.25rem 1.5rem; border-radius: 16px; background: var(--card); }
   .client-access h3 { font-size: 1.1rem; }
   .client-access p { margin-top: .4rem; font-size: .9rem; }
-  @media (max-width: 1050px) { .hero { gap: 2rem; } .offers { gap: .75rem; } .offer { padding: 1.2rem; } }
+  @media (prefers-reduced-motion: reduce) { .developer :global(img) { transition: none; } }
+  @media (max-width: 1050px) { .hero { gap: 2.5rem; } .developer { margin-left: -1rem; } .offers { gap: .75rem; } .offer { padding: 1.2rem; } }
+  /* Too narrow for two columns: the film stands between the headline and the description, and all of it fits
+     the first screen of a phone. The name beside the portrait takes over from the greeting. */
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 1.25rem 2rem; reading-flow: grid-order; }
+    .hero-copy { display: contents; }
+    .stage { order: 1; margin-block-start: 1rem; }
+    .hero-intro, .actions, .availability { order: 2; }
+    .hero .eyebrow, .developer-note, .developer .text-link { display: none; }
+  }
   @media (max-width: 760px) {
-    .hero { grid-template-columns: 1fr; gap: 2rem; padding-block: 2rem; }
     .hero-scene::before { background: linear-gradient(90deg, var(--hero-shield), transparent 170%), linear-gradient(0deg, var(--canvas), transparent 35%); }
-    .developer { width: 100%; max-width: 540px; }
-    .developer figure { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 1rem; align-items: center; }
-    .developer figcaption { margin-top: 0; }
+    .stage { --overlap: 4rem; }
+    .developer { grid-template-columns: 104px minmax(0, 1fr); }
+    .developer :global(img) { width: 104px; }
     h1 { font-size: clamp(2.2rem, 8vw, 3.4rem); }
     .promise ul { flex-direction: column; gap: .5rem; }
     .section { padding-block: 3rem; }
@@ -296,5 +302,7 @@
     .scope-notes { margin-top: 2rem; }
     .contact-band { padding-block: 3rem; }
   }
+  /* On the smallest phones the portrait stays below the film's button. */
+  @media (max-width: 380px) { .stage { --overlap: .75rem; } .stage :global(.film.playing + .developer img) { transform: none; } }
   @media (max-width: 520px) { .work-example { grid-template-columns: minmax(0, 1fr) 96px; gap: 0 1rem; } .work-example h3 { font-size: 1.1rem; } .work-preview > span { font-size: .7rem; } }
 </style>

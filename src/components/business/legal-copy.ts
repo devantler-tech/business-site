@@ -43,7 +43,7 @@ export function latestPrivacyUpdateLabel (locale: Locale, initial: string, ...vi
 }
 /** The terms' own date. MERGE STEP: the day the changed terms are published. */
 export const termsUpdated = { en: 'Last updated 27 December 2026.', da: 'Senest opdateret 27. december 2026.' } as const
-const portalPrivacyPublished = '2026-12-27'
+const portalPrivacyPublished = '2026-12-31'
 const statisticsPrivacyPublished = '2026-12-20'
 
 function privacyUpdateLabel (locale: Locale, portal: boolean, hosting: boolean, statistics: boolean): string {
@@ -182,8 +182,8 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
         ? [{
             title: 'Portal support',
             blocks: [
-              'If you ask me for help with the portal, I record your request. When instructions or demo data are insufficient, I may use a read-only view to check your workspace’s access status, contact setup and request status.',
-              'My legal basis is my legitimate interest in resolving reported portal problems and checking that support access is appropriate (GDPR Article 6(1)(f)). I record who opened the view, when, the case reference and the account involved. The daily cleanup deletes support access logs once they reach 90 days. You can object using the contact details under Your rights below.'
+              'Until 31 December 2026, I could open a read-only view of your workspace’s status when you asked me for help. That view no longer exists.',
+              'A log of earlier views remains for up to 90 days. It shows who opened the view, when, the case reference and the account involved. I keep it because I have a legitimate interest in checking that the access was appropriate (GDPR Article 6(1)(f)). The daily cleanup deletes entries older than 90 days. You can object using the contact details under Your rights below.'
             ]
           }]
         : []),
@@ -318,8 +318,8 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
         ? [{
             title: 'Support i kundeportalen',
             blocks: [
-              'Når du beder mig om hjælp til portalen, dokumenterer jeg din henvendelse. Hvis en vejledning eller demodata ikke er nok, kan jeg se status for adgang, kontaktoplysninger og forespørgsler i dit arbejdsområde. Visningen giver kun læseadgang.',
-              'Behandlingsgrundlaget er min berettigede interesse i at løse de portalproblemer, du melder, og kontrollere adgangen (artikel 6, stk. 1, litra f). Jeg registrerer, hvem der åbnede visningen, tidspunktet, sagens reference og den konto, sagen gælder. Adgangsloggen slettes ved den daglige oprydning, når den er 90 dage gammel. Du kan gøre indsigelse som beskrevet under Dine rettigheder nedenfor.'
+              'Indtil den 31. december 2026 kunne jeg åbne en visning af status for dit arbejdsområde, når du bad mig om hjælp. Visningen gav kun læseadgang og findes ikke længere.',
+              'En log over tidligere visninger findes i op til 90 dage. Den viser, hvem der åbnede visningen, hvornår, hvilken sag det gjaldt, og hvilken konto det drejede sig om. Jeg gemmer loggen på grund af min berettigede interesse i at kontrollere, om adgangen var berettiget (artikel 6, stk. 1, litra f). Den daglige oprydning sletter oplysningerne, når de er mere end 90 dage gamle. Du kan gøre indsigelse som beskrevet under Dine rettigheder nedenfor.'
             ]
           }]
         : []),

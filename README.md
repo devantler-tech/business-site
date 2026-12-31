@@ -20,7 +20,8 @@ See the [Svelte-only decision](docs/adr/0027-svelte-only-public-build.md).
 
 ## Run the site locally
 
-Install Git, Bash, Node 24, npm 11 and `jq` (the build runs JSON-based fixture checks).
+Install Git, Bash, Node 26 (26.15.1 or later), npm 11 and `jq` for the build's JSON-based
+fixture checks. CI uses the Node version pinned in [`.node-version`](.node-version).
 From the directory where you want your checkout:
 
 ```sh
@@ -60,15 +61,18 @@ canonical repository contract. Backend contributors must also follow the
 
 ## How a change goes live
 
-CI builds, tests and signs the runtime on every push to `main`. With
+On a push to `main`, CI can reuse both images checked by the merge queue for the exact
+same commit and workflow. Missing evidence or a repeated queue run means full testing.
+Main exercises both images again and publishes and signs the production image. With
 `RUNTIME_AUTO_RELEASE_ENABLED=true`, the [automatic release](.github/workflows/auto-release-runtime.yaml)
-checks every ten minutes for a new `feat` or `fix`. It waits for the newest commit to pass CI.
-One version can include several merges. The [publisher](.github/workflows/publish-runtime.yaml)
+looks for a new `feat` or `fix` every ten minutes and needs a successful run of main CI.
+Once admitted, the checked commit can ship even if another change merges.
+The [publisher](.github/workflows/publish-runtime.yaml)
 verifies the image and hands it to the platform. Server and portal changes get a signed-in
 check against that version.
 
 Automatic starts are off by default. Set `RUNTIME_RELEASE_PAUSED=true` to pause them and
-`false` to resume. The next check catches up after a pause or the nightly backup.
+`false` to resume. The next check catches up after a pause.
 [Manual releases](.github/workflows/release-runtime.yaml) remain available either way.
 Both paths require `RUNTIME_PUBLICATION_ENABLED=true`. See the
 [release guide](docs/README.md#when-a-release-gets-stuck) and

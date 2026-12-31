@@ -31,35 +31,37 @@
   <div class="screen">
     <picture>
       <source media={computer} srcset={film.widePoster} width="1920" height="1080" />
-      <img src={film.tallPoster} width="1080" height="1350" alt="" loading="lazy" />
+      <img src={film.tallPoster} width="1080" height="1350" alt="" fetchpriority="high" />
     </picture>
-    <!-- The film has no sound. Its label and the steps below it say what it shows. -->
-    <video muted loop playsinline controls preload="none" aria-label={t.label}>
+    <!-- The film has no sound. Its label and the steps further down say what it shows. -->
+    <video muted playsinline controls preload="none" aria-label={t.label}>
       <source media={computer} src={film.wideAv1} type={av1} />
       <source media={computer} src={film.wide} type="video/mp4" />
       <source src={film.tallAv1} type={av1} />
       <source src={film.tall} type="video/mp4" />
     </video>
-    <button type="button" hidden aria-label={t.play} data-play={t.play} data-pause={t.pause}>
+    <button type="button" hidden data-watch={t.watch} data-play={t.play} data-pause={t.pause}>
       <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path class="play" d="M8 5.5v13l10.5-6.5z" /><path class="pause" d="M7 5.5h3.5v13H7zM13.5 5.5H17v13h-3.5z" /></svg>
+      <span>{t.watch}</span>
     </button>
   </div>
-  <figcaption>{t.note}</figcaption>
 </figure>
 
 <style>
   .film { margin: 0; }
-  .screen { position: relative; aspect-ratio: 16 / 9; border-radius: 24px; background: #0a130e; overflow: hidden; box-shadow: 0 40px 80px -40px #00000080; }
+  .screen { position: relative; aspect-ratio: 16 / 9; border-radius: var(--film-corners, 20px); background: #0a130e; overflow: hidden; box-shadow: 0 40px 70px -45px #000000b3; }
   picture, img, video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
-  /* The picture stays in front of an empty player until the first moving image is there. */
-  .film:global(.scripted) video { opacity: 0; transition: opacity .4s ease-out; }
+  /* The still picture is the film's first image, and its last seconds return to it. So nothing jumps at either end. */
+  .film:global(.scripted) video { opacity: 0; cursor: pointer; }
   .film:global(.started) video { opacity: 1; }
-  button { position: absolute; inset: auto 1.1rem 1.1rem auto; display: grid; place-items: center; inline-size: 48px; block-size: 48px; border: 1px solid #ffffff4d; border-radius: 50%; background: #0a130ecc; color: #fff; cursor: pointer; }
+  button { position: absolute; inset: auto 1rem 1rem auto; display: flex; align-items: center; justify-content: center; gap: .5rem; min-inline-size: 48px; min-block-size: 48px; padding: 0 1.2rem 0 .9rem; border: 1px solid #ffffff4d; border-radius: 24px; background: #0a130ee6; color: #fff; font: inherit; font-size: .88rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  /* The words invite before the first start. Afterwards the symbol is enough, and a screen reader still hears them. */
+  .film:global(:is(.playing, .started)) button { padding: 0; }
+  .film:global(:is(.playing, .started)) span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   button[hidden] { display: none; }
   button:hover { background: #146a34; }
   button:focus-visible { outline: 3px solid #39ff14; outline-offset: 3px; }
   .pause, .film:global(.playing) .play { display: none; }
   .film:global(.playing) .pause { display: inline; }
-  figcaption { margin-top: .9rem; font-size: .8rem; color: var(--muted); }
-  @media (max-width: 640px) { .screen { aspect-ratio: 4 / 5; border-radius: 18px; } }
+  @media (max-width: 640px) { .screen { aspect-ratio: 4 / 5; } }
 </style>

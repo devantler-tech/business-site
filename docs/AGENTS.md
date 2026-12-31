@@ -6,8 +6,8 @@ The root [`AGENTS.md`](../AGENTS.md) governs the application, build and publicat
 
 ## Build and validate
 
-Run these before opening a site PR, from the repository root, as
-CI runs them (Node 24 with npm 11).
+Run these from the repository root before opening a site PR. Use the Node 26 version
+pinned in [`.node-version`](../.node-version) and npm 11, as CI does.
 
 | Check                                                                      | Command                                                                   |
 |----------------------------------------------------------------------------|---------------------------------------------------------------------------|
@@ -38,12 +38,10 @@ Application paths below are relative to the repository root.
   getting; cut filler and repetition.
 - **Describe what is true now.** State current behaviour and rationale; do not narrate history or
   migrations. Dated records such as ADRs, and migration steps users still need, are exempt.
-- **Blog posts are a product.** Follow the README's *Blog editorial standard*: evidence first, an
-  outside reader's problem, verified outcomes, a clear next step, and one experiment issue per
-  substantive publication or refresh. Never invent users, numbers or first-person experience.
+- Follow the [Blog editorial standard](README.md#blog-editorial-standard). Never invent users, numbers or first-person experience.
 - **Unreleased content ships latent** behind a default-off server-only Svelte flag (README → *Feature flags*),
   and each release flag is removed once its content is live.
 - **Never hand-edit generated output**, and never edit a blog post during a project-description sync.
 
-The site's recurring maintenance tasks (CI doctor, site QA, content sync, blog stewardship and their
-cursors) live in the monorepo's [business-site product card](https://github.com/devantler-tech/monorepo/blob/main/.claude/skills/products/business-site/SKILL.md).
+Use the [business-site product card](https://github.com/devantler-tech/monorepo/blob/main/.claude/skills/products/business-site/SKILL.md)
+for maintenance and portal safety. See [Content boundaries](../AGENTS.md#content-boundaries) for the private publishing guides.

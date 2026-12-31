@@ -18,7 +18,7 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 	for _, page := range []struct {
 		path, active, current, heading, detail string
 	}{
-		{"/", "/operator", "page", "Operator workspace", "Workspaces"},
+		{"/", "/operator", "page", "Overview", "Workspaces"},
 		{"/operator/customers", "/operator/customers", "page", "Arbejdsområder", "Aktive arbejdsområder"},
 		{"/operator/invitations/new", "/operator/customers", "location", "Invite a customer", `aria-describedby="invite-workspace-help"`},
 		{"/operator/audit", "/operator/audit", "page", "Revisionslog", "Vis alle hændelser"},
@@ -33,8 +33,8 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 		}
 		for _, fragment := range []string{
 			`class="operator-navigation"`,
-			`aria-controls="operator-menu-links" aria-expanded="false" hidden`,
-			`id="operator-menu-links">`,
+			`aria-controls="workspace-menu">Menu</summary>`,
+			`id="workspace-menu">`,
 			`href="/portal` + page.active + "?lang=" + lang + `" aria-current="` + page.current + `"`,
 			`action="/portal/logout?lang=` + lang + `"`,
 			page.detail,
@@ -43,6 +43,7 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 				t.Errorf("%s missing %q", page.path, fragment)
 			}
 		}
+		checkWorkspaceMenu(t, body, lang, true)
 		if page.path == "/operator/audit" {
 			all := auditPageLink(t, body, "Vis alle hændelser")
 			status, activity, _ := b.request("GET", all, nil, "")

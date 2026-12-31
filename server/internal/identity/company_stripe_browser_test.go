@@ -502,10 +502,11 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	lateMonth := firstMonth.AddDate(0, 1, 0)
 	next := lateMonth.AddDate(0, 1, 0)
 	now = next.Add(-30 * time.Minute)
-	page := mustPage(t, b, receipt+"?lang=en")
+	page := mustPage(t, b, receipt+"?lang=en&end=hosting")
+	addonReview := mustPage(t, b, receipt+"?lang=en&end=pace-slow")
 	originalLastMonth := monthPeriod(lateMonth)
 	if !strings.Contains(page, "Hosting and monthly add-ons run through "+originalLastMonth) ||
-		!strings.Contains(page, "End this add-on after "+originalLastMonth) {
+		!strings.Contains(addonReview, "End this add-on after "+originalLastMonth) {
 		t.Fatal("the company cancellation review did not use Stripe's UTC renewal month")
 	}
 	now = next.Add(time.Hour)
@@ -535,14 +536,14 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	}
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "medium", monthPeriod(next))
 	now = next.AddDate(0, 1, 0).Add(-30 * time.Minute)
-	page = mustPage(t, b, receipt+"?lang=en")
+	page = mustPage(t, b, receipt+"?lang=en&end=hosting")
 	lastMonth := monthPeriod(next)
 	if !strings.Contains(page, "Hosting and monthly add-ons run through "+lastMonth) {
 		t.Fatal("the company cancellation review after the Pace change did not use Stripe's UTC renewal month")
 	}
 	action("/portal/company/leave?lang=en", url.Values{"csrf_token": {b.csrf(receipt)}})
 	detail := "/portal/operator/requests/" + request
-	end := workNativeForm(t, mustPage(t, b, detail+"?lang=en"), "order-end")
+	end := workNativeForm(t, mustPage(t, b, detail+"?lang=en&end=hosting&last_month="+monthPeriod(next.AddDate(0, 1, 0))), "order-end")
 	// The customer ends earlier while Stripe is accepting the operator's notice.
 	end.Set("last_month", monthPeriod(next.AddDate(0, 1, 0)))
 	duringNotice = func() {
@@ -554,6 +555,15 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	after := next.AddDate(0, 1, 0)
 	if !cancelledAt.Equal(after) {
 		t.Fatal("the test subscription did not end at the last month's renewal")
+	}
+	var confirmed time.Time
+	var mayRewrite bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT has_column_privilege(current_user,
+ 'portal_company_stripe_checkouts','cancel_at','UPDATE')`).Scan(&mayRewrite); err != nil || mayRewrite {
+		t.Fatalf("the old runtime refuses extra checkout grants: %v", err)
+	}
+	if err := b.pool.QueryRow(t.Context(), "SELECT cancel_at FROM portal_company_stripe_checkouts WHERE subscription_id=$1", subscriptionID).Scan(&confirmed); err != nil || !confirmed.Equal(after) {
+		t.Fatalf("missing the last confirmed renewal: %v, %v", confirmed, err)
 	}
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "medium", lastMonth)
 	assertProjectRenewal(t, b, operatorWorkspace, order, after)
@@ -618,7 +628,7 @@ func companyAddonRemovalRetry(t *testing.T, notice bool) {
 	})
 	request, action := placeCompanyFixtureOrder(t, b, "Company add-on retry", "0", "125", "pace-slow:1:500")
 	receipt := "/portal/requests/" + request
-	end := workNativeForm(t, mustPage(t, b, receipt+"?lang=en"), "addon-end")
+	end := workNativeForm(t, mustPage(t, b, receipt+"?lang=en&end=pace-slow"), "addon-end")
 	end.Set("confirmation", "yes")
 	event := `{"id":"evt_company_addon_retry","type":"checkout.session.completed","livemode":false,"data":{"object":{
 "id":"` + session + `","mode":"subscription","livemode":false,"currency":"dkk","client_reference_id":"` + end.Get("order") + `",

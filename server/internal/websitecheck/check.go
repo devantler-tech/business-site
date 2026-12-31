@@ -49,9 +49,14 @@ func ValidAddress(raw string) bool {
 
 // Check requests a public website directly. Each check has its own transport.
 func Check(ctx context.Context, raw string) Result {
+	return WithTransport(ctx, raw, publicTransport())
+}
+
+func publicTransport() *http.Transport { return publicNetwork().transport() }
+
+func publicNetwork() network {
 	dialer := net.Dialer{Timeout: time.Second}
-	n := network{lookup: net.DefaultResolver.LookupNetIP, dial: dialer.DialContext}
-	return WithTransport(ctx, raw, n.transport())
+	return network{lookup: net.DefaultResolver.LookupNetIP, dial: dialer.DialContext}
 }
 
 // WithTransport applies the same check to a supplied transport. The worker uses
@@ -60,37 +65,44 @@ func WithTransport(ctx context.Context, raw string, rt http.RoundTripper) Result
 	if ctx.Err() != nil || rt == nil || !ValidAddress(raw) {
 		return Unchecked
 	}
+	response, result := fetch(ctx, raw, rt, func(next *http.Request, via []*http.Request) error {
+		target := *next.URL
+		target.Fragment, target.RawFragment = "", "" // A place on the page is never sent.
+		if len(via) > 3 || !ValidAddress(target.String()) || !strings.EqualFold(next.URL.Hostname(), via[0].URL.Hostname()) {
+			return http.ErrUseLastResponse
+		}
+		return nil
+	})
+	if result == Answered && response.StatusCode/100 != 2 {
+		return Failed
+	}
+	return result
+}
+
+// fetch returns the last response with its body read and closed. There is none
+// unless the result is Answered.
+func fetch(ctx context.Context, raw string, rt http.RoundTripper, redirect func(*http.Request, []*http.Request) error) (*http.Response, Result) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if err != nil {
-		return Unchecked
+		return nil, Unchecked
 	}
-	client := http.Client{
-		Transport: rt, Timeout: 5 * time.Second,
-		CheckRedirect: func(next *http.Request, via []*http.Request) error {
-			target := *next.URL
-			target.Fragment, target.RawFragment = "", "" // A place on the page is never sent.
-			if len(via) > 3 || !ValidAddress(target.String()) || !strings.EqualFold(next.URL.Hostname(), req.URL.Hostname()) {
-				return http.ErrUseLastResponse
-			}
-			return nil
-		},
-	}
+	client := http.Client{Transport: rt, Timeout: 5 * time.Second, CheckRedirect: redirect}
 	response, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil || errors.Is(err, errUnchecked) {
-			return Unchecked
+			return nil, Unchecked
 		}
-		return Failed
+		return nil, Failed
 	}
 	_, readErr := io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
 	closeErr := response.Body.Close()
 	if ctx.Err() != nil {
-		return Unchecked
+		return nil, Unchecked
 	}
-	if readErr != nil || closeErr != nil || response.StatusCode/100 != 2 {
-		return Failed
+	if readErr != nil || closeErr != nil {
+		return nil, Failed
 	}
-	return Answered
+	return response, Answered
 }
 
 type network struct {
@@ -122,10 +134,7 @@ func (n network) connect(ctx context.Context, protocol, destination string) (net
 	defer cancel()
 	answers, err := n.lookup(ctx, "ip", host+".")
 	if err != nil {
-		// Go also sets IsNotFound when the name exists but has no A or AAAA
-		// records. Visitors cannot reach the website in either case.
-		var dns *net.DNSError
-		if errors.As(err, &dns) && dns.IsNotFound && !dns.IsTimeout && !dns.IsTemporary {
+		if noAddress(err) {
 			return nil, err
 		}
 		return nil, errUnchecked
@@ -155,4 +164,12 @@ func (n network) connect(ctx context.Context, protocol, destination string) (net
 		return conn, nil
 	}
 	return nil, errors.New("website did not answer")
+}
+
+// noAddress says that DNS answered and the name has no address. Go also sets
+// IsNotFound when the name exists but has no A or AAAA records. Visitors cannot
+// reach the website in either case.
+func noAddress(err error) bool {
+	var dns *net.DNSError
+	return errors.As(err, &dns) && dns.IsNotFound && !dns.IsTimeout && !dns.IsTemporary
 }

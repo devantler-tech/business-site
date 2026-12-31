@@ -553,6 +553,8 @@ func (b *browser) writeNews(w http.ResponseWriter, r *http.Request, status int, 
 		return
 	}
 	page := b.newsFrame(r, id)
+	page.ClientTasks = b.clientTasks(ctx, "requests")
+	page.ClientTasks.Current = "location"
 	page.Pictures = b.visible("/portal/news/" + site.Address + "/")
 	if page.Posts, err = readNewsPosts(ctx, b.foundation.pool, id, client, site.Languages); err != nil {
 		b.triageError(w, r, err)

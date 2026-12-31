@@ -170,12 +170,12 @@ func TestOrderShowsACompletedProject(t *testing.T) {
  SELECT id,'https://fixture.invalid','fixture-operator' FROM portal_orders`); err != nil {
 		t.Fatal(err)
 	}
-	for lang, label := range map[string]string{"en": "Project completed", "da": "Projekt afsluttet"} {
+	for lang, label := range map[string]string{"en": "Delivered, hosting runs", "da": "Leveret, hosting kører"} {
 		assertRequestListStage(t, b, lang, label)
 		for _, path := range []string{"/portal/", "/portal/requests/" + proposalRequestID} {
 			page := mustPage(t, b, path+"?lang="+lang)
 			if !strings.Contains(page, label) || strings.Contains(page, "Order recorded") || strings.Contains(page, "Bestilling registreret") {
-				t.Errorf("%s in %s does not say that the project is completed", path, lang)
+				t.Errorf("%s in %s does not show delivery with running hosting", path, lang)
 			}
 		}
 	}

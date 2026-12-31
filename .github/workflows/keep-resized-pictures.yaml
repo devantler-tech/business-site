@@ -1,0 +1,86 @@
+---
+name: Keep the resized pictures
+
+# Pull requests and the merge queue read a cache only from main or from themselves. On main, CI uses the
+# results of the queue and never packages the website, so nothing was saved there. Each queue run then
+# resized every picture again and came close to its ten minutes (#2186). This run saves them once for
+# each change of the pictures or the tools, and otherwise ends in seconds.
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: keep-resized-pictures
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  look:
+    if: ${{ github.repository == 'devantler-tech/business-site' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      saved: ${{ steps.saved.outputs.cache-hit }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for the pictures of this commit
+        id: saved
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          lookup-only: true
+          # The folders and the key are those of test-production-runtime in ci.yaml. A test compares them.
+          # cspell:words vite
+          path: &folders |
+            node_modules/.cache/content-images
+            web/node_modules/.cache/imagetools
+          key: &key resized-pictures-${{ hashFiles('package-lock.json', 'web/package-lock.json') }}-${{ hashFiles('src/assets/**', 'src/data/build-content.mjs', 'web/vite.config.ts') }}
+
+  keep:
+    needs: look
+    if: ${{ needs.look.outputs.saved != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      LC_ALL: C
+      GOTOOLCHAIN: local
+    steps:
+      - name: Checkout complete source history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: |
+            server/go.sum
+            scripts/package-runtime.sh
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci && npm --prefix web ci
+      - name: Build every version of the website, which resizes its pictures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/package-runtime.sh --release --production-template
+      - name: Save the pictures for pull requests and the merge queue
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *folders
+          key: *key

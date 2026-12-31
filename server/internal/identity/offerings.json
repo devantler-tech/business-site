@@ -112,7 +112,7 @@
       "monthly": 500,
       "paceText": {
         "en": {
-          "title": "A web service",
+          "title": "An integration",
           "description": "Connect a process or let two systems exchange useful information.",
           "includes": [
             "One bounded automation or connection",
@@ -123,7 +123,7 @@
           "boundary": "The proposal sets the scope of integrations and processing and describes charges for external subscriptions and APIs."
         },
         "da": {
-          "title": "En webservice",
+          "title": "En integration",
           "description": "Forbind en proces, eller lad to systemer udveksle nyttig information.",
           "includes": [
             "Én afgrænset automatisering eller forbindelse",
@@ -136,7 +136,7 @@
       },
       "text": {
         "en": {
-          "title": "A web service",
+          "title": "An integration",
           "description": "Connect a process or let two systems exchange useful information.",
           "includes": [
             "One bounded automation or connection",
@@ -147,7 +147,7 @@
           "boundary": "External subscriptions, API charges, extra integrations and high-volume processing are not included in the fixed price."
         },
         "da": {
-          "title": "En webservice",
+          "title": "En integration",
           "description": "Forbind en proces, eller lad to systemer udveksle nyttig information.",
           "includes": [
             "Én afgrænset automatisering eller forbindelse",

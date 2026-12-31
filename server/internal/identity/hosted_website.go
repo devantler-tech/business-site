@@ -20,13 +20,21 @@ func (s *Foundation) websiteReady(ctx context.Context) bool {
 	return err == nil && on && s.operatorProjectProgressReady(ctx) && ctx.Err() == nil
 }
 
+func (s *Foundation) applicationReachabilityEnabled(ctx context.Context, product string) bool {
+	if s.flags == nil || (product != "website" && product != "app" && product != "service") {
+		return false
+	}
+	on, err := s.flags.BooleanValue(ctx, "portal-hosted-application-reachability", false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && on && ctx.Err() == nil
+}
+
 // Use the same last billed month as the project's Pace queue. An operator
 // finishing a request is separate from the end of monthly hosting.
 const liveHostedProject = currentlyBilling + `
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings s WHERE s.workspace_id=o.client_id AND s.closed_at IS NOT NULL)`
 
 func (b *browser) submitHostedWebsite(w http.ResponseWriter, r *http.Request) {
-	if b.practice || !b.foundation.websiteReady(r.Context()) {
+	if !b.foundation.websiteReady(r.Context()) {
 		http.NotFound(w, r)
 		return
 	}

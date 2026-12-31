@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"encoding/json"
 	"mime"
 	"net/http"
 
@@ -13,10 +14,16 @@ const workerAPIRoot = "/work/v1"
 
 // LinkWorkers installs the public worker registrations before serving requests.
 func (s *Foundation) LinkWorkers(raw string) error {
+	return s.LinkWorkerPolicy(raw, "")
+}
+
+// LinkWorkerPolicy keeps the release system's optional public key separate
+// from every worker key. It cannot grant access to the worker API.
+func (s *Foundation) LinkWorkerPolicy(raw, proofKey string) error {
 	if s == nil || s.broker == nil || s.workers != nil || raw == "" {
 		return ErrDenied
 	}
-	workers, err := parseWorkers(s.broker.issuer, s.broker.clientID, raw)
+	workers, err := parseWorkerPolicy(s.broker.issuer, s.broker.clientID, raw, proofKey)
 	if err != nil {
 		return err
 	}
@@ -65,6 +72,7 @@ func (b *browser) workerCall(ctx context.Context, action string) (Principal, wor
 }
 
 type workerLeaseView = workerapi.Lease
+type suggestionTask = workerapi.SuggestionTask
 
 // workerLeaseResponse exposes an explicit allowlist. It omits the workspace and
 // all other fields the lease reader may need for its own decisions.
@@ -80,8 +88,10 @@ func workerLeaseResponse(lease *workLease) *workerLeaseView {
 		Item: item, Class: string(lease.Class), Fence: lease.Fence, Event: lease.Event,
 		Expires: lease.Expires, TurnEnds: lease.TurnEnds, Repository: lease.Repository,
 		Language: lease.Language, CustomerTitle: lease.Title, CustomerBrief: lease.Brief,
+		CustomerAnswers: lease.Answers, Suggestion: lease.Suggestion,
 		Scope: lease.Scope, Deliverables: lease.Deliverables, TaskKind: lease.Kind, Task: lease.Fix,
 		Instruction: lease.Instruction, Notes: nonNil(lease.Notes),
+		DeliveryProblem: lease.DeliveryProblem,
 	}
 }
 
@@ -101,6 +111,83 @@ type workerPositionInput struct {
 
 func (input workerPositionInput) valid() bool {
 	return input.Fence > 0 && input.Event != nil && *input.Event >= 0 && opaqueRequestID.MatchString(input.Key)
+}
+
+type workerQuestionInput struct {
+	workerPositionInput
+	Question *string
+}
+
+func (input *workerQuestionInput) UnmarshalJSON(raw []byte) error {
+	return decodeWorkerFields(raw, map[string]any{
+		"fence": &input.Fence, "event": &input.Event, "key": &input.Key, "question": &input.Question,
+	})
+}
+
+func (b *browser) askWorkForWorker(ctx context.Context, r *http.Request) (any, error) {
+	p, check, err := b.workerCall(ctx, workerAskAction)
+	if err != nil {
+		return nil, err
+	}
+	var input workerQuestionInput
+	if decodeWorkerInput(r, &input) != nil || !input.valid() || input.Question == nil {
+		return nil, errOperatorInput
+	}
+	// Pass the original text to the queue for a bounded diagnostic.
+	status, err := b.foundation.askWork(ctx, p, workQuestion{
+		Fence: input.Fence, Event: *input.Event, Key: input.Key, Question: *input.Question,
+	}, check)
+	if err != nil {
+		return nil, err
+	}
+	result := workerapi.QuestionResult{Status: status}
+	if !result.Valid() {
+		return nil, ErrDenied
+	}
+	return result, nil
+}
+
+type questionDecision = workerapi.QuestionDecision
+type reviewerInput questionDecision
+
+func (input *reviewerInput) UnmarshalJSON(raw []byte) error {
+	var reason json.RawMessage
+	if err := decodeWorkerFields(raw, map[string]any{
+		"event": &input.Event, "key": &input.Key, "decision": &input.Decision, "reason": &reason,
+	}, "reason"); err != nil {
+		return err
+	}
+	if reason != nil && (input.Decision != "stop" || json.Unmarshal(reason, &input.Reason) != nil) {
+		return errOperatorInput
+	}
+	return nil
+}
+
+func (b *browser) nextQuestionForReviewer(ctx context.Context, _ *http.Request) (any, error) {
+	p, check, err := b.workerCall(ctx, workerQuestionReadAction)
+	if err != nil {
+		return nil, err
+	}
+	result, err := b.foundation.nextQuestion(ctx, p, check)
+	if err != nil {
+		return nil, err
+	}
+	if result != nil && !opaqueRequestID.MatchString(result.Key) {
+		return nil, ErrDenied
+	}
+	return result, nil
+}
+
+func (b *browser) reviewQuestionForReviewer(ctx context.Context, r *http.Request) (any, error) {
+	p, check, err := b.workerCall(ctx, workerQuestionReviewAction)
+	if err != nil {
+		return nil, err
+	}
+	var input reviewerInput
+	if decodeWorkerInput(r, &input) != nil || !opaqueRequestID.MatchString(input.Key) || !questionDecision(input).Valid() {
+		return nil, errOperatorInput
+	}
+	return nil, b.foundation.reviewQuestion(ctx, p, questionDecision(input), check)
 }
 
 func (b *browser) claimWorkForWorker(ctx context.Context, r *http.Request) (any, error) {
@@ -145,22 +232,38 @@ func (b *browser) renewWorkForWorker(ctx context.Context, r *http.Request) (any,
 	return workerLeaseResponse(lease), err
 }
 
+func decodeWorkerRelease(r *http.Request) (workRelease, error) {
+	var raw, proof, preview json.RawMessage
+	var position workerPositionInput
+	var input workRelease
+	if decodeWorkerInput(r, &raw) != nil || decodeWorkerFields(raw, map[string]any{
+		"fence": &position.Fence, "event": &position.Event, "key": &position.Key,
+		"outcome": &input.Outcome, "note": &input.Note, "reference": &input.Reference,
+		"proof": &proof, "preview": &preview,
+	}, "reference", "proof", "preview") != nil || !position.valid() || input.Outcome == "" || input.Note == "" {
+		return workRelease{}, errOperatorInput
+	}
+	if proof != nil && json.Unmarshal(proof, &input.Proof) != nil {
+		return workRelease{}, errOperatorInput
+	}
+	if preview != nil && (proof != nil || json.Unmarshal(preview, &input.Preview) != nil || input.Preview == "") {
+		return workRelease{}, errOperatorInput
+	}
+	if !workerapi.ReceiptsFit(input.Outcome, input.Proof, input.Preview) {
+		return workRelease{}, errOperatorInput
+	}
+	input.Fence, input.Event, input.Key = position.Fence, *position.Event, position.Key
+	return input, nil
+}
+
 func (b *browser) releaseWorkForWorker(ctx context.Context, r *http.Request) (any, error) {
 	p, check, err := b.workerCall(ctx, workerReleaseAction)
 	if err != nil {
 		return nil, err
 	}
-	var input struct {
-		workerPositionInput
-		Outcome   string `json:"outcome"`
-		Note      string `json:"note"`
-		Reference string `json:"reference"`
+	input, err := decodeWorkerRelease(r)
+	if err != nil {
+		return nil, err
 	}
-	if decodeWorkerInput(r, &input) != nil || !input.valid() || input.Outcome == "" || input.Note == "" {
-		return nil, errOperatorInput
-	}
-	return nil, b.foundation.releaseWork(ctx, p, workRelease{
-		Fence: input.Fence, Event: *input.Event, Key: input.Key,
-		Outcome: input.Outcome, Note: input.Note, Reference: input.Reference,
-	}, check)
+	return nil, b.foundation.releaseWork(ctx, p, input, check)
 }

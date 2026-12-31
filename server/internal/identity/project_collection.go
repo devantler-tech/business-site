@@ -46,7 +46,8 @@ const movedHosting = ` LEFT JOIN hosting x ON (x.request_id,x.client_id)=(q.requ
   WHERE (d.request_id,d.client_id,d.repository)=(q.request,q.client,x.repository) AND d.downloaded_at>=since.at
    AND d.work_revisions IS NOT NULL) THEN 'ready' ELSE a.state END AS state) handover`
 
-const collectionQuery = `WITH ` + projectHosting + ` SELECT coalesce(a.repository,''),handover.state,since.at+interval '30 days',a.paid,a.pulls
+const collectionQuery = `WITH ` + projectHosting + ` SELECT coalesce(a.repository,''),handover.state,since.at+interval '30 days',a.paid,a.pulls,
+ coalesce(x.monthly_minor>0 AND (x.ends_at IS NULL OR x.ends_at>statement_timestamp()),false)
  FROM (SELECT $1::text AS request,$2::text AS client) q
  CROSS JOIN LATERAL public.portal_project_collection(q.request,q.client,$3,$4,$5::uuid,$6) a` + movedHosting
 
@@ -54,7 +55,7 @@ func readCollection(ctx context.Context, db projectProgressReader, p Principal, 
 	selection := codeSelection{extended: true}
 	var info projectCodeHandoff
 	err := db.QueryRow(ctx, collectionQuery, id, client, p.issuer, p.subject, p.membershipIncarnation, reviewing).
-		Scan(&selection.repository, &info.State, &info.Until, &selection.paid, &selection.pulls)
+		Scan(&selection.repository, &info.State, &info.Until, &selection.paid, &selection.pulls, &info.Hosting)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return selection, nil, nil
 	}
@@ -66,15 +67,21 @@ func readCollection(ctx context.Context, db projectProgressReader, p Principal, 
 }
 
 // A download before the end of hosting does not shorten the collection period.
-// Missing or incomplete handovers stay on the operator's list for that period.
-func collectionOwed(ctx context.Context, tx pgx.Tx, workspace string) (bool, error) {
+// Closing leaves that right in place even during a pause. In that case
+// check only archived work and still honor a receipt from the original download.
+func collectionOwed(ctx context.Context, db queryRower, workspace string, extended bool) (bool, error) {
 	var owed bool
-	err := tx.QueryRow(ctx, `WITH `+projectHosting+` SELECT EXISTS(
- SELECT 1 FROM (SELECT request_id AS request,client_id AS client FROM portal_orders WHERE client_id=$1) q
+	err := db.QueryRow(ctx, `WITH `+projectHosting+` SELECT EXISTS(
+ SELECT 1 FROM (SELECT request_id AS request,client_id AS client FROM portal_orders o WHERE client_id=$1
+   AND ($2 OR EXISTS (SELECT 1 FROM portal_workspace_archives WHERE workspace_id=$1)
+           OR EXISTS (SELECT 1 FROM portal_project_archives WHERE request_id=o.request_id))) q
  CROSS JOIN LATERAL (SELECT issuer,subject,incarnation FROM portal_memberships
    WHERE client_id=$1 AND role='client' AND NOT revoked LIMIT 1) m
  CROSS JOIN LATERAL public.portal_project_collection(q.request,q.client,m.issuer,m.subject,m.incarnation,false) a`+movedHosting+`
- WHERE since.at>now()-interval '30 days' AND handover.state NOT IN ('collected','pending'))`, workspace).Scan(&owed)
+ WHERE since.at>now()-interval '30 days' AND handover.state NOT IN ('collected','pending')
+ AND ($2 OR handover.state<>'ready' OR NOT EXISTS (SELECT 1 FROM portal_code_downloads d
+   WHERE (d.request_id,d.client_id,d.repository)=(q.request,q.client,a.repository)
+    AND d.downloaded_at>=since.at AND d.work_revisions IS NULL)))`, workspace, extended).Scan(&owed)
 	return owed, err
 }
 

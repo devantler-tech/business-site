@@ -3,14 +3,19 @@
   import type { Service } from "../../../src/components/business/service-navigation";
 
   // The top of every offer page: what it is, the way to ask for it, and a picture.
-  let { offer, inquiryHref, locale, service, more = null }: {
+  let { offer, inquiryHref, locale, service, more = null, structuredData }: {
     offer: { title: string; intro: string; inquiryLabel: string };
     inquiryHref: string;
     locale: "en" | "da";
     service: Service;
     more?: { href: string; label: string } | null;
+    structuredData?: string;
   } = $props();
 </script>
+
+<svelte:head>
+  {#if structuredData}{@html `<script type="application/ld+json">${structuredData}</script>`}{/if}
+</svelte:head>
 
 <div class="offer-hero">
   <div>

@@ -1,13 +1,23 @@
 # Private project requests
 
-For an approved website order, follow [Deliver a website](DELIVERY.md).
+For an approved website order, start at [Deliver a website](DELIVERY.md). It points to the private handbook.
+For the code behind each option, see the [website add-on reference](WEBSITE-ADDONS.md).
 
 An invited client can send a free website, web-app, service or other brief, revisit its
 receipt and see up to 50 recent requests. Older receipt links remain usable while requests
 are enabled. The public website and its static output contain no briefs.
 
+With agent activity and the work queue enabled, the first request requires
+a saved contact name. The existing contact form also accepts a company name.
+The name chosen by the maintainer identifies the workspace. Each request
+waiting for an offer shows what the customer wrote on a separate line.
+If a contact is missing on submission, the form keeps its text and key.
+The customer can save the contact in a new tab and return to send the request.
+Sharing an offer approves that project. It does not approve any other project
+or accept the offer for the customer. No new permission or payment follows.
+
 “Other requests” / “Andre opgaver” covers work outside the three standard
-categories. Devantler Tech first assesses whether it can help; any work, price
+categories. For this option, any work, price
 and timeline require a separate agreement. The category appears in the native
 client form, saved receipt and operator list/detail. It creates no automatic
 quote, payment, work approval, queue claim or agent execution.
@@ -19,6 +29,27 @@ can enable requests separately. Turning on requests grants no invitation or work
 membership. The requirements for handling real customer data are tracked in business-site#19/#21
 and monorepo#3936/#3939. The review of the request setting is tracked in
 [#57](https://github.com/devantler-tech/business-site/issues/57).
+
+## Ask us to host an existing project
+
+With `PORTAL_HOSTING_INTAKE_FLAG` enabled, the new request page links to **Host what I already
+have**. The form asks what the project is, where it runs today and what must keep working. It
+sends an ordinary request with managed hosting, so the receipt, the limits, the assessment and
+the offer are the same as for any other request. The text of the request holds the answers. The
+offer can have a one-time price for our work on the project.
+
+## Check an existing project's archive
+
+With `PORTAL_HOSTING_INTAKE_FLAG` enabled, a signed-in client can open the archive check from
+the page for an existing project. The native form accepts one ZIP of up to 50 MB. It uses the project
+archive validator and discards the temporary upload after checking it. The result appears in
+Danish or English. Only the same current client session can receive the result, and only the
+private-file refusal lists filenames. The check is separate from submitting a hosting request.
+
+The flag defaults off and requires the ordinary request gate. The assessment, private storage,
+and privacy notice are tracked in [#2239](https://github.com/devantler-tech/business-site/issues/2239)
+and [ADR 0036](../docs/adr/0036-existing-project-intake.md). Keep the flag off in production until
+that work and its privacy approval are complete.
 
 ## Pause and restore requests
 
@@ -59,7 +90,13 @@ actual record to that client's current membership; operator membership is not a
 client impersonation permission. The receipt route uses an opaque server-created
 ID, escapes client text and carries `no-store`. IDs are not access credentials.
 
-List and receipt reads evaluate independent release gates before a final current
+Home shows the newest three projects, with running hosting first. A change stays
+with its project. It cannot push the project out of view. If only one project
+is visible, its name and status lead the page. A customer with a website can
+visit it directly. The next payment opens that project’s payment details.
+The full history remains under Projects.
+
+Home, list and receipt reads evaluate independent release gates before a final current
 membership check. Revocation, a changed role or a different client binding denies
 the result with no private rows. Membership SQL completion also checks identity
 expiry and cancellation; a successful query alone does not authorize release.
@@ -119,6 +156,11 @@ Delivery review uses the current handoff candidate and drops a delivery after
 the operator confirms it. Reopened requests return to offer preparation. A private draft
 leaves the shared offer awaiting the customer's decision.
 
+When project progress is enabled, the operator's request detail shows the
+order's total recorded wait for operator action. It counts only completed
+periods, using the same events as the monthly workspace report. It appears on
+the signed-in operator's view when at least one such period has ended.
+
 While a project is under way, the customer and the operator see the agreed delivery date
 on its page: the day of the order in Denmark plus the calendar days in the ordered offer.
 The operator is also told when that date has passed. An order without a delivery time shows
@@ -151,6 +193,10 @@ beside each field what is missing. The answers fill in contact details that were
 saved, so nothing is typed twice when ordering. The customer saves the contact details
 themselves. After sending, the request says that we look at the project first.
 
+The question replaces the contact step that a new customer otherwise meets, so nobody is
+asked twice. A new customer who sends the form for an existing project continues on the
+page that asks, with their text kept.
+
 Three kinds of workspace are not asked: a customer who has ordered before, the company's
 own workspaces, and the preview.
 
@@ -180,8 +226,9 @@ revocation, operator denial, escaped text, native CSRF/origin rejection, malform
 and oversized forms, Danish character limits, safe draft recovery, flag closure,
 migration checksums and least-privilege startup. Separately, run
 `node --test scripts/portal-request-limits.test.mjs` from the repository root with
-Node 24. Required source CI always tests the served script's character limits,
-project selection and required consent checks. The Go database suite runs without Node.
+the Node 26 version in [`.node-version`](../.node-version). Required source CI always tests
+the served script's character limits, project selection and required consent checks.
+The Go database suite runs without Node.
 Operator controls additionally exercise current role/expiry/revocation, all three
 independent gates, two-client aggregate review, inert detail, reconnect durability,
 bounded tied pagination, malformed cursors and actual denied database reads.
@@ -229,7 +276,6 @@ The check uses the list on main when it reviews the policy change.
 
 `portal-hosted-website-check` (`PORTAL_HOSTED_WEBSITE_CHECK_FLAG`) defaults off. Keep it off through
 the database rollout. It uses project updates, operator review, the mail sender and `PORTAL_OPERATOR_MAIL`.
-The practice workspace makes no checks.
 
 1. Get the exact public hostname approved for HTTPS in the Platform network policy. Start with one of
    our own applications. The policy must allow DNS and TCP 443 to that host.
@@ -246,7 +292,16 @@ Each check requests the page and discards what it reads. A successful response a
 redirects on the same host counts as an answer. One failure gets a second check before anyone is
 alerted. The second consecutive failure puts the website in the operator inbox and queues one email.
 The customer sees when the first request failed. The first answer after that clears the alert and
-queues one recovery email. Both emails link to the project and contain no website address or page text.
+queues one recovery email. With agent activity off, both emails link to the project and contain no website
+address or page text. With `PORTAL_AGENT_ACTIVITY_FLAG` on, an outage still gets an alert, and recovery
+counts in the [morning summary](BILLING.md#emails-to-the-operator) instead.
+
+The customer reachability pilot uses `portal-hosted-application-reachability`
+(`PORTAL_HOSTED_APPLICATION_REACHABILITY_FLAG`), which defaults off. It uses the same approved
+address, stored observation and workspace check on the project page for a website, web app or
+integration with active hosting. A missing address omits the status and a stale observation shows
+that the check is unavailable. The page reports the result of one HTTPS request. The operator can
+enable the display for the pilot and return to the previous wording by turning the flag off.
 
 If DNS reports that the domain does not exist or has no A or AAAA records, the check counts as a
 failure. It still takes two failures in a row to alert the operator.
@@ -268,8 +323,30 @@ the signed-in operator can save the base domain on the project page while monthl
 hosting is active. The form accepts a domain without `www` and stores its canonical
 DNS spelling. Saving a domain records the operator's choice without checking DNS,
 changing the monitored website address, or queuing an email. The record is visible
-on the operator's project page. Customer instructions and connection checks are
-separate delivery steps.
+on the operator's project page.
+
+The customer sees the DNS records to enter on the project page, each with a button that copies the value. This also
+needs `PORTAL_HOSTED_ADDRESSES`: the public IPv4 address that domains point at and, after a comma, the IPv6 address
+if there is one. The addresses are never in this repository. Without the setting, nobody sees the records.
+
+Above the records, the customer and the operator see how far each name has come, with and without `www`. A job
+updates it every five minutes and never runs on a page load:
+
+| Shown                                        | Meaning                                                                     |
+|----------------------------------------------|-----------------------------------------------------------------------------|
+| not checked                                  | the lookup could not run, or the latest result is more than ten minutes old |
+| doesn't point to us yet                      | the name has no address, another address, or another address beside ours    |
+| points to us, secure connection being set up | the address is right, but the website doesn't open over HTTPS yet           |
+| works                                        | the website opens over HTTPS, also when one name redirects to the other     |
+
+The job only looks up the domain that the operator saved. A domain that isn't connected never counts as a website
+that is down.
+
+When both names work, the customer gets one short email in their own language. It goes through the queue of the
+[emails about a project](BILLING.md#emails-about-a-project) and links to the page without naming the domain. A
+saved domain gives one email, also when it stops working and comes back. Saving another domain gives a new one, and so
+does going back to an earlier domain. A domain that was replaced before the email went out gives none. While domains
+are switched off, the email waits.
 
 ## News on a customer's website
 
@@ -283,7 +360,8 @@ the posts and never writes to the website's repository.
 - **On the website or not:** with the website's own address filled in, each post says if it is on the website, with a
   link to it (migration v141). Every post in the list has `saved`, and the website sends the newest one it already
   shows back as `?shown=` the next time it fetches. A post that changed after that is still on its way. When a post
-  has waited six hours, the operator gets one email, and the page tells the customer that we know.
+  has waited six hours, the operator gets one email, and the page tells the customer that we know. With
+  `PORTAL_AGENT_ACTIVITY_FLAG` on, a post still waiting at the morning cutoff counts in the summary instead.
 - **A post:** a day, and a title of up to 60 characters and a text of up to 10,000 for each language. The day can't be
   in the future. A website can have 200 posts.
 - **Correcting and removing:** a correction keeps the post's address on the website. A form that was open while the post
@@ -431,6 +509,12 @@ stores nothing, or is still undecided. `PORTAL_PROJECT_CONTENT_INVENTORY_FLAG`
 the answer and its revisions without starting a download or removing hosted data. Apply
 [migration v145](MIGRATIONS.md#v145-records-a-hosted-projects-content-inventory) first.
 
+The customer sees the answer next to their code download, so they know that records such as
+registrations are not in the zip file. After hosting ends, a missing or undecided answer says that we
+are still checking. It never says that the project stores nothing. The operator's request list and overview
+name each of these projects until somebody chooses the answer. Apply
+[migration v168](MIGRATIONS.md#v168-lets-a-customer-read-their-projects-content-inventory) first.
+
 ## Features for an existing project
 
 The default-off `portal-pace-work` setting adds a project choice to the same
@@ -439,8 +523,8 @@ monthly in their current workspace. They can also choose a new project and use
 the quote flow. The form names the existing projects and the receipt names the
 project the customer selected.
 
-Open the project in **Your project requests** and select **Add a feature** in its
-**Pace queue**. The form selects that project and its type of work. Switching
+Choose **Ask for a change** on Home or in the project’s **Changes** tab.
+The form selects that project and its type of work. Switching
 language keeps the selection. A link to an unavailable project cannot start
 a request for a new project. Each feature receipt links back to the project's
 open requests while the project still bills monthly. Finished and cancelled
@@ -503,8 +587,8 @@ English. Every field is optional. Saving the same text twice keeps one draft.
 A stale edit asks the customer to review the current text before saving again.
 
 The separate `portal-website-materials` flag (`PORTAL_WEBSITE_MATERIALS_FLAG`)
-defaults to off. Website orders continue to show the existing email address for
-logos and photos.
+defaults to off. When a website order offers materials in the portal, its confirmation
+points the customer to the order page to add them. The email option remains available.
 
 The same page takes one logo and up to 12 photos, each with a description of at
 most 150 characters. A photo may be 2,400 pixels on each side, so it can fill a

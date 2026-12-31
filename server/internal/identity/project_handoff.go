@@ -67,29 +67,21 @@ func readProjectHandoffCandidate(review *workReview, id string) (*projectHandoff
 }
 
 type projectHandoffInput struct {
+	Completion   deliveryCompletion
 	Key, Outcome string
 	Ready, Seen  int64
 }
 
 func parseProjectHandoff(r *http.Request) (projectHandoffInput, bool) {
-	if r.ParseForm() != nil {
+	if !onlyFields(r, "handoff_key", "ready_event", "seen_event", "outcome", "order", "final_decision") {
 		return projectHandoffInput{}, false
 	}
-	for name, values := range r.PostForm {
-		if len(values) != 1 {
-			return projectHandoffInput{}, false
-		}
-		switch name {
-		case "csrf_token", "lang", "handoff_key", "ready_event", "seen_event", "outcome":
-		default:
-			return projectHandoffInput{}, false
-		}
-	}
+	completion, valid := parseDeliveryCompletion(r)
 	key, outcome := r.PostForm.Get("handoff_key"), r.PostForm.Get("outcome")
 	ready, readyErr := strconv.ParseInt(r.PostForm.Get("ready_event"), 10, 64)
 	seen, seenErr := strconv.ParseInt(r.PostForm.Get("seen_event"), 10, 64)
-	return projectHandoffInput{Key: key, Outcome: outcome, Ready: ready, Seen: seen},
-		opaqueRequestID.MatchString(key) && (outcome == "complete" || outcome == "partial") &&
+	return projectHandoffInput{Key: key, Outcome: outcome, Ready: ready, Seen: seen, Completion: completion},
+		valid && opaqueRequestID.MatchString(key) && (outcome == "complete" || outcome == "partial") &&
 			readyErr == nil && seenErr == nil && ready > 0 && seen >= 0
 }
 
@@ -108,7 +100,7 @@ func (s *Foundation) beginProjectDelivery(ctx context.Context, p Principal, id s
 	if err != nil {
 		return nil, err
 	}
-	if err := lockWorkspace(review.ctx, review.tx, review.client); err != nil {
+	if _, err := review.tx.Exec(review.ctx, `SELECT public.portal_lock_project_workspace($1,$2)`, id, review.client); err != nil {
 		review.close()
 		return nil, errTriageStorage
 	}
@@ -136,19 +128,27 @@ func (s *Foundation) confirmProjectHandoff(ctx context.Context, p Principal, id 
 		id, review.client, actor.Issuer, actor.Subject, actor.Incarnation, input.Ready, input.Seen, input.Key, input.Outcome).Scan(&result); err != nil {
 		return errTriageStorage
 	}
-	return s.finishProjectDelivery(review, p, id, deliveryMail(input.Outcome, takenOver), queueReview, result, check)
+	return s.finishProjectDelivery(review, p, id, deliveryMail(input.Outcome, takenOver), queueReview, result, input.Completion, check)
 }
 
-func (s *Foundation) finishProjectDelivery(review *workReview, p Principal, id, mail string, queueReview bool, result string, check workResponseCheck) error {
+func (s *Foundation) finishProjectDelivery(review *workReview, p Principal, id, mail string, queueReview bool, result string, completion deliveryCompletion, check workResponseCheck) error {
 	switch result {
 	case "recorded":
+		readyForOrder, err := s.recordDeliveryCompletion(review, p, id, completion)
+		if err != nil {
+			return err
+		}
 		if err := s.queueProgressMail(review.ctx, review.tx, id, mail, deliveryMailEvent); err != nil {
 			return err
 		}
 		ready := func(ctx context.Context) bool {
-			return s.operatorProjectProgressReady(ctx) && (!queueReview || s.reviewInvitationQueueReady(ctx))
+			return s.operatorProjectProgressReady(ctx) && (!queueReview || s.reviewInvitationQueueReady(ctx)) && (readyForOrder == nil || readyForOrder(ctx))
 		}
-		return s.finishWorkResponse(review.ctx, p, review.tx, ready, time.Time{}, review.viewer.Client, check)
+		err = s.finishWorkResponse(review.ctx, p, review.tx, ready, time.Time{}, review.viewer.Client, check)
+		if err == nil && readyForOrder != nil {
+			s.startCompletedPace(review.ctx, completion.Order)
+		}
+		return err
 	case "missing", "denied":
 		return ErrDenied
 	case "conflict":

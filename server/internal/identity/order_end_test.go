@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"html"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -152,7 +153,7 @@ func confirmEarlierCardEnd(t *testing.T, b *browserFixture, last time.Time) {
 func TestPrivateCardEarlierEndNeedsItsOwnConfirmation(t *testing.T) {
 	for _, resolution := range []string{"operator retry", "card worker", "Stripe Dashboard"} {
 		t.Run(resolution, func(t *testing.T) {
-			b, fake := subscribedCardOrder(t)
+			b, fake := subscribedCardOrderWith(t, 0)
 			last := billingMonth("card", time.Now())
 			renewal := last.AddDate(0, 1, 0)
 			later := last.AddDate(0, 3, 0)
@@ -173,6 +174,7 @@ func TestPrivateCardEarlierEndNeedsItsOwnConfirmation(t *testing.T) {
 			if !strings.Contains(body, "Ask Stripe again") || !strings.Contains(operatorInbox(t, b, "en"), "Stripe has not confirmed that the monthly payment ends after "+monthPeriod(last)) {
 				t.Fatal("the old Stripe confirmation hid the failed earlier cancellation")
 			}
+			assertCloseReason(t, b, "payment")
 			if resolution == "operator retry" {
 				retry := workNativeForm(t, body, "operator/requests/"+proposalRequestID+"/order-end")
 				if status, _, _ := b.request("POST", orderEndPath, retry, b.site.URL); status != 303 {
@@ -209,7 +211,7 @@ func TestPrivateCardEarlierEndNeedsItsOwnConfirmation(t *testing.T) {
 func operatorEndForm(t *testing.T, b *browserFixture, subject string) (url.Values, string) {
 	t.Helper()
 	_, body, f := operatorOrderForm(t, b, subject)
-	if !strings.Contains(body, "End monthly billing") {
+	if !strings.Contains(body, "end=choose") || strings.Contains(body, `action="`+orderEndPath+`"`) {
 		t.Fatal("operator page offers no end form")
 	}
 	return f, body
@@ -222,6 +224,7 @@ func endForm(f url.Values, month time.Time) url.Values {
 		g[k] = v
 	}
 	g.Set("last_month", month.Format("2006-01"))
+	g.Set("confirmation", month.Format("2006-01"))
 	return g
 }
 
@@ -313,6 +316,7 @@ func TestPrivateCardEndsMonthlyBillingAtTheNextRenewal(t *testing.T) {
 	order := orderID(t, b)
 	f, _ := operatorEndForm(t, b, "card-end-operator")
 	now := currentMonth(time.Now())
+	assertMachineCannotEndOrder(t, b, fake, order, endForm(f, now))
 	fake.mu.Lock()
 	fake.failCancel = true
 	fake.mu.Unlock()
@@ -353,6 +357,36 @@ func TestPrivateCardEndsMonthlyBillingAtTheNextRenewal(t *testing.T) {
 	_, body, _ = b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
 	if !strings.Contains(html.UnescapeString(body), "Monthly billing ends after "+now.Format("2006-01")+" · Stripe ended the subscription on "+danishTime(renewal, "en")) || strings.Contains(body, "Stripe ends the subscription on") {
 		t.Fatal("the operator page does not show when the subscription ended")
+	}
+}
+
+func assertMachineCannotEndOrder(t *testing.T, b *browserFixture, fake *fakeStripe, order string, form url.Values) {
+	t.Helper()
+	subject := linkFixtureAgent(t, b, []string{agentPortalView})
+	token := fixtureAgentToken(t, b, subject)
+	principal, err := b.svc.agents.verifyMachine(t.Context(), token)
+	if err != nil || !b.svc.agentAllowed(t.Context(), principal, agentPortalView, "") {
+		t.Fatalf("the machine lacks its own portal view access: %v", err)
+	}
+
+	for _, caller := range []struct {
+		client *http.Client
+		want   int
+	}{
+		{agentClient(b), http.StatusForbidden},
+		{b.client, http.StatusUnauthorized},
+	} {
+		if status := postAgentForm(t, b, caller.client, orderEndPath, token, form); status != caller.want {
+			t.Errorf("agent's agreement end returned %d, want %d", status, caller.want)
+		}
+	}
+
+	var ended bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT EXISTS(SELECT 1 FROM portal_order_ends WHERE order_id=$1)`, order).Scan(&ended); err != nil {
+		t.Fatal(err)
+	}
+	if ended || len(stripeCancels(fake)) != 0 {
+		t.Fatal("an agent ended the agreement in the portal or at the payment provider")
 	}
 }
 
@@ -499,7 +533,7 @@ func TestPrivateCardSubscriptionEndedByStripe(t *testing.T) {
 	}
 	triageSignIn(t, b, "stripe-end-operator", "operator-workspace", "operator")
 	_, body, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang=en", nil, "")
-	if !strings.Contains(body, "Monthly billing ends after 2027-03 · Stripe ended the subscription") || strings.Contains(body, "End monthly billing") || strings.Contains(body, "Ask Stripe again") {
+	if !strings.Contains(body, "Monthly billing ends after 2027-03 · Stripe ended the subscription") || strings.Contains(body, "End monthly billing") || strings.Contains(body, "end=hosting") || strings.Contains(body, "Ask Stripe again") {
 		t.Fatal("operator page does not show Stripe's end")
 	}
 }

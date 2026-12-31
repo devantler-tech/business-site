@@ -129,6 +129,8 @@ func TestHostedWebsiteFailuresAndRecovery(t *testing.T) {
 	deliverFixtureMail(t, b, m)
 	assertOperatorSubjects(t, m)
 
+	// Hosting runs to the end of its last month, also when the project is closed before that.
+	fixtureExec(t, migrationDB(t), archiveListedProject, proposalRequestID)
 	websiteInterval(t, b, websitecheck.Failed)
 	var since time.Time
 	if err := b.pool.QueryRow(t.Context(), `SELECT failed_since FROM portal_hosted_websites WHERE down`).Scan(&since); err != nil || !since.Equal(first) {

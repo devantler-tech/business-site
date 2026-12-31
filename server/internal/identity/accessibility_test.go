@@ -5,6 +5,7 @@ package identity
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -82,7 +83,7 @@ func accessibilityFrames(lang string, render renderDocument) {
 	r.SetPathValue("id", proposalRequestID)
 	frame := func(kind string) pageData { return b.data(r, kind, "Example", "fixture") }
 	for _, kind := range []string{
-		"sign-in-required", "sign-in-interrupted", "no-workspaces", "preview-outside", "preview-refused", "preview-unavailable",
+		"sign-in-required", "sign-in-interrupted", "no-workspaces",
 		"operator-sign-in-required", "operator-access-denied", "operator-account-deletion-error", "operator-workspace-billing-error",
 		"operator-workspace-purge-error", "operator-billing-contact-error", "operator-project-error", "operator-project-exists-error",
 		"operator-action-error", "operator-invitation-error", "hosting-decision-error", "hosting-period-error", "included-task-error",
@@ -106,6 +107,20 @@ func accessibilityFrames(lang string, render renderDocument) {
 	render("preferences", "portal", preferences)
 	preferences.ReviewInvitationsOptedOut = true
 	render("opted-out", "portal", preferences)
+	overview := b.operatorData(r, "operator", "Example")
+	overview.TriageEnabled = true
+	overview.urgentTasks(triagePageData{WebsiteAlerts: []hostedWebsite{{Request: proposalRequestID, Result: "failed"}},
+		ReturnedMail: []returnedEmail{{Name: "Example", Workspace: "example", Kind: "invoice"}}})
+	overview.OperatorTasks[0].Title, overview.OperatorTasks[0].Customer = "example.example.example.example.example.example.example", "Example"
+	render("operator-overview", "operator", overview)
+	title := overview.OperatorTasks[0].Title
+	overview.Agents = &agentActivity{
+		Needs: []agentNeed{{Title: title, Request: proposalRequestID, Stop: workStop{Sequence: 4, Reason: "legal", Explanation: "Show this number? Private. | Ask first."}}},
+		Projects: []agentProject{{Title: title, Customer: "Example", Request: proposalRequestID, Delayed: true,
+			Now: title, Next: title, Recent: title, Last: "2026-03-02", Website: "https://example.invalid/"}},
+	}
+	overview.agentDecisions(triagePageData{})
+	render("agent-overview", "operator", overview)
 	contact := b.contactPage(r, contactData{}, "invalid", false)
 	contact.FieldErrors = contactFieldErrors(nil)
 	render("contact-errors", "contact", contact)
@@ -142,12 +157,6 @@ func accessibilityFrames(lang string, render renderDocument) {
 	dashboard.RecentRequests = []homeRequestSummary{{ID: proposalRequestID, Title: "Example", ProjectProgress: true}}
 	dashboard.NextAppointment = &next
 	render("customer-dashboard", "portal", dashboard)
-	support := supportPage{pageData: frame("operator-support"), Case: "CASE-1234", Workspace: "example"}
-	support.RequestsEnabled = true
-	render("empty-support", "portal", support)
-	support.ContactSaved, support.SharingOpen = true, true
-	support.Requests = []supportRequest{{Product: "service", Submitted: now, ProposalShared: true}, {Product: "app", Submitted: now, Cancelled: true}}
-	render("support", "portal", support)
 	history.UpcomingAppointments = []appointmentHistoryItem{next}
 	history.PastAppointments = []appointmentHistoryItem{appointmentHistoryLabel(start, end, true, true, lang)}
 	render("history", "portal", history)
@@ -244,8 +253,24 @@ func accessibilityRequests(t *testing.T, lang string, render renderDocument) {
 	change.Terms = page.OrderTerms
 	render("pace-confirm", "requests", bill)
 	page.BillingEndReviews = []billingEndReview{reviewBillingEnd(*page.Order, nil, now, lang)}
+	render("ending-options", "requests", page)
+	page.selectBillingEnd("hosting")
 	render("ending", "requests", page)
+	page.EndReview = nil
 	page.BillingEndReviews = nil
+	for _, action := range []string{"choose", "request", "hosting", "confirm"} {
+		operator := b.triagePage(r, []projectRequest{request}, request.ID, triageListQuery{})
+		operator.Order = &invoice
+		operator.Feature = &featureState{Hosting: true}
+		q := url.Values{"end": {action}}
+		if action == "confirm" {
+			q.Set("end", "hosting")
+			q.Set("last_month", monthPeriod(firstOfNextMonth(now)))
+		}
+		operator.selectEnding(q)
+		render("operator-end-"+action, "triage", operator)
+	}
+	accessibilityDeletion(b, r, request, render)
 	page.Order.Withdrawn = &now
 	render("withdrawn", "requests", page)
 	page.Order.Withdrawn = nil
@@ -257,4 +282,21 @@ func accessibilityRequests(t *testing.T, lang string, render renderDocument) {
 	render("delivered", "requests", page)
 	page.Progress.Feedback = &projectFeedback{Answer: "works", At: now}
 	render("feedback", "requests", page)
+}
+
+func accessibilityDeletion(b *browser, r *http.Request, request projectRequest, render renderDocument) {
+	closed := request.Submitted
+	request.Closed = &closed
+	first := workspaceDeletionProject{ID: request.ID, Name: request.Title, Reason: "eligible"}
+	second := workspaceDeletionProject{ID: otherFixtureRequest, Name: "Example 2", Reason: "payment"}
+	for name, items := range map[string][]workspaceDeletionProject{"one": {first}, "several": {first, {ID: otherFixtureRequest, Name: "Example 2", Reason: "eligible"}}, "refused": {first, second}} {
+		page := b.triagePage(r, []projectRequest{request}, "", triageListQuery{ClosedOnly: true})
+		token := "fixture"
+		if name == "refused" {
+			token = ""
+		}
+		page.reviewDeletion(items, token, true)
+		page.NameDiffers = name == "one"
+		render("delete-"+name, "triage", page)
+	}
 }

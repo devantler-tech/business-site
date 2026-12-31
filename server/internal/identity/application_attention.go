@@ -2,6 +2,8 @@ package identity
 
 import (
 	"context"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -24,6 +26,48 @@ func newApplicationReading(applications []internalApplication, mistakes []applic
 type applicationAttention struct {
 	Mistakes []applicationMistake
 	Unlisted []unlistedApplication
+	Choices  bool
+}
+
+// cspell:words filen læses listen ukendt feltet gyldig linje felt to gange angiv eller vælg kræver
+// cspell:words felter samme nøgle flere bruger applikation repositoryet hører ikke
+// cspell:words applikationer valg forslag står valget
+
+// Only the reader's fixed messages and a line number belong in a diagnosis.
+func (m applicationMistake) DanishProblem() string {
+	message := m.Problem
+	var location string
+	if line, rest, ok := strings.Cut(message, ": "); ok {
+		number, err := strconv.Atoi(strings.TrimPrefix(line, "line "))
+		if err != nil || number < 1 {
+			return ""
+		}
+		location, message = "Linje "+strconv.Itoa(number)+". ", rest
+	}
+	reason := map[string]string{
+		"the list of repositories can't be read":                  "Listen over repositories kan ikke læses.",
+		"a repository isn't one of ours":                          "Repositoryet hører ikke til hos os.",
+		"the file can't be read":                                  "Filen kan ikke læses.",
+		"the file is not valid YAML":                              "Filen er ikke gyldig YAML.",
+		"another repository has an application with the same key": "Flere repositories bruger samme nøgle.",
+		"another application in this file has the same key":       "Flere applikationer i filen bruger samme nøgle.",
+		"pace is not one that the portal sells":                   "Ukendt valg af Pace.",
+		"this field is not known":                                 "Ukendt felt.",
+		"this field under suggestions is not known":               "Ukendt felt under suggestions.",
+		"suggestions need pace":                                   "Forslag kræver pace.",
+		"suggestions must have named fields":                      "Angiv felter under suggestions.",
+		"suggestions is there twice":                              "Feltet suggestions står to gange.",
+		"enabled is there twice":                                  "Feltet enabled står to gange.",
+		"goLive is there twice":                                   "Feltet goLive står to gange.",
+		"suggestions must include enabled":                        "Angiv enabled under suggestions.",
+		"use true or false for enabled":                           "Vælg true eller false for enabled.",
+		"use ask or automatic for goLive":                         "Vælg ask eller automatic for goLive.",
+		"automatic needs enabled set to true":                     "Valget automatic kræver enabled sat til true.",
+	}[message]
+	if reason == "" {
+		return ""
+	}
+	return location + reason
 }
 
 // unlistedApplication is registered, but no file names it any more. Its order goes on
@@ -37,6 +81,7 @@ type unlistedApplication struct {
 const unlistedApplicationRows = `SELECT q.id,` + requestDisplayTitle + `
  FROM portal_requests q` + requestLatestRevision + requestApplicationDetails + ` LEFT JOIN portal_orders o ON (o.request_id,o.client_id)=(q.id,q.client_id)
  WHERE q.client_id=$4 AND starts_with(q.brief,$5) AND q.submission_key<>ALL($6)
+ AND NOT ` + projectArchived + `
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
  AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
  AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id)
@@ -54,7 +99,7 @@ func (s *Foundation) readApplicationAttention(ctx context.Context, p Principal) 
 		return applicationAttention{}, err
 	}
 	if len(reading.mistakes) > 0 {
-		return applicationAttention{Mistakes: reading.mistakes}, nil
+		return applicationAttention{Mistakes: reading.mistakes, Choices: s.applicationChoices(ctx)}, nil
 	}
 	rows, err := s.pool.Query(ctx, unlistedApplicationRows, p.issuer, p.subject, p.membershipIncarnation,
 		operatorWorkspace, internalApplicationBrief, reading.listed)

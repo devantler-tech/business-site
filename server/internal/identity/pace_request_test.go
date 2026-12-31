@@ -7,8 +7,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func paceRequestFixture(t *testing.T) (*browserFixture, string) {
@@ -201,8 +199,8 @@ func TestPaceRequestProjectQueueRoundTrip(t *testing.T) {
 	b.client = customer
 	const base = "/portal/requests/"
 	for _, c := range []struct{ lang, project, order, product, heading, add, title, other, received string }{
-		{"en", proposalRequestID, firstOrder, "app", "Pace queue · Fictional proposal request", "Add a feature", "Booking calendar", "Ny menu", "Feature request received"},
-		{"da", second, secondOrder, "website", "Pace-kø · Site of private-client-key", "Tilføj et ændringsønske", "Ny menu", "Booking calendar", "Ændringsønske modtaget"},
+		{"en", proposalRequestID, firstOrder, "app", "Pace queue · Fictional proposal request", "Ask for a change", "Booking calendar", "Ny menu", "Feature request received"},
+		{"da", second, secondOrder, "website", "Pace-kø · Site of private-client-key", "Bed om en ændring", "Ny menu", "Booking calendar", "Ændringsønske modtaget"},
 	} {
 		path := base + c.project + "?lang=" + c.lang
 		add := base + "new?lang=" + c.lang + "&project=" + c.project
@@ -296,15 +294,18 @@ func checkSameTitleHistory(t *testing.T, b *browserFixture, firstOrder, secondOr
 		t.Fatal("the project did not list its own open requests oldest first")
 	}
 	for _, lang := range []string{"en", "da"} {
-		for _, path := range []string{"/portal/requests", "/portal/"} {
-			page := mustPage(t, b, path+"?lang="+lang)
-			for link, project := range map[string]string{firstLink: "Fictional proposal request", secondLink: "Site of private-client-key"} {
-				_, tail, found := strings.Cut(page, strings.Replace(link, "?lang=en", "?lang="+lang, 1)+`"`)
-				row, _, closed := strings.Cut(tail, "</a>")
-				if !found || !closed || !strings.Contains(row, first.Get("title")) || !strings.Contains(row, "Pace · "+project) ||
-					strings.Contains(row, firstOrder) || strings.Contains(row, secondOrder) {
-					t.Fatalf("the %s %s link did not identify its feature and project", lang, path)
-				}
+		home := mustPage(t, b, "/portal/?lang="+lang)
+		if strings.Contains(home, firstOrder) || strings.Contains(home, secondOrder) || strings.Contains(home, first.Get("title")) ||
+			!strings.Contains(home, "Fictional proposal request") || !strings.Contains(home, "Site of private-client-key") {
+			t.Fatalf("the %s Home did not group the changes under their own projects", lang)
+		}
+		page := mustPage(t, b, "/portal/requests?lang="+lang)
+		for link, project := range map[string]string{firstLink: "Fictional proposal request", secondLink: "Site of private-client-key"} {
+			_, tail, found := strings.Cut(page, strings.Replace(link, "?lang=en", "?lang="+lang, 1)+`"`)
+			row, _, closed := strings.Cut(tail, "</a>")
+			if !found || !closed || !strings.Contains(row, first.Get("title")) || !strings.Contains(row, "Pace · "+project) ||
+				strings.Contains(row, firstOrder) || strings.Contains(row, secondOrder) {
+				t.Fatalf("the %s history link did not identify its feature and project", lang)
 			}
 		}
 	}
@@ -420,14 +421,20 @@ func TestPaceRequestCanBeMarkedFinishedFromOperatorTriage(t *testing.T) {
 		{"en", "Close request", "Not approved for work"}, {"da", "Afslut forespørgsel", "Ikke godkendt til arbejde"},
 	} {
 		status, body, _ := b.request(http.MethodGet, operatorPath+"?lang="+localized.lang, nil, "")
-		if status != http.StatusOK || !strings.Contains(body, `action="`+finishPath+`"`) || !strings.Contains(body, `<button type="submit">`+localized.action+"</button>") {
+		review := mustPage(t, b, operatorPath+"?lang="+localized.lang+"&end=request")
+		if status != http.StatusOK || !strings.Contains(body, "end=choose") || strings.Contains(body, `action="`+finishPath+`"`) ||
+			!strings.Contains(review, `action="`+finishPath+`"`) || !strings.Contains(review, `type="submit">`+localized.action+"</button>") {
 			t.Errorf("%s triage did not offer to close this feature request: %d", localized.lang, status)
 		}
 		if strings.Contains(body, localized.quoteStatus) {
 			t.Errorf("%s feature triage showed the approval status of a new project", localized.lang)
 		}
 	}
-	form := url.Values{"lang": {"en"}, "csrf_token": {b.csrf(operatorPath)}}
+	form := url.Values{"lang": {"en"}, "csrf_token": {b.csrf(operatorPath + "?lang=en&end=request")}}
+	if status, _, _ := b.request(http.MethodPost, finishPath, form, b.site.URL); status != http.StatusBadRequest {
+		t.Fatalf("finishing without confirmation returned %d", status)
+	}
+	form.Set("confirmation", "yes")
 	if status, _, _ := b.request(http.MethodPost, finishPath, form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("finishing the feature returned %d", status)
 	}
@@ -506,45 +513,6 @@ func submitPaceRequest(t *testing.T, b *browserFixture, order string) (url.Value
 		t.Fatalf("feature submission returned %d without a usable receipt", status)
 	}
 	return form, receipt
-}
-
-func checkPreviewPaceRequest(t *testing.T, b *browserFixture, demo *pgxpool.Pool, project string) {
-	t.Helper()
-	enablePaceRequestFixture(t, b)
-	var order string
-	if err := demo.QueryRow(t.Context(), `SELECT id FROM portal_orders WHERE request_id=$1`, project).Scan(&order); err != nil {
-		t.Fatal("read the fictional order", err)
-	}
-	for _, lang := range []string{"en", "da"} {
-		page := mustPage(t, b, "/requests/"+project+"?lang="+lang)
-		if !strings.Contains(page, `href="/requests/new?lang=`+lang+`&amp;project=`+project+`"`) {
-			t.Fatal("the customer view did not offer the project's own queue")
-		}
-		add := mustPage(t, b, "/requests/new?lang="+lang+"&project="+project)
-		if preselected := workNativeForm(t, add, "requests"); preselected.Get("project_order") != order || preselected.Get("product") != "website" {
-			t.Fatalf("the %s customer view did not preselect the project and its product", lang)
-		}
-	}
-	page := mustPage(t, b, "/requests/new?lang=en")
-	form := workNativeForm(t, page, "requests")
-	form.Set("project_order", order)
-	form.Del("request_addon") // The existing-project choice disables these checkboxes in the browser.
-	form.Set("product", "app")
-	form.Set("title", "Add appointment reminders")
-	form.Set("brief", "Let a fictional customer choose a reminder before an appointment.")
-	status, _, headers := b.request(http.MethodPost, "/requests", form, b.site.URL)
-	if status != http.StatusSeeOther {
-		t.Fatalf("the customer view refused its own feature request: %d", status)
-	}
-	receipt := mustPage(t, b, headers.Get("Location"))
-	if !strings.Contains(receipt, "Feature request received") || !strings.Contains(receipt, "Add appointment reminders") {
-		t.Fatal("the fictional customer receipt did not show the feature request")
-	}
-	var selected string
-	if err := demo.QueryRow(t.Context(), `SELECT project_order_id FROM portal_requests
- WHERE client_id=$1 AND submission_key=$2`, previewWorkspace, form.Get("submission_key")).Scan(&selected); err != nil || selected != order {
-		t.Fatal("the fictional feature did not preserve the exact order in the preview store", err)
-	}
 }
 
 func TestPaceRequestReceiptExplainsWhenWorkCanStart(t *testing.T) {

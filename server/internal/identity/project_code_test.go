@@ -320,6 +320,9 @@ func TestWorkspaceStaysOpenUntilTheCodeIsCollected(t *testing.T) {
 		"partly delivered":              {change: `UPDATE portal_project_handoffs SET outcome='partial'`, want: http.StatusOK},
 		"without a repository":          {change: `DELETE FROM portal_work_targets`, want: http.StatusOK},
 		"download switched off":         {off: true, want: http.StatusOK},
+		"paused after workspace close":  {change: archiveWorkspaceForReminder, off: true, want: http.StatusConflict},
+		"paused after project close":    {change: archiveDeliveredProject, off: true, want: http.StatusConflict},
+		"collected before pause":        {change: collect("0 hours") + ";" + archiveDeliveredProject, off: true, want: http.StatusOK},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, _ := projectCodeFixture(t, true)
@@ -442,6 +445,7 @@ func TestTheEndOfMovedHostingGivesTimeToCollectTheCode(t *testing.T) {
 	order := orderID(t, b)
 	customer := b.client
 	b.client = triageSignIn(t, b, "moved-operator", "operator-workspace", "operator")
+	operator := b.client
 	q := &queueFixture{browserFixture: b, owner: owner, operator: authenticateExistingMember(t, b, "moved-operator")}
 	next := secret()
 	q.project(t, next, "private-client-key", time.Now())
@@ -455,15 +459,54 @@ func TestTheEndOfMovedHostingGivesTimeToCollectTheCode(t *testing.T) {
  SELECT id,CASE WHEN id=$1 THEN $2::date ELSE $3::date END,'operator','i','s' FROM portal_orders`, order, month.AddDate(0, -4, 0), month)
 	for _, handover := range []bool{false, true} {
 		collectionFlags(t, b, handover)
+		for path, session := range map[string]*http.Client{progressOperatorPath: operator, codeCustomerPath: customer} {
+			b.client = session
+			page := mustPage(t, b, path+"?lang=en")
+			if !strings.Contains(page, "Delivered, hosting runs") || !strings.Contains(page, "through "+monthPeriod(month)) ||
+				strings.Contains(page, "Next payment") || strings.Contains(page, "Code handover incomplete") {
+				t.Errorf("%s: wrong final month after hosting moved, handover enabled=%t", path, handover)
+			}
+		}
+		b.client = customer
 		if !fixtureCodeOwed(t, b) {
 			t.Errorf("project handover %t: the hosting ends this month, and the code can no longer be collected", handover)
 		}
 	}
-	// A download from before the end isn't the last one, and the pages give the same 30 days.
+	// The new order, not the original handoff, sets the full collection period.
+	checkPeriod := func(ends time.Time, running bool) {
+		t.Helper()
+		stages, err := b.svc.readRequestStages(t.Context(), "private-client-key", []projectRequest{{ID: proposalRequestID}})
+		if err != nil || (stages[proposalRequestID] == "order-hosted") != running {
+			t.Fatalf("moved hosting stage is %s, running=%t: %v", stages[proposalRequestID], running, err)
+		}
+		until := time.Date(ends.Year(), ends.Month()+1, 1, 0, 0, 0, 0, copenhagen).Add(30 * 24 * time.Hour)
+		for path, session := range map[string]*http.Client{progressOperatorPath: operator, codeCustomerPath: customer} {
+			b.client = session
+			page := mustPage(t, b, path+"?lang=en")
+			if strings.Contains(page, "Next payment") != ends.After(month) || ends.After(month) && !strings.Contains(page, renewalLabel(ends, "en")) ||
+				strings.Contains(page, until.UTC().Format("2006-01-02T15:04:05Z")) == running ||
+				strings.Contains(page, "no download deadline") != running ||
+				strings.Contains(page, "Delivered, hosting runs") != running {
+				t.Errorf("%s shows the wrong collection period for moved hosting, running=%t", path, running)
+			}
+		}
+		b.client = customer
+	}
+	// Check the precise deadline after the new order ends, then restore its notice.
+	last := month.AddDate(0, -1, 0)
+	const moveEnd = "UPDATE portal_order_ends SET last_month=$1 WHERE order_id IN (SELECT id FROM portal_orders WHERE request_id=$2)"
+	fixtureExec(t, owner, moveEnd, last, next)
+	checkPeriod(last, false)
+	later := month.AddDate(0, 1, 0)
+	fixtureExec(t, owner, moveEnd, later, next)
+	checkPeriod(later, true)
+	fixtureExec(t, owner, moveEnd, month, next)
+	// An earlier download cannot shorten those 30 days.
 	collectDeliveredCode(t, b)
+	checkPeriod(month, true)
 	until := time.Date(month.Year(), month.Month()+1, 1, 0, 0, 0, 0, copenhagen).Add(30 * 24 * time.Hour)
-	if !fixtureCodeOwed(t, b) || !strings.Contains(mustPage(t, b, codeCustomerPath+"?lang=en"), until.UTC().Format("2006-01-02T15:04:05Z")) {
-		t.Error("the customer isn't told that the code can be collected for 30 days after the moved hosting ends")
+	if !fixtureCodeOwed(t, b) {
+		t.Error("a download while hosting runs cannot end collection")
 	}
 	// Only a download of the whole collection counts after that.
 	for _, receipt := range []struct {

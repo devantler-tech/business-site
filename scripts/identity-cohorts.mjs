@@ -2,30 +2,12 @@ import assert from "node:assert/strict";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const workFamily = /^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)/;
-const leasesFamily = /^TestWorkLease/;
-const privateFamily = /^Test(HostedWebsite|Private|Sharing|Website)/;
-const agreementsFamily = /^Test(Proposal|Consent|Acceptance|Invoice|Credit)/;
-// Card changes to Pace run beside the short retention tests, so payments stay within their time.
-const retentionFamily = /^Test(Retention|RestoredCustomerRemoval|CardPace)/;
-const previewFamily = /^TestOperatorCustomerView/;
-const operatorInboxFamily = /^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)/;
-const operatorFamily = /^TestOperator/;
-const contactMigrationFamily = /^Test(Contact|(Actual)?Migration)/;
-const commerceFamily = /^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)/;
-const paymentsFamily = /^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)/;
-// New tests are named as sentences ("A …", "The …"). They run here and don't slow the core tests down.
-const statementsFamily = /^TestAn?[A-Z]/;
-const projectsFamily = /^Test(The[A-Z]|Code|Offer|Progress)/;
-const requestsAppointmentsFamily = /^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)/;
-const journeysFamily = /^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)/;
-const brokerFamily = /^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))/;
-const projectLifecycleFamily = /^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)/;
 const testName = /^(Test|Example|Fuzz)\S*$/;
+const goIdentifier = /^[\p{L}_][\p{L}\p{Nd}_]*$/u;
 
 /** Read complete go test JSON, retaining package completion and top-level test events. */
 function parse(text, listing = false) {
-  assert.ok(text.length > 0 && text.length <= 16 * 1024 * 1024, "bounded nonempty test output required");
+  assert.ok(typeof text === "string" && text.length > 0 && text.length <= 16 * 1024 * 1024, "bounded nonempty test output required");
   const packages = new Map();
   for (const line of text.trimEnd().split("\n")) {
     const e = JSON.parse(line);
@@ -41,6 +23,7 @@ function parse(text, listing = false) {
       const name = e.Output.trimEnd();
       if (testName.test(name)) {
         assert.ok(!name.includes("/") && !p.tests.has(name), "duplicate or nested inventory name");
+        assert.match(name, goIdentifier, "invalid inventory test name");
         p.tests.set(name, { run: 0, pass: 0 });
       }
     }
@@ -66,44 +49,87 @@ function parse(text, listing = false) {
   return packages;
 }
 
-const families = ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "leases", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "preview", "journeys", "broker", "project-lifecycle"];
+function durationEntries(durations) {
+  const reason = "test durations must be a nonempty object of positive safe integer milliseconds";
+  assert.ok(durations && typeof durations === "object" && !Array.isArray(durations), reason);
+  const entries = Object.entries(durations);
+  assert.ok(entries.length > 0 && entries.every(([name, milliseconds]) =>
+    testName.test(name) && goIdentifier.test(name) &&
+    Number.isSafeInteger(milliseconds) && milliseconds > 0), reason);
+  return entries;
+}
 
-/** Resolve requested families; no request means the complete suite, anything unknown or repeated is refused. */
-export function selectFamilies(requested) {
-  const selected = requested.length === 0 ? families : requested;
+/** Load the checked-in timing baseline used by all CI runners and the coverage verifier. */
+export function loadTestDurations(path = new URL("./identity-test-durations.json", import.meta.url)) {
+  const baseline = JSON.parse(readEvidence(path));
+  assert.ok(baseline && typeof baseline === "object" && Object.keys(baseline).length === 2 &&
+    Object.hasOwn(baseline, "sourceRun") && Object.hasOwn(baseline, "milliseconds") &&
+    Number.isSafeInteger(baseline.sourceRun) && baseline.sourceRun > 0, "invalid test duration baseline");
+  durationEntries(baseline.milliseconds);
+  return baseline.milliseconds;
+}
+
+/** Assign distinct top-level names so one Go selector covers all packages identically. */
+function assignShards(inventory, count, durations) {
+  assert.ok(Number.isSafeInteger(count) && count > 0, "shard count must be a positive integer");
+  const names = new Set();
+  for (const { tests } of inventory.values()) {
+    for (const name of tests.keys()) names.add(name);
+  }
+  assert.ok(names.size >= count, "each shard needs at least one distinct inventory test name");
+  const sortedNames = [...names].sort();
+  if (durations === undefined) {
+    return new Map(sortedNames.map((name, index) => [name, (index % count) + 1]));
+  }
+
+  const timings = new Map(durationEntries(durations).map(([name, milliseconds]) => [name, BigInt(milliseconds)]));
+  const scale = BigInt(timings.size);
+  // Scale by the baseline size so the mean and total shard loads stay exact.
+  const scaledMean = [...timings.values()].reduce((total, milliseconds) => total + milliseconds, 0n);
+  const estimates = sortedNames.map(name => [name, timings.has(name) ? timings.get(name) * scale : scaledMean]);
+  // Stable sorting preserves alphabetical order for equal durations.
+  estimates.sort(([, a], [, b]) => a === b ? 0 : a > b ? -1 : 1);
+
+  const loads = Array(count).fill(0n);
+  const assignment = new Map();
+  for (const [name, estimate] of estimates) {
+    let lightest = 0;
+    for (let index = 1; index < count; index++) {
+      if (loads[index] < loads[lightest]) lightest = index;
+    }
+    loads[lightest] += estimate;
+    assignment.set(name, lightest + 1);
+  }
+  return assignment;
+}
+
+function validShard(shard, count) {
+  return Number.isSafeInteger(shard) && shard >= 1 && shard <= count;
+}
+
+/** Build the exact top-level Go run pattern for one shard. Inventory names are Go identifiers. */
+export function shardPattern(listing, count, shard, durations) {
+  assert.ok(validShard(shard, count), "shard number must be within the shard count");
+  const assignment = assignShards(parse(listing, true), count, durations);
+  const names = [];
+  for (const [name, assigned] of assignment) {
+    if (assigned === shard) names.push(name);
+  }
+  return `^(${names.sort().join("|")})$`;
+}
+
+/** Verify each selected shard against every package's compiled test inventory. */
+export function checkShards(outputs, coverage, count, selected, durations) {
+  const inventory = parse(outputs[0], true);
+  const assignment = assignShards(inventory, count, durations);
+  if (selected === undefined) selected = Array.from({ length: count }, (_, index) => index + 1);
   assert.ok(
-    selected.every((family) => families.includes(family)) && new Set(selected).size === selected.length,
-    "requested families must be known and distinct",
+    Array.isArray(selected) && selected.length > 0 && [...selected].every((shard) => validShard(shard, count)) &&
+      new Set(selected).size === selected.length,
+    "selected shards must be in range and distinct",
   );
-  return families.filter((family) => selected.includes(family));
-}
-
-/** The one family that runs a test. Everything without a family of its own is core. */
-function familyOf(test) {
-  if (workFamily.test(test)) return "work";
-  if (leasesFamily.test(test)) return "leases";
-  if (privateFamily.test(test)) return "private";
-  if (agreementsFamily.test(test)) return "agreements";
-  if (retentionFamily.test(test)) return "retention";
-  if (previewFamily.test(test)) return "preview";
-  if (operatorInboxFamily.test(test)) return "operator-inbox";
-  if (operatorFamily.test(test)) return "operator";
-  if (contactMigrationFamily.test(test)) return "contact-migration";
-  if (commerceFamily.test(test)) return "commerce";
-  if (paymentsFamily.test(test)) return "payments";
-  if (projectsFamily.test(test)) return "projects";
-  if (statementsFamily.test(test)) return "statements";
-  if (requestsAppointmentsFamily.test(test)) return "requests-appointments";
-  if (journeysFamily.test(test)) return "journeys";
-  if (projectLifecycleFamily.test(test)) return "project-lifecycle";
-  return brokerFamily.test(test) ? "broker" : "core";
-}
-
-/** Verify the selected real executions against the complete current compiled module inventory. */
-export function checkCohorts(outputs, coverage, selected = families) {
-  assert.deepEqual(selectFamilies(selected), [...selected], "requested families must be known and distinct");
-  assert.equal(outputs.length, selected.length + 1);
-  assert.equal(coverage.length, selected.length, "retain every distinct coverage profile");
+  assert.equal(outputs.length, selected.length + 1, "retain every selected shard's test output");
+  assert.equal(coverage.length, selected.length, "retain every selected shard's coverage profile");
   for (const profile of coverage) {
     assert.match(
       profile,
@@ -111,38 +137,30 @@ export function checkCohorts(outputs, coverage, selected = families) {
       "complete race/atomic coverage profile required",
     );
   }
-  const inventory = parse(outputs[0], true);
-  const results = outputs.slice(1).map((output) => parse(output));
-  const counts = Object.fromEntries(families.map((family) => [family, 0]));
-  for (const [index, result] of results.entries()) {
-    const cohort = selected[index];
-    assert.deepEqual([...result.keys()].sort(), [...inventory.keys()].sort(), "every module package must be examined");
+  const packageNames = [...inventory.keys()].sort();
+  const shards = {};
+  let tests = 0;
+  for (const [index, shard] of selected.entries()) {
+    const result = parse(outputs[index + 1]);
+    assert.deepEqual([...result.keys()].sort(), packageNames, "every module package must be examined");
+    let pairs = 0;
     for (const [name, p] of inventory) {
       const actual = result.get(name);
-      const expected = [...p.tests.keys()].filter((test) => {
-        const family = familyOf(test);
-        return family === cohort;
-      });
+      const expected = [...p.tests.keys()].filter((test) => assignment.get(test) === shard);
       assert.deepEqual(
         [...actual.tests.keys()].sort(),
         expected.sort(),
-        "test cohort must exactly match compiled inventory",
+        "test shard must exactly match compiled inventory",
       );
       if (actual.skipped) assert.ok(p.skipped, "a package with compiled tests cannot be skipped");
       for (const state of actual.tests.values())
         assert.deepEqual(state, { run: 1, pass: 1 }, "each selected test must run and pass exactly once");
-      counts[cohort] += expected.length;
+      pairs += expected.length;
     }
+    shards[shard] = pairs;
+    tests += pairs;
   }
-  assert.ok(
-    selected.every((family) => counts[family] > 0),
-    "every selected ordinary family must be nonempty",
-  );
-  return {
-    packages: inventory.size,
-    tests: selected.reduce((total, family) => total + counts[family], 0),
-    ...counts,
-  };
+  return { packages: inventory.size, tests, shards };
 }
 
 /** Read bounded regular-file evidence for the command-line verifier. */
@@ -182,6 +200,7 @@ export function failureDiagnostic(error) {
     "invalid test event",
     "a failed package/test is not evidence",
     "duplicate or nested inventory name",
+    "invalid inventory test name",
     "listing unexpectedly executed a test",
     "invalid executed test name",
     "a skipped test is not examined input",
@@ -189,33 +208,54 @@ export function failureDiagnostic(error) {
     "package must start once",
     "package must finish once",
     "only packages without tests may be skipped",
-    "requested families must be known and distinct",
-    "retain every distinct coverage profile",
+    "expected pattern or verify with a shard count and number",
+    "shard count must be a positive integer",
+    "shard number must be within the shard count",
+    "each shard needs at least one distinct inventory test name",
+    "invalid test duration baseline",
+    "test durations must be a nonempty object of positive safe integer milliseconds",
+    "selected shards must be in range and distinct",
+    "retain every selected shard's test output",
+    "retain every selected shard's coverage profile",
     "complete race/atomic coverage profile required",
     "every module package must be examined",
-    "test cohort must exactly match compiled inventory",
+    "test shard must exactly match compiled inventory",
     "a package with compiled tests cannot be skipped",
     "each selected test must run and pass exactly once",
-    "every selected ordinary family must be nonempty",
     "safe evidence-open flags required",
     "bounded regular test evidence required",
     "test evidence exceeded its byte bound",
   ].find((fixed) => fixed === candidate);
-  const prefix = "Ordinary Go cohort evidence is incomplete or failed";
+  const prefix = "Ordinary Go shard evidence is incomplete or failed";
   return reason ? `${prefix}: ${reason}` : `${prefix}.`;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const selected = selectFamilies(process.argv.slice(2));
-    const result = checkCohorts(
-      ["inventory", ...selected].map((family) => readEvidence(`test-${family}.jsonl`)),
-      selected.map((family) => readEvidence(`coverage-${family}.out`)),
-      selected,
+    const [mode, countArgument, shardArgument] = process.argv.slice(2);
+    const count = Number(countArgument);
+    const shard = Number(shardArgument);
+    assert.ok(
+      process.argv.length === 5 && (mode === "pattern" || mode === "verify") &&
+        String(count) === countArgument && String(shard) === shardArgument,
+      "expected pattern or verify with a shard count and number",
     );
-    console.log(
-      `Ordinary Go cohorts verified: ${result.tests} tests in ${result.packages} packages; ${selected.map((family) => `${family}=${result[family]}`).join(", ")}; separate atomic coverage profiles retained.`,
-    );
+    assert.ok(Number.isSafeInteger(count) && count > 0, "shard count must be a positive integer");
+    assert.ok(validShard(shard, count), "shard number must be within the shard count");
+    const inventory = readEvidence("test-inventory.jsonl");
+    const durations = loadTestDurations();
+    if (mode === "pattern") {
+      console.log(shardPattern(inventory, count, shard, durations));
+    } else {
+      const result = checkShards(
+        [inventory, readEvidence(`test-${shard}.jsonl`)],
+        [readEvidence(`coverage-${shard}.out`)],
+        count,
+        [shard],
+        durations,
+      );
+      console.log(`Ordinary Go shard ${shard} verified (tests=${result.tests}, packages=${result.packages}, coverage=atomic).`);
+    }
   } catch (error) {
     console.error(failureDiagnostic(error));
     process.exitCode = 1;

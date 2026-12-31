@@ -47,7 +47,7 @@ func startBrowserRequest(t *testing.T, b *browserFixture, method, path string, f
 // The request's SCS cache and a superseded snapshot are not authority.
 func TestContactResponseRequiresOriginalDurableSession(t *testing.T) {
 	for _, checkpoint := range []string{"contact", "durable"} {
-		for _, change := range []string{"unchanged", "deleted", "expired", "replacement identity", "extended deadline", "corrupt data", "wrong expiry type"} {
+		for _, change := range []string{"unchanged", "deleted", "expired", "replacement identity", "extended deadline", "corrupt data", "wrong expiry type", "retired session"} {
 			t.Run(checkpoint+"/"+change, func(t *testing.T) {
 				b := newBrowserFixture(t)
 				b.finish(b.startInvited("client-a", "client-a", "client"))
@@ -87,7 +87,7 @@ func TestContactResponseRequiresOriginalDurableSession(t *testing.T) {
 						t.Fatal("session control failed", err)
 					}
 				}
-				if change == "replacement identity" || change == "extended deadline" || change == "wrong expiry type" {
+				if change == "replacement identity" || change == "extended deadline" || change == "wrong expiry type" || change == "retired session" {
 					var data []byte
 					if err := b.pool.QueryRow(t.Context(), `SELECT data FROM portal_sessions`).Scan(&data); err != nil {
 						t.Fatal("session fixture read failed", err)
@@ -104,6 +104,8 @@ func TestContactResponseRequiresOriginalDurableSession(t *testing.T) {
 						values["subject"] = "client-b"
 					case "extended deadline":
 						deadline = deadline.Add(time.Minute)
+					case "retired session":
+						values[previewSessionKey] = ""
 					case "wrong expiry type":
 						values["expires"] = "not an expiry"
 					}

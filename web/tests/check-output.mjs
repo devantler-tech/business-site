@@ -1,13 +1,13 @@
-// cspell:words introduktions playsinline
+// cspell:words butik introduktions opdigtet ordrer playsinline
 import { existsSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
 import { readerText } from "../../scripts/reader-text.mjs";
-import { coachPageFrom, isVisible, launchOffered, websiteCheckFrom } from "../../src/data/schedule.mjs";
+import { coachPageFrom, isVisible, launchOffered, serviceAnswersFrom, websiteCheckFrom } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
-import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
+import { checkServiceEnquiry, hostingEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
 /** @param {import("parse5").DefaultTreeAdapterTypes.Element} element @param {string} name */
 const attributeOf = (element, name) => element.attrs.find(value => value.name === name)?.value;
@@ -16,8 +16,9 @@ const enabled = outputEnabled(process.argv[2]);
 const readings = readingPaths();
 const integrationOffer = enabled && process.env.FEATURE_INTEGRATION_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const webAppOffer = enabled && process.env.FEATURE_WEB_APP_OFFER_PAGE === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
-const homeFilm = enabled && process.env.FEATURE_HOME_FILM === "true";
 const websiteOffer = enabled && process.env.FEATURE_WEBSITE_OFFER_PAGE === "true" && process.env.FEATURE_OFFER_COPY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
+const hostingOffer = websiteOffer && process.env.FEATURE_HOSTING_OFFER_PAGE === "true";
+const enquiries = { ...serviceEnquiries, hosting: hostingEnquiry };
 /** @type {{ addons: { id: string, price: number }[] }} What the portal sells, and for how much. */
 const { addons: soldAddons } = JSON.parse(await readFile(new URL("../../server/internal/identity/offerings.json", import.meta.url), "utf8"));
 const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
@@ -53,7 +54,7 @@ for (const [path, locale, title] of pages) {
   assert.equal(footer.split('<span data-release-version="footer" hidden=""></span>').length, 2, "one hidden deployment-version slot in the shared footer");
   const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? "";
   const start = locale === "da" ? "/da/" : "/";
-  for (const [service, released] of /** @type {const} */ ([["websites", websiteOffer], ["web-apps", webAppOffer], ["integrations", integrationOffer]])) {
+  for (const [service, released] of /** @type {const} */ ([["websites", websiteOffer], ["web-apps", webAppOffer], ["integrations", integrationOffer], ["hosting", hostingOffer]])) {
     assert.equal(footer.includes(`href="${start}${service}/"`), released, `the footer links to ${service} only when released`);
     assert.equal(header.includes(`href="${start}${service}/"`), released, `the menu links to ${service} only when released`);
   }
@@ -98,6 +99,7 @@ for (const [path, locale, title] of pages) {
     assert.equal(services.includes('id="offer-service"'), integrationOffer, "the integration offer links back to the exact price card");
     assert.equal(services.includes(`href="${locale === "da" ? "/da/" : "/"}web-apps/"`), webAppOffer, "Home links to the localized web-app offer only when enabled");
     assert.equal(services.includes(`href="${locale === "da" ? "/da/" : "/"}websites/"`), websiteOffer, "Home links to the localized website offer only when enabled");
+    assert.equal(services.includes(`href="${locale === "da" ? "/da/" : "/"}hosting/"`), hostingOffer, "Home links to the page about moving an existing project only when enabled");
     assert.equal(/<article\b[^>]*id="offer-web-app"[^>]*data-offer="app"/.test(services), webAppOffer, "the web-app price card has a stable anchor");
     const location = services.match(/<p\b[^>]*data-hosting-location[^>]*>([\s\S]*?)<\/p>/)?.[1];
     assert.ok(location, "the verified hosting location sits with the hosting offer");
@@ -118,11 +120,11 @@ for (const [path, locale, title] of pages) {
   }
   const emitted = outputScripts(html);
   const structured = emitted.filter(script => script.attrs.some(attribute => attribute.name === "type" && attribute.value === "application/ld+json"));
-  assert.equal(structured.length, isHome ? 1 : 0, "Home alone carries the business structured data");
+  assert.equal(structured.length, isHome ? 1 : 0, "Home carries the business structured data and About carries none");
   if (isHome) checkHomeStructuredData(html, locale, structured[0]);
   const scripts = emitted.filter(script => !structured.includes(script));
   const expected = [/^\/_app\/immutable\/assets\/theme\.[A-Za-z0-9_-]+\.js$/];
-  if (isHome && homeFilm) expected.push(/^\/_app\/immutable\/assets\/film\.[A-Za-z0-9_-]+\.js$/);
+  if (isHome) expected.push(/^\/_app\/immutable\/assets\/film\.[A-Za-z0-9_-]+\.js$/);
   if (isHome && html.includes("data-copy-address")) expected.unshift(/^\/_app\/immutable\/assets\/copy-address\.[A-Za-z0-9_-]+\.js$/);
   assert.equal(scripts.length, expected.length, "only the local controllers for this route");
   for (const [index, script] of scripts.entries()) {
@@ -134,12 +136,13 @@ for (const [path, locale, title] of pages) {
     await readFile(new URL(src.slice(1), root));
   }
   const film = elementsIn(parse(html), "figure").find(node => attributeOf(node, "data-film") !== undefined);
-  assert.equal(film !== undefined, isHome && homeFilm, "only the home page shows the film, once it is released");
+  assert.equal(film !== undefined, isHome, "only the home page shows the film");
   if (film) {
     const [video] = elementsIn(film, "video");
-    // It starts without sound, waits until it is seen, and can be controlled without the script.
-    for (const name of ["muted", "loop", "playsinline", "controls"]) assert.notEqual(attributeOf(video, name), undefined, `the film is ${name}`);
-    assert.equal(attributeOf(video, "preload"), "none", "the film costs nothing until it is in view");
+    // It has no sound, waits for a click, stops by itself, and can be controlled without the script.
+    for (const name of ["muted", "playsinline", "controls"]) assert.notEqual(attributeOf(video, name), undefined, `the film is ${name}`);
+    for (const name of ["autoplay", "loop"]) assert.equal(attributeOf(video, name), undefined, `the film has no ${name}`);
+    assert.equal(attributeOf(video, "preload"), "none", "the film costs nothing until somebody starts it");
     assert.ok(attributeOf(video, "aria-label"), "the film says what it shows");
     const sources = elementsIn(video, "source").map(node => attributeOf(node, "src") ?? "");
     assert.equal(new Set(sources).size, 4, "one film for computers and one for phones, each in two formats");
@@ -154,14 +157,14 @@ for (const [path, locale, title] of pages) {
 
 /**
  * Read one localized offer page and check its language, heading, title, addresses and price card link.
- * @param {boolean} released @param {"en"|"da"} locale @param {keyof typeof serviceEnquiries} route @param {string} priceCard
+ * @param {boolean} released @param {"en"|"da"} locale @param {keyof typeof enquiries} route @param {string} priceCard
  */
 async function readOfferPage(released, locale, route, priceCard) {
   const home = locale === "da" ? "/da/" : "/";
   const path = `${home}${route}/`;
   const html = await readOutputPage(`${path.slice(1)}index.html`, released, `missing localized offer: ${path}`);
   if (html === null) return null;
-  const offer = serviceEnquiries[route][locale];
+  const offer = enquiries[route][locale];
   const inquiry = checkServiceEnquiry(html, path, locale, offer);
   const { title } = offer;
   assert.ok(html.includes(`<title>${title} | Devantler Tech</title>`));
@@ -173,7 +176,9 @@ async function readOfferPage(released, locale, route, priceCard) {
   const bar = html.match(/<nav class="service-nav[^"]*"[\s\S]*?<\/nav>/)?.[0] ?? "";
   assert.match(bar, new RegExp(`<a href="${path}" aria-current="page"`), "the service bar marks this page");
   // The questions and the address can be read without an email app.
-  const closing = elementsIn(parse(html), "section").find(section => attributeOf(section, "aria-labelledby") === "closing-title");
+  const document = parse(html);
+  if (route !== "hosting") checkServiceStructuredData(document, locale, path);
+  const closing = elementsIn(document, "section").find(section => attributeOf(section, "aria-labelledby") === "closing-title");
   assert.ok(closing, `${path} ends with the inquiry`);
   assert.deepEqual(elementsIn(closing, "li").map(textOf), inquiry.searchParams.get("body")?.split("\r\n\r\n"), `${path} shows the questions the email asks`);
   assert.ok(elementsIn(closing, "p").some(node => node.childNodes.length === 1 && textOf(node).includes(inquiry.pathname)), `${path} shows the address as plain text`);
@@ -207,6 +212,8 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   assert.equal(html.includes(`href="${home}projects/#bookkeeper-integration"`), process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true", "the example links only to a released case");
   assert.match(html, /id="numina-title"[^>]*>[^<]+ Numina\?</, "Numina users see what has been built for them");
 
+  await assertHomepagePrice(html.match(/<section\b[^>]*data-offer-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "service");
+
   assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
     "Hvordan foregår arbejdet i dag?", "Hvilke systemer skal sende og modtage oplysningerne?", "Hvornår skal det være klar? (Valgfrit)",
   ] : [
@@ -222,14 +229,180 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   assert.equal(html.includes(`href="${home}projects/#workshop-demo"`), process.env.FEATURE_WORKSHOP_CASE_STUDY === "true", "the demo links only to a released case");
   assert.match(html, /CSV/);
 
-  await assertHomepagePrice(html.match(/<section\b[^>]*data-web-app-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "app");
+  await assertHomepagePrice(html.match(/<section\b[^>]*data-offer-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "app");
 
   assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
+}
+
+const integrationExample = integrationOffer && process.env.FEATURE_INTEGRATION_EXAMPLE === "true";
+for (const locale of /** @type {const} */ (["en", "da"])) {
+  const start = locale === "da" ? "/da/integrations/" : "/integrations/";
+  const service = await readOutputPage(`${start.slice(1)}index.html`, integrationOffer, "the integrations page");
+  if (service !== null) assert.equal(service.includes(`href="${start}example/"`), integrationExample, "the integrations page leads to the example only when it is released");
+  const html = await readOutputPage(`${start.slice(1)}example/index.html`, integrationExample, "the integration example");
+  if (html === null) continue;
+  assert.ok(html.includes(`rel="canonical" href="https://devantler.tech${start}example/"`));
+  assert.ok(html.includes(`href="${start}#pricing-title"`) && html.includes('href="mailto:'), "the example leads to the price and to the way to ask");
+  assert.ok(service?.includes('id="pricing-title"'), "the price link has a place to land");
+  assert.match(html, locale === "da" ? /opdigtet butik og opdigtede ordrer/ : /made-up shop and made-up orders/, "the example says that it is made up");
+  assert.match(html, /data-example-controls[^>]* hidden/, "without a script there is no button that does nothing");
+  assert.equal(outputScripts(html).filter(script => /\/integration-example\.[A-Za-z0-9_-]+\.js$/.test(attributeOf(script, "src") ?? "")).length, 1, "one local script runs it");
 }
 
 /** @param {any} node @returns {string} */
 function textOf(node) {
   return node.nodeName === "#text" ? node.value : (node.childNodes ?? []).map(textOf).join("");
+}
+
+/**
+ * Check the structured price against the amount a visitor reads.
+ * @param {any} offer @param {string} id @param {string} shown @param {"en"|"da"} locale @param {boolean} monthly
+ */
+function checkServicePrice(offer, id, shown, locale, monthly) {
+  assert.equal(offer?.["@id"], id, `${id} is published`);
+  assert.equal(offer["@type"], "Offer", `${id} is an Offer`);
+  const period = locale === "da" ? " / måned" : " / month";
+  if (monthly) assert.ok(shown.endsWith(period), `${id} shows the monthly period`);
+  const amount = monthly ? shown.slice(0, -period.length) : shown;
+  const digits = amount.match(locale === "da" ? /^(\d+(?:\.\d{3})*) kr\.$/ : /^DKK (\d+(?:,\d{3})*)$/)?.[1];
+  assert.ok(digits, `${id} shows a DKK amount`);
+  const price = Number(digits.replace(/[.,]/g, ""));
+  assert.equal(offer.price, price, `${id} matches the amount on the page`);
+  assert.equal(offer.priceCurrency, "DKK", `${id} is in DKK`);
+  const specification = offer.priceSpecification;
+  assert.equal(specification?.["@type"], monthly ? "UnitPriceSpecification" : "PriceSpecification", `${id} has the right billing type`);
+  assert.equal(specification.price, price, `${id} specifies the displayed price`);
+  assert.equal(specification.priceCurrency, "DKK", `${id} specifies DKK`);
+  assert.equal(specification.valueAddedTaxIncluded, true, `${id} includes VAT`);
+  assert.deepEqual(specification.referenceQuantity, monthly ? { "@type": "QuantitativeValue", value: 1, unitCode: "MON" } : undefined,
+    `${id} specifies the displayed billing period`);
+}
+
+/** @param {any[]} graph @param {string} path */
+function checkBusinessIdentity(graph, path) {
+  const organizations = graph.filter(item => item["@type"] === "Organization");
+  assert.equal(organizations.length, 1, `${path} describes one Organization`);
+  const [business] = organizations;
+  assert.equal(business["@id"], "https://devantler.tech/#business", `${path} uses the canonical Organization ID`);
+  for (const service of graph.filter(item => item["@type"] === "Service")) {
+    assert.deepEqual(service.provider, { "@id": business["@id"] }, `${service["@id"]} identifies its provider`);
+  }
+  return business;
+}
+
+/** @param {any[]} graph @param {string} brand @param {string} path */
+function checkWebsiteIdentity(graph, brand, path) {
+  const websites = graph.filter(item => item["@type"] === "WebSite");
+  assert.equal(websites.length, 1, `${path} describes one WebSite`);
+  const [website] = websites;
+  assert.equal(website.name, brand, `${path} uses the visible brand as the site name`);
+  assert.equal(website.url, "https://devantler.tech/", `${path} uses the domain root for the site URL`);
+  return website;
+}
+
+/** @param {import("parse5").DefaultTreeAdapterTypes.Element} footer @param {string} path */
+function footerBrand(footer, path) {
+  const brand = elementsIn(footer, "a").find(link => (attributeOf(link, "class") ?? "").split(/\s+/).includes("brand"));
+  assert.ok(brand, `${path} shows the name of the business in the footer`);
+  return brand;
+}
+
+/**
+ * Check the service graph against this localized page's heading, introduction, prices and footer.
+ * @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {"en"|"da"} locale @param {string} path
+ */
+function checkServiceStructuredData(document, locale, path) {
+  const [head] = elementsIn(document, "head");
+  const scripts = elementsIn(document, "script").filter(script => attributeOf(script, "type") === "application/ld+json");
+  assert.equal(scripts.length, 1, `${path} has one structured data block`);
+  assert.ok(scripts[0].parentNode === head, `${path} publishes structured data in the head`);
+  const { "@context": context, "@graph": graph } = JSON.parse(textOf(scripts[0]));
+  assert.equal(context, "https://schema.org", `${path} uses Schema.org`);
+  assert.ok(Array.isArray(graph), `${path} publishes a graph`);
+  assert.deepEqual(graph.map(item => item["@type"]).sort(), ["BreadcrumbList", "Organization", "Service", "Service"],
+    `${path} describes the business, project, optional hosting and breadcrumbs`);
+  assert.doesNotMatch(JSON.stringify(graph), /"(?:aggregateRating|review|streetAddress|postalCode)"\s*:/,
+    `${path} carries no ratings, reviews or private address`);
+
+  const canonical = elementsIn(head, "link").find(link => attributeOf(link, "rel") === "canonical");
+  assert.ok(canonical, `${path} has a canonical link`);
+  const url = attributeOf(canonical, "href");
+  assert.equal(url, `https://devantler.tech${path}`);
+  const [heading] = elementsIn(document, "h1");
+  assert.ok(heading?.parentNode, `${path} shows a service heading`);
+  const [intro] = elementsIn(heading.parentNode, "p");
+  assert.ok(intro && textOf(intro).trim(), `${path} shows an introduction alongside the heading`);
+
+  const [footer] = elementsIn(document, "footer");
+  const brand = footerBrand(footer, path);
+  const home = `https://devantler.tech/${locale === "da" ? "da/" : ""}`;
+  assert.equal(new URL(attributeOf(brand, "href") ?? "", url).href, home, `${path} links to the localized homepage`);
+  const business = checkBusinessIdentity(graph, path);
+  assert.equal(business.name, textOf(brand), `${path} identifies the business named in the footer`);
+  assert.equal(business.url, home);
+  const place = locale === "da" ? "Fyn" : "Funen, Denmark";
+  const country = locale === "da" ? "Danmark" : "Denmark";
+  assert.deepEqual(business.location, { "@type": "Place", name: place });
+  assert.ok(textOf(footer).includes(place), `${path} shows the business location`);
+  assert.ok(textOf(footer).includes(locale === "da" ? "i Danmark og EU" : "in Denmark and the EU"), `${path} shows the service area`);
+
+  const service = graph.find(item => item["@id"] === `${url}#service`);
+  const hosting = graph.find(item => item["@id"] === `${url}#hosting`);
+  assert.equal(service?.["@type"], "Service", `${path} identifies the project service`);
+  assert.equal(hosting?.["@type"], "Service", `${path} identifies the hosting service`);
+  assert.equal(service.url, url, `${path} identifies the canonical service page`);
+  assert.equal(service.name, textOf(heading), `${path} names the service shown in the heading`);
+  assert.equal(service.description, textOf(intro), `${path} describes the service using the visible introduction`);
+  for (const item of [service, hosting]) {
+    assert.deepEqual(item.areaServed, [{ "@type": "Country", name: country }, { "@type": "Place", name: "EU" }],
+      `${item["@id"]} identifies the advertised service area`);
+  }
+
+  const pricingHeading = elementsIn(document, "h2").find(node => attributeOf(node, "id") === "pricing-title");
+  const pricingSection = pricingHeading?.parentNode;
+  assert.ok(pricingSection, `${path} shows the prices`);
+  const pricing = pricingSection.childNodes.find(node => "tagName" in node && attributeOf(node, "data-website-price") !== undefined) ?? pricingSection;
+  const amounts = elementsIn(pricing, "dd").map(node => textOf(node).trim());
+  const labels = elementsIn(pricing, "dt").map(textOf);
+  const vat = locale === "da" ? ", inkl. moms" : ", incl. VAT";
+  const offered = launchOffered();
+  assert.equal(amounts.length, offered ? 2 : 1, `${path} shows the introductory price only while eligible`);
+  assert.equal(labels.length, amounts.length, `${path} labels each project price`);
+  assert.ok(labels.every(label => label.endsWith(vat)), `${path} shows that all project prices include VAT`);
+  assert.ok(Array.isArray(service.offers), `${path} lists its project offers`);
+  assert.equal(service.offers.length, amounts.length, `${path} publishes exactly the visible project offers`);
+  const projectId = `${url}#project-offer`;
+  const project = service.offers.find((/** @type {any} */ item) => item["@id"] === projectId);
+  checkServicePrice(project, projectId, amounts[0], locale, false);
+  assert.equal(project.name, labels[0].slice(0, -vat.length), `${path} names the visible regular price`);
+  const introId = `${url}#introductory-offer`;
+  const introductory = service.offers.find((/** @type {any} */ item) => item["@id"] === introId);
+  const note = elementsIn(pricing, "p").find(node => (attributeOf(node, "class") ?? "").split(/\s+/).includes("note"));
+  if (offered) {
+    checkServicePrice(introductory, introId, amounts[1], locale, false);
+    assert.equal(introductory.name, labels[1].slice(0, -vat.length), `${path} names the visible introductory price`);
+    assert.ok(note, `${path} shows the introductory conditions`);
+    assert.equal(introductory.description, textOf(note), `${path} publishes the visible introductory conditions`);
+  } else {
+    assert.equal(note, undefined, `${path} has no visible introductory conditions after expiry`);
+    assert.doesNotMatch(JSON.stringify(graph), /introductory-offer|introductory (?:price|offer|discount)|introduktions(?:pris|rabat|tilbud)/i,
+      `${path} carries no structured introductory offer after expiry`);
+  }
+  const hostingLabel = locale === "da" ? "Valgfri hosting" : "Optional hosting";
+  const hostingLine = elementsIn(pricing, "p").find(node => textOf(node).startsWith(`${hostingLabel}:`));
+  assert.ok(hostingLine, `${path} shows that hosting is optional`);
+  assert.ok(textOf(hostingLine).includes(vat.slice(2)), `${path} shows that hosting includes VAT`);
+  const [monthly] = elementsIn(hostingLine, "b");
+  assert.ok(monthly, `${path} shows a hosting amount`);
+  checkServicePrice(hosting.offers, `${url}#hosting-offer`, textOf(monthly).trim(), locale, true);
+  assert.equal(hosting.name, hostingLabel, `${path} names the optional hosting service`);
+  assert.equal(hosting.offers.name, hostingLabel, `${path} names the optional hosting offer`);
+
+  const breadcrumbs = graph.find(item => item["@type"] === "BreadcrumbList");
+  assert.deepEqual(breadcrumbs.itemListElement, [
+    { "@type": "ListItem", position: 1, name: textOf(brand), item: home },
+    { "@type": "ListItem", position: 2, name: textOf(heading), item: url },
+  ], `${path} breadcrumbs use the localized canonical pages and visible names`);
 }
 
 /** Each question heading with the paragraph right after it, as a reader sees them. @param {string} html @returns {string[]} */
@@ -239,6 +412,15 @@ function questionsIn(html) {
     const answer = siblings[siblings.indexOf(heading) + 1];
     return textOf(heading).endsWith("?") && answer?.tagName === "p" ? [`${textOf(heading)} ${textOf(answer)}`] : [];
   });
+}
+
+// The pages about web apps and integrations answer the questions about cost from their moment on, never before (#2309).
+for (const locale of /** @type {const} */ (["en", "da"])) for (const [service, released, card] of /** @type {const} */ ([["web-apps", webAppOffer, "offer-web-app"], ["integrations", integrationOffer, "offer-service"]])) {
+  const page = await readOfferPage(released, locale, service, card);
+  if (page === null) continue;
+  const answers = questionsIn(page.html);
+  assert.equal(answers.length, isVisible(serviceAnswersFrom) ? 3 : 0, `${locale} ${service}: the answers about cost appear at their moment`);
+  assert.equal(page.html.includes("data-offer-answers"), answers.length > 0, "the hidden answers leave no empty section");
 }
 
 /** The email the free website check opens, for each language that shows the check. @type {Map<string, string>} */
@@ -320,11 +502,48 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   for (const target of ["projects/#as-coaching-og-vaner", "websites/"]) assert.ok(html.includes(`href="${home}${target}"`), `the page leads to ${home}${target}`);
 }
 
-/** The website, web-app and integration pages lead to the posts for their buyers, in the page's own language, once they are visible. */
+/** The two posts about changing supplier lead to the page while it is there, and no other page of the Journal does. */
+for (const path of readings) {
+  const html = await readOutputPage(`${path.slice(1)}index.html`, enabled, "missing post");
+  if (html === null) continue;
+  const main = html.match(/<main\b[\s\S]*<\/main>/)?.[0] ?? "";
+  const about = ["change-website-supplier-checklist", "fix-or-replace-your-website"].includes(path.split("/").at(-2) ?? "");
+  assert.equal(main.includes(`href="${path.startsWith("/da/") ? "/da/" : "/"}hosting/"`), hostingOffer && about, `${path} leads to the hosting page only when it is about changing supplier and the page is there`);
+}
+
+// The page about hosting what an owner already has repeats the offer and adds no amount of its own (#2260).
+for (const locale of /** @type {const} */ (["en", "da"])) {
+  const home = locale === "da" ? "/da/" : "/";
+  const page = await readOfferPage(hostingOffer, locale, "hosting", "services");
+  if (page === null) continue;
+  for (const target of ["websites/", "terms/"]) assert.ok(page.html.includes(`href="${home}${target}"`), `the page leads to ${target}`);
+  const { html, inquiry } = page;
+  const homePage = await readOutputPage(`${home.slice(1)}index.html`, true, "missing homepage") ?? "";
+  const monthly = [...homePage.matchAll(/data-offer="(?:website|app|service)"[^>]*data-monthly="(\d+)"/g)].map(([, amount]) => Number(amount));
+  assert.equal(monthly.length, 3, "Home has a monthly price for each kind of project");
+  const prices = elementsIn(parse(html), "section").find(section => attributeOf(section, "aria-labelledby") === "pricing-title");
+  assert.ok(prices, "the page has its prices");
+  const perMonth = { en: "/ month", da: "/ måned" }[locale];
+  const amounts = monthly.map(amount => locale === "da" ? `${amount} kr. ${perMonth}` : `DKK ${amount} ${perMonth}`);
+  assert.deepEqual(elementsIn(prices, "dd").map(textOf), amounts, "the page shows the monthly prices of the homepage, in the same order");
+  for (const label of elementsIn(prices, "dt")) assert.ok(textOf(label).endsWith({ en: "incl. VAT", da: "inkl. moms" }[locale]), "every amount carries its VAT marker");
+  /** Every amount of money in a text. @param {string} text */
+  const money = text => text.match(/DKK\s?[\d.,]+|[\d.,]+\s?(?:kr\b|DKK)/g) ?? [];
+  assert.equal(money(readerText(html)).length, 3, "the page names no other amount");
+  const covers = { en: "Optional hosting covers", da: "Valgfri hosting dækker" }[locale];
+  const cover = elementsIn(prices, "p").map(textOf).find(text => text.startsWith(covers)) ?? "";
+  assert.ok(cover !== "" && readerText(homePage).includes(cover), "Home describes hosting in the same words");
+  const answers = questionsIn(html).filter(entry => questionsIn(homePage).includes(entry));
+  assert.equal(answers.length, 2, "the answers about the domain and about ending hosting are Home's own");
+  assert.equal(inquiry.searchParams.get("body")?.split("\r\n\r\n").length, 3, "the email asks three editable questions");
+}
+
+/** The website, web-app, integration and hosting pages lead to the posts for their buyers, in the page's own language, once they are visible. */
 for (const [released, route, ...ids] of /** @type {[boolean, string, ...string[]][]} */ ([
   [websiteOffer, "websites", "what-a-small-website-costs", "what-to-have-ready-before-you-order-a-website", "who-owns-the-website-you-pay-for"],
   [webAppOffer, "web-apps", "when-a-web-app-beats-a-shared-spreadsheet", "what-a-web-app-costs"],
   [integrationOffer, "integrations", "when-to-connect-two-systems", "connect-to-e-conomic-or-dinero-cost"],
+  [hostingOffer, "hosting", "change-website-supplier-checklist", "fix-or-replace-your-website"],
 ])) for (const locale of ["", "da/"]) {
   const html = await readOutputPage(`${locale}${route}/index.html`, released, "missing offer page");
   if (html === null) continue;
@@ -345,17 +564,26 @@ if (websiteOffer) for (const locale of ["", "da/"]) for (const id of ["what-a-sm
 }
 
 /**
- * Check Home's schema.org data against the prices and questions the page itself shows.
+ * Check Home's schema.org data against the brand, prices and questions the page itself shows.
  * @param {string} html @param {string} locale @param {import("parse5").DefaultTreeAdapterTypes.Element} script
  */
 function checkHomeStructuredData(html, locale, script) {
   /** @type {any[]} */
   const graph = JSON.parse(script.childNodes.map(child => "value" in child ? child.value : "").join(""))["@graph"];
-  const business = graph.find(item => item["@type"] === "Organization");
-  assert.ok(business, "Home describes the business as an Organization, which needs no postal address");
+  const home = locale === "da" ? "/da/" : "/";
+  const document = parse(html);
+  const [footer] = elementsIn(document, "footer");
+  const siteName = textOf(footerBrand(footer, home));
+  const website = checkWebsiteIdentity(graph, siteName, home);
+  const business = checkBusinessIdentity(graph, home);
+  if (locale === "da") {
+    const mismatchedGraph = graph.map(item => item === website ? { ...item, name: "Other site" } : item);
+    assert.throws(() => checkWebsiteIdentity(mismatchedGraph, siteName, home), /uses the visible brand as the site name/);
+    const splitGraph = graph.map(item => item === business ? { ...item, "@id": "https://devantler.tech/da/#business" } : item);
+    assert.throws(() => checkBusinessIdentity(splitGraph, home), /uses the canonical Organization ID/, "a separate Danish Organization ID is rejected");
+  }
   assert.equal(business.name, "Devantler Tech");
-  assert.equal(business.url, `https://devantler.tech/${locale === "da" ? "da/" : ""}`);
-  assert.equal(business["@id"], `${business.url}#business`, "each language page has its own node");
+  assert.equal(business.url, `https://devantler.tech${home}`);
   assert.equal(business.logo, "https://devantler.tech/favicon.png", "the logo is the stable favicon route, not a hashed asset");
   assert.ok(existsSync(new URL("favicon.png", root)), "the build serves the logo at /favicon.png");
   const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
@@ -387,7 +615,7 @@ function checkHomeStructuredData(html, locale, script) {
   const faq = graph.find(item => item["@type"] === "FAQPage");
   /** @param {any} node @returns {any[]} */
   const nodes = node => [node, ...(node.childNodes ?? []).flatMap(nodes)];
-  const visible = nodes(parse(html)).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
+  const visible = nodes(document).filter(node => node.tagName === "article" && node.attrs.some((/** @type {any} */ attribute) => attribute.name === "data-faq"))
     .map(article => ["h3", "p"].map(tag => textOf(nodes(article).find(node => node.tagName === tag))));
   // The answers quote the customer terms, which are public only with company identity.
   const cardLink = html.includes('href="#faq"');

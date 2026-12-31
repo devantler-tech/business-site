@@ -6,7 +6,7 @@
 //   node scripts/check-signed-in-portal.mjs <portal version>
 // cspell:words addext axllent Acreateserial chromewebdata configmap DEFAULTINSTANCE extfile FIRSTINSTANCE isready keyout
 // cspell:words adgangskode cykelværksted Dans Dansker Linket værkstedet
-// cspell:words åbningstider bager brød disken Exif ferie forbi klokken nyheder
+// cspell:words ændring åbningstider bager brød disken Exif ferie forbi klokken nyheder
 // cspell:words forespørgsel portalen tilbud accepteret bestilling mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery ændringsønske
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -99,8 +99,8 @@ const hoursAdded = !runtime["portal-settings"].includes(`${hoursSetting}=`);
 
 const switchedOn = (setting) => `${setting}={"defaultVariant":"on","variants":[{"name":"on","value":true}]}`;
 
-/** Production's portal settings with the invoice block, but without its card and preview
- * blocks. Anything else that production fills in has to be listed here, or the check stops. */
+/** Use the invoice settings. The old platform template still includes two retired
+ * database fields. Never expand those in a signed-in test. */
 function portalSettings(values, signUp, requestsEnabled) {
   let depth = 0;
   const lines = [];
@@ -671,7 +671,8 @@ async function signIn(page, person, arrived = "form[action*='/logout']") {
   const inPortal = () => page.url().startsWith(`${portal}/`);
   for (let step = 0; step < 15; step++) {
     await page.waitForLoadState("load");
-    if (inPortal() && (await shown(page, arrived))) return;
+    // On a phone, signing out is inside the closed menu, so the form is on the page but not visible.
+    if (inPortal() && (await page.locator(arrived).count())) return;
     const alert = page.locator(".lgn-error").first();
     if (await alert.isVisible()) throw new Error(`the sign-in service says: ${(await alert.innerText()).trim()}`);
     if (await shown(page, "#loginName")) await page.fill("#loginName", person.email);
@@ -813,6 +814,8 @@ async function reviewEmails(browser, page, customer) {
   assert.equal(await answer.isVisible(), true);
   await page.goto(`${portal}/?lang=en`);
   const { where } = await storedSession(page);
+  const menu = page.locator(".workspace-toggle:not([open]) summary");
+  if (await menu.isVisible()) await menu.click();
   await page.locator("form[action*='/logout'] button[type=submit]").first().click();
   await until(
     "the sign-out",
@@ -897,9 +900,23 @@ const unfold = (within) =>
     for (const details of all) details.open = true;
   });
 
+/** Open the page again and go to one place on it. A new place alone would keep the page from before. */
+async function openAt(page, url, place) {
+  const response = await page.goto(url);
+  await page.goto(url + place);
+  return response;
+}
+
+async function selectedProjectTab(office, target) {
+  const selected = await office.locator(".project-tabs a").evaluateAll((links) =>
+    links.filter((link) => getComputedStyle(link).boxShadow !== "none").map((link) => link.hash),
+  );
+  assert.deepEqual(selected, [target]);
+}
+
 /** The operator saves the next version of an offer and shares it with the customer. */
 async function shareOffer(office, request, version, { scope, deliverables, oneTime, monthly }) {
-  await office.goto(`${portal}/operator/requests/${request}?lang=en`);
+  await openAt(office, `${portal}/operator/requests/${request}?lang=en`, "#offer-editor-title");
   // The terms start folded, and hosting needs a description of the data processing in both languages.
   await unfold(office.locator("form.offer-editor"));
   await office.selectOption("#proposal-service-kind", "software");
@@ -917,6 +934,10 @@ async function shareOffer(office, request, version, { scope, deliverables, oneTi
     await office.fill(field, String(value));
   }
   await press(office, "Save private draft");
+  await office.goto(office.url().split("#")[0]);
+  await selectedProjectTab(office, "#offer");
+  await office.locator('a[href="#latest-private-offer"]').first().click();
+  await office.getByText(`Share version ${version}`, { exact: true }).click();
   await press(office, `Share version ${version} for review`);
 }
 
@@ -942,7 +963,7 @@ async function acceptOffer(page, request) {
 }
 
 /** The customer asks for a website, and the page they come to names the new request. */
-async function sendRequest(page, lang, title, brief) {
+async function sendRequest(page, lang, title, brief, earlier = 0) {
   await page.goto(`${portal}/requests/new?lang=${lang}`);
   await page.selectOption("#request-product", "website");
   await page.fill("#request-title", title);
@@ -971,7 +992,7 @@ async function sendRequest(page, lang, title, brief) {
   assert.equal(retry.status(), 303, "retrying the same request did not return a receipt");
   assert.equal(page.url(), receipt.href, "retrying the same request changed its receipt");
   assert.equal((await page.goto(`${portal}/requests?lang=${lang}`)).status(), 200);
-  assert.equal(await page.locator(".request-history-row").count(), 1, "retrying created another request");
+  assert.equal(await page.locator(".request-history-row").count(), earlier + 1, "retrying created another request");
   return request;
 }
 
@@ -1040,6 +1061,7 @@ async function orderByInvoice(page, customer, request, before = async () => {}) 
   }
   await before();
   await press(page, "Order with obligation to pay");
+  await page.locator('.project-tabs [href="#order-payment"]').click();
   const number = (await page.locator(".recorded-order code").first().innerText()).trim();
   assert.match(number, /^\S{10,}$/, "the order page shows no order number");
 
@@ -1082,13 +1104,14 @@ const deliveryDays = () =>
 async function followsProject(office, page, request) {
   const updates = page.locator("#project-progress", { hasText: "Work in progress" });
   assert.equal(await updates.count(), 0, "the work started by itself");
-  await office.goto(`${portal}/operator/requests/${request}?lang=en`);
+  await openAt(office, `${portal}/operator/requests/${request}?lang=en`, "#update-status");
   // Before portal 3.143.0 the operator picked the status from a list.
   const list = office.locator("#progress-stage");
   if (await list.count()) await list.selectOption({ label: "Work in progress" });
-  else await office.locator("#project-progress summary", { hasText: "Work in progress" }).click();
+  else await office.locator(".project-progress-choice summary", { hasText: "Work in progress" }).click();
   await press(office, "Publish update");
   await page.goto(`${portal}/requests/${request}?lang=en`);
+  await page.locator('.project-tabs [href="#project-progress"]').click();
   assert.equal(await updates.getByRole("heading", { name: "Project updates" }).isVisible(), true);
   const delivery = (await page.locator("#agreed-delivery").innerText()).trim();
   assert.ok(
@@ -1187,12 +1210,17 @@ async function closedAccount(browser, { api, customers, operator }, restart) {
 const computer = { viewport: { width: 1280, height: 900 } };
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
+/** Nobody should have to scroll sideways. */
+async function fits(page, name) {
+  const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(wider <= 0, `"${name}" is ${wider} pixels wider than the screen`);
+}
+
 /** One page has to be in this language, have this heading, and fit the screen. */
 async function readable(page, lang, heading) {
   assert.equal(await page.locator("html").getAttribute("lang"), lang, `${page.url()} is in another language`);
   assert.equal((await page.locator("h1").innerText()).trim(), heading);
-  const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  assert.ok(wider <= 0, `"${heading}" is ${wider} pixels wider than the screen`);
+  await fits(page, heading);
 }
 
 const signUpWords = {
@@ -1409,18 +1437,23 @@ async function deliversProject(office, customer, other) {
   const feedback = page.locator("#project-feedback");
   assert.equal(await feedback.count(), 0, "the customer can give delivery feedback before delivery");
 
-  assert.equal((await office.goto(operatorURL)).status(), 200);
-  await office.locator("#handoff-outcome").selectOption("complete");
+  assert.equal(await page.locator("#pace-plan").count(), 0, "Pace plans are available before delivery");
+  assert.equal((await openAt(office, operatorURL, "#review-delivery")).status(), 200);
+  assert.match(await office.locator(".project-next").innerText(), /Hosting and monthly payments continue/);
   await office.locator("#delivery-evidence").fill(evidence);
-  await press(office, "Record delivered work");
+  await office.locator("#final-decision").check();
+  await press(office, "Mark as delivered");
+  assert.match(await office.locator(".project-next").innerText(), /Delivered, hosting runs/);
 
   assert.equal((await page.goto(portal + customerPath)).status(), 200);
+  await page.locator('.project-tabs [href="#project-progress"]').click();
   assert.equal(
     await page.locator("#project-progress").getByText("Delivered to you", { exact: true }).count(),
     1,
     "the customer does not see their verified delivery",
   );
   assert.ok(!(await page.locator("main").innerText()).includes(evidence), "the customer sees the operator's note");
+  await page.locator('.project-tabs [href="#project-feedback"]').click();
   await feedback.locator("#feedback-outcome").selectOption("problem");
   await feedback.locator("#feedback-details").fill(answer);
   await press(page, "Send feedback");
@@ -1430,7 +1463,7 @@ async function deliversProject(office, customer, other) {
   assert.equal(await feedback.getByText(answer, { exact: true }).count(), 1);
   assert.equal(await feedback.locator("form").count(), 0, "the customer can give feedback a second time");
 
-  assert.equal((await office.goto(operatorURL)).status(), 200);
+  assert.equal((await openAt(office, operatorURL, "#customer-feedback")).status(), 200);
   const updates = office.locator("#project-progress");
   assert.equal(await updates.getByRole("heading", { name: "Customer feedback", exact: true }).count(), 1);
   assert.equal(await updates.getByText(answer, { exact: true }).count(), 1);
@@ -1455,7 +1488,8 @@ RETURNING request_id;
 `).toString().trim();
   assert.equal(project, request, "the fixture did not add hosting to this project");
 
-  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
+  const records = `${portal}/operator/requests/${request}?lang=en`;
+  assert.equal((await openAt(office, records, "#project-content-inventory")).status(), 200);
   const heading = office.getByRole("heading", { name: "Hosted records", exact: true });
   assert.equal(await heading.isVisible(), true, "the operator does not see Hosted records");
   const form = office.locator(`form[action$="/requests/${request}/content-inventory"]`);
@@ -1549,7 +1583,8 @@ function sides(jpeg) {
 
 /** What the customer writes in the portal is on their website, and goes again, without anybody touching it. */
 async function writesNews(office, { page, request }, other) {
-  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
+  assert.equal((await openAt(office, `${portal}/operator/requests/${request}?lang=en`, "#project-news")).status(), 200);
+  await selectedProjectTab(office, "#project-progress");
   await office.locator("#project-news-languages").selectOption("da,en");
   await press(office, "Open the news");
   const address = new URL(await office.locator("#project-news + p code").innerText(), portal).href;
@@ -1616,12 +1651,12 @@ async function writesNews(office, { page, request }, other) {
 
 /** The hours that the customer keeps in the portal are on the website's contact page, and in what search engines read. */
 async function keepsHours(office, { page, request }, other) {
-  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
+  assert.equal((await openAt(office, `${portal}/operator/requests/${request}?lang=en`, "#project-news")).status(), 200);
   await unfold(office);
   const address = new URL(await office.locator("#project-news + p code").innerText(), portal).href;
   const saved = () => call("GET", `${address}/hours`);
   assert.equal((await page.goto(`${portal}/requests/${request}?lang=en`)).status(), 200);
-  await unfold(page);
+  await page.locator('.project-tabs [href="#hosted-website"]').click();
   await Promise.all([
     page.waitForEvent("load"),
     page.locator(`a[href*="/requests/${request}/hours"]`).first().click(),
@@ -1724,6 +1759,96 @@ async function cancelsRequest({ page, request }) {
   );
 }
 
+/** The operator corrects and closes a request, takes that back, and deletes it for good. An accepted offer is kept. */
+async function tidiesUp(office, { page, request: agreed }) {
+  const title = "A second website";
+  const request = await sendRequest(page, "en", title, "Only an idea so far.", 1);
+  const project = `${portal}/operator/requests/${request}?lang=en`;
+  const listed = async (state) => {
+    assert.equal((await office.goto(`${portal}/operator/requests?lang=en${state}`)).status(), 200);
+    return (await office.locator(`a[href*="/operator/requests/${request}"]`).count()) > 0;
+  };
+  const rename = async (name) => {
+    await office.goto(project);
+    await office.getByRole("link", { name: "Edit project", exact: true }).click();
+    await office.fill("#edit-title", name);
+    await press(office, "Save changes");
+    assert.ok((await ownView(page, request)).includes(name), "the customer does not see the corrected title");
+  };
+  for (const [screen, name] of [[phone, `${title} (corrected)`], [computer, title]]) {
+    await office.setViewportSize(screen.viewport);
+    for (const [address, controls] of [
+      ["/operator/requests?lang=en", ["New project"]],
+      [`/operator/requests/${request}?lang=en`, ["Edit project", "Close project"]],
+      ["/operator/customers?lang=en", ["New customer"]],
+      [`/operator/customers?lang=en&workspace=${workspaceOf(request)}`, ["Edit customer", "Close workspace"]],
+    ]) {
+      await office.goto(`${portal}${address}`);
+      await fits(office, address);
+      for (const control of controls) {
+        const found = office.locator("main").locator("a, button, summary").filter({ hasText: control }).first();
+        assert.ok(await found.isVisible(), `"${control}" is missing on ${address}`);
+      }
+    }
+    await rename(name);
+  }
+
+  await office.goto(project);
+  await press(office, "Close project");
+  assert.equal(new URL(office.url()).pathname, new URL(project).pathname, "closing led away from the project");
+  assert.equal(await office.getByRole("status").getByText("Project closed.").isVisible(), true);
+  assert.equal(await listed(""), false, "the closed project is still in the active list");
+  assert.equal(await listed("&state=closed"), true, "the closed project is not under Closed");
+  assert.ok((await ownView(page, request)).includes(title), "closing took the project away from the customer");
+  assert.equal(await page.getByText("This project is closed.", { exact: true }).count(), 1);
+  await office.goto(project);
+  await press(office, "Reopen project");
+  assert.equal(await listed(""), true, "the reopened project is not back in the active list");
+  step("On a phone and a computer, the operator finds where to create, edit and close projects and customers.");
+  step("The operator corrects a title, closes the project and reopens it. The customer keeps seeing their project.");
+
+  // Nobody paid for this one. An accepted offer alone keeps nothing.
+  await office.goto(`${portal}/operator/requests/${agreed}?lang=en`);
+  assert.equal(await office.getByRole("link", { name: "Delete project", exact: true }).isVisible(), true);
+  await office.goto(project);
+  await press(office, "Close project");
+  const review = office.getByRole("dialog");
+  const remove = review.getByRole("button", { name: "Delete project", exact: true });
+  for (const screen of [phone, computer]) {
+    await office.setViewportSize(screen.viewport);
+    await listed("&state=closed");
+    const list = office.url();
+    const ask = office.getByRole("link", { name: `Delete ${title}`, exact: true });
+    await ask.click();
+    await review.waitFor();
+    await fits(office, "the question before a deletion");
+    assert.ok((await review.innerText()).includes(title), "the question does not name the project");
+    assert.match(await review.innerText(), /This cannot be undone/);
+    assert.equal(await remove.isDisabled(), true, "a deletion does not wait for the name");
+    await review.getByRole("textbox").fill(title.slice(1));
+    assert.equal(await remove.isDisabled(), true, "a different name allows the deletion");
+    await review.getByRole("link", { name: "Cancel", exact: true }).click();
+    await review.waitFor({ state: "hidden" });
+    // The browser reports the closed dialog before the address follows.
+    await office.waitForURL((url) => url.href === list);
+    assert.equal(await ask.evaluate((link) => link === document.activeElement), true, "cancelling lost the place in the list");
+  }
+  await office.goto(project);
+  await office.getByRole("link", { name: "Delete project", exact: true }).click();
+  await review.getByRole("textbox").fill(title);
+  await remove.click();
+  await office.waitForURL((url) => url.searchParams.get("done") === "deleted");
+  assert.equal(await office.getByRole("status").getByText("Project deleted.").isVisible(), true);
+  assert.equal((await office.goto(project)).status(), 404, "the operator can still open the deleted project");
+  assert.equal(await listed("&state=closed"), false, "the deleted project is still under Closed");
+  assert.equal((await page.goto(`${portal}/requests/${request}?lang=en`)).status(), 404);
+  assert.equal((await page.goto(`${portal}/requests?lang=en`)).status(), 200);
+  assert.ok(!(await page.locator("main").innerText()).includes(title), "the customer still sees the deleted project");
+  step(
+    "The operator deletes a closed project for good after typing its name in a dialog, on a phone and a computer. It's gone for the operator and the customer.",
+  );
+}
+
 /** Give this fictional order a billing period that has already started in the disposable database. */
 function startsBilling(request) {
   assert.match(request, /^[A-Z2-7]{26}$/);
@@ -1738,17 +1863,12 @@ UPDATE portal_orders
 }
 
 /** An invoice customer orders a Pace, changes it and ends it, and sees the new monthly total each time. */
-async function managesPace(office, { page, request, email, offer }, order) {
+async function managesPace({ page, request, email, offer }, order) {
   const url = `${portal}/requests/${request}?lang=en`;
   const review = page.locator("#pace-review");
   const plans = page.locator("#pace-plan");
   assert.equal((await page.goto(url)).status(), 200);
-  assert.match(await review.innerText(), /You can order Pace once the project is marked complete\./);
-  assert.equal(await plans.count(), 0, "the customer can order Pace before the project is complete");
-
-  assert.equal((await office.goto(`${portal}/operator/requests/${request}?lang=en`)).status(), 200);
-  await office.locator("#final-decision").check();
-  await press(office, "Mark the whole project complete");
+  assert.equal(await plans.count(), 1, "the customer cannot order Pace after delivery");
 
   /** Agree to the choice on the page. Its total has to be right before the customer agrees, and after. */
   const agree = async (total, button) => {
@@ -1767,6 +1887,7 @@ async function managesPace(office, { page, request, email, offer }, order) {
   };
   const orders = async (plan, price) => {
     assert.equal((await page.goto(url)).status(), 200);
+    await page.locator('.project-tabs [href="#pace-review"]').click();
     await plans.selectOption(`pace-${plan.toLowerCase()}`);
     await press(page, "Review monthly price");
     const total = offer.monthly + price;
@@ -1788,6 +1909,8 @@ UPDATE portal_pace_agreements
   assert.match(started, /^\S{10,}$/, "the fixture did not find one Pace agreement");
   const medium = await orders("Medium", 1500);
 
+  await page.locator('.project-tabs [href="#project"]').click();
+  await page.locator('.project-endings [href="#billing-end"]').click();
   await page.getByRole("link", { name: "Review ending Pace", exact: true }).click();
   await review.locator(".pace-plan-prices").waitFor();
   const end = await agree(offer.monthly, "End Pace");
@@ -1804,7 +1927,7 @@ UPDATE portal_pace_agreements
   assert.ok(goodbye.Text.includes(`Pace ends from ${end}.`), "the email shows another last month of Pace");
   assert.ok(goodbye.Text.includes(`from then is ${offer.monthly} DKK`), "the email shows another total");
   step(
-    "With the project complete, the customer orders a Pace by invoice, changes it and ends it. The page shows the new monthly total before each choice, and the emails repeat it.",
+    "After delivery, the customer orders a Pace by invoice, changes it and ends it. The page shows the new monthly total before each choice, and the emails repeat it.",
   );
 }
 
@@ -1812,8 +1935,8 @@ UPDATE portal_pace_agreements
 async function asksForFeatures(office, { page, request, title }, other) {
   const project = `${portal}/requests/${request}?lang=`;
   const words = {
-    da: { add: "Tilføj et ændringsønske", send: "Send forespørgsel", queue: "Se projektets Pace-kø" },
-    en: { add: "Add a feature", send: "Send request", queue: "View this project’s Pace queue" },
+    da: { add: "Bed om en ændring", send: "Send forespørgsel", queue: "Se projektets Pace-kø" },
+    en: { add: "Ask for a change", send: "Send request", queue: "View this project’s Pace queue" },
   };
   const send = async (lang, name) => {
     await page.fill("#request-title", name);
@@ -1827,6 +1950,7 @@ async function asksForFeatures(office, { page, request, title }, other) {
   };
   const ask = async (lang, name) => {
     assert.equal((await page.goto(project + lang)).status(), 200);
+    await page.locator('.project-tabs [href="#pace-queue"]').click();
     const add = page.getByRole("link", { name: words[lang].add, exact: true });
     await Promise.all([page.waitForEvent("load"), add.click()]);
     const chosen = await page.locator("#request-project").evaluate((field) => field.selectedOptions[0].textContent);
@@ -1836,6 +1960,7 @@ async function asksForFeatures(office, { page, request, title }, other) {
   };
   const open = async () => {
     assert.equal((await page.goto(`${project}en`)).status(), 200);
+    await page.locator('.project-tabs [href="#pace-queue"]').click();
     return page.locator("#pace-queue .request-history-row").count();
   };
 
@@ -1878,6 +2003,12 @@ async function asksForFeatures(office, { page, request, title }, other) {
     assert.ok(read.includes(part), `the operator does not see "${part}"`);
   }
   assert.equal(await office.locator("form.offer-editor").count(), 0, "the operator can write an offer for a feature");
+  await office.getByRole("link", { name: "End or cancel", exact: true }).click();
+  await office.getByRole("link", { name: "Close request", exact: true }).click();
+  assert.match(await office.locator("main").innerText(), /The customer gets no email/);
+  const close = office.locator('form[action$="/finished"] [name="confirmation"]');
+  assert.equal(await close.isChecked(), false);
+  await close.check();
   await press(office, "Close request");
   assert.equal(await open(), 9, "the closed feature is still open");
   await page.goto(`${portal}/requests/${first}?lang=en`);
@@ -1903,21 +2034,27 @@ async function asksForFeatures(office, { page, request, title }, other) {
 async function endsHosting({ page, request, email }, order) {
   const url = `${portal}/requests/${request}?lang=en`;
   assert.equal((await page.goto(url)).status(), 200);
-  const review = page.locator("#billing-end details").filter({ hasText: "Review ending hosting" });
-  await review.locator("summary").click();
+  await page.locator('.project-endings [href="#billing-end"]').click();
+  await page.getByRole("link", { name: "Review ending hosting" }).click();
+  const review = page.locator("#billing-end-confirmation");
+  assert.match(await review.innerText(), /Your monthly services are ending/);
   const month = (await review.innerText()).match(/Hosting and monthly add-ons run through (\d{4}-\d{2})\./)?.[1];
   assert.ok(month, "the warning does not name the last billed month");
   const confirmation = review.getByRole("checkbox", {
     name: "I agree to end hosting and monthly billing as shown above.",
   });
-  const end = review.getByRole("button", { name: "End monthly billing", exact: true });
+  const lastDay = new Date(Date.parse(`${month}-01T00:00:00Z`));
+  lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
+  const endLabel = "End hosting on " + lastDay.toLocaleDateString("en-GB", { dateStyle: "long", timeZone: "UTC" });
+  const end = review.getByRole("button", { name: endLabel, exact: true });
   assert.equal(await confirmation.isChecked(), false);
   assert.equal(await end.isDisabled(), true, "the customer can end hosting without agreeing to the warning");
   await confirmation.check();
-  await press(page, "End monthly billing");
+  await press(page, endLabel);
+  await page.locator('.project-tabs [href="#order-payment"]').click();
   assert.match(await page.locator(".recorded-order").innerText(), /Monthly billing ends/);
   assert.equal(await page.locator(".recorded-order").getByText(`after ${month}`, { exact: true }).count(), 1);
-  assert.equal(await review.count(), 0, "hosting can still be ended again");
+  assert.equal(await page.locator('#billing-end a[href*="end=hosting"]').count(), 0, "hosting can still be ended again");
 
   const ending = await emailed(email, "Your monthly services are ending");
   const monthInMail = new Intl.DateTimeFormat("en-GB", {
@@ -2038,9 +2175,11 @@ async function strangers(browser, office, restart) {
       `the check did not find ${wanted} on the order`,
     );
   }
+  await sara.page.locator('.project-tabs [href="#order-payment"]').click();
   const ordered = await sara.page.locator(".recorded-order code").first().innerText();
   await keptOut(dan.page, sara.request, sara.ways);
   await sara.page.goto(`${portal}/requests/${sara.request}?lang=en`);
+  await sara.page.locator('.project-tabs [href="#order-payment"]').click();
   assert.equal(await sara.page.locator(".recorded-order code").first().innerText(), ordered);
   step(
     "Both accept their offers, and the first one orders by invoice. The other customer can't open or change the order or download its confirmation.",
@@ -2063,8 +2202,9 @@ async function strangers(browser, office, restart) {
   );
 
   await cancelsRequest(dan);
+  await tidiesUp(office, dan);
   const order = startsBilling(sara.request);
-  await managesPace(office, sara, order);
+  await managesPace(sara, order);
   await asksForFeatures(office, sara, dan);
   await endsHosting(sara, order);
 }

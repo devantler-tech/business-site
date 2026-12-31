@@ -61,6 +61,9 @@ type projectOrder struct {
 	appointment                appointmentOrderSelection
 	processing                 processingSchedule
 	companyAddonRemovalPending bool
+	orderedInDanish            bool
+	hasEndingAddress           bool
+	LaterHosting               *activeHosting // display only, when another order hosts this project
 }
 
 type appointmentOrderSelection struct {
@@ -195,7 +198,7 @@ func (o projectOrder) OneTimeCharge() orderCharge {
 // invoiceBillingReady is the false-default gate for the invoice collection path:
 // order placement, order display and the Numina sync. It has no environment mapping.
 func (s *Foundation) invoiceBillingReady(ctx context.Context) bool {
-	if s == nil || s.invoiceBillingIsWithheld() || !s.acceptanceReady(ctx) {
+	if s == nil || s.invoiceBillingWithheld.Load() || !s.acceptanceReady(ctx) {
 		return false
 	}
 	enabled, err := s.flags.BooleanValue(ctx, "portal-invoice-billing", false, openfeature.NewEvaluationContext("", nil))
@@ -289,7 +292,7 @@ func namesPace(addonValues []string) bool {
 // placeOrder binds the client's current acceptance to one collection path. An
 // identical retry returns the existing order; a different path conflicts.
 func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance, collection string, earlyStart, launch, updateAcknowledged bool, addonValues []string, mc mailContext, selection appointmentOrderSelection) (projectOrder, error) {
-	if (p.isClientPreview() && !s.isCustomerView()) || !s.collectionReady(ctx, collection) {
+	if !s.collectionReady(ctx, collection) {
 		return projectOrder{}, ErrDenied
 	}
 	appointment := selection != (appointmentOrderSelection{})
@@ -473,7 +476,7 @@ func (s *Foundation) placeOrder(ctx context.Context, p Principal, id, acceptance
 	}
 	if pace != nil && collection == "card" {
 		baseReady := ready
-		ready = func(ctx context.Context) bool { return baseReady(ctx) && s.offersCardPace(ctx) }
+		ready = func(ctx context.Context) bool { return baseReady(ctx) && s.cardPaceReady(ctx) }
 	}
 	// The order takes the client's launch place, if one is open, at the price
 	// the client was shown; if the last place went or the offer ended in between, the client
@@ -630,13 +633,16 @@ func readOrderTx(ctx context.Context, tx pgx.Tx, id, client string) (projectOrde
      AND c.period COLLATE "C" >= to_char(o.monthly_from,'YYYY-MM')),''),
  COALESCE(p.processing_schedule_en,''),COALESCE(p.processing_schedule_da,''),
  COALESCE(p.service_kind,''),COALESCE(p.catalogue_one_time_minor,0),p.one_time_minor,COALESCE(p.catalogue_monthly_minor,0),p.monthly_minor,
- o.vat_treatment,o.vat_country,o.vat_number,o.vat_name,o.vat_checked_at,o.vat_check_reference
+ o.vat_treatment,o.vat_country,o.vat_number,o.vat_name,o.vat_checked_at,o.vat_check_reference,
+ EXISTS(SELECT 1 FROM portal_mail_outbox m WHERE m.order_id=o.id AND m.kind='order-confirmation' AND m.subject LIKE 'Ordrebekræftelse%'),
+ EXISTS(SELECT 1 FROM portal_contacts c WHERE c.client_id=o.client_id AND c.email<>'')
+  OR EXISTS(SELECT 1 FROM portal_mail_outbox m WHERE m.order_id=o.id AND m.kind='order-confirmation')
  FROM portal_orders o JOIN portal_proposal_acceptances a ON a.id=o.acceptance_id AND a.request_id=o.request_id AND a.client_id=o.client_id
  JOIN portal_proposals p ON p.request_id=a.request_id AND p.client_id=a.client_id AND p.version=a.proposal_version
  LEFT JOIN portal_launch_places l ON l.order_id=o.id WHERE o.request_id=$1 AND o.client_id=$2`, id, client).
 		Scan(&o.ID, &o.Acceptance, &o.Collection, &o.Version, &o.OneTimeMinor, &o.MonthlyMinor, &o.MonthlyFrom, &o.Placed, &o.EarlyStart, &o.Completed, &o.Approved, &place, &l.Percent, &l.ListMinor, &l.DiscountMinor, &o.appointment.Reservation, &o.appointment.Revision, &o.UpdatesAcknowledged, &o.CompanyTestCheckout, &o.Subscribed, &o.FirstPaidCardMonth, &o.processing.English, &o.processing.Danish,
 			&quote.Service.Kind, &quote.CatalogueOneTimeMinor, &quote.OneTimeMinor, &quote.CatalogueMonthlyMinor, &quote.MonthlyMinor,
-			&o.VAT.Treatment, &o.VAT.Country, &o.VAT.Number, &o.VAT.Name, &o.VAT.Checked, &o.VAT.Reference)
+			&o.VAT.Treatment, &o.VAT.Country, &o.VAT.Number, &o.VAT.Name, &o.VAT.Checked, &o.VAT.Reference, &o.orderedInDanish, &o.hasEndingAddress)
 	o.OneTimeDiscount, o.MonthlyDiscount = o.agreedDiscount(quote.OneTimeDiscount()), o.agreedDiscount(quote.MonthlyDiscount())
 	if place != nil {
 		l.Place = *place
@@ -723,7 +729,7 @@ func (s *Foundation) readOperatorOrder(ctx context.Context, p Principal, id stri
 	var feature *featureState
 	o, err := readOrderFor(ctx, tx, id, client, func() error {
 		var err error
-		if feature, err = readFeature(ctx, tx, client, id); err != nil {
+		if feature, err = s.readFeature(ctx, tx, client, id); err != nil {
 			return err
 		}
 		return commitProposalWrite(ctx, p, tx, s.portalOrdersReady)
@@ -803,6 +809,9 @@ func readOrderFor(ctx context.Context, tx pgx.Tx, id, client string, commit func
 		return nil, commit()
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := o.readLaterHosting(ctx, tx, client); err != nil {
 		return nil, err
 	}
 	return &o, commit()

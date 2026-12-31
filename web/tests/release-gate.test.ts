@@ -72,18 +72,45 @@ void test('the page for coaches follows the website offer, the example it shows 
   assert.doesNotThrow(() => { checkUnseenRoutes(['/[[locale]]/websites/coaches-and-therapists']) })
 })
 
+void test('the page about moving to our hosting is off by default and follows the website offer', () => {
+  const route = '/[[locale]]/hosting'
+  const pages = (identity?: string, offer?: string, website?: string, hosting?: string): string[] =>
+    frontendEntries(identity, offer, undefined, undefined, undefined, website, undefined, hosting).filter(path => path.endsWith('/hosting/'))
+  for (const [identity, offer, website, hosting] of [['true', 'true', 'true', undefined], ['true', 'true', 'true', 'false'], ['true', 'true', 'false', 'true'], ['true', 'false', 'true', 'true'], ['false', 'true', 'true', 'true']]) {
+    assert.deepEqual(pages(identity, offer, website, hosting), [])
+    assert.doesNotThrow(() => { checkUnseenRoutes([route], identity, offer, undefined, undefined, undefined, website, undefined, hosting) })
+  }
+  assert.deepEqual(pages('true', 'true', 'true', 'true'), ['/hosting/', '/da/hosting/'])
+  assert.throws(() => { checkUnseenRoutes([route], 'true', 'true', undefined, undefined, undefined, 'true', undefined, 'true') }, /Unexpected/)
+  assert.throws(() => pages('false', undefined, undefined, 'invalid'), /true or false/)
+})
+
+void test('the integration example is off by default and follows the integrations page', () => {
+  const route = '/[[locale]]/integrations/example'
+  const pages = (identity?: string, integration?: string, example?: string): string[] =>
+    frontendEntries(identity, undefined, integration, undefined, undefined, undefined, undefined, undefined, example).filter(path => path.endsWith('/example/'))
+  for (const [identity, integration, example] of [['true', 'true', undefined], ['true', 'true', 'false'], ['true', 'false', 'true'], ['false', 'true', 'true']]) {
+    assert.deepEqual(pages(identity, integration, example), [])
+    assert.doesNotThrow(() => { checkUnseenRoutes([route], identity, undefined, integration, undefined, undefined, undefined, undefined, undefined, example) })
+  }
+  assert.deepEqual(pages('true', 'true', 'true'), ['/integrations/example/', '/da/integrations/example/'])
+  assert.throws(() => { checkUnseenRoutes([route], 'true', undefined, 'true', undefined, undefined, undefined, undefined, undefined, 'true') }, /Unexpected/)
+  assert.throws(() => pages('false', undefined, 'invalid'), /true or false/)
+})
+
 void test('ordinary builds admit the complete public site with company identity separately controlled', () => {
   const routes = frontendEntries()
   for (const path of ['/', '/da/', '/about/', '/da/about/', '/projects/', '/da/projects/', '/blog/', '/blog/rss.xml', '/blog/welcome/', '/blog/authors/nikolai-emil-damm/', '/blog/tags/kubernetes/', '/agentic-engineering/', '/templates/', '/templates/gitops-tenant-template/', '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt']) assert.ok(routes.includes(path as `/${string}`))
   assert.ok(!routes.includes('/company/'))
   assert.ok(frontendEntries('true').includes('/company/'))
   assert.ok(frontendEntries('true').includes('/da/company/'))
+  assert.ok(routes.includes('/schemas/devantler-tech.schema.json'))
   assert.equal(new Set(routes).size, routes.length)
 })
 
 void test('a missing public route fails the build while disabled company pages may remain absent', () => {
   assert.doesNotThrow(() => checkUnseenRoutes(['/[[locale]]/company']))
-  for (const route of ['/[[locale]]', '/[[locale]]/about', '/[[locale]]/projects', '/blog/[[page]]', '/agentic-engineering', '/unreviewed']) assert.throws(() => checkUnseenRoutes([route]), /Unexpected/)
+  for (const route of ['/[[locale]]', '/[[locale]]/about', '/[[locale]]/projects', '/blog/[[page]]', '/agentic-engineering', '/schemas/devantler-tech.schema.json', '/unreviewed']) assert.throws(() => checkUnseenRoutes([route]), /Unexpected/)
   assert.throws(() => checkUnseenRoutes(['/[[locale]]/company'], 'true'), /Unexpected/)
 })
 

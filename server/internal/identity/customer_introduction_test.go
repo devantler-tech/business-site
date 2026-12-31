@@ -21,7 +21,7 @@ func customerIntroductionFlags(t *testing.T, b *browserFixture, setting any) {
 
 func rewindCustomerIntroductionsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, "DROP TABLE public.portal_customer_introductions; DELETE FROM portal_schema_version WHERE version>=157;")
+	fixtureExec(t, owner, "DROP TABLE public.portal_customer_introductions; DELETE FROM portal_schema_version WHERE version>=174;")
 }
 
 func introductionFixture(t *testing.T, setting any) *browserFixture {
@@ -201,5 +201,40 @@ func TestCustomersWeKnowAreNotAsked(t *testing.T) {
 		if err := b.pool.QueryRow(t.Context(), customerUnknown, workspace, previewWorkspace).Scan(&got); err != nil || got != asked {
 			t.Errorf("%s is asked = %t, want %t: %v", workspace, got, asked, err)
 		}
+	}
+}
+
+func TestTheQuestionReplacesTheContactStep(t *testing.T) {
+	b := newBrowserFixture(t)
+	flags := []string{"portal-identity", "portal-requests", "portal-hosting-intake", "portal-agent-activity", "portal-customer-introduction"}
+	b.finish(b.startInvited("client-a", "client-a", "client"))
+	setFixturePortalFlags(t, b, flags, []any{true, true, true, true, false})
+	if page := mustPage(t, b, newRequestPage+"?lang=en"); !strings.Contains(page, "Add contact details") {
+		t.Fatal("the contact step is gone while the question is off")
+	}
+	setFixturePortalFlags(t, b, flags, []any{true, true, true, true, true})
+	page := mustPage(t, b, newRequestPage+"?lang=en")
+	if strings.Contains(page, "Add contact details") || strings.Count(page, "Who are you?") != 1 || strings.Contains(page, existingProjectPath) {
+		t.Fatal("a new customer is asked twice, or is led past the question")
+	}
+
+	// The form for an existing project does not ask, so it continues on the page that does.
+	existing := workNativeForm(t, mustPage(t, b, existingProjectPath+"?lang=en"), `existing\?lang=en`)
+	for name, value := range map[string]string{"product": "app", "title": "Fictional booking", "current": "booking.example", "keep": "The contact form"} {
+		existing.Set(name, value)
+	}
+	status, page, _ := b.request(http.MethodPost, existingProjectPath+"?lang=en", existing, b.site.URL)
+	if status != http.StatusBadRequest || !strings.Contains(page, `href="#introduction-name"`) || !strings.Contains(page, "Fictional booking") || !strings.Contains(page, "The contact form") {
+		t.Fatalf("the form for an existing project returned %d without the question or the text", status)
+	}
+	if fixtureCount(t, "portal_requests") != 0 {
+		t.Fatal("a request was saved without the answers")
+	}
+
+	if status, _, _ := b.request(http.MethodPost, "/portal/requests", answeredRequest(t, b), b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("a request with the answers returned %d", status)
+	}
+	if !strings.Contains(mustPage(t, b, newRequestPage+"?lang=en"), existingProjectPath) {
+		t.Error("the form for an existing project is not offered after the question")
 	}
 }

@@ -13,12 +13,20 @@ import (
 // operator who gets email. The order's own emails have been sent.
 func answeredDeliveryFixture(t *testing.T, answer string) (*browserFixture, *fakeMailer) {
 	t.Helper()
+	return answerDeliveryAfter(t, answer, false)
+}
+
+func answerDeliveryAfter(t *testing.T, answer string, archived bool) (*browserFixture, *fakeMailer) {
+	t.Helper()
 	b, m := operatorMailFixture(t)
 	placeInvoiceOrder(t, b)
 	customer := b.client
 	b.client = triageSignIn(t, b, "answer-operator", "operator-workspace", "operator")
 	setFixtureHandoffProgress(t, b, true)
 	recordDelivery(t, b, "complete")
+	if archived {
+		fixtureExec(t, migrationDB(t), archiveListedProject, proposalRequestID)
+	}
 	deliverFixtureMail(t, b, m)
 	operator := b.client
 	b.client = customer

@@ -94,7 +94,7 @@
         <form class="materials-photo-remove" method="post" action="{{$at}}/remove">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           <input type="hidden" name="lang" value="{{$.Lang}}">
-          <button type="submit" class="operator-secondary" aria-label="{{if eq $.Lang `da`}}Fjern billedet{{else}}Remove the photo{{end}}: {{.Description}}">{{if eq $.Lang "da"}}Fjern billedet{{else}}Remove the photo{{end}}</button>
+          <button type="submit" class="danger-button" aria-label="{{if eq $.Lang `da`}}Fjern billedet{{else}}Remove the photo{{end}}: {{.Description}}">{{if eq $.Lang "da"}}Fjern billedet{{else}}Remove the photo{{end}}</button>
         </form>
       </li>
       {{end}}

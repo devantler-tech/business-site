@@ -7,6 +7,10 @@ export const websiteCheckFrom = "2027-01-19T07:00:00+01:00";
 /** The page about websites for coaches and therapists appears from here on (#2067). */
 export const coachPageFrom = "2027-01-26T07:00:00+01:00";
 
+/** The pages about web apps and integrations answer the questions about cost from here on (#2309). It follows the
+ * readings of 20 and 22 January, and shares its moment with the page above, so the package needs no extra version. */
+export const serviceAnswersFrom = "2027-01-26T07:00:00+01:00";
+
 /** The public pages stop showing the introductory offer from here on, when the portal stops giving it. */
 export const launchOfferEnds = "2027-04-01T00:00:00+02:00";
 

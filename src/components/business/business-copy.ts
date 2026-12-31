@@ -1,6 +1,6 @@
 import { publishedOffer } from './published-offer.ts'
 import { paceAvailability, paceHostingCopy, pacePriceSummary } from './addons.ts'
-import { customerScopeCopy } from './customer-scope.ts'
+import { customerScopeCopy, serviceAreas } from './customer-scope.ts'
 import { companyCopy } from './company-copy.ts'
 export type Locale = 'en' | 'da'
 
@@ -81,7 +81,7 @@ export function searchCopy (locale: Locale): { title: string, description: strin
   return locale === 'da'
     ? {
         title: 'Få lavet hjemmeside til fast pris – Fyn | Devantler Tech',
-        description: `Hjemmeside til fast pris: ${price} for privatkunder i Danmark og EU samt virksomheder i Danmark. Også webapps og webservices. Gratis første samtale.`
+        description: `Hjemmeside til fast pris: ${price} for privatkunder i Danmark og EU samt virksomheder i Danmark. Også webapps og integrationer. Gratis samtale.`
       }
     : {
         title: 'Fixed-price websites and web apps | Devantler Tech',
@@ -95,7 +95,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
   const previewCopy = {
     en: {
       title: 'Websites & software for businesses | Devantler Tech',
-      description: 'Websites, web apps and web services for Danish businesses. Agreed prices, step-by-step development and optional hosting from Devantler Tech.',
+      description: 'Websites, web apps and integrations for Danish businesses. Agreed prices, step-by-step development and optional hosting from Devantler Tech.',
       skip: 'Skip to content',
       navigation: 'Main navigation',
       language: 'Choose language',
@@ -106,7 +106,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       projectsNav: 'Projects',
       aboutNav: 'About',
       journalNav: 'Journal',
-      footerIdentity: 'Nikolai Emil Damm’s one-person software business on Funen, Denmark.',
+      footerIdentity: `Nikolai Emil Damm’s one-person software business on ${serviceAreas.en.base}.`,
       services: 'Services & prices',
       work: 'Selected work',
       products: 'Products',
@@ -142,11 +142,11 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       offerCopy: [
         { title: 'A website', description: 'Make your business easy to find, understand and contact.', includes: ['Up to 5 straightforward pages', 'Mobile-friendly design', 'Your content, services and contact details', 'Basic search and sharing metadata'], boundary: 'You supply your logo, text and images. Copywriting, extra languages, a contact form, booking and online payments are not included in the price. If you need any of them, your proposal states the price before you accept.' },
         { title: 'A web app', description: 'Build a tool around the way you work, from a focused first version to a larger application.', includes: ['A clearly defined first workflow', 'A focused browser-based interface', 'Agreed data inputs and outputs', 'Testing and a practical handover'], boundary: 'The fixed price covers an agreed first version with one workflow. More workflows, complex permissions, payments, sensitive data and integrations are not included in the price. If you need any of them, your proposal states the price before you accept.' },
-        { title: 'A web service', description: 'Connect a process or let two systems exchange useful information.', includes: ['One bounded automation or connection', 'Agreed inputs, outputs and limits', 'Basic operating documentation', 'Testing against the agreed use case'], boundary: 'The proposal sets the scope of integrations and processing and describes charges for external subscriptions and APIs.' }
+        { title: 'An integration', description: 'Connect a process or let two systems exchange useful information.', includes: ['One bounded automation or connection', 'Agreed inputs, outputs and limits', 'Basic operating documentation', 'Testing against the agreed use case'], boundary: 'The proposal sets the scope of integrations and processing and describes charges for external subscriptions and APIs.' }
       ],
       otherRequest: {
         title: 'Other requests',
-        description: 'Have a project that doesn’t fit a website, web app or web service? Tell me what you have in mind.',
+        description: 'Have a project that doesn’t fit a website, web app or integration? Tell me what you have in mind.',
         assessment: 'Assessed individually',
         includes: ['A conversation about your needs', 'An honest assessment of whether I can help', 'A proposal if the project is a good fit'],
         boundary: 'I assess each request individually. If I can help, we agree the scope, timing and price before work begins.',
@@ -193,7 +193,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
     },
     da: {
       title: 'Hjemmesider og software til virksomheder | Devantler Tech',
-      description: 'Hjemmesider, webapps og webservices til danske virksomheder. Aftalte priser, udvikling i etaper og valgfri hosting hos Devantler Tech.',
+      description: 'Hjemmesider, webapps og integrationer til danske virksomheder. Aftalte priser, udvikling i etaper og valgfri hosting hos Devantler Tech.',
       skip: 'Spring til indhold',
       navigation: 'Hovednavigation',
       language: 'Vælg sprog',
@@ -204,7 +204,7 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       projectsNav: 'Projekter',
       aboutNav: 'Om virksomheden',
       journalNav: 'Journal (engelsk)',
-      footerIdentity: 'En softwarevirksomhed på Fyn, drevet af Nikolai Emil Damm.',
+      footerIdentity: `En softwarevirksomhed på ${serviceAreas.da.base}, drevet af Nikolai Emil Damm.`,
       services: 'Ydelser og priser',
       work: 'Udvalgte projekter',
       products: 'Produkter',
@@ -239,11 +239,11 @@ export function createBusinessCopy (companyIdentityEnabled: boolean, revisedOffe
       offerCopy: [
         { title: 'En hjemmeside', description: 'Gør det nemt at finde, forstå og kontakte din virksomhed.', includes: ['Op til 5 enkle sider', 'Mobilvenligt design', 'Dit indhold, dine ydelser og kontaktoplysninger', 'Grundlæggende metadata til søgning og deling'], boundary: 'Du leverer logo, tekst og billeder. Tekstforfatning, ekstra sprog, kontaktformular, booking og onlinebetaling er ikke med i prisen. Har du brug for noget af det, står prisen i dit tilbud, før du siger ja.' },
         { title: 'En webapp', description: 'Byg et værktøj til din måde at arbejde på, fra en afgrænset første version til en større applikation.', includes: ['En klart afgrænset første arbejdsgang', 'En fokuseret brugerflade i browseren', 'Aftalte data ind og ud', 'Test og en praktisk overdragelse'], boundary: 'Den faste pris dækker en aftalt første version med én arbejdsgang. Flere arbejdsgange, komplekse adgangsrettigheder, betaling, følsomme data og integrationer er ikke med i prisen. Har du brug for noget af det, står prisen i dit tilbud, før du siger ja.' },
-        { title: 'En webservice', description: 'Forbind en proces, eller lad to systemer udveksle nyttig information.', includes: ['Én afgrænset automatisering eller forbindelse', 'Aftalte input, output og begrænsninger', 'Grundlæggende driftsdokumentation', 'Test af den aftalte anvendelse'], boundary: 'Tilbuddet beskriver omfanget af integrationer og databehandling og oplyser udgifter til eksterne abonnementer og API’er.' }
+        { title: 'En integration', description: 'Forbind en proces, eller lad to systemer udveksle nyttig information.', includes: ['Én afgrænset automatisering eller forbindelse', 'Aftalte input, output og begrænsninger', 'Grundlæggende driftsdokumentation', 'Test af den aftalte anvendelse'], boundary: 'Tilbuddet beskriver omfanget af integrationer og databehandling og oplyser udgifter til eksterne abonnementer og API’er.' }
       ],
       otherRequest: {
         title: 'Andre opgaver',
-        description: 'Passer dit projekt ikke til en hjemmeside, webapp eller webservice? Fortæl mig, hvad du har i tankerne.',
+        description: 'Passer dit projekt ikke til en hjemmeside, webapp eller integration? Fortæl mig, hvad du har i tankerne.',
         assessment: 'Vurderes individuelt',
         includes: ['En samtale om dit behov', 'En ærlig vurdering af, om jeg kan hjælpe', 'Et forslag, hvis projektet er et godt match'],
         boundary: 'Jeg vurderer hver opgave individuelt. Hvis jeg kan hjælpe, aftaler vi omfang, tidsplan og pris, før arbejdet begynder.',

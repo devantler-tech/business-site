@@ -1,0 +1,29 @@
+<!doctype html>{{/* cspell:words adgangsnøgler arkivkontrollen bdi bestod filen filer hemmeligheder kontrollen mapper separat sletter tjekke udpakket */}}
+{{template "portal-head" .}}
+{{template "portal-header" .}}
+<main id="main" tabindex="-1">
+  <div class="intro">
+    <h1>{{.Title}}</h1>
+    {{if .Intro}}<p>{{.Intro}}</p>{{end}}
+  </div>
+  <p id="hosting-intake-use">{{.Words "We discard your ZIP after checking it. Submitting a hosting request is a separate step." "Vi sletter din ZIP-fil efter kontrollen. En forespørgsel om hosting sendes separat."}}</p>
+  {{if .Problem}}
+  <p id="hosting-intake-error" role="alert" class="form-error">{{.Problem}}</p>
+  {{if .Files}}
+  <ul aria-label="{{.Words `Files to check` `Filer, du skal tjekke`}}">
+    {{range .Files}}<li><bdi>{{.}}</bdi></li>{{end}}
+  </ul>
+  {{end}}
+  {{else if .Checked}}
+  <p role="status" class="form-saved">{{.Words "Your ZIP passed the archive check." "Din ZIP-fil bestod arkivkontrollen."}}</p>
+  {{end}}
+  <form class="contact-form request-form" method="post" action="{{.Path}}" enctype="multipart/form-data" aria-describedby="hosting-intake-use">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <label for="hosting-intake-archive">{{.Words "Choose a ZIP file" "Vælg en ZIP-fil"}}</label>
+    <input id="hosting-intake-archive" type="file" name="archive" accept=".zip,application/zip" required aria-describedby="hosting-intake-help{{if .Problem}} hosting-intake-error{{end}}">
+    <p id="hosting-intake-help" class="field-limit">{{.Words "Choose one ZIP up to 50 MB, with up to 5,000 files and folders and up to 100 MB unpacked. Remove passwords, access keys and other secrets before uploading." "Vælg én ZIP-fil på højst 50 MB med op til 5.000 filer og mapper og højst 100 MB udpakket. Fjern adgangskoder, adgangsnøgler og andre hemmeligheder, før du sender filen."}}</p>
+    <button type="submit">{{.Words "Check ZIP" "Tjek ZIP-fil"}}</button>
+  </form>
+</main>
+{{template "portal-footer" .}}

@@ -21,9 +21,19 @@ if [[ "$mode" == --release && -n "$(git status --porcelain --untracked-files=nor
   printf '%s\n' 'Release packages require a clean checkout; commit the source or use --development.' >&2
   exit 1
 fi
-node_line="$(cat .node-version)"
-[[ "$node_line" =~ ^[1-9][0-9]*$ && "$(node --version)" == "v${node_line}."* && "$(npm --version)" == 11.* ]] || {
-  printf 'Use Node %s and npm 11 before packaging.\n' "$node_line" >&2
+node_minimum="$(cat .node-version)"
+node_version_pattern='([1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+[[ "$node_minimum" =~ ^${node_version_pattern}$ ]] || {
+  printf 'Set .node-version to an exact Node version before packaging.\n' >&2
+  exit 1
+}
+node_minimum_parts=("${BASH_REMATCH[@]}")
+[[ "$(node --version)" =~ ^v${node_version_pattern}$ &&
+"${BASH_REMATCH[1]}" == "${node_minimum_parts[1]}" ]] &&
+  ((BASH_REMATCH[2] > node_minimum_parts[2] || (\
+  BASH_REMATCH[2] == node_minimum_parts[2] && BASH_REMATCH[3] >= node_minimum_parts[3]))) &&
+  [[ "$(npm --version)" == 11.* ]] || {
+  printf 'Use Node %s or newer within major %s and npm 11 before packaging.\n' "$node_minimum" "${node_minimum_parts[1]}" >&2
   exit 1
 }
 [[ "$(go version)" == "go version go1.27.5 "* ]] || {
@@ -56,18 +66,19 @@ build_env+=("FEATURE_COMPANY_SPONSORSHIP=false")
 build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=false")
 build_env+=("FEATURE_WEB_APP_OFFER_PAGE=false")
 build_env+=("FEATURE_WEBSITE_OFFER_PAGE=false")
+build_env+=("FEATURE_HOSTING_OFFER_PAGE=false")
+build_env+=("FEATURE_INTEGRATION_EXAMPLE=false")
 build_env+=("FEATURE_INDEXNOW=false")
-build_env+=("FEATURE_HOME_FILM=false")
 build_env+=("FEATURE_PORTAL_SIGN_UP=false")
 if [[ "$profile" == production-template ]]; then
   inputs="$(mktemp -d "$output/public-inputs.XXXXXX")"
   bash scripts/refresh-public-stars.sh "$inputs/stars.json"
   build_env+=("PUBLIC_CONTENT_PROFILE=production-template" "FEATURE_COMPANY_IDENTITY=true" "FEATURE_OFFER_COPY=true" "FEATURE_PORTAL_PRIVACY=true" "FEATURE_COACHING_CASE_STUDY=true" "PUBLIC_STARS_SNAPSHOT=$PWD/$inputs/stars.json")
   build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=true")
+  build_env+=("FEATURE_INTEGRATION_EXAMPLE=true")
   build_env+=("FEATURE_WEB_APP_OFFER_PAGE=true")
   build_env+=("FEATURE_WEBSITE_OFFER_PAGE=true")
   build_env+=("FEATURE_INDEXNOW=true")
-  build_env+=("FEATURE_HOME_FILM=true")
   build_env+=("FEATURE_PROJECT_PRICE_CLARITY=true")
   build_env+=("FEATURE_PROJECT_INQUIRY=true")
   build_env+=("FEATURE_COMPANY_SPONSORSHIP=true")

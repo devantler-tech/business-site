@@ -40,6 +40,20 @@ func readProjectContentInventory(ctx context.Context, tx pgx.Tx, id, client stri
 	return content, nil
 }
 
+// customerProjectContent is the latest answer for the customer's own hosted project, or empty
+// when the project has no hosting or the setting is off.
+func (s *Foundation) customerProjectContent(ctx context.Context, p Principal, client, id string) (string, error) {
+	if !s.contentInventoryEnabled(ctx) {
+		return "", nil
+	}
+	var status string
+	if err := s.pool.QueryRow(ctx, `SELECT coalesce(public.portal_customer_project_content($1,$2,$3,$4,$5::uuid),'')`,
+		id, client, p.issuer, p.subject, p.membershipIncarnation).Scan(&status); err != nil {
+		return "", errTriageStorage
+	}
+	return status, nil
+}
+
 func validProjectContent(status string) bool {
 	switch status {
 	case "undecided", "none", "records":

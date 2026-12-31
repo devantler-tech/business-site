@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+const nodeVersion = readFileSync('.node-version', 'utf8').trim();
+
 test('actual default packager pins safe presentation inputs rather than inheriting dotenv values', () => {
   const root = mkdtempSync(path.join(tmpdir(), 'package-profile-'));
   try {
@@ -12,17 +14,19 @@ test('actual default packager pins safe presentation inputs rather than inheriti
     cpSync('scripts/package-runtime.sh', path.join(root, 'scripts/package-runtime.sh'));
     cpSync('.node-version', path.join(root, '.node-version'));
     writeFileSync(path.join(root, 'bin/git'), '#!/bin/sh\nprintf "%s\\n" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n', { mode: 0o700 });
-    writeFileSync(path.join(root, 'bin/node'), '#!/bin/sh\nprintf "v24.19.0\\n"\n', { mode: 0o700 });
+    const nodeStub = path.join(root, 'bin/node');
+    const stubNodeVersion = (version) => writeFileSync(nodeStub, '#!/bin/sh\nprintf "v%s\\n" ' + version + '\n', { mode: 0o700 });
+    stubNodeVersion(nodeVersion);
     writeFileSync(path.join(root, 'bin/go'), '#!/bin/sh\nprintf "go version go1.27.5 linux/amd64\\n"\n', { mode: 0o700 });
     writeFileSync(path.join(root, 'bin/npm'), `#!/bin/bash
 if [[ "$1" == --version ]]; then printf '11.19.1\\n'; exit 0; fi
-"${process.execPath}" -e 'require("node:fs").writeFileSync(process.env.CAPTURE, JSON.stringify({profile:process.env.PUBLIC_CONTENT_PROFILE,company:process.env.FEATURE_COMPANY_IDENTITY,address:process.env.COMPANY_POSTAL_ADDRESS,preview:process.env.FEATURE_PREVIEW_BANNER,offer:process.env.FEATURE_OFFER_COPY,caseStudy:process.env.FEATURE_COACHING_CASE_STUDY,priceClarity:process.env.FEATURE_PROJECT_PRICE_CLARITY,projectInquiry:process.env.FEATURE_PROJECT_INQUIRY,statistics:process.env.FEATURE_VISITOR_STATISTICS,statisticsQuestion:process.env.FEATURE_STATISTICS_QUESTION,bookkeeperCase:process.env.FEATURE_BOOKKEEPER_CASE_STUDY,integrationOffer:process.env.FEATURE_INTEGRATION_OFFER_PAGE,webAppOffer:process.env.FEATURE_WEB_APP_OFFER_PAGE,websiteOffer:process.env.FEATURE_WEBSITE_OFFER_PAGE,indexNow:process.env.FEATURE_INDEXNOW,homeFilm:process.env.FEATURE_HOME_FILM,workshopCase:process.env.FEATURE_WORKSHOP_CASE_STUDY,sponsorship:process.env.FEATURE_COMPANY_SPONSORSHIP,signUp:process.env.FEATURE_PORTAL_SIGN_UP}))'
+"${process.execPath}" -e 'require("node:fs").writeFileSync(process.env.CAPTURE, JSON.stringify({profile:process.env.PUBLIC_CONTENT_PROFILE,company:process.env.FEATURE_COMPANY_IDENTITY,address:process.env.COMPANY_POSTAL_ADDRESS,preview:process.env.FEATURE_PREVIEW_BANNER,offer:process.env.FEATURE_OFFER_COPY,caseStudy:process.env.FEATURE_COACHING_CASE_STUDY,priceClarity:process.env.FEATURE_PROJECT_PRICE_CLARITY,projectInquiry:process.env.FEATURE_PROJECT_INQUIRY,statistics:process.env.FEATURE_VISITOR_STATISTICS,statisticsQuestion:process.env.FEATURE_STATISTICS_QUESTION,bookkeeperCase:process.env.FEATURE_BOOKKEEPER_CASE_STUDY,integrationOffer:process.env.FEATURE_INTEGRATION_OFFER_PAGE,webAppOffer:process.env.FEATURE_WEB_APP_OFFER_PAGE,websiteOffer:process.env.FEATURE_WEBSITE_OFFER_PAGE,indexNow:process.env.FEATURE_INDEXNOW,workshopCase:process.env.FEATURE_WORKSHOP_CASE_STUDY,sponsorship:process.env.FEATURE_COMPANY_SPONSORSHIP,signUp:process.env.FEATURE_PORTAL_SIGN_UP,hostingOffer:process.env.FEATURE_HOSTING_OFFER_PAGE,integrationExample:process.env.FEATURE_INTEGRATION_EXAMPLE}))'
 exit 42
 `, { mode: 0o700 });
     const capture = path.join(root, 'captured.json');
     const boundaryEnv = { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, CAPTURE: capture,
-      FEATURE_COACHING_CASE_STUDY: 'true', FEATURE_PROJECT_PRICE_CLARITY: 'true', FEATURE_VISITOR_STATISTICS: 'true', FEATURE_STATISTICS_QUESTION: 'true', FEATURE_BOOKKEEPER_CASE_STUDY: 'true', FEATURE_INTEGRATION_OFFER_PAGE: 'true', FEATURE_WEB_APP_OFFER_PAGE: 'true', FEATURE_WEBSITE_OFFER_PAGE: 'true', FEATURE_INDEXNOW: 'true', FEATURE_HOME_FILM: 'true',
-      FEATURE_WORKSHOP_CASE_STUDY: 'true', FEATURE_PROJECT_INQUIRY: 'true', FEATURE_COMPANY_SPONSORSHIP: 'true', FEATURE_PORTAL_SIGN_UP: 'true' };
+      FEATURE_COACHING_CASE_STUDY: 'true', FEATURE_PROJECT_PRICE_CLARITY: 'true', FEATURE_VISITOR_STATISTICS: 'true', FEATURE_STATISTICS_QUESTION: 'true', FEATURE_BOOKKEEPER_CASE_STUDY: 'true', FEATURE_INTEGRATION_OFFER_PAGE: 'true', FEATURE_WEB_APP_OFFER_PAGE: 'true', FEATURE_WEBSITE_OFFER_PAGE: 'true', FEATURE_INDEXNOW: 'true',
+      FEATURE_WORKSHOP_CASE_STUDY: 'true', FEATURE_PROJECT_INQUIRY: 'true', FEATURE_COMPANY_SPONSORSHIP: 'true', FEATURE_PORTAL_SIGN_UP: 'true', FEATURE_HOSTING_OFFER_PAGE: 'true', FEATURE_INTEGRATION_EXAMPLE: 'true' };
     for (const declaration of [null, 'latest\n', '26\n']) {
       if (declaration === null) rmSync(path.join(root, '.node-version'));
       else writeFileSync(path.join(root, '.node-version'), declaration);
@@ -33,6 +37,13 @@ exit 42
       assert.equal(existsSync(capture), false, 'Never invoke the build with an unsupported runtime');
     }
     cpSync('.node-version', path.join(root, '.node-version'));
+    const [major, minor, patch] = nodeVersion.split('.').map(Number);
+    const lowerVersion = patch > 0 ? [major, minor, patch - 1] : [major, minor - 1, 0];
+    stubNodeVersion(lowerVersion.join('.'));
+    const unpatched = spawnSync('bash', ['scripts/package-runtime.sh', '--development'], { cwd: root, timeout: 10000, env: boundaryEnv });
+    assert.equal(unpatched.status, 1, 'The same major below the minimum cannot package the site');
+    assert.equal(existsSync(capture), false);
+    stubNodeVersion(nodeVersion);
     const result = spawnSync('bash', ['scripts/package-runtime.sh', '--development'], {
       cwd: root, timeout: 10000,
       env: { ...boundaryEnv,
@@ -40,7 +51,8 @@ exit 42
     });
     assert.equal(result.status, 42, 'The boundary double stops immediately after capturing the actual build invocation');
     const defaults = JSON.parse(readFileSync(capture));
-    assert.deepEqual(defaults, { profile: 'default', company: 'false', address: '', preview: 'false', offer: 'false', caseStudy: 'false', priceClarity: 'false', projectInquiry: 'false', statistics: 'false', statisticsQuestion: 'false', bookkeeperCase: 'false', integrationOffer: 'false', webAppOffer: 'false', websiteOffer: 'false', indexNow: 'false', homeFilm: 'false', workshopCase: 'false', sponsorship: 'false', signUp: 'false' });
+    assert.deepEqual(defaults, { profile: 'default', company: 'false', address: '', preview: 'false', offer: 'false', caseStudy: 'false', priceClarity: 'false', projectInquiry: 'false', statistics: 'false', statisticsQuestion: 'false', bookkeeperCase: 'false', integrationOffer: 'false', webAppOffer: 'false', websiteOffer: 'false', indexNow: 'false', workshopCase: 'false', sponsorship: 'false', signUp: 'false', hostingOffer: 'false', integrationExample: 'false' });
+    stubNodeVersion([major, minor, patch + 1].join('.'));
     const selected = spawnSync('bash',['scripts/package-runtime.sh','--development','--default','--svelte'], {cwd:root,timeout:10000,env:boundaryEnv});
     assert.equal(selected.status,42);
     assert.deepEqual(JSON.parse(readFileSync(capture)), defaults, 'The explicit Svelte argument uses the default build settings');
@@ -48,13 +60,13 @@ exit 42
     const production = spawnSync('bash', ['scripts/package-runtime.sh', '--development', '--production-template', '--svelte'], {
       cwd: root, timeout: 10000,
       env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false', FEATURE_PROJECT_PRICE_CLARITY: 'false', FEATURE_PROJECT_INQUIRY: 'false',
-        FEATURE_VISITOR_STATISTICS: 'false', FEATURE_STATISTICS_QUESTION: 'false', FEATURE_BOOKKEEPER_CASE_STUDY: 'false', FEATURE_INTEGRATION_OFFER_PAGE: 'false', FEATURE_WEB_APP_OFFER_PAGE: 'false', FEATURE_WEBSITE_OFFER_PAGE: 'false', FEATURE_INDEXNOW: 'false', FEATURE_HOME_FILM: 'false',
-        FEATURE_WORKSHOP_CASE_STUDY: 'false', FEATURE_COMPANY_SPONSORSHIP: 'false' },
+        FEATURE_VISITOR_STATISTICS: 'false', FEATURE_STATISTICS_QUESTION: 'false', FEATURE_BOOKKEEPER_CASE_STUDY: 'false', FEATURE_INTEGRATION_OFFER_PAGE: 'false', FEATURE_WEB_APP_OFFER_PAGE: 'false', FEATURE_WEBSITE_OFFER_PAGE: 'false', FEATURE_INDEXNOW: 'false',
+        FEATURE_WORKSHOP_CASE_STUDY: 'false', FEATURE_COMPANY_SPONSORSHIP: 'false', FEATURE_INTEGRATION_EXAMPLE: 'false' },
     });
     assert.equal(production.status, 42, 'The production boundary double stops at the real build invocation');
     assert.deepEqual(JSON.parse(readFileSync(capture)), { profile: 'production-template', company: 'true', address: '', preview: 'false',
-      offer: 'true', caseStudy: 'true', priceClarity: 'true', projectInquiry: 'true', statistics: 'true', statisticsQuestion: 'true', bookkeeperCase: 'true', integrationOffer: 'true', webAppOffer: 'true', websiteOffer: 'true', indexNow: 'true', homeFilm: 'true',
-      workshopCase: 'true', sponsorship: 'true', signUp: 'false' }, 'Production pins the approved public presentation settings');
+      offer: 'true', caseStudy: 'true', priceClarity: 'true', projectInquiry: 'true', statistics: 'true', statisticsQuestion: 'true', bookkeeperCase: 'true', integrationOffer: 'true', webAppOffer: 'true', websiteOffer: 'true', indexNow: 'true',
+      workshopCase: 'true', sponsorship: 'true', signUp: 'false', hostingOffer: 'false', integrationExample: 'true' }, 'Production pins the approved public presentation settings');
   } finally { rmSync(root, { recursive: true }); }
 });
 
@@ -72,7 +84,7 @@ test('only the published package builds the site for later moments too', () => {
     // The packager stops at the digest check, after its last build.
     executable('go', 'echo "go version go1.27.5 linux/amd64"');
     executable('node', `case "$*" in
---version) echo v24.19.0 ;;
+--version) echo v${nodeVersion} ;;
 "scripts/scheduled-site.mjs moments") printf "%s\\n" 2027-01-05T06:00:00Z 2027-01-26T06:00:00Z 2027-02-09T06:00:00Z 2027-02-23T06:00:00Z 2027-03-09T06:00:00Z ;;
 "scripts/scheduled-site.mjs add "*)
   test "$(cat "$3/moment")" = "$5" || exit 1

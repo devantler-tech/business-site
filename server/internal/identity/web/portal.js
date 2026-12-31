@@ -16,19 +16,13 @@ if (theme) {
   })
 }
 
-const operatorMenu = document.querySelector('.operator-menu-toggle')
-if (operatorMenu) {
-  operatorMenu.addEventListener('click', () => {
-    const expanded = operatorMenu.getAttribute('aria-expanded') === 'true'
-    operatorMenu.setAttribute('aria-expanded', String(!expanded))
+const menu = document.querySelector('.workspace-toggle')
+if (menu) {
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !menu.open || !menu.getClientRects().length) return
+    menu.open = false
+    menu.querySelector('summary').focus()
   })
-  operatorMenu.closest('nav').addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || operatorMenu.getAttribute('aria-expanded') !== 'true' || !operatorMenu.getClientRects().length) return
-    event.preventDefault()
-    operatorMenu.setAttribute('aria-expanded', 'false')
-    operatorMenu.focus()
-  })
-  operatorMenu.hidden = false
 }
 
 // Count Unicode code points like Go and PostgreSQL, not UTF-16 storage units.
@@ -167,12 +161,6 @@ if (requestOptions) {
 
 const offerEditor = document.querySelector('.offer-editor')
 if (offerEditor) {
-  // A bilingual draft keeps both field languages when the operator switches the interface.
-  for (const language of ['en', 'da']) {
-    for (const field of document.querySelectorAll(`.offer-editor textarea[name$="_${language}"]`)) {
-      field.lang = language
-    }
-  }
   const { service_kind: service, delivery_days: delivery, one_time_dkk: setup, monthly_dkk: monthly, monthly_terms: hostingTerms, already_runs: running } = offerEditor.elements
   const appointment = offerEditor.querySelector('[data-offer-appointment]')
   const updates = offerEditor.querySelector('[data-offer-updates]')
@@ -277,6 +265,67 @@ if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {
   })
   workspaceDialog.querySelector('[data-workspace-cancel]').addEventListener('click', () => workspaceDialog.close())
   workspaceDialog.addEventListener('close', () => workspaceCreate.focus())
+}
+
+// Show at once that a form is on its way, and send it only once.
+for (const form of document.querySelectorAll('form')) {
+  let sending = null
+  const refreshSending = () => {
+    if (sending) sending.ariaBusy = null
+    sending = null
+  }
+  form.addEventListener('submit', (event) => {
+    if (event.defaultPrevented || !event.submitter) return
+    if (sending) {
+      event.preventDefault()
+      return
+    }
+    sending = event.submitter
+    sending.ariaBusy = 'true'
+    // A download leaves the page open.
+    window.setTimeout(refreshSending, 8000)
+  })
+  window.addEventListener('pageshow', refreshSending)
+}
+
+// The server shows the question on the same page. Without JavaScript it is an ordinary form.
+const deleteDialog = document.querySelector('[data-delete-dialog]')
+if (typeof deleteDialog?.showModal === 'function') {
+  const cancel = deleteDialog.querySelector('[data-delete-cancel]')
+  deleteDialog.removeAttribute('open')
+  deleteDialog.showModal()
+  cancel.addEventListener('click', (event) => {
+    event.preventDefault()
+    deleteDialog.close()
+  })
+  // Reloading or going back must not ask again.
+  deleteDialog.addEventListener('close', () => {
+    window.history.replaceState(null, '', cancel.href)
+    const projects = deleteDialog.querySelectorAll('[name="project"]')
+    document.querySelector(`[data-delete-link="${projects.length === 1 ? projects[0].value : ''}"]`)?.focus()
+  })
+}
+
+// A deletion waits until the text it asks for is typed and the rest of its form is filled in.
+for (const typed of document.querySelectorAll('[data-match]')) {
+  const submit = typed.form.querySelector('button[type="submit"]')
+  const tidy = (text) => text.trim().replace(/\s+/g, ' ')
+  const refreshMatch = () => {
+    submit.disabled = tidy(typed.value) !== tidy(typed.dataset.match) || typed.form.matches(':invalid')
+  }
+  typed.form.addEventListener('input', refreshMatch)
+  window.addEventListener('pageshow', refreshMatch)
+  refreshMatch()
+}
+
+// Closing or deleting several projects waits until one is selected.
+for (const form of document.querySelectorAll('[data-selection]')) {
+  const boxes = [...form.elements].filter((field) => field.type === 'checkbox')
+  const submit = form.querySelector('button[type="submit"]')
+  const refreshSelected = () => { submit.disabled = !boxes.some((box) => box.checked) }
+  for (const box of boxes) box.addEventListener('change', refreshSelected)
+  window.addEventListener('pageshow', refreshSelected)
+  refreshSelected()
 }
 
 // cspell:words øjeblik gøres billedet billede formatet

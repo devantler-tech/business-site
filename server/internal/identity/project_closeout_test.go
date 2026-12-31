@@ -14,14 +14,16 @@ func TestOperatorRecordsDeliveredWorkAtCloseout(t *testing.T) {
 	clientPath := "/portal/requests/" + proposalRequestID
 
 	status, body, _ := b.request(http.MethodGet, operatorPath, nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "Record delivered work") {
+	if status != http.StatusOK || !strings.Contains(body, "Mark as delivered") {
 		t.Fatalf("the operator could not record delivery outside the work queue: %d", status)
 	}
-	if strings.Contains(body, `href="#review-delivery"`) {
+	if strings.Contains(body, `class="button" href="#review-delivery"`) {
 		t.Fatal("a manual closeout was presented as a pending delivery review")
 	}
-	form := workNativeForm(t, body, "closeout")
-	form.Set("outcome", "partial")
+	form := workNativeForm(t, mustPage(t, b, operatorPath+"?lang=en&tab=delivery&part=1"), "closeout")
+	if form.Get("outcome") != "partial" || form.Has("order") || form.Has("final_decision") {
+		t.Fatal("partial delivery asks to complete the order")
+	}
 	if status, _, _ := b.request(http.MethodPost, operatorPath+"/closeout", form, b.site.URL); status != http.StatusBadRequest {
 		t.Fatalf("closeout without a record of what was delivered returned %d", status)
 	}
@@ -80,7 +82,7 @@ func TestOperatorCloseoutUsesCurrentWithdrawalAndEvent(t *testing.T) {
 	b.finish(b.start())
 	path := "/portal/operator/requests/" + proposalRequestID
 	body := mustPage(t, b, path+"?lang=da")
-	if !strings.Contains(body, "Registrer leveret arbejde") || strings.Contains(body, `value="complete"`) {
+	if !strings.Contains(body, "Registrer delvis levering") || strings.Contains(body, `value="complete"`) {
 		t.Fatal("the Danish closeout did not limit delivery to a partial outcome")
 	}
 	form := workNativeForm(t, body, "closeout")

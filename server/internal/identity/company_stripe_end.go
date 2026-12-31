@@ -78,12 +78,15 @@ func (s *Foundation) endCompanySubscription(ctx context.Context, cfg *CompanyStr
 			return errTriageStorage
 		}
 		if last == nil || !last.AddDate(0, 1, 0).After(cfg.Now()) {
-			_, err := cfg.Client.CancelSubscriptionNow(ctx, subscription)
-			return err
+			confirmed, err := cfg.Client.CancelSubscriptionNow(ctx, subscription)
+			if err != nil {
+				return err
+			}
+			return s.recordCompanyEnd(ctx, order, subscription, confirmed)
 		}
 		at := last.AddDate(0, 1, 0)
 		if scheduled.Equal(at) {
-			return nil
+			return s.recordCompanyEnd(ctx, order, subscription, scheduled)
 		}
 		confirmed, err := cfg.Client.CancelSubscriptionAt(ctx, subscription, at)
 		if err != nil || !confirmed.Equal(at) {
@@ -91,6 +94,18 @@ func (s *Foundation) endCompanySubscription(ctx context.Context, cfg *CompanyStr
 		}
 		scheduled = at
 	}
+}
+
+// A subscription can end before the first paid cycle, leaving the Checkout
+// in processing. A late reply must not move an earlier confirmed end back.
+func (s *Foundation) recordCompanyEnd(ctx context.Context, order, subscription string, at time.Time) error {
+	if !s.companyStripeEnabled(ctx) || at.IsZero() {
+		return ErrDenied
+	}
+	if _, err := s.pool.Exec(ctx, "SELECT public.portal_confirm_company_end($1,$2,$3)", order, subscription, at); err != nil {
+		return errTriageStorage
+	}
+	return nil
 }
 
 func (s *Foundation) finishClosingCompanyCheckouts(ctx context.Context, cfg *CompanyStripeCheckout, order string) error {

@@ -26,7 +26,7 @@ jobs:
   admit:
     if: ${{ github.repository == 'devantler-tech/business-site' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.mode == 'dry-run' || (inputs.mode == 'release' && vars.RUNTIME_PUBLICATION_ENABLED == 'true')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 165 # a confirmed release can wait through the whole backup
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
@@ -92,7 +92,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # lets the shared release workflow prove its identity to the GitHub token broker (ADR 0020)
-    uses: devantler-tech/.github/.github/workflows/create-release.yaml@8f2146f5ba6fbb3b9580503049b525965ae2c3a1
+    uses: devantler-tech/.github/.github/workflows/create-release.yaml@f737626c3e68216c0e821764177c77893d263329
     with:
       disable-issue-side-effects: true
       warn-missing-breaking-bang: true

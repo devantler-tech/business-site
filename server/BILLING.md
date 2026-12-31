@@ -345,10 +345,9 @@ never changes an amount: the order still stores the offer's own prices.
 
 ## Launch discount
 
-The published launch offer (`launchDiscount` in `internal/identity/offerings.json`, which
-mirrors the public site) takes 25% off the one-time price for the first 50 customers who order
-with hosting, until and including 31 March 2027. The portal applies exactly that rule and refuses to start with any other
-`appliesTo` or `requiresHosting`:
+The `launchDiscount` in `internal/identity/offerings.json` mirrors the published offer.
+It applies only to the one-time price on orders with hosting.
+The portal refuses to start with any other `appliesTo` or `requiresHosting`.
 
 - An order qualifies when it has both a one-time and a monthly (hosting) price. The discount is
   `percent` of the one-time price, rounded to whole kroner. Hosting always keeps its full price.
@@ -375,7 +374,7 @@ with hosting, until and including 31 March 2027. The portal applies exactly that
 ## Add-ons
 
 The standard add-ons (`addons` in `internal/identity/offerings.json`, which mirrors the public
-site) are the only extras with fixed prices. Anything else is a fixed quote. Each has an id, a
+site) are the only extras with fixed prices. Each has an id, a
 kind (`one-time` or `monthly`), a VAT-inclusive price in whole kroner, the offerings it fits,
 an optional unit limit (`max`, for example per extra language) and EN/DA text. The portal
 refuses to start with an add-on it cannot sell.
@@ -407,9 +406,7 @@ refuses to start with an add-on it cannot sell.
 
 ## Pace and fair use
 
-Hosting covers bug fixes, security updates and routine maintenance. New features of any size are
-paid for by a pace, a monthly add-on on the hosting order: Slow (DKK 500), Medium (1,500) or
-Fast (3,000), decided on 29 November 2026 (#814). A higher pace is served first, and no delivery
+For Pace, no delivery
 time is promised. See [Hosting, Pace and ending them](https://devantler.tech/terms/).
 
 - **Pace.** A client's pace is the first served among the monthly add-ons of their orders
@@ -482,15 +479,15 @@ time is promised. See [Hosting, Pace and ending them](https://devantler.tech/ter
   runs in the request's own transaction under a per-client advisory lock, so two at once
   cannot both pass. A retry of the same submission is not a second request.
 - **Finished.** An operator-verified handoff or closeout lets the client send the next request.
-  The operator can also close a request ("Close this request") or confirm it will not go ahead
+  The operator can also choose **End or cancel** and confirm **Close request**
   (`POST /operator/requests/{id}/finished`, `portal_request_closures`, migration v26).
   Without hosting there is no limit on requests for quotes.
 - Both need the order gates. With them off there are no orders and no limit.
 
 ## Ending and reversing orders
 
-- **Ending monthly billing.** On the request page, an operator chooses an order's last billed
-  month, from the current month on, and records it once (`portal_order_ends`). The same month
+- **Ending monthly billing.** Under **End or cancel**, an operator chooses an order's last billed
+  month, from the current month on, and confirms the date once (`portal_order_ends`). The same month
   again is a retry. The operator cannot replace that month. If the customer has since
   shortened the notice, a retry asks Stripe for the earlier end.
   - On the invoice path, the Numina sync creates no monthly charge after that month.
@@ -505,8 +502,8 @@ time is promised. See [Hosting, Pace and ending them](https://devantler.tech/ter
     no new subscription Checkout.
 - **The client ends monthly billing.** A consumer must be able to end a subscription where
   they agreed to it, here the portal (Consumer Contracts Act, section 28 a). On the receipt,
-  **Opsig månedlig betaling** / **End monthly billing** (`POST /requests/{id}/order-end`)
-  makes the current month the last billed one. The review shows the charge that stops and when
+  **Gennemgå opsigelse af hosting** / **Review ending hosting** leads to a dated confirmation
+  (`POST /requests/{id}/order-end`) that makes the current month the last billed one. The review shows the charge that stops and when
   hosting and add-ons end. Existing invoices and payments still apply. The customer uses an
   unchecked acknowledgment and a separate confirmation button for either billing end. The
   request lock binds the confirmation to current membership and the exact reviewed details.
@@ -565,7 +562,7 @@ time is promised. See [Hosting, Pace and ending them](https://devantler.tech/ter
   - Existing orders retain their recorded timing on retry. Where there was no request to
     start early, work approval waits for the withdrawal period to end (`WORK-APPROVALS.md`).
     Customer receipts explain that rule without inferring the date from the order timestamp.
-  - With it, the operator uses **Mark the whole project complete** once the work is finished
+  - With it, the operator uses **Mark as delivered** once the work is finished
     (`portal_order_completions`). That ends the right of withdrawal for an order without
     monthly services: the receipt says so, and a withdrawal is refused. Hosting and Pace are
     not finished with the project (section 18(2)(2)), so an order with them keeps the right. An order without it can be marked finished once its withdrawal
@@ -589,26 +586,19 @@ time is promised. See [Hosting, Pace and ending them](https://devantler.tech/ter
   it carries the portal's order marker, so Stripe retries it.
 - **Keeping hosting without the card.** A customer who withdraws the permission for card
   payments, or wants another card, can keep the hosting. The portal cannot change how an
-  order is paid, so a new order takes over. `keep_hosting_test.go` follows these steps:
-  1. Cancel the subscription in the Stripe Dashboard, at once and without a refund. The portal
-     records this month as the last billed one and emails the customer that no more monthly
-     amounts are charged. Don't end the monthly billing in the portal here: that email says
-     that hosting ends.
-  2. Ask the customer to send a new request of the kind **Andre opgaver** / **Other requests**
-     before the month is over. The portal accepts it once the project is handed over or its
-     request is closed.
-  3. Offer the hosting with 0 DKK one time and the price per month the customer has today. This
-     kind of request has no add-ons in the checkout, so count the ones the customer keeps
-     into that price and name them in the offer.
-  4. The customer accepts and orders by invoice or with another card, under the same rules as
-     any order. It is billed from the month after it is placed. Placed a month later, it leaves
-     a month unpaid between the two: waive it, or invoice it in Numina by hand.
-  5. Keep the site running. Before the old hosting ends, record the same repository on both
-     requests in the same workspace. This keeps the project's news and open feature requests
-     through the change. A different project in that workspace has its own end date. If the
-     website is checked, save its public address on the new request too (`REQUESTS.md`, *Check a
-     hosted website*): the check on the old request stops when its order ends.
-     The customer gets a new order confirmation and a new right of withdrawal with it.
+  order is paid, so a new order takes over. See `keep_hosting_test.go`.
+  Don't end the monthly billing in the portal here: that email says
+  that hosting ends.
+  The portal accepts a new **Other requests** entry once the project is handed over or its
+  request is closed.
+  The customer accepts and orders by invoice or with another card, under the same rules as
+  any order. It is billed from the month after it is placed.
+  Keep the site running. Before the old hosting ends, record the same repository on both
+  requests in the same workspace. This keeps the project's news and open feature requests
+  through the change. A different project in that workspace has its own end date. If the
+  website is checked, save its public address on the new request too (`REQUESTS.md`, *Check a
+  hosted website*): the check on the old request stops when its order ends.
+  The customer gets a new order confirmation and a new right of withdrawal with it.
 - **Refunds and disputes.** `charge.refunded` (any refunded amount) and
   `charge.dispute.created` record a reversal against the funded charge
   (`portal_charge_reversals`). The charge keeps its settlement, but no longer funds the order,
@@ -759,7 +749,7 @@ uses the language and the address of the [offer email](PROPOSALS.md#email-when-a
 again in the same way.
 
 - The email is queued in the transaction that changes the project (`portal_progress_mails`, migration v124), once per
-  change. The change never waits for the email. A portal without a mail sender, and the practice workspace, queue nothing.
+  change. The change never waits for the email. A portal without a mail sender queues nothing.
 - An email that no longer helps is not sent: the status moved on, the customer has answered it, the order was withdrawn,
   the request or workspace was closed, nobody has access, or three days have passed.
 - Completing a project with Pace ordered at checkout gives its own email about when Pace starts.
@@ -769,7 +759,26 @@ again in the same way.
 
 ### Emails to the operator
 
-With `PORTAL_OPERATOR_MAIL` set, the operator gets a short Danish email for each new request, accepted or
+With `PORTAL_OPERATOR_MAIL` set and `PORTAL_AGENT_ACTIVITY_FLAG` enabled, the maintainer gets one
+bilingual email at 08:00 Copenhagen time for changes queued before then. Later changes wait for the next
+morning. A quiet day gives no summary. It counts each project with agent work once. Customer and maintainer
+events never count as agent work. The separate categories cover requests, offers, reports of problems,
+reminders, closed sign-ins due for deletion and websites back online. On activation the worker picks up
+routine agent activity since the previous morning at 08:00 and preserves queued retries. Open Overview
+for project names. An unanswered decision without a receipt stays due regardless of age.
+A later note on the same stop cannot cause another alert.
+
+Only a website outage or a decision that still needs an answer gets an alert. These decisions are a stopped
+agent asking for permission, a customer requesting help or asking about a delivery, and a report of
+illegal content awaiting a decision. Two failed delivery checks, a blocked question or a fourth question
+also need a decision. A question waiting for the customer only sends the existing customer notice and reminder.
+Reports keep their hourly grouping. The mail worker rechecks pending
+decisions and the current outage before sending. The daily receipt and its events are reserved together
+before sending. Only definite failures retry. The mail contains no customer text, agent notes or website address.
+Customer emails, including confirmations, legal notices and receipts, keep their existing timing and content.
+
+With the activity setting off and `PORTAL_OPERATOR_MAIL` set, the existing schedule applies.
+The operator gets a short Danish email for each new request, accepted or
 declined offer, order and withdrawal. It says what happened and links to the request. It holds nothing
 from the customer, not even a name. New reports of problems and of illegal content are announced the same
 way. Without the setting nothing is recorded or sent.

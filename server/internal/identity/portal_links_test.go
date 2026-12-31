@@ -53,7 +53,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 56, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 52, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8, "hosting-intake.html": 6, "existing-project.html": 4} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -423,6 +423,17 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					return nil, err
 				}
 			}
+		case "agent-activity.html":
+			if err := add("/portal/operator/requests/"+request.ID, func(w *httptest.ResponseRecorder, r *http.Request) error {
+				d := b.triagePage(r, []projectRequest{request}, request.ID, triageListQuery{})
+				d.TriageEnabled, d.OperatorMenu = true, true
+				d.Agents = &agentActivity{History: []agentEvent{{Date: "2026-03-02", Text: request.Brief}}}
+				d.WorkStops = []workStop{{Sequence: 4, Reason: "legal", Explanation: "Use the shop number? Personal data. | Use the shop number."}}
+				d.WorkPauses = []workPause{{Scope: "project"}, {Scope: "customer", Paused: true}, {Scope: "all"}}
+				return templates.ExecuteTemplate(w, "triage.html", d)
+			}); err != nil {
+				return nil, err
+			}
 		case "operator.html":
 			for _, path := range []string{issueReportInbox, hostingNoticeInbox} {
 				for _, view := range []string{"empty", "list", "detail"} {
@@ -489,7 +500,6 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				{"/operator/invitations/new", "operator-invite", true, false},
 				{"/operator/audit", "operator-audit", true, false},
 				{"/operator/audit", "operator-audit", true, true},
-				{"/operator/support", "operator-support", true, false},
 			} {
 				err := add("/portal"+view.path, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					d := b.operatorData(r, view.kind, "fictional-operator")
@@ -497,19 +507,12 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					d.CompanyAvailable = view.kind == "operator" && view.triage
 					if view.kind == "operator-customers" {
 						return templates.ExecuteTemplate(w, name, managementPage{
-							pageData: d, SupportAvailable: true,
+							pageData: d,
 							Workspaces: []workspaceView{{ID: "fictional-workspace", Name: "Fictional workspace", Manageable: true, Members: []workspaceMember{
 								{Subject: strings.Repeat("FictionalMember", 9), Role: "client"},
 								{Subject: "fictional-disabled", Role: "client", Revoked: true},
 							}}},
 							Invitations: []pendingInvitation{{Subject: "fictional-invitation", Workspace: "fictional-workspace", Expires: request.Submitted}},
-						})
-					}
-					if view.kind == "operator-support" {
-						d.RequestsEnabled = true
-						return templates.ExecuteTemplate(w, name, supportPage{
-							pageData: d, Case: "CASE-1234", ContactSaved: true, SharingOpen: true,
-							Requests: []supportRequest{{Product: "website", Submitted: request.Submitted, ProposalShared: true}},
 						})
 					}
 					if view.kind == "operator-invite" {
@@ -540,7 +543,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					return nil, err
 				}
 			}
-			for _, view := range []string{"workspace", "close", "remove", "closed", "cleanup", "cleanup-confirm", "purge-confirm", "new", "support", "pace-usage", startProjectView} {
+			for _, view := range []string{"workspace", "close", "remove", "closed", "cleanup", "cleanup-confirm", "purge-confirm", "new", "pace-usage", startProjectView} {
 				err := add(customerWorkspacePath, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					if view == startProjectView {
 						query := r.URL.Query()
@@ -561,7 +564,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					detail := workspaceView{ID: "fictional-workspace", Name: "Fictional workspace", Manageable: true, Members: []workspaceMember{member}}
 					closed := closedCustomerWorkspace{ID: detail.ID, Name: detail.Name, PurgeState: "eligible", At: request.Submitted, RetentionStart: request.Submitted}
 					d.Title, d.Intro = detail.Name, ""
-					data := managementPage{pageData: d, View: view, Detail: &detail, SelectedMember: &member, SupportAvailable: true, SupportMembers: true, ProjectsEnabled: true, ProjectKey: strings.Repeat("A", 26),
+					data := managementPage{pageData: d, View: view, Detail: &detail, SelectedMember: &member, ProjectsEnabled: true, ProjectKey: strings.Repeat("A", 26),
 						Invitations:  []pendingInvitation{{Subject: "fictional-invitation", Workspace: detail.ID, Expires: request.Submitted, Person: customeridentity.Profile{Name: "Robin Example", Email: "robin@example.test"}}},
 						Closed:       []closedCustomerWorkspace{closed},
 						Purge:        &closed,
@@ -684,6 +687,33 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				if err := add("/portal/requests/"+request.ID+"/hours", func(w *httptest.ResponseRecorder, r *http.Request) error {
 					page := b.hoursFrame(r, request.ID)
 					page.Problem = problem
+					return templates.ExecuteTemplate(w, name, page)
+				}); err != nil {
+					return nil, err
+				}
+			}
+		case "hosting-intake.html":
+			for _, state := range []string{"form", "checked", "refused"} {
+				if err := add(hostingIntakePath, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					page := b.hostingIntakeFrame(r, "fictional-csrf")
+					page.Checked = state == "checked"
+					if state == "refused" {
+						page.Problem = page.Words("Remove the listed files and try again.", "Fjern de viste filer, og prøv igen.")
+						page.Files = []string{"example.txt"}
+					}
+					return templates.ExecuteTemplate(w, name, page)
+				}); err != nil {
+					return nil, err
+				}
+			}
+		case "existing-project.html":
+			for _, refused := range []bool{false, true} {
+				if err := add(existingProjectPath, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					page := b.existingProjectFrame(r, "fictional-csrf")
+					if refused {
+						page.Invalid = true
+						page.Problems = existingProjectProblems{Form: true, Product: true, Title: "length", Current: "required", Keep: "characters"}
+					}
 					return templates.ExecuteTemplate(w, name, page)
 				}); err != nil {
 					return nil, err
@@ -1044,7 +1074,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 				if pattern == "GET "+customerWorkspacePath && validCustomerWorkspace(query.Get("workspace")) {
 					continue
 				}
-			case "closed", "cleanup", "cleanup-confirm", "purge-confirm", "close", "remove", "new", "support":
+			case "closed", "cleanup", "cleanup-confirm", "purge-confirm", "close", "remove", "new":
 				if pattern == "GET /portal/operator/customers" {
 					continue
 				}

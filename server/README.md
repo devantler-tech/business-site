@@ -26,8 +26,7 @@ missing broker/store also denies it. Changing the provider to false closes the
 boundary without creating a new service. Ordinary startup installs the maintained
 SDK's no-op provider. The optional [bounded staging provider](#bounded-identity-staging)
 uses operator-only process configuration; it is not production activation.
-Public static builds
-never import this module. The existing mock preview remains a separate simulation.
+Public static builds never import this module.
 The temporary release flag's retirement task is [#34](https://github.com/devantler-tech/business-site/issues/34),
 with a review date of 10 November 2026. An overdue review is not activation
 permission: keep it closed until the remaining parent release gates are proved.
@@ -173,8 +172,8 @@ to checking current membership; later handlers must preserve the same boundary.
 
 ## Build and run the combined package
 
-From a clean repository root, with Git, Bash, Node 24/npm 11, exact Go 1.27.5 and a fresh
-`runtime-dist` output directory:
+Use Git, Bash, the Node 26 version in [`.node-version`](../.node-version), npm 11,
+exact Go 1.27.5 and a fresh `runtime-dist` output directory. Run from a clean repository root.
 
 ```sh
 npm ci
@@ -333,7 +332,7 @@ operator audit trail follow their own deadlines.
 
 ### Weekly business numbers
 
-The weekly business review needs to know where customers drop out (#1835). The exclusive
+The exclusive
 one-shot `--weekly-numbers` mode takes the same connection options as the retention purge and
 prints totals for the last seven full days in Denmark and the seven before them: the name, the
 last week, the week before. `requests-waiting` and `offers-waiting` are snapshots at each
@@ -455,7 +454,6 @@ production setting below uses the same maintained-provider JSON as the identity 
 | OpenFeature capability        | Production setting                 |
 |-------------------------------|------------------------------------|
 | `portal-contact-verification` | `PORTAL_CONTACT_VERIFICATION_FLAG` |
-| `portal-support`              | `PORTAL_SUPPORT_FLAG`              |
 | `portal-hosting-notices`      | `PORTAL_HOSTING_NOTICES_FLAG`      |
 | `portal-requests`             | `PORTAL_REQUESTS_FLAG`             |
 | `portal-request-cancellation` | `PORTAL_REQUEST_CANCELLATION_FLAG` |
@@ -474,9 +472,41 @@ production setting below uses the same maintained-provider JSON as the identity 
 | `portal-work-eligibility`     | `PORTAL_WORK_ELIGIBILITY_FLAG`     |
 | `portal-hosting-periods`      | `PORTAL_HOSTING_PERIODS_FLAG`      |
 | `portal-included-tasks`       | `PORTAL_INCLUDED_TASKS_FLAG`       |
+| `portal-work-delivery`        | `PORTAL_WORK_DELIVERY_FLAG`        |
+| `portal-work-questions`       | `PORTAL_WORK_QUESTIONS_FLAG`       |
 | `portal-work-queue`           | `PORTAL_WORK_QUEUE_FLAG`           |
+| `portal-agent-activity`       | `PORTAL_AGENT_ACTIVITY_FLAG`       |
 | `portal-pace-work`            | `PORTAL_PACE_WORK_FLAG`            |
 | `portal-pace-unattended`      | `PORTAL_PACE_UNATTENDED_FLAG`      |
+
+### Agent activity
+
+The optional `portal-agent-activity` switch is off by default. It changes no
+worker permission. With the queue open, the configured maintainer sees questions
+on the existing Overview, above the work in progress. One question has one
+action. Delivery checks and customer questions keep their own forms. A stop
+uses its existing event number and decision form. Use the private note to say what you need in the maintainer's
+language. Write a question, a short reason, then a space, a vertical bar and a
+space before your recommendation. For example, `Use the shop number? The other
+number is private. | Use the shop number.` Keep this on one line. An older note
+without a recommendation asks for review. Only the maintainer's explicit reply
+to a refusal is shown to the customer.
+
+Timeline reads recorded work, including changes under the original project.
+The delay indicator uses the existing seven day queue threshold. The live link
+opens a verified delivery when the delivery switch is open. Otherwise it uses
+the existing website reader when available. The [mail schedule](BILLING.md)
+uses Copenhagen time. Pauses cover a project, its customer or all work. Lift
+each applicable pause separately. Closing either switch prevents new pauses.
+The maintainer can still see and lift existing pauses on a project. A pause
+for all customers can also be lifted on Overview without a project. The customer
+can see the hold on the request. Continuing does not restore a lease.
+Activity counts projects with agent work. Customer and maintainer
+entries stay on Timeline without resetting the date of the last agent action.
+A worker must renew its lease before each effect as in
+[ADR 0032](../docs/adr/0032-client-work-queue.md).
+
+### Other production capabilities
 
 A typed true `PORTAL_ORDER_INTAKE_PAUSED_FLAG` pauses new orders. Use the same
 confined JSON settings projection as the other production flags. Keep the existing
@@ -501,9 +531,9 @@ its emails and the operator’s case list. Keep it off until the terms text is a
 these reports have a stated retention period: the purge deletes only problem reports.
 A supplied malformed, wrong-type or oversized setting refuses production startup.
 The existing confined settings projection accepts these same named inputs and
-refuses mixing them with inherited values. Staging still maps identity only, and the
-preview only its own capabilities. Worker execution and unrecognized flags have no
-production mapping. `portal-work-queue` admits the four worker calls of the client-work queue
+refuses mixing them with inherited values. Staging maps identity only.
+Worker execution and unrecognized flags have no production mapping.
+`portal-work-queue` admits the base worker calls of the client-work queue
 ([ADR 0032](../docs/adr/0032-client-work-queue.md)). A project is
 served only while its own gates are open too, up to `portal-work-eligibility`, and an
 included fix only while `portal-included-tasks` and `portal-hosting-periods` are. A Pace
@@ -532,40 +562,16 @@ Source checks do not establish deployed acceptance: #305 retains runtime deliver
 [Issue #302](https://github.com/devantler-tech/business-site/issues/302) owns live
 identity acceptance and #21 owns later intake/payment activation.
 
-### Company workspace and customer support
+### Company workspace and customer projects
 
-**Open company workspace** opens the real Devantler Tech workspace for an active
-operator using their own identity. The workspace uses the customer portal and stays
-available when checkout is paused. Company requests reach the operator inbox.
+On the operator overview, choose **Open company workspace** to try the customer
+portal with your own login and [test payments](BILLING.md#company-test-payments).
+This is the real Devantler Tech workspace. Company requests reach the operator
+inbox. The workspace stays open when checkout is paused.
 
 **Start project** on a customer workspace creates a project there, so the operator can send an
 offer without waiting for a request. The customer sees that Devantler Tech created it, and then
 edits, cancels, answers and orders it like a request of their own.
-
-**View as customer** starts from a customer workspace. A human operator records the
-client’s support request, then sees the workspace’s access status, contact setup and
-recent request status in the customer layout. The view is read-only and audited.
-
-### Isolated practice fixture
-
-The test fixture exercises the same customer routes, templates and release gates
-over a fictional store with its own database and web role.
-
-- **Routes** are registered with an audience (`routes.go`). The view serves every
-  customer route and no other.
-- **Switches** are the portal's. A capability is on or off in both at once.
-- **What leaves the portal** has a stand-in (`preview_outside.go`): an order is stored
-  in the fictional database and confirmed to nobody, a payment link leads to the view's
-  own page, a project's code is an example, and no worker, provider, mail or launch
-  place is touched. The launch places that are left are read from the portal.
-- **The frame** above the page is all that tells the view apart.
-
-`TestOperatorCustomerViewIsTheCustomersPortal` shows every customer page and action to a
-customer and in the view and compares them: with all switches on, as in production, with
-none, and with each one off alone. It takes the routes and the switches from the code.
-`TestCustomerViewDiffersOnlyWhereItSaysWhy` finds code that treats the view differently,
-and `TestOperatorCustomerViewHasWhatThePortalHas` a new link that the view lacks. A new
-customer action needs a step in the comparison's walk.
 
 ### Production public-content template
 
@@ -710,79 +716,66 @@ export PORTAL_TEST_DATABASE_URL='postgres://portal_runtime:fixture-only@localhos
 GOTOOLCHAIN=local go mod verify
 GOTOOLCHAIN=local go vet ./...
 bash ../scripts/check-portal-quality.sh
-GOTOOLCHAIN=local go test -race ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
-# Use bash with pipefail so tee cannot hide a failing Go process.
-set -o pipefail
-core_exclusions='^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval'
-core_exclusions+='|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff'
-core_exclusions+='|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress'
-core_exclusions+='|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail'
-core_exclusions+='|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)'
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip "$core_exclusions" \
-  | tee test-core.jsonl
-commerce_tests='^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' -skip '^TestCardPace' | tee test-payments.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
-requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)'
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Review|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease' | tee test-leases.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(HostedWebsite|Private|Sharing|Website)' | tee test-private.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-agreements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Proposal|Consent|Acceptance|Invoice|Credit)' | tee test-agreements.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-retention.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Retention|RestoredCustomerRemoval|CardPace)' | tee test-retention.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(CustomerView|Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-contact-migration.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Contact|(Actual)?Migration)' | tee test-contact-migration.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-preview.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperatorCustomerView' | tee test-preview.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Practice|Preview|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl
-project_lifecycle_tests='^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail'
-project_lifecycle_tests+='|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)'
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run "$project_lifecycle_tests" | tee test-project-lifecycle.jsonl
-node ../scripts/identity-cohorts.mjs
+GOTOOLCHAIN=local go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
+# Bash needs pipefail to propagate a failing Go process through tee.
+set -e -o pipefail
+for ((shard = 1; shard <= 36; shard++)); do
+  pattern="$(node ../scripts/identity-cohorts.mjs pattern 36 "$shard")"
+  GOTOOLCHAIN=local go test -race -coverprofile="coverage-$shard.out" -p=1 ./... -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"
+  node ../scripts/identity-cohorts.mjs verify 36 "$shard"
+done
 GOTOOLCHAIN=local go test -race -tags=contacttrialintegration ./internal/identity -run '^TestContactTrialHost' -count=1 -timeout=90s
 GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 ```
 
-The Go database tests and explicit trial-host integration do not require Node;
-the complete ordinary-suite evidence check uses the repository's Node 24 line.
-The ordinary suite runs eighteen complementary module-wide cohorts covering core,
-orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work leases, private access with customer websites, agreements and billing evidence, privacy retention,
-operator, operator requests and offers, contact and migration, preview, journeys, the identity broker and the project lifecycle.
-The compiled inventory includes examples and fuzz seeds and requires every test to
-pass exactly once. Each cohort retains its own atomic coverage profile.
-It runs packages one at a time with the same 90-second deadline per package.
-Only the inventory command compiles packages in parallel: it lists the tests without running them.
+The ordinary suite sorts the distinct top-level names from the compiled inventory
+by estimated duration, then adds each name to the least loaded of 36 shards.
+Every runner and the coverage check use the same checked-in timing snapshot.
+New tests use the mean duration until the next snapshot. The inventory includes
+examples and fuzz seeds. Tests with the same name in different packages share a shard.
+The verifier checks every package and requires each assigned test to pass exactly
+once. Each shard runs packages one at a time with a 90-second deadline per package
+and retains its own atomic coverage profile. The selection and verification
+commands use the Node 26 version in [`.node-version`](../.node-version).
 
-In CI, the identity job verifies core runtime behavior, the broker with sign-in and membership boundaries,
-and project delivery, order endings, hosting and news. Its job summary shows each cohort's identity
-package time against a 60-second target. The flows job uses four
-independent runners with separate disposable databases and ten-minute budgets.
-Its flows runner verifies work, work leases and private access with customer websites in separate processes.
-The billing runner verifies agreements with billing evidence, privacy retention with card changes to Pace, payments, and offers with project
-progress and code in separate processes. Tests named "The …" run with the last of these. The operator runner verifies operator tests, operator requests and offers, contact and migration
-tests, and tests named "A …" in separate processes. The preview runner runs orders with Pace in one process and requests, services and
-appointments in another, alongside operator preview parity, portal
-journeys, invitations and review delivery. The cohort
-verifier checks each runner's results against the complete compiled inventory. Packaging and
-both required checks depend on every runner succeeding.
+The identity job and the eight flows runners each run four shards. Each runner has
+a disposable database and a ten-minute budget. The two tagged contact checks run
+in their own job with the same database setup and time limits. Each ordinary
+runner reports the identity package time for its shards against a 60-second target.
+
+Refresh the snapshot from a pull-request CI run that passed all database jobs
+and combined coverage. From the repository root, use the completed run ID below.
+
+```sh
+gh api "repos/devantler-tech/business-site/actions/runs/$run/logs" > portal-run.zip
+unzip -p portal-run.zip '*_test-portal-identity.txt' '*_test-portal-flows *.txt' \
+  | sed -n 's/^.*Z \({"Time":.*}\)$/\1/p' > portal-timings.jsonl
+node scripts/build-identity-test-durations.mjs portal-timings.jsonl "$run" 36 \
+  > scripts/identity-test-durations.json
+```
+
+On pull requests, `portal-coverage` checks all 36 shards against the compiled
+inventory. It checks every profile against the blocks from a run with no tests
+before adding the counts. The `go-coverage` artifact contains the complete Go
+profile and function report. Re-run all jobs together so every shard comes
+from the same attempt.
+
+Packaging and both required checks depend on every runner succeeding.
 The real-process integration is selected separately so it retains its complete
 refusal/journey controls without charging startup to the ordinary package's
 existing 90-second budget. Source CI requires both, with no conditional or error-tolerant
-step. Separately, use Node 24 from the
-repository root to run `node --test scripts/portal-request-limits.test.mjs` against
-the actual served browser asset. The required source CI job explicitly sets up
-Node 24 and runs every control unconditionally. Its runtime contract rejects
+step. Separately, run `node --test scripts/portal-request-limits.test.mjs` from the
+repository root against the actual served browser asset with the Node 26 version in
+[`.node-version`](../.node-version). The required source CI job installs that version and
+runs every control unconditionally. Its runtime contract rejects
 a missing, conditional or error-tolerant browser check. Moving these controls to
 their own runtime does not make them optional.
 
 CI gives quality observers and database tests independent ten-minute jobs.
-The quality job owns the locked npm install, checker controls and cohort-verifier
+The quality job owns the locked npm install, checker controls and shard-verifier
 self-tests. The database jobs use Go, Node's built-in modules and disposable PostgreSQL.
 Each runner retains its compiled inventory and the evidence for its assigned
-cohorts. Packaging has its own ten-minute budget and requires the quality and
+shards. Packaging has its own ten-minute budget and requires the quality and
 database jobs to succeed.
 
 The constructor test also creates and drops its own uniquely named fixture database,

@@ -74,11 +74,13 @@ func (u projectProgressUpdate) Date(lang string) string {
 // Only the operator sees State. A download still needs its own access check.
 type projectCodeHandoff struct {
 	State       string
+	Hosting     bool
 	IncludeWork bool
 	Until       *time.Time
 }
 
 type projectProgressPage struct {
+	PartOnly            bool
 	CloseoutNote        string
 	Updates             []projectProgressUpdate
 	Key                 string
@@ -90,8 +92,9 @@ type projectProgressPage struct {
 	Confirmable         *projectHandoffCandidate
 	Status              projectQueueStatus
 	customerWaitMinutes *int64
+	operatorWaitMinutes *int64
 	Repository          string // where the project is built
-	ContentStatus       string // the operator's inventory, empty when unavailable
+	ContentStatus       string // what a hosted project stores besides the code, empty when unavailable
 	ContentRevision     int64
 	Mail                string // the email about the current status or the delivery, for the operator
 	RepositoryEditable  bool   // the operator can record or correct it
@@ -105,6 +108,11 @@ type projectProgressPage struct {
 }
 
 type projectQueueStatus string
+
+// A work pause does not change delivery, a payment or an open customer question.
+func (s projectQueueStatus) Visible(paused bool) bool {
+	return s != "" && (!paused || s == "awaiting-payment" || s == "awaiting-input")
+}
 
 func (s projectQueueStatus) Label(lang string) string {
 	var en, da string
@@ -190,7 +198,7 @@ type projectProgressReader interface {
 
 // customerHomeProgress returns only one customer-visible label for each visible
 // order, without fetching delivery evidence, notes, or feedback.
-func (s *Foundation) customerHomeProgress(ctx context.Context, p Principal, client, lang string, ids []string) (map[string]string, error) {
+func (s *Foundation) customerHomeProgress(ctx context.Context, p Principal, client, lang string, ids []string, paused map[string]bool) (map[string]string, error) {
 	rows, err := s.pool.Query(ctx, `SELECT o.request_id,COALESCE(h.outcome,''),
  CASE WHEN h.request_id IS NULL THEN public.portal_project_queue_status(o.request_id,o.client_id,$3,$4,$5::uuid) ELSE '' END,
  COALESCE(latest.stage,''),`+takenOverOrder+`
@@ -222,9 +230,9 @@ func (s *Foundation) customerHomeProgress(ctx context.Context, p Principal, clie
 		switch {
 		case handoff == "complete" || handoff == "partial":
 			labels[id] = (projectHandoff{Outcome: handoff, TakenOver: takenOver}).Label(lang)
-		case status != "":
+		case status.Visible(paused[id]):
 			labels[id] = status.Label(lang)
-		default:
+		case !paused[id] || latest != progressInProgress:
 			labels[id] = latest.Label(lang)
 		}
 	}
@@ -320,11 +328,14 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 		return projectProgressPage{}, err
 	}
 	actor := review.viewer
+	// An agent view can borrow an operator membership. The wait total is for a signed-in operator.
 	err = review.tx.QueryRow(review.ctx, `SELECT public.portal_order_work_start($1,$2,$3,$4,$5,$6::uuid),
  (SELECT floor(extract(epoch FROM sum(w.ends_at-w.starts_at))/60)::bigint
   FROM portal_orders o CROSS JOIN LATERAL `+recordedCustomerWaits+` w
-  WHERE (o.id,o.request_id,o.client_id)=($1,$2,$3) AND w.ends_at<=statement_timestamp())`,
-		orderID, id, review.client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&page.FirstWorkAt, &page.customerWaitMinutes)
+  WHERE (o.id,o.request_id,o.client_id)=($1,$2,$3) AND w.ends_at<=statement_timestamp()),
+ CASE WHEN $7::boolean THEN public.portal_operator_request_wait_minutes($1,$2,$3,$4,$5,$6::uuid) END`,
+		orderID, id, review.client, actor.Issuer, actor.Subject, actor.Incarnation, p.viewer == nil).
+		Scan(&page.FirstWorkAt, &page.customerWaitMinutes, &page.operatorWaitMinutes)
 	if err != nil {
 		return projectProgressPage{}, errTriageStorage
 	}
@@ -399,6 +410,16 @@ func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id s
 	}
 	if progress.Handoff == nil && page.Requests[0].Closed == nil && page.Order.Withdrawn == nil && page.Order.Completed == nil {
 		progress.Key = secret()
+	}
+	if page.Order.Completed != nil {
+		progress.Status = ""
+	}
+	if candidate := progress.Confirmable; candidate != nil {
+		progress.PartOnly = candidate.Withdrawn || page.Order.Withdrawn != nil || !page.Order.Completable()
+		if !progress.TakenOver && r.URL.Query().Get("tab") == "delivery" && r.URL.Query().Get("part") == "1" {
+			progress.PartOnly = true
+			page.LanguageURL += "&tab=delivery&part=1#review-delivery"
+		}
 	}
 	progress.RepositoryEditable = page.Requests[0].Closed == nil
 	if progress.Website != nil && progress.Website.Address == "" && r.URL.Query().Get("website") != "edit" {

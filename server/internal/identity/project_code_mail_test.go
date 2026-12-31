@@ -115,6 +115,11 @@ func TestOperatorSeesWhyCodeCannotBeCollected(t *testing.T) {
 			if page := operatorInbox(t, b, "en"); !strings.Contains(page, "Customers who can’t collect their code") || !strings.Contains(page, text) {
 				t.Fatalf("the operator's list lacks %q", text)
 			}
+			// Closing the project tidies the list. The customer still waits for the code.
+			fixtureExec(t, owner, archiveDeliveredProject)
+			for _, lang := range []string{"en", "da"} {
+				expectText(t, operatorInbox(t, b, lang), progressOperatorPath+"?lang="+lang+"#project-code-handoff")
+			}
 			if !strings.Contains(operatorInbox(t, b, "da"), "Kunder, der ikke kan hente deres kode") {
 				t.Fatal("the operator's list is not in Danish")
 			}

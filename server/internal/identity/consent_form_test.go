@@ -45,3 +45,42 @@ func TestEveryRequiredTickBoxHoldsItsButton(t *testing.T) {
 		t.Fatalf("only %d required tick boxes were examined", found)
 	}
 }
+
+// Whatever deletes or removes something is red everywhere, and says what it does. A text to type
+// holds its button until it matches.
+func TestEveryDeletionIsRed(t *testing.T) {
+	pages, err := fs.Glob(browserFiles, "web/*.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	control := regexp.MustCompile(`(?s)<(button|a)\b((?:[^>{]|\{\{.*?\}\})*)>(.*?)</(?:button|a)>`)
+	destructive := regexp.MustCompile(`\b(Delete|Remove)\b|customer-(delete|remove)-label`)
+	condition := regexp.MustCompile(`\{\{(?:else )?if [^}]*\}\}`)
+	red := regexp.MustCompile(`class="[^"]*danger-(button|link)[^"]*"`)
+	typed := regexp.MustCompile(`<input id="(?:confirm-(?:account-deletion|workspace|purge)|delete-name)"[^\n]*`)
+	found, held := 0, 0
+	for _, page := range pages {
+		source, err := fs.ReadFile(browserFiles, page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range control.FindAllStringSubmatch(string(source), -1) {
+			if !destructive.MatchString(condition.ReplaceAllString(part[3], "")) {
+				continue
+			}
+			found++
+			if !red.MatchString(part[2]) {
+				t.Errorf("%s: this deletion isn't red: %s", page, part[0])
+			}
+		}
+		for _, field := range typed.FindAllString(string(source), -1) {
+			held++
+			if !strings.Contains(field, ` data-match="`) {
+				t.Errorf("%s: this deletion doesn't wait for its text: %s", page, field)
+			}
+		}
+	}
+	if found < 12 || held != 4 {
+		t.Fatalf("examined only %d deletions and %d typed texts", found, held)
+	}
+}

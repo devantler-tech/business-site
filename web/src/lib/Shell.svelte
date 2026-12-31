@@ -14,8 +14,15 @@
   import logoLight from "../../../src/assets/brand/devantler-tech-logo-light.svg?url";
   import shareEn from "../../../src/assets/brand/share-en.jpg?url";
   import shareDa from "../../../src/assets/brand/share-da.jpg?url";
+  import shareWebsitesEn from "../../../src/assets/brand/share-websites-en.jpg?url";
+  import shareWebsitesDa from "../../../src/assets/brand/share-websites-da.jpg?url";
+  import shareWebAppsEn from "../../../src/assets/brand/share-web-apps-en.jpg?url";
+  import shareWebAppsDa from "../../../src/assets/brand/share-web-apps-da.jpg?url";
+  import shareIntegrationsEn from "../../../src/assets/brand/share-integrations-en.jpg?url";
+  import shareIntegrationsDa from "../../../src/assets/brand/share-integrations-da.jpg?url";
   import { portalCopy } from "../../../src/components/business/portal-copy";
   import { serviceNavigation, type Service } from "../../../src/components/business/service-navigation";
+  import { shareCards, type ShareCard } from "../../../src/components/business/share-cards";
   import { statisticsConsentCopy, statisticsEvent, statisticsEvents, trackerAttributes, type StatisticsEvent } from "../../../src/components/business/visitor-statistics";
   let {
     locale,
@@ -28,7 +35,7 @@
     listed = true,
     translated = false,
     children,
-  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "websites" | "websites/coaches-and-therapists" | "website-check" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; listed?:boolean; translated?:boolean; children: Snippet } = $props();
+  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "integrations/example" | "hosting" | "web-apps" | "websites" | "websites/coaches-and-therapists" | "website-check" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; listed?:boolean; translated?:boolean; children: Snippet } = $props();
   const frame = getContext<() => BusinessFrame>(businessFrameContext);
   let business = $derived(frame());
   // Click events for contact and sign-in links; no attributes while statistics are off. The
@@ -51,7 +58,9 @@
       dark: "Dark",
       identity: "Nikolai Emil Damm’s one-person software business on Funen, Denmark.",
       shareImage: shareEn,
-      shareAlt: "Devantler Tech: I build websites and useful software. Portrait of Nikolai Emil Damm.",
+      shareText: "I build websites and useful software",
+      portrait: "Portrait of Nikolai Emil Damm.",
+      servicePictures: { websites: shareWebsitesEn, "web-apps": shareWebAppsEn, integrations: shareIntegrationsEn },
     },
     da: {
       skip: "Spring til indhold",
@@ -69,7 +78,9 @@
       dark: "Mørk",
       identity: "En softwarevirksomhed på Fyn, drevet af Nikolai Emil Damm.",
       shareImage: shareDa,
-      shareAlt: "Devantler Tech: Jeg bygger hjemmesider og nyttig software. Portræt af Nikolai Emil Damm.",
+      shareText: "Jeg bygger hjemmesider og nyttig software",
+      portrait: "Portræt af Nikolai Emil Damm.",
+      servicePictures: { websites: shareWebsitesDa, "web-apps": shareWebAppsDa, integrations: shareIntegrationsDa },
     },
   };
   let t = $derived(words[locale]);
@@ -82,10 +93,19 @@
   let englishOnly = $derived(page === "journal" && !translated);
   // The service this page belongs to. The pages for coaches and about the free check are about websites.
   const serviceOf: Partial<Record<typeof page, Service>> = {
-    websites: "websites", "websites/coaches-and-therapists": "websites", "website-check": "websites", "web-apps": "web-apps", integrations: "integrations",
+    websites: "websites", "websites/coaches-and-therapists": "websites", "website-check": "websites", "web-apps": "web-apps", integrations: "integrations", "integrations/example": "integrations", hosting: "hosting",
   };
   let service = $derived(serviceOf[page]);
   let serviceWords = $derived(serviceNavigation[locale]);
+  // A link to a service, or to a page below it, shows that service. The free check sells nothing, so it keeps the general picture.
+  const cardOf: Partial<Record<typeof page, ShareCard>> = {
+    websites: "websites", "websites/coaches-and-therapists": "websites", "web-apps": "web-apps", integrations: "integrations", "integrations/example": "integrations",
+  };
+  let card = $derived(cardOf[page]);
+  let share = $derived({
+    image: card ? t.servicePictures[card] : t.shareImage,
+    alt: `Devantler Tech: ${card ? shareCards[locale][card] : t.shareText}. ${t.portrait}`,
+  });
   let suffix = $derived(page === "home" ? "" : page === "journal" ? `blog/${journalSlug ? `${journalSlug}/` : journalPage > 1 ? `${journalPage}/` : ""}` : `${page}/`);
 </script>
 
@@ -96,7 +116,7 @@
     <meta property="og:title" content={`${title} | Devantler Tech`} /><meta property="og:description" content={description} />
     <meta property="og:type" content="website" /><meta property="og:url" content={`${publishedHome}${suffix}`} />
     <meta property="og:locale" content={locale === "da" ? "da_DK" : "en_GB"} />
-    <meta property="og:image" content={`https://devantler.tech${t.shareImage}`} /><meta property="og:image:alt" content={t.shareAlt} />
+    <meta property="og:image" content={`https://devantler.tech${share.image}`} /><meta property="og:image:alt" content={share.alt} />
     <meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
   {/if}

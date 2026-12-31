@@ -21,8 +21,8 @@ var productionFlags = map[string]string{
 	"portal-identity":                   "PORTAL_IDENTITY_FLAG",
 	"portal-contact-verification":       "PORTAL_CONTACT_VERIFICATION_FLAG",
 	"portal-requests":                   "PORTAL_REQUESTS_FLAG",
+	"portal-hosting-intake":             "PORTAL_HOSTING_INTAKE_FLAG",
 	"portal-triage":                     "PORTAL_TRIAGE_FLAG",
-	"portal-support":                    "PORTAL_SUPPORT_FLAG",
 	"portal-proposals":                  "PORTAL_PROPOSALS_FLAG",
 	"portal-proposal-sharing":           "PORTAL_PROPOSAL_SHARING_FLAG",
 	"portal-proposal-acceptance":        "PORTAL_PROPOSAL_ACCEPTANCE_FLAG",
@@ -59,13 +59,21 @@ var productionFlags = map[string]string{
 	"portal-work-eligibility":           "PORTAL_WORK_ELIGIBILITY_FLAG",
 	"portal-hosting-periods":            "PORTAL_HOSTING_PERIODS_FLAG",
 	"portal-included-tasks":             "PORTAL_INCLUDED_TASKS_FLAG",
+	"portal-application-suggestions":    "PORTAL_APPLICATION_SUGGESTIONS_FLAG",
+	"portal-pace-automatic":             "PORTAL_PACE_AUTOMATIC_FLAG",
+	"portal-pace-suggestions":           "PORTAL_PACE_SUGGESTIONS_FLAG",
+	"portal-work-questions":             "PORTAL_WORK_QUESTIONS_FLAG",
+	"portal-work-delivery":              "PORTAL_WORK_DELIVERY_FLAG",
 	"portal-work-queue":                 "PORTAL_WORK_QUEUE_FLAG",
+	"portal-agent-activity":             "PORTAL_AGENT_ACTIVITY_FLAG",
 	"portal-pace-work":                  "PORTAL_PACE_WORK_FLAG",
 	"portal-pace-unattended":            "PORTAL_PACE_UNATTENDED_FLAG",
 	"portal-appointment-history":        "PORTAL_APPOINTMENT_HISTORY_FLAG",
 	"portal-appointment-booking":        "PORTAL_APPOINTMENT_BOOKING_FLAG",
 	"portal-appointment-cancellation":   "PORTAL_APPOINTMENT_CANCELLATION_FLAG",
 	"portal-calendar-conflicts":         "PORTAL_CALENDAR_CONFLICTS_FLAG",
+
+	"portal-hosted-application-reachability": "PORTAL_HOSTED_APPLICATION_REACHABILITY_FLAG",
 }
 
 type provider struct {

@@ -14,7 +14,8 @@ const workflow = readYaml('.github/workflows/ci.yaml');
 
 function mandatoryQualityChecks(candidate) {
   const job = candidate.jobs['test-portal-quality'];
-  assert.equal(job.if, undefined);
+  assert.equal(job.needs, 'queue');
+  assert.equal(job.if, "${{ !cancelled() && needs.queue.outputs.evidence == '' }}");
   assert.deepEqual(job.permissions, { contents: 'read' });
   assert.ok(job['continue-on-error'] == null || job['continue-on-error'] === false);
   for (const command of [
@@ -36,7 +37,7 @@ function mandatoryQualityChecks(candidate) {
   assert.deepEqual(githubRecords.env, { GITHUB_TOKEN: '${{ github.token }}' });
 }
 
-test('the actual source CI unconditionally executes every quality observer', () => mandatoryQualityChecks(workflow));
+test('source CI executes every quality observer when queue evidence is absent', () => mandatoryQualityChecks(workflow));
 for (const observer of ['portal-template-quality.test.mjs', 'portal-spelling-quality.test.mjs', 'portal-package-quality.test.sh', 'portal-go-analyzer-quality.test.mjs', 'portal-credential-quality.test.mjs', 'portal-links-preprocess.test.sh', 'check-portal-links.sh']) {
   for (const mutation of ['missing', 'conditional', 'ignored failure']) {
     test(`${observer} cannot be ${mutation}`, () => {
@@ -97,6 +98,9 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
       '--preprocess', '/github/workspace/scripts/portal-links-preprocess.sh',
       '--host-concurrency', '2', '--host-request-interval', '500ms',
       '--remap',
+      '^https://devantler\\.tech/schemas/devantler-tech\\.schema\\.json$ ' +
+        'file:///github/workspace/server/internal/identity/application-file.schema.json',
+      '--remap',
       '^https://github\\.com/devantler-tech/business-site/blob/([a-f0-9]{40})/(server/[A-Za-z0-9._/-]+\\.md)$ ' +
         'https://raw.githubusercontent.com/devantler-tech/business-site/$1/$2',
       '--remap',
@@ -143,7 +147,7 @@ test('portal analysis retains selected files, HTML rules, and scanner deadlines'
   });
 });
 
-test('plain GitHub references keep the same record in the API checker', () => {
+test('links map to the corresponding GitHub record or unpublished schema source', () => {
   const args = mega.SPELL_LYCHEE_ARGUMENTS;
   const remaps = args.flatMap((flag, index) => {
     if (flag !== '--remap') return [];
@@ -151,6 +155,8 @@ test('plain GitHub references keep the same record in the API checker', () => {
     return [{ pattern: new RegExp(pattern), target }];
   });
   for (const [url, expected] of [
+    ['https://devantler.tech/schemas/devantler-tech.schema.json', 'file:///github/workspace/server/internal/identity/application-file.schema.json'],
+    ['https://devantler.tech/schemas/another.schema.json'],
     ['https://github.com/devantler-tech/business-site/issues/659', 'https://api.github.com/repos/devantler-tech/business-site/issues/659'],
     ['https://github.com/devantler-tech/monorepo/issues/3981', 'https://api.github.com/repos/devantler-tech/monorepo/issues/3981'],
     ['https://github.com/devantler-tech/business-site/pull/621', 'https://api.github.com/repos/devantler-tech/business-site/pulls/621'],
@@ -270,17 +276,17 @@ printf '%s' "$LINK_TEST_HTTP_STATUS"
   assert.deepEqual(run({ LINK_CHECK_WRAPPER: wrapper }), { status: 0, trace: ['discover', 'github'] });
 });
 
-const lint = files => runChecker('htmlhint', ['--config', configPath, ...files]);
+const lint = files => runChecker(process.execPath, [join(root, 'scripts/html-rules.mjs'), ...files]);
 
 test('the pinned checker analyzes the actual Go HTML templates', () => {
   const version = spawnSync('htmlhint', ['--version'], { encoding: 'utf8', timeout: 30000 });
   assert.ifError(version.error);
   assert.equal(version.status, 0);
   assert.equal(version.stdout.trim(), manifest.devDependencies.htmlhint);
-  const result = lint(['portal', 'operator', 'operator-workspaces', 'operator-customers', 'contact', 'requests', 'triage', 'work-review', 'issue-report', 'sign-up'].map(name =>
+  const result = lint(['portal', 'operator', 'agent-activity', 'operator-workspaces', 'operator-customers', 'contact', 'requests', 'triage', 'work-review', 'issue-report', 'sign-up'].map(name =>
     join(root, 'server/internal/identity/web', `${name}.html`)));
   assert.equal(result.status, 0, result.output);
-  assert.match(result.output, /Scanned 10 files/);
+  assert.match(result.output, /Scanned 11 files/);
 });
 
 for (const [name, content] of [

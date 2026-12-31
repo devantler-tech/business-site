@@ -72,7 +72,7 @@ test("generated workload inventory is complete and ownership controls are explic
   const result = admissionFixtures(source, tenantFixtureLabels, objects);
   assert.equal(result.status, 0, result.stderr);
   const fixtures = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
-  assert.equal(fixtures.length, 86);
+  assert.equal(fixtures.length, 82);
   assert.equal(new Set(fixtures.map(({ label }) => label)).size, fixtures.length);
   const generated = fixtures.filter(({ label }) => label.startsWith("generated-"));
   assert.equal(generated.length, 26);
@@ -127,13 +127,12 @@ function renderedAdmissionContext() {
 test("admission uses each rendered workload and an isolated refusal control", () => {
   const { documents, fixtures: renderedFixtures } = renderedAdmissionContext();
   const fixtures = renderedFixtures.filter((fixture) => /^(WebApp|Job|CronJob)-/.test(fixture.label));
-  assert.equal(fixtures.length, 32);
-  assert.equal(new Set(fixtures.map((f) => f.label)).size, 32);
+  assert.equal(fixtures.length, 28);
+  assert.equal(new Set(fixtures.map((f) => f.label)).size, 28);
   const denyJob = (object) => { object.spec.template.spec.containers[0].securityContext.privileged = true; };
   for (const [kind, name, policy, deny] of [
     ["WebApp", "business-site", "restrict-tenant-webapps", (object) => { object.spec.name = "fictional-other-tenant"; }],
     ["Job", "business-site-portal-migration", "validate-pod-security", denyJob],
-    ["Job", "business-site-practice-migration", "validate-pod-security", denyJob],
     ...["business-site-portal-retention", "business-site-weekly-numbers", "business-site-customer-retention", "business-site-project-code-check", "bookkeeper"].map((name) => ["CronJob", name, "validate-pod-security", (object) => {
       object.spec.jobTemplate.spec.template.spec.containers[0].securityContext.privileged = true;
     }]),
@@ -163,7 +162,7 @@ test("admission uses each rendered workload and an isolated refusal control", ()
 test("direct tenant resources carry their rendered objects and actual namespace policy context", () => {
   const { documents, fixtures: renderedFixtures } = renderedAdmissionContext();
   const fixtures = renderedFixtures.filter(({ label }) => !label.startsWith("generated-"));
-  assert.equal(fixtures.length, 60);
+  assert.equal(fixtures.length, 56);
   assert.equal(new Set(fixtures.map((fixture) => fixture.label)).size, fixtures.length);
   const namespace = { apiVersion: "v1", kind: "Namespace", metadata: {
     name: "business-site", labels: tenantFixtureLabels,
@@ -229,24 +228,6 @@ test("admission refuses incomplete, ambiguous, or misdirected workload input", (
   }
 });
 
-test("the job-only practice overlay keeps isolated migration inputs", () => {
-  const practice = yaml.loadAll(render(path.join(root, "deploy/practice")));
-  assert.deepEqual(practice.map((document) => document.kind), ["Job"]);
-  const [job] = practice;
-  assert.equal(job.metadata.namespace, "business-site-dev");
-  assert.equal(job.metadata.name, "business-site-dev-migration");
-
-  const [base] = yaml.loadAll(render(path.join(root, "deploy/base")));
-  const pod = job.spec.template.spec;
-  assert.equal(pod.automountServiceAccountToken, false);
-  assert.equal(pod.containers[0].image, base.spec.image);
-  assert.deepEqual(pod.containers[0].args, [
-    "--migrate", "--migration-database-projection", "/run/portal-migration/database-url",
-    "--runtime-role", "portal_preview_web",
-  ]);
-  assert.equal(pod.volumes.find((volume) => volume.name === "migration").secret.secretName, "business-site-dev-migration");
-});
-
 test("Bookkeeper keeps credentials outside the suspended production package", () => {
   const resources = yaml.loadAll(render());
   const cron = resources.find((d) => d.kind === "CronJob" && d.metadata.name === "bookkeeper");
@@ -277,27 +258,25 @@ test("Bookkeeper keeps credentials outside the suspended production package", ()
   })));
 });
 
-test("the signed tenant package migrates practice with its own isolated inputs", () => {
+test("the signed tenant package migrates only the portal with isolated inputs", () => {
   const documents = yaml.loadAll(render());
   const app = documents.find((document) => document.kind === "WebApp");
   const jobs = documents.filter((document) => document.kind === "Job");
-  assert.deepEqual(jobs.map((job) => job.metadata.name).sort(), [
-    "business-site-portal-migration", "business-site-practice-migration",
-  ]);
-  const practiceJob = jobs.find((job) => job.metadata.name === "business-site-practice-migration");
-  const pod = practiceJob.spec.template.spec;
-  assert.equal(practiceJob.metadata.namespace, "business-site");
-  assert.equal(practiceJob.spec.template.metadata.labels["app.kubernetes.io/name"], "business-site-practice-migration");
+  assert.deepEqual(jobs.map((job) => job.metadata.name), ["business-site-portal-migration"]);
+  const [job] = jobs;
+  const pod = job.spec.template.spec;
+  assert.equal(job.metadata.namespace, "business-site");
+  assert.equal(job.spec.template.metadata.labels["app.kubernetes.io/name"], "business-site-portal-migration");
   assert.equal(pod.automountServiceAccountToken, false);
   assert.equal(pod.containers[0].image, app.spec.image);
   assert.deepEqual(pod.containers[0].args, [
     "--migrate", "--migration-database-projection", "/run/portal-migration/database-url",
-    "--runtime-role", "portal_preview_web",
+    "--runtime-role", "portal_web",
   ]);
   assert.deepEqual(pod.volumes.filter((volume) => volume.secret).map((volume) => volume.secret.secretName), [
-    "business-site-practice-migration",
+    "business-site-portal-db-migration",
   ]);
-  assert.ok(app.spec.secretProjections.every((projection) => projection.secretName !== "business-site-practice-migration"));
+  assert.ok(app.spec.secretProjections.every((projection) => projection.secretName !== "business-site-portal-db-migration"));
 });
 
 test("the rendered network policy allows only the billing APIs, Stripe's invoice files and the EU VAT number check on HTTPS", () => {
@@ -498,6 +477,7 @@ for (const [name, mutate] of [
   ["the previous egress-free policy", (d) => { d[1].spec.egress = [{}]; }],
   ["a missing migration Job", (d) => { d.splice(6, 1); }],
   ["a second migration Job", (d) => { const extra = structuredClone(d[6]); extra.metadata.name = "business-site-extra"; d.push(extra); }],
+  ["a migration Job outside the tenant", (d) => { d[6].metadata.namespace = "business-site-dev"; }],
   ["a migration Job on another image", (d) => { d[6].spec.template.spec.containers[0].image = `ghcr.io/devantler-tech/business-site@sha256:${"a".repeat(64)}`; }],
   ["a mutable migration image tag", (d) => { d[6].spec.template.spec.containers[0].image = "ghcr.io/devantler-tech/business-site:latest"; }],
   ["a migration Job that serves the web", (d) => { d[6].spec.template.spec.containers[0].args = structuredClone(d[0].spec.args); }],
@@ -518,11 +498,6 @@ for (const [name, mutate] of [
   ["a migration Job Flux cannot recreate", (d) => { delete d[6].metadata.annotations; }],
   ["a migration pod labelled as the web workload", (d) => { d[6].spec.template.metadata.labels["app.kubernetes.io/name"] = "business-site"; }],
   ["a migration container that does not itself refuse root", (d) => { delete d[6].spec.template.spec.containers[0].securityContext.runAsNonRoot; }],
-  ["a missing practice migration", (d) => { d.splice(8, 1); }],
-  ["a practice migration outside the tenant", (d) => { d[8].metadata.namespace = "business-site-dev"; }],
-  ["a practice migration granting the ordinary portal role", (d) => { d[8].spec.template.spec.containers[0].args[4] = "portal_web"; }],
-  ["a practice migration mounting the ordinary portal credentials", (d) => { d[8].spec.template.spec.volumes[0].secret.secretName = "business-site-portal-db-migration"; }],
-  ["a practice migration with a service-account token", (d) => { d[8].spec.template.spec.automountServiceAccountToken = true; }],
   ["a retention container that does not itself refuse root", (d) => { delete d[7].spec.jobTemplate.spec.template.spec.containers[0].securityContext.runAsNonRoot; }],
   ["an enabled Bookkeeper schedule", (d) => { d[9].spec.suspend = false; }],
   ["Bookkeeper using the shared web credentials", (d) => {
@@ -549,11 +524,11 @@ for (const [name, mutate] of [
   ["weekly numbers more than once a day", (d) => { d[12].spec.schedule = "*/5 * * * *"; }],
   ["weekly numbers taken from the logs", (d) => { d[12].spec.jobTemplate.spec.template.spec.containers[0].terminationMessagePolicy = "FallbackToLogsOnError"; }],
   ["a weekly numbers pod with a service-account token", (d) => { d[12].spec.jobTemplate.spec.template.spec.automountServiceAccountToken = true; }],
-  ["a missing project code check", (d) => { d.splice(13, 1); }],
-  ["a project code check on another image", (d) => { d[13].spec.jobTemplate.spec.template.spec.containers[0].image = `ghcr.io/devantler-tech/business-site@sha256:${"a".repeat(64)}`; }],
-  ["a project code check that can send mail", (d) => { d[13].spec.jobTemplate.spec.template.spec.volumes[0].projected.sources.push({ serviceAccountToken: { audience: "sts.amazonaws.com", expirationSeconds: 3600, path: "token" } }); }],
-  ["a project code check with a cluster token", (d) => { d[13].spec.jobTemplate.spec.template.spec.automountServiceAccountToken = true; }],
-  ["a project code check labelled as the web workload", (d) => { d[13].spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"] = "business-site"; }],
+  ["a missing project code check", (d) => { d.splice(8, 1); }],
+  ["a project code check on another image", (d) => { d[8].spec.jobTemplate.spec.template.spec.containers[0].image = `ghcr.io/devantler-tech/business-site@sha256:${"a".repeat(64)}`; }],
+  ["a project code check that can send mail", (d) => { d[8].spec.jobTemplate.spec.template.spec.volumes[0].projected.sources.push({ serviceAccountToken: { audience: "sts.amazonaws.com", expirationSeconds: 3600, path: "token" } }); }],
+  ["a project code check with a cluster token", (d) => { d[8].spec.jobTemplate.spec.template.spec.automountServiceAccountToken = true; }],
+  ["a project code check labelled as the web workload", (d) => { d[8].spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"] = "business-site"; }],
 ]) {
   test(`the actual rendered package rejects ${name}`, () => {
     const rendered = yaml.loadAll(render());
@@ -563,9 +538,9 @@ for (const [name, mutate] of [
     docs.push(named("SecretStore", "openbao"));
     for (const name of ["business-site-portal", "business-site-public"]) docs.push(named("HTTPRoute", name));
     docs.push(named("Job", "business-site-portal-migration"), named("CronJob", "business-site-portal-retention"),
-      named("Job", "business-site-practice-migration"), named("CronJob", "bookkeeper"),
+      named("CronJob", "business-site-project-code-check"), named("CronJob", "bookkeeper"),
       named("CiliumNetworkPolicy", "bookkeeper"), named("CronJob", "business-site-customer-retention"),
-      named("CronJob", "business-site-weekly-numbers"), named("CronJob", "business-site-project-code-check"));
+      named("CronJob", "business-site-weekly-numbers"));
     assert.equal(check(docs.map((d) => yaml.dump(d)).join("---\n")).status, 0,
       "each refusal must start from a complete accepted package");
     mutate(docs);
@@ -620,7 +595,7 @@ test("every package pod passes the cluster's pod-security admission rule", () =>
     ...docs.filter((d) => d?.kind === "Job").map((d) => d.spec.template.spec),
     ...docs.filter((d) => d?.kind === "CronJob").map((d) => d.spec.jobTemplate.spec.template.spec),
   ];
-  assert.equal(pods.length, 7, "both migration Jobs and all five CronJobs");
+  assert.equal(pods.length, 6, "the portal migration Job and all five CronJobs");
   for (const pod of pods) {
     assert.ok(["RuntimeDefault", "Localhost"].includes(pod.securityContext?.seccompProfile?.type));
     for (const c of [...(pod.initContainers ?? []), ...pod.containers]) {
@@ -633,7 +608,7 @@ test("every package pod passes the cluster's pod-security admission rule", () =>
   }
 });
 
-test("both migrations and all daily jobs run the image the publisher pins in the WebApp", () => {
+test("the portal migration and all daily jobs run the image the publisher pins in the WebApp", () => {
   const fixture = mkdtempSync(path.join(tmpdir(), "tenant-package-"));
   try {
     cpSync(path.join(root, "deploy"), fixture, { recursive: true });
@@ -649,10 +624,7 @@ test("both migrations and all daily jobs run the image the publisher pins in the
     writeFileSync(appManifest, yaml.dump(app));
     const rendered = yaml.loadAll(render(fixture));
     const jobs = rendered.filter((d) => d?.kind === "Job");
-    assert.deepEqual(jobs.map((job) => job.spec.template.spec.containers[0].image), [pinned, pinned]);
-    const practice = yaml.loadAll(render(path.join(fixture, "practice")));
-    assert.deepEqual(practice.map((resource) => resource.kind), ["Job"]);
-    assert.equal(practice[0].spec.template.spec.containers[0].image, pinned);
+    assert.deepEqual(jobs.map((job) => job.spec.template.spec.containers[0].image), [pinned]);
     const cronJobs = new Map(rendered.filter((d) => d?.kind === "CronJob").map((d) =>
       [d.metadata.name, d.spec.jobTemplate.spec.template.spec.containers[0].image]));
     assert.equal(cronJobs.get("business-site-portal-retention"), pinned);
@@ -692,14 +664,15 @@ for (const input of ["", "null\n", "apiVersion: v1\napiVersion: v2\n", "---\n", 
   });
 }
 
-/** The real CI execution must be unconditional and gate publication. */
+/** The real CI execution must gate publication whenever queue evidence is absent. */
 function assertCI(workflow) {
   for (const [name, command] of [
     ["test-combined-runtime", "node --test scripts/tenant-package.test.mjs"],
     ["test-production-runtime", "node scripts/tenant-runtime-smoke.test.mjs business-site:production-test"],
   ]) {
     const job = workflow.jobs[name];
-    assert.equal(job.if, undefined);
+    assert.equal(job.needs, "queue");
+    assert.equal(job.if, "${{ !cancelled() && needs.queue.outputs.evidence == '' }}");
     const steps = job.steps.filter((step) => step.run === command);
     assert.equal(steps.length, 1);
     assert.equal(steps[0].if, undefined);
@@ -710,6 +683,7 @@ function assertCI(workflow) {
   for (const name of ["test-combined-runtime", "test-production-runtime"]) {
     assert.ok(publisher.needs.includes(name));
     assert.ok(publisher.if.includes(`needs.${name}.result == 'success'`));
+    assert.ok(publisher.if.includes(`needs.${name}.result == 'skipped'`));
     assert.ok(workflow.jobs.status.needs.includes(name));
   }
   assert.equal(workflow.jobs.status.if, "always()");
@@ -732,8 +706,8 @@ test("actual tenant package and image checks cannot silently become optional in 
 function assertAdmissionCI(workflow) {
   const job = workflow.jobs["test-tenant-admission"];
   assert.ok(job, "the native tenant admission job must exist");
-  assert.equal(job.if, undefined);
-  assert.equal(job.needs, undefined);
+  assert.equal(job.if, "${{ !cancelled() && needs.queue.outputs.evidence == '' }}");
+  assert.equal(job.needs, "queue");
   assert.equal(job["continue-on-error"], undefined);
   assert.deepEqual(job.permissions, { contents: "read" });
   const source = job.steps.find((step) => step.with?.repository === "devantler-tech/platform");
@@ -788,7 +762,8 @@ function assertAdmissionCI(workflow) {
   assert.match(pin.run, /^\s*\*\) echo .*; exit 1 ;;$/m);
   const publisher = workflow.jobs["publish-container"];
   assert.ok(publisher.needs.includes("test-tenant-admission"));
-  assert.ok(publisher.if.includes(`contains(fromJSON('["success","skipped"]'), needs.test-tenant-admission.result)`));
+  assert.ok(publisher.if.includes("needs.test-tenant-admission.result == 'success'"));
+  assert.ok(publisher.if.includes("needs.test-tenant-admission.result == 'skipped'"));
   const status = workflow.jobs.status;
   assert.ok(status.needs.includes("test-tenant-admission"));
   const observer = status.steps.find((step) => step.with?.["job-results"]);

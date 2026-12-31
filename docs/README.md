@@ -10,8 +10,16 @@ The devantler-tech platform serves devantler.tech from this repository's signed 
 CI builds the production image for each commit on `main`. The release selects the tested image,
 and `publish-runtime.yaml` hands it to the platform. The same runtime serves the customer portal.
 
-Use the [new service checklist](new-service-checklist.md) when deciding whether to offer another
-kind of software.
+Before assessing another kind of software, read the [new service checklist](new-service-checklist.md).
+It points to the private handbook.
+
+## Service safeguards
+
+- The maintainer decides whether to offer another kind of software, at what price and under which terms.
+- Name the data the service uses, its purpose, where it goes, who can access it and how long it is kept. The
+  maintainer approves what the privacy notice and any processing agreement must describe before the service is offered.
+- Show a working example or a public project that the maintainer has approved. Test it with made-up data.
+- Estimates, calculations and customer details stay in the private business records.
 
 ## When a release gets stuck
 
@@ -22,22 +30,25 @@ must say `enabled` and the repository variable `RUNTIME_PUBLICATION_ENABLED` mus
 Then set `RUNTIME_AUTO_RELEASE_ENABLED=true` under Settings → Secrets and variables → Actions
 → Variables. Leaving it unset or setting it to `false` keeps starts manual.
 
-**To pause**, set `RUNTIME_RELEASE_PAUSED=true` and let queued and running releases finish before
-starting maintenance. Set it to `false` or remove it to resume. Leave the publication switch
-alone so that existing tags can finish. No new push is needed. The schedule checks every ten
-minutes. GitHub can delay or miss a check.
+**To reserve production**, use the [production reservation](https://github.com/devantler-tech/platform/issues/9008).
+Scheduled releases defer when the issue is open or unreadable, including at the final handoff.
+Let queued and running releases finish before starting maintenance.
 
-- **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits during the
-  backup from 03:00 until 05:30 Copenhagen time, including in summer. If GitHub delays an
-  automatic release into that window, the release job checks again before creating a tag
-  and leaves the work for the next check after backup. It also waits for the
+**To pause the website schedule separately**, set `RUNTIME_RELEASE_PAUSED=true`. Set it to `false`
+or remove it to resume. Leave the publication switch enabled so that existing tags can finish.
+No new push is needed. The schedule checks every ten minutes. GitHub can delay or miss a check.
+
+- **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits for the
   newest commit on `main` to pass push CI. Check for a failed or cancelled run and fix the
   cause. The next good commit can ship. A long pause can outlast the 90-day CI archive.
   If the run can no longer be retried, let the next push produce fresh evidence.
-- **A green run without a tag.** The schedule needs a `feat` or `fix` since the last stable
-  tag. If the log says “The local branch main is behind the remote one”, leave the queue
-  open. The next check tries the newer commit once it passes. Use a fresh start for
-  a failed release so it checks the clock and CI again.
+- **The queue run changed.** Before choosing reuse, main falls back to full testing on
+  any mismatch. If evidence changes after that choice, publication stops. Use **Re-run all
+  jobs** to test the commit on main. A publisher retry rechecks the selected archives.
+- **An admitted run without a release.** The release job uses the admitted commit even
+  when main advances. A missing published version fails the result check. The next
+  eligible start checks the unreleased range, time and CI again. If a tag exists,
+  check the GitHub release and publication receipt before taking manual action.
 - **The site is unchanged after 15 minutes.** Check the publication receipt in
   `publish-runtime.yaml`. If publication failed, inspect the failed job before retrying it.
   With a good receipt, check delivery on the platform. Avoid creating another release.
@@ -52,9 +63,8 @@ minutes. GitHub can delay or miss a check.
 
 ### Release by hand
 
-This works with automatic starts off or paused. A real request during backup waits until
-05:30. Check the latest `main` push CI, then run the first command. Continue only if the log
-says “The next release version is …”. Set `source` to the full signed commit from that run
+This works with automatic starts off or paused. Check the latest `main` push CI, then run
+the first command. Continue only if the log says “The next release version is …”. Set `source` to the full signed commit from that run
 before the second command. If `main` moves, start again with the newer commit.
 
 ```sh
@@ -77,13 +87,14 @@ npm run dev -- --host 127.0.0.1  # stop with Ctrl+C
 LC_ALL=C npm run build          # production build and visitor checks
 ```
 
-Use the Node line declared in `.node-version` (24) and npm 11. Workflows and the runtime packager
-read that declaration; package engine ranges and candidate Node types are checked against it.
-CI clean-installs with npm 11.4.2 before repeating the install
-with the runner's current npm 11. This also checks older supported versions: they
-require a nested optional Markdown peer that newer npm releases can omit when
-generating a lockfile. For intentional dependency changes, regenerate rather than
-editing the lockfile:
+Use Node 26.15.1 or later in the Node 26 line and npm 11. Workflows install the exact
+version pinned in [`.node-version`](../.node-version). The runtime packager and package
+engine ranges use the pin as the minimum release within that major. The frontend's Node
+type definitions follow the major version.
+CI clean-installs with npm 11.4.2 before repeating the install with the runner's current
+npm 11. Older supported npm versions require a nested optional Markdown peer that
+newer npm releases can omit when generating a lockfile. For intentional dependency
+changes, regenerate the lockfile with the compatibility version:
 
 ```sh
 npx --yes --package=npm@11.4.2 npm install --package-lock-only --ignore-scripts
@@ -103,31 +114,23 @@ control company identity and revised offer copy independently. Projects uses `cl
 catalogue, public website example, historical links and bookmarks. See `web/README.md`.
 Prices are introductory guides, not an automatic checkout:
 project scope, hosting capacity, external fees and support are agreed in a written proposal.
-Both homepages advertise project planning from January 2027. The separate “Other requests”
-option invites enquiries outside the three priced services through the existing contact section.
-Each request is assessed for fit before scope, timing and price are agreed; it has no fixed
-starting or monthly price and does not create or accept a private portal order.
-The app guide covers a focused first version, not a ceiling on application size. Larger builds
-use separately agreed iterations with their own scope, schedule and price. Monthly quotes are
-rounded totals based on hosting costs plus a fixed service fee to Nikolai, with amounts and
-changes agreed before work begins; the site does not invent a fee amount or rounding increment.
+The “Other requests” option does not create or accept a private portal order.
+Larger builds
+use separately agreed iterations with their own scope, schedule and price.
+For monthly quotes, the site does not invent a fee amount or rounding increment.
 
 `FEATURE_OFFER_COPY=true` selects the hosting and Pace model from #814 and #891, which the
 production-template package publishes. The initial project still goes through a quote.
-Fixed-price hosting includes bug fixes, security updates and routine maintenance. Optional
-Slow Pace, Medium Pace and Fast Pace subscriptions provide different amounts of capacity for
-ongoing feature development, which starts and costs money only after the initial project is complete. Customers approve any increase to their hosting price before work
+Pace covers ongoing feature development, which starts and costs money only after the initial project is complete.
+Customers approve any increase to their hosting price before work
 or charging starts. Pace prices are VAT-inclusive; Pace hours are never published.
 
 Home, About and Projects use the previous English and Danish copy when the flag is false or
 unset, as in the default package. CI checks all six routes with the flag enabled, disabled and
 unset. Live verification and removal of the temporary flag are tracked in #18 and #891.
 
-The VAT-inclusive fixed prices the maintainer approved on 15 November 2026 are DKK 6,000 plus
-300/month for a website, 15,000 plus 800/month for a web app and 9,500 plus 500/month for a
-web service, with no hourly rates. Each price is marked "incl. VAT" / "inkl. moms" and the note
-states the included 25% Danish VAT. The launch offer takes 25% off the one-time price for the first
-50 customers who order with hosting. The totals live in `vatInclusiveOffers` and `launchDiscount`
+Each price is marked "incl. VAT" / "inkl. moms" and the note
+states the included 25% Danish VAT. The totals live in `vatInclusiveOffers` and `launchDiscount`
 in `business-copy.ts`; `scripts/vat-prices.test.mjs` guards the exact approved totals, launch
 prices and net floors. Current ordinary company facts
 are shared by the public frontend and every package profile. The temporary VAT gate and historical
@@ -155,12 +158,13 @@ linked to its original local JPEG in a new tab, and a separate link to the publi
 Built-page checks verify the website example, its thumbnail, the readable full capture and the
 localized visit action.
 
-Home shows a short film right after the opening: a made-up bakery asks for a website, accepts a fixed price, follows
-the work in the client portal and opens the finished site. The three steps under it say the same in words. There is a
-wide version for computers and a tall one for phones, in each language (`web/src/lib/FilmStage.svelte`, `film.js`).
-It has no sound, loads when it comes into view, can be paused, and waits for a click from visitors who prefer less
-movement or less data. Without JavaScript the browser's own controls stay. `FEATURE_HOME_FILM` (default off, on in
-production) shows the film.
+Home opens with a short film beside the headline: a made-up bakery asks for a website, accepts a fixed price, follows
+the work in the client portal and opens the finished site. The three steps further down say the same in words. There is
+a wide version for computers and a tall one for phones, in each language (`web/src/lib/FilmStage.svelte`, `film.js`).
+It stands still on its first picture until somebody starts it, and only then loads. It has no sound, can be paused, stops
+out of view and ends on the picture it started with. The portrait lies over one corner and makes room while it plays.
+Where two columns don't fit, the film stands between the headline and the description. Without JavaScript the browser's
+own controls stay.
 Home then puts plain-language quality and security highlights before prices and one compact public website example.
 Projects leads with selected work, followed by up to six curated, maintained public tools.
 Home states that optional hosting runs in the EU on Hetzner servers, scoped to where the project runs;
@@ -241,9 +245,7 @@ The core business pages are always rendered. Short-lived presentation flags prot
 redesigns; reverting the publication change and redeploying remains the recovery path.
 
 Business copy describes websites, web apps and services without size-based marketing qualifiers.
-Starting prices cover an agreed first version, not a ceiling on eventual application size; further
-development is scoped and quoted separately. This neutral wording is shared by published, preview
-and rollback presentations. Keep current registration wording consistent across maintained journeys; historical technical
+Keep current registration wording consistent across maintained journeys; historical technical
 writing retains its own context. The generated Home, About and Projects checks cover both languages and
 sharing metadata. The offer-release check distinguishes actual maintenance terms, not app labels
 or inquiry wording; the separate revised-hosting activation in #18 is unchanged.
@@ -341,9 +343,11 @@ and only in a released build; it also inspects template content. `web/tests/chec
 and the `statistics` modes of `scripts/check-svelte-company.sh` check the built pages both ways.
 `web/tests/visitor-statistics.test.ts` runs the controller against a minimal page, and
 `web/tests/check-statistics-consent-browser.mjs` checks a built statistics page in Chromium with
-the question released: asking after one screen, no tracker request before a yes, a yes loads the tracker, and a no and a withdrawal
-stop it. The settings panel opens and closes by keyboard and its answers look the same. That check needs Playwright, which the site does not
-install: set `PLAYWRIGHT_MODULE` (and `PLAYWRIGHT_CHROMIUM` if its own browser is missing).
+the question released. It exercises tracker consent, keyboard settings and mobile price visibility
+in both languages and themes. The company configuration check runs it on the template build with
+the same Chromium launcher as the other accessibility checks. For a local run, set
+`PLAYWRIGHT_CHROMIUM` if the executable is at a different path. Set
+`STATISTICS_CONSENT_SCREENSHOT_DIR` to capture a comparison from a published-content build.
 
 The Umami deletion job runs daily and removes statistics older than 12 months from the live
 database. The privacy notice also describes the database's 30-day recovery backup policy.
@@ -379,13 +383,10 @@ An untracked article has no committed modification date and fails the content bu
 configured by CI's preview and production runtime builders. Article revisions advance the date;
 unrelated commits do not. Publication, provider authority and portal rollout boundaries are unchanged.
 
-The blog is a maintained product for people outside the repository, not a release-note feed or an
-internal engineering diary. A worthwhile post starts from a real audience and problem, helps readers
-understand why the work matters, and gives them a useful next step.
+See [Content boundaries](../AGENTS.md#content-boundaries) for the private publishing guides.
 
 Use this high-level story shape: **Problem → Why it matters → What Devantler Tech built → Verified
-outcome and trade-offs → Next step**. Define unavoidable jargon and explain where the product fits in
-the wider portfolio. Link to deep implementation detail instead of making it the opening premise.
+outcome and trade-offs → Next step**.
 Never invent first-person experience, users, testimonials, adoption numbers, or precision that the
 available evidence cannot support.
 
@@ -401,9 +402,7 @@ New posts and material updates to existing posts follow the same quality bar:
 - Use complete frontmatter: intentional title, date, authors, useful tags, distinct description and
   excerpt, and a relevant cover image with descriptive alt text.
 - Verify every command, product/version/license statement, screenshot, example, and link against the
-  current portfolio. Refresh useful old posts when those facts or their positioning change.
-- Keep the presentation skimmable and professional: a clear opening, descriptive headings, short
-  paragraphs, purposeful visuals, and a relevant call to action.
+  current portfolio.
 - Verify follower-facing distribution: RSS inclusion, social/OG presentation, and a measurable CTA.
   Preview the result across mobile, tablet, and desktop, then run `npm run build` from the repository root before
   opening the draft PR.
@@ -425,7 +424,7 @@ falls on another day. A `draft: true` post is never built. The post's text is pu
 repository from the day it is pushed. Leave `visibleFrom` in place afterwards: a
 build made after the time simply includes the post. The front page's availability line follows
 `openForProjectsFrom` in `src/data/schedule.mjs` in the same way, and the introductory offer leaves
-the prices and answers at `launchOfferEnds`. The free website check appears at `websiteCheckFrom`, and the page for coaches and therapists at `coachPageFrom`. The terms keep it, because they state its last day and
+the prices and answers at `launchOfferEnds`. The free website check appears at `websiteCheckFrom`, the page for coaches and therapists at `coachPageFrom`, and the answers about cost on the pages about web apps and integrations at `serviceAnswersFrom`. The terms keep it, because they state its last day and
 orders placed before then still count. To see a later version locally, build with `PUBLIC_SITE_AT` set to a time.
 
 Before CI accepts the package, it checks every post that is still hidden. No page, file name, feed or
@@ -452,16 +451,6 @@ build stops if the English post is missing or a draft. The two pages then link t
 versions, and the check of hidden posts covers the Danish title and page too. Tables and diagrams aren't
 supported yet, because the controls around them only have English labels.
 
-Publication cadence is a prompt to review opportunities, never a reason to create filler. Record the
-intended reader outcome before publishing and revisit privacy-safe aggregate signals after the chosen
-measurement window to improve, redistribute, update, or retire the content.
-
-For a substantive publication or refresh, keep one experiment issue open with the audience, evidence,
-hypothesis, success proxy, measurement window, and follow-up date. Close its delivery child when the
-post merges; close the experiment only after recording the measured outcome and resulting decision.
-A post that is still being measured never stops the next one. Publish at most one a week, so that each
-can be measured by itself.
-
 ## Public product catalogue
 
 Projects selects up to six curated public tools alongside the public website example and hosting.
@@ -478,7 +467,7 @@ stars descending, then repository name. In the legacy rollback, its leading six 
 and the remainder sits in a native disclosure. Normal output has only the curated selection of up to
 six maintained tools; `more-public-products` remains a hidden historical anchor, not a remainder disclosure.
 Builds and visitors need no GitHub connection. Refresh the snapshot when
-updating the catalogue and during the monthly site content review:
+updating the catalogue.
 
 ```sh
 bash scripts/refresh-public-stars.sh

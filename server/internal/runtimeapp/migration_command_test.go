@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const migrationFixtureVersionCount = 157
+const migrationFixtureVersionCount = 174
 
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
@@ -606,9 +606,10 @@ func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 	if output, err := runMigrationCommand(t, binary, "--migrate", "--migration-database-file", unchanged); err != nil || output != "portal schema migration completed\n" {
 		t.Fatal("actual job refused an unchanged copy of the migrated store")
 	}
-	// The Pace authority function takes the lease table's row type. Remove that
-	// dependent function before constructing either missing-table control.
-	const dropWorkApprovalTables = `DROP FUNCTION public.portal_work_pace_lease_end(public.portal_work_leases,timestamptz);
+	// Question history references the lease, and two functions take its row
+	// type. Name each dependency so an unexpected one still fails the fixture.
+	const dropWorkApprovalTables = `DROP TABLE portal_work_replies,portal_question_reviews,portal_question_drafts;
+DROP FUNCTION public.portal_work_pace_lease_end(public.portal_work_leases,timestamptz);
 DROP FUNCTION public.portal_reported_fix_current(public.portal_work_leases,timestamptz);
 DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal_work_approvals`
 	for _, relation := range []string{"wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "missing hosted websites", "missing hosted domains", "renamed Pace receipts", "renamed offer emails", "offer emails as a view", "renamed invoice emails", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_work_lease_slot", "portal_work_leases", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_earlier_order_ends", "portal_earlier_card_cancellations", "portal_stripe_events", "portal_hosting_notice_receipts", "portal_hosting_notice_decisions", "portal_hosting_notice_outcomes", "portal_hosting_notice_statements", "portal_hosting_notice_follow_ups", "portal_pace_notice_receipts"} {
@@ -726,7 +727,7 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
 	// The migration login, an administrator, an absent role, an invalid name,
 	// a predefined role and PUBLIC are refused. Those reaching SQL fail inside
 	// the migration transaction, so no partial schema or grant remains.
-	for _, role := range []string{"portal_migrator", "portal_fixture_owner", "portal_absent_runtime", "Portal_Runtime", "pg_monitor", "public"} {
+	for _, role := range []string{"portal_migrator", "portal_fixture_owner", "portal_absent_runtime", "portal_preview_web", "Portal_Runtime", "pg_monitor", "public"} {
 		if output, err := runMigrationCommand(t, binary, append(args, "--runtime-role", role)...); err == nil || output != "portal schema migration failed\n" {
 			t.Fatalf("ineligible runtime role %s was accepted or exposed", role)
 		}
@@ -762,8 +763,12 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  GRANT EXECUTE ON FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_order_work_start(text,text,text,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
+ GRANT EXECUTE ON FUNCTION public.portal_technical_hold_timing(text,timestamptz,timestamptz,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
+ GRANT EXECUTE ON FUNCTION public.portal_completed_work_holds(text,text,timestamptz,timestamptz,text) TO portal_runtime;
  GRANT EXECUTE ON FUNCTION public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid) TO portal_runtime WITH GRANT OPTION;
  GRANT EXECUTE ON FUNCTION public.portal_validate_work_lease_window() TO portal_runtime;
+ GRANT ALL ON portal_work_pauses,portal_agent_mails TO portal_runtime;
+ GRANT EXECUTE ON FUNCTION public.portal_set_work_pause(text,text,text,uuid,text,bigint,text,boolean),public.portal_agent_notices() TO portal_runtime WITH GRANT OPTION;
  GRANT UPDATE,DELETE ON portal_earlier_order_ends,portal_earlier_card_cancellations TO portal_runtime;
  GRANT UPDATE,DELETE ON portal_hosted_websites TO portal_runtime;
  GRANT UPDATE(client_id),DELETE ON portal_hosted_domains TO portal_runtime;
@@ -823,6 +828,7 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND has_table_privilege('portal_runtime','portal_hosted_domains','SELECT')
  AND has_table_privilege('portal_runtime','portal_hosted_domains','INSERT')
  AND has_column_privilege('portal_runtime','portal_hosted_domains','domain','UPDATE')
+ AND has_column_privilege('portal_runtime','portal_hosted_domains','www_state','UPDATE')
  AND NOT has_column_privilege('portal_runtime','portal_hosted_domains','client_id','UPDATE')
  AND NOT has_column_privilege('portal_runtime','portal_hosted_domains','request_id','UPDATE')
  AND NOT has_table_privilege('portal_runtime','portal_hosted_domains','UPDATE,DELETE')
@@ -838,9 +844,23 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND NOT has_function_privilege('portal_runtime','public.portal_order_work_start(text,text,text,text,text,uuid)','EXECUTE WITH GRANT OPTION')
  AND has_function_privilege('portal_runtime','public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid)','EXECUTE')
  AND NOT has_function_privilege('portal_runtime','public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid)','EXECUTE WITH GRANT OPTION')
+ AND has_function_privilege('portal_runtime','public.portal_technical_hold_timing(text,timestamptz,timestamptz,text,text,uuid)','EXECUTE')
+ AND NOT has_function_privilege('portal_runtime','public.portal_technical_hold_timing(text,timestamptz,timestamptz,text,text,uuid)','EXECUTE WITH GRANT OPTION')
+ AND NOT has_function_privilege('portal_runtime','public.portal_completed_work_holds(text,text,timestamptz,timestamptz,text)','EXECUTE')
  AND has_function_privilege('portal_runtime','public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)','EXECUTE')
  AND NOT has_function_privilege('portal_runtime','public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)','EXECUTE WITH GRANT OPTION')
  AND NOT has_table_privilege('portal_runtime','portal_work_leases','SELECT')
+ AND NOT has_any_column_privilege('portal_runtime','portal_work_pauses','SELECT,INSERT,UPDATE,REFERENCES')
+ AND NOT has_table_privilege('portal_runtime','portal_work_pauses','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+ AND has_table_privilege('portal_runtime','portal_agent_mails','SELECT')
+ AND has_table_privilege('portal_runtime','portal_agent_mails','INSERT')
+ AND has_table_privilege('portal_runtime','portal_agent_mails','UPDATE')
+ AND NOT has_table_privilege('portal_runtime','portal_agent_mails','DELETE,TRUNCATE,TRIGGER,REFERENCES,MAINTAIN')
+ AND (SELECT bool_and(has_function_privilege('portal_runtime',name,'EXECUTE')
+   AND NOT has_function_privilege('portal_runtime',name,'EXECUTE WITH GRANT OPTION'))
+   FROM unnest(ARRAY['public.portal_work_pause_state(text,text,text,uuid)','public.portal_customer_work_paused(text,text,text,uuid)',
+     'public.portal_set_work_pause(text,text,text,uuid,text,bigint,text,boolean)','public.portal_agent_history(text,text,text,uuid)',
+     'public.portal_agent_notices()']) functions(name))
  AND NOT has_any_column_privilege('portal_runtime','portal_preview_receipts','SELECT,INSERT')
  AND has_table_privilege('portal_runtime','portal_hosting_notice_statements','SELECT')
  AND has_table_privilege('portal_runtime','portal_hosting_notice_statements','INSERT')
