@@ -85,6 +85,19 @@ void test('the page about moving to our hosting is off by default and follows th
   assert.throws(() => pages('false', undefined, undefined, 'invalid'), /true or false/)
 })
 
+void test('the integration example is off by default and follows the integrations page', () => {
+  const route = '/[[locale]]/integrations/example'
+  const pages = (identity?: string, integration?: string, example?: string): string[] =>
+    frontendEntries(identity, undefined, integration, undefined, undefined, undefined, undefined, undefined, example).filter(path => path.endsWith('/example/'))
+  for (const [identity, integration, example] of [['true', 'true', undefined], ['true', 'true', 'false'], ['true', 'false', 'true'], ['false', 'true', 'true']]) {
+    assert.deepEqual(pages(identity, integration, example), [])
+    assert.doesNotThrow(() => { checkUnseenRoutes([route], identity, undefined, integration, undefined, undefined, undefined, undefined, undefined, example) })
+  }
+  assert.deepEqual(pages('true', 'true', 'true'), ['/integrations/example/', '/da/integrations/example/'])
+  assert.throws(() => { checkUnseenRoutes([route], 'true', undefined, 'true', undefined, undefined, undefined, undefined, undefined, 'true') }, /Unexpected/)
+  assert.throws(() => pages('false', undefined, 'invalid'), /true or false/)
+})
+
 void test('ordinary builds admit the complete public site with company identity separately controlled', () => {
   const routes = frontendEntries()
   for (const path of ['/', '/da/', '/about/', '/da/about/', '/projects/', '/da/projects/', '/blog/', '/blog/rss.xml', '/blog/welcome/', '/blog/authors/nikolai-emil-damm/', '/blog/tags/kubernetes/', '/agentic-engineering/', '/templates/', '/templates/gitops-tenant-template/', '/pdfs/nikolai-emil-damm-cv.pdf', '/pdfs/thesis.pdf', '/favicon.png', '/robots.txt']) assert.ok(routes.includes(path as `/${string}`))
