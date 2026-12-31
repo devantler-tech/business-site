@@ -30,7 +30,7 @@ export const load: PageServerLoad = ({ params }) => {
   return {
     locale,
     offer,
-    ...publishedOfferOf(locale, "website"),
+    ...publishedOfferOf(locale, "website", { route: "websites", title: offer.title, intro: offer.intro }),
     costAnswers: answers("first-year", "without-hosting", "hosting-end"),
     readyAnswers: answers("prepare", "domain"),
     costGuide: guideOf(locale, "what-a-small-website-costs"),
