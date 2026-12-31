@@ -402,20 +402,20 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		pool.Close()
 		return nil, closed, ErrConfig
 	}
+	stopRepositories := startWorker(ctx, func(run context.Context, _ time.Duration) { foundation.RunRepositoryChecks(run) })
 	stopCalendar := startIntroductionCalendar(ctx, foundation, calendarFile)
 	stopCardPace := startCardPace(ctx, foundation, c.cards)
 	stopRegistration := startInternalRegistration(ctx, foundation)
 	stopSnapshots := startCodeSnapshots(ctx, foundation)
 	stopDomains := startHostedDomainChecks(ctx, foundation)
-	stopRepositories := startWorker(ctx, func(run context.Context, _ time.Duration) { foundation.RunRepositoryChecks(run) })
 	return foundation.StatusPage(handler), func() {
-		stopRepositories()
 		stopDomains()
 		stopSnapshots()
 		stopRegistration()
 		stopCalendar()
 		stopCardPace()
 		stopMail()
+		stopRepositories()
 		stopBilling()
 		pool.Close()
 	}, nil
