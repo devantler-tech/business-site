@@ -70,6 +70,7 @@ jobs:
               - '.node-version'
               - 'web/package.json'
               - 'web/package-lock.json'
+              - 'web/vendor/deepmerge/package.json'
               - '.github/dependabot.yaml'
               - 'package.json'
               - 'scripts/npm-toolchain.test.sh'

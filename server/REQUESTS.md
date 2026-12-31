@@ -193,8 +193,9 @@ revocation, operator denial, escaped text, native CSRF/origin rejection, malform
 and oversized forms, Danish character limits, safe draft recovery, flag closure,
 migration checksums and least-privilege startup. Separately, run
 `node --test scripts/portal-request-limits.test.mjs` from the repository root with
-Node 24. Required source CI always tests the served script's character limits,
-project selection and required consent checks. The Go database suite runs without Node.
+the Node 26 version in [`.node-version`](../.node-version). Required source CI always tests
+the served script's character limits, project selection and required consent checks.
+The Go database suite runs without Node.
 Operator controls additionally exercise current role/expiry/revocation, all three
 independent gates, two-client aggregate review, inert detail, reconnect durability,
 bounded tied pagination, malformed cursors and actual denied database reads.

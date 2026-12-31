@@ -75,10 +75,11 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
 
 ## Maintenance
 
-Use the Node line in `.node-version` (24), npm 11 and `LC_ALL=C`. Both package engines and the
-candidate's Node type definitions must match that line; application workflows read the same file.
+Use Node 26.15.1 or later in the Node 26 line, npm 11 and `LC_ALL=C`. Application workflows
+install the exact version pinned in `.node-version`. Keep package engines aligned with
+that minimum and the frontend's Node type definitions aligned with the Node major.
 The immutable shared release-only workflow separately uses Node 22 and aligns npm 11 before
-running semantic-release. This is not an application build or a relaxation of its toolchain.
+running semantic-release.
 From this repository's root:
 
 ```sh

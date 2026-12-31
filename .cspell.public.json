@@ -8,7 +8,7 @@
     "server/go.sum",
     "src/data/github-stars.json"
   ],
-  "words": ["releaserc"],
+  "words": ["deepmerge", "releaserc"],
   "overrides": [
     {
       "filename": ".github/workflows/ci.yaml",
@@ -610,18 +610,7 @@
     },
     {
       "filename": "*-megalinter_file_names_cspell.txt",
-      "words": [
-        "ascoaching",
-        "caldav",
-        "deepmerge",
-        "djlint",
-        "frontmatter",
-        "ksail",
-        "kustomization",
-        "pdfs",
-        "polyform",
-        "vite"
-      ]
+      "words": ["ascoaching", "caldav", "djlint", "frontmatter", "ksail", "kustomization", "pdfs", "polyform", "vite"]
     }
   ]
 }

@@ -7,7 +7,8 @@ application/compiler are retired by [ADR 0027](../docs/adr/0027-svelte-only-publ
 
 ## Develop and build
 
-Use Node 24, npm 11, Bash and a complete Git checkout. From the repository root:
+Use the Node 26 version in [`.node-version`](../.node-version), npm 11, Bash and a
+complete Git checkout. From the repository root:
 
 ```sh
 npm ci
