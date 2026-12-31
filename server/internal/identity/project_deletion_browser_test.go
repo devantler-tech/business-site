@@ -166,20 +166,29 @@ func TestRetentionProjectDeletionWithoutJournal(t *testing.T) {
 	}
 }
 
-// Switching the page off also stops a deletion that waits for the recovery log.
-func TestRetentionProjectDeletionStopsWhenSwitchedOff(t *testing.T) {
-	b := newBrowserFixture(t)
+// reviewedDeletion closes the projects and returns the form that deletes them.
+func reviewedDeletion(t *testing.T, b *browserFixture, projects ...string) url.Values {
+	t.Helper()
 	triageFlags(t, b, true, true, true)
 	triageSignIn(t, b, "archivist", "operator-workspace", "operator")
-	seedTriageRequest(t, b, proposalRequestID, "Private orchard", time.Now())
+	for _, id := range projects {
+		seedTriageRequest(t, b, id, "Private orchard", time.Now())
+	}
 	code := b.csrf(archiveProjectPage)
-	changeArchive(t, b, code, "close", proposalRequestID)
-	journal := &testProjectJournal{during: func() { triageFlags(t, b, true, true, false) }}
-	b.svc.customerDeletionJournal = journal
-	v := url.Values{"lang": {"en"}, "csrf_token": {code}, "project": {proposalRequestID}, "action": {"review"}}
+	changeArchive(t, b, code, "close", projects...)
+	v := url.Values{"lang": {"en"}, "csrf_token": {code}, "project": projects, "action": {"review"}}
 	_, page, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL)
 	form := workNativeForm(t, page, "requests/delete")
 	form.Set("action", "delete")
+	return form
+}
+
+// Switching the page off also stops a deletion that waits for the recovery log.
+func TestRetentionProjectDeletionStopsWhenSwitchedOff(t *testing.T) {
+	b := newBrowserFixture(t)
+	journal := &testProjectJournal{during: func() { triageFlags(t, b, true, true, false) }}
+	b.svc.customerDeletionJournal = journal
+	form := reviewedDeletion(t, b, proposalRequestID)
 	if status, _, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL); status < 400 || len(journal.intents) != 1 || len(journal.confirmed) != 0 {
 		t.Fatal("the deletion went on", status)
 	}
@@ -193,17 +202,8 @@ func TestRetentionProjectDeletionStopsWhenSwitchedOff(t *testing.T) {
 // already, or the database has to break off one of the two.
 func TestRetentionProjectDeletionWaitsForReopening(t *testing.T) {
 	b := newBrowserFixture(t)
-	triageFlags(t, b, true, true, true)
-	triageSignIn(t, b, "archivist", "operator-workspace", "operator")
 	last := strings.Repeat("Z", len(proposalRequestID))
-	seedTriageRequest(t, b, proposalRequestID, "Private orchard", time.Now())
-	seedTriageRequest(t, b, last, "Private vineyard", time.Now())
-	code := b.csrf(archiveProjectPage)
-	changeArchive(t, b, code, "close", proposalRequestID, last)
-	v := url.Values{"lang": {"en"}, "csrf_token": {code}, "project": {proposalRequestID, last}, "action": {"review"}}
-	_, page, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL)
-	form := workNativeForm(t, page, "requests/delete")
-	form.Set("action", "delete")
+	form := reviewedDeletion(t, b, proposalRequestID, last)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -233,18 +233,10 @@ func TestRetentionProjectDeletionWaitsForReopening(t *testing.T) {
 
 func TestRetentionProjectDeletionFailedConfirmation(t *testing.T) {
 	b := newBrowserFixture(t)
-	triageFlags(t, b, true, true, true)
-	triageSignIn(t, b, "archivist", "operator-workspace", "operator")
-	seedTriageRequest(t, b, proposalRequestID, "Private orchard", time.Now())
-	code := b.csrf(archiveProjectPage)
-	changeArchive(t, b, code, "close", proposalRequestID)
 	assertLog := captureProjectDeletions(t, b)
 	journal := &testProjectJournal{confirmationErr: errors.New("confirmation unavailable")}
 	b.svc.customerDeletionJournal = journal
-	v := url.Values{"lang": {"en"}, "csrf_token": {code}, "project": {proposalRequestID}, "action": {"review"}}
-	_, page, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL)
-	form := workNativeForm(t, page, "requests/delete")
-	form.Set("action", "delete")
+	form := reviewedDeletion(t, b, proposalRequestID)
 	status, _, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL)
 	if status != http.StatusServiceUnavailable || len(journal.intents) != 1 || len(journal.confirmed) != 1 || journal.intents[0] != journal.confirmed[0] {
 		t.Fatal("missing recovery hold", status)

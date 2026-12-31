@@ -68,6 +68,17 @@ func deletionActor(t *testing.T, db *pgxpool.Pool) ProjectRemoval {
 	return p
 }
 
+// archivedProject is a closed project without an order, and the operator who may delete it.
+func archivedProject(t *testing.T) (*browserFixture, *pgxpool.Pool, ProjectRemoval) {
+	t.Helper()
+	b := acceptanceFixture(t)
+	owner := migrationDB(t)
+	p := deletionActor(t, owner)
+	fixtureExec(t, owner, `INSERT INTO portal_project_archives(request_id,client_id,operator_issuer,operator_subject)
+ SELECT id,client_id,'fixture','operator' FROM portal_requests`)
+	return b, owner, p
+}
+
 func deletionState(t *testing.T, p ProjectRemoval, db queryRower, want string) string {
 	t.Helper()
 	var state, token string
@@ -240,11 +251,7 @@ func TestWorkLeaseStorageProjectDeletionAccounting(t *testing.T) {
 // A repository recorded by mistake must not keep a project for good once it is corrected.
 // Work that was done there stays on record, because the other customer's download reads it.
 func TestWorkLeaseStorageProjectDeletionAfterRepositoryCorrection(t *testing.T) {
-	b := acceptanceFixture(t)
-	owner := migrationDB(t)
-	p := deletionActor(t, owner)
-	fixtureExec(t, owner, `INSERT INTO portal_project_archives(request_id,client_id,operator_issuer,operator_subject)
- SELECT id,client_id,'fixture','operator' FROM portal_requests`)
+	b, owner, p := archivedProject(t)
 	addOtherCustomersProject(t, owner)
 	record := func(project, workspace, repository string) {
 		t.Helper()
@@ -276,11 +283,7 @@ func TestWorkLeaseStorageProjectDeletionAfterRepositoryCorrection(t *testing.T) 
 }
 
 func TestWorkLeaseClaimProjectDeletionWaitsForWrites(t *testing.T) {
-	b := acceptanceFixture(t)
-	owner := migrationDB(t)
-	p := deletionActor(t, owner)
-	fixtureExec(t, owner, `INSERT INTO portal_project_archives(request_id,client_id,operator_issuer,operator_subject)
- SELECT id,client_id,'fixture','operator' FROM portal_requests`)
+	b, owner, p := archivedProject(t)
 	race := func(name, want string, write func(pgx.Tx)) {
 		t.Helper()
 		token := deletionState(t, p, b.pool, "eligible")
