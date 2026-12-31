@@ -308,7 +308,11 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		// preserves same-origin CSRF checks without sharing callback paths/tokens.
 		w.Header().Set("Referrer-Policy", "strict-origin")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", csp)
+		policy := csp
+		if _, enabled := s.chatConfig(r.Context()); enabled {
+			policy += "; connect-src 'self'"
+		}
+		w.Header().Set("Content-Security-Policy", policy)
 		if proposalDecisionRequest(r) {
 			decisions.ServeHTTP(w, r)
 			return
@@ -511,6 +515,8 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(sharedAudience, "GET "+issueReportPath, b.issueReportPageHandler)
 	routes.handle(sharedAudience, "POST "+issueReportPath, b.submitIssueReport)
 	routes.handle(companyCustomerAudience, "GET /portal/{$}", b.home)
+	routes.handle(customerAudience, "GET "+chatPath, b.supportChat)
+	routes.handle(customerAudience, "POST "+chatPath, b.supportChat)
 	routes.handle(customerAudience, "GET /portal/workspaces", b.customerWorkspaces)
 	routes.handle(customerAudience, "POST /portal/workspaces/open", b.openCustomerWorkspace)
 	routes.handle(customerAudience, "GET "+reviewInvitationPreferencesPath, b.reviewInvitationPreferences)
@@ -1117,6 +1123,8 @@ func (b *browser) signOutHandoff(w http.ResponseWriter, r *http.Request, target 
 }
 
 type pageData struct {
+	ChatBinding string
+
 	HostingNoticesEnabled, IssueReportsEnabled bool
 	SignUpOffered                              bool // a refused visitor can ask for an account
 	InboxReturnURL                             string
@@ -1286,6 +1294,9 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	d.TriageEnabled = kind == "operator" && b.foundation.triageReady(r.Context())
 	d.HostingNoticesEnabled = b.foundation.hostingNoticesReady(r.Context())
 	d.IssueReportsEnabled = b.foundation.issueReportsReady(r.Context())
+	if d.CSRF != "" && !d.CompanyClient && !b.agentView {
+		_, _, d.ChatBinding = b.supportAccess(r.Context())
+	}
 	d.SignUpOffered = (kind == "error" || kind == "no-access") && b.foundation.signUpReady(r.Context())
 	if d.SignUpOffered {
 		d.Error = "Sign-in could not be completed. Try again with the account you use for the portal, or contact Devantler Tech."
