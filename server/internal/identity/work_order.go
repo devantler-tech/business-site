@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-// paceHourDKK is the net DKK one agent hour must earn. A pace's monthly allowance
-// is its net monthly price divided by it. Zero means the hours are measured and no
-// allowance is enforced: the customer's terms must describe it first (#890).
+// paceHourDKK converts the net monthly price into a time allowance. Zero means
+// the hours are measured and no allowance is enforced. The customer's terms
+// must describe it first (#890). Check ADR 0032 before changing it.
 const paceHourDKK = 0
 
 // workWait is how long an item may go without a turn before it precedes every

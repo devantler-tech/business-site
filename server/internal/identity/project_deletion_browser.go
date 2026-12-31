@@ -2,10 +2,10 @@ package identity
 
 // cspell:words regnskabet gendannelse aftalen bilagene projekter hente koden slettet arbejdshistorik ordrer
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -14,15 +14,13 @@ func (w workspaceDeletionProject) Explanation(lang string) string {
 	case "records":
 		if w.EligibleOn != nil {
 			date := w.EligibleOn.Format(time.DateOnly)
-			return auditLabel(lang, "Keep the records for bookkeeping. Review them from "+date+".", "Gem bilagene til regnskabet. Tjek dem igen fra "+date+".")
+			return auditLabel(lang, "This project was paid for, so bookkeeping needs its records. You can delete it from "+date+".", "Projektet er betalt, så regnskabet skal bruge bilagene. Du kan slette det fra "+date+".")
 		}
 	case "not-closed":
 		return auditLabel(lang, "Close the project first.", "Luk først projektet.")
-	case "collection":
-		return auditLabel(lang, "The customer can still collect the code.", "Kunden kan stadig hente koden.")
 	case "booking":
 		return auditLabel(lang, "Check the booking first.", "Tjek først aftalen.")
-	case "payment", "hosting", "work":
+	case "payment", "hosting", "agent", "work", "shared", "paused":
 		return (projectAction{Result: w.Reason}).Message(lang)
 	}
 	return auditLabel(lang, "We could not confirm what can be deleted.", "Vi kunne ikke se, hvad der kan slettes.")
@@ -33,54 +31,75 @@ func (w workspaceDeletionProject) Link(lang string) string {
 }
 
 func (b *browser) removeProjects(w http.ResponseWriter, r *http.Request) {
-	status, result := b.operatorCall(r, "projects.remove", func(ctx context.Context, client string) ([]byte, error) {
-		actor, ids, action, err := b.projectDecision(ctx, r, "review", "delete")
+	target := ""
+	status, result := b.operatorCall(r, "projects.remove", func(ctx context.Context, _ string) ([]byte, error) {
+		actor, ids, _, err := b.projectDecision(ctx, r, "delete")
 		if err != nil {
 			return nil, err
 		}
-		page := triagePageData{pageData: b.operatorData(r, "triage", client)}
-		page.Title = page.Words("Check what will be deleted", "Tjek hvad der bliver slettet")
 		tx, err := b.foundation.pool.Begin(ctx)
 		if err != nil {
 			return nil, err
 		}
 		defer rollbackProposalWrite(ctx, tx)
-		if action == "delete" {
-			if err := lockDeletion(ctx, tx, ids, ""); err != nil {
-				return nil, err
-			}
+		if err := lockDeletion(ctx, tx, ids, ""); err != nil {
+			return nil, err
 		}
-		page.Review, page.Fingerprint, err = b.inspectProjects(ctx, tx, actor.principal, ids, "")
+		review, fingerprint, err := b.inspectProjects(ctx, tx, actor.principal, ids, "")
 		if err != nil {
 			return nil, err
 		}
-		if len(page.Review) != len(ids) {
+		if len(review) != len(ids) || fingerprint == "" || r.PostForm.Get("confirm") != fingerprint {
 			return nil, errOperatorInput
 		}
-		page.ManualRecovery = b.foundation.customerDeletionJournal == nil
-		if action == "delete" {
-			if page.Fingerprint == "" || r.PostForm.Get("confirm") != page.Fingerprint {
-				return nil, errOperatorInput
-			}
-			if !b.foundation.triageReady(ctx) {
-				return nil, ErrDenied
-			}
-			if err = b.deleteProjects(ctx, tx, projectTokens(page.Review)); err != nil {
+		done := projectDone{Action: "deleted", Count: len(ids)}
+		named := sameName(r.PostForm.Get("name"), deletionName(review, "en")) || sameName(r.PostForm.Get("name"), deletionName(review, "da"))
+		if !named {
+			// Show the dialog again. Nothing was deleted.
+			done = projectDone{}
+		}
+		back, valid := projectReturn(r, done, ids...)
+		if !valid {
+			return nil, errOperatorInput
+		}
+		if !b.foundation.triageReady(ctx) {
+			return nil, ErrDenied
+		}
+		if named {
+			if err = b.deleteProjects(ctx, tx, projectTokens(review)); err != nil {
 				return nil, err
 			}
-			page.Deleted = true
-			page.Title = page.Words("Deletion complete", "Sletning udført")
 		}
-		var out bytes.Buffer
-		err = b.templates().ExecuteTemplate(&out, "triage.html", page)
-		return out.Bytes(), err
+		target = back
+		return nil, nil
 	})
 	if status == http.StatusBadRequest {
 		b.render(w, r, status, "project-delete-error", "", "")
 		return
 	}
-	b.writeOperatorActionPage(w, r, status, result)
+	b.writeProjectAction(w, r, status, result, target)
 }
+
+// deletionName is what the operator types before a deletion: the project's own name, or for
+// several at once the sentence that says how many.
+func deletionName(items []workspaceDeletionProject, lang string) string {
+	if len(items) == 1 {
+		return items[0].Name
+	}
+	return fmt.Sprintf(auditLabel(lang, "delete %d projects", "slet %d projekter"), len(items))
+}
+
+func sameName(typed, name string) bool {
+	tidy := func(text string) string { return strings.Join(strings.Fields(text), " ") }
+	return tidy(typed) != "" && strings.EqualFold(tidy(typed), tidy(name))
+}
+
+func (p *triagePageData) reviewDeletion(items []workspaceDeletionProject, fingerprint string, manual bool) {
+	p.Review, p.Fingerprint, p.ManualRecovery = items, fingerprint, manual
+}
+
+// DeletionName is the text the dialog asks for.
+func (p triagePageData) DeletionName() string { return deletionName(p.Review, p.Lang) }
 
 func projectTokens(items []workspaceDeletionProject) map[string]string {
 	selected := make(map[string]string, len(items))
@@ -91,8 +110,26 @@ func projectTokens(items []workspaceDeletionProject) map[string]string {
 }
 
 func (w workspaceDeletionProject) Summary(lang string) string {
-	format := auditLabel(lang,
-		"Changes %d, messages %d, proposals and decisions %d, files %d, bookings %d, work records %d, orders %d, other records %d.",
-		"Ændringer %d, beskeder %d, tilbud og svar %d, filer %d, aftaler %d, arbejdshistorik %d, ordrer %d, andre oplysninger %d.")
-	return fmt.Sprintf(format, w.Changes, w.Messages, w.Offers, w.Files, w.Bookings, w.Work, w.Orders, w.Other)
+	var parts []string
+	for _, part := range []struct {
+		count  int
+		en, da string
+	}{
+		{w.Changes, "changes", "ændringer"},
+		{w.Messages, "messages", "beskeder"},
+		{w.Offers, "proposals and decisions", "tilbud og svar"},
+		{w.Files, "files", "filer"},
+		{w.Bookings, "bookings", "aftaler"},
+		{w.Work, "work records", "arbejdshistorik"},
+		{w.Orders, "orders", "ordrer"},
+		{w.Other, "other records", "andre oplysninger"},
+	} {
+		if part.count > 0 {
+			parts = append(parts, fmt.Sprintf("%s (%d)", auditLabel(lang, part.en, part.da), part.count))
+		}
+	}
+	if len(parts) == 0 {
+		return auditLabel(lang, "Only the project itself is deleted.", "Kun selve projektet bliver slettet.")
+	}
+	return auditLabel(lang, "This is deleted with it: ", "Det her bliver slettet med: ") + strings.Join(parts, ", ") + "."
 }

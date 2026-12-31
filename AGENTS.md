@@ -61,6 +61,9 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   after SDK waits. The separate mandatory `contactintegration` suite exercises the
   retained HTTP journey and authority checkpoints without a Node worker. ADR 0017
   records the rejected private-frontend experiment; public Svelte remains selected.
+- A portal button that deletes or removes something is red (`danger-button`, or `danger-link` for a
+  link), names what it deletes and stays greyed out until its fields are right. Ask in a dialog on
+  the same page and return there. `TestEveryDeletionIsRed` checks the color and the typed text.
 - Operators use the real company workspace as customers. Company access is independent
   of ordering.
 - `.github/workflows/ci.yaml` validates source and uploads a downloadable production preview.
@@ -187,17 +190,28 @@ home page stays behind the default-off `FEATURE_ADDONS` until portal ordering is
 flips its `false` pin in `scripts/package-runtime.sh` and `scripts/vat-activation.test.mjs`.
 They link to the address rather than repeat it. Change them with any change to hosting, providers, retention, prices or terms
 (#19); never call the business compliant.
+
+See [website delivery](server/DELIVERY.md) for private offers, support and portal operations.
+For publishing, read the private handbook with these commands.
+
+```sh
+gh api repos/devantler-tech/handbook/contents/README.md -H 'Accept: application/vnd.github.raw'
+gh api repos/devantler-tech/handbook/contents/growth/posts.md -H 'Accept: application/vnd.github.raw'
+gh api repos/devantler-tech/handbook/contents/growth/site-publishing.md -H 'Accept: application/vnd.github.raw'
+```
+
+If any read fails, is incomplete or comes back empty, the rules still apply and you may only fix breakage and finish your own open pull requests.
+Report this in the run report and do no new work, client work, sales, publishing or spending.
+
 When a change to the terms matters to customers who have already ordered, email each of them what
 changes and from when. Nothing sends this by itself, so prepare the text in English and Danish and
 ask the maintainer to send it. Correcting a typo doesn't count (#905).
-Publish the maintainer's fixed VAT-inclusive prices (15 November 2026): DKK 6,000 plus optional
-hosting 300/month for a website, 15,000 plus 800/month for a focused first app version, and
-9,500 plus 500/month for a service. Each total includes 25% Danish VAT; never add VAT again.
-The first consultation is free. Customers who agreed to the previous offer, whose hosting
+
+Each total includes 25% Danish VAT; never add VAT again.
+Customers who agreed to the previous offer, whose hosting
 included clearly bounded feature requests, keep it. Preserve the terms already agreed with
-each customer. The launch offer (`launchDiscount` in `business-copy.ts` and
-`server/internal/identity/offerings.json`) gives the first 50 customers who order with hosting
-25% off the one-time price only; remove it from the site when the 50 places are taken.
+each customer.
+
 VAT-inclusive prices and current company facts are permanent in the frontend and every package
 profile. The production-template packager enables company identity and
 the reviewed private/business customer invitation for Denmark and the EU, and publishes the
@@ -205,31 +219,27 @@ revised offer below. Scope, price and applicable VAT are confirmed before agreem
 outside-EU projects require a separate assessment before any offer. Every package uses the same
 approved price state; no historical no-VAT setting remains.
 This public invitation does not authorize portal orders or change server-side country eligibility.
-Monthly quotes are rounded totals based on hosting costs plus a fixed service fee to Nikolai;
-amounts and any changes are agreed before work begins. The portal's generated draft starts from
+
+For monthly quotes, amounts and any changes are agreed before work begins. The portal's generated draft starts from
 the guide prices (ADR 0030); the operator reviews it before sharing, and the customer accepts it.
-The standard add-ons in `server/internal/identity/offerings.json` are the only extras with fixed
-prices; anything else is a fixed quote. When a customer asks for something outside the offer, file
-or bump an `addon-candidate` issue that describes only the request, never the customer.
+
+For issues outside the offer, use an `addon-candidate` issue that describes only the request, never the customer.
+
 The revised offer is published by the production-template packager through `FEATURE_OFFER_COPY`,
-which stays default-off in source until #18 removes it after live proof. Hosting covers
-monitoring, backups, bug fixes, security updates and routine maintenance. Slow, Medium and Fast
-Pace cover new features of all sizes at DKK 500, 1,500 and 3,000 per month including VAT. A
-higher tier goes first, but a request within its share waiting seven days goes ahead regardless
-of tier. Delivery timing depends on the work and available capacity.
-Past a used-up monthly share, requests wait behind all other work until the 1st; never put Pace
-hours in customer-facing copy. Hosting is paid in advance from the 1st after the order, with
-no part months. Pace ordered at checkout waits for completion. For the first paid month,
-tier changes and older agreements, see [Pace and fair use](server/BILLING.md#pace-and-fair-use).
-A project cancelled after the withdrawal period costs 0, 25, 75 or 100% by stage, with 25 and 75
-lowered when less of the work is done, confirmed to the customer in writing before it takes
-effect (#891); a portal flow for it (#899) waits for real demand.
+which stays default-off in source until #18 removes it after live proof.
+
+In public text, never put Pace
+hours in customer-facing copy.
+See [Pace and fair use](server/BILLING.md#pace-and-fair-use).
+
+A project cancellation after the withdrawal period is confirmed to the customer in writing before it takes
+effect (#891).
+
 Obtain agreement to a higher hosting price before the change starts or the price applies.
 Keep the homepage, terms and generated quotes on the same offer. A generated quote stores the
 hosting paragraph and VAT line as its monthly terms within 600 characters, so detail goes in the
 terms. The portal uses the offer recorded in the complete bilingual terms from its admitted
 public artifact.
-Human support hours and response expectations are agreed for each project.
 Review and verify the bilingual release before retiring the gate with #18.
 Preserve real portrait/screenshots/diagrams and generated-art provenance.
 

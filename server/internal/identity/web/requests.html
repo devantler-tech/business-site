@@ -9,6 +9,7 @@
 {{$tracking := or .CodeOffered .Progress.Handoff .Progress.Status (.Progress.DeliverBy .Lang) (and .Order (not .Order.Withdrawn) .Progress.Updates)}}{{$offerReady := and (eq .View `receipt`) .SharedProposal .CanAccept (not $tracking)}}{{$paymentOffered := and .BillingEnabled (or .InvoiceOption .CardOption .InternalOption)}}{{$orderGuidance := and (not $declined) .OrderTerms $paymentOffered (not .Request.Ordered) (not .Order) .SharedProposal (or .SharedProposal.OneTimeMinor .SharedProposal.MonthlyMinor)}}{{$serviceArea := and $orderGuidance (or .InvoiceOption .CardOption)}}{{$picker := and (eq .View `new`) .ProjectOptions}}{{$guided := or $composing $offerReady .Review $ordering -}}
 {{$ordered := .Order -}}
 {{$website := or .Progress.Website .NewsOffered .HoursOffered .MaterialsOffered (and $ordered .Domain) -}}
+{{$hostedApplication := and .ApplicationReachability (ne .Request.Product `website`) -}}
 <main id="main" tabindex="-1"><div class="intro" {{- if $guided}} data-project-flow{{end}}>{{if $guided}}
 <nav class="project-breadcrumb" aria-label="{{.Words `Location` `Placering`}}"><a href="{{root}}/requests?lang={{.Lang}}">{{.Words "Your requests" "Dine forespørgsler"}}</a></nav>{{end}}{{if eq .View `list`}}<div class="request-history-heading">{{end}}<h1 {{- if $picker}} id="request-heading" {{end}}>{{if $picker}}{{.Words "New request" "Ny forespørgsel"}}{{else if eq .View `new`}}{{.Words "Request a proposal" "Bed om et tilbud"}}{{else if or (and .Review .CanDecline) .LeadWithAcceptance $ordered $tracking $offerReady $featureReceipt $editableReceipt}}{{.Request.Title}}{{else}}{{.Title}}{{end}}</h1>{{if eq .View `list`}}{{if ne .ClientTasks.Area `payments`}}
 <a class="button" href="{{root}}/requests/new?lang={{.Lang}}">{{.Words "New request" "Ny forespørgsel"}}</a>{{end}}</div>{{end}}{{if .Client}}{{template "client-workspace-name" .}}{{end}}
@@ -18,7 +19,7 @@
 {{else}}{{.Words "Choose a new project to request a proposal. With an active, paid Pace plan, we can work on features for an existing project." "Vælg et nyt projekt for at bede om et tilbud. Med et aktivt, betalt Pace-abonnement kan vi arbejde på ændringsønsker til et eksisterende projekt."}}{{end}}</p>
 {{else if and .Intro (not (or .LeadWithAcceptance $declined $ordered $tracking $featureReceipt $editableReceipt .Review)) (or (ne .View `list`) (not .Requests))}}<p>{{if eq .View `new`}}{{.Words "Tell us about your project. You can decide when you receive a proposal." "Fortæl os om dit projekt. Du tager stilling, når du har modtaget et tilbud."}}{{else}}{{.Intro}}{{end}}</p>{{end}}</div>
 <section aria-label="{{.Title}}">
-{{if .IntakeOffered}}{{/* cspell:words projektarkiv */}}<p><a href="{{root}}/requests/hosting-intake?lang={{.Lang}}">{{.Words "Check a project archive for hosting" "Tjek et projektarkiv til hosting"}}</a></p>
+{{if .IntakeOffered}}<p><a href="{{root}}/requests/existing?lang={{.Lang}}">{{.Words "Host what I already have" "Host det, jeg allerede har"}}</a></p>
 {{end -}}
 {{if eq .FormError `invalid`}}{{if .InputErrors.HasFields}}{{template "request-corrections" .}}{{else}}<p role="alert" class="form-error">{{.Words "The request was not saved. Complete all fields within the shown limits and try again." "Forespørgslen blev ikke gemt. Udfyld alle felter inden for de viste grænser, og prøv igen."}}</p>{{end}}{{end}}{{if eq .FormError `in-progress`}}<p role="alert" class="form-error">{{.Words "You already have a request in progress. With hosting, one request is worked on at a time; you can send the next one when it is finished." "Du har allerede en opgave under arbejde. Med hosting arbejdes der på én opgave ad gangen; du kan sende den næste, når den er færdig."}}</p>{{end}}
 {{if $composing}}{{if .Introduce}}
@@ -91,7 +92,7 @@
   {{else if and .BillingEnabled (eq .Progress.Status "awaiting-payment")}}<a class="button" href="#order-payment">{{.Words "See payments" "Se betalinger"}}</a>
   {{else if .Progress.Answerable}}<a class="button" href="#project-progress">{{.Words "Reply" "Svar"}}</a>
   {{else if .AwaitingSuggestion}}<a class="button" href="#work-suggestions">{{.Words "Review the suggestion" "Se forslaget"}}</a>
-  {{else if .Progress.Website}}<a class="button" href="{{.Progress.Website.Address}}" rel="noreferrer">{{.Words "Visit website" "Se hjemmeside"}}</a>
+  {{else if .Progress.Website}}<a class="button" href="{{.Progress.Website.Address}}" rel="noreferrer">{{if $hostedApplication}}{{.Words "Open address" "Åbn adressen"}}{{else}}{{.Words "Visit website" "Se hjemmeside"}}{{end}}</a>
   {{else if and $feedback (not .Progress.Feedback)}}<a class="button" href="#project-feedback">{{.Words "Give feedback" "Giv feedback"}}</a>
   {{else if $tracking}}<a class="button" href="#project-progress">{{.Words "See updates" "Se status"}}</a>
   {{else if .BillingEnabled}}<a class="button" href="#order-payment">{{.Words "See payments" "Se betalinger"}}</a>{{end}}
@@ -102,7 +103,7 @@
   <a href="#work-questions">{{.Words "Questions and answers" "Spørgsmål og svar"}}</a>{{end}}
   {{if $tracking}}<a href="#project-progress">{{.Words "Updates" "Status"}}</a>{{end}}
   {{if $feedback}}<a href="#project-feedback">Feedback</a>{{end}}
-  {{if $website}}<a href="#hosted-website">{{.Words "Website" "Hjemmeside"}}</a>{{end}}
+  {{if $website}}<a href="#hosted-website">{{if $hostedApplication}}{{.Words "Hosted application" "Hostet løsning"}}{{else}}{{.Words "Website" "Hjemmeside"}}{{end}}</a>{{end}}
   {{if .CodeOffered}}<a href="#project-code">{{.Words "Code" "Kode"}}</a>{{end}}
   {{if .PaceProject}}<a href="#pace-queue">{{.Words "Changes" "Ændringer"}}</a>{{end}}{{if and .Suggestions.Owner .Suggestions.Visible}}
   <a href="#work-suggestions">{{.Words "Suggestions" "Forslag"}}</a>{{end}}
@@ -125,9 +126,9 @@
 <p><a class="button operator-secondary" href="{{root}}/requests/{{.Request.ID}}/edit?lang={{.Lang}}">{{.Words "Edit request" "Rediger forespørgsel"}}</a></p>
 {{end -}}
 {{if $website}}<section class="project-pane" id="hosted-website" tabindex="-1" aria-labelledby="website-title">
-  <h2 id="website-title">{{.Words "Your website" "Din hjemmeside"}}</h2>
+  <h2 id="website-title">{{if $hostedApplication}}{{.Words "Your hosted application" "Din hostede løsning"}}{{else}}{{.Words "Your website" "Din hjemmeside"}}{{end}}</h2>
   {{if .Progress.Website}}<p><a href="{{.Progress.Website.Address}}" rel="noreferrer">{{.Progress.Website.Address}}</a></p>
-  {{template "website-status" .}}{{end}}
+  {{if .ApplicationReachability}}{{template "application-reachability-status" .}}{{else}}{{template "website-status" .}}{{end}}{{end}}
 {{if .MaterialsOffered}}{{/* cspell:words hjemmeside */}}<p><a href="{{root}}/requests/{{.Request.ID}}/materials?lang={{.Lang}}">{{.Words "Save text for your website" "Gem tekster til din hjemmeside"}}</a></p>{{end}}
   {{if .NewsOffered}}{{/* cspell:words nyheder nyhederne hjemmeside */}}
   <div id="project-news">
@@ -875,14 +876,29 @@
 {{if eq . `da`}}0 DKK at betale{{else}}0 DKK to pay{{end}}
 {{- end -}}
 
-{{define "website-status" -}}{{/* cspell:words hjemmeside hjemmesiden svarer svaret siden besked fået tjekket sidst tjekker igen snart */}}
+{{define "website-status" -}}{{/* cspell:words adressen første hostede hostet kunne hjemmeside hjemmesiden svar svarer svarede svaret siden besked fået tjek tjekket sidst tjekker igen snart tilgængeligt uden */}}
 {{with .Progress.Website}}
 <p role="status">{{if eq .Result `unchecked`}}{{$.Words "Not checked." "Ikke tjekket."}}
-{{else if .Down}}{{$.Words "The website has not answered since" "Hjemmesiden har ikke svaret siden"}} <time datetime="{{.FailedSince.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .FailedSince.UTC $.Lang}}</time>. {{$.Words "We’ve been told." "Vi har fået besked."}}
+{{else if .Down}}{{$.Words "The website has not answered since" "Hjemmesiden har ikke svaret siden"}} {{template "website-incident-details" $}}
 {{else if eq .Result `answered`}}{{$.Words "The website answers." "Hjemmesiden svarer."}}
 {{else}}{{$.Words "We’ll check again shortly." "Vi tjekker igen om lidt."}}
-{{end}}{{if ne .Result `unchecked`}}{{$.Words "Last checked" "Sidst tjekket"}} <time datetime="{{.CheckedAt.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .CheckedAt.UTC $.Lang}}</time>.{{end}}</p>
+{{end}}{{template "website-last-checked" $}}</p>
 {{end}}
+{{- end -}}
+{{define "application-reachability-status" -}}
+{{with .Progress.Website}}
+<p role="status" data-project-reachability>{{if eq .Result `unchecked`}}{{$.Words "The address check is unavailable." "Tjekket af adressen er ikke tilgængeligt."}}
+{{else if .Down}}{{$.Words "We couldn’t reach the address. First failed check" "Vi kunne ikke nå adressen. Første tjek uden svar"}} {{template "website-incident-details" $}}
+{{else if eq .Result `answered`}}{{$.Words "The address answered." "Adressen svarede."}}
+{{else}}{{$.Words "We couldn’t reach the address." "Vi kunne ikke nå adressen."}} {{$.Words "We’ll check again shortly." "Vi tjekker igen om lidt."}}
+{{end}}{{template "website-last-checked" $}}</p>
+{{end}}
+{{- end -}}
+{{define "website-incident-details" -}}
+<time datetime="{{.Progress.Website.FailedSince.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .Progress.Website.FailedSince.UTC .Lang}}</time>. {{.Words "We’ve been told." "Vi har fået besked."}}
+{{- end -}}
+{{define "website-last-checked" -}}
+{{with .Progress.Website}}{{if ne .Result `unchecked`}}{{$.Words "Last checked" "Sidst tjekket"}} <time datetime="{{.CheckedAt.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .CheckedAt.UTC $.Lang}}</time>.{{end}}{{end}}
 {{- end -}}
 {{define "project-progress-section"}}
 <section class="project-pane" id="project-progress" tabindex="-1" aria-labelledby="project-progress-title">

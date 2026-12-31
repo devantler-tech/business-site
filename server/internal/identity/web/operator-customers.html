@@ -185,7 +185,7 @@
     <input type="hidden" name="subject" value="{{.Account.Subject}}">
     <div class="operator-field">
       <label for="confirm-account-deletion">{{if eq .Lang "da"}}Skriv DELETE for at bekræfte{{else}}Type DELETE to confirm{{end}}</label>
-      <input id="confirm-account-deletion" name="confirm" type="text" autocomplete="off" required maxlength="6">
+      <input id="confirm-account-deletion" name="confirm" type="text" autocomplete="off" required maxlength="6" data-match="DELETE">
     </div>
     <div class="operator-actions">
       <button type="submit" class="operator-danger-button">{{template "customer-delete-label" .Lang}}</button>

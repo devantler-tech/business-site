@@ -269,11 +269,12 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[requestPreferences]():        {"Addons": agentSafe, "Hosting": agentSafe, "Pace": agentSafe},
 	reflect.TypeFor[staleWorkspaceInvitations](): {"Name": agentName, "Workspace": agentSafe},
 	reflect.TypeFor[triageCursor]():              {"ID": agentSafe},
-	reflect.TypeFor[triageListQuery]():           {"Cursor": agentSafe, "OfferFilter": agentSafe, "Search": agentFreeText},
+	reflect.TypeFor[triageListQuery]():           {"Cursor": agentSafe, "DeleteProjects": agentSafe, "OfferFilter": agentSafe, "Search": agentFreeText},
 	reflect.TypeFor[euCountryName]():             {"Code": agentSafe, "Danish": agentSafe, "English": agentSafe},
 	reflect.TypeFor[saleVAT](): {
 		"Country": agentSafe, "Name": agentName, "Number": agentIdentifier, "Reference": agentIdentifier, "Treatment": agentSafe,
 	},
+	reflect.TypeFor[projectDone]():   {"Action": agentSafe},
 	reflect.TypeFor[projectAction](): {"ID": agentSafe, "Name": agentFreeText, "Result": agentSafe},
 	reflect.TypeFor[triagePageData](): {
 		"LastHostingDay": agentSafe, "Fingerprint": agentIdentifier,
