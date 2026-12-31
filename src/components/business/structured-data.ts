@@ -23,6 +23,7 @@ export type HomeStructuredInput = {
 };
 
 const origin = 'https://devantler.tech';
+const businessId = `${origin}/#business`;
 const areas = {
   en: [{ '@type': 'Country', name: 'Denmark' }, { '@type': 'Place', name: 'European Union' }],
   da: [{ '@type': 'Country', name: 'Danmark' }, { '@type': 'Place', name: 'EU' }],
@@ -47,7 +48,7 @@ export function homeStructuredData(input: HomeStructuredInput): string {
   const absolute = (path: string) => new URL(path, origin).href;
   const business = {
     '@type': 'Organization',
-    '@id': `${url}#business`,
+    '@id': businessId,
     name: company.name,
     url,
     description: input.description,
@@ -113,7 +114,7 @@ export function serviceStructuredData(input: ServiceStructuredInput): string {
   const home = homeUrl(input.locale);
   const url = `${home}${input.route}/`;
   const area = serviceAreas[input.locale];
-  const provider = { '@id': `${home}#business` };
+  const provider = { '@id': businessId };
   const areaServed = [{ '@type': 'Country', name: area.country }, { '@type': 'Place', name: area.region }];
   function offer(fragment: string, price: number, name: string, priceSpecification = vatIncluded(price)) {
     return { '@type': 'Offer', '@id': `${url}#${fragment}`, name, price, priceCurrency: 'DKK', priceSpecification };

@@ -278,6 +278,18 @@ function checkServicePrice(offer, id, shown, locale, monthly) {
     `${id} specifies the displayed billing period`);
 }
 
+/** @param {any[]} graph @param {string} path */
+function checkBusinessIdentity(graph, path) {
+  const organizations = graph.filter(item => item["@type"] === "Organization");
+  assert.equal(organizations.length, 1, `${path} describes one Organization`);
+  const [business] = organizations;
+  assert.equal(business["@id"], "https://devantler.tech/#business", `${path} uses the canonical Organization ID`);
+  for (const service of graph.filter(item => item["@type"] === "Service")) {
+    assert.deepEqual(service.provider, { "@id": business["@id"] }, `${service["@id"]} identifies its provider`);
+  }
+  return business;
+}
+
 /**
  * Check the service graph against this localized page's heading, introduction, prices and footer.
  * @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {"en"|"da"} locale @param {string} path
@@ -309,10 +321,9 @@ function checkServiceStructuredData(document, locale, path) {
   assert.ok(brand, `${path} shows the name of the business`);
   const home = `https://devantler.tech/${locale === "da" ? "da/" : ""}`;
   assert.equal(new URL(attributeOf(brand, "href") ?? "", url).href, home, `${path} links to the localized homepage`);
-  const business = graph.find(item => item["@type"] === "Organization");
+  const business = checkBusinessIdentity(graph, path);
   assert.equal(business.name, textOf(brand), `${path} identifies the business named in the footer`);
   assert.equal(business.url, home);
-  assert.equal(business["@id"], `${home}#business`);
   const place = locale === "da" ? "Fyn" : "Funen, Denmark";
   const country = locale === "da" ? "Danmark" : "Denmark";
   assert.deepEqual(business.location, { "@type": "Place", name: place });
@@ -327,7 +338,6 @@ function checkServiceStructuredData(document, locale, path) {
   assert.equal(service.name, textOf(heading), `${path} names the service shown in the heading`);
   assert.equal(service.description, textOf(intro), `${path} describes the service using the visible introduction`);
   for (const item of [service, hosting]) {
-    assert.deepEqual(item.provider, { "@id": business["@id"] }, `${item["@id"]} identifies its provider`);
     assert.deepEqual(item.areaServed, [{ "@type": "Country", name: country }, { "@type": "Place", name: "EU" }],
       `${item["@id"]} identifies the advertised service area`);
   }
@@ -544,11 +554,14 @@ if (websiteOffer) for (const locale of ["", "da/"]) for (const id of ["what-a-sm
 function checkHomeStructuredData(html, locale, script) {
   /** @type {any[]} */
   const graph = JSON.parse(script.childNodes.map(child => "value" in child ? child.value : "").join(""))["@graph"];
-  const business = graph.find(item => item["@type"] === "Organization");
-  assert.ok(business, "Home describes the business as an Organization, which needs no postal address");
+  const home = locale === "da" ? "/da/" : "/";
+  const business = checkBusinessIdentity(graph, home);
+  if (locale === "da") {
+    const splitGraph = graph.map(item => item === business ? { ...item, "@id": "https://devantler.tech/da/#business" } : item);
+    assert.throws(() => checkBusinessIdentity(splitGraph, home), /uses the canonical Organization ID/, "a separate Danish Organization ID is rejected");
+  }
   assert.equal(business.name, "Devantler Tech");
-  assert.equal(business.url, `https://devantler.tech/${locale === "da" ? "da/" : ""}`);
-  assert.equal(business["@id"], `${business.url}#business`, "each language page has its own node");
+  assert.equal(business.url, `https://devantler.tech${home}`);
   assert.equal(business.logo, "https://devantler.tech/favicon.png", "the logo is the stable favicon route, not a hashed asset");
   assert.ok(existsSync(new URL("favicon.png", root)), "the build serves the logo at /favicon.png");
   const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
