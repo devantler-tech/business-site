@@ -24,7 +24,7 @@
     <fieldset>
       <legend>{{.Words "Repositories you administer" "Repositories, du er administrator af"}}</legend>
       {{range .Choices}}
-      <label><input type="radio" name="repository" value="{{.ID}}" required> <span><bdi>{{.FullName}}</bdi>{{if .Private}} <small>{{$.Words "Private" "Privat"}}</small>{{end}}</span></label>
+      <label class="repository-choice"><input type="radio" name="repository" value="{{.ID}}" required> <span><bdi>{{.FullName}}</bdi>{{if .Private}} <small>{{$.Words "Private" "Privat"}}</small>{{end}}</span></label>
       {{end}}
     </fieldset>
     <button type="submit">{{.Words "Connect repository" "Forbind repository"}}</button>
@@ -36,7 +36,7 @@
     <h2 id="connected-repositories">{{.Words "Connected to this workspace" "Forbundet til dette arbejdsområde"}}</h2>
     <ul class="connected-repositories" role="list">
       {{range .Connected}}
-      <li>
+      <li class="connected-repository">
         <bdi>{{if .Name}}{{.Name}}{{else}}{{$.Words "Repository number" "Repository nummer"}} {{.ID}}{{end}}</bdi>
         <form method="post" action="{{root}}/repositories/disconnect?lang={{$.Lang}}">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
@@ -51,7 +51,7 @@
   {{end}}
   <section aria-labelledby="repository-access">
     <h2 id="repository-access">{{.Words "What we can see" "Det kan vi se"}}</h2>
-    <ul id="repository-access-list">
+    <ul class="repository-access" id="repository-access-list">
       <li>{{.Words "On GitHub, you choose which repositories our app may reach." "På GitHub vælger du, hvilke repositories vores app må få adgang til."}}</li>
       <li>{{.Words "We read their names and one file" "Vi læser deres navne og én fil"}}, <code>{{.Settings}}</code>, {{.Words "which describes your projects." "som beskriver dine projekter."}}</li>
       <li>{{.Words "We do not read the rest of your code." "Vi læser ikke resten af din kode."}}</li>

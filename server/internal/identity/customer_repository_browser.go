@@ -342,14 +342,15 @@ func (b *browser) disconnectChosenRepository(w http.ResponseWriter, r *http.Requ
 }
 
 func (b *browser) endRepositoryChange(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case err == nil:
+	if err == nil {
 		http.Redirect(w, r, repositoriesPath+"?lang="+language(r), http.StatusSeeOther)
-	case errors.Is(err, ErrDenied):
-		b.render(w, r, http.StatusForbidden, "error", "", "")
-	default:
-		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+		return
 	}
+	status, page := http.StatusServiceUnavailable, "unavailable"
+	if errors.Is(err, ErrDenied) {
+		status, page = http.StatusForbidden, "error"
+	}
+	b.render(w, r, status, page, "", "")
 }
 
 // keepForRepository stores something for this trip in the person's session, never in the page.
