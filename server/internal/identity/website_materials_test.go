@@ -104,6 +104,16 @@ func TestWebsiteMaterialsTemplate(t *testing.T) {
 			strings.Contains(markup, text) || !strings.Contains(markup, ">"+trial.action+"</button>") {
 			t.Fatalf("the %s template lost its saved text, CSRF token or localized action", trial.lang)
 		}
+		for problem, unsaved := range map[string]bool{"": false, "changed": false, "invalid": true} {
+			page.Problem = problem
+			document.Reset()
+			if err := templates.ExecuteTemplate(&document, "website-materials.html", page); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(document.String(), `data-unsaved="true"`) != unsaved {
+				t.Errorf("after %q, the %s form must say whether its text is unsaved", problem, trial.lang)
+			}
+		}
 	}
 }
 

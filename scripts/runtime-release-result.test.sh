@@ -28,6 +28,8 @@ cat >gh <<'API'
 #!/usr/bin/env bash
 set -eu
 case "$2" in
+graphql)
+  echo '{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":0}}}}}' ;;
 "repos/$GITHUB_REPOSITORY/git/ref/heads/main") echo "$GITHUB_SHA" ;;
 "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1")
   echo '{"workflow_runs":[{"id":47,"status":"completed","conclusion":"success"}]}' ;;
@@ -39,12 +41,17 @@ case "$2" in
 *) exit 1 ;;
 esac
 API
-cat >curl <<'RESERVATION'
+cat >curl <<'PLATFORM'
 #!/usr/bin/env bash
 set -eu
-[[ "${!#}" == https://api.github.com/repos/devantler-tech/platform/issues/9008 ]]
-echo '{"number":9008,"state":"closed"}'
-RESERVATION
+case "${!#}" in
+https://api.github.com/repos/devantler-tech/platform/issues/9008)
+  echo '{"number":9008,"state":"closed"}' ;;
+https://api.github.com/repos/devantler-tech/platform/actions/runs\?status=*\&per_page=100)
+  echo '{"total_count":0,"workflow_runs":[]}' ;;
+*) exit 1 ;;
+esac
+PLATFORM
 printf '#!/bin/sh\necho 0930\n' >./date
 chmod +x gh curl date
 export PATH="$dir:$PATH"

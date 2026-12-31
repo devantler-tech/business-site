@@ -34,9 +34,9 @@ const mailLock = 1869820521
 // This limit also applies to the immutable confirmation read back from the outbox.
 const orderConfirmationMaxRunes = 256 * 1024
 
-// The original confirmation content keeps its existing bound. The processing
-// agreement occupies the additional space available to hosted confirmations.
-const orderConfirmationBaseMaxRunes = 32000
+// Order details have a separate bound. The accepted terms, including any
+// processing agreement and project schedule, are already bounded at admission.
+const orderConfirmationDetailsMaxRunes = 32000
 
 // EnableMail supplies the site's transactional mail sender.
 func (s *Foundation) EnableMail(m Mailer) error {
@@ -79,7 +79,7 @@ type orderMail struct {
 	Portal, Terms                                                        string
 	MaterialsOffered                                                     bool
 	Acceptance, ProposalHash, TermsText, TermsHash                       string
-	ProposalVersion, ProducerFormat, ProcessingSectionRunes              int
+	ProposalVersion, ProducerFormat                                      int
 	DeliveryWindow, UpdateCoverage                                       string
 	AppointmentStart, AppointmentEnd, AppointmentTerms                   string
 }
@@ -271,6 +271,16 @@ var mailSubjects = map[string]string{
 	"withdrawal-receipt-en": "Receipt for your withdrawal",
 }
 
+// Both confirmation templates end with the complete accepted terms and a newline.
+func orderConfirmationBodyFits(body, terms string) bool {
+	if terms == "" || utf8.RuneCountInString(body) > orderConfirmationMaxRunes {
+		return false
+	}
+	content, finalNewline := strings.CutSuffix(body, "\n")
+	details, exactTerms := strings.CutSuffix(content, terms)
+	return finalNewline && exactTerms && utf8.RuneCountInString(details)+1 <= orderConfirmationDetailsMaxRunes
+}
+
 // queueOrderMail renders one email and queues it in tx for the client's
 // contact address, once per order and kind. A new order without a contact or
 // complete confirmation fails atomically. Withdrawal itself is never refused
@@ -299,9 +309,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	}
 	var format, acceptance, version, proposalHash, termsHash, bodyHash any
 	if kind == "order-confirmation" {
-		length := utf8.RuneCountInString(body.String())
-		if s.sender() == nil || data.TermsText == "" || length > orderConfirmationMaxRunes ||
-			length-data.ProcessingSectionRunes > orderConfirmationBaseMaxRunes {
+		if s.sender() == nil || !orderConfirmationBodyFits(body.String(), data.TermsText) {
 			return errOrderConfirmation
 		}
 		termsDigest := sha256.Sum256([]byte(data.TermsText))

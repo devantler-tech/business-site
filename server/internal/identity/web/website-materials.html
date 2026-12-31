@@ -21,7 +21,7 @@
   <p id="materials-help">{{if eq .Lang "da"}}Alle felter er valgfrie. Du kan skrive op til 1.000 tegn i hvert felt, gemme undervejs og komme tilbage senere.{{else}}All fields are optional. You can enter up to 1,000 characters in each field, save what you have, and come back later.{{end}}</p>
   {{if .GuidePublished}}<p><a href="{{public .Lang}}blog/what-to-have-ready-before-you-order-a-website/" rel="noreferrer">{{if eq .Lang "da"}}Læs tjeklisten til din hjemmeside{{else}}Read the website checklist{{end}}</a></p>{{end}}
   <p id="materials-retention">{{if eq .Lang "da"}}Vi sletter dine gemte tekster, dit logo og dine billeder fra portalen, hvis ordren annulleres, eller 30 dage efter at hjemmesiden er leveret.{{else}}We delete your saved text, logo and photos from the portal when your order is cancelled or 30 days after your website is delivered.{{end}}</p>
-  <form class="contact-form request-form" method="post" action="{{.Path}}" aria-describedby="materials-help materials-retention">
+  <form class="contact-form request-form" method="post" data-unsaved="{{if eq .Problem `invalid`}}true{{end}}" action="{{.Path}}" aria-describedby="materials-help materials-retention">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="lang" value="{{.Lang}}">
     <input type="hidden" name="revision" value="{{.Revision}}">

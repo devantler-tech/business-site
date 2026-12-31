@@ -1,6 +1,7 @@
 {
   "extends": "$app/tsconfig",
   "compilerOptions": { "allowImportingTsExtensions": true, "strict": true, "noEmit": true },
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "include": ["src/**/*"] }],
   "include": ["src", "tests", "*.ts"],
   "exclude": ["node_modules", "build"]
 }

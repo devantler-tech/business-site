@@ -132,11 +132,17 @@ func (m endingMail) text(lang string, now time.Time) (subject, body string) {
 		body += "\n\nDu beholder det arbejde, du har betalt for. Fakturaer og betalinger, der allerede findes, gælder fortsat."
 		if m.addon == nil {
 			body += "\n\nNår din hosting ophører, har du mindst 30 dage til at skrive til os og få dit indhold, dine data og din kode udleveret gratis."
+			if o.Collection != "internal" {
+				body += "\n\nMå vi spørge om én ting? Hvad kunne vi have gjort bedre? Skriv gerne en linje til adressen herunder. Du behøver ikke svare."
+			}
 		}
 	} else {
 		body += "\n\nYou keep the work you have paid for. Existing invoices and payments still apply."
 		if m.addon == nil {
 			body += "\n\nWhen hosting ends, you have at least 30 days to write to us for a free copy of your content, data and code."
+			if o.Collection != "internal" {
+				body += "\n\nMay we ask one thing? What could we have done better? Please write a line to the address below. You don't have to answer."
+			}
 		}
 	}
 	return subject, body

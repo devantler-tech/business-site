@@ -18,7 +18,7 @@ const ordinaryRequestFormExpectation = `<main id="main"><div class="intro" data-
 <section aria-label="@TITLE@">
 @ERROR@
 
-<form class="contact-form request-form project-panel project-intake" method="post" action="/portal/requests">
+<form class="contact-form request-form project-panel project-intake" method="post" data-unsaved="@UNSAVED@" action="/portal/requests">
 <input type="hidden" name="csrf_token" value=""><input type="hidden" name="submission_key" value="fictional-submission"><input type="hidden" name="lang" value="@LANG@">
 <div class="request-composer">
 <div class="request-composer-brief">
@@ -100,12 +100,12 @@ func ordinaryRequestExpectation(lang, selected string, invalid bool) string {
 		}
 		options += `<option value="` + kind + `" ` + selection + `>` + labels[i] + `</option>`
 	}
-	alert, open := "", ""
+	alert, open, unsaved := "", "", ""
 	if invalid {
 		alert = `<p role="alert" class="form-error">` + problem + `</p>`
-		open = " open"
+		open, unsaved = " open", "true"
 	}
-	words = append(words, "@OPTIONS@", options, "@ERROR@", alert, "@OPEN@", open, "@FEATURES@", requestFeatureReference(lang))
+	words = append(words, "@OPTIONS@", options, "@ERROR@", alert, "@OPEN@", open, "@UNSAVED@", unsaved, "@FEATURES@", requestFeatureReference(lang))
 	return strings.NewReplacer(words...).Replace(ordinaryRequestFormExpectation)
 }
 

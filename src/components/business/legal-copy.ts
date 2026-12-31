@@ -42,7 +42,7 @@ export function latestPrivacyUpdateLabel (locale: Locale, initial: string, ...vi
     : `Last updated ${day} ${monthName} ${year}.`
 }
 /** The terms' own date. MERGE STEP: the day the changed terms are published. */
-export const termsUpdated = { en: 'Last updated 27 December 2026.', da: 'Senest opdateret 27. december 2026.' } as const
+export const termsUpdated = { en: 'Last updated 31 December 2026.', da: 'Senest opdateret 31. december 2026.' } as const
 const portalPrivacyPublished = '2026-12-31'
 const statisticsPrivacyPublished = '2026-12-20'
 
@@ -55,6 +55,32 @@ const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join('
 const companyPath = { en: '/company/', da: '/da/company/' } as const
 /** The page where anyone can report illegal content on a site I host (#905). */
 const contentReportPage = { en: 'https://portal.devantler.tech/hosting/report?lang=en', da: 'https://portal.devantler.tech/hosting/report?lang=da' } as const
+/** What hosting may not be used for (#2241). The maintainer approved these exact words on 31 December 2026. */
+const hostingMisuse = {
+  en: {
+    title: 'What hosting may not be used for',
+    blocks: [
+      'You may not use hosting to harm others. That includes spreading harmful software, tricking people out of money or information, sending spam, attacking or searching other systems, trying to reach other customers’ data or my platform, using the servers for something other than your project, such as mining cryptocurrency, or hiding what your project does.',
+      'If you do this on purpose, it is a serious breach of our agreement. I can take the project offline and end the agreement at once. I don’t refund what you have paid, neither the one-time price nor the current month. You get the reasons in writing and can reply. You can still collect your own data for at least 30 days, except what is illegal or harmful.',
+      'If somebody else has broken in, or it was a mistake, it isn’t misuse. I can take the project offline to be safe, and then we solve it together.',
+      'If you are a private customer, this doesn’t limit the rights the law gives you.'
+    ]
+  },
+  da: {
+    title: 'Det må hostingen ikke bruges til',
+    blocks: [
+      'Du må ikke bruge hostingen til at skade andre. Det gælder blandt andet at sprede skadelig software, at franarre nogen penge eller oplysninger, at sende spam, at angribe eller afsøge andre systemer, at forsøge at få adgang til andre kunders data eller til min platform, at bruge serverne til andet end dit projekt, fx til at udvinde kryptovaluta, eller at skjule, hvad projektet gør.',
+      'Gør du det med vilje, er det en væsentlig misligholdelse af aftalen. Så kan jeg straks lukke for projektet og ophæve aftalen. Du får ikke det betalte tilbage, hverken engangsprisen eller den løbende måned. Du får begrundelsen på skrift og kan svare på den. Du kan stadig hente dine egne data i mindst 30 dage, undtagen det, der er ulovligt eller skadeligt.',
+      'Er andre brudt ind, eller er der tale om en fejl, er det ikke misbrug. Jeg kan lukke for projektet for en sikkerheds skyld, og så løser vi det sammen.',
+      'Er du privatkunde, begrænser det ikke de rettigheder, loven giver dig.'
+    ]
+  }
+} as const satisfies Record<Locale, LegalSection>
+/** The sentence that pays back a prepaid period points here instead of repeating the rule. */
+const misuseException = {
+  en: `Misuse is an exception: see “${hostingMisuse.en.title}”.`,
+  da: `Misbrug er en undtagelse: Se »${hostingMisuse.da.title}«.`
+} as const
 const agreementPath = { en: '/processing-agreement/', da: '/da/processing-agreement/' } as const
 
 /** The trader line of the terms; the phone number appears once company.json has one. */
@@ -476,12 +502,12 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'Before you order or change Pace, you expressly request in a separate checkbox that it starts on that date, even if the 14-day withdrawal period has not ended. If you withdraw after it has started, you pay only for the work done until you withdraw, and I refund the rest of what you have paid for it. To withdraw from Pace alone, choose “Withdraw from the Pace contract” on your project request in the client portal.',
           paceHostingCopy.en.priceApproval,
           'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts. Ending hosting ends Pace on the same date, and features not yet started are cancelled. Ending and restarting Pace in the same month does not renew its monthly share.',
-          'Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately.'
+          `Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately. ${misuseException.en}`
               ]
             : [
                 'Hosting is optional. Its fixed monthly price covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets its own fixed-price quote, which you accept before the work starts.',
                 'Hosting is paid monthly and continues until it is ended. You can end it by email with one month’s notice to the end of a month, unless your proposal states a minimum period. Your proposal also states the notice I give if I end hosting.',
-                'As a private customer you can in any case end hosting with one month’s notice to the end of a month once five months have passed since the agreement. If you have paid for a period after the end date, I refund that amount immediately.'
+                `As a private customer you can in any case end hosting with one month’s notice to the end of a month once five months have passed since the agreement. If you have paid for a period after the end date, I refund that amount immediately. ${misuseException.en}`
               ]),
           'When hosting ends, I hand over your content and code as described in your proposal.'
         ]
@@ -492,6 +518,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'You can move your project to another provider. When your hosting ends, you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move. After that, I delete the project’s content and data from the platform, and the backup copies no later than 30 days after that.'
         ]
       },
+      hostingMisuse.en,
       {
         title: 'Illegal content on sites I host',
         blocks: [
@@ -640,12 +667,12 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'Før du bestiller eller skifter Pace, skal du i et særskilt afkrydsningsfelt anmode udtrykkeligt om, at det begynder den dato, selv om fortrydelsesfristen på 14 dage ikke er udløbet. Fortryder du, efter at det er begyndt, betaler du kun for det arbejde, der er udført, indtil du fortryder, og jeg tilbagebetaler resten af det, du har betalt for det. Vil du kun fortryde Pace, vælger du »Fortryd aftale om Pace« på din projektforespørgsel i kundeportalen.',
           paceHostingCopy.da.priceApproval,
           'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder. Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres. Opsiger du Pace og bestiller det igen i samme måned, fornyes månedens andel ikke.',
-          'Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.'
+          `Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode. ${misuseException.da}`
               ]
             : [
                 'Hosting er valgfri. Den faste månedspris dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
                 'Hosting betales månedligt og fortsætter, indtil den opsiges. Du kan opsige den på e-mail med en måneds varsel til udgangen af en måned, medmindre dit tilbud angiver en bindingsperiode. Dit tilbud oplyser også, med hvilket varsel jeg kan opsige hostingen.',
-                'Som privatkunde kan du under alle omstændigheder opsige hostingen med en måneds varsel til udgangen af en måned, når der er gået fem måneder efter aftalens indgåelse. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.'
+                `Som privatkunde kan du under alle omstændigheder opsige hostingen med en måneds varsel til udgangen af en måned, når der er gået fem måneder efter aftalens indgåelse. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode. ${misuseException.da}`
               ]),
           'Når hostingen ophører, overdrager jeg dit indhold og din kode som beskrevet i dit tilbud.'
         ]
@@ -656,6 +683,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'Du kan flytte dit projekt til en anden leverandør. Når din hosting ophører, kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen. Derefter sletter jeg projektets indhold og data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
         ]
       },
+      hostingMisuse.da,
       {
         title: 'Ulovligt indhold på sider, jeg hoster',
         blocks: [
