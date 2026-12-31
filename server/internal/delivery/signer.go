@@ -129,12 +129,19 @@ func (r *Record) complete() bool {
 	// A Pace suggestion has a receipt of its own with more to check.
 	return r != nil && r.Lease.Suggestion == nil && r.Lease.Item != "" && r.Lease.Fence > 0 &&
 		repositoryName.MatchString(r.Lease.Repository) && r.Pull > 0 &&
-		actorDigest.MatchString(r.Worker) && r.WorkerLogin != "" && r.Rollout != "" &&
+		actorDigest.MatchString(r.Worker) && r.policyComplete() && r.acceptanceComplete()
+}
+
+func (r Record) policyComplete() bool {
+	return r.WorkerLogin != "" && r.Rollout != "" &&
 		r.Deployer != "" && !sameLogin(r.Deployer, r.WorkerLogin) &&
 		len(r.Reviewers) > 0 && !slices.Contains(r.Reviewers, "") &&
 		!slices.ContainsFunc(r.Reviewers, func(login string) bool { return sameLogin(login, r.WorkerLogin) }) &&
-		len(r.Checks) > 0 && !slices.ContainsFunc(r.Checks, func(c Check) bool { return c.Name == "" || c.App == "" }) &&
-		websitecheck.ValidAddress(r.URL) && !strings.Contains(r.URL, "?") &&
+		len(r.Checks) > 0 && !slices.ContainsFunc(r.Checks, func(c Check) bool { return c.Name == "" || c.App == "" })
+}
+
+func (r Record) acceptanceComplete() bool {
+	return websitecheck.ValidAddress(r.URL) && !strings.Contains(r.URL, "?") &&
 		// A page that only answers proves nothing about the request.
 		len(r.Shows) > 0 && !slices.ContainsFunc(slices.Concat(r.Shows, r.Gone), func(words string) bool { return plain(words) == "" }) &&
 		workerapi.ValidSummary(r.SummaryEN) && workerapi.ValidSummary(r.SummaryDA)

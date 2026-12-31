@@ -439,6 +439,9 @@ var projectDeclineEmailsSchema string
 //go:embed customer-repositories.sql
 var customerRepositoriesSchema string
 
+//go:embed approved-delivery-record.sql
+var approvedDeliveryRecordSchema string
+
 const replaceOperatorMailConstraint = "ALTER TABLE public.portal_operator_mails"
 
 func priorOperatorMailConstraint() string {
@@ -906,7 +909,7 @@ var maintenanceFunctions = []string{
 
 // workQueueCalls are the client-work queue's functions that the web role executes. They
 // are the only writers of a lease or a work event.
-const workQueueCalls = "public.portal_work_candidates(text[]),public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint),public.portal_renew_work(text,bigint,text,bigint,text,bigint),public.portal_release_work(text,bigint,text,bigint,text,text,text),public.portal_current_work(text),public.portal_work_time(text),public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)"
+const workQueueCalls = "public.portal_work_candidates(text[]),public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint),public.portal_renew_work(text,bigint,text,bigint,text,bigint),public.portal_release_work(text,bigint,text,bigint,text,text,text),public.portal_current_work(text),public.portal_work_time(text),public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text),public.portal_approved_delivery_record(text,bigint)"
 
 const workReadyReleaseFunction = "public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint)"
 
@@ -1082,7 +1085,7 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration(), technicalHoldTimingMigration(), customerIntroductionsSchema, projectDeclineEmailsSchema, customerRepositoriesSchema)
+	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration(), technicalHoldTimingMigration(), customerIntroductionsSchema, projectDeclineEmailsSchema, customerRepositoriesSchema, approvedDeliveryRecordSchema)
 }
 
 // SuggestionVersionsReady checks that suggestions follow the version that shows customers their stored content.

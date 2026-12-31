@@ -11,10 +11,17 @@ func init() {
 	capabilityCases = append(capabilityCases, struct{ key, setting string }{
 		"portal-work-delivery", "PORTAL_WORK_DELIVERY_FLAG",
 	})
+	capabilityCases = append(capabilityCases, struct{ key, setting string }{
+		"portal-approved-delivery-record", "PORTAL_APPROVED_DELIVERY_RECORD_FLAG",
+	})
 }
 
 func TestDeliveryNeedsItsOwnSwitch(t *testing.T) {
 	checkWorkSwitch(t, "portal-work-delivery", "PORTAL_WORK_DELIVERY_FLAG")
+}
+
+func TestApprovedDeliveryRecordNeedsItsOwnSwitch(t *testing.T) {
+	checkWorkSwitch(t, "portal-approved-delivery-record", "PORTAL_APPROVED_DELIVERY_RECORD_FLAG")
 }
 
 func checkWorkSwitch(t *testing.T, key, setting string) {
