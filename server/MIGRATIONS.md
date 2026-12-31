@@ -1379,3 +1379,12 @@ and current operator membership. The owner-only interval reader also feeds
 the existing monthly report, which keeps its signature and grants. There are
 no new table grants or stored values. Run the normal runtime role check
 before taking traffic. An older runtime can still read the monthly report.
+
+## v168 lets a customer read their project's content inventory
+
+Apply after v167 on the portal database. The web role can execute
+`portal_customer_project_content` with the exact request, workspace and
+current client membership. It returns the latest answer from v145 and
+nothing for another workspace. There is no data rewrite, new table grant or
+stored value. Run the normal runtime role check before taking traffic. An
+older runtime does not call it.

@@ -9,6 +9,8 @@ import (
 
 func rewindOperatorRequestWaitTiming(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	fixtureExec(t, owner, "DROP FUNCTION "+customerProjectContentFunction)
+	fixtureExec(t, owner, "DELETE FROM portal_schema_version WHERE version=168 AND checksum=$1", migrationChecksum(customerProjectContentSchema))
 	restoreFixtureFunction(t, owner, operatorWaitTimingSchema, "public.portal_operator_wait_timing")
 	fixtureExec(t, owner, "DROP FUNCTION "+operatorRequestWaitMinutesFunction+","+completedOperatorWaitsFunction)
 	fixtureExec(t, owner, "DELETE FROM portal_schema_version WHERE version=167 AND checksum=$1", migrationChecksum(operatorRequestWaitTimingSchema))

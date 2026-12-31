@@ -244,6 +244,7 @@ GRANT EXECUTE ON FUNCTION public.portal_project_code(text,text,text,text,uuid) T
 GRANT EXECUTE ON FUNCTION public.portal_project_collection(text,text,text,text,uuid,boolean) TO portal_runtime;
 GRANT INSERT ON portal_project_content_inventory TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+customerProjectContentFunction+` TO portal_runtime;
 GRANT SELECT,INSERT ON portal_review_invitation_opt_outs TO portal_runtime;
 GRANT SELECT,INSERT ON portal_issue_reports TO portal_runtime;
 GRANT SELECT,INSERT,DELETE ON portal_returned_emails,portal_asked_kinds TO portal_runtime;

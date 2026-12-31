@@ -468,6 +468,9 @@ var orderWorkStartSchema string
 //go:embed operator-wait-timing.sql
 var operatorWaitTimingSchema string
 
+//go:embed customer-project-content.sql
+var customerProjectContentSchema string
+
 //go:embed operator-request-wait-timing.sql
 var operatorRequestWaitTimingSchema string
 
@@ -864,6 +867,7 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + projectFeedbackFunction,
 	"EXECUTE ON FUNCTION " + projectCodeFunction,
 	"EXECUTE ON FUNCTION " + projectCollectionFunction,
+	"EXECUTE ON FUNCTION " + customerProjectContentFunction,
 	"EXECUTE ON FUNCTION " + companyWorkspaceLockFunction,
 	"EXECUTE ON FUNCTION " + paceFundingFunction,
 	"EXECUTE ON FUNCTION " + pacePricingFunction,
@@ -910,6 +914,7 @@ const projectHandoffReadyAtFunction = "public.portal_project_handoff_ready_at(te
 const projectFeedbackFunction = "public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)"
 const projectCodeFunction = "public.portal_project_code(text,text,text,text,uuid)"
 const projectCollectionFunction = "public.portal_project_collection(text,text,text,text,uuid,boolean)"
+const customerProjectContentFunction = "public.portal_customer_project_content(text,text,text,text,uuid)"
 const projectContentInventoryFunction = "public.portal_operator_project_content_inventory(text,text,text,text,uuid)"
 const companyWorkspaceLockFunction = "public.portal_lock_company_workspace()"
 
@@ -1054,7 +1059,7 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(beforeArchives(), archiveMigration(), projectDeletionSchema, editMigration(), operatorRequestWaitTimingSchema)
+	return append(beforeArchives(), archiveMigration(), projectDeletionSchema, editMigration(), operatorRequestWaitTimingSchema, customerProjectContentSchema)
 }
 
 func beforeArchives() []string {
@@ -1178,7 +1183,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION " + projectFeedbackFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectCodeFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectCollectionFunction + " FROM " + grantee,
-		"REVOKE ALL ON FUNCTION " + projectContentInventoryFunction + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + projectContentInventoryFunction + "," + customerProjectContentFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + companyWorkspaceLockFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceFundingFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + pacePricingFunction + " FROM " + grantee,
