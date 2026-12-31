@@ -195,7 +195,6 @@ func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 
 func TestCardPaceWithdrawalPreventsTheProviderChange(t *testing.T) {
 	b, recorder, tierClock, _ := openCardPaceFixture(t)
-	*tierClock = time.Now()
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
 	page := mustPage(t, b, invoicePacePath+"?lang=en")
 	form := workNativeForm(t, page, "requests/"+proposalRequestID+"/pace-change/withdrawal")
