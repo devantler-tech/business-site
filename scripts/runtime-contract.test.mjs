@@ -1,3 +1,4 @@
+// cspell:words mapfile
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -231,9 +232,12 @@ function assertRuntime(workflow) {
   for (const command of [
     "first=$((PORTAL_TEST_BATCH * 4 + 1))",
     "last=$((first + 3))",
+    "mapfile -t others < <(go list ./... | grep -vE '/internal/(identity|runtimeapp)$')",
     "for ((shard = first; shard <= last; shard++)); do",
     'pattern="$(node ../scripts/identity-cohorts.mjs pattern 36 "$shard")"',
-    'go test -race -coverprofile="coverage-$shard.out" -p=1 ./... -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"',
+    'go test -race -coverprofile="coverage-$shard.out" -p=1 ./internal/identity ./internal/runtimeapp -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"',
+    'go test -race -coverprofile=others.out "${others[@]}" -count=1 -timeout=90s -json -run "$pattern" | tee -a "test-$shard.jsonl"',
+    'tail -n +2 others.out >> "coverage-$shard.out"',
     'node ../scripts/identity-cohorts.mjs verify 36 "$shard"',
     "done",
   ]) {
