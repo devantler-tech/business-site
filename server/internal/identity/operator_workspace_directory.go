@@ -110,7 +110,8 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 	if page.Workspaces, err = b.workspacesIn(ctx, workspace); err != nil {
 		return err
 	}
-	if workspace != "" {
+	switch {
+	case workspace != "":
 		if len(page.Workspaces) != 1 || view == "close" && !page.Workspaces[0].Manageable {
 			return errOperatorInput
 		}
@@ -131,9 +132,9 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 			page.Detail = &page.Workspaces[0]
 			return b.openProjectForm(ctx, page)
 		}
-	} else if view != "" {
+	case view != "":
 		return errOperatorInput
-	} else if page.Query != "" && page.Origin == "" {
+	case page.Query != "" && page.Origin == "":
 		if err := b.loadClosedWorkspaces(ctx, page, query); err != nil {
 			return err
 		}
