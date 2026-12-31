@@ -24,9 +24,9 @@ check_production_reservation() {
     jq -er 'select(.number == 9008 and (has("pull_request") | not)) | .state')" ||
     defer 'production reservation is unreadable'
   case "$state" in
-    closed) ;;
-    open) defer 'production is reserved' ;;
-    *) defer 'production reservation is unreadable' ;;
+  closed) ;;
+  open) defer 'production is reserved' ;;
+  *) defer 'production reservation is unreadable' ;;
   esac
 }
 
