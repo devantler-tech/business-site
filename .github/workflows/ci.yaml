@@ -1319,7 +1319,7 @@ jobs:
           image=ghcr.io/devantler-tech/business-site
           tag="$image:staging-$RUN_ID-$RUN_ATTEMPT"
           docker tag business-site:production-test "$tag"
-          docker push "$tag"
+          bash scripts/registry-retry.sh docker push "$tag"
           ref="$(docker image inspect "$tag" --format '{{json .RepoDigests}}' |
             jq -er --arg image "$image" 'map(select(startswith($image + "@"))) | unique | select(length == 1) | .[0]')"
           [[ "$ref" =~ ^ghcr.io/devantler-tech/business-site@sha256:[0-9a-f]{64}$ ]]
@@ -1366,17 +1366,9 @@ jobs:
               -a "devantler.queue-production-digest=$queue_production"
             )
           fi
-          # The registry can list a new signature or attestation a moment late, so look again before failing.
-          verify_when_listed() {
-            local delay
-            for delay in 2 5 10 20; do
-              if "$@"; then return; fi
-              sleep "$delay"
-            done
-            "$@"
-          }
-          cosign sign --yes "${annotations[@]}" "$PUBLISHED_IMAGE"
-          verify_when_listed cosign verify --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "${annotations[@]}" "$PUBLISHED_IMAGE" > runtime-dist/container-publication/signature.json
+          # The registry can be a moment behind the upload or the signature before.
+          bash scripts/registry-retry.sh cosign sign --yes "${annotations[@]}" "$PUBLISHED_IMAGE"
+          bash scripts/registry-retry.sh cosign verify --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "${annotations[@]}" "$PUBLISHED_IMAGE" > runtime-dist/container-publication/signature.json
           jq -n --arg identity "$WORKFLOW_IDENTITY" --arg sha "$SOURCE_SHA" \
             --arg ci "$CI_RUN_ID" --arg attempt "$CI_RUN_ATTEMPT" --arg run "$RUN_ID" --arg digest "$public_digest" '{
               builder: {id: $identity},
@@ -1398,8 +1390,8 @@ jobs:
               },
               materials: [{uri: "git+https://github.com/devantler-tech/business-site", digest: {sha1: $sha}}]
             }' > runtime-dist/container-publication/provenance.json
-          cosign attest --yes --type slsaprovenance --predicate runtime-dist/container-publication/provenance.json "$PUBLISHED_IMAGE"
-          verify_when_listed cosign verify-attestation --type slsaprovenance --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$PUBLISHED_IMAGE" > runtime-dist/container-publication/attestation.json
+          bash scripts/registry-retry.sh cosign attest --yes --type slsaprovenance --predicate runtime-dist/container-publication/provenance.json "$PUBLISHED_IMAGE"
+          bash scripts/registry-retry.sh cosign verify-attestation --type slsaprovenance --certificate-identity "$WORKFLOW_IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$PUBLISHED_IMAGE" > runtime-dist/container-publication/attestation.json
           # Check the signed statement's actual subject and source, not only that
           # some statement exists under this publisher's identity.
           jq -es --arg sha "$SOURCE_SHA" --arg digest "${digest#sha256:}" '[.[] | .payload | @base64d | fromjson | select(.predicateType == "https://slsa.dev/provenance/v0.2" and .predicate.invocation.configSource.digest.sha1 == $sha and any(.subject[]; .digest.sha256 == $digest))] | length > 0' runtime-dist/container-publication/attestation.json
