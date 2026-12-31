@@ -525,7 +525,7 @@ jobs:
           set -u
           first=$((PORTAL_TEST_BATCH * 4 + 1))
           last=$((first + 3))
-          # cspell:words endswith ltrimstr rtrimstr
+          # cspell:words endswith ltrimstr mapfile rtrimstr
           echo '### Portal identity package times (60-second target)' >> "$GITHUB_STEP_SUMMARY"
           # Only these two packages use the database, so they take turns. The race detector keeps every
           # other package waiting a second after its tests, so those run side by side.
