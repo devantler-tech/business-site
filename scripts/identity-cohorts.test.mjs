@@ -18,22 +18,22 @@ test("operator validation gets its own database runner and checks its complete i
   assert.deepEqual(operator.map((step) => step.name), [
     "Test operator flows",
     "Test operator requests and offers",
-    'Test the flows whose names start with "A" or "The"',
-    'Verify every operator, "A" and "The" test ran exactly once',
+    'Test the flows whose names start with "A"',
+    'Verify every operator and "A" test ran exactly once',
   ]);
   assert.equal(operator[3].run, "node ../scripts/identity-cohorts.mjs operator operator-inbox statements");
 });
 const commands = [
   "node --test scripts/identity-cohorts.test.mjs",
   "go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl",
-  "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-core.jsonl",
+  "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)|Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Suggestion|Automatic|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention|RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription|ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-core.jsonl",
   "go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl",
   "go test -race -coverprofile=coverage-private.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(HostedWebsite|Private|Sharing|Website)' | tee test-private.jsonl",
   "node ../scripts/identity-cohorts.mjs core",
   "node ../scripts/identity-cohorts.mjs commerce leases",
   "go test -race -coverprofile=coverage-operator.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator' -skip '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator.jsonl",
   "go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)' | tee test-commerce.jsonl",
-  "go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Code|Offer|Progress)' | tee test-projects.jsonl",
+  "go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl",
   "go test -race -coverprofile=coverage-journeys.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation|ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff)' -skip '^TestCustomer(Appointment|BooksAnAvailableIntroduction|Request)' | tee test-journeys.jsonl",
   "node ../scripts/identity-cohorts.mjs requests-appointments projects journeys",
   "go test -race -coverprofile=coverage-broker.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Browser|Broker|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|Only|Sign|Workspace(Picker|Switch))' | tee test-broker.jsonl",
@@ -47,11 +47,15 @@ const commands = [
   "node ../scripts/identity-cohorts.mjs retention contact-migration broker",
   "go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl",
   "go test -race -coverprofile=coverage-work-reviews.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkReview' | tee test-work-reviews.jsonl",
-  "go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?|The)[A-Z]' | tee test-statements.jsonl",
+  "go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl",
   "go test -race -coverprofile=coverage-project-lifecycle.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Hosting|News|Nobody|StoppedProject|DeliveredProject|ProjectThatNeedsTheCustomer|ProjectFeedback|Workspace(StaysOpen|DeletionWaits)|CompletedProject|CompletingTheProject|ConfirmedHandoff|UncertainProjectEmail|Withdrawal|WithdrawnOrder|Withdrawing|RefundingWithdrawnPace|StripeEnd|Ending|EndForm|Earlier(Hosting|Order)End|OpeningHoursEndWithTheHosting|OtherLanguagesPutEveryPost)' | tee test-project-lifecycle.jsonl",
   "node ../scripts/identity-cohorts.mjs private agreements payments",
   "node ../scripts/identity-cohorts.mjs work work-reviews lease-claims project-lifecycle",
   "go test -race -coverprofile=coverage-lease-claims.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWorkLease(Calls|Claim|Delivery|Storage)' | tee test-lease-claims.jsonl",
+  "go test -race -coverprofile=coverage-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion' -skip '^TestSuggestion(Lease|Retention)' | tee test-suggestions.jsonl",
+  "go test -race -coverprofile=coverage-suggestion-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion(Lease|Retention)' | tee test-suggestion-leases.jsonl",
+  "node ../scripts/identity-cohorts.mjs suggestions suggestion-leases automatic-suggestions",
+  "go test -race -coverprofile=coverage-automatic-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAutomatic' | tee test-automatic-suggestions.jsonl",
 ];
 // The observer's self-test needs npm; actual database evidence does not. Each
 // database job verifies its own cohorts against the complete compiled inventory.
@@ -64,6 +68,7 @@ const placements = [
   [2, 17, "journeys"], [2, 9, "journeys"], [2, 10, "journeys"], [2, 11, "journeys"],
   [2, 4, "access"], [2, 16, "access"], [2, 19, "access"], [2, 25, "access"],
   [2, 3, "orders"], [2, 22, "orders"], [2, 27, "orders"], [2, 24, "orders"], [2, 26, "orders"],
+  [2, 28, "suggestions"], [2, 29, "suggestions"], [2, 31, "suggestions"], [2, 30, "suggestions"],
 ].map(([job, command, cohort]) => ({
   name: jobNames[job],
   command: commands[command],
@@ -83,7 +88,7 @@ function checkWorkflow(w) {
   assert.ok(job["continue-on-error"] == null || job["continue-on-error"] === false);
   const flows = w.jobs["test-portal-flows"];
   assert.equal(flows.if, validation);
-  assert.deepEqual(flows.strategy, { "fail-fast": false, matrix: { cohort: ["flows", "billing", "operator", "journeys", "access", "orders"] } });
+  assert.deepEqual(flows.strategy, { "fail-fast": false, matrix: { cohort: ["flows", "billing", "operator", "journeys", "access", "orders", "suggestions"] } });
   assert.equal(flows.steps.find((s) => s.run?.startsWith("psql -h localhost"))?.if, undefined);
   assert.ok(flows["continue-on-error"] == null || flows["continue-on-error"] === false);
   const provision = (s) => s.run?.startsWith("psql -h localhost");
@@ -193,12 +198,13 @@ for (const [name, from, to] of [
     assert.throws(() => checkWorkflow(changed));
   });
 for (const [name, mutate] of [
-  ["a matrix missing the flows runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["billing", "operator", "journeys", "access", "orders"]; }],
-  ["a matrix missing the billing runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["flows", "operator", "journeys", "access", "orders"]; }],
-  ["a matrix missing the operator runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["flows", "billing", "journeys", "access", "orders"]; }],
-  ["a matrix missing the journeys runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["flows", "billing", "operator", "access", "orders"]; }],
-  ["a matrix missing the access runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["flows", "billing", "operator", "journeys", "orders"]; }],
-  ["a matrix missing the orders runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["flows", "billing", "operator", "journeys", "access"]; }],
+  ["a matrix missing the flows runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["billing", "operator", "journeys", "access", "orders", "suggestions"]; }],
+  ["a matrix missing the billing runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["flows", "operator", "journeys", "access", "orders", "suggestions"]; }],
+  ["a matrix missing the operator runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["flows", "billing", "journeys", "access", "orders", "suggestions"]; }],
+  ["a matrix missing the journeys runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["flows", "billing", "operator", "access", "orders", "suggestions"]; }],
+  ["a matrix missing the access runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["flows", "billing", "operator", "journeys", "orders", "suggestions"]; }],
+  ["a matrix missing the orders runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["flows", "billing", "operator", "journeys", "access", "suggestions"]; }],
+  ["a matrix missing the suggestions runner", (w) => { w.jobs["test-portal-flows"].strategy.matrix.cohort = ["flows", "billing", "operator", "journeys", "access", "orders"]; }],
   ["a conditional second database job", (w) => { w.jobs["test-portal-flows"].if = "false"; }],
   ["an error-tolerant second database job", (w) => { w.jobs["test-portal-flows"]["continue-on-error"] = true; }],
   ["an unprovisioned second database", (w) => { w.jobs["test-portal-flows"].steps = w.jobs["test-portal-flows"].steps.filter((s) => !s.run?.startsWith("psql")); }],
@@ -219,6 +225,9 @@ for (const [name, mutate] of [
   ["a verifier that drops the statements cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[13]).run = "node ../scripts/identity-cohorts.mjs operator operator-inbox"; }],
   ["a verifier that drops the requests and appointments cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[11]).run = "node ../scripts/identity-cohorts.mjs projects journeys"; }],
   ["a verifier that drops the broker cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[20]).run = "node ../scripts/identity-cohorts.mjs retention contact-migration"; }],
+  ["a verifier that drops the suggestions cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[30]).run = "node ../scripts/identity-cohorts.mjs suggestion-leases automatic-suggestions"; }],
+  ["a verifier that drops the suggestion leases cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[30]).run = "node ../scripts/identity-cohorts.mjs suggestions automatic-suggestions"; }],
+  ["a verifier that drops the automatic suggestions cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[30]).run = "node ../scripts/identity-cohorts.mjs suggestions suggestion-leases"; }],
   ["a verifier that drops the project lifecycle cohort", (w) => { w.jobs["test-portal-flows"].steps.find((s) => s.run === commands[26]).run = "node ../scripts/identity-cohorts.mjs work work-reviews lease-claims"; }],
 ])
   test(`workflow refuses ${name}`, () => {
@@ -241,8 +250,8 @@ const agreementNames = [
   "TestInvoiceRead",
   "TestCreditRead",
 ];
-const statementNames = ["TestAPortalSaysWhatItNeeds", "TestTheCustomerSeesTheirCode"];
-const projectNames = ["TestProgressIsShared", "TestCodeIsCollected", "TestOfferRead"];
+const statementNames = ["TestAPortalSaysWhatItNeeds", "TestAnAnswerIsKept"];
+const projectNames = ["TestProgressIsShared", "TestTheCustomerSeesTheirCode", "TestOfferRead"];
 const retentionNames = ["TestRetentionKeepsEvidenceOtherClientsNeed", "TestRestoredCustomerRemovalProtectsOperators"];
 const operatorNames = ["TestOperatorDirectory"];
 const operatorInboxNames = ["TestOperatorInbox"];
@@ -272,7 +281,10 @@ const leaseClaimNames = [
   "TestWorkLeaseDeliveryClassControls",
   "TestWorkLeaseStorageReassignsAnExpiredWindow",
 ];
-const names = ["TestRuntime", "TestWorkspaceMembership", "ExampleBroker", "FuzzBroker", ...commerceNames, ...paymentNames, ...projectNames, ...statementNames, ...requestsAndAppointmentsNames, ...workNames, ...workReviewNames, ...leaseNames, ...leaseClaimNames, ...privateNames, ...agreementNames, ...retentionNames, ...operatorNames, ...operatorInboxNames, ...contactMigrationNames, ...journeyNames, ...brokerNames, ...projectLifecycleNames];
+const suggestionNames = ["TestSuggestionApprovalChoices"];
+const suggestionLeaseNames = ["TestSuggestionLeaseClaimPause", "TestSuggestionRetentionArchive"];
+const automaticSuggestionNames = ["TestAutomaticLeaseUndo"];
+const names = ["TestRuntime", "TestWorkspaceMembership", "ExampleBroker", "FuzzBroker", ...commerceNames, ...paymentNames, ...projectNames, ...statementNames, ...requestsAndAppointmentsNames, ...workNames, ...workReviewNames, ...leaseNames, ...leaseClaimNames, ...suggestionNames, ...suggestionLeaseNames, ...automaticSuggestionNames, ...privateNames, ...agreementNames, ...retentionNames, ...operatorNames, ...operatorInboxNames, ...contactMigrationNames, ...journeyNames, ...brokerNames, ...projectLifecycleNames];
 const ordinary = names.filter((n) => !n.includes("/"));
 const event = (Action, extra = {}) => ({ Action, Package: pkg, ...extra });
 const inventory = [event("start"), ...ordinary.map((n) => event("output", { Output: `${n}\n` })), event("pass")];
@@ -294,6 +306,9 @@ const work = execution(workNames);
 const workReviews = execution(workReviewNames);
 const leases = execution(leaseNames);
 const leaseClaims = execution(leaseClaimNames);
+const suggestions = execution(suggestionNames);
+const suggestionLeases = execution(suggestionLeaseNames);
+const automaticSuggestions = execution(automaticSuggestionNames);
 const privateFlows = execution(privateNames);
 const agreements = execution(agreementNames);
 const retention = execution(retentionNames);
@@ -305,16 +320,16 @@ const broker = execution(brokerNames);
 const projectLifecycle = execution(projectLifecycleNames);
 const coverage = "mode: atomic\nexample.test/identity/broker.go:1.1,2.2 1 1\n";
 /** Serialize independent inventory, execution and coverage fixtures for the real verifier. */
-const fullCoverage = Array(19).fill(coverage);
+const fullCoverage = Array(22).fill(coverage);
 
-function check(i = inventory, c = core, w = work, profiles = fullCoverage, p = privateFlows, o = operatorFlows, co = commerce, j = journeys, b = broker, cm = contactMigration, r = retention, a = agreements, ra = requestsAndAppointments, le = leases, pay = payments, oi = operatorInbox, proj = projects, st = statements, life = projectLifecycle, wr = workReviews, lc = leaseClaims) {
+function check(i = inventory, c = core, w = work, profiles = fullCoverage, p = privateFlows, o = operatorFlows, co = commerce, j = journeys, b = broker, cm = contactMigration, r = retention, a = agreements, ra = requestsAndAppointments, le = leases, pay = payments, oi = operatorInbox, proj = projects, st = statements, life = projectLifecycle, wr = workReviews, lc = leaseClaims, su = suggestions, sl = suggestionLeases, au = automaticSuggestions) {
   return checkCohorts(
-    [i, c, co, pay, proj, st, ra, w, wr, le, lc, p, a, r, o, oi, cm, j, b, life].map(jsonLines),
+    [i, c, co, pay, proj, st, ra, w, wr, le, lc, su, sl, au, p, a, r, o, oi, cm, j, b, life].map(jsonLines),
     profiles,
   );
 }
 test("actual compiled inventory includes examples and fuzz seeds exactly once across complementary cohorts", () => {
-  assert.deepEqual(check(), { packages: 1, tests: 48, core: 4, commerce: 3, payments: 2, projects: 3, statements: 2, "requests-appointments": 2, work: 4, "work-reviews": 1, leases: 1, "lease-claims": 4, private: 4, agreements: 5, retention: 2, operator: 1, "operator-inbox": 1, "contact-migration": 3, journeys: 1, broker: 1, "project-lifecycle": 4 });
+  assert.deepEqual(check(), { packages: 1, tests: 52, core: 4, commerce: 3, payments: 2, projects: 3, statements: 2, "requests-appointments": 2, work: 4, "work-reviews": 1, leases: 1, "lease-claims": 4, suggestions: 1, "suggestion-leases": 2, "automatic-suggestions": 1, private: 4, agreements: 5, retention: 2, operator: 1, "operator-inbox": 1, "contact-migration": 3, journeys: 1, broker: 1, "project-lifecycle": 4 });
 });
 test("all subtests stay within their selected parent and packages without test files remain explicit", () => {
   const empty = ["start", "skip"].map((Action) => ({ Action, Package: "example.test/no-tests" }));
@@ -342,8 +357,11 @@ test("all subtests stay within their selected parent and packages without test f
       [...projectLifecycle, ...empty],
       [...workReviews, ...empty],
       [...leaseClaims, ...empty],
+      [...suggestions, ...empty],
+      [...suggestionLeases, ...empty],
+      [...automaticSuggestions, ...empty],
     ),
-    { packages: 2, tests: 48, core: 4, commerce: 3, payments: 2, projects: 3, statements: 2, "requests-appointments": 2, work: 4, "work-reviews": 1, leases: 1, "lease-claims": 4, private: 4, agreements: 5, retention: 2, operator: 1, "operator-inbox": 1, "contact-migration": 3, journeys: 1, broker: 1, "project-lifecycle": 4 },
+    { packages: 2, tests: 52, core: 4, commerce: 3, payments: 2, projects: 3, statements: 2, "requests-appointments": 2, work: 4, "work-reviews": 1, leases: 1, "lease-claims": 4, suggestions: 1, "suggestion-leases": 2, "automatic-suggestions": 1, private: 4, agreements: 5, retention: 2, operator: 1, "operator-inbox": 1, "contact-migration": 3, journeys: 1, broker: 1, "project-lifecycle": 4 },
   );
 });
 /** Verify a subset of families, each with one coverage profile, against the complete inventory. */
@@ -396,13 +414,16 @@ test("the broker, browser sessions, membership boundaries and status have a sepa
   assert.equal(checkSubset(["journeys", "broker"], [execution([delivery]), execution(broker)], listed).tests, 7);
   assert.throws(() => checkSubset(["broker"], [execution([...broker, delivery])], listed));
 });
-test("the work and lease commands agree with the verifier on current and new names", () => {
-  const groups = ["work", "work-reviews", "leases", "lease-claims"];
+test("the work, lease and suggestion commands agree with the verifier on current and new names", () => {
+  const groups = ["work", "work-reviews", "leases", "lease-claims", "suggestions", "suggestion-leases", "automatic-suggestions"];
   const selected = [
     workNames,
     [...workReviewNames, "TestWorkReviewNewCase"],
     [...leaseNames, "TestWorkLease", "TestWorkLeaseNewCase", "TestWorkLeaseCall"],
     [...leaseClaimNames, "TestWorkLeaseClaimNewCase"],
+    [...suggestionNames, "TestSuggestionNewCase"],
+    [...suggestionLeaseNames, "TestSuggestionLeaseNewCase"],
+    [...automaticSuggestionNames, "TestAutomaticNewCase"],
   ];
   const all = selected.flat();
   const listed = [event("start"), ...all.map((Output) => event("output", { Output })), event("pass")];
@@ -432,27 +453,28 @@ test("the operator commands select every operator test once, including new ones"
 });
 test("each job verifies its own cohorts against the complete inventory", () => {
   assert.deepEqual(checkSubset(["core"], [core]), {
-    packages: 1, tests: 4, core: 4, commerce: 0, payments: 0, projects: 0, statements: 0, "requests-appointments": 0, work: 0, "work-reviews": 0, leases: 0, "lease-claims": 0, private: 0, agreements: 0, retention: 0, operator: 0, "operator-inbox": 0, "contact-migration": 0, journeys: 0, broker: 0, "project-lifecycle": 0,
+    packages: 1, tests: 4, core: 4, commerce: 0, payments: 0, projects: 0, statements: 0, "requests-appointments": 0, work: 0, "work-reviews": 0, leases: 0, "lease-claims": 0, suggestions: 0, "suggestion-leases": 0, "automatic-suggestions": 0, private: 0, agreements: 0, retention: 0, operator: 0, "operator-inbox": 0, "contact-migration": 0, journeys: 0, broker: 0, "project-lifecycle": 0,
   });
   assert.deepEqual(checkSubset(["commerce", "leases"], [commerce, leases]), {
-    packages: 1, tests: 4, core: 0, commerce: 3, payments: 0, projects: 0, statements: 0, "requests-appointments": 0, work: 0, "work-reviews": 0, leases: 1, "lease-claims": 0, private: 0, agreements: 0, retention: 0, operator: 0, "operator-inbox": 0, "contact-migration": 0, journeys: 0, broker: 0, "project-lifecycle": 0,
+    packages: 1, tests: 4, core: 0, commerce: 3, payments: 0, projects: 0, statements: 0, "requests-appointments": 0, work: 0, "work-reviews": 0, leases: 1, "lease-claims": 0, suggestions: 0, "suggestion-leases": 0, "automatic-suggestions": 0, private: 0, agreements: 0, retention: 0, operator: 0, "operator-inbox": 0, "contact-migration": 0, journeys: 0, broker: 0, "project-lifecycle": 0,
   });
   assert.deepEqual(checkSubset(["retention", "contact-migration", "broker"], [retention, contactMigration, broker]), {
-    packages: 1, tests: 6, core: 0, commerce: 0, payments: 0, projects: 0, statements: 0, "requests-appointments": 0, work: 0, "work-reviews": 0, leases: 0, "lease-claims": 0, private: 0, agreements: 0, retention: 2, operator: 0, "operator-inbox": 0, "contact-migration": 3, journeys: 0, broker: 1, "project-lifecycle": 0,
+    packages: 1, tests: 6, core: 0, commerce: 0, payments: 0, projects: 0, statements: 0, "requests-appointments": 0, work: 0, "work-reviews": 0, leases: 0, "lease-claims": 0, suggestions: 0, "suggestion-leases": 0, "automatic-suggestions": 0, private: 0, agreements: 0, retention: 2, operator: 0, "operator-inbox": 0, "contact-migration": 3, journeys: 0, broker: 1, "project-lifecycle": 0,
   });
   assert.deepEqual(checkSubset(["statements", "operator", "operator-inbox"], [statements, operatorFlows, operatorInbox]), {
-    packages: 1, tests: 4, core: 0, commerce: 0, payments: 0, projects: 0, statements: 2, "requests-appointments": 0, work: 0, "work-reviews": 0, leases: 0, "lease-claims": 0, private: 0, agreements: 0, retention: 0, operator: 1, "operator-inbox": 1, "contact-migration": 0, journeys: 0, broker: 0, "project-lifecycle": 0,
+    packages: 1, tests: 4, core: 0, commerce: 0, payments: 0, projects: 0, statements: 2, "requests-appointments": 0, work: 0, "work-reviews": 0, leases: 0, "lease-claims": 0, suggestions: 0, "suggestion-leases": 0, "automatic-suggestions": 0, private: 0, agreements: 0, retention: 0, operator: 1, "operator-inbox": 1, "contact-migration": 0, journeys: 0, broker: 0, "project-lifecycle": 0,
   });
   assert.deepEqual(checkSubset(["projects", "requests-appointments", "journeys"], [projects, requestsAndAppointments, journeys]), {
-    packages: 1, tests: 6, core: 0, commerce: 0, payments: 0, projects: 3, statements: 0, "requests-appointments": 2, work: 0, "work-reviews": 0, leases: 0, "lease-claims": 0, private: 0, agreements: 0, retention: 0, operator: 0, "operator-inbox": 0, "contact-migration": 0, journeys: 1, broker: 0, "project-lifecycle": 0,
+    packages: 1, tests: 6, core: 0, commerce: 0, payments: 0, projects: 3, statements: 0, "requests-appointments": 2, work: 0, "work-reviews": 0, leases: 0, "lease-claims": 0, suggestions: 0, "suggestion-leases": 0, "automatic-suggestions": 0, private: 0, agreements: 0, retention: 0, operator: 0, "operator-inbox": 0, "contact-migration": 0, journeys: 1, broker: 0, "project-lifecycle": 0,
   });
   assert.deepEqual(checkSubset(["payments", "private", "agreements"], [payments, privateFlows, agreements]), {
-    packages: 1, tests: 11, core: 0, commerce: 0, payments: 2, projects: 0, statements: 0, "requests-appointments": 0, work: 0, "work-reviews": 0, leases: 0, "lease-claims": 0, private: 4, agreements: 5, retention: 0, operator: 0, "operator-inbox": 0, "contact-migration": 0, journeys: 0, broker: 0, "project-lifecycle": 0,
+    packages: 1, tests: 11, core: 0, commerce: 0, payments: 2, projects: 0, statements: 0, "requests-appointments": 0, work: 0, "work-reviews": 0, leases: 0, "lease-claims": 0, suggestions: 0, "suggestion-leases": 0, "automatic-suggestions": 0, private: 4, agreements: 5, retention: 0, operator: 0, "operator-inbox": 0, "contact-migration": 0, journeys: 0, broker: 0, "project-lifecycle": 0,
   });
   assert.deepEqual(checkSubset(["work", "work-reviews", "lease-claims", "project-lifecycle"], [work, workReviews, leaseClaims, projectLifecycle]), {
-    packages: 1, tests: 13, core: 0, commerce: 0, payments: 0, projects: 0, statements: 0, "requests-appointments": 0, work: 4, "work-reviews": 1, leases: 0, "lease-claims": 4, private: 0, agreements: 0, retention: 0, operator: 0, "operator-inbox": 0, "contact-migration": 0, journeys: 0, broker: 0, "project-lifecycle": 4,
+    packages: 1, tests: 13, core: 0, commerce: 0, payments: 0, projects: 0, statements: 0, "requests-appointments": 0, work: 4, "work-reviews": 1, leases: 0, "lease-claims": 4, suggestions: 0, "suggestion-leases": 0, "automatic-suggestions": 0, private: 0, agreements: 0, retention: 0, operator: 0, "operator-inbox": 0, "contact-migration": 0, journeys: 0, broker: 0, "project-lifecycle": 4,
   });
-  assert.deepEqual(selectFamilies([]), ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "work-reviews", "leases", "lease-claims", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "journeys", "broker", "project-lifecycle"]);
+  assert.deepEqual(checkSubset(["suggestions", "suggestion-leases", "automatic-suggestions"], [suggestions, suggestionLeases, automaticSuggestions]).tests, 4);
+  assert.deepEqual(selectFamilies([]), ["core", "commerce", "payments", "projects", "statements", "requests-appointments", "work", "work-reviews", "leases", "lease-claims", "suggestions", "suggestion-leases", "automatic-suggestions", "private", "agreements", "retention", "operator", "operator-inbox", "contact-migration", "journeys", "broker", "project-lifecycle"]);
   assert.deepEqual(selectFamilies(["operator", "retention", "agreements", "private", "work"]), ["work", "private", "agreements", "retention", "operator"]);
 });
 for (const [fault, change] of [
@@ -594,7 +616,7 @@ function jsonLines(events) {
 function assertMalformed(text) {
   assert.throws(() =>
     checkCohorts(
-      [jsonLines(inventory), text, jsonLines(commerce), jsonLines(payments), jsonLines(projects), jsonLines(statements), jsonLines(requestsAndAppointments), jsonLines(work), jsonLines(workReviews), jsonLines(leases), jsonLines(leaseClaims), jsonLines(privateFlows), jsonLines(agreements), jsonLines(retention), jsonLines(operatorFlows), jsonLines(operatorInbox), jsonLines(contactMigration), jsonLines(journeys), jsonLines(broker), jsonLines(projectLifecycle)],
+      [jsonLines(inventory), text, jsonLines(commerce), jsonLines(payments), jsonLines(projects), jsonLines(statements), jsonLines(requestsAndAppointments), jsonLines(work), jsonLines(workReviews), jsonLines(leases), jsonLines(leaseClaims), jsonLines(suggestions), jsonLines(suggestionLeases), jsonLines(automaticSuggestions), jsonLines(privateFlows), jsonLines(agreements), jsonLines(retention), jsonLines(operatorFlows), jsonLines(operatorInbox), jsonLines(contactMigration), jsonLines(journeys), jsonLines(broker), jsonLines(projectLifecycle)],
       fullCoverage,
     ),
   );
@@ -645,6 +667,9 @@ test("actual CLI diagnostics identify refusals without echoing evidence or priva
     "test-work-reviews.jsonl": jsonLines(workReviews),
     "test-leases.jsonl": jsonLines(leases),
     "test-lease-claims.jsonl": jsonLines(leaseClaims),
+    "test-suggestions.jsonl": jsonLines(suggestions),
+    "test-suggestion-leases.jsonl": jsonLines(suggestionLeases),
+    "test-automatic-suggestions.jsonl": jsonLines(automaticSuggestions),
     "test-private.jsonl": jsonLines(privateFlows),
     "test-agreements.jsonl": jsonLines(agreements),
     "test-retention.jsonl": jsonLines(retention),
@@ -664,6 +689,9 @@ test("actual CLI diagnostics identify refusals without echoing evidence or priva
     "coverage-work-reviews.out": coverage,
     "coverage-leases.out": coverage,
     "coverage-lease-claims.out": coverage,
+    "coverage-suggestions.out": coverage,
+    "coverage-suggestion-leases.out": coverage,
+    "coverage-automatic-suggestions.out": coverage,
     "coverage-private.out": coverage,
     "coverage-agreements.out": coverage,
     "coverage-retention.out": coverage,
@@ -694,6 +722,7 @@ test("actual CLI diagnostics identify refusals without echoing evidence or priva
   assert.match(run("requests-appointments", "projects", "journeys").stdout, /: 6 tests in 1 packages; projects=3, requests-appointments=2, journeys=1;/);
   assert.match(run("private", "agreements", "payments").stdout, /: 11 tests in 1 packages; payments=2, private=4, agreements=5;/);
   assert.match(run("work", "work-reviews", "lease-claims", "project-lifecycle").stdout, /: 13 tests in 1 packages; work=4, work-reviews=1, lease-claims=4, project-lifecycle=4;/);
+  assert.match(run("suggestions", "suggestion-leases", "automatic-suggestions").stdout, /: 4 tests in 1 packages; suggestions=1, suggestion-leases=2, automatic-suggestions=1;/);
   const unknown = run("FICTIONAL_PRIVATE_SENTINEL");
   assert.equal(unknown.status, 1);
   assert.equal(

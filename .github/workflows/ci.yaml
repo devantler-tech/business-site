@@ -510,7 +510,7 @@ jobs:
         shell: bash
         run: "go test -race -coverprofile=coverage-core.out -p=1 ./... -count=1 -timeout=90s -json -skip
           '^Test(Browser|Broker|Hosting|Machine|Maintenance|Member(IdentityLock|ship)|ProviderVerification|(Production|Staging)ProviderBrowser|SessionMigration|Status|Agent|News|Nobody|Only|Sign|Workspace(Picker|Switch)\
-          |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention\
+          |Work(Approval|Review|Eligibility|Funding|Lease|QueueRevision)|Suggestion|Automatic|Operator|Contact|(Actual)?Migration|Service|HostedWebsite|Private|Proposal|Sharing|Website|Consent|Acceptance|Invoice|Credit|Retention\
           |RestoredCustomerRemoval|Addon|Appointment|Card|Checkout|ClientOrder|Customer|Company|InternalOrder|Portal|RootPortal|WorkspaceInvitation\
           |ReturningCustomerReceivesWorkspaceInvitation|ReviewDispatch|VerifiedProjectHandoff|EarlyStart|Introduction|MonthlyBilling|Order|Paid|Request|Subscription\
           |ProjectRequest|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace|An?[A-Z]|The[A-Z]|Code|Offer|Progress\
@@ -604,7 +604,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cohort: [flows, billing, operator, journeys, access, orders]
+        cohort: [flows, billing, operator, journeys, access, orders, suggestions]
     permissions:
       contents: read
     defaults:
@@ -694,11 +694,11 @@ jobs:
         if: matrix.cohort == 'operator'
         shell: bash
         run: go test -race -coverprofile=coverage-operator-inbox.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestOperator(Acceptance|Detail|Inbox|Portal|Sees)' | tee test-operator-inbox.jsonl
-      - name: Test the flows whose names start with "A" or "The"
+      - name: Test the flows whose names start with "A"
         if: matrix.cohort == 'operator'
         shell: bash
-        run: go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?|The)[A-Z]' | tee test-statements.jsonl
-      - name: Verify every operator, "A" and "The" test ran exactly once
+        run: go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
+      - name: Verify every operator and "A" test ran exactly once
         if: matrix.cohort == 'operator'
         run: node ../scripts/identity-cohorts.mjs operator operator-inbox statements
       - name: Test requests, services and appointments
@@ -708,7 +708,7 @@ jobs:
       - name: Test offers, project progress and project code
         if: matrix.cohort == 'journeys'
         shell: bash
-        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Code|Offer|Progress)' | tee test-projects.jsonl
+        run: go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
       - name: Test portal journeys, invitations and review delivery
         if: matrix.cohort == 'journeys'
         shell: bash
@@ -752,6 +752,21 @@ jobs:
       - name: Verify every work, review, lease claim and project lifecycle test ran exactly once
         if: matrix.cohort == 'orders'
         run: node ../scripts/identity-cohorts.mjs work work-reviews lease-claims project-lifecycle
+      - name: Test suggestions and answers
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion' -skip '^TestSuggestion(Lease|Retention)' | tee test-suggestions.jsonl
+      - name: Test suggestion tasks, notices and deletion
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-suggestion-leases.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestSuggestion(Lease|Retention)' | tee test-suggestion-leases.jsonl
+      - name: Test automatic publishing of suggestions
+        if: matrix.cohort == 'suggestions'
+        shell: bash
+        run: go test -race -coverprofile=coverage-automatic-suggestions.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAutomatic' | tee test-automatic-suggestions.jsonl
+      - name: Verify every suggestion test ran exactly once
+        if: matrix.cohort == 'suggestions'
+        run: node ../scripts/identity-cohorts.mjs suggestions suggestion-leases automatic-suggestions
       - name: Summarize portal identity package times
         if: matrix.cohort == 'billing' || matrix.cohort == 'orders'
         shell: bash
