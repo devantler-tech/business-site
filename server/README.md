@@ -719,7 +719,7 @@ bash ../scripts/check-portal-quality.sh
 GOTOOLCHAIN=local go test -race -cover ./... -list '^(Test|Example|Fuzz)' -count=1 -timeout=90s -json > test-inventory.jsonl
 # Bash needs pipefail to propagate a failing Go process through tee.
 set -e -o pipefail
-mapfile -t others < <(GOTOOLCHAIN=local go list ./... | grep -vE '/internal/(identity|runtimeapp)$')
+others=($(GOTOOLCHAIN=local go list ./... | grep -vE '/internal/(identity|runtimeapp)$'))
 for ((shard = 1; shard <= 36; shard++)); do
   pattern="$(node ../scripts/identity-cohorts.mjs pattern 36 "$shard")"
   GOTOOLCHAIN=local go test -race -coverprofile="coverage-$shard.out" -p=1 ./internal/identity ./internal/runtimeapp -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"
