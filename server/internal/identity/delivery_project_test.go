@@ -9,6 +9,7 @@ func TestOperatorOverviewDeliveryInProject(t *testing.T) {
 	q, _ := deliveryPageFixture(t)
 	q.release(t, q.claim(t), "ready")
 	q.release(t, q.claim(t), "ready")
+	fixtureExec(t, q.owner, archiveListedProject, proposalRequestID)
 	triageSignIn(t, q.browserFixture, "fixture-reviewer", "operator-workspace", "operator")
 	for lang, action := range map[string]string{"en": "Check delivery", "da": "Tjek levering"} {
 		overview := mustPage(t, q.browserFixture, overviewPath+lang)

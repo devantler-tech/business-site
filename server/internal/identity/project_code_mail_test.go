@@ -116,8 +116,7 @@ func TestOperatorSeesWhyCodeCannotBeCollected(t *testing.T) {
 				t.Fatalf("the operator's list lacks %q", text)
 			}
 			// Closing the project tidies the list. The customer still waits for the code.
-			fixtureExec(t, owner, `INSERT INTO portal_project_archives(request_id,client_id,operator_issuer,operator_subject)
- SELECT request_id,client_id,'fixture','operator' FROM portal_orders`)
+			fixtureExec(t, owner, archiveDeliveredProject)
 			for _, lang := range []string{"en", "da"} {
 				expectText(t, operatorInbox(t, b, lang), progressOperatorPath+"?lang="+lang+"#project-code-handoff")
 			}

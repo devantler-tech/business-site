@@ -16,7 +16,7 @@ import (
 //go:embed project-deletion.sql
 var projectDeletionSchema string
 
-const deletionCalls = "public.portal_project_delete_state(text,text,text,uuid),public.portal_delete_project(text,text,text,uuid,text)"
+const deletionCalls = "public.portal_project_delete_preview(text,text,text,uuid),public.portal_project_delete_state(text,text,text,uuid),public.portal_delete_project(text,text,text,uuid,text)"
 
 var deletionInternals = []string{
 	"public.portal_project_inventory()",
@@ -43,7 +43,7 @@ func (b *browser) deleteProjects(ctx context.Context, tx pgx.Tx, expected map[st
 	if err != nil {
 		return err
 	}
-	return b.commitProjectDeletion(ctx, tx, records, b.foundation.triageReady)
+	return b.commitProjectDeletion(ctx, tx, records)
 }
 
 func (b *browser) prepareProjectDeletion(ctx context.Context, tx pgx.Tx, expected map[string]string) ([]ProjectRemoval, error) {
@@ -108,8 +108,8 @@ func (r ProjectRemoval) delete(ctx context.Context, tx pgx.Tx, token string) err
 }
 
 // commitProjectDeletion ends the transaction. The setting behind the page can be switched off
-// while a lock or the recovery log is slow, so allowed is asked last.
-func (b *browser) commitProjectDeletion(ctx context.Context, tx pgx.Tx, records []ProjectRemoval, allowed func(context.Context) bool) error {
+// while a lock or the recovery log is slow, so recheck it last.
+func (b *browser) commitProjectDeletion(ctx context.Context, tx pgx.Tx, records []ProjectRemoval) error {
 	journal, ok := b.foundation.customerDeletionJournal.(projectDeletionJournal)
 	if len(records) == 0 || !ok && b.foundation.customerDeletionJournal != nil {
 		// A connected log that cannot record projects must never be bypassed.
@@ -125,7 +125,7 @@ func (b *browser) commitProjectDeletion(ctx context.Context, tx pgx.Tx, records 
 			}
 		}
 	}
-	if !allowed(ctx) || !b.operatorMutationAllowed(ctx, tx) {
+	if !b.foundation.triageReady(ctx) || !b.operatorMutationAllowed(ctx, tx) {
 		return ErrDenied
 	}
 	if err := tx.Commit(ctx); err != nil {

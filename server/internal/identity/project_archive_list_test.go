@@ -1,14 +1,19 @@
 package identity
 
-// cspell:words projekter
+// cspell:words projekter besked
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"html"
+	"maps"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/mail"
 )
 
 // Seed the archive independently from the existing closure of a request.
@@ -126,14 +131,15 @@ func TestRetentionArchivedProjectHidesActivityButKeepsItsHistory(t *testing.T) {
 	}
 }
 
+func maintenanceOperator(t *testing.T, q *queueFixture) Principal {
+	t.Helper()
+	activityOperator(t, q.browserFixture)
+	return authenticateExistingMember(t, q.browserFixture, sharedOperator)
+}
+
 func TestRetentionArchivedProjectKeepsItsMaintenanceStops(t *testing.T) {
 	q, _, task := newFixQueueFixture(t)
-	if err := q.svc.LinkOperators([]string{sharedOperator}); err != nil {
-		t.Fatal(err)
-	}
-	q.as(sharedOperator)
-	q.finish(q.start())
-	operator := authenticateExistingMember(t, q.browserFixture, sharedOperator)
+	operator := maintenanceOperator(t, q)
 	q.release(t, q.claims(t, proposalRequestID, task), "security")
 	setEligibilityFlags(t, q.browserFixture, agentHistoryFlags())
 	for range 2 {
@@ -145,6 +151,239 @@ func TestRetentionArchivedProjectKeepsItsMaintenanceStops(t *testing.T) {
 		if err != nil || len(activity.Needs) != 1 || activity.Needs[0].Stop.Task != task {
 			t.Fatal("the maintenance stop is missing from the activity", err)
 		}
+		expectText(t, mustPage(t, q.browserFixture, overviewPath+"en"), "#work-answer")
 		fixtureExec(t, q.owner, archiveListedProject+" ON CONFLICT DO NOTHING", proposalRequestID)
 	}
+	setEligibilityFlags(t, q.browserFixture, without(agentHistoryFlags(), "portal-agent-activity"))
+	expectText(t, mustPage(t, q.browserFixture, overviewPath+"en"), "#work-attention")
+}
+
+func TestRetentionFeedbackAfterClosingNeedsAnAnswer(t *testing.T) {
+	for _, response := range []string{"question", "problem"} {
+		t.Run(response, func(t *testing.T) {
+			checkFeedbackAfterClosing(t, response)
+		})
+	}
+}
+
+func checkFeedbackAfterClosing(t *testing.T, response string) {
+	t.Helper()
+	b, _ := answerDeliveryAfter(t, response, true)
+	const replies = "/portal/operator/requests?lang=en&offer=feedback"
+	for _, path := range []string{replies, "/portal/operator/requests?lang=en"} {
+		page := mustPage(t, b, path)
+		if !strings.Contains(page, "Customer needs an answer") || !strings.Contains(page, progressOperatorPath) {
+			t.Errorf("%s is missing customer feedback", path)
+		}
+		if strings.Contains(page, "close-projects") {
+			t.Error("feedback reopened a closed project")
+		}
+	}
+	if !strings.Contains(mustPage(t, b, overviewPath+"da"), "Læs besked") {
+		t.Error("the overview left out customer feedback")
+	}
+	page := mustPage(t, b, progressOperatorPath+"?lang=en")
+	expectText(t, page, `class="button" href="#customer-feedback">Read feedback`)
+	postProgressAction(t, b, "feedback-handled", workNativeForm(t, page, "feedback-handled"))
+	if strings.Contains(mustPage(t, b, replies), proposalRequestID) || strings.Contains(operatorInbox(t, b, "en"), proposalRequestID) ||
+		strings.Contains(mustPage(t, b, overviewPath+"en"), "Read message") {
+		t.Error("answered feedback still appears on a closed project in the daily list")
+	}
+}
+
+func TestRetentionQuestionAboutMaintenanceAfterClosing(t *testing.T) {
+	q, _, task := newFixQueueFixture(t)
+	m := mailFixture(t, q.browserFixture)
+	setEligibilityFlags(t, q.browserFixture, questionFlags())
+	fixtureExec(t, q.owner, archiveListedProject, proposalRequestID)
+	fixtureExec(t, q.owner, "UPDATE portal_requests SET language='en'")
+	askFixture(t, q, q.claims(t, proposalRequestID, task), "Which page is missing?")
+	send := func() int { return len(deliverFixtureMail(t, q.browserFixture, m)) }
+	if send() != 1 {
+		t.Fatal("the customer did not receive the question")
+	}
+	fixtureExec(t, q.owner, "UPDATE portal_work_notices SET sent_at=now()-interval '73 hours' WHERE event>0")
+	for range 2 {
+		if send() != 2 {
+			t.Fatal("a question about maintenance needs its one reminder even after closing")
+		}
+	}
+	maintenanceOperator(t, q)
+	for _, path := range []string{overviewPath + "en", operatorRequestInbox + "?lang=en"} {
+		expectText(t, mustPage(t, q.browserFixture, path), "#work-questions")
+	}
+}
+
+const archiveDeliveredProject = `INSERT INTO public.portal_project_archives(request_id,client_id,operator_issuer,operator_subject)
+ SELECT request_id,client_id,'fixture','operator' FROM portal_orders`
+
+const archiveWorkspaceForReminder = `INSERT INTO portal_workspaces(id) SELECT client_id FROM portal_requests ON CONFLICT DO NOTHING;
+ INSERT INTO portal_workspace_archives(workspace_id,operator_issuer,operator_subject)
+ SELECT DISTINCT client_id,'https://operator.invalid','operator' FROM portal_requests`
+
+func TestRetentionWorkspaceClosingStopsOnlyOldSalesReminders(t *testing.T) {
+	b := sharedOfferFixture(t, "8 days")
+	fixtureExec(t, b.pool, queueWaitingMail)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, archiveWorkspaceForReminder)
+	seedTriageRequest(t, b, otherFixtureRequest, "A new project", time.Now().Add(-5*24*time.Hour))
+	fixtureExec(t, owner, "UPDATE portal_workspace_archives SET archived_at=clock_timestamp()-interval '6 days'")
+	waitingMails(t, b, operatorMailTexts["request"][0], requestWaitingSubject)
+}
+
+func TestRetentionWorkspaceDetailReleasesConnectionBeforeCodeSetting(t *testing.T) {
+	b := operatorWithWorkspaceCustomer(t)
+	if err := b.svc.LinkProjectCode(&fakeProjectCode{}); err != nil {
+		t.Fatal(err)
+	}
+	gate := installReadProvider(t, b, "portal-project-code", 1, "portal-project-progress", "portal-project-code")
+	resume := onceRelease(gate.release)
+	defer resume()
+	result := make(chan int, 1)
+	go func() {
+		status, _, _ := b.request("GET", customerWorkspacePath+"?workspace=fixture-workspace", nil, "")
+		result <- status
+	}()
+	select {
+	case <-gate.blocked:
+		if got := b.svc.pool.Stat().AcquiredConns(); got != 0 {
+			t.Errorf("workspace page held %d connections while checking code access", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the workspace page did not check the code setting")
+	}
+	resume()
+	if got := <-result; got != 200 {
+		t.Fatalf("workspace detail returned %d", got)
+	}
+}
+
+func TestRetentionPausedHandoverStillProtectsPaidWork(t *testing.T) {
+	b, _ := paidCollection(t)
+	fixtureExec(t, migrationDB(t), endProject+"; "+endHosting+"; "+archiveDeliveredProject)
+	collectionFlags(t, b, false)
+	if !fixtureCodeOwed(t, b) {
+		t.Error("pausing handover let the operator remove access before the customer could collect their code")
+	}
+}
+
+func TestRetentionClosedDraftIsReadableWithoutADeadShareButton(t *testing.T) {
+	b := sharingFixture(t)
+	const detail = progressOperatorPath + "?lang="
+	csrf := b.csrf(progressOperatorPath)
+	const share = "/proposal-visibility"
+	expectText(t, mustPage(t, b, detail+"en"), share)
+	expectText(t, changeArchive(t, b, csrf, "close", proposalRequestID), "Project closed.")
+	for _, lang := range []string{"en", "da"} {
+		page := mustPage(t, b, detail+lang)
+		expectText(t, page, "Version 1")
+		for _, bad := range []string{share, "50 version", "latest-private-offer", "offer-follow-up"} {
+			if strings.Contains(page, bad) {
+				t.Errorf("closed project still shows %q", bad)
+			}
+		}
+	}
+	changeArchive(t, b, csrf, "reopen", proposalRequestID)
+	expectText(t, mustPage(t, b, detail+"en"), share)
+}
+
+func TestRetentionReplyAfterClosingIsNewActivity(t *testing.T) {
+	q, _, task := newFixQueueFixture(t)
+	flags := agentHistoryFlags()
+	maps.Copy(flags, questionFlags())
+	setEligibilityFlags(t, q.browserFixture, flags)
+	operator := maintenanceOperator(t, q)
+	event := askFixture(t, q, q.claims(t, proposalRequestID, task), "Which page is missing?")
+	fixtureExec(t, q.owner, archiveListedProject, proposalRequestID)
+	active := func(why string) {
+		t.Helper()
+		if activity, err := q.svc.readAgentActivity(t.Context(), operator, "en", ""); err != nil || len(activity.Projects) != 1 {
+			t.Errorf("%s is missing from activity (%v, %v)", why, activity, err)
+		}
+	}
+	active("an unanswered question")
+	if err := q.svc.answerQuestion(t.Context(), deliveryClient(t, q), proposalRequestID, event, projectFeedback{Answer: "answer", Details: "The front page."}, nil); err != nil {
+		t.Fatal(err)
+	}
+	active("a new reply to an old question")
+}
+
+func TestRetentionClosedOrderFreesAPlaceForANewRequest(t *testing.T) {
+	b := billingFixture(t)
+	p := enroll(t, b.svc, b.f, "returning-customer", "private-client-key", "client")
+	fundFixtureRequest(t, proposalRequestID)
+	next := signUpLimitRequest()
+	if _, err := b.svc.persistRequest(t.Context(), p, next, nil); !errors.Is(err, errRequestInProgress) {
+		t.Fatalf("with an order in progress: %v", err)
+	}
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source)
+ SELECT id,date_trunc('month',now())+interval '1 month','stripe' FROM portal_orders;
+ INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject) SELECT id,'fixture','operator' FROM portal_orders`)
+	triageSignIn(t, b, "archivist", "operator-workspace", "operator")
+	expectText(t, changeArchive(t, b, b.csrf(archiveProjectPage), "close", proposalRequestID), "Project closed.")
+	if _, err := b.svc.persistRequest(t.Context(), p, next, nil); err != nil {
+		t.Fatalf("after closing the order: %v", err)
+	}
+}
+
+func TestRetentionProjectResultLanguageLink(t *testing.T) {
+	b := sharingFixture(t)
+	token := b.csrf(archiveProjectPage)
+	for _, action := range []string{"close", "close", "reopen", "reopen"} {
+		page := changeArchive(t, b, token, action, proposalRequestID)
+		if !strings.Contains(page, `href="/portal/operator/requests?lang=da" lang="da"`) {
+			t.Errorf("%s result does not link to the project list in Danish", action)
+		}
+	}
+}
+
+func TestRetentionCustomerHomeKeepsHostingUntilItEnds(t *testing.T) {
+	b := billingFixture(t)
+	fundFixtureRequest(t, proposalRequestID)
+	owner := migrationDB(t)
+	fixtureExec(t, owner, archiveListedProject, proposalRequestID)
+	const home = "/portal/?lang=en"
+	expectText(t, mustPage(t, b, home), proposalRequestID)
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source)
+ SELECT id,date_trunc('month',now())-interval '1 month','stripe' FROM portal_orders`)
+	if strings.Contains(mustPage(t, b, home), proposalRequestID) {
+		t.Error("closed project is on Home after hosting ended")
+	}
+	expectText(t, mustPage(t, b, progressCustomerPath+"?lang=en"), "This project is closed.")
+}
+
+func TestRetentionClosureLinksToTheAgentEvenWithTheTimelineOff(t *testing.T) {
+	q, _, task := newFixQueueFixture(t)
+	q.claims(t, proposalRequestID, task)
+	maintenanceOperator(t, q)
+	page := mustPage(t, q.browserFixture, progressOperatorPath+"?lang=en")
+	expectText(t, page, "An agent is still working")
+	target := regexp.MustCompile(`href="[^"]*#([^"]+)">An agent is still working`).FindStringSubmatch(page)
+	if len(target) != 2 || !strings.Contains(page, `id="`+target[1]+`"`) {
+		t.Error("the reason for waiting links to a missing part of the page", target)
+	}
+}
+
+func TestRetentionSaleClosesWhileAnotherMessageIsSent(t *testing.T) {
+	b := sharedOfferFixture(t, "8 days")
+	seedTriageRequest(t, b, otherFixtureRequest, "New booking", time.Now())
+	fixtureExec(t, b.pool, queueOperatorMail)
+	fixtureExec(t, b.pool, queueWaitingMail)
+	m := mailFixture(t, b)
+	if err := b.svc.EnableOperatorMail(operatorFixtureAddress); err != nil {
+		t.Fatal(err)
+	}
+	first := operatorMailTexts["request"][0]
+	if err := b.svc.EnableMail(mailerFunc(func(ctx context.Context, msg mail.Message) error {
+		if msg.Subject == first {
+			fixtureExec(t, migrationDB(t), archiveListedProject, proposalRequestID)
+		}
+		return m.Send(ctx, msg)
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.SendQueuedMail(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	assertOperatorSubjects(t, m, first)
 }
