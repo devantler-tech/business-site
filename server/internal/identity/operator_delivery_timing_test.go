@@ -90,6 +90,8 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
 		{"held", "technology", 2 * time.Hour},
 		{"resumed", "", 3 * time.Hour},
 		{"held", "operator", 4 * time.Hour},
+		{"resumed", "", 5 * time.Hour},
+		{"held", "operator", 6 * time.Hour},
 	} {
 		fixtureExec(t, owner, `INSERT INTO portal_work_events
  (request_id,client_id,submission_key,kind,reason,operator_issuer,operator_subject,recorded_at)
@@ -98,14 +100,20 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
 	}
 
 	path := customerWorkspacePath + "?workspace=private-client-key&view=pace-usage"
-	for _, localized := range []struct{ lang, label, duration string }{
-		{"en", "Wait for operator action", "3 h 00 min"},
-		{"da", "Ventetid hos os", "3 t 00 min"},
+	requestPath := "/portal/operator/requests/" + proposalRequestID
+	for _, localized := range []struct{ lang, monthlyLabel, detailLabel, median, total string }{
+		{"en", "Wait for operator action", "Total recorded wait for operator action", "2 h 00 min", "4 h 00 min"},
+		{"da", "Ventetid hos os", "Samlet registreret ventetid hos os", "2 t 00 min", "4 t 00 min"},
 	} {
 		report, _ := monthlyDeliverySection(mustPage(t, b, path+"&month=2026-04&lang="+localized.lang))
-		row := `<th scope="row">` + localized.label + "</th> <td>" + localized.duration + "</td> <td>1</td>"
+		row := `<th scope="row">` + localized.monthlyLabel + "</th> <td>" + localized.median + "</td> <td>2</td>"
 		if !strings.Contains(report, row) {
-			t.Errorf("the %s April report does not show one completed operator wait", localized.lang)
+			t.Errorf("the %s April report does not show two completed operator waits", localized.lang)
+		}
+		detail := strings.Join(strings.Fields(mustPage(t, b, requestPath+"?lang="+localized.lang)), " ")
+		row = `id="operator-action-wait"> <dt>` + localized.detailLabel + `</dt> <dd>` + localized.total + `</dd>`
+		if !strings.Contains(detail, row) {
+			t.Errorf("the %s request view did not total the two completed operator waits", localized.lang)
 		}
 	}
 	march, _ := monthlyDeliverySection(mustPage(t, b, path+"&month=2026-03&lang=en"))
@@ -118,6 +126,16 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
 		t.Fatal("the report showed a hold from another workspace")
 	}
 
+	b.signOut()
+	b.as("consent-client")
+	b.finish(b.start())
+	if status, html, _ := b.request(http.MethodGet, requestPath, nil, ""); status != http.StatusForbidden ||
+		strings.Contains(html, `id="operator-action-wait"`) {
+		t.Fatalf("the customer could read the operator request timing: %d", status)
+	}
+	if body := mustPage(t, b, "/portal/requests/"+proposalRequestID); strings.Contains(body, `id="operator-action-wait"`) {
+		t.Fatal("the customer receipt included the operator wait")
+	}
 	testOperatorWaitTimingAuthority(t, b, owner, april)
 }
 
