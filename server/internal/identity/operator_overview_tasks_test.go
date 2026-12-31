@@ -68,35 +68,45 @@ func TestOperatorOverviewFindsUnansweredFeedback(t *testing.T) {
 		t.Fatal("handled feedback still needs attention")
 	}
 
-	// A customer who has not answered is asked once, a month after the delivery.
+	// A month after the delivery the operator writes to the customer once, about one of two things.
 	owner := migrationDB(t)
 	fixtureExec(t, owner, `DELETE FROM portal_project_feedback`)
-	for _, trial := range []struct {
-		name, change string
-		listed       bool
-	}{
-		{"after 29 days", `UPDATE portal_project_handoffs SET verified_at=now()-interval '29 days'`, false},
-		{"after 31 days", `UPDATE portal_project_handoffs SET verified_at=now()-interval '31 days'`, true},
-		{"after 45 days", `UPDATE portal_project_handoffs SET verified_at=now()-interval '45 days'`, false},
-		{"a part of the work", `UPDATE portal_project_handoffs SET verified_at=now()-interval '31 days',outcome='partial'`, false},
-		{"all of the work", `UPDATE portal_project_handoffs SET outcome='complete'`, true},
-		{"an answer", `INSERT INTO portal_project_feedback(request_id,client_id,outcome,details) SELECT request_id,client_id,'works','' FROM portal_project_handoffs`, false},
-	} {
-		fixtureExec(t, owner, trial.change)
-		for lang, action := range map[string]string{"en": "Ask the customer", "da": "Spørg kunden"} {
+	actions := map[string]map[string]string{
+		"month-check":  {"en": "Ask the customer", "da": "Spørg kunden"},
+		"show-project": {"en": "Ask if we may show it", "da": "Spørg, om vi må vise det"},
+	}
+	expectAsk := func(name, want string) {
+		t.Helper()
+		for _, lang := range []string{"en", "da"} {
 			overview, project := mustPage(t, b, overviewPath+lang), mustPage(t, b, progressOperatorPath+"?lang="+lang)
-			if strings.Contains(overview, action) != trial.listed || strings.Contains(overview, "#month-check") != trial.listed ||
-				strings.Contains(project, `id="month-check"`) != trial.listed {
-				t.Errorf("%s: the customer should be asked: %t", trial.name, trial.listed)
+			for ask, action := range actions {
+				listed := ask == want
+				if strings.Contains(overview, action[lang]) != listed || strings.Contains(overview, "#"+ask) != listed ||
+					strings.Contains(project, `id="`+ask+`"`) != listed {
+					t.Errorf("%s: %s in %s should be shown: %t", name, ask, lang, listed)
+				}
 			}
 		}
 	}
-	fixtureExec(t, owner, `DELETE FROM portal_project_feedback`)
-	fixtureExec(t, owner, archiveListedProject, proposalRequestID)
-	if strings.Contains(mustPage(t, b, overviewPath+"en"), "Ask the customer") ||
-		strings.Contains(mustPage(t, b, progressOperatorPath+"?lang=en"), `id="month-check"`) {
-		t.Error("the customer of a closed project should not be asked")
+	for _, trial := range []struct{ name, change, want string }{
+		{"after 29 days", `UPDATE portal_project_handoffs SET verified_at=now()-interval '29 days'`, ""},
+		{"after 31 days", `UPDATE portal_project_handoffs SET verified_at=now()-interval '31 days'`, "month-check"},
+		{"after 45 days", `UPDATE portal_project_handoffs SET verified_at=now()-interval '45 days'`, ""},
+		{"a part of the work", `UPDATE portal_project_handoffs SET verified_at=now()-interval '31 days',outcome='partial'`, ""},
+		{"all of the work", `UPDATE portal_project_handoffs SET outcome='complete'`, "month-check"},
+		{"a problem", `INSERT INTO portal_project_feedback(request_id,client_id,outcome,details) SELECT request_id,client_id,'problem','Fictional problem' FROM portal_project_handoffs`, ""},
+		{"no answer", `DELETE FROM portal_project_feedback`, "month-check"},
+		{"it works", `INSERT INTO portal_project_feedback(request_id,client_id,outcome,details) SELECT request_id,client_id,'works','' FROM portal_project_handoffs`, "show-project"},
+		{"it works, after 45 days", `UPDATE portal_project_handoffs SET verified_at=now()-interval '45 days'`, ""},
+		{"it works, after 31 days", `UPDATE portal_project_handoffs SET verified_at=now()-interval '31 days'`, "show-project"},
+	} {
+		fixtureExec(t, owner, trial.change)
+		expectAsk(trial.name, trial.want)
 	}
+	fixtureExec(t, owner, archiveListedProject, proposalRequestID)
+	expectAsk("a satisfied customer of a closed project", "")
+	fixtureExec(t, owner, `DELETE FROM portal_project_feedback`)
+	expectAsk("a closed project", "")
 }
 
 func TestOperatorOverviewDropsTasksWhenOperatorAccessEnds(t *testing.T) {

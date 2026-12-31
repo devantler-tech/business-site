@@ -107,6 +107,7 @@ type projectProgressPage struct {
 	Answerable          bool // the customer is asked to answer the newest status
 	TakenOver           bool // the order is for an application that already ran
 	MonthCheck          bool // the operator should ask whether everything works
+	ShowProject         bool // the operator should ask if we may show the project
 }
 
 type projectQueueStatus string
@@ -423,12 +424,14 @@ func (b *browser) loadOperatorProjectProgress(r *http.Request, p Principal, id s
 			page.LanguageURL += "&tab=delivery&part=1#review-delivery"
 		}
 	}
-	if progress.Handoff != nil && progress.Feedback == nil {
+	if progress.Handoff != nil {
 		monthChecks, err := b.foundation.readMonthChecks(ctx, p)
 		if err != nil {
 			return err
 		}
-		progress.MonthCheck = slices.Contains(monthChecks, id)
+		if i := slices.IndexFunc(monthChecks, func(check monthCheck) bool { return check.project == id }); i >= 0 {
+			progress.MonthCheck, progress.ShowProject = !monthChecks[i].works, monthChecks[i].works
+		}
 	}
 	progress.RepositoryEditable = page.Requests[0].Closed == nil
 	if progress.Website != nil && progress.Website.Address == "" && r.URL.Query().Get("website") != "edit" {
