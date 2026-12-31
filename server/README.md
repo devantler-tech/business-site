@@ -729,8 +729,8 @@ GOTOOLCHAIN=local go test -race -coverprofile=coverage-core.out -p=1 ./... -coun
 commerce_tests='^Test(Addon|ClientOrder|EarlyStart|Order|NewOrder|HostedOrder|SoftwareOrder|StandaloneOrder|StandaloneSoftware|LaunchStandaloneSoftware|MissingDeliveryWindow|HostedPaceChange|Pace)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-commerce.out -p=1 ./... -count=1 -timeout=90s -json -run "$commerce_tests" | tee test-commerce.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-payments.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Card|Checkout|MonthlyBilling|Paid|Subscription)' -skip '^TestCardPace' | tee test-payments.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(The[A-Z]|Code|Offer|Progress)' | tee test-projects.jsonl
-GOTOOLCHAIN=local go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestAn?[A-Z]' | tee test-statements.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-projects.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(Code|Offer|Progress)' | tee test-projects.jsonl
+GOTOOLCHAIN=local go test -race -coverprofile=coverage-statements.out -p=1 ./... -count=1 -timeout=90s -json -run '^Test(An?|The)[A-Z]' | tee test-statements.jsonl
 requests_appointments_tests='^Test(Appointment|CustomerAppointment|CustomerBooksAnAvailableIntroduction|CustomerRequest|Introduction|Request|ProjectRequest|Service)'
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-requests-appointments.out -p=1 ./... -count=1 -timeout=90s -json -run "$requests_appointments_tests" | tee test-requests-appointments.jsonl
 GOTOOLCHAIN=local go test -race -coverprofile=coverage-work.out -p=1 ./... -count=1 -timeout=90s -json -run '^TestWork(Approval|Eligibility|Funding|QueueRevision)' | tee test-work.jsonl
@@ -760,7 +760,7 @@ The Go database tests and explicit trial-host integration run independently of N
 The complete ordinary-suite evidence check uses the Node 26 version in
 [`.node-version`](../.node-version).
 The ordinary suite runs twenty-two complementary module-wide cohorts covering core,
-orders and Pace, payments, offers with project progress and code, tests named "A …", requests and appointments, work, work reviews, work leases, lease claims, suggestions, suggestion tasks, automatic suggestions, private access with customer websites, agreements and billing evidence, privacy retention,
+orders and Pace, payments, offers with project progress and code, tests named "A …" or "The …", requests and appointments, work, work reviews, work leases, lease claims, suggestions, suggestion tasks, automatic suggestions, private access with customer websites, agreements and billing evidence, privacy retention,
 operator, operator requests and offers, contact and migration, journeys, the identity broker and the project lifecycle.
 The compiled inventory includes examples and fuzz seeds and requires every test to
 pass exactly once. Each cohort retains its own atomic coverage profile.
@@ -780,9 +780,9 @@ from the same attempt.
 - `flows` checks orders with Pace, both tagged contact checks and `leases`. The latter runs
   all `TestWorkLease` tests outside `lease-claims`.
 - `billing` checks privacy retention with card changes to Pace, the broker with sign-in and membership boundaries, contact and migration.
-- `operator` checks operator flows, operator requests and offers, and tests named "A …".
-- `journeys` checks requests, services and appointments, offers with project progress and code
-  (including tests named "The …"), portal journeys, invitations and review delivery.
+- `operator` checks operator flows, operator requests and offers, and tests named "A …" or "The …".
+- `journeys` checks requests, services and appointments, offers with project progress and code,
+  portal journeys, invitations and review delivery.
 - `access` checks private access with customer websites, agreements with billing evidence and payments.
 - `orders` runs approvals, eligibility, funding and queue revisions in `work`
   and all `TestWorkReview` tests in `work-reviews`. It runs `lease-claims` for `TestWorkLease`
