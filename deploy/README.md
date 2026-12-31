@@ -120,6 +120,9 @@ and [the staging-hostname decision](../docs/adr/0020-public-staging-hostname.md)
 
 ## Portal settings and invitations
 
+[Workspace chat and announcements](../server/CHAT.md) use the existing protected settings file.
+The optional connection stays in memory. Its four production flags are independent of sign-in.
+
 The WebApp has no environment variables, so the portal reads its settings from
 one projected file selected with `--portal-settings-projection
 /run/webapp-inputs/portal-settings`. The file uses the same confinement as the
