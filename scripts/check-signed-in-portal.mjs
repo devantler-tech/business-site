@@ -963,7 +963,7 @@ async function acceptOffer(page, request) {
 }
 
 /** The customer asks for a website, and the page they come to names the new request. */
-async function sendRequest(page, lang, title, brief) {
+async function sendRequest(page, lang, title, brief, earlier = 0) {
   await page.goto(`${portal}/requests/new?lang=${lang}`);
   await page.selectOption("#request-product", "website");
   await page.fill("#request-title", title);
@@ -992,7 +992,7 @@ async function sendRequest(page, lang, title, brief) {
   assert.equal(retry.status(), 303, "retrying the same request did not return a receipt");
   assert.equal(page.url(), receipt.href, "retrying the same request changed its receipt");
   assert.equal((await page.goto(`${portal}/requests?lang=${lang}`)).status(), 200);
-  assert.equal(await page.locator(".request-history-row").count(), 1, "retrying created another request");
+  assert.equal(await page.locator(".request-history-row").count(), earlier + 1, "retrying created another request");
   return request;
 }
 
@@ -1210,12 +1210,17 @@ async function closedAccount(browser, { api, customers, operator }, restart) {
 const computer = { viewport: { width: 1280, height: 900 } };
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
+/** Nobody should have to scroll sideways. */
+async function fits(page, name) {
+  const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  assert.ok(wider <= 0, `"${name}" is ${wider} pixels wider than the screen`);
+}
+
 /** One page has to be in this language, have this heading, and fit the screen. */
 async function readable(page, lang, heading) {
   assert.equal(await page.locator("html").getAttribute("lang"), lang, `${page.url()} is in another language`);
   assert.equal((await page.locator("h1").innerText()).trim(), heading);
-  const wider = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  assert.ok(wider <= 0, `"${heading}" is ${wider} pixels wider than the screen`);
+  await fits(page, heading);
 }
 
 const signUpWords = {
@@ -1754,6 +1759,76 @@ async function cancelsRequest({ page, request }) {
   );
 }
 
+/** The operator corrects and closes a request, takes that back, and deletes it for good. An accepted offer is kept. */
+async function tidiesUp(office, { page, request: agreed }) {
+  const title = "A second website";
+  const request = await sendRequest(page, "en", title, "Only an idea so far.", 1);
+  const project = `${portal}/operator/requests/${request}?lang=en`;
+  const listed = async (state) => {
+    assert.equal((await office.goto(`${portal}/operator/requests?lang=en${state}`)).status(), 200);
+    return (await office.locator(`a[href*="/operator/requests/${request}"]`).count()) > 0;
+  };
+  const rename = async (name) => {
+    await office.goto(project);
+    await office.getByRole("link", { name: "Edit project", exact: true }).click();
+    await office.fill("#edit-title", name);
+    await press(office, "Save changes");
+    assert.ok((await ownView(page, request)).includes(name), "the customer does not see the corrected title");
+  };
+  for (const [screen, name] of [[phone, `${title} (corrected)`], [computer, title]]) {
+    await office.setViewportSize(screen.viewport);
+    for (const [address, controls] of [
+      ["/operator/requests?lang=en", ["New project"]],
+      [`/operator/requests/${request}?lang=en`, ["Edit project", "Close project"]],
+      ["/operator/customers?lang=en", ["New customer"]],
+      [`/operator/customers?lang=en&workspace=${workspaceOf(request)}`, ["Edit customer", "Close workspace"]],
+    ]) {
+      await office.goto(`${portal}${address}`);
+      await fits(office, address);
+      for (const control of controls) {
+        const found = office.locator("main").locator("a, button, summary").filter({ hasText: control }).first();
+        assert.ok(await found.isVisible(), `"${control}" is missing on ${address}`);
+      }
+    }
+    await rename(name);
+  }
+
+  await office.goto(project);
+  await press(office, "Close project");
+  assert.equal(await listed(""), false, "the closed project is still in the active list");
+  assert.equal(await listed("&state=closed"), true, "the closed project is not under Closed");
+  assert.ok((await ownView(page, request)).includes(title), "closing took the project away from the customer");
+  assert.equal(await page.getByText("This project is closed.", { exact: true }).count(), 1);
+  await office.goto(project);
+  await press(office, "Reopen project");
+  assert.equal(await listed(""), true, "the reopened project is not back in the active list");
+  step("On a phone and a computer, the operator finds where to create, edit and close projects and customers.");
+  step("The operator corrects a title, closes the project and reopens it. The customer keeps seeing their project.");
+
+  await office.goto(`${portal}/operator/requests/${agreed}?lang=en`);
+  assert.match(await office.locator("main").innerText(), /Deletion is on hold/);
+  assert.equal(await office.getByRole("button", { name: "Delete for good", exact: true }).count(), 0);
+  await office.goto(project);
+  await press(office, "Close project");
+  await office.goto(project);
+  await press(office, "Delete for good");
+  const review = office.locator("main");
+  assert.ok((await review.innerText()).includes(title), "the confirmation does not name the project");
+  assert.match(await review.innerText(), /This cannot be undone/);
+  assert.equal(await office.getByRole("button", { name: "Delete for good", exact: true }).isDisabled(), true);
+  await office.locator('input[name="confirm"]').check();
+  await press(office, "Delete for good");
+  assert.match(await review.innerText(), /Deleted/);
+  assert.equal((await office.goto(project)).status(), 404, "the operator can still open the deleted project");
+  assert.equal(await listed("&state=closed"), false, "the deleted project is still under Closed");
+  assert.equal((await page.goto(`${portal}/requests/${request}?lang=en`)).status(), 404);
+  assert.equal((await page.goto(`${portal}/requests?lang=en`)).status(), 200);
+  assert.ok(!(await page.locator("main").innerText()).includes(title), "the customer still sees the deleted project");
+  step(
+    "The operator deletes a closed request for good after confirming it. It's gone for the operator and the customer. A request with an accepted offer can't be deleted.",
+  );
+}
+
 /** Give this fictional order a billing period that has already started in the disposable database. */
 function startsBilling(request) {
   assert.match(request, /^[A-Z2-7]{26}$/);
@@ -2107,6 +2182,7 @@ async function strangers(browser, office, restart) {
   );
 
   await cancelsRequest(dan);
+  await tidiesUp(office, dan);
   const order = startsBilling(sara.request);
   await managesPace(sara, order);
   await asksForFeatures(office, sara, dan);
