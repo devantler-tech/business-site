@@ -58,9 +58,15 @@ func (s *Foundation) checkHostedDomains(ctx context.Context, check func(context.
 			if !s.hostedDomainReady(ctx) {
 				return ctx.Err()
 			}
-			if _, err := conn.Exec(ctx, `UPDATE portal_hosted_domains d SET checked_at=statement_timestamp(),state=$3,www_state=$4
+			// The email and the state commit together, and one saved domain gives one email.
+			if _, err := conn.Exec(ctx, `WITH saved AS (
+ UPDATE portal_hosted_domains d SET checked_at=statement_timestamp(),state=$3,www_state=$4
  FROM portal_orders o WHERE (d.request_id,d.client_id)=(o.request_id,o.client_id)
- AND (d.request_id,d.domain)=($1,$2) AND `+liveHostedProject, target.Request, target.Domain, state, www); err != nil {
+ AND (d.request_id,d.domain)=($1,$2) AND `+liveHostedProject+`
+ RETURNING d.request_id,d.revision,d.state,d.www_state)
+ INSERT INTO portal_progress_mails(request_id,event,kind)
+ SELECT request_id,-revision,'`+domainMailKind+`' FROM saved WHERE (state,www_state)=('works','works') AND $5
+ ON CONFLICT DO NOTHING`, target.Request, target.Domain, state, www, s.sender() != nil); err != nil {
 				return errTriageStorage
 			}
 		}

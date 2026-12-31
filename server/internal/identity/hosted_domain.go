@@ -65,6 +65,7 @@ func (s *Foundation) recordHostedDomain(ctx context.Context, p Principal, id, in
  SELECT o.request_id,o.client_id,$3 FROM portal_orders o
  WHERE (o.request_id,o.client_id)=($1,$2) AND `+liveHostedProject+`
  ON CONFLICT (request_id) DO UPDATE SET domain=excluded.domain,
+ revision=saved.revision+CASE WHEN saved.domain=excluded.domain THEN 0 ELSE 1 END,
  checked_at=CASE WHEN saved.domain=excluded.domain THEN saved.checked_at END,
  state=CASE WHEN saved.domain=excluded.domain THEN saved.state ELSE 'unchecked' END,
  www_state=CASE WHEN saved.domain=excluded.domain THEN saved.www_state ELSE 'unchecked' END
