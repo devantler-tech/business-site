@@ -1547,11 +1547,10 @@ func TestRequestPreferencesMigrationPreservesExistingRequests(t *testing.T) {
 	if err := CheckSchemaCurrent(t.Context(), b.pool); err == nil {
 		t.Fatal("the current runtime admitted a store without request preferences")
 	}
-	if err := Migrate(t.Context(), owner); err != nil {
+	// As in production, the migration also gives the web role its grants on the new tables.
+	if err := MigrateWithRuntimeRole(t.Context(), owner, "portal_runtime"); err != nil {
 		t.Fatal(err)
 	}
-	// Production's migration gives the web role its grants on the new tables as well.
-	fixtureExec(t, owner, `GRANT SELECT,INSERT ON portal_request_revisions TO portal_runtime`)
 	status, _, rerun := b.request("POST", "/portal/requests", form, b.site.URL)
 	if status != 303 || rerun.Get("Location") != headers.Get("Location") {
 		t.Fatalf("existing request lost after migration: %d", status)
