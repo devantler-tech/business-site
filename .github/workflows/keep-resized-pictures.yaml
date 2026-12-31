@@ -36,6 +36,7 @@ jobs:
         with:
           lookup-only: true
           # The folders and the key are those of test-production-runtime in ci.yaml. A test compares them.
+          # cspell:words vite
           path: &folders |
             node_modules/.cache/content-images
             web/node_modules/.cache/imagetools
