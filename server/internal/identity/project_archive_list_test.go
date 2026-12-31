@@ -99,14 +99,7 @@ func TestRetentionArchivedProjectHidesActivityButKeepsItsHistory(t *testing.T) {
 	r := newReport(t, false)
 	id := r.review(t, "Please fix the missing link.", "fix", "legal")
 	setEligibilityFlags(t, r.browserFixture, agentHistoryFlags())
-	read := func(request string) *agentActivity {
-		t.Helper()
-		a, err := r.svc.readAgentActivity(t.Context(), r.operator, "en", request)
-		if err != nil || a == nil {
-			t.Fatal("missing agent history", err)
-		}
-		return a
-	}
+	read := func(request string) *agentActivity { return r.history(t, request) }
 	list := func(closed bool) []projectRequest {
 		t.Helper()
 		items, err := r.svc.readTriage(t.Context(), r.operator, "", triageCursor{}, triageListQuery{ClosedOnly: closed})
