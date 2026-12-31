@@ -1,5 +1,7 @@
 package delivery
 
+// cspell:words Tiderne
+
 import (
 	"context"
 	"crypto/ed25519"
