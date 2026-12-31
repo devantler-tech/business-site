@@ -181,6 +181,9 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
 	if _, err := pool.Exec(ctx, deleteOldSignUps); err != nil {
 		return 0, errTriageStorage
 	}
+	if _, err := pool.Exec(ctx, deleteOldIntroductions, now.AddDate(0, -introductionMonths, 0)); err != nil {
+		return 0, errTriageStorage
+	}
 	// Before the clients: their history holds the last day of each sign-in.
 	if err := purgeReviewInvitations(ctx, pool); err != nil {
 		return 0, err

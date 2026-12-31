@@ -18,6 +18,8 @@ import (
 
 type projectAction struct {
 	ID, Name, Result string
+	CanDecline       bool   // it waits for an offer, and the customer can be emailed
+	Mail             string // how the email about declining it went, or empty
 	testRemains      bool
 }
 
@@ -130,6 +132,13 @@ func (b *browser) loadProjectActions(ctx context.Context, p Principal, page *tri
 	} else if err := b.foundation.pool.QueryRow(ctx, "SELECT public.portal_project_close_reason($1)", row.ID).Scan(&a.Result); err != nil {
 		return errTriageStorage
 	}
+	a.CanDecline = a.Result == "" && page.Customer != nil && b.foundation.sender() != nil
+	if a.Result == "reopen" {
+		var err error
+		if a.Mail, err = readProgressMailState(ctx, b.foundation.pool, row.ID, declineMailEvent); err != nil {
+			return err
+		}
+	}
 	page.ProjectAction = &a
 	if row.InboxClosed() {
 		items, fingerprint, err := b.inspectProjects(ctx, b.foundation.pool, p, []string{row.ID}, "")
@@ -174,7 +183,10 @@ func (b *browser) projectDecision(ctx context.Context, r *http.Request, actions 
 func (b *browser) archiveProjects(w http.ResponseWriter, r *http.Request) {
 	target := ""
 	status, result := b.operatorCall(r, "projects.archive", func(ctx context.Context, client string) ([]byte, error) {
-		actor, ids, action, err := b.projectDecision(ctx, r, "close", "reopen")
+		actor, ids, action, err := b.projectDecision(ctx, r, "close", "reopen", "decline")
+		if err == nil && action == "decline" && r.PostForm.Get("view") != "project" {
+			err = errOperatorInput
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -182,7 +194,7 @@ func (b *browser) archiveProjects(w http.ResponseWriter, r *http.Request) {
 		page.Title = page.Words("Project results", "Resultat for projekter")
 		done := projectDone{}
 		for _, id := range ids {
-			a, err := b.archiveProject(ctx, actor.principal, id, action == "reopen")
+			a, err := b.archiveProject(ctx, actor.principal, id, action)
 			if err != nil {
 				return nil, err
 			}
@@ -239,8 +251,14 @@ func projectSelection(r *http.Request) ([]string, string, bool) {
 	return ids, r.PostForm.Get("action"), r.PostForm.Get("view") != "project" || len(ids) == 1
 }
 
-func (b *browser) archiveProject(ctx context.Context, p Principal, id string, reopen bool) (projectAction, error) {
+// declineReady reports whether a project can be declined with an email to the customer.
+func (s *Foundation) declineReady(ctx context.Context) bool {
+	return s.sender() != nil && s.declineMailReady(ctx)
+}
+
+func (b *browser) archiveProject(ctx context.Context, p Principal, id, action string) (projectAction, error) {
 	a := projectAction{ID: id}
+	reopen, decline := action == "reopen", action == "decline"
 	tx, err := b.foundation.pool.Begin(ctx)
 	if err != nil {
 		return a, err
@@ -262,6 +280,16 @@ func (b *browser) archiveProject(ctx context.Context, p Principal, id string, re
 	if err != nil {
 		return a, err
 	}
+	if a.Result == "reopened" {
+		if err = b.foundation.cancelDeclineMail(ctx, tx, id); err != nil {
+			return a, err
+		}
+	}
+	if decline && a.Result == "closed" {
+		if err = b.declineProject(ctx, tx, id); err != nil {
+			return a, err
+		}
+	}
 	order := ""
 	if a.Result == "closed" {
 		if order, err = b.foundation.endTestOrder(ctx, tx, p, id); err != nil {
@@ -279,6 +307,22 @@ func (b *browser) archiveProject(ctx context.Context, p Principal, id string, re
 		a.testRemains = true
 	}
 	return a, nil
+}
+
+// declineProject tells the customer that we don't take the project. Closing it held the same
+// lock as an order and a shared offer, so neither can come between.
+func (b *browser) declineProject(ctx context.Context, tx pgx.Tx, id string) error {
+	var waits bool
+	if err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM portal_orders WHERE request_id=$1)
+ AND NOT EXISTS (SELECT 1 FROM (SELECT * FROM portal_proposal_visibility WHERE request_id=$1 ORDER BY event DESC LIMIT 1) v
+  WHERE v.action='share' AND NOT EXISTS (SELECT 1 FROM portal_proposal_declines d WHERE (d.request_id,d.visibility_event)=(v.request_id,v.event)))
+ AND NOT EXISTS (SELECT 1 FROM portal_internal_funding_workspaces i JOIN portal_requests q ON q.client_id=i.workspace_id WHERE q.id=$1)`, id).Scan(&waits); err != nil {
+		return errTriageStorage
+	}
+	if !waits || !b.foundation.declineReady(ctx) {
+		return errOperatorInput
+	}
+	return b.foundation.queueDeclineMail(ctx, tx, id)
 }
 
 // endTestOrder stops the hosting of a closed company test order. Nobody pays for one, so it needs
