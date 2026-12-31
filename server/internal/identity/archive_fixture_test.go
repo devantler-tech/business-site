@@ -13,7 +13,7 @@ func rewindArchives(t *testing.T, owner *pgxpool.Pool) {
  DROP TABLE public.portal_project_titles;
  DROP TRIGGER portal_revision_author ON public.portal_request_revisions;
  DROP FUNCTION public.portal_require_revision_author(),public.portal_project_inventory();
- ALTER FUNCTION public.portal_project_inventory_v164() RENAME TO portal_project_inventory;
+ ALTER FUNCTION public.portal_project_inventory_v165() RENAME TO portal_project_inventory;
  ALTER TABLE public.portal_request_revisions DROP COLUMN operator_incarnation, ALTER COLUMN client_incarnation SET NOT NULL`)
 	fixtureExec(t, owner, "DELETE FROM portal_schema_version WHERE version=$1 AND checksum=$2", len(beforeArchives())+3, migrationChecksum(editMigration()))
 	fixtureExec(t, owner, "DROP FUNCTION "+deletionCalls+","+strings.Join(deletionInternals, ","))

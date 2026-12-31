@@ -456,6 +456,9 @@ var hostedDomainsSchema string
 //go:embed hosted-domain-states.sql
 var hostedDomainStatesSchema string
 
+//go:embed hosted-domain-emails.sql
+var hostedDomainEmailsSchema string
+
 //go:embed application-details.sql
 var applicationDetailsSchema string
 
@@ -781,7 +784,7 @@ var runtimeGrants = []string{
 	"SELECT,INSERT ON portal_hosted_websites",
 	"UPDATE(address,revision,checked_at,result,failed_since,down,incident) ON portal_hosted_websites",
 	"SELECT,INSERT ON portal_hosted_domains",
-	"UPDATE(domain,checked_at,state,www_state) ON portal_hosted_domains",
+	"UPDATE(domain,revision,checked_at,state,www_state) ON portal_hosted_domains",
 	"SELECT,INSERT ON portal_news_sites",
 	"UPDATE(languages,website,shown_at,weekly_hours,hours_revision,other_days) ON portal_news_sites",
 	"SELECT,INSERT ON portal_website_materials",
@@ -941,7 +944,7 @@ var workLeaseFunctions = []string{
 // Cleanup helpers have the same privilege rules but do not participate
 // in lease eligibility. The queue checks only its actual read set.
 var ownerOnlyFunctions = slices.Concat(workLeaseFunctions, deletionInternals, []string{
-	"public.portal_project_inventory_v164()",
+	"public.portal_project_inventory_v165()",
 	"public.portal_require_revision_author()",
 })
 
@@ -1050,7 +1053,7 @@ func orderedMigrations() []string {
 
 func beforeArchives() []string {
 	return append(beforeDelivery(), deliveryMigration(), questionMigration(), cardCheckoutPreparationsSchema,
-		activityMigration(), agentNoticesSchema, hostedDomainStatesSchema)
+		activityMigration(), agentNoticesSchema, hostedDomainStatesSchema, hostedDomainEmailsSchema)
 }
 
 func beforeDelivery() []string {

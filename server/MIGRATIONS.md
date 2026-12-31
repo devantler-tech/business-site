@@ -1287,9 +1287,16 @@ latest check and one state for each name, with and without `www`. Existing domai
 The runtime may update these three columns beside `domain`. An older release ignores them, so it can
 run again without a change to the store.
 
-## v163 separates closing from ending service
+## v163 emails the customer when their domain works
 
-Apply after v162 on the portal database. Run the normal grant and runtime role
+Apply v163 after v162 and before deploying the runtime. Each saved domain gets a revision, and
+`portal_progress_mails` accepts one more kind of email, `domain-works`, with a negative event. Existing
+rows keep their event and kind. An older release has no text for that kind, so let its queued rows be
+sent or mark them `declined` before going back to one.
+
+## v164 separates closing from ending service
+
+Apply after v163 on the portal database. Run the normal grant and runtime role
 checks before starting the portal. The project and workspace archives
 start empty. Their dates do not start retention or end access. An operator
 can reopen a project without changing its order or a customer cancellation.
@@ -1310,7 +1317,7 @@ The same migration updates hosting, maintenance, purge and lease functions
 in place.
 
 If the job fails, correct the cause and repeat it. To roll the application
-back to v162, drain the new processes and deploy the previous runtime without running its
+back to v163, drain the new processes and deploy the previous runtime without running its
 migration job. Verify startup and grants before restoring traffic. Older
 readers ignore archives and cannot record new sandbox end confirmations.
 Keep the schema, grants, audit records and ledger intact.
@@ -1321,9 +1328,9 @@ The web role can read both archives. It can execute
 An upgrade must keep earlier checksums. Before rolling back, reopen any
 projects or customers that still need attention. Retain the audit log.
 
-## v164 deletes a closed project after confirmation
+## v165 deletes a closed project after confirmation
 
-Apply after v163. There is no data rewrite. Verify the migration owner and
+Apply after v164. There is no data rewrite. Verify the migration owner and
 runtime grants on the portal database. The web role calls `portal_project_delete_preview`
 for a read-only review. The write path calls `portal_project_delete_state`
 and `portal_delete_project` under lock. Only the owner can inspect the inventory, snapshot,
@@ -1346,9 +1353,9 @@ The review date is the earliest date to check retention. The operator action
 never deletes real financial records. The test checkout belongs to the
 company workspace. A project can be deleted there, but not the workspace.
 
-## v165 records edits by the operator
+## v166 records edits by the operator
 
-Apply after v164. Retain the old revisions. Each revision has one author.
+Apply after v165. Retain the old revisions. Each revision has one author.
 Only a call through the owner may set the operator on a revision. The web
 role can read project titles and call `portal_edit_project` and
 `portal_edit_workspace`. Both the job and the serving runtime check that

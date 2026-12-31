@@ -109,7 +109,7 @@ jobs:
           ORIGINAL_CI_RUN_ID: ${{ steps.admit.outputs.ci-run-id }}
           ORIGINAL_CI_RUN_ATTEMPT: ${{ steps.admit.outputs.ci-run-attempt }}
         run: bash scripts/verify-runtime-origin.sh
-      - name: Check main, the admitted attempt and the backup window again
+      - name: Check main and the admitted attempt again
         id: confirm
         env:
           GH_TOKEN: ${{ github.token }}

@@ -823,7 +823,13 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
 
 func rewindHostedDomainStatesFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, `ALTER TABLE public.portal_hosted_domains DROP COLUMN checked_at,DROP COLUMN state,DROP COLUMN www_state;
+	fixtureExec(t, owner, `ALTER TABLE public.portal_progress_mails DROP CONSTRAINT portal_progress_mails_kind_check;
+ ALTER TABLE public.portal_progress_mails ADD CONSTRAINT portal_progress_mails_event_check CHECK (event>=0),
+  ADD CONSTRAINT portal_progress_mails_kind_check CHECK (kind IN ('awaiting-input','ready-for-review','complete','partial')),
+  ADD CONSTRAINT portal_progress_mails_check CHECK ((event=0)=(kind IN ('complete','partial')));
+ ALTER TABLE public.portal_hosted_domains DROP COLUMN revision;
+ DELETE FROM portal_schema_version WHERE version=163;
+ ALTER TABLE public.portal_hosted_domains DROP COLUMN checked_at,DROP COLUMN state,DROP COLUMN www_state;
  DELETE FROM portal_schema_version WHERE version=162;`)
 }
 

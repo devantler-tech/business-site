@@ -281,7 +281,13 @@ updates it every five minutes and never runs on a page load:
 | works                                        | the website opens over HTTPS, also when one name redirects to the other     |
 
 The job only looks up the domain that the operator saved. A domain that isn't connected never counts as a website
-that is down. The email to the customer when both names work is a separate delivery step.
+that is down.
+
+When both names work, the customer gets one short email in their own language. It goes through the queue of the
+[emails about a project](BILLING.md#emails-about-a-project) and links to the page without naming the domain. A
+saved domain gives one email, also when it stops working and comes back. Saving another domain gives a new one, and so
+does going back to an earlier domain. A domain that was replaced before the email went out gives none. While domains
+are switched off, the email waits.
 
 ## News on a customer's website
 
