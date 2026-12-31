@@ -1422,9 +1422,10 @@ async function declinesOffer(office, customer) {
   assert.equal(await page.getByText("Proposal declined", { exact: true }).count(), 1);
   assert.equal(await page.getByRole("button", { name: "Review before accepting", exact: true }).count(), 0);
   const receipt = page.getByRole("link", { name: "Download your decline receipt", exact: true });
-  const receiptResponse = await page.request.get(new URL(await receipt.getAttribute("href"), portal).href);
-  assert.equal(receiptResponse.status(), 200);
-  const declineReceipt = await receiptResponse.json();
+  // Only Chromium uses the isolated front door configured by the host resolver rules.
+  const [download] = await Promise.all([page.waitForEvent("download"), receipt.click()]);
+  assert.equal(download.suggestedFilename(), "devantler-tech-proposal-decline.json");
+  const declineReceipt = JSON.parse(readFileSync(await download.path(), "utf8"));
   assert.equal(declineReceipt.reason, "price");
   assert.equal(declineReceipt.proposal_version, 1);
 
