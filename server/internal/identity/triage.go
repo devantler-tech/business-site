@@ -142,6 +142,10 @@ func (d projectRequest) InboxClosed() bool {
 	return d.Inbox.Archived || d.Closed != nil && !d.Ordered
 }
 
+func (d projectRequest) CanSelectClosed() bool {
+	return d.ProjectOrder == "" && d.InboxClosed()
+}
+
 func (d projectRequest) CanSelectProject() bool {
 	return d.ProjectOrder == "" && !d.InboxClosed()
 }
@@ -373,6 +377,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	// sees them then too. One order page shows its own emails.
 	if id == "" {
 		page.ProjectList = !b.agentView && p.viewer == nil
+		page.SelectClosed = page.ProjectList && filter.ClosedOnly && filter.Search == "" && slices.ContainsFunc(page.Requests, projectRequest.CanSelectClosed)
 		page.SelectProjects = page.ProjectList && slices.ContainsFunc(page.Requests, projectRequest.CanSelectProject)
 		if !filter.ClosedOnly {
 			if err := b.foundation.loadInboxAttention(r.Context(), p, &page); err != nil {
@@ -702,6 +707,12 @@ func (q triageListQuery) url(path, lang string) string {
 }
 
 type triagePageData struct {
+	SelectClosed   bool
+	Deletion       *workspaceDeletionProject
+	Review         []workspaceDeletionProject
+	Fingerprint    string
+	Deleted        bool
+	ManualRecovery bool
 	Results        []projectAction
 	ProjectAction  *projectAction
 	LastHostingDay string

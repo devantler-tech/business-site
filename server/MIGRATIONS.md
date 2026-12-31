@@ -1294,3 +1294,27 @@ The web role can read both archives. It can execute
 `portal_archive_workspace`. The owner alone calls `portal_cleanup_operator`.
 An upgrade must keep earlier checksums. Before rolling back, reopen any
 projects or customers that still need attention. Retain the audit log.
+
+## v163 deletes a closed project after confirmation
+
+Apply after v162. There is no data rewrite. Verify the migration owner and
+runtime grants on the portal database. The web role calls `portal_project_delete_state`
+and `portal_delete_project`. Only the owner can inspect the inventory, snapshot,
+bookkeeping date and service history directly. No new table grant is needed.
+
+Without the protected deletion journal, the portal checks and commits the
+same transaction. After commit it writes one structured server log entry per
+project. The only data field is the opaque request ID. This also applies when
+deleting a customer. Backups keep a copy for up to 21 days. If an older
+backup is ever restored, delete the project again. Use the IDs in the server
+log to find the affected projects before reopening the portal.
+
+With the journal connected, the portal records an intent before commit and
+confirms it afterwards. A failed intent rolls back the transaction. A missing
+confirmation holds recovery. Run the current recovery reader before opening
+a restored store. Older readers cannot read project records. A rollback must
+keep the recovery reader, log and migration history.
+
+The review date is the earliest date to check retention. The operator action
+never deletes real financial records. The test checkout belongs to the
+company workspace. A project can be deleted there, but not the workspace.

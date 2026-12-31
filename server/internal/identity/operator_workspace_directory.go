@@ -19,6 +19,9 @@ import (
 type closedCustomerWorkspace struct {
 	ID, Name, PurgeState string
 	At, RetentionStart   time.Time
+	Projects             []workspaceDeletionProject `db:"-"`
+	ProjectToken         string                     `db:"-"`
+	ManualRecovery       bool                       `db:"-"`
 }
 
 func (w closedCustomerWorkspace) ClosedDate() string {
@@ -208,7 +211,9 @@ func (b *browser) closedWorkspaces(ctx context.Context, workspace, search string
 	// successor event after a transfer) starts retention; use closure when
 	// this workspace never had a membership.
 	rows, err := b.foundation.pool.Query(ctx, `SELECT w.workspace_id,COALESCE(w.display_name,w.workspace_id),
- CASE WHEN w.access_ended THEN public.portal_workspace_purge_state(w.workspace_id) ELSE 'archived' END,
+ CASE WHEN NOT w.access_ended THEN 'archived'
+      WHEN public.portal_workspace_purge_state(w.workspace_id)='records' AND `+expiredWorkspaceQuotes+` THEN 'eligible'
+      ELSE public.portal_workspace_purge_state(w.workspace_id) END,
  w.closed_at,COALESCE(h.last_event,w.closed_at)
  FROM (SELECT i.id AS workspace_id,s.display_name,COALESCE(s.closed_at,a.archived_at) AS closed_at,
          s.closed_at IS NOT NULL AS access_ended

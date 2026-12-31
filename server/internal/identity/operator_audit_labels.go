@@ -158,6 +158,8 @@ var auditActions = map[string][2]string{
 	"projects.close":            {"Close project", "Luk projekt"},
 	"projects.reopen":           {"Reopen project", "Genåbn projekt"},
 	"projects.archive":          {"Manage projects", "Administrer projekter"},
+	"projects.delete":           {"Delete project", "Slet projekt"},
+	"projects.remove":           {"Review project deletion", "Tjek sletning af projekter"},
 	"workspaces.delete":         {"End workspace access", "Fjern adgang til arbejdsområde"},
 	"workspaces.list":           {"List workspaces", "Vis arbejdsområder"},
 	"workspaces.members.list":   {"View workspace members", "Se medlemmer af arbejdsområde"},

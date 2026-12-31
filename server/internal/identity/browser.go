@@ -555,6 +555,7 @@ func (b *browser) routes() (*routeTable, error) {
 		routes.handle(operatorAudience, route.method+" "+operatorAPIRoot+route.path, b.operatorAPI(route))
 	}
 	routes.handle(operatorAudience, "POST /portal/operator/requests/archive", b.archiveProjects)
+	routes.handle(operatorAudience, "POST /portal/operator/requests/delete", b.removeProjects)
 	routes.handle(operatorAudience, "GET /portal/operator/requests", b.triageList)
 	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}", b.triageDetail)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-periods", b.submitHostingPeriod)

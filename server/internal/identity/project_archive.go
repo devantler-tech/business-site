@@ -66,6 +66,13 @@ func (b *browser) loadProjectActions(ctx context.Context, p Principal, page *tri
 		return errTriageStorage
 	}
 	page.ProjectAction = &a
+	if row.InboxClosed() {
+		items, _, err := b.inspectProjects(ctx, b.foundation.pool, p, []string{row.ID}, "")
+		if err != nil || len(items) != 1 {
+			return errTriageStorage
+		}
+		page.Deletion = &items[0]
+	}
 	if page.Order != nil && page.Order.End != nil && page.Order.Withdrawn == nil {
 		last := page.Order.End.LastMonth
 		day := time.Date(last.Year(), last.Month()+1, 0, 0, 0, 0, 0, time.UTC)
@@ -110,6 +117,9 @@ func projectSelection(r *http.Request) ([]string, string, bool) {
 		return nil, "", false
 	}
 	for name, values := range r.PostForm {
+		if name == "confirm" && r.PostForm.Get("action") == "delete" && len(values) == 1 {
+			continue
+		}
 		if name != "project" && (len(values) != 1 || !slices.Contains([]string{"lang", "csrf_token", "action"}, name)) {
 			return nil, "", false
 		}

@@ -1,4 +1,5 @@
 <!doctype html>
+{{/* cspell:words projekter arbejdshistorik ordrer ansvarlige tilslutte loggen gendannelse */}}
 {{/* cspell:words genåbn genåbne blive arbejder hente */}}
 {{/* cspell:words oprettede løst rette mailen ligge retur beskeden indbakken hvilken hvem notér ordrebekræftelse fået logintjenesten vælge adgangskode oprettes derefter teksten afklaret administreret skift hverken loginkontoen */}}
 {{define "operator-invite-form"}}
@@ -533,10 +534,19 @@
   <h2 id="purge-workspace">{{if eq .Lang "da"}}Slet arbejdsområdet permanent{{else}}Delete workspace permanently{{end}}</h2>
   {{if eq .Purge.PurgeState "eligible"}}
   <p>{{if eq .Lang "da"}}Dette sletter arbejdsområdet, kontaktoplysninger, invitationer, forespørgsler og tilbud uden aftale. Handlingen kan ikke fortrydes. Loginkonti og revisionslog følger deres egne opbevaringsfrister.{{else}}This removes the workspace, contact details, invitations, requests and proposals without an agreement. Deletion is permanent. Sign-in accounts and audit records follow their own retention schedules.{{end}}</p>
+  {{if .Purge.Projects}}
+  <h3>{{if eq .Lang "da"}}Disse projekter slettes permanent{{else}}These projects will be deleted permanently{{end}}</h3>
+  <ul>{{range .Purge.Projects}}
+    <li><strong>{{.Name}}</strong>
+    {{.Summary $.Lang}}</li>
+  {{end}}</ul>
+  {{end}}
+  {{if .Purge.ManualRecovery}}{{template "project-backup-warning" .}}{{end}}
   <form class="operator-form" method="post" action="{{root}}/operator/customers/purge?lang={{.Lang}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{.Purge.ID}}">
     <input type="hidden" name="closed" value="{{.Purge.Closure}}">
+    {{if .Purge.ProjectToken}}<input type="hidden" name="projects" value="{{.Purge.ProjectToken}}">{{end}}
     <div>
       <label for="purge-reason">{{if eq .Lang "da"}}Årsag til sletning{{else}}Reason for deletion{{end}}</label>
       <select id="purge-reason" name="reason" required>

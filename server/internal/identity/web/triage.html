@@ -5,7 +5,7 @@
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content" id="main" tabindex="-1">
     {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}{{template `request-inbox-query` .}}">{{if .OfferFilter}}{{$.Words "Back to filtered requests" "Tilbage til resultater"}}{{else if .Search}}{{$.Words "Back to search results" "Tilbage til søgning"}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
-    {{if .Results}}{{template "project-results" .}}{{else if .Ending}}{{template "operator-ending" .}}{{else}}
+    {{if .Review}}{{template "delete-projects" .}}{{else if .Results}}{{template "project-results" .}}{{else if .Ending}}{{template "operator-ending" .}}{{else}}
     <div class="operator-heading">
       <div>
         <h1>{{.Title}}</h1>
@@ -646,7 +646,7 @@
   {{end}}</ul>
 </section>{{end}}<section aria-label="{{.Title}}">
 
-{{if .ProjectList -}}{{/* cspell:words søger Kunderne Genåbn */ -}}
+{{if .ProjectList -}}{{/* cspell:words søger Kunderne Genåbn vente Slettet */ -}}
 <nav class="operator-actions" aria-label="{{.Words `Projects` `Projekter`}}">
   <a class="client-task-link" href="{{template `request-inbox` .}}?lang={{.Lang}}"{{if not (or .ClosedOnly .Search)}} aria-current="page"{{end}}>{{.Words "Active" "Aktive"}}</a>
   <a class="client-task-link" href="{{template `request-inbox` .}}?lang={{.Lang}}&amp;state=closed"{{if and .ClosedOnly (not .Search)}} aria-current="page"{{end}}>{{.Words "Closed" "Lukkede"}}</a>
@@ -687,6 +687,7 @@
   <li>
     <div>
       {{if and $.SelectProjects .CanSelectProject}}<label><input type="checkbox" form="close-projects" name="project" value="{{.ID}}" aria-label="{{$.Words `Select` `Vælg`}} {{.Title}}"> {{$.Words "Select" "Vælg"}}</label>
+      {{else if and $.SelectClosed .CanSelectClosed}}<label><input type="checkbox" form="delete-projects" name="project" value="{{.ID}}" aria-label="{{$.Words `Select for deletion` `Vælg til sletning`}} {{.Title}}"> {{$.Words "Select" "Vælg"}}</label>
       {{end}}<a class="operator-inbox-title" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}">{{.Title}}</a>
       <p class="operator-inbox-workspace">
         {{- with .ProjectTitle}}<span>Pace · {{.}}</span>{{end}}
@@ -715,6 +716,11 @@
   <input type="hidden" name="lang" value="{{.Lang}}">
   <p>{{.Words "Customers won’t get an email." "Kunderne får ingen e-mail."}}</p>
   <button type="submit" name="action" value="close">{{.Words "Close selected projects" "Luk valgte projekter"}}</button>
+</form>{{end}}
+{{- if .SelectClosed}}<form id="delete-projects" method="post" action="{{root}}/operator/requests/delete">
+  <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+  <input type="hidden" name="lang" value="{{.Lang}}">
+  <button type="submit" name="action" value="review">{{.Words "Review selected projects for deletion" "Tjek valgte projekter før sletning"}}</button>
 </form>{{end}}{{else if and .FilterUnavailable (eq .OfferFilter `missing-delivery-window`)}}
 <p class="form-error" role="status">{{$.Words "We can’t check for missing delivery windows right now. Try again later." "Vi kan ikke vise tilbud uden leveringsfrist lige nu. Prøv igen senere."}}</p>
 {{else if .FilterUnavailable}}<p>{{$.Words "Delivery review is currently unavailable." "Du kan ikke gennemgå en levering lige nu."}}</p>
@@ -1232,6 +1238,17 @@
     {{else}}<button type="submit" class="operator-secondary" name="action" value="close">{{$.Words "Close project" "Luk projekt"}}</button>{{end}}
   </form>
   {{end}}
+  {{with $.Deletion}}
+    {{if eq .Reason "eligible"}}
+    <form method="post" class="operator-form" action="{{root}}/operator/requests/delete">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="lang" value="{{$.Lang}}">
+      <input type="hidden" name="project" value="{{.ID}}">
+      <button type="submit" class="operator-secondary" name="action" value="review">{{$.Words "Delete for good" "Slet permanent"}}</button>
+    </form>
+    {{else}}<p>{{$.Words "Deletion is on hold." "Sletning må vente."}} <a href="{{root}}{{.Link $.Lang}}">{{.Explanation $.Lang}}</a></p>{{end}}
+  {{else}}<p>{{$.Words "Close the project before deleting it." "Luk projektet, før du sletter det."}}</p>
+  {{end}}
   {{end}}
 </section>
 {{end -}}
@@ -1243,4 +1260,31 @@
     {{end}}</ul>
     <p><a href="{{root}}/operator/requests?lang={{.Lang}}">{{.Words "Active projects" "Aktive projekter"}}</a>
        <a href="{{root}}/operator/requests?lang={{.Lang}}&amp;state=closed">{{.Words "Closed projects" "Lukkede projekter"}}</a></p>
+{{end -}}
+
+{{define "project-backup-warning"}}{{/* cspell:words Sikkerhedskopier gendannet */}}
+  <p>{{.Words "Backups keep a copy for up to 21 days. If an older backup is ever restored, delete the project again." "Sikkerhedskopier gemmer en kopi i op til 21 dage. Hvis en ældre kopi bliver gendannet, skal projektet slettes igen."}}</p>
+{{end -}}
+
+{{define "delete-projects"}}
+  <h1>{{.Title}}</h1>
+  {{if not .Deleted}}<p>{{.Words "This cannot be undone. Check each project before you confirm." "Du kan ikke fortryde. Tjek hvert projekt, før du bekræfter."}}</p>{{end}}
+  <ul>{{range .Review}}
+    <li>{{if $.Deleted}}<strong>{{.Name}}</strong> · {{$.Words "Deleted" "Slettet"}}
+      {{else}}<a href="{{root}}{{.Link $.Lang}}">{{.Name}}</a>
+      {{if eq .Reason "eligible"}}<p>{{.Summary $.Lang}}</p>
+      {{else}}<p>{{.Explanation $.Lang}}</p>{{end}}{{end}}
+    </li>
+  {{end}}</ul>
+  {{if and .Fingerprint (not .Deleted)}}
+  {{if .ManualRecovery}}{{template "project-backup-warning" .}}{{end}}
+  <form method="post" class="operator-form" action="{{root}}/operator/requests/delete">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    {{range .Review}}<input type="hidden" name="project" value="{{.ID}}">{{end}}
+    <label><input type="checkbox" name="confirm" value="{{.Fingerprint}}" required> {{.Words "I want to delete everything listed above." "Jeg vil slette alt på listen."}}</label>
+    <button type="submit" name="action" value="delete">{{.Words "Delete for good" "Slet permanent"}}</button>
+  </form>
+  {{else if not .Deleted}}<p>{{.Words "Nothing was deleted. Select only projects that can be deleted." "Intet er slettet. Vælg kun projekter, der kan slettes."}}</p>{{end}}
+  <a href="{{root}}/operator/requests?lang={{.Lang}}&amp;state=closed">{{.Words "Back to closed projects" "Tilbage til lukkede projekter"}}</a>
 {{end -}}

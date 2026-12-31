@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -844,6 +845,7 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + requestReviewCalls,
 	"EXECUTE ON FUNCTION " + agentCalls,
 	"EXECUTE ON FUNCTION " + archiveCalls,
+	"EXECUTE ON FUNCTION " + deletionCalls,
 	"SELECT ON " + archiveTables,
 	"EXECUTE ON FUNCTION " + paceReleaseFunctions,
 	"EXECUTE ON FUNCTION " + orderWorkStartFunction,
@@ -930,6 +932,10 @@ var workLeaseFunctions = []string{
 	"public.portal_work_window_end(text,text,text,text,text,timestamptz,timestamptz)",
 	"public.portal_lock_work_slot(text,text,text,text)",
 }
+
+// Cleanup helpers have the same privilege rules but do not participate
+// in lease eligibility. The queue checks only its actual read set.
+var ownerOnlyFunctions = slices.Concat(workLeaseFunctions, deletionInternals)
 
 // errRuntimeRole hides which eligibility condition a named web role failed.
 var errRuntimeRole = errors.New("runtime role is not eligible")
@@ -1031,7 +1037,7 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(beforeArchives(), archiveMigration())
+	return append(beforeArchives(), archiveMigration(), projectDeletionSchema)
 }
 
 func beforeArchives() []string {
@@ -1134,7 +1140,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_guard_hosting_period_operator() FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + maintenanceCalls + "," + strings.Join(maintenanceFunctions, ",") + " FROM " + grantee,
-		"REVOKE ALL ON FUNCTION " + workQueueCalls + "," + strings.Join(workLeaseFunctions, ",") + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + workQueueCalls + "," + strings.Join(ownerOnlyFunctions, ",") + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceFundedTimeFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + workReadyReleaseFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectHandoffFunctions + " FROM " + grantee,
@@ -1145,6 +1151,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION " + requestReviewCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + agentCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + archiveCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + deletionCalls + " FROM " + grantee,
 		"REVOKE ALL ON " + archiveTables + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReleaseFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + orderWorkStartFunction + " FROM " + grantee,
