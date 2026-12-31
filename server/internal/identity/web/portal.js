@@ -279,6 +279,36 @@ if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {
   workspaceDialog.addEventListener('close', () => workspaceCreate.focus())
 }
 
+const memberRemovalDialog = document.querySelector('#remove-member-dialog')
+if (typeof memberRemovalDialog?.showModal === 'function') {
+  const memberSubject = memberRemovalDialog.querySelector('[name="subject"]')
+  const memberTarget = memberRemovalDialog.querySelector('[data-member-removal-target]')
+  const removeMember = memberRemovalDialog.querySelector('button[type="submit"]')
+  const keepMember = memberRemovalDialog.querySelector('[data-member-removal-cancel]')
+  let opener = null
+  for (const link of document.querySelectorAll('[data-member-removal]')) {
+    link.setAttribute('aria-haspopup', 'dialog')
+    link.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      event.preventDefault()
+      opener = link
+      memberSubject.value = link.dataset.memberRemoval
+      memberTarget.textContent = link.dataset.memberName
+      removeMember.disabled = false
+      memberRemovalDialog.showModal()
+      keepMember.focus()
+    })
+  }
+  keepMember.addEventListener('click', () => memberRemovalDialog.close())
+  memberRemovalDialog.addEventListener('close', () => {
+    memberSubject.value = ''
+    memberTarget.textContent = ''
+    removeMember.disabled = true
+    opener?.focus()
+    opener = null
+  })
+}
+
 // Show at once that a form is on its way, and send it only once.
 for (const form of document.querySelectorAll('form')) {
   let sending = null
