@@ -50,7 +50,7 @@ func TestApprovedDeliveryRecordFromOperatorToSigner(t *testing.T) {
 		"rollout":"production","deployer":"fictional-release"}]`); err != nil {
 		t.Fatal(err)
 	}
-	worker := newWorkerPolicyFixture(t, "fixture-worker", workerClaimAction)
+	worker := newWorkerPolicyFixture(t, "fixture-worker", workerClaimAction, workerAskAction)
 	signer := newWorkerPolicyFixture(t, "fixture-signer", deliveryRecordReadAction)
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	if err := q.svc.LinkWorkerPolicy(workerFixtureJSON(t, []workerPolicyEntry{worker.entry, signer.entry}), hex.EncodeToString(key.Public().(ed25519.PublicKey))); err != nil {
