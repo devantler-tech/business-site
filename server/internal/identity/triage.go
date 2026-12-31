@@ -318,7 +318,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		b.render(w, r, 400, "triage-invalid", "", "")
 		return
 	}
-	if !b.agentView && p.viewer == nil && (id != "" || filter.ClosedOnly) && len(q["delete"]) <= triagePageSize {
+	if !b.agentView && p.viewer == nil && (id != "" || filter.ClosedOnly || filter.Search != "") && len(q["delete"]) <= triagePageSize {
 		filter.DeleteProjects = slices.DeleteFunc(slices.Clone(q["delete"]), func(item string) bool { return !opaqueRequestID.MatchString(item) })
 	}
 	if id != "" {

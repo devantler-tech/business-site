@@ -268,7 +268,7 @@ func (b *browser) archiveProject(ctx context.Context, p Principal, id string, re
 			return a, err
 		}
 	}
-	if !b.foundation.triageReady(ctx) || !b.operatorMutationAllowed(ctx, tx) {
+	if !b.foundation.triageReady(ctx) || order != "" && !b.foundation.internalOrderingReady(ctx) || !b.operatorMutationAllowed(ctx, tx) {
 		return a, ErrDenied
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -284,16 +284,22 @@ func (b *browser) archiveProject(ctx context.Context, p Principal, id string, re
 // endTestOrder stops the hosting of a closed company test order. Nobody pays for one, so it needs
 // no notice and sends no email. It returns the order whose test subscription then has to end.
 func (s *Foundation) endTestOrder(ctx context.Context, tx pgx.Tx, p Principal, id string) (string, error) {
-	last := s.clientLastBilledMonth(projectOrder{CompanyTestCheckout: true})
-	if _, err := tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
- SELECT o.id,$2,'operator',$3,$4 FROM portal_orders o WHERE o.request_id=$1 AND o.company_test_checkout AND o.monthly_minor>0
- AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) ON CONFLICT(order_id) DO NOTHING`, id, last, p.issuer, p.subject); err != nil {
-		return "", errTriageStorage
-	}
 	var order string
 	err := tx.QueryRow(ctx, `SELECT id FROM portal_orders WHERE request_id=$1 AND company_test_checkout`, id).Scan(&order)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}
-	return order, err
+	if err != nil {
+		return "", errTriageStorage
+	}
+	if !s.internalOrderingReady(ctx) {
+		return "", ErrDenied
+	}
+	last := s.clientLastBilledMonth(projectOrder{CompanyTestCheckout: true})
+	if _, err = tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT o.id,$2,'operator',$3,$4 FROM portal_orders o WHERE o.id=$1 AND o.monthly_minor>0
+ AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id) ON CONFLICT(order_id) DO NOTHING`, order, last, p.issuer, p.subject); err != nil {
+		return "", errTriageStorage
+	}
+	return order, nil
 }

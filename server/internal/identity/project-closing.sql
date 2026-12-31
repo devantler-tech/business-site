@@ -1,8 +1,10 @@
 -- Money that was paid, returned or disputed stays for bookkeeping. So does an
--- invoice from outside the portal, which cannot tell whether it was paid.
+-- invoice that was issued and then closed or credited: part of it may have been
+-- paid. An invoice from outside the portal cannot tell whether it was paid.
 CREATE FUNCTION public.portal_project_paid(items text[], purchases text[]) RETURNS boolean
 LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
- SELECT EXISTS (SELECT 1 FROM public.portal_order_charges WHERE order_id=ANY(purchases) AND state='settled')
+ SELECT EXISTS (SELECT 1 FROM public.portal_order_charges WHERE order_id=ANY(purchases)
+     AND (state='settled' OR void_at IS NOT NULL))
    OR EXISTS (SELECT 1 FROM public.portal_card_money WHERE order_id=ANY(purchases))
    OR EXISTS (SELECT 1 FROM public.portal_card_refund_observations WHERE order_id=ANY(purchases))
    OR EXISTS (SELECT 1 FROM public.portal_charge_reversals WHERE order_id=ANY(purchases))

@@ -5,9 +5,7 @@
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content" id="main" tabindex="-1">
     {{if .Detail}}<a class="operator-request-back" href="{{template `request-inbox` .}}{{template `request-inbox-query` .}}">{{if .OfferFilter}}{{$.Words "Back to filtered requests" "Tilbage til resultater"}}{{else if .Search}}{{$.Words "Back to search results" "Tilbage til søgning"}}{{else if eq .Lang `da`}}Tilbage til forespørgsler{{else}}Back to requests{{end}}</a>{{end}}
-    {{if .ProjectDone.Action}}<p class="form-saved" role="status">{{.ProjectDone.Message .Lang}}</p>{{end}}
-    {{if .Review}}{{template "delete-projects" .}}{{end}}
-    {{if .NewProject}}{{template "project-customer" .}}{{else if .Results}}{{template "project-results" .}}{{else if .Ending}}{{template "operator-ending" .}}{{else}}
+    {{if .ProjectDone.Action}}<p class="form-saved" role="status">{{.ProjectDone.Message .Lang}}</p>{{end}}{{if .Review}}{{template "delete-projects" .}}{{end}}{{if .NewProject}}{{template "project-customer" .}}{{else if .Results}}{{template "project-results" .}}{{else if .Ending}}{{template "operator-ending" .}}{{else}}
     <div class="operator-heading">
       <div>
         <h1>{{.Title}}</h1>
@@ -729,19 +727,19 @@
       {{end}}<strong>{{if .Inbox.ReviewDelivery -}}
         <a class="operator-inbox-review" aria-label="{{$.Words `Review delivery for ` `Gennemgå leveringen for `}}{{.Title}}" href="{{template `request-inbox` $}}/{{.ID}}{{template `request-inbox-query` $}}#review-delivery">{{$.Words "Review delivery" "Gennemgå leveringen"}}</a>
       {{- else}}{{.Inbox.Label $.Lang}}{{end}}</strong>
-      {{template "request-submitted-time" .Submitted}}
-      {{if and $.ProjectList .CanSelectClosed}}<a href="{{template `request-inbox` $}}{{template `request-inbox-query` $}}&amp;delete={{.ID}}" class="operator-danger-link" data-delete-link="{{.ID}}" aria-label="{{$.Words `Delete` `Slet`}} {{.Title}}">{{$.Words "Delete" "Slet"}}</a>{{end}}
+      {{template "request-submitted-time" .Submitted}}{{if and $.ProjectList .CanSelectClosed}}
+      <a href="{{template `request-inbox` $}}{{template `request-inbox-query` $}}&amp;delete={{.ID}}" class="operator-danger-link" data-delete-link="{{.ID}}" aria-label="{{$.Words `Delete` `Slet`}} {{.Title}}">{{$.Words "Delete" "Slet"}}</a>{{end}}
     </div>
   </li>
   {{end}}
 </ul>
-{{if .SelectProjects}}<form class="operator-detail-bar" id="close-projects" data-selection method="post" action="{{root}}/operator/requests/archive">
+{{if .SelectProjects}}<form class="operator-detail-bar" id="close-projects" method="post" action="{{root}}/operator/requests/archive" data-selection>
   <input type="hidden" name="csrf_token" value="{{.CSRF}}">
   {{template "project-return" .}}
   <p>{{.Words "Customers won’t get an email." "Kunderne får ingen e-mail."}}</p>
   <button type="submit" name="action" value="close">{{.Words "Close selected projects" "Luk valgte projekter"}}</button>
 </form>{{end}}
-{{- if .SelectClosed}}<form class="operator-detail-bar" id="delete-projects" data-selection method="get" action="{{root}}/operator/requests">
+{{- if .SelectClosed}}<form class="operator-detail-bar" id="delete-projects" method="get" action="{{root}}/operator/requests" data-selection>
   <input type="hidden" name="lang" value="{{.Lang}}">
   <input type="hidden" name="state" value="closed">
   {{if .OfferFilter}}<input type="hidden" name="offer" value="{{.OfferFilter}}">{{end}}

@@ -33,6 +33,13 @@ func TestRetentionProjectCloseEndsTestOrder(t *testing.T) {
 	}
 	mails := count()
 	expectText(t, mustPage(t, b, archiveProjectPage+"?lang=en"), "Closing it also ends its hosting and test subscription.")
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-internal-ordering"), []any{true, true, true, true, true, true, false})
+	status, _, _ := b.request(http.MethodPost, archivePath, url.Values{"lang": {"en"}, "csrf_token": {csrf}, "project": {proposalRequestID}, "action": {"close"}}, b.site.URL)
+	if status < http.StatusBadRequest {
+		t.Fatal("a paused order changed", status)
+	}
+	assertCloseReason(t, b, "")
+	internalOrderFlags(t, b, false)
 	// Stripe's test mode is not connected here, which must not keep the project open.
 	expectText(t, changeArchive(t, b, csrf, "close", proposalRequestID), "Project closed.", "did not confirm that the test subscription ended")
 	var ends int
@@ -47,7 +54,7 @@ func TestRetentionProjectCloseEndsTestOrder(t *testing.T) {
 }
 
 // The operator types the name, and returns to the page they came from.
-func TestRetentionProjectDeletionDialog(t *testing.T) {
+func TestConsentProjectDeletionDialog(t *testing.T) {
 	b := newBrowserFixture(t)
 	b.svc.customerDeletionJournal = &testProjectJournal{}
 	form := reviewedDeletion(t, b, proposalRequestID)
@@ -69,8 +76,24 @@ func TestRetentionProjectDeletionDialog(t *testing.T) {
 	expectText(t, mustPage(t, b, want), "Project deleted.")
 }
 
+// A search also finds closed projects. Their deletion asks on that same list.
+func TestOperatorInboxSearchAsksBeforeDeletion(t *testing.T) {
+	b := newBrowserFixture(t)
+	b.svc.customerDeletionJournal = &testProjectJournal{}
+	reviewedDeletion(t, b, proposalRequestID)
+	const search = "/portal/operator/requests?lang=en&q=orchard"
+	question := search + "&delete=" + proposalRequestID
+	expectText(t, mustPage(t, b, search), strings.ReplaceAll(question, "&", "&amp;"))
+	form := deletionForm(t, mustPage(t, b, question))
+	form.Set("name", "Private orchard")
+	status, _, header := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL)
+	if want := search + "&done=deleted&count=1"; status != http.StatusSeeOther || header.Get("Location") != want {
+		t.Fatalf("deletion %d to %q, want %q", status, header.Get("Location"), want)
+	}
+}
+
 // Closing, reopening and deleting on the project's own page return to that page while it exists.
-func TestRetentionProjectActionsReturnToThePage(t *testing.T) {
+func TestOperatorInboxActionsReturnToThePage(t *testing.T) {
 	b := newBrowserFixture(t)
 	b.svc.customerDeletionJournal = &testProjectJournal{}
 	triageFlags(t, b, true, true, true)

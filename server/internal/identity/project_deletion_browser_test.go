@@ -14,7 +14,7 @@ import (
 
 const deleteProjectPath = "/portal/operator/requests/delete"
 
-func TestWorkReviewProjectDeletionOneDecision(t *testing.T) {
+func TestOperatorInboxProjectDeletionOneDecision(t *testing.T) {
 	b := newBrowserFixture(t)
 	triageFlags(t, b, true, true, true)
 	triageSignIn(t, b, "archivist", "operator-workspace", "operator")
@@ -100,7 +100,7 @@ func TestWorkReviewProjectDeletionOneDecision(t *testing.T) {
 	}
 }
 
-func TestWorkReviewProjectDeletionOnlyOperator(t *testing.T) {
+func TestOperatorInboxProjectDeletionOnlyOperator(t *testing.T) {
 	b := billingFixture(t)
 	fundFixtureOrder(t)
 	b.svc.customerDeletionJournal = &testProjectJournal{}
@@ -122,7 +122,7 @@ func TestWorkReviewProjectDeletionOnlyOperator(t *testing.T) {
 }
 
 // cspell:words projekterne
-func TestRetentionProjectDeletionWithoutJournal(t *testing.T) {
+func TestConsentProjectDeletionWithoutJournal(t *testing.T) {
 	for _, batch := range []struct {
 		lang string
 		ids  []string

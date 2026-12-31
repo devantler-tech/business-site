@@ -267,6 +267,27 @@ if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {
   workspaceDialog.addEventListener('close', () => workspaceCreate.focus())
 }
 
+// Show at once that a form is on its way, and send it only once.
+for (const form of document.querySelectorAll('form')) {
+  let sending = null
+  const refreshSending = () => {
+    if (sending) sending.ariaBusy = null
+    sending = null
+  }
+  form.addEventListener('submit', (event) => {
+    if (event.defaultPrevented || !event.submitter) return
+    if (sending) {
+      event.preventDefault()
+      return
+    }
+    sending = event.submitter
+    sending.ariaBusy = 'true'
+    // A download leaves the page open.
+    window.setTimeout(refreshSending, 8000)
+  })
+  window.addEventListener('pageshow', refreshSending)
+}
+
 // The server shows the question on the same page. Without JavaScript it is an ordinary form.
 const deleteDialog = document.querySelector('[data-delete-dialog]')
 if (typeof deleteDialog?.showModal === 'function') {

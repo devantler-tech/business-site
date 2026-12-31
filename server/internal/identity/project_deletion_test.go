@@ -339,6 +339,11 @@ func TestWorkLeaseStorageProjectDeletionUnpaidOrder(t *testing.T) {
 		fixtureExec(t, tx, settleAgreement)
 		deletionState(t, p, tx, "records")
 	})
+	// An invoice that was credited may have been paid in part first.
+	trial(t, owner, func(tx pgx.Tx) {
+		fixtureExec(t, tx, `UPDATE portal_order_charges SET state='held',provider_ref='FICTIONAL',void_at=clock_timestamp()`)
+		deletionState(t, p, tx, "records")
+	})
 	token := deletionState(t, p, b.pool, "eligible")
 	if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error { return p.delete(t.Context(), tx, token) }); err != nil {
 		t.Fatal(err)
