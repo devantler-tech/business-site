@@ -1829,13 +1829,15 @@ async function tidiesUp(office, { page, request: agreed }) {
     assert.equal(await remove.isDisabled(), true, "a different name allows the deletion");
     await review.getByRole("link", { name: "Cancel", exact: true }).click();
     await review.waitFor({ state: "hidden" });
-    assert.equal(office.url(), list, "cancelling led away from the list");
+    // The browser reports the closed dialog before the address follows.
+    await office.waitForURL((url) => url.href === list);
     assert.equal(await ask.evaluate((link) => link === document.activeElement), true, "cancelling lost the place in the list");
   }
   await office.goto(project);
   await office.getByRole("link", { name: "Delete project", exact: true }).click();
   await review.getByRole("textbox").fill(title);
-  await Promise.all([office.waitForEvent("load"), remove.click()]);
+  await remove.click();
+  await office.waitForURL((url) => url.searchParams.get("done") === "deleted");
   assert.equal(await office.getByRole("status").getByText("Project deleted.").isVisible(), true);
   assert.equal((await office.goto(project)).status(), 404, "the operator can still open the deleted project");
   assert.equal(await listed("&state=closed"), false, "the deleted project is still under Closed");
