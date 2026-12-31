@@ -1024,7 +1024,7 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 			target.Fragment == "audit-events" && ids[target.Fragment] != nil
 		call := target.Path == chatPath && target.Fragment == "message" && target.Query().Get("call") == "1"
 		post := target.Path == announcementsPath && target.Fragment == "post-"+linkPostID
-		if method != http.MethodGet || target.RawFragment != "" || !(audit || call || post) {
+		if method != http.MethodGet || target.RawFragment != "" || (!audit && !call && !post) {
 			return errors.New("invalid private fragment target")
 		}
 		// The browser uses this heading locally and sends only the route and query.

@@ -45,7 +45,7 @@ func TestAnnouncements(t *testing.T) {
 					case "other team":
 						ch.Team = c.Owner
 					case "redirect":
-						http.Redirect(w, r, "/other", 302)
+						http.Redirect(w, r, "/other", http.StatusFound)
 						return
 					}
 					_ = json.NewEncoder(w).Encode(ch)
