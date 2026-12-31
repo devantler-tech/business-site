@@ -550,7 +550,7 @@
 {{else if and (not .CanEditOffer) (not .OfferClosed)}}<p>{{$.Words "History is full at 50 versions. No earlier draft has changed." "Historikken er fuld med 50 versioner. Intet tidligere udkast er ændret."}}</p>{{end}}
 {{- with (index .Requests 0).DeclinedVersions}}
 <p><strong>{{$.Words "Offers declined by the customer" "Tilbud afvist af kunden"}}</strong></p>
-<ul>{{range .}}<li>Version {{.}}</li>{{end}}</ul>
+<ul>{{range .}}<li>Version {{.}}{{with index $.DeclineReasons .}} · {{.}}{{end}}</li>{{end}}</ul>
 {{- end}}
 <h2>{{$.Words "Offer" "Tilbud"}}</h2>
 {{if and .AcceptanceEnabled $decision}}
@@ -763,6 +763,12 @@
 {{else if .ClosedOnly}}<p>{{$.Words "No closed projects." "Ingen lukkede projekter."}}</p>
 {{else}}<p>{{$.Words "No project requests yet. New requests appear here when an invited client submits one." "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."}}</p>{{end}}
 {{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{$.Words "Next requests" "Næste forespørgsler"}}</a>{{end}}
+{{if .DeclineFeedback}}{{/* cspell:words grunde afviste */}}
+<details id="proposal-decline-counts"><summary>{{.Words "Reasons for declining offers in the last 12 months" "Grunde til afviste tilbud de seneste 12 måneder"}}</summary>
+{{with .DeclineCounts}}<dl>{{range .}}<dt>{{.Label $.Lang}}</dt><dd>{{.Count}}</dd>{{end}}</dl>
+{{else}}<p>{{.Words "No answers recorded." "Ingen svar registreret."}}</p>{{end}}
+</details>
+{{end}}
 {{- with .AskedKinds}}
 <details id="asked-kinds"><summary>{{$.Words "Questions about something we don’t build yet" "Spørgsmål om noget, vi ikke bygger endnu"}}</summary>
   <p>{{$.Words "Count a question that came by email or the contact form. We save only the kind and the time, not who asked. If it is a request on the list, open it and choose the kind there." "Tæl et spørgsmål, der kom på e-mail eller i kontaktformularen. Vi gemmer kun typen og tidspunktet, ikke hvem der spurgte. Er det en forespørgsel på listen, så åbn den og vælg typen dér."}}</p>

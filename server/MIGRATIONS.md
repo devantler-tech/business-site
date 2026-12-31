@@ -1489,3 +1489,11 @@ also removes its row, both for an early deletion and at the end of the retention
 time. The migration asks nobody anything: the question follows
 `portal-customer-introduction`, which is off. Rerun the grant job, and check that
 startup refuses a missing grant and an extra one. An older runtime ignores the table.
+
+## v175 stores an optional reason with a declined offer
+
+Apply after v174 on the portal database. Existing declines and inserts from an
+older runtime leave `portal_proposal_declines.reason` empty. The column accepts
+one of five reason codes. Deleting a decline also removes its reason. The
+runtime keeps its existing SELECT and INSERT access. Retain the column and the
+migration ledger when returning to an older runtime.

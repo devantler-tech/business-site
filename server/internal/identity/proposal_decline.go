@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Foundation) declineProposal(ctx context.Context, p Principal, id, key string, check workResponseCheck) error {
+func (s *Foundation) declineProposal(ctx context.Context, p Principal, id, key, reason string, check workResponseCheck) error {
 	tx, client, viewer, err := s.beginClientServiceRequest(ctx, p, id, s.acceptanceReady)
 	if err != nil {
 		return err
@@ -34,10 +34,10 @@ func (s *Foundation) declineProposal(ctx context.Context, p Principal, id, key s
 	if err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO portal_proposal_declines(request_id,client_id,proposal_version,visibility_event,content_hash,context_key,client_incarnation)
- SELECT $1,$2,$3,$4,$5,$6,$7::uuid
+	tag, err := tx.Exec(ctx, `INSERT INTO portal_proposal_declines(request_id,client_id,proposal_version,visibility_event,content_hash,context_key,client_incarnation,reason)
+ SELECT $1,$2,$3,$4,$5,$6,$7::uuid,NULLIF($8,'')
  WHERE NOT EXISTS (SELECT 1 FROM portal_proposal_acceptances WHERE request_id=$1 AND client_id=$2 AND proposal_version=$3)`,
-		id, client, review.Proposal.Version, review.Event, review.Hash, key, viewer.Incarnation)
+		id, client, review.Proposal.Version, review.Event, review.Hash, key, viewer.Incarnation, reason)
 	if err != nil {
 		return errTriageStorage
 	}
@@ -48,12 +48,17 @@ func (s *Foundation) declineProposal(ctx context.Context, p Principal, id, key s
 }
 
 func (b *browser) confirmProposalDecline(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel, decision, ok := b.beginProposalDecision(w, r, b.declineError)
+	ctx, cancel, decision, ok := b.beginProposalDecision(w, r, b.declineError, "reason")
 	defer cancel()
 	if !ok {
 		return
 	}
-	err := b.foundation.declineProposal(ctx, decision.principal, r.PathValue("id"), decision.key, decision.check)
+	reason := r.PostForm.Get("reason")
+	if !validProposalDeclineReason(reason) {
+		b.declineError(w, r, http.StatusBadRequest)
+		return
+	}
+	err := b.foundation.declineProposal(ctx, decision.principal, r.PathValue("id"), decision.key, reason, decision.check)
 	b.decisionResult(w, r, err, func() { b.declineError(w, r, http.StatusConflict) })
 }
 

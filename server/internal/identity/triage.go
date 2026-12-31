@@ -603,7 +603,13 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		}
 	}
 	domainEnabled := page.Order != nil && p.viewer == nil && b.foundation.hostedDomainReady(r.Context())
-	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 ||
+	if id != "" && page.AcceptanceEnabled || id == "" && unfiltered && filter.Cursor == "" {
+		if err := b.loadProposalDeclineFeedback(r, &page, id); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
+	if hostingEnabled || domainEnabled || page.DeclineFeedback || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 ||
 		len(page.Deliveries) > 0 || len(page.Questions.Rows) > 0 || len(page.InboxStops) > 0 || page.Suggestions.Visible() || page.Applications.Choices ||
 		page.Detail && b.foundation.canAnswerWork(p) && b.foundation.workQueueReady(r.Context()) {
 		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled)
@@ -796,6 +802,9 @@ type triagePageData struct {
 	Applications      applicationAttention // on the request list
 	AskedKinds        []askedKindCount
 	QuestionKey       string // counts one question once
+	DeclineFeedback   bool
+	DeclineReasons    map[int32]string
+	DeclineCounts     []proposalDeclineCount
 
 	Progress             projectProgressPage
 	HostedDomain         *hostedDomain // nil when the operator cannot set a domain

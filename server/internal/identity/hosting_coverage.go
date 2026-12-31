@@ -107,6 +107,7 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		return
 	}
 	if (page.AcceptanceEnabled && !b.foundation.acceptanceReady(ctx)) ||
+		(page.DeclineFeedback && (!b.foundation.acceptanceReady(ctx) || !b.foundation.triageReady(ctx))) ||
 		(len(page.Deliveries) > 0 && (!b.foundation.deliveryReady(ctx) || !b.foundation.triageReady(ctx))) ||
 		(len(page.Questions.Rows) > 0 && (!b.foundation.questionsReady(ctx) || !b.foundation.triageReady(ctx))) ||
 		(page.Suggestions.Visible() && (!b.foundation.suggestionsReady(ctx) || !b.foundation.triageReady(ctx))) ||

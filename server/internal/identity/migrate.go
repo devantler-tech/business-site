@@ -433,6 +433,9 @@ var websiteMaterialsPhotosSchema string
 //go:embed customer-introductions.sql
 var customerIntroductionsSchema string
 
+//go:embed proposal-decline-reasons.sql
+var proposalDeclineReasonsSchema string
+
 const replaceOperatorMailConstraint = "ALTER TABLE public.portal_operator_mails"
 
 func priorOperatorMailConstraint() string {
@@ -1074,7 +1077,8 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration(), technicalHoldTimingMigration(), customerIntroductionsSchema)
+	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration(),
+		technicalHoldTimingMigration(), customerIntroductionsSchema, proposalDeclineReasonsSchema)
 }
 
 // SuggestionVersionsReady checks that suggestions follow the version that shows customers their stored content.

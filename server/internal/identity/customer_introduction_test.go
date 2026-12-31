@@ -21,7 +21,8 @@ func customerIntroductionFlags(t *testing.T, b *browserFixture, setting any) {
 
 func rewindCustomerIntroductionsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, "DROP TABLE public.portal_customer_introductions; DELETE FROM portal_schema_version WHERE version>=174;")
+	rewindProposalDeclineReasonsFixture(t, owner)
+	fixtureExec(t, owner, "DROP TABLE public.portal_customer_introductions; DELETE FROM portal_schema_version WHERE version=174;")
 }
 
 func introductionFixture(t *testing.T, setting any) *browserFixture {
