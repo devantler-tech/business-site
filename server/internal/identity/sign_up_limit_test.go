@@ -100,8 +100,8 @@ func TestNewCustomerReadsWhyARequestWasRefused(t *testing.T) {
 		form := requestForm(t, b)
 		form.Set("lang", lang)
 		status, page, _ := b.request(http.MethodPost, "/portal/requests", form, b.site.URL)
-		if status != http.StatusConflict || !strings.Contains(page, want) || !strings.Contains(page, form.Get("brief")) {
-			t.Errorf("%s: %d, and the page doesn't explain it or lost the text", lang, status)
+		if status != http.StatusConflict || !strings.Contains(page, want) || !strings.Contains(page, form.Get("brief")) || !strings.Contains(page, `data-unsaved="true"`) {
+			t.Errorf("%s: %d, and the page doesn't explain it, lost the text or doesn't say it is unsaved", lang, status)
 		}
 	}
 }

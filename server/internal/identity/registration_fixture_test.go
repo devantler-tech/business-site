@@ -8,6 +8,7 @@ import (
 
 func rewindRegistrationSuggestions(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindCustomerIntroductionsFixture(t, owner)
 	restoreFixtureFunction(t, owner, operatorRequestWaitTimingSchema, "public.portal_completed_operator_waits")
 	fixtureExec(t, owner, "DROP FUNCTION "+technicalHoldTimingFunction+","+completedWorkHoldsFunction)
 	fixtureExec(t, owner, "DELETE FROM portal_schema_version WHERE version=173 AND checksum=$1", migrationChecksum(technicalHoldTimingMigration()))

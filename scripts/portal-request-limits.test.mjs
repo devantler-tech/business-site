@@ -244,6 +244,24 @@ test('the error summary receives focus after a form submission', () => {
   assert.equal(focused, true);
 });
 
+test('a private person is not stopped by the company fields they cannot see', () => {
+  const events = {};
+  const kind = { value: 'company', addEventListener(type, fn) { events[type] = fn; } };
+  const company = [{ disabled: false }, { disabled: false }];
+  const introduction = { querySelector: () => kind, querySelectorAll: selector => selector === '.introduction-company input' ? company : [] };
+  const document = { querySelector: () => null, querySelectorAll: selector => selector === '.request-introduction' ? [introduction] : [] };
+  const window = { addEventListener(type, fn) { events[type] = fn; } };
+  vm.runInNewContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), { document, window });
+  const disabled = () => company.map(field => field.disabled);
+  assert.deepEqual(disabled(), [false, false]);
+  kind.value = 'private';
+  events.change();
+  assert.deepEqual(disabled(), [true, true]);
+  kind.value = 'company';
+  events.pageshow();
+  assert.deepEqual(disabled(), [false, false]);
+});
+
 test('delivery feedback and project reviews require details only for corrections and questions', () => {
   const events = {};
   const outcome = { value: 'works', addEventListener(type, fn) { events[type] = fn; } };
@@ -290,4 +308,51 @@ test('delivery feedback and project reviews require details only for corrections
   events.pageshow();
   assert.equal(details.required, false);
   assert.equal(details.error, '');
+});
+
+test('leaving a page asks first when a longer text on it is not saved', () => {
+  const page = ({ text = '', saved = text, refused = false } = {}) => {
+    const field = { value: text, defaultValue: saved };
+    const listeners = {};
+    const shown = {};
+    const form = {
+      elements: [{ value: 'a choice has no first value' }, field],
+      matches: () => refused,
+      querySelectorAll: () => [field],
+      addEventListener: (type, listener) => { listeners[type] = listener; },
+    };
+    portalContext({
+      document: { querySelector: () => null, querySelectorAll: selector => selector === 'form[method="post"]' ? [form] : [] },
+      window: { addEventListener: (type, listener) => { shown[type] = listener; } },
+    });
+    return {
+      type (value) { field.value = value; listeners.input(); },
+      submit: (stopped = false) => listeners.submit({ defaultPrevented: stopped }),
+      asks () {
+        let asked = false;
+        shown.beforeunload?.({ preventDefault: () => { asked = true; } });
+        return asked;
+      },
+    };
+  };
+
+  const fresh = page({ text: 'Saved' });
+  assert.equal(fresh.asks(), false, 'saved text is safe');
+  fresh.type('Saved and more');
+  assert.equal(fresh.asks(), true, 'typed text would be lost');
+  fresh.submit(true);
+  assert.equal(fresh.asks(), true, 'a stopped form was not sent');
+  fresh.submit();
+  assert.equal(fresh.asks(), false, 'sending the form saves the text');
+  assert.equal(fresh.asks(), true, 'a question from another form kept the page open, so the text was not sent');
+  fresh.type('Saved again');
+  assert.equal(fresh.asks(), true, 'text typed after sending would be lost');
+  fresh.type('Saved');
+  assert.equal(fresh.asks(), false, 'the saved text is back');
+
+  const refused = page({ text: 'Refused', refused: true });
+  assert.equal(refused.asks(), true, 'a refused text is not saved');
+  refused.submit();
+  assert.equal(refused.asks(), false, 'the correction is on its way');
+  assert.equal(page({ refused: true }).asks(), false, 'an empty form has nothing to lose');
 });

@@ -179,6 +179,16 @@ func (b *browser) contact(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
 	}
+	if d.Revision == 0 {
+		introduction, err := readIntroduction(r.Context(), b.foundation.pool, client)
+		if err != nil {
+			b.render(w, r, 503, "unavailable", "", "")
+			return
+		}
+		if introduction != nil {
+			introduction.suggestContact(&d)
+		}
+	}
 	b.renderContact(w, r, 200, d, "", verification, authority)
 }
 

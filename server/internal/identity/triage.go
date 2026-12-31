@@ -505,6 +505,12 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 			}
 			page.SharingEnabled = true
 			page.SharingKey = secret()
+			if !rows[0].Inbox.Internal && rows[0].awaitsOffer(page.Visibility) && b.foundation.customerIntroductionReady(r.Context()) {
+				if page.Customer, err = b.foundation.readRequestCustomer(r.Context(), p, rows[0], page.Lang); err != nil {
+					b.triageError(w, r, err)
+					return
+				}
+			}
 			if len(page.Requests) == 1 && !page.Requests[0].Inbox.Internal {
 				if page.CustomerCountry, err = b.foundation.readRequestCountry(r.Context(), p, id, page.Lang); err != nil {
 					b.triageError(w, r, err)
@@ -818,7 +824,8 @@ type triagePageData struct {
 	SharingEnabled       bool
 	SharingKey           string
 	Visibility           proposalVisibility
-	CustomerCountry      string // where the customer is billed, shown before an offer is shared
+	Customer             *requestCustomer // who asks, while the project waits for an offer
+	CustomerCountry      string           // where the customer is billed, shown before an offer is shared
 	AcceptanceEnabled    bool
 	Acceptances          []proposalAcceptance
 	BillingEnabled       bool

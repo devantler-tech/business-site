@@ -81,7 +81,7 @@ func (b *browser) submitExistingProject(w http.ResponseWriter, r *http.Request) 
 		http.NotFound(w, r)
 		return
 	}
-	b.sendRequest(w, r, func(w http.ResponseWriter, r *http.Request) (projectRequest, bool) {
+	b.sendRequest(w, r, func(w http.ResponseWriter, r *http.Request, _ string) (projectRequest, bool) {
 		d, problems := parseExistingProject(r)
 		if problems != (existingProjectProblems{}) {
 			b.renderExistingProject(w, r, http.StatusBadRequest, d, problems)

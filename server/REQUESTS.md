@@ -81,7 +81,7 @@ customer can order. Existing-project and other requests have no catalogue option
 The browser's native constraint message uses the same count; its UTF-16 hard
 bound leaves room for supplementary characters rather than cutting emoji in half.
 Server validation remains mandatory without JavaScript. The intake-only encoded body bound
-is 20,000 bytes; other private forms retain their existing 8,192-byte bound.
+is 32 KiB; other private forms retain their existing 8,192-byte bound.
 No browser field can choose an owner, role, timestamp, agreement or payment state.
 
 Ownership comes from current issuer/subject membership. A membership row lock
@@ -183,6 +183,30 @@ no-op provider; there is no environment activation path. Its retirement review i
 tracked in [#62](https://github.com/devantler-tech/business-site/issues/62) for
 12 November 2026, and real intake retains the parent launch prerequisites.
 See [the inbox decision](../docs/adr/0006-private-operator-request-inbox.md).
+
+### Who is asking
+
+The separate `portal-customer-introduction` flag (`PORTAL_CUSTOMER_INTRODUCTION_FLAG`) is
+off. While it is on, a customer answers **Who are you?** in the same form as the first
+request, once. The server refuses a first request without the answers, and the form says
+beside each field what is missing. The answers fill in contact details that were never
+saved, so nothing is typed twice when ordering. The customer saves the contact details
+themselves. After sending, the request says that we look at the project first.
+
+The question replaces the contact step that a new customer otherwise meets, so nobody is
+asked twice. A new customer who sends the form for an existing project continues on the
+page that asks, with their text kept.
+
+Three kinds of workspace are not asked: a customer who has ordered before, the company's
+own workspaces, and the preview.
+
+The operator approves a project, never a customer. While a project waits for an offer, its
+page begins with **Who is asking?**: what we know about the customer, what is missing, and
+one text to copy with the customer and the project. Sharing the offer is the approval.
+
+[#2188](https://github.com/devantler-tech/business-site/issues/2188) tracks what is left:
+declining a project with an email, and the privacy text. The flag stays off until the
+maintainer has approved that text.
 
 ## Migration and verification
 
