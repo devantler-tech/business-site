@@ -41,13 +41,16 @@ export GITHUB_SHA GITHUB_REPOSITORY=devantler-tech/business-site GITHUB_REF=refs
 export GITHUB_EVENT_NAME=schedule GITHUB_RUN_ATTEMPT=3 GITHUB_OUTPUT="$work/output" RUNTIME_PUBLICATION_ENABLED=true
 export RUNTIME_AUTO_RELEASE_ENABLED=true RUNTIME_RELEASE_PAUSED=false
 export ORIGINAL_CI_RUN_ID=47 ORIGINAL_CI_RUN_ATTEMPT=2 UTC_TIME='2026-07-14 08:00Z'
+export RESERVATION_BODY='{"number":9008,"state":"closed"}' RESERVATION_REQUEST_FAIL=false
+system_date="$(command -v date)"
+export system_date
 
 cat >./date <<'CLOCK'
 #!/usr/bin/env bash
 [[ "$TZ" == Europe/Copenhagen ]] || exit 1
 if [[ -e cross && -s calls ]]; then UTC_TIME='2026-07-14 01:00Z'; fi
 if [[ -f waited ]]; then UTC_TIME='2026-07-14 03:30Z'; fi
-exec /usr/bin/date --date "$UTC_TIME" "$@"
+exec "$system_date" --date "$UTC_TIME" "$@"
 CLOCK
 cat >./sleep <<'WAIT'
 #!/usr/bin/env bash
@@ -74,7 +77,15 @@ git/ref/heads/main)
 *) exit 1 ;;
 esac
 API
-chmod +x gh date sleep
+cat >curl <<'RESERVATION'
+#!/usr/bin/env bash
+set -eu
+echo curl >>calls
+[[ $# -gt 0 && "${!#}" == https://api.github.com/repos/devantler-tech/platform/issues/9008 ]]
+[[ "$RESERVATION_REQUEST_FAIL" == false ]] || exit 22
+printf '%s\n' "$RESERVATION_BODY"
+RESERVATION
+chmod +x gh date sleep curl
 export PATH="$work:$PATH"
 
 commit_change() {
@@ -118,6 +129,39 @@ automatic_start_is_opt_in() {
   expect select ci-run-id=47
 }
 automatic_start_is_opt_in
+
+production_reservation_defers_automatic_releases() {
+  local open='{"number":9008,"state":"open"}'
+  local select_ci="api repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1"
+  local confirm_ci="api repos/$GITHUB_REPOSITORY/actions/runs/$ORIGINAL_CI_RUN_ID"
+  local reads='^curl$|/actions/'
+
+  : >calls
+  RESERVATION_BODY="$open" expect select ''
+  [[ "$(grep -E "$reads" calls)" == curl ]]
+
+  : >calls
+  expect select ci-run-id=47
+  RESERVATION_BODY="$open" expect confirm ''
+  [[ "$(grep -E "$reads" calls)" == $'curl\n'"$select_ci"$'\n'"$confirm_ci"$'\ncurl' ]]
+
+  : >calls
+  CURRENT=3 reject
+  [[ "$(grep -E "$reads" calls)" == "$confirm_ci" ]]
+}
+production_reservation_defers_automatic_releases
+
+unverified_reservation_defers_automatic_releases() {
+  local operation body
+  for operation in select confirm; do
+    RESERVATION_REQUEST_FAIL=true expect "$operation" ''
+    for body in 'not JSON' '{"number":9008,"state":"pending"}' '{"number":9009,"state":"closed"}' \
+      '{"number":9008,"state":"closed","pull_request":null}'; do
+      RESERVATION_BODY="$body" expect "$operation" ''
+    done
+  done
+}
+unverified_reservation_defers_automatic_releases
 
 # Check both the initial poll and a changed result at the last read.
 only_successful_ci_releases() {
@@ -241,16 +285,20 @@ cp "$root/scripts/runtime-release-start.sh" scripts/
 echo 'exit 0' >.runtime-publisher/.github/scripts/prepare-prebuilt-webapp.sh
 export RUNNER_TEMP="$work" PREBUILT_CI_READ_TOKEN=fixture IMAGE_DIGEST=image PUBLIC_DIGEST=public
 export RUNTIME_AUTO_RELEASE_ENABLED=false RUNTIME_RELEASE_PAUSED=true
+RESERVATION_BODY='{"number":9008,"state":"open"}'
+: >calls
 : >output
 UTC_TIME='2026-07-14 01:30Z' RELEASE_MODE=dry-run bash "$root/scripts/verify-runtime-origin.sh"
 [[ ! -e waited && ! -s output ]]
 UTC_TIME='2026-07-14 01:30Z' RELEASE_MODE=release bash "$root/scripts/verify-runtime-origin.sh"
 [[ -f waited && "$(cat output)" == confirmed-attempt=3 ]]
 TIP="$older" reject
+[[ "$(grep -c '^curl$' calls)" == 0 ]]
 # Backup begins during an API call. Main changes while the manual caller waits.
 mv waited earlier
 : >calls
 touch cross
 UTC_TIME='2026-07-14 00:59Z' reject
 [[ -e waited && "$(grep -c git/ref/heads/main calls)" == 2 ]]
+[[ "$(grep -c '^curl$' calls)" == 0 ]]
 echo 'Automatic release selection, backup and manual start passed.'
