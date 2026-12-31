@@ -1,3 +1,4 @@
+// Package repository handles GitHub access for connected customer repositories.
 package repository
 
 import (
@@ -24,9 +25,9 @@ var (
 	errWebhookPayload   = errors.New("invalid GitHub webhook payload")
 )
 
-// RepositoryAccess identifies bindings by their stable GitHub IDs. A nonzero
+// Access identifies bindings by their stable GitHub IDs. A nonzero
 // installation or previous owner restricts which bindings are revoked.
-type RepositoryAccess struct {
+type Access struct {
 	InstallationID  int64
 	RepositoryID    int64
 	PreviousOwnerID int64
@@ -38,7 +39,7 @@ type RepositoryAccess struct {
 type InstallationWebhook struct {
 	DeliveryID            string
 	RevokedInstallationID int64
-	RevokedRepositories   []RepositoryAccess
+	RevokedRepositories   []Access
 	RecheckInstallationID int64
 }
 
@@ -154,14 +155,14 @@ func (payload webhookInstallationPayload) apply(event string, result *Installati
 			if !seen[repository.ID] {
 				seen[repository.ID] = true
 				result.RevokedRepositories = append(result.RevokedRepositories,
-					RepositoryAccess{InstallationID: installationID, RepositoryID: repository.ID})
+					Access{InstallationID: installationID, RepositoryID: repository.ID})
 			}
 		}
 	case "repository.deleted", "repository.transferred":
 		if payload.Repository == nil || payload.Repository.ID <= 0 {
 			return errWebhookPayload
 		}
-		revocation := RepositoryAccess{RepositoryID: payload.Repository.ID}
+		revocation := Access{RepositoryID: payload.Repository.ID}
 		if payload.Action == "transferred" {
 			if payload.Changes == nil {
 				return errWebhookPayload
@@ -173,7 +174,7 @@ func (payload webhookInstallationPayload) apply(event string, result *Installati
 				revocation.PreviousOwnerID = previous.ID
 			}
 		}
-		result.RevokedRepositories = []RepositoryAccess{revocation}
+		result.RevokedRepositories = []Access{revocation}
 	}
 	return nil
 }

@@ -46,27 +46,27 @@ func TestInstallationWebhookEffects(t *testing.T) {
 		want              InstallationWebhook
 	}{
 		{"created requires a live recheck", "installation", webhookCreatedBody, InstallationWebhook{RecheckInstallationID: 17}},
-		{"unsuspended requires a live recheck", "installation", `{"action":"unsuspend","installation":{"id":17}}`, InstallationWebhook{RecheckInstallationID: 17}},
+		{"resuming requires a live recheck", "installation", `{"action":"unsuspend","installation":{"id":17}}`, InstallationWebhook{RecheckInstallationID: 17}},
 		{"added requires a live recheck", "installation_repositories", `{"action":"added","installation":{"id":17},"repositories_added":[{"id":31}],"repositories_removed":[]}`, InstallationWebhook{RecheckInstallationID: 17}},
 		{"suspended revokes the installation", "installation", `{"action":"suspend","installation":{"id":17}}`, InstallationWebhook{RevokedInstallationID: 17}},
 		{"deleted revokes the installation", "installation", `{"action":"deleted","installation":{"id":17}}`, InstallationWebhook{RevokedInstallationID: 17}},
 		{"removed revokes only the listed repositories", "installation_repositories", `{"action":"removed","installation":{"id":17},"repositories_added":[],"repositories_removed":[{"id":31},{"id":32}]}`, InstallationWebhook{
-			RevokedRepositories: []RepositoryAccess{{InstallationID: 17, RepositoryID: 31}, {InstallationID: 17, RepositoryID: 32}},
+			RevokedRepositories: []Access{{InstallationID: 17, RepositoryID: 31}, {InstallationID: 17, RepositoryID: 32}},
 		}},
 		{"empty removal revokes the installation pending a recheck", "installation_repositories", `{"action":"removed","installation":{"id":17},"repositories_added":[],"repositories_removed":[]}`, InstallationWebhook{
 			RevokedInstallationID: 17, RecheckInstallationID: 17,
 		}},
 		{"deleted repository revokes all its bindings without an installation", "repository", `{"action":"deleted","repository":{"id":31,"owner":{"id":42}}}`, InstallationWebhook{
-			RevokedRepositories: []RepositoryAccess{{RepositoryID: 31}},
+			RevokedRepositories: []Access{{RepositoryID: 31}},
 		}},
 		{"deleted repository is not narrowed by an installation", "repository", `{"action":"deleted","installation":{"id":17},"repository":{"id":31}}`, InstallationWebhook{
-			RevokedRepositories: []RepositoryAccess{{RepositoryID: 31}},
+			RevokedRepositories: []Access{{RepositoryID: 31}},
 		}},
 		{"transferred repository revokes only the prior owner's bindings", "repository", `{"action":"transferred","repository":{"id":31,"owner":{"id":42}},"changes":{"owner":{"from":{"user":{"id":43}}}}}`, InstallationWebhook{
-			RevokedRepositories: []RepositoryAccess{{RepositoryID: 31, PreviousOwnerID: 43}},
+			RevokedRepositories: []Access{{RepositoryID: 31, PreviousOwnerID: 43}},
 		}},
 		{"transferred repository revokes all bindings with no prior owner", "repository", `{"action":"transferred","repository":{"id":31,"owner":{"id":42}},"changes":{"owner":{"from":{}}}}`, InstallationWebhook{
-			RevokedRepositories: []RepositoryAccess{{RepositoryID: 31}},
+			RevokedRepositories: []Access{{RepositoryID: 31}},
 		}},
 		{"unknown event with a known action has no effects", "issues", `{"action":"deleted","installation":{"id":17},"repository":{"id":31}}`, InstallationWebhook{}},
 		{"event names are case-sensitive", "Installation", `{"action":"deleted","installation":{"id":17}}`, InstallationWebhook{}},
