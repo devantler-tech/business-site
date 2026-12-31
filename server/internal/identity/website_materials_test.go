@@ -107,6 +107,31 @@ func TestWebsiteMaterialsTemplate(t *testing.T) {
 	}
 }
 
+func TestWebsiteMaterialsPhotoRemovalTemplate(t *testing.T) {
+	templates := pages(internalRoot, "", webapp.ReleaseVersion{})
+	photo := websitePhoto{ID: strings.Repeat("A", 26), Description: "The <b>shop</b>"}
+	photos := []websitePhoto{photo}
+	for _, selected := range []string{"", strings.Repeat("B", 26), photo.ID} {
+		request := httptest.NewRequest(http.MethodGet, websiteMaterialsPath+"?remove-photo="+selected, nil)
+		page := websiteMaterialsPage{
+			pageData: pageData{Lang: "en", Title: "Fictional page", CSRF: "fixture-token"},
+			Path:     websiteMaterialsPath,
+			Photos:   websitePhotosForPage(request, websiteMaterialsPath, "", photos),
+		}
+		var document bytes.Buffer
+		if err := templates.ExecuteTemplate(&document, "website-materials.html", page); err != nil {
+			t.Fatal(err)
+		}
+		markup := document.String()
+		if strings.Contains(markup, `action="`+page.Photos.Path+`/`+photo.ID+`/remove"`) != (selected == photo.ID) {
+			t.Fatal("the removal form must appear only for the selected saved photo")
+		}
+		if strings.Contains(markup, photo.Description) {
+			t.Fatal("the photo description appeared as markup")
+		}
+	}
+}
+
 func TestWebsiteMaterialsCompletionTemplate(t *testing.T) {
 	templates := pages(internalRoot, "", webapp.ReleaseVersion{})
 	const token, text = "fixture-token", "A fictional bakery."
