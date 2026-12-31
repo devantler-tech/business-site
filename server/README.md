@@ -729,17 +729,30 @@ GOTOOLCHAIN=local go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 ```
 
 The ordinary suite sorts the distinct top-level names from the compiled inventory
-and assigns them to 36 shards in round-robin order. The inventory includes examples
-and fuzz seeds. Tests with the same name in different packages share a shard.
+by estimated duration, then adds each name to the least loaded of 36 shards.
+Every runner and the coverage check use the same checked-in timing snapshot.
+New tests use the mean duration until the next snapshot. The inventory includes
+examples and fuzz seeds. Tests with the same name in different packages share a shard.
 The verifier checks every package and requires each assigned test to pass exactly
 once. Each shard runs packages one at a time with a 90-second deadline per package
 and retains its own atomic coverage profile. The selection and verification
 commands use the Node 26 version in [`.node-version`](../.node-version).
 
 The identity job and the eight flows runners each run four shards. Each runner has
-a disposable database and a ten-minute budget. The flows runner also runs the
-two tagged contact checks. Each runner reports the identity package time for
-its shards against a 60-second target.
+a disposable database and a ten-minute budget. The two tagged contact checks run
+in their own job with the same database setup and time limits. Each ordinary
+runner reports the identity package time for its shards against a 60-second target.
+
+Refresh the snapshot from a pull-request CI run that passed all database jobs
+and combined coverage. From the repository root, use the completed run ID below.
+
+```sh
+gh api "repos/devantler-tech/business-site/actions/runs/$run/logs" > portal-run.zip
+unzip -p portal-run.zip '*_test-portal-identity.txt' '*_test-portal-flows *.txt' \
+  | sed -n 's/^.*Z \({"Time":.*}\)$/\1/p' > portal-timings.jsonl
+node scripts/build-identity-test-durations.mjs portal-timings.jsonl "$run" 36 \
+  > scripts/identity-test-durations.json
+```
 
 On pull requests, `portal-coverage` checks all 36 shards against the compiled
 inventory. It checks every profile against the blocks from a run with no tests
