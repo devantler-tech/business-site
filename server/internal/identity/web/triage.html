@@ -639,6 +639,12 @@
   <ul>
   {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#project-code-handoff">{{.Title}}</a>: {{if eq .Kind `repository`}}{{$.Words "The project has no repository, or another customer uses it. Check it on the project’s page." "Projektet mangler et repository, eller en anden kunde bruger det. Tjek det på projektets side."}}{{else}}{{$.Words "The code can’t be packed. Check that the repository exists, and that it holds no credentials and is not too large." "Koden kan ikke pakkes. Tjek, at repositoryet findes, og at det ikke indeholder adgangsoplysninger eller er for stort."}}{{end}}</li>
   {{end}}</ul>
+</section>{{end}}{{- /* cspell:words gemt kunderne gemte undersøger projekterne stoppet kunde vælg svaret */ -}}{{with .ContentAttention}}<section class="mail-attention" id="content-attention" aria-labelledby="content-attention-title">
+  <h2 id="content-attention-title">{{$.Words "Stopped projects that may have stored records" "Stoppede projekter, der kan have gemt data"}}</h2>
+  <p>{{$.Words "The customer reads that we are still checking. Look at what the project stored and choose the answer on its page." "Kunden kan læse, at vi stadig undersøger det. Se, hvad projektet gemte, og vælg svaret på projektets side."}}</p>
+  <ul>
+  {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}#project-content-inventory">{{.Title}}</a></li>
+  {{end}}</ul>
 </section>{{end}}{{with .ReturnedMail}}<section class="mail-attention" aria-labelledby="returned-mail-title">
   <h2 id="returned-mail-title">{{$.Words "Returned emails" "E-mails, der kom retur"}}</h2>
   <p>{{$.Words "The customer did not get these emails. Ask them to correct their address, or mark the email as handled." "Kunden har ikke fået disse e-mails. Bed kunden om at rette sin adresse, eller markér e-mailen som løst."}}</p>

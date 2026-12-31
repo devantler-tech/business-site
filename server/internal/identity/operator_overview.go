@@ -23,6 +23,9 @@ func (s *Foundation) loadInboxAttention(ctx context.Context, p Principal, d *tri
 	if d.CodeAttention, err = s.readCodeAttention(ctx, p); err != nil {
 		return err
 	}
+	if d.ContentAttention, err = s.readContentAttention(ctx, p); err != nil {
+		return err
+	}
 	if d.ReturnedMail, err = s.readReturnedEmails(ctx, p); err != nil {
 		return err
 	}
@@ -214,6 +217,7 @@ func (b *browser) operatorOverview(r *http.Request, d *pageData, out *bytes.Buff
 		len(alerts.Deliveries) > 0 && !s.deliveryReady(ctx) ||
 		len(alerts.Questions.Rows) > 0 && !s.questionsReady(ctx) || !s.inboxStopsCurrent(ctx, p, alerts.InboxStops) ||
 		len(alerts.WebsiteAlerts) > 0 && !s.websiteReady(ctx) || len(alerts.CodeAttention) > 0 && !s.codeSnapshotsReady(ctx) ||
+		len(alerts.ContentAttention) > 0 && !s.contentInventoryEnabled(ctx) ||
 		(len(alerts.Applications.Mistakes) > 0 || len(alerts.Applications.Unlisted) > 0) && !s.internalRegistrationReady(ctx) ||
 		d.Agents != nil && !s.agentActivityCurrent(ctx, p, d.Agents) ||
 		!s.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, d.Client, "operator", s.pool) {
@@ -294,6 +298,9 @@ func (s *Foundation) deliveryDates(ctx context.Context, p Principal, d *pageData
 func (d *pageData) followUpTasks(alerts triagePageData) {
 	for _, code := range alerts.CodeAttention {
 		d.alert(code.Request, "#project-code-handoff", "The customer cannot download the code.", "Kunden kan ikke hente koden.", "Check code", "Tjek kode")
+	}
+	for _, project := range alerts.ContentAttention {
+		d.alert(project.Request, "#project-content-inventory", "The customer cannot see whether the project stored records.", "Kunden kan ikke se, om projektet har gemt data.", "Check records", "Tjek data")
 	}
 	if len(alerts.Applications.Mistakes) != 0 || len(alerts.Applications.Unlisted) != 0 {
 		d.task(auditLabel(d.Lang, "Applications", "Applikationer"), "/operator/requests?lang="+d.Lang, "Check the list of company applications.", "Tjek listen over virksomhedens applikationer.", "See problems", "Se problemer")
