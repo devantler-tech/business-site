@@ -1354,10 +1354,6 @@
   ],
   "overrides": [
     {
-      "filename": "scripts/identity-test-durations.json",
-      "words": ["rebooking"]
-    },
-    {
       "filename": "server/internal/webapp/app_test.go",
       "ignoreRegExpList": ["/%70ortal/sign-in", "/portal%2fsign-in", "/%2fportal"]
     },
