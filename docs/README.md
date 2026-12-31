@@ -22,15 +22,15 @@ must say `enabled` and the repository variable `RUNTIME_PUBLICATION_ENABLED` mus
 Then set `RUNTIME_AUTO_RELEASE_ENABLED=true` under Settings → Secrets and variables → Actions
 → Variables. Leaving it unset or setting it to `false` keeps starts manual.
 
-**To pause**, set `RUNTIME_RELEASE_PAUSED=true` and let queued and running releases finish before
-starting maintenance. Set it to `false` or remove it to resume. Leave the publication switch
-alone so that existing tags can finish. No new push is needed. The schedule checks every ten
-minutes. GitHub can delay or miss a check.
+**To reserve production**, use the [production reservation](https://github.com/devantler-tech/platform/issues/9008).
+Scheduled releases defer when the issue is open or unreadable, including at the final handoff.
+Let queued and running releases finish before starting maintenance.
 
-- **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits during the
-  backup from 03:00 until 05:30 Copenhagen time, including in summer. If GitHub delays an
-  automatic release into that window, the release job checks again before creating a tag
-  and leaves the work for the next check after backup. It also waits for the
+**To pause the website schedule separately**, set `RUNTIME_RELEASE_PAUSED=true`. Set it to `false`
+or remove it to resume. Leave the publication switch enabled so that existing tags can finish.
+No new push is needed. The schedule checks every ten minutes. GitHub can delay or miss a check.
+
+- **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits for the
   newest commit on `main` to pass push CI. Check for a failed or cancelled run and fix the
   cause. The next good commit can ship. A long pause can outlast the 90-day CI archive.
   If the run can no longer be retried, let the next push produce fresh evidence.
@@ -55,9 +55,8 @@ minutes. GitHub can delay or miss a check.
 
 ### Release by hand
 
-This works with automatic starts off or paused. A real request during backup waits until
-05:30. Check the latest `main` push CI, then run the first command. Continue only if the log
-says “The next release version is …”. Set `source` to the full signed commit from that run
+This works with automatic starts off or paused. Check the latest `main` push CI, then run
+the first command. Continue only if the log says “The next release version is …”. Set `source` to the full signed commit from that run
 before the second command. If `main` moves, start again with the newer commit.
 
 ```sh
@@ -127,8 +126,8 @@ unset, as in the default package. CI checks all six routes with the flag enabled
 unset. Live verification and removal of the temporary flag are tracked in #18 and #891.
 
 The VAT-inclusive fixed prices the maintainer approved on 15 November 2026 are DKK 6,000 plus
-300/month for a website, 15,000 plus 800/month for a web app and 9,500 plus 500/month for a
-web service, with no hourly rates. Each price is marked "incl. VAT" / "inkl. moms" and the note
+300/month for a website, 15,000 plus 800/month for a web app and 9,500 plus 500/month for an
+integration, with no hourly rates. Each price is marked "incl. VAT" / "inkl. moms" and the note
 states the included 25% Danish VAT. The launch offer takes 25% off the one-time price for the first
 50 customers who order with hosting. The totals live in `vatInclusiveOffers` and `launchDiscount`
 in `business-copy.ts`; `scripts/vat-prices.test.mjs` guards the exact approved totals, launch

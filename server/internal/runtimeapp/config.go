@@ -397,7 +397,9 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	stopCardPace := startCardPace(ctx, foundation, c.cards)
 	stopRegistration := startInternalRegistration(ctx, foundation)
 	stopSnapshots := startCodeSnapshots(ctx, foundation)
+	stopDomains := startHostedDomainChecks(ctx, foundation)
 	return foundation.StatusPage(handler), func() {
+		stopDomains()
 		stopSnapshots()
 		stopRegistration()
 		stopCalendar()
@@ -417,6 +419,11 @@ func startInternalRegistration(ctx context.Context, foundation *identity.Foundat
 // startCodeSnapshots records what the customers of stopped projects are owed.
 func startCodeSnapshots(ctx context.Context, foundation *identity.Foundation) func() {
 	return startWorker(ctx, foundation.RunCodeSnapshots)
+}
+
+// startHostedDomainChecks needs no email: customers see the state on their page.
+func startHostedDomainChecks(ctx context.Context, foundation *identity.Foundation) func() {
+	return startWorker(ctx, func(run context.Context, _ time.Duration) { foundation.RunHostedDomainChecks(run) })
 }
 
 func startWorker(ctx context.Context, work func(context.Context, time.Duration)) func() {

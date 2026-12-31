@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
 
 const lastHostingMonth = `INSERT INTO portal_order_ends(order_id,last_month,source)
@@ -78,6 +80,33 @@ func TestRetentionCustomerWorkspaceCannotCloseWithWorkLeft(t *testing.T) {
 	}
 	if page := mustPage(t, b, customerWorkspacePath+"?workspace=private-client-key&lang=da"); !strings.Contains(page, "stadig arbejde") {
 		t.Fatal("missing reason to finish work first")
+	}
+}
+
+func TestRetentionCustomerWorkspaceIsFoundByPersonAfterClosing(t *testing.T) {
+	b := operatorWithWorkspaceCustomer(t)
+	b.invite(customeridentity.DexSubject("pending-account", customeridentity.ZitadelConnectorID), "fixture-workspace", "client")
+	b.invite(customeridentity.DexSubject("other-account", customeridentity.ZitadelConnectorID), "fixture-other", "client")
+	if err := b.svc.LinkCustomerDirectory(&managementDirectory{profiles: func([]string) map[string]customeridentity.Profile {
+		return map[string]customeridentity.Profile{
+			customeridentity.DexUser(customerSubject, customeridentity.ZitadelConnectorID): {Name: "Ada Example", Email: "ada@example.test"},
+			"pending-account": {Name: "Grace Example", Email: "grace@example.test"},
+			"other-account":   {Name: "Alan Example", Email: "alan@example.test"},
+		}
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	form := workNativeForm(t, mustPage(t, b, customerWorkspacePath+"?workspace=fixture-workspace&lang=en"), "archive[?]lang=en")
+	if status, _ := managementNativeRequest(b, customerWorkspacePath+"/archive?lang=en", form); status != http.StatusSeeOther {
+		t.Fatalf("close: %d", status)
+	}
+	for _, view := range []string{"?lang=en&q=", "?view=closed&lang=en&q="} {
+		for person, found := range map[string]bool{"ada example": true, "ADA@example.test": true, "grace": true, "grace@example.test": true, "alan": false, "nobody": false} {
+			page := mustPage(t, b, customerWorkspacePath+view+url.QueryEscape(person))
+			if strings.Contains(page, "workspace=fixture-workspace") != found {
+				t.Errorf("%s%s: the closed customer should be found: %v", view, person, found)
+			}
+		}
 	}
 }
 

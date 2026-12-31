@@ -48,7 +48,7 @@ func (s *Foundation) questionViews(ctx context.Context, p Principal, id, client 
     SELECT 1 FROM portal_request_closures c WHERE c.request_id=q.id AND (c.client_subject IS NOT NULL OR h.class<>'maintenance'))
     AND NOT EXISTS (SELECT 1 FROM portal_orders o JOIN portal_order_withdrawals v ON v.order_id=o.id
         WHERE o.client_id=q.client_id AND (o.request_id=q.id OR o.id=q.project_order_id))) current_work(active)
- WHERE (($6 AND m.role='operator' AND (q.id=$4 OR ($4='' AND NOT `+projectArchived+` AND
+ WHERE (($6 AND m.role='operator' AND (q.id=$4 OR ($4='' AND
       (h.state IN ('escalated','limit','blocked') OR h.state='waiting'
        AND (n.sent_at IS NOT NULL OR h.asked_at<=statement_timestamp()-interval '7 days')))))
  OR (NOT $6 AND m.role='client' AND (q.id,q.client_id)=($4,$5) AND q.client_id=m.client_id

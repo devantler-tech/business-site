@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const migrationFixtureVersionCount = 167
+const migrationFixtureVersionCount = 169
 
 // migrationCommandFixture creates only a uniquely named disposable database on
 // the already validated loopback fixture, then exercises verified PostgreSQL TLS.
@@ -826,6 +826,7 @@ func TestActualMigrationGrantsRuntimeRole(t *testing.T) {
  AND has_table_privilege('portal_runtime','portal_hosted_domains','SELECT')
  AND has_table_privilege('portal_runtime','portal_hosted_domains','INSERT')
  AND has_column_privilege('portal_runtime','portal_hosted_domains','domain','UPDATE')
+ AND has_column_privilege('portal_runtime','portal_hosted_domains','www_state','UPDATE')
  AND NOT has_column_privilege('portal_runtime','portal_hosted_domains','client_id','UPDATE')
  AND NOT has_column_privilege('portal_runtime','portal_hosted_domains','request_id','UPDATE')
  AND NOT has_table_privilege('portal_runtime','portal_hosted_domains','UPDATE,DELETE')

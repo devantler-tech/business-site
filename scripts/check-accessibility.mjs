@@ -16,7 +16,7 @@ async function publicDocuments() {
   const paths = (await readdir(input, { recursive: true }))
     .filter(file => file.endsWith(".html")).map(file => "/" + file.replace(/index\.html$/, "")).sort();
   const { frontendEntries } = await import("../web/src/public-routes.ts");
-  const expected = frontendEntries("true", "true", "true", "true", "true", "true", "true", "true").filter(path => path.endsWith("/"));
+  const expected = frontendEntries("true", "true", "true", "true", "true", "true", "true", "true", "true").filter(path => path.endsWith("/"));
   assert.deepEqual(paths, [...expected, "/404.html", "/da/404.html"].sort(), "check every published page, including both 404s");
   return Promise.all(paths.map(async path => ({
     Name: path, Language: path.startsWith("/da/") ? "da" : "en",

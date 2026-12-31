@@ -18,7 +18,7 @@ export interface PublishedPrice {
 }
 
 /** Everything an offer page says about price and scope, read from the same offer as its homepage card. */
-export function publishedOfferOf (locale: 'en' | 'da', id: 'website' | 'app'): { includes: readonly string[], boundary: string, price: PublishedPrice } {
+export function publishedOfferOf (locale: 'en' | 'da', id: 'website' | 'app' | 'service'): { includes: readonly string[], boundary: string, price: PublishedPrice } {
   const t = business.copy[locale]
   const index = business.offers.findIndex(offer => offer.id === id)
   const { setup, monthly } = business.offers[index]

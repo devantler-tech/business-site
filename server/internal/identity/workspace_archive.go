@@ -66,12 +66,8 @@ func (b *browser) archiveWorkspace(ctx context.Context, r *http.Request) (any, e
 // readWorkspaceArchive shows the first project to finish before closing.
 // The write uses the same predicate again under the project and workspace locks.
 func (b *browser) readWorkspaceArchive(ctx context.Context, page *managementPage, workspace string) error {
-	tx, err := b.foundation.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer rollbackProposalWrite(ctx, tx)
-	err = tx.QueryRow(ctx, `SELECT
+	db := b.foundation.pool
+	err := db.QueryRow(ctx, `SELECT
  (SELECT archived_at FROM portal_workspace_archives WHERE workspace_id=$1),
  coalesce(q.id,''),coalesce(q.reason,''),
  EXISTS (SELECT 1 FROM portal_orders o WHERE o.client_id=$1 AND (`+activeWorkspaceBilling+`))
@@ -82,7 +78,7 @@ func (b *browser) readWorkspaceArchive(ctx context.Context, page *managementPage
    ORDER BY r.submitted_at,r.id LIMIT 1
  ) q ON true`, workspace).Scan(&page.ArchivedAt, &page.OpenProject, &page.CloseReason, &page.BillingActive)
 	if err == nil && !page.BillingActive && page.OpenProject == "" {
-		page.CodeOwed, err = b.foundation.codeStillOwed(ctx, tx, workspace)
+		page.CodeOwed, err = b.foundation.codeStillOwed(ctx, db, workspace)
 	}
 	return err
 }

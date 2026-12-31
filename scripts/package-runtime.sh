@@ -57,6 +57,7 @@ build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=false")
 build_env+=("FEATURE_WEB_APP_OFFER_PAGE=false")
 build_env+=("FEATURE_WEBSITE_OFFER_PAGE=false")
 build_env+=("FEATURE_HOSTING_OFFER_PAGE=false")
+build_env+=("FEATURE_INTEGRATION_EXAMPLE=false")
 build_env+=("FEATURE_INDEXNOW=false")
 build_env+=("FEATURE_PORTAL_SIGN_UP=false")
 if [[ "$profile" == production-template ]]; then
@@ -64,6 +65,7 @@ if [[ "$profile" == production-template ]]; then
   bash scripts/refresh-public-stars.sh "$inputs/stars.json"
   build_env+=("PUBLIC_CONTENT_PROFILE=production-template" "FEATURE_COMPANY_IDENTITY=true" "FEATURE_OFFER_COPY=true" "FEATURE_PORTAL_PRIVACY=true" "FEATURE_COACHING_CASE_STUDY=true" "PUBLIC_STARS_SNAPSHOT=$PWD/$inputs/stars.json")
   build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=true")
+  build_env+=("FEATURE_INTEGRATION_EXAMPLE=true")
   build_env+=("FEATURE_WEB_APP_OFFER_PAGE=true")
   build_env+=("FEATURE_WEBSITE_OFFER_PAGE=true")
   build_env+=("FEATURE_INDEXNOW=true")

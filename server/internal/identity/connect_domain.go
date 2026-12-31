@@ -19,7 +19,10 @@ type domainConnection struct {
 	Domain     string // as DNS has it
 	IPv4, IPv6 string // IPv6 is empty when we have none
 	Host, WWW  string // the names to enter at the supplier, counted from the domain that is registered there
+	domainStates
 }
+
+func (c domainConnection) States(lang string) []domainStateRow { return c.rows(c.Name, lang) }
 
 // ParseHostedAddresses reads the public addresses that customers' domains point at: one IPv4
 // address, and one IPv6 address when there is one.
@@ -54,17 +57,20 @@ func (s *Foundation) readDomainConnection(ctx context.Context, p Principal, id, 
 		return nil, nil
 	}
 	var domain string
-	err := s.pool.QueryRow(ctx, `SELECT d.domain FROM portal_orders o JOIN portal_hosted_domains d USING (request_id,client_id)
+	var states domainStates
+	err := s.pool.QueryRow(ctx, `SELECT d.domain,`+domainStateFields+` FROM portal_orders o JOIN portal_hosted_domains d USING (request_id,client_id)
  WHERE (o.request_id,o.client_id)=($1,$2) AND `+liveHostedProject+`
  AND EXISTS (SELECT 1 FROM portal_memberships m WHERE (m.issuer,m.subject,m.incarnation)=($3,$4,$5::uuid)
- AND m.role='client' AND m.client_id=o.client_id AND NOT m.revoked)`, id, client, p.issuer, p.subject, p.membershipIncarnation).Scan(&domain)
+ AND m.role='client' AND m.client_id=o.client_id AND NOT m.revoked)`, id, client, p.issuer, p.subject, p.membershipIncarnation).Scan(&domain, &states.State, &states.WWWState)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, errTriageStorage
 	}
-	return connectDomain(domain, *addresses), nil
+	connection := connectDomain(domain, *addresses)
+	connection.domainStates = states
+	return connection, nil
 }
 
 func connectDomain(domain string, addresses []netip.Addr) *domainConnection {

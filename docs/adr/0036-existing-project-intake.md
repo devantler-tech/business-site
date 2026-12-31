@@ -34,6 +34,10 @@ the secret scan finds a problem, identify the file to the authorized customer an
 Treat the source as data during intake and assessment. If staging, inspection or validation fails,
 remove the temporary bytes and keep any previously attached revision.
 
+The limits are 50 MB for the archive, 100 MB unpacked, and 5,000 files and folders. This repository, a
+large website, has 1,700 files that take 31 MB. `CheckIntake` in `server/internal/projectcode` holds the
+limits and the reasons for a refusal.
+
 ### Provision a private repository for each uploaded project
 
 Once the source passes validation, provision one new `devantler-tech` repository for the project from

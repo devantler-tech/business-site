@@ -33,9 +33,7 @@ func queueWorkReminders(ctx context.Context, conn *pgx.Conn, kind, waitingQuery 
 	_, err := conn.Exec(ctx, `INSERT INTO portal_work_notices(request_id,event,kind)
  SELECT n.request_id,-n.event,n.kind FROM portal_work_notices n
  JOIN (`+waitingQuery+`) waiting(request_id,event) USING (request_id,event)
- JOIN portal_requests q ON q.id=n.request_id
  WHERE n.kind=$1 AND n.event>0 AND n.sent_at<=statement_timestamp()-interval '72 hours'
- AND NOT `+projectArchived+`
  ON CONFLICT DO NOTHING`, kind)
 	if err != nil {
 		return errTriageStorage
@@ -53,7 +51,6 @@ type workNotice struct {
 // A fix can still be delivered on a project the operator closed. Work on
 // a cancelled request or a withdrawn order is never announced.
 const activeWorkNotice = `(d.request_id,d.client_id)=(q.request_id,r.client_id)
- AND (q.event>0 OR NOT EXISTS (SELECT 1 FROM portal_requests q WHERE q.id=r.id AND ` + projectArchived + `))
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=q.request_id
     AND (c.client_subject IS NOT NULL OR d.class<>'maintenance'))
  AND NOT EXISTS (SELECT 1 FROM portal_orders o JOIN portal_order_withdrawals v ON v.order_id=o.id

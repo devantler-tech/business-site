@@ -30,7 +30,7 @@ is the sole membership exception. The effective and session identities must
 match. Existing `portal_` relations in `public` must belong to the current role
 before migration; the same ownership requirement covers `portal_` domains.
 Managed `portal_` functions also belong to the migration role. Completion checks
-the owned membership transition table and the two installed trigger functions,
+the owned membership transition table and the membership and revision author triggers,
 their fixed trusted search paths and complete enabled row-trigger bindings.
 Success additionally requires the complete managed table set
 to exist and belong to that role. A current readable ledger or table grants alone
@@ -1280,14 +1280,47 @@ Neither migration enables a setting or sends an email. Keep the migration
 grants and startup checks together. Use a release that understands active
 pauses and pending batches for recovery.
 
-## v162 separates closing from ending service
+## v162 records whether a customer's domain reaches us
 
-Apply after v161 on the portal database. Run the normal grant and runtime role
+Apply v162 after v161 and before deploying the runtime. `portal_hosted_domains` gets the time of the
+latest check and one state for each name, with and without `www`. Existing domains start unchecked.
+The runtime may update these three columns beside `domain`. An older release ignores them, so it can
+run again without a change to the store.
+
+## v163 emails the customer when their domain works
+
+Apply v163 after v162 and before deploying the runtime. Each saved domain gets a revision, and
+`portal_progress_mails` accepts one more kind of email, `domain-works`, with a negative event. Existing
+rows keep their event and kind. An older release has no text for that kind, so let its queued rows be
+sent or mark them `declined` before going back to one.
+
+## v164 separates closing from ending service
+
+Apply after v163 on the portal database. Run the normal grant and runtime role
 checks before starting the portal. The project and workspace archives
 start empty. Their dates do not start retention or end access. An operator
 can reopen a project without changing its order or a customer cancellation.
 An unordered project also uses the existing request closure under the same
 lock as a new order.
+
+The invoice check fills `portal_order_charges.void_at` after a credit note
+or an unsent draft on a withdrawn order. A replacement invoice clears it.
+The company checkout records the earliest confirmed subscription end in
+`cancel_at`. An earlier sandbox subscription without a recorded end needs
+confirmation through the existing end or withdrawal retry before deletion.
+Never infer a confirmed cancellation from the last billed month alone.
+
+`portal_confirm_company_end` records a confirmed end without changing
+the web role's writable columns. `portal_lock_workspace_projects` and
+`portal_lock_project_workspace` lock projects before workspace changes.
+The same migration updates hosting, maintenance, purge and lease functions
+in place.
+
+If the job fails, correct the cause and repeat it. To roll the application
+back to v163, drain the new processes and deploy the previous runtime without running its
+migration job. Verify startup and grants before restoring traffic. Older
+readers ignore archives and cannot record new sandbox end confirmations.
+Keep the schema, grants, audit records and ledger intact.
 
 The web role can read both archives. It can execute
 `portal_project_close_reason`, `portal_archive_project` and
@@ -1295,11 +1328,12 @@ The web role can read both archives. It can execute
 An upgrade must keep earlier checksums. Before rolling back, reopen any
 projects or customers that still need attention. Retain the audit log.
 
-## v163 deletes a closed project after confirmation
+## v165 deletes a closed project after confirmation
 
-Apply after v162. There is no data rewrite. Verify the migration owner and
-runtime grants on the portal database. The web role calls `portal_project_delete_state`
-and `portal_delete_project`. Only the owner can inspect the inventory, snapshot,
+Apply after v164. There is no data rewrite. Verify the migration owner and
+runtime grants on the portal database. The web role calls `portal_project_delete_preview`
+for a read-only review. The write path calls `portal_project_delete_state`
+and `portal_delete_project` under lock. Only the owner can inspect the inventory, snapshot,
 bookkeeping date and service history directly. No new table grant is needed.
 
 Without the protected deletion journal, the portal checks and commits the
@@ -1319,22 +1353,27 @@ The review date is the earliest date to check retention. The operator action
 never deletes real financial records. The test checkout belongs to the
 company workspace. A project can be deleted there, but not the workspace.
 
-## v164 records edits by the operator
+## v166 records edits by the operator
 
-Apply after v163. Retain the old revisions. Each revision has one author.
+Apply after v165. Retain the old revisions. Each revision has one author.
 Only a call through the owner may set the operator on a revision. The web
 role can read project titles and call `portal_edit_project` and
-`portal_edit_workspace`. Verify the trigger, runtime grants and inventory
-on the portal database before taking traffic.
+`portal_edit_workspace`. Both the job and the serving runtime check that
+`portal_revision_author` runs before each insert. Verify the runtime grants
+and removal inventory on the portal database before taking traffic.
 
 Titles after acceptance belong to the display history. They do not update
 agreements. A rollback must keep this history, the new author check and
 the removal inventory. Older readers cannot show every edit. Reconcile
-pending proposals and keep the new recovery reader in use.
+pending proposals and keep the new recovery reader in use. A failed
+migration or grant rolls back in the same transaction. Correct the failure
+and rerun the job. After commit, roll back only to a compatible application
+that reads both kinds of authors and preserves project titles. Keep the
+ledger and grants intact. Do not remove columns or replay an older schema.
 
-## v165 records Pace suggestions
+## v167 records Pace suggestions
 
-Apply v165 after v164 on the portal database. Keep all earlier
+Apply v167 after v166 on the portal database. Keep all earlier
 checksums unchanged. Update the migration command and runtime grants together.
 
 The empty `portal_suggestion_events` history follows the project and feature
@@ -1363,9 +1402,9 @@ Leave the switch off. Before returning to an older runtime, stop the queue
 and reconcile open suggestions. Keep the history. An older reader cannot
 distinguish a suggestion from an ordinary request.
 
-## v166 records advance approval and undo
+## v168 records advance approval and undo
 
-Apply after v165 on the portal database. Verify the migration owner and
+Apply after v167 on the portal database. Verify the migration owner and
 runtime grants before starting the runtime. Existing suggestions keep asking first.
 The new fields store the wording, language and membership for consent.
 An automatic publication links to that consent. An undo links one published
@@ -1377,9 +1416,9 @@ Grant the runtime execute on `portal_automatic_consent` and
 Keep the switch off. Drain live notices and check open undo requests before
 returning to older code. Keep all records and deployed checksums.
 
-## v167 reads the choices for company applications
+## v169 reads the choices for company applications
 
-Apply after v166 on the portal database. The new
+Apply after v168 on the portal database. The new
 columns on suggestion events are empty for all prior records. An application
 gets a time allowance only through a company order and its registration.
 An operator grant and a client membership must still be current. The new

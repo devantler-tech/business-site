@@ -13,10 +13,10 @@ const suggestionCalls = "public.portal_suggestion_paid(text,text),public.portal_
 	"public.portal_suggestion_notice_current(bigint,boolean)"
 const suggestionFunding = "public.portal_suggestion_funding(text,text,timestamptz)"
 
-// v164 renamed the original inventory and wrapped it to include project
+// v166 renamed the original inventory and wrapped it to include project
 // titles. Extract the definition after that rename, including the titles.
 func projectInventoryBeforeSuggestions() string {
-	_, source, _ := strings.Cut(projectEditSchema, "RENAME TO portal_project_inventory_v163;")
+	_, source, _ := strings.Cut(projectEditSchema, "RENAME TO portal_project_inventory_v165;")
 	return paceLeaseRoutine(source, "portal_project_inventory")
 }
 

@@ -66,6 +66,7 @@ var agentViewPages = map[string]agentViewArea{
 // agentViewExclusions are the operator and company GET routes an agent view never
 // loads, each with the reason. The JSON API keeps its own exact machine grants.
 var agentViewExclusions = map[string]string{
+	"GET /portal/operator/projects/new":                  "the form lists the customers, and only a person can send it",
 	"GET /portal/requests/{id}/agreement":                "a downloaded agreement carries the customer's legal details and is not a page",
 	"GET /portal/requests/{id}/news":                     "the posts are the customer's own words, and the website shows the public ones",
 	"GET /portal/requests/{id}/hours":                    "the hours editor contains the customer's unpublished schedule",

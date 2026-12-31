@@ -274,6 +274,9 @@ func (s *Foundation) firstRepository(id string) workResponseCheck {
 
 func (s *Foundation) requestInternalApplication(ctx context.Context, application internalApplication) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockWorkspace(ctx, tx, operatorWorkspace); err != nil {
+			return err
+		}
 		if err := lockRequestIntake(ctx, tx, operatorWorkspace); err != nil {
 			return err
 		}

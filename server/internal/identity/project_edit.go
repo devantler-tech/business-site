@@ -11,7 +11,7 @@ import (
 //go:embed project-edit.sql
 var projectEditSchema string
 
-const editCalls = "public.portal_edit_project(text,text,text,uuid,integer,integer,integer,text,text,text,text)," +
+const editCalls = "public.portal_edit_project(text,text,text,uuid,integer,integer,integer,text,text,text,text,text[],text)," +
 	"public.portal_edit_workspace(text,text,uuid,text,text,text,bigint,text,text,text)"
 
 func editMigration() string { return projectEditSchema + workspaceEditSchema }
@@ -47,23 +47,24 @@ func (b *browser) editOperatorProject(w http.ResponseWriter, r *http.Request) {
 		if actor == nil || actor.principal.viewer != nil {
 			return nil, ErrDenied
 		}
-		var name, brief, product, revision, version, offer, lang string
+		var name, prior, brief, product, revision, version, offer, lang string
 		if err := decodeOperatorInput(r, nil, map[string]*string{
 			"title": &name, "brief": &brief, "product": &product, "revision": &revision,
-			"title_version": &version, "offer_event": &offer, "lang": &lang,
+			"title_version": &version, "expected_title": &prior, "offer_event": &offer, "lang": &lang,
 		}); err != nil {
 			return nil, err
 		}
 		seen, ok := proposalNumber(revision, 99999998)
 		title, tok := proposalNumber(version, 99999998)
 		event, eok := proposalNumber(offer, 100)
-		if !opaqueRequestID.MatchString(id) || !ok || !tok || !eok || requestTextIssue(name, 120, false) != "" {
+		if !opaqueRequestID.MatchString(id) || !ok || !tok || !eok ||
+			requestTextIssue(name, 120, false) != "" || requestTextIssue(prior, 120, false) != "" {
 			return nil, errOperatorInput
 		}
 		var description, kind any
 		if r.PostForm.Has("brief") || r.PostForm.Has("product") {
 			brief = strings.ReplaceAll(strings.ReplaceAll(brief, "\r\n", "\n"), "\r", "\n")
-			if requestTextIssue(brief, 1200, true) != "" || product == "" {
+			if requestTextIssue(brief, 1200, true) != "" || !validRequestProduct(product) {
 				return nil, errOperatorInput
 			}
 			description, kind = strings.TrimSpace(brief), product
@@ -76,8 +77,13 @@ func (b *browser) editOperatorProject(w http.ResponseWriter, r *http.Request) {
 		defer rollbackProposalWrite(ctx, tx)
 		p := actor.principal
 		var outcome string
-		err = tx.QueryRow(ctx, "SELECT public.portal_edit_project($1,$2,$3,$4::uuid,$5,$6,$7,$8,$9,$10,$11)",
-			id, p.issuer, p.subject, p.membershipIncarnation, seen, title, event, strings.TrimSpace(name), description, kind, secret()).Scan(&outcome)
+		nonce := secret()
+		var compatible []string
+		for _, addon := range availableAddons(product, false) {
+			compatible = append(compatible, addon.ID)
+		}
+		err = tx.QueryRow(ctx, "SELECT public.portal_edit_project($1,$2,$3,$4::uuid,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+			id, p.issuer, p.subject, p.membershipIncarnation, seen, title, event, strings.TrimSpace(name), description, kind, nonce, compatible, prior).Scan(&outcome)
 		if err != nil {
 			return nil, err
 		}
@@ -88,7 +94,14 @@ func (b *browser) editOperatorProject(w http.ResponseWriter, r *http.Request) {
 		default:
 			return nil, errOperatorInput
 		}
-		if !b.operatorMutationAllowed(ctx, tx) {
+		// Editing an open offer also withdraws it. That is sharing, which has a setting of its own.
+		var withdrawn bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_proposal_visibility
+ WHERE request_id=$1 AND submission_key=$2)`, id, nonce).Scan(&withdrawn); err != nil {
+			return nil, err
+		}
+		// The sharing check can wait. Revalidate the original session after it.
+		if withdrawn && !b.foundation.sharingReady(ctx) || !b.operatorMutationAllowed(ctx, tx) {
 			return nil, ErrDenied
 		}
 		return nil, tx.Commit(ctx)
