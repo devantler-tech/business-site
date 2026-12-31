@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/booking"
+	"github.com/devantler-tech/business-site/server/internal/repository"
 )
 
 // Reuse the link checker's fictional documents, including each error and empty
@@ -91,13 +92,28 @@ func accessibilityFrames(lang string, render renderDocument) {
 		"project-repository-refused", "project-progress-conflict", "project-code-unavailable", "project-code-limit", "project-feedback-conflict", "project-feedback-invalid",
 		"progress-answer-outdated", "progress-answer-conflict", "progress-answer-invalid", "pace-review-conflict", "proposal-ordered",
 		"delivery-window-unavailable", "delivery-window-share", "processing-schedule-share", "update-terms-share",
-		"broker-handoff", "sign-out-handoff",
+		"broker-handoff", "sign-out-handoff", "github-handoff",
 	} {
 		page := frame(kind)
 		if strings.HasSuffix(kind, "-handoff") {
 			page.BrokerURL = "https://broker.invalid/"
 		}
 		render(kind, "portal", page)
+	}
+	repositories := b.repositoriesFrame(r, "fixture")
+	render("repositories", "repositories", repositories)
+	repositories.Connected = []connectedRepository{{ID: 31, Name: "example/" + strings.Repeat("long-name-", 9)}, {ID: 32}}
+	for _, problem := range []repositoryProblem{
+		repositoryVisitEnded, repositoryNoAccount, repositoryNeedsApproval, repositoryUnconfirmed, repositoryNoneToChoose, repositoryNoAnswer,
+	} {
+		repositories.Problem = problem
+		render("repositories-"+string(problem), "repositories", repositories)
+	}
+	repositories.Choosing = true
+	repositories.Choices = []repository.Choice{{Connection: repository.Connection{ID: 31}, FullName: "example/" + strings.Repeat("long-name-", 9), Private: true}, {Connection: repository.Connection{ID: 32}, FullName: "example/blog"}}
+	for _, problem := range []repositoryProblem{"", repositoryNotChosen, repositoryElsewhere} {
+		repositories.Problem = problem
+		render("repository-choices"+string(problem), "repositories", repositories)
 	}
 	picker := frame("workspace-picker")
 	picker.Workspaces = []customerWorkspaceChoice{{ID: "first", Name: "Example", Current: true}, {ID: "second", Name: "Example 2", Invited: true}}

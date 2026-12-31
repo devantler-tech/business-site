@@ -158,6 +158,8 @@ type Foundation struct {
 	customers CustomerDirectory
 	// code is the optional export of a delivered project's code.
 	code ProjectCode
+	// repositories is the optional public GitHub App that customers connect their own with.
+	repositories CustomerRepositories
 	// applicationFiles are the optional files that name our own applications.
 	applicationFiles ApplicationFiles
 	// applicationReading is what this server last read in them.

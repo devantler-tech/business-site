@@ -21,6 +21,7 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/repository"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
 )
 
@@ -53,7 +54,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 52, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8, "hosting-intake.html": 6, "existing-project.html": 4} {
+	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 52, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8, "hosting-intake.html": 6, "existing-project.html": 4, "repositories.html": 6} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -700,6 +701,26 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					if state == "refused" {
 						page.Problem = page.Words("Remove the listed files and try again.", "Fjern de viste filer, og prøv igen.")
 						page.Files = []string{"example.txt"}
+					}
+					return templates.ExecuteTemplate(w, name, page)
+				}); err != nil {
+					return nil, err
+				}
+			}
+		case "repositories.html":
+			for _, state := range []string{"start", "connected", "choose"} {
+				path := repositoriesPath
+				if state == "choose" {
+					path = chooseRepositoryPath
+				}
+				if err := add(path, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					page := b.repositoriesFrame(r, "fictional-csrf")
+					switch state {
+					case "connected":
+						page.Connected = []connectedRepository{{ID: 31, Name: "example/shop"}, {ID: 32}}
+					case "choose":
+						page.Choosing = true
+						page.Choices = []repository.Choice{{Connection: repository.Connection{ID: 31}, FullName: "example/shop", Private: true}}
 					}
 					return templates.ExecuteTemplate(w, name, page)
 				}); err != nil {

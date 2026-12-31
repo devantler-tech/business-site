@@ -1,0 +1,346 @@
+package identity
+
+// cspell:words nummer
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/repository"
+)
+
+// fakeRepositories is our GitHub App with one made-up customer.
+type fakeRepositories struct {
+	account    int64
+	accountErr error
+	choices    []repository.Choice
+	choicesErr error
+	names      map[int64]string
+	asked      []string // the codes that were sent on
+	during     func()   // runs while GitHub answers
+	naming     func()   // runs while GitHub tells the names
+}
+
+func (*fakeRepositories) AppID() int64 { return 5 }
+
+func (*fakeRepositories) InstallPage(value string) string {
+	return "https://github.example.invalid/apps/made-up/installations/new?state=" + url.QueryEscape(value)
+}
+
+func (f *fakeRepositories) Account(context.Context, string) (int64, error) {
+	if f.during != nil {
+		f.during()
+	}
+	return f.account, f.accountErr
+}
+
+func (f *fakeRepositories) Choices(_ context.Context, code string, person, installation int64) ([]repository.Choice, error) {
+	f.asked = append(f.asked, code)
+	if person != f.account || installation != 17 {
+		return nil, repository.StepPerson
+	}
+	return f.choices, f.choicesErr
+}
+
+func (f *fakeRepositories) Names(_ context.Context, _, _ int64, wanted []int64) (map[int64]string, error) {
+	if f.naming != nil {
+		f.naming()
+	}
+	if f.names == nil {
+		return nil, repository.StepToken
+	}
+	names := map[int64]string{}
+	for _, id := range wanted {
+		names[id] = f.names[id]
+	}
+	return names, nil
+}
+
+var repositoryFlags = []string{"portal-identity", "portal-repositories"}
+
+func repositoriesFixture(t *testing.T) (*browserFixture, *fakeRepositories) {
+	t.Helper()
+	b := newBrowserFixture(t)
+	b.subject = "ada"
+	fake := &fakeRepositories{account: 812, names: map[int64]string{31: "ada/shop", 32: "ada/blog"}, choices: []repository.Choice{
+		{Connection: repository.Connection{Installation: 17, Owner: 42, ID: 31}, FullName: "ada/shop", Private: true},
+		{Connection: repository.Connection{Installation: 17, Owner: 42, ID: 32}, FullName: "ada/blog"},
+	}}
+	if err := b.svc.LinkCustomerRepositories(fake); err != nil {
+		t.Fatal(err)
+	}
+	setFixturePortalFlags(t, b, repositoryFlags, []any{true, true})
+	b.finish(b.startInvited("ada", "client-ada", "client"))
+	return b, fake
+}
+
+func (b *browserFixture) postRepositories(path string, form url.Values) (int, string, http.Header) {
+	b.t.Helper()
+	form.Set("lang", "en")
+	form.Set("csrf_token", b.csrf(repositoriesPath+"?lang=en"))
+	return b.request(http.MethodPost, path, form, b.site.URL)
+}
+
+// visitGitHub presses the button and returns the address that GitHub opens afterwards.
+func visitGitHub(t *testing.T, b *browserFixture) url.Values {
+	t.Helper()
+	status, body, headers := b.postRepositories(repositoriesPath+"/connect", url.Values{})
+	if status != http.StatusOK || headers.Get("Location") != "" {
+		t.Fatalf("the button answered %d", status)
+	}
+	address, err := url.Parse(brokerHandoffAddress(t, body))
+	if err != nil || address.Host != "github.example.invalid" || brokerHandoffRefreshAddress(t, body) != address.String() {
+		t.Fatalf("the button leads to %v: %v", address, err)
+	}
+	return url.Values{"state": {address.Query().Get("state")}, "code": {"one-time-code"}, "installation_id": {"17"}, "setup_action": {"install"}}
+}
+
+func comeBack(b *browserFixture, answer url.Values) (int, string, http.Header) {
+	return b.request(http.MethodGet, repositoriesPath+"/return?"+answer.Encode(), nil, "")
+}
+
+func TestACustomerConnectsARepository(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	if page := mustPage(t, b, "/portal/contact?lang=en"); !strings.Contains(page, `href="/portal/repositories?lang=en"`) {
+		t.Error("the account page doesn't link to the repositories")
+	}
+	status, _, headers := comeBack(b, visitGitHub(t, b))
+	if status != http.StatusSeeOther || headers.Get("Location") != chooseRepositoryPath+"?lang=en" {
+		t.Fatalf("coming back answered %d to %q", status, headers.Get("Location"))
+	}
+	choose := mustPage(t, b, headers.Get("Location"))
+	if !strings.Contains(choose, "ada/shop") || !strings.Contains(choose, `value="32"`) || strings.Contains(choose, "one-time-code") {
+		t.Fatal("the confirmed repositories are missing, or the page holds GitHub's code")
+	}
+	status, _, headers = b.postRepositories(repositoriesPath, url.Values{"repository": {"31"}})
+	if status != http.StatusSeeOther {
+		t.Fatalf("the pick answered %d", status)
+	}
+	if page := mustPage(t, b, headers.Get("Location")); !strings.Contains(page, "ada/shop") || strings.Contains(page, "ada/blog") {
+		t.Fatal("the page doesn't show exactly the connected repository")
+	}
+	var app, installation, owner int64
+	if err := b.pool.QueryRow(t.Context(), `SELECT app_id,installation_id,owner_id FROM portal_repository_connections WHERE repository_id=31 AND client_id='client-ada'`).Scan(&app, &installation, &owner); err != nil || app != 5 || installation != 17 || owner != 42 {
+		t.Fatalf("stored %d, %d, %d: %v", app, installation, owner, err)
+	}
+	// The list is gone, so the address leads back to the start.
+	if status, _, _ := b.request(http.MethodGet, chooseRepositoryPath, nil, ""); status != http.StatusSeeOther {
+		t.Errorf("a used list answered %d", status)
+	}
+
+	// GitHub is silent, and the customer can still stop.
+	fake.names = nil
+	if page := mustPage(t, b, repositoriesPath+"?lang=da"); !strings.Contains(page, "Repository nummer 31") {
+		t.Error("a repository without a name isn't shown")
+	}
+	if status, _, _ := b.postRepositories(repositoriesPath+"/disconnect", url.Values{"repository": {"31"}}); status != http.StatusSeeOther || fixtureCount(t, "portal_repository_connections") != 0 {
+		t.Errorf("disconnecting answered %d", status)
+	}
+}
+
+func TestOnlyTheVisitThatLeftCanComeBack(t *testing.T) {
+	refused := func(t *testing.T, b *browserFixture, fake *fakeRepositories, answer url.Values, want int) {
+		t.Helper()
+		asked := len(fake.asked)
+		if status, _, _ := comeBack(b, answer); status != want || len(fake.asked) != asked {
+			t.Fatalf("answered %d, want %d, and asked GitHub %d times", status, want, len(fake.asked)-asked)
+		}
+		if status, _, _ := b.request(http.MethodGet, chooseRepositoryPath, nil, ""); want != http.StatusForbidden && status != http.StatusSeeOther {
+			t.Fatal("there is a list to choose from")
+		}
+	}
+	t.Run("changed", func(t *testing.T) {
+		b, fake := repositoriesFixture(t)
+		answer := visitGitHub(t, b)
+		right := answer.Get("state")
+		answer.Set("state", right+"x")
+		refused(t, b, fake, answer, http.StatusBadRequest)
+		// The value was used up by the wrong answer.
+		answer.Set("state", right)
+		refused(t, b, fake, answer, http.StatusBadRequest)
+	})
+	t.Run("never left", func(t *testing.T) {
+		b, fake := repositoriesFixture(t)
+		refused(t, b, fake, url.Values{"state": {""}, "code": {"one-time-code"}, "installation_id": {"17"}}, http.StatusBadRequest)
+	})
+	t.Run("repeated", func(t *testing.T) {
+		b, fake := repositoriesFixture(t)
+		answer := visitGitHub(t, b)
+		fake.choices = nil
+		if status, _, _ := comeBack(b, answer); status != http.StatusConflict || len(fake.asked) != 1 {
+			t.Fatalf("a visit without repositories answered %d", status)
+		}
+		refused(t, b, fake, answer, http.StatusBadRequest)
+	})
+	t.Run("another sign-in", func(t *testing.T) {
+		b, fake := repositoriesFixture(t)
+		answer := visitGitHub(t, b)
+		b.request(http.MethodPost, "/portal/logout?lang=en", url.Values{"csrf_token": {b.csrf(repositoriesPath)}}, b.site.URL)
+		refused(t, b, fake, answer, http.StatusForbidden)
+		b.finish(b.start())
+		refused(t, b, fake, answer, http.StatusBadRequest)
+	})
+	t.Run("no longer an owner", func(t *testing.T) {
+		b, fake := repositoriesFixture(t)
+		answer := visitGitHub(t, b)
+		fixtureExec(t, migrationDB(t), `UPDATE portal_memberships SET revoked=true WHERE subject='ada'`)
+		refused(t, b, fake, answer, http.StatusForbidden)
+	})
+	t.Run("another linked account", func(t *testing.T) {
+		b, fake := repositoriesFixture(t)
+		answer := visitGitHub(t, b)
+		fake.account = 813
+		refused(t, b, fake, answer, http.StatusConflict)
+	})
+	t.Run("waits for approval", func(t *testing.T) {
+		b, fake := repositoriesFixture(t)
+		answer := visitGitHub(t, b)
+		answer.Set("setup_action", "request")
+		refused(t, b, fake, answer, http.StatusConflict)
+	})
+}
+
+func TestAVisitBelongsToOneMembershipForTenMinutes(t *testing.T) {
+	ada, now := Principal{membershipIncarnation: "7"}, time.Now()
+	visit := repositoryVisit{repositoryScope: newRepositoryScope(ada), Value: "value"}
+	for name, test := range map[string]struct {
+		value string
+		who   Principal
+		at    time.Time
+		want  bool
+	}{
+		"right":             {"value", ada, now.Add(9 * time.Minute), true},
+		"another value":     {"other", ada, now, false},
+		"too late":          {"value", ada, now.Add(11 * time.Minute), false},
+		"another workspace": {"value", Principal{membershipIncarnation: "8"}, now, false},
+		"nobody":            {"value", Principal{}, now, false},
+	} {
+		if got := visit.answers(test.value, test.who, test.at); got != test.want {
+			t.Errorf("%s: got %t", name, got)
+		}
+	}
+	if (repositoryVisit{repositoryScope: visit.repositoryScope}).answers("", ada, now) {
+		t.Error("a visit without a value was accepted")
+	}
+}
+
+func TestOnlyAConfirmedRepositoryIsConnected(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	// Without a list there is nothing to pick from.
+	if status, _, _ := b.postRepositories(repositoriesPath, url.Values{"repository": {"31"}}); status != http.StatusConflict {
+		t.Errorf("a pick without a list answered %d", status)
+	}
+	if status, _, _ := comeBack(b, visitGitHub(t, b)); status != http.StatusSeeOther {
+		t.Fatalf("coming back answered %d", status)
+	}
+	for _, picked := range []url.Values{{"repository": {"33"}}, {"repository": {""}}, {}, {"repository": {"31", "32"}}, {"repository": {"31"}, "installation": {"9"}}} {
+		if status, _, _ := b.postRepositories(repositoriesPath, picked); status != http.StatusBadRequest {
+			t.Errorf("%v answered %d", picked, status)
+		}
+	}
+	if fixtureCount(t, "portal_repository_connections") != 0 {
+		t.Error("a repository was connected that GitHub didn't confirm")
+	}
+	// Another customer was first.
+	bo := joinWorkspace(t, b, "bo", "client-bo", "client")
+	if err := b.svc.connectRepository(t.Context(), bo, "client-bo", exampleRepository); err != nil {
+		t.Fatal(err)
+	}
+	status, page, _ := b.postRepositories(repositoriesPath, url.Values{"repository": {"31"}})
+	if status != http.StatusConflict || !strings.Contains(page, "another workspace") || strings.Contains(page, "client-bo") {
+		t.Errorf("a repository of another customer answered %d", status)
+	}
+	if !slices.Equal(fake.asked, []string{"one-time-code"}) {
+		t.Errorf("GitHub was asked with %q", fake.asked)
+	}
+}
+
+func TestSigningOutWhileWeWaitStays(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	signOut := func() { fixtureExec(t, migrationDB(t), `DELETE FROM portal_sessions`) }
+	answer := visitGitHub(t, b)
+	fake.during = signOut
+	if status, _, _ := comeBack(b, answer); status != http.StatusForbidden || fixtureCount(t, "portal_sessions") != 0 {
+		t.Errorf("coming back after signing out answered %d and left a session", status)
+	}
+	fake.during = nil
+	b.finish(b.start())
+	if err := b.svc.connectRepository(t.Context(), authenticateExistingMember(t, b, "ada"), "client-ada", exampleRepository); err != nil {
+		t.Fatal(err)
+	}
+	answer = visitGitHub(t, b)
+	fake.choices, fake.naming = nil, signOut
+	if status, _, _ := comeBack(b, answer); status != http.StatusForbidden || fixtureCount(t, "portal_sessions") != 0 {
+		t.Errorf("signing out while GitHub told the names answered %d and left a session", status)
+	}
+	fake.naming = nil
+	b.finish(b.start())
+	fake.during = signOut
+	if status, _, _ := b.postRepositories(repositoriesPath+"/connect", url.Values{}); status != http.StatusForbidden || fixtureCount(t, "portal_sessions") != 0 {
+		t.Errorf("the button answered %d after signing out and left a session", status)
+	}
+}
+
+func TestRepositoryRefusalsSayWhatToDo(t *testing.T) {
+	alert := regexp.MustCompile(`(?s)<p role="alert" class="form-error">\s*(.+?)\s*</p>`)
+	for name, test := range map[string]struct {
+		change func(*fakeRepositories)
+		status int
+		says   string
+	}{
+		"no linked account":  {func(f *fakeRepositories) { f.account = 0 }, http.StatusConflict, "First link GitHub"},
+		"no answer about it": {func(f *fakeRepositories) { f.accountErr = errors.New("private detail") }, http.StatusServiceUnavailable, "Try again in a few minutes"},
+		"not confirmed":      {func(f *fakeRepositories) { f.choicesErr = repository.StepPerson }, http.StatusConflict, "GitHub did not confirm"},
+		"nothing to choose":  {func(f *fakeRepositories) { f.choices = nil }, http.StatusConflict, "not an administrator"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, fake := repositoriesFixture(t)
+			test.change(fake)
+			status, page, _ := b.postRepositories(repositoriesPath+"/connect", url.Values{})
+			if status == http.StatusOK {
+				answer := visitGitHub(t, b)
+				status, page, _ = comeBack(b, answer)
+			}
+			found := alert.FindStringSubmatch(page)
+			if status != test.status || len(found) != 2 || !strings.Contains(found[1], test.says) || strings.Contains(page, "private detail") ||
+				!strings.Contains(page, `href="/portal/repositories?lang=da"`) {
+				t.Errorf("answered %d with %q", status, found)
+			}
+		})
+	}
+}
+
+func TestRepositoriesAreOffByDefault(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	answer := visitGitHub(t, b)
+	token := b.csrf(repositoriesPath)
+	gone := func(when string) {
+		t.Helper()
+		for _, request := range [][2]string{
+			{http.MethodGet, repositoriesPath}, {http.MethodGet, chooseRepositoryPath}, {http.MethodGet, repositoriesPath + "/return?" + answer.Encode()},
+			{http.MethodPost, repositoriesPath}, {http.MethodPost, repositoriesPath + "/connect"}, {http.MethodPost, repositoriesPath + "/disconnect"},
+		} {
+			if status, _, _ := b.request(request[0], request[1], url.Values{"csrf_token": {token}, "lang": {"en"}}, b.site.URL); status != http.StatusNotFound {
+				t.Errorf("%s: %s %s answered %d", when, request[0], request[1], status)
+			}
+		}
+		if strings.Contains(mustPage(t, b, "/portal/contact?lang=en"), repositoriesPath) {
+			t.Errorf("%s: the account page links to it", when)
+		}
+	}
+	setFixturePortalFlags(t, b, repositoryFlags, []any{true, nil})
+	gone("no setting")
+	setFixturePortalFlags(t, b, repositoryFlags, []any{true, true})
+	b.svc.repositories = nil
+	gone("no App")
+	if len(fake.asked) != 0 {
+		t.Error("GitHub was asked while the page is off")
+	}
+}

@@ -3502,3 +3502,58 @@ main:has(> .intro[data-project-flow]) {
 .request-introduction :where(input) { max-width: 34rem; }
 .introduction-company { margin-block-start: 1.5rem; }
 .request-introduction:has(option[value="private"]:checked) .introduction-company { display: none; }
+
+.connected-repositories {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connected-repositories li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.connected-repositories bdi,
+.repository-choices bdi { overflow-wrap: anywhere; }
+
+.repository-choices fieldset {
+  min-inline-size: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.repository-choices legend {
+  padding: 0 0 0.35rem;
+  font-weight: 650;
+}
+
+.request-form.repository-choices label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.65rem;
+  min-block-size: 44px;
+  margin: 0;
+  padding-block: 0.6rem;
+  border-block-end: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.repository-choices input[type="radio"] {
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.repository-choices small { color: var(--muted); }
+#repository-access-list li + li { margin-block-start: 0.4rem; }

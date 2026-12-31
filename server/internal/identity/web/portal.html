@@ -117,7 +117,7 @@
   <summary>{{$.Words `Remove remembered accounts` `Fjern konti fra denne browser`}}</summary>
   <p>{{if eq $.Lang `da`}}Fjern webstedsdata for <strong>{{.}}</strong> i din browsers indstillinger. Det fjerner gemte konti fra denne browser. Log ind igen.{{else}}In your browser’s site data settings, remove data for <strong>{{.}}</strong>. This clears the list of remembered accounts in this browser. You may need to sign in again.{{end}}</p>
 </details>{{end}}
-{{else if or (eq .Kind `sign-out-handoff`) (eq .Kind `broker-handoff`)}}<p>{{if eq .Kind `sign-out-handoff`}}{{$.Words `Signing you out.` `Du bliver logget ud.`}}{{else if eq .Lang `da`}}Du bliver sendt videre til dit login.{{else}}Continuing to your sign-in.{{end}}</p><a id="broker-continue" href="{{.BrokerURL}}">{{if ne .Kind `sign-out-handoff`}}{{.Action}}{{else if eq .Lang `da`}}Fortsæt{{else}}Continue{{end}}</a>
+{{else if or (eq .Kind `sign-out-handoff`) (eq .Kind `broker-handoff`) (eq .Kind `github-handoff`)}}<p>{{if eq .Kind `github-handoff`}}{{$.Words `Continuing to GitHub.` `Du bliver sendt videre til GitHub.`}}{{else if eq .Kind `sign-out-handoff`}}{{$.Words `Signing you out.` `Du bliver logget ud.`}}{{else if eq .Lang `da`}}Du bliver sendt videre til dit login.{{else}}Continuing to your sign-in.{{end}}</p><a id="broker-continue" href="{{.BrokerURL}}">{{if ne .Kind `sign-out-handoff`}}{{.Action}}{{else if eq .Lang `da`}}Fortsæt{{else}}Continue{{end}}</a>
 {{else if eq .Kind `operator`}}<h2>{{.Operator}}</h2>
 <p>{{$.Words `Your workspace` `Dit arbejdsområde`}}: <strong>{{.Client}}</strong></p><p><a href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{$.Words `Invite a customer` `Inviter en kunde`}}</a></p><p><a href="{{root}}/operator/customers?lang={{.Lang}}">{{$.Words `Customers and workspaces` `Kunder og arbejdsområder`}}</a></p><p><a href="{{root}}/operator/audit?lang={{.Lang}}">{{$.Words `Audit log` `Revisionslog`}}</a></p>{{with .Boundary}}<p>{{.}}</p>{{end}}<form method="post" action="{{root}}/logout?lang={{.Lang}}"><input type="hidden" name="csrf_token" value="{{.CSRF}}"><button type="submit">{{.Logout}}</button></form>
 {{else if or (eq .Kind `sign-in-required`) (eq .Kind `operator-sign-in-required`)}}
@@ -299,7 +299,7 @@
 </div>{{end}}{{define "client-workspace-name"}}<p class="client-workspace">{{.Words "Workspace" "Arbejdsområde"}} <strong>{{.Client}}</strong></p>{{end}}
 
 {{define "portal-head"}}<html lang="{{.Lang}}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="description" content="{{.Intro}}">{{if or (eq .Kind `broker-handoff`) (eq .Kind `sign-out-handoff`) (eq .Kind `github-handoff`)}}<meta http-equiv="refresh" content="0;url={{.BrokerURL}}">{{end}}<title>{{.Title}} — Devantler Tech</title><link rel="icon" type="image/png" href="{{root}}/assets/icon.png"><link rel="stylesheet" href="{{root}}/assets/portal.css"></head>
 <body>{{end}}
 
 {{define "appointment-time"}}<div><strong>{{.Service}}</strong>

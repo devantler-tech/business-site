@@ -83,7 +83,7 @@ func (a *App) Settings(ctx context.Context, connected Connection) (content []byt
 		installed.ID != connected.Installation || installed.Account.ID != connected.Owner || !absent(installed.SuspendedAt) {
 		return nil, false, StepInstallation
 	}
-	given, status, err := a.settingsToken(ctx, number, connected.ID)
+	given, status, err := a.token(ctx, number, []int64{connected.ID}, "single_file")
 	if !credential(given.Token) {
 		return nil, false, StepToken
 	}
@@ -100,31 +100,35 @@ func (a *App) Settings(ctx context.Context, connected Connection) (content []byt
 	return a.settingsFile(ctx, given)
 }
 
-// settingsToken waits for the answer also when the caller gives up. Otherwise a token that
-// GitHub just made would be lost here and stay valid for an hour.
-func (a *App) settingsToken(ctx context.Context, installation string, repository int64) (grant, int, error) {
+// token asks for a token that reads one kind of thing in these repositories. It waits for the
+// answer also when the caller gives up. Otherwise a token that GitHub just made would be lost
+// here and stay valid for an hour.
+func (a *App) token(ctx context.Context, installation string, repositories []int64, permission string) (grant, int, error) {
 	var given grant
 	status, err := a.asApp(context.WithoutCancel(ctx), http.MethodPost, "/app/installations/"+installation+"/access_tokens", map[string]any{
-		"repository_ids": []int64{repository},
-		"permissions":    map[string]string{"single_file": "read"},
+		"repository_ids": repositories,
+		"permissions":    map[string]string{permission: "read"},
 	}, &given)
 	return given, status, err
 }
 
-// onlySettings compares what GitHub gave with what was asked for, so that a wider token is
-// never used. GitHub adds the right to see a repository's name and number to every token.
-func (g grant) onlySettings(connected Connection) bool {
+// reads compares what GitHub gave with what was asked for, so that a wider token is never
+// used. GitHub adds the right to see a repository's name and number to every token.
+func (g grant) reads(permission string) bool {
 	for name, level := range g.Permissions {
-		if level != "read" || (name != "single_file" && name != "metadata") {
+		if level != "read" || (name != permission && name != "metadata") {
 			return false
 		}
 	}
+	return g.Permissions[permission] == "read" && g.Selection == "selected"
+}
+
+func (g grant) onlySettings(connected Connection) bool {
 	files := g.Files
 	if len(files) == 0 {
 		files = []string{g.File}
 	}
-	return g.Permissions["single_file"] == "read" && len(files) == 1 && files[0] == SettingsPath &&
-		g.Selection == "selected" && len(g.Repositories) == 1 &&
+	return g.reads("single_file") && len(files) == 1 && files[0] == SettingsPath && len(g.Repositories) == 1 &&
 		g.Repositories[0].ID == connected.ID && g.Repositories[0].Owner.ID == connected.Owner &&
 		fullName.MatchString(g.Repositories[0].FullName)
 }
