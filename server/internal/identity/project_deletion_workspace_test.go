@@ -149,7 +149,7 @@ func TestWorkReviewProjectDeletionExpiredQuote(t *testing.T) {
 	directory := &browser{foundation: b.svc}
 	check := func(want string) {
 		t.Helper()
-		rows, err := directory.closedWorkspaces(ctx, workspace, "", 1, 0)
+		rows, err := directory.closedWorkspaces(ctx, workspace, "", nil, 1, 0)
 		if err != nil || len(rows) != 1 || rows[0].PurgeState != want {
 			t.Fatalf("expected %s in closed directory: %v, %v", want, rows, err)
 		}
