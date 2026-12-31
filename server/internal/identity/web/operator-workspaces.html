@@ -286,12 +286,19 @@
       {{if eq .Role "client"}}
       <div class="operator-actions">
         <a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{$workspace}}&amp;view=remove&amp;member={{.Subject}}" class="operator-danger-link"
+          data-member-removal="{{.Subject}}" data-member-name="{{.RemovalTarget}}"
           aria-label="{{template `customer-remove-label` $.Lang}} – {{.RemovalTarget}}">{{template "customer-remove-label" $.Lang}}</a>
       </div>
       {{end}}
     </li>
     {{end}}
   </ul>
+  <dialog id="remove-member-dialog" class="operator-panel operator-workspace-dialog operator-workspace-form" aria-labelledby="remove-member-heading">
+    <h2 id="remove-member-heading">{{template "customer-remove-label" .Lang}}</h2>
+    <p>{{if eq .Lang "da"}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Detail.Name}}</strong></p>
+    <p class="operator-person" data-member-removal-target></p>
+    {{template "operator-member-removal-form" .}}
+  </dialog>
   {{else}}<p>{{if eq .Lang "da"}}Der er endnu ingen medlemmer.{{else}}This workspace has no members yet.{{end}}</p>{{end}}
 </section>
 {{if .InviteWorkspace}}{{template "operator-invite-form" .}}{{end}}
@@ -489,14 +496,27 @@
 <section class="operator-panel operator-workspace-form" aria-labelledby="remove-member">
   <h2 id="remove-member">{{template "customer-remove-label" .Lang}}</h2>
   {{template "operator-person" .SelectedMember.Person}}
+  {{template "operator-member-removal-form" .}}
+</section>
+{{end}}
+
+{{define "operator-member-removal-form"}}
+  {{$standalone := eq .View "remove"}}
   <p>{{if eq .Lang "da"}}Medlemmet mister adgangen med det samme.{{else}}This ends the member’s access immediately.{{end}} {{template "customer-remove-explanation" .Lang}}</p>
   <form class="operator-form" method="post" action="{{root}}/operator/api/members/remove?lang={{.Lang}}&amp;focus=workspace">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{.Detail.ID}}">
-    <input type="hidden" name="subject" value="{{.SelectedMember.Subject}}">
-    <div class="operator-actions"><button class="operator-danger-button" type="submit">{{template "customer-remove-label" .Lang}}</button>{{template "operator-back-to-workspace" .}}</div>
+    <input type="hidden" name="subject" value="{{if $standalone}}{{.SelectedMember.Subject}}{{end}}">
+    <div class="operator-actions">
+      {{if $standalone}}
+      <button class="operator-danger-button" type="submit">{{template "customer-remove-label" .Lang}}</button>
+      {{template "operator-back-to-workspace" .}}
+      {{else}}
+      <button class="operator-danger-button" type="submit" disabled>{{template "customer-remove-label" .Lang}}</button>
+      <button type="button" class="operator-secondary" data-member-removal-cancel>{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</button>
+      {{end}}
+    </div>
   </form>
-</section>
 {{end}}
 
 {{define "operator-closed-workspaces"}}
