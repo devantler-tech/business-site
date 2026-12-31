@@ -152,3 +152,56 @@ func TestHostedDomainStatesNeedATime(t *testing.T) {
 		refused(t, "23514", invalid, err)
 	}
 }
+
+func TestHostedDomainEmailsTheCustomerOnceWhenBothNamesWork(t *testing.T) {
+	b, _, operator := connectedDomainFixture(t)
+	fixtureExec(t, migrationDB(t), `UPDATE portal_requests SET language='en'`)
+	m := mailFixture(t, b)
+	works, elsewhere := websitecheck.DomainWorks, websitecheck.DomainElsewhere
+	both := func(name string) domainAnswers { return domainAnswers{name: works, "www." + name: works} }
+	for _, step := range []struct {
+		answers domainAnswers
+		want    int
+	}{
+		{domainAnswers{"bakery.example": works, "www.bakery.example": elsewhere}, 0},
+		{both("bakery.example"), 1},
+		{both("bakery.example"), 1},
+		{domainAnswers{"bakery.example": elsewhere, "www.bakery.example": elsewhere}, 1},
+		{both("bakery.example"), 1},
+	} {
+		nextDomainCheck(t)
+		checkDueDomains(t, b, step.answers)
+		sent := progressMails(t, b, m)
+		if len(sent) != step.want {
+			t.Fatalf("after %v: %d emails, want %d", step.answers, len(sent), step.want)
+		}
+		for _, message := range sent {
+			if message.To != "client@example.invalid" || message.Subject != "Your domain works" ||
+				!strings.Contains(message.Body, "/requests/"+proposalRequestID+"?lang=en#hosted-website\n") || strings.Contains(message.Body, "bakery") {
+				t.Errorf("unexpected email %+v", message)
+			}
+		}
+	}
+	b.client = operator
+	saveHostedDomain(t, b, "other.example")
+	checkDueDomains(t, b, both("other.example"))
+	saveHostedDomain(t, b, "third.example")
+	if sent := progressMails(t, b, m); len(sent) != 1 {
+		t.Fatalf("a replaced domain was announced: %d emails", len(sent))
+	}
+	checkDueDomains(t, b, both("third.example"))
+	if sent := progressMails(t, b, m); len(sent) != 2 {
+		t.Fatalf("the new domain gave %d emails in all, want 2", len(sent))
+	}
+	saveHostedDomain(t, b, "fourth.example")
+	checkDueDomains(t, b, both("fourth.example"))
+	for _, step := range []struct {
+		on   bool
+		want int
+	}{{false, 2}, {true, 3}} {
+		setHostedDomainFlag(t, b, step.on)
+		if sent := progressMails(t, b, m); len(sent) != step.want {
+			t.Fatalf("with domains on=%t: %d emails, want %d", step.on, len(sent), step.want)
+		}
+	}
+}

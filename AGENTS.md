@@ -137,8 +137,7 @@ Scheduled releases check the [production reservation](https://github.com/devantl
 when selecting a commit and again before handing it to the release job. They wait while the issue
 is open or unreadable. Let queued and running releases finish before starting server work.
 To pause the website separately, set `RUNTIME_RELEASE_PAUSED=true`, then set it to `false` to resume.
-The next check picks up outstanding work, including changes held during the 03:00–05:30 Copenhagen backup. Leave
-`RUNTIME_PUBLICATION_ENABLED=true` for publication.
+The next check picks up outstanding work. Leave `RUNTIME_PUBLICATION_ENABLED=true` for publication.
 
 1. Watch `publish-runtime.yaml` and check its receipt for the source and version. Production
    takes that version and migrates the database. Check the changed pages on the live site.

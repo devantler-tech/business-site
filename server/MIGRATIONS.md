@@ -1287,9 +1287,16 @@ latest check and one state for each name, with and without `www`. Existing domai
 The runtime may update these three columns beside `domain`. An older release ignores them, so it can
 run again without a change to the store.
 
-## v163 separates closing from ending service
+## v163 emails the customer when their domain works
 
-Apply after v162 on the portal database. Run the normal grant and runtime role
+Apply v163 after v162 and before deploying the runtime. Each saved domain gets a revision, and
+`portal_progress_mails` accepts one more kind of email, `domain-works`, with a negative event. Existing
+rows keep their event and kind. An older release has no text for that kind, so let its queued rows be
+sent or mark them `declined` before going back to one.
+
+## v164 separates closing from ending service
+
+Apply after v163 on the portal database. Run the normal grant and runtime role
 checks before starting the portal. The project and workspace archives
 start empty. Their dates do not start retention or end access. An operator
 can reopen a project without changing its order or a customer cancellation.
@@ -1310,7 +1317,7 @@ The same migration updates hosting, maintenance, purge and lease functions
 in place.
 
 If the job fails, correct the cause and repeat it. To roll the application
-back to v162, drain the new processes and deploy the previous runtime without running its
+back to v163, drain the new processes and deploy the previous runtime without running its
 migration job. Verify startup and grants before restoring traffic. Older
 readers ignore archives and cannot record new sandbox end confirmations.
 Keep the schema, grants, audit records and ledger intact.

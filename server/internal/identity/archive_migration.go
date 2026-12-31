@@ -15,7 +15,7 @@ const archiveCalls = "public.portal_archive_project(text,text,text,uuid,boolean)
 const cleanupOperator = "public.portal_cleanup_operator(text,text,uuid)"
 
 // Reuse the exact earlier routines, preserving their original checksums.
-// The hosting query and effective ends are now also inputs to v163.
+// The hosting query and effective ends are now also inputs to v164.
 func archiveMigration() string {
 	const workspaceLockSQL = "PERFORM pg_advisory_xact_lock(1869820525,hashtext(workspace));"
 	const projectFirst = "PERFORM public.portal_lock_project_workspace(project,workspace);"
