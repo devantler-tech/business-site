@@ -302,6 +302,9 @@ last day of their sign-in, by the rule behind the operator's list of sign-ins to
 a member, a suspended customer, somebody with an open invitation and everybody who was also
 staff. Nobody who has left is sent a review invitation, whatever these entries say.
 
+The same job deletes what a customer answered to "Who are you?" `identity.introductionMonths` (6)
+months after their latest request, unless they ever ordered. Their next request asks again.
+
 The same job deletes a report of illegal content, with its decisions and message records,
 `identity.HostingReportRetentionYears` (1) year after its case closed, so that a complaint about
 the decision can be answered until then. A case is closed once its newest decision is recorded,
