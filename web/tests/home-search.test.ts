@@ -257,7 +257,7 @@ test("structured data repeats the page's offers without a postal address", () =>
   assert.ok(!("email" in withoutOptional["@graph"][0]), "no email unless the page shows it");
   assert.ok(!homeStructuredData({ ...base, description: "</script><script>" }).includes("</script>"), "inline data cannot close its element");
   const danish = JSON.parse(homeStructuredData({ ...base, locale: "da" }))["@graph"][0];
-  assert.equal(danish["@id"], "https://devantler.tech/da/#business", "each language describes its own page's node");
+  assert.equal(danish["@id"], business["@id"], "both homepages describe the same business");
   assert.equal(danish.url, "https://devantler.tech/da/");
 });
 
