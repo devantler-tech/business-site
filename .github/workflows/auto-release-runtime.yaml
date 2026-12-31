@@ -100,6 +100,7 @@ jobs:
           path: .runtime-publisher
           persist-credentials: false
       - name: Verify the original image signature and complete provenance
+        id: verify
         env:
           PREBUILT_CI_AUTH_MODE: job-token
           PREBUILT_CI_READ_TOKEN: ${{ github.token }}
