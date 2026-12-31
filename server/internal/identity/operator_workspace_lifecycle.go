@@ -110,7 +110,7 @@ func (b *browser) deleteCustomerWorkspace(ctx context.Context, r *http.Request) 
 		return nil, errOperatorInput
 	}
 	return b.changeWorkspace(ctx, input.Workspace, func(tx pgx.Tx, name string, closed bool) (any, error) {
-		if input.Confirm != name {
+		if !sameName(input.Confirm, name) {
 			return nil, errOperatorInput
 		}
 		if !closed {

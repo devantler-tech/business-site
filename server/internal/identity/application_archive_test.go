@@ -33,7 +33,8 @@ func TestSuggestionLeaseStorageApplicationDeletion(t *testing.T) {
 	publishSuggestion(t, r, publish)
 	fixtureExec(t, r.owner, lastMonth)
 	checkSuggestionArchive(t, r, app.Request, "closed")
-	deletionState(t, actor, r.pool, "hosting")
+	// No website is recorded, so nothing is left to wait for.
+	deletionState(t, actor, r.pool, "eligible")
 	// Restore the funding conditions in the fixture. Even an otherwise valid
 	// file cannot silently renew permission after the project is reopened.
 	fixtureExec(t, r.owner, `DELETE FROM portal_order_ends`)

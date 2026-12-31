@@ -959,7 +959,7 @@ var workLeaseFunctions = []string{
 
 // Other helpers have the same privilege rules but do not participate
 // in lease eligibility. The queue checks only its actual read set.
-var ownerOnlyFunctions = slices.Concat(workLeaseFunctions, deletionInternals, []string{
+var ownerOnlyFunctions = slices.Concat(workLeaseFunctions, deletionInternals, closingInternals, []string{
 	"public.portal_project_inventory_v165()",
 	"public.portal_require_revision_author()",
 	"public.portal_suggestion_pending(text)",
@@ -1067,7 +1067,7 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration())
+	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration())
 }
 
 // SuggestionVersionsReady checks that suggestions follow the version that shows customers their stored content.

@@ -36,6 +36,8 @@ type triageListQuery struct {
 	Cursor      string
 	ClosedOnly  bool
 	EditProject bool
+	// DeleteProjects are the projects whose deletion the page asks about.
+	DeleteProjects []string
 }
 
 func (b *browser) submittedInboxQuery(w http.ResponseWriter, r *http.Request) (triageListQuery, bool) {
@@ -316,6 +318,9 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		b.render(w, r, 400, "triage-invalid", "", "")
 		return
 	}
+	if !b.agentView && p.viewer == nil && (id != "" || filter.ClosedOnly || filter.Search != "") && len(q["delete"]) <= triagePageSize {
+		filter.DeleteProjects = slices.DeleteFunc(slices.Clone(q["delete"]), func(item string) bool { return !opaqueRequestID.MatchString(item) })
+	}
 	if id != "" {
 		// On a detail route the cursor is only the position to return to.
 		cursor = triageCursor{}
@@ -390,6 +395,9 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		}
 	}
 	page := b.triagePage(r, rows, id, filter)
+	if !b.agentView {
+		page.ProjectDone, page.NameDiffers = readProjectDone(q), q.Get("name") == "different"
+	}
 	page.SignUpOpen = signUpOpen
 	page.FilterUnavailable = filterUnavailable
 	page.Payments = payments
@@ -399,6 +407,14 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		page.ProjectList = !b.agentView && p.viewer == nil
 		page.SelectClosed = page.ProjectList && filter.ClosedOnly && filter.Search == "" && slices.ContainsFunc(page.Requests, projectRequest.CanSelectClosed)
 		page.SelectProjects = page.ProjectList && slices.ContainsFunc(page.Requests, projectRequest.CanSelectProject)
+		if len(filter.DeleteProjects) > 0 {
+			items, fingerprint, err := b.inspectProjects(r.Context(), b.foundation.pool, p, filter.DeleteProjects, "")
+			if err != nil {
+				b.triageError(w, r, errTriageStorage)
+				return
+			}
+			page.reviewDeletion(items, fingerprint, b.foundation.customerDeletionJournal == nil)
+		}
 		if !filter.ClosedOnly {
 			if err := b.foundation.loadInboxAttention(r.Context(), p, &page); err != nil {
 				b.triageError(w, r, err)
@@ -747,8 +763,9 @@ type triagePageData struct {
 	Deletion       *workspaceDeletionProject
 	Review         []workspaceDeletionProject
 	Fingerprint    string
-	Deleted        bool
 	ManualRecovery bool
+	ProjectDone    projectDone
+	NameDiffers    bool
 	Results        []projectAction
 	ProjectAction  *projectAction
 	LastHostingDay string

@@ -72,7 +72,7 @@ func (b *browser) purgeClosedWorkspace(ctx context.Context, r *http.Request) (an
 	var name string
 	err = tx.QueryRow(ctx, `SELECT COALESCE(display_name,workspace_id) FROM portal_workspace_settings
  WHERE workspace_id=$1 AND closed_at=$2`, workspace, expected).Scan(&name)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && name != confirmation {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !sameName(confirmation, name) {
 		return nil, errOperatorInput
 	}
 	if err != nil {
