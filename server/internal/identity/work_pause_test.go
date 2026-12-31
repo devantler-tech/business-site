@@ -88,11 +88,7 @@ func TestWorkLeasePauseBeforeRenewalAndReady(t *testing.T) {
 // window, so neither retrying nor continuing can send the old question.
 func TestWorkLeasePauseAfterQuestionMigration(t *testing.T) {
 	ctx := t.Context()
-	q, lease, reviewer := pendingFixture(t)
-	ask := questionInput(lease, "Which page is missing?")
-	if status, err := q.svc.askWork(ctx, q.worker, ask, admitted); err != nil || status != "review" {
-		t.Fatal("draft before upgrade", status, err)
-	}
+	q, lease, reviewer, ask := draftFixture(t)
 	rewindAgentActivityFixture(t, q.owner)
 	if err := MigrateWithRuntimeRole(ctx, q.owner, "portal_runtime"); err != nil {
 		t.Fatal(err)

@@ -212,11 +212,7 @@ func TestWorkReviewQuestionCanBeRewrittenButNeverSelfApproved(t *testing.T) {
 
 func TestWorkReviewQuestionRequiresCurrentBriefAndLease(t *testing.T) {
 	ctx := t.Context()
-	q, lease, reviewer := pendingFixture(t)
-	ask := questionInput(lease, "Which page is missing?")
-	if status, err := q.svc.askWork(ctx, q.worker, ask, admitted); err != nil || status != "review" {
-		t.Fatal(status, err)
-	}
+	q, lease, reviewer, ask := draftFixture(t)
 	draft, err := q.svc.nextQuestion(ctx, reviewer, admitted)
 	if draft == nil || err != nil {
 		t.Fatal(err)
