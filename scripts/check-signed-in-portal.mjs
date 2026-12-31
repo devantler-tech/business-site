@@ -1060,7 +1060,12 @@ async function orderByInvoice(page, customer, request, before = async () => {}) 
     await box.check();
   }
   await before();
-  await press(page, "Order with obligation to pay");
+  const orderURL = `${portal}/requests/${request}/orders`;
+  const [submitted] = await Promise.all([
+    page.waitForResponse((response) => response.request().method() === "POST" && response.url() === orderURL),
+    press(page, "Order with obligation to pay"),
+  ]);
+  assert.equal(submitted.status(), 303, "placing an invoice order must redirect to its receipt");
   await page.locator('.project-tabs [href="#order-payment"]').click();
   const number = (await page.locator(".recorded-order code").first().innerText()).trim();
   assert.match(number, /^\S{10,}$/, "the order page shows no order number");
