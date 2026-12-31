@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words genåbn genåbnet projekter
+
 // cspell:words bygger løst markér retur besked klage
 
 import (
@@ -21,6 +23,7 @@ var supportCase = regexp.MustCompile(`^CASE-[0-9]{4,10}$`)
 var auditWorkspaceActions = []string{
 	"company.enter", "company.leave",
 	"workspaces.create", "workspaces.rename", "workspaces.delete", "workspaces.purge",
+	archiveWorkspaceAction, reopenWorkspaceAction, "workspaces.archived", "workspaces.reopened",
 	linkBillingContactAction, recordReturnedEmailAction, handleReturnedEmailAction,
 	"workspaces.members.list", "invitations.create", "invitations.cleanup", "customers.view",
 }
@@ -28,6 +31,7 @@ var auditWorkspaceActions = []string{
 var auditOfferActions = []string{auditOfferDraft, auditOfferShare, auditOfferWithdraw}
 
 var auditRequestActions = append([]string{
+	"projects.close", "projects.reopen", "projects.archive",
 	markAskedKindAction, startProjectAction, agentOfferDraftRead, agentOfferDraftSave, agentOfferFeedback, agentProjectFeedbackRead,
 }, auditOfferActions...)
 
@@ -147,7 +151,14 @@ var auditActions = map[string][2]string{
 	auditOfferWithdraw:          {"Withdraw offer", "Træk tilbud tilbage"},
 	agentPortalView:             {"View portal page as agent", "Se side i portalen som agent"},
 	"workspaces.create":         {"Create workspace", "Opret arbejdsområde"},
-	"workspaces.delete":         {"Close workspace", "Luk arbejdsområde"},
+	archiveWorkspaceAction:      {"Close workspace", "Luk arbejdsområde"},
+	reopenWorkspaceAction:       {"Reopen workspace", "Genåbn arbejdsområde"},
+	"workspaces.archived":       {"Workspace closed", "Arbejdsområde lukket"},
+	"workspaces.reopened":       {"Workspace reopened", "Arbejdsområde genåbnet"},
+	"projects.close":            {"Close project", "Luk projekt"},
+	"projects.reopen":           {"Reopen project", "Genåbn projekt"},
+	"projects.archive":          {"Manage projects", "Administrer projekter"},
+	"workspaces.delete":         {"End workspace access", "Fjern adgang til arbejdsområde"},
 	"workspaces.list":           {"List workspaces", "Vis arbejdsområder"},
 	"workspaces.members.list":   {"View workspace members", "Se medlemmer af arbejdsområde"},
 	"workspaces.purge":          {"Delete closed workspace", "Slet lukket arbejdsområde"},

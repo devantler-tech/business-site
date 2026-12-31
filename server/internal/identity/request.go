@@ -352,7 +352,7 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,`+requestDisplayBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
  EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),
- `+requestProjectColumns+`
+ `+requestProjectColumns+`,`+projectArchived+`
  FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+`
  JOIN portal_memberships m ON m.client_id=q.client_id
  LEFT JOIN `+requestClosures(s.deliveryReady(ctx), false)+` c ON (c.request_id,c.client_id)=(q.id,q.client_id)
@@ -466,7 +466,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 		receipt = rows[0]
 	}
 	// A cancelled request keeps its own text and its receipts. Nothing else applies.
-	if receipt.Cancelled() != nil {
+	if receipt.Cancelled() != nil || receipt.Inbox.Archived && !receipt.Ordered {
 		sharing, billing = false, false
 	}
 	if receipt.ProjectOrder != "" {

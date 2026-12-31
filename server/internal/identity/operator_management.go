@@ -49,6 +49,11 @@ type managementPage struct {
 	ClosedBackURL    string
 	ClosedPage       uint64
 	Purge            *closedCustomerWorkspace
+	ArchivedAt       *time.Time
+	OpenProject      string
+	CloseReason      string
+	BillingActive    bool
+	CodeOwed         bool
 	Stale            []staleWorkspaceInvitations
 	PaceUsage        paceUsageSummary
 	ProjectsEnabled  bool

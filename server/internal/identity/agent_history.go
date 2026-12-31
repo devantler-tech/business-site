@@ -59,7 +59,7 @@ type agentFact struct {
 
 // All observations use one statement clock. A linked report is attributed to
 // its original project, never the order that happens to pay for its Pace.
-// Only the overview drops withdrawals and customer cancellations. Closing
+// Only the overview drops archives, withdrawals and customer cancellations. Closing
 // the build as an operator leaves hosting and maintenance in view.
 const agentFacts = `SELECT f.*,coalesce(w.address,''),
  (o.id IS NOT NULL AND (` + currentlyBilling + ` OR $7 AND EXISTS
@@ -71,6 +71,7 @@ const agentFacts = `SELECT f.*,coalesce(w.address,''),
  AND ($8 OR f.kind NOT LIKE 'delivery-%') AND ($9 OR f.kind NOT LIKE 'question-%')
  AND ($1<>'' OR (
   NOT EXISTS (SELECT 1 FROM portal_order_withdrawals v WHERE v.order_id=o.id)
+  AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives a WHERE a.request_id=f.project)
   AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=f.request_key AND c.client_subject IS NOT NULL)))
  ORDER BY f.project COLLATE "C",f.happened DESC,f.seq DESC,f.request_key COLLATE "C",f.kind`
 

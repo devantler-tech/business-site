@@ -532,6 +532,12 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(operatorAudience, "POST /portal/operator/customers/purge", b.operatorAPI(operatorRoute{
 		method: "POST", action: "workspaces.purge", run: (*browser).purgeClosedWorkspace,
 	}))
+	routes.handle(operatorAudience, "POST "+customerWorkspacePath+"/archive", b.operatorAPI(operatorRoute{
+		method: "POST", action: archiveWorkspaceAction, run: (*browser).archiveWorkspace,
+	}))
+	routes.handle(operatorAudience, "POST "+customerWorkspacePath+"/reopen", b.operatorAPI(operatorRoute{
+		method: "POST", action: reopenWorkspaceAction, run: (*browser).archiveWorkspace,
+	}))
 	routes.handle(operatorAudience, "POST /portal/operator/customers/billing-contact", b.operatorAPI(operatorRoute{
 		method: "POST", action: linkBillingContactAction, run: (*browser).linkWorkspaceBillingContact,
 	}))
@@ -548,6 +554,7 @@ func (b *browser) routes() (*routeTable, error) {
 	for _, route := range operatorRoutes {
 		routes.handle(operatorAudience, route.method+" "+operatorAPIRoot+route.path, b.operatorAPI(route))
 	}
+	routes.handle(operatorAudience, "POST /portal/operator/requests/archive", b.archiveProjects)
 	routes.handle(operatorAudience, "GET /portal/operator/requests", b.triageList)
 	routes.handle(operatorAudience, "GET /portal/operator/requests/{id}", b.triageDetail)
 	routes.handle(operatorAudience, "POST /portal/operator/requests/{id}/hosting-periods", b.submitHostingPeriod)

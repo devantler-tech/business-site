@@ -148,6 +148,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Location": agentFreeText, "Name": agentName, "Reason": agentFreeText, "ReceiptStatus": agentSafe,
 	},
 	reflect.TypeFor[managementPage](): {
+		"OpenProject": agentSafe, "CloseReason": agentSafe,
 		"BillingContactEmail": agentEmail, "ContactEmail": agentEmail, "InvoiceEmail": agentEmail, "Today": agentSafe, "ClosedBackURL": agentSafe, "InvitationCounts": agentSafe, "ClosedNext": agentSafe,
 		"ClosedPrevious": agentSafe, "InviteName": agentName, "Origin": agentSafe, "ProjectKey": agentSafe, "Query": agentFreeText, "View": agentSafe,
 	},
@@ -265,7 +266,9 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[saleVAT](): {
 		"Country": agentSafe, "Name": agentName, "Number": agentIdentifier, "Reference": agentIdentifier, "Treatment": agentSafe,
 	},
+	reflect.TypeFor[projectAction](): {"ID": agentSafe, "Name": agentFreeText, "Result": agentSafe},
 	reflect.TypeFor[triagePageData](): {
+		"LastHostingDay":  agentSafe,
 		"CustomerCountry": agentSafe, "HostedDomain": agentIdentifier, "HostingPeriodID": agentSafe, "LanguageURL": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
 		"ProposalKey": agentSafe, "QuestionKey": agentSafe, "SharingKey": agentSafe,
 	},

@@ -397,8 +397,10 @@ func (b *browser) operatorFormReturn(r *http.Request, action string, result []by
 		return b.visible(customerAccountsPath) + "?" + query.Encode()
 	case action == "invitations.cleanup":
 		query.Set("view", "cleanup")
-	case action == "workspaces.purge" || action == "workspaces.delete" && r.URL.Query().Get("focus") == "workspace":
+	case action == archiveWorkspaceAction || action == "workspaces.purge" || action == "workspaces.delete" && r.URL.Query().Get("focus") == "workspace":
 		query.Set("view", "closed")
+	case action == reopenWorkspaceAction:
+		query.Set("workspace", r.PostForm.Get("workspace"))
 	case action == "workspaces.create" && r.PostForm.Has("display_name"):
 		var workspace workspaceView
 		if json.Unmarshal(result, &workspace) == nil && validCustomerWorkspace(workspace.ID) {
@@ -493,6 +495,7 @@ func (b *browser) workspacesIn(ctx context.Context, workspace string) ([]workspa
  FROM inventory i LEFT JOIN portal_workspaces p ON p.id=i.id LEFT JOIN portal_memberships m ON m.client_id=i.id AND m.issuer=$1
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=i.id
  WHERE w.closed_at IS NULL AND ($3='' OR i.id=$3)
+ AND ($3<>'' OR NOT EXISTS (SELECT 1 FROM portal_workspace_archives a WHERE a.workspace_id=i.id))
  ORDER BY i.id,m.role,m.subject LIMIT $2`, b.foundation.broker.issuer, operatorListLimit+1, workspace)
 	if err != nil {
 		return nil, fmt.Errorf("list workspaces: %w", err)

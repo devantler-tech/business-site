@@ -82,7 +82,7 @@ func (s *Foundation) loadProjectQueue(ctx context.Context, p Principal, client s
 	return err
 }
 
-func (page *requestPageData) selectPaceProject(query url.Values) bool {
+func (p *requestPageData) selectPaceProject(query url.Values) bool {
 	ids, supplied := query["project"]
 	if !supplied {
 		return true
@@ -90,10 +90,10 @@ func (page *requestPageData) selectPaceProject(query url.Values) bool {
 	if len(ids) != 1 || !opaqueRequestID.MatchString(ids[0]) {
 		return false
 	}
-	for _, project := range page.ProjectOptions {
+	for _, project := range p.ProjectOptions {
 		if project.Request == ids[0] {
-			page.Request.ProjectOrder, page.Request.Product = project.Order, project.Product
-			page.LanguageURL += "&project=" + url.QueryEscape(project.Request)
+			p.Request.ProjectOrder, p.Request.Product = project.Order, project.Product
+			p.LanguageURL += "&project=" + url.QueryEscape(project.Request)
 			return true
 		}
 	}

@@ -823,6 +823,7 @@ func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
 
 func rewindAgentActivityFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindArchives(t, owner)
 	fixtureExec(t, owner, paceLeaseRoutine(workStops, "portal_work_item_open")+
 		`DROP FUNCTION `+agentCalls+`,public.portal_work_paused(text,text),public.portal_work_pause_scopes(text,text);
  DROP TABLE public.portal_work_pauses,public.portal_agent_mails;

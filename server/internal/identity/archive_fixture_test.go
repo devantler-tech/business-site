@@ -1,0 +1,13 @@
+package identity
+
+import (
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func rewindArchives(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, "DROP FUNCTION "+archiveCalls+","+cleanupOperator+"; DROP TABLE "+archiveTables)
+	fixtureExec(t, owner, "DELETE FROM portal_schema_version WHERE version=$1 AND checksum=$2", len(beforeArchives())+1, migrationChecksum(archiveMigration()))
+}

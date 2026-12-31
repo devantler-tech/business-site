@@ -26,6 +26,7 @@ func (s *Foundation) readInboxStops(ctx context.Context, p Principal) ([]inboxSt
  CROSS JOIN LATERAL public.portal_work_stops(q.id,$1,$2,$3::uuid) s
  WHERE CASE WHEN q.project_order_id IS NOT NULL THEN s.task='' AND $4
             WHEN s.task<>'' THEN $5 ELSE $6 END
+ AND NOT `+projectArchived+`
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings w WHERE w.workspace_id=q.client_id AND w.closed_at IS NOT NULL)
  ORDER BY s.seq DESC LIMIT 100`, p.issuer, p.subject, p.membershipIncarnation,
 		s.stopReady(ctx, true, false), s.stopReady(ctx, false, true), s.stopReady(ctx, false, false))

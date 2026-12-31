@@ -24,21 +24,21 @@ type homeRequestSummary struct {
 }
 
 // SingleProject keeps the pending offer prominent when it belongs to another request.
-func (p pageData) SingleProject() *homeRequestSummary {
-	if len(p.RecentRequests) == 1 && (p.NextOffer == nil || p.NextOffer.ID == p.RecentRequests[0].ID) {
-		return &p.RecentRequests[0]
+func (d pageData) SingleProject() *homeRequestSummary {
+	if len(d.RecentRequests) == 1 && (d.NextOffer == nil || d.NextOffer.ID == d.RecentRequests[0].ID) {
+		return &d.RecentRequests[0]
 	}
 	return nil
 }
 
 // OtherRequests leaves the featured offer out of the list without changing
 // the records used for the final access checks.
-func (p pageData) OtherRequests() []homeRequestSummary {
-	if p.NextOffer == nil {
-		return p.RecentRequests
+func (d pageData) OtherRequests() []homeRequestSummary {
+	if d.NextOffer == nil {
+		return d.RecentRequests
 	}
-	return slices.DeleteFunc(slices.Clone(p.RecentRequests), func(r homeRequestSummary) bool {
-		return r.ID == p.NextOffer.ID
+	return slices.DeleteFunc(slices.Clone(d.RecentRequests), func(r homeRequestSummary) bool {
+		return r.ID == d.NextOffer.ID
 	})
 }
 

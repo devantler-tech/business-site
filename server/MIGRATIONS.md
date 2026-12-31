@@ -1279,3 +1279,18 @@ SELECT, INSERT and UPDATE on the new queue and may call the notice reader.
 Neither migration enables a setting or sends an email. Keep the migration
 grants and startup checks together. Use a release that understands active
 pauses and pending batches for recovery.
+
+## v162 separates closing from ending service
+
+Apply after v161 on the portal database. Run the normal grant and runtime role
+checks before starting the portal. The project and workspace archives
+start empty. Their dates do not start retention or end access. An operator
+can reopen a project without changing its order or a customer cancellation.
+An unordered project also uses the existing request closure under the same
+lock as a new order.
+
+The web role can read both archives. It can execute
+`portal_project_close_reason`, `portal_archive_project` and
+`portal_archive_workspace`. The owner alone calls `portal_cleanup_operator`.
+An upgrade must keep earlier checksums. Before rolling back, reopen any
+projects or customers that still need attention. Retain the audit log.
