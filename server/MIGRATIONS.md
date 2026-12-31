@@ -30,7 +30,7 @@ is the sole membership exception. The effective and session identities must
 match. Existing `portal_` relations in `public` must belong to the current role
 before migration; the same ownership requirement covers `portal_` domains.
 Managed `portal_` functions also belong to the migration role. Completion checks
-the owned membership transition table and the two installed trigger functions,
+the owned membership transition table and the membership and revision author triggers,
 their fixed trusted search paths and complete enabled row-trigger bindings.
 Success additionally requires the complete managed table set
 to exist and belong to that role. A current readable ledger or table grants alone
@@ -1351,10 +1351,15 @@ company workspace. A project can be deleted there, but not the workspace.
 Apply after v164. Retain the old revisions. Each revision has one author.
 Only a call through the owner may set the operator on a revision. The web
 role can read project titles and call `portal_edit_project` and
-`portal_edit_workspace`. Verify the trigger, runtime grants and inventory
-on the portal database before taking traffic.
+`portal_edit_workspace`. Both the job and the serving runtime check that
+`portal_revision_author` runs before each insert. Verify the runtime grants
+and removal inventory on the portal database before taking traffic.
 
 Titles after acceptance belong to the display history. They do not update
 agreements. A rollback must keep this history, the new author check and
 the removal inventory. Older readers cannot show every edit. Reconcile
-pending proposals and keep the new recovery reader in use.
+pending proposals and keep the new recovery reader in use. A failed
+migration or grant rolls back in the same transaction. Correct the failure
+and rerun the job. After commit, roll back only to a compatible application
+that reads both kinds of authors and preserves project titles. Keep the
+ledger and grants intact. Do not remove columns or replay an older schema.

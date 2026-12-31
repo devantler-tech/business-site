@@ -227,7 +227,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
  CASE WHEN $15 THEN coalesce((SELECT max(t.version) FROM public.portal_project_titles t WHERE t.request_id=q.id),0) ELSE 0 END,
  CASE WHEN $15 THEN coalesce((SELECT max(x.event) FROM portal_proposal_visibility x WHERE x.request_id=q.id),0) ELSE 0 END,
  $15 AND (o.id IS NOT NULL OR EXISTS (SELECT 1 FROM portal_proposal_acceptances a WHERE a.request_id=q.id)),
- inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,`+newCustomer("q.client_id")+`,`+openProjectFeedback+`,
+ inbox.workspace,inbox.stage,inbox.draft,q.client_id=$13,`+operatorInboxNeedsSchedule+`,`+newCustomer("q.client_id")+`,inbox.needs_answer,
  COALESCE((SELECT k.kind FROM portal_asked_kinds k WHERE (k.id,k.client_id)=(q.id,q.client_id)),''),COALESCE(q.language,''),
  concat_ws(' · ',nullif(contact.name,''),nullif(contact.company,'')),inbox.archived
  FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+requestStageJoins("true", "$9", s.deliveryReady(ctx))+`
@@ -240,7 +240,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
    CASE WHEN $9 THEN `+operatorInboxDraft+` ELSE false END,`+projectArchived+`,`+openProjectFeedback+`
  ) inbox(workspace,stage,draft,archived,needs_answer)
  CROSS JOIN LATERAL (
-  SELECT CASE WHEN $15 AND ($12='delivery-review' OR inbox.archived) AND o.id IS NOT NULL
+  SELECT CASE WHEN $16 AND ($12='delivery-review' OR inbox.archived) AND o.id IS NOT NULL
    AND c.request_id IS NULL AND q.project_order_id IS NULL THEN
    EXISTS (SELECT 1 FROM public.portal_project_handoff_candidate(q.id,q.client_id,$1,$2,NULLIF($7,'')::uuid))
   ELSE false END
@@ -265,7 +265,7 @@ func (s *Foundation) readTriage(ctx context.Context, p Principal, id string, cur
     AND (p.one_time_minor>0 OR p.monthly_minor>0) AND NOT `+alreadyRunsOffer+`)) OR
   ($12='delivery-review' AND handoff.pending))
  ORDER BY q.submitted_at,q.id COLLATE "C" LIMIT $6`, p.issuer, p.subject, id, cursor.ID, cursor.Submitted, limit,
-		p.membershipIncarnation, reported, sharing, acceptance, filter.Search, filter.OfferFilter, operatorWorkspace, filter.ClosedOnly, filter.EditProject)
+		p.membershipIncarnation, reported, sharing, acceptance, filter.Search, filter.OfferFilter, operatorWorkspace, filter.ClosedOnly, filter.EditProject, progress)
 	if err != nil {
 		return nil, errTriageStorage
 	}

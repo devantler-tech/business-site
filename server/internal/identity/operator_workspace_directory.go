@@ -79,6 +79,7 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 	switch view {
 	case "new":
 		page.View = view
+		page.LanguageURL += "&view=new"
 		page.Title, page.Intro = "New customer", ""
 		if page.Lang == "da" {
 			page.Title = "Ny kunde"
@@ -118,6 +119,8 @@ func (b *browser) loadCustomerWorkspacePage(ctx context.Context, page *managemen
 		page.View = "workspace"
 		if view != "" {
 			page.View = view
+		} else {
+			page.LanguageURL += "&workspace=" + url.QueryEscape(workspace)
 		}
 		if page.Workspaces[0].Manageable && (view == "" || view == "close") {
 			if err := b.readWorkspaceArchive(ctx, page, workspace); err != nil {

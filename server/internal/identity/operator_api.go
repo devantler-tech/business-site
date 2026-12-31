@@ -326,7 +326,9 @@ func (b *browser) operatorAPI(route operatorRoute) http.HandlerFunc {
 				}
 				b.render(w, r, status, kind, "", "")
 			case http.StatusBadRequest:
-				switch route.action {
+				switch action {
+				case editWorkspaceAction:
+					b.render(w, r, status, "workspace-edit-error", "", "")
 				case "invitations.create":
 					b.render(w, r, status, "operator-invitation-error", "", "")
 				case "workspaces.purge":

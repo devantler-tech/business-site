@@ -33,6 +33,7 @@ type projectRequest struct {
 	DeclinedVersions               []int32
 	Revision                       int
 	Editable                       bool
+	Renamed                        bool
 	StartedByOperator              bool   // the operator started it for the customer
 	lang                           string // the language it was written in
 }
@@ -118,6 +119,10 @@ func (e requestInputErrors) HasFields() bool {
 	return e.Project || e.Product || e.Options || e.Title != "" || e.Brief != ""
 }
 
+func validRequestProduct(product string) bool {
+	return product == "website" || product == "app" || product == "service" || product == "other"
+}
+
 // parseProjectRequestFields reads a request form. The caller reads the extra fields itself.
 func parseProjectRequestFields(r *http.Request, edit bool, extra ...string) (projectRequest, requestInputErrors) {
 	if err := r.ParseForm(); err != nil {
@@ -150,7 +155,7 @@ func parseProjectRequestFields(r *http.Request, edit bool, extra ...string) (pro
 	inputErrors := requestInputErrors{
 		Form:    !opaqueRequestID.MatchString(d.Key),
 		Project: d.ProjectOrder != "" && !opaqueRequestID.MatchString(d.ProjectOrder),
-		Product: d.Product != "website" && d.Product != "app" && d.Product != "service" && d.Product != "other",
+		Product: !validRequestProduct(d.Product),
 		Title:   requestTextIssue(title, 120, false),
 		Brief:   requestTextIssue(brief, 1200, true),
 	}
@@ -268,6 +273,7 @@ func resentRequestKey(ctx context.Context, tx pgx.Tx, client string, d projectRe
  AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(q.id,q.client_id))
  AND NOT EXISTS (SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id))
  AND NOT EXISTS (SELECT 1 FROM portal_request_revisions e WHERE (e.request_id,e.client_id)=(q.id,q.client_id))
+ AND NOT `+projectRenamed+`
  ORDER BY q.submitted_at DESC LIMIT 1`, client, d.Key, d.Product, d.Title, d.Brief,
 		d.Preferences.Hosting, d.Preferences.Pace, d.Preferences.Addons).Scan(&key)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -362,7 +368,7 @@ func (s *Foundation) readRequestRows(ctx context.Context, p Principal, id string
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentProduct+`,`+requestDisplayTitle+`,`+requestDisplayBrief+`,
  q.submitted_at,c.closed_at,c.client_subject IS NOT NULL,
  EXISTS(SELECT 1 FROM portal_orders o WHERE (o.request_id,o.client_id)=(q.id,q.client_id)),
- `+requestProjectColumns+`,`+projectArchived+`
+ `+requestProjectColumns+`,`+projectArchived+`,$4<>'' AND `+projectRenamed+`
  FROM portal_requests q`+requestLatestRevision+requestApplicationDetails+`
  JOIN portal_memberships m ON m.client_id=q.client_id
  LEFT JOIN `+requestClosures(s.deliveryReady(ctx), false)+` c ON (c.request_id,c.client_id)=(q.id,q.client_id)

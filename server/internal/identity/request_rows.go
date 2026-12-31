@@ -11,6 +11,8 @@ import (
 const requestCurrentProduct = `COALESCE(r.product,q.product)`
 const projectTitle = `(SELECT t.title FROM public.portal_project_titles t
  WHERE (t.request_id,t.client_id)=(q.id,q.client_id) ORDER BY t.version DESC LIMIT 1)`
+const projectRenamed = `EXISTS(SELECT 1 FROM public.portal_project_titles t
+ WHERE (t.request_id,t.client_id)=(q.id,q.client_id))`
 const requestCurrentTitle = `COALESCE(` + projectTitle + `,r.title,q.title)`
 const requestCurrentHeading = requestCurrentProduct + `,` + requestCurrentTitle
 const requestCurrentBrief = `COALESCE(r.brief,q.brief)`
@@ -51,7 +53,7 @@ func scanProjectRequests(rows pgx.Rows, operatorInbox bool) ([]projectRequest, e
 			fields = append(fields, &d.Inbox.OperatorRevision, &d.Inbox.TitleVersion, &d.Inbox.OfferEvent, &d.Inbox.Accepted)
 			fields = append(fields, &d.Inbox.Workspace, &d.Inbox.Stage, &d.Inbox.Draft, &d.Inbox.Internal, &d.Inbox.NeedsSchedule, &d.Inbox.NewCustomer, &d.Inbox.NeedsAnswer, &d.Inbox.AskedKind, &d.lang, &d.Inbox.Reported, &d.Inbox.Archived)
 		} else {
-			fields = append(fields, &d.Inbox.Archived)
+			fields = append(fields, &d.Inbox.Archived, &d.Renamed)
 		}
 		if err := rows.Scan(fields...); err != nil {
 			return nil, err
