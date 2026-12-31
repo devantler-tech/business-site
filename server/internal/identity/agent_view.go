@@ -73,6 +73,8 @@ var agentViewExclusions = map[string]string{
 	"GET /portal/requests/{id}/materials":                "the customer is still preparing private website text",
 	"GET /portal/requests/{id}/materials/logo":           "the saved logo is a private customer attachment",
 	"GET /portal/requests/{id}/materials/photos/{photo}": "the saved photo is a private customer attachment",
+
+	"GET /portal/requests/{id}/proposal-decline/{version}/receipt": "the receipt is private to the customer who declined the offer",
 }
 
 // agentViewSearches are query parameters that search customer records. Even

@@ -763,6 +763,14 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 			return
 		}
 	}
+	if acceptance && page.LeadWithDecline() && !b.agentView {
+		decline, err := b.foundation.readProposalDeclineReceipt(ctx, p, client, id, page.SharedProposal.Version)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		page.DeclineReceiptAvailable = decline.ProposalVersion != 0
+	}
 	if receipt.Ordered {
 		if receipt.Product == "website" && b.foundation.websiteMaterialsReady(ctx) {
 			if page.MaterialsOffered, err = websiteMaterialsOffered(ctx, b.foundation.pool, id, client); err != nil {
@@ -898,6 +906,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 	page.ReportFaults = (page.PaceProject != nil || receipt.ProjectOrder != "") && b.foundation.workReviewReady(ctx)
 	if b.templates().ExecuteTemplate(&html, "requests.html", page) != nil ||
 		page.ProjectReview && !b.foundation.workPauseReady(ctx) ||
+		(page.DeclineReceiptAvailable && !b.foundation.acceptanceReady(ctx)) ||
 		!b.foundation.workRepliesCurrent(ctx, &page) ||
 		(len(page.Deliveries) > 0 && !b.foundation.deliveryReady(ctx)) ||
 		(len(page.Questions.Rows) > 0 && !b.foundation.questionsReady(ctx)) ||
@@ -1010,6 +1019,8 @@ func (b *browser) sendRequest(w http.ResponseWriter, r *http.Request, read func(
 type requestPageData struct {
 	pageData
 	ApplicationReachability bool
+	DeclineReceiptAvailable bool
+	DeclineFeedback         bool
 
 	Deliveries        []deliveryView
 	Questions         questionHistory

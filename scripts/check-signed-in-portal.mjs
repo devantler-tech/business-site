@@ -90,6 +90,7 @@ const contactAdded = !runtime["portal-settings"].includes(`${contactSetting}=`);
 const signUpSetting = "PORTAL_SIGN_UP_FLAG";
 const signUpClosed = !runtime["portal-settings"].includes(`${signUpSetting}=`);
 const requestsSetting = "PORTAL_REQUESTS_FLAG";
+const declineFeedbackSetting = "PORTAL_PROPOSAL_DECLINE_FEEDBACK_FLAG";
 
 // Production leaves these off until this check has passed with them.
 const newsSetting = "PORTAL_NEWS_FLAG";
@@ -111,7 +112,10 @@ function portalSettings(values, signUp, requestsEnabled) {
     const closes = line.match(/\{\{-? *end/g)?.length ?? 0;
     const wanted = depth === 0 ? /^PORTAL_(?!CLIENT_PREVIEW_)/ : /^PORTAL_(NUMINA|INVOICE_BILLING)_/;
     const name = line.slice(0, line.indexOf("="));
-    if (opens === 0 && wanted.test(line) && name !== signUpSetting && (requestsEnabled || name !== requestsSetting)) {
+    if (
+      opens === 0 && wanted.test(line) && name !== signUpSetting && name !== declineFeedbackSetting &&
+      (requestsEnabled || name !== requestsSetting)
+    ) {
       lines.push(
         name in values
           ? `${name}=${values[name]}`
@@ -125,6 +129,7 @@ function portalSettings(values, signUp, requestsEnabled) {
   if (newsAdded) lines.push(switchedOn(newsSetting));
   if (hoursAdded) lines.push(switchedOn(hoursSetting));
   if (materialsAdded) lines.push(switchedOn(materialsSetting));
+  lines.push(switchedOn(declineFeedbackSetting));
   if (signUp) lines.push(switchedOn(signUpSetting));
   const settings = `${lines.join("\n")}\n`;
   assert.equal(depth, 0, "production's portal settings have an unclosed block");
@@ -1439,9 +1444,26 @@ async function declinesOffer(office, customer) {
   await remember(page, request, ways);
   const stale = [...ways.values()].find((way) => way.post && way.path.endsWith("/proposal-acceptance"));
   assert.ok(stale, "the check did not find the original proposal's acceptance form");
-  await press(page, "Yes, decline this proposal");
+  const reason = page.getByRole("combobox", { name: "What made you say no? (optional)", exact: true });
+  const decline = page.getByRole("button", { name: "Yes, decline this proposal", exact: true });
+  assert.equal(await reason.inputValue(), "", "an answer was selected before the customer chose one");
+  await decline.focus();
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await reason.evaluate((select) => select === document.activeElement), true);
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await reason.inputValue(), "price");
+  await page.keyboard.press("Tab");
+  assert.equal(await decline.evaluate((button) => button === document.activeElement), true);
+  await Promise.all([page.waitForEvent("load"), page.keyboard.press("Enter")]);
   assert.equal(await page.getByText("Proposal declined", { exact: true }).count(), 1);
   assert.equal(await page.getByRole("button", { name: "Review before accepting", exact: true }).count(), 0);
+  const receipt = page.getByRole("link", { name: "Download your decline receipt", exact: true });
+  // Only Chromium uses the isolated front door configured by the host resolver rules.
+  const [download] = await Promise.all([page.waitForEvent("download"), receipt.click()]);
+  assert.equal(download.suggestedFilename(), "devantler-tech-proposal-decline.json");
+  const declineReceipt = JSON.parse(readFileSync(await download.path(), "utf8"));
+  assert.equal(declineReceipt.reason, "price");
+  assert.equal(declineReceipt.proposal_version, 1);
 
   await page.getByRole("link", { name: "Edit request", exact: true }).click();
   const revisedBrief = "Add a page for seasonal bicycle repairs.";
@@ -1460,7 +1482,7 @@ async function declinesOffer(office, customer) {
   assert.equal(await agreement.count(), 1, "there is more than one recorded acceptance");
   assert.match(await agreement.innerText(), /Version 2/);
   assert.equal(await agreement.getByText(revisedScope, { exact: true }).count(), 1);
-  step("The customer declines an offer, edits the request and accepts only the revised version.");
+  step("The customer declines by keyboard, downloads their answer, edits the request and accepts only the revised version.");
 }
 
 /** Record a delivery by hand, then read the customer's single response from both sides. */
