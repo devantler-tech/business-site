@@ -471,7 +471,8 @@ the answer and its revisions without starting a download or removing hosted data
 
 The customer sees the answer next to their code download, so they know that records such as
 registrations are not in the zip file. After hosting ends, a missing or undecided answer says that we
-are still checking. It never says that the project stores nothing. Apply
+are still checking. It never says that the project stores nothing. The operator's request list and overview
+name each of these projects until somebody chooses the answer. Apply
 [migration v168](MIGRATIONS.md#v168-lets-a-customer-read-their-projects-content-inventory) first.
 
 ## Features for an existing project

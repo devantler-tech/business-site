@@ -757,6 +757,7 @@ type triagePageData struct {
 	Payments          []paymentAttention
 	FailingMail       []mailAttention      // on the request list
 	CodeAttention     []codeAttention      // on the request list
+	ContentAttention  []codeAttention      // stopped projects without an answer about their records
 	WebsiteAlerts     []hostedWebsite      // on the request list
 	ReturnedMail      []returnedEmail      // on the request list
 	Applications      applicationAttention // on the request list
