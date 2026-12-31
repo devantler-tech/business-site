@@ -22,7 +22,7 @@ function blocks(profile) {
 
 export function collect(root, env) {
   const prefix = `portal-${env.GITHUB_SHA}-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}-`;
-  const runners = ["identity", "flows", "billing", "operator", "journeys", "access", "orders", "suggestions"];
+  const runners = ["identity", "flows", "billing", "operator", "journeys", "access", "orders", "suggestions", "additional"];
   const expected = runners.map((runner) => prefix + runner);
   const folders = readdirSync(root, { withFileTypes: true });
   assert.deepEqual(folders.map((dir) => dir.name).sort(), expected.sort());
@@ -38,7 +38,7 @@ export function collect(root, env) {
       files.set(name, join(folder, name));
     }
   }
-  const shardCount = 40;
+  const shardCount = 36;
   const shards = Array.from({ length: shardCount }, (_, index) => index + 1);
   const events = shards.map((shard) => `test-${shard}.jsonl`);
   const profiles = shards.map((shard) => `coverage-${shard}.out`);

@@ -218,12 +218,12 @@ function assertRuntime(workflow) {
   const lines = steps[ordinary].run.split("\n").map(line => line.trim());
   let before = -1;
   for (const command of [
-    "first=$((PORTAL_TEST_BATCH * 5 + 1))",
-    "last=$((first + 4))",
+    "first=$((PORTAL_TEST_BATCH * 4 + 1))",
+    "last=$((first + 3))",
     "for ((shard = first; shard <= last; shard++)); do",
-    'pattern="$(node ../scripts/identity-cohorts.mjs pattern 40 "$shard")"',
+    'pattern="$(node ../scripts/identity-cohorts.mjs pattern 36 "$shard")"',
     'go test -race -coverprofile="coverage-$shard.out" -p=1 ./... -count=1 -timeout=90s -json -run "$pattern" | tee "test-$shard.jsonl"',
-    'node ../scripts/identity-cohorts.mjs verify 40 "$shard"',
+    'node ../scripts/identity-cohorts.mjs verify 36 "$shard"',
     "done",
   ]) {
     const index = lines.indexOf(command);
@@ -424,7 +424,7 @@ for (const [name, mutate] of [
     "missing shard verification",
     (w) => {
       const step = w.jobs["test-portal-identity"].steps.find(ordinaryShards);
-      step.run = step.run.replace('node ../scripts/identity-cohorts.mjs verify 40 "$shard"', "true");
+      step.run = step.run.replace('node ../scripts/identity-cohorts.mjs verify 36 "$shard"', "true");
     },
   ],
   [

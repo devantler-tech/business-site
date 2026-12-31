@@ -32,7 +32,7 @@ function assertStages(w) {
   assert.deepEqual(flows.strategy, {
     'fail-fast': false,
     matrix: {
-      include: ['flows', 'billing', 'operator', 'journeys', 'access', 'orders', 'suggestions']
+      include: ['flows', 'billing', 'operator', 'journeys', 'access', 'orders', 'suggestions', 'additional']
         .map((cohort, index) => ({ cohort, batch: index + 1 })),
     },
   });
@@ -259,7 +259,7 @@ for (const [name, mutate] of [
   ['missing flows stage', w => { delete w.jobs['test-portal-flows']; }],
   ['missing access runner', w => { w.jobs['test-portal-flows'].strategy.matrix.include.splice(4, 1); }],
   ['missing orders runner', w => { w.jobs['test-portal-flows'].strategy.matrix.include.splice(5, 1); }],
-  ['missing suggestions runner', w => { w.jobs['test-portal-flows'].strategy.matrix.include.pop(); }],
+  ['missing additional runner', w => { w.jobs['test-portal-flows'].strategy.matrix.include.pop(); }],
   ['repeated shard batch', w => { w.jobs['test-portal-flows'].strategy.matrix.include[1].batch = 1; }],
   ['conditional flows stage', w => { w.jobs['test-portal-flows'].if = 'false'; }],
   ['ignored flows failure', w => { w.jobs['test-portal-flows']['continue-on-error'] = true; }],

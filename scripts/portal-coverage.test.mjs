@@ -9,7 +9,7 @@ import { collect } from "./portal-coverage.mjs";
 const { jobs } = load(readFileSync(".github/workflows/ci.yaml", "utf8"));
 const matrix = jobs["test-portal-flows"];
 const runners = [{ cohort: "identity", batch: 0 }, ...matrix.strategy.matrix.include];
-const shardCount = 40;
+const shardCount = 36;
 const env = { GITHUB_SHA: "a".repeat(40), GITHUB_RUN_ID: "43", GITHUB_RUN_ATTEMPT: "2" };
 const prefix = `portal-${env.GITHUB_SHA}-43-2-`;
 const pr = "github.event_name == 'pull_request'";
@@ -61,7 +61,7 @@ function fixture(t) {
   for (const { cohort, batch } of runners) {
     const dir = join(root, prefix + cohort);
     mkdirSync(dir);
-    for (let shard = batch * 5 + 1; shard <= (batch + 1) * 5; shard++) {
+    for (let shard = batch * 4 + 1; shard <= (batch + 1) * 4; shard++) {
       const Test = testName(shard);
       put(dir, `test-${shard}.jsonl`, events([{ Action: "run", Test }, { Action: "pass", Test }]));
       put(dir, `coverage-${shard}.out`, profile);
