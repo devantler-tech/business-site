@@ -349,6 +349,19 @@ jobs:
         run: bash scripts/runtime-verification.test.sh
       - name: Verify default-off release authority and immutable caller wiring
         run: bash scripts/runtime-publisher-contract.test.sh
+      - name: Verify the website job token can read the Platform merge queue
+        # cspell:words kagent
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == 'devantler-tech/business-site' &&
+          github.head_ref == 'kagent/check-website-production-lane-2334'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api graphql --hostname github.com -f query='
+            {repository(owner:"devantler-tech",name:"platform"){mergeQueue(branch:"main"){entries(first:1){totalCount}}}}
+            ' | jq -e '(.errors // [])==[] and (.data.repository.mergeQueue.entries.totalCount|type)=="number"' >/dev/null
+          echo 'The website job token can read the Platform merge queue.'
       - name: Verify automatic releases and portal checks
         run: |
           bash scripts/runtime-admission.test.sh

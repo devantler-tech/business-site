@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # The clock wakes us up. Only a fresh read of main and CI can start a release.
+# cspell:words filesize
 set -euo pipefail
 export LC_ALL=C
 readonly repo=devantler-tech/business-site
+readonly platform_api=https://api.github.com/repos/devantler-tech/platform
 [[ "$GITHUB_REPOSITORY" == "$repo" && "$GITHUB_REF" == refs/heads/main ]]
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 
@@ -14,29 +16,80 @@ defer() {
   exit 1
 }
 
-check_production_reservation() {
-  local state
-  # This is a public issue. Read it without the website job's token.
-  state="$(curl --silent --show-error --fail --max-time 10 \
+read_platform() {
+  # Public REST reads do not need the website job's token.
+  curl --silent --show-error --fail --max-time 10 --max-filesize 4194304 \
     --header 'Accept: application/vnd.github+json' \
     --header 'Cache-Control: no-cache' \
-    https://api.github.com/repos/devantler-tech/platform/issues/9008 |
-    jq -er 'select(.number == 9008 and (has("pull_request") | not)) | .state')" ||
-    defer 'production reservation is unreadable'
-  case "$state" in
-  closed) ;;
-  open) defer 'production is reserved' ;;
-  *) defer 'production reservation is unreadable' ;;
-  esac
+    "$platform_api/$1"
+}
+
+production_wait() {
+  if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "${RELEASE_MODE:-}" == dry-run ]]; then
+    echo "Release would wait: $1"
+    return
+  fi
+  defer "$1"
+}
+
+check_production_lane() {
+  local state size status busy
+  if ! state="$(read_platform issues/9008 | jq -ser '
+    select(length==1) | .[0] | select(.number==9008 and (has("pull_request")|not)) | .state
+    | select(.=="open" or .=="closed")')"; then
+    production_wait 'production reservation is unreadable'
+    return
+  fi
+  if [[ "$state" == open ]]; then
+    production_wait 'production is reserved'
+    return
+  fi
+
+  # The queue can contain an entry before its deployment run has started.
+  if ! size="$(gh api graphql --hostname github.com -f query='
+    {repository(owner:"devantler-tech",name:"platform"){mergeQueue(branch:"main"){entries(first:1){totalCount}}}}
+    ' | jq -ser 'select(length==1) | .[0] | select((.errors // [])==[])
+    | .data.repository.mergeQueue.entries.totalCount
+    | select(type=="number" and .>=0 and floor==.)')"; then
+    production_wait 'Platform merge queue is unreadable'
+    return
+  fi
+  if [[ "$size" != 0 ]]; then
+    production_wait 'Platform merge queue is occupied'
+    return
+  fi
+
+  # A deploy or heal can outlive the queue entry that started it. The standalone
+  # deploy and recovery workflows also take production turns outside the queue.
+  for status in queued in_progress requested waiting pending; do
+    if ! busy="$(read_platform "actions/runs?status=$status&per_page=100" | jq -ser --arg status "$status" '
+      select(length==1) | .[0]
+      | select((.workflow_runs|type)=="array" and .total_count==(.workflow_runs|length)
+        and all(.workflow_runs[]; .status==$status and (.path|type)=="string" and (.event|type)=="string"))
+      | any(.workflow_runs[];
+          (.path==".github/workflows/ci.yaml" and .event=="merge_group") or
+          (.path==".github/workflows/validate-main.yaml" and .event=="push") or
+          (.path|IN(".github/workflows/cd.yaml", ".github/workflows/restore-stranded-prod.yaml", ".github/workflows/dr-rebuild.yaml")))
+      | tostring')"; then
+      production_wait 'Platform deployment status is unreadable'
+      return
+    fi
+    if [[ "$busy" == true ]]; then
+      production_wait 'Platform deployment or recovery is active'
+      return
+    fi
+  done
+  echo 'Production lane is clear.'
 }
 
 case "$GITHUB_EVENT_NAME/$1" in
 schedule/select | schedule/confirm)
   [[ "${RUNTIME_AUTO_RELEASE_ENABLED:-}" == true && "${RUNTIME_RELEASE_PAUSED:-false}" == false &&
     "${RUNTIME_PUBLICATION_ENABLED:-}" == true ]] || defer 'off or paused'
-  if [[ "$1" == select ]]; then check_production_reservation; fi
   ;;
-workflow_dispatch/confirm) ;;
+workflow_dispatch/lane | workflow_dispatch/confirm)
+  [[ "${RELEASE_MODE:-}" == release || "${RELEASE_MODE:-}" == dry-run ]]
+  ;;
 *) exit 1 ;;
 esac
 
@@ -51,6 +104,11 @@ if [[ "$main" != "$GITHUB_SHA" ]]; then
     defer 'main no longer contains the admitted commit'
 fi
 
+if [[ "$1" == lane ]]; then
+  check_production_lane
+  exit 0
+fi
+
 if [[ "$1" == confirm ]]; then
   # Recheck after signature verification. A rerun needs new admission.
   [[ "$ORIGINAL_CI_RUN_ID" =~ ^[1-9][0-9]{0,14}$ && "$ORIGINAL_CI_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,5}$ ]]
@@ -58,7 +116,8 @@ if [[ "$1" == confirm ]]; then
     jq -e --arg sha "$GITHUB_SHA" --argjson id "$ORIGINAL_CI_RUN_ID" --argjson attempt "$ORIGINAL_CI_RUN_ATTEMPT" '
       .id==$id and .head_sha==$sha and .run_attempt==$attempt and .status=="completed" and .conclusion=="success"
     ' >/dev/null
-  if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then check_production_reservation; fi
+  check_production_lane
+  if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$RELEASE_MODE" == dry-run ]]; then exit 0; fi
   echo "confirmed-attempt=${GITHUB_RUN_ATTEMPT:?}" >>"$GITHUB_OUTPUT"
   exit 0
 fi
@@ -77,4 +136,5 @@ run="$(gh api "repos/$repo/$path" | jq -r '
   .workflow_runs[0] | select(.status=="completed" and .conclusion=="success") | .id')"
 [[ -n "$run" ]] || defer 'waiting for successful main CI'
 [[ "$run" =~ ^[1-9][0-9]{0,14}$ ]]
+check_production_lane
 echo "ci-run-id=$run" >>"$GITHUB_OUTPUT"
