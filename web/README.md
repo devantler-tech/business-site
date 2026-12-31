@@ -81,6 +81,9 @@ package enables the clarification. The default package keeps it off.
 build with company identity enabled. The pages show the price and scope of the homepage's web service card,
 and link to the Bookkeeper example when its case is available. The production-template package enables the offer.
 
+`FEATURE_INTEGRATION_EXAMPLE=true` adds `/integrations/example/` and `/da/integrations/example/`, a made-up connection
+to try, when the integrations page is there too. Every package keeps it off until it is reviewed (#2290).
+
 `FEATURE_WEB_APP_OFFER_PAGE=true` adds `/web-apps/` and `/da/web-apps/` to a local build with
 company identity enabled. The homepage web-app card links to the page, and the workshop case links
 to the card. The production-template package enables the offer.

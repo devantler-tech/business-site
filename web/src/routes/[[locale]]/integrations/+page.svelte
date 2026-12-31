@@ -21,7 +21,7 @@
     <section aria-labelledby="scope-title">
       <h2 id="scope-title">{data.offer.scopeTitle}</h2>
       <p>{data.offer.scope}</p>
-      <OfferLinks guides={data.guides} />
+      <OfferLinks guides={data.guides} example={data.example} />
     </section>
     <section aria-labelledby="numina-title">
       <h2 id="numina-title">{data.offer.numinaTitle}</h2>
