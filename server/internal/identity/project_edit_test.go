@@ -29,6 +29,7 @@ func TestProjectEditMigrationPreservesCustomerRevisions(t *testing.T) {
 	}
 	retry()
 	ctx, owner := t.Context(), migrationDB(t)
+	rewindSuggestionsFixture(t, owner)
 	rewindArchives(t, owner)
 	before := len(beforeArchives())
 	snapshot := func() string {
