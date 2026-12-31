@@ -10,6 +10,10 @@ CREATE TABLE public.portal_project_archives (
 );
 REVOKE ALL ON public.portal_project_archives FROM PUBLIC;
 
+-- After a withdrawal the books say when an invoice will never be paid: it was
+-- never sent, or it was credited. The invoice check records that here.
+ALTER TABLE public.portal_order_charges ADD COLUMN void_at timestamptz;
+
 -- The browser checks the original durable session before and after the
 -- mutation. Hold its exact operator membership for the rest of the transaction.
 CREATE FUNCTION public.portal_cleanup_operator(who text, person text, epoch uuid)
@@ -28,7 +32,8 @@ RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_
    WHEN EXISTS (SELECT 1 FROM public.portal_project_feedback f WHERE f.request_id=q.id AND f.outcome<>'works'
      AND NOT EXISTS (SELECT 1 FROM public.portal_feedback_follow_ups u WHERE u.request_id=q.id)) THEN 'work'
    WHEN o.id IS NULL THEN ''
-   WHEN EXISTS (SELECT 1 FROM public.portal_order_charges c WHERE c.order_id=o.id AND c.state<>'settled')
+   WHEN EXISTS (SELECT 1 FROM public.portal_order_charges c WHERE c.order_id=o.id AND c.state<>'settled'
+       AND (w.order_id IS NULL OR c.provider_ref IS NOT NULL AND c.void_at IS NULL))
      OR EXISTS (SELECT 1 FROM public.portal_card_checkouts k WHERE k.order_id=o.id AND k.state IN ('open','processing'))
      OR EXISTS (SELECT 1 FROM public.portal_company_stripe_checkouts k WHERE k.order_id=o.id AND k.state IN ('open','processing'))
      OR EXISTS (SELECT 1 FROM public.portal_card_checkout_preparations p WHERE p.order_id=o.id AND p.reserved_until>clock_timestamp())
