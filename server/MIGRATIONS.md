@@ -1370,3 +1370,12 @@ migration or grant rolls back in the same transaction. Correct the failure
 and rerun the job. After commit, roll back only to a compatible application
 that reads both kinds of authors and preserves project titles. Keep the
 ledger and grants intact. Do not remove columns or replay an older schema.
+
+## v167 totals completed operator waits for one order
+
+Apply after v166 on the portal database. The web role can execute
+`portal_operator_request_wait_minutes` with the exact order, request, workspace
+and current operator membership. The owner-only interval reader also feeds
+the existing monthly report, which keeps its signature and grants. There are
+no new table grants or stored values. Run the normal runtime role check
+before taking traffic. An older runtime can still read the monthly report.
