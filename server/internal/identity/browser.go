@@ -25,10 +25,11 @@ import (
 var browserFiles embed.FS
 
 // presentationAssets are the only files served from web/, never template
-// source: the stylesheet, the scripts, and the Devantler Tech tab icon and
+// source: the stylesheets, the scripts, and the Devantler Tech tab icon and
 // wordmarks, each with its content type.
 var presentationAssets = map[string]string{
 	"portal.css":          "text/css; charset=utf-8",
+	"chat.css":            "text/css; charset=utf-8",
 	"portal.js":           "text/javascript; charset=utf-8",
 	"trustpilot-link.css": "text/css; charset=utf-8",
 	"icon.png":            "image/png",
@@ -58,7 +59,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/agent-activity.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html", "web/hosting-intake.html", "web/existing-project.html", "web/repositories.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/chat.html", "web/agent-activity.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html", "web/hosting-intake.html", "web/existing-project.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -179,6 +180,13 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 		if agentPage {
 			b.serveAgentPage(w, r)
 			return
+		}
+		// The panel polls the same portal origin. No chat server is a browser destination.
+		switch table.audience(r) {
+		case customerAudience, companyCustomerAudience:
+			if s.chatReady(r.Context()) {
+				w.Header().Set("Content-Security-Policy", csp+"; connect-src 'self'")
+			}
 		}
 		// Stripe signs its webhook; it carries no session, CSRF token or Origin.
 		if r.URL.Path == "/portal/stripe/webhook" {
@@ -377,6 +385,8 @@ func (b *browser) withCSRF(handler http.Handler) http.Handler {
 func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 	path, ctx := r.URL.Path, r.Context()
 	switch {
+	case path == chatPath || path == announcementsPath || path == announcementsPath+"/forward":
+		return s.chatReady(ctx)
 	case path == hostingNoticePath || path == hostingNoticeInbox || path == hostingNoticeOutcomePath ||
 		path == hostingNoticeRecipientPath || path == hostingNoticeStatementPath ||
 		path == hostingToldPath || path == hostingComplaintPath:
@@ -391,8 +401,6 @@ func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 		return s.appointmentCancellationReady(ctx)
 	case path == hostingIntakePath:
 		return s.hostingIntakeReady(ctx)
-	case path == repositoriesPath || strings.HasPrefix(path, repositoriesPath+"/"):
-		return s.repositoriesReady(ctx)
 	case path == "/portal/requests" || strings.HasPrefix(path, "/portal/requests/"):
 		return s.requestsReady(ctx)
 	case path == "/portal/contact/verify":
@@ -519,6 +527,10 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "GET /portal/{$}", b.home)
 	routes.handle(customerAudience, "GET /portal/workspaces", b.customerWorkspaces)
 	routes.handle(customerAudience, "POST /portal/workspaces/open", b.openCustomerWorkspace)
+	routes.handle(customerAudience, "GET "+chatPath, b.chatPage)
+	routes.handle(customerAudience, "GET "+announcementsPath, b.chatPage)
+	routes.handle(customerAudience, "POST "+chatPath, b.chatPage)
+	routes.handle(customerAudience, "POST "+announcementsPath+"/forward", b.chatPage)
 	routes.handle(customerAudience, "GET "+reviewInvitationPreferencesPath, b.reviewInvitationPreferences)
 	routes.handle(customerAudience, "POST "+reviewInvitationPreferencesPath, b.optOutOfReviewInvitations)
 	routes.handle(customerAudience, "GET /portal/appointments", b.appointmentHistory)
@@ -618,12 +630,6 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "GET /portal/requests/new", b.newRequest)
 	routes.handle(customerAudience, "GET "+existingProjectPath, b.showExistingProject)
 	routes.handle(customerAudience, "POST "+existingProjectPath, b.submitExistingProject)
-	routes.handle(customerAudience, "GET "+repositoriesPath, b.showRepositories)
-	routes.handle(customerAudience, "POST "+repositoriesPath, b.pickRepository)
-	routes.handle(customerAudience, "POST "+repositoriesPath+"/connect", b.beginRepositoryVisit)
-	routes.handle(customerAudience, "GET "+repositoriesPath+"/return", b.endRepositoryVisit)
-	routes.handle(customerAudience, "GET "+chooseRepositoryPath, b.chooseRepository)
-	routes.handle(customerAudience, "POST "+repositoriesPath+"/disconnect", b.disconnectChosenRepository)
 	routes.handle(customerAudience, "GET "+hostingIntakePath, b.showHostingIntake)
 	routes.handle(customerAudience, "POST "+hostingIntakePath, b.checkHostingIntake)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}", b.requestReceipt)
@@ -1135,7 +1141,7 @@ type pageData struct {
 	SignUpOffered                              bool // a refused visitor can ask for an account
 	InboxReturnURL                             string
 
-	ReviewPreferencesAvailable, RepositoriesAvailable                                                                                bool
+	ReviewPreferencesAvailable                                                                                                       bool
 	ReviewInvitationsOptedOut                                                                                                        bool
 	RequestID                                                                                                                        string
 	BrokerURL                                                                                                                        string
@@ -1175,18 +1181,22 @@ type pageData struct {
 type clientTaskNavigation struct {
 	Area, Current                      string
 	Requests, Appointments, Workspaces bool
+	ChatBinding                        string
+	Banners                            []announcementBanner
 }
 
 // clientTasks describes destinations on an authorized customer page. Every
 // destination still performs its own capability and membership checks.
 func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNavigation {
-	return clientTaskNavigation{
+	tasks := clientTaskNavigation{
 		Area:         area,
 		Current:      "page",
 		Requests:     area == "requests" || b.foundation.requestsReady(ctx),
 		Appointments: !inCompanyWorkspace(ctx) && (area == "appointments" || b.foundation.appointmentHistoryReady(ctx)),
 		Workspaces:   b.customerWorkspacePicker(ctx),
 	}
+	b.chatNavigation(ctx, &tasks)
+	return tasks
 }
 
 // render escapes all page data and exposes no broker tokens or raw store errors.
@@ -1248,9 +1258,6 @@ func (b *browser) data(r *http.Request, kind, client, token string) pageData {
 	}
 	if path == "/portal/sign-in/retry" {
 		path = "/portal/sign-in"
-	}
-	if strings.HasPrefix(path, repositoriesPath+"/") && path != chooseRepositoryPath {
-		path = repositoriesPath
 	}
 	if path == hostingNoticeRecipientPath {
 		path = hostingNoticeInbox
