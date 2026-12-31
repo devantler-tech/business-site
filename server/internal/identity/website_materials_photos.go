@@ -42,9 +42,11 @@ type websitePhotosSection struct {
 	New     websitePhoto
 	Problem string
 	Notice  string
-	Full    bool
-	Limit   int
-	Side    int
+	// ConfirmRemoval selects the saved photo whose confirmation is open.
+	ConfirmRemoval string
+	Full           bool
+	Limit          int
+	Side           int
 }
 
 func readWebsitePhotos(ctx context.Context, db newsQuery, order string) ([]websitePhoto, error) {
@@ -71,6 +73,9 @@ func websitePhotosForPage(r *http.Request, materialsPath, problem string, photos
 	}
 	refused, isPhoto := strings.CutPrefix(problem, "photo-")
 	if !isPhoto {
+		if photo := r.URL.Query().Get("remove-photo"); problem == "" && opaqueRequestID.MatchString(photo) {
+			section.ConfirmRemoval = photo
+		}
 		if notice := r.URL.Query().Get("photo"); problem == "" && (notice == "saved" || notice == "removed") {
 			section.Notice = notice
 		}
@@ -200,7 +205,7 @@ func (b *browser) saveWebsitePhotoForm(ctx context.Context, w http.ResponseWrite
 }
 
 func (b *browser) removeWebsitePhotoForm(ctx context.Context, w http.ResponseWriter, r *http.Request, id string, principal Principal, check workResponseCheck) {
-	if !singleFormFields(r, "csrf_token", "lang") || len(r.PostForm) != 2 {
+	if !singleFormFields(r, "csrf_token", "lang", "confirm") || len(r.PostForm) != 3 || r.PostForm.Get("confirm") != "yes" {
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return
 	}

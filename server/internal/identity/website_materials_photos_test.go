@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words allerede billede billedet fjernet mere viser vælg
+// cspell:words allerede annuller billede billedet fjerne fjernet mere viser vælg
 
 import (
 	"bytes"
@@ -12,9 +12,12 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/net/html"
 )
 
 const fixtureWebsitePhotosPath = websiteMaterialsPath + "/photos"
@@ -75,6 +78,43 @@ func storedWebsitePhotos(t *testing.T) int {
 	return stored
 }
 
+func websitePhotoConfirmationForm(t *testing.T, page, photo, lang string) (*html.Node, url.Values) {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dialog, removal *html.Node
+	for node := range doc.Descendants() {
+		if node.Data == "dialog" && slices.ContainsFunc(node.Attr, func(attr html.Attribute) bool { return attr.Key == "open" }) {
+			if dialog != nil {
+				t.Fatal("more than one open dialog is shown")
+			}
+			dialog = node
+		}
+		if action := linkAttribute(node, "action"); node.Data == "form" && strings.HasPrefix(action, fixtureWebsitePhotosPath+"/") && strings.HasSuffix(action, "/remove") {
+			if removal != nil {
+				t.Fatal("more than one photo removal form is shown")
+			}
+			removal = node
+		}
+	}
+	if dialog == nil || linkAttribute(dialog, "id") != "confirm-photo" {
+		t.Fatal("the selected photo has no open confirmation dialog")
+	}
+	if removal == nil || linkAttribute(removal, "action") != fixtureWebsitePhotosPath+"/"+photo+"/remove" || linkAttribute(removal, "method") != "post" {
+		t.Fatal("the confirmation has no POST form for the selected photo")
+	}
+	if !slices.Contains(slices.Collect(dialog.Descendants()), removal) {
+		t.Fatal("the removal form is outside the confirmation dialog")
+	}
+	form := workNativeForm(t, page, "photos/"+photo+"/remove")
+	if !slices.Equal(form["confirm"], []string{"yes"}) || !slices.Equal(form["lang"], []string{lang}) || len(form["csrf_token"]) != 1 || form.Get("csrf_token") == "" {
+		t.Fatal("the removal form is missing its confirmation, locale or CSRF token")
+	}
+	return dialog, form
+}
+
 func TestWebsiteMaterialsPhotoJourney(t *testing.T) {
 	b := websiteMaterialsFixture(t)
 	for lang, words := range map[string][]string{
@@ -125,16 +165,61 @@ func TestWebsiteMaterialsPhotoJourney(t *testing.T) {
 	}
 	replaced := readWebsitePhotoFixture(t, b, front)
 
-	remove := func(id string) (int, string) {
-		t.Helper()
-		form := websitePhotoForm(t, b, "")
-		form.Del("description")
-		status, _, header := b.request(http.MethodPost, fixtureWebsitePhotosPath+"/"+id+"/remove", form, b.site.URL)
-		return status, header.Get("Location")
+	var confirmation url.Values
+	for _, trial := range []struct{ lang, photo, description, question, cancel string }{
+		{"en", second, "The bread", "Remove this photo?", "Cancel"},
+		{"da", front, "The shop in May", "Vil du fjerne billedet?", "Annuller"},
+	} {
+		home := websiteMaterialsPath + "?lang=" + trial.lang
+		page := mustPage(t, b, home)
+		for _, photo := range []string{front, second} {
+			if !strings.Contains(page, `href="`+home+`&amp;remove-photo=`+photo+`#confirm-photo"`) ||
+				strings.Contains(page, `action="`+fixtureWebsitePhotosPath+`/`+photo+`/remove"`) {
+				t.Fatalf("the %s page must offer a confirmation link for each photo", trial.lang)
+			}
+		}
+		page = mustPage(t, b, home+"&remove-photo="+trial.photo+"#confirm-photo")
+		if !slices.Equal(websitePhotoIDs(page), []string{front, second}) {
+			t.Fatalf("opening the %s confirmation did not leave both photos in place", trial.lang)
+		}
+		dialog, form := websitePhotoConfirmationForm(t, page, trial.photo, trial.lang)
+		if text := maintenanceText(dialog); !strings.Contains(text, trial.question) || !strings.Contains(text, trial.description) {
+			t.Fatalf("the %s confirmation lost its question or selected photo", trial.lang)
+		}
+		cancelPath := home + "#materials-photos"
+		if !slices.ContainsFunc(slices.Collect(dialog.Descendants()), func(node *html.Node) bool {
+			return node.Data == "a" && linkAttribute(node, "href") == cancelPath && maintenanceText(node) == trial.cancel
+		}) {
+			t.Fatalf("the %s confirmation has no cancel link back to the photos", trial.lang)
+		}
+		if page := mustPage(t, b, cancelPath); !slices.Equal(websitePhotoIDs(page), []string{front, second}) || strings.Contains(page, `id="confirm-photo"`) {
+			t.Fatalf("the %s confirmation and cancel did not return to both photos", trial.lang)
+		}
+		if trial.lang == "en" {
+			confirmation = form
+		}
+	}
+	removePath := fixtureWebsitePhotosPath + "/" + second + "/remove"
+	for _, trial := range []struct {
+		name    string
+		confirm []string
+	}{
+		{"missing", nil},
+		{"wrong", []string{"no"}},
+		{"duplicated", []string{"yes", "yes"}},
+	} {
+		form := url.Values{"csrf_token": confirmation["csrf_token"], "lang": confirmation["lang"], "confirm": trial.confirm}
+		if status, _, _ := b.request(http.MethodPost, removePath, form, b.site.URL); status != http.StatusBadRequest {
+			t.Fatalf("%s confirmation returned %d, want 400", trial.name, status)
+		}
+	}
+	if ids := websitePhotoIDs(mustPage(t, b, websiteMaterialsPath)); !slices.Equal(ids, []string{front, second}) {
+		t.Fatal("an unconfirmed removal changed the saved photos")
 	}
 	// A second press finds the photo gone, and says the same.
 	for range 2 {
-		if status, location := remove(second); status != http.StatusSeeOther || location != websiteMaterialsPath+"?lang=en&photo=removed#materials-photos" {
+		status, _, header := b.request(http.MethodPost, removePath, confirmation, b.site.URL)
+		if location := header.Get("Location"); status != http.StatusSeeOther || location != websiteMaterialsPath+"?lang=en&photo=removed#materials-photos" {
 			t.Fatalf("removing a photo returned %d and Location %q", status, location)
 		}
 	}
@@ -217,7 +302,7 @@ func TestWebsiteMaterialsPhotosStayPrivate(t *testing.T) {
 	file := newsPhoto(t, color.Black)
 	photo := addWebsitePhotoFixture(t, b, "The shop", file)
 	form := websitePhotoForm(t, b, "The shop")
-	removal := url.Values{"csrf_token": form["csrf_token"], "lang": form["lang"]}
+	removal := url.Values{"csrf_token": form["csrf_token"], "lang": form["lang"], "confirm": {"yes"}}
 	type answer struct {
 		status int
 		body   string
@@ -231,6 +316,8 @@ func TestWebsiteMaterialsPhotosStayPrivate(t *testing.T) {
 		}
 		status, body, _ := b.request(http.MethodGet, materials+"/photos/"+photo, nil, "")
 		all = append(all, answer{status, body})
+		status, body, _ = b.request(http.MethodGet, materials+"?lang=en&remove-photo="+photo, nil, "")
+		all = append(all, answer{status, body})
 		status, body, _ = b.request(http.MethodPost, materials+"/photos/"+photo+"/remove", removal, b.site.URL)
 		return append(all, answer{status, body})
 	}
@@ -238,7 +325,7 @@ func TestWebsiteMaterialsPhotosStayPrivate(t *testing.T) {
 	owner := b.client
 	triageSignIn(t, b, "photo-stranger", "photo-other-workspace", "client")
 	token := []string{b.csrf(codeTokenPath)}
-	stranger, strangerRemoval := url.Values{"csrf_token": token, "lang": {"en"}, "description": {"Mine"}}, url.Values{"csrf_token": token, "lang": {"en"}}
+	stranger, strangerRemoval := url.Values{"csrf_token": token, "lang": {"en"}, "description": {"Mine"}}, url.Values{"csrf_token": token, "lang": {"en"}, "confirm": {"yes"}}
 	missing := answers("/portal/requests/"+strings.Repeat("Z", 26)+"/materials", stranger, strangerRemoval)
 	for i, private := range answers(websiteMaterialsPath, stranger, strangerRemoval) {
 		if private.status != http.StatusNotFound || private != missing[i] {
