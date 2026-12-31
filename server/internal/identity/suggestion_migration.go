@@ -34,7 +34,7 @@ func suggestionMigration() string {
 	return funding + "REVOKE ALL ON FUNCTION " + suggestionFunding + " FROM PUBLIC;\n" + suggestionTables +
 		paceLeaseRoutine(projectInventoryBeforeSuggestions(), "portal_project_inventory",
 			"UNION ALL SELECT 'portal_project_titles'", "UNION ALL SELECT 'portal_suggestion_events','work','project=ANY($1) OR feature=ANY($1)'\n UNION ALL SELECT 'portal_project_titles'") +
-		paceLeaseRoutine(projectArchiveSchema, "portal_project_close_reason",
+		paceLeaseRoutine(projectArchive(), "portal_project_close_reason",
 			"WHEN o.id IS NULL", "WHEN public.portal_suggestion_pending(item) THEN 'work'\n   WHEN o.id IS NULL",
 			"WHERE f.project_order_id=o.id", "WHERE f.project_order_id=o.id AND NOT EXISTS (SELECT 1 FROM public.portal_suggestion_events s WHERE s.feature=f.id)") +
 		paceLeaseRoutine(buildRequestReviewSchema(), "portal_pace_work_candidate",
