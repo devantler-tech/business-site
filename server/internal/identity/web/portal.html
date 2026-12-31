@@ -459,6 +459,35 @@
     {{template "trustpilot-link" .}}
   </nav>
 </footer>
+{{if and .ClientTasks.Area (not .OperatorMenu) (not .CompanyClient) .ChatBinding}}
+<div class="support-chat" data-workspace="{{.ChatBinding}}" data-endpoint="{{root}}/support-chat?lang={{.Lang}}">
+  <button type="button" class="support-launcher" aria-expanded="false" aria-controls="support-panel" aria-label="{{if eq .Lang "da"}}Chat med Nikolai{{else}}Chat with Nikolai{{end}}" hidden>
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+      <path stroke-linejoin="round" d="M21 11.5a8.6 8.6 0 0 1-9 8.5 10 10 0 0 1-4-.8L3 21l1.5-5a8 8 0 0 1-1.5-4.5 9 8.5 0 1 1 18 0Z"/>
+      <path stroke-linecap="round" d="M8 10h8m-8 4h5"/>
+    </svg>
+  </button>
+  <section id="support-panel" role="dialog" aria-labelledby="support-title" hidden>
+    <div class="support-head">
+      <strong id="support-title">{{if eq .Lang "da"}}Chat med Nikolai{{else}}Chat with Nikolai{{end}}</strong>
+      <button type="button" data-close aria-label="{{if eq .Lang "da"}}Luk{{else}}Close{{end}}">×</button>
+    </div>
+    <small>{{if eq .Lang "da"}}Alle i dit arbejdsområde kan se samtalen. Del aldrig adgangskoder.{{else}}Everyone in your workspace can see this conversation. Never share passwords.{{end}}</small>
+    <div role="log" aria-live="polite" aria-labelledby="support-title" tabindex="0"></div>
+    <div class="support-choices" hidden>
+      <button type="button" data-answer="accept">{{if eq .Lang "da"}}Ja tak, hjælp mig{{else}}Yes, help me{{end}}</button>
+      <button type="button" data-answer="decline">{{if eq .Lang "da"}}Jeg venter{{else}}I’ll wait{{end}}</button>
+    </div>
+    <button type="button" data-answer="stop" hidden>{{if eq .Lang "da"}}Afslut AI-hjælp{{else}}Stop AI help{{end}}</button>
+    <small role="status"></small>
+    <form method="post" action="{{root}}/support-chat?lang={{.Lang}}">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <textarea name="text" rows="2" required maxlength="500" aria-label="{{if eq .Lang "da"}}Besked{{else}}Message{{end}}" placeholder="{{if eq .Lang "da"}}Skriv en besked…{{else}}Write a message…{{end}}"></textarea>
+      <button type="submit">{{if eq .Lang "da"}}Send{{else}}Send{{end}}</button>
+    </form>
+  </section>
+</div>
+{{end}}
 <script src="{{root}}/assets/portal.js" defer></script>
 </body></html>{{end}}
 {{define "unsent-texts" -}}
