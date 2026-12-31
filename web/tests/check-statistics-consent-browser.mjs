@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { extname, normalize } from "node:path";
+import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { launchBrowser } from "../../scripts/browser.mjs";
 import { statisticsReleased } from "../../scripts/visitor-privacy.mjs";
 import { consentStorageKey, statisticsConsentCopy, statisticsRetentionMonths, trackerAttributes } from "../../src/components/business/visitor-statistics.ts";
 import { outputRoot } from "./site-output-fixture.mjs";
@@ -13,12 +14,10 @@ import { outputRoot } from "./site-output-fixture.mjs";
 //
 //   FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true FEATURE_STATISTICS_QUESTION=true npm --prefix web run build
 //   FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true FEATURE_STATISTICS_QUESTION=true \
-//     PLAYWRIGHT_MODULE=<playwright package> [PLAYWRIGHT_CHROMIUM=<chromium executable>] \
 //     node web/tests/check-statistics-consent-browser.mjs
+// Set PLAYWRIGHT_CHROMIUM when Chromium is at a different path, or PLAYWRIGHT_MODULE for a custom Playwright installation.
+// Set STATISTICS_CONSENT_SCREENSHOT_DIR to capture the four mobile pricing views.
 assert.ok(statisticsReleased() && process.env.FEATURE_STATISTICS_QUESTION === "true", "run against a statistics build that asks: FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true FEATURE_STATISTICS_QUESTION=true");
-// Playwright is not a dependency of the site, so its API is untyped here.
-/** @type {{ chromium: any }} */
-const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 const root = fileURLToPath(outputRoot);
 /** @type {Record<string, string>} */
@@ -37,7 +36,9 @@ const address = server.address();
 assert.ok(address && typeof address === "object");
 const origin = `http://127.0.0.1:${address.port}`;
 const statisticsHost = new URL(trackerAttributes.src).host;
-const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined });
+const browser = process.env.PLAYWRIGHT_MODULE
+  ? await createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE).chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined })
+  : await launchBrowser();
 const today = new Date().toISOString().slice(0, 10);
 
 /** A fresh visitor whose statistics requests are recorded and answered with a stand-in tracker. */
@@ -80,6 +81,62 @@ async function visitor() {
   return { context, page, requests, open, runs, started, stored, banner, answer, scrollDown };
 }
 
+async function checkMobilePriceVisibility() {
+  const viewport = { width: 390, height: 844 };
+  const screenshotDirectory = process.env.STATISTICS_CONSENT_SCREENSHOT_DIR;
+  if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
+  const views = [];
+
+  for (const locale of ["en", "da"]) {
+    for (const colorScheme of ["light", "dark"]) {
+      const { context, page, requests, open, stored, banner, scrollDown } = await visitor();
+      const label = `${locale}-${colorScheme}`;
+      try {
+        await page.setViewportSize(viewport);
+        await page.emulateMedia({ colorScheme });
+        await open(locale === "da" ? "/da/" : "/");
+        await page.evaluate(async () => { await document.fonts.ready; });
+        await scrollDown();
+        await banner.waitFor({ state: "visible" });
+        await page.locator("#services-title").evaluate((/** @type {HTMLElement} */ title) => {
+          title.scrollIntoView({ block: "start", behavior: "instant" });
+        });
+
+        const [prompt, price, close, yes, no] = await Promise.all([
+          banner.boundingBox(),
+          page.locator('[data-offer="website"] .price').boundingBox(),
+          banner.locator("[data-statistics-close]").boundingBox(),
+          banner.locator('[data-statistics-choice="yes"]').boundingBox(),
+          banner.locator('[data-statistics-choice="no"]').boundingBox(),
+        ]);
+        assert.ok(prompt && price && close && yes && no, `${label}: price and consent controls have boxes`);
+        const screen = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight, theme: document.documentElement.dataset.theme }));
+        const fits = await banner.evaluate((/** @type {HTMLElement} */ element) => element.scrollHeight <= element.clientHeight);
+        console.log(`${label}: viewport ${screen.width}×${screen.height}px, prompt ${prompt.width}×${prompt.height}px, price bottom ${price.y + price.height}px`);
+        if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, `statistics-pricing-${label}.png`) });
+        views.push({ label, colorScheme, screen, prompt, price, close, yes, no, fits });
+        assert.deepEqual(requests, [], `${label}: reading prices sends no statistics request`);
+        assert.equal(await stored(), null, `${label}: nobody made a choice`);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+
+  // Capture all four views before checking the geometry, so a baseline can be compared too.
+  for (const { label, colorScheme, screen, prompt, price, close, yes, no, fits } of views) {
+    assert.deepEqual(screen, { ...viewport, theme: colorScheme }, label);
+    assert.ok(prompt.y >= 0 && Math.abs(prompt.y + prompt.height - screen.height) <= 1, `${label}: the prompt sits at the bottom of the viewport`);
+    assert.ok(prompt.height <= screen.height * .28, `${label}: the prompt covers at most 28% of the viewport`);
+    assert.ok(fits, `${label}: the prompt contents fit without scrolling`);
+    assert.ok(price.y >= 0 && price.y + price.height <= prompt.y, `${label}: the website price is clear of the prompt`);
+    assert.ok(close.width >= 44 && close.height >= 44, `${label}: the close control has a 44px touch target`);
+    assert.deepEqual([yes.width, yes.height], [no.width, no.height], `${label}: the choices have equal sizes`);
+    assert.ok(yes.width >= 48 && yes.height >= 48, `${label}: both choices have 48px touch targets`);
+    assert.ok(yes.x < no.x && yes.y === no.y, `${label}: both choices fit on one row in the original order`);
+  }
+}
+
 let checks = 0;
 const check = async (/** @type {string} */ name, /** @type {() => Promise<void>} */ run) => { await run(); checks++; console.log(`PASS ${name}`); };
 
@@ -100,6 +157,8 @@ try {
     assert.equal(await page.locator('[data-statistics-status="none"]').isVisible(), true, "the privacy settings show that nothing was answered");
     await context.close();
   });
+
+  await check("mobile prices remain visible with the prompt open in both languages and themes", checkMobilePriceVisibility);
 
   await check("the banner is reachable by keyboard, with equal answers, and a yes loads the tracker", async () => {
     const { context, page, requests, open, started, stored, banner, scrollDown } = await visitor();
