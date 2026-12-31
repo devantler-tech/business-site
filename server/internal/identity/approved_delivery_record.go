@@ -117,6 +117,11 @@ func (s *Foundation) approvedDeliveryRecord(ctx context.Context, signer Principa
 		if err != nil || json.Unmarshal(raw, &approved) != nil {
 			return nil, errTriageStorage
 		}
+		// Use the same answer snapshot as receipt verification, including its
+		// refusal when the answer feature is paused with replies on this lease.
+		if err := call.readLeaseAnswers(ctx, tx, held); err != nil {
+			return nil, err
+		}
 		return held, nil
 	})
 	if err != nil {

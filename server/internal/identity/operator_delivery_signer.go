@@ -68,12 +68,14 @@ func (b *browser) readForDeliverySigner(ctx context.Context, r *http.Request) (a
 	bound, _ := ctx.Value(operatorAuthorityKey{}).(*operatorAuthority)
 	current := bound.current
 	bound.current = func(ctx context.Context, query privateResponseQuery) bool {
-		if !current(ctx, query) {
+		if !current(ctx, query) || (len(record.Lease.CustomerAnswers) > 0 && !b.foundation.questionsReady(ctx)) {
 			return false
 		}
 		held, err := readWorkLease(ctx, query, position.worker)
 		return err == nil && held != nil && held.Fence == position.fence && held.Event == position.event &&
-			workerLeaseResponse(held).Item == position.item && ctx.Err() == nil && time.Now().Before(held.Expires)
+			workerLeaseResponse(held).Item == position.item && ctx.Err() == nil && time.Now().Before(held.Expires) &&
+			b.foundation.workClassReady(ctx, held.Class) && (!held.Reviewed || b.foundation.workReviewReady(ctx)) &&
+			(held.DeliveryProblem == nil || b.foundation.deliveryReady(ctx))
 	}
 	setOperatorTarget(ctx, record.Lease.Item)
 	return record, nil

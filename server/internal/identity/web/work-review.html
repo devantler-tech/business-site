@@ -64,13 +64,14 @@
 {{end}}
 <form class="request-form" method="post" action="{{$.Base}}/work-approvals"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="work_key" value="{{.Input.Key}}"><input type="hidden" name="work_expected" value="{{.Input.Expected}}"><input type="hidden" name="acceptance" value="{{.Input.Acceptance}}"><input type="hidden" name="order" value="{{.Input.Order}}"><input type="hidden" name="evidence_hash" value="{{.Input.EvidenceHash}}">
 {{if $.DeliveryApproval}}
+{{/* cspell:words leveringskontrol gennemgå kravene godkende godkender arbejdet felterne sædvanligt kontrol findes udtryk fjernet resumé */}}
 <fieldset><legend>{{$.Words "Delivery checks" "Leveringskontrol"}}</legend>
-<p>{{$.Words "Review the acceptance text before approving it. Leave these fields empty for the usual operator review." "Gennemgå acceptteksten, før du godkender den. Lad felterne stå tomme, hvis du vil bruge den sædvanlige operatørgennemgang."}}</p>
+<p>{{$.Words "Review the acceptance criteria before approving the work. Leave these fields empty for the usual approval." "Gennemgå kravene, før du godkender arbejdet. Lad felterne stå tomme, hvis du vil godkende arbejdet som sædvanligt."}}</p>
 <label>{{$.Words "Page to check" "Side til kontrol"}} <input type="url" name="delivery_url" maxlength="2048"></label>
 <label>{{$.Words "Text to find, one phrase per line" "Tekst, der skal findes, ét udtryk pr. linje"}} <textarea name="delivery_shows" rows="3" maxlength="8016"></textarea></label>
 <label>{{$.Words "Text that must be gone, one phrase per line" "Tekst, der skal være fjernet, ét udtryk pr. linje"}} <textarea name="delivery_gone" rows="3" maxlength="8016"></textarea></label>
-<label>{{$.Words "Delivery summary in English" "Leveringsresumé på engelsk"}} <input name="delivery_summary_en" maxlength="180"></label>
-<label>{{$.Words "Delivery summary in Danish" "Leveringsresumé på dansk"}} <input name="delivery_summary_da" maxlength="180"></label>
+<label>{{$.Words "English summary" "Resumé på engelsk"}} <input name="delivery_summary_en" maxlength="180"></label>
+<label>{{$.Words "Danish summary" "Resumé på dansk"}} <input name="delivery_summary_da" maxlength="180"></label>
 </fieldset>
 {{end}}
 <p>{{$.Words "Record only after reviewing the agreement and every observation above. The decision expires after exactly 168 hours and replaces any earlier selection. Changed evidence requires a fresh review." "Registrer kun efter gennemgang af aftalen og alle observationer ovenfor. Beslutningen udløber efter præcis 168 timer og erstatter en eventuel tidligere valgt beslutning. Ændret dokumentation kræver en ny gennemgang."}}</p><button type="submit">{{$.Words "Record explicit approval" "Registrer udtrykkelig godkendelse"}}</button></form>

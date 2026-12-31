@@ -84,7 +84,7 @@ func TestOperatorDeliverySignerQueryRequiresTheExactPosition(t *testing.T) {
 	for name, query := range map[string]string{
 		"missing":        strings.Replace(valid, "&event=0", "", 1),
 		"duplicate":      valid + "&fence=1",
-		"escaped alias":  strings.Replace(valid, "&event=0", "&%66ence=0", 1),
+		"escaped alias":  strings.Replace(valid, "&event=0", "&fen%63e=0", 1),
 		"unknown":        strings.Replace(valid, "worker=", "owner=", 1),
 		"empty segment":  valid + "&",
 		"bad encoding":   strings.Replace(valid, "event=0", "event=%", 1),
@@ -108,6 +108,13 @@ func TestOperatorDeliverySignerQueryRequiresTheExactPosition(t *testing.T) {
 	if _, err := readDeliveryRecordPosition(r); err != errOperatorInput {
 		t.Fatal("accepted a request body")
 	}
+}
+
+func approvedDeliveryFlags() map[string]memprovider.InMemoryFlag {
+	const gate = "portal-approved-delivery-record"
+	flags := questionFlags()
+	flags[gate] = memprovider.InMemoryFlag{Key: gate, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+	return flags
 }
 
 func TestOperatorDeliverySignerHTTPRequiresExclusiveGrant(t *testing.T) {
@@ -149,9 +156,7 @@ func TestOperatorDeliverySignerHTTPRequiresExclusiveGrant(t *testing.T) {
 	workerHTTPRequest(t, q, http.MethodGet, workerAPIRoot+"/current", token, "", "", http.StatusForbidden)
 	workerHTTPRequest(t, q, http.MethodGet, workerAPIRoot+"/review", token, "", "", http.StatusForbidden)
 	workerHTTPRequest(t, q, http.MethodGet, path, token, "", "", http.StatusServiceUnavailable)
-	const gate = "portal-approved-delivery-record"
-	flags := queueFlags()
-	flags[gate] = memprovider.InMemoryFlag{Key: gate, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+	flags := approvedDeliveryFlags()
 	setEligibilityFlags(t, b, flags)
 	workerHTTPRequest(t, q, http.MethodGet, path+"&fence=1", token, "", "", http.StatusBadRequest)
 	workerHTTPRequest(t, q, http.MethodGet, path, token, "", "", http.StatusConflict)

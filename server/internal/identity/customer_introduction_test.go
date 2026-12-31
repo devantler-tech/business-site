@@ -22,6 +22,7 @@ func customerIntroductionFlags(t *testing.T, b *browserFixture, setting any) {
 
 func rewindCustomerIntroductionsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	fixtureExec(t, owner, `DROP FUNCTION `+approvedDeliveryRecordFunction+`; ALTER TABLE portal_work_approvals DROP COLUMN approved_delivery;`)
 	fixtureExec(t, owner, "DROP TABLE public.portal_repository_connections,public.portal_repository_messages,public.portal_customer_introductions; DELETE FROM portal_schema_version WHERE version>=174;")
 }
 

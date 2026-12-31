@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words åbningstiderne tiderne
+
 import (
 	"context"
 	"crypto/ed25519"
@@ -15,7 +17,6 @@ import (
 
 	"github.com/devantler-tech/business-site/server/internal/delivery"
 	"github.com/devantler-tech/business-site/server/internal/workerapi"
-	"github.com/open-feature/go-sdk/openfeature/memprovider"
 )
 
 func TestParseDeliveryApprovalFields(t *testing.T) {
@@ -42,9 +43,7 @@ func TestParseDeliveryApprovalFields(t *testing.T) {
 
 func TestApprovedDeliveryRecordFromOperatorToSigner(t *testing.T) {
 	q := newQueueFixture(t)
-	const gate = "portal-approved-delivery-record"
-	flags := queueFlags()
-	flags[gate] = memprovider.InMemoryFlag{Key: gate, State: memprovider.Enabled, DefaultVariant: "on", Variants: map[string]any{"on": true}}
+	flags := approvedDeliveryFlags()
 	setEligibilityFlags(t, q.browserFixture, flags)
 	if err := q.svc.LinkDeliveryProjects(`[{"repository":"` + fixtureRepository + `","origin":"https://bakery.example.com",
 		"workerLogin":"fictional-worker","reviewers":["fictional-reviewer"],"checks":[{"name":"Tests","app":"fixture-ci"}],
@@ -75,12 +74,26 @@ func TestApprovedDeliveryRecordFromOperatorToSigner(t *testing.T) {
 	if _, err := q.svc.persistWorkApproval(t.Context(), q.operator, proposalRequestID, approval); !errors.Is(err, errProposalConflict) {
 		t.Fatalf("the held approval accepted different text: %v", err)
 	}
+	first := lease
+	event := askFixture(t, q, first, "Which opening hours changed?")
+	answer := projectFeedback{Answer: "answer", Details: "The bakery opens at seven."}
+	if err := q.svc.answerQuestion(t.Context(), deliveryClient(t, q), first.Request, event, answer, nil); err != nil {
+		t.Fatal(err)
+	}
+	lease = q.claims(t, first.Request, "")
+	if len(lease.Answers) != 1 {
+		t.Fatal("the fixture did not attach the customer reply to the lease")
+	}
 
 	q.site.Client().Jar = nil
-	path := fmt.Sprintf("%s?worker=%s&item=%s&fence=%d&event=%d&pull=23", deliveryRecordPath, q.actor(t), lease.Request, lease.Fence, lease.Event)
+	pathFor := func(l *workLease) string {
+		return fmt.Sprintf("%s?worker=%s&item=%s&fence=%d&event=%d&pull=23", deliveryRecordPath, q.actor(t), l.Request, l.Fence, l.Event)
+	}
+	path := pathFor(lease)
 	workerHTTPRequest(t, q, http.MethodGet, path, worker.token(t, nil), "", "", http.StatusForbidden)
 	var record delivery.Record
 	token := signer.token(t, nil)
+	workerHTTPRequest(t, q, http.MethodGet, pathFor(first), token, "", "", http.StatusConflict)
 	raw := workerHTTPRequest(t, q, http.MethodGet, path, token, "", "", http.StatusOK)
 	if err := json.Unmarshal([]byte(raw), &record); err != nil {
 		t.Fatal(err)
@@ -96,6 +109,8 @@ func TestApprovedDeliveryRecordFromOperatorToSigner(t *testing.T) {
 	if receipt, ok := decodeWorkReceipt[workerapi.Receipt](q.svc.workers.proof, workerapi.ReceiptDomain, proof); !ok || receipt.Fence != lease.Fence || receipt.Worker != q.actor(t) {
 		t.Fatal("the workflow did not sign the active lease")
 	}
+	setEligibilityFlags(t, q.browserFixture, without(flags, "portal-work-questions"))
+	workerHTTPRequest(t, q, http.MethodGet, path, token, "", "", http.StatusConflict)
 }
 
 func fixtureDeliveryWorkflow(t *testing.T, key ed25519.PrivateKey) delivery.Signer {
