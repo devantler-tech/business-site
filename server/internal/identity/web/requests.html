@@ -201,7 +201,7 @@
 {{if not (or $declined $ordered .AcceptanceHeld .DeliveryMissing .UpdateTermsHold .ScheduleHold)}}<p>{{if .AcceptanceEnabled}}{{.Words "Accepting saves your decision. Ordering is a separate step." "Accept gemmer dit svar. Bestilling sker i et særskilt trin."}}{{else}}{{.Words "Acceptance and ordering are not available here." "Accept og bestilling er ikke tilgængelig her."}}{{end}}</p>{{end}}
 {{if and $serviceArea (not $offerReady)}}{{template "checkout-service-area" .}}{{template "accepted-payment-methods" .}}{{end -}}
 {{with .SharedProposal}}{{if not (or $guided $declined)}}<h3>Version {{.Version}}</h3>{{end}}
-{{if $.DeclineReceiptAvailable}}{{/* cspell:words afvisningen */}}<p><a href="{{root}}/requests/{{$.Request.ID}}/proposal-decline/{{.Version}}/receipt?lang={{$.Lang}}">{{$.Words "Download your decline receipt" "Hent din kvittering for afvisningen"}}</a></p>{{end}}
+{{if $.DeclineReceiptAvailable}}{{/* cspell:words afvisningen */}}<p><a href="{{root}}/requests/{{$.Request.ID}}/proposal-decline/{{.Version}}/receipt?lang={{$.Lang}}">{{$.Words "Download your decline receipt" "Hent din kvittering for afvisningen"}}</a></p>{{end -}}
 {{$offer := .}}{{$launch := and (not $.OrderAcceptance) $.Launch}}
 <dl class="offer-prices">
   <div>

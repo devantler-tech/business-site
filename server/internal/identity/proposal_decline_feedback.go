@@ -2,7 +2,6 @@ package identity
 
 import (
 	"context"
-	"net/http"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -20,20 +19,8 @@ func (c proposalDeclineCount) Label(lang string) string {
 const declineFeedbackOperator = `EXISTS(SELECT 1 FROM portal_memberships m
  WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND m.incarnation::text=$3)`
 
-func (b *browser) loadProposalDeclineFeedback(r *http.Request, page *triagePageData, request string) error {
-	if b.agentView || b.principal(r.Context()).viewer != nil || !b.foundation.acceptanceReady(r.Context()) {
-		return nil
-	}
-	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
-	defer cancel()
-	if !current {
-		return ErrDenied
-	}
-	s, p := b.foundation, snapshot.original.principal
-	workspace, err := s.triageMembership(ctx, p)
-	if err != nil {
-		return err
-	}
+func (s *Foundation) loadProposalDeclineFeedback(ctx context.Context, p Principal, page *triagePageData, request string) error {
+	var err error
 	if request == "" {
 		page.DeclineCounts, err = s.readProposalDeclineCounts(ctx, p)
 	} else {
@@ -41,9 +28,6 @@ func (b *browser) loadProposalDeclineFeedback(r *http.Request, page *triagePageD
 	}
 	if err != nil {
 		return err
-	}
-	if !s.triageReady(ctx) || !s.acceptanceReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", s.pool) {
-		return ErrDenied
 	}
 	page.DeclineFeedback = true
 	return nil

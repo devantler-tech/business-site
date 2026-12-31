@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -304,8 +305,16 @@ func (b *browser) triageDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, correction *offerCorrection) {
-	p := b.principal(r.Context())
-	if err := b.foundation.triageOperator(r.Context(), p); err != nil {
+	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
+	defer cancel()
+	if !current || !b.foundation.triageReady(ctx) {
+		b.triageError(w, r, ErrDenied)
+		return
+	}
+	r = r.WithContext(ctx)
+	p := snapshot.original.principal
+	workspace, err := b.foundation.triageMembership(ctx, p)
+	if err != nil {
 		b.triageError(w, r, err)
 		return
 	}
@@ -354,6 +363,8 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	includedEnabled := id != "" && b.foundation.includedTasksReady(r.Context())
 	hostingEnabled := id != "" && b.foundation.hostingCoverageReady(r.Context())
 	filter.Search = strings.TrimSpace(filter.Search)
+	unfiltered := !filter.ClosedOnly && filter.Search == "" && filter.OfferFilter == ""
+	inboxDeclineFeedback := !b.agentView && p.viewer == nil && id == "" && unfiltered && filter.Cursor == "" && b.foundation.acceptanceReady(ctx)
 	filterDeliveryReview := id == "" && filter.OfferFilter == deliveryReviewFilter
 	var rows []projectRequest
 	if filterDeliveryReview {
@@ -423,7 +434,6 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		}
 	}
 	// Search results and filtered lists stay a list only.
-	unfiltered := !filter.ClosedOnly && filter.Search == "" && filter.OfferFilter == ""
 	if id != "" || unfiltered {
 		if page.AskedKinds, err = b.foundation.readAskedKinds(r.Context(), p); err != nil {
 			b.triageError(w, r, err)
@@ -603,21 +613,36 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		}
 	}
 	domainEnabled := page.Order != nil && p.viewer == nil && b.foundation.hostedDomainReady(r.Context())
-	if id != "" && page.AcceptanceEnabled || id == "" && unfiltered && filter.Cursor == "" {
-		if err := b.loadProposalDeclineFeedback(r, &page, id); err != nil {
+	if !b.agentView && p.viewer == nil && (page.AcceptanceEnabled || inboxDeclineFeedback) {
+		if err := b.foundation.loadProposalDeclineFeedback(ctx, p, &page, id); err != nil {
 			b.triageError(w, r, err)
 			return
 		}
 	}
-	if hostingEnabled || domainEnabled || page.DeclineFeedback || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 ||
+	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 ||
 		len(page.Deliveries) > 0 || len(page.Questions.Rows) > 0 || len(page.InboxStops) > 0 || page.Suggestions.Visible() || page.Applications.Choices ||
 		page.Detail && b.foundation.canAnswerWork(p) && b.foundation.workQueueReady(r.Context()) {
-		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled)
+		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled, snapshot, workspace)
+		return
+	}
+	b.writeTriagePage(w, r, page, snapshot, workspace)
+}
+
+func (b *browser) writeTriagePage(w http.ResponseWriter, r *http.Request, page triagePageData, snapshot durableResponseSnapshot, workspace string) {
+	var body bytes.Buffer
+	if err := b.templates().ExecuteTemplate(&body, "triage.html", page); err != nil {
+		b.triageError(w, r, err)
+		return
+	}
+	ctx := r.Context()
+	if ((page.AcceptanceEnabled || page.DeclineFeedback) && !b.foundation.acceptanceReady(ctx)) ||
+		!b.foundation.triageReady(ctx) || !b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", b.foundation.pool) {
+		b.triageError(w, r, ErrDenied)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(page.responseStatus())
-	_ = b.templates().ExecuteTemplate(w, "triage.html", page)
+	_, _ = w.Write(body.Bytes())
 }
 
 func (s *Foundation) inboxDeliveryReviewReady(ctx context.Context) bool {
