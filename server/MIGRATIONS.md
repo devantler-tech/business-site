@@ -1450,3 +1450,17 @@ queue and work facts choose company funding for a suggestion. The ordinary
 Pace funding query still runs with the rights of the web login.
 Keep the switch off. Before returning to older code stop taking new work
 and check open company suggestions. Keep all events and checksums.
+
+## v172 lets the operator clear away tests
+
+Apply after v171 on the portal database. It adds two private helpers and
+replaces four routines. No table, column or row changes. A company test
+order no longer needs an end date before closing. Unfinished work holds a
+project only when money was paid for it. A closed project can be deleted
+once nothing was paid, nothing is owed, no website is hosted and no agent
+works on it. Paid projects keep their bookkeeping period.
+
+`portal_project_paid` and `portal_order_owed` stay private to the owner. The
+runtime grants are unchanged. Rerun the grant job and check that startup
+refuses an extra grant. An older runtime can use the new routines. Its page
+then shows a general reason for a project that is shared or paused.

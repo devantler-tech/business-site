@@ -2541,7 +2541,7 @@ main:has(> .client-home) {
   min-block-size: 3.125rem;
 }
 
-[data-consent] button:disabled {
+button:disabled {
   border-color: transparent;
   background: light-dark(#e2e4e3, #333836);
   color: light-dark(#565c59, #a9b0ac);
@@ -2653,7 +2653,8 @@ main:has(> .client-home) {
   background: rgb(0 0 0 / 60%);
 }
 
-.operator-workspace-form form {
+.operator-workspace-form form,
+[data-delete-dialog] form {
   margin-block-start: 1rem;
 }
 
@@ -2826,20 +2827,20 @@ main:has(> .client-home) {
 
 .danger-link,
 .operator-danger-link {
-  color: light-dark(#a62621, #ffb4aa);
+  color: light-dark(#a62621, #ff8a80);
 }
 
 button.end-service {
   border: 1px solid currentcolor;
   background: transparent;
-  color: light-dark(#a62621, #ffb4aa);
+  color: light-dark(#a62621, #ff8a80);
 }
 
 .danger-button,
 .operator-danger-button {
-  border-color: light-dark(#a62621, #ffb4aa);
-  background: light-dark(#a62621, #ffb4aa);
-  color: light-dark(#fff, #35110d);
+  border-color: #c62828;
+  background: #c62828;
+  color: #fff;
 }
 
 .operator-person {
@@ -2862,6 +2863,15 @@ button.end-service {
 .operator-person-link strong {
   text-decoration: underline;
   text-underline-offset: 0.15em;
+}
+
+.operator-workspace-dialog li + li {
+  margin-block-start: 0.75rem;
+}
+
+.operator-workspace-dialog li strong {
+  display: block;
+  margin-block-end: 0.5rem;
 }
 
 .operator-workspace-row:hover strong,

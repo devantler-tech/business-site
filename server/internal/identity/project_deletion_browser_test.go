@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"html"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -24,36 +25,36 @@ func TestWorkReviewProjectDeletionOneDecision(t *testing.T) {
 	code := b.csrf(archiveProjectPage)
 	changeArchive(t, b, code, "close", ids...)
 	assertLog := captureProjectDeletions(t, b)
-	expectText(t, mustPage(t, b, archiveProjectPage+"?lang=en"), "Delete for good")
+	expectText(t, mustPage(t, b, archiveProjectPage+"?lang=en"), "Delete project")
 	log := &testProjectJournal{}
 	b.svc.customerDeletionJournal = log
-	expectText(t, mustPage(t, b, archiveProjectPage+"?lang=da"), "Slet permanent")
+	expectText(t, mustPage(t, b, archiveProjectPage+"?lang=da"), "Slet projekt")
 	body := mustPage(t, b, "/portal/operator/requests?lang=en&state=closed")
-	if strings.Count(body, `form="delete-projects"`) != 2 || strings.Count(body, `id="delete-projects"`) != 1 {
+	if strings.Count(body, `form="delete-projects"`) != 2 || strings.Count(body, `id="delete-projects"`) != 1 || strings.Contains(body, "data-delete-dialog") {
 		t.Fatal("missing group controls")
 	}
-	v := url.Values{"lang": {"en"}, "csrf_token": {code}, "project": ids, "action": {"review"}}
+	v := url.Values{"lang": {"en"}, "csrf_token": {code}, "project": ids, "action": {"delete"}, "state": {"closed"}, "name": {" Delete 2  projects"}}
 	post := func(want int) string {
 		t.Helper()
-		got, text, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL)
+		got, _, header := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL)
 		if got != want {
 			t.Fatalf("post got %d want %d", got, want)
 		}
-		return text
+		if got != http.StatusSeeOther {
+			return ""
+		}
+		return mustPage(t, b, header.Get("Location"))
 	}
 	review := func() {
 		t.Helper()
-		v.Del("confirm")
-		v.Set("action", "review")
-		text := post(200)
-		expectText(t, text, `href="/portal/operator/requests?lang=da" lang="da"`)
-		expectText(t, text, "&lt;b&gt;Old garden&lt;/b&gt;", "Blue workshop", "cannot be undone", "files 0", "bookings 0")
+		text := deletionDialog(t, b, "en", ids...)
+		expectText(t, text, `href="/portal/operator/requests?lang=da&amp;state=closed" lang="da"`)
+		expectText(t, text, "&lt;b&gt;Old garden&lt;/b&gt;", "Blue workshop", "cannot be undone", "delete 2 projects")
 		match := regexp.MustCompile(`name="confirm" value="([a-f0-9]{64})"`).FindStringSubmatch(text)
 		if len(match) != 2 || strings.Contains(text, "<b>Old garden</b>") || strings.Contains(text, projectBackupWarning["en"]) {
 			t.Fatal("confirmation is not bound to both projects")
 		}
 		v.Set("confirm", match[1])
-		v.Set("action", "delete")
 	}
 	review()
 	// A connected review never authorizes a deletion without that log.
@@ -85,11 +86,11 @@ func TestWorkReviewProjectDeletionOneDecision(t *testing.T) {
 	}
 	assertLog()
 	log.intentErr = nil
-	result := post(200)
+	result := post(http.StatusSeeOther)
 	assertLog()
-	expectText(t, result, "Deletion complete", "Old garden", "Blue workshop")
-	if len(log.confirmed) != 2 || strings.Count(result, " · Deleted") != 2 {
-		t.Fatal("missing result per project")
+	expectText(t, result, "2 projects deleted.")
+	if len(log.confirmed) != 2 || strings.Contains(result, "Blue workshop") {
+		t.Fatal("missing result for both projects")
 	}
 	var clean bool
 	if err := owner.QueryRow(t.Context(), `SELECT NOT EXISTS(SELECT 1 FROM portal_requests)
@@ -101,8 +102,9 @@ func TestWorkReviewProjectDeletionOneDecision(t *testing.T) {
 
 func TestWorkReviewProjectDeletionOnlyOperator(t *testing.T) {
 	b := billingFixture(t)
+	fundFixtureOrder(t)
 	b.svc.customerDeletionJournal = &testProjectJournal{}
-	v := url.Values{"project": {proposalRequestID}, "action": {"review"}, "csrf_token": {b.csrf("/portal/requests/" + proposalRequestID)}}
+	v := url.Values{"project": {proposalRequestID}, "action": {"delete"}, "csrf_token": {b.csrf("/portal/requests/" + proposalRequestID)}}
 	if status, _, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL); status != 403 {
 		t.Fatal("customer", status)
 	}
@@ -111,9 +113,10 @@ func TestWorkReviewProjectDeletionOnlyOperator(t *testing.T) {
 		t.Fatal("agent", status)
 	}
 	triageSignIn(t, b, "operator", "operator-workspace", "operator")
-	changeArchive(t, b, b.csrf(archiveProjectPage), "close", proposalRequestID)
-	page := mustPage(t, b, archiveProjectPage+"?lang=en")
-	if !regexp.MustCompile(`Review them from [0-9]{4}-01-01`).MatchString(page) || strings.Contains(page, "Delete for good") {
+	fixtureExec(t, migrationDB(t), `INSERT INTO portal_project_archives(request_id,client_id,operator_issuer,operator_subject)
+ SELECT id,client_id,'fixture','operator' FROM portal_requests`)
+	page := mustPage(t, b, archiveProjectPage+"?lang=en&delete="+proposalRequestID)
+	if !regexp.MustCompile(`You can delete it from [0-9]{4}-01-01`).MatchString(page) || strings.Contains(page, "Delete project") {
 		t.Fatal("bookkeeping date or deletion control")
 	}
 }
@@ -143,16 +146,14 @@ func TestRetentionProjectDeletionWithoutJournal(t *testing.T) {
 			if strings.Contains(detail, warning) {
 				t.Fatal("warning outside confirmation")
 			}
-			v := url.Values{"lang": {batch.lang}, "csrf_token": {code}, "project": batch.ids, "action": {"review"}}
-			status, page, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL)
-			if status != http.StatusOK || strings.Count(page, warning) != 1 {
-				t.Fatal("missing backup notice", status)
+			page := deletionDialog(t, b, batch.lang, batch.ids...)
+			if strings.Count(page, warning) != 1 {
+				t.Fatal("missing backup notice")
 			}
-			form := workNativeForm(t, page, "requests/delete")
-			form.Set("action", "delete")
+			form := deletionForm(t, page)
 			assertLog()
-			status, done, _ := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL)
-			if status != http.StatusOK || strings.Contains(done, warning) {
+			status, _, header := b.request(http.MethodPost, deleteProjectPath, form, b.site.URL)
+			if status != http.StatusSeeOther || strings.Contains(mustPage(t, b, header.Get("Location")), warning) {
 				t.Fatal("deletion", status)
 			}
 			var recorded int
@@ -180,9 +181,28 @@ func reviewedDeletion(t *testing.T, b *browserFixture, projects ...string) url.V
 	}
 	code := b.csrf(archiveProjectPage)
 	changeArchive(t, b, code, "close", projects...)
-	v := url.Values{"lang": {"en"}, "csrf_token": {code}, "project": projects, "action": {"review"}}
-	_, page, _ := b.request(http.MethodPost, deleteProjectPath, v, b.site.URL)
+	return deletionForm(t, deletionDialog(t, b, "en", projects...))
+}
+
+// deletionDialog opens the closed projects with the question about these.
+func deletionDialog(t *testing.T, b *browserFixture, lang string, projects ...string) string {
+	t.Helper()
+	page := mustPage(t, b, "/portal/operator/requests?"+url.Values{"lang": {lang}, "state": {"closed"}, "delete": projects}.Encode())
+	if strings.Count(page, "data-delete-dialog") != 1 {
+		t.Fatal("missing dialog")
+	}
+	return page
+}
+
+// deletionForm is the dialog's form with the name typed as asked.
+func deletionForm(t *testing.T, page string) url.Values {
+	t.Helper()
 	form := workNativeForm(t, page, "requests/delete")
+	match := regexp.MustCompile(`data-match="([^"]+)"`).FindStringSubmatch(page)
+	if len(match) != 2 {
+		t.Fatal("the dialog does not ask for a name")
+	}
+	form.Set("name", html.UnescapeString(match[1]))
 	form.Set("action", "delete")
 	return form
 }

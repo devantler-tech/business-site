@@ -79,6 +79,16 @@ func archivedProject(t *testing.T) (*browserFixture, *pgxpool.Pool, ProjectRemov
 	return b, owner, p
 }
 
+// oldAgreement is an accepted offer whose order never led to a payment.
+const oldAgreement = `INSERT INTO portal_proposal_acceptances(id,request_id,client_id,client_issuer,client_subject,context_key,proposal_version,visibility_event,content_hash)
+ SELECT repeat('A',26),request_id,client_id,'https://fiction.invalid','fixture-customer',repeat('A',26),1,1,repeat('a',64) FROM portal_proposals;
+ INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from)
+ SELECT repeat('B',26),request_id,client_id,id,client_issuer,client_subject,'invoice',100,0,'2027-01-01' FROM portal_proposal_acceptances;
+ INSERT INTO portal_order_charges(order_id,period,identity,gross_minor,net_minor,vat_minor)
+ SELECT id,'acceptance','portal-'||id||'-acceptance',100,80,20 FROM portal_orders`
+
+const settleAgreement = `UPDATE portal_order_charges SET state='settled',provider_ref='FICTIONAL',settled_at=clock_timestamp()`
+
 func deletionState(t *testing.T, p ProjectRemoval, db queryRower, want string) string {
 	t.Helper()
 	var state, token string
@@ -188,7 +198,9 @@ func TestWorkLeaseStorageProjectDeletionCompanyOrders(t *testing.T) {
 		deletionState(t, p, b.pool, "not-closed")
 		fixtureExec(t, db, `INSERT INTO portal_project_archives(request_id,client_id,operator_issuer,operator_subject)
    SELECT id,client_id,'fixture','operator' FROM portal_requests WHERE project_order_id IS NULL`)
-		deletionState(t, p, b.pool, "hosting")
+		if !checkout {
+			deletionState(t, p, b.pool, "hosting")
+		}
 		fixtureExec(t, db, `INSERT INTO portal_order_ends(order_id,last_month,source)
    SELECT id,date_trunc('month',now())-interval '2 months','stripe' FROM portal_orders;
    INSERT INTO portal_order_completions(order_id,operator_issuer,operator_subject)
@@ -197,51 +209,30 @@ func TestWorkLeaseStorageProjectDeletionCompanyOrders(t *testing.T) {
 			fixtureExec(t, db, `UPDATE portal_orders SET company_test_checkout=true`)
 			fixtureExec(t, db, `INSERT INTO portal_company_stripe_checkout_intents(order_id,purpose,attempt,stripe_key,selection,expected_minor)
    VALUES($1,'one-time',1,$2,'{}',299500)`, order, "portal-company-"+secret())
-			deletionState(t, p, b.pool, "payment")
+			deletionState(t, p, b.pool, "eligible")
 			fixtureExec(t, db, `INSERT INTO portal_company_stripe_checkouts(session_id,order_id,purpose,attempt,expires_at,checkout_url)
    VALUES('cs_test_fixture',$1,'one-time',1,now()+interval '1 hour','https://checkout.stripe.com/c/pay/cs_test_fixture')`, order)
-			deletionState(t, p, b.pool, "payment")
+			deletionState(t, p, b.pool, "eligible")
 			fixtureExec(t, db, `UPDATE portal_company_stripe_checkouts SET state='paid',paid_at=clock_timestamp()`)
 			mixedCompanyLedger(t, db, p)
 			fixtureExec(t, db, `INSERT INTO portal_company_stripe_checkout_intents(order_id,purpose,attempt,stripe_key,selection,expected_minor)
  VALUES($1,'monthly',1,$2,'{}',5000)`, order, "portal-company-"+secret())
 			fixtureExec(t, db, `INSERT INTO portal_company_stripe_checkouts(session_id,order_id,purpose,attempt,expires_at,state,subscription_id,paid_at)
  VALUES('cs_test_monthly',$1,'monthly',1,now(),'paid','sub_monthly',now())`, order)
-			deletionState(t, p, b.pool, "payment")
 			fixtureExec(t, db, `UPDATE portal_company_stripe_checkouts SET cancel_at=now()+interval '1 day' WHERE purpose='monthly'`)
-			deletionState(t, p, b.pool, "payment")
-			fixtureExec(t, db, `UPDATE portal_company_stripe_checkouts SET state='processing', paid_at=NULL, cancel_at=now()-interval '1 day' WHERE purpose='monthly'`)
 		}
 		token := deletionState(t, p, b.pool, "eligible")
 		if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error { return p.delete(t.Context(), tx, token) }); err != nil {
 			t.Fatal(err)
 		}
-		rows, err := db.Query(t.Context(), `SELECT source FROM public.portal_project_inventory() ORDER BY source`)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, table := range tables {
-			var kept bool
-			if err := db.QueryRow(t.Context(), "SELECT EXISTS (SELECT 1 FROM "+pgx.Identifier{"public", table}.Sanitize()+")").Scan(&kept); err != nil || kept {
-				t.Fatalf("company checkout %v retained records in %s: %v", checkout, table, err)
-			}
-		}
+		assertNothingLeft(t, db)
 	}
 }
 
 func TestWorkLeaseStorageProjectDeletionAccounting(t *testing.T) {
-	b := billingFixture(t)
 	owner := migrationDB(t)
+	b, _ := seedEveryRelation(t)
 	p := deletionActor(t, owner)
-	deletionState(t, p, b.pool, "records")
-	placeInvoiceOrder(t, b)
-	deletionState(t, p, b.pool, "records")
-	b, _ = seedEveryRelation(t)
-	p = deletionActor(t, owner)
 	deletionState(t, p, b.pool, "records")
 	if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error { return p.delete(t.Context(), tx, "ignored") }); !errors.Is(err, errOperatorInput) {
 		t.Fatal("deleted paid, invoiced or refunded project", err)
@@ -269,11 +260,11 @@ func TestWorkLeaseStorageProjectDeletionAfterRepositoryCorrection(t *testing.T) 
 	record(p.Request, p.Workspace, "orchard")
 	deletionState(t, p, b.pool, "eligible")
 	record(otherFixtureRequest, "other-workspace", "orchard")
-	deletionState(t, p, b.pool, "work")
+	deletionState(t, p, b.pool, "shared")
 	record(p.Request, p.Workspace, "vineyard")
 	deletionState(t, p, b.pool, "eligible")
 	record(otherFixtureRequest, "other-workspace", "vineyard")
-	deletionState(t, p, b.pool, "work")
+	deletionState(t, p, b.pool, "shared")
 	record(otherFixtureRequest, "other-workspace", "orchard")
 	deletionState(t, p, b.pool, "eligible")
 
@@ -287,7 +278,7 @@ func TestWorkLeaseStorageProjectDeletionAfterRepositoryCorrection(t *testing.T) 
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	deletionState(t, p, b.pool, "work")
+	deletionState(t, p, b.pool, "shared")
 }
 
 func TestWorkLeaseClaimProjectDeletionWaitsForWrites(t *testing.T) {
@@ -322,7 +313,7 @@ func TestWorkLeaseClaimProjectDeletionWaitsForWrites(t *testing.T) {
 		fixtureExec(t, tx, `INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject)
  SELECT id,client_id,1,$2,'awaiting-input','fixture','operator' FROM portal_requests WHERE id=$1`, p.Request, secret())
 	})
-	race("worker lease", "work", func(tx pgx.Tx) {
+	race("worker lease", "agent", func(tx pgx.Tx) {
 		// Import a worker already holding the item, as in a restored queue.
 		const unguarded = withoutSelection + `, DISABLE TRIGGER portal_admit_active_work_lease`
 		fixtureExec(t, tx, unguarded)
@@ -332,11 +323,43 @@ func TestWorkLeaseClaimProjectDeletionWaitsForWrites(t *testing.T) {
 		fixtureExec(t, tx, strings.ReplaceAll(unguarded, "DISABLE", "ENABLE"))
 	})
 	fixtureExec(t, owner, `DELETE FROM portal_work_leases`)
-	race("new order", "records", func(tx pgx.Tx) {
-		fixtureExec(t, tx, `INSERT INTO portal_proposal_acceptances(id,request_id,client_id,client_issuer,client_subject,context_key,proposal_version,visibility_event,content_hash)
- SELECT repeat('A',26),request_id,client_id,'https://fiction.invalid','fixture-customer',repeat('A',26),1,1,repeat('a',64) FROM portal_proposals;
- INSERT INTO portal_orders(id,request_id,client_id,acceptance_id,client_issuer,client_subject,collection,one_time_minor,monthly_minor,monthly_from)
- SELECT repeat('B',26),request_id,client_id,id,client_issuer,client_subject,'invoice',100,0,'2027-01-01' FROM portal_proposal_acceptances`)
+	race("new order", "payment", func(tx pgx.Tx) { fixtureExec(t, tx, oldAgreement) })
+	deletionState(t, p, b.pool, "payment")
+}
+
+// An offer the customer accepted, an order nobody paid and the practice of a preview are no
+// bookkeeping records. What remains of them goes with the project. Real money stays.
+func TestWorkLeaseStorageProjectDeletionUnpaidOrder(t *testing.T) {
+	b, owner, p := archivedProject(t)
+	fixtureExec(t, owner, oldAgreement)
+	deletionState(t, p, b.pool, "payment")
+	fixtureExec(t, owner, `INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject)
+ SELECT id,client_issuer,client_subject FROM portal_orders`)
+	trial(t, owner, func(tx pgx.Tx) {
+		fixtureExec(t, tx, settleAgreement)
+		deletionState(t, p, tx, "records")
 	})
-	deletionState(t, p, b.pool, "records")
+	token := deletionState(t, p, b.pool, "eligible")
+	if err := pgx.BeginFunc(t.Context(), b.pool, func(tx pgx.Tx) error { return p.delete(t.Context(), tx, token) }); err != nil {
+		t.Fatal(err)
+	}
+	assertNothingLeft(t, owner)
+}
+
+func assertNothingLeft(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rows, err := owner.Query(t.Context(), `SELECT source FROM public.portal_project_inventory() ORDER BY source`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range tables {
+		var kept bool
+		if err := owner.QueryRow(t.Context(), "SELECT EXISTS (SELECT 1 FROM "+pgx.Identifier{"public", table}.Sanitize()+")").Scan(&kept); err != nil || kept {
+			t.Fatalf("the deletion left records in %s: %v", table, err)
+		}
+	}
 }

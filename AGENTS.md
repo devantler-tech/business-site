@@ -61,6 +61,9 @@ review/CI/user-path evidence. Never use an admin merge bypass or request Copilot
   after SDK waits. The separate mandatory `contactintegration` suite exercises the
   retained HTTP journey and authority checkpoints without a Node worker. ADR 0017
   records the rejected private-frontend experiment; public Svelte remains selected.
+- A portal button that deletes or removes something is red (`danger-button`, or `danger-link` for a
+  link), names what it deletes and stays greyed out until its fields are right. Ask in a dialog on
+  the same page and return there. `TestEveryDeletionIsRed` checks the color and the typed text.
 - Operators use the real company workspace as customers. Company access is independent
   of ordering.
 - `.github/workflows/ci.yaml` validates source and uploads a downloadable production preview.

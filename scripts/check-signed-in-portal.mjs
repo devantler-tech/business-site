@@ -1795,6 +1795,8 @@ async function tidiesUp(office, { page, request: agreed }) {
 
   await office.goto(project);
   await press(office, "Close project");
+  assert.equal(new URL(office.url()).pathname, new URL(project).pathname, "closing led away from the project");
+  assert.equal(await office.getByRole("status").getByText("Project closed.").isVisible(), true);
   assert.equal(await listed(""), false, "the closed project is still in the active list");
   assert.equal(await listed("&state=closed"), true, "the closed project is not under Closed");
   assert.ok((await ownView(page, request)).includes(title), "closing took the project away from the customer");
@@ -1805,27 +1807,43 @@ async function tidiesUp(office, { page, request: agreed }) {
   step("On a phone and a computer, the operator finds where to create, edit and close projects and customers.");
   step("The operator corrects a title, closes the project and reopens it. The customer keeps seeing their project.");
 
+  // Nobody paid for this one. An accepted offer alone keeps nothing.
   await office.goto(`${portal}/operator/requests/${agreed}?lang=en`);
-  assert.match(await office.locator("main").innerText(), /Deletion is on hold/);
-  assert.equal(await office.getByRole("button", { name: "Delete for good", exact: true }).count(), 0);
+  assert.equal(await office.getByRole("link", { name: "Delete project", exact: true }).isVisible(), true);
   await office.goto(project);
   await press(office, "Close project");
+  const review = office.getByRole("dialog");
+  const remove = review.getByRole("button", { name: "Delete project", exact: true });
+  for (const screen of [phone, computer]) {
+    await office.setViewportSize(screen.viewport);
+    await listed("&state=closed");
+    const list = office.url();
+    const ask = office.getByRole("link", { name: `Delete ${title}`, exact: true });
+    await ask.click();
+    await review.waitFor();
+    await fits(office, "the question before a deletion");
+    assert.ok((await review.innerText()).includes(title), "the question does not name the project");
+    assert.match(await review.innerText(), /This cannot be undone/);
+    assert.equal(await remove.isDisabled(), true, "a deletion does not wait for the name");
+    await review.getByRole("textbox").fill(title.slice(1));
+    assert.equal(await remove.isDisabled(), true, "a different name allows the deletion");
+    await review.getByRole("link", { name: "Cancel", exact: true }).click();
+    await review.waitFor({ state: "hidden" });
+    assert.equal(office.url(), list, "cancelling led away from the list");
+    assert.equal(await ask.evaluate((link) => link === document.activeElement), true, "cancelling lost the place in the list");
+  }
   await office.goto(project);
-  await press(office, "Delete for good");
-  const review = office.locator("main");
-  assert.ok((await review.innerText()).includes(title), "the confirmation does not name the project");
-  assert.match(await review.innerText(), /This cannot be undone/);
-  assert.equal(await office.getByRole("button", { name: "Delete for good", exact: true }).isDisabled(), true);
-  await office.locator('input[name="confirm"]').check();
-  await press(office, "Delete for good");
-  assert.match(await review.innerText(), /Deleted/);
+  await office.getByRole("link", { name: "Delete project", exact: true }).click();
+  await review.getByRole("textbox").fill(title);
+  await Promise.all([office.waitForEvent("load"), remove.click()]);
+  assert.equal(await office.getByRole("status").getByText("Project deleted.").isVisible(), true);
   assert.equal((await office.goto(project)).status(), 404, "the operator can still open the deleted project");
   assert.equal(await listed("&state=closed"), false, "the deleted project is still under Closed");
   assert.equal((await page.goto(`${portal}/requests/${request}?lang=en`)).status(), 404);
   assert.equal((await page.goto(`${portal}/requests?lang=en`)).status(), 200);
   assert.ok(!(await page.locator("main").innerText()).includes(title), "the customer still sees the deleted project");
   step(
-    "The operator deletes a closed request for good after confirming it. It's gone for the operator and the customer. A request with an accepted offer can't be deleted.",
+    "The operator deletes a closed project for good after typing its name in a dialog, on a phone and a computer. It's gone for the operator and the customer.",
   );
 }
 

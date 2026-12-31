@@ -8,6 +8,7 @@ import (
 
 func rewindRegistrationSuggestions(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindProjectClosing(t, owner)
 	fixtureExec(t, owner, paceLeaseRoutine(suggestionMigration(), "portal_pace_work_candidate")+paceLeaseRoutine(paceReleaseTables, "portal_pace_work_facts")+
 		paceLeaseRoutine(suggestionTables, "portal_suggestion_paid")+paceLeaseRoutine(automaticMigration(), "portal_suggestion_window")+
 		paceLeaseRoutine(suggestionMigration(), "portal_next_work_review")+
