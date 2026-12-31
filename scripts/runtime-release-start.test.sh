@@ -142,7 +142,10 @@ run_page() {
     '{total_count:1,workflow_runs:[{path:(".github/workflows/"+$workflow),event:$event,status:$status}]}'
 }
 lane_reads='^(reservation|merge queue|runs )'
-clear_lane_reads="$(printf '%s\n' reservation 'merge queue'; printf 'runs %s\n' "${active_statuses[@]}")"
+clear_lane_reads="$(
+  printf '%s\n' reservation 'merge queue'
+  printf 'runs %s\n' "${active_statuses[@]}"
+)"
 
 commit_change 'feat: already released'
 git tag v1.2.0

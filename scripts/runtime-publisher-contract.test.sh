@@ -114,8 +114,8 @@ done
 release_valid <<<"$release" || fail 'unsafe release trigger, default or credential boundary'
 for mutation in '.jobs.admit.if="always()"' '.on.workflow_dispatch.inputs.mode.default="release"' '.on.push={branches:["main"]}' \
   '.jobs.admit.if|=sub("vars.RUNTIME_PUBLICATION_ENABLED";"vars.UNRELATED_VARIABLE")' \
-    'del(.jobs.admit.steps[1])' '.jobs.admit.steps[1].if=null' '.jobs.admit.steps[1].env.GH_TOKEN=null' \
-    'del(.jobs.admit.outputs["confirmed-attempt"])' '.jobs.release.if=null' \
+  'del(.jobs.admit.steps[1])' '.jobs.admit.steps[1].if=null' '.jobs.admit.steps[1].env.GH_TOKEN=null' \
+  'del(.jobs.admit.outputs["confirmed-attempt"])' '.jobs.release.if=null' \
   'del(.on.workflow_dispatch.inputs.expected_source)' \
   '.jobs.release.with["dry-run"]=false' '.jobs.release.secrets="inherit"' '.jobs.release.needs=null' \
   '.jobs.release.secrets={"APP_PRIVATE_KEY":"\u0024{{ secrets.APP_PRIVATE_KEY }}"}' \
