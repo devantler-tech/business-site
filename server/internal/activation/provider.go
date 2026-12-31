@@ -68,6 +68,8 @@ var productionFlags = map[string]string{
 	"portal-appointment-booking":        "PORTAL_APPOINTMENT_BOOKING_FLAG",
 	"portal-appointment-cancellation":   "PORTAL_APPOINTMENT_CANCELLATION_FLAG",
 	"portal-calendar-conflicts":         "PORTAL_CALENDAR_CONFLICTS_FLAG",
+
+	"portal-hosted-application-reachability": "PORTAL_HOSTED_APPLICATION_REACHABILITY_FLAG",
 }
 
 type provider struct {

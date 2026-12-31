@@ -20,6 +20,14 @@ func (s *Foundation) websiteReady(ctx context.Context) bool {
 	return err == nil && on && s.operatorProjectProgressReady(ctx) && ctx.Err() == nil
 }
 
+func (s *Foundation) applicationReachabilityEnabled(ctx context.Context, product string) bool {
+	if s.flags == nil || (product != "website" && product != "app" && product != "service") {
+		return false
+	}
+	on, err := s.flags.BooleanValue(ctx, "portal-hosted-application-reachability", false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && on && ctx.Err() == nil
+}
+
 // Use the same last billed month as the project's Pace queue. An operator
 // finishing a request is separate from the end of monthly hosting.
 const liveHostedProject = currentlyBilling + `

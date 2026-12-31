@@ -786,6 +786,7 @@ func (b *browser) showRequests(w http.ResponseWriter, r *http.Request, id string
 					b.triageError(w, r, err)
 					return
 				}
+				page.ApplicationReachability = page.Progress.Website != nil && b.foundation.applicationReachabilityEnabled(ctx, receipt.Product)
 			}
 			if page.Domain, err = b.foundation.readDomainConnection(ctx, p, id, client); err != nil {
 				b.triageError(w, r, err)
@@ -937,6 +938,8 @@ func (b *browser) submitRequest(w http.ResponseWriter, r *http.Request) {
 
 type requestPageData struct {
 	pageData
+	ApplicationReachability bool
+
 	Deliveries        []deliveryView
 	Questions         questionHistory
 	Progress          projectProgressPage

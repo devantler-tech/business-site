@@ -257,6 +257,13 @@ queues one recovery email. With agent activity off, both emails link to the proj
 address or page text. With `PORTAL_AGENT_ACTIVITY_FLAG` on, an outage still gets an alert, and recovery
 counts in the [morning summary](BILLING.md#emails-to-the-operator) instead.
 
+The customer reachability pilot uses `portal-hosted-application-reachability`
+(`PORTAL_HOSTED_APPLICATION_REACHABILITY_FLAG`), which defaults off. It uses the same approved
+address, stored observation and workspace check on the project page for a website, web app or
+integration with active hosting. A missing address omits the status and a stale observation shows
+that the check is unavailable. The page reports the result of one HTTPS request. The operator can
+enable the display for the pilot and return to the previous wording by turning the flag off.
+
 If DNS reports that the domain does not exist or has no A or AAAA records, the check counts as a
 failure. It still takes two failures in a row to alert the operator.
 
