@@ -36,7 +36,7 @@ func checkDueDomains(t *testing.T, b *browserFixture, answers domainAnswers) int
 	return asked
 }
 
-func nextDomainCheck(t *testing.T, b *browserFixture) {
+func nextDomainCheck(t *testing.T) {
 	t.Helper()
 	fixtureExec(t, migrationDB(t), `UPDATE portal_hosted_domains SET checked_at=clock_timestamp()-interval '5 minutes' WHERE checked_at IS NOT NULL`)
 }
@@ -89,7 +89,7 @@ func TestHostedDomainShowsTheStateOfEachName(t *testing.T) {
 		{websitecheck.DomainWaiting, websitecheck.DomainElsewhere, "points to us, and we are setting up the secure connection", "peger på os, og vi gør den sikre forbindelse klar", "doesn’t point to us yet", "peger ikke på os endnu"},
 		{websitecheck.DomainWorks, websitecheck.DomainWorks, "works", "virker", "works", "virker"},
 	} {
-		nextDomainCheck(t, b)
+		nextDomainCheck(t)
 		if asked := checkDueDomains(t, b, domainAnswers{"bakery.example": step.bare, "www.bakery.example": step.www}); asked != 2 {
 			t.Fatalf("one interval asked for %d names", asked)
 		}

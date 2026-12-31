@@ -278,7 +278,7 @@ updates it every five minutes and never runs on a page load:
 | not checked                                  | the lookup could not run, or the latest result is more than ten minutes old           |
 | doesn't point to us yet                      | the name has no address, another address, or another address beside ours              |
 | points to us, secure connection being set up | the address is right, but the website doesn't open over HTTPS yet                     |
-| works                                        | the website opens over HTTPS, also when one name sends the visitor on to the other one |
+| works                                        | the website opens over HTTPS, also when one name redirects to the other               |
 
 The job only looks up the domain that the operator saved. A domain that isn't connected never counts as a website
 that is down. The email to the customer when both names work is a separate delivery step.
