@@ -1,3 +1,5 @@
+// cspell:words assistent Chatten afsendelsen
+
 /* global localStorage */
 
 const theme = document.querySelector('#theme')
