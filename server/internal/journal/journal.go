@@ -144,7 +144,11 @@ func (j *Journal) binding(issuer string, target identity.CustomerDeletionTarget)
 		return "", nil, ErrUnconfirmed
 	}
 	target.CreatedAt = target.CreatedAt.UTC()
-	expected, err := json.Marshal(record{Issuer: issuer, Target: target})
+	return j.boundRecord(record{Issuer: issuer, Target: target})
+}
+
+func (j *Journal) boundRecord(value any) (string, []byte, error) {
+	expected, err := json.Marshal(value)
 	if err != nil || len(expected)+j.envelope.Overhead() > maxRecord {
 		return "", nil, ErrUnconfirmed
 	}

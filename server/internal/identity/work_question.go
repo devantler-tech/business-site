@@ -122,8 +122,8 @@ func (c workCall) pending(ctx context.Context, tx pgx.Tx) (pendingQuestion, erro
 	return q, nil
 }
 
-func (a *workerAccess) canAsk(worker string) bool {
-	for id, registration := range a.registrations {
+func (access *workerAccess) canAsk(worker string) bool {
+	for id, registration := range access.registrations {
 		actor, err := workActor(Principal{issuer: id.issuer, subject: id.subject})
 		if err == nil && actor == worker {
 			return registration.grants[workerAskAction]

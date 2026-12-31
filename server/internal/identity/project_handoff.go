@@ -100,7 +100,7 @@ func (s *Foundation) beginProjectDelivery(ctx context.Context, p Principal, id s
 	if err != nil {
 		return nil, err
 	}
-	if err := lockWorkspace(review.ctx, review.tx, review.client); err != nil {
+	if _, err := review.tx.Exec(review.ctx, `SELECT public.portal_lock_project_workspace($1,$2)`, id, review.client); err != nil {
 		review.close()
 		return nil, errTriageStorage
 	}

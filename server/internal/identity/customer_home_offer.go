@@ -24,21 +24,21 @@ type homeRequestSummary struct {
 }
 
 // SingleProject keeps the pending offer prominent when it belongs to another request.
-func (p pageData) SingleProject() *homeRequestSummary {
-	if len(p.RecentRequests) == 1 && (p.NextOffer == nil || p.NextOffer.ID == p.RecentRequests[0].ID) {
-		return &p.RecentRequests[0]
+func (d pageData) SingleProject() *homeRequestSummary {
+	if len(d.RecentRequests) == 1 && (d.NextOffer == nil || d.NextOffer.ID == d.RecentRequests[0].ID) {
+		return &d.RecentRequests[0]
 	}
 	return nil
 }
 
 // OtherRequests leaves the featured offer out of the list without changing
 // the records used for the final access checks.
-func (p pageData) OtherRequests() []homeRequestSummary {
-	if p.NextOffer == nil {
-		return p.RecentRequests
+func (d pageData) OtherRequests() []homeRequestSummary {
+	if d.NextOffer == nil {
+		return d.RecentRequests
 	}
-	return slices.DeleteFunc(slices.Clone(p.RecentRequests), func(r homeRequestSummary) bool {
-		return r.ID == p.NextOffer.ID
+	return slices.DeleteFunc(slices.Clone(d.RecentRequests), func(r homeRequestSummary) bool {
+		return r.ID == d.NextOffer.ID
 	})
 }
 
@@ -116,18 +116,15 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 // The latest visibility decision determines which version the customer can review.
 func (s *Foundation) nextCustomerOffer(ctx context.Context, p Principal, client string) (*homeOfferAction, error) {
 	var offer homeOfferAction
-	err := s.pool.QueryRow(ctx, `SELECT q.id,coalesce(revision.title,q.title)
+	err := s.pool.QueryRow(ctx, `SELECT q.id,`+requestCurrentTitle+`
  FROM portal_requests q
  JOIN LATERAL (
   SELECT event,proposal_version,action,recorded_at FROM portal_proposal_visibility
   WHERE (request_id,client_id)=(q.id,q.client_id) ORDER BY event DESC LIMIT 1
  ) visible ON visible.action='share'
  JOIN portal_proposals p ON (p.request_id,p.client_id,p.version)=(q.id,q.client_id,visible.proposal_version)
- LEFT JOIN LATERAL (
-  SELECT revision,title FROM portal_request_revisions
-  WHERE (request_id,client_id)=(q.id,q.client_id) ORDER BY revision DESC LIMIT 1
- ) revision ON true
- WHERE q.client_id=$1 AND p.request_revision=coalesce(revision.revision,0)
+ `+requestLatestRevision+`
+ WHERE q.client_id=$1 AND p.request_revision=coalesce(r.revision,0)
  AND EXISTS(
   SELECT 1 FROM portal_memberships m
   WHERE (m.issuer,m.subject,m.client_id,m.incarnation::text)=($2,$3,q.client_id,$4)

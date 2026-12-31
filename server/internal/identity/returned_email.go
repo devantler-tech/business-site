@@ -51,8 +51,9 @@ func (s *Foundation) readReturnedEmails(ctx context.Context, p Principal) ([]ret
 }
 
 func (b *browser) loadReturnedEmails(ctx context.Context, page *managementPage) error {
-	err := b.foundation.pool.QueryRow(ctx, `SELECT coalesce(max(email),''),coalesce(max(invoice_email),'') FROM portal_contacts WHERE client_id=$1`,
-		page.Detail.ID).Scan(&page.ContactEmail, &page.InvoiceEmail)
+	err := b.foundation.pool.QueryRow(ctx, `SELECT coalesce(max(email),''),coalesce(max(invoice_email),''),
+ coalesce(max(name),''),coalesce(max(revision),0) FROM portal_contacts WHERE client_id=$1`,
+		page.Detail.ID).Scan(&page.ContactEmail, &page.InvoiceEmail, &page.ContactName, &page.ContactRevision)
 	if err != nil {
 		return err
 	}

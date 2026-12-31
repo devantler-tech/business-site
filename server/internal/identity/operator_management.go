@@ -49,6 +49,11 @@ type managementPage struct {
 	ClosedBackURL    string
 	ClosedPage       uint64
 	Purge            *closedCustomerWorkspace
+	ArchivedAt       *time.Time
+	OpenProject      string
+	CloseReason      string
+	BillingActive    bool
+	CodeOwed         bool
 	Stale            []staleWorkspaceInvitations
 	PaceUsage        paceUsageSummary
 	ProjectsEnabled  bool
@@ -61,10 +66,12 @@ type managementPage struct {
 	BillingContactLinked     bool
 	BillingContactEmail      string
 
-	ContactEmail   string
-	InvoiceEmail   string // where invoices go, when that is another address
-	ReturnedEmails []returnedEmail
-	Today          string
+	ContactEmail    string
+	ContactName     string
+	ContactRevision int64
+	InvoiceEmail    string // where invoices go, when that is another address
+	ReturnedEmails  []returnedEmail
+	Today           string
 }
 
 func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) {
@@ -108,6 +115,9 @@ func (b *browser) operatorCustomersPage(w http.ResponseWriter, r *http.Request) 
 			data.Title = data.Detail.Name
 			data.Intro = ""
 			if data.View == "workspace" && data.Detail.Manageable {
+				if b.foundation.customers != nil && data.ArchivedAt == nil {
+					data.InviteWorkspace, data.InviteName = data.Detail.ID, data.Detail.Name
+				}
 				data.ProjectsEnabled = b.foundation.requestsReady(ctx)
 				if err := b.loadReturnedEmails(ctx, &data); err != nil {
 					return nil, err
@@ -311,6 +321,7 @@ func (b *browser) createNamedWorkspace(ctx context.Context, name string) (any, e
  SELECT i.id,COALESCE(w.display_name,i.id) FROM inventory i
  LEFT JOIN portal_workspace_settings w ON w.workspace_id=i.id
  WHERE lower(COALESCE(w.display_name,i.id))=lower($2) AND w.closed_at IS NULL
+ AND NOT EXISTS (SELECT 1 FROM portal_workspace_archives a WHERE a.workspace_id=i.id)
  LIMIT 2`, b.foundation.broker.issuer, name)
 	if err != nil {
 		return nil, err

@@ -42,6 +42,7 @@ const lateDeliveries = `SELECT CASE WHEN due<today THEN 'delivery-late' ELSE 'de
   JOIN portal_proposals offer ON (offer.request_id,offer.client_id,offer.version)=(a.request_id,a.client_id,a.proposal_version)
   WHERE NOT EXISTS (SELECT 1 FROM portal_project_handoffs h WHERE (h.request_id,h.client_id)=(o.request_id,o.client_id))
    AND NOT EXISTS (SELECT 1 FROM portal_request_closures c WHERE (c.request_id,c.client_id)=(o.request_id,o.client_id))
+   AND NOT EXISTS (SELECT 1 FROM public.portal_project_archives a WHERE a.request_id=o.request_id)
    AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
    AND NOT EXISTS (SELECT 1 FROM portal_order_completions c WHERE c.order_id=o.id)
    AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings x WHERE x.workspace_id=o.client_id AND x.closed_at IS NOT NULL)) open_orders
