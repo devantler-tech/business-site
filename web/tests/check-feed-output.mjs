@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync,readdirSync,existsSync,renameSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {parse} from "parse5";
+import {all,attr} from "./markup.mjs";
 import {readJournal,journalPaths} from "../../src/data/journal.mjs";
 import {readingPaths} from "../../src/data/journal-reading.mjs";
 import {assertFeedParity,validateJournalFeed,feedAssetPaths} from "../../src/data/journal-feed.mjs";
@@ -50,15 +51,19 @@ if (!enabled) {
   try { assert.throws(checkAssets,/ENOENT/,"missing later image beside healthy images fails"); }
   finally { renameSync(held,file); }
   checkAssets();
-  /** @param {import('parse5').DefaultTreeAdapterMap['node']} node @returns {import('parse5').DefaultTreeAdapterMap['element'][]} */
-  const all = node => [...("tagName" in node ? [node] : []),...("childNodes" in node ? node.childNodes.flatMap(all) : [])];
-  for (const path of [...journalPaths(),...readingPaths()]) {
+  const homepageTitles = new Map([
+    ["/","Devantler Tech Journal"],
+    ["/da/","Devantler Tech Journal (engelsk)"],
+  ]);
+  for (const path of [...homepageTitles.keys(),...journalPaths(),...readingPaths()]) {
     const elements = all(parse(readFileSync(new URL(`${path.slice(1)}index.html`,candidate),"utf8")));
-    const attr = (/** @type {import('parse5').DefaultTreeAdapterMap['element']} */ node,/** @type {string} */ name) => node.attrs.find(item => item.name === name)?.value;
     const discovery = elements.filter(node => node.tagName === "link" && attr(node,"rel") === "alternate" && attr(node,"type") === "application/rss+xml");
-    assert.equal(discovery.length,1,"one feed discovery link per archive/article");
+    assert.equal(discovery.length,1,`${path} has one feed discovery link`);
+    assert.equal(discovery[0].parentNode?.tagName,"head",`${path} advertises the feed in its head`);
     assert.equal(attr(discovery[0],"href"),"/blog/rss.xml","feed discovery stays local");
-    assert.ok(elements.some(node => node.tagName === "a" && attr(node,"href") === "/blog/rss.xml"),"visible subscription journey stays local");
+    const title = homepageTitles.get(path);
+    if (title) assert.equal(attr(discovery[0],"title"),title,`${path} labels the feed`);
+    else assert.ok(elements.some(node => node.tagName === "a" && attr(node,"href") === "/blog/rss.xml"),"visible subscription journey stays local");
   }
   console.log(`Svelte feed: ${posts.length} complete actual items, ${paths.length} image variants, discovery and seven actual rejection controls verified`);
 }
