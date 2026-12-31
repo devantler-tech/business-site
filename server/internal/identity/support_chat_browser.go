@@ -1,3 +1,5 @@
+// cspell:words hashtextextended
+
 package identity
 
 import (
