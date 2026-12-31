@@ -1754,6 +1754,53 @@ async function cancelsRequest({ page, request }) {
   );
 }
 
+/** The operator corrects and closes a request, takes that back, and deletes it once the customer has cancelled it. */
+async function tidiesUp(office, customer) {
+  const { page, request, title } = customer;
+  const project = `${portal}/operator/requests/${request}?lang=en`;
+  const listed = async (state) => {
+    assert.equal((await office.goto(`${portal}/operator/requests?lang=en${state}`)).status(), 200);
+    return (await office.locator(`a[href*="/operator/requests/${request}"]`).count()) > 0;
+  };
+  const rename = async (name) => {
+    await office.goto(project);
+    await office.getByRole("link", { name: "Edit project", exact: true }).click();
+    await office.fill("#edit-title", name);
+    await press(office, "Save changes");
+    assert.ok((await ownView(page, request)).includes(name), "the customer does not see the corrected title");
+  };
+  await rename(`${title} (corrected)`);
+  await rename(title);
+
+  await office.goto(project);
+  await press(office, "Close project");
+  assert.equal(await listed(""), false, "the closed project is still in the active list");
+  assert.equal(await listed("&state=closed"), true, "the closed project is not under Closed");
+  assert.ok((await ownView(page, request)).includes(title), "closing took the project away from the customer");
+  assert.equal(await page.getByText("This project is closed.", { exact: true }).count(), 1);
+  await office.goto(project);
+  await press(office, "Reopen project");
+  assert.equal(await listed(""), true, "the reopened project is not back in the active list");
+  step("The operator corrects a title, closes the project and reopens it. The customer keeps seeing their project.");
+
+  await cancelsRequest(customer);
+  await office.goto(project);
+  await press(office, "Delete for good");
+  const review = office.locator("main");
+  assert.ok((await review.innerText()).includes(title), "the confirmation does not name the project");
+  assert.match(await review.innerText(), /This cannot be undone/);
+  assert.equal(await office.getByRole("button", { name: "Delete for good", exact: true }).isDisabled(), true);
+  await office.locator('input[name="confirm"]').check();
+  await press(office, "Delete for good");
+  assert.match(await review.innerText(), /Deleted/);
+  assert.equal((await office.goto(project)).status(), 404, "the operator can still open the deleted project");
+  assert.equal(await listed("&state=closed"), false, "the deleted project is still under Closed");
+  assert.equal((await page.goto(`${portal}/requests/${request}?lang=en`)).status(), 404);
+  assert.equal((await page.goto(`${portal}/requests?lang=en`)).status(), 200);
+  assert.ok(!(await page.locator("main").innerText()).includes(title), "the customer still sees the deleted project");
+  step("The operator deletes the cancelled request for good after confirming it. It's gone for the operator and the customer.");
+}
+
 /** Give this fictional order a billing period that has already started in the disposable database. */
 function startsBilling(request) {
   assert.match(request, /^[A-Z2-7]{26}$/);
@@ -2106,7 +2153,7 @@ async function strangers(browser, office, restart) {
     "The one setting is switched off again. Sign-up is gone, and both customers are still signed in to their own requests.",
   );
 
-  await cancelsRequest(dan);
+  await tidiesUp(office, dan);
   const order = startsBilling(sara.request);
   await managesPace(sara, order);
   await asksForFeatures(office, sara, dan);
