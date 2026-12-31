@@ -233,9 +233,6 @@ and refusal when either share is revoked. Confirm a slot stays closed after
 a new conflict appears and an unaffected check can write and cancel a
 test booking in Stalwart. Keep self-booking disabled until the checks pass.
 
-The operator's client preview uses the same slot picker. Its fictional calendar confirms
-the appointment in the same transaction as the reservation, in the separate preview store.
-
 The internal paid appointment order binds the original client, accepted fixed quote and exact held
 revision. Its English or Danish agreement email includes the requested interval and the quoted
 appointment terms. Confirmation requires the current acceptance, full settled funding, sender

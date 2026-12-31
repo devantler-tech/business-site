@@ -125,8 +125,6 @@ readonly manifest_members=(
   prod/job-portal-migration.yaml prod/cronjob-portal-retention.yaml
   prod/cronjob-weekly-numbers.yaml prod/cronjob-customer-retention.yaml
   prod/cronjob-project-code-check.yaml
-  practice/kustomization.yaml
-  practice-job/kustomization.yaml practice-job/job-preview-migration.yaml
 )
 is_manifest_member() {
   local expected
@@ -139,7 +137,7 @@ entries="$(find "$work/manifests" -mindepth 1 -print)" || fail 'manifest invento
 while IFS= read -r entry; do
   member=${entry#"$work/manifests/"}
   case "$member" in
-  base | prod | practice | practice-job | bookkeeper | bookkeeper/base | bookkeeper/credentials)
+  base | prod | bookkeeper | bookkeeper/base | bookkeeper/credentials)
     [[ -d "$entry" && ! -L "$entry" ]] || fail 'manifest overlay directory'
     continue
     ;;

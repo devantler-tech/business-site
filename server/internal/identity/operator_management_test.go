@@ -110,6 +110,9 @@ func TestOperatorManagementRefusesClients(t *testing.T) {
 	b := newBrowserFixture(t)
 	b.finish(b.startInvited("client-a", "client-a", "client"))
 	b.invite("pending-customer", "client-b", "client")
+	if status, _, _ := b.request("GET", "/portal/operator/customers?workspace=client-b&view=support", nil, ""); status != http.StatusForbidden {
+		t.Fatalf("old bookmark bypassed the operator check: %d", status)
+	}
 	token := b.csrf("/portal/")
 	for _, path := range []string{"/invitations/revoke", "/invitations/retry-email", "/workspaces", "/workspaces/rename", "/workspaces/delete", "/members/deactivate", "/members/reactivate", "/members/remove"} {
 		form := url.Values{"workspace": {"client-b"}, "subject": {"pending-customer"}, "csrf_token": {token}}
@@ -121,6 +124,27 @@ func TestOperatorManagementRefusesClients(t *testing.T) {
 	var revoked bool
 	if err := b.pool.QueryRow(t.Context(), `SELECT revoked FROM portal_invitations WHERE subject='pending-customer'`).Scan(&revoked); err != nil || revoked {
 		t.Fatal("client changed another customer's invitation", err)
+	}
+}
+
+func TestOperatorManagementRetiredCustomerView(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-requests", "portal-support"}, []any{true, true, true})
+	fixtureExec(t, b.pool, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
+ VALUES ($1,$2,'fixture-client','client')`, b.f.issuer, customerSubject)
+	for _, lang := range []string{"en", "da"} {
+		path := "/portal/operator/customers?workspace=fixture-client&lang=" + lang
+		if strings.Contains(mustPage(t, b, path), "view=support") {
+			t.Fatal("workspace still links to the retired view")
+		}
+		status, _, headers := b.request("GET", path+"&view=support", nil, "")
+		if status != http.StatusSeeOther || headers.Get("Location") != "/portal/operator?lang="+lang {
+			t.Fatalf("old bookmark did not return to the operator page: %d", status)
+		}
+	}
+	form := url.Values{"subject": {customerSubject}, "workspace": {"fixture-client"}, "case": {"CASE-1234"}, "confirmed": {"yes"}, "csrf_token": {b.csrf("/portal/")}}
+	if status, _, _ := b.request("POST", "/portal/operator/support?lang=en", form, b.site.URL); status != http.StatusNotFound {
+		t.Fatalf("old form still reaches a handler: %d", status)
 	}
 }
 

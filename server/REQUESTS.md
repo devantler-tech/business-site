@@ -224,7 +224,6 @@ The check uses the list on main when it reviews the policy change.
 
 `portal-hosted-website-check` (`PORTAL_HOSTED_WEBSITE_CHECK_FLAG`) defaults off. Keep it off through
 the database rollout. It uses project updates, operator review, the mail sender and `PORTAL_OPERATOR_MAIL`.
-The practice workspace makes no checks.
 
 1. Get the exact public hostname approved for HTTPS in the Platform network policy. Start with one of
    our own applications. The policy must allow DNS and TCP 443 to that host.
@@ -265,8 +264,12 @@ the signed-in operator can save the base domain on the project page while monthl
 hosting is active. The form accepts a domain without `www` and stores its canonical
 DNS spelling. Saving a domain records the operator's choice without checking DNS,
 changing the monitored website address, or queuing an email. The record is visible
-on the operator's project page. Customer instructions and connection checks are
-separate delivery steps.
+on the operator's project page.
+
+The customer sees the DNS records to enter on the project page, each with a button that copies the value. This also
+needs `PORTAL_HOSTED_ADDRESSES`: the public IPv4 address that domains point at and, after a comma, the IPv6 address
+if there is one. The addresses are never in this repository. Without the setting, nobody sees the records. The page
+doesn't say yet whether the domain is connected; checking that is a separate delivery step.
 
 ## News on a customer's website
 
@@ -501,8 +504,8 @@ English. Every field is optional. Saving the same text twice keeps one draft.
 A stale edit asks the customer to review the current text before saving again.
 
 The separate `portal-website-materials` flag (`PORTAL_WEBSITE_MATERIALS_FLAG`)
-defaults to off. Website orders continue to show the existing email address for
-logos and photos.
+defaults to off. When a website order offers materials in the portal, its confirmation
+points the customer to the order page to add them. The email option remains available.
 
 The same page takes one logo and up to 12 photos, each with a description of at
 most 150 characters. A photo may be 2,400 pixels on each side, so it can fill a

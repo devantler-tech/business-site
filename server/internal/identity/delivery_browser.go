@@ -55,7 +55,7 @@ const deliveryAttention = `(d.state='stopped' OR (d.state='waiting' AND (
     (SELECT 1 FROM portal_work_notices n WHERE n.request_id=d.request_id AND n.event=-d.ready_event AND n.sent_at IS NOT NULL))))`
 
 func (s *Foundation) deliveryViews(ctx context.Context, p Principal, id, client, lang string, operator bool) ([]deliveryView, error) {
-	if !s.deliveryReady(ctx) || p.issuer == previewQuoteIssuer {
+	if !s.deliveryReady(ctx) {
 		return nil, nil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT q.id,`+requestCurrentTitle+`,d.class,d.state,d.reason,
@@ -91,7 +91,7 @@ func (b *browser) submitWorkResponse(role, topic string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel, p, check, ok := b.captureProposalResponse(r, role)
 		defer cancel()
-		if !ok || b.practice {
+		if !ok {
 			b.triageError(w, r, ErrDenied)
 			return
 		}

@@ -994,3 +994,12 @@ func TestBrowserInterruptedSignInSaysSo(t *testing.T) {
 	}
 	b.finish(b.start())
 }
+
+func mustPage(t *testing.T, b *browserFixture, path string) string {
+	t.Helper()
+	status, page, _ := b.request(http.MethodGet, path, nil, "")
+	if status != http.StatusOK {
+		t.Fatalf("%s: %d", path, status)
+	}
+	return page
+}

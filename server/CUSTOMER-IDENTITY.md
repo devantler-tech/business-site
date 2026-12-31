@@ -582,10 +582,9 @@ grants it by default, and every request checks it, as for the machine API. It ha
 separate OpenFeature flag.
 
 `agentViewPages` in `internal/identity/agent_view.go` lists the pages. Every other operator
-or company `GET` route is in `agentViewExclusions` with its reason: the practice inbox and
-the agreement download. A test fails when a route is in neither list. Customer workspaces'
-own pages, sign-in pages and every other path are refused, as are all other methods and the
-customer searches `q`, `search` and `actor`.
+or company `GET` route is in `agentViewExclusions` with its reason. A test fails when a
+route is in neither list. Customer workspaces' own pages, sign-in pages and every other
+path are refused, as are all other methods and the customer searches `q`, `search` and `actor`.
 
 The server selects what a view reads with; the request cannot. The operator area reads with
 the current membership of the first configured operator that has one. The company workspace

@@ -6,6 +6,10 @@ only on an authorized store through the reviewed deployment job. Agent shell
 access remains read-only against production. The disposable tests described in
 [README.md](README.md#actual-database-tests) require no production access.
 
+Earlier releases used a second store for practice. References to both stores
+below describe those releases. This runtime uses only the portal database.
+Keep the existing migration history, checksums and grants intact.
+
 ## Prerequisites
 
 Use the verified signed immutable application image or its matching runtime

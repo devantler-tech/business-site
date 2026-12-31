@@ -92,12 +92,8 @@
     "felterne",
     "mellem",
     "milepæle",
-    "forlader",
     "hører",
-    "kundevisning",
-    "kundevisningen",
     "opdigtede",
-    "opkræves",
     "sker",
     "sættes",
     "fordi",
@@ -228,9 +224,7 @@
     "indsigelse",
     "kontrollere",
     "løse",
-    "portalstatus",
     "sagens",
-    "supportvisning",
     "tidspunktet",
     "ydelse",
     "åbnede",
@@ -271,7 +265,6 @@
     "medlem",
     "deaktiver",
     "deaktivering",
-    "portaladgang",
     "identitetstjenesten",
     "svarer",
     "portaladgangen",
@@ -1723,7 +1716,6 @@
         "kundekonto",
         "Omdøb",
         "revisionshændelser",
-        "supportanmodning",
         "tilgængeligt"
       ]
     },
@@ -1733,7 +1725,7 @@
     },
     {
       "filename": "server/internal/identity/{operator_audit_labels.go,operator_audit_search_test.go}",
-      "words": ["grundlag"]
+      "words": ["grundlag", "supportanmodning"]
     },
     {
       "filename": "server/internal/identity/{request_revision.go,request_revision_test.go,web/requests.html}",
@@ -1774,6 +1766,10 @@
     {
       "filename": "server/internal/identity/web/requests.html",
       "words": ["foregår", "testmiljø"]
+    },
+    {
+      "filename": "server/internal/identity/{company_workspace_entry_test.go,web/operator.html}",
+      "words": ["testbetalinger"]
     },
     {
       "filename": "server/internal/identity/company_stripe_browser_test.go",

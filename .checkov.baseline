@@ -1,25 +1,6 @@
 {
   "failed_checks": [
     {
-      "file": "/deploy/practice-job/job-preview-migration.yaml",
-      "findings": [
-        {
-          "resource": "Job.business-site-dev.business-site-dev-migration",
-          "check_ids": [
-            "CKV_K8S_14",
-            "CKV_K8S_15",
-            "CKV_K8S_43"
-          ]
-        },
-        {
-          "resource": "Pod.business-site-dev.business-site-dev-migration.app.kubernetes.io/name-business-site-dev-migration",
-          "check_ids": [
-            "CKV2_K8S_6"
-          ]
-        }
-      ]
-    },
-    {
       "file": "/deploy/prod/cronjob-portal-retention.yaml",
       "findings": [
         {

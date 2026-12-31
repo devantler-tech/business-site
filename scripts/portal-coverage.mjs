@@ -22,7 +22,7 @@ function blocks(profile) {
 
 export function collect(root, env) {
   const prefix = `portal-${env.GITHUB_SHA}-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}-`;
-  const runners = ["identity", "flows", "billing", "operator", "preview", "access", "orders"];
+  const runners = ["identity", "flows", "billing", "operator", "journeys", "access", "orders"];
   const expected = runners.map((runner) => prefix + runner);
   const folders = readdirSync(root, { withFileTypes: true });
   assert.deepEqual(folders.map((dir) => dir.name).sort(), expected.sort());

@@ -243,6 +243,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"Brief": agentFreeText, "ID": agentSafe, "Key": agentSafe, "Product": agentSafe, "ProjectOrder": agentSafe,
 		"ProjectTitle": agentFreeText, "Title": agentFreeText,
 	},
+	reflect.TypeFor[domainConnection]():   {"Domain": agentIdentifier, "Host": agentIdentifier, "WWW": agentIdentifier, "IPv4": agentIdentifier, "IPv6": agentIdentifier, "Name": agentIdentifier},
 	reflect.TypeFor[proposalAcceptance](): {"ID": agentSafe},
 	reflect.TypeFor[proposalReview]():     {"Hash": agentSafe, "Key": agentSafe},
 	reflect.TypeFor[proposalServiceTerms](): {

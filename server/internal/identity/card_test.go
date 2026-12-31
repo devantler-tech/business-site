@@ -195,10 +195,21 @@ func (f *fakeStripe) serveLookup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		item := strings.TrimPrefix(r.URL.Path, "/v1/subscription_items/")
-		f.removed = append(f.removed, item)
+		found := false
 		for sub, addons := range f.items {
-			f.items[sub] = slices.DeleteFunc(addons, func(a string) bool { return "si_"+strings.ReplaceAll(a, "-", "_") == item })
+			f.items[sub] = slices.DeleteFunc(addons, func(a string) bool {
+				if "si_"+strings.ReplaceAll(a, "-", "_") != item {
+					return false
+				}
+				found = true
+				return true
+			})
 		}
+		if !found { // like Stripe, when another request has removed it already
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		f.removed = append(f.removed, item)
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": item, "deleted": true})
 	case r.Method == "GET" && f.ended > 0 && strings.HasPrefix(r.URL.Path, "/v1/subscriptions/"):
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": strings.TrimPrefix(r.URL.Path, "/v1/subscriptions/"), "status": "canceled", "ended_at": f.ended})

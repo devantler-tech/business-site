@@ -28,7 +28,7 @@
     listed = true,
     translated = false,
     children,
-  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "web-apps" | "websites" | "websites/coaches-and-therapists" | "website-check" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; listed?:boolean; translated?:boolean; children: Snippet } = $props();
+  }: { locale: "en" | "da"; title: string; description: string; page?: "home" | "about" | "projects" | "integrations" | "hosting" | "web-apps" | "websites" | "websites/coaches-and-therapists" | "website-check" | "company" | "privacy" | "terms" | "processing-agreement" | "journal"; journalPage?:number; journalSlug?:string; customSocialMetadata?:boolean; listed?:boolean; translated?:boolean; children: Snippet } = $props();
   const frame = getContext<() => BusinessFrame>(businessFrameContext);
   let business = $derived(frame());
   // Click events for contact and sign-in links; no attributes while statistics are off. The
@@ -82,7 +82,7 @@
   let englishOnly = $derived(page === "journal" && !translated);
   // The service this page belongs to. The pages for coaches and about the free check are about websites.
   const serviceOf: Partial<Record<typeof page, Service>> = {
-    websites: "websites", "websites/coaches-and-therapists": "websites", "website-check": "websites", "web-apps": "web-apps", integrations: "integrations",
+    websites: "websites", "websites/coaches-and-therapists": "websites", "website-check": "websites", "web-apps": "web-apps", integrations: "integrations", hosting: "hosting",
   };
   let service = $derived(serviceOf[page]);
   let serviceWords = $derived(serviceNavigation[locale]);

@@ -79,7 +79,7 @@ ci_gate_valid <<<"$ci_json" || fail 'CI aggregate must resolve the canonical act
 ci_preview_valid() {
   jq -e '
     .jobs["build-docs"].steps as $steps |
-    [range(0; $steps | length) | select($steps[.].run == "bash scripts/check-svelte-frontend.sh")] as $matrix |
+    [range(0; $steps | length) | select($steps[.].run == "bash scripts/check-svelte-frontend.sh --frontend-only")] as $matrix |
     [range(0; $steps | length) | select($steps[.].run == "npm run build" and $steps[.].name == "Build" and $steps[.].env.FEATURE_COMPANY_IDENTITY == "false")] as $default |
     [range(0; $steps | length) | select($steps[.].run == "npm run build" and $steps[.].id == "current-production" and $steps[.].env.FEATURE_COMPANY_IDENTITY == "true")] as $production |
     [range(0; $steps | length) | select($steps[.].with.path == "dist")] as $artifacts |
@@ -90,13 +90,13 @@ ci_preview_valid() {
 }
 ci_preview_valid <<<"$ci_json" || fail 'CI must validate native profiles and upload only final production output'
 for broken_preview in \
-  '.jobs["build-docs"].steps |= map(select(.run != "bash scripts/check-svelte-frontend.sh"))' \
+  '.jobs["build-docs"].steps |= map(select(.run != "bash scripts/check-svelte-frontend.sh --frontend-only"))' \
   '.jobs["build-docs"].steps |= map(select(.name != "Build"))' \
   '.jobs["build-docs"].steps |= map(select(.id != "current-production"))' \
   '.jobs["build-docs"].steps |= map(if .id == "current-production" then .env.FEATURE_COMPANY_IDENTITY = "false" else . end)' \
   '.jobs["build-docs"].steps |= reverse' \
   '.jobs["build-docs"].steps |= ([.[-1]] + .[0:-1])' \
-  '.jobs["build-docs"].steps |= map(if .run == "bash scripts/check-svelte-frontend.sh" then .["continue-on-error"] = true else . end)'; do
+  '.jobs["build-docs"].steps |= map(if .run == "bash scripts/check-svelte-frontend.sh --frontend-only" then .["continue-on-error"] = true else . end)'; do
   if ci_preview_valid <<<"$(jq "$broken_preview" <<<"$ci_json")"; then
     fail 'a broken native-profile/production build sequence passed its negative control'
   fi

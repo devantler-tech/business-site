@@ -26,7 +26,7 @@ const liveHostedProject = currentlyBilling + `
  AND NOT EXISTS (SELECT 1 FROM portal_workspace_settings s WHERE s.workspace_id=o.client_id AND s.closed_at IS NOT NULL)`
 
 func (b *browser) submitHostedWebsite(w http.ResponseWriter, r *http.Request) {
-	if b.practice || !b.foundation.websiteReady(r.Context()) {
+	if !b.foundation.websiteReady(r.Context()) {
 		http.NotFound(w, r)
 		return
 	}

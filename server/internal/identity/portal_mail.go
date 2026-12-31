@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words dertil ordrenummeret bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
+// cspell:words dertil ordrenummeret ordresiden bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
 
 import (
 	"context"
@@ -23,6 +23,8 @@ type Mailer interface {
 }
 
 type mailer struct{ Mailer }
+
+func (s *Foundation) sender() *mailer { return s.mail.Load() }
 
 // mailLock makes one replica send each pass; others skip the tick.
 const mailLock = 1869820521
@@ -75,6 +77,7 @@ type orderMail struct {
 	OneTimeDiscount                                                      *priceDiscount // the agreed discount in the one-time price
 	MonthlyDiscount                                                      *priceDiscount // the agreed discount in the monthly price
 	Portal, Terms                                                        string
+	MaterialsOffered                                                     bool
 	Acceptance, ProposalHash, TermsText, TermsHash                       string
 	ProposalVersion, ProducerFormat, ProcessingSectionRunes              int
 	DeliveryWindow, UpdateCoverage                                       string
@@ -97,7 +100,9 @@ Betaling: {{if .CompanyTestCheckout}}Stripe i testmiljø. Der trækkes ingen pen
 {{end}}{{with .Portal}}Se ordren her:
 {{.}}
 {{end}}{{if ne .Collection "internal"}}
-Har projektet brug for logo, tekst eller billeder fra dig, så send det til ned@devantler.tech, og skriv ordrenummeret. Skriv også dertil, hvis du har spørgsmål.
+{{if .MaterialsOffered}}Gem logo, tekst og billeder på ordresiden. Du kan også sende dem til ned@devantler.tech med ordrenummeret.
+{{else}}Har projektet brug for logo, tekst eller billeder fra dig, så send det til ned@devantler.tech, og skriv ordrenummeret. Skriv også dertil, hvis du har spørgsmål.
+{{end -}}
 {{end}}
 
 Priser
@@ -174,7 +179,9 @@ Payment: {{if .CompanyTestCheckout}}Stripe Test mode. No money is charged.
 {{end}}{{with .Portal}}View your order here:
 {{.}}
 {{end}}{{if ne .Collection "internal"}}
-If your project needs a logo, text or images from you, send them to ned@devantler.tech with the order number. Write there too if you have questions.
+{{if .MaterialsOffered}}Add your logo, text and photos on the order page. You can also send them to ned@devantler.tech with the order number.
+{{else}}If your project needs a logo, text or images from you, send them to ned@devantler.tech with the order number. Write there too if you have questions.
+{{end -}}
 {{end}}
 
 Prices
@@ -275,6 +282,13 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	}
 	if strings.HasPrefix(mc.Portal, "https://") {
 		data.Portal = mc.Portal + "/sign-in?lang=" + lang + "&request=" + data.Request
+	}
+	if kind == "order-confirmation" && data.Collection != "internal" && data.Portal != "" && s.websiteMaterialsReady(ctx) {
+		offered, err := websiteMaterialsOffered(ctx, tx, data.Request, client)
+		if err != nil {
+			return err
+		}
+		data.MaterialsOffered = offered
 	}
 	if strings.HasPrefix(s.site, "https://") {
 		data.Terms = s.site + map[string]string{"da": "/da/terms/", "en": "/terms/"}[lang]

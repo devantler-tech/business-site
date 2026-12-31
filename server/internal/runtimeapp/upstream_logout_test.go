@@ -105,3 +105,21 @@ func TestOperatorConfiguration(t *testing.T) {
 	}
 	requireProjected(t, "PORTAL_OPERATOR_SUBJECTS")
 }
+
+func TestHostedAddressConfiguration(t *testing.T) {
+	const key = "PORTAL_HOSTED_ADDRESSES"
+	for _, listed := range []string{"", "192.0.2.7", "192.0.2.7,2001:db8::7"} {
+		if c, err := ReadConfig(settingsEnv(withPortal(map[string]string{key: listed}))); err != nil || c.hostedAddresses != listed {
+			t.Errorf("the addresses %q were not read: %v", listed, err)
+		}
+	}
+	for _, listed := range []string{"2001:db8::7", "192.0.2.7,192.0.2.8", "10.0.0.7", "127.0.0.1", "0.0.0.0", "192.0.2.7,", "192.0.2.7,fe80::1%eth0", "192.0.2.7,::ffff:192.0.2.8", "bakery.example", "192.0.2.7,2001:db8::7,2001:db8::8"} {
+		if _, err := ReadConfig(settingsEnv(withPortal(map[string]string{key: listed}))); err == nil {
+			t.Errorf("the addresses %q were accepted", listed)
+		}
+	}
+	if _, err := ReadConfig(settingsEnv(map[string]string{key: "192.0.2.7"})); err == nil {
+		t.Error("addresses without a portal were accepted")
+	}
+	requireProjected(t, key)
+}
