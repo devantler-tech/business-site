@@ -3447,12 +3447,14 @@ main:has(> .intro[data-project-flow]) {
   margin-block-start: 1.6rem;
   border-top: 1px solid var(--line);
 }
+
 .project-pane > .request-customer {
   display: grid;
   gap: 0.75rem;
   margin-block-end: 2rem;
 }
 .request-customer :where(h2, p) { margin: 0; }
+
 .request-customer :where(textarea) {
   width: 100%;
   padding: 0.75rem;
