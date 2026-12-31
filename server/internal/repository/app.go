@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -41,9 +42,7 @@ type App struct {
 
 // New returns the App with this client ID and private key. origin is GitHub's API.
 func New(origin, client string, privateKey []byte, transport http.RoundTripper) (*App, error) {
-	address, err := url.Parse(origin)
-	if err != nil || address.Host == "" || address.User != nil || address.Path != "" || address.RawQuery != "" || address.Fragment != "" ||
-		(address.Scheme != "https" && address.Hostname() != "127.0.0.1") || !clientID.MatchString(client) {
+	if !validOrigin(origin) || !clientID.MatchString(client) {
 		return nil, StepSetup
 	}
 	key := parseKey(privateKey)
@@ -55,6 +54,13 @@ func New(origin, client string, privateKey []byte, transport http.RoundTripper) 
 		// A new address may be somebody else's repository, so the token never follows one.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
+}
+
+// validOrigin accepts an encrypted address, or this computer in a test.
+func validOrigin(origin string) bool {
+	address, err := url.Parse(origin)
+	return err == nil && address.Host != "" && address.User == nil && address.Path == "" && address.RawQuery == "" && address.Fragment == "" &&
+		(address.Scheme == "https" || address.Hostname() == "127.0.0.1")
 }
 
 func parseKey(raw []byte) *rsa.PrivateKey {
@@ -96,6 +102,10 @@ func (a *App) asApp(ctx context.Context, method, path string, body, answer any) 
 }
 
 func (a *App) call(ctx context.Context, method, path, authorization string, body, answer any) (int, error) {
+	return a.send(ctx, method, a.origin+path, authorization, body, answer, maxAnswer)
+}
+
+func (a *App) send(ctx context.Context, method, address, authorization string, body, answer any, limit int64) (int, error) {
 	var content io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)
@@ -104,13 +114,18 @@ func (a *App) call(ctx context.Context, method, path, authorization string, body
 		}
 		content = bytes.NewReader(encoded)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, a.origin+path, content)
+	req, err := http.NewRequestWithContext(ctx, method, address, content)
 	if err != nil {
 		return 0, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Accept", "application/vnd.github+json, application/json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	req.Header.Set("Authorization", authorization)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
 	res, err := a.http.Do(req)
 	if err != nil {
 		return 0, err
@@ -119,8 +134,8 @@ func (a *App) call(ctx context.Context, method, path, authorization string, body
 	if answer == nil || res.StatusCode < 200 || res.StatusCode > 299 {
 		return res.StatusCode, nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
-	if err == nil && len(raw) > maxAnswer {
+	raw, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err == nil && int64(len(raw)) > limit {
 		err = io.ErrShortBuffer
 	}
 	if err == nil {
@@ -157,15 +172,25 @@ func received(raw []byte, field string) string {
 // revoke ends the token, also when the caller has already given up. GitHub answers 401 for a
 // token that no longer works.
 func (a *App) revoke(ctx context.Context, token string) bool {
+	return a.untilEnded(ctx, []int{http.StatusNoContent, http.StatusUnauthorized}, func(ctx context.Context) (int, error) {
+		return a.call(ctx, http.MethodDelete, "/installation/token", "Bearer "+token, nil, nil)
+	})
+}
+
+// untilEnded tries again when GitHub doesn't confirm the end with one of these answers.
+func (a *App) untilEnded(ctx context.Context, ended []int, end func(context.Context) (int, error)) bool {
 	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), revokeTime)
 	defer stop()
 	for range revokeAttempts {
-		status, err := a.call(ctx, http.MethodDelete, "/installation/token", "Bearer "+token, nil, nil)
-		if err == nil && (status == http.StatusNoContent || status == http.StatusUnauthorized) {
+		if status, err := end(ctx); err == nil && slices.Contains(ended, status) {
 			return true
 		}
 	}
 	return false
+}
+
+func basic(name, secret string) string {
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte(name+":"+secret))
 }
 
 // credential reports whether the text can be sent as a token at all.
