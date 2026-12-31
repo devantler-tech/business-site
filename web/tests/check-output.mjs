@@ -117,8 +117,9 @@ for (const [path, locale, title] of pages) {
     assert.ok(html.includes(`href="/${locale === "da" ? "da/" : ""}about/"`));
     assert.ok(html.includes('href="/" lang="en"') && html.includes('href="/da/" lang="da"'));
     assert.doesNotMatch(html, /Family project|family member|Familieprojekt|familiemedlem|Wedding App/);
-    const publicLinks = elementsIn(document, "a").map(link => attributeOf(link, "href") ?? "");
-    assert.doesNotMatch([readerText(html), ...publicLinks].join(" "), /github\.com/i, "Home keeps GitHub links in structured data");
+    const publicHosts = elementsIn(document, "a").map(link => new URL(attributeOf(link, "href") ?? "", "https://devantler.tech").hostname);
+    assert.ok(!publicHosts.some(host => host === "github.com" || host.endsWith(".github.com")), "Home has no visible GitHub links");
+    assert.doesNotMatch(readerText(html), /github\.com/i, "Home has no visible GitHub address");
     assert.equal(/mailto:|CVR|46830385/.test(html),process.env.FEATURE_COMPANY_IDENTITY === "true", "company disclosure follows the declared build profile");
     assert.ok(html.includes(`href="${founderLinkedInProfile}"`));
     assert.ok(html.includes("<picture") && html.includes('type="image/avif"') && html.includes('type="image/webp"'));
