@@ -1278,11 +1278,12 @@
   {{end}}</ul>
   {{if and .Fingerprint (not .Deleted)}}
   {{if .ManualRecovery}}{{template "project-backup-warning" .}}{{end}}
-  <form method="post" class="operator-form" action="{{root}}/operator/requests/delete">
+  <form data-consent method="post" class="operator-form" action="{{root}}/operator/requests/delete">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="lang" value="{{.Lang}}">
     {{range .Review}}<input type="hidden" name="project" value="{{.ID}}">{{end}}
     <label><input type="checkbox" name="confirm" value="{{.Fingerprint}}" required> {{.Words "I want to delete everything listed above." "Jeg vil slette alt på listen."}}</label>
+    {{template "consent-hint" .Lang}}
     <button type="submit" name="action" value="delete">{{.Words "Delete for good" "Slet permanent"}}</button>
   </form>
   {{else if not .Deleted}}<p>{{.Words "Nothing was deleted. Select only projects that can be deleted." "Intet er slettet. Vælg kun projekter, der kan slettes."}}</p>{{end}}
