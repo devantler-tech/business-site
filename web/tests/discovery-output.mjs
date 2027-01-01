@@ -89,7 +89,8 @@ export function assertSitemap(candidate, baseline) {
     ...listedJournalPaths(), ...danishListPaths(), ...readingPaths(),
   ].map(path => origin + path);
   assert.ok(expected.length > 10,"Public discovery baseline must contain real route coverage");
-  assert.equal(new Set(actual).size,actual.length,"Public discovery duplicate sitemap entry");
+  const indexed = new Set(actual);
+  assert.equal(indexed.size,actual.length,"Public discovery duplicate sitemap entry");
   assert.deepEqual([...actual].sort(),[...expected].sort(),"Public discovery complete canonical route membership");
   /** @type {Map<string,string>} */
   const described = new Map();
@@ -99,6 +100,11 @@ export function assertSitemap(candidate, baseline) {
     const elements = nodes(get(candidate,fileFor(url.pathname)));
     assert.equal(attr(links(elements,"canonical")[0],"href"),href,"Public discovery destination canonical");
     assert.ok(!meta(elements,"robots").some(value => /\bnoindex\b/i.test(value)),"Public discovery excludes noindex pages");
+    const danish = url.pathname.startsWith("/da/");
+    const translation = danish ? url.pathname.slice("/da".length) : `/da${url.pathname}`;
+    const shareAlternates = elements.filter(node => node.tagName === "meta" && attr(node,"property") === "og:locale:alternate");
+    assert.deepEqual(shareAlternates.map(node => attr(node,"content")), indexed.has(origin+translation) ? [danish ? "en_GB" : "da_DK"] : [],
+      `Public discovery alternate share locale at ${url.pathname}`);
     for (const text of [`title ${titleOf(elements)}`,`description ${meta(elements,"description")[0]}`]) {
       assert.equal(described.get(text),undefined,`Public discovery repeats a ${text} at ${href}`);
       described.set(text,href);

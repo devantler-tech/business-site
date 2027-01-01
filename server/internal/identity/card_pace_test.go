@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -54,9 +55,16 @@ func openCardPaceFixture(t *testing.T) (*browserFixture, *cardPaceRecorder, *tim
 		webhookSecret); status != 200 {
 		t.Fatalf("the subscription completion returned %d", status)
 	}
-	now := time.Now().UTC()
-	month := billingMonth("card", now)
-	renewal := month.AddDate(0, 1, 0)
+	sessions := server.sessions()
+	if len(sessions) != 1 {
+		t.Fatalf("expected one subscription checkout, got %d sessions", len(sessions))
+	}
+	anchor, err := strconv.ParseInt(sessions[0].Get("subscription_data[billing_cycle_anchor]"), 10, 64)
+	if err != nil || anchor <= 0 {
+		t.Fatal("the subscription checkout did not capture a billing anchor")
+	}
+	renewal := time.Unix(anchor, 0).UTC()
+	month := renewal.AddDate(0, -1, 0)
 	accepted := renewal.AddDate(0, 0, -19)
 	fixtureExec(t, migrationDB(t), `UPDATE portal_orders SET monthly_from=$1 WHERE id=$2`, month, order)
 
@@ -187,7 +195,6 @@ func TestCardPaceWorkerRecordsOnlyAConfirmedRenewalChange(t *testing.T) {
 
 func TestCardPaceWithdrawalPreventsTheProviderChange(t *testing.T) {
 	b, recorder, tierClock, _ := openCardPaceFixture(t)
-	*tierClock = time.Now()
 	submitPaceChange(t, b, paceInvoiceForm(t, b, "pace-slow"))
 	page := mustPage(t, b, invoicePacePath+"?lang=en")
 	form := workNativeForm(t, page, "requests/"+proposalRequestID+"/pace-change/withdrawal")

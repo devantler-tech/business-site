@@ -231,8 +231,7 @@ test("structured data repeats the page's offers without a postal address", () =>
   assert.equal(business.logo, "https://devantler.tech/favicon.png");
   assert.equal(business.email, "ned@devantler.tech");
   assert.ok(!("address" in business));
-  // The profile is the founder's own, so it describes the Person, not the business.
-  assert.ok(!("sameAs" in business), "the business node has no sameAs");
+  assert.deepEqual(business.sameAs, ["https://github.com/devantler-tech"], "the business lists its public GitHub profile");
   assert.deepEqual(business.founder, { "@type": "Person", name: company.owner, sameAs: ["https://example.invalid/"] });
   const prices = business.hasOfferCatalog.itemListElement.map((item: { price: number; priceSpecification: { valueAddedTaxIncluded: boolean } }) => [item.price, item.priceSpecification.valueAddedTaxIncluded]);
   assert.deepEqual(prices, vatInclusiveOffers.flatMap(offer => [[offer.setup, true], [offer.monthly, true]]));
@@ -260,6 +259,7 @@ test("structured data repeats the page's offers without a postal address", () =>
   const [danish, danishWebsite] = JSON.parse(homeStructuredData({ ...base, locale: "da" }))["@graph"];
   assert.deepEqual(danishWebsite, website, "both homepages describe the same site");
   assert.equal(danish["@id"], business["@id"], "both homepages describe the same business");
+  assert.deepEqual(danish.sameAs, business.sameAs, "both homepages list the same business profile");
   assert.equal(danish.url, "https://devantler.tech/da/");
 });
 
