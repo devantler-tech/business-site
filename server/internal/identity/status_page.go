@@ -43,20 +43,21 @@ const overdueOrderMail = `SELECT EXISTS (SELECT 1 FROM (
 // failing: a paid invoice, an offer or news about a project that was refused and has waited between
 // 5 minutes and 24 hours, or an invitation given up within the last 24 hours. An
 // email that was never tried is left out, because its feature may be switched off.
-const overdueCustomerMail = `SELECT kind FROM (
- SELECT 'invoice' AS kind,c.settled_at AS queued_at FROM portal_invoice_mails i JOIN portal_order_charges c ON c.order_id=i.order_id AND c.period=i.period
+const overdueCustomerMail = `SELECT kind,last_failure,retry_due FROM (
+ SELECT 'invoice' AS kind,c.settled_at AS queued_at,i.last_failure,i.retry_at<=statement_timestamp() AS retry_due
+ FROM portal_invoice_mails i JOIN portal_order_charges c ON c.order_id=i.order_id AND c.period=i.period
  WHERE i.state='queued' AND i.failed_attempts>0
  UNION ALL
- SELECT 'offer',q.queued_at FROM portal_offer_mails q WHERE q.state='queued' AND q.failed_attempts>0
+ SELECT 'offer',q.queued_at,'',false FROM portal_offer_mails q WHERE q.state='queued' AND q.failed_attempts>0
  UNION ALL
- SELECT 'project',q.queued_at FROM portal_progress_mails q WHERE q.state='queued' AND q.failed_attempts>0
+ SELECT 'project',q.queued_at,'',false FROM portal_progress_mails q WHERE q.state='queued' AND q.failed_attempts>0
  UNION ALL
- SELECT 'code',q.queued_at FROM portal_code_mails q WHERE q.state='queued' AND q.failed_attempts>0
+ SELECT 'code',q.queued_at,'',false FROM portal_code_mails q WHERE q.state='queued' AND q.failed_attempts>0
  ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours'
- UNION ALL SELECT 'invitation' ` + pendingWorkspaceInvitationMail + `
+ UNION ALL SELECT 'invitation','',false ` + pendingWorkspaceInvitationMail + `
  AND NOT n.submission_unconfirmed AND n.attempt_count>=3 + n.operator_retry::int
  AND n.last_attempt_at>statement_timestamp()-interval '24 hours'
- ORDER BY kind LIMIT 1`
+ ORDER BY kind,last_failure DESC,retry_due DESC LIMIT 1`
 
 // statusPage tells an outside check whether the portal works for customers. It
 // reads nothing from the request. Of a fault it names the part alone, in
@@ -91,16 +92,24 @@ func (s *Foundation) customerFault(ctx context.Context) string {
 	if overdue {
 		return "order-mail"
 	}
-	var kind string
-	err := s.pool.QueryRow(ctx, overdueCustomerMail).Scan(&kind)
+	var kind, lastFailure string
+	var retryDue bool
+	err := s.pool.QueryRow(ctx, overdueCustomerMail).Scan(&kind, &lastFailure, &retryDue)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ""
 	}
 	if err != nil {
 		return "database"
 	}
-	if why := s.invoiceFault.Load(); kind == "invoice" && why != nil {
-		kind += ": " + *why
+	if kind == "invoice" {
+		why := invoicePublicFailure(lastFailure)
+		if why == "" {
+			why = "retry scheduled"
+			if retryDue {
+				why = "retry due"
+			}
+		}
+		kind += ": " + why
 	}
 	return "customer-mail " + kind
 }

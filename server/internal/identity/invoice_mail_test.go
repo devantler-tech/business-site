@@ -140,6 +140,49 @@ func TestInvoiceMailRefusesAnInvalidChoice(t *testing.T) {
 	}
 }
 
+func TestInvoicePublicFailure(t *testing.T) {
+	for stage, categories := range map[string][]string{
+		"invoice retrieval": {
+			"call not allowed", "call refused", "file missing", "file moved", "file unreachable", "file refused", "file invalid", "unknown",
+		},
+		"mail transport": {
+			"invalid message", "server unreachable", "server refused the session", "server refused the greeting",
+			"server offers no STARTTLS", "TLS failed", "authentication refused", "sender refused", "recipient refused", "message refused",
+			"message not sent", "workload credentials unavailable", "service unreachable", "unknown",
+		},
+	} {
+		for _, category := range categories {
+			fault := stage + ": " + category
+			if got := invoicePublicFailure(fault); got != fault {
+				t.Errorf("valid failure %q returned %q", fault, got)
+			}
+		}
+	}
+	for _, fault := range []string{
+		"", "other stage: unknown", "mail transport: file invalid", "invoice retrieval: recipient refused",
+		"invoice retrieval: file invalid\nfictional detail", "mail transport: recipient refused: fictional@example.invalid", "mail transport: unknown ",
+	} {
+		if got := invoicePublicFailure(fault); got != "" {
+			t.Errorf("unrecognized failure %q returned %q", fault, got)
+		}
+	}
+}
+
+func wantInvoiceMailFailure(t *testing.T, b *browserFixture, period string, wantAttempts int, wantFault string) {
+	t.Helper()
+	var attempts int
+	var fault string
+	var scheduled bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT failed_attempts,last_failure,retry_at>updated_at
+ FROM portal_invoice_mails WHERE period=$1`, period).Scan(&attempts, &fault, &scheduled); err != nil {
+		t.Fatal(err)
+	}
+	if attempts != wantAttempts || fault != wantFault || !scheduled {
+		t.Fatalf("stored %d failures, category %q, scheduled %v; want %d, %q, scheduled",
+			attempts, fault, scheduled, wantAttempts, wantFault)
+	}
+}
+
 func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
 	// The status page shows the reason in fixed words.
 	for want, err := range map[string]error{
@@ -165,6 +208,7 @@ func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
 		len(invoiceMessages(m)) != 0 || invoiceMailState(t, b, period) != "queued" {
 		t.Fatalf("a missing PDF was not kept for later: %v", err)
 	}
+	wantInvoiceMailFailure(t, b, period, 1, "invoice retrieval: file invalid")
 	fake.mu.Lock()
 	fake.files["in_retry"] = fixturePDF
 	fake.mu.Unlock()
@@ -190,6 +234,14 @@ func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
 		strings.Contains(err.Error(), transportFailure.Error()) || invoiceMailState(t, b, period) != "queued" {
 		t.Fatalf("a definite transport failure was not safely retried: %v", err)
 	}
+	wantInvoiceMailFailure(t, b, period, 2, "mail transport: unknown")
+
+	transportErr = mail.Failure("recipient refused: fictional@example.invalid")
+	retryInvoicesNow(t)
+	if err := b.svc.SendQueuedMail(t.Context()); !errors.Is(err, errInvoiceMailRetry) || err.Error() != errInvoiceMailRetry.Error() {
+		t.Fatalf("an unrecognized transport failure must return the generic retry error: %v", err)
+	}
+	wantInvoiceMailFailure(t, b, period, 3, "")
 
 	// An unsettled outcome is never repeated.
 	transportErr = mail.ErrDeliveryUnconfirmed
@@ -197,7 +249,7 @@ func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
 		retryInvoicesNow(t)
 		_ = b.svc.SendQueuedMail(t.Context())
 	}
-	if attempts != 2 || invoiceMailState(t, b, period) != "unconfirmed" {
+	if attempts != 3 || invoiceMailState(t, b, period) != "unconfirmed" {
 		t.Fatalf("%d attempts left the state %q", attempts, invoiceMailState(t, b, period))
 	}
 }

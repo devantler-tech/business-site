@@ -451,6 +451,9 @@ var approvedDeliveryRecordSchema string
 //go:embed repository-check-days.sql
 var repositoryCheckDaysSchema string
 
+//go:embed invoice-mail-failure.sql
+var invoiceMailFailureSchema string
+
 const replaceOperatorMailConstraint = "ALTER TABLE public.portal_operator_mails"
 
 func priorOperatorMailConstraint() string {
@@ -1100,7 +1103,8 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
 	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration(),
-		technicalHoldTimingMigration(), customerIntroductionsSchema, projectDeclineEmailsSchema, customerRepositoriesSchema, proposalDeclineReasonsSchema, accountExpirySchema, approvedDeliveryRecordSchema, repositoryCheckDaysSchema)
+		technicalHoldTimingMigration(), customerIntroductionsSchema, projectDeclineEmailsSchema, customerRepositoriesSchema, proposalDeclineReasonsSchema, accountExpirySchema, approvedDeliveryRecordSchema, repositoryCheckDaysSchema,
+		invoiceMailFailureSchema)
 }
 
 // SuggestionVersionsReady checks that suggestions follow the version that shows customers their stored content.
