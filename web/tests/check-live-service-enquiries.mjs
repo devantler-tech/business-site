@@ -91,8 +91,8 @@ function canonicalHead(html, path, page) {
   return { nodes, documentNodes };
 }
 
-/** @param {string} html @param {string} path */
-function checkHomepageSiteName(html, path) {
+/** @param {string} html @param {string} path @param {string} locale */
+function checkHomepage(html, path, locale) {
   const { documentNodes } = canonicalHead(html, path, "the homepage");
   const scripts = documentNodes.filter(node => node.tagName === "script" &&
     attr(node, "type")?.toLowerCase() === "application/ld+json");
@@ -110,6 +110,20 @@ function checkHomepageSiteName(html, path) {
   const [website] = websites;
   assert.ok(website.name === company.name, "the homepage declares the configured site name");
   assert.ok(website.url === `${origin}/`, "the homepage declares the shared site root URL");
+
+  const main = documentNodes.find(node => node.tagName === "main");
+  assert.ok(main, "the homepage has main content");
+  const pageURL = origin + path;
+  const base = documentNodes.find(node => node.tagName === "base" && attr(node, "href") !== undefined);
+  const baseURL = URL.parse(attr(base, "href") ?? pageURL, pageURL)?.href ?? pageURL;
+  const destinations = new Set(all(main)
+    .filter(node => node.tagName === "a")
+    .map(node => attr(node, "href"))
+    .filter(href => href !== undefined && href.trim() !== "")
+    .map(href => URL.parse(href, baseURL)?.href));
+  for (const offer of offers.filter(offer => offer.locale === locale)) {
+    assert.ok(destinations.has(origin + offer.path), `the homepage main content links to ${offer.path}`);
+  }
 }
 
 /** @param {string} html @param {Headers} headers @param {string} path @param {string} service */
@@ -190,9 +204,9 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
   } catch (error) {
     failures.push(`${discoveryPath} ${error instanceof Error ? error.message : "Unable to read sitemap discovery"}`);
   }
-  for (const path of ["/", "/da/"]) {
+  for (const [path, locale] of [["/", "en"], ["/da/", "da"]]) {
     try {
-      checkHomepageSiteName(await (await getPublic(path)).text(), path);
+      checkHomepage(await (await getPublic(path)).text(), path, locale);
     } catch (error) {
       failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the homepage"}`);
     }
