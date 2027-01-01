@@ -88,6 +88,7 @@ type Line struct {
 	AmountMinor int64
 	Monthly     bool
 	Addon       string // the portal add-on the line charges, kept on its product
+	ProductID   string `json:",omitempty"` // an existing Stripe product for a one-time base line
 }
 
 // Checkout describes one Checkout Session. Mode is "payment" for one-off lines
@@ -168,20 +169,26 @@ func (c Checkout) form() (url.Values, error) {
 	}
 	monthly := false
 	for i, line := range c.Lines {
-		if line.AmountMinor <= 0 || line.Name == "" {
+		if line.AmountMinor <= 0 || (line.ProductID == "" && line.Name == "") {
 			return nil, errors.New("stripe: invalid checkout line")
 		}
 		p := fmt.Sprintf("line_items[%d]", i)
 		f.Set(p+"[quantity]", "1")
 		f.Set(p+"[price_data][currency]", "dkk")
 		f.Set(p+"[price_data][unit_amount]", strconv.FormatInt(line.AmountMinor, 10))
-		f.Set(p+"[price_data][product_data][name]", line.Name)
-		// Every line names what it charges, so an add-on's subscription item
-		// is never mistaken for another: see RemoveSubscriptionAddon.
-		if line.Addon != "" {
-			f.Set(p+"[price_data][product_data][metadata][portal_addon]", line.Addon)
+		if line.ProductID != "" {
+			if !ValidProductID(line.ProductID) || c.Mode != "payment" || line.Monthly || line.Addon != "" {
+				return nil, errors.New("stripe: invalid checkout product")
+			}
+			f.Set(p+"[price_data][product]", line.ProductID)
 		} else {
-			f.Set(p+"[price_data][product_data][metadata][portal_line]", "order")
+			f.Set(p+"[price_data][product_data][name]", line.Name)
+			// Add-ons can be identified on their subscription items: see RemoveSubscriptionAddon.
+			if line.Addon != "" {
+				f.Set(p+"[price_data][product_data][metadata][portal_addon]", line.Addon)
+			} else {
+				f.Set(p+"[price_data][product_data][metadata][portal_line]", "order")
+			}
 		}
 		if c.TaxRate != "" {
 			f.Set(p+"[tax_rates][0]", c.TaxRate)
@@ -311,7 +318,11 @@ var (
 	invoiceID       = regexp.MustCompile(`^in_[A-Za-z0-9_]{1,250}$`)
 	taxRateID       = regexp.MustCompile(`^txr_[A-Za-z0-9_]{1,250}$`)
 	customerID      = regexp.MustCompile(`^cus_[A-Za-z0-9_]{1,250}$`)
+	productID       = regexp.MustCompile(`^prod_[A-Za-z0-9_]{1,250}$`)
 )
+
+// ValidProductID reports whether id has the syntax of a Stripe product ID.
+func ValidProductID(id string) bool { return productID.MatchString(id) }
 
 // GetInvoice reads one invoice, for example to learn whose subscription a
 // refunded payment belonged to.

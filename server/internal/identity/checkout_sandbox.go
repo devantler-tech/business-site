@@ -70,3 +70,38 @@ func SandboxCheckoutOrders(taxRate string, now time.Time) ([]stripe.SandboxOrder
 	}
 	return orders, nil
 }
+
+// SandboxOfferProductOrders uses the accepted one-time prices in fictional
+// standalone orders to check the three configured Stripe Test mode products.
+func SandboxOfferProductOrders(taxRate string, products map[string]string) ([]stripe.SandboxOrder, error) {
+	offers := [...]struct{ key, name string }{
+		{"website", "website"}, {"app", "web app"}, {"service", "integration"},
+	}
+	invalidProducts := errors.New("one distinct Stripe product is required for each one-time offer")
+	if len(products) != len(offers) {
+		return nil, invalidProducts
+	}
+	seen := make(map[string]bool, len(offers))
+	var orders []stripe.SandboxOrder
+	for _, offer := range offers {
+		id := products[offer.key]
+		if !stripe.ValidProductID(id) || seen[id] {
+			return nil, invalidProducts
+		}
+		seen[id] = true
+		quote, ok := catalogueProposal(projectRequest{
+			Product: offer.key, Title: "Fixture project", Preferences: requestPreferences{Hosting: "standalone"},
+		}, "en", false)
+		if !ok || quote.OneTimeMinor <= 100 || quote.MonthlyMinor != 0 {
+			return nil, errors.New("missing one-time sandbox offering")
+		}
+		quote.CatalogueOneTimeMinor = quote.OneTimeMinor
+		quote.OneTimeMinor -= 100 // A fictional accepted quote differs from the catalogue price.
+		order := projectOrder{ID: secret(), OneTimeMinor: quote.OneTimeMinor, VAT: saleVAT{Treatment: vatDanish, Country: "DK"}}
+		back := "https://example.com/requests/" + order.ID + "?lang=en"
+		page := order.cardCheckout(quote, "one-time", "en", "checkout@example.com", back, &CardBilling{TaxRate: taxRate})
+		page.Lines[0].ProductID = id
+		orders = append(orders, stripe.SandboxOrder{Name: offer.name, Pages: []stripe.Checkout{page}})
+	}
+	return orders, nil
+}

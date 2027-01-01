@@ -55,6 +55,7 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 	const stripe = "--verify-company-stripe-test-projection"
 	const stripePace = "--verify-company-stripe-pace-projection"
 	const checkout = "--verify-company-stripe-checkout-projection"
+	const offerProducts = "--verify-company-stripe-offer-products-projection"
 	const offerAgent = "--verify-offer-agent-projection"
 	const projectCode = "--verify-project-code-projection"
 	for _, provider := range []struct {
@@ -69,6 +70,7 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 		{"Stripe", stripe, runtimeapp.ErrCompanyStripeTestVerification},
 		{"Stripe Pace", stripePace, runtimeapp.ErrCompanyStripePaceVerification},
 		{"Stripe Checkout", checkout, runtimeapp.ErrCompanyStripeCheckoutVerification},
+		{"Stripe offer products", offerProducts, runtimeapp.ErrCompanyStripeOfferProductsVerification},
 		{"Offer agent", offerAgent, runtimeapp.ErrOfferAgentVerification},
 		{"Project code", projectCode, runtimeapp.ErrProjectCodeVerification},
 	} {
@@ -85,9 +87,11 @@ func TestProviderVerificationRejectsOtherCommands(t *testing.T) {
 	assertRefused(t, runtimeapp.ErrICloudCalendarVerification, iCloudAcceptance, projection, iCloud, projection)
 	assertRefused(t, runtimeapp.ErrStalwartCalendarVerification, stalwart, projection, stripe, projection)
 	assertRefused(t, runtimeapp.ErrCompanyStripeTestVerification, stripe, projection, stripePace, projection)
+	assertRefused(t, runtimeapp.ErrCompanyStripeCheckoutVerification, checkout, projection, offerProducts, projection)
 	publicProfile = "default"
 	assertRefused(t, runtimeapp.ErrCompanyStripePaceVerification, stripePace, projection)
 	assertRefused(t, runtimeapp.ErrCompanyStripeCheckoutVerification, checkout, projection)
+	assertRefused(t, runtimeapp.ErrCompanyStripeOfferProductsVerification, offerProducts, projection)
 	assertRefused(t, runtimeapp.ErrCompanyStripeTestVerification, stripe, projection)
 	assertRefused(t, runtimeapp.ErrOfferAgentVerification, offerAgent, projection)
 	assertRefused(t, runtimeapp.ErrProjectCodeVerification, projectCode, projection)
