@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# cspell:words RSTART
 # Find the faults that most often fail the whole-repository scan before they are pushed.
 # It looks at everything that differs from main, committed or not. CI keeps its own scans.
 # Usage: npm run check:changes [-- <base>], where the base is origin/main unless it is named.
@@ -52,12 +53,46 @@ unformatted() {
     return 1
   }
 }
+# Count only complete pairs from the pinned detector's console report.
+duplicate_scope() {
+  awk '
+    FILENAME == ARGV[1] { changed[$0] = 1; next }
+    /^Clone found \(/ {
+      if (pairs && in_pair != 2) incomplete = 1
+      pairs++
+      in_pair = 0
+      next
+    }
+    /^( - |   )/ && match($0, / \[[0-9]+:[0-9]+ - [0-9]+:[0-9]+\]( \([0-9]+ lines, [0-9]+ tokens\))?$/) {
+      if (!pairs) incomplete = 1
+      file = substr($0, 1, RSTART - 1)
+      sub(/^( - |   )/, "", file)
+      sub(/^\.\//, "", file)
+      in_pair++
+      locations++
+      if (file in changed) touched++
+      next
+    }
+    /^Found [0-9]+ clones?\.$/ { reported = $2; summaries++ }
+    /^ERROR: / {
+      if ($0 ~ /^ERROR: jscpd found too many duplicates \(/) thresholds++
+      else incomplete = 1
+    }
+    END {
+      if (pairs && !incomplete && in_pair == 2 && summaries == 1 && pairs == reported && thresholds == 1)
+        printf "check-changes: %d of %d duplicate locations touch changed files.\n", touched, locations
+    }
+  ' <(printf '%s\n' "${all[@]}") - <<<"$1"
+}
+
 # The files and limits of MegaLinter's own settings, which CI uses.
 repeated() {
-  local report
-  report="$("$tools/jscpd" --reporters console --config .jscpd.json . 2>&1)" && return 0
+  local report result=0
+  report="$("$tools/jscpd" --reporters console --config .jscpd.json . 2>&1)" || result=$?
+  ((result != 0)) || return 0
   # Say where it is, without the table of all file types.
   grep -vF -e '│' -e '─' <<<"$report"
+  if ((result == 1)); then duplicate_scope "$report"; fi
   return 1
 }
 
