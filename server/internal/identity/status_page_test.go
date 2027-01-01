@@ -299,6 +299,21 @@ func TestStatusPageReportsAnInvoiceThatKeepsFailing(t *testing.T) {
 		t.Fatal("a refused invoice was not reported")
 	}
 	wantMailFault(t, b, "invoice: mail transport: server unreachable", settled, map[string]int{"4 minutes": 200, "6 minutes": 503, "23 hours": 503, "25 hours": 200})
+	// A status server that never sent this invoice reads the same category.
+	replica := &Foundation{pool: b.svc.pool}
+	owner := migrationDB(t)
+	fixtureExec(t, owner, settled, "6 minutes")
+	wantStatus(t, statusOf(replica), 503, "not ok: customer-mail invoice: mail transport: server unreachable")
+
+	fixtureExec(t, owner, `UPDATE portal_invoice_mails SET last_failure='',retry_at=clock_timestamp()+interval '1 hour' WHERE state='queued'`)
+	wantStatus(t, statusOf(replica), 503, "not ok: customer-mail invoice: retry scheduled")
+	logged := keepLog(t)
+	fixtureExec(t, owner, `UPDATE portal_invoice_mails SET last_failure='mail transport: fixture@example.invalid',retry_at=clock_timestamp() WHERE state='queued'`)
+	wantStatus(t, statusOf(replica), 503, "not ok: customer-mail invoice: retry due")
+	if !strings.HasSuffix(logged.String(), "portal: status: customer-mail invoice: retry due\n") || strings.Contains(logged.String(), "@") {
+		t.Fatal("status logged a detail outside its fixed categories")
+	}
+
 	m.fail = false
 	retryInvoicesNow(t)
 	deliverFixtureMail(t, b, m)

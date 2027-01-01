@@ -96,7 +96,7 @@ func (s *Foundation) sendInvoice(ctx context.Context, conn *pgx.Conn, m Mailer, 
 		pdf, err = api.InvoicePDF(ctx, invoice)
 	}
 	if err != nil {
-		return s.retryInvoiceMail(ctx, conn, item, "invoice retrieval", invoiceFault(err))
+		return retryInvoiceMail(ctx, conn, item, "invoice retrieval", invoiceFault(err))
 	}
 	var recipient string
 	err = conn.QueryRow(ctx, `UPDATE portal_invoice_mails i SET state='unconfirmed',updated_at=clock_timestamp()
@@ -114,7 +114,7 @@ func (s *Foundation) sendInvoice(ctx context.Context, conn *pgx.Conn, m Mailer, 
 		return err
 	}
 	if err != nil {
-		return s.retryInvoiceMail(ctx, conn, item, "mail transport", invoiceFault(err))
+		return retryInvoiceMail(ctx, conn, item, "mail transport", invoiceFault(err))
 	}
 	return updateInvoiceMail(ctx, conn, item, `state='sent'`)
 }
@@ -123,8 +123,7 @@ func (s *Foundation) sendInvoice(ctx context.Context, conn *pgx.Conn, m Mailer, 
 const mailRetryDelay = `CASE failed_attempts WHEN 0 THEN interval '1 minute' WHEN 1 THEN interval '5 minutes'
  WHEN 2 THEN interval '15 minutes' ELSE interval '1 hour' END`
 
-// invoiceFault names in fixed words why an invoice email failed, never the recipient or the
-// provider's answer. The public status page shows them.
+// invoiceFault classifies a provider error for invoicePublicFailure to check.
 func invoiceFault(err error) string {
 	var (
 		file stripe.FileError
@@ -144,19 +143,40 @@ func invoiceFault(err error) string {
 	return "unknown"
 }
 
-func (s *Foundation) retryInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail, stage, fault string) error {
-	fault = stage + ": " + fault
-	s.invoiceFault.Store(&fault)
+// invoicePublicFailure admits only the fixed invoice failure categories for storage and display.
+func invoicePublicFailure(fault string) string {
+	switch fault {
+	case "invoice retrieval: call not allowed", "invoice retrieval: call refused",
+		"invoice retrieval: file missing", "invoice retrieval: file moved", "invoice retrieval: file unreachable",
+		"invoice retrieval: file refused", "invoice retrieval: file invalid", "invoice retrieval: unknown",
+		"mail transport: invalid message", "mail transport: server unreachable",
+		"mail transport: server refused the session", "mail transport: server refused the greeting",
+		"mail transport: server offers no STARTTLS", "mail transport: TLS failed",
+		"mail transport: authentication refused", "mail transport: sender refused", "mail transport: recipient refused",
+		"mail transport: message refused", "mail transport: message not sent",
+		"mail transport: workload credentials unavailable", "mail transport: service unreachable", "mail transport: unknown":
+		return fault
+	default:
+		return ""
+	}
+}
+
+func retryInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail, stage, fault string) error {
+	fault = invoicePublicFailure(stage + ": " + fault)
 	if err := updateInvoiceMail(ctx, conn, item, `state='queued',failed_attempts=least(failed_attempts+1,4),
- retry_at=clock_timestamp()+`+mailRetryDelay); err != nil {
+ retry_at=clock_timestamp()+`+mailRetryDelay+`,last_failure=$3`, fault); err != nil {
 		return err
+	}
+	if fault == "" {
+		return errInvoiceMailRetry
 	}
 	return fmt.Errorf("%w: %s", errInvoiceMailRetry, fault)
 }
 
 // updateInvoiceMail records an outcome. set is one of the fixed assignments above.
-func updateInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail, set string) error {
-	return recordMailOutcome(ctx, conn, `UPDATE portal_invoice_mails SET `+set+`,updated_at=clock_timestamp() WHERE order_id=$1 AND period=$2`, item.Order, item.Period)
+func updateInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail, set string, values ...any) error {
+	args := append([]any{item.Order, item.Period}, values...)
+	return recordMailOutcome(ctx, conn, `UPDATE portal_invoice_mails SET `+set+`,updated_at=clock_timestamp() WHERE order_id=$1 AND period=$2`, args...)
 }
 
 // recordMailOutcome saves an outcome even when sending used up the run's time or

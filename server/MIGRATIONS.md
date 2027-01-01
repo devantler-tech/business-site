@@ -1548,3 +1548,12 @@ runtime may read and add an App ID, and the database assigns the UTC day. The
 runtime cannot change, delete or backdate an attempt. Startup checks that these
 grants are present and that the runtime has no wider access. Older runtimes
 ignore the table.
+
+## v181 keeps the category of a retryable invoice email failure
+
+Apply after v180 and before deploying the portal. The new
+`portal_invoice_mails.last_failure` column starts empty for existing rows
+and for invoices queued by an older runtime. The mail worker saves a fixed
+category when it schedules another attempt. The status check can read it on
+any replica. Keep the column and the ledger on rollback. Runtime grants are
+unchanged.
