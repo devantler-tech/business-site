@@ -17,6 +17,19 @@ func contactForm(token, revision, name, email, company string) url.Values {
 	return url.Values{"csrf_token": {token}, "revision": {revision}, "name": {name}, "email": {email}, "company": {company}, "lang": {"en"}}
 }
 
+func browserFixtureWithContact(t *testing.T, name, email, company string) *browserFixture {
+	t.Helper()
+	b := newBrowserFixture(t)
+	b.finish(b.startInvited("client-a", "client-a", "client"))
+	token := b.csrf("/portal/contact")
+	status, _, headers := b.request("POST", "/portal/contact", contactForm(token, "0", name, email, company), b.site.URL)
+	const savedLocation = "/portal/contact?lang=en&saved=1"
+	if location := headers.Get("Location"); status != http.StatusSeeOther || location != savedLocation {
+		t.Fatalf("initial contact save returned status %d and location %q, want %d and %q", status, location, http.StatusSeeOther, savedLocation)
+	}
+	return b
+}
+
 // TestContactProfilePersistsWithoutGrantingAuthority reconnects the real store
 // and verifies that a saved, unverified address never grants operator access.
 func TestContactProfilePersistsWithoutGrantingAuthority(t *testing.T) {
@@ -175,14 +188,8 @@ func TestContactInvalidFormsNeverSave(t *testing.T) {
 func TestContactInvalidEditRecovers(t *testing.T) {
 	for _, kind := range []string{"invalid email", "long name", "control name", "long company", "duplicate name", "unknown field", "invalid revision"} {
 		t.Run(kind, func(t *testing.T) {
-			b := newBrowserFixture(t)
-			b.finish(b.startInvited("client-a", "client-a", "client"))
+			b := browserFixtureWithContact(t, "Stored", "stored@example.invalid", "Stored Company")
 			token := b.csrf("/portal/contact")
-			s, _, _ := b.request("POST", "/portal/contact", contactForm(token, "0", "Stored", "stored@example.invalid", "Stored Company"), b.site.URL)
-			if s != 303 {
-				t.Fatalf("initial save=%d", s)
-			}
-			token = b.csrf("/portal/contact")
 			form := contactForm(token, "1", "Draft", "bad", "Draft Company")
 			wantName, wantEmail, wantCompany := "Draft", "bad", "Draft Company"
 			switch kind {
@@ -229,15 +236,9 @@ func TestContactInvalidEditRecovers(t *testing.T) {
 // TestContactInvalidStaleEditDoesNotRebase prevents invalid-form recovery from
 // blessing stale draft text with a newer revision and overwriting another edit.
 func TestContactInvalidStaleEditDoesNotRebase(t *testing.T) {
-	b := newBrowserFixture(t)
-	b.finish(b.startInvited("client-a", "client-a", "client"))
+	b := browserFixtureWithContact(t, "Original", "original@example.invalid", "")
 	token := b.csrf("/portal/contact")
-	s, _, _ := b.request("POST", "/portal/contact", contactForm(token, "0", "Original", "original@example.invalid", ""), b.site.URL)
-	if s != 303 {
-		t.Fatalf("initial save=%d", s)
-	}
-	token = b.csrf("/portal/contact")
-	s, _, _ = b.request("POST", "/portal/contact", contactForm(token, "1", "Newer", "newer@example.invalid", ""), b.site.URL)
+	s, _, _ := b.request("POST", "/portal/contact", contactForm(token, "1", "Newer", "newer@example.invalid", ""), b.site.URL)
 	if s != 303 {
 		t.Fatalf("newer save=%d", s)
 	}
@@ -320,14 +321,8 @@ func TestContactAnonymousAndExpiredSessionsDeny(t *testing.T) {
 // TestContactRevisionPreventsConcurrentLostUpdate races six real requests against
 // one expected database revision and requires exactly one accepted update.
 func TestContactRevisionPreventsConcurrentLostUpdate(t *testing.T) {
-	b := newBrowserFixture(t)
-	b.finish(b.startInvited("client-a", "client-a", "client"))
+	b := browserFixtureWithContact(t, "Original", "a@example.invalid", "")
 	token := b.csrf("/portal/contact")
-	s, _, _ := b.request("POST", "/portal/contact", contactForm(token, "0", "Original", "a@example.invalid", ""), b.site.URL)
-	if s != 303 {
-		t.Fatalf("initial save=%d", s)
-	}
-	token = b.csrf("/portal/contact")
 	u, _ := url.Parse(b.site.URL)
 	cookies := b.client.Jar.Cookies(u)
 	var accepted atomic.Int32
@@ -408,13 +403,7 @@ func TestContactRevocationOperatorAndClosedFlagsDeny(t *testing.T) {
 // TestContactEscapesPrivateDisplayDataAndLocalizes renders submitted markup as
 // escaped data and keeps the unverified-email disclosure in both languages.
 func TestContactEscapesPrivateDisplayDataAndLocalizes(t *testing.T) {
-	b := newBrowserFixture(t)
-	b.finish(b.startInvited("client-a", "client-a", "client"))
-	token := b.csrf("/portal/contact")
-	s, _, _ := b.request("POST", "/portal/contact", contactForm(token, "0", `<script>alert("x")</script>`, "a@example.invalid", `<img src=x onerror=alert(1)>`), b.site.URL)
-	if s != 303 {
-		t.Fatalf("safe escaped data rejected=%d", s)
-	}
+	b := browserFixtureWithContact(t, `<script>alert("x")</script>`, "a@example.invalid", `<img src=x onerror=alert(1)>`)
 	for _, lang := range []string{"en", "da"} {
 		s, body, _ := b.request("GET", "/portal/contact?lang="+lang, nil, "")
 		if s != 200 || strings.Contains(body, "<script>alert") || strings.Contains(body, "<img src=x") || !strings.Contains(body, "&lt;script&gt;") {
