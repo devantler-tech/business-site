@@ -33,6 +33,7 @@ type fakeRepositories struct {
 	asked      []string // the codes that were sent on
 	during     func()   // runs while GitHub answers
 	naming     func()   // runs while GitHub tells the names
+	metadata   func(context.Context, repository.Connection) (repository.Metadata, error)
 	// notInstalled is an account without our App.
 	notInstalled bool
 	confirming   func() // runs while GitHub confirms the choices
@@ -96,6 +97,13 @@ func (f *fakeRepositories) Names(_ context.Context, _, _ int64, wanted []int64) 
 		names[id] = f.names[id]
 	}
 	return names, nil
+}
+
+func (f *fakeRepositories) Metadata(ctx context.Context, connected repository.Connection) (repository.Metadata, error) {
+	if f.metadata == nil {
+		return repository.Metadata{}, repository.StepToken
+	}
+	return f.metadata(ctx, connected)
 }
 
 var repositoryFlags = []string{"portal-identity", "portal-repositories"}
@@ -233,6 +241,93 @@ func TestCustomerPreparesAnApplicationFileForAConnectedRepository(t *testing.T) 
 	}
 	if got := fixtureCount(t, "portal_repository_connections"); got != 1 {
 		t.Fatalf("preparing a file changed the connected repositories, count %d", got)
+	}
+}
+
+func TestCustomerSuggestsApplicationFileFieldsFromTheSelectedRepository(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	ada := authenticateExistingMember(t, b, "ada")
+	bo := joinWorkspace(t, b, "bo", "client-bo", "client")
+	blog := customerRepository{AppID: 5, InstallationID: 18, OwnerID: 43, RepositoryID: 32}
+	foreign := customerRepository{AppID: 5, InstallationID: 19, OwnerID: 44, RepositoryID: 33}
+	for _, connection := range []customerRepository{exampleRepository, blog} {
+		if err := b.svc.connectRepository(t.Context(), ada, "client-ada", connection); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := b.svc.connectRepository(t.Context(), bo, "client-bo", foreign); err != nil {
+		t.Fatal(err)
+	}
+	fake.names[33] = "bo/foreign"
+	var reads atomic.Int32
+	fake.metadata = func(_ context.Context, connected repository.Connection) (repository.Metadata, error) {
+		reads.Add(1)
+		switch connected {
+		case repository.Connection{Installation: 17, Owner: 42, ID: 31}:
+			return repository.Metadata{Title: "shop", Homepage: "https://shop.example.test/"}, nil
+		case repository.Connection{Installation: 18, Owner: 43, ID: 32}:
+			return repository.Metadata{Title: "blog", Homepage: "https://blog.example.test/"}, nil
+		default:
+			t.Error("metadata read did not use the selected workspace connection")
+			return repository.Metadata{}, repository.StepToken
+		}
+	}
+	const path = repositoriesPath + "/application-file"
+	form := url.Values{"intent": {"suggest"}, "repository": {"31"}, "product": {"website"}}
+	checkFields := func(title, address string) {
+		t.Helper()
+		status, body, _ := b.postRepositories(path, form)
+		if status != http.StatusOK || !strings.Contains(body, `value="`+title+`"`) ||
+			!strings.Contains(body, `value="`+address+`"`) || strings.Contains(body, `id="application-file-text"`) {
+			t.Fatalf("the suggestion did not return the expected editable fields, status %d", status)
+		}
+	}
+	checkFields("shop", "https://shop.example.test/")
+	form.Set("repository", "32")
+	checkFields("blog", "https://blog.example.test/")
+	form.Set("title", "Customer title")
+	form.Set("address", "https://typed.example.test/")
+	checkFields("Customer title", "https://typed.example.test/")
+	form.Del("intent")
+	status, body, _ := b.postRepositories(path, form)
+	if status != http.StatusOK || !strings.Contains(body, "title: Customer title") ||
+		!strings.Contains(body, `id="application-file-text"`) || !strings.Contains(body, "https://typed.example.test/") {
+		t.Fatalf("the typed fields did not produce copyable YAML, status %d", status)
+	}
+	form.Set("repository", "33")
+	form.Set("intent", "suggest")
+	if status, _, _ = b.postRepositories(path, form); status != http.StatusBadRequest || reads.Load() != 3 {
+		t.Fatalf("a repository in another workspace was offered, status %d, reads %d", status, reads.Load())
+	}
+}
+
+func TestRepositoryFileSuggestionsCanBeUnavailable(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	ada := authenticateExistingMember(t, b, "ada")
+	if err := b.svc.connectRepository(t.Context(), ada, "client-ada", exampleRepository); err != nil {
+		t.Fatal(err)
+	}
+	for _, trial := range []struct {
+		name     string
+		metadata repository.Metadata
+		err      error
+	}{
+		{name: "missing"},
+		{name: "invalid", metadata: repository.Metadata{Title: "Two\nlines", Homepage: "https://shop.example.test/?query=1"}},
+		{name: "failed", metadata: repository.Metadata{Title: "Unavailable", Homepage: "https://shop.example.test/"}, err: repository.StepToken},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			fake.metadata = func(context.Context, repository.Connection) (repository.Metadata, error) {
+				return trial.metadata, trial.err
+			}
+			status, body, _ := b.postRepositories(repositoriesPath+"/application-file", url.Values{"intent": {"suggest"}, "repository": {"31"}})
+			if status != http.StatusOK ||
+				!strings.Contains(body, `name="title" type="text" maxlength="120" value=""`) ||
+				!strings.Contains(body, `name="address" type="url" maxlength="200" required value=""`) ||
+				strings.Contains(body, `id="application-file-text"`) {
+				t.Fatalf("the manual settings form was unavailable, status %d", status)
+			}
+		})
 	}
 }
 

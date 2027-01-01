@@ -45,6 +45,14 @@ started.
 The portal stores GitHub's numbers, because an owner can change a name. For showing them, it asks for a token
 that reads only names. GitHub puts the names in the answer with the token, and the token is ended at once.
 
+### Suggests settings for one connected repository
+
+The customer picks one of their connected repositories and chooses **Suggest name and address from
+GitHub**. A metadata-only token limited to that repository reads its name and homepage. The form
+only offers values the settings-file reader accepts, keeps anything the customer entered and
+stays available when GitHub gives no suggestion. The customer still chooses a product and prepares
+the file separately.
+
 ## The page
 
 **Connect a GitHub repository** is at `/repositories` in the portal and is linked from the customer's account.

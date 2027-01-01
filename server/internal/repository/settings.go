@@ -35,6 +35,8 @@ const (
 	StepToken StepError = "token"
 	// StepFile means that the settings file can't be read. A missing file is no error.
 	StepFile StepError = "file"
+	// StepMetadata means that the repository's metadata can't be read or verified.
+	StepMetadata StepError = "metadata"
 	// StepRevoke means that the token may still work, so what it read is thrown away.
 	StepRevoke StepError = "revoke"
 )
@@ -74,14 +76,9 @@ func (g *grant) keepToken(raw []byte) { *g = grant{Token: received(raw, "token")
 // Settings returns the repository's settings file from its default branch. found is false
 // when the repository has none. The content is the customer's and still has to be checked.
 func (a *App) Settings(ctx context.Context, connected Connection) (content []byte, found bool, err error) {
-	if connected.Installation <= 0 || connected.Owner <= 0 || connected.ID <= 0 {
-		return nil, false, StepInstallation
-	}
-	number := strconv.FormatInt(connected.Installation, 10)
-	var installed installation
-	if status, err := a.asApp(ctx, http.MethodGet, "/app/installations/"+number, nil, &installed); err != nil || status != http.StatusOK ||
-		installed.ID != connected.Installation || installed.Account.ID != connected.Owner || !absent(installed.SuspendedAt) {
-		return nil, false, StepInstallation
+	number, err := a.checkInstallation(ctx, connected)
+	if err != nil {
+		return nil, false, err
 	}
 	given, status, err := a.token(ctx, number, []int64{connected.ID}, "single_file")
 	if !credential(given.Token) {
@@ -98,6 +95,19 @@ func (a *App) Settings(ctx context.Context, connected Connection) (content []byt
 		return nil, false, StepToken
 	}
 	return a.settingsFile(ctx, given)
+}
+
+func (a *App) checkInstallation(ctx context.Context, connected Connection) (string, error) {
+	if connected.Installation <= 0 || connected.Owner <= 0 || connected.ID <= 0 {
+		return "", StepInstallation
+	}
+	number := strconv.FormatInt(connected.Installation, 10)
+	var installed installation
+	if status, err := a.asApp(ctx, http.MethodGet, "/app/installations/"+number, nil, &installed); err != nil || status != http.StatusOK ||
+		installed.ID != connected.Installation || installed.Account.ID != connected.Owner || !absent(installed.SuspendedAt) {
+		return "", StepInstallation
+	}
+	return number, nil
 }
 
 func (a *App) token(ctx context.Context, installation string, repositories []int64, permission string) (grant, int, error) {
