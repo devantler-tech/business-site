@@ -33,7 +33,7 @@ func TestDirectoryRechecksAuthorityAfterProviderRead(t *testing.T) {
 					if action == "reactivate" {
 						state = "USER_STATE_INACTIVE"
 					}
-					_, _ = fmt.Fprintf(w, `{"user":{"userId":"user-42","details":{"resourceOwner":"customers"},"state":%q,"human":{}}}`, state)
+					writeDirectoryUser(w, state)
 					return
 				}
 				writes++
@@ -72,6 +72,10 @@ func directoryFixture(t *testing.T, serve http.HandlerFunc) *Client {
 		t.Fatal(err)
 	}
 	return c
+}
+
+func writeDirectoryUser(w http.ResponseWriter, state string) {
+	_, _ = fmt.Fprintf(w, `{"user":{"userId":"user-42","details":{"resourceOwner":"customers"},"state":%q,"human":{}}}`, state)
 }
 
 func TestEnsureUserCreatesOrReusesWithinOrganization(t *testing.T) {
@@ -247,7 +251,7 @@ func TestStateChangeRetriesConvergeAndInitialCannotActivate(t *testing.T) {
 				writes := 0
 				c := directoryFixture(t, func(w http.ResponseWriter, r *http.Request) {
 					if r.Method == "GET" {
-						_, _ = fmt.Fprintf(w, `{"user":{"userId":"user-42","details":{"resourceOwner":"customers"},"state":%q,"human":{}}}`, state)
+						writeDirectoryUser(w, state)
 						return
 					}
 					writes++
