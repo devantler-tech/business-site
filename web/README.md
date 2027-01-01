@@ -158,6 +158,10 @@ public sitemap, canonical URLs and language alternates using public GET requests
 two homepages declare the same site name and root URL, with their own canonical URLs. Each service
 page must have its localized share title, canonical share URL and a same-origin JPEG that loads.
 
+For the browser check after a rollout, dispatch **Live Mobile Pricing** from `main` with
+`journey=service-offers` and `expected_version` set to the published version. The check follows each
+web-app offer to Projects and confirms that the workshop demo reopens after a visitor closes it.
+
 With Go 1.27.5, `bash scripts/package-runtime.sh --release` creates `runtime-dist/`;
 `--production-template` creates `runtime-production-dist/`. Both use Svelte and ignore ambient
 presentation inputs. The optional historical `--svelte` argument is a compatibility alias.

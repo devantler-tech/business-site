@@ -12,6 +12,10 @@ name: Live Mobile Pricing
           - mobile-pricing
           - integration
           - service-offers
+      expected_version:
+        description: Published website version to verify for service-offers
+        type: string
+        required: false
 
 permissions: {}
 
@@ -63,6 +67,8 @@ jobs:
       - name: Capture the public website and web-app offers
         if: ${{ inputs.journey == 'service-offers' }}
         id: capture-service-offers
+        env:
+          EXPECTED_WEBSITE_VERSION: ${{ inputs.expected_version }}
         run: node web/tests/check-live-service-offers.mjs "$RUNNER_TEMP/live-service-offers"
       - name: Archive service offer screenshots
         if: ${{ always() && (steps.capture-service-offers.outcome == 'success' || steps.capture-service-offers.outcome == 'failure') }}
