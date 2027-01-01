@@ -45,11 +45,7 @@ func TestApprovedDeliveryRecordFromOperatorToSigner(t *testing.T) {
 	q := workerQueueFixture(t)
 	flags := approvedDeliveryFlags()
 	setEligibilityFlags(t, q.browserFixture, flags)
-	if err := q.svc.LinkDeliveryProjects(`[{"repository":"` + fixtureRepository + `","origin":"https://bakery.example.com",
-		"workerLogin":"fictional-worker","reviewers":["fictional-reviewer"],"checks":[{"name":"Tests","app":"fixture-ci"}],
-		"rollout":"production","deployer":"fictional-release"}]`); err != nil {
-		t.Fatal(err)
-	}
+	linkApprovedDelivery(t, q.svc)
 	worker := newWorkerPolicyFixture(t, "fixture-worker", workerClaimAction, workerAskAction)
 	signer := newWorkerPolicyFixture(t, "fixture-signer", deliveryRecordReadAction)
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
@@ -138,11 +134,7 @@ func TestApprovedDeliveryFormFitsTheLongestRecord(t *testing.T) {
 	fixtureExec(t, fixtureOwnerDB(t), `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
 		SELECT id,client_id,$2,'i','s' FROM portal_requests WHERE id=$1`, proposalRequestID, fixtureRepository)
 	setEligibilityFlags(t, b, approvedDeliveryFlags())
-	if err := b.svc.LinkDeliveryProjects(`[{"repository":"` + fixtureRepository + `","origin":"https://bakery.example.com",
-		"workerLogin":"fictional-worker","reviewers":["fictional-reviewer"],"checks":[{"name":"Tests","app":"fixture-ci"}],
-		"rollout":"production","deployer":"fictional-release"}]`); err != nil {
-		t.Fatal(err)
-	}
+	linkApprovedDelivery(t, b.svc)
 	status, body, _ := b.request("GET", workReviewPath+"?review=funding", nil, "")
 	if status != 200 {
 		t.Fatalf("the review is unavailable: %d", status)
@@ -162,6 +154,15 @@ func TestApprovedDeliveryFormFitsTheLongestRecord(t *testing.T) {
 	}
 	if status, _, _ := b.request("POST", strings.TrimSuffix(workReviewPath, "work-review")+"work-approvals", form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatalf("the longest delivery record was refused: %d", status)
+	}
+}
+
+func linkApprovedDelivery(t *testing.T, svc *Foundation) {
+	t.Helper()
+	if err := svc.LinkDeliveryProjects(`[{"repository":"` + fixtureRepository + `","origin":"https://bakery.example.com",
+		"workerLogin":"fictional-worker","reviewers":["fictional-reviewer"],"checks":[{"name":"Tests","app":"fixture-ci"}],
+		"rollout":"production","deployer":"fictional-release"}]`); err != nil {
+		t.Fatal(err)
 	}
 }
 
