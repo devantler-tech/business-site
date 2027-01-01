@@ -298,6 +298,8 @@ if (workspaceClose && typeof workspaceCloseDialog?.showModal === 'function') {
   })
   cancel.addEventListener('click', () => workspaceCloseDialog.close())
   workspaceCloseDialog.addEventListener('close', () => {
+    // A previous close event can arrive after the dialog reopens.
+    if (workspaceCloseDialog.open) return
     clearConfirmation()
     workspaceClose.focus()
   })
@@ -325,6 +327,7 @@ if (typeof memberRemovalDialog?.showModal === 'function') {
   }
   keepMember.addEventListener('click', () => memberRemovalDialog.close())
   memberRemovalDialog.addEventListener('close', () => {
+    if (memberRemovalDialog.open) return
     memberSubject.value = ''
     memberTarget.textContent = ''
     removeMember.disabled = true
