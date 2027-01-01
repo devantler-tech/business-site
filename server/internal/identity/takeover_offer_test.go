@@ -4,6 +4,7 @@ package identity
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -49,22 +50,95 @@ func TestTheOperatorStartsAnOfferFromTheTakeoverSize(t *testing.T) {
 		}
 	}
 	takeoverFlags(t, b, true)
-	for _, trial := range []struct{ lang, size, price, agree string }{
-		{"en", "small", "1500", "you agree that I change the project’s code"},
-		{"da", "medium", "4000", "siger du ja til, at jeg ændrer projektets kode"},
-		{"en", "large", "9000", "you agree that I change the project’s code"},
+	for index, trial := range []struct {
+		size, product, title, fact, price string
+		guide, work                       [2]string
+	}{
+		{
+			size: "small", product: "website", title: "Museum opening hours",
+			fact: "One static site builds and passes its tests. It has no database.", price: "1500",
+			guide: [2]string{"It builds and starts at once", "Det kan bygges og startes med det samme"},
+			work:  [2]string{"set up to be built, started and monitored", "gjort klar til at blive bygget, startet og overvåget"},
+		},
+		{
+			size: "medium", product: "app", title: "Workshop booking",
+			fact: "One tested application has a database with working backups.", price: "4000",
+			guide: [2]string{"It has a database", "Det har en database"},
+			work:  [2]string{"Your data moved, and known security faults", "Dine data flyttet, og kendte sikkerhedshuller"},
+		},
+		{
+			size: "large", product: "service", title: "Library inventory sync",
+			fact: "Several services share a data store that needs a backup solution.", price: "9000",
+			guide: [2]string{"It has several parts", "Det har flere dele"},
+			work: [2]string{
+				"the parts that can’t be tested or backed up today rebuilt first",
+				"de dele, der ikke kan testes eller tages backup af i dag",
+			},
+		},
 	} {
-		page := html.UnescapeString(mustPage(t, b, progressOperatorPath+"?lang="+trial.lang))
-		if link := "draft=takeover-" + trial.size + "#offer-editor-title"; !strings.Contains(page, link) || strings.Contains(page, trial.agree) {
-			t.Errorf("the %s editor doesn't start from a new project with a way to the size %s", trial.lang, trial.size)
+		t.Run(trial.size, func(t *testing.T) {
+			id := strings.Repeat(string(rune('B'+index)), 26)
+			fixtureExec(t, b.pool, `INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
+				VALUES($1,'private-client-key',$1,$2,$3,$4)`, id, trial.product, trial.title, trial.fact)
+			path := "/portal/operator/requests/" + id
+			for i, lang := range []string{"en", "da"} {
+				base := path + "?lang=" + lang
+				choice := "&draft=takeover-" + trial.size
+				page := html.UnescapeString(mustPage(t, b, base))
+				agreement := [2]string{"you agree that I change the project’s code", "siger du ja til, at jeg ændrer projektets kode"}[i]
+				if strings.Contains(page, agreement) {
+					t.Errorf("the %s editor loaded a takeover draft before the operator chose the size", lang)
+				}
+				for _, want := range []string{trial.fact, trial.guide[i], choice + "#offer-editor-title"} {
+					if !strings.Contains(page, want) {
+						t.Errorf("the %s operator page lacks %q", lang, want)
+					}
+				}
+
+				standard, ok := generatedProposal(trial.product, trial.title, lang, false)
+				if !ok {
+					t.Fatalf("no published offering for %s", trial.product)
+				}
+				assertTakeoverRehearsal(t, b, base+choice, map[string]string{
+					"one_time_dkk": trial.price, "monthly_dkk": strconv.FormatInt(standard.MonthlyDKK(), 10),
+				}, map[string]string{
+					"scope": trial.title, "deliverables": trial.work[i], "one_time_terms": agreement,
+				})
+			}
+		})
+	}
+}
+
+func assertTakeoverRehearsal(t *testing.T, b *browserFixture, path string, equal, contains map[string]string) {
+	t.Helper()
+	for attempt := 1; attempt <= 2; attempt++ {
+		values := takeoverEditorValues(t, mustPage(t, b, path))
+		for field, want := range equal {
+			if got := values.Get(field); got != want {
+				t.Errorf("%s on open %d has %s %q, want %q", path, attempt, field, got, want)
+			}
 		}
-		page = html.UnescapeString(mustPage(t, b, progressOperatorPath+"?draft=takeover-"+trial.size+"&lang="+trial.lang))
-		for _, want := range []string{trial.agree, `step="1" value="` + trial.price + `"`, offerings.HostingEnd[trial.lang]} {
-			if !strings.Contains(page, want) {
-				t.Errorf("the %s draft for %s lacks %q", trial.lang, trial.size, want)
+		for field, want := range contains {
+			if !strings.Contains(values.Get(field), want) {
+				t.Errorf("%s on open %d lacks %q in %s", path, attempt, want, field)
 			}
 		}
 	}
+}
+
+func takeoverEditorValues(t *testing.T, page string) url.Values {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, form := range serviceQuoteElements(doc, "form") {
+		if serviceQuoteAttr(form, "aria-labelledby") == "offer-editor-title" {
+			return serviceQuoteFormValues(form)
+		}
+	}
+	t.Fatal("operator page has no takeover offer editor")
+	return nil
 }
 
 func TestACustomerAcceptsATakeoverOffer(t *testing.T) {
