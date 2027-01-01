@@ -65,6 +65,9 @@
             </div>
           </article>
         {/if}
+        {#if data.caseStudy || data.workshop || data.bookkeeper}
+          <p data-project-inquiry-contact>{data.inquiryFallback}</p>
+        {/if}
       </section>
       <section aria-labelledby="open-title">
         {@render anchors(["technical-title", "technical-projects", "more-public-products", "engineering-checks", "research", "research-title", "-data-product-", "-exploration-of-state-of-the-art-technology-architectures-and-tools-to-create-future-proof-data-spaces", ...data.hiddenAnchors])}

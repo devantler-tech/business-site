@@ -1,3 +1,8 @@
+export const projectInquiryFallback = {
+  da: (address: string) => `Du kan også skrive til ${address} og nævne det eksempel, du har i tankerne.`,
+  en: (address: string) => `You can also write to ${address} and mention the example you have in mind.`,
+}
+
 export const portfolioText = {
   da: {
     pageIntro: 'Hjemmesider, webapps og værktøjer, jeg har bygget. Besøg dem, prøv dem, og få idéer til dit eget projekt.',
