@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words tryk afbryd annullér beskriver dets ejer forbinde forbindelsen forbundet forfra godkende helst knyt knyttet navne nummer organisationen projekter sket stoppe står tilknyttede */}}
+<!doctype html>{{/* cspell:words tryk afbryd annullér beskriver dets ejer fortæller forbinde forbindelsen forbundet forfra godkende helst knyt knyttet navne nummer organisationen projekter melde sket stoppe står tilknyttede */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1">
@@ -61,11 +61,12 @@
   </section>
   {{end}}
   <section aria-labelledby="repository-access">
-    <h2 id="repository-access">{{.Words "What we can see" "Det kan vi se"}}</h2>
+    <h2 id="repository-access">{{.Words "What our app may do" "Det må vores app"}}</h2>
     <ul class="repository-access" id="repository-access-list">
       <li>{{.Words "On GitHub, you choose which repositories our app may reach." "På GitHub vælger du, hvilke repositories vores app må få adgang til."}}</li>
-      <li>{{.Words "We read their names and one file" "Vi læser deres navne og én fil"}}, <code>{{.Settings}}</code>, {{.Words "which describes your projects." "som beskriver dine projekter."}}</li>
-      <li>{{.Words "We do not read the rest of your code." "Vi læser ikke resten af din kode."}}</li>
+      <li>{{.Words "GitHub will tell you that it may read and write code, open pull requests and report that a change is live. We need that for the work you order." "GitHub fortæller dig, at den må læse og skrive kode, åbne pull requests og melde, at en ændring er i drift. Det har vi brug for til det arbejde, du bestiller."}}</li>
+      <li>{{.Words "Until then, we only read the names of the repositories and one file" "Indtil da læser vi kun navnene på dine repositories og én fil"}}, <code>{{.Settings}}</code>, {{.Words "which describes your projects. We do not read the rest of your code." "som beskriver dine projekter. Vi læser ikke resten af din kode."}}</li>
+      <li>{{.Words "When you have ordered work on a repository, we use only what each step needs, and only in that repository." "Når du har bestilt arbejde på et repository, bruger vi kun det, hvert trin kræver, og kun i det repository."}}</li>
       <li>{{.Words "You can stop at any time: disconnect the repository here, or remove our app on GitHub." "Du kan stoppe når som helst: Afbryd forbindelsen her, eller fjern vores app på GitHub."}}</li>
     </ul>
     <form method="post" action="{{root}}/repositories/connect?lang={{.Lang}}">
