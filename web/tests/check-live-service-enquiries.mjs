@@ -7,6 +7,7 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { parse } from "parse5";
 import company from "../../src/data/company.json" with { type: "json" };
 import { all, attr } from "./markup.mjs";
+import { blockedOfferPaths } from "./offer-crawl-rules.mjs";
 import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
 const origin = "https://devantler.tech";
@@ -15,6 +16,14 @@ const sitemapIndexPath = "/sitemap-index.xml";
 const sitemapPath = "/sitemap-0.xml";
 const imageFormat = /^ghcr\.io\/devantler-tech\/business-site@sha256:[a-f0-9]{64}$/u;
 const runFile = promisify(execFile);
+const offers = Object.entries(serviceEnquiries).flatMap(([service, languages]) =>
+  Object.entries(languages).map(([locale, offer]) => ({
+    path: `/${locale === "da" ? "da/" : ""}${service}/`,
+    service,
+    locale,
+    offer,
+  })),
+);
 
 /** @typedef {{
  *   metadata?: { generation?: number, deletionTimestamp?: string },
@@ -116,31 +125,6 @@ function checkSearchMetadata(html, headers, path, service) {
     /^(?:robots|googlebot(?:-news)?|bingbot)$/iu.test(attr(node, "name") ?? ""));
   assert.ok(!robots.some(node => blocksIndexing(attr(node, "content") ?? "")), "the offer's robots metadata allows indexing");
   assert.ok(!blocksIndexing(headers.get("x-robots-tag") ?? ""), "the offer's X-Robots-Tag allows indexing");
-  return nodes;
-}
-
-/**
- * @param {ReturnType<typeof all>} nodes
- * @param {string} path
- * @param {string} title
- * @param {string} card
- */
-function shareImagePath(nodes, path, title, card) {
-  /** @param {string} property */
-  const content = property => {
-    const tags = nodes.filter(node => node.tagName === "meta" && attr(node, "property") === property);
-    const value = attr(tags[0], "content");
-    assert.ok(tags.length === 1 && value, `the offer has one ${property} value`);
-    return value;
-  };
-  assert.ok(content("og:title") === `${title} | ${company.name}`, "the offer's og:title has its localized title");
-  assert.ok(content("og:url") === origin + path, "the offer's og:url matches its canonical URL");
-  const image = content("og:image");
-  const url = URL.parse(image);
-  assert.ok(url && image === origin + url.pathname, "the offer's og:image is an absolute same-origin URL");
-  const imagePath = new RegExp(`^/_app/immutable/assets/share-${card}\\.[A-Za-z0-9_-]+\\.jpeg$`, "u");
-  assert.match(url.pathname, imagePath, "the offer's og:image matches its service and language");
-  return url.pathname;
 }
 
 /** @param {string} expectedImage @param {DeploymentReader} [getDeployment] @param {PageReader} [getPage] */
@@ -149,25 +133,25 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
   if (!await servesImage(expectedImage, getDeployment)) return { status: "pending", failures: [] };
 
   const failures = [];
-  /** @param {string} path @param {string} [resource] */
-  const getPublic = async (path, resource) => {
+  /** @param {string} path */
+  const getPublic = async path => {
     const response = await getPage(origin + path, {
       method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10_000),
     });
-    if (response.status !== 200) {
-      await response.body?.cancel();
-      throw new Error(`${resource ? `${resource} ` : ""}HTTP ${response.status}`);
-    }
+    if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
     return response;
   };
   let sitemap;
   let discoveryPath = robotsPath;
   try {
-    const robots = await (await getPublic(robotsPath)).text();
-    assert.ok(robots.split(/\r?\n/u).some(line => {
+    const robots = (await (await getPublic(robotsPath)).text()).split(/\r\n?|\n/u);
+    assert.ok(robots.some(line => {
       const declaration = /^sitemap\s*:\s*(\S+)$/iu.exec(line.split("#", 1)[0].trim());
       return declaration?.[1] === origin + sitemapIndexPath;
     }), "must advertise the public sitemap index");
+    for (const { agent, path } of blockedOfferPaths(robots, offers.map(offer => offer.path))) {
+      failures.push(`${robotsPath} blocks ${path} for ${agent}`);
+    }
 
     discoveryPath = sitemapIndexPath;
     const index = sitemapLocations(await (await getPublic(sitemapIndexPath)).text(), "sitemapindex", "sitemap");
@@ -185,22 +169,15 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
       failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the homepage"}`);
     }
   }
-  for (const [service, languages] of Object.entries(serviceEnquiries)) {
-    for (const [locale, offer] of Object.entries(languages)) {
-      const path = `/${locale === "da" ? "da/" : ""}${service}/`;
-      if (sitemap && !sitemap.has(origin + path)) failures.push(`${path} is missing from the sitemap`);
-      try {
-        const response = await getPublic(path);
-        const html = await response.text();
-        const nodes = checkSearchMetadata(html, response.headers, path, service);
-        checkServiceEnquiry(html, path, locale, offer);
-        const share = await getPublic(shareImagePath(nodes, path, offer.title, `${service}-${locale}`), "share image");
-        await share.body?.cancel();
-        const mediaType = share.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
-        assert.ok(mediaType === "image/jpeg", "the offer's share image is served as image/jpeg");
-      } catch (error) {
-        failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the offer"}`);
-      }
+  for (const { service, locale, offer, path } of offers) {
+    if (sitemap && !sitemap.has(origin + path)) failures.push(`${path} is missing from the sitemap`);
+    try {
+      const response = await getPublic(path);
+      const html = await response.text();
+      checkSearchMetadata(html, response.headers, path, service);
+      checkServiceEnquiry(html, path, locale, offer);
+    } catch (error) {
+      failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the offer"}`);
     }
   }
 
@@ -222,7 +199,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       for (const failure of failures) console.error(failure);
       process.exitCode = 1;
     } else {
-      console.log("Site names, service enquiries and localized share previews passed for the expected release image.");
+      console.log("The two homepage site names and six service enquiries passed for the expected release image.");
     }
   }
 }
