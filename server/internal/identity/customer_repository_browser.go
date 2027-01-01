@@ -43,10 +43,15 @@ type CustomerRepositories interface {
 	AppID() int64
 	// InstallPage is the address of GitHub's install page. GitHub sends value back with the person.
 	InstallPage(value string) string
+	// SignInPage is the address where GitHub confirms the person when our App is already
+	// installed. GitHub sends value back with them there too.
+	SignInPage(value string) string
 	// Account is the number of the GitHub account that is linked to this sign-in, or 0 without one.
 	Account(ctx context.Context, subject string) (int64, error)
 	// Choices are the repositories that GitHub confirms for this person, as repository.App describes.
 	Choices(ctx context.Context, code string, person, installation int64) ([]repository.Choice, error)
+	// AllChoices are the same for every installation of our App that GitHub lists for this person.
+	AllChoices(ctx context.Context, code string, person int64) ([]repository.Choice, error)
 	// Names are what GitHub calls these repositories of one installation now.
 	Names(ctx context.Context, installation, owner int64, repositories []int64) (map[int64]string, error)
 	// Message is what GitHub sent about an installation, once its signature is checked.
@@ -84,11 +89,13 @@ func (s repositoryScope) current(p Principal, now time.Time) bool {
 	return s.Membership != "" && s.Membership == p.membershipIncarnation && now.Before(s.Until)
 }
 
-// repositoryVisit is one trip to GitHub's install page.
+// repositoryVisit is one trip to GitHub.
 type repositoryVisit struct {
 	repositoryScope
 	Value   string
 	Account int64
+	// Install is set for a trip to the install page. The answer then names one installation.
+	Install bool
 	// Lang is the customer's choice, because GitHub sends nobody back with it.
 	Lang string
 }
@@ -115,6 +122,8 @@ const (
 	repositoryNotChosen     repositoryProblem = "not-chosen"
 	repositoryElsewhere     repositoryProblem = "elsewhere"
 	repositoryNoAnswer      repositoryProblem = "no-answer"
+	// repositoryNotInstalled is never shown: the person goes on to the install page.
+	repositoryNotInstalled repositoryProblem = "not-installed"
 )
 
 type connectedRepository struct {
@@ -160,8 +169,18 @@ func (b *browser) showRepositories(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// beginRepositoryVisit sends the person to GitHub's install page with a new one-time value.
+// beginRepositoryVisit asks GitHub who the person is. That works also when our App is already
+// installed, where the install page sends nobody back.
 func (b *browser) beginRepositoryVisit(w http.ResponseWriter, r *http.Request) {
+	b.leaveForGitHub(w, r, false)
+}
+
+// beginRepositoryInstallation is for giving our App access to more.
+func (b *browser) beginRepositoryInstallation(w http.ResponseWriter, r *http.Request) {
+	b.leaveForGitHub(w, r, true)
+}
+
+func (b *browser) leaveForGitHub(w http.ResponseWriter, r *http.Request, install bool) {
 	client, ok := b.repositoryClient(w, r)
 	if !ok {
 		return
@@ -184,14 +203,22 @@ func (b *browser) beginRepositoryVisit(w http.ResponseWriter, r *http.Request) {
 		b.renderRepositories(w, r, client, http.StatusConflict, repositoryNoAccount)
 		return
 	}
+	b.openGitHub(w, r, client, account, install)
+}
+
+// openGitHub starts a trip with a new one-time value.
+func (b *browser) openGitHub(w http.ResponseWriter, r *http.Request, client repositoryClient, account int64, install bool) {
 	d := b.data(r, "github-handoff", "", "")
-	visit := repositoryVisit{repositoryScope: newRepositoryScope(client.principal), Value: secret(), Account: account, Lang: d.Lang}
+	visit := repositoryVisit{repositoryScope: newRepositoryScope(client.principal), Value: secret(), Account: account, Install: install, Lang: d.Lang}
 	if err := b.keepForRepository(r.Context(), &client, repositoryVisitKey, visit); err != nil {
 		b.endRepositoryChange(w, r, err)
 		return
 	}
 	d.Title = d.Words("Connect a GitHub repository", "Forbind et GitHub-repository")
-	d.Action, d.BrokerURL = d.Words("Continue", "Fortsæt"), b.foundation.repositories.InstallPage(visit.Value)
+	d.Action, d.BrokerURL = d.Words("Continue", "Fortsæt"), b.foundation.repositories.SignInPage(visit.Value)
+	if install {
+		d.BrokerURL = b.foundation.repositories.InstallPage(visit.Value)
+	}
 	b.renderPortalPage(w, http.StatusOK, d)
 }
 
@@ -223,6 +250,10 @@ func (b *browser) endRepositoryVisit(w http.ResponseWriter, r *http.Request) {
 	if !b.stillSignedIn(w, r, client) {
 		return
 	}
+	if problem == repositoryNotInstalled {
+		b.openGitHub(w, r, client, visit.Account, true)
+		return
+	}
 	if problem != "" {
 		status := http.StatusConflict
 		if problem == repositoryNoAnswer {
@@ -244,9 +275,12 @@ func (b *browser) confirmRepositories(ctx context.Context, p Principal, visit re
 	if query.Get("setup_action") == "request" {
 		return nil, repositoryNeedsApproval
 	}
-	installation, err := strconv.ParseInt(query.Get("installation_id"), 10, 64)
-	if err != nil {
-		return nil, repositoryUnconfirmed
+	var installation int64
+	if visit.Install {
+		var err error
+		if installation, err = strconv.ParseInt(query.Get("installation_id"), 10, 64); err != nil {
+			return nil, repositoryUnconfirmed
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, repositoryAnswerTime)
 	defer cancel()
@@ -265,11 +299,19 @@ func (b *browser) confirmRepositories(ctx context.Context, p Principal, visit re
 	// person's wait.
 	answers := make(chan answer, 1)
 	go func() {
-		choices, err := b.foundation.repositories.Choices(ctx, query.Get("code"), account, installation)
+		if visit.Install {
+			choices, err := b.foundation.repositories.Choices(ctx, query.Get("code"), account, installation)
+			answers <- answer{choices, err}
+			return
+		}
+		choices, err := b.foundation.repositories.AllChoices(ctx, query.Get("code"), account)
 		answers <- answer{choices, err}
 	}()
 	select {
 	case got := <-answers:
+		if errors.Is(got.err, repository.StepNotInstalled) {
+			return nil, repositoryNotInstalled
+		}
 		if got.err != nil {
 			return nil, repositoryUnconfirmed
 		}

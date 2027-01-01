@@ -152,6 +152,38 @@ func TestChoicesRefusesSomebodyElse(t *testing.T) {
 	}
 }
 
+func TestAllChoicesReadsOnlyOurUsableInstallations(t *testing.T) {
+	v, app, signIn := newVisitor(t)
+	want := Choice{Connection: Connection{Installation: 7, Owner: 42, ID: 99}, FullName: "made-up/shop", Private: true}
+	other, paused := installationAnswer(8, 42), installationAnswer(9, 42)
+	other["client_id"], paused["suspended_at"] = "Iv23other", "2026-12-31T00:00:00Z"
+	v.installations = []map[string]any{other, installationAnswer(7, 42), paused}
+	// Any other installation's repositories would fail the test, because nobody answers for them.
+	choices, err := app.AllChoices(t.Context(), signIn, "made-up-code", 5)
+	if err != nil || len(choices) != 1 || choices[0] != want || v.listed != 1 || v.ended != 1 {
+		t.Fatalf("got %+v, %v, %d ended", choices, err, v.ended)
+	}
+	v.installations = []map[string]any{other, paused}
+	if choices, err := app.AllChoices(t.Context(), signIn, "made-up-code", 5); !errors.Is(err, StepNotInstalled) || choices != nil || v.ended != 2 {
+		t.Errorf("without our App: got %+v, %v, %d ended", choices, err, v.ended)
+	}
+	// One list that can't be read refuses all of it, so that nobody takes a part for the whole.
+	const list = "GET /user/installations/7/repositories"
+	v.installations = []map[string]any{installationAnswer(7, 42), installationAnswer(7, 42)}
+	v.during[list] = func() {
+		if v.listed == 2 {
+			v.statuses[list] = http.StatusBadGateway
+		}
+	}
+	if choices, err := app.AllChoices(t.Context(), signIn, "made-up-code", 5); !errors.Is(err, StepRepositories) || choices != nil || v.ended != 3 {
+		t.Errorf("a part of the lists: got %+v, %v, %d ended", choices, err, v.ended)
+	}
+	v.who["id"] = 6
+	if choices, err := app.AllChoices(t.Context(), signIn, "made-up-code", 5); !errors.Is(err, StepPerson) || choices != nil {
+		t.Errorf("another person: got %+v, %v", choices, err)
+	}
+}
+
 func TestChoicesRefusesUnusableInput(t *testing.T) {
 	v, app, signIn := newVisitor(t)
 	for name, test := range map[string]struct {

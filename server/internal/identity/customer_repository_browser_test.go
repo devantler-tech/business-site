@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -32,13 +33,33 @@ type fakeRepositories struct {
 	asked      []string // the codes that were sent on
 	during     func()   // runs while GitHub answers
 	naming     func()   // runs while GitHub tells the names
-	confirming func()   // runs while GitHub confirms the choices
+	// notInstalled is an account without our App.
+	notInstalled bool
+	confirming   func() // runs while GitHub confirms the choices
 }
 
 func (*fakeRepositories) AppID() int64 { return 5 }
 
 func (*fakeRepositories) InstallPage(value string) string {
 	return "https://github.example.invalid/apps/made-up/installations/new?state=" + url.QueryEscape(value)
+}
+
+func (*fakeRepositories) SignInPage(value string) string {
+	return "https://github.example.invalid/login/oauth/authorize?state=" + url.QueryEscape(value)
+}
+
+func (f *fakeRepositories) AllChoices(_ context.Context, code string, person int64) ([]repository.Choice, error) {
+	if f.confirming != nil {
+		f.confirming()
+	}
+	f.asked = append(f.asked, "all "+code)
+	if f.notInstalled {
+		return nil, repository.StepNotInstalled
+	}
+	if person != f.account {
+		return nil, repository.StepPerson
+	}
+	return f.choices, f.choicesErr
 }
 
 func (f *fakeRepositories) Account(context.Context, string) (int64, error) {
@@ -102,18 +123,34 @@ func (b *browserFixture) postRepositories(path string, form url.Values) (int, st
 	return b.request(http.MethodPost, path, form, b.site.URL)
 }
 
-// visitGitHub presses the button and returns the address that GitHub opens afterwards.
+// visitGitHub gives our App access on GitHub, and returns the address that GitHub opens afterwards.
 func visitGitHub(t *testing.T, b *browserFixture) url.Values {
 	t.Helper()
-	status, body, headers := b.postRepositories(repositoriesPath+"/connect", url.Values{})
+	status, body, headers := b.postRepositories(repositoriesPath+"/install", url.Values{})
 	if status != http.StatusOK || headers.Get("Location") != "" {
 		t.Fatalf("the button answered %d", status)
 	}
+	return url.Values{"state": {leftFor(t, body, "/apps/made-up/installations/new")}, "code": {"one-time-code"}, "installation_id": {"17"}, "setup_action": {"install"}}
+}
+
+// signInAtGitHub is the way for somebody whose account may already have our App.
+func signInAtGitHub(t *testing.T, b *browserFixture) url.Values {
+	t.Helper()
+	status, body, _ := b.postRepositories(repositoriesPath+"/connect", url.Values{})
+	if status != http.StatusOK {
+		t.Fatalf("the button answered %d", status)
+	}
+	return url.Values{"state": {leftFor(t, body, "/login/oauth/authorize")}, "code": {"one-time-code"}}
+}
+
+// leftFor checks where the page sends the person, and returns the one-time value.
+func leftFor(t *testing.T, body, path string) string {
+	t.Helper()
 	address, err := url.Parse(brokerHandoffAddress(t, body))
-	if err != nil || address.Host != "github.example.invalid" || brokerHandoffRefreshAddress(t, body) != address.String() {
+	if err != nil || address.Host != "github.example.invalid" || address.Path != path || brokerHandoffRefreshAddress(t, body) != address.String() {
 		t.Fatalf("the button leads to %v: %v", address, err)
 	}
-	return url.Values{"state": {address.Query().Get("state")}, "code": {"one-time-code"}, "installation_id": {"17"}, "setup_action": {"install"}}
+	return address.Query().Get("state")
 }
 
 func comeBack(b *browserFixture, answer url.Values) (int, string, http.Header) {
@@ -209,22 +246,28 @@ func TestASilentGitHubDoesNotHoldThePersonWhoComesBack(t *testing.T) {
 	b, fake := repositoriesFixture(t)
 	silent := make(chan struct{})
 	defer close(silent)
-	fake.confirming = func() { <-silent }
+	// The held calls end with the test, and never both write to the fixture.
+	fake.confirming = func() {
+		<-silent
+		runtime.Goexit()
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	person, visit := Principal{subject: "ada"}, repositoryVisit{Account: 812}
-	problems := make(chan repositoryProblem, 1)
-	go func() {
-		_, problem := (&browser{foundation: b.svc}).confirmRepositories(ctx, person, visit, url.Values{"code": {"one-time-code"}, "installation_id": {"17"}})
-		problems <- problem
-	}()
-	select {
-	case problem := <-problems:
-		if problem != repositoryNoAnswer {
-			t.Errorf("the page says %q", problem)
+	for _, visit.Install = range []bool{false, true} {
+		problems := make(chan repositoryProblem, 1)
+		go func(visit repositoryVisit) {
+			_, problem := (&browser{foundation: b.svc}).confirmRepositories(ctx, person, visit, url.Values{"code": {"one-time-code"}, "installation_id": {"17"}})
+			problems <- problem
+		}(visit)
+		select {
+		case problem := <-problems:
+			if problem != repositoryNoAnswer {
+				t.Errorf("the page says %q (install page: %v)", problem, visit.Install)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("the person still waits for GitHub (install page: %v)", visit.Install)
 		}
-	case <-time.After(5 * time.Second):
-		t.Error("the person still waits for GitHub")
 	}
 }
 
@@ -381,6 +424,53 @@ func TestOnlyTheVisitThatLeftCanComeBack(t *testing.T) {
 	})
 }
 
+func TestSomebodyWithTheAppNeedsNoInstallation(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	answer := signInAtGitHub(t, b)
+	// A number in this address means nothing, because GitHub didn't put it there.
+	answer.Set("installation_id", "99")
+	status, _, headers := comeBack(b, answer)
+	if status != http.StatusSeeOther || !slices.Equal(fake.asked, []string{"all one-time-code"}) {
+		t.Fatalf("coming back answered %d and asked %q", status, fake.asked)
+	}
+	page := mustPage(t, b, headers.Get("Location"))
+	if !strings.Contains(page, "ada/shop") || !strings.Contains(page, `action="/portal/repositories/install?lang=en"`) {
+		t.Fatal("the list or the way to more repositories is missing")
+	}
+	if status, _, _ := b.postRepositories(repositoriesPath, url.Values{"repository": {"33"}}); status != http.StatusBadRequest {
+		t.Errorf("a repository that GitHub didn't list answered %d", status)
+	}
+	if status, _, _ := b.postRepositories(repositoriesPath, url.Values{"repository": {"32"}}); status != http.StatusSeeOther {
+		t.Errorf("the pick answered %d", status)
+	}
+}
+
+func TestSomebodyWithoutTheAppGoesOnToInstallIt(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	fake.notInstalled = true
+	first := signInAtGitHub(t, b)
+	status, body, _ := comeBack(b, first)
+	if status != http.StatusOK {
+		t.Fatalf("coming back without the App answered %d", status)
+	}
+	installed := url.Values{"state": {leftFor(t, body, "/apps/made-up/installations/new")}, "code": {"another-code"}, "installation_id": {"17"}, "setup_action": {"install"}}
+	if installed.Get("state") == first.Get("state") {
+		t.Fatal("the second trip has the used value")
+	}
+	if status, _, _ := comeBack(b, installed); status != http.StatusSeeOther || !slices.Equal(fake.asked, []string{"all one-time-code", "another-code"}) {
+		t.Errorf("after installing: answered %d, asked %q", status, fake.asked)
+	}
+}
+
+func TestAnInstallationMustBeNamed(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	answer := visitGitHub(t, b)
+	answer.Del("installation_id")
+	if status, _, _ := comeBack(b, answer); status != http.StatusConflict || len(fake.asked) != 0 {
+		t.Errorf("answered %d and asked %q", status, fake.asked)
+	}
+}
+
 func TestAVisitBelongsToOneMembershipForTenMinutes(t *testing.T) {
 	ada, now := Principal{membershipIncarnation: "7"}, time.Now()
 	visit := repositoryVisit{repositoryScope: newRepositoryScope(ada), Value: "value"}
@@ -499,7 +589,7 @@ func TestRepositoriesAreOffByDefault(t *testing.T) {
 		t.Helper()
 		for _, request := range [][2]string{
 			{http.MethodGet, repositoriesPath}, {http.MethodGet, chooseRepositoryPath}, {http.MethodGet, repositoriesPath + "/return?" + answer.Encode()},
-			{http.MethodPost, repositoriesPath}, {http.MethodPost, repositoriesPath + "/connect"}, {http.MethodPost, repositoriesPath + "/disconnect"},
+			{http.MethodPost, repositoriesPath}, {http.MethodPost, repositoriesPath + "/connect"}, {http.MethodPost, repositoriesPath + "/install"}, {http.MethodPost, repositoriesPath + "/disconnect"},
 		} {
 			if status, _, _ := b.request(request[0], request[1], url.Values{"csrf_token": {token}, "lang": {"en"}}, b.site.URL); status != http.StatusNotFound {
 				t.Errorf("%s: %s %s answered %d", when, request[0], request[1], status)
