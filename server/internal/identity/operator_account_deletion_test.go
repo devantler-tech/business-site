@@ -74,7 +74,7 @@ func (f *fixtureAccountDeletion) AuthorizeDeletion(_ context.Context, id string)
 	return f.current, nil
 }
 
-func (f *fixtureAccountDeletion) DeleteCustomerAccount(_ context.Context, target CustomerDeletionTarget, allowed func() bool) error {
+func (f *fixtureAccountDeletion) DeleteCustomerAccount(_ context.Context, target CustomerDeletionTarget, _ string, allowed func() bool) error {
 	if target != f.current || f.journal.target != target || !allowed() {
 		return ErrDenied
 	}

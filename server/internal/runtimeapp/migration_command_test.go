@@ -612,7 +612,7 @@ func TestActualMigrationRequiresExistingRelationOwnership(t *testing.T) {
 DROP FUNCTION public.portal_work_pace_lease_end(public.portal_work_leases,timestamptz);
 DROP FUNCTION public.portal_reported_fix_current(public.portal_work_leases,timestamptz);
 DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal_work_approvals`
-	for _, relation := range []string{"wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "missing hosted websites", "missing hosted domains", "renamed Pace receipts", "renamed offer emails", "offer emails as a view", "renamed invoice emails", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_work_lease_slot", "portal_work_leases", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_earlier_order_ends", "portal_earlier_card_cancellations", "portal_stripe_events", "portal_hosting_notice_receipts", "portal_hosting_notice_decisions", "portal_hosting_notice_outcomes", "portal_hosting_notice_statements", "portal_hosting_notice_follow_ups", "portal_pace_notice_receipts"} {
+	for _, relation := range []string{"missing expiry warnings", "missing expiry receipts", "wrong credential", "missing invoices", "missing credits", "missing membership history", "missing work approvals", "missing orders", "missing hosted websites", "missing hosted domains", "renamed Pace receipts", "renamed offer emails", "offer emails as a view", "renamed invoice emails", "disabled membership recorder", "missing incarnation recorder", "wrong membership recorder owner", "portal_work_approvals", "portal_work_revocations", "portal_work_current", "portal_work_lease_slot", "portal_work_leases", "portal_membership_transitions", "portal_credit_transfers", "portal_credit_revisions", "portal_invoices", "portal_schema_version", "portal_login_attempts", "portal_invitations", "portal_memberships", "portal_sessions", "portal_contacts", "portal_requests", "portal_proposals", "portal_proposal_visibility", "portal_proposal_reviews", "portal_proposal_acceptances", "portal_consent_key", "portal_consent_event", "portal_consent_hash", "portal_orders", "portal_order_charges", "portal_numina_contacts", "portal_card_checkouts", "portal_earlier_order_ends", "portal_earlier_card_cancellations", "portal_stripe_events", "portal_hosting_notice_receipts", "portal_hosting_notice_decisions", "portal_hosting_notice_outcomes", "portal_hosting_notice_statements", "portal_hosting_notice_follow_ups", "portal_pace_notice_receipts"} {
 		t.Run(relation, func(t *testing.T) {
 			file, pool, database := migrationCommandFixtureFrom(t, sourceName)
 			admin := migrationFixtureAdministrator(t, database)
@@ -626,6 +626,14 @@ DROP TABLE portal_work_leases,portal_work_current,portal_work_revocations,portal
 				}
 				cleanupMigrationFixtureRole(t, admin, role)
 				connection = migrationFixtureRole(database, role)
+			case "missing expiry warnings", "missing expiry receipts":
+				table := "portal_account_expiry_warnings"
+				if relation == "missing expiry receipts" {
+					table = "portal_account_expiry_receipts"
+				}
+				if _, err := pool.Exec(t.Context(), "DROP TABLE "+pgx.Identifier{table}.Sanitize()); err != nil {
+					t.Fatal("missing expiry table fixture", err)
+				}
 			case "missing invoices":
 				if _, err := pool.Exec(t.Context(), dropWorkApprovalTables+`,portal_credit_revisions,portal_credit_transfers,portal_invoices`); err != nil {
 					t.Fatal("owned missing-table fixture failed", err)

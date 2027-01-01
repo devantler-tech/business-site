@@ -362,8 +362,10 @@ must all be on alongside identity. Leave them off until deployment approval.
 
 The worker checks the latest closure, all memberships (including suspended ones),
 invitations, staff history and provider identity under the account lock. A changed
-verified address needs a fresh warning. No verified address or no confirmed warning
-means no automatic removal. The worker resumes only its own pending requests and
+verified address before the request needs a fresh warning. If it changes after the
+request, the provider refuses removal. Reconcile this case privately before proceeding.
+No verified address or no confirmed warning means no automatic removal.
+The worker resumes only its own pending requests and
 emails the saved recipient after the provider, journal and portal have confirmed
 removal. Workspace and accounting retention are independent.
 

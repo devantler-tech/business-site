@@ -70,9 +70,9 @@ func (s *Foundation) dueSignIns(ctx context.Context, conn *pgx.Conn) (signInMail
 	}
 	rows, err := conn.Query(ctx, `SELECT person.subject,person.last_day FROM (`+customerRetentionFactsSQL+`) person
  WHERE person.unused AND person.last_day IS NOT NULL AND NOT EXISTS (SELECT 1 FROM portal_customer_deletions d WHERE d.issuer=$1 AND d.subject=person.subject)
- AND NOT ($5 AND EXISTS (SELECT 1 FROM portal_account_expiry_warnings w WHERE w.membership_event=person.membership_event
- AND w.state='sent' AND w.delete_on>=(now() AT TIME ZONE 'Europe/Copenhagen')::date)) AND`+retentionCustomerOnlySQL,
-		s.broker.issuer, item.Subjects, operatorWorkspace, previewWorkspace, s.accountExpiryReady(ctx))
+ AND NOT EXISTS (SELECT 1 FROM portal_account_expiry_warnings w WHERE w.membership_event=person.membership_event
+ AND w.state='sent' AND w.delete_on>=(now() AT TIME ZONE 'Europe/Copenhagen')::date) AND`+retentionCustomerOnlySQL,
+		s.broker.issuer, item.Subjects, operatorWorkspace, previewWorkspace)
 	if err != nil {
 		return signInMail{}, errTriageStorage
 	}

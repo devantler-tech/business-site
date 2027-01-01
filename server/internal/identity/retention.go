@@ -132,6 +132,11 @@ var retentionHistory = membershipLineages + `
  SELECT l.root::text FROM lineage l JOIN portal_membership_transitions t ON t.incarnation=l.incarnation
  GROUP BY l.root
  HAVING bool_or(t.client_id=$1) AND max(t.recorded_at) FILTER (WHERE NOT (t.kind='delete' AND t.revoked)) < $2
+ AND NOT bool_or(EXISTS (SELECT 1 FROM portal_account_expiry_warnings w
+ LEFT JOIN portal_account_expiry_receipts r USING(membership_event)
+ LEFT JOIN portal_customer_deletions d ON d.issuer=r.issuer AND d.subject=r.subject
+ WHERE w.membership_event=t.incarnation AND w.state='sent' AND d.confirmed_at IS NULL
+ AND (r.membership_event IS NOT NULL OR w.delete_on>=(now() AT TIME ZONE 'Europe/Copenhagen')::date)))
  AND NOT bool_or(t.client_id<>$1 AND (` + clientHasRecords("t.client_id") + `))
  AND NOT bool_or(EXISTS (SELECT 1 FROM portal_work_approvals w WHERE t.incarnation IN (w.client_incarnation,w.operator_incarnation)))
  AND NOT bool_or(EXISTS (SELECT 1 FROM portal_proposal_visibility v WHERE v.operator_incarnation=t.incarnation))
@@ -248,7 +253,7 @@ func purgeOne(ctx context.Context, pool *pgxpool.Pool, client string, cutoff tim
 	if !locked {
 		return false, nil
 	}
-	if _, err = tx.Exec(ctx, `LOCK TABLE portal_invitations, portal_memberships IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+	if _, err = tx.Exec(ctx, `LOCK TABLE portal_invitations, portal_memberships, portal_account_expiry_receipts IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 		return false, errors.Join(errTriageStorage, err)
 	}
 	var due string

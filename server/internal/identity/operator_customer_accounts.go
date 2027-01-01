@@ -128,6 +128,7 @@ type customerAccountsPage struct {
 type pendingCustomerDeletion struct {
 	Subject     string
 	RequestedAt time.Time
+	Automatic   bool
 }
 
 func customerAccountID(subject string) string {
@@ -267,7 +268,8 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 		data.Account.distinguishWorkspaceNames(data.Lang)
 		data.Title = data.Account.Name
 		target.Set("account", subject)
-		canDelete := b.foundation.customerDeletion != nil && subject != previewSubject
+		waiting := data.Account.ScheduledOn != nil && data.Account.ScheduledOn.Format(time.DateOnly) > retentionLastDay(time.Now())
+		canDelete := b.foundation.customerDeletion != nil && subject != previewSubject && !waiting
 		switch view {
 		case "delete-account":
 			if !canDelete {
@@ -394,7 +396,8 @@ func (s *Foundation) accountsToDelete(ctx context.Context, db accountQuery, lang
 }
 
 func (b *browser) loadPendingCustomerDeletions(ctx context.Context, data *customerAccountsPage) error {
-	const list = `SELECT subject,requested_at FROM portal_customer_deletions
+	const list = `SELECT subject,requested_at,EXISTS (SELECT 1 FROM portal_account_expiry_receipts r
+ WHERE r.issuer=d.issuer AND r.subject=d.subject) FROM portal_customer_deletions d
  WHERE issuer=$1 AND confirmed_at IS NULL ORDER BY requested_at,subject LIMIT $2 OFFSET $3`
 	const pageSize = customeridentity.AccountPageSize
 	rows, err := b.foundation.pool.Query(ctx, list, b.foundation.broker.issuer, pageSize+1, (data.Page-1)*pageSize)

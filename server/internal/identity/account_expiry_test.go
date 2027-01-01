@@ -26,6 +26,13 @@ func (d *expiryDirectory) Account(ctx context.Context, id string) (customerident
 	return a, err
 }
 
+func (d *expiryDirectory) DeleteCustomerAccount(ctx context.Context, target CustomerDeletionTarget, warned string, allowed func() bool) error {
+	if d.effects == 0 && (d.email != warned || d.unverified) {
+		return ErrDenied
+	}
+	return d.fixtureAccountDeletion.DeleteCustomerAccount(ctx, target, warned, allowed)
+}
+
 var expiryFlags = []string{"portal-identity", "portal-account-expiry", "portal-account-expiry-warning", "portal-account-expiry-receipt"}
 
 func expiryFixture(t *testing.T) (*browserFixture, *expiryDirectory, *fakeMailer) {
@@ -144,7 +151,7 @@ func TestAccountExpiryRetriesOnlyItsOwnConfirmedRemoval(t *testing.T) {
 	ctx := t.Context()
 	owner := migrationDB(t)
 	now := time.Now()
-	closeFixtureAccount(t, b.pool, signInFixtureSubject("former"), now.AddDate(0, 0, -65))
+	closeFixtureAccount(t, b.pool, signInFixtureSubject("former"), now.AddDate(-4, 0, 0))
 	d.language = "da"
 	if err := b.svc.processAccountExpiries(ctx, m, now.AddDate(0, 0, -10)); err != nil {
 		t.Fatal(err)
@@ -157,9 +164,21 @@ func TestAccountExpiryRetriesOnlyItsOwnConfirmedRemoval(t *testing.T) {
 		}
 		fixtureExec(t, owner, `UPDATE portal_account_expiry_receipts SET retry_at=now()`)
 	}
+	d.journal.err = errors.New("intent unavailable")
+	failure()
+	d.journal.err = nil
+	d.email = "changed@example.invalid"
+	failure()
+	if d.effects != 0 || len(m.messages()) != 1 {
+		t.Fatal("removed an identity with a different address")
+	}
+	d.email = "former@example.invalid"
 	failure()
 	if d.effects != 1 || len(m.messages()) != 1 {
 		t.Fatal("confirmation sent before journal confirmation")
+	}
+	if _, err := PurgeExpiredClients(ctx, owner, now); err != nil || fixtureCount(t, "portal_account_expiry_warnings") != 1 {
+		t.Fatal("lost the pending removal during history cleanup", err)
 	}
 	d.journal.confirmErr = nil
 	m.fail = true
@@ -169,6 +188,9 @@ func TestAccountExpiryRetriesOnlyItsOwnConfirmedRemoval(t *testing.T) {
 	deliverFixtureMail(t, b, m)
 	if d.effects != 1 || d.calls != 2 || d.reads != 2 || len(messages) != 2 || len(m.messages()) != 2 || messages[1].To != d.email || !strings.Contains(messages[1].Body, "ny invitation") {
 		t.Fatalf("failed recovery: %+v", m.messages())
+	}
+	if _, err := PurgeExpiredClients(ctx, owner, now); err != nil || fixtureCount(t, "portal_account_expiry_warnings") != 0 {
+		t.Fatal("confirmed removal kept expired history", err)
 	}
 }
 
@@ -273,9 +295,10 @@ func TestAccountExpirySerializesWorkersAndShowsThePromisedDate(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatal("missing account", err)
 	}
+	setFixturePortalFlags(t, b, expiryFlags, []any{true, false, true, true})
 	for lang, label := range map[string]string{"en": "Scheduled deletion", "da": "Planlagt sletning"} {
 		var page strings.Builder
-		data := customerAccountsPage{pageData: pageData{Lang: lang}, AutomaticExpiry: true, ToDelete: rows}
+		data := customerAccountsPage{pageData: pageData{Lang: lang}, AutomaticExpiry: b.svc.accountExpiryReady(ctx), ToDelete: rows}
 		if err := browserPage.ExecuteTemplate(&page, "accounts-to-delete", data); err != nil {
 			t.Fatal(err)
 		}
@@ -294,6 +317,7 @@ func TestAccountExpirySerializesWorkersAndShowsThePromisedDate(t *testing.T) {
 	if err != nil || len(due.Subjects) != 0 {
 		t.Fatal("asked the operator to delete before the promised date", err)
 	}
+	setFixturePortalFlags(t, b, expiryFlags, []any{true, true, true, true})
 	run(today.AddDate(0, 0, 7))
 	if d.calls != 1 || len(m.messages()) != 2 {
 		t.Fatal("duplicate removal or receipt")

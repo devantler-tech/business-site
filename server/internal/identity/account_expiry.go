@@ -112,11 +112,11 @@ func (s *Foundation) expireAccount(ctx context.Context, conn *pgx.Conn, m Mailer
 			return err
 		}
 	}
-	var event string
+	var event, warned string
 	var confirmed bool
-	err := conn.QueryRow(ctx, `SELECT r.membership_event::text,d.confirmed_at IS NOT NULL
+	err := conn.QueryRow(ctx, `SELECT r.membership_event::text,r.recipient,d.confirmed_at IS NOT NULL
  FROM portal_account_expiry_receipts r JOIN portal_customer_deletions d USING(issuer,subject)
- WHERE r.issuer=$1 AND r.subject=$2 AND r.state='queued' AND r.retry_at<=now()`, issuer, subject).Scan(&event, &confirmed)
+ WHERE r.issuer=$1 AND r.subject=$2 AND r.state='queued' AND r.retry_at<=now()`, issuer, subject).Scan(&event, &warned, &confirmed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -135,7 +135,7 @@ func (s *Foundation) expireAccount(ctx context.Context, conn *pgx.Conn, m Mailer
 		allowed := func() bool {
 			return s.accountExpiryReady(ctx) && s.expiryDue(ctx, tx, subject, event, today)
 		}
-		if err = s.finishCustomerDeletion(ctx, tx, issuer, subject, customerAccountID(subject), allowed); err != nil {
+		if err = s.finishCustomerDeletion(ctx, tx, issuer, subject, customerAccountID(subject), warned, allowed); err != nil {
 			return err
 		}
 	}
@@ -196,6 +196,10 @@ func (s *Foundation) warnOrStageExpiry(ctx context.Context, conn *pgx.Conn, m Ma
 		return false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// Serialize staging with the retention job's final history selection.
+	if _, err := tx.Exec(ctx, "LOCK TABLE portal_account_expiry_receipts IN ROW EXCLUSIVE MODE"); err != nil {
+		return false, err
+	}
 	if !s.expiryDue(ctx, tx, subject, item.event, today) {
 		return false, ErrDenied
 	}
