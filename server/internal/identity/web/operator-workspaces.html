@@ -452,7 +452,11 @@
   {{if or .OpenProject .BillingActive .CodeOwed}}
   {{template "operator-workspace-access" .}}
   {{else}}
-  <a class="operator-danger-link" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{.Detail.ID}}&amp;view=close">{{if $da}}Fjern al adgang{{else}}End all access{{end}}</a>
+  <a class="operator-danger-link" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{.Detail.ID}}&amp;view=close" data-workspace-close>{{template "operator-workspace-close-label" .Lang}}</a>
+  <dialog id="close-workspace-dialog" class="operator-panel operator-workspace-dialog operator-workspace-form" aria-labelledby="close-workspace-heading" aria-describedby="close-workspace-target">
+    <h2 id="close-workspace-heading">{{template "operator-workspace-close-label" .Lang}}</h2>
+    {{template "operator-workspace-close-form" .}}
+  </dialog>
   {{end}}
 {{end}}
 
@@ -475,21 +479,36 @@
 
 {{define "operator-workspace-close"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="close-workspace">
-  <h2 id="close-workspace">{{if eq .Lang "da"}}Fjern al adgang{{else}}End all access{{end}}</h2>
+  <h2 id="close-workspace">{{template "operator-workspace-close-label" .Lang}}</h2>
   {{if or .OpenProject .BillingActive .CodeOwed}}
   {{template "operator-workspace-access" .}}
   {{template "operator-back-to-workspace" .}}
   {{else}}
+  {{template "operator-workspace-close-form" .}}
+  {{end}}
+</section>
+{{end}}
+
+{{define "operator-workspace-close-label"}}{{if eq . "da"}}Fjern al adgang{{else}}End all access{{end}}{{end}}
+
+{{define "operator-workspace-close-form"}}
+  {{$standalone := eq .View "close"}}
+  <p id="close-workspace-target">{{if eq .Lang "da"}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Detail.Name}}</strong></p>
   <p>{{if eq .Lang "da"}}Adgangen fjernes for alle medlemmer, og afventende invitationer tilbagekaldes. Slet loginkontoen inden for 30 dage for dem, der hverken er tilknyttet eller inviteret til andre arbejdsområder. Kundens øvrige oplysninger følger opbevaringspolitikken.{{else}}This ends access for every member and revokes pending invitations. Delete the sign-in account within 30 days for anyone who has no other workspace or open invitation. Existing customer records follow the retention policy.{{end}}</p>
   <form class="operator-form" method="post" action="{{root}}/operator/api/workspaces/delete?lang={{.Lang}}&amp;focus=workspace">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{.Detail.ID}}">
     <div><label for="confirm-workspace">{{if eq .Lang "da"}}Skriv arbejdsområdets navn for at bekræfte{{else}}Enter the workspace name to confirm{{end}}</label>
       <input id="confirm-workspace" name="confirm" maxlength="100" spellcheck="false" autocomplete="off" required data-match="{{.Detail.Name}}"></div>
-    <div class="operator-actions"><button class="operator-danger-button" type="submit">{{if eq .Lang "da"}}Fjern al adgang{{else}}End all access{{end}}</button>{{template "operator-back-to-workspace" .}}</div>
+    <div class="operator-actions">
+      <button class="operator-danger-button" type="submit" {{if not $standalone}}disabled{{end}}>{{template "operator-workspace-close-label" .Lang}}</button>
+      {{if $standalone}}
+      {{template "operator-back-to-workspace" .}}
+      {{else}}
+      <button type="button" class="operator-secondary" data-workspace-cancel>{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</button>
+      {{end}}
+    </div>
   </form>
-  {{end}}
-</section>
 {{end}}
 
 {{define "operator-member-remove"}}
