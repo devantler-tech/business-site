@@ -55,6 +55,8 @@ type CustomerRepositories interface {
 	AllChoices(ctx context.Context, code string, person int64) ([]repository.Choice, error)
 	// Names are what GitHub calls these repositories of one installation now.
 	Names(ctx context.Context, installation, owner int64, repositories []int64) (map[int64]string, error)
+	// Settings reads the one settings file with a token scoped to the connected repository.
+	Settings(ctx context.Context, connected repository.Connection) ([]byte, bool, error)
 	// Message is what GitHub sent about an installation, once its signature is checked.
 	Message(body io.Reader, headers http.Header) (repository.InstallationWebhook, error)
 }
@@ -144,7 +146,9 @@ type repositoriesPage struct {
 	Problem      repositoryProblem
 	Connected    []connectedRepository
 	CanWriteFile bool
+	CanPreview   bool
 	Starter      repositoryStarterForm
+	Preview      *repositoryRequestPreview
 	// Choosing shows the confirmed list instead of what is connected.
 	Choosing bool
 	Choices  []repository.Choice
@@ -533,12 +537,17 @@ func (b *browser) renderRepositoryChoices(w http.ResponseWriter, r *http.Request
 func (b *browser) writeRepositories(w http.ResponseWriter, r *http.Request, client repositoryClient, status int, page repositoriesPage) {
 	page.ClientTasks = b.clientTasks(r.Context(), "contact")
 	page.ClientTasks.Current = "location"
+	page.CanPreview = len(page.Connected) > 0 && b.foundation.requestsReady(r.Context())
 	var body bytes.Buffer
 	if b.templates().ExecuteTemplate(&body, "repositories.html", page) != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
 		return
 	}
 	if !b.foundation.repositoriesReady(r.Context()) {
+		http.NotFound(w, r)
+		return
+	}
+	if page.Preview != nil && !b.repositoryPreviewCurrent(r.Context(), client.principal, client.workspace, page.Preview.Source) {
 		http.NotFound(w, r)
 		return
 	}

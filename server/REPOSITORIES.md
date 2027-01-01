@@ -60,6 +60,11 @@ Without both, every address answers 404 and there is no link.
    only a repository from that list can be connected.
 4. The page shows what is connected, with a button to disconnect. That works also when GitHub gives no names.
 
+When requests are available, **Preview the request** reads the settings file of the selected connection.
+Choose an application if the file lists several. The ordinary editable request form starts with its title,
+product and address. The preview creates no request. Sending it uses the usual request form, and a
+missing or invalid settings file still lets the customer write a request by hand.
+
 GitHub's install page lists every right [the App asks for](#before-it-is-turned-on), and the portal uses almost
 none of them yet. The page says so before the button. Change its text together with the rights, or with what we
 use them for.

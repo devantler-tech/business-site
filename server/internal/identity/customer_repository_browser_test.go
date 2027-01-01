@@ -33,6 +33,12 @@ type fakeRepositories struct {
 	asked      []string // the codes that were sent on
 	during     func()   // runs while GitHub answers
 	naming     func()   // runs while GitHub tells the names
+
+	settings      []byte
+	settingsFound bool
+	settingsErr   error
+	settingsAsked []repository.Connection
+
 	// notInstalled is an account without our App.
 	notInstalled bool
 	confirming   func() // runs while GitHub confirms the choices
@@ -96,6 +102,11 @@ func (f *fakeRepositories) Names(_ context.Context, _, _ int64, wanted []int64) 
 		names[id] = f.names[id]
 	}
 	return names, nil
+}
+
+func (f *fakeRepositories) Settings(_ context.Context, connected repository.Connection) ([]byte, bool, error) {
+	f.settingsAsked = append(f.settingsAsked, connected)
+	return f.settings, f.settingsFound, f.settingsErr
 }
 
 var repositoryFlags = []string{"portal-identity", "portal-repositories"}
