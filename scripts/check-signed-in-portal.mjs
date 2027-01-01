@@ -645,6 +645,7 @@ async function startPortal({ client, customers, directory, operator }, passwords
         "numina-api-key": `numi_${randomBytes(24).toString("hex")}`,
         "stripe-api-key": "",
         "stripe-webhook-secret": "",
+        "portal-github-app": "",
       }),
     ],
     args,

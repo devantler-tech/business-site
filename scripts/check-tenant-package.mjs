@@ -123,6 +123,7 @@ export function validateTenantPackage(input) {
       { key: "numina-api-key", path: "numina-api-key" },
       { key: "stripe-api-key", path: "stripe-api-key" },
       { key: "stripe-webhook-secret", path: "stripe-webhook-secret" },
+      { key: "portal-github-app", path: "portal-github-app" },
     ],
   }]);
   const job = {

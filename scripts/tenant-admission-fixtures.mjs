@@ -87,11 +87,19 @@ function renderedObjects(documents, { kind, version }, names) {
   return names.map((name) => byName.get(name));
 }
 
+// The platform writes the labels as a map, or as an expression that adds one more label for a
+// customer's own domain. We have no such domain, so only the fixed part before the merge counts.
+function namespaceLabels(labels) {
+  if (typeof labels !== "string") return labels;
+  const fixed = /^\$\{\s*\{([^{}]*)\}\s*\.merge\(/.exec(labels)?.[1] ?? "";
+  return Object.fromEntries([...fixed.matchAll(/'([^']+)': '([^']*)'/g)].map(([, key, value]) => [key, value]));
+}
+
 function tenantNamespaceFrom(filename) {
   const graph = yaml.load(readFileSync(filename, "utf8"));
   const matches = graph?.spec?.resources?.filter((resource) => resource.id === "tenantNamespace");
   const template = matches?.[0]?.template;
-  const labels = template?.metadata?.labels;
+  const labels = namespaceLabels(template?.metadata?.labels);
   if (graph?.kind !== "ResourceGraphDefinition" || graph.spec?.schema?.kind !== "Tenant" || matches?.length !== 1 ||
       template?.apiVersion !== "v1" || template.kind !== "Namespace" ||
       !["ksail", "kro"].includes(labels?.["app.kubernetes.io/managed-by"])) {

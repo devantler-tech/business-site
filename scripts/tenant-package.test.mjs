@@ -202,6 +202,21 @@ test("direct admission refuses a graph without the tenant namespace selector", (
   assert.match(result.stderr, /admission: invalid tenant namespace template/);
 });
 
+test("direct admission reads the namespace labels from the platform's expression", () => {
+  const source = render();
+  const fixed = Object.entries(tenantFixtureLabels).map(([key, value]) => `  '${key}': '${value}'`).join(",\n");
+  const domain = "schema.spec.?hostedDomain.?domain.orValue('')";
+  const expression = `\${{\n${fixed}\n}.merge(${domain} == '' ? {} : {'platform.devantler.tech/hosted-domain': ${domain}})}`;
+  const result = admissionFixtures(source, expression);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, admissionFixtures(source).stdout);
+  for (const other of [expression.replace("'kro'", "'fixture'"), `\${${fixed}}`, "${schema.spec.labels}"]) {
+    const refused = admissionFixtures(source, other);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.match(refused.stderr, /admission: invalid tenant namespace template/);
+  }
+});
+
 test("admission refuses incomplete, ambiguous, or misdirected workload input", () => {
   const source = yaml.loadAll(render());
   const invalid = [
@@ -308,7 +323,7 @@ test("the rendered package projects the platform's runtime Secret with portal se
       "disclosure", "portal-settings", "portal-client-secret", "portal-database-ca",
       "smtp-username", "smtp-password", "portal-zitadel-token", "portal-stalwart-booking",
       "portal-company-stripe-key", "portal-company-stripe-webhook-secret", "numina-api-key",
-      "stripe-api-key", "stripe-webhook-secret",
+      "stripe-api-key", "stripe-webhook-secret", "portal-github-app",
     ].map((path) => ({ key: path === "disclosure" ? "company-disclosure" : path, path })),
   }]);
   // Each projected file the runtime reads is a path the projection actually supplies.
@@ -414,6 +429,14 @@ for (const [name, mutate] of [
   ["the test signing secret in the live file", (d) => {
     const items = d[0].spec.secretProjections[0].items;
     items.find((item) => item.path === "stripe-webhook-secret").key = "portal-company-stripe-webhook-secret";
+  }],
+  ["a missing GitHub App item", (d) => {
+    const projection = d[0].spec.secretProjections[0];
+    projection.items = projection.items.filter((item) => item.key !== "portal-github-app");
+  }],
+  ["a GitHub App file at a different path", (d) => {
+    const items = d[0].spec.secretProjections[0].items;
+    items.find((item) => item.key === "portal-github-app").path = "github-app";
   }],
   ["a migration credential item", (d) => { d[0].spec.secretProjections[0].items.push({ key: "migration-database", path: "migration-database" }); }],
   ["a renamed settings path", (d) => { d[0].spec.secretProjections[0].items[1].path = "settings"; }],
