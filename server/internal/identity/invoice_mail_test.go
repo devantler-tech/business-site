@@ -43,6 +43,16 @@ func invoiceMessages(m *fakeMailer) (found []mail.Message) {
 	return found
 }
 
+// invoiceMails also finds an invoice email without its file.
+func invoiceMails(m *fakeMailer) (found []mail.Message) {
+	for _, message := range m.messages() {
+		if strings.HasPrefix(message.ID, "invoice-") {
+			found = append(found, message)
+		}
+	}
+	return found
+}
+
 func invoiceMailState(t *testing.T, b *browserFixture, period string) string {
 	t.Helper()
 	var state string
@@ -256,6 +266,62 @@ func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
 	}
 	if attempts != 3 || invoiceMailState(t, b, period) != "unconfirmed" {
 		t.Fatalf("%d attempts left the state %q", attempts, invoiceMailState(t, b, period))
+	}
+}
+
+// Stripe's file stays out of reach while its invoice can be read (devantler-tech/platform#9289).
+func TestInvoiceMailGoesOutWithoutAFileThatKeepsFailing(t *testing.T) {
+	b, fake := subscribedCardOrder(t)
+	m := mailFixture(t, b)
+	period := renewal(t, b, fake, "in_moved", nextMonth())
+	link := fake.address + "/invoice/in_moved"
+	invoiceLink := func(link string) {
+		fake.mu.Lock()
+		fake.invoices["in_moved"]["invoice_pdf"] = link
+		fake.mu.Unlock()
+	}
+	fake.mu.Lock()
+	fake.files["in_moved"] = "<html>somewhere else</html>"
+	fake.mu.Unlock()
+	for attempt := 1; attempt <= invoiceFileAttempts; attempt++ {
+		retryInvoicesNow(t)
+		if err := b.svc.SendQueuedMail(t.Context()); !errors.Is(err, errInvoiceMailRetry) || len(invoiceMails(m)) != 0 {
+			t.Fatalf("attempt %d did not wait for the file: %v", attempt, err)
+		}
+		wantInvoiceMailFailure(t, b, period, attempt, "invoice retrieval: file invalid")
+	}
+
+	// Without a link the portal can't open the invoice either, so the email keeps waiting.
+	invoiceLink("")
+	retryInvoicesNow(t)
+	if err := b.svc.SendQueuedMail(t.Context()); !errors.Is(err, errInvoiceMailRetry) || len(invoiceMails(m)) != 0 {
+		t.Fatalf("an invoice without a link did not wait: %v", err)
+	}
+
+	invoiceLink(link)
+	for range 2 { // The second run finds nothing left to send.
+		retryInvoicesNow(t)
+		if err := b.svc.SendQueuedMail(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sent := invoiceMails(m)
+	if len(sent) != 1 || sent[0].Attachment != nil || invoiceMailState(t, b, period) != "sent" {
+		t.Fatalf("%d emails went out in state %q", len(sent), invoiceMailState(t, b, period))
+	}
+	for _, want := range []string{"DT-0007", "The invoice is not attached this time.", "“Get invoice (PDF)”", "/requests/" + proposalRequestID + "?lang=en"} {
+		if !strings.Contains(sent[0].Body, want) {
+			t.Errorf("the email lacks %q", want)
+		}
+	}
+	const notice = "The invoice email went out without the PDF."
+	triageSignIn(t, b, "file-operator", "file-operator-key", "operator")
+	if !strings.Contains(operatorInbox(t, b, "en"), notice) {
+		t.Error("the operator does not see that the file was missing")
+	}
+	fixtureExec(t, migrationDB(t), `UPDATE portal_invoice_mails SET updated_at=updated_at-interval '8 days'`)
+	if strings.Contains(operatorInbox(t, b, "en"), notice) {
+		t.Error("the notice never ends")
 	}
 }
 

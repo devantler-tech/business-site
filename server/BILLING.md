@@ -711,6 +711,8 @@ is sent.
 - The attempt is saved as unconfirmed before it is made. A PDF that is not available and a definite
   refusal are tried again after one minute, later up to one hour. An unconfirmed attempt is never
   repeated, so accounting software does not get the same invoice twice. The operator's page shows it.
+- After three failed downloads of a PDF that Stripe links to, the email goes out without it and says where to
+  open the invoice in the portal. The operator's page shows that for a week.
 
 ### Emails that come back
 

@@ -87,6 +87,7 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 		messages["sign-up-known"] = signUpMail{ID: reference, Lang: lang, Email: "x@example.invalid"}.message("https://portal.devantler.tech")
 		invoice := invoiceMail{Order: reference, Period: "2027-02", Request: reference, GrossMinor: 30000, Danish: lang == "da", Treatment: vatDanish}
 		messages["invoice"] = invoiceMessage(invoice, "DT-0001", "x@example.invalid", "https://portal.devantler.tech", []byte("%PDF-1.4"))
+		messages["invoice-without-file"] = invoiceMessage(invoice, "DT-0001", "x@example.invalid", "https://portal.devantler.tech", nil)
 		slow, _ := findAddon("pace-slow")
 		pace := paceChangeReview{Selected: &addonChoice{addonOffer: slow, Selected: true, Quantity: 1}, EffectiveMonth: time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC), NewMinor: 80000, Terms: &orderTermsCopy{Primary: "Fictional terms."}}
 		ending := pace

@@ -320,8 +320,11 @@ func (d *pageData) followUpTasks(alerts triagePageData) {
 }
 
 func mailProblem(kind string) (string, string) {
-	if kind == "invoice" {
+	switch kind {
+	case "invoice":
 		return "The invoice email did not arrive.", "E-mailen med fakturaen kom ikke frem."
+	case "invoice-file":
+		return "The invoice email went out without the PDF.", "E-mailen med fakturaen blev sendt uden PDF."
 	}
 	return "An email did not arrive.", "En e-mail kom ikke frem."
 }

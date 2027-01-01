@@ -13,6 +13,7 @@ type mailAttention struct {
 }
 
 // mailAttentionRows leaves out the first two attempts, so a short outage shows nothing.
+// An invoice email that went out without its file is listed for a week.
 // $1 and $2 are the operator and $3 their membership.
 const mailAttentionRows = `WITH failing AS (
  SELECT o.order_id,o.kind FROM portal_mail_outbox o JOIN portal_order_mail_retries r ON r.outbox_id=o.id
@@ -23,6 +24,7 @@ const mailAttentionRows = `WITH failing AS (
  JOIN portal_order_mail_retries r ON r.pace_withdrawal_id=w.id
  WHERE r.failed_attempts>=3 AND NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=w.change_id AND d.kind='withdrawal')
  UNION SELECT order_id,'invoice' FROM portal_invoice_mails WHERE state='queued' AND failed_attempts>=3
+ UNION SELECT order_id,'invoice-file' FROM portal_invoice_mails WHERE state='sent' AND last_failure LIKE 'invoice retrieval: file %' AND updated_at>statement_timestamp()-interval '7 days'
 ), listed AS (
  SELECT o.request_id,o.placed_at AS since,f.kind FROM failing f JOIN portal_orders o ON o.id=f.order_id
  UNION ALL SELECT request_id,queued_at,'offer' FROM portal_offer_mails WHERE state='queued' AND failed_attempts>=3
