@@ -21,6 +21,16 @@ It points to the private handbook.
 - Show a working example or a public project that the maintainer has approved. Test it with made-up data.
 - Estimates, calculations and customer details stay in the private business records.
 
+## Verify the public offers after a release
+
+After rollout, find the signed release's immutable image in the `business-site-runtime-publication`
+receipt. Use it to [check the public offer pages](../web/README.md#verification-and-publication)
+in both languages.
+
+On the issue tracking the rollout, record the publication run link, the deployed version and whether
+the check passed, failed or stayed pending. If it stayed pending, repeat it when the expected image
+is serving on every replica.
+
 ## When a release gets stuck
 
 **Before enabling automatic releases**, review everything since the last stable version.
