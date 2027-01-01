@@ -439,6 +439,15 @@ var projectDeclineEmailsSchema string
 //go:embed customer-repositories.sql
 var customerRepositoriesSchema string
 
+//go:embed proposal-decline-reasons.sql
+var proposalDeclineReasonsSchema string
+
+//go:embed account-expiry.sql
+var accountExpirySchema string
+
+//go:embed approved-delivery-record.sql
+var approvedDeliveryRecordSchema string
+
 //go:embed repository-check-days.sql
 var repositoryCheckDaysSchema string
 
@@ -838,6 +847,7 @@ var runtimeGrants = []string{
 	"SELECT,INSERT ON portal_earlier_order_ends,portal_earlier_card_cancellations",
 	"SELECT,INSERT ON portal_operator_audit,portal_customer_deletions",
 	"UPDATE(confirmed_at) ON portal_customer_deletions",
+	"SELECT,INSERT,UPDATE ON portal_account_expiry_warnings,portal_account_expiry_receipts",
 	"SELECT,INSERT ON portal_workspace_invitation_notices,portal_workspace_invitation_deliveries",
 	"UPDATE(last_attempt_at,attempt_count,submission_unconfirmed) ON portal_workspace_invitation_notices",
 	"UPDATE(operator_retry) ON portal_workspace_invitation_notices",
@@ -858,6 +868,7 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz)",
 	"EXECUTE ON FUNCTION " + maintenanceCalls,
 	"EXECUTE ON FUNCTION " + workQueueCalls,
+	"EXECUTE ON FUNCTION " + approvedDeliveryRecordFunction,
 	"EXECUTE ON FUNCTION " + deliveryCalls,
 	"EXECUTE ON FUNCTION " + questionCalls,
 	"SELECT,INSERT,UPDATE ON portal_work_notices",
@@ -896,7 +907,7 @@ var runtimeGrants = []string{
 
 // managedTables are every relation the migrations own. Granting first revokes
 // the migration role's earlier grants on all of them, so re-runs converge.
-const managedTables = "portal_schema_version,portal_repository_check_days,portal_repository_connections,portal_repository_messages,portal_customer_introductions,portal_application_details,portal_website_photos,portal_website_materials,portal_website_materials_completions,portal_hosted_websites,portal_hosted_domains,portal_news_posts,portal_news_sites,portal_asked_kinds,portal_project_progress_notes,portal_project_progress_answers,portal_code_downloads,portal_code_snapshots,portal_code_mails,portal_project_content_inventory,portal_progress_mails,portal_feedback_follow_ups,portal_hosting_notice_follow_ups,portal_returned_emails,portal_sign_up_requests,portal_offer_mails,portal_operator_mails,portal_pace_releases,portal_login_attempts,portal_invitations,portal_memberships,portal_membership_transitions,portal_sessions,portal_contacts,portal_requests,portal_request_revisions,portal_agent_offer_drafts,portal_project_progress,portal_proposals,portal_proposal_visibility,portal_proposal_reviews,portal_proposal_acceptances,portal_proposal_declines,portal_invoices,portal_credit_transfers,portal_credit_revisions,portal_work_approvals,portal_work_revocations,portal_work_current,portal_orders,portal_order_charges,portal_numina_contacts,portal_card_checkouts,portal_card_checkout_preparations,portal_stripe_events,portal_order_ends,portal_card_cancellations,portal_earlier_order_ends,portal_earlier_card_cancellations,portal_charge_reversals,portal_card_money,portal_card_refund_observations,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_order_mail_retries,portal_invoice_mails,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals,portal_operator_audit,portal_workspaces,portal_internal_funding_workspaces,portal_preview_receipts,portal_workspace_settings,portal_service_fulfillments,portal_service_consumers,portal_appointment_reservations,portal_appointment_revisions,portal_appointment_introductions,portal_appointment_introduction_cancellations,portal_appointment_calendar_intents,portal_work_queue_revision,portal_appointment_calendar_observations,portal_customer_account_closures,portal_work_lease_slot,portal_work_leases,portal_work_targets,portal_work_events,portal_appointment_calendar_attempts,portal_appointment_calendar_removals,portal_hosting_entitlements,portal_hosting_period_revisions,portal_hosting_period_heads,portal_maintenance_authorizations,portal_maintenance_revocations,portal_workspace_invitation_notices,portal_workspace_invitation_deliveries,portal_customer_deletions,portal_project_handoffs,portal_project_feedback,portal_review_invitation_opt_outs,portal_review_invitation_queue,portal_issue_reports,portal_company_stripe_checkout_intents,portal_company_stripe_checkouts,portal_company_stripe_invoices,portal_pace_changes,portal_pace_agreements,portal_pace_withdrawals,portal_pace_mail_deliveries,portal_pace_notice_receipts,portal_card_pace_intents,portal_card_pace_applications,portal_order_pace_choices,portal_card_pace_reversions,portal_card_pace_reversion_applications,portal_hosting_notice_receipts,portal_hosting_notice_decisions,portal_hosting_notice_outcomes,portal_hosting_notice_statements"
+const managedTables = "portal_schema_version,portal_repository_check_days,portal_account_expiry_warnings,portal_account_expiry_receipts,portal_repository_connections,portal_repository_messages,portal_customer_introductions,portal_application_details,portal_website_photos,portal_website_materials,portal_website_materials_completions,portal_hosted_websites,portal_hosted_domains,portal_news_posts,portal_news_sites,portal_asked_kinds,portal_project_progress_notes,portal_project_progress_answers,portal_code_downloads,portal_code_snapshots,portal_code_mails,portal_project_content_inventory,portal_progress_mails,portal_feedback_follow_ups,portal_hosting_notice_follow_ups,portal_returned_emails,portal_sign_up_requests,portal_offer_mails,portal_operator_mails,portal_pace_releases,portal_login_attempts,portal_invitations,portal_memberships,portal_membership_transitions,portal_sessions,portal_contacts,portal_requests,portal_request_revisions,portal_agent_offer_drafts,portal_project_progress,portal_proposals,portal_proposal_visibility,portal_proposal_reviews,portal_proposal_acceptances,portal_proposal_declines,portal_invoices,portal_credit_transfers,portal_credit_revisions,portal_work_approvals,portal_work_revocations,portal_work_current,portal_orders,portal_order_charges,portal_numina_contacts,portal_card_checkouts,portal_card_checkout_preparations,portal_stripe_events,portal_order_ends,portal_card_cancellations,portal_earlier_order_ends,portal_earlier_card_cancellations,portal_charge_reversals,portal_card_money,portal_card_refund_observations,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_order_mail_retries,portal_invoice_mails,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals,portal_operator_audit,portal_workspaces,portal_internal_funding_workspaces,portal_preview_receipts,portal_workspace_settings,portal_service_fulfillments,portal_service_consumers,portal_appointment_reservations,portal_appointment_revisions,portal_appointment_introductions,portal_appointment_introduction_cancellations,portal_appointment_calendar_intents,portal_work_queue_revision,portal_appointment_calendar_observations,portal_customer_account_closures,portal_work_lease_slot,portal_work_leases,portal_work_targets,portal_work_events,portal_appointment_calendar_attempts,portal_appointment_calendar_removals,portal_hosting_entitlements,portal_hosting_period_revisions,portal_hosting_period_heads,portal_maintenance_authorizations,portal_maintenance_revocations,portal_workspace_invitation_notices,portal_workspace_invitation_deliveries,portal_customer_deletions,portal_project_handoffs,portal_project_feedback,portal_review_invitation_opt_outs,portal_review_invitation_queue,portal_issue_reports,portal_company_stripe_checkout_intents,portal_company_stripe_checkouts,portal_company_stripe_invoices,portal_pace_changes,portal_pace_agreements,portal_pace_withdrawals,portal_pace_mail_deliveries,portal_pace_notice_receipts,portal_card_pace_intents,portal_card_pace_applications,portal_order_pace_choices,portal_card_pace_reversions,portal_card_pace_reversion_applications,portal_hosting_notice_receipts,portal_hosting_notice_decisions,portal_hosting_notice_outcomes,portal_hosting_notice_statements"
 
 // maintenanceCalls are the included-task and customer hosting functions the web
 // role executes. Each one checks the caller's own membership itself.
@@ -911,6 +922,8 @@ var maintenanceFunctions = []string{
 // workQueueCalls are the client-work queue's functions that the web role executes. They
 // are the only writers of a lease or a work event.
 const workQueueCalls = "public.portal_work_candidates(text[]),public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint),public.portal_renew_work(text,bigint,text,bigint,text,bigint),public.portal_release_work(text,bigint,text,bigint,text,text,text),public.portal_current_work(text),public.portal_work_time(text),public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)"
+
+const approvedDeliveryRecordFunction = "public.portal_approved_delivery_record(text,bigint)"
 
 const workReadyReleaseFunction = "public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint)"
 
@@ -1086,7 +1099,8 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration(), technicalHoldTimingMigration(), customerIntroductionsSchema, projectDeclineEmailsSchema, customerRepositoriesSchema, repositoryCheckDaysSchema)
+	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration(),
+		technicalHoldTimingMigration(), customerIntroductionsSchema, projectDeclineEmailsSchema, customerRepositoriesSchema, proposalDeclineReasonsSchema, accountExpirySchema, approvedDeliveryRecordSchema, repositoryCheckDaysSchema)
 }
 
 // SuggestionVersionsReady checks that suggestions follow the version that shows customers their stored content.
@@ -1196,7 +1210,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_guard_hosting_period_operator() FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + maintenanceCalls + "," + strings.Join(maintenanceFunctions, ",") + " FROM " + grantee,
-		"REVOKE ALL ON FUNCTION " + workQueueCalls + "," + strings.Join(ownerOnlyFunctions, ",") + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + workQueueCalls + "," + approvedDeliveryRecordFunction + "," + strings.Join(ownerOnlyFunctions, ",") + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceFundedTimeFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + workReadyReleaseFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectHandoffFunctions + " FROM " + grantee,

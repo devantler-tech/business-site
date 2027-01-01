@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -21,6 +22,7 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/mattermost"
 	"github.com/devantler-tech/business-site/server/internal/repository"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
 )
@@ -33,6 +35,8 @@ var linkOutput = flag.String("portal-link-output", "", "new private output in th
 type linkPage struct {
 	uri, markup string
 }
+
+const linkPostID = "abcdefghijklmnopqrstuvwxyz"
 
 func TestPortalLinkPreprocessor(t *testing.T) {
 	if *linkSource != "" || *linkOutput != "" {
@@ -54,7 +58,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 52, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8, "hosting-intake.html": 6, "existing-project.html": 4, "repositories.html": 6} {
+	for name, want := range map[string]int{"portal.html": 24, "chat.html": 8, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 52, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8, "hosting-intake.html": 6, "existing-project.html": 4, "repositories.html": 8} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -80,6 +84,14 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 func TestPortalLinkRejections(t *testing.T) {
 	for name, body := range map[string]string{
 		"invalid report":                `<a href="/portal/operator/reports?report=invalid">Report</a>`,
+		"unknown announcement":          `<a href="/portal/announcements#post-other">News</a>`,
+		"invalid announcement cursor":   `<a href="/portal/announcements?before=unknown">Older</a>`,
+		"misplaced call":                `<a href="/portal/contact?call=1">Call</a>`,
+		"invalid call":                  `<a href="/portal/chat?call=9#message">Call</a>`,
+		"invalid repository":            `<a href="/portal/repositories?disconnect=none#confirm-disconnect">Disconnect</a>`,
+		"misplaced disconnection":       `<a href="/portal/contact?disconnect=31#confirm-disconnect">Disconnect</a>`,
+		"invalid chat anchor":           `<a href="/portal/chat?call=1#other">Call</a>`,
+		"forward by GET":                `<a href="/portal/announcements/forward">Forward</a>`,
 		"misplaced report":              `<a href="/portal/contact?report=ABCDEFGHIJKLMNOPQRSTUVWXYZ">Report</a>`,
 		"invalid report cursor":         `<a href="/portal/operator/reports?after=invalid">Next reports</a>`,
 		"unknown route":                 `<a href="/portal/unknown">Unknown</a>`,
@@ -375,6 +387,32 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 			return nil
 		}
 		switch name {
+		case "chat.html":
+			for _, state := range []string{"invited", "reply", "latest", "older"} {
+				path, kind := chatPath, "chat"
+				if state == "latest" || state == "older" {
+					path, kind = announcementsPath, "announcements"
+				}
+				if err := add(path, func(w *httptest.ResponseRecorder, r *http.Request) error {
+					page := chatView{pageData: b.data(r, kind, "fictional-client", "fictional-csrf"), Binding: "workspace"}
+					page.ClientTasks = clientTaskNavigation{Area: kind, ChatBinding: "workspace", Appointments: true}
+					if kind == "chat" {
+						page.ClientTasks.Banners = []announcementBanner{{ID: linkPostID, Text: "News", Dismiss: "fixture"}}
+						page.Messages = []mattermost.Message{{Text: "Call", Invite: true}, {Text: "Confirmed", Booking: "fixture"}}
+						page.AppointmentBookingEnabled = state == "invited"
+					} else {
+						page.Announcements = []mattermost.Message{{ID: linkPostID, Text: "News", Journal: "https://devantler.tech/blog/autonomous-oss-with-github-agentic-workflows/"}}
+						if state == "latest" {
+							page.CanForward, page.Older = true, linkPostID
+						} else {
+							page.Before = linkPostID
+						}
+					}
+					return templates.ExecuteTemplate(w, name, page)
+				}); err != nil {
+					return nil, err
+				}
+			}
 		case "sign-up.html":
 			for _, view := range []signUpPage{
 				{},
@@ -708,7 +746,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				}
 			}
 		case "repositories.html":
-			for _, state := range []string{"start", "connected", "choose"} {
+			for _, state := range []string{"start", "connected", "disconnect", "choose"} {
 				path := repositoriesPath
 				if state == "choose" {
 					path = chooseRepositoryPath
@@ -716,8 +754,11 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 				if err := add(path, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					page := b.repositoriesFrame(r, "fictional-csrf")
 					switch state {
-					case "connected":
+					case "connected", "disconnect":
 						page.Connected = []connectedRepository{{ID: 31, Name: "example/shop"}, {ID: 32}}
+						if state == "disconnect" {
+							page.Disconnecting = 31
+						}
 					case "choose":
 						page.Choosing = true
 						page.Choices = []repository.Choice{{Connection: repository.Connection{ID: 31}, FullName: "example/shop", Private: true}}
@@ -1006,8 +1047,12 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 	}
 	requestURL := *target
 	if target.Fragment != "" {
-		if method != http.MethodGet || pagePath != "/portal/operator/audit" || target.Path != pagePath ||
-			target.Fragment != "audit-events" || target.RawFragment != "" || ids[target.Fragment] == nil {
+		audit := pagePath == "/portal/operator/audit" && target.Path == pagePath &&
+			target.Fragment == "audit-events" && ids[target.Fragment] != nil
+		call := target.Path == chatPath && target.Fragment == "message" && target.Query().Get("call") == "1"
+		post := target.Path == announcementsPath && target.Fragment == "post-"+linkPostID
+		disconnect := target.Path == repositoriesPath && target.Fragment == "confirm-disconnect" && target.Query().Has("disconnect")
+		if method != http.MethodGet || target.RawFragment != "" || (!audit && !call && !post && !disconnect) {
 			return errors.New("invalid private fragment target")
 		}
 		// The browser uses this heading locally and sends only the route and query.
@@ -1064,6 +1109,14 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 		case "code":
 			if pattern != "GET "+signUpConfirmPath || !opaqueRequestID.MatchString(values[0]) {
 				return errors.New("invalid target confirmation code")
+			}
+		case "call":
+			if pattern != "GET "+chatPath || values[0] != "1" || target.Fragment != "message" {
+				return errors.New("invalid call invitation")
+			}
+		case "disconnect":
+			if id, err := strconv.ParseInt(values[0], 10, 64); err != nil || id < 1 || pattern != "GET "+repositoriesPath || target.Fragment != "confirm-disconnect" {
+				return errors.New("invalid repository to disconnect")
 			}
 		case "cursor":
 			_, valid := parseTriageCursor(values[0])
@@ -1164,6 +1217,9 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 			}
 			fallthrough
 		case "actor", "outcome", "from", "to", "before", "by", "activity":
+			if key == "before" && pattern == "GET "+announcementsPath && values[0] == linkPostID {
+				continue
+			}
 			if pattern != "GET /portal/operator/audit" {
 				return errors.New("invalid audit search target")
 			}

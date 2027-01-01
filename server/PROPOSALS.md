@@ -207,6 +207,18 @@ Privacy/retention and real consumer/legal review remain launch conditions under
 issues #19/#21 and monorepo#3936/#3939. Included hosting maintenance cannot be forced into
 a new feature purchase. Synthetic database/browser proof is not customer activation.
 
+### Optional decline feedback
+
+The independently default-off `portal-proposal-decline-feedback` gate uses
+`PORTAL_PROPOSAL_DECLINE_FEEDBACK_FLAG`. It enables the optional question in the
+customer's decline form and lets human operators see saved reasons on request
+details and counts from the last 12 months in the inbox.
+
+Customers can decline without an answer. While feedback is off, a listed answer
+sent from an older form is discarded and the decline still takes effect.
+The original customer can still download their saved reason in the private
+decline receipt. Deleting a decline also deletes its reason.
+
 ### Operator acceptance view
 
 The same acceptance gate additionally exposes bounded receipts on the existing

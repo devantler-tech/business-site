@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -304,8 +305,16 @@ func (b *browser) triageDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, correction *offerCorrection) {
-	p := b.principal(r.Context())
-	if err := b.foundation.triageOperator(r.Context(), p); err != nil {
+	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
+	defer cancel()
+	if !current || !b.foundation.triageReady(ctx) {
+		b.triageError(w, r, ErrDenied)
+		return
+	}
+	r = r.WithContext(ctx)
+	p := snapshot.original.principal
+	workspace, err := b.foundation.triageMembership(ctx, p)
+	if err != nil {
 		b.triageError(w, r, err)
 		return
 	}
@@ -353,7 +362,13 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
 	includedEnabled := id != "" && b.foundation.includedTasksReady(r.Context())
 	hostingEnabled := id != "" && b.foundation.hostingCoverageReady(r.Context())
+	takeoverEnabled := proposalsEnabled && b.foundation.hostingIntakeReady(r.Context())
 	filter.Search = strings.TrimSpace(filter.Search)
+	unfiltered := !filter.ClosedOnly && filter.Search == "" && filter.OfferFilter == ""
+	inboxDeclineFeedback := id == "" && unfiltered && filter.Cursor == ""
+	declineFeedbackEnabled := !b.agentView && p.viewer == nil &&
+		(acceptanceEnabled || inboxDeclineFeedback && b.foundation.acceptanceReady(ctx)) &&
+		b.foundation.proposalDeclineFeedbackReady(ctx)
 	filterDeliveryReview := id == "" && filter.OfferFilter == deliveryReviewFilter
 	var rows []projectRequest
 	if filterDeliveryReview {
@@ -423,7 +438,6 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		}
 	}
 	// Search results and filtered lists stay a list only.
-	unfiltered := !filter.ClosedOnly && filter.Search == "" && filter.OfferFilter == ""
 	if id != "" || unfiltered {
 		if page.AskedKinds, err = b.foundation.readAskedKinds(r.Context(), p); err != nil {
 			b.triageError(w, r, err)
@@ -483,6 +497,15 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 				if running, ok := runningApplicationProposal(rows[0], rows[0].offerLanguage(page.Lang), b.foundation.usesPaceOffer()); ok {
 					page.Running = &running
 					page.LanguageURL += "&draft=running#offer-editor-title"
+				}
+			}
+			if page.GeneratedOK && takeoverEnabled {
+				page.TakeoverSizes = takeoverChoices(page.Lang)
+				if id, ok := strings.CutPrefix(q.Get("draft"), "takeover-"); ok {
+					if draft, ok := takeoverProposal(rows[0], id, rows[0].offerLanguage(page.Lang), b.foundation.usesPaceOffer()); ok {
+						page.TakeoverSize, page.Takeover = id, &draft
+						page.LanguageURL += "&draft=takeover-" + id + "#offer-editor-title"
+					}
 				}
 			}
 			if rows[0].Closed == nil && page.CanEditOffer() {
@@ -603,15 +626,43 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 		}
 	}
 	domainEnabled := page.Order != nil && p.viewer == nil && b.foundation.hostedDomainReady(r.Context())
+	if declineFeedbackEnabled && (page.AcceptanceEnabled || inboxDeclineFeedback) {
+		if err := b.foundation.loadProposalDeclineFeedback(ctx, p, &page, id); err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+	}
 	if hostingEnabled || domainEnabled || page.Progress.Website != nil || len(page.WebsiteAlerts) > 0 ||
 		len(page.Deliveries) > 0 || len(page.Questions.Rows) > 0 || len(page.InboxStops) > 0 || page.Suggestions.Visible() || page.Applications.Choices ||
 		page.Detail && b.foundation.canAnswerWork(p) && b.foundation.workQueueReady(r.Context()) {
-		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled)
+		b.showHostingReview(w, r, id, page, hostingEnabled, domainEnabled, snapshot, workspace)
+		return
+	}
+	b.writeTriagePage(w, r, page, snapshot, workspace)
+}
+
+func (b *browser) writeTriagePage(w http.ResponseWriter, r *http.Request, page triagePageData, snapshot durableResponseSnapshot, workspace string) {
+	ctx := r.Context()
+	checkAcceptance := page.AcceptanceEnabled || page.DeclineFeedback
+	if page.DeclineFeedback && !b.foundation.proposalDeclineFeedbackReady(ctx) {
+		page.DeclineFeedback = false
+		page.DeclineReasons = nil
+		page.DeclineCounts = nil
+	}
+	var body bytes.Buffer
+	if err := b.templates().ExecuteTemplate(&body, "triage.html", page); err != nil {
+		b.triageError(w, r, err)
+		return
+	}
+	if (checkAcceptance && !b.foundation.acceptanceReady(ctx)) || !b.foundation.triageReady(ctx) ||
+		(page.DeclineFeedback && !b.foundation.proposalDeclineFeedbackReady(ctx)) ||
+		!b.durableSnapshotAllowed(ctx, snapshot, workspace, "operator", b.foundation.pool) {
+		b.triageError(w, r, ErrDenied)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(page.responseStatus())
-	_ = b.templates().ExecuteTemplate(w, "triage.html", page)
+	_, _ = w.Write(body.Bytes())
 }
 
 func (s *Foundation) inboxDeliveryReviewReady(ctx context.Context) bool {
@@ -796,6 +847,9 @@ type triagePageData struct {
 	Applications      applicationAttention // on the request list
 	AskedKinds        []askedKindCount
 	QuestionKey       string // counts one question once
+	DeclineFeedback   bool
+	DeclineReasons    map[int32]string
+	DeclineCounts     []proposalDeclineCount
 
 	Progress             projectProgressPage
 	HostedDomain         *hostedDomain // nil when the operator cannot set a domain
@@ -817,6 +871,9 @@ type triagePageData struct {
 	AgentDraft           *projectProposal
 	UseAgentDraft        bool
 	Running              *projectProposal // the draft for an application that already runs
+	TakeoverSizes        []takeoverChoice // offered while customers can hand in a project they have
+	TakeoverSize         string
+	Takeover             *projectProposal // the draft for taking over a project of that size
 	OfferCorrection      *offerCorrection
 	ExpectedVersion      int
 	ReviewVersion        int

@@ -6,8 +6,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/devantler-tech/business-site/server/internal/customerapp"
 	"github.com/devantler-tech/business-site/server/internal/repository"
 )
+
+// The daily check does nothing with an App that does not fit, so the real one must.
+var _ repositoryCheckApp = (*customerapp.App)(nil)
 
 type repositoryCheckFixture struct {
 	*fakeRepositories

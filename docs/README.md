@@ -38,6 +38,12 @@ Let queued and running releases finish before starting maintenance.
 or remove it to resume. Leave the publication switch enabled so that existing tags can finish.
 No new push is needed. The schedule checks every ten minutes. GitHub can delay or miss a check.
 
+- **Website release waiting for Platform.** With `RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true`,
+  the scheduled run shows this step after a signed, unreleased `main` commit passes push CI and
+  the Platform queue is occupied or a production run is active. The run identifies the commit and
+  the step records when the wait was observed. Use the latest scheduled run for the current
+  unreleased commit and disregard a wait older than 20 minutes. The release still goes through
+  the usual admission checks. Leave the variable unset to keep the signal off.
 - **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits for the
   newest commit on `main` to pass push CI. Check for a failed or cancelled run and fix the
   cause. The next good commit can ship. A long pause can outlast the 90-day CI archive.
@@ -49,6 +55,11 @@ No new push is needed. The schedule checks every ten minutes. GitHub can delay o
   when main advances. A missing published version fails the result check. The next
   eligible start checks the unreleased range, time and CI again. If a tag exists,
   check the GitHub release and publication receipt before taking manual action.
+- **The Checkout job failed in CI on `main`.** After a portal change, CI orders by invoice on
+  the image it just signed, on an isolated network with made-up customers. A failed order
+  makes that run red, so nothing is released. Read the failed browser step and fix the
+  fault. If it was not a fault of the portal, run all jobs again: a new attempt needs its
+  own publication receipt. The job summary says how long the walk took.
 - **The site is unchanged after 15 minutes.** Check the publication receipt in
   `publish-runtime.yaml`. If publication failed, inspect the failed job before retrying it.
   With a good receipt, check delivery on the platform. Avoid creating another release.
@@ -424,7 +435,7 @@ falls on another day. A `draft: true` post is never built. The post's text is pu
 repository from the day it is pushed. Leave `visibleFrom` in place afterwards: a
 build made after the time simply includes the post. The front page's availability line follows
 `openForProjectsFrom` in `src/data/schedule.mjs` in the same way, and the introductory offer leaves
-the prices and answers at `launchOfferEnds`. The free website check appears at `websiteCheckFrom`, the page for coaches and therapists at `coachPageFrom`, and the answers about cost on the pages about web apps and integrations at `serviceAnswersFrom`. The terms keep it, because they state its last day and
+the prices and answers at `launchOfferEnds`. The free website check appears at `websiteCheckFrom`, the page for coaches and therapists at `coachPageFrom`, the answers about cost on the pages about web apps and integrations at `serviceAnswersFrom`, and the prices without VAT at `netPricesFrom`. The terms keep it, because they state its last day and
 orders placed before then still count. To see a later version locally, build with `PUBLIC_SITE_AT` set to a time.
 
 Before CI accepts the package, it checks every post that is still hidden. No page, file name, feed or

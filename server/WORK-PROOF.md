@@ -29,6 +29,61 @@ and promises. Never forward a worker note, branch name, pull request title,
 customer input or HTML as the message. Keep the signer separate from
 untrusted builds and do not give it portal write access.
 
+## Make a receipt
+
+`cmd/delivery-signer` makes the receipt. A protected workflow still needs to
+run it with its own signing key.
+
+`PORTAL_DELIVERY_RECORD_PROJECTS` is the operator's project policy, as a JSON
+array of records with `repository`, `origin`, `workerLogin`, `reviewers`,
+`checks`, `rollout` and `deployer`. Each check names `name` and `app`. The
+operator reviews the proposed page, required and removed text, and both
+summaries on the work approval form. Recording the approval saves an immutable
+copy of that text and the project policy. Leaving the fields empty keeps the
+ordinary operator approval and closure paths available.
+
+`PORTAL_APPROVED_DELIVERY_RECORD_FLAG` enables the optional form and read
+route. The route requires a separate registered machine identity whose only
+grant is `delivery.record.read`. It serves `GET /operator/api/work/v1/delivery-record`
+with `worker`, `item`, `fence`, `event` and `pull` for the active lease. The
+worker value is the actor digest, and the protected workflow supplies the pull
+request number. The portal reads the original approval for that exact lease.
+
+It reads one [approved record](internal/delivery/signer.go) as JSON from
+standard input. The record holds the lease, the pull request, the accounts and
+checks that count, the address, and the words a visitor must and must not see.
+It holds no results: the program refuses a record that claims one.
+
+```sh
+DELIVERY_SIGNING_KEY=… GITHUB_TOKEN=… delivery-signer < record.json
+DELIVERY_SIGNING_KEY=… delivery-signer public-key # for PORTAL_WORK_PROOF_KEY
+```
+
+The key is an Ed25519 seed as 64 hex digits. The token needs read access to the
+customer's repository only. The program prints a receipt when it has seen all of
+this itself:
+
+- the pull request is merged to the default branch, by another account than the worker's;
+- each commit is signed and by the worker's account, so no reviewer wrote part of it;
+- a named reviewer's last decision approves exactly the last commit;
+- each required check passed there, reported by the named app. When other work
+  landed in between, the checks passed on the combined result as well;
+- the release system reports, as a status on the landed commit, that production
+  runs it and is healthy;
+- the live page shows the agreed words and not the old ones;
+- that status is still the newest one after the page was read.
+
+Flux can post that status by itself: a [`github` provider](https://fluxcd.io/flux/components/notification/providers/#git-commit-status-updates)
+reports each healthy rollout on the commit it was built from. A project needs one
+release for each merged change, because a commit that shares a release with a later
+one gets no status. The status is not taken back when an older version returns, so
+the words on the live page decide what visitors get.
+
+Anything else gives an error that names the missing evidence, and the work stays
+open. The page is read as text. It can't prove that a style sheet leaves the words
+visible, so choose another way to accept a change in looks. A Pace suggestion has a
+receipt of its own and is refused here.
+
 ## Receipt format
 
 Send the unmodified receipt as the optional `proof` string on
@@ -40,7 +95,7 @@ The local adapter advertises this input on `work_release` only with
 The receipt is `body.signature`. Both segments use URL-safe Base64 without padding.
 Sign the ASCII bytes of `portal-delivery-v1.` followed by the encoded body.
 The decoded body must match Go's compact `encoding/json.Marshal` of
-[`workReceipt`](internal/identity/work_proof.go), with all fields present in
+[`Receipt`](internal/workerapi/receipt.go), with all fields present in
 declaration order. The proof may contain up to 6,144 bytes within the
 existing 8,192-byte request limit.
 

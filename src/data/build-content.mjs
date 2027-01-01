@@ -69,8 +69,10 @@ async function sharingImage(file) {
 }
 const attributes = values => Object.entries(values).map(([name,value]) => ` ${name}="${e(value)}"`).join("");
 const dateLabel = (date, locale) => new Intl.DateTimeFormat(locale, {year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(date));
-function social(post, structured, preview) {
-  const values = {"og:title":post.title,"og:url":post.href,"og:locale":isDanish(post.href) ? "da_DK" : "en","og:description":post.description,"og:site_name":"Devantler Tech",
+function social(post, structured, preview, alternateLocale) {
+  const values = {"og:title":post.title,"og:url":post.href,"og:locale":isDanish(post.href) ? "da_DK" : "en",
+    ...(alternateLocale ? {"og:locale:alternate":alternateLocale} : {}),
+    "og:description":post.description,"og:site_name":"Devantler Tech",
     "og:image":preview.src,"og:image:width":String(preview.width),"og:image:height":String(preview.height),"og:image:alt":preview.alt,"og:type":"website"};
   return `<title>${e(post.title)} | Devantler Tech</title><meta name="description" content="${e(post.description)}"><link rel="canonical" href="${e(post.href)}">` +
     Object.entries(values).map(([property,content])=>`<meta property="${property}" content="${e(content)}">`).join("") +
@@ -90,10 +92,13 @@ export async function buildContent() {
   mkdirSync(output,{recursive:true});
   imageCache.clear();
   const posts = readJournal();
+  const translations = danishPosts();
+  const danishPaths = new Set(translations.map(post => new URL(post.href).pathname));
   const bodies = new Map();
-  for (const post of [...posts, ...danishPosts()]) {
+  for (const post of [...posts, ...translations]) {
     const locale = isDanish(post.href) ? "da" : "en";
     const path = new URL(post.href).pathname;
+    const alternateLocale = locale === "da" ? "en_GB" : danishPaths.has(`/da${path}`) ? "da_DK" : undefined;
     const sourcePath = articleSource(path);
     const file = new URL(sourcePath,root);
     const {frontmatter,content} = parseFrontmatter(input(file).toString());
@@ -119,7 +124,7 @@ export async function buildContent() {
     // A scheduled post is written before it is published, so its first date is the publication date.
     const committed = committedContentDate(sourcePath);
     const updated = committed < post.date ? post.date : committed;
-    write(`${path}index.html`,`<!doctype html><html lang="${locale}"><head>${social(post,structured,preview)}</head><body><div class="sl-markdown-content">${body}</div><time datetime="${updated}">${dateLabel(updated,locale)}</time></body></html>`);
+    write(`${path}index.html`,`<!doctype html><html lang="${locale}"><head>${social(post,structured,preview,alternateLocale)}</head><body><div class="sl-markdown-content">${body}</div><time datetime="${updated}">${dateLabel(updated,locale)}</time></body></html>`);
   }
   const xml = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:fh="http://purl.org/syndication/history/1.0"><channel><title>Devantler Tech | ${e(journalConfig.title)}</title><description>${e(journalDescription)}</description><link>https://devantler.tech/</link><language>en</language><fh:complete/><atom:link rel="self" href="https://devantler.tech/blog/rss.xml"/>`+
     posts.map(post=>`<item><title>${e(post.title)}</title><link>${post.href}</link><guid isPermaLink="true">${post.href}</guid><description>${e(post.description)}</description><pubDate>${new Date(post.date).toUTCString()}</pubDate><content:encoded>${e(bodies.get(new URL(post.href).pathname))}</content:encoded>${post.tags.map(tag=>`<category>${e(tag.label)}</category>`).join("")}</item>`).join("")+"</channel></rss>";
@@ -133,7 +138,7 @@ export async function buildContent() {
   await captureReadingReference();
   captureJournalFeedReference();
   capturePublicDiscoveryReference();
-  console.log(`Compiled ${posts.length} complete articles and ${danishPosts().length} Danish versions for Svelte.`);
+  console.log(`Compiled ${posts.length} complete articles and ${translations.length} Danish versions for Svelte.`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await buildContent();

@@ -20,6 +20,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/delivery"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -115,6 +116,10 @@ func (b *Broker) verifiedToken(ctx context.Context, raw, nonce string) (*oidc.ID
 
 // Foundation has no in-memory identity/entitlement authority. New defaults off.
 type Foundation struct {
+	chat                  workspaceChat
+	chatWake              chan chatTurn
+	chatClassify          func(context.Context, string, string) (chatVerdict, error)
+	recentForwards        sync.Map // per-replica double-submit protection for announcement mail
 	pool                  *pgxpool.Pool
 	broker                *Broker
 	flags                 *openfeature.Client
@@ -169,6 +174,8 @@ type Foundation struct {
 	// agents is immutable policy and a distinct verifier, installed at startup.
 	agents  *agentAccess
 	workers *workerAccess
+	// The operator's evidence sources are fixed before requests are served.
+	deliveryProjects map[string]delivery.ProjectPolicy
 	// Introductory booking requires an explicitly configured private calendar.
 	introBooking  *appointmentHoldPolicy
 	introCalendar appointmentCalendarProvider

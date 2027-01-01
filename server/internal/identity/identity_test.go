@@ -312,6 +312,7 @@ GRANT INSERT(session_id,order_id,purpose,attempt,checkout_url,expires_at,state),
 GRANT SELECT,INSERT ON portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_card_money,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals TO portal_runtime;
 GRANT SELECT,INSERT ON portal_operator_audit,portal_customer_deletions TO portal_runtime;
 GRANT UPDATE(confirmed_at) ON portal_customer_deletions TO portal_runtime;
+GRANT SELECT,INSERT,UPDATE ON portal_account_expiry_warnings,portal_account_expiry_receipts TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspace_invitation_notices,portal_workspace_invitation_deliveries TO portal_runtime;
 GRANT UPDATE(last_attempt_at,attempt_count,submission_unconfirmed,operator_retry) ON portal_workspace_invitation_notices TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspaces TO portal_runtime;
@@ -332,7 +333,7 @@ GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_coverage(text,text,text
 GRANT EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer),public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text),public.portal_revoke_maintenance(text,text,text,uuid,text),public.portal_client_hosting_periods(text,text,text,uuid,integer),public.portal_client_maintenance_authorizations(text,text,text,uuid,integer) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_work_candidates(text[]),public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint),public.portal_renew_work(text,bigint,text,bigint,text,bigint),public.portal_release_work(text,bigint,text,bigint,text,text,text),public.portal_current_work(text),public.portal_work_time(text),public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text) TO portal_runtime;
-GRANT EXECUTE ON FUNCTION `+deliveryCalls+","+questionCalls+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+deliveryCalls+","+questionCalls+","+approvedDeliveryRecordFunction+` TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE ON portal_work_notices TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) TO portal_runtime;

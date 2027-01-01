@@ -146,14 +146,15 @@ test('the final required check rejects absent or unsuccessful main publication',
   assert.ok(guard, 'A skipped publisher must not pass the main-push required check.');
   assert.equal(guard.if.replace(/\s+/g, ' ').trim(), mainPushCondition);
   assert.equal(guard.env.PUBLICATION_RESULT, '${{ needs.publish-container.result }}');
+  assert.equal(guard.env.CHECKOUT_RESULT, '${{ needs.checkout-walk.result }}');
   assert.ok(guard['continue-on-error'] == null || guard['continue-on-error'] === false);
-  for (const result of ['success', 'failure', 'skipped', 'cancelled', '']) for (const attempt of ['2', '1', '']) {
+  for (const result of ['success', 'failure', 'skipped', 'cancelled', '']) for (const attempt of ['2', '1', '']) for (const checkout of ['success', 'failure', 'skipped', '']) {
     const execution = spawnSync('bash', ['-e', '-c', guard.run], {
-      env: { PATH: process.env.PATH, PUBLICATION_RESULT: result, PUBLISHED_ATTEMPT: attempt, GITHUB_RUN_ATTEMPT: '2' },
+      env: { PATH: process.env.PATH, PUBLICATION_RESULT: result, CHECKOUT_RESULT: checkout, PUBLISHED_ATTEMPT: attempt, GITHUB_RUN_ATTEMPT: '2' },
       timeout: 5000, encoding: 'utf8',
     });
     assert.equal(execution.error, undefined);
-    assert.equal(execution.status === 0, result === 'success' && attempt === '2', result);
+    assert.equal(execution.status === 0, result === 'success' && attempt === '2' && checkout === 'success', result);
   }
 });
 
@@ -276,7 +277,7 @@ export -f docker\n`;
       });
       assert.equal(result.error, undefined);
       assert.equal(result.status === 0, accepted, JSON.stringify({ digests, pushResult, stderr: result.stderr }));
-      assert.equal(existsSync(output) ? readFileSync(output, 'utf8') : '', accepted ? `ref=${expected}\n` : '');
+      assert.equal(existsSync(output) ? readFileSync(output, 'utf8') : '', accepted ? `ref=${expected}\ndigest=sha256:${'a'.repeat(64)}\n` : '');
     } finally {
       rmSync(fixture, { recursive: true, force: true });
     }
@@ -380,7 +381,7 @@ function assertCI(w) {
   assert.ok(publish, 'Publication must be inside the successful CI chain, not a privileged workflow_run.');
   assert.deepEqual(publish.needs, publicationValidators);
   // The whole-repository scan judges pull requests. A push to main publishes what they already checked.
-  const required = [...publicationValidators, 'portal-coverage', 'lint-repository', 'publish-container'];
+  const required = [...publicationValidators, 'portal-coverage', 'lint-repository', 'publish-container', 'checkout-walk'];
   assert.deepEqual(w.jobs.status.needs, required);
   assert.deepEqual(Object.keys(w.jobs).sort(), [...required, 'status'].sort());
   assert.equal(w.jobs['lint-repository'].if, "github.event_name == 'pull_request'");
@@ -413,6 +414,7 @@ test('CI must exercise and retain the actual container before distribution', asy
     w => { w.jobs['test-combined-runtime'].steps.find(s => s.with?.name === 'business-site-container').with.path = '.'; },
     w => { w.jobs['publish-container'].needs = ['test-combined-runtime']; },
     w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'publish-container'); },
+    w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'checkout-walk'); },
     w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'audit-docs'); },
     w => { w.jobs.status.needs = w.jobs.status.needs.filter(n => n !== 'lint-repository'); },
     w => { w.jobs['lint-repository'].if = 'false'; },

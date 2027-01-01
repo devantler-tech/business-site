@@ -22,7 +22,18 @@ func customerIntroductionFlags(t *testing.T, b *browserFixture, setting any) {
 
 func rewindCustomerIntroductionsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
-	fixtureExec(t, owner, "DROP TABLE public.portal_repository_check_days,public.portal_repository_connections,public.portal_repository_messages,public.portal_customer_introductions; DELETE FROM portal_schema_version WHERE version>=174;")
+	rewindProposalDeclineReasonsFixture(t, owner)
+	fixtureExec(t, owner, `DROP TABLE public.portal_repository_connections,public.portal_repository_messages;
+ DELETE FROM portal_schema_version WHERE version=176;`)
+	const addMailKindCheck = "ADD CONSTRAINT portal_progress_mails_kind_check"
+	_, check, ok := strings.Cut(hostedDomainEmailsSchema, addMailKindCheck)
+	if !ok {
+		t.Fatal("could not find the v163 progress mail constraint")
+	}
+	fixtureExec(t, owner, `ALTER TABLE public.portal_progress_mails DROP CONSTRAINT portal_progress_mails_kind_check, `+addMailKindCheck+check+`
+ DELETE FROM portal_schema_version WHERE version=175;
+ DROP TABLE public.portal_customer_introductions;
+ DELETE FROM portal_schema_version WHERE version=174;`)
 }
 
 func introductionFixture(t *testing.T, setting any) *browserFixture {

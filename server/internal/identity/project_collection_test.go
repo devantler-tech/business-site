@@ -50,6 +50,7 @@ func paidCollection(t *testing.T) (*browserFixture, *collectionFixture) {
 const withdrawProject = "UPDATE portal_orders SET early_start_at=placed_at; INSERT INTO portal_order_withdrawals(order_id,client_issuer,client_subject) SELECT id,client_issuer,client_subject FROM portal_orders"
 
 const endProject = "INSERT INTO portal_request_closures(request_id,client_id,operator_issuer,operator_subject) SELECT request_id,client_id,'fixture','operator' FROM portal_orders"
+const currentFixtureBillingMonth = `date_trunc('month',now() AT TIME ZONE (CASE WHEN ` + renewsInUTC + ` THEN 'UTC' ELSE 'Europe/Copenhagen' END))::date`
 
 func TestCodeCollectionStartsWhenPaidWorkStops(t *testing.T) {
 	for name, stop := range map[string]string{
@@ -151,7 +152,7 @@ func TestCodeCollectionProtectsAStoppedWorkspace(t *testing.T) {
 			verify(false, "Code handed over")
 		}
 	}
-	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())::date,'stripe' FROM portal_orders`)
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT o.id,`+currentFixtureBillingMonth+`,'stripe' FROM portal_orders o`)
 	verify(true, "ready to download")
 	fixtureExec(t, owner, `DELETE FROM portal_order_ends;
  DELETE FROM portal_code_downloads;

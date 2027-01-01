@@ -2,10 +2,8 @@ package identity
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -117,7 +115,7 @@ func workActor(p Principal) (string, error) {
 	if p.issuer == "" || p.subject == "" {
 		return "", ErrDenied
 	}
-	return hex.EncodeToString(digest(strconv.Quote(p.issuer) + strconv.Quote(p.subject))), nil
+	return workerapi.Actor(p.issuer, p.subject), nil
 }
 
 // workOutcome reads the one word that a writing call answers with.

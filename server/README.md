@@ -341,7 +341,7 @@ prints totals for the last seven full days in Denmark and the seven before them:
 last week, the week before. `requests-waiting` and `offers-waiting` are snapshots at each
 week's end, not new cases during that week. They count requests waiting two Monday–Friday
 working days for an offer and shared offers waiting seven days for an answer. These totals
-do not send any reminders. A daily CronJob (`deploy/prod/cronjob-weekly-numbers.yaml`) leaves
+do not send any reminders. Every six hours a CronJob (`deploy/prod/cronjob-weekly-numbers.yaml`) leaves
 them in the finished pod's status instead of its log. Agents in the cluster read them there,
 without a sign-in or access to the database:
 
@@ -454,33 +454,34 @@ The selected provider inherits process cancellation and SDK shutdown instead of
 borrowing a staging timer. Identity alone enables no other capability. Each optional
 production setting below uses the same maintained-provider JSON as the identity flag:
 
-| OpenFeature capability        | Production setting                 |
-|-------------------------------|------------------------------------|
-| `portal-contact-verification` | `PORTAL_CONTACT_VERIFICATION_FLAG` |
-| `portal-hosting-notices`      | `PORTAL_HOSTING_NOTICES_FLAG`      |
-| `portal-requests`             | `PORTAL_REQUESTS_FLAG`             |
-| `portal-request-cancellation` | `PORTAL_REQUEST_CANCELLATION_FLAG` |
-| `portal-triage`               | `PORTAL_TRIAGE_FLAG`               |
-| `portal-proposals`            | `PORTAL_PROPOSALS_FLAG`            |
-| `portal-proposal-sharing`     | `PORTAL_PROPOSAL_SHARING_FLAG`     |
-| `portal-proposal-acceptance`  | `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`  |
-| `portal-delivery-window`      | `PORTAL_DELIVERY_WINDOW_FLAG`      |
-| `portal-update-terms`         | `PORTAL_UPDATE_TERMS_FLAG`         |
-| `portal-invoice-billing`      | `PORTAL_INVOICE_BILLING_FLAG`      |
-| `portal-card-billing`         | `PORTAL_CARD_BILLING_FLAG`         |
-| `portal-eu-sales`             | `PORTAL_EU_SALES_FLAG`             |
-| `portal-pace-purchases`       | `PORTAL_PACE_PURCHASES_FLAG`       |
-| `portal-order-intake-paused`  | `PORTAL_ORDER_INTAKE_PAUSED_FLAG`  |
-| `portal-work-approvals`       | `PORTAL_WORK_APPROVALS_FLAG`       |
-| `portal-work-eligibility`     | `PORTAL_WORK_ELIGIBILITY_FLAG`     |
-| `portal-hosting-periods`      | `PORTAL_HOSTING_PERIODS_FLAG`      |
-| `portal-included-tasks`       | `PORTAL_INCLUDED_TASKS_FLAG`       |
-| `portal-work-delivery`        | `PORTAL_WORK_DELIVERY_FLAG`        |
-| `portal-work-questions`       | `PORTAL_WORK_QUESTIONS_FLAG`       |
-| `portal-work-queue`           | `PORTAL_WORK_QUEUE_FLAG`           |
-| `portal-agent-activity`       | `PORTAL_AGENT_ACTIVITY_FLAG`       |
-| `portal-pace-work`            | `PORTAL_PACE_WORK_FLAG`            |
-| `portal-pace-unattended`      | `PORTAL_PACE_UNATTENDED_FLAG`      |
+| OpenFeature capability             | Production setting                      |
+|------------------------------------|-----------------------------------------|
+| `portal-contact-verification`      | `PORTAL_CONTACT_VERIFICATION_FLAG`      |
+| `portal-hosting-notices`           | `PORTAL_HOSTING_NOTICES_FLAG`           |
+| `portal-requests`                  | `PORTAL_REQUESTS_FLAG`                  |
+| `portal-request-cancellation`      | `PORTAL_REQUEST_CANCELLATION_FLAG`      |
+| `portal-triage`                    | `PORTAL_TRIAGE_FLAG`                    |
+| `portal-proposals`                 | `PORTAL_PROPOSALS_FLAG`                 |
+| `portal-proposal-sharing`          | `PORTAL_PROPOSAL_SHARING_FLAG`          |
+| `portal-proposal-acceptance`       | `PORTAL_PROPOSAL_ACCEPTANCE_FLAG`       |
+| `portal-proposal-decline-feedback` | `PORTAL_PROPOSAL_DECLINE_FEEDBACK_FLAG` |
+| `portal-delivery-window`           | `PORTAL_DELIVERY_WINDOW_FLAG`           |
+| `portal-update-terms`              | `PORTAL_UPDATE_TERMS_FLAG`              |
+| `portal-invoice-billing`           | `PORTAL_INVOICE_BILLING_FLAG`           |
+| `portal-card-billing`              | `PORTAL_CARD_BILLING_FLAG`              |
+| `portal-eu-sales`                  | `PORTAL_EU_SALES_FLAG`                  |
+| `portal-pace-purchases`            | `PORTAL_PACE_PURCHASES_FLAG`            |
+| `portal-order-intake-paused`       | `PORTAL_ORDER_INTAKE_PAUSED_FLAG`       |
+| `portal-work-approvals`            | `PORTAL_WORK_APPROVALS_FLAG`            |
+| `portal-work-eligibility`          | `PORTAL_WORK_ELIGIBILITY_FLAG`          |
+| `portal-hosting-periods`           | `PORTAL_HOSTING_PERIODS_FLAG`           |
+| `portal-included-tasks`            | `PORTAL_INCLUDED_TASKS_FLAG`            |
+| `portal-work-delivery`             | `PORTAL_WORK_DELIVERY_FLAG`             |
+| `portal-work-questions`            | `PORTAL_WORK_QUESTIONS_FLAG`            |
+| `portal-work-queue`                | `PORTAL_WORK_QUEUE_FLAG`                |
+| `portal-agent-activity`            | `PORTAL_AGENT_ACTIVITY_FLAG`            |
+| `portal-pace-work`                 | `PORTAL_PACE_WORK_FLAG`                 |
+| `portal-pace-unattended`           | `PORTAL_PACE_UNATTENDED_FLAG`           |
 
 ### Agent activity
 

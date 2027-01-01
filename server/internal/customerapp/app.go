@@ -63,7 +63,12 @@ func (a *App) AppID() int64 { return a.settings.AppID }
 
 // InstallPage is the address of GitHub's install page. GitHub sends value back with the person.
 func (a *App) InstallPage(value string) string {
-	return a.signIn.Origin + "/apps/" + a.settings.Slug + "/installations/new?state=" + url.QueryEscape(value)
+	return a.signIn.Origin + "/apps/" + a.settings.Slug + "/installations/new?" + url.Values{"state": {value}}.Encode()
+}
+
+// SignInPage is the address where GitHub confirms the person without an installation.
+func (a *App) SignInPage(value string) string {
+	return a.signIn.Origin + "/login/oauth/authorize?" + url.Values{"client_id": {a.settings.ClientID}, "state": {value}}.Encode()
 }
 
 // Account is the number of the GitHub account that is linked to this sign-in, or 0 without one.
@@ -83,6 +88,11 @@ func (a *App) Account(ctx context.Context, subject string) (int64, error) {
 // Choices are the repositories that GitHub confirms for this person.
 func (a *App) Choices(ctx context.Context, code string, person, installation int64) ([]repository.Choice, error) {
 	return a.App.Choices(ctx, a.signIn, code, person, installation)
+}
+
+// AllChoices are the repositories of every installation that GitHub confirms for this person.
+func (a *App) AllChoices(ctx context.Context, code string, person int64) ([]repository.Choice, error) {
+	return a.App.AllChoices(ctx, a.signIn, code, person)
 }
 
 // Message is what GitHub sent about an installation, once its signature is checked.

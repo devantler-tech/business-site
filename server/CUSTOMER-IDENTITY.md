@@ -335,13 +335,52 @@ instead of an incomplete list. JSON and audit-page responses are buffered, then 
 the original durable session and current operator membership after all rendering and SDK waits.
 Each displayed audit entry includes the actor's subject as well as their kind.
 
+### Automatic expiry of former customers’ sign-ins
+
+The portal mail worker checks former customers every minute. A customer's last day is
+the Copenhagen date of the stored deadline, 720 hours after permanent removal from
+their last workspace. Seven days before that last day the portal emails the verified
+sign-in address in Danish or English. It names the scheduled deletion date, normally
+the next day after the last day. A late warning, including for an already overdue
+account, gives the customer seven calendar days to respond.
+
+If the customer wants to keep the account, invite them back before the date in the
+email. An open invitation pauses removal. Accepting it restores membership. A
+subsequent permanent removal starts a new period. Signing in alone doesn't reset it.
+The operator can see the scheduled date in **Customers**. Check any account still
+listed after that date. Keep the independent read-only daily check running.
+
+For rollout, apply v178 and the runtime grants. Verify the [removal guard and restore
+journal](#customer-account-removal-guard), the production issuer, operator list,
+customer directory and transactional mail. Rehearse both emails and recovery with
+fictional accounts. The production OpenFeature settings below all default off and
+must all be on alongside identity. Leave them off until deployment approval.
+
+- `PORTAL_ACCOUNT_EXPIRY_FLAG` enables the scheduled removal process.
+- `PORTAL_ACCOUNT_EXPIRY_WARNING_FLAG` enables the advance warning.
+- `PORTAL_ACCOUNT_EXPIRY_RECEIPT_FLAG` enables the deletion confirmation.
+
+The worker checks the latest closure, all memberships (including suspended ones),
+invitations, staff history and provider identity under the account lock. A changed
+verified address before the request needs a fresh warning. If it changes after the
+request, the provider refuses removal. Reconcile this case privately before proceeding.
+No verified address or no confirmed warning means no automatic removal.
+The worker resumes only its own pending requests and
+emails the saved recipient after the provider, journal and portal have confirmed
+removal. Workspace and accounting retention are independent.
+
+Definite mail failures retry with backoff. Check relay evidence privately for
+`unconfirmed` entries in either expiry table before resolving them. Reconcile
+only the matching attempt. A lost reply can mean the email was accepted.
+Turning a switch off pauses processing, including pending receipts. Preserve the
+tables and reconcile pending requests before rollback.
+
 ### Delete sign-in accounts by hand
 
-A sign-in account is deleted within 30 days after the customer's access has been closed for good,
-or after an unused invitation expires or is withdrawn. Until the portal's own account deletion is
-enabled, the operator does this by hand, once a week. The Customers page lists the accounts to
-delete. The daily `business-site-customer-retention` check ends with `action` when one is due. The
-portal sends no reminder.
+Use the weekly manual process when automation is off and for accounts that never
+joined a workspace. The usual deadline is 30 days after permanent closure or the
+end of an unused invitation. Respect any later date already promised by email.
+The daily `business-site-customer-retention` check ends with `action` when an account is due.
 
 1. When an agreement has ended and the customer no longer needs the portal, close the workspace
    or remove the customer from it. An ended agreement does not close access by itself, and a
@@ -808,7 +847,8 @@ and each step that passed. A real Chrome browser then walks these steps:
     or download its confirmation.
 21. Sign-up is switched off again with the same setting. The page is gone, and both are still signed in.
 22. After an order, the operator records the delivery. The customer answers once, and nobody else can read it.
-    A customer who declined an offer accepts a new one, and cancels a request that was never ordered.
+    The check enables offer decline feedback in its own portal. A customer declines an offer by keyboard, downloads
+    the recorded answer, accepts a new offer and cancels a request that was never ordered.
 23. The operator opens the news of the customer's website. The customer writes a post in two languages with a
     large, sideways photo. The portal keeps a small, upright picture that doesn't say where it was taken. The
     other customer can't reach the post.
@@ -957,7 +997,8 @@ deadline.
 | 1    | `customer-retention/v1 incomplete` | No reliable result. Retry the entire check                             |
 
 Only a check that couldn't read everything fails. When a closed sign-in reaches its last day,
-the portal emails the operator (BILLING.md, "Emails to the operator"). A missing date gives no
+the portal emails the operator unless automatic removal is scheduled for today or later
+(BILLING.md, "Emails to the operator"). A missing date gives no
 email. It stands on the list in **Customers**, where the operator first checks that the sign-in
 is a customer's.
 

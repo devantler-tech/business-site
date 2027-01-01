@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/activation"
+	"github.com/devantler-tech/business-site/server/internal/delivery"
 	"github.com/devantler-tech/business-site/server/internal/identity"
+	"github.com/devantler-tech/business-site/server/internal/mattermost"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -41,12 +43,14 @@ type Config struct {
 	// hostedAddresses are the optional public addresses that customers' own domains point at.
 	hostedAddresses string
 	customers       customerDirectoryConfig
+	chat            *mattermost.Client
 	codeIdentity    string // the file with the identity that the token broker takes
 	customerRemoval customerRemovalConfig
 	customerApp     string // the file with our public GitHub App
 	// Machine policy contains public identities and action grants, never credentials.
 	agentAudience, agentSubjects string
 	workerSubjects, workProofKey string
+	deliveryProjects             string
 	// publicSite is the public website a portal on its own host links back to.
 	publicSite     string
 	orderTerms     webapp.TermsSnapshot
@@ -232,6 +236,10 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	}
 	workerSubjects := getenv("PORTAL_WORKER_SUBJECTS")
 	c.workProofKey = getenv("PORTAL_WORK_PROOF_KEY")
+	c.deliveryProjects = getenv("PORTAL_DELIVERY_RECORD_PROJECTS")
+	if _, err := delivery.ParseProjectPolicies(c.deliveryProjects); err != nil || (count == 0 && c.deliveryProjects != "") {
+		return Config{}, ErrConfig
+	}
 	if (c.workProofKey != "" && profile != "production") || (count == 0 && workerSubjects != "") ||
 		identity.ValidateWorkerPolicy(c.issuer, c.client, workerSubjects, c.workProofKey) != nil {
 		return Config{}, ErrConfig
@@ -248,7 +256,7 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	c.endSession, c.endSessionClient = endSession, endSessionClient
 	c.operators, c.hostedAddresses = operators, hostedAddresses
 	c.customers, c.codeIdentity = customers, codeIdentity
-	c.customerRemoval = removal
+	c.customerRemoval, c.customerApp = removal, customerApp
 	c.agentAudience, c.agentSubjects = agentAudience, agentSubjects
 	c.workerSubjects = workerSubjects
 	issuer, err := url.Parse(c.issuer)
@@ -376,6 +384,12 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 			return nil, closed, ErrConfig
 		}
 	}
+	if c.deliveryProjects != "" {
+		if err := foundation.LinkDeliveryProjects(c.deliveryProjects); err != nil {
+			pool.Close()
+			return nil, closed, ErrConfig
+		}
+	}
 	if err := enableCardBilling(foundation, c.cards); err != nil {
 		pool.Close()
 		return nil, closed, ErrConfig
@@ -386,6 +400,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	if err := enableCompanyStripeCheckout(foundation, c.companyStripe); err != nil {
 		slog.Warn("portal: company test checkout is unavailable")
 	}
+	foundation.LinkChat(c.chat)
 	handler, err := foundation.Browser(c.callback, secret)
 	if err != nil {
 		pool.Close()
@@ -408,7 +423,11 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	stopRegistration := startInternalRegistration(ctx, foundation)
 	stopSnapshots := startCodeSnapshots(ctx, foundation)
 	stopDomains := startHostedDomainChecks(ctx, foundation)
+	stopChat := startWorker(ctx, foundation.RunChat)
+	stopChatAI := startWorker(ctx, foundation.RunChatAI)
 	return foundation.StatusPage(handler), func() {
+		stopChatAI()
+		stopChat()
 		stopDomains()
 		stopSnapshots()
 		stopRegistration()

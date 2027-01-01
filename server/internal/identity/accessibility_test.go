@@ -109,6 +109,9 @@ func accessibilityFrames(lang string, render renderDocument) {
 		repositories.Problem = problem
 		render("repositories-"+string(problem), "repositories", repositories)
 	}
+	repositories.Problem, repositories.Disconnecting = "", 31
+	render("repositories-disconnect", "repositories", repositories)
+	repositories.Disconnecting = 0
 	repositories.Choosing = true
 	repositories.Choices = []repository.Choice{{Connection: repository.Connection{ID: 31}, FullName: "example/" + strings.Repeat("long-name-", 9), Private: true}, {Connection: repository.Connection{ID: 32}, FullName: "example/blog"}}
 	for _, problem := range []repositoryProblem{"", repositoryNotChosen, repositoryElsewhere} {
@@ -173,6 +176,8 @@ func accessibilityFrames(lang string, render renderDocument) {
 	dashboard.RecentRequests = []homeRequestSummary{{ID: proposalRequestID, Title: "Example", ProjectProgress: true}}
 	dashboard.NextAppointment = &next
 	render("customer-dashboard", "portal", dashboard)
+	dashboard.ClientTasks = clientTaskNavigation{Area: "home", ChatBinding: "fictional-workspace"}
+	render("workspace-chat", "portal", dashboard)
 	history.UpcomingAppointments = []appointmentHistoryItem{next}
 	history.PastAppointments = []appointmentHistoryItem{appointmentHistoryLabel(start, end, true, true, lang)}
 	render("history", "portal", history)
@@ -223,6 +228,7 @@ func accessibilityRequests(t *testing.T, lang string, render renderDocument) {
 	render("offer", "requests", page)
 	page.View = "review"
 	page.Review = &proposalReview{Key: request.ID, Proposal: offer}
+	page.DeclineFeedback = true
 	render("proposal-review", "requests", page)
 	page.View, page.Review = "receipt", nil
 	page.SharedProposal = nil

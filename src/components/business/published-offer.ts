@@ -18,9 +18,10 @@ export const publishedOffer = {
             'Up to 5 straightforward pages',
             'Mobile-friendly design',
             'Your content, services and contact details',
-            'Basic search and sharing metadata'
+            'Basic search and sharing metadata',
+            'Two rounds of corrections before delivery'
           ],
-          boundary: 'You supply your logo, text and images. Copywriting, extra languages, booking and online payments are quoted separately.'
+          boundary: 'You supply your logo, text and images. Copywriting, extra languages, booking and online payments are quoted separately. After the two rounds, you agree to a price before I change more.'
         },
         {
           title: 'A web app',
@@ -68,9 +69,10 @@ export const publishedOffer = {
             'Op til 5 enkle sider',
             'Mobilvenligt design',
             'Dit indhold, dine ydelser og kontaktoplysninger',
-            'Grundlæggende metadata til søgning og deling'
+            'Grundlæggende metadata til søgning og deling',
+            'To runder med rettelser før levering'
           ],
-          boundary: 'Du leverer logo, tekst og billeder. Tekstforfatning, ekstra sprog, booking og onlinebetaling aftales og prissættes særskilt.'
+          boundary: 'Du leverer logo, tekst og billeder. Tekstforfatning, ekstra sprog, booking og onlinebetaling aftales og prissættes særskilt. Efter de to runder aftaler vi en pris, før jeg ændrer mere.'
         },
         {
           title: 'En webapp',

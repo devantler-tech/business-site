@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/alexedwards/scs/v2"
 	"github.com/justinas/nosurf"
 	"github.com/open-feature/go-sdk/openfeature"
 
@@ -44,10 +43,15 @@ type CustomerRepositories interface {
 	AppID() int64
 	// InstallPage is the address of GitHub's install page. GitHub sends value back with the person.
 	InstallPage(value string) string
+	// SignInPage is the address where GitHub confirms the person when our App is already
+	// installed. GitHub sends value back with them there too.
+	SignInPage(value string) string
 	// Account is the number of the GitHub account that is linked to this sign-in, or 0 without one.
 	Account(ctx context.Context, subject string) (int64, error)
 	// Choices are the repositories that GitHub confirms for this person, as repository.App describes.
 	Choices(ctx context.Context, code string, person, installation int64) ([]repository.Choice, error)
+	// AllChoices are the same for every installation of our App that GitHub lists for this person.
+	AllChoices(ctx context.Context, code string, person int64) ([]repository.Choice, error)
 	// Names are what GitHub calls these repositories of one installation now.
 	Names(ctx context.Context, installation, owner int64, repositories []int64) (map[int64]string, error)
 	// Message is what GitHub sent about an installation, once its signature is checked.
@@ -85,11 +89,15 @@ func (s repositoryScope) current(p Principal, now time.Time) bool {
 	return s.Membership != "" && s.Membership == p.membershipIncarnation && now.Before(s.Until)
 }
 
-// repositoryVisit is one trip to GitHub's install page.
+// repositoryVisit is one trip to GitHub.
 type repositoryVisit struct {
 	repositoryScope
 	Value   string
 	Account int64
+	// Install is set for a trip to the install page. The answer then names one installation.
+	Install bool
+	// Lang is the customer's choice, because GitHub sends nobody back with it.
+	Lang string
 }
 
 // answers reports whether the person who came back is the one who left, for the same workspace.
@@ -114,6 +122,8 @@ const (
 	repositoryNotChosen     repositoryProblem = "not-chosen"
 	repositoryElsewhere     repositoryProblem = "elsewhere"
 	repositoryNoAnswer      repositoryProblem = "no-answer"
+	// repositoryNotInstalled is never shown: the person goes on to the install page.
+	repositoryNotInstalled repositoryProblem = "not-installed"
 )
 
 type connectedRepository struct {
@@ -129,6 +139,8 @@ type repositoriesPage struct {
 	// Choosing shows the confirmed list instead of what is connected.
 	Choosing bool
 	Choices  []repository.Choice
+	// Disconnecting is the connected repository that the page asks about.
+	Disconnecting int64
 }
 
 // repositoryClient is a signed-in owner of a workspace, as they were when the request started.
@@ -157,8 +169,18 @@ func (b *browser) showRepositories(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// beginRepositoryVisit sends the person to GitHub's install page with a new one-time value.
+// beginRepositoryVisit asks GitHub who the person is. That works also when our App is already
+// installed, where the install page sends nobody back.
 func (b *browser) beginRepositoryVisit(w http.ResponseWriter, r *http.Request) {
+	b.leaveForGitHub(w, r, false)
+}
+
+// beginRepositoryInstallation is for giving our App access to more.
+func (b *browser) beginRepositoryInstallation(w http.ResponseWriter, r *http.Request) {
+	b.leaveForGitHub(w, r, true)
+}
+
+func (b *browser) leaveForGitHub(w http.ResponseWriter, r *http.Request, install bool) {
 	client, ok := b.repositoryClient(w, r)
 	if !ok {
 		return
@@ -181,32 +203,43 @@ func (b *browser) beginRepositoryVisit(w http.ResponseWriter, r *http.Request) {
 		b.renderRepositories(w, r, client, http.StatusConflict, repositoryNoAccount)
 		return
 	}
-	visit := repositoryVisit{repositoryScope: newRepositoryScope(client.principal), Value: secret(), Account: account}
-	if !b.keepForRepository(r.Context(), repositoryVisitKey, visit) {
-		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+	b.openGitHub(w, r, client, account, install)
+}
+
+// openGitHub starts a trip with a new one-time value.
+func (b *browser) openGitHub(w http.ResponseWriter, r *http.Request, client repositoryClient, account int64, install bool) {
+	d := b.data(r, "github-handoff", "", "")
+	visit := repositoryVisit{repositoryScope: newRepositoryScope(client.principal), Value: secret(), Account: account, Install: install, Lang: d.Lang}
+	if err := b.keepForRepository(r.Context(), &client, repositoryVisitKey, visit); err != nil {
+		b.endRepositoryChange(w, r, err)
 		return
 	}
-	d := b.data(r, "github-handoff", "", "")
 	d.Title = d.Words("Connect a GitHub repository", "Forbind et GitHub-repository")
-	d.Action, d.BrokerURL = d.Words("Continue", "Fortsæt"), b.foundation.repositories.InstallPage(visit.Value)
+	d.Action, d.BrokerURL = d.Words("Continue", "Fortsæt"), b.foundation.repositories.SignInPage(visit.Value)
+	if install {
+		d.BrokerURL = b.foundation.repositories.InstallPage(visit.Value)
+	}
 	b.renderPortalPage(w, http.StatusOK, d)
 }
 
 // endRepositoryVisit is where GitHub sends the person afterwards. Anybody can open this address
 // with anything in it, so it changes nothing but the one-time value until that has matched.
 func (b *browser) endRepositoryVisit(w http.ResponseWriter, r *http.Request) {
-	var visit repositoryVisit
-	found := b.takeForRepository(r.Context(), repositoryVisitKey, &visit)
-	// Used up for good before anything else, also when the rest of this request fails.
-	if found {
-		if _, _, err := b.sessions.Commit(r.Context()); err != nil {
-			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
-			return
-		}
-	}
 	client, ok := b.repositoryClient(w, r)
 	if !ok {
 		return
+	}
+	var visit repositoryVisit
+	found := client.kept(b, repositoryVisitKey, &visit)
+	if visit.Lang != "" {
+		r = withLanguage(r, visit.Lang)
+	}
+	// Used up for good before anything else, also when the rest of this request fails.
+	if found {
+		if err := b.keepForRepository(r.Context(), &client, repositoryVisitKey, nil); err != nil {
+			b.endRepositoryChange(w, r, err)
+			return
+		}
 	}
 	query := r.URL.Query()
 	if !found || !visit.answers(query.Get("state"), client.principal, time.Now()) {
@@ -217,6 +250,10 @@ func (b *browser) endRepositoryVisit(w http.ResponseWriter, r *http.Request) {
 	if !b.stillSignedIn(w, r, client) {
 		return
 	}
+	if problem == repositoryNotInstalled {
+		b.openGitHub(w, r, client, visit.Account, true)
+		return
+	}
 	if problem != "" {
 		status := http.StatusConflict
 		if problem == repositoryNoAnswer {
@@ -225,8 +262,8 @@ func (b *browser) endRepositoryVisit(w http.ResponseWriter, r *http.Request) {
 		b.renderRepositories(w, r, client, status, problem)
 		return
 	}
-	if !b.keepForRepository(r.Context(), repositoryChoicesKey, repositoryChoices{newRepositoryScope(client.principal), choices}) {
-		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
+	if err := b.keepForRepository(r.Context(), &client, repositoryChoicesKey, repositoryChoices{newRepositoryScope(client.principal), choices}); err != nil {
+		b.endRepositoryChange(w, r, err)
 		return
 	}
 	// The next address holds nothing that GitHub sent.
@@ -238,9 +275,12 @@ func (b *browser) confirmRepositories(ctx context.Context, p Principal, visit re
 	if query.Get("setup_action") == "request" {
 		return nil, repositoryNeedsApproval
 	}
-	installation, err := strconv.ParseInt(query.Get("installation_id"), 10, 64)
-	if err != nil {
-		return nil, repositoryUnconfirmed
+	var installation int64
+	if visit.Install {
+		var err error
+		if installation, err = strconv.ParseInt(query.Get("installation_id"), 10, 64); err != nil {
+			return nil, repositoryUnconfirmed
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, repositoryAnswerTime)
 	defer cancel()
@@ -251,28 +291,44 @@ func (b *browser) confirmRepositories(ctx context.Context, p Principal, visit re
 	if account != visit.Account {
 		return nil, repositoryUnconfirmed
 	}
-	choices, err := b.foundation.repositories.Choices(ctx, query.Get("code"), account, installation)
-	if err != nil {
-		return nil, repositoryUnconfirmed
+	type answer struct {
+		choices []repository.Choice
+		err     error
 	}
-	if len(choices) == 0 {
-		return nil, repositoryNoneToChoose
+	// An authorization that GitHub has made is always handed back, and that may outlast the
+	// person's wait.
+	answers := make(chan answer, 1)
+	go func() {
+		if visit.Install {
+			choices, err := b.foundation.repositories.Choices(ctx, query.Get("code"), account, installation)
+			answers <- answer{choices, err}
+			return
+		}
+		choices, err := b.foundation.repositories.AllChoices(ctx, query.Get("code"), account)
+		answers <- answer{choices, err}
+	}()
+	select {
+	case got := <-answers:
+		if errors.Is(got.err, repository.StepNotInstalled) {
+			return nil, repositoryNotInstalled
+		}
+		if got.err != nil {
+			return nil, repositoryUnconfirmed
+		}
+		if len(got.choices) == 0 {
+			return nil, repositoryNoneToChoose
+		}
+		return got.choices, ""
+	case <-ctx.Done():
+		return nil, repositoryNoAnswer
 	}
-	return choices, ""
 }
 
-// stillSignedIn runs after every wait for another service. The person may have signed out in the
-// meantime, and saving this request's session would then sign them in again.
+// stillSignedIn runs after every wait for another service, because the person may have signed out
+// in the meantime.
 func (b *browser) stillSignedIn(w http.ResponseWriter, r *http.Request, client repositoryClient) bool {
 	if b.durableSnapshotAllowed(r.Context(), client.snapshot, client.workspace, "client", b.foundation.pool) {
 		return true
-	}
-	// A request that only reads saves nothing, so another tab's session stays as it is.
-	if b.sessions.Status(r.Context()) != scs.Unmodified {
-		if err := b.sessions.Destroy(r.Context()); err != nil {
-			b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
-			return false
-		}
 	}
 	b.render(w, r, http.StatusForbidden, "error", "", "")
 	return false
@@ -283,7 +339,7 @@ func (b *browser) chooseRepository(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	choices, ok := b.confirmedRepositories(r.Context(), client.principal)
+	choices, ok := b.confirmedRepositories(client)
 	if !ok {
 		http.Redirect(w, r, repositoriesPath+"?lang="+language(r), http.StatusSeeOther)
 		return
@@ -301,7 +357,7 @@ func (b *browser) pickRepository(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return
 	}
-	choices, ok := b.confirmedRepositories(r.Context(), client.principal)
+	choices, ok := b.confirmedRepositories(client)
 	if !ok {
 		b.renderRepositories(w, r, client, http.StatusConflict, repositoryVisitEnded)
 		return
@@ -322,7 +378,7 @@ func (b *browser) pickRepository(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil {
-		b.sessions.Remove(r.Context(), repositoryChoicesKey)
+		err = b.keepForRepository(r.Context(), &client, repositoryChoicesKey, nil)
 	}
 	b.endRepositoryChange(w, r, err)
 }
@@ -332,9 +388,9 @@ func (b *browser) disconnectChosenRepository(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
-	valid := singleFormFields(r, "csrf_token", "lang", "repository")
+	valid := singleFormFields(r, "csrf_token", "lang", "repository", "confirm")
 	id, err := strconv.ParseInt(r.PostForm.Get("repository"), 10, 64)
-	if !valid || err != nil {
+	if !valid || err != nil || r.PostForm.Get("confirm") != "yes" {
 		b.render(w, r, http.StatusBadRequest, "error", "", "")
 		return
 	}
@@ -353,22 +409,45 @@ func (b *browser) endRepositoryChange(w http.ResponseWriter, r *http.Request, er
 	b.render(w, r, status, page, "", "")
 }
 
-// keepForRepository stores something for this trip in the person's session, never in the page.
-func (b *browser) keepForRepository(ctx context.Context, key string, value any) bool {
-	kept, err := json.Marshal(value)
-	if err == nil {
-		b.sessions.Put(ctx, key, kept)
+// keepForRepository stores something for this trip in the person's session, never in the page. Nil
+// removes it. It is the only way this page changes a session. It replaces the exact session that the
+// request started with, so one that was signed out or used by another request meanwhile stays as it is.
+func (b *browser) keepForRepository(ctx context.Context, client *repositoryClient, key string, value any) error {
+	deadline, values, err := b.sessions.Codec.Decode(client.snapshot.data)
+	if err != nil {
+		return err
 	}
-	return err == nil
+	if value == nil {
+		delete(values, key)
+	} else if values[key], err = json.Marshal(value); err != nil {
+		return err
+	}
+	data, err := b.sessions.Codec.Encode(deadline, values)
+	if err != nil {
+		return err
+	}
+	saved, err := b.foundation.pool.Exec(ctx, `UPDATE portal_sessions SET data=$3
+ WHERE token=$1 AND data=$2 AND expiry>clock_timestamp()`, client.snapshot.key, client.snapshot.data, data)
+	if err != nil {
+		return err
+	}
+	if saved.RowsAffected() != 1 {
+		return ErrDenied
+	}
+	client.snapshot.data = data
+	return nil
 }
 
-func (b *browser) takeForRepository(ctx context.Context, key string, value any) bool {
-	return json.Unmarshal(b.sessions.PopBytes(ctx, key), value) == nil
+// kept reads what an earlier request stored.
+func (c repositoryClient) kept(b *browser, key string, value any) bool {
+	_, values, err := b.sessions.Codec.Decode(c.snapshot.data)
+	stored, ok := values[key].([]byte)
+	return err == nil && ok && json.Unmarshal(stored, value) == nil
 }
 
-func (b *browser) confirmedRepositories(ctx context.Context, p Principal) ([]repository.Choice, bool) {
+func (b *browser) confirmedRepositories(client repositoryClient) ([]repository.Choice, bool) {
 	var confirmed repositoryChoices
-	if json.Unmarshal(b.sessions.GetBytes(ctx, repositoryChoicesKey), &confirmed) != nil || !confirmed.current(p, time.Now()) {
+	if !client.kept(b, repositoryChoicesKey, &confirmed) || !confirmed.current(client.principal, time.Now()) {
 		return nil, false
 	}
 	return confirmed.Repositories, true
@@ -383,6 +462,8 @@ func (b *browser) renderRepositories(w http.ResponseWriter, r *http.Request, cli
 	page := b.repositoriesFrame(r, nosurf.Token(r))
 	page.Problem = problem
 	page.Connected = b.namedRepositories(r.Context(), stored)
+	// Anything that isn't a number asks about nothing.
+	page.Disconnecting, _ = strconv.ParseInt(r.URL.Query().Get("disconnect"), 10, 64)
 	b.writeRepositories(w, r, client, status, page)
 }
 
@@ -426,12 +507,29 @@ func (b *browser) namedRepositories(ctx context.Context, stored []customerReposi
 		from := installation{one.InstallationID, one.OwnerID}
 		numbers[from] = append(numbers[from], one.RepositoryID)
 	}
+	// GitHub gets a key for the names, and handing that back may outlast the page's own time.
+	answers := make(chan map[int64]string, len(numbers))
+	go func() {
+		defer close(answers)
+		for from, ids := range numbers {
+			if ctx.Err() != nil {
+				return
+			}
+			// Without an answer the page shows the number instead.
+			found, _ := b.foundation.repositories.Names(ctx, from.id, from.owner, ids)
+			answers <- found
+		}
+	}()
 	names := map[int64]string{}
-	for from, ids := range numbers {
-		// Without an answer the page shows the number instead.
-		found, _ := b.foundation.repositories.Names(ctx, from.id, from.owner, ids)
-		for id, name := range found {
-			names[id] = name
+	for waiting := true; waiting; {
+		select {
+		case found, more := <-answers:
+			for id, name := range found {
+				names[id] = name
+			}
+			waiting = more
+		case <-ctx.Done():
+			waiting = false
 		}
 	}
 	shown := make([]connectedRepository, 0, len(stored))

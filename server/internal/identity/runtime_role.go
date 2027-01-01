@@ -257,7 +257,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
     SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
       has_any_column_privilege(r.oid,a.t,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
       OR has_table_privilege(r.oid,a.t,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))
- AND (SELECT count(*)=84
+ AND (SELECT count(*)=85
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -292,6 +292,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_release_work(text,bigint,text,bigint,text,text,text)'::regprocedure,
                  'public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint)'::regprocedure,
                  'public.portal_current_work(text)'::regprocedure,
+                 'public.portal_approved_delivery_record(text,bigint)'::regprocedure,
                  'public.portal_work_time(text)'::regprocedure,
                  'public.portal_pace_funded_time(text,text)'::regprocedure,
                  'public.portal_project_handoff_candidate(text,text,text,text,uuid)'::regprocedure,
@@ -400,7 +401,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
 // delegation.
 var (
 	billingFixedTables = []string{"portal_orders", "portal_feedback_follow_ups", "portal_project_progress_notes", "portal_project_progress_answers", "portal_code_downloads", "portal_code_snapshots", "portal_work_targets", "portal_order_pace_choices", "portal_numina_contacts", "portal_stripe_events", "portal_order_ends", "portal_card_cancellations", "portal_earlier_order_ends", "portal_earlier_card_cancellations", "portal_charge_reversals", "portal_card_money", "portal_card_refund_observations", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_workspace_invitation_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals", "portal_operator_audit", "portal_workspaces", "portal_service_fulfillments", "portal_service_consumers", "portal_appointment_reservations", "portal_appointment_revisions", "portal_appointment_introductions", "portal_appointment_introduction_cancellations", "portal_appointment_calendar_intents", "portal_appointment_calendar_observations", "portal_customer_account_closures", "portal_appointment_calendar_attempts", "portal_appointment_calendar_removals", "portal_pace_changes", "portal_pace_agreements", "portal_pace_withdrawals", "portal_pace_mail_deliveries", "portal_pace_notice_receipts", "portal_card_pace_intents", "portal_card_pace_applications", "portal_card_pace_reversions", "portal_card_pace_reversion_applications"}
-	billingStateTables = []string{"portal_order_charges", "portal_card_checkouts", "portal_card_checkout_preparations", "portal_invoice_mails", "portal_offer_mails", "portal_progress_mails", "portal_code_mails", "portal_operator_mails", "portal_work_notices"}
+	billingStateTables = []string{"portal_account_expiry_warnings", "portal_account_expiry_receipts", "portal_order_charges", "portal_card_checkouts", "portal_card_checkout_preparations", "portal_invoice_mails", "portal_offer_mails", "portal_progress_mails", "portal_code_mails", "portal_operator_mails", "portal_work_notices"}
 )
 
 // CheckPreviewReceiptRole denies all access to historical receipts, including

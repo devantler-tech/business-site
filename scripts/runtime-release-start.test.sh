@@ -12,12 +12,23 @@ yq -o=json '.' release-runtime.yaml >"$work/manual"
 yq -o=json '.' publish-runtime.yaml >"$work/publish"
 yq -o=json '.' auto-release-runtime.yaml | jq -e --slurpfile manual "$work/manual" --slurpfile publish "$work/publish" '
   $manual[0] as $hand | .jobs.admit.steps as $s | $hand.jobs.admit.steps as $manual_steps |
+  [.jobs.select.steps[] | select(.id=="select" or .name=="Website release waiting for Platform")] as $select_steps |
   (.on|keys)==["schedule"] and .permissions=={} and
   .concurrency==$hand.concurrency and .concurrency==$publish[0].concurrency and
   .concurrency.queue=="max" and .concurrency["cancel-in-progress"]==false and
   .jobs.select.permissions=={"contents":"read","actions":"read"} and
   (.jobs.select.if | contains("vars.RUNTIME_AUTO_RELEASE_ENABLED == \u0027true\u0027") and
     contains("vars.RUNTIME_RELEASE_PAUSED")) and
+  ($select_steps|length)==2 and
+  ($select_steps[0] | .id=="select" and .run=="bash scripts/runtime-release-start.sh select" and
+    .env.RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=="${{ vars.RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED }}") and
+  $select_steps[1]=={
+    name:"Website release waiting for Platform",
+    if:"${{ steps.select.outputs.waiting-on-platform == \u0027true\u0027 }}",
+    run:"echo \u0027The signed main commit passed CI and is waiting for Platform.\u0027"
+  } and
+  .jobs.select.outputs=={"ci-run-id":"${{ steps.select.outputs.ci-run-id }}"} and
+  .jobs.admit.if=="${{ needs.select.outputs.ci-run-id != \u0027\u0027 }}" and
   .jobs.admit.needs=="select" and .jobs.admit.permissions==$hand.jobs.admit.permissions and
   $hand.jobs.admit.steps[-1].env.RELEASE_MODE=="${{ inputs.mode }}" and
   ($manual_steps[0].uses | startswith("actions/checkout@")) and
@@ -45,6 +56,7 @@ git config commit.gpgsign false
 export GITHUB_SHA GITHUB_REPOSITORY=devantler-tech/business-site GITHUB_REF=refs/heads/main
 export GITHUB_EVENT_NAME=schedule GITHUB_RUN_ATTEMPT=3 GITHUB_OUTPUT="$work/output" RUNTIME_PUBLICATION_ENABLED=true
 export RUNTIME_AUTO_RELEASE_ENABLED=true RUNTIME_RELEASE_PAUSED=false
+unset RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED
 export ORIGINAL_CI_RUN_ID=47 ORIGINAL_CI_RUN_ATTEMPT=2
 export RESERVATION_BODY='{"number":9008,"state":"closed"}' RESERVATION_REQUEST_FAIL=false
 export QUEUE_BODY='{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":0}}}}}'
@@ -82,16 +94,34 @@ echo "$*" >>calls
 [[ "$2" == "repos/$GITHUB_REPOSITORY/"* ]]
 case "${2#repos/"$GITHUB_REPOSITORY"/}" in
 git/ref/heads/main)
-  echo "${TIP:-$GITHUB_SHA}" ;;
+  if [[ ${TIP_ON_RECHECK+x} && "$(grep -Fc '/git/ref/heads/main ' calls)" -gt 1 ]]; then
+    printf '%s\n' "$TIP_ON_RECHECK"
+    [[ "${TIP_RECHECK_FAIL:-false}" == false ]]
+  else
+    echo "${TIP:-$GITHUB_SHA}"
+  fi ;;
 "compare/$GITHUB_SHA...${TIP:-}")
   jq -n --arg status "${RELATION:-diverged}" --arg sha "${BASE:-$GITHUB_SHA}" '{status:$status,merge_base_commit:{sha:$sha}}' ;;
 "actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1")
   jq -n --arg status "${STATUS:-completed}" --arg result "${RESULT-success}" --argjson id "${ID:-47}" \
     '{workflow_runs:[{id:$id,status:$status,conclusion:($result | select(.!="") // null)}]}' ;;
 "actions/runs/${ID:-47}")
-  jq -n --arg sha "$GITHUB_SHA" --arg status "${STATUS:-completed}" --arg result "${RESULT-success}" \
-    --argjson id "${ID:-47}" --argjson attempt "${CURRENT:-2}" \
-    '{id:$id,head_sha:$sha,status:$status,conclusion:($result | select(.!="") // null),run_attempt:$attempt}' ;;
+  [[ "${CI_RUN_REQUEST_FAIL:-false}" == false ]] || exit 1
+  if [[ ${CI_RUN_BODY+x} ]]; then
+    printf '%s\n' "$CI_RUN_BODY"
+  else
+    jq -n --arg sha "$GITHUB_SHA" --arg status "${STATUS:-completed}" --arg result "${RESULT-success}" \
+      --argjson id "${ID:-47}" --argjson attempt "${CURRENT:-2}" \
+      '{id:$id,head_sha:$sha,head_branch:"main",event:"push",path:".github/workflows/ci.yaml",
+        status:$status,conclusion:($result | select(.!="") // null),run_attempt:$attempt}'
+  fi ;;
+"commits/$GITHUB_SHA")
+  [[ "${COMMIT_REQUEST_FAIL:-false}" == false ]] || exit 1
+  if [[ ${COMMIT_BODY+x} ]]; then
+    printf '%s\n' "$COMMIT_BODY"
+  else
+    jq -n --arg sha "$GITHUB_SHA" '{sha:$sha,commit:{verification:{verified:true}}}'
+  fi ;;
 *) exit 1 ;;
 esac
 API
@@ -131,7 +161,12 @@ commit_change() {
 expect() {
   : >output
   bash "$root/scripts/runtime-release-start.sh" "$1"
-  [[ "$(cat output)" == "$2" ]]
+  local actual
+  actual="$(cat output)"
+  if [[ "$actual" != "$2" ]]; then
+    printf '%s output: expected <%s>, got <%s>\n' "$1" "$2" "$actual" >&2
+    return 1
+  fi
 }
 reject() {
   : >output
@@ -147,6 +182,9 @@ clear_lane_reads="$(
   printf 'runs %s\n' "${active_statuses[@]}"
 )"
 
+mkdir -p .github
+printf 'enabled\n' >.github/runtime-publication
+git add .github/runtime-publication
 commit_change 'feat: already released'
 git tag v1.2.0
 commit_change $'docs: explain the change\n\nfix: only in the body'
@@ -178,6 +216,7 @@ automatic_start_is_opt_in() {
 automatic_start_is_opt_in
 
 production_reservation_defers_automatic_releases() {
+  local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true
   local open='{"number":9008,"state":"open"}'
   local select_ci="api repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1"
   local confirm_ci="api repos/$GITHUB_REPOSITORY/actions/runs/$ORIGINAL_CI_RUN_ID"
@@ -199,6 +238,7 @@ production_reservation_defers_automatic_releases() {
 production_reservation_defers_automatic_releases
 
 unverified_reservation_defers_automatic_releases() {
+  local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true
   local operation body
   for operation in select confirm; do
     RESERVATION_REQUEST_FAIL=true expect "$operation" ''
@@ -211,7 +251,7 @@ unverified_reservation_defers_automatic_releases() {
 unverified_reservation_defers_automatic_releases
 
 queue_and_running_production_work_defer_automatic_releases() {
-  local status workflow event
+  local status workflow event body
   : >calls
   QUEUE_BODY="$occupied_queue" expect select ''
   [[ "$(grep -E "$lane_reads" calls)" == $'reservation\nmerge queue' ]]
@@ -221,7 +261,9 @@ queue_and_running_production_work_defer_automatic_releases() {
   QUEUE_BODY="$occupied_queue" expect confirm ''
 
   while read -r status workflow event; do
-    RUNS_STATUS="$status" RUNS_BODY="$(run_page "$status" "$workflow" "$event")" expect select ''
+    body="$(run_page "$status" "$workflow" "$event")"
+    RUNS_STATUS="$status" RUNS_BODY="$body" expect select ''
+    RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true RUNS_STATUS="$status" RUNS_BODY="$body" expect select waiting-on-platform=true
   done <<'RUNS'
 queued cd.yaml workflow_dispatch
 in_progress restore-stranded-prod.yaml workflow_dispatch
@@ -239,17 +281,93 @@ RUNS
 }
 queue_and_running_production_work_defer_automatic_releases
 
+only_a_scheduled_select_signals_platform_waits() {
+  local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true
+  local flag
+  local ref="api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha"
+  local select_ci="api repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1"
+  local run="api repos/$GITHUB_REPOSITORY/actions/runs/47"
+  local commit="api repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA"
+
+  : >calls
+  QUEUE_BODY="$occupied_queue" expect select waiting-on-platform=true
+  [[ "$(cat calls)" == "$(printf '%s\n' "$ref" "$select_ci" reservation 'merge queue' "$run" "$commit" "$ref")" ]]
+
+  expect select ci-run-id=47
+  QUEUE_BODY="$occupied_queue" expect confirm ''
+  GITHUB_EVENT_NAME=workflow_dispatch QUEUE_BODY="$occupied_queue" RELEASE_MODE=release reject lane
+
+  for flag in '' false True; do
+    : >calls
+    RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED="$flag" QUEUE_BODY="$occupied_queue" expect select ''
+    [[ "$(cat calls)" == "$(printf '%s\n' "$ref" "$select_ci" reservation 'merge queue')" ]]
+  done
+}
+only_a_scheduled_select_signals_platform_waits
+
+only_verified_ci_and_source_signal() {
+  local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true QUEUE_BODY="$occupied_queue"
+  local run commit edit previous_sha
+  previous_sha="$(git rev-parse HEAD^)"
+  run="$(jq -cn --arg sha "$GITHUB_SHA" \
+    '{id:47,head_sha:$sha,head_branch:"main",event:"push",path:".github/workflows/ci.yaml",
+      status:"completed",conclusion:"success",run_attempt:2}')"
+  commit="$(jq -cn --arg sha "$GITHUB_SHA" '{sha:$sha,commit:{verification:{verified:true}}}')"
+
+  CI_RUN_REQUEST_FAIL=true expect select ''
+  CI_RUN_BODY='not JSON' expect select ''
+  CI_RUN_BODY="$(jq -c --arg other "$previous_sha" '.head_sha=$other' <<<"$run")" expect select ''
+  for edit in '.id=48' '.head_branch="other"' '.event="pull_request"' \
+    '.path=".github/workflows/other.yaml"' '.status="in_progress"' '.conclusion="failure"' 'del(.path)'; do
+    CI_RUN_BODY="$(jq -c "$edit" <<<"$run")" expect select ''
+  done
+
+  COMMIT_REQUEST_FAIL=true expect select ''
+  COMMIT_BODY='not JSON' expect select ''
+  COMMIT_BODY="$(jq -c --arg other "$previous_sha" '.sha=$other' <<<"$commit")" expect select ''
+  for edit in '.commit.verification.verified=false' \
+    '.commit.verification.verified="true"' 'del(.commit.verification)'; do
+    COMMIT_BODY="$(jq -c "$edit" <<<"$commit")" expect select ''
+  done
+
+  : >calls
+  TIP="$previous_sha" expect select ''
+  : >calls
+  TIP_ON_RECHECK="$previous_sha" expect select ''
+  : >calls
+  TIP_ON_RECHECK="$GITHUB_SHA" TIP_RECHECK_FAIL=true expect select ''
+}
+only_verified_ci_and_source_signal
+
+only_enabled_source_policy_signals() {
+  local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true QUEUE_BODY="$occupied_queue"
+  local original="$GITHUB_SHA" contents
+  for contents in $'disabled\n' 'enabled' $'enabled\n\n'; do
+    printf '%s' "$contents" >.github/runtime-publication
+    git add .github/runtime-publication
+    commit_change 'fix: test another source policy'
+    : >calls
+    expect select ''
+    if grep -Eq '/(actions/runs|commits)/' calls; then exit 1; fi
+  done
+  git checkout -q --detach "$original"
+  GITHUB_SHA="$original"
+}
+only_enabled_source_policy_signals
+
 unverified_queue_or_workflow_runs_defer_automatic_releases() {
+  local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true
   local operation body
   for operation in select confirm; do
     QUEUE_REQUEST_FAIL=true expect "$operation" ''
     for body in 'not JSON' '{"data":{"repository":{"mergeQueue":null}}}' \
       '{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":"0"}}}}}' \
-      '{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":0}}}},"errors":[{"message":"partial result"}]}'; do
+      '{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":1}}}},"errors":[{"message":"partial result"}]}'; do
       QUEUE_BODY="$body" expect "$operation" ''
     done
     RUNS_REQUEST_FAIL=waiting expect "$operation" ''
     for body in 'not JSON' '{"total_count":101,"workflow_runs":[]}' \
+      '{"total_count":2,"workflow_runs":[{"path":".github/workflows/cd.yaml","event":"workflow_dispatch","status":"waiting"}]}' \
       '{"total_count":1,"workflow_runs":[{"event":"push","status":"waiting"}]}' \
       '{"total_count":1,"workflow_runs":[{"path":".github/workflows/ci.yaml","event":"push","status":"completed"}]}'; do
       RUNS_STATUS=waiting RUNS_BODY="$body" expect "$operation" ''
@@ -259,6 +377,7 @@ unverified_queue_or_workflow_runs_defer_automatic_releases() {
 unverified_queue_or_workflow_runs_defer_automatic_releases
 
 unrelated_platform_work_does_not_defer_releases() {
+  local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true
   local body
   body="$(jq -cn '{total_count:3,workflow_runs:[
     {path:".github/workflows/ci.yaml",event:"push",status:"in_progress"},
@@ -271,6 +390,8 @@ unrelated_platform_work_does_not_defer_releases
 
 # Check both the initial poll and a changed result at the last read.
 only_successful_ci_releases() {
+  local clear_queue="$QUEUE_BODY"
+  local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true QUEUE_BODY="$occupied_queue"
   local result
   : >calls
   for result in failure cancelled; do
@@ -284,7 +405,7 @@ only_successful_ci_releases() {
   STATUS=in_progress reject
   CURRENT=3 reject
   if grep -Eq "$lane_reads" calls; then exit 1; fi
-  expect confirm confirmed-attempt=3
+  QUEUE_BODY="$clear_queue" expect confirm confirmed-attempt=3
 }
 only_successful_ci_releases
 

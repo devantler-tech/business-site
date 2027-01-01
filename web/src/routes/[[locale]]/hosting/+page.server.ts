@@ -21,6 +21,8 @@ export const load: PageServerLoad = ({ params }) => {
     perMonth: t.perMonth,
     vatMarker: business.vatMarker(locale),
     covers: paceHostingCopy[locale].hosting,
+    basis: paceHostingCopy[locale].basis,
+    approval: paceHostingCopy[locale].priceApproval,
     location: t.hostingLocation,
     answers: websiteFaq(locale, business.launchOffered).entries.filter(({ id }) => id === "domain" || id === "hosting-end"),
     guides: hostingGuides.flatMap((id) => guideOf(locale, id) ?? []),

@@ -38,9 +38,10 @@ A fixed price is only useful when you know what is inside it. For a website from
 - up to five straightforward pages,
 - a design that works on a phone,
 - your content, services and contact details,
-- the basic information search engines and link previews need.
+- the basic information search engines and link previews need,
+- two rounds of corrections before delivery.
 
-You supply the logo, the text and the images.
+You supply the logo, the text and the images. After the two rounds of corrections, you agree to a price before I change more.
 
 The amounts are on the [services and prices section](https://devantler.tech/#services). That section is the single source for them, so this post does not repeat them.
 

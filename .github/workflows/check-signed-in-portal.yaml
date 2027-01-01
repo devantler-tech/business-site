@@ -2,15 +2,20 @@
 name: Check - Signed-In Portal
 # Walks the released portal as made-up people, together with the real sign-in broker
 # and sign-in service, in the versions and with the settings production uses. It runs
-# on a closed network, so it can never reach production. The publisher calls it
-# after verification. You can also run it by hand. A pull request that changes the walk
-# gets it on the portal it builds. See server/CUSTOMER-IDENTITY.md.
+# on a closed network, so it can never reach production. CI on main calls it for a portal
+# change before a release, and the publisher calls it after verification. You can also run
+# it by hand. A pull request that changes the walk gets it on the portal it builds.
+# See server/CUSTOMER-IDENTITY.md.
 "on":
   workflow_call:
     inputs:
       version:
         type: string
-        required: true
+      candidate:
+        type: boolean
+        default: false
+      candidate-digest:
+        type: string
   workflow_dispatch:
     inputs:
       version:
@@ -21,17 +26,19 @@ name: Check - Signed-In Portal
     paths:
       - .github/workflows/check-signed-in-portal.yaml
       - scripts/check-signed-in-portal.mjs
+      - scripts/signed-in-portal-image*.mjs
 
 concurrency:
-  group: "signed-in-portal-${{ github.ref }}"
-  cancel-in-progress: ${{ github.event_name != 'release' }}
+  # Every main commit gets its own walk. A later one must not cancel it.
+  group: "signed-in-portal-${{ inputs.candidate && github.run_id || github.ref }}"
+  cancel-in-progress: ${{ !inputs.candidate && github.event_name != 'release' }}
 
 permissions: {}
 
 jobs:
   changes:
     name: Look for portal changes
-    if: ${{ github.event_name == 'release' }}
+    if: ${{ inputs.candidate || github.event_name == 'release' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -47,10 +54,17 @@ jobs:
       - name: Compare with the last stable version on this history
         id: range
         env:
+          CANDIDATE: ${{ inputs.candidate }}
+          DIGEST: ${{ inputs.candidate-digest }}
           VERSION: ${{ inputs.version }}
         shell: bash
         run: |
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF" == "refs/tags/v$VERSION" ]]
+          if [[ "${CANDIDATE:-false}" == true ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && -z "$VERSION" && "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+            [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          else
+            [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF" == "refs/tags/v$VERSION" ]]
+          fi
           previous="$(git tag --merged "$GITHUB_SHA" --sort=-version:refname |
             awk -v current="v$VERSION" '/^v[0-9]+\.[0-9]+\.[0-9]+$/ && $0 != current' | sed -n '1p')"
           if [[ -n "$previous" ]]; then
@@ -63,7 +77,7 @@ jobs:
   check:
     name: Walk the signed-in portal
     needs: changes
-    if: ${{ !cancelled() && !failure() && (github.event_name != 'release' || needs.changes.outputs.portal == 'true') }}
+    if: ${{ !cancelled() && !failure() && ((!inputs.candidate && github.event_name != 'release') || needs.changes.outputs.portal == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:
@@ -74,6 +88,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.candidate && github.sha || '' }}
           persist-credentials: false
       - name: Checkout what production runs
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,6 +108,8 @@ jobs:
           node-version-file: .node-version
       - name: Install dependencies, with the browser driver
         run: npm ci --ignore-scripts
+      - name: Verify the portal image arguments
+        run: node --test scripts/signed-in-portal-image.test.mjs
       - name: Install what the website is built with
         working-directory: website/stacks/svelte-site
         run: npm ci --ignore-scripts
@@ -134,7 +151,15 @@ jobs:
           PLATFORM: ${{ github.workspace }}/platform
           WEBSITE: ${{ github.workspace }}/website
           BUILT: ${{ steps.built.outputs.version }}
+          CANDIDATE: ${{ inputs.candidate }}
+          DIGEST: ${{ inputs.candidate-digest }}
           VERSION: ${{ inputs.version }}
         run: |
+          if [[ "$CANDIDATE" == true ]]; then
+            SECONDS=0
+            trap 'printf "Candidate checkout walk: %s seconds\n" "$SECONDS" >>"$GITHUB_STEP_SUMMARY"' EXIT
+            node scripts/check-signed-in-portal.mjs --candidate-digest "$DIGEST"
+            exit
+          fi
           version="${VERSION:-${BUILT:-$(gh release view --json tagName --jq .tagName)}}"
           node scripts/check-signed-in-portal.mjs "${version#v}"

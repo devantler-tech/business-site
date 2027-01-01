@@ -8,39 +8,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/devantler-tech/business-site/server/internal/websitecheck"
 	"github.com/devantler-tech/business-site/server/internal/workerapi"
 )
 
-// The release system signs a receipt for this window. It records only the
-// heads with successful results. The worker can carry the receipt, never mint it.
-type workReceipt struct {
-	Item             string    `json:"item"`
-	Class            workClass `json:"class"`
-	Fence            int64     `json:"fence"`
-	Event            int64     `json:"event"`
-	Worker           string    `json:"worker"`
-	Issued           int64     `json:"issued"`
-	Reference        string    `json:"reference"`
-	Head             string    `json:"head"`
-	Author           string    `json:"author"`
-	ChecksPassed     string    `json:"checksPassed"`
-	Reviewer         string    `json:"reviewer"`
-	Approved         string    `json:"approved"`
-	Deployed         string    `json:"deployed"`
-	URL              string    `json:"url"`
-	AcceptancePassed string    `json:"acceptancePassed"`
-	RequestSHA256    string    `json:"requestSHA256"`
-	PageSHA256       string    `json:"pageSHA256"`
-	SummaryEN        string    `json:"summaryEN"`
-	SummaryDA        string    `json:"summaryDA"`
-}
+// workReceipt is a signed receipt that the portal checks against the held lease.
+type workReceipt struct{ workerapi.Receipt }
 
 type workProofVerifier struct {
 	key   ed25519.PublicKey
@@ -65,29 +41,12 @@ func workProofDigest(input string) string {
 	return hex.EncodeToString(digest(input))
 }
 
-// Bind the acceptance test to exactly the text the worker received, including
-// the accepted scope or the maintenance task. Notes cannot redefine it.
+// workRequestDigest covers the request exactly as the worker received it.
 func workRequestDigest(lease *workLease) string {
-	fields := []string{lease.Title, lease.Brief, lease.Scope, lease.Deliverables, lease.Kind, lease.Fix, lease.Instruction}
-	if problem := lease.DeliveryProblem; problem != nil {
-		fields = append(fields, "delivery-problem", strconv.FormatInt(problem.Event, 10), problem.Details)
-	}
-	if len(lease.Answers) > 0 {
-		fields = append(fields, "customer-answers")
-		fields = append(fields, lease.Answers...)
-	}
-	if task := lease.Suggestion; task != nil {
-		fields = append(fields, task.Project, task.Step, task.Preview, task.Reference, task.Goals)
-		if task.Automatic {
-			fields = append(fields, "automatic")
-		}
-		fields = append(fields, task.History...)
-	}
-	body, _ := json.Marshal(fields) // A slice of strings always encodes.
-	return workProofDigest(string(body))
+	return workerLeaseResponse(lease).RequestDigest()
 }
 
-const workProofDomain = "portal-delivery-v1."
+const workProofDomain = workerapi.ReceiptDomain
 
 func decodeWorkReceipt[T any](v workProofVerifier, domain, raw string) (T, bool) {
 	var receipt T
@@ -109,19 +68,12 @@ func decodeWorkReceipt[T any](v workProofVerifier, domain, raw string) (T, bool)
 	return receipt, err == nil && bytes.Equal(canonical, data)
 }
 
-func workSummary(text string) bool {
-	return text != "" && strings.TrimSpace(text) == text && utf8.RuneCountInString(text) <= 180 &&
-		!strings.ContainsAny(text, "<>:/@\\") && !strings.ContainsFunc(text, func(r rune) bool {
-		return !unicode.IsPrint(r) || r == utf8.RuneError
-	})
-}
-
 func (r workReceipt) validate(held *workLease, worker string, input workRelease) string {
 	prefix := "https://github.com/" + held.Repository + "/pull/"
 	number, bound := strings.CutPrefix(r.Reference, prefix)
 	if !bound || !workPullNumber.MatchString(number) || r.Reference != input.Reference ||
 		!workHead.MatchString(r.Head) || strings.Trim(r.Head, "0") == "" ||
-		r.Worker != worker || r.Item != workerLeaseResponse(held).Item || r.Class != held.Class ||
+		r.Worker != worker || r.Item != workerLeaseResponse(held).Item || r.Class != string(held.Class) ||
 		r.Fence != held.Fence || r.Event != held.Event {
 		return "mismatch"
 	}
@@ -138,7 +90,7 @@ func (r workReceipt) validate(held *workLease, worker string, input workRelease)
 	if r.AcceptancePassed != r.Head || r.RequestSHA256 != workRequestDigest(held) || !validWorkDigest(r.PageSHA256) {
 		return "acceptance"
 	}
-	if !workSummary(r.SummaryEN) || !workSummary(r.SummaryDA) {
+	if !workerapi.ValidSummary(r.SummaryEN) || !workerapi.ValidSummary(r.SummaryDA) {
 		return "unreadable"
 	}
 	return ""

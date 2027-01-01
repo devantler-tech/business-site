@@ -25,10 +25,11 @@ import (
 var browserFiles embed.FS
 
 // presentationAssets are the only files served from web/, never template
-// source: the stylesheet, the scripts, and the Devantler Tech tab icon and
+// source: the stylesheets, the scripts, and the Devantler Tech tab icon and
 // wordmarks, each with its content type.
 var presentationAssets = map[string]string{
 	"portal.css":          "text/css; charset=utf-8",
+	"chat.css":            "text/css; charset=utf-8",
 	"portal.js":           "text/javascript; charset=utf-8",
 	"trustpilot-link.css": "text/css; charset=utf-8",
 	"icon.png":            "image/png",
@@ -58,7 +59,7 @@ func templateFuncs(root, site string, version webapp.ReleaseVersion) template.Fu
 // when the portal shares a host with the public site, "" when it has its own host;
 // links to the public website use {{public .Lang}}.
 func pages(root, site string, version webapp.ReleaseVersion) *template.Template {
-	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/agent-activity.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html", "web/hosting-intake.html", "web/existing-project.html", "web/repositories.html"))
+	return template.Must(template.New("portal").Funcs(templateFuncs(root, site, version)).ParseFS(browserFiles, "web/portal.html", "web/chat.html", "web/agent-activity.html", "web/operator.html", "web/operator-workspaces.html", "web/operator-customers.html", "web/contact.html", "web/requests.html", "web/triage.html", "web/work-review.html", "web/included-tasks.html", "web/issue-report.html", "web/sign-up.html", "web/project-news.html", "web/project-hours.html", "web/website-materials.html", "web/hosting-intake.html", "web/existing-project.html", "web/repositories.html"))
 }
 
 // internalRoot is where every private route is registered and gated.
@@ -180,6 +181,13 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			b.serveAgentPage(w, r)
 			return
 		}
+		// The panel polls the same portal origin. No chat server is a browser destination.
+		switch table.audience(r) {
+		case customerAudience, companyCustomerAudience:
+			if s.chatReady(r.Context()) {
+				w.Header().Set("Content-Security-Policy", csp+"; connect-src 'self'")
+			}
+		}
 		// Stripe signs its webhook; it carries no session, CSRF token or Origin.
 		if r.URL.Path == "/portal/stripe/webhook" {
 			b.stripeWebhook(w, r)
@@ -248,6 +256,12 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			if r.Method == http.MethodPost && r.URL.Path == hostingNoticeInbox {
 				// Four text fields allow 4,500 Unicode code points combined. A
 				// form can encode each as four percent-escaped UTF-8 bytes.
+				limit = 54 * 1024
+			}
+			if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") &&
+				strings.HasSuffix(r.URL.Path, "/work-approvals") {
+				// The saved delivery record holds at most 16 KiB, and a form can
+				// encode each of its bytes as three characters.
 				limit = 54 * 1024
 			}
 			if strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") &&
@@ -382,6 +396,8 @@ func (b *browser) withCSRF(handler http.Handler) http.Handler {
 func (s *Foundation) browserRouteAvailable(r *http.Request) bool {
 	path, ctx := r.URL.Path, r.Context()
 	switch {
+	case path == chatPath || path == announcementsPath || path == announcementsPath+"/forward":
+		return s.chatReady(ctx)
 	case path == hostingNoticePath || path == hostingNoticeInbox || path == hostingNoticeOutcomePath ||
 		path == hostingNoticeRecipientPath || path == hostingNoticeStatementPath ||
 		path == hostingToldPath || path == hostingComplaintPath:
@@ -524,6 +540,10 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "GET /portal/{$}", b.home)
 	routes.handle(customerAudience, "GET /portal/workspaces", b.customerWorkspaces)
 	routes.handle(customerAudience, "POST /portal/workspaces/open", b.openCustomerWorkspace)
+	routes.handle(customerAudience, "GET "+chatPath, b.chatPage)
+	routes.handle(customerAudience, "GET "+announcementsPath, b.chatPage)
+	routes.handle(customerAudience, "POST "+chatPath, b.chatPage)
+	routes.handle(customerAudience, "POST "+announcementsPath+"/forward", b.chatPage)
 	routes.handle(customerAudience, "GET "+reviewInvitationPreferencesPath, b.reviewInvitationPreferences)
 	routes.handle(customerAudience, "POST "+reviewInvitationPreferencesPath, b.optOutOfReviewInvitations)
 	routes.handle(customerAudience, "GET /portal/appointments", b.appointmentHistory)
@@ -626,6 +646,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(customerAudience, "GET "+repositoriesPath, b.showRepositories)
 	routes.handle(customerAudience, "POST "+repositoriesPath, b.pickRepository)
 	routes.handle(customerAudience, "POST "+repositoriesPath+"/connect", b.beginRepositoryVisit)
+	routes.handle(customerAudience, "POST "+repositoriesPath+"/install", b.beginRepositoryInstallation)
 	routes.handle(customerAudience, "GET "+repositoriesPath+"/return", b.endRepositoryVisit)
 	routes.handle(customerAudience, "GET "+chooseRepositoryPath, b.chooseRepository)
 	routes.handle(customerAudience, "POST "+repositoriesPath+"/disconnect", b.disconnectChosenRepository)
@@ -659,6 +680,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-review", b.reviewProposal)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-acceptance", b.confirmProposal)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/proposal-decline", b.confirmProposalDecline)
+	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}/proposal-decline/{version}/receipt", b.downloadProposalDecline)
 	routes.handle(companyCustomerAudience, "POST /portal/requests/{id}/orders", b.submitOrder)
 	routes.handle(customerAudience, "GET /portal/requests/{id}/invoices/{period}", b.openInvoice)
 	routes.handle(customerAudience, "POST /portal/requests/{id}/pace-change", b.confirmPaceChange)
@@ -1180,18 +1202,22 @@ type pageData struct {
 type clientTaskNavigation struct {
 	Area, Current                      string
 	Requests, Appointments, Workspaces bool
+	ChatBinding                        string
+	Banners                            []announcementBanner
 }
 
 // clientTasks describes destinations on an authorized customer page. Every
 // destination still performs its own capability and membership checks.
 func (b *browser) clientTasks(ctx context.Context, area string) clientTaskNavigation {
-	return clientTaskNavigation{
+	tasks := clientTaskNavigation{
 		Area:         area,
 		Current:      "page",
 		Requests:     area == "requests" || b.foundation.requestsReady(ctx),
 		Appointments: !inCompanyWorkspace(ctx) && (area == "appointments" || b.foundation.appointmentHistoryReady(ctx)),
 		Workspaces:   b.customerWorkspacePicker(ctx),
 	}
+	b.chatNavigation(ctx, &tasks)
+	return tasks
 }
 
 // render escapes all page data and exposes no broker tokens or raw store errors.

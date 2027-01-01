@@ -101,10 +101,10 @@ func TestACustomerConnectsThroughTheRealApp(t *testing.T) {
 
 	status, body, _ := b.postRepositories(repositoriesPath+"/connect", url.Values{})
 	address, err := url.Parse(brokerHandoffAddress(t, body))
-	if status != http.StatusOK || err != nil || address.Path != "/apps/made-up-app/installations/new" {
+	if status != http.StatusOK || err != nil || address.Path != "/login/oauth/authorize" || address.Query().Get("client_id") != "Iv23fixture" {
 		t.Fatalf("the button answered %d and leads to %v: %v", status, address, err)
 	}
-	status, _, headers := comeBack(b, url.Values{"state": {address.Query().Get("state")}, "code": {"one-time-code"}, "installation_id": {"17"}, "setup_action": {"install"}})
+	status, _, headers := comeBack(b, url.Values{"state": {address.Query().Get("state")}, "code": {"one-time-code"}})
 	if status != http.StatusSeeOther || !strings.Contains(mustPage(t, b, headers.Get("Location")), "ada/shop") {
 		t.Fatalf("coming back answered %d", status)
 	}
@@ -125,6 +125,17 @@ func TestACustomerConnectsThroughTheRealApp(t *testing.T) {
 	}
 	if services.tokens != 0 {
 		t.Errorf("%d authorizations were not ended", services.tokens)
+	}
+
+	// Without the App, GitHub's answer leads on to its install page.
+	services.answers["GET /user/installations"] = `{"total_count":0,"installations":[]}`
+	_, body, _ = b.postRepositories(repositoriesPath+"/connect", url.Values{})
+	if address, err = url.Parse(brokerHandoffAddress(t, body)); err != nil {
+		t.Fatal(err)
+	}
+	status, body, _ = comeBack(b, url.Values{"state": {address.Query().Get("state")}, "code": {"one-time-code"}})
+	if address, err = url.Parse(brokerHandoffAddress(t, body)); status != http.StatusOK || err != nil || address.Path != "/apps/made-up-app/installations/new" || services.tokens != 0 {
+		t.Errorf("without the App: answered %d and leads to %v, %v", status, address, err)
 	}
 
 	services.links = `{"details":{}}`

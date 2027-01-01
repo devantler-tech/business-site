@@ -5,9 +5,10 @@ import { readingPaths } from "../../src/data/journal-reading.mjs";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
 import { readerText } from "../../scripts/reader-text.mjs";
-import { coachPageFrom, isVisible, launchOffered, serviceAnswersFrom, websiteCheckFrom } from "../../src/data/schedule.mjs";
+import { coachPageFrom, isVisible, launchOffered, netPricesFrom, serviceAnswersFrom, websiteCheckFrom } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 import { checkServiceEnquiry, hostingEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
+import { checkNotFoundOutput } from "./check-not-found-output.mjs";
 
 /** @param {import("parse5").DefaultTreeAdapterTypes.Element} element @param {string} name */
 const attributeOf = (element, name) => element.attrs.find(value => value.name === name)?.value;
@@ -19,17 +20,12 @@ const webAppOffer = enabled && process.env.FEATURE_WEB_APP_OFFER_PAGE === "true"
 const websiteOffer = enabled && process.env.FEATURE_WEBSITE_OFFER_PAGE === "true" && process.env.FEATURE_OFFER_COPY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const hostingOffer = websiteOffer && process.env.FEATURE_HOSTING_OFFER_PAGE === "true";
 const enquiries = { ...serviceEnquiries, hosting: hostingEnquiry };
+const githubOrganizationProfile = "https://github.com/devantler-tech";
+const githubHost = new URL(githubOrganizationProfile).hostname;
+const founderLinkedInProfile = "https://www.linkedin.com/in/nikolai-emil-damm-14a786150/";
 /** @type {{ addons: { id: string, price: number }[] }} What the portal sells, and for how much. */
 const { addons: soldAddons } = JSON.parse(await readFile(new URL("../../server/internal/identity/offerings.json", import.meta.url), "utf8"));
-const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
-if (danishNotFound !== null) {
-  assert.match(danishNotFound, /<html lang="da">/);
-  assert.match(danishNotFound, /<meta name="robots" content="noindex">/);
-  assert.match(danishNotFound, /<meta name="description" content="[^"]+">/);
-  assert.match(danishNotFound, /<h1>Siden blev ikke fundet<\/h1>/);
-  assert.deepEqual([...danishNotFound.matchAll(/<a href="([^"]+)"/g)].map(([, href]) => href), ["/da/", "/"]);
-  assert.doesNotMatch(danishNotFound, /<script\b|http-equiv="refresh"/i);
-}
+await checkNotFoundOutput(root, enabled, { websites: websiteOffer, "web-apps": webAppOffer, integrations: integrationOffer });
 const pages = [
   ["index.html", "en", "I build websites"],
   ["da/index.html", "da", "Jeg bygger hjemmesider"],
@@ -42,6 +38,7 @@ for (const [path, locale, title] of pages) {
   assert.ok(html.includes(`<html lang="${locale}">`));
   assert.ok(html.includes(`<h1`) && html.includes(title));
   assert.ok(html.includes("Nikolai Emil Damm"));
+  const document = parse(html);
   const isHome = path === "index.html" || path === "da/index.html";
   const suffix = isHome ? "" : "about/";
   assert.ok(html.includes(`rel="canonical" href="https://devantler.tech/${locale === "da" ? "da/" : ""}${suffix}"`));
@@ -83,7 +80,7 @@ for (const [path, locale, title] of pages) {
     assert.equal(services.split(new RegExp(`>${!offered ? fixedPriceLabel : priceClarityPreview ? regularPriceLabel : currentPriceLabel}\\b`)).length - 1, 3,
       "each price card uses the regular-price label for the selected build");
     assert.doesNotMatch(services, /<(?:del|s)\b/, "no price is struck through: nobody has paid the normal price yet");
-    assert.equal(services.match(/data-launch-setup="\d+"[^>]*>\s*<span\b[\s\S]*?<strong\b[^>]*>[^<]+<\/strong>\s*<span class="launch-after/g)?.length ?? 0, offered ? 3 : 0,
+    assert.equal(services.match(/data-launch-setup="\d+"[^>]*>\s*<span\b[\s\S]*?<strong\b[^>]*>[^<]+<\/strong>(?:<!--[^>]*-->|\s|<span class="net-price[^>]*>[^<]*<\/span>)*<span class="launch-after/g)?.length ?? 0, offered ? 3 : 0,
       "a screen reader hears the introductory amount right after its label, before the price afterwards");
     assert.equal(services.split(locale === "da" ? "dog senest til og med 31. marts 2027" : "until 31 March 2027 at the latest").length - 1, offered ? 3 : 0,
       "each price card names the last day of the introductory price");
@@ -113,9 +110,12 @@ for (const [path, locale, title] of pages) {
     assert.ok(html.includes(`href="/${locale === "da" ? "da/" : ""}projects/"`));
     assert.ok(html.includes(`href="/${locale === "da" ? "da/" : ""}about/"`));
     assert.ok(html.includes('href="/" lang="en"') && html.includes('href="/da/" lang="da"'));
-    assert.ok(!/Family project|family member|Familieprojekt|familiemedlem|Wedding App|github\.com/.test(html));
+    assert.doesNotMatch(html, /Family project|family member|Familieprojekt|familiemedlem|Wedding App/);
+    const publicHosts = elementsIn(document, "a").map(link => new URL(attributeOf(link, "href") ?? "", "https://devantler.tech").hostname);
+    assert.ok(!publicHosts.some(host => host === githubHost || host.endsWith(`.${githubHost}`)), "Home has no visible GitHub links");
+    assert.ok(!readerText(html).toLowerCase().includes(githubHost), "Home has no visible GitHub address");
     assert.equal(/mailto:|CVR|46830385/.test(html),process.env.FEATURE_COMPANY_IDENTITY === "true", "company disclosure follows the declared build profile");
-    assert.ok(html.includes('href="https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"'));
+    assert.ok(html.includes(`href="${founderLinkedInProfile}"`));
     assert.ok(html.includes("<picture") && html.includes('type="image/avif"') && html.includes('type="image/webp"'));
   }
   const emitted = outputScripts(html);
@@ -135,7 +135,7 @@ for (const [path, locale, title] of pages) {
     assert.equal(type, src.includes("/copy-address.") ? "module" : undefined, "only the copy controller is a module");
     await readFile(new URL(src.slice(1), root));
   }
-  const film = elementsIn(parse(html), "figure").find(node => attributeOf(node, "data-film") !== undefined);
+  const film = elementsIn(document, "figure").find(node => attributeOf(node, "data-film") !== undefined);
   assert.equal(film !== undefined, isHome, "only the home page shows the film");
   if (film) {
     const [video] = elementsIn(film, "video");
@@ -186,6 +186,24 @@ async function readOfferPage(released, locale, route, priceCard) {
 }
 
 /**
+ * From their moment on, each price has the same price without VAT right after it, and never before (#2441).
+ * @param {string} prices @param {number[]} amounts @param {string} locale
+ */
+function checkNetPrices(prices, amounts, locale) {
+  const expected = amounts.map((amount, i) => {
+    const net = new Intl.NumberFormat(locale === "da" ? "da-DK" : "en-GB").format(amount / 1.25);
+    const month = i === amounts.length - 1;
+    return locale === "da" ? `${net} kr.${month ? " / måned" : ""} ekskl. moms` : `DKK ${net}${month ? " / month" : ""} excl. VAT`;
+  });
+  const shown = [...prices.matchAll(/class="net-price[^"]*"[^>]*>([^<]*)</g)];
+  assert.deepEqual(shown.map(([, text]) => text.trim()), isVisible(netPricesFrom) ? expected : [], "each price shows what it is without VAT, from its moment on");
+  for (const [i, { index }] of shown.entries()) {
+    const gross = new Intl.NumberFormat(locale === "da" ? "da-DK" : "en-GB").format(amounts[i]);
+    assert.ok(prices.slice(shown[i - 1]?.index ?? 0, index).includes(gross), `the price with VAT, ${gross}, is read first`);
+  }
+}
+
+/**
  * The amounts must be the ones on the homepage card a buyer compares them with. Returns that card.
  * @param {string} pricing @param {string} locale @param {string} id
  */
@@ -201,6 +219,8 @@ async function assertHomepagePrice(pricing, locale, id) {
   }
   assert.equal((locale === "da" ? /de første 50 kunder, der vælger hosting/ : /first 50 customers who choose hosting/).test(pricing), offered, "launch eligibility sits with the price while the offer runs");
   assert.equal(pricing.split(locale === "da" ? "inkl. moms" : "incl. VAT").length - 1, amounts.length, "every amount carries its VAT marker");
+  checkNetPrices(card, amounts, locale);
+  checkNetPrices(pricing, amounts, locale);
   return card;
 }
 
@@ -284,6 +304,7 @@ function checkBusinessIdentity(graph, path) {
   assert.equal(organizations.length, 1, `${path} describes one Organization`);
   const [business] = organizations;
   assert.equal(business["@id"], "https://devantler.tech/#business", `${path} uses the canonical Organization ID`);
+  assert.deepEqual(business.sameAs, [githubOrganizationProfile], `${path} lists exactly one GitHub organization profile`);
   for (const service of graph.filter(item => item["@type"] === "Service")) {
     assert.deepEqual(service.provider, { "@id": business["@id"] }, `${service["@id"]} identifies its provider`);
   }
@@ -362,7 +383,7 @@ function checkServiceStructuredData(document, locale, path) {
   const pricingSection = pricingHeading?.parentNode;
   assert.ok(pricingSection, `${path} shows the prices`);
   const pricing = pricingSection.childNodes.find(node => "tagName" in node && attributeOf(node, "data-website-price") !== undefined) ?? pricingSection;
-  const amounts = elementsIn(pricing, "dd").map(node => textOf(node).trim());
+  const amounts = elementsIn(pricing, "dd").filter(node => attributeOf(node, "class")?.split(/\s+/).includes("net-price") !== true).map(node => textOf(node).trim());
   const labels = elementsIn(pricing, "dt").map(textOf);
   const vat = locale === "da" ? ", inkl. moms" : ", incl. VAT";
   const offered = launchOffered();
@@ -581,6 +602,16 @@ function checkHomeStructuredData(html, locale, script) {
     assert.throws(() => checkWebsiteIdentity(mismatchedGraph, siteName, home), /uses the visible brand as the site name/);
     const splitGraph = graph.map(item => item === business ? { ...item, "@id": "https://devantler.tech/da/#business" } : item);
     assert.throws(() => checkBusinessIdentity(splitGraph, home), /uses the canonical Organization ID/, "a separate Danish Organization ID is rejected");
+    const withoutProfile = { ...business };
+    delete withoutProfile.sameAs;
+    for (const [label, invalidBusiness] of [
+      ["a missing organization profile", withoutProfile],
+      ["the founder's personal profile", { ...business, sameAs: [founderLinkedInProfile] }],
+      ["a duplicate organization profile", { ...business, sameAs: [githubOrganizationProfile, githubOrganizationProfile] }],
+    ]) {
+      const invalidGraph = graph.map(item => item === business ? invalidBusiness : item);
+      assert.throws(() => checkBusinessIdentity(invalidGraph, home), /lists exactly one GitHub organization profile/, `${label} is rejected`);
+    }
   }
   assert.equal(business.name, "Devantler Tech");
   assert.equal(business.url, `https://devantler.tech${home}`);
@@ -590,9 +621,8 @@ function checkHomeStructuredData(html, locale, script) {
   assert.ok([...title].length <= 60 && title.endsWith(" | Devantler Tech"), `Home title fits a search result with the brand: ${title}`);
   assert.ok(!("address" in business) && !/streetAddress|postalCode|PostalAddress/.test(JSON.stringify(graph)), "no postal address outside the company page");
   assert.equal("email" in business, process.env.FEATURE_COMPANY_IDENTITY === "true", "the email follows the company identity release");
-  assert.ok(!("sameAs" in business), "the founder's profile describes the founder, not the business");
   assert.equal(business.founder?.["@type"], "Person");
-  assert.ok(Array.isArray(business.founder.sameAs) && business.founder.sameAs.every((/** @type {string} */ url) => url.startsWith("https://")), "the founder links only to https profiles");
+  assert.deepEqual(business.founder.sameAs, [founderLinkedInProfile], "the founder lists the personal LinkedIn profile");
   assert.deepEqual(business.areaServed.map((/** @type {any} */ area) => area["@type"]), ["Country", "Place"]);
   /** @type {any[]} */
   const offers = business.hasOfferCatalog.itemListElement;

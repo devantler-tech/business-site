@@ -1510,9 +1510,39 @@ cannot choose the date. Removing the workspace also removes its rows.
 that a repeated one does nothing. Rerun the grant job, and check that startup refuses a missing grant
 and an extra one. Nothing uses either table yet, and an older runtime ignores them.
 
-## v177 records daily repository checks
+## v177 stores an optional reason with a declined offer
 
-Apply after v176 and before deploying the repository worker. The new
+Apply after v176 on the portal database. Existing declines and inserts from an
+older runtime leave `portal_proposal_declines.reason` empty. The column accepts
+one of five reason codes. Deleting a decline also removes its reason. The
+runtime keeps its existing SELECT and INSERT access. Retain the column and the
+migration ledger when returning to an older runtime.
+
+## v178 records warning and confirmation emails for expiring sign-ins
+
+Apply after v177 and rerun the grant job before deploying the portal. Both tables
+start empty. The runtime can read, insert and update their delivery state. Verify
+that the runtime role check rejects missing access and deletion rights.
+
+`portal_account_expiry_warnings` follows the exact membership closure and goes
+away with it. It binds the scheduled date to a fingerprint of the original
+provider account and verified email. `portal_account_expiry_receipts` follows
+the removal request so that the worker can finish after the account disappears.
+It clears the recipient when the relay accepts the confirmation. The migration
+itself sends no email and removes no account. Keep both tables and the ledger
+on rollback. See [automatic expiry](CUSTOMER-IDENTITY.md#automatic-expiry-of-former-customers-sign-ins).
+
+## v179 keeps what the operator approved to check at delivery
+
+Apply after v178 and rerun the grant job before deploying the portal.
+`portal_work_approvals.approved_delivery` is empty for every existing approval and stays empty for an
+ordinary one. `portal_approved_delivery_record` returns it only for the worker's current lease, and only
+the runtime may call the function. An older runtime ignores both. Keep the column, the function and the
+ledger on rollback.
+
+## v180 records daily repository checks
+
+Apply after v179 and before deploying the repository worker. The new
 `portal_repository_check_days` table starts empty. Rerun the grant job. The
 runtime may read and add an App ID, and the database assigns the UTC day. The
 runtime cannot change, delete or backdate an attempt. Startup checks that these

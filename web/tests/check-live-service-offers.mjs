@@ -54,7 +54,7 @@ export async function captureServiceOffers(browser, directory, createContext = n
           assert.ok(enquiry.protocol === "mailto:" && enquiry.pathname === company.email && enquiry.searchParams.get("subject")?.trim(),
             `${label} has an email contact action for the company`);
 
-          const startingPrice = page.locator(`main ${price} dl > div:first-child > dd`);
+          const startingPrice = page.locator(`main ${price} dl > div:first-child > dd:first-of-type`);
           await startingPrice.waitFor({ state: "visible" });
           assert.match((await startingPrice.innerText()).trim(), prices[locale], `${label} shows a starting price`);
           await checkLiveCaptureView(page, startingPrice, `${label} starting price`);

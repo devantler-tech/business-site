@@ -3522,6 +3522,8 @@ main:has(> .intro[data-project-flow]) {
   border-radius: 0.6rem;
 }
 
+.connected-repository dialog { inline-size: 100%; }
+
 .connected-repositories bdi,
 .repository-choices bdi { overflow-wrap: anywhere; }
 

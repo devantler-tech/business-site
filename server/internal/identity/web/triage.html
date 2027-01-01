@@ -33,7 +33,7 @@
   {{if $billing}}<a href="#order-heading">{{$.Words "Payments" "Betalinger"}}</a>{{end}}
 </nav>{{end}}
 <div class="project-views">{{if or .WorkPauses (and .Agents .Agents.History)}}{{template "agent-history" .}}{{end}}
-<div class="project-pane" data-first="{{if not (or .OfferCorrection .Running .UseAgentDraft .Reissue .ReviewVersion)}}yes{{end}}" id="project" tabindex="-1">
+<div class="project-pane" data-first="{{if not (or .OfferCorrection .Running .Takeover .UseAgentDraft .Reissue .ReviewVersion)}}yes{{end}}" id="project" tabindex="-1">
 {{- with .Customer}}{{/* cspell:words kopiér kopieret kunden mangler opsummering spørger */}}
 <section id="request-customer" class="request-customer" aria-labelledby="request-customer-title">
   <h2 id="request-customer-title">{{$.Words "Who is asking?" "Hvem spørger?"}}</h2>
@@ -259,7 +259,7 @@
 {{- end}}
 </div>
 {{if .CanEditOffer}}
-<div class="project-pane" data-first="{{if or .OfferCorrection .Running .UseAgentDraft .Reissue}}yes{{end}}">
+<div class="project-pane" data-first="{{if or .OfferCorrection .Running .Takeover .UseAgentDraft .Reissue}}yes{{end}}">
 {{template "offer-editor" .}}
 </div>{{end}}
 {{if .HasProjectWork}}
@@ -562,7 +562,7 @@
 {{else if and (not .CanEditOffer) (not .OfferClosed)}}<p>{{$.Words "History is full at 50 versions. No earlier draft has changed." "Historikken er fuld med 50 versioner. Intet tidligere udkast er ændret."}}</p>{{end}}
 {{- with (index .Requests 0).DeclinedVersions}}
 <p><strong>{{$.Words "Offers declined by the customer" "Tilbud afvist af kunden"}}</strong></p>
-<ul>{{range .}}<li>Version {{.}}</li>{{end}}</ul>
+<ul>{{range .}}<li>Version {{.}}{{with index $.DeclineReasons .}} · {{.}}{{end}}</li>{{end}}</ul>
 {{- end}}
 <h2>{{$.Words "Offer" "Tilbud"}}</h2>
 {{if and .AcceptanceEnabled $decision}}
@@ -775,6 +775,12 @@
 {{else if .ClosedOnly}}<p>{{$.Words "No closed projects." "Ingen lukkede projekter."}}</p>
 {{else}}<p>{{$.Words "No project requests yet. New requests appear here when an invited client submits one." "Ingen projektforespørgsler endnu. Nye forespørgsler vises her, når en inviteret kunde sender dem."}}</p>{{end}}
 {{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{$.Words "Next requests" "Næste forespørgsler"}}</a>{{end}}
+{{- if .DeclineFeedback}}{{/* cspell:words grunde afviste */}}
+<details id="proposal-decline-counts"><summary>{{.Words "Reasons for declining offers in the last 12 months" "Grunde til afviste tilbud de seneste 12 måneder"}}</summary>
+{{with .DeclineCounts}}<dl>{{range .}}<dt>{{.Label $.Lang}}</dt><dd>{{.Count}}</dd>{{end}}</dl>
+{{else}}<p>{{.Words "No answers recorded." "Ingen svar registreret."}}</p>{{end}}
+</details>
+{{end}}
 {{- with .AskedKinds}}
 <details id="asked-kinds"><summary>{{$.Words "Questions about something we don’t build yet" "Spørgsmål om noget, vi ikke bygger endnu"}}</summary>
   <p>{{$.Words "Count a question that came by email or the contact form. We save only the kind and the time, not who asked. If it is a request on the list, open it and choose the kind there." "Tæl et spørgsmål, der kom på e-mail eller i kontaktformularen. Vi gemmer kun typen og tidspunktet, ikke hvem der spurgte. Er det en forespørgsel på listen, så åbn den og vælg typen dér."}}</p>
@@ -857,6 +863,9 @@
     {{template "offer-correction-message" .}}
     {{else if .Running}}
     <p>{{$.Words "This offer is for an application that already runs: hosting only, no one-time price and no delivery time." "Forslaget er til en applikation, der allerede kører: kun hosting, ingen engangspris og ingen leveringsfrist."}}</p>
+    {{else if .Takeover}}{{/* cspell:words overtage bagefter vedligeholderen */}}
+    <p>{{$.Words "This offer is for taking over a project the client already has. Size:" "Forslaget er til at overtage et projekt, kunden allerede har. Størrelse:"}} {{range .TakeoverSizes}}{{if eq .ID $.TakeoverSize}}{{.Name}}. {{.Fits}}{{end}}{{end}}</p>
+    <p>{{$.Words "Add what you will change and what won’t work the same afterwards under “What will the client receive?”." "Skriv under “Hvad modtager kunden?”, hvad du ændrer, og hvad der ikke virker på samme måde bagefter."}}</p>
     {{else if .UseAgentDraft}}
     <p>{{$.Words "Starting from an agent draft. Review the scope, prices and terms before saving." "Du tager udgangspunkt i et forslag fra en agent. Gennemgå omfang, priser og vilkår, før du gemmer."}}</p>
     <p><a href="{{template `request-inbox-query` .}}#offer-editor-title">{{$.Words "Return to original draft" "Gå tilbage til det oprindelige udkast"}}</a></p>
@@ -865,10 +874,16 @@
     {{else if .GeneratedOK}}
     <p>{{$.Words "The starting offer uses the catalogue prices including VAT. Adjust it to the client’s request." "Vi har udfyldt et forslag med katalogets priser inkl. moms. Tilpas det til kundens opgave."}}</p>
     {{end}}{{/* cspell:words Kører applikationen applikation allerede overtaget Tilbyd Ellers krydset udfyldes overtagelse */}}
-    {{- if .Running}}
+    {{- if or .Running .Takeover}}
     <p><a href="{{template `request-inbox-query` .}}#offer-editor-title">{{$.Words "Return to the offer for new work" "Gå tilbage til tilbuddet på nyt arbejde"}}</a></p>
     {{- else if and .GeneratedOK (not .OfferCorrection)}}
     <p><a href="{{template `request-inbox-query` .}}&amp;draft=running#offer-editor-title">{{$.Words "Does the application already run? Offer only hosting" "Kører applikationen allerede? Tilbyd kun hosting"}}</a></p>
+    {{- with .TakeoverSizes}}{{/* cspell:words vælg største større uklart */}}
+    <p id="takeover-sizes">{{$.Words "Does the client want us to host a project they already have? Choose its size. In doubt between two, choose the larger one. Is it larger or unclear? Then the maintainer decides." "Vil kunden have os til at hoste et projekt, de allerede har? Vælg størrelsen. Er du i tvivl mellem to, så vælg den største. Er det større eller uklart, afgør vedligeholderen det."}}</p>
+    <ul aria-labelledby="takeover-sizes">
+      {{range .}}<li><a href="{{template `request-inbox-query` $}}&amp;draft=takeover-{{.ID}}#offer-editor-title">{{.Name}}, {{dkk $.Lang .SetupDKK}}</a>. {{.Fits}}</li>
+      {{end}}</ul>
+    {{- end}}
     {{- end}}{{with (index .Requests 0).Language}}{{/* cspell:words skrev */}}
     <p>{{if eq $.Lang "da"}}Kunden skrev på {{if eq . "da"}}dansk{{else}}engelsk{{end}}. Skriv tilbuddet på samme sprog.{{else}}The client wrote in {{if eq . "da"}}Danish{{else}}English{{end}}. Write the offer in the same language.{{end}}</p>
     {{end}}{{if and .AgentDraft (not .OfferCorrection) (not .UseAgentDraft)}}
