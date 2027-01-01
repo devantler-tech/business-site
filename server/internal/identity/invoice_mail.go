@@ -5,6 +5,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -95,7 +96,7 @@ func (s *Foundation) sendInvoice(ctx context.Context, conn *pgx.Conn, m Mailer, 
 		pdf, err = api.InvoicePDF(ctx, invoice)
 	}
 	if err != nil {
-		return retryInvoiceMail(ctx, conn, item)
+		return retryInvoiceMail(ctx, conn, item, "invoice retrieval")
 	}
 	var recipient string
 	err = conn.QueryRow(ctx, `UPDATE portal_invoice_mails i SET state='unconfirmed',updated_at=clock_timestamp()
@@ -113,7 +114,7 @@ func (s *Foundation) sendInvoice(ctx context.Context, conn *pgx.Conn, m Mailer, 
 		return err
 	}
 	if err != nil {
-		return retryInvoiceMail(ctx, conn, item)
+		return retryInvoiceMail(ctx, conn, item, "mail transport")
 	}
 	return updateInvoiceMail(ctx, conn, item, `state='sent'`)
 }
@@ -122,12 +123,12 @@ func (s *Foundation) sendInvoice(ctx context.Context, conn *pgx.Conn, m Mailer, 
 const mailRetryDelay = `CASE failed_attempts WHEN 0 THEN interval '1 minute' WHEN 1 THEN interval '5 minutes'
  WHEN 2 THEN interval '15 minutes' ELSE interval '1 hour' END`
 
-func retryInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail) error {
+func retryInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail, stage string) error {
 	if err := updateInvoiceMail(ctx, conn, item, `state='queued',failed_attempts=least(failed_attempts+1,4),
  retry_at=clock_timestamp()+`+mailRetryDelay); err != nil {
 		return err
 	}
-	return errInvoiceMailRetry
+	return fmt.Errorf("%w: %s", errInvoiceMailRetry, stage)
 }
 
 // updateInvoiceMail records an outcome. set is one of the fixed assignments above.
