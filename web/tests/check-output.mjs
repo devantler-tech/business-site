@@ -1,4 +1,4 @@
-// cspell:words butik introduktions opdigtet ordrer playsinline
+// cspell:words butik introduktions opdigtet ordrer playsinline regnskabet
 import { existsSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
@@ -175,14 +175,22 @@ async function readOfferPage(released, locale, route, priceCard) {
   // A visitor sees which service this is and reaches the other two from the same bar.
   const bar = html.match(/<nav class="service-nav[^"]*"[\s\S]*?<\/nav>/)?.[0] ?? "";
   assert.match(bar, new RegExp(`<a href="${path}" aria-current="page"`), "the service bar marks this page");
-  // The questions and the address can be read without an email app.
   const document = parse(html);
   if (route !== "hosting") checkServiceStructuredData(document, locale, path);
+  checkClosingInquiry(document, path, inquiry);
+  return { html, inquiry };
+}
+
+/**
+ * The questions and the address can be read without an email app.
+ * @param {import("parse5").DefaultTreeAdapterTypes.Document} document @param {string} path @param {URL} inquiry
+ */
+function checkClosingInquiry(document, path, inquiry) {
   const closing = elementsIn(document, "section").find(section => attributeOf(section, "aria-labelledby") === "closing-title");
   assert.ok(closing, `${path} ends with the inquiry`);
+  assert.ok(elementsIn(closing, "a").some(link => attributeOf(link, "href") === inquiry.href), `${path} opens the email from the closing inquiry`);
   assert.deepEqual(elementsIn(closing, "li").map(textOf), inquiry.searchParams.get("body")?.split("\r\n\r\n"), `${path} shows the questions the email asks`);
-  assert.ok(elementsIn(closing, "p").some(node => node.childNodes.length === 1 && textOf(node).includes(inquiry.pathname)), `${path} shows the address as plain text`);
-  return { html, inquiry };
+  assert.ok(elementsIn(closing, "p").some(node => node.childNodes.length === 1 && node.childNodes[0]?.nodeName === "#text" && textOf(node).includes(inquiry.pathname)), `${path} shows the address as plain text`);
 }
 
 /**
@@ -224,6 +232,10 @@ async function assertHomepagePrice(pricing, locale, id) {
   return card;
 }
 
+const integrationQuestions = {
+  en: ["What happens today?", "Which systems should send and receive the information?", "When would you like it ready? (Optional)"],
+  da: ["Hvordan foregår arbejdet i dag?", "Hvilke systemer skal sende og modtage oplysningerne?", "Hvornår skal det være klar? (Valgfrit)"],
+};
 for (const locale of /** @type {const} */ (["en", "da"])) {
   const home = locale === "da" ? "/da/" : "/";
   const page = await readOfferPage(integrationOffer, locale, "integrations", "offer-service");
@@ -234,11 +246,7 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
 
   await assertHomepagePrice(html.match(/<section\b[^>]*data-offer-price[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "", locale, "service");
 
-  assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
-    "Hvordan foregår arbejdet i dag?", "Hvilke systemer skal sende og modtage oplysningerne?", "Hvornår skal det være klar? (Valgfrit)",
-  ] : [
-    "What happens today?", "Which systems should send and receive the information?", "When would you like it ready? (Optional)",
-  ]);
+  assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), integrationQuestions[locale]);
 }
 
 for (const locale of /** @type {const} */ (["en", "da"])) {
@@ -255,15 +263,20 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
 }
 
 const integrationExample = integrationOffer && process.env.FEATURE_INTEGRATION_EXAMPLE === "true";
+const exampleTitles = { en: "See an order reach the accounts", da: "Se en ordre lande i regnskabet" };
 for (const locale of /** @type {const} */ (["en", "da"])) {
   const start = locale === "da" ? "/da/integrations/" : "/integrations/";
+  const path = `${start}example/`;
   const service = await readOutputPage(`${start.slice(1)}index.html`, integrationOffer, "the integrations page");
-  if (service !== null) assert.equal(service.includes(`href="${start}example/"`), integrationExample, "the integrations page leads to the example only when it is released");
-  const html = await readOutputPage(`${start.slice(1)}example/index.html`, integrationExample, "the integration example");
+  if (service !== null) assert.equal(service.includes(`href="${path}"`), integrationExample, "the integrations page leads to the example only when it is released");
+  const html = await readOutputPage(`${path.slice(1)}index.html`, integrationExample, "the integration example");
   if (html === null) continue;
-  assert.ok(html.includes(`rel="canonical" href="https://devantler.tech${start}example/"`));
-  assert.ok(html.includes(`href="${start}#pricing-title"`) && html.includes('href="mailto:'), "the example leads to the price and to the way to ask");
+  assert.ok(html.includes(`rel="canonical" href="https://devantler.tech${path}"`));
+  assert.ok(html.includes(`href="${start}#pricing-title"`), "the example leads to the localized price");
   assert.ok(service?.includes('id="pricing-title"'), "the price link has a place to land");
+  const inquiry = checkServiceEnquiry(html, path, locale, { title: exampleTitles[locale], subject: enquiries.integrations[locale].subject });
+  assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), integrationQuestions[locale], `${path} opens the three integration questions`);
+  checkClosingInquiry(parse(html), path, inquiry);
   assert.match(html, locale === "da" ? /opdigtet butik og opdigtede ordrer/ : /made-up shop and made-up orders/, "the example says that it is made up");
   assert.match(html, /data-example-controls[^>]* hidden/, "without a script there is no button that does nothing");
   assert.equal(outputScripts(html).filter(script => /\/integration-example\.[A-Za-z0-9_-]+\.js$/.test(attributeOf(script, "src") ?? "")).length, 1, "one local script runs it");
