@@ -79,6 +79,11 @@ if [[ "${CI_MAY_WAIT:-false}" == true && "$*" == 30 ]]; then
   echo slept >>calls
   exit 0
 fi
+# The short pause before an unclear run list is read again.
+if [[ "$*" == 3 ]]; then
+  echo reread >>calls
+  exit 0
+fi
 echo 'A release waited.' >&2
 exit 1
 WAIT
@@ -112,6 +117,10 @@ git/ref/heads/main)
 "compare/$GITHUB_SHA...${TIP:-${TIP_ON_RECHECK:-}}")
   jq -n --arg status "${RELATION:-diverged}" --arg sha "${BASE:-$GITHUB_SHA}" '{status:$status,merge_base_commit:{sha:$sha}}' ;;
 "actions/runs?status=pending&per_page=100")
+  if [[ "$(grep -Fc '/actions/runs?status=pending' calls)" -le "${UNCLEAR_READS:-0}" ]]; then
+    echo "$UNCLEAR_LIST"
+    exit 0
+  fi
   printf '%s\n' "${PENDING_BODY:-{\"total_count\":0,\"workflow_runs\":[]\}}" ;;
 "actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1")
   if [[ -n "${CI_DONE_AFTER:-}" && "$(grep -Fxc slept calls)" -lt "$CI_DONE_AFTER" ]]; then
@@ -171,6 +180,10 @@ case "$url" in
   case "$status" in queued|in_progress|requested|waiting|pending) ;; *) exit 1 ;; esac
   printf 'runs %s\n' "$status" >>calls
   [[ "${RUNS_REQUEST_FAIL:-}" != "$status" ]] || exit 22
+  if [[ "${RUNS_STATUS:-}" == "$status" && "$(grep -Fxc "runs $status" calls)" -le "${UNCLEAR_READS:-0}" ]]; then
+    echo "$UNCLEAR_LIST"
+    exit 0
+  fi
   if [[ "${RUNS_STATUS:-}" == "$status" ]]; then
     printf '%s\n' "$RUNS_BODY"
   else
@@ -404,6 +417,34 @@ unverified_queue_or_workflow_runs_defer_automatic_releases() {
 }
 unverified_queue_or_workflow_runs_defer_automatic_releases
 
+# GitHub counts a run a moment before it lists it.
+an_unclear_run_list_is_read_again() {
+  local -x UNCLEAR_LIST='{"total_count":1,"workflow_runs":[]}'
+  local -x RUNS_STATUS=in_progress RUNS_BODY='{"total_count":0,"workflow_runs":[]}'
+
+  : >calls
+  UNCLEAR_READS=1 expect select ci-run-id=47
+  [[ "$(grep -Fxc 'runs in_progress' calls)" == 2 && "$(grep -Fxc reread calls)" == 1 ]]
+  : >calls
+  UNCLEAR_READS=2 expect confirm confirmed-attempt=3
+  [[ "$(grep -Fxc 'runs in_progress' calls)" == 3 ]]
+
+  # It stays unclear, so nothing starts.
+  : >calls
+  UNCLEAR_READS=3 expect select ''
+  [[ "$(grep -Fxc 'runs in_progress' calls)" == 3 ]]
+
+  # A clear answer is never questioned.
+  : >calls
+  RUNS_BODY="$(run_page in_progress ci.yaml merge_group)" expect select ''
+  [[ "$(grep -Fxc 'runs in_progress' calls)" == 1 ]]
+  if grep -Fxq reread calls; then exit 1; fi
+  : >calls
+  UNCLEAR_READS=1 RUNS_BODY="$(run_page in_progress ci.yaml merge_group)" expect select ''
+  [[ "$(grep -Fxc 'runs in_progress' calls)" == 2 ]]
+}
+an_unclear_run_list_is_read_again
+
 unrelated_platform_work_does_not_defer_releases() {
   local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true
   local body
@@ -523,6 +564,17 @@ waits_for_its_own_ci() {
     PENDING_BODY="$(run_page pending "$workflow.yaml" release)" expect select ''
     if grep -Fxq slept calls; then exit 1; fi
   done
+  # Another release step is listed a moment after it is counted.
+  local -x UNCLEAR_LIST='{"total_count":1,"workflow_runs":[]}'
+  : >calls
+  UNCLEAR_READS=2 expect select ci-run-id=47
+  [[ "$(grep -Fc '/actions/runs?status=pending' calls)" == 4 && "$(grep -Fxc slept calls)" == 2 ]]
+  : >calls
+  UNCLEAR_READS=3 expect select ''
+  [[ "$(grep -Fc '/actions/runs?status=pending' calls)" == 3 ]]
+  : >calls
+  UNCLEAR_READS=1 PENDING_BODY="$(run_page pending publish-runtime.yaml release)" expect select ''
+  [[ "$(grep -Fc '/actions/runs?status=pending' calls)" == 2 ]]
   : >calls
   PENDING_BODY='{"total_count":101,"workflow_runs":[]}' expect select ''
   PENDING_BODY='not JSON' expect select ''
