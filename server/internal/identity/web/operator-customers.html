@@ -164,8 +164,15 @@
     {{end}}
     <div class="operator-actions">
       <a href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang "da"}}Inviter til et arbejdsområde{{else}}Invite to a workspace{{end}}</a>
-      {{if .DeleteURL}}<a href="{{.DeleteURL}}" class="operator-danger-link">{{template "customer-delete-label" .Lang}}</a>{{end}}
+      {{if .DeleteURL}}<a href="{{.DeleteURL}}" class="operator-danger-link" data-customer-account-delete>{{template "customer-delete-label" .Lang}}</a>{{end}}
     </div>
+    {{if .DeleteURL}}
+    <dialog hidden id="customer-account-delete-dialog" class="operator-panel operator-workspace-dialog" aria-labelledby="customer-account-delete-title">
+      <h2 id="customer-account-delete-title">{{template "customer-delete-label" .Lang}}</h2>
+      {{template "operator-person" .Account}}
+      {{template "customer-delete-confirmation" .}}
+    </dialog>
+    {{end}}
     {{end}}
   </section>
   {{if .ReviewPreferencesAvailable}}
@@ -202,7 +209,11 @@
     </div>
     <div class="operator-actions">
       <button type="submit" class="operator-danger-button">{{template "customer-delete-label" .Lang}}</button>
-      <a href="{{.BackURL}}">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a>
+      {{if .ConfirmDeletion}}
+      <a href="{{.BackURL}}">{{.Words "Cancel" "Annuller"}}</a>
+      {{else}}
+      <button type="button" class="operator-secondary" data-customer-account-delete-cancel>{{.Words "Cancel" "Annuller"}}</button>
+      {{end}}
     </div>
   </form>
 {{end}}

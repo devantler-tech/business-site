@@ -374,6 +374,32 @@ if (typeof deleteDialog?.showModal === 'function') {
   })
 }
 
+const accountDeleteLink = document.querySelector('[data-customer-account-delete]')
+const accountDeleteDialog = document.querySelector('#customer-account-delete-dialog')
+if (accountDeleteLink && typeof accountDeleteDialog?.showModal === 'function') {
+  const form = accountDeleteDialog.querySelector('form')
+  const cancel = accountDeleteDialog.querySelector('[data-customer-account-delete-cancel]')
+  const resetConfirmation = () => {
+    form.reset()
+    form.dispatchEvent(new Event('input'))
+  }
+  accountDeleteLink.setAttribute('aria-haspopup', 'dialog')
+  accountDeleteLink.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    event.preventDefault()
+    resetConfirmation()
+    accountDeleteDialog.hidden = false
+    accountDeleteDialog.showModal()
+    cancel.focus()
+  })
+  cancel.addEventListener('click', () => accountDeleteDialog.close())
+  accountDeleteDialog.addEventListener('close', () => {
+    accountDeleteDialog.hidden = true
+    resetConfirmation()
+    accountDeleteLink.focus()
+  })
+}
+
 // A deletion waits until the text it asks for is typed and the rest of its form is filled in.
 for (const typed of document.querySelectorAll('[data-match]')) {
   const submit = typed.form.querySelector('button[type="submit"]')

@@ -497,7 +497,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					}
 				}
 			}
-			for _, view := range []string{"list", "active", "former", "remove"} {
+			for _, view := range []string{"list", "active", "former", "remove", "delete-account"} {
 				err := add(customerAccountsPath, func(w *httptest.ResponseRecorder, r *http.Request) error {
 					d := b.operatorData(r, "operator-customer-accounts", "fictional-operator")
 					d.CSRF = "fictional-csrf"
@@ -521,6 +521,11 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 						if view == "former" {
 							account.Status = view
 							account.Workspaces = nil
+							page.DeleteURL = account.URL + "&view=delete-account"
+						}
+						if view == "delete-account" {
+							page.ConfirmDeletion = true
+							page.BackURL = account.URL
 						}
 					}
 					return templates.ExecuteTemplate(w, name, page)

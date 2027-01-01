@@ -61,3 +61,75 @@ test('a browser without native dialog support keeps the server form link', () =>
   assert.equal(page.open(), false);
   assert.deepEqual(page.state(), { opened: false, focused: '', popup: undefined });
 });
+
+function accountDeletionFixture(supported) {
+  let opened = false;
+  let focused = '';
+  const attributes = new Map();
+  const trigger = Object.assign(new EventTarget(), {
+    setAttribute: (name, value) => attributes.set(name, value),
+    focus: () => { focused = 'trigger'; },
+  });
+  const cancel = Object.assign(new EventTarget(), { focus: () => { focused = 'cancel'; } });
+  const submit = { disabled: false };
+  const form = Object.assign(new EventTarget(), {
+    querySelector: () => submit,
+    matches: () => false,
+    reset: () => { confirmation.value = ''; },
+  });
+  const confirmation = { value: '', dataset: { match: 'DELETE' }, form };
+  const dialog = Object.assign(new EventTarget(), {
+    showModal: supported ? () => { opened = true; } : undefined,
+    close: () => {
+      opened = false;
+      dialog.dispatchEvent(new Event('close'));
+    },
+    querySelector: selector => ({ 'form': form, '[data-customer-account-delete-cancel]': cancel })[selector],
+  });
+  const document = {
+    querySelector: selector => ({
+      '[data-customer-account-delete]': trigger,
+      '#customer-account-delete-dialog': dialog,
+    })[selector],
+    querySelectorAll: selector => selector === '[data-match]' ? [confirmation] : [],
+  };
+  vm.runInNewContext(asset, { document, window: new EventTarget(), Event });
+  function click(target, modifiers) {
+    const event = Object.assign(new Event('click', { cancelable: true }), { button: 0, ...modifiers });
+    return !target.dispatchEvent(event);
+  }
+  return {
+    open: modifiers => click(trigger, modifiers),
+    cancel: () => click(cancel),
+    close: () => dialog.close(),
+    type: value => {
+      confirmation.value = value;
+      form.dispatchEvent(new Event('input'));
+    },
+    state: () => ({ opened, focused, value: confirmation.value, disabled: submit.disabled, popup: attributes.get('aria-haspopup') }),
+  };
+}
+
+test('account deletion opens the dialog, then clears confirmation and restores focus on close', () => {
+  const page = accountDeletionFixture(true);
+  page.type('DELETE');
+  assert.equal(page.open(), true);
+  assert.deepEqual(page.state(), { opened: true, focused: 'cancel', value: '', disabled: true, popup: 'dialog' });
+  page.type('DELETE');
+  assert.equal(page.state().disabled, false);
+  page.cancel();
+  assert.deepEqual(page.state(), { opened: false, focused: 'trigger', value: '', disabled: true, popup: 'dialog' });
+  assert.equal(page.open(), true);
+  page.type('DELETE');
+  page.close();
+  assert.deepEqual(page.state(), { opened: false, focused: 'trigger', value: '', disabled: true, popup: 'dialog' });
+});
+
+test('account deletion leaves the confirmation link usable without dialog support and for a modified click', () => {
+  const page = accountDeletionFixture(false);
+  assert.equal(page.open(), false);
+  assert.equal(page.state().popup, undefined);
+  const enhanced = accountDeletionFixture(true);
+  assert.equal(enhanced.open({ ctrlKey: true }), false);
+  assert.equal(enhanced.state().opened, false);
+});
