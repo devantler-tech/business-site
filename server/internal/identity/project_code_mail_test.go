@@ -152,5 +152,5 @@ func TestOperatorSeesACodeEmailThatKeepsFailing(t *testing.T) {
 	m.fail = true
 	refuseMailThreeTimes(t, b, "portal_code_mails")
 	mustTellOperator(t, b, map[string]string{"en": "</a>: email about the code</li>", "da": "</a>: besked om koden</li>"})
-	wantMailFault(t, b, `UPDATE portal_code_mails SET queued_at=clock_timestamp()-$1::interval`, map[string]int{"4 minutes": 200, "6 minutes": 503, "25 hours": 200})
+	wantMailFault(t, b, "code", `UPDATE portal_code_mails SET queued_at=clock_timestamp()-$1::interval`, map[string]int{"4 minutes": 200, "6 minutes": 503, "25 hours": 200})
 }

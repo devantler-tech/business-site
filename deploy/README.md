@@ -50,7 +50,8 @@ disruption budget allowing one unavailable Pod.
 On the portal host, `/statusz` answers `ok` or `not ok` for a check from outside. No probe
 may use it: the restart it would cause does not help when the database is away. After `not ok:` comes
 the part that fails: `database` (no answer within two seconds), `order-mail` (a confirmation that the
-law requires has waited five minutes) or `customer-mail` (another email to a customer was refused).
+law requires has waited five minutes) or `customer-mail` (another email to a customer was refused),
+followed by `code`, `invitation`, `invoice`, `offer` or `project` for the kind of email.
 For the emails, look at the connection to the mail service first, and then at the recipient.
 These are provisional bounds, not load, availability, actual drain or recovery evidence.
 Only gateway ingress to the application port is opened. The only outbound rule
