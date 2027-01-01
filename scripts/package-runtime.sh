@@ -87,6 +87,7 @@ if [[ "$profile" == production-template ]]; then
   build_env+=("FEATURE_VISITOR_STATISTICS=true")
   build_env+=("FEATURE_STATISTICS_QUESTION=true")
 fi
+public_build_started=$SECONDS
 "${build_env[@]}" npm run build
 bash scripts/check-portal-artifacts.sh dist
 package="$(mktemp -d "$output/package.XXXXXX")"
@@ -96,6 +97,7 @@ cp -R dist/. "$package/public/"
 # The server shows that version from then on, without a new release. Only the production
 # profile is ever published, so the default one stays as it is now and saves the builds.
 moments=""
+later_versions=0
 if [[ "$profile" == production-template ]]; then
   moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
 fi
@@ -128,7 +130,8 @@ build_later() {
 }
 if [[ -n "$moments" ]]; then
   later="$(mktemp -d)"
-  builders="$(grep -c . <<<"$moments")"
+  later_versions="$(grep -c . <<<"$moments")"
+  builders="$later_versions"
   [[ "$builders" -le 4 ]] || builders=4
   running=()
   for ((builder = 0; builder < builders; builder++)); do
@@ -150,6 +153,11 @@ if [[ -n "$moments" ]]; then
 fi
 if [[ "$profile" == production-template ]]; then
   PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs check "$package/public"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf 'Built and checked 1 initial version and %d later versions in %d seconds.\n' \
+      "$later_versions" "$((SECONDS - public_build_started))" >>"$GITHUB_STEP_SUMMARY" ||
+      printf '%s\n' 'Could not write the production build summary.' >&2
+  fi
 fi
 if [[ "$mode" == --release && -n "$(git status --porcelain --untracked-files=normal)" ]]; then
   printf '%s\n' 'The public build changed release source; investigate before packaging.' >&2
