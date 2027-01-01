@@ -1,11 +1,12 @@
 // cspell:words bingbot googlebot
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkLiveServiceEnquiries } from './check-live-service-enquiries.mjs'
+import { checkLiveServiceEnquiries, checkLiveServiceSharePreviews } from './check-live-service-enquiries.mjs'
 import { serviceEnquiries } from './service-enquiries.mjs'
 
 const expectedImage = `ghcr.io/devantler-tech/business-site@sha256:${'a'.repeat(64)}`
 const olderImage = `ghcr.io/devantler-tech/business-site@sha256:${'b'.repeat(64)}`
+const expectedWebsiteVersion = 'v4.5.6'
 
 const liveDeployment = {
   metadata: { generation: 4 },
@@ -59,6 +60,14 @@ const pageIndex = new Map<string, string>([
   ...servicePages.map(({ url, markup }) => [url, markup] as const)
 ])
 const imageURLs = new Set(servicePages.map(({ image }) => image))
+const releaseMarker = (version: string): string => `<span class="release-version">${version}</span>`
+const businessFooter = (...versions: string[]): string =>
+  `<footer data-business-footer>${versions.map(releaseMarker).join('')}</footer>`
+function offerResponse (url: string, footer = businessFooter(expectedWebsiteVersion)): Response {
+  const page = servicePages.find(page => page.url === url)
+  assert.ok(page, `Unexpected offer URL ${url}`)
+  return new Response(page.markup.replace('</body>', `${footer}</body>`))
+}
 const robotsURL = `${englishHome}robots.txt`
 const sitemapIndexURL = `${englishHome}sitemap-index.xml`
 const sitemapURL = `${englishHome}sitemap-0.xml`
@@ -110,6 +119,51 @@ void test('checks sitemap discovery, both homepages, all six service routes and 
   assert.equal(imageURLs.size, 6)
   assert.deepEqual(visited.filter(url => imageURLs.has(url)).sort(), [...imageURLs].sort())
   assert.deepEqual(discarded.sort(), [...imageURLs].sort())
+})
+
+void test('checks the share preview and image for all six offers on the expected hosted release', async () => {
+  const visited: string[] = []
+  const result = await checkLiveServiceSharePreviews(expectedWebsiteVersion, async (url, options) => {
+    assert.equal(options.method, 'GET')
+    assert.equal(options.redirect, 'manual')
+    visited.push(url)
+    return imageURLs.has(url) ? imageResponse() : offerResponse(url)
+  })
+  const paths = ['/websites/', '/da/websites/', '/web-apps/', '/da/web-apps/', '/integrations/', '/da/integrations/']
+  assert.equal(result.status, 'passed')
+  assert.deepEqual(result.failures, [])
+  assert.deepEqual(result.checked.toSorted(), paths.toSorted())
+  assert.deepEqual(visited.toSorted(), [...paths.map(path => new URL(path, englishHome).href), ...imageURLs].sort())
+})
+
+void test('rejects a prerelease tag before opening hosted offers', async () => {
+  await assert.rejects(checkLiveServiceSharePreviews(`${expectedWebsiteVersion}-rc.1`, async () => {
+    assert.fail('A prerelease tag must not open the public pages')
+  }), /published website version/)
+})
+
+void test('requires one matching business-footer release before fetching an offer image', async t => {
+  const staleOffer = servicePages.find(page => page.url === `${danishHome}websites/`)
+  assert.ok(staleOffer)
+  const expectedPaths = servicePages.filter(page => page !== staleOffer).map(({ url }) => new URL(url).pathname).sort()
+  const expectedImages = [...imageURLs].filter(image => image !== staleOffer.image).sort()
+  const cases = [
+    { name: 'stale footer with a matching version outside it', footer: businessFooter('v4.5.5') + releaseMarker(expectedWebsiteVersion) },
+    { name: 'no version in the business footer', footer: businessFooter() + releaseMarker(expectedWebsiteVersion) },
+    { name: 'two matching versions in the business footer', footer: businessFooter(expectedWebsiteVersion, expectedWebsiteVersion) }
+  ]
+  for (const { name, footer } of cases) {
+    await t.test(name, async () => {
+      const visited: string[] = []
+      const result = await checkLiveServiceSharePreviews(expectedWebsiteVersion, async url => {
+        visited.push(url)
+        return imageURLs.has(url) ? imageResponse() : offerResponse(url, url === staleOffer.url ? footer : undefined)
+      })
+      assertDanishWebsiteFailure(result, 'release')
+      assert.deepEqual(result.checked.toSorted(), expectedPaths)
+      assert.deepEqual(visited.filter(url => imageURLs.has(url)).sort(), expectedImages)
+    })
+  }
 })
 
 void test('checks robots.txt crawl rules with a valid offer sitemap', async t => {

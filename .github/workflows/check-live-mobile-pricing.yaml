@@ -5,15 +5,16 @@ name: Live Mobile Pricing
   workflow_dispatch:
     inputs:
       journey:
-        description: Which public journey to capture
+        description: Which public journey to check
         type: choice
         default: mobile-pricing
         options:
           - mobile-pricing
           - integration
           - service-offers
+          - service-share-previews
       expected_version:
-        description: Published website version to verify for service-offers
+        description: Published website version for service-offers and service-share-previews
         type: string
         required: false
 
@@ -78,3 +79,9 @@ jobs:
           path: ${{ runner.temp }}/live-service-offers/*.png
           if-no-files-found: error
           retention-days: 7
+      - name: Verify the localized service share images
+        if: ${{ inputs.journey == 'service-share-previews' }}
+        id: check-service-share-previews
+        env:
+          EXPECTED_WEBSITE_VERSION: ${{ inputs.expected_version }}
+        run: node web/tests/check-live-service-enquiries.mjs --share-previews "$EXPECTED_WEBSITE_VERSION"

@@ -62,19 +62,27 @@ test("the capture follows only a visible link to the expected localized page", a
   assert.equal(visits, 1);
 });
 
-test("only a reviewed main dispatch can select a public browser capture", () => {
+test("only a reviewed main dispatch can select a public live check", () => {
   const path = new URL("../.github/workflows/check-live-mobile-pricing.yaml", import.meta.url);
   const workflow = load(readFileSync(path, "utf8"));
   assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"]);
   const { journey, expected_version: expectedVersion } = workflow.on.workflow_dispatch.inputs;
   assert.equal(journey.default, "mobile-pricing");
-  assert.deepEqual(journey.options, ["mobile-pricing", "integration", "service-offers"]);
+  assert.deepEqual(journey.options, ["mobile-pricing", "integration", "service-offers", "service-share-previews"]);
   assert.equal(expectedVersion.type, "string");
   const job = workflow.jobs.capture;
   assert.match(job.if, /github\.event_name == 'workflow_dispatch'.*github\.ref == 'refs\/heads\/main'/);
   assert.deepEqual(job.permissions, { contents: "read" });
-  for (const [id, option] of [["capture", "mobile-pricing"], ["capture-integration", "integration"], ["capture-service-offers", "service-offers"]]) {
+  for (const [id, option] of [
+    ["capture", "mobile-pricing"],
+    ["capture-integration", "integration"],
+    ["capture-service-offers", "service-offers"],
+    ["check-service-share-previews", "service-share-previews"],
+  ]) {
     assert.equal(job.steps.find(step => step.id === id).if, `\${{ inputs.journey == '${option}' }}`);
   }
   assert.equal(job.steps.find(step => step.id === "capture-service-offers").env.EXPECTED_WEBSITE_VERSION, "${{ inputs.expected_version }}");
+  const sharePreviews = job.steps.find(step => step.id === "check-service-share-previews");
+  assert.equal(sharePreviews.env.EXPECTED_WEBSITE_VERSION, "${{ inputs.expected_version }}");
+  assert.equal(sharePreviews.run.trim(), 'node web/tests/check-live-service-enquiries.mjs --share-previews "$EXPECTED_WEBSITE_VERSION"');
 });
