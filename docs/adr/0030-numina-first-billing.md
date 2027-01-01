@@ -98,8 +98,11 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
    amounts to one funding record: the Numina invoice for that order and period,
    or the Stripe Checkout Session or subscription invoice. The default-off
    work-approval gate stays off until it reads that evidence, under #268.
-7. **Stripe Invoicing is not used.** Numina issues invoices and Stripe only
-   collects cards. This replaces the Stripe Invoicing preference in #21.
+7. **The collection path determines who issues the customer invoice.** Numina
+   issues bank-transfer invoices. Stripe Checkout and subscriptions issue the
+   invoices for their own payments. This replaces the standalone Stripe Invoicing
+   preference in #21. Bookkeeper owns reconciliation of Stripe payments in Numina.
+   A Stripe payout is a transfer from Stripe clearing to the bank. Record the sale once.
 
 ### Amendment: the portal prepares the contact for both paths (2026-12-23, #1651)
 
