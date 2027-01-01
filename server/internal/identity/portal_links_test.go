@@ -58,7 +58,7 @@ func TestPortalLinkPreprocessor(t *testing.T) {
 		}
 		return
 	}
-	for name, want := range map[string]int{"portal.html": 24, "chat.html": 8, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 52, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8, "hosting-intake.html": 6, "existing-project.html": 4, "repositories.html": 8} {
+	for name, want := range map[string]int{"portal.html": 24, "chat.html": 8, "contact.html": 12, "requests.html": 38, "triage.html": 24, "work-review.html": 18, "included-tasks.html": 4, "operator.html": 54, "agent-activity.html": 2, "issue-report.html": 12, "sign-up.html": 14, "project-news.html": 6, "project-hours.html": 6, "website-materials.html": 8, "hosting-intake.html": 6, "existing-project.html": 4, "repositories.html": 8} {
 		t.Run(name, func(t *testing.T) {
 			pages, err := renderedLinkPages(name)
 			if err != nil || len(pages) != want {
@@ -114,6 +114,8 @@ func TestPortalLinkRejections(t *testing.T) {
 		"misplaced cursor":              `<a href="/portal/contact?cursor=invalid">Contact</a>`,
 		"misplaced workspace":           `<a href="/portal/contact?workspace=sample">Contact</a>`,
 		"invalid invitation workspace":  `<a href="/portal/operator/invitations/new?workspace=%0A">Invite</a>`,
+		"delete without account":        `<a href="/portal/operator/customer-accounts?view=delete-account">Delete account</a>`,
+		"misplaced delete view":         `<a href="/portal/operator/customers?view=delete-account">Delete account</a>`,
 		"closed page zero":              `<a href="/portal/operator/customers?view=closed&amp;page=0">Closed</a>`,
 		"invalid closed search":         `<a href="/portal/operator/customers?view=closed&amp;q=first%0A%20archive">Closed</a>`,
 		"misplaced closed page":         `<a href="/portal/operator/customers?view=close&amp;workspace=sample&amp;page=2">Close</a>`,
@@ -1145,7 +1147,8 @@ func registeredLinkTarget(mux *http.ServeMux, method string, target *url.URL, pa
 			}
 			return errors.New("invalid target workspace")
 		case "view":
-			if pattern == "GET "+customerAccountsPath && values[0] == "remove" && customerAccountID(query.Get("account")) != "" {
+			accountView := values[0] == "remove" || values[0] == "delete-account" && !query.Has("workspace")
+			if pattern == "GET "+customerAccountsPath && accountView && customerAccountID(query.Get("account")) != "" {
 				continue
 			}
 			switch values[0] {
