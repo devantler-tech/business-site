@@ -62,13 +62,13 @@ test("the capture follows only a visible link to the expected localized page", a
   assert.equal(visits, 1);
 });
 
-test("only a reviewed main dispatch can select a public browser capture", () => {
+test("only a reviewed main dispatch can select a public site check", () => {
   const path = new URL("../.github/workflows/check-live-mobile-pricing.yaml", import.meta.url);
   const workflow = load(readFileSync(path, "utf8"));
   assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"]);
   const { journey, expected_version: expectedVersion } = workflow.on.workflow_dispatch.inputs;
   assert.equal(journey.default, "mobile-pricing");
-  assert.deepEqual(journey.options, ["mobile-pricing", "integration", "service-offers"]);
+  assert.deepEqual(journey.options, ["mobile-pricing", "integration", "service-offers", "service-enquiries"]);
   assert.equal(expectedVersion.type, "string");
   const job = workflow.jobs.capture;
   assert.match(job.if, /github\.event_name == 'workflow_dispatch'.*github\.ref == 'refs\/heads\/main'/);
@@ -77,4 +77,8 @@ test("only a reviewed main dispatch can select a public browser capture", () => 
     assert.equal(job.steps.find(step => step.id === id).if, `\${{ inputs.journey == '${option}' }}`);
   }
   assert.equal(job.steps.find(step => step.id === "capture-service-offers").env.EXPECTED_WEBSITE_VERSION, "${{ inputs.expected_version }}");
+  const enquiries = job.steps.find(step => step.id === "check-service-enquiries");
+  assert.equal(enquiries.if, "${{ inputs.journey == 'service-enquiries' }}");
+  assert.equal(enquiries.env.EXPECTED_WEBSITE_VERSION, "${{ inputs.expected_version }}");
+  assert.equal(enquiries.run, 'node web/tests/check-live-service-enquiries.mjs --public-version "$EXPECTED_WEBSITE_VERSION"');
 });

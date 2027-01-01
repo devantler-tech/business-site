@@ -81,6 +81,7 @@ jobs:
           retention-days: 7
       - name: Check published service enquiries and share previews
         if: ${{ inputs.journey == 'service-enquiries' }}
+        id: check-service-enquiries
         env:
           EXPECTED_WEBSITE_VERSION: ${{ inputs.expected_version }}
         run: node web/tests/check-live-service-enquiries.mjs --public-version "$EXPECTED_WEBSITE_VERSION"
