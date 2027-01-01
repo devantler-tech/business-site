@@ -85,7 +85,8 @@ test('only the published package builds the site for later moments too', () => {
     executable('go', 'echo "go version go1.27.5 linux/amd64"');
     executable('node', `case "$*" in
 --version) echo v${nodeVersion} ;;
-"scripts/scheduled-site.mjs moments") printf "%s\\n" 2027-01-05T06:00:00Z 2027-01-26T06:00:00Z 2027-02-09T06:00:00Z 2027-02-23T06:00:00Z 2027-03-09T06:00:00Z ;;
+"scripts/scheduled-site.mjs moments")
+  if [ -n "$SCHEDULED_MOMENTS" ]; then printf "%s\\n" "$SCHEDULED_MOMENTS"; fi ;;
 "scripts/scheduled-site.mjs add "*)
   test "$(cat "$3/moment")" = "$5" || exit 1
   for cache in content-images imagetools; do
@@ -95,7 +96,12 @@ test('only the published package builds the site for later moments too', () => {
     }
   done
   echo "added $5" >> "$BUILDS" ;;
-"scripts/scheduled-site.mjs check "*) test -n "$PUBLIC_SITE_AT" && echo "checked" >> "$BUILDS" ;;
+"scripts/scheduled-site.mjs check "*)
+  if grep -q '^Built and checked ' "$GITHUB_STEP_SUMMARY"; then
+    echo 'package timing was written before the scheduled site check' >&2
+    exit 1
+  fi
+  test -n "$PUBLIC_SITE_AT" && echo "checked" >> "$BUILDS" ;;
 esac`);
     executable('npm', `if [ "$1" = --version ]; then echo 11.19.1; exit; fi
 # The first build writes to the shared log before the workers start.
@@ -120,15 +126,21 @@ echo "$PUBLIC_SITE_AT" > dist/moment
 echo "built $PUBLIC_SITE_AT" >> "$BUILDS"
 [ "$PUBLIC_SITE_AT" != "$BROKEN" ] || { echo "broken build" >&2; exit 7; }`);
     const builds = path.join(root, 'builds');
-    const pack = (/** @type {string} */ variant, broken = '') => {
+    const summary = path.join(root, 'step-summary.md');
+    const moments = ['2027-01-05', '2027-01-26', '2027-02-09', '2027-02-23', '2027-03-09'].map(day => `${day}T06:00:00Z`);
+    const readSummary = () => readFileSync(summary, 'utf8');
+    const pack = (/** @type {string} */ variant, broken = '', scheduledMoments = moments) => {
       writeFileSync(builds, '');
+      writeFileSync(summary, '');
       return spawnSync('bash', ['scripts/package-runtime.sh', '--development', variant], {
-        cwd: root, timeout: 10000, encoding: 'utf8', env: { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, BUILDS: builds, BROKEN: broken, TMPDIR: temporary },
+        cwd: root, timeout: 10000, encoding: 'utf8',
+        env: { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, BUILDS: builds, BROKEN: broken,
+          GITHUB_STEP_SUMMARY: summary, SCHEDULED_MOMENTS: scheduledMoments.join('\n'), TMPDIR: temporary },
       });
     };
     /** @param {string} variant */
-    const run = variant => {
-      const result = pack(variant);
+    const run = (variant, scheduledMoments = moments) => {
+      const result = pack(variant, '', scheduledMoments);
       assert.doesNotMatch(result.stdout, /scheduled worker inherited initial build output/, 'scheduled workers start without initial build output');
       assert.match(result.stderr, /did not return a digest/, 'the packager reached the end of its builds');
       const [now, ...later] = readFileSync(builds, 'utf8').trim().split('\n');
@@ -136,15 +148,19 @@ echo "built $PUBLIC_SITE_AT" >> "$BUILDS"
       return later;
     };
     assert.deepEqual(run('--default'), []);
+    assert.doesNotMatch(readSummary(), /^Built and checked /m, 'the default profile has no timing measurement');
     // The builds run side by side, so only what goes into the package has an order.
-    const moments = ['2027-01-05', '2027-01-26', '2027-02-09', '2027-02-23', '2027-03-09'].map(day => `${day}T06:00:00Z`);
     const later = run('--production-template');
     assert.deepEqual(later.slice(0, 5).sort(), moments.map(moment => `built ${moment}`));
     assert.deepEqual(later.slice(5), [...moments.map(moment => `added ${moment}`), 'checked']);
+    assert.match(readSummary(), /^Built and checked 1 initial version and 5 later versions in \d+ seconds\.$/m);
+    assert.deepEqual(run('--production-template', []), ['checked']);
+    assert.match(readSummary(), /^Built and checked 1 initial version and 0 later versions in \d+ seconds\.$/m);
     const stopped = pack('--production-template', moments[4]);
     assert.equal(stopped.status, 1, 'a later version that does not build stops the package');
     assert.match(stopped.stdout, /broken build/, 'the log says why');
     assert.doesNotMatch(readFileSync(builds, 'utf8'), /added|checked/);
+    assert.doesNotMatch(readSummary(), /^Built and checked /m, 'a failed build has no timing measurement');
     assert.deepEqual(readdirSync(temporary), [], 'the copies are removed');
   } finally { for (const folder of [root, temporary]) rmSync(folder, { recursive: true }); }
 });
