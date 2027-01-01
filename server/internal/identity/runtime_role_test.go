@@ -124,6 +124,8 @@ func TestRuntimeDatabasePrivileges(t *testing.T) {
 		{"editable website materials confirmation", "GRANT UPDATE(completed_at) ON portal_website_materials_completions TO portal_runtime; SET ROLE portal_runtime", false},
 		{"supplied website materials confirmation date", "GRANT INSERT(completed_at) ON portal_website_materials_completions TO portal_runtime; SET ROLE portal_runtime", false},
 		{"assumable sign-up time", "CREATE ROLE portal_fixture_delete_mutator NOLOGIN; GRANT UPDATE(signed_up_at) ON portal_workspace_settings TO portal_fixture_delete_mutator; GRANT portal_fixture_delete_mutator TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},
+		{"missing expiry warning read", "REVOKE SELECT ON portal_account_expiry_warnings FROM portal_runtime; SET ROLE portal_runtime", false},
+		{"erasable expiry receipt", "GRANT DELETE ON portal_account_expiry_receipts TO portal_runtime; SET ROLE portal_runtime", false},
 		{"editable provider organization", "GRANT UPDATE(provider_organization) ON portal_customer_deletions TO portal_runtime; SET ROLE portal_runtime", false},
 		{"editable provider creation time", "GRANT UPDATE(provider_created_at) ON portal_customer_deletions TO portal_runtime; SET ROLE portal_runtime", false},
 		{"assumable provider organization", "CREATE ROLE portal_fixture_delete_mutator NOLOGIN; GRANT UPDATE(provider_organization) ON portal_customer_deletions TO portal_fixture_delete_mutator; GRANT portal_fixture_delete_mutator TO portal_runtime WITH INHERIT FALSE; SET ROLE portal_runtime", false},

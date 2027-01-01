@@ -12,7 +12,7 @@ import (
 
 // TestHostingContinuesAfterTheCardPermissionIsWithdrawn follows the operator's steps
 // in BILLING.md ("Keeping hosting without the card"): Stripe stops the old card, and
-// a new order takes over from the month after, by invoice or with another card.
+// a new order takes over, by invoice or with another card.
 func TestHostingContinuesAfterTheCardPermissionIsWithdrawn(t *testing.T) {
 	for _, collection := range []string{"invoice", "card"} {
 		t.Run(collection, func(t *testing.T) {
@@ -26,7 +26,8 @@ func TestHostingContinuesAfterTheCardPermissionIsWithdrawn(t *testing.T) {
  SELECT request_id,client_id,seq,'complete',now() FROM portal_work_events WHERE request_id=$1`, proposalRequestID)
 
 			// 1. The operator cancels the subscription in the Stripe Dashboard.
-			mustSend(t, b, "evt_gone", "customer.subscription.deleted", map[string]any{"id": "sub_1", "ended_at": time.Now().Unix()})
+			stoppedAt := time.Now().Truncate(time.Second)
+			mustSend(t, b, "evt_gone", "customer.subscription.deleted", map[string]any{"id": "sub_1", "ended_at": stoppedAt.Unix()})
 			sent := endingMails(deliverFixtureMail(t, b, &fakeMailer{}))
 			if len(sent) != 1 {
 				t.Fatalf("%d emails about the stopped card payment, want one", len(sent))
@@ -76,15 +77,18 @@ func TestHostingContinuesAfterTheCardPermissionIsWithdrawn(t *testing.T) {
 				t.Fatalf("the order returned %d", status)
 			}
 
-			// The old order ends with this month, and the new one starts with the next.
-			var last, from time.Time
+			// The old card's last month follows its UTC renewal boundary. The new
+			// order is billed from the month after it was placed in Copenhagen.
+			var last, from, placed time.Time
 			var oneTime, monthly int64
-			if err := b.pool.QueryRow(t.Context(), `SELECT e.last_month,n.monthly_from,n.one_time_minor,n.monthly_minor
- FROM portal_order_ends e JOIN portal_orders o ON o.id=e.order_id, portal_orders n WHERE o.request_id=$1 AND n.request_id=$2`, proposalRequestID, id).Scan(&last, &from, &oneTime, &monthly); err != nil {
+			if err := b.pool.QueryRow(t.Context(), `SELECT e.last_month,n.monthly_from,n.placed_at,n.one_time_minor,n.monthly_minor
+ FROM portal_order_ends e JOIN portal_orders o ON o.id=e.order_id, portal_orders n WHERE o.request_id=$1 AND n.request_id=$2`, proposalRequestID, id).Scan(&last, &from, &placed, &oneTime, &monthly); err != nil {
 				t.Fatal(err)
 			}
-			if !from.Equal(last.AddDate(0, 1, 0)) || oneTime != 0 || monthly != 12500 {
-				t.Errorf("old order until %s, new one from %s at %d and %d a month", monthPeriod(last), monthPeriod(from), oneTime, monthly)
+			wantLast := billingMonth("card", stoppedAt.Add(-time.Second))
+			wantFrom := firstOfNextMonth(placed)
+			if !last.Equal(wantLast) || !from.Equal(wantFrom) || oneTime != 0 || monthly != 12500 {
+				t.Errorf("old card last month %s (want %s), replacement from %s (want %s) at %d and %d a month", monthPeriod(last), monthPeriod(wantLast), monthPeriod(from), monthPeriod(wantFrom), oneTime, monthly)
 			}
 		})
 	}

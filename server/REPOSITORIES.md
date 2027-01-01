@@ -6,7 +6,7 @@ describes both ways to connect. Nothing in production uses this yet.
 
 ## What is built
 
-`internal/repository` does two things.
+`internal/repository` does three things.
 
 ### Reads the settings file of one connected repository
 
@@ -34,8 +34,35 @@ Anybody can write another number in that address, so the number alone proves not
 The caller must first check its own one-time value, so that the answer belongs to a visit that this person
 started.
 
-Still to build: the connect button with that one-time value, the stored connection, the signed events, and
-the pull request that adds the file.
+### Names the connected repositories
+
+The portal stores GitHub's numbers, because an owner can change a name. For showing them, it asks for a token
+that reads only names. GitHub puts the names in the answer with the token, and the token is ended at once.
+
+## The page
+
+**Connect a GitHub repository** is at `/repositories` in the portal and is linked from the customer's account.
+`PORTAL_REPOSITORIES_FLAG` turns it on, and it is off by default. It also needs the App
+(`LinkCustomerRepositories`). Without both, every address answers 404 and there is no link.
+
+1. **Continue to GitHub** needs a GitHub account that is linked to the customer's sign-in. The portal keeps a
+   one-time value in the customer's session and opens GitHub's install page with it.
+2. GitHub opens `/repositories/return`. The value is used up before anything else. It must match, belong to the
+   same workspace membership and be less than ten minutes old, and the linked account must be the same.
+3. The portal keeps the list that GitHub confirms in the session for ten minutes. The customer picks one, and
+   only a repository from that list can be connected.
+4. The page shows what is connected, with a button to disconnect. That works also when GitHub gives no names.
+
+Still to build: reading the App's settings at startup, receiving the signed events, and the pull request that
+adds the file. A repository of an account that already installed the App has no way back from GitHub's
+install page yet.
+
+## Before it is turned on
+
+- Create the App. It must ask for the person's authorization during installation, with
+  `/repositories/return` as its only callback address.
+- Try all of it with our own repositories, including linking a GitHub account to an existing sign-in.
+- Update the privacy notice.
 
 ## Agent rules
 

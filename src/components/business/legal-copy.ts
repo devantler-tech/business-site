@@ -42,7 +42,7 @@ export function latestPrivacyUpdateLabel (locale: Locale, initial: string, ...vi
     : `Last updated ${day} ${monthName} ${year}.`
 }
 /** The terms' own date. MERGE STEP: the day the changed terms are published. */
-export const termsUpdated = { en: 'Last updated 31 December 2026.', da: 'Senest opdateret 31. december 2026.' } as const
+export const termsUpdated = { en: 'Last updated 1 January 2027.', da: 'Senest opdateret 1. januar 2027.' } as const
 const portalPrivacyPublished = '2026-12-31'
 const statisticsPrivacyPublished = '2026-12-20'
 
@@ -498,6 +498,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           ...(revisedOffer
             ? [
                 paceHostingCopy.en.hosting,
+                paceHostingCopy.en.basis,
                 paceHostingCopy.en.pace,
                 'Each pace includes a share of work each month in proportion to its price. A higher pace is served first, but a request that has waited seven days for its next turn goes ahead regardless of pace, as long as your pace’s share of work for the month is not used up. Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
           `${pacePriceSummary('en')} ${paceAvailability.en} You can request features for your existing project in the client portal.`,
@@ -505,6 +506,9 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'You can order Pace with your project or later. Pace ordered with your project starts on the 1st of the month after the project is marked complete, and costs nothing until then. I email you the month when the project is complete. After that, you can order Pace or move between Slow, Medium and Fast Pace in the client portal. That starts on the 1st of the month after you order it, and the portal shows the month before you confirm. If you pay by card, Pace starts one month later when you order, or the project is marked complete, just before the 1st, and when the project is complete in the same month you ordered it. No month is charged twice, and nothing is prorated when you change tier.',
           'Before you order or change Pace, you expressly request in a separate checkbox that it starts on that date, even if the 14-day withdrawal period has not ended. If you withdraw after it has started, you pay only for the work done until you withdraw, and I refund the rest of what you have paid for it. To withdraw from Pace alone, choose “Withdraw from the Pace contract” on your project request in the client portal.',
           paceHostingCopy.en.priceApproval,
+          paceHostingCopy.en.review,
+          paceHostingCopy.en.notice,
+          'If you ask for a change that would make hosting more expensive, we can agree a new price before the three months are up. I still need your approval before I start the work or charge more.',
           'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts. Ending hosting ends Pace on the same date, and features not yet started are cancelled. Ending and restarting Pace in the same month does not renew its monthly share.',
           `Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately. ${misuseException.en}`
               ]
@@ -663,6 +667,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           ...(revisedOffer
             ? [
                 paceHostingCopy.da.hosting,
+                paceHostingCopy.da.basis,
                 paceHostingCopy.da.pace,
                 'Hvert tempo giver hver måned en andel af arbejdet i forhold til sin pris. Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage på sin næste tur, kommer foran uanset tempo, så længe dit tempos andel af arbejdet for måneden ikke er brugt op. Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
           `${pacePriceSummary('da')} ${paceAvailability.da} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
@@ -670,6 +675,9 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'Du kan bestille Pace sammen med dit projekt eller senere. Pace, du bestiller sammen med projektet, begynder den 1. i måneden efter, at projektet er markeret som færdigt, og koster ikke noget indtil da. Jeg sender dig måneden på e-mail, når projektet er færdigt. Derefter kan du bestille Pace eller skifte mellem Slow, Medium og Fast Pace i kundeportalen. Det begynder den 1. i måneden efter din bestilling, og portalen viser måneden, før du bekræfter. Betaler du med kort, begynder Pace en måned senere, hvis du bestiller, eller projektet markeres som færdigt, lige før den 1., og hvis projektet er færdigt i samme måned, som du bestilte det. Ingen måned betales to gange, og intet beregnes forholdsmæssigt, når du skifter tempo.',
           'Før du bestiller eller skifter Pace, skal du i et særskilt afkrydsningsfelt anmode udtrykkeligt om, at det begynder den dato, selv om fortrydelsesfristen på 14 dage ikke er udløbet. Fortryder du, efter at det er begyndt, betaler du kun for det arbejde, der er udført, indtil du fortryder, og jeg tilbagebetaler resten af det, du har betalt for det. Vil du kun fortryde Pace, vælger du »Fortryd aftale om Pace« på din projektforespørgsel i kundeportalen.',
           paceHostingCopy.da.priceApproval,
+          paceHostingCopy.da.review,
+          paceHostingCopy.da.notice,
+          'Hvis du beder om en ændring, der gør hosting dyrere, kan vi aftale en ny pris, før de tre måneder er gået. Jeg skal stadig have din godkendelse, før jeg går i gang eller opkræver mere.',
           'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder. Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres. Opsiger du Pace og bestiller det igen i samme måned, fornyes månedens andel ikke.',
           `Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode. ${misuseException.da}`
               ]

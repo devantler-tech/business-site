@@ -1,3 +1,5 @@
+import { FEATURE_OFFER_COPY } from '$app/env/private'
+import { paceHostingCopy } from '../../../src/components/business/addons'
 import readings from 'virtual:journal-reading'
 import { business } from '#lib/business.server.ts'
 import { offerInquiryCopy } from '../../../src/components/business/offer-inquiry-copy'
@@ -17,6 +19,7 @@ export interface PublishedPrice {
   hostingLabel: string
   hosting: string
   hostingExcluded: string
+  hostingBasis?: string
   launchNote: string
   /** The same prices without VAT, once they are shown. */
   net: ReturnType<typeof business.netPrices>
@@ -41,6 +44,7 @@ export function publishedOfferOf (locale: 'en' | 'da', id: 'website' | 'app' | '
     hostingLabel: t.monthly,
     hosting: `${formatDkk(locale, monthly)} ${t.perMonth}`,
     hostingExcluded: t.hostingExcluded,
+    ...(FEATURE_OFFER_COPY && { hostingBasis: paceHostingCopy[locale].basis }),
     launchNote: business.launchNote(locale),
     net: business.netPrices(locale, offer)
   }

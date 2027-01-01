@@ -440,6 +440,8 @@ func (p triagePageData) DraftProposal() *projectProposal {
 	switch {
 	case p.Running != nil:
 		return p.Running
+	case p.Takeover != nil:
+		return p.Takeover
 	case p.UseAgentDraft:
 		return p.AgentDraft
 	case p.Reissue != nil && p.Reissue.RequestRevision == revision:

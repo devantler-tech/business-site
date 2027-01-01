@@ -603,7 +603,7 @@ func TestCardEUPrivateLimitCountsARunningOrdersLatePayments(t *testing.T) {
 func TestCardEUPrivateLimitCountsAnEndedOrdersLastMonths(t *testing.T) {
 	b := placedPrivateOrder(t)
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
- SELECT id,(date_trunc('month',now())+interval '2 months')::date,'operator','https://fixture.invalid','operator' FROM portal_orders`)
+ SELECT id,(monthly_from+interval '1 month')::date,'operator','https://fixture.invalid','operator' FROM portal_orders`)
 	left := int64(euPrivateLimitMinor*125/100 - 375000 - 2*12500)
 	assertEURoomLeft(t, b, left)
 	fixtureExec(t, migrationDB(t), `ALTER TABLE portal_orders DISABLE TRIGGER USER`)
@@ -650,7 +650,7 @@ func TestCardEUPrivateLimitCountsAnUnconfirmedEnd(t *testing.T) {
 	b := placedPrivateOrder(t)
 	owner := migrationDB(t)
 	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
- SELECT id,(date_trunc('month',now())+interval '2 months')::date,'operator','https://fixture.invalid','operator' FROM portal_orders`)
+ SELECT id,(monthly_from+interval '1 month')::date,'operator','https://fixture.invalid','operator' FROM portal_orders`)
 	fixtureExec(t, owner, `UPDATE portal_card_checkouts SET state='paid',subscription_id='sub_late' WHERE purpose='monthly'`)
 	left := int64(euPrivateLimitMinor*125/100 - 375000 - 2*12500)
 	assertEURoomLeft(t, b, left-12500)

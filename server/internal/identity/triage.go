@@ -362,6 +362,7 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 	workEnabled := id != "" && b.foundation.workApprovalGate(r.Context())
 	includedEnabled := id != "" && b.foundation.includedTasksReady(r.Context())
 	hostingEnabled := id != "" && b.foundation.hostingCoverageReady(r.Context())
+	takeoverEnabled := proposalsEnabled && b.foundation.hostingIntakeReady(r.Context())
 	filter.Search = strings.TrimSpace(filter.Search)
 	unfiltered := !filter.ClosedOnly && filter.Search == "" && filter.OfferFilter == ""
 	inboxDeclineFeedback := id == "" && unfiltered && filter.Cursor == ""
@@ -496,6 +497,15 @@ func (b *browser) showTriage(w http.ResponseWriter, r *http.Request, id string, 
 				if running, ok := runningApplicationProposal(rows[0], rows[0].offerLanguage(page.Lang), b.foundation.usesPaceOffer()); ok {
 					page.Running = &running
 					page.LanguageURL += "&draft=running#offer-editor-title"
+				}
+			}
+			if page.GeneratedOK && takeoverEnabled {
+				page.TakeoverSizes = takeoverChoices(page.Lang)
+				if id, ok := strings.CutPrefix(q.Get("draft"), "takeover-"); ok {
+					if draft, ok := takeoverProposal(rows[0], id, rows[0].offerLanguage(page.Lang), b.foundation.usesPaceOffer()); ok {
+						page.TakeoverSize, page.Takeover = id, &draft
+						page.LanguageURL += "&draft=takeover-" + id + "#offer-editor-title"
+					}
 				}
 			}
 			if rows[0].Closed == nil && page.CanEditOffer() {
@@ -861,6 +871,9 @@ type triagePageData struct {
 	AgentDraft           *projectProposal
 	UseAgentDraft        bool
 	Running              *projectProposal // the draft for an application that already runs
+	TakeoverSizes        []takeoverChoice // offered while customers can hand in a project they have
+	TakeoverSize         string
+	Takeover             *projectProposal // the draft for taking over a project of that size
 	OfferCorrection      *offerCorrection
 	ExpectedVersion      int
 	ReviewVersion        int
