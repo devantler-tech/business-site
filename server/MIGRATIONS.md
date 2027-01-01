@@ -1539,3 +1539,12 @@ Apply after v178 and rerun the grant job before deploying the portal.
 ordinary one. `portal_approved_delivery_record` returns it only for the worker's current lease, and only
 the runtime may call the function. An older runtime ignores both. Keep the column, the function and the
 ledger on rollback.
+
+## v180 records daily repository checks
+
+Apply after v179 and before deploying the repository worker. The new
+`portal_repository_check_days` table starts empty. Rerun the grant job. The
+runtime may read and add an App ID, and the database assigns the UTC day. The
+runtime cannot change, delete or backdate an attempt. Startup checks that these
+grants are present and that the runtime has no wider access. Older runtimes
+ignore the table.

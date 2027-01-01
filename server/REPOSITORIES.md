@@ -6,7 +6,7 @@ describes both ways to connect. Nothing in production uses this yet.
 
 ## What is built
 
-`internal/repository` does three things.
+`internal/repository` uses the GitHub App for these operations.
 
 ### Reads the settings file of one connected repository
 
@@ -91,6 +91,14 @@ This works as soon as the App is set up, also while the page is off. A message o
 message that never arrives are safe, because every read asks GitHub first.
 
 GitHub doesn't send a failed message again by itself. The App's page on GitHub lists it with a button that does.
+### Checks connections daily
+
+With the App set up and the portal flag on, the worker checks the saved connections once per UTC
+day across all replicas. It checks the App identity and installation, asks GitHub about each saved
+repository using a token for that repository alone, and revokes each token. If any check fails or
+GitHub gives an incomplete answer, the entire run leaves the connections as they are. After a
+complete check, the portal removes confirmed losses together and preserves any connection that was
+made again while the check was running.
 
 ## Before it is turned on
 

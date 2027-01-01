@@ -100,16 +100,19 @@ func (a *App) Settings(ctx context.Context, connected Connection) (content []byt
 	return a.settingsFile(ctx, given)
 }
 
-// token asks for a token that reads one kind of thing in these repositories. It waits for the
-// answer also when the caller gives up. Otherwise a token that GitHub just made would be lost
-// here and stay valid for an hour.
 func (a *App) token(ctx context.Context, installation string, repositories []int64, permission string) (grant, int, error) {
 	var given grant
-	status, err := a.asApp(context.WithoutCancel(ctx), http.MethodPost, "/app/installations/"+installation+"/access_tokens", map[string]any{
+	status, err := a.requestToken(ctx, installation, repositories, permission, &given)
+	return given, status, err
+}
+
+// requestToken waits for the answer also when the caller gives up. Otherwise a token
+// that GitHub just made would be lost here and stay valid for an hour.
+func (a *App) requestToken(ctx context.Context, installation string, repositories []int64, permission string, answer any) (int, error) {
+	return a.asApp(context.WithoutCancel(ctx), http.MethodPost, "/app/installations/"+installation+"/access_tokens", map[string]any{
 		"repository_ids": repositories,
 		"permissions":    map[string]string{permission: "read"},
-	}, &given)
-	return given, status, err
+	}, answer)
 }
 
 // reads compares what GitHub gave with what was asked for, so that a wider token is never

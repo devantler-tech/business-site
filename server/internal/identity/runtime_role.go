@@ -209,6 +209,14 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
   SELECT 1 FROM unnest(ARRAY['repository_id','owner_id','installation_id','app_id','client_id']) col
   WHERE NOT has_column_privilege(current_user,'portal_repository_connections',col,'INSERT'))
  AND has_column_privilege(current_user,'portal_repository_messages','id','INSERT')
+ AND has_table_privilege(current_user,'portal_repository_check_days','SELECT')
+ AND has_column_privilege(current_user,'portal_repository_check_days','app_id','INSERT')
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+   has_column_privilege(r.oid,'portal_repository_check_days','check_day','INSERT')
+   OR has_any_column_privilege(r.oid,'portal_repository_check_days','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,'portal_repository_check_days','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
  AND NOT EXISTS (
   SELECT 1 FROM pg_roles r CROSS JOIN (VALUES ('portal_repository_connections','connected_at'),('portal_repository_messages','handled_at')) a(t,set_by_database)
   WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (

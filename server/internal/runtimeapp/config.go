@@ -417,6 +417,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		pool.Close()
 		return nil, closed, ErrConfig
 	}
+	stopRepositories := startWorker(ctx, func(run context.Context, _ time.Duration) { foundation.RunRepositoryChecks(run) })
 	stopCalendar := startIntroductionCalendar(ctx, foundation, calendarFile)
 	stopCardPace := startCardPace(ctx, foundation, c.cards)
 	stopRegistration := startInternalRegistration(ctx, foundation)
@@ -433,6 +434,7 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 		stopCalendar()
 		stopCardPace()
 		stopMail()
+		stopRepositories()
 		stopBilling()
 		pool.Close()
 	}, nil

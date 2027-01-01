@@ -105,6 +105,10 @@ func (a *App) call(ctx context.Context, method, path, authorization string, body
 	return a.send(ctx, method, a.origin+path, authorization, body, answer, maxAnswer)
 }
 
+// responseBody captures the bounded body even on failure when the operation needs
+// to distinguish a particular error response from other failures.
+type responseBody []byte
+
 func (a *App) send(ctx context.Context, method, address, authorization string, body, answer any, limit int64) (int, error) {
 	var content io.Reader
 	if body != nil {
@@ -131,12 +135,20 @@ func (a *App) send(ctx context.Context, method, address, authorization string, b
 		return 0, err
 	}
 	defer func() { _ = res.Body.Close() }() // The bounded body is already read or refused.
-	if answer == nil || res.StatusCode < 200 || res.StatusCode > 299 {
+	bodyAnswer, readFailures := answer.(*responseBody)
+	if !readFailures && (answer == nil || res.StatusCode < 200 || res.StatusCode > 299) {
 		return res.StatusCode, nil
 	}
 	raw, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
 	if err == nil && int64(len(raw)) > limit {
 		err = io.ErrShortBuffer
+	}
+	if err == nil && res.ContentLength > 0 && int64(len(raw)) < res.ContentLength {
+		err = io.ErrUnexpectedEOF
+	}
+	if readFailures {
+		*bodyAnswer = raw
+		return res.StatusCode, err
 	}
 	if err == nil {
 		err = json.Unmarshal(raw, answer)
