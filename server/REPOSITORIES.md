@@ -4,6 +4,12 @@ A customer can connect a GitHub repository, so that the portal registers the pro
 file, `.github/devantler-tech.yaml`, describes. [ADR 0024](https://github.com/devantler-tech/monorepo/blob/main/docs/adr/0024-customer-repository-onboarding.md)
 describes both ways to connect. Nothing in production uses this yet.
 
+## Example settings file
+
+Use the [checked example](internal/identity/application-file.example.yaml) as the starting point for the
+onboarding guide. It describes one fictional website. The portal's reader tests the same file, and the
+first line points editors to the [published schema](https://devantler.tech/schemas/devantler-tech.schema.json).
+
 ## What is built
 
 `internal/repository` uses the GitHub App for these operations.
