@@ -971,11 +971,20 @@ async function acceptOffer(page, request) {
 }
 
 /** The customer asks for a website, and the page they come to names the new request. */
-async function sendRequest(page, lang, title, brief, earlier = 0) {
+async function sendRequest(page, lang, title, brief, name, earlier = 0) {
   await page.goto(`${portal}/requests/new?lang=${lang}`);
+  // The first request asks who the customer is when introductions are enabled.
+  if (await page.locator("#introduction-kind").count()) {
+    assert.equal(earlier, 0, "a returning customer was asked to introduce themselves again");
+    await page.selectOption("#introduction-kind", "private");
+    await page.fill("#introduction-name", name);
+    await page.fill("#introduction-about", "I help people find local shops.");
+  }
   await page.selectOption("#request-product", "website");
   await page.fill("#request-title", title);
   await page.fill("#request-brief", brief);
+  const invalid = await page.locator("form.request-form :invalid").evaluateAll((fields) => fields.map((field) => field.id));
+  assert.deepEqual(invalid, [], "the browser cannot submit the request with these invalid fields");
   const [submitted] = await Promise.all([
     page.waitForRequest((request) => request.method() === "POST" && request.url() === `${portal}/requests`),
     press(page, lang === "da" ? "Send forespørgsel" : "Send request"),
@@ -1004,8 +1013,8 @@ async function sendRequest(page, lang, title, brief, earlier = 0) {
   return request;
 }
 
-async function acceptedTerms(office, page) {
-  const request = await sendRequest(page, "en", "Clara's new website", "A website that shows the opening hours.");
+async function acceptedTerms(office, page, customer) {
+  const request = await sendRequest(page, "en", "Clara's new website", "A website that shows the opening hours.", customer.name);
   const agreed = { scope: "Five pages.", deliverables: "The opening hours.", oneTime: 23456, monthly: 678 };
   await shareOffer(office, request, 1, agreed);
 
@@ -1170,7 +1179,7 @@ async function customerCheckout(browser, operator, restart) {
   await contactAddress(home, customer);
   const session = await reviewEmails(browser, home, customer);
   await sessionEnds(session, customer);
-  const request = await acceptedTerms(office, session.page);
+  const request = await acceptedTerms(office, session.page, customer);
   const receipt = `${portal}/requests/${request}?lang=en`;
   await restart(false, false);
   assert.equal((await openAfterPortalRestart(session.page, receipt)).status(), 404, "the receipt is visible with requests off");
@@ -1915,9 +1924,9 @@ async function cancelsRequest({ page, request }) {
 }
 
 /** The operator corrects and closes a request, takes that back, and deletes it for good. An accepted offer is kept. */
-async function tidiesUp(office, { page, request: agreed }) {
+async function tidiesUp(office, { page, request: agreed, name }) {
   const title = "A second website";
-  const request = await sendRequest(page, "en", title, "Only an idea so far.", 1);
+  const request = await sendRequest(page, "en", title, "Only an idea so far.", name, 1);
   const project = `${portal}/operator/requests/${request}?lang=en`;
   const listed = async (state) => {
     assert.equal((await office.goto(`${portal}/operator/requests?lang=en${state}`)).status(), 200);
@@ -2274,7 +2283,7 @@ async function strangers(browser, office, restart) {
   );
 
   for (const person of [sara, dan]) {
-    person.request = await sendRequest(person.page, person.lang, person.title, person.brief);
+    person.request = await sendRequest(person.page, person.lang, person.title, person.brief, person.name);
     await shareOffer(office, person.request, 1, person.offer);
     person.ways = new Map();
     const own = `${portal}/requests/${person.request}`;
