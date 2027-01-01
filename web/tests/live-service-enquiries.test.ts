@@ -372,6 +372,43 @@ void test('reports a broken enquiry or failed offer by its public route', async 
   assert.ok(result.failures.some(failure => failure === '/da/integrations/ HTTP 404'))
 })
 
+void test('reports live homepage indexing regressions', async t => {
+  const cases = [
+    {
+      name: 'Danish homepage blocked by robots.txt',
+      url: robotsURL,
+      body: robots('User-agent: Googlebot\nDisallow: /da/$'),
+      failure: '/robots.txt blocks /da/ for googlebot'
+    },
+    {
+      name: 'Danish homepage missing from the sitemap',
+      url: sitemapURL,
+      body: sitemap([...pageIndex.keys()].filter(page => page !== danishHome)),
+      failure: '/da/ is missing from the sitemap'
+    },
+    {
+      name: 'English homepage blocked by robots metadata',
+      url: englishHome,
+      body: homepage(englishHome, directSite).replace('</head>', '<meta name="Googlebot" content="index, NOINDEX"></head>'),
+      failure: "/ the homepage's robots metadata allows indexing"
+    },
+    {
+      name: 'Danish homepage blocked by X-Robots-Tag',
+      url: danishHome,
+      body: pageIndex.get(danishHome),
+      init: { headers: { 'X-Robots-Tag': 'bingbot: none' } },
+      failure: "/da/ the homepage's X-Robots-Tag allows indexing"
+    }
+  ]
+  for (const { name, url, body, init, failure } of cases) {
+    await t.test(name, async () => {
+      const result = await checkLiveServiceEnquiries(expectedImage, deployment, async page =>
+        page === url ? new Response(body, init) : publicResponse(page))
+      assert.deepEqual(result, { status: 'failed', failures: [failure] })
+    })
+  }
+})
+
 void test('reports live search regressions even when all enquiry links work', async () => {
   const missingURL = 'https://devantler.tech/web-apps/'
   const result = await checkLiveServiceEnquiries(expectedImage, deployment, async url => {
