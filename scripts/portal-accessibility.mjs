@@ -27,6 +27,25 @@ export async function checkAccountDeletionKeyboard(page, language) {
   }
 }
 
+// cspell:words Indstillingsfilens
+export async function checkApplicationFileKeyboard(page, language) {
+  const name = language === "da" ? "Indstillingsfilens tekst" : "Settings file text";
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    const text = page.getByRole("textbox", { name, exact: true });
+    await text.and(page.locator(":focus")).waitFor();
+    assert.equal(await text.getAttribute("readonly"), "");
+    const description = await text.getAttribute("aria-describedby");
+    assert.equal(description, "application-file-help");
+    assert.match(await page.locator("#application-file-help").innerText(), /\.github\/devantler-tech\.yaml/);
+    await page.keyboard.press("ControlOrMeta+a");
+    const selected = await text.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd));
+    assert.equal(selected, await text.inputValue());
+    assert.match(selected, /address: https:\/\/shop\.example\.test\//);
+  }
+}
+
 // The portal uses opaque sRGB colors for the fields and their borders.
 // Axe checks text contrast. Check the boundary of each form control as well.
 export async function inspectPortal(page) {

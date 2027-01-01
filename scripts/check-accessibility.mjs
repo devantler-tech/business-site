@@ -10,7 +10,7 @@ const [, , area, input] = process.argv;
 assert.ok(["public", "portal"].includes(area) && input, "expected public <build directory> or portal <fixture file>");
 const isPublic = area === "public";
 const { checkPublic, checkNotFoundKeyboard } = isPublic ? await import("./public-accessibility.mjs") : {};
-const { inspectPortal, checkAccountDeletionKeyboard } = isPublic ? {} : await import("./portal-accessibility.mjs");
+const { inspectPortal, checkAccountDeletionKeyboard, checkApplicationFileKeyboard } = isPublic ? {} : await import("./portal-accessibility.mjs");
 const accountDeletionFixture = doc => doc.HTML.includes("data-customer-account-delete>");
 
 async function publicDocuments() {
@@ -88,6 +88,7 @@ async function worker() {
     await page.evaluate(() => document.fonts.ready);
     if (!isPublic && doc.Name.startsWith("workspace-chat-")) await checkWorkspaceChat(page, doc.Language);
     if (!isPublic && accountDeletionFixture(doc)) await checkAccountDeletionKeyboard(page, doc.Language);
+    if (!isPublic && doc.Name.startsWith("repository-application-file-")) await checkApplicationFileKeyboard(page, doc.Language);
     const issues = new Map();
     for (const scheme of ["light", "dark"]) {
       if (scheme === "dark") {
