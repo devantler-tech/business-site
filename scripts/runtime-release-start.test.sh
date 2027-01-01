@@ -103,8 +103,16 @@ git/ref/heads/main)
 "compare/$GITHUB_SHA...${TIP:-}")
   jq -n --arg status "${RELATION:-diverged}" --arg sha "${BASE:-$GITHUB_SHA}" '{status:$status,merge_base_commit:{sha:$sha}}' ;;
 "actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1")
-  jq -n --arg status "${STATUS:-completed}" --arg result "${RESULT-success}" --argjson id "${ID:-47}" \
-    '{workflow_runs:[{id:$id,status:$status,conclusion:($result | select(.!="") // null)}]}' ;;
+  if [[ ${CI_LIST_FILE+x} ]]; then
+    cat "$CI_LIST_FILE"
+  elif [[ ${CI_LIST_BODY+x} ]]; then
+    printf '%s\n' "$CI_LIST_BODY"
+  else
+    jq -n --arg sha "$GITHUB_SHA" --arg status "${STATUS:-completed}" --arg result "${RESULT-success}" \
+      --argjson id "${ID:-47}" '{workflow_runs:[{id:$id,head_sha:$sha,head_branch:"main",event:"push",
+        path:".github/workflows/ci.yaml",status:$status,conclusion:($result | select(.!="") // null)}]}'
+  fi
+  [[ "${CI_LIST_REQUEST_FAIL:-false}" == false ]] ;;
 "actions/runs/${ID:-47}")
   [[ "${CI_RUN_REQUEST_FAIL:-false}" == false ]] || exit 1
   if [[ ${CI_RUN_BODY+x} ]]; then
@@ -408,6 +416,73 @@ only_successful_ci_releases() {
   QUEUE_BODY="$clear_queue" expect confirm confirmed-attempt=3
 }
 only_successful_ci_releases
+
+expect_ci_summary() {
+  local status="$1" run="${2:-}" expected
+  printf 'Existing summary\n\n' >summary
+  : >calls
+  if [[ "${3:-}" == reject ]]; then
+    reject select
+  else
+    expect select ''
+  fi
+  expected="$(
+    printf 'Existing summary\n\n## Release deferred on main CI\n\n'
+    printf -- '- Source commit %s\n- Main CI status **%s**\n' "$GITHUB_SHA" "$status"
+    if [[ -n "$run" ]]; then
+      printf -- '- [View CI run %s](https://github.com/devantler-tech/business-site/actions/runs/%s)\n' "$run" "$run"
+    fi
+  )"
+  if [[ "$(cat summary)" != "$expected" ]]; then
+    printf 'Expected summary:\n%s\nActual summary:\n' "$expected" >&2
+    cat summary >&2
+    return 1
+  fi
+  [[ "$(cat calls)" == "$(printf '%s\n' \
+    "api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha" \
+    "api repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1")" ]]
+}
+
+main_ci_deferral_summary() {
+  local -x GITHUB_STEP_SUMMARY="$work/summary"
+  local runs success=success
+  STATUS=queued RESULT='' expect_ci_summary Pending 47
+  STATUS=in_progress expect_ci_summary Running 47
+  RESULT=cancelled expect_ci_summary Cancelled 47
+  CI_LIST_BODY='{"workflow_runs":[]}' expect_ci_summary Missing
+  CI_LIST_REQUEST_FAIL=true expect_ci_summary Unreadable '' reject
+  CI_LIST_BODY='not JSON' expect_ci_summary Unreadable '' reject
+  CI_LIST_BODY='{"workflow_runs":{}}' expect_ci_summary Unreadable '' reject
+  printf '{"workflow_runs":[{"status":"completed","conclusion":"%s\000%s","id":47}]}\n' \
+    "${success:0:4}" "${success:4}" >ci-with-nul
+  CI_LIST_FILE=ci-with-nul expect_ci_summary Unreadable '' reject
+  CI_LIST_BODY='{"workflow_runs":[{"status":"completed","conclusion":"success","id":0}]}' \
+    expect_ci_summary Unreadable '' reject
+  CI_LIST_BODY='{"workflow_runs":null}' expect_ci_summary Unreadable
+  STATUS='[Untrusted](https://example.invalid)' expect_ci_summary Unreadable 47
+
+  # Earlier successes, with either SHA, cannot replace the latest exact-source result.
+  runs="$(jq -cn --arg sha "$GITHUB_SHA" --arg older "$(git rev-parse HEAD^)" '
+    {id:49,head_sha:$sha,head_branch:"main",event:"push",path:".github/workflows/ci.yaml",
+      status:"completed",conclusion:"failure",html_url:"https://example.invalid"} as $latest
+    | {workflow_runs:[$latest,($latest|.id=48|.conclusion="success"),
+        ($latest|.id=47|.head_sha=$older|.conclusion="success")]}')"
+  CI_LIST_BODY="$runs" expect_ci_summary Failed 49
+  CI_LIST_BODY="$(jq -c '.workflow_runs=[.workflow_runs[2]|.conclusion="failure"]' <<<"$runs")" \
+    expect_ci_summary Unreadable
+  CI_LIST_BODY="$(jq -c '.workflow_runs[0].id="49](https://example.invalid)"' <<<"$runs")" \
+    expect_ci_summary Failed
+
+  : >summary
+  # Summary link metadata is separate from the selection hint and admission.
+  CI_LIST_BODY='{"workflow_runs":[{"status":"completed","conclusion":"success","id":47}]}' \
+    expect select ci-run-id=47
+  expect select ci-run-id=47
+  QUEUE_BODY="$occupied_queue" expect select ''
+  CURRENT=3 reject
+  [[ ! -s summary ]]
+}
+main_ci_deferral_summary
 
 # One poll saw the old head. The next one sees the whole batch, even if a
 # green release run made no tag, and stops once a stable tag exists.

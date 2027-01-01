@@ -8,12 +8,42 @@ readonly platform_api=https://api.github.com/repos/devantler-tech/platform
 [[ "$GITHUB_REPOSITORY" == "$repo" && "$GITHUB_REF" == refs/heads/main ]]
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 
-# A skipped poll has no output. The next one reads the whole outstanding range.
+# A skipped poll has no release output. The next one reads the whole outstanding range.
 defer() {
   echo "Release deferred: $1"
   # A manual caller has no conditional release job. Never let a stale request through.
   [[ "$GITHUB_EVENT_NAME" == schedule ]] && exit 0
   exit 1
+}
+
+report_main_ci_wait() {
+  local response="${1:-}" result=Unreadable status run
+  [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] || return 0
+  if [[ -n "$response" ]]; then
+    result="$(jq -ser --arg sha "$GITHUB_SHA" '
+      select(length==1) | .[0] | .workflow_runs | select(type=="array")
+      | if length==0 then "Missing"
+        else .[0]
+          | select(.head_sha==$sha and .head_branch=="main" and .event=="push" and .path==".github/workflows/ci.yaml")
+          | ((.id|numbers|tostring|select(test("^[1-9][0-9]{0,14}$"))) // "") as $id
+          | if .status=="completed" and .conclusion=="failure" then "Failed"
+            elif .status=="completed" and .conclusion=="cancelled" then "Cancelled"
+            elif .status=="completed" and (.conclusion|IN("timed_out","startup_failure","action_required","skipped","neutral","stale"))
+              then "Completed without success"
+            elif .status=="in_progress" then "Running"
+            elif (.status|IN("requested","waiting","pending","queued")) then "Pending"
+            else "Unreadable" end
+          | [., $id] | @tsv
+        end' "$response" 2>/dev/null)" || result=Unreadable
+  fi
+  IFS=$'\t' read -r status run <<<"$result"
+  {
+    printf '## Release deferred on main CI\n\n- Source commit %s\n- Main CI status **%s**\n' "$GITHUB_SHA" "$status"
+    if [[ -n "$run" ]]; then
+      printf -- '- [View CI run %s](https://github.com/%s/actions/runs/%s)\n' "$run" "$repo" "$run"
+    fi
+    printf '\n'
+  } >>"$GITHUB_STEP_SUMMARY" || echo 'Could not write the main CI summary.' >&2
 }
 
 read_platform() {
@@ -159,9 +189,22 @@ grep -E '^(feat|fix)(\([^)]+\))?!?: .+' <<<"$subjects" >/dev/null || defer 'no n
 # Never filter for success on the server. An older success cannot stand in for
 # a failed or cancelled run. Admission independently checks this numeric hint.
 path="actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1"
-run="$(gh api "repos/$repo/$path" | jq -r '
-  .workflow_runs[0] | select(.status=="completed" and .conclusion=="success") | .id')"
-[[ -n "$run" ]] || defer 'waiting for successful main CI'
-[[ "$run" =~ ^[1-9][0-9]{0,14}$ ]]
+# Keep the response bytes for selection and the summary from the same API read.
+response="$(mktemp)"
+trap 'rm -f -- "$response"' EXIT
+if ! run="$(gh api "repos/$repo/$path" | tee "$response" | jq -r '
+  .workflow_runs[0] | select(.status=="completed" and .conclusion=="success") | .id')"; then
+  report_main_ci_wait
+  echo 'Release blocked because main CI is unreadable.' >&2
+  exit 1
+fi
+if [[ -z "$run" ]]; then
+  report_main_ci_wait "$response"
+  defer 'waiting for successful main CI'
+fi
+[[ "$run" =~ ^[1-9][0-9]{0,14}$ ]] || {
+  report_main_ci_wait
+  exit 1
+}
 check_production_lane "$run"
 echo "ci-run-id=$run" >>"$GITHUB_OUTPUT"
