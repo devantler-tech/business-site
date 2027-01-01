@@ -12,6 +12,12 @@ import (
 
 const websiteRunLock = 1869820540
 
+// ownWebsite is asked once in a run, when a website fails before any other has answered. Without
+// an answer from it either, the fault may be our own connection.
+const ownWebsite = "https://devantler.tech/"
+
+var errOwnWebsiteSilent = errors.New("our own website did not answer, so failed websites were not counted")
+
 // RunHostedWebsiteChecks runs just after the five-minute marks. Every replica
 // wakes up, so another can take over when a pod stops. The check never runs on a
 // customer's page load or in the mail worker.
@@ -66,6 +72,7 @@ func (s *Foundation) checkHostedWebsites(ctx context.Context, check func(context
 		if err != nil {
 			return errTriageStorage
 		}
+		answered, asked, uncounted := false, false, false
 		for _, site := range targets {
 			if !s.websiteReady(ctx) {
 				return ctx.Err()
@@ -83,12 +90,24 @@ func (s *Foundation) checkHostedWebsites(ctx context.Context, check func(context
 				return errTriageStorage
 			}
 			result := check(ctx, address)
+			answered = answered || result == websitecheck.Answered
+			if result == websitecheck.Failed && !answered {
+				if !asked {
+					asked, answered = true, check(ctx, ownWebsite) == websitecheck.Answered
+				}
+				if !answered {
+					result, uncounted = websitecheck.Unchecked, true
+				}
+			}
 			if !s.websiteReady(ctx) {
 				return ctx.Err()
 			}
 			if err := site.record(ctx, conn, result, down, previousFailure); err != nil {
 				return err
 			}
+		}
+		if uncounted {
+			return errOwnWebsiteSilent // The log says so, because the pages only say "Not checked".
 		}
 		return nil
 	})
