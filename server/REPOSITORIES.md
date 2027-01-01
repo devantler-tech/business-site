@@ -94,8 +94,12 @@ GitHub doesn't send a failed message again by itself. The App's page on GitHub l
 
 ## Before it is turned on
 
-- Create the App. It must ask for the person's authorization during installation, with
+- Create the App, **Devantler Tech Engineering**. It must ask for the person's authorization during installation, with
   `/repositories/return` as its only callback address and `/github/webhook` as its webhook address.
+- Give it these rights and no others: read and write code, open pull requests, say that a change is live (commit
+  statuses), read checks, and read the one settings file. Each use asks for a key to one repository with only the
+  rights that step needs.
+- Compare the page with what GitHub's install page says. They must not contradict each other.
 - Try all of it with our own repositories, with the flag on for us alone in a staging portal, including linking a GitHub account to an existing sign-in.
 - Update the privacy notice.
 

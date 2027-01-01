@@ -91,6 +91,7 @@ func madeUpApp(t *testing.T) (*madeUpServices, *customerapp.App) {
 // From the button to a connected repository, and until GitHub says that the App was removed.
 func TestACustomerConnectsThroughTheRealApp(t *testing.T) {
 	b := newBrowserFixture(t)
+	fixtureExec(t, migrationDB(t), `DELETE FROM portal_repository_messages`) // no fixture empties it
 	services, app := madeUpApp(t)
 	if err := b.svc.LinkCustomerRepositories(app); err != nil {
 		t.Fatal(err)
