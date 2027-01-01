@@ -6,12 +6,19 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/net/html"
+)
+
+const (
+	fixtureCustomerDeletionDialogID = "customer-account-delete-dialog"
+	fixtureCustomerDeletionTrigger  = "data-customer-account-delete"
 )
 
 type fixtureAccountDeletion struct {
@@ -112,8 +119,12 @@ func TestDeleteCustomerAccountRequiresVerifiedProviderRemoval(t *testing.T) {
 		t.Fatalf("account deletion was linked without independent recovery: %v", err)
 	}
 	detail := customerAccountsPath + "?lang=en&account=" + subject
-	if status, page, _ := b.request("GET", detail, nil, ""); status != http.StatusOK || strings.Contains(page, "Delete customer account") {
+	if status, page, _ := b.request("GET", detail, nil, ""); status != http.StatusOK || strings.Contains(page, "Delete customer account") ||
+		strings.Contains(page, fixtureCustomerDeletionDialogID) || strings.Contains(page, fixtureCustomerDeletionTrigger) {
 		t.Fatalf("the default directory offered provider deletion: %d", status)
+	}
+	if status, _, _ := b.request("GET", detail+"&view=delete-account", nil, ""); status != http.StatusBadRequest {
+		t.Fatalf("the default directory admitted the standalone deletion confirmation: %d", status)
 	}
 	path := operatorAPIRoot + "/customers/delete-account"
 	form := url.Values{"subject": {subject}, "confirm": {"DELETE"}, "csrf_token": {b.csrf("/portal/")}}
@@ -123,15 +134,10 @@ func TestDeleteCustomerAccountRequiresVerifiedProviderRemoval(t *testing.T) {
 	if err := b.svc.LinkCustomerAccountDeletion(provider, journal); err != nil {
 		t.Fatal(err)
 	}
-	if status, page, _ := b.request("GET", detail+"&view=delete-account", nil, ""); status != http.StatusOK ||
-		!strings.Contains(page, "Delete customer account") || !strings.Contains(page, "Fixture Customer") ||
-		!strings.Contains(page, "Type DELETE to confirm") {
-		t.Fatalf("the account deletion confirmation was incomplete: %d", status)
-	}
-	danishDetail := customerAccountsPath + "?lang=da&account=" + subject + "&view=delete-account"
-	if status, page, _ := b.request("GET", danishDetail, nil, ""); status != http.StatusOK ||
-		!strings.Contains(page, "Slet kundens konto") || !strings.Contains(page, "alle åbne invitationer fjernes") {
-		t.Fatalf("the Danish account deletion confirmation was incomplete: %d", status)
+	checkCustomerAccountDeletionViews(t, b, path, subject)
+	if page := mustPage(t, b, detail+"&view=remove&workspace=client-a"); strings.Contains(page, fixtureCustomerDeletionDialogID) ||
+		strings.Contains(page, fixtureCustomerDeletionTrigger) {
+		t.Fatal("the workspace removal page offered account deletion")
 	}
 	protected := url.Values{"subject": {operatorSubject}, "confirm": {"DELETE"}, "csrf_token": form["csrf_token"]}
 	if status, _, _ := b.request("POST", path, protected, b.site.URL); status != http.StatusBadRequest || provider.calls != 0 {
@@ -229,6 +235,106 @@ func TestDeleteCustomerAccountRequiresVerifiedProviderRemoval(t *testing.T) {
 	b.signOut()
 	b.as(subject)
 	b.refused(b.start())
+}
+
+func checkCustomerAccountDeletionViews(t *testing.T, b *browserFixture, action, subject string) {
+	t.Helper()
+	const titleID = "customer-account-delete-title"
+	const cancelMarker = "data-customer-account-delete-cancel"
+	for _, locale := range []struct{ lang, title, typedLabel, cancel, retention string }{
+		{"en", "Delete customer account", "Type DELETE to confirm", "Cancel", "Invoices and other records that must be kept are retained."},
+		{"da", "Slet kundens konto", "Skriv DELETE for at bekræfte", "Annuller", "alle åbne invitationer fjernes"},
+	} {
+		detail := customerAccountsPath + "?" + url.Values{"lang": {locale.lang}, "account": {subject}}.Encode()
+		fallback := detail + "&view=delete-account"
+		page := mustPage(t, b, detail)
+		doc, err := html.Parse(strings.NewReader(page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		trigger := requiredDeletionElement(t, doc, fixtureCustomerDeletionTrigger, "")
+		if trigger.Data != "a" || linkAttribute(trigger, "href") != fallback || maintenanceText(trigger) != locale.title {
+			t.Fatalf("%s account detail needs a named deletion link to the standalone confirmation", locale.lang)
+		}
+		dialog := requiredDeletionElement(t, doc, "id", fixtureCustomerDeletionDialogID)
+		if dialog.Data != "dialog" || serviceQuoteHasAttr(dialog, "open") || linkAttribute(dialog, "aria-labelledby") != titleID ||
+			!strings.Contains(maintenanceText(dialog), "fixture@example.test") {
+			t.Fatalf("%s account detail needs a closed, named dialog containing the selected sign-in", locale.lang)
+		}
+		if title := requiredDeletionElement(t, dialog, "id", titleID); maintenanceText(title) != locale.title {
+			t.Fatalf("%s account deletion dialog title is missing its localized name", locale.lang)
+		}
+		cancel := requiredDeletionElement(t, dialog, cancelMarker, "")
+		if cancel.Data != "button" || linkAttribute(cancel, "type") != "button" || maintenanceText(cancel) != locale.cancel {
+			t.Fatalf("%s account deletion dialog needs a named cancel control that cannot submit the form", locale.lang)
+		}
+		localizedAction := action + "?lang=" + locale.lang
+		checkCustomerAccountDeletionForm(t, dialog, localizedAction, subject, locale.title, locale.typedLabel)
+
+		page = mustPage(t, b, fallback)
+		if strings.Contains(page, fixtureCustomerDeletionDialogID) || strings.Contains(page, fixtureCustomerDeletionTrigger) ||
+			!strings.Contains(page, "Fixture Customer") || !strings.Contains(page, locale.retention) {
+			t.Fatalf("%s account deletion needs a standalone confirmation with the selected account and retention explanation", locale.lang)
+		}
+		doc, err = html.Parse(strings.NewReader(page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		form := checkCustomerAccountDeletionForm(t, doc, localizedAction, subject, locale.title, locale.typedLabel)
+		cancel = requiredDeletionElement(t, form, "href", detail)
+		if cancel.Data != "a" || maintenanceText(cancel) != locale.cancel {
+			t.Fatalf("%s standalone account deletion needs a native cancel link back to the detail page", locale.lang)
+		}
+		if submit := requiredDeletionElement(t, form, "type", "submit"); serviceQuoteHasAttr(submit, "disabled") {
+			t.Fatalf("%s standalone account deletion needs a native submit button", locale.lang)
+		}
+	}
+}
+
+func checkCustomerAccountDeletionForm(t *testing.T, container *html.Node, action, subject, title, typedLabel string) *html.Node {
+	t.Helper()
+	form := requiredDeletionElement(t, container, "action", action)
+	if form.Data != "form" || linkAttribute(form, "method") != "post" {
+		t.Fatalf("account deletion must POST to %s", action)
+	}
+	csrf := requiredDeletionElement(t, form, "name", "csrf_token")
+	selected := requiredDeletionElement(t, form, "name", "subject")
+	if csrf.Data != "input" || linkAttribute(csrf, "type") != "hidden" || linkAttribute(csrf, "value") == "" ||
+		selected.Data != "input" || linkAttribute(selected, "type") != "hidden" || linkAttribute(selected, "value") != subject {
+		t.Fatalf("account deletion form at %s needs the CSRF token and selected subject", action)
+	}
+	confirm := requiredDeletionElement(t, form, "name", "confirm")
+	label := requiredDeletionElement(t, form, "for", "confirm-account-deletion")
+	if confirm.Data != "input" || linkAttribute(confirm, "id") != "confirm-account-deletion" ||
+		linkAttribute(confirm, "type") != "text" || linkAttribute(confirm, "data-match") != "DELETE" ||
+		!serviceQuoteHasAttr(confirm, "required") || linkAttribute(confirm, "maxlength") != "6" ||
+		linkAttribute(confirm, "autocomplete") != "off" || linkAttribute(confirm, "value") != "" ||
+		label.Data != "label" || maintenanceText(label) != typedLabel {
+		t.Fatalf("account deletion form at %s needs a blank, labeled field that requires typing DELETE", action)
+	}
+	submit := requiredDeletionElement(t, form, "type", "submit")
+	if submit.Data != "button" || !slices.Contains(strings.Fields(linkAttribute(submit, "class")), "operator-danger-button") ||
+		maintenanceText(submit) != title {
+		t.Fatalf("account deletion form at %s needs a named danger button", action)
+	}
+	return form
+}
+
+func requiredDeletionElement(t *testing.T, container *html.Node, key, value string) *html.Node {
+	t.Helper()
+	var found *html.Node
+	for node := range container.Descendants() {
+		if slices.Contains(node.Attr, html.Attribute{Key: key, Val: value}) {
+			if found != nil {
+				t.Fatalf("account deletion markup repeats %s=%q", key, value)
+			}
+			found = node
+		}
+	}
+	if found == nil {
+		t.Fatalf("account deletion markup is missing %s=%q", key, value)
+	}
+	return found
 }
 
 func TestWorkspaceSwitchRefusesAnAccountDeletedAfterMembershipRead(t *testing.T) {

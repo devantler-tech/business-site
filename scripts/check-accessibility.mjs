@@ -10,7 +10,8 @@ const [, , area, input] = process.argv;
 assert.ok(["public", "portal"].includes(area) && input, "expected public <build directory> or portal <fixture file>");
 const isPublic = area === "public";
 const { checkPublic, checkNotFoundKeyboard } = isPublic ? await import("./public-accessibility.mjs") : {};
-const inspectPortal = !isPublic && (await import("./portal-accessibility.mjs")).inspectPortal;
+const { inspectPortal, checkAccountDeletionKeyboard } = isPublic ? {} : await import("./portal-accessibility.mjs");
+const accountDeletionFixture = doc => doc.HTML.includes("data-customer-account-delete>");
 
 async function publicDocuments() {
   const paths = (await readdir(input, { recursive: true }))
@@ -34,6 +35,9 @@ if (isPublic) {
 assert.equal(new Set(documents.map(doc => doc.Name)).size, documents.length, "each state needs its own name");
 for (const language of ["en", "da"]) {
   assert.ok(documents.some(doc => doc.Language === language), "missing " + language);
+  if (!isPublic) {
+    assert.ok(documents.some(doc => doc.Language === language && accountDeletionFixture(doc)), `missing ${language} account deletion fixture`);
+  }
 }
 
 const browser = await launchBrowser();
@@ -83,6 +87,7 @@ async function worker() {
     await page.goto(origin + path);
     await page.evaluate(() => document.fonts.ready);
     if (!isPublic && doc.Name.startsWith("workspace-chat-")) await checkWorkspaceChat(page, doc.Language);
+    if (!isPublic && accountDeletionFixture(doc)) await checkAccountDeletionKeyboard(page, doc.Language);
     const issues = new Map();
     for (const scheme of ["light", "dark"]) {
       if (scheme === "dark") {
