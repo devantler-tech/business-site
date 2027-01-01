@@ -211,9 +211,9 @@ func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for path, ok := range map[string]bool{"/file": true, "/moved": true, "/away": false, "/page": false, "/large": false, "/gone": false} {
-		if data, err := c.InvoicePDF(t.Context(), Invoice{PDF: server.URL + path}); (err == nil) != ok || (ok && string(data) != "%PDF-1.4 fictional") {
-			t.Errorf("%s: %v", path, err)
+	for path, want := range map[string]error{"/file": nil, "/moved": nil, "/away": FileError("moved"), "/page": FileError("invalid"), "/large": FileError("invalid"), "/gone": FileError("refused")} {
+		if data, err := c.InvoicePDF(t.Context(), Invoice{PDF: server.URL + path}); err != want || (want == nil && string(data) != "%PDF-1.4 fictional") {
+			t.Errorf("%s: %v, want %v", path, err, want)
 		}
 	}
 	for _, link := range []string{"", "https://pay.stripe.com.example.invalid/x", "http://pay.stripe.com/x", "https://user@pay.stripe.com/x"} {

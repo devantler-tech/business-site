@@ -99,6 +99,9 @@ func (s *Foundation) customerFault(ctx context.Context) string {
 	if err != nil {
 		return "database"
 	}
+	if why := s.invoiceFault.Load(); kind == "invoice" && why != nil {
+		kind += ": " + *why
+	}
 	return "customer-mail " + kind
 }
 

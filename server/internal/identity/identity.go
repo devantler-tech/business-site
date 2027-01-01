@@ -137,6 +137,8 @@ type Foundation struct {
 	vatChecks atomic.Pointer[vatChecks]
 	// mail is the site's mail sender for the portal's own emails.
 	mail atomic.Pointer[mailer]
+	// invoiceFault is why this process last failed to email an invoice, in fixed words.
+	invoiceFault atomic.Pointer[string]
 	// operatorMail is where the operator is told about customers' actions; without it nobody is.
 	operatorMail atomic.Pointer[string]
 	// hostedAddresses are what customers' own domains point at; without them nobody is told how to connect one.

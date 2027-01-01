@@ -298,7 +298,7 @@ func TestStatusPageReportsAnInvoiceThatKeepsFailing(t *testing.T) {
 	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
 		t.Fatal("a refused invoice was not reported")
 	}
-	wantMailFault(t, b, "invoice", settled, map[string]int{"4 minutes": 200, "6 minutes": 503, "23 hours": 503, "25 hours": 200})
+	wantMailFault(t, b, "invoice: mail transport: server unreachable", settled, map[string]int{"4 minutes": 200, "6 minutes": 503, "23 hours": 503, "25 hours": 200})
 	m.fail = false
 	retryInvoicesNow(t)
 	deliverFixtureMail(t, b, m)

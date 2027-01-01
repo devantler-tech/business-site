@@ -4,7 +4,6 @@ package identity
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -45,7 +44,7 @@ func (f *fakeMailer) Send(_ context.Context, m mail.Message) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail {
-		return errors.New("mail: server unreachable")
+		return mail.Failure("server unreachable")
 	}
 	f.sent = append(f.sent, m)
 	return nil

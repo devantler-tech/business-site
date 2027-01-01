@@ -357,33 +357,46 @@ func OwnURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && strings.HasSuffix(u.Hostname(), ".stripe.com")
 }
 
+// FileError says in a fixed word why an invoice file could not be read.
+type FileError string
+
+func (e FileError) Error() string { return "stripe: invoice file " + string(e) }
+
 // InvoicePDF downloads a finalized invoice. The link carries its own access, so
 // the API key is never sent with it, and only Stripe's own hosts are followed.
 func (c *Client) InvoicePDF(ctx context.Context, invoice Invoice) ([]byte, error) {
 	allowed := func(u *url.URL) bool { return OwnURL(u.String()) || strings.HasPrefix(u.String(), c.baseURL+"/") }
 	u, err := url.Parse(invoice.PDF)
 	if err != nil || !allowed(u) {
-		return nil, errors.New("stripe: invoice has no PDF")
+		return nil, FileError("missing")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, errors.New("stripe: invoice has no PDF")
+		return nil, FileError("missing")
 	}
 	files := *c.http
 	files.CheckRedirect = func(next *http.Request, via []*http.Request) error {
 		if len(via) > 3 || !allowed(next.URL) {
-			return errors.New("stripe: redirect refused")
+			return FileError("moved")
 		}
 		return nil
 	}
 	resp, err := files.Do(req)
 	if err != nil {
-		return nil, errors.New("stripe: invoice PDF unavailable")
+		if moved := FileError(""); errors.As(err, &moved) {
+			return nil, moved
+		}
+		return nil, FileError("unreachable")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxInvoicePDF+1))
-	if err != nil || resp.StatusCode != http.StatusOK || len(data) > maxInvoicePDF || !bytes.HasPrefix(data, []byte("%PDF-")) {
-		return nil, errors.New("stripe: invoice PDF unavailable")
+	switch {
+	case err != nil:
+		return nil, FileError("unreachable")
+	case resp.StatusCode != http.StatusOK:
+		return nil, FileError("refused")
+	case len(data) > maxInvoicePDF || !bytes.HasPrefix(data, []byte("%PDF-")):
+		return nil, FileError("invalid")
 	}
 	return data, nil
 }

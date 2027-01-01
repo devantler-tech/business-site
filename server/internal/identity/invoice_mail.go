@@ -96,7 +96,7 @@ func (s *Foundation) sendInvoice(ctx context.Context, conn *pgx.Conn, m Mailer, 
 		pdf, err = api.InvoicePDF(ctx, invoice)
 	}
 	if err != nil {
-		return retryInvoiceMail(ctx, conn, item, "invoice retrieval")
+		return s.retryInvoiceMail(ctx, conn, item, "invoice retrieval", invoiceFault(err))
 	}
 	var recipient string
 	err = conn.QueryRow(ctx, `UPDATE portal_invoice_mails i SET state='unconfirmed',updated_at=clock_timestamp()
@@ -114,7 +114,7 @@ func (s *Foundation) sendInvoice(ctx context.Context, conn *pgx.Conn, m Mailer, 
 		return err
 	}
 	if err != nil {
-		return retryInvoiceMail(ctx, conn, item, "mail transport")
+		return s.retryInvoiceMail(ctx, conn, item, "mail transport", invoiceFault(err))
 	}
 	return updateInvoiceMail(ctx, conn, item, `state='sent'`)
 }
@@ -123,12 +123,35 @@ func (s *Foundation) sendInvoice(ctx context.Context, conn *pgx.Conn, m Mailer, 
 const mailRetryDelay = `CASE failed_attempts WHEN 0 THEN interval '1 minute' WHEN 1 THEN interval '5 minutes'
  WHEN 2 THEN interval '15 minutes' ELSE interval '1 hour' END`
 
-func retryInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail, stage string) error {
+// invoiceFault names in fixed words why an invoice email failed, never the recipient or the
+// provider's answer. The public status page shows them.
+func invoiceFault(err error) string {
+	var (
+		file stripe.FileError
+		call *stripe.Error
+		send mail.Failure
+	)
+	switch {
+	case errors.As(err, &file):
+		return "file " + string(file)
+	case errors.As(err, &call) && (call.Status == http.StatusUnauthorized || call.Status == http.StatusForbidden):
+		return "call not allowed"
+	case errors.As(err, &call):
+		return "call refused"
+	case errors.As(err, &send):
+		return string(send)
+	}
+	return "unknown"
+}
+
+func (s *Foundation) retryInvoiceMail(ctx context.Context, conn *pgx.Conn, item invoiceMail, stage, fault string) error {
+	fault = stage + ": " + fault
+	s.invoiceFault.Store(&fault)
 	if err := updateInvoiceMail(ctx, conn, item, `state='queued',failed_attempts=least(failed_attempts+1,4),
  retry_at=clock_timestamp()+`+mailRetryDelay); err != nil {
 		return err
 	}
-	return fmt.Errorf("%w: %s", errInvoiceMailRetry, stage)
+	return fmt.Errorf("%w: %s", errInvoiceMailRetry, fault)
 }
 
 // updateInvoiceMail records an outcome. set is one of the fixed assignments above.
