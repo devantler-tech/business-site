@@ -28,13 +28,7 @@ func TestTechnicalHoldRequestTimingMigration(t *testing.T) {
 	fixtureExec(t, owner, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
  VALUES($1,$2,'devantler-tech','operator'),($1,$3,$4,'client')`, issuer, operator, customer, workspace)
 	incarnation := func(subject string) string {
-		t.Helper()
-		var value string
-		if err := owner.QueryRow(ctx, `SELECT incarnation::text FROM portal_memberships
- WHERE issuer=$1 AND subject=$2`, issuer, subject).Scan(&value); err != nil {
-			t.Fatal(err)
-		}
-		return value
+		return waitTimingMembershipIncarnation(t, owner, issuer, subject)
 	}
 	operatorIncarnation, customerIncarnation := incarnation(operator), incarnation(customer)
 	type holdEvent struct {

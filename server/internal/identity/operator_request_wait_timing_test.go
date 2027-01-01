@@ -21,12 +21,7 @@ func TestOperatorRequestWaitTimingMigration(t *testing.T) {
 	fixtureExec(t, owner, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
  VALUES($1,$2,'devantler-tech','operator'),($1,$3,$4,'client')`, issuer, operator, customer, workspace)
 	incarnation := func(subject string) string {
-		t.Helper()
-		var value string
-		if err := owner.QueryRow(ctx, `SELECT incarnation::text FROM portal_memberships WHERE issuer=$1 AND subject=$2`, issuer, subject).Scan(&value); err != nil {
-			t.Fatal(err)
-		}
-		return value
+		return waitTimingMembershipIncarnation(t, owner, issuer, subject)
 	}
 	current := incarnation(operator)
 	insertEvent := func(project, kind, reason string, at time.Time) {
@@ -118,6 +113,15 @@ func TestOperatorRequestWaitTimingMigration(t *testing.T) {
 		t.Fatal("verify repaired runtime grants", err)
 	}
 	checkTotal(t, order, request, workspace, issuer, operator, incarnation(operator), &want)
+}
+
+func waitTimingMembershipIncarnation(t *testing.T, owner *pgxpool.Pool, issuer, subject string) string {
+	t.Helper()
+	var incarnation string
+	if err := owner.QueryRow(t.Context(), `SELECT incarnation::text FROM portal_memberships WHERE issuer=$1 AND subject=$2`, issuer, subject).Scan(&incarnation); err != nil {
+		t.Fatal(err)
+	}
+	return incarnation
 }
 
 func seedOrderForWaitTiming(t *testing.T, owner *pgxpool.Pool, workspace string, placed time.Time) (order, request string) {
