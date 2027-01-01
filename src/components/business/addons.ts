@@ -168,14 +168,20 @@ export const paceAvailability = {
 
 export const paceHostingCopy = {
   en: {
-    hosting: 'Optional hosting covers operation, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price.',
-    pace: 'Pace is a separate monthly add-on for developing new features of any size for a hosted project. Your tier helps determine priority. Individual features have no fixed delivery date.',
-    priceApproval: 'If a request would raise your hosting price, I’ll show you the new monthly total. I’ll wait for your approval before starting work on the change or charging the higher price.'
+    hosting: 'Optional hosting covers operation, monitoring, backups, bug fixes, security updates and routine maintenance.',
+    basis: 'Your fixed monthly price reflects the base price, infrastructure costs and expected traffic.',
+    pace: 'Pace is a separate monthly add-on for features of any size on hosted projects. Your tier affects priority. Individual features have no fixed delivery date.',
+    priceApproval: 'I may propose a new price based on three full months’ average use and costs. I’ll show you the new monthly total. I’ll wait for your approval before starting work on the change or charging the higher price.',
+    review: 'A review can lead to a lower or higher price for hosting or another subscription. I compare average monthly usage and running costs over the last three full calendar months with the basis for the agreed price. I check what similar services cost. A single spike is never enough.',
+    notice: 'I’ll write to you with the reason, the months I used, both monthly totals including any VAT and the proposed start date. You can decline or end the service under your agreement. Unless you explicitly agree, your price stays the same. A change can only start on the first day of a future month.'
   },
   da: {
-    hosting: 'Valgfri hosting dækker drift, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse til en fast månedspris.',
-    pace: 'Pace er et særskilt månedligt tilvalg til udvikling af nye funktioner i alle størrelser til et hostet projekt. Dit tempo har betydning for prioriteringen. Der er ingen fast leveringsdato for den enkelte funktion.',
-    priceApproval: 'Hvis et ønske øger din hostingpris, får du oplyst den nye samlede månedspris. Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris.'
+    hosting: 'Valgfri hosting dækker drift, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse.',
+    basis: 'Grundpris, driftsudgifter og forventet trafik afgør din faste pris.',
+    pace: 'Pace er et særskilt månedligt tilvalg til funktioner i alle størrelser med hosting. Tempoet påvirker prioriteten. Der er ingen fast leveringsdato for den enkelte funktion.',
+    priceApproval: 'Jeg kan foreslå en ny pris ud fra tre hele måneders forbrug og udgifter i snit. Du får den nye samlede månedspris. Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris.',
+    review: 'En gennemgang kan føre til en lavere eller højere pris på hosting eller andre abonnementer. Jeg sammenligner det gennemsnitlige månedlige forbrug og de gennemsnitlige udgifter til infrastruktur og drift i de seneste tre hele kalendermåneder med grundlaget for den aftalte pris. Jeg ser også på priser for tilsvarende ydelser. En enkelt spidsbelastning er aldrig nok.',
+    notice: 'Du får en skriftlig forklaring med de måneder, jeg har brugt, begge månedspriser med eventuel moms og den foreslåede startdato. Du kan sige nej eller opsige ydelsen efter aftalen. Prisen er uændret, medmindre du udtrykkeligt siger ja. En ændring kan tidligst gælde fra den første i en kommende måned.'
   }
 } as const
 

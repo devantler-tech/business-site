@@ -33,7 +33,9 @@
       <p>{data.offer.oneTime}</p>
       <h3>{data.offer.monthlyTitle}</h3>
       <dl>{#each data.prices as price (price.id)}<div><dt>{price.kind}, {data.vatMarker}</dt><dd>{price.amount} <small>{data.perMonth}</small></dd></div>{/each}</dl>
+      <p>{data.basis}</p>
       <p>{data.covers}</p>
+      <p>{data.approval}</p>
       <p>{data.location}</p>
       <p class="actions"><a href={data.pricingHref}>{data.offer.priceLink}</a><a href={data.termsHref}>{data.offer.termsLink}</a></p>
     </section>

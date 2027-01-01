@@ -116,6 +116,9 @@
     <meta property="og:title" content={`${title} | Devantler Tech`} /><meta property="og:description" content={description} />
     <meta property="og:type" content="website" /><meta property="og:url" content={`${publishedHome}${suffix}`} />
     <meta property="og:locale" content={locale === "da" ? "da_DK" : "en_GB"} />
+    {#if listed && !englishOnly}
+      <meta property="og:locale:alternate" content={locale === "da" ? "en_GB" : "da_DK"} />
+    {/if}
     <meta property="og:image" content={`https://devantler.tech${share.image}`} /><meta property="og:image:alt" content={share.alt} />
     <meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />

@@ -291,22 +291,37 @@ func (b *browser) confirmRepositories(ctx context.Context, p Principal, visit re
 	if account != visit.Account {
 		return nil, repositoryUnconfirmed
 	}
-	var choices []repository.Choice
-	if visit.Install {
-		choices, err = b.foundation.repositories.Choices(ctx, query.Get("code"), account, installation)
-	} else {
-		choices, err = b.foundation.repositories.AllChoices(ctx, query.Get("code"), account)
+	type answer struct {
+		choices []repository.Choice
+		err     error
 	}
-	if errors.Is(err, repository.StepNotInstalled) {
-		return nil, repositoryNotInstalled
+	// An authorization that GitHub has made is always handed back, and that may outlast the
+	// person's wait.
+	answers := make(chan answer, 1)
+	go func() {
+		if visit.Install {
+			choices, err := b.foundation.repositories.Choices(ctx, query.Get("code"), account, installation)
+			answers <- answer{choices, err}
+			return
+		}
+		choices, err := b.foundation.repositories.AllChoices(ctx, query.Get("code"), account)
+		answers <- answer{choices, err}
+	}()
+	select {
+	case got := <-answers:
+		if errors.Is(got.err, repository.StepNotInstalled) {
+			return nil, repositoryNotInstalled
+		}
+		if got.err != nil {
+			return nil, repositoryUnconfirmed
+		}
+		if len(got.choices) == 0 {
+			return nil, repositoryNoneToChoose
+		}
+		return got.choices, ""
+	case <-ctx.Done():
+		return nil, repositoryNoAnswer
 	}
-	if err != nil {
-		return nil, repositoryUnconfirmed
-	}
-	if len(choices) == 0 {
-		return nil, repositoryNoneToChoose
-	}
-	return choices, ""
 }
 
 // stillSignedIn runs after every wait for another service, because the person may have signed out

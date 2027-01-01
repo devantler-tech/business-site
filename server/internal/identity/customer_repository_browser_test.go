@@ -34,6 +34,7 @@ type fakeRepositories struct {
 	naming     func()   // runs while GitHub tells the names
 	// notInstalled is an account without our App.
 	notInstalled bool
+	confirming   func() // runs while GitHub confirms the choices
 }
 
 func (*fakeRepositories) AppID() int64 { return 5 }
@@ -47,6 +48,9 @@ func (*fakeRepositories) SignInPage(value string) string {
 }
 
 func (f *fakeRepositories) AllChoices(_ context.Context, code string, person int64) ([]repository.Choice, error) {
+	if f.confirming != nil {
+		f.confirming()
+	}
 	f.asked = append(f.asked, "all "+code)
 	if f.notInstalled {
 		return nil, repository.StepNotInstalled
@@ -69,6 +73,9 @@ func (*fakeRepositories) Message(body io.Reader, headers http.Header) (repositor
 }
 
 func (f *fakeRepositories) Choices(_ context.Context, code string, person, installation int64) ([]repository.Choice, error) {
+	if f.confirming != nil {
+		f.confirming()
+	}
 	f.asked = append(f.asked, code)
 	if person != f.account || installation != 17 {
 		return nil, repository.StepPerson
@@ -231,6 +238,31 @@ func TestASilentGitHubDoesNotHoldThePage(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if asked.Load() != 1 {
 		t.Errorf("GitHub was asked %d times, also after the page had stopped waiting", asked.Load())
+	}
+}
+
+func TestASilentGitHubDoesNotHoldThePersonWhoComesBack(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	silent := make(chan struct{})
+	defer close(silent)
+	fake.confirming = func() { <-silent }
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	person, visit := Principal{subject: "ada"}, repositoryVisit{Account: 812}
+	for _, visit.Install = range []bool{false, true} {
+		problems := make(chan repositoryProblem, 1)
+		go func(visit repositoryVisit) {
+			_, problem := (&browser{foundation: b.svc}).confirmRepositories(ctx, person, visit, url.Values{"code": {"one-time-code"}, "installation_id": {"17"}})
+			problems <- problem
+		}(visit)
+		select {
+		case problem := <-problems:
+			if problem != repositoryNoAnswer {
+				t.Errorf("the page says %q (install page: %v)", problem, visit.Install)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("the person still waits for GitHub (install page: %v)", visit.Install)
+		}
 	}
 }
 

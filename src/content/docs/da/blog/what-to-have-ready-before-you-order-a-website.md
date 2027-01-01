@@ -27,9 +27,10 @@ En fast pris er kun noget værd, når du ved, hvad der er med i den. For en hjem
 - op til fem enkle sider,
 - et design, der fungerer på mobilen,
 - dit indhold, dine ydelser og dine kontaktoplysninger,
-- de grundlæggende oplysninger, som søgemaskiner og delte links har brug for.
+- de grundlæggende oplysninger, som søgemaskiner og delte links har brug for,
+- to runder med rettelser før levering.
 
-Du leverer logo, tekst og billeder.
+Du leverer logo, tekst og billeder. Efter de to runder med rettelser aftaler vi en pris, før jeg ændrer mere.
 
 Beløbene står under [ydelser og priser](https://devantler.tech/da/#services). De står kun ét sted, så de altid passer. Derfor gentager jeg dem ikke her.
 

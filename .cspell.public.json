@@ -590,6 +590,7 @@
     },
     {
       "filename": "scripts/proposal-offerings.test.mjs",
+      "language": "en,en-GB,da-DK",
       "words": ["zæøå"]
     },
     {
