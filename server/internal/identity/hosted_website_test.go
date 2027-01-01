@@ -65,6 +65,9 @@ func runDueWebsite(t *testing.T, b *browserFixture, result websitecheck.Result) 
 	calls := 0
 	for range 2 {
 		err := b.svc.checkHostedWebsites(t.Context(), func(ctx context.Context, address string) websitecheck.Result {
+			if address == ownWebsite && result == websitecheck.Failed {
+				return websitecheck.Answered
+			}
 			if address != fixtureWebsite {
 				t.Error("wrong website checked")
 			}
@@ -188,6 +191,9 @@ func TestHostedWebsiteMissedChecksAndRedirect(t *testing.T) {
 	}
 	calls := 0
 	err := b.svc.checkHostedWebsites(t.Context(), func(ctx context.Context, address string) websitecheck.Result {
+		if address == ownWebsite {
+			return websitecheck.Answered
+		}
 		return websitecheck.WithTransport(ctx, address, stripeFixtureTransport(func(r *http.Request) (*http.Response, error) {
 			calls++
 			if r.Method != "GET" || r.URL.String() != fixtureWebsite {
@@ -329,6 +335,62 @@ func TestHostedWebsiteAlertWaitsWhileChecksAreOff(t *testing.T) {
 	websiteInterval(t, b, websitecheck.Failed)
 	deliverFixtureMail(t, b, m)
 	assertOperatorSubjects(t, m, websiteDownSubject, websiteUpSubject, websiteDownSubject)
+}
+
+// When nothing answers, not even our own website, the fault may be our connection. Then no
+// customer's website counts as down, and an outage that is already known stays open.
+func TestHostedWebsiteFaultOfOurOwnConnection(t *testing.T) {
+	b, customer, _ := hostedWebsiteFixture(t)
+	saveWebsite(t, b, fixtureWebsite, http.StatusSeeOther)
+	m, owner := mailFixture(t, b), migrationDB(t)
+	run := func(own websitecheck.Result) error {
+		t.Helper()
+		fixtureExec(t, owner, `UPDATE portal_hosted_websites SET checked_at=clock_timestamp()-interval '5 minutes' WHERE checked_at IS NOT NULL`)
+		return b.svc.checkHostedWebsites(t.Context(), func(_ context.Context, address string) websitecheck.Result {
+			if address == ownWebsite {
+				return own
+			}
+			return websitecheck.Failed
+		})
+	}
+	state := func() (result string, down bool) {
+		t.Helper()
+		if err := b.pool.QueryRow(t.Context(), `SELECT result,down FROM portal_hosted_websites`).Scan(&result, &down); err != nil {
+			t.Fatal(err)
+		}
+		return result, down
+	}
+	for _, own := range []websitecheck.Result{websitecheck.Failed, websitecheck.Unchecked, websitecheck.Failed} {
+		if err := run(own); err == nil {
+			t.Error("the log does not say that nothing answers")
+		}
+		if result, down := state(); result != "unchecked" || down {
+			t.Fatalf("our own fault counted against the website: %s, down %v", result, down)
+		}
+	}
+	deliverFixtureMail(t, b, m)
+	assertOperatorSubjects(t, m)
+	b.client = customer
+	if page := mustPage(t, b, codeCustomerPath+"?lang=en"); !strings.Contains(page, "Not checked") || strings.Contains(page, "has not answered") {
+		t.Error("the customer is told that their website is down")
+	}
+	// With an answer from our own website, two failures in a row count as before.
+	for range 2 {
+		if err := run(websitecheck.Answered); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if result, down := state(); result != "failed" || !down {
+		t.Fatalf("a real outage gave %s, down %v", result, down)
+	}
+	if err := run(websitecheck.Failed); err == nil {
+		t.Error("the log does not say that nothing answers")
+	}
+	if result, down := state(); result != "unchecked" || !down {
+		t.Fatalf("our own fault closed a known outage: %s, down %v", result, down)
+	}
+	deliverFixtureMail(t, b, m)
+	assertOperatorSubjects(t, m, websiteDownSubject)
 }
 
 // A run that ends before every website has been checked says so.

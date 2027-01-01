@@ -284,7 +284,7 @@ The check uses the list on main when it reviews the policy change.
 the database rollout. It uses project updates, operator review, the mail sender and `PORTAL_OPERATOR_MAIL`.
 
 1. Get the exact public hostname approved for HTTPS in the Platform network policy. Start with one of
-   our own applications. The policy must allow DNS and TCP 443 to that host.
+   our own applications. The policy must allow DNS and TCP 443 to that host and to `devantler.tech`.
 2. With the flag on, open the operator's project page at
    `/operator/requests/{id}?website=edit#hosted-website`. Use `/portal` before the path on a shared host.
    Save the public HTTPS address visitors use. The form is only for a project with monthly hosting.
@@ -312,9 +312,11 @@ enable the display for the pilot and return to the previous wording by turning t
 If DNS reports that the domain does not exist or has no A or AAAA records, the check counts as a
 failure. It still takes two failures in a row to alert the operator.
 
-The check can't tell a website that is down from a connection that we block or have lost ourselves. If
-several websites fail together, or a new one fails from the start, look at the Platform network policy
-and our own connection first.
+If no website answers in a run, the check asks for `https://devantler.tech/`. Without an answer from
+it either, the fault may be our own connection: every website that failed shows *Not checked*, nobody
+is alerted, and the portal's log warns that the website checks did not finish. One address that we
+block ourselves still counts as a website that is down. If a new one fails from the start, look at the
+Platform network policy first.
 
 The page shows *Not checked* if the DNS lookup times out, is refused or fails temporarily, or if
 the answer is empty, lists more than 32 addresses or includes a non-public address. The same applies

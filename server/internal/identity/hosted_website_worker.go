@@ -12,6 +12,12 @@ import (
 
 const websiteRunLock = 1869820540
 
+// ownWebsite is asked only when no customer's website answered in a run. Without an answer from
+// it either, the fault may be our own connection.
+const ownWebsite = "https://devantler.tech/"
+
+var errNoWebsiteAnswers = errors.New("no website answers, and neither does our own")
+
 // RunHostedWebsiteChecks runs just after the five-minute marks. Every replica
 // wakes up, so another can take over when a pod stops. The check never runs on a
 // customer's page load or in the mail worker.
@@ -53,6 +59,12 @@ type websiteTarget struct {
 	Request, Revision string
 }
 
+// websiteFailure waits for the end of the run, which shows if it counts against the website.
+type websiteFailure struct {
+	websiteTarget
+	down, previousFailure bool
+}
+
 func (s *Foundation) checkHostedWebsites(ctx context.Context, check func(context.Context, string) websitecheck.Result) error {
 	if s.operatorMail.Load() == nil || s.sender() == nil || !s.websiteReady(ctx) {
 		return nil
@@ -66,6 +78,8 @@ func (s *Foundation) checkHostedWebsites(ctx context.Context, check func(context
 		if err != nil {
 			return errTriageStorage
 		}
+		var failures []websiteFailure
+		answered := false
 		for _, site := range targets {
 			if !s.websiteReady(ctx) {
 				return ctx.Err()
@@ -86,9 +100,32 @@ func (s *Foundation) checkHostedWebsites(ctx context.Context, check func(context
 			if !s.websiteReady(ctx) {
 				return ctx.Err()
 			}
+			if result == websitecheck.Failed {
+				failures = append(failures, websiteFailure{site, down, previousFailure})
+				continue
+			}
+			answered = answered || result == websitecheck.Answered
 			if err := site.record(ctx, conn, result, down, previousFailure); err != nil {
 				return err
 			}
+		}
+		if len(failures) == 0 {
+			return nil
+		}
+		result := websitecheck.Failed
+		if !answered && check(ctx, ownWebsite) != websitecheck.Answered {
+			result = websitecheck.Unchecked
+		}
+		if !s.websiteReady(ctx) {
+			return ctx.Err()
+		}
+		for _, site := range failures {
+			if err := site.record(ctx, conn, result, site.down, site.previousFailure); err != nil {
+				return err
+			}
+		}
+		if result == websitecheck.Unchecked {
+			return errNoWebsiteAnswers // The log says so, because the pages only say "Not checked".
 		}
 		return nil
 	})
