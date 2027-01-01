@@ -72,6 +72,23 @@ export async function checkPublic(page, route, keyboard = false) {
   return [...menuErrors, ...pageErrors];
 }
 
+export async function checkNotFoundKeyboard(page, language) {
+  const links = "main nav a[href]";
+  const linkCount = 7;
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const scheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: scheme });
+    // Reload the intercepted document to start each tab sequence from the beginning.
+    await page.reload();
+    const layout = `${language} 404 at 360px in ${scheme} mode`;
+    assert.deepEqual(await inspectPage(page, language, false), [], layout);
+    assert.equal(await page.locator(links).count(), linkCount, `${layout} has seven recovery links`);
+    for (let index = 0; index < linkCount; index++) {
+      await press(page, "Tab", links, index);
+    }
+  }
+}
+
 // Open both menus with the keyboard and inspect them while they are open: the whole menu on a
 // phone, and the services on a computer. Every page has the same menus, so one page is enough.
 async function checkMenus(page, language) {
@@ -115,15 +132,17 @@ async function checkAboutKeyboard(page) {
   await press(page, "Escape", opener);
 }
 
-async function press(page, key, selector) {
+async function press(page, key, selector, index) {
   await page.keyboard.press(key);
-  const matches = await page.evaluate(async selector => {
+  const matches = await page.evaluate(async ({ selector, index }) => {
     await new Promise(resolve => requestAnimationFrame(resolve));
     const active = document.activeElement;
-    return active.matches(selector) && active.matches(":focus-visible") &&
+    return active.matches(selector) && (index === undefined || active === document.querySelectorAll(selector)[index]) &&
+      active.matches(":focus-visible") &&
       parseFloat(getComputedStyle(active).outlineWidth) >= 2 &&
       [...active.getClientRects()].some(rect =>
         active.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)));
-  }, selector);
-  assert.ok(matches, key + " should reach " + selector + " with visible focus");
+  }, { selector, index });
+  const destination = index === undefined ? selector : `${selector} at position ${index + 1}`;
+  assert.ok(matches, key + " should reach " + destination + " with visible focus");
 }

@@ -9,7 +9,7 @@ const origin = "http://127.0.0.1:3109";
 const [, , area, input] = process.argv;
 assert.ok(["public", "portal"].includes(area) && input, "expected public <build directory> or portal <fixture file>");
 const isPublic = area === "public";
-const checkPublic = isPublic && (await import("./public-accessibility.mjs")).checkPublic;
+const { checkPublic, checkNotFoundKeyboard } = isPublic ? await import("./public-accessibility.mjs") : {};
 const inspectPortal = !isPublic && (await import("./portal-accessibility.mjs")).inspectPortal;
 
 async function publicDocuments() {
@@ -115,6 +115,10 @@ async function worker() {
           delete window.originalSizes;
         });
       }
+    }
+    if (isPublic && path.endsWith("/404.html")) {
+      await checkNotFoundKeyboard(page, doc.Language);
+      console.log(path, "360 px keyboard check passed in light and dark");
     }
     for (const [error, example] of issues) {
       const report = [doc.Name, example, error].join(" ");
