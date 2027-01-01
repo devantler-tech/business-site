@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/activation"
+	"github.com/devantler-tech/business-site/server/internal/delivery"
 	"github.com/devantler-tech/business-site/server/internal/identity"
 	"github.com/devantler-tech/business-site/server/internal/mattermost"
 	"github.com/devantler-tech/business-site/server/internal/webapp"
@@ -49,6 +50,7 @@ type Config struct {
 	// Machine policy contains public identities and action grants, never credentials.
 	agentAudience, agentSubjects string
 	workerSubjects, workProofKey string
+	deliveryProjects             string
 	// publicSite is the public website a portal on its own host links back to.
 	publicSite     string
 	orderTerms     webapp.TermsSnapshot
@@ -234,6 +236,10 @@ func ReadConfig(getenv func(string) string) (Config, error) {
 	}
 	workerSubjects := getenv("PORTAL_WORKER_SUBJECTS")
 	c.workProofKey = getenv("PORTAL_WORK_PROOF_KEY")
+	c.deliveryProjects = getenv("PORTAL_DELIVERY_RECORD_PROJECTS")
+	if _, err := delivery.ParseProjectPolicies(c.deliveryProjects); err != nil || (count == 0 && c.deliveryProjects != "") {
+		return Config{}, ErrConfig
+	}
 	if (c.workProofKey != "" && profile != "production") || (count == 0 && workerSubjects != "") ||
 		identity.ValidateWorkerPolicy(c.issuer, c.client, workerSubjects, c.workProofKey) != nil {
 		return Config{}, ErrConfig
@@ -374,6 +380,12 @@ func Portal(ctx context.Context, c Config, flags *openfeature.Client) (http.Hand
 	}
 	if c.workerSubjects != "" {
 		if err := foundation.LinkWorkerPolicy(c.workerSubjects, c.workProofKey); err != nil {
+			pool.Close()
+			return nil, closed, ErrConfig
+		}
+	}
+	if c.deliveryProjects != "" {
+		if err := foundation.LinkDeliveryProjects(c.deliveryProjects); err != nil {
 			pool.Close()
 			return nil, closed, ErrConfig
 		}

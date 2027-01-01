@@ -31,9 +31,23 @@ untrusted builds and do not give it portal write access.
 
 ## Make a receipt
 
-`cmd/delivery-signer` makes the receipt. Nothing runs it yet: the protected
-workflow, its key and the portal's approved record come in later parts of
-[#2227](https://github.com/devantler-tech/business-site/issues/2227).
+`cmd/delivery-signer` makes the receipt. A protected workflow still needs to
+run it with its own signing key.
+
+`PORTAL_DELIVERY_RECORD_PROJECTS` is the operator's project policy, as a JSON
+array of records with `repository`, `origin`, `workerLogin`, `reviewers`,
+`checks`, `rollout` and `deployer`. Each check names `name` and `app`. The
+operator reviews the proposed page, required and removed text, and both
+summaries on the work approval form. Recording the approval saves an immutable
+copy of that text and the project policy. Leaving the fields empty keeps the
+ordinary operator approval and closure paths available.
+
+`PORTAL_APPROVED_DELIVERY_RECORD_FLAG` enables the optional form and read
+route. The route requires a separate registered machine identity whose only
+grant is `delivery.record.read`. It serves `GET /operator/api/work/v1/delivery-record`
+with `worker`, `item`, `fence`, `event` and `pull` for the active lease. The
+worker value is the actor digest, and the protected workflow supplies the pull
+request number. The portal reads the original approval for that exact lease.
 
 It reads one [approved record](internal/delivery/signer.go) as JSON from
 standard input. The record holds the lease, the pull request, the accounts and

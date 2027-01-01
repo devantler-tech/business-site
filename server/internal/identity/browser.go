@@ -258,6 +258,12 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 				// form can encode each as four percent-escaped UTF-8 bytes.
 				limit = 54 * 1024
 			}
+			if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") &&
+				strings.HasSuffix(r.URL.Path, "/work-approvals") {
+				// The saved delivery record holds at most 16 KiB, and a form can
+				// encode each of its bytes as three characters.
+				limit = 54 * 1024
+			}
 			if strings.HasPrefix(r.URL.Path, operatorRequestInbox+"/") &&
 				strings.HasSuffix(r.URL.Path, "/proposals") {
 				// The common offer fields and either appointment terms or a

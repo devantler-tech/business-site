@@ -1531,3 +1531,11 @@ the removal request so that the worker can finish after the account disappears.
 It clears the recipient when the relay accepts the confirmation. The migration
 itself sends no email and removes no account. Keep both tables and the ledger
 on rollback. See [automatic expiry](CUSTOMER-IDENTITY.md#automatic-expiry-of-former-customers-sign-ins).
+
+## v179 keeps what the operator approved to check at delivery
+
+Apply after v178 and rerun the grant job before deploying the portal.
+`portal_work_approvals.approved_delivery` is empty for every existing approval and stays empty for an
+ordinary one. `portal_approved_delivery_record` returns it only for the worker's current lease, and only
+the runtime may call the function. An older runtime ignores both. Keep the column, the function and the
+ledger on rollback.
