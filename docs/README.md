@@ -44,8 +44,9 @@ No new push is needed. The schedule checks every ten minutes. GitHub can delay o
   the step records when the wait was observed. Use the latest scheduled run for the current
   unreleased commit and disregard a wait older than 20 minutes. The release still goes through
   the usual admission checks. Leave the variable unset to keep the signal off.
-- **No new version.** Look at the latest `auto-release-runtime.yaml` run. It waits for the
-  newest commit on `main` to pass push CI. Check for a failed or cancelled run and fix the
+- **No new version.** Look at the latest `auto-release-runtime.yaml` run. It starts from
+  the newest commit on `main` and waits up to 15 minutes for that commit's push CI, unless the
+  publisher or a release by hand is waiting. Its log says why it stopped. Check for a failed or cancelled run and fix the
   cause. The next good commit can ship. A long pause can outlast the 90-day CI archive.
   If the run can no longer be retried, let the next push produce fresh evidence.
 - **The queue run changed.** Before choosing reuse, main falls back to full testing on

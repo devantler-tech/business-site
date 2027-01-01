@@ -133,7 +133,8 @@ preflight. The platform serves the signed runtime. GitHub Pages is retired.
 
 **Follow your change through rollout.** When `RUNTIME_AUTO_RELEASE_ENABLED=true`,
 `auto-release-runtime.yaml` looks every ten minutes for a new `feat` or `fix` since the last
-stable version. It takes the newest signed commit on `main` once its own push CI succeeds.
+stable version. It takes the newest signed commit on `main` and waits for that commit's own push
+CI, up to 15 minutes and also when another change merges meanwhile.
 Several merges can ship together. Keep work that has to wait behind a switch that is off or
 in a pull request labelled `blocked`. Keep the dates on scheduled content.
 

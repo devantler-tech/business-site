@@ -64,12 +64,17 @@ occupied_queue='{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":1}}
 active_statuses=(queued in_progress requested waiting pending)
 
 # It is 03:30 in Copenhagen, in the middle of the nightly backup. No release waits for it.
+# Only a case about unfinished CI may sleep.
 cat >./date <<'CLOCK'
 #!/usr/bin/env bash
 echo 0330
 CLOCK
 cat >./sleep <<'WAIT'
 #!/usr/bin/env bash
+if [[ "${CI_MAY_WAIT:-false}" == true && "$*" == 30 ]]; then
+  echo slept >>calls
+  exit 0
+fi
 echo 'A release waited.' >&2
 exit 1
 WAIT
@@ -100,9 +105,15 @@ git/ref/heads/main)
   else
     echo "${TIP:-$GITHUB_SHA}"
   fi ;;
-"compare/$GITHUB_SHA...${TIP:-}")
+"compare/$GITHUB_SHA...${TIP:-${TIP_ON_RECHECK:-}}")
   jq -n --arg status "${RELATION:-diverged}" --arg sha "${BASE:-$GITHUB_SHA}" '{status:$status,merge_base_commit:{sha:$sha}}' ;;
+"actions/runs?status=pending&per_page=100")
+  printf '%s\n' "${PENDING_BODY:-{\"total_count\":0,\"workflow_runs\":[]\}}" ;;
 "actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1")
+  if [[ -n "${CI_DONE_AFTER:-}" && "$(grep -Fxc slept calls)" -lt "$CI_DONE_AFTER" ]]; then
+    printf '%s\n' "${UNFINISHED_CI:-{\"workflow_runs\":[{\"id\":47,\"status\":\"in_progress\",\"conclusion\":null\}]\}}"
+    exit 0
+  fi
   jq -n --arg status "${STATUS:-completed}" --arg result "${RESULT-success}" --argjson id "${ID:-47}" \
     '{workflow_runs:[{id:$id,status:$status,conclusion:($result | select(.!="") // null)}]}' ;;
 "actions/runs/${ID:-47}")
@@ -398,16 +409,59 @@ only_successful_ci_releases() {
     RESULT="$result" expect select ''
     RESULT="$result" reject
   done
-  STATUS=in_progress RESULT='' expect select ''
+  CI_MAY_WAIT=true STATUS=in_progress RESULT='' expect select ''
+  [[ "$(grep -Fxc slept calls)" == 30 ]]
   STATUS=in_progress RESULT='' reject
   # A stale success cannot make a running attempt eligible either.
-  STATUS=in_progress expect select ''
+  CI_MAY_WAIT=true STATUS=in_progress expect select ''
   STATUS=in_progress reject
   CURRENT=3 reject
   if grep -Eq "$lane_reads" calls; then exit 1; fi
   QUEUE_BODY="$clear_queue" expect confirm confirmed-attempt=3
 }
 only_successful_ci_releases
+
+# A merge during the wait must not start it over, and the wait must not hold up
+# the publisher or a person in the same queue.
+waits_for_its_own_ci() {
+  local -x CI_MAY_WAIT=true CI_DONE_AFTER=2
+  local next=3434343434343434343434343434343434343434 workflow
+  : >calls
+  expect select ci-run-id=47
+  [[ "$(grep -Fxc slept calls)" == 2 && "$(grep -Fc '/actions/runs?status=pending' calls)" == 2 ]]
+  : >calls
+  UNFINISHED_CI='{"workflow_runs":[]}' expect select ci-run-id=47
+
+  # The next commit landed during the wait.
+  : >calls
+  TIP_ON_RECHECK="$next" RELATION=ahead expect select ci-run-id=47
+  : >calls
+  TIP_ON_RECHECK="$next" expect select ''
+  : >calls
+  TIP_ON_RECHECK="$next" RELATION=ahead BASE="$next" expect select ''
+
+  # This run was already out of date when it started, so it never waits.
+  : >calls
+  TIP="$next" RELATION=ahead expect select ''
+  if grep -Fxq slept calls; then exit 1; fi
+
+  : >calls
+  RESULT=failure expect select ''
+  : >calls
+  RESULT=cancelled expect select ''
+
+  for workflow in publish-runtime release-runtime; do
+    : >calls
+    PENDING_BODY="$(run_page pending "$workflow.yaml" release)" expect select ''
+    if grep -Fxq slept calls; then exit 1; fi
+  done
+  : >calls
+  PENDING_BODY='{"total_count":101,"workflow_runs":[]}' expect select ''
+  PENDING_BODY='not JSON' expect select ''
+  : >calls
+  PENDING_BODY="$(run_page pending auto-release-runtime.yaml schedule)" expect select ci-run-id=47
+}
+waits_for_its_own_ci
 
 # One poll saw the old head. The next one sees the whole batch, even if a
 # green release run made no tag, and stops once a stable tag exists.

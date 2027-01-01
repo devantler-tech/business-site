@@ -41,6 +41,9 @@ set -euo pipefail
 case "${4#repos/"$GITHUB_REPOSITORY"/}" in
 git/ref/heads/main)
   jq -n --arg tip "${TIP:-$GITHUB_SHA}" '{ref:"refs/heads/main", object:{type:"commit", sha:$tip}}' ;;
+"compare/$GITHUB_SHA...${TIP:-}")
+  jq -n --arg status "${RELATION:-diverged}" --arg base "${BASE:-$GITHUB_SHA}" \
+    '{status:$status, merge_base_commit:{sha:$base}}' ;;
 "commits/$GITHUB_SHA")
   jq -n --arg sha "$GITHUB_SHA" --argjson ok "${SIGNED:-true}" '{sha:$sha, commit:{verification:{verified:$ok}}}' ;;
 'actions/workflows/ci.yaml/runs?branch=main&event=push&per_page=100')
@@ -84,6 +87,9 @@ reject GITHUB_REF=refs/heads/other
 reject RUNTIME_AUTO_RELEASE_ENABLED=
 reject RUNTIME_RELEASE_PAUSED=true
 reject TIP="$other"
+reject TIP="$other" RELATION=behind
+reject TIP="$other" RELATION=ahead BASE="$other"
+reject TIP=main RELATION=ahead
 reject SIGNED=false
 reject EXPECTED_CI_RUN_ID=72
 reject EXPECTED_CI_RUN_ID=
@@ -99,5 +105,8 @@ reject 'ATTEMPT=.conclusion="cancelled"'
 reject 'AFTER=.conclusion="cancelled"'
 [[ -s downloaded ]]
 admit RUNTIME_RELEASE_PAUSED=false
+grep -qx "source=$source" output
+# Another change landed while the selector waited for this commit's CI.
+admit TIP="$other" RELATION=ahead
 grep -qx "source=$source" output
 echo 'Scheduled admission passed, including a cancellation during download.'

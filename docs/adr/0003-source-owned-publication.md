@@ -15,8 +15,8 @@ keeps its dry run and exact commit confirmation. The two starts and the
 [publisher](../../.github/workflows/publish-runtime.yaml) share one queue.
 
 The schedule uses the commit GitHub chose on `main`. Only a run number passes
-from selection to admission. The release reads GitHub again to check the branch
-tip, signature and successful push of `ci.yaml` for that commit and run. It checks
+from selection to admission. The release reads GitHub again to check that the
+commit is still on `main`, its signature and the successful push of `ci.yaml` for that commit and run. It checks
 the current attempt, the original archive and the image signature and provenance.
 Only then can the shared release workflow obtain its token. The publisher checks
 the tagged commit independently, even if `main` has moved.
@@ -41,6 +41,17 @@ Releases used to stop while the nightly backup ran. A finished change could wait
 two and a half hours, so the maintainer decided that normal work goes on during
 the backup. A release restarts the website's programs, not the database, and the
 database keeps its own daily backup. All other checks stay as they were.
+
+## Amendment, 1 January 2027: a release stays with its commit
+
+A release used to give up when CI for the newest commit on `main` was still
+running, and the next attempt started over with an even newer commit. When changes
+merged one after another, tested versions were passed over. In 14 hours, 16 of 32
+postponed attempts had this cause
+([#2452](https://github.com/devantler-tech/business-site/issues/2452)). An attempt
+now waits for the CI of the commit it started on, and `main` may move on meanwhile.
+The commit must still be on `main`, and an attempt that is out of date when it starts
+still stops. Waiting ends at once when the publisher or a release by hand is next.
 
 ## Cutover evidence
 
