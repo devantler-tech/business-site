@@ -338,7 +338,7 @@ export function validateTenantPackage(input) {
               containers: [{
                 name: "bookkeeper",
                 securityContext: hardenedContainer,
-                image: "ghcr.io/devantler-tech/bookkeeper@sha256:cf11b38fb257cf40d6596adcf60ec1b6e9316143446342ba68fa179df1b33cb5",
+                image: "ghcr.io/devantler-tech/bookkeeper@sha256:53da8b8034d4e5522636b6858cbf2b9465141938fca21dd48368dde23fe59e98",
                 args: [
                   "collect-vouchers",
                   "--mail-url=https://stalwart.platform.devantler.tech",
