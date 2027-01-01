@@ -152,6 +152,13 @@ func (p triagePageData) OperatorActionWait() string {
 	return formatTurnaroundMinutes(*p.Progress.operatorWaitMinutes, p.Lang)
 }
 
+func (p triagePageData) TechnicalHoldWait() string {
+	if p.Progress.techHoldMinutes == nil {
+		return ""
+	}
+	return formatTurnaroundMinutes(*p.Progress.techHoldMinutes, p.Lang)
+}
+
 func (p triagePageData) elapsedBetween(start, end time.Time) string {
 	if start.IsZero() || end.IsZero() || end.Before(start) {
 		return ""

@@ -8,6 +8,7 @@ import (
 
 func rewindProposalDeclineReasonsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindTechnicalHoldRequestTiming(t, owner)
 	fixtureExec(t, owner, `ALTER TABLE public.portal_invoice_mails DROP COLUMN last_failure;
  DROP TABLE public.portal_repository_check_days;
  DELETE FROM portal_schema_version WHERE version IN (180,181);`)

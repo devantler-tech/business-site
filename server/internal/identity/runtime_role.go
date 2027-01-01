@@ -257,7 +257,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
     SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
       has_any_column_privilege(r.oid,a.t,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
       OR has_table_privilege(r.oid,a.t,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))
- AND (SELECT count(*)=85
+ AND (SELECT count(*)=86
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -326,6 +326,7 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid)'::regprocedure,
                  'public.portal_operator_request_wait_minutes(text,text,text,text,text,uuid)'::regprocedure,
                  'public.portal_technical_hold_timing(text,timestamptz,timestamptz,text,text,uuid)'::regprocedure,
+                 'public.portal_technical_hold_request_minutes(text,text,text,text,text,uuid)'::regprocedure,
                  'public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)'::regprocedure,
                  'public.portal_project_code(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_project_collection(text,text,text,text,uuid,boolean)'::regprocedure,

@@ -161,6 +161,11 @@ order's total recorded wait for operator action. It counts only completed
 periods, using the same events as the monthly workspace report. It appears on
 the signed-in operator's view when at least one such period has ended.
 
+The operator can also see the selected order's total time in completed technical
+holds when `PORTAL_PROJECT_TECHNICAL_HOLDS_FLAG` is enabled. The setting is off
+by default. The total uses the same recorded events as the monthly workspace
+report and appears after at least one technical hold ends.
+
 While a project is under way, the customer and the operator see the agreed delivery date
 on its page: the day of the order in Denmark plus the calendar days in the ordered offer.
 The operator is also told when that date has passed. An order without a delivery time shows

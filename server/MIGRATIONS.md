@@ -1557,3 +1557,10 @@ and for invoices queued by an older runtime. The mail worker saves a fixed
 category when it schedules another attempt. The status check can read it on
 any replica. Keep the column and the ledger on rollback. Runtime grants are
 unchanged.
+
+## v182 totals completed technical holds for one order
+
+`portal_technical_hold_request_minutes` totals completed recorded technical holds
+for the selected order, request and workspace. It uses the interval rules from
+v173 and requires a current operator membership. The interval helper remains
+private to the database routines. An order without a completed hold has no total.
