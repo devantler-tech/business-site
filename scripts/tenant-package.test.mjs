@@ -202,6 +202,21 @@ test("direct admission refuses a graph without the tenant namespace selector", (
   assert.match(result.stderr, /admission: invalid tenant namespace template/);
 });
 
+test("direct admission reads the namespace labels from the platform's expression", () => {
+  const source = render();
+  const fixed = Object.entries(tenantFixtureLabels).map(([key, value]) => `  '${key}': '${value}'`).join(",\n");
+  const domain = "schema.spec.?hostedDomain.?domain.orValue('')";
+  const expression = `\${{\n${fixed}\n}.merge(${domain} == '' ? {} : {'platform.devantler.tech/hosted-domain': ${domain}})}`;
+  const result = admissionFixtures(source, expression);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, admissionFixtures(source).stdout);
+  for (const other of [expression.replace("'kro'", "'fixture'"), `\${${fixed}}`, "${schema.spec.labels}"]) {
+    const refused = admissionFixtures(source, other);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.match(refused.stderr, /admission: invalid tenant namespace template/);
+  }
+});
+
 test("admission refuses incomplete, ambiguous, or misdirected workload input", () => {
   const source = yaml.loadAll(render());
   const invalid = [
