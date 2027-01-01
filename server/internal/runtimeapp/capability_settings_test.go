@@ -25,6 +25,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 		"PORTAL_HOSTED_DOMAIN_FLAG",
 		"PORTAL_ISSUE_REPORTS_FLAG", "PORTAL_HOSTING_NOTICES_FLAG", "PORTAL_SIGN_UP_FLAG",
 		"PORTAL_PROPOSALS_FLAG", "PORTAL_PROPOSAL_SHARING_FLAG", "PORTAL_PROPOSAL_ACCEPTANCE_FLAG",
+		"PORTAL_PROPOSAL_DECLINE_FEEDBACK_FLAG",
 		"PORTAL_INVOICE_BILLING_FLAG", "PORTAL_CARD_BILLING_FLAG", "PORTAL_EU_SALES_FLAG", "PORTAL_ORDER_INTAKE_PAUSED_FLAG", "PORTAL_DELIVERY_WINDOW_FLAG", "PORTAL_UPDATE_TERMS_FLAG",
 		"PORTAL_CARD_PACE_FLAG", "PORTAL_PACE_PURCHASES_FLAG",
 		"PORTAL_INTERNAL_ORDERING_FLAG", "PORTAL_INTERNAL_REGISTRATION_FLAG",
@@ -49,7 +50,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 	t.Cleanup(provider.(interface{ Shutdown() }).Shutdown)
 	for _, capability := range []string{
 		"portal-contact-verification", "portal-requests", "portal-triage", "portal-proposals",
-		"portal-hosting-intake", "portal-repositories",
+		"portal-hosting-intake", "portal-repositories", "portal-proposal-decline-feedback",
 		"portal-proposal-sharing", "portal-proposal-acceptance", "portal-invoice-billing", "portal-card-billing", "portal-eu-sales", "portal-order-intake-paused",
 		"portal-card-pace", "portal-pace-purchases",
 		"portal-internal-ordering", "portal-internal-registration",

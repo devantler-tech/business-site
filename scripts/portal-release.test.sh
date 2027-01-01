@@ -4,20 +4,32 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.github/workflows"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+yq -o=json '.jobs."checkout-walk"' ci.yaml | jq -e '
+  .needs=="publish-container" and .secrets==null and
+  .if=="${{ !cancelled() && needs.publish-container.result == '\''success'\'' }}" and
+  .uses=="$/.github/workflows/check-signed-in-portal.yaml" and
+  .permissions=={"actions":"read","contents":"read","packages":"read"} and
+  .with=={"candidate":true,"candidate-digest":"${{ needs.publish-container.outputs.image-digest }}"}
+' >/dev/null
 yq -o=json '.jobs.portal' publish-runtime.yaml | jq -e '
   .needs==["admit","verify"] and .uses=="$/.github/workflows/check-signed-in-portal.yaml" and
   .permissions=={"actions":"read","contents":"read","packages":"read"} and .with.version=="${{ needs.admit.outputs.version }}"
 ' >/dev/null
 yq -o=json '.' check-signed-in-portal.yaml | jq -e '
-  .on.workflow_call.inputs.version.required and .jobs.check.needs=="changes" and
+  .on.workflow_call.inputs.version.type=="string" and .on.workflow_call.inputs.candidate.type=="boolean" and
+  .on.workflow_call.inputs."candidate-digest".type=="string" and .jobs.check.needs=="changes" and
   (.jobs.check.if | contains("needs.changes.outputs.portal")) and
-  .jobs.check.steps[-1].env.VERSION=="${{ inputs.version }}"
+  .jobs.check.steps[-1].env.VERSION=="${{ inputs.version }}" and
+  .jobs.check.steps[-1].env.DIGEST=="${{ inputs.candidate-digest }}" and
+  .concurrency.group=="signed-in-portal-${{ inputs.candidate && github.run_id || github.ref }}" and
+  .concurrency."cancel-in-progress"=="${{ !inputs.candidate && github.event_name != '\''release'\'' }}"
 ' >/dev/null
 yq -o=json '.' report-portal-failure.yaml | jq -e '
   (.on|keys)==["schedule"] and .permissions=={} and
   .jobs.report.permissions=={"issues":"write","actions":"read"} and (.jobs.report.steps|length)==1
 ' >/dev/null
 yq -r '.jobs.changes.steps[-1].run' check-signed-in-portal.yaml >"$work/range"
+yq -r '.jobs.check.steps[-1].run' check-signed-in-portal.yaml >"$work/walk"
 yq -r '.jobs.report.steps[0].run' report-portal-failure.yaml >"$work/report"
 cd "$work"
 git init -q
@@ -72,6 +84,46 @@ VERSION=1.0.2 GITHUB_REF=refs/tags/v1.0.2 range_is portal=true
 change src/components/business/business-copy.ts
 git tag v1.0.3
 VERSION=1.0.3 GITHUB_REF=refs/tags/v1.0.3 range_is ''
+
+# The candidate checks the same range before a tag exists and never substitutes another image.
+(
+  mkdir "$work/candidate"
+  cd "$work/candidate"
+  cp "$work/range" "$work/walk" .
+  git init -q
+  git config user.name Fixture
+  git config user.email test@example.org
+  git config commit.gpgSign false
+  digest="sha256:$(printf '%064d' 1)"
+  export CANDIDATE=true DIGEST="$digest" VERSION='' GITHUB_REF=refs/heads/main GITHUB_OUTPUT="$PWD/output"
+  change README.md
+  git tag v1.0.0
+  mkdir server
+  change server/main.go
+  range_is portal=true
+  git tag v1.0.1
+  change README.md
+  range_is ''
+  mkdir -p src/components/business
+  change src/components/business/legal-copy.ts
+  change README.md
+  range_is portal=true
+  if DIGEST=3.178.0 bash -eo pipefail range; then exit 1; fi
+  if GITHUB_SHA="$(git rev-parse HEAD^)" bash -eo pipefail range; then exit 1; fi
+  if VERSION=1.0.2 bash -eo pipefail range; then exit 1; fi
+
+  cat >node <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+[[ "$#" == 3 && "$1" == scripts/check-signed-in-portal.mjs && "$2" == --candidate-digest && "$3" == "$DIGEST" ]]
+exit "${WALK_RESULT:?}"
+MOCK
+  chmod +x node
+  export GITHUB_STEP_SUMMARY="$PWD/summary"
+  PATH="$PWD:$PATH" WALK_RESULT=0 bash -eo pipefail walk
+  if PATH="$PWD:$PATH" WALK_RESULT=17 bash -eo pipefail walk; then exit 1; else [[ "$?" == 17 ]]; fi
+  grep -q '^Candidate checkout walk: [0-9][0-9]* seconds$' "$GITHUB_STEP_SUMMARY"
+)
 
 # Reject unrelated runs and issue lookalikes. Update the same issue even after it was closed.
 export GITHUB_REPOSITORY=devantler-tech/business-site GITHUB_SERVER_URL=https://github.com

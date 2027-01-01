@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -50,19 +49,10 @@ func (s *Foundation) readHostingCoverage(ctx context.Context, p Principal, proje
 	return &coverage, nil
 }
 
-func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, project string, page triagePageData, periods, domain bool) {
-	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
-	defer cancel()
-	if !current {
-		b.triageError(w, r, ErrDenied)
-		return
-	}
+func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, project string, page triagePageData, periods, domain bool, snapshot durableResponseSnapshot, workspace string) {
+	ctx := r.Context()
 	operator := snapshot.original.principal
-	client, role, err := b.foundation.membership(ctx, operator)
-	if err != nil || role != "operator" {
-		b.triageError(w, r, ErrDenied)
-		return
-	}
+	var err error
 	if domain {
 		page.HostedDomain, err = b.foundation.readHostedDomain(ctx, operator, project, page.Order.ID)
 		if err != nil {
@@ -101,13 +91,7 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		b.triageError(w, r, err)
 		return
 	}
-	var html bytes.Buffer
-	if err := b.templates().ExecuteTemplate(&html, "triage.html", page); err != nil {
-		b.triageError(w, r, err)
-		return
-	}
-	if (page.AcceptanceEnabled && !b.foundation.acceptanceReady(ctx)) ||
-		(len(page.Deliveries) > 0 && (!b.foundation.deliveryReady(ctx) || !b.foundation.triageReady(ctx))) ||
+	if (len(page.Deliveries) > 0 && (!b.foundation.deliveryReady(ctx) || !b.foundation.triageReady(ctx))) ||
 		(len(page.Questions.Rows) > 0 && (!b.foundation.questionsReady(ctx) || !b.foundation.triageReady(ctx))) ||
 		(page.Suggestions.Visible() && (!b.foundation.suggestionsReady(ctx) || !b.foundation.triageReady(ctx))) ||
 		(page.Suggestions.AutoAvailable && !b.foundation.automaticReady(ctx)) ||
@@ -118,12 +102,9 @@ func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, proj
 		((page.Progress.Key != "" || len(page.Progress.Updates) > 0) && !b.foundation.projectProgressReady(ctx)) ||
 		page.Agents != nil && !b.foundation.agentActivityCurrent(ctx, operator, page.Agents) ||
 		!b.foundation.workStopsCurrent(ctx, &page) ||
-		!b.foundation.inboxStopsCurrent(ctx, operator, page.InboxStops) ||
-		!b.durableSnapshotAllowed(ctx, snapshot, client, "operator", b.foundation.pool) {
+		!b.foundation.inboxStopsCurrent(ctx, operator, page.InboxStops) {
 		b.triageError(w, r, ErrDenied)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(page.responseStatus())
-	_, _ = w.Write(html.Bytes())
+	b.writeTriagePage(w, r, page, snapshot, workspace)
 }

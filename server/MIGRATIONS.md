@@ -1509,3 +1509,11 @@ cannot choose the date. Removing the workspace also removes its rows.
 `portal_repository_messages` holds the number of each handled message from GitHub for 30 days, so
 that a repeated one does nothing. Rerun the grant job, and check that startup refuses a missing grant
 and an extra one. Nothing uses either table yet, and an older runtime ignores them.
+
+## v177 stores an optional reason with a declined offer
+
+Apply after v176 on the portal database. Existing declines and inserts from an
+older runtime leave `portal_proposal_declines.reason` empty. The column accepts
+one of five reason codes. Deleting a decline also removes its reason. The
+runtime keeps its existing SELECT and INSERT access. Retain the column and the
+migration ledger when returning to an older runtime.

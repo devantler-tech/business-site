@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -382,12 +383,13 @@ func proposalAcceptanceHistory(ctx context.Context, tx pgx.Tx, id, client string
 }
 
 // parseAcceptanceForm admits only native confirmation fields, never scope or prices.
-func parseAcceptanceForm(r *http.Request, confirmation bool) (string, bool) {
+func parseAcceptanceForm(r *http.Request, confirmation bool, optionalFields ...string) (string, bool) {
 	if err := r.ParseForm(); err != nil {
 		return "", false
 	}
 	for name, values := range r.PostForm {
-		if len(values) != 1 || (name != "csrf_token" && name != "lang" && (!confirmation || (name != "context_key" && name != "confirm"))) {
+		if len(values) != 1 || (name != "csrf_token" && name != "lang" &&
+			(!confirmation || (name != "context_key" && name != "confirm" && !slices.Contains(optionalFields, name)))) {
 			return "", false
 		}
 	}
@@ -458,6 +460,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	cardOption = cardOption && !cardCountryHold
 	_, deliveryErr := b.foundation.proposalDeliveryGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
 	_, updatesErr := b.foundation.proposalUpdateTermsGate(r.Context(), review.Proposal, b.foundation.acceptanceReady)
+	declineFeedback := b.foundation.proposalDeclineFeedbackReady(ctx)
 	if !b.foundation.acceptanceReady(r.Context()) {
 		b.triageError(w, r, ErrDenied)
 		return
@@ -485,6 +488,7 @@ func (b *browser) reviewProposal(w http.ResponseWriter, r *http.Request) {
 	page.Client, page.ClientTasks = workspace, tasks
 	page.AcceptanceEnabled = true
 	page.CanDecline = true
+	page.DeclineFeedback = declineFeedback
 	page.DeliveryMissing = errors.Is(deliveryErr, errDeliveryWindowRequired)
 	page.UpdateTermsHold = errors.Is(updatesErr, errUpdateTermsRequired)
 	page.ScheduleHold = proposalScheduleGate(client, review.Proposal) != nil
@@ -532,12 +536,12 @@ func (b *browser) beginDecision(w http.ResponseWriter, r *http.Request, ready fu
 	return ctx, cancel, p, check, ok
 }
 
-func (b *browser) beginProposalDecision(w http.ResponseWriter, r *http.Request, invalidForm func(http.ResponseWriter, *http.Request, int)) (context.Context, context.CancelFunc, proposalDecision, bool) {
+func (b *browser) beginProposalDecision(w http.ResponseWriter, r *http.Request, invalidForm func(http.ResponseWriter, *http.Request, int), optionalFields ...string) (context.Context, context.CancelFunc, proposalDecision, bool) {
 	ctx, cancel, p, check, ok := b.beginDecision(w, r, b.foundation.acceptanceReady)
 	if !ok {
 		return ctx, cancel, proposalDecision{}, false
 	}
-	key, valid := parseAcceptanceForm(r, true)
+	key, valid := parseAcceptanceForm(r, true, optionalFields...)
 	if !valid {
 		invalidForm(w, r, http.StatusBadRequest)
 	}

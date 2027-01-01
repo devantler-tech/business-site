@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/workerapi"
 )
 
 // Neither a preview nor an ordinary delivery receipt authorizes publication.
@@ -33,7 +35,7 @@ func (c suggestionCopy) valid(summary string) bool {
 		return false
 	}
 	for _, line := range []string{c.What, c.Why, c.Before, c.After} {
-		if !workSummary(line) || questionRefusal(line) != "" {
+		if !workerapi.ValidSummary(line) || questionRefusal(line) != "" {
 			return false
 		}
 	}
