@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OfferInquiry from "#lib/OfferInquiry.svelte";
   import Shell from "#lib/Shell.svelte";
   import "#lib/offer-page.css";
   import exampleScript from "../../../../../../src/components/business/integration-example.js?url";
@@ -35,9 +36,8 @@
         </table>
       </div>
     </div>
-    <h2>{copy.realTitle}</h2>
-    <p>{copy.real}</p>
-    <p class="actions"><a class="inquiry" href={data.inquiry.href}>{data.inquiry.label}</a><a href={data.priceHref}>{copy.price}</a></p>
+    <OfferInquiry inquiry={data.inquiry} />
+    <p class="actions"><a href={data.priceHref}>{copy.price}</a></p>
   </main>
 </Shell>
 
