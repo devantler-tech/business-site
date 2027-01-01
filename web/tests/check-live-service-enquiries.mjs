@@ -118,9 +118,10 @@ function checkHomepage(html, path, locale) {
   const baseURL = URL.parse(attr(base, "href") ?? pageURL, pageURL)?.href ?? pageURL;
   const destinations = new Set(all(main)
     .filter(node => node.tagName === "a")
-    .map(node => attr(node, "href"))
-    .filter(href => href !== undefined && href.trim() !== "")
-    .map(href => URL.parse(href, baseURL)?.href));
+    .map(node => {
+      const href = attr(node, "href");
+      return href?.trim() ? URL.parse(href, baseURL)?.href : undefined;
+    }));
   for (const offer of offers.filter(offer => offer.locale === locale)) {
     assert.ok(destinations.has(origin + offer.path), `the homepage main content links to ${offer.path}`);
   }
