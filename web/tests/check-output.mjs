@@ -553,14 +553,24 @@ for (const locale of /** @type {const} */ (["en", "da"])) {
   for (const target of ["websites/", "terms/"]) assert.ok(page.html.includes(`href="${home}${target}"`), `the page leads to ${target}`);
   const { html, inquiry } = page;
   const homePage = await readOutputPage(`${home.slice(1)}index.html`, true, "missing homepage") ?? "";
-  const monthly = [...homePage.matchAll(/data-offer="(?:website|app|service)"[^>]*data-monthly="(\d+)"/g)].map(([, amount]) => Number(amount));
+  const monthly = [...homePage.matchAll(/data-offer="(website|app|service)"[^>]*data-monthly="(\d+)"/g)];
   assert.equal(monthly.length, 3, "Home has a monthly price for each kind of project");
   const prices = elementsIn(parse(html), "section").find(section => attributeOf(section, "aria-labelledby") === "pricing-title");
   assert.ok(prices, "the page has its prices");
   const perMonth = { en: "/ month", da: "/ måned" }[locale];
-  const amounts = monthly.map(amount => locale === "da" ? `${amount} kr. ${perMonth}` : `DKK ${amount} ${perMonth}`);
-  assert.deepEqual(elementsIn(prices, "dd").map(textOf), amounts, "the page shows the monthly prices of the homepage, in the same order");
-  for (const label of elementsIn(prices, "dt")) assert.ok(textOf(label).endsWith({ en: "incl. VAT", da: "inkl. moms" }[locale]), "every amount carries its VAT marker");
+  const vat = { en: "incl. VAT", da: "inkl. moms" }[locale];
+  const names = new Map(locale === "da"
+    ? [["website", "Hjemmeside"], ["app", "Webapp"], ["service", "Integration"]]
+    : [["website", "Website"], ["app", "Web app"], ["service", "Integration"]]);
+  const expectedPrices = monthly.map(([, kind, amount]) => [
+    `${names.get(kind)}, ${vat}`,
+    locale === "da" ? `${amount} kr. ${perMonth}` : `DKK ${amount} ${perMonth}`,
+  ]);
+  const labels = elementsIn(prices, "dt").map(textOf);
+  const amounts = elementsIn(prices, "dd").map(textOf);
+  assert.equal(labels.length, amounts.length, `${locale}: every hosting amount has a label`);
+  assert.deepEqual(labels.map((label, index) => [label, amounts[index]]), expectedPrices,
+    `${locale}: each hosting price matches the homepage offer for its project type`);
   /** Every amount of money in a text. @param {string} text */
   const money = text => text.match(/DKK\s?[\d.,]+|[\d.,]+\s?(?:kr\b|DKK)/g) ?? [];
   assert.equal(money(readerText(html)).length, 3, "the page names no other amount");
