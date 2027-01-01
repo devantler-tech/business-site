@@ -54,7 +54,7 @@ func TestEveryDeletionIsRed(t *testing.T) {
 		t.Fatal(err)
 	}
 	control := regexp.MustCompile(`(?s)<(button|a)\b((?:[^>{]|\{\{.*?\}\})*)>(.*?)</(?:button|a)>`)
-	destructive := regexp.MustCompile(`\b(Delete|Remove)\b|customer-(delete|remove)-label`)
+	destructive := regexp.MustCompile(`\b(Delete|Remove|Disconnect)\b|customer-(delete|remove)-label`)
 	condition := regexp.MustCompile(`\{\{(?:else )?if [^}]*\}\}`)
 	red := regexp.MustCompile(`class="[^"]*danger-(button|link)[^"]*"`)
 	typed := regexp.MustCompile(`<input id="(?:confirm-(?:account-deletion|workspace|purge)|delete-name)"[^\n]*`)

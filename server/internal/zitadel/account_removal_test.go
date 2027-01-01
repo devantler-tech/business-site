@@ -27,11 +27,15 @@ func TestAccountRemovalRequiresOriginalAccountAndSeparateAuthority(t *testing.T)
 	for _, test := range []struct {
 		name                string
 		authorizedCreatedAt string
+		warned              string
 		wantRemoval         bool
 		wantSuccess         bool
 	}{
 		{name: "exact account", authorizedCreatedAt: created, wantRemoval: true, wantSuccess: true},
-		{name: "already absent", wantSuccess: true},
+		{name: "warned", authorizedCreatedAt: created, warned: "former@example.invalid", wantRemoval: true, wantSuccess: true},
+		{name: "changed address", authorizedCreatedAt: created, warned: "previous@example.invalid"},
+		{name: "unverified address", authorizedCreatedAt: created, warned: "former@example.invalid"},
+		{name: "already absent", warned: "former@example.invalid", wantSuccess: true},
 		{name: "different creation date", authorizedCreatedAt: replacementCreated},
 		{name: "unrelated organization"},
 		{name: "unexpected account state"},
@@ -111,7 +115,7 @@ func TestAccountRemovalRequiresOriginalAccountAndSeparateAuthority(t *testing.T)
 					if test.name == "unexpected account state" {
 						accountState = "USER_STATE_UNSPECIFIED"
 					}
-					_, _ = fmt.Fprintf(w, `{"user":{"userId":%q,"state":%q,"details":{"resourceOwner":%q,"creationDate":%q},"human":{}}}`, userID, accountState, organization, date)
+					_, _ = fmt.Fprintf(w, `{"user":{"userId":%q,"state":%q,"details":{"resourceOwner":%q,"creationDate":%q},"human":{"email":{"email":"former@example.invalid","isVerified":%t}}}}`, userID, accountState, organization, date, test.name != "unverified address")
 				case r.Method == http.MethodPost && r.URL.Path == "/v2/users":
 					absenceSearches.Add(1)
 					var request struct {
@@ -213,18 +217,18 @@ func TestAccountRemovalRequiresOriginalAccountAndSeparateAuthority(t *testing.T)
 				check := authorityChecks.Add(1)
 				return test.name != "operator revoked" && (test.name != "operator revoked before removal" || check == 1)
 			}
-			err = executor.DeleteCustomerAccount(t.Context(), target, allowed)
+			err = executor.DeleteCustomerAccount(t.Context(), target, test.warned, allowed)
 			if (removals.Load() == 1) != test.wantRemoval || (err == nil) != test.wantSuccess ||
 				(err != nil && !errors.Is(err, ErrUnavailable)) {
 				t.Fatalf("removals=%d, error=%v", removals.Load(), err)
 			}
 			if test.name == "lost removal response" {
-				if err := executor.DeleteCustomerAccount(t.Context(), target, allowed); err != nil || removals.Load() != 1 {
+				if err := executor.DeleteCustomerAccount(t.Context(), target, test.warned, allowed); err != nil || removals.Load() != 1 {
 					t.Fatalf("the retry repeated removal or could not verify absence: removals=%d, error=%v", removals.Load(), err)
 				}
 			}
 			switch test.name {
-			case "misreported absence before removal", "misreported absence after removal", "exact account",
+			case "misreported absence before removal", "misreported absence after removal", "exact account", "warned",
 				"already absent", "lost removal response", "absence search unavailable", "absence search partial response", "absence search missing control",
 				"absence search wrong control organization", "absence search incomplete count":
 				if absenceSearches.Load() != 1 {

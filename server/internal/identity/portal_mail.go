@@ -354,10 +354,10 @@ func (m finishingMailer) Send(ctx context.Context, message mail.Message) error {
 	return m.Mailer.Send(attempt, message)
 }
 
-// SendQueuedMail processes workspace invitations, order email, hosting notices, card invoices, offer emails, project emails, emails about code to collect, operator emails and account requests.
+// SendQueuedMail processes workspace invitations, order email, hosting notices, card invoices, offer emails, project emails, emails about code to collect, operator emails, account requests and former account expiry.
 // Workspace invitations reserve each attempt and hold unconfirmed submissions.
 // Order email schedules its own retry after a failed submission.
-// The portal identity gate and a shared lock control the dispatchers.
+// The portal identity gate controls all dispatchers. Expiry uses the per-account lock.
 func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 	configured := s.sender()
 	if configured == nil {
@@ -367,13 +367,15 @@ func (s *Foundation) SendQueuedMail(ctx context.Context) error {
 		return nil
 	}
 	m := finishingMailer{configured}
-	return s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
+	queuedErr := s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
 		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m),
 			s.sendHostingNoticeReceipts(ctx, conn, m), s.sendHostingNoticeOutcomes(ctx, conn, m), s.sendHostingStatements(ctx, conn, m),
 			s.sendInvoiceMail(ctx, conn, m), s.sendOfferMail(ctx, conn, m), s.sendProgressMail(ctx, conn, m), s.sendWorkNotices(ctx, conn, m),
 			s.sendQuestionNotices(ctx, conn, m), s.sendSuggestionNotices(ctx, conn, m), s.sendAutomaticNotices(ctx, conn, m),
 			s.sendCodeMail(ctx, conn, m), s.sendOperatorMail(ctx, conn, m), s.sendSignUpMail(ctx, conn, m))
 	})
+	// Expiry holds the identity lock across commits on its own connection.
+	return errors.Join(queuedErr, s.processAccountExpiries(ctx, m, time.Now()))
 }
 
 func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {

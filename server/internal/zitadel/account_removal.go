@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"github.com/devantler-tech/business-site/server/internal/mail"
 )
 
 // AccountRemover uses the guard's instance reader and a separate customer-only
@@ -45,7 +46,7 @@ func (r *AccountRemover) AuthorizeDeletion(ctx context.Context, id string) (cust
 
 // DeleteCustomerAccount confirms absence through the independent reader, including
 // when a prior attempt completed the removal but could not confirm it.
-func (r *AccountRemover) DeleteCustomerAccount(ctx context.Context, target customeridentity.DeletionTarget, allowed func() bool) error {
+func (r *AccountRemover) DeleteCustomerAccount(ctx context.Context, target customeridentity.DeletionTarget, warned string, allowed func() bool) error {
 	if allowed == nil || !allowed() || target.Organization != r.remover.org || !identifier.MatchString(target.UserID) ||
 		target.UserID == r.controlID || target.CreatedAt.IsZero() || r.guard.VerifyRegistration(ctx, r.targetID, r.endpoint) != nil {
 		return ErrUnavailable
@@ -60,6 +61,15 @@ func (r *AccountRemover) DeleteCustomerAccount(ctx context.Context, target custo
 	if !r.exactHuman(account, target.UserID) || !account.Details.CreatedAt.Equal(target.CreatedAt) ||
 		!r.hasNoProviderRoles(ctx, target.UserID) {
 		return ErrUnavailable
+	}
+	// A pending request can outlive a change of address. Never remove a
+	// still-present account on the strength of mail sent to the old one.
+	if warned != "" {
+		profile := profileFor(account)
+		address, err := mail.DeliveryAddress(profile.Email)
+		if err != nil || !profile.EmailVerified || address != warned {
+			return ErrUnavailable
+		}
 	}
 	var result struct {
 		Details struct {

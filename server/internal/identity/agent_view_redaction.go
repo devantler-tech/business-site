@@ -275,6 +275,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 	reflect.TypeFor[requestPreferences]():        {"Addons": agentSafe, "Hosting": agentSafe, "Pace": agentSafe},
 	reflect.TypeFor[staleWorkspaceInvitations](): {"Name": agentName, "Workspace": agentSafe},
 	reflect.TypeFor[triageCursor]():              {"ID": agentSafe},
+	reflect.TypeFor[takeoverChoice]():            {"ID": agentSafe, "Name": agentSafe, "Fits": agentSafe},
 	reflect.TypeFor[triageListQuery]():           {"Cursor": agentSafe, "DeleteProjects": agentSafe, "OfferFilter": agentSafe, "Search": agentFreeText},
 	reflect.TypeFor[euCountryName]():             {"Code": agentSafe, "Danish": agentSafe, "English": agentSafe},
 	reflect.TypeFor[saleVAT](): {
@@ -286,7 +287,7 @@ var agentViewTexts = map[reflect.Type]map[string]agentText{
 		"DeclineReasons": agentFreeText,
 		"LastHostingDay": agentSafe, "Fingerprint": agentIdentifier,
 		"CustomerCountry": agentSafe, "HostingPeriodID": agentSafe, "Next": agentSafe, "PaceFunding": agentSafe,
-		"ProposalKey": agentSafe, "QuestionKey": agentSafe, "SharingKey": agentSafe,
+		"ProposalKey": agentSafe, "QuestionKey": agentSafe, "SharingKey": agentSafe, "TakeoverSize": agentSafe,
 	},
 	reflect.TypeFor[workApprovalInput](): {"Acceptance": agentSafe, "EvidenceHash": agentSafe, "Key": agentSafe, "Order": agentSafe},
 	reflect.TypeFor[workApprovalReceipt](): {

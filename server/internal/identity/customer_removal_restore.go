@@ -67,7 +67,7 @@ func (s *Foundation) ReplayCustomerRemoval(ctx context.Context, issuer string, t
 	if !restoreHeld() {
 		return ErrDenied
 	}
-	if err := provider.DeleteCustomerAccount(ctx, target, restoreHeld); err != nil {
+	if err := provider.DeleteCustomerAccount(ctx, target, "", restoreHeld); err != nil {
 		return err
 	}
 	if !restoreHeld() {
