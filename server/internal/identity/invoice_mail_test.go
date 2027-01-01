@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -145,7 +146,9 @@ func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
 	fake.mu.Lock()
 	fake.files["in_retry"] = "<html>not ready</html>"
 	fake.mu.Unlock()
-	if err := b.svc.SendQueuedMail(t.Context()); err == nil || len(invoiceMessages(m)) != 0 || invoiceMailState(t, b, period) != "queued" {
+	err := b.svc.SendQueuedMail(t.Context())
+	if !errors.Is(err, errInvoiceMailRetry) || !strings.Contains(err.Error(), "invoice retrieval") ||
+		len(invoiceMessages(m)) != 0 || invoiceMailState(t, b, period) != "queued" {
 		t.Fatalf("a missing PDF was not kept for later: %v", err)
 	}
 	fake.mu.Lock()
@@ -154,22 +157,33 @@ func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
 	if err := b.svc.SendQueuedMail(t.Context()); err != nil || len(invoiceMessages(m)) != 0 {
 		t.Fatalf("the retry did not wait: %v", err)
 	}
-	// An unsettled outcome is never repeated.
+
+	transportFailure := errors.New("fictional upstream transport detail")
+	transportErr := transportFailure
 	var attempts int
 	if err := b.svc.EnableMail(mailerFunc(func(_ context.Context, message mail.Message) error {
 		if message.Attachment != nil {
 			attempts++
-			return mail.ErrDeliveryUnconfirmed
+			return transportErr
 		}
 		return nil
 	})); err != nil {
 		t.Fatal(err)
 	}
+	retryInvoicesNow(t)
+	err = b.svc.SendQueuedMail(t.Context())
+	if !errors.Is(err, errInvoiceMailRetry) || !strings.Contains(err.Error(), "mail transport") ||
+		strings.Contains(err.Error(), transportFailure.Error()) || invoiceMailState(t, b, period) != "queued" {
+		t.Fatalf("a definite transport failure was not safely retried: %v", err)
+	}
+
+	// An unsettled outcome is never repeated.
+	transportErr = mail.ErrDeliveryUnconfirmed
 	for range 2 {
 		retryInvoicesNow(t)
 		_ = b.svc.SendQueuedMail(t.Context())
 	}
-	if attempts != 1 || invoiceMailState(t, b, period) != "unconfirmed" {
+	if attempts != 2 || invoiceMailState(t, b, period) != "unconfirmed" {
 		t.Fatalf("%d attempts left the state %q", attempts, invoiceMailState(t, b, period))
 	}
 }
