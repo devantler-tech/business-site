@@ -175,13 +175,17 @@ func (a internalApplication) problem() string {
 	if _, sold := generatedProposal(a.Product, a.Title, "en", false); !sold {
 		return "product is not one that the portal sells"
 	}
-	address, err := url.Parse(a.Address)
-	if err != nil || address.Scheme != "https" || !strings.Contains(address.Hostname(), ".") || address.User != nil ||
-		address.RawQuery != "" || address.Fragment != "" || !validRequestText(a.Address, maxApplicationAddress, false) {
+	if !validApplicationAddress(a.Address) {
 		return fmt.Sprintf("address must be a public https address of at most %d characters, without a login, a query or a fragment", maxApplicationAddress)
 	}
 	if a.Pace != "" && !isPaceAddon(orderAddon{ID: a.Pace}) {
 		return "pace is not one that the portal sells"
 	}
 	return ""
+}
+
+func validApplicationAddress(value string) bool {
+	address, err := url.Parse(value)
+	return err == nil && address.Scheme == "https" && strings.Contains(address.Hostname(), ".") && address.User == nil &&
+		address.RawQuery == "" && address.Fragment == "" && validRequestText(value, maxApplicationAddress, false)
 }

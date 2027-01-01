@@ -76,18 +76,7 @@ func (a *App) connectionInstallation(ctx context.Context, appID int64, number st
 }
 
 func (a *App) connectionRepository(ctx context.Context, number string, connected Connection) (active bool, err error) {
-	var raw responseBody
-	status, err := a.requestToken(ctx, number, []int64{connected.ID}, "metadata", &raw)
-	var given struct {
-		grant
-		Message string `json:"message"`
-	}
-	if err == nil {
-		err = json.Unmarshal(raw, &given)
-	}
-	if err != nil {
-		given.keepToken(raw)
-	}
+	given, status, err := a.metadataToken(ctx, number, connected.ID)
 	issued := credential(given.Token)
 	if issued {
 		defer func() {

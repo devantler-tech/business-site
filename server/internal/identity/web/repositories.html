@@ -83,7 +83,7 @@
 {{template "portal-footer" .}}
 
 {{define "repository-application-file"}}
-{{/* cspell:words redigér bevarer appens produkt offentlig søgeparametre repositoriets klargør teksten stien indstillingsfilens */}}
+{{/* cspell:words redigér bevarer appens produkt offentlig søgeparametre repositoriets klargør teksten stien indstillingsfilens foreslå */}}
 <section aria-labelledby="repository-application-file">
   <h2 id="repository-application-file">{{.Words "Create an application settings file" "Opret en indstillingsfil til din app"}}</h2>
   <p>{{.Words "Already have an application settings file? Edit it on GitHub so you keep the settings you already use." "Har du allerede en indstillingsfil? Redigér den på GitHub, så du bevarer dine nuværende indstillinger."}}</p>
@@ -112,6 +112,7 @@
     <label for="application-address">{{.Words "Public HTTPS address" "Offentlig HTTPS-adresse"}}</label>
     <input id="application-address" name="address" type="url" maxlength="200" required value="{{.Starter.Address}}">
     <button type="submit">{{.Words "Prepare settings file" "Klargør indstillingsfil"}}</button>
+    <button type="submit" name="intent" value="suggest" formnovalidate>{{.Words "Suggest name and address from GitHub" "Foreslå navn og adresse fra GitHub"}}</button>
   </form>
   {{if .Starter.File}}
   <p role="status" id="application-file-help">{{.Words "Copy this text into a new file on GitHub at" "Kopiér teksten til en ny fil på GitHub med stien"}} <code>{{.Settings}}</code>.</p>
