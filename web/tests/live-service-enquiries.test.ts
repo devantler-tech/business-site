@@ -29,26 +29,31 @@ const homepage = (canonical: string, ...scripts: string[]): string =>
   `<html><head><link rel="canonical" href="${canonical}">${scripts.join('')}</head><body></body></html>`
 const directSite = jsonLd({ ...schema, ...site })
 const siteGraph = jsonLd({ ...schema, '@graph': [organization, site] })
+const meta = (property: string, content: string): string => `<meta property="${property}" content="${content}">`
 
 const servicePages = Object.entries(serviceEnquiries).flatMap(([service, languages]) =>
   Object.entries(languages).map(([locale, offer]) => {
     const url = `https://devantler.tech/${locale === 'da' ? 'da/' : ''}${service}/`
+    const image = `${englishHome}_app/immutable/assets/share-${service}-${locale}.D2e-x_Gy.jpeg`
     const markup = `<html lang="${locale}"><head><link rel="canonical" href="${url}">` +
       `<link rel="alternate" hreflang="en" href="https://devantler.tech/${service}/">` +
       `<link rel="alternate" hreflang="da" href="https://devantler.tech/da/${service}/">` +
+      meta('og:title', `${offer.title} | Devantler Tech`) + meta('og:url', url) + meta('og:image', image) +
       `</head><body><h1>${offer.title}</h1>` +
       `<a href="mailto:ned@devantler.tech?subject=${encodeURIComponent(offer.subject)}">Ask</a></body></html>`
-    return [url, markup] as const
+    return { url, image, markup }
   })
 )
 const pageIndex = new Map<string, string>([
   [englishHome, homepage(englishHome, directSite)],
   [danishHome, homepage(danishHome, siteGraph)],
-  ...servicePages
+  ...servicePages.map(({ url, markup }) => [url, markup] as const)
 ])
+const imageURLs = new Set(servicePages.map(({ image }) => image))
 const robotsURL = `${englishHome}robots.txt`
 const sitemapIndexURL = `${englishHome}sitemap-index.xml`
 const sitemapURL = `${englishHome}sitemap-0.xml`
+const discoveryURLs = [robotsURL, sitemapIndexURL, sitemapURL]
 const robots = (rules = 'User-agent: *\r\nAllow: /'): string =>
   `${rules}\r\nSitemap: ${sitemapIndexURL} # public site\r\n`
 const sitemapIndex = (url = sitemapURL): string =>
@@ -56,28 +61,39 @@ const sitemapIndex = (url = sitemapURL): string =>
 const sitemap = (urls = [...pageIndex.keys()]): string =>
   `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(url => `<url><loc>${url}</loc></url>`).join('')}</urlset>`
 const pageResponse = (url: string): Response => new Response(pageIndex.get(url))
+const imageResponse = (body: BodyInit | null = null): Response => new Response(body, { headers: { 'Content-Type': 'image/jpeg' } })
 function publicResponse (url: string): Response {
   switch (url) {
     case robotsURL: return new Response(robots())
     case sitemapIndexURL: return new Response(sitemapIndex())
     case sitemapURL: return new Response(sitemap())
-    default: return pageResponse(url)
+    default: return imageURLs.has(url) ? imageResponse() : pageResponse(url)
   }
 }
 
-void test('checks the public sitemap, both homepages and six service routes for a complete rollout', async () => {
+void test('checks sitemap discovery, both homepages, all six service routes and their share images for a complete rollout', async () => {
   const visited: string[] = []
+  const discarded: string[] = []
   const result = await checkLiveServiceEnquiries(expectedImage, deployment, async (url, options) => {
     assert.equal(options.method, 'GET')
     assert.equal(options.redirect, 'manual')
     visited.push(url)
+    if (imageURLs.has(url)) {
+      return imageResponse(new ReadableStream({
+        pull: controller => controller.close(),
+        cancel: () => { discarded.push(url) }
+      }, { highWaterMark: 0 }))
+    }
     if (url === 'https://devantler.tech/websites/') {
       return new Response(pageIndex.get(url), { headers: { 'X-Robots-Tag': 'max-image-preview: none' } })
     }
     return publicResponse(url)
   })
   assert.deepEqual(result, { status: 'passed', failures: [] })
-  assert.deepEqual(visited, [robotsURL, sitemapIndexURL, sitemapURL, ...pageIndex.keys()])
+  assert.deepEqual(visited.filter(url => !imageURLs.has(url)), [...discoveryURLs, ...pageIndex.keys()])
+  assert.equal(imageURLs.size, 6)
+  assert.deepEqual(visited.filter(url => imageURLs.has(url)).sort(), [...imageURLs].sort())
+  assert.deepEqual(discarded.sort(), [...imageURLs].sort())
 })
 
 void test('checks robots.txt crawl rules with a valid offer sitemap', async t => {
@@ -140,7 +156,8 @@ void test('checks robots.txt crawl rules with a valid offer sitemap', async t =>
       })
       assert.equal(result.status, failures.length > 0 ? 'failed' : 'passed')
       assert.deepEqual(result.failures.toSorted(), failures.toSorted())
-      assert.deepEqual(visited, [robotsURL, sitemapIndexURL, sitemapURL, ...pageIndex.keys()])
+      assert.deepEqual(visited.filter(url => !imageURLs.has(url)), [...discoveryURLs, ...pageIndex.keys()])
+      assert.deepEqual(visited.filter(url => imageURLs.has(url)).sort(), [...imageURLs].sort())
     })
   }
 })
@@ -160,7 +177,72 @@ void test('rejects broken sitemap discovery without fetching an unlisted or off-
         return page === url ? new Response(body) : publicResponse(page)
       })
       assert.deepEqual(result, { status: 'failed', failures })
-      assert.deepEqual(visited, [...(url === robotsURL ? [robotsURL] : [robotsURL, sitemapIndexURL]), ...pageIndex.keys()])
+      const expectedDiscovery = url === robotsURL ? [robotsURL] : [robotsURL, sitemapIndexURL]
+      assert.deepEqual(visited.filter(page => !imageURLs.has(page)), [...expectedDiscovery, ...pageIndex.keys()])
+      assert.deepEqual(visited.filter(page => imageURLs.has(page)).sort(), [...imageURLs].sort())
+    })
+  }
+})
+
+void test('reports missing, duplicate and incorrect offer share metadata', async t => {
+  const danishWebsite = servicePages.find(page => page.url === `${danishHome}websites/`)
+  const englishWebsite = servicePages.find(page => page.url === `${englishHome}websites/`)
+  const danishIntegration = servicePages.find(page => page.url === `${danishHome}integrations/`)
+  assert.ok(danishWebsite && englishWebsite && danishIntegration)
+  const offOrigin = danishWebsite.image.replace(englishHome, 'https://example.org/')
+  const otherImages = servicePages.filter(page => page !== danishWebsite).map(page => page.image).sort()
+  const cases = [
+    { name: 'missing title', property: 'og:title', replacement: '' },
+    { name: 'duplicate title', property: 'og:title', replacement: '$&$&' },
+    { name: 'different language title', property: 'og:title', replacement: meta('og:title', `${serviceEnquiries.websites.en.title} | Devantler Tech`) },
+    { name: 'missing URL', property: 'og:url', replacement: '' },
+    { name: 'duplicate URL', property: 'og:url', replacement: '$&$&' },
+    { name: 'different canonical URL', property: 'og:url', replacement: meta('og:url', englishWebsite.url) },
+    { name: 'missing image', property: 'og:image', replacement: '' },
+    { name: 'duplicate image', property: 'og:image', replacement: '$&$&' },
+    { name: 'different language image', property: 'og:image', replacement: meta('og:image', englishWebsite.image) },
+    { name: 'different service image', property: 'og:image', replacement: meta('og:image', danishIntegration.image) },
+    { name: 'off-origin image', property: 'og:image', replacement: meta('og:image', offOrigin) },
+    { name: 'image with a query', property: 'og:image', replacement: meta('og:image', `${danishWebsite.image}?size=small`) }
+  ]
+  for (const { name, property, replacement } of cases) {
+    await t.test(name, async () => {
+      const visited: string[] = []
+      const markup = danishWebsite.markup.replace(new RegExp(`<meta property="${property}" content="[^"]*">`, 'u'), replacement)
+      const result = await checkLiveServiceEnquiries(expectedImage, deployment, async url => {
+        visited.push(url)
+        return url === danishWebsite.url ? new Response(markup) : publicResponse(url)
+      })
+      assert.equal(result.status, 'failed')
+      assert.equal(result.failures.length, 1)
+      const [failure] = result.failures
+      assert.ok(failure.startsWith('/da/websites/ ') && failure.includes(property), failure)
+      assert.deepEqual(visited.filter(url => !imageURLs.has(url)), [...discoveryURLs, ...pageIndex.keys()])
+      assert.deepEqual(visited.filter(url => imageURLs.has(url)).sort(), otherImages)
+    })
+  }
+})
+
+void test('reports incorrect share image responses on the offer route', async t => {
+  const page = servicePages.find(page => page.url === `${danishHome}websites/`)
+  assert.ok(page)
+  const cases = [
+    { name: 'wrong media type', status: 200, type: 'text/html', error: 'image/jpeg' },
+    { name: 'missing asset', status: 404, type: 'image/jpeg', error: 'HTTP 404' }
+  ]
+  for (const { name, status, type, error } of cases) {
+    await t.test(name, async () => {
+      let requested = false
+      const result = await checkLiveServiceEnquiries(expectedImage, deployment, async url => {
+        if (url !== page.image) return publicResponse(url)
+        requested = true
+        return new Response(null, { status, headers: { 'Content-Type': type } })
+      })
+      assert.ok(requested)
+      assert.equal(result.status, 'failed')
+      assert.equal(result.failures.length, 1)
+      const [failure] = result.failures
+      assert.ok(failure.startsWith('/da/websites/ ') && failure.includes(error), failure)
     })
   }
 })
