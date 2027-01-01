@@ -2,11 +2,14 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log"
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // StatusPath is the portal's public status page on its own host.
@@ -36,27 +39,28 @@ const overdueOrderMail = `SELECT EXISTS (SELECT 1 FROM (
  WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=w.change_id AND d.kind='withdrawal')
  ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours')`
 
-// overdueCustomerMail reports whether another email a customer waits for keeps
+// overdueCustomerMail names another email a customer waits for that keeps
 // failing: a paid invoice, an offer or news about a project that was refused and has waited between
 // 5 minutes and 24 hours, or an invitation given up within the last 24 hours. An
 // email that was never tried is left out, because its feature may be switched off.
-const overdueCustomerMail = `SELECT EXISTS (SELECT 1 FROM (
- SELECT c.settled_at AS queued_at FROM portal_invoice_mails i JOIN portal_order_charges c ON c.order_id=i.order_id AND c.period=i.period
+const overdueCustomerMail = `SELECT kind FROM (
+ SELECT 'invoice' AS kind,c.settled_at AS queued_at FROM portal_invoice_mails i JOIN portal_order_charges c ON c.order_id=i.order_id AND c.period=i.period
  WHERE i.state='queued' AND i.failed_attempts>0
  UNION ALL
- SELECT q.queued_at FROM portal_offer_mails q WHERE q.state='queued' AND q.failed_attempts>0
+ SELECT 'offer',q.queued_at FROM portal_offer_mails q WHERE q.state='queued' AND q.failed_attempts>0
  UNION ALL
- SELECT q.queued_at FROM portal_progress_mails q WHERE q.state='queued' AND q.failed_attempts>0
+ SELECT 'project',q.queued_at FROM portal_progress_mails q WHERE q.state='queued' AND q.failed_attempts>0
  UNION ALL
- SELECT q.queued_at FROM portal_code_mails q WHERE q.state='queued' AND q.failed_attempts>0
- ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours')
- OR EXISTS (SELECT 1 ` + pendingWorkspaceInvitationMail + `
+ SELECT 'code',q.queued_at FROM portal_code_mails q WHERE q.state='queued' AND q.failed_attempts>0
+ ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours'
+ UNION ALL SELECT 'invitation' ` + pendingWorkspaceInvitationMail + `
  AND NOT n.submission_unconfirmed AND n.attempt_count>=3 + n.operator_retry::int
- AND n.last_attempt_at>statement_timestamp()-interval '24 hours')`
+ AND n.last_attempt_at>statement_timestamp()-interval '24 hours'
+ ORDER BY kind LIMIT 1`
 
 // statusPage tells an outside check whether the portal works for customers. It
-// reads nothing from the request. Of a fault it names the part alone, in one of
-// customerFault's three fixed words, which say nothing about a customer.
+// reads nothing from the request. Of a fault it names the part alone, in
+// customerFault's fixed words, which say nothing about a customer.
 type statusPage struct {
 	// fault returns "" or the part that fails, as a fixed word for the log and the page.
 	fault func(context.Context) string
@@ -80,16 +84,22 @@ func (s *Foundation) StatusPage(next http.Handler) http.Handler {
 }
 
 func (s *Foundation) customerFault(ctx context.Context) string {
-	for _, mail := range []struct{ word, overdue string }{{"order-mail", overdueOrderMail}, {"customer-mail", overdueCustomerMail}} {
-		var overdue bool
-		if err := s.pool.QueryRow(ctx, mail.overdue).Scan(&overdue); err != nil {
-			return "database"
-		}
-		if overdue {
-			return mail.word
-		}
+	var overdue bool
+	if err := s.pool.QueryRow(ctx, overdueOrderMail).Scan(&overdue); err != nil {
+		return "database"
 	}
-	return ""
+	if overdue {
+		return "order-mail"
+	}
+	var kind string
+	err := s.pool.QueryRow(ctx, overdueCustomerMail).Scan(&kind)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ""
+	}
+	if err != nil {
+		return "database"
+	}
+	return "customer-mail " + kind
 }
 
 // answer asks the database when the kept answer is too old. Only one visitor asks at

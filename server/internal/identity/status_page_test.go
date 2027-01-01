@@ -270,17 +270,17 @@ func TestStatusPageReportsOrderMailThatWaits(t *testing.T) {
 }
 
 // wantMailFault checks the answer, which names only the part that fails, and the log for each time an email has waited.
-func wantMailFault(t *testing.T, b *browserFixture, set string, waited map[string]int) {
+func wantMailFault(t *testing.T, b *browserFixture, kind, set string, waited map[string]int) {
 	t.Helper()
 	for wait, want := range waited {
 		fixtureExec(t, migrationDB(t), set, wait)
 		logged := keepLog(t)
 		body := "ok"
 		if want == 503 {
-			body = "not ok: customer-mail"
+			body = "not ok: customer-mail " + kind
 		}
 		wantStatus(t, statusOf(b.svc), want, body)
-		if line := logged.String(); (want == 503) != strings.HasSuffix(line, "portal: status: customer-mail\n") || strings.Contains(line, "@") {
+		if line := logged.String(); (want == 503) != strings.HasSuffix(line, "portal: status: customer-mail "+kind+"\n") || strings.Contains(line, "@") {
 			t.Fatalf("waiting %s: log %q", wait, line)
 		}
 	}
@@ -293,16 +293,16 @@ func TestStatusPageReportsAnInvoiceThatKeepsFailing(t *testing.T) {
 	const settled = `UPDATE portal_order_charges SET settled_at=clock_timestamp()-$1::interval`
 	renewal(t, b, fake, "in_retry", nextMonth())
 	// Not tried yet, for example because card payments are switched off.
-	wantMailFault(t, b, settled, map[string]int{"6 minutes": 200})
+	wantMailFault(t, b, "invoice", settled, map[string]int{"6 minutes": 200})
 	m.fail = true
 	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
 		t.Fatal("a refused invoice was not reported")
 	}
-	wantMailFault(t, b, settled, map[string]int{"4 minutes": 200, "6 minutes": 503, "23 hours": 503, "25 hours": 200})
+	wantMailFault(t, b, "invoice", settled, map[string]int{"4 minutes": 200, "6 minutes": 503, "23 hours": 503, "25 hours": 200})
 	m.fail = false
 	retryInvoicesNow(t)
 	deliverFixtureMail(t, b, m)
-	wantMailFault(t, b, settled, map[string]int{"6 minutes": 200})
+	wantMailFault(t, b, "invoice", settled, map[string]int{"6 minutes": 200})
 }
 
 func TestStatusPageReportsAnOfferEmailThatKeepsFailing(t *testing.T) {
@@ -310,15 +310,15 @@ func TestStatusPageReportsAnOfferEmailThatKeepsFailing(t *testing.T) {
 	const queued = `UPDATE portal_offer_mails SET queued_at=clock_timestamp()-$1::interval,retry_at=clock_timestamp()-interval '1 second'`
 	shareFixtureOffer(t, b, "0", "1")
 	// Not tried yet, for example because sharing is switched off.
-	wantMailFault(t, b, queued, map[string]int{"6 minutes": 200})
+	wantMailFault(t, b, "offer", queued, map[string]int{"6 minutes": 200})
 	m.fail = true
 	if err := b.svc.SendQueuedMail(t.Context()); err == nil {
 		t.Fatal("a refused email was not reported")
 	}
-	wantMailFault(t, b, queued, map[string]int{"4 minutes": 200, "6 minutes": 503, "23 hours": 503, "25 hours": 200})
+	wantMailFault(t, b, "offer", queued, map[string]int{"4 minutes": 200, "6 minutes": 503, "23 hours": 503, "25 hours": 200})
 	m.fail = false
 	deliverFixtureMail(t, b, m)
-	wantMailFault(t, b, queued, map[string]int{"6 minutes": 200})
+	wantMailFault(t, b, "offer", queued, map[string]int{"6 minutes": 200})
 }
 
 func TestStatusPageReportsAnInvitationEmailThatWasGivenUp(t *testing.T) {
@@ -334,8 +334,8 @@ func TestStatusPageReportsAnInvitationEmailThatWasGivenUp(t *testing.T) {
 		}
 	}
 	logged := keepLog(t)
-	wantStatus(t, statusOf(b.svc), 503, "not ok: customer-mail")
-	if !strings.HasSuffix(logged.String(), "portal: status: customer-mail\n") {
+	wantStatus(t, statusOf(b.svc), 503, "not ok: customer-mail invitation")
+	if !strings.HasSuffix(logged.String(), "portal: status: customer-mail invitation\n") {
 		t.Fatalf("log %q", logged)
 	}
 	fixtureExec(t, migrationDB(t), `UPDATE portal_invitations SET revoked=true`)
