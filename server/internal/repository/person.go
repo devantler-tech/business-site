@@ -85,6 +85,8 @@ func (a *App) confirmed(ctx context.Context, signIn SignIn, code string, person 
 	defer func() {
 		if !a.endSignIn(ctx, signIn, token) {
 			choices, err = nil, StepRevoke
+		} else if err == nil && ctx.Err() != nil {
+			choices, err = nil, StepRepositories
 		}
 	}()
 	if !usable {

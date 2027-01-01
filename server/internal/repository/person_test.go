@@ -244,7 +244,12 @@ func TestChoicesReadsEveryPageOrNone(t *testing.T) {
 }
 
 func TestChoicesEndsTheAuthorization(t *testing.T) {
-	for _, at := range []string{"POST /login/oauth/access_token", "GET /user", "GET /user/installations/7/repositories"} {
+	for _, at := range []string{
+		"POST /login/oauth/access_token",
+		"GET /user",
+		"GET /user/installations/7/repositories",
+		"DELETE /applications/Iv23fixture/token",
+	} {
 		t.Run("given up during "+at, func(t *testing.T) {
 			v, app, signIn := newVisitor(t)
 			ctx, stop := context.WithCancel(t.Context())
