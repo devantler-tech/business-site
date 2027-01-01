@@ -37,8 +37,8 @@ try {
 
   // A wrapped link can be visible even when the centre of its bounding box
   // falls between lines. Check each line for obstruction.
-  async function focusedOn(selector) {
-    const focused = await page.evaluate(selector => {
+  async function focusedOn(selector, targetPage = page) {
+    const focused = await targetPage.evaluate(selector => {
       const element = document.activeElement;
       const { outlineStyle, outlineWidth, outlineColor, visibility } = getComputedStyle(element);
       const exposed = [...element.getClientRects()].some(box => {
@@ -53,17 +53,17 @@ try {
     }, selector);
     assert.ok(focused.visible, `Focus on ${focused.name} is hidden or lost on the way to ${selector}`);
     if (focused.skip) {
-      await page.keyboard.press('Enter');
-      assert.equal(await page.locator('main:focus').count(), 1, 'the skip link must move focus to main');
+      await targetPage.keyboard.press('Enter');
+      assert.equal(await targetPage.locator('main:focus').count(), 1, 'the skip link must move focus to main');
     }
     return focused.reached;
   }
 
   // A wrap to the document body fails the focus check. A trap cannot loop forever.
-  async function tabTo(selector, key = 'Tab') {
+  async function tabTo(selector, key = 'Tab', targetPage = page) {
     for (let i = 0; i < 60; i++) {
-      await page.keyboard.press(key);
-      if (await focusedOn(selector)) return;
+      await targetPage.keyboard.press(key);
+      if (await focusedOn(selector, targetPage)) return;
     }
     assert.fail(`Tab could not reach ${selector}`);
   }
@@ -86,6 +86,70 @@ try {
     assert.ok(!await field.isChecked(), `${selector} must start unchecked`);
     await page.keyboard.press('Space');
     assert.ok(await field.isChecked(), `${selector} must accept Space`);
+  }
+
+  const requestURL = origin + '/portal/requests';
+  const requestForm = 'form.project-intake';
+  async function submitRequest(targetPage) {
+    await tabTo(requestForm + ' button[type=submit]', 'Tab', targetPage);
+    const [submitted] = await Promise.all([
+      targetPage.waitForResponse(response => response.url() === requestURL && response.request().method() === 'POST'),
+      targetPage.waitForEvent('load'),
+      targetPage.keyboard.press('Enter'),
+    ]);
+    return submitted.status();
+  }
+
+  async function recoverRequest(targetPage, enhanced) {
+    const title = 'Fictional book club website';
+    const tooLong = title + ' with a reading calendar and book list'.repeat(4);
+    const brief = 'Show the club’s books and upcoming meetings.';
+    const productField = targetPage.locator('#request-product');
+    const titleField = targetPage.locator('#request-title');
+    const briefField = targetPage.locator('#request-brief');
+    assert.ok(tooLong.length > 120 && tooLong.length <= 240);
+    assert.equal((await targetPage.goto(`${requestURL}/new?lang=${language}`)).status(), 200);
+    await tabTo('#request-product', 'Tab', targetPage);
+    await targetPage.keyboard.press('Home');
+    if (await productField.inputValue() === '') await targetPage.keyboard.press('ArrowDown');
+    assert.equal(await productField.inputValue(), 'website');
+    await tabTo('#request-title', 'Tab', targetPage);
+    await targetPage.keyboard.insertText(tooLong);
+    await tabTo('#request-brief', 'Tab', targetPage);
+    await targetPage.keyboard.insertText(brief);
+    if (enhanced) {
+      // Let the server refuse this synthetic submission despite the client-side character limit.
+      await targetPage.locator(requestForm).evaluate(form => { form.noValidate = true; });
+    }
+
+    assert.equal(await submitRequest(targetPage), 400, 'the server must refuse the overlong title');
+    assert.equal(await titleField.inputValue(), tooLong, 'the refused title must remain editable');
+    assert.equal(await briefField.inputValue(), brief, 'the refused brief must remain editable');
+    if (enhanced) {
+      assert.equal(await targetPage.locator('#request-corrections:focus').count(), 1, 'focus must start at the correction summary');
+    }
+    const correction = targetPage.locator('#request-corrections a').first();
+    assert.ok(await correction.isVisible());
+    assert.equal(await correction.getAttribute('href'), '#request-title');
+    // cspell:words Forkort titlen
+    assert.equal(await correction.innerText(), da ? 'Forkort titlen til højst 120 tegn.' : 'Shorten the title to 120 characters.');
+    await tabTo('#request-title-error', 'Tab', targetPage);
+    await targetPage.keyboard.press('Enter');
+    await targetPage.locator('#request-title:target:focus[aria-invalid=true][aria-describedby~="request-title-error"]').waitFor();
+    assert.ok(await focusedOn('#request-title', targetPage), 'the correction link must visibly focus its field');
+    await targetPage.keyboard.press('ControlOrMeta+a');
+    await targetPage.keyboard.insertText(title);
+    assert.equal(await titleField.inputValue(), title);
+    assert.equal(await briefField.inputValue(), brief);
+    // The native path exercises the same recovery without saving a second request.
+    if (!enhanced) return;
+
+    assert.equal(await submitRequest(targetPage), 303, 'the corrected request must redirect to its receipt');
+    const receipt = new URL(targetPage.url());
+    assert.match(receipt.pathname, /^\/portal\/requests\/[A-Z2-7]{26}$/);
+    assert.equal(receipt.searchParams.get('lang'), language);
+    assert.ok(await targetPage.locator('main').getByText(title, { exact: true }).isVisible());
+    assert.equal(await targetPage.locator('.request-receipt dd.request-brief').innerText(), brief);
   }
 
   await page.goto(origin + '/fixture/client');
@@ -128,7 +192,6 @@ try {
   await native.setViewportSize({ width: 1440, height: 900 });
   assert.equal(await toggle.isVisible(), false);
   assert.ok(await menu.isVisible());
-  await native.close();
   assert.match(await page.locator('.order-checkouts').innerText(), da ? /Aktiv/ : /Active/);
 
   await openSection('project');
@@ -161,6 +224,11 @@ try {
   assert.ok(await focusedOn('#feedback-details:valid:not([aria-invalid=true])'));
   await enter('#project-feedback button');
   assert.equal(await page.locator('#project-feedback h3').innerText(), da ? 'Din feedback er modtaget' : 'Your feedback was received');
+  await recoverRequest(page, true);
+  await native.setViewportSize({ width: 390, height: 844 });
+  native.setDefaultTimeout(8000);
+  await recoverRequest(native, false);
+  await native.close();
   process.stdout.write('finished\n');
 } finally {
   returns.close();
