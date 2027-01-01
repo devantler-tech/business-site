@@ -1,6 +1,7 @@
 package runtimeapp
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 
@@ -33,15 +34,19 @@ func linkCustomerDirectory(f *identity.Foundation, c customerDirectoryConfig) er
 	if os.Geteuid() <= 0 || os.Getegid() <= 0 {
 		return ErrConfig
 	}
-	client, err := zitadel.New(c.url, c.org, func() (string, error) {
+	client, err := c.client(nil)
+	if err != nil || f.LinkCustomerDirectory(client) != nil {
+		return ErrConfig
+	}
+	return nil
+}
+
+func (c customerDirectoryConfig) client(transport *http.Client) (*zitadel.Client, error) {
+	return zitadel.New(c.url, c.org, func() (string, error) {
 		data, err := projectionBytes(c.tokenFile)
 		if err != nil {
 			return "", ErrConfig
 		}
 		return trimInputLineEnding(string(data)), nil
-	}, nil)
-	if err != nil || f.LinkCustomerDirectory(client) != nil {
-		return ErrConfig
-	}
-	return nil
+	}, transport)
 }

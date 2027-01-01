@@ -197,6 +197,11 @@ func (s *Foundation) Browser(callbackURL, clientSecret string) (http.Handler, er
 			b.companyStripeWebhook(w, r)
 			return
 		}
+		// GitHub signs its messages in the same way.
+		if r.URL.Path == repositoryWebhookPath {
+			b.repositoryWebhook(w, r)
+			return
+		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			limit := int64(8192)
 			withFile := false

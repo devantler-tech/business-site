@@ -42,8 +42,8 @@ that reads only names. GitHub puts the names in the answer with the token, and t
 ## The page
 
 **Connect a GitHub repository** is at `/repositories` in the portal and is linked from the customer's account.
-`PORTAL_REPOSITORIES_FLAG` turns it on, and it is off by default. It also needs the App
-(`LinkCustomerRepositories`). Without both, every address answers 404 and there is no link.
+`PORTAL_REPOSITORIES_FLAG` turns it on, and it is off by default. It also needs [the App](#the-apps-settings).
+Without both, every address answers 404 and there is no link.
 
 1. **Continue to GitHub** needs a GitHub account that is linked to the customer's sign-in. The portal keeps a
    one-time value in the customer's session and opens GitHub's install page with it.
@@ -53,15 +53,46 @@ that reads only names. GitHub puts the names in the answer with the token, and t
    only a repository from that list can be connected.
 4. The page shows what is connected, with a button to disconnect. That works also when GitHub gives no names.
 
-Still to build: reading the App's settings at startup, receiving the signed events, and the pull request that
-adds the file. A repository of an account that already installed the App has no way back from GitHub's
+Still to build: the pull request that adds the file. A repository of an account that already installed the App has no way back from GitHub's
 install page yet.
+
+## The App's settings
+
+`PORTAL_GITHUB_APP_PROJECTION_FILE` names one private file with everything about the App. It is optional, and it
+needs the production portal and the customer directory (`PORTAL_ZITADEL_URL` and its two companions).
+
+| Field            | Value                                                   |
+|------------------|---------------------------------------------------------|
+| `appId`          | the App's number                                        |
+| `clientId`       | the App's client ID                                     |
+| `slug`           | the App's name in its address, `github.com/apps/<slug>` |
+| `privateKey`     | the App's private key, in PEM format                    |
+| `clientSecret`   | the App's client secret                                 |
+| `webhookSecret`  | at least 32 random characters, used for nothing else    |
+| `signInProvider` | the ID of the GitHub sign-in in ZITADEL                 |
+
+The portal reads the file once, when it starts. A new key therefore needs a restart. When a field is missing or
+the file isn't usable, the portal doesn't start, and the error doesn't say which value was wrong.
+
+## Messages from GitHub
+
+GitHub sends the App's messages to `/github/webhook` on the portal's host. The portal checks the signature over the
+exact bytes before it reads anything else, and handles each message once.
+
+- An App that is removed or paused ends every connection of that installation.
+- A repository that is deleted, moved to another owner or taken out of the installation ends its own connection.
+- Every other message changes nothing.
+
+This works as soon as the App is set up, also while the page is off. A message over 1 MB is refused. That and a
+message that never arrives are safe, because every read asks GitHub first.
+
+GitHub doesn't send a failed message again by itself. The App's page on GitHub lists it with a button that does.
 
 ## Before it is turned on
 
 - Create the App. It must ask for the person's authorization during installation, with
-  `/repositories/return` as its only callback address.
-- Try all of it with our own repositories, including linking a GitHub account to an existing sign-in.
+  `/repositories/return` as its only callback address and `/github/webhook` as its webhook address.
+- Try all of it with our own repositories, with the flag on for us alone in a staging portal, including linking a GitHub account to an existing sign-in.
 - Update the privacy notice.
 
 ## Agent rules

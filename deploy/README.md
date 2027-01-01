@@ -150,6 +150,7 @@ broker connection and sign-in off. The accepted keys keep their existing meaning
 | `PORTAL_UPSTREAM_CLIENT_ID`               | optional: customer Dex's client ID in ZITADEL           |
 | `PORTAL_OPERATOR_SUBJECTS`                | optional: comma-separated operator subjects (below)     |
 | `PORTAL_HOSTED_ADDRESSES`                 | optional: our public IPv4[,IPv6] for customer domains   |
+| `PORTAL_GITHUB_APP_PROJECTION_FILE`       | optional: [App for customer repositories][github-app]   |
 | `PORTAL_AGENT_AUDIENCE`                   | optional: dedicated machine JWT audience, paired below  |
 | `PORTAL_AGENT_SUBJECTS`                   | optional: JSON issuer/subject/grants list, paired below |
 | `PORTAL_STALWART_BOOKING_PROJECTION_FILE` | optional production path to the confined booking JSON   |
@@ -177,6 +178,8 @@ membership. Once a ZITADEL operator subject is configured, the
 `/operator/sign-in` bookmark opens the same page. Deployments configured with
 only legacy platform operator subjects retain the earlier platform sign-in.
 See [the customer identity guide](../server/CUSTOMER-IDENTITY.md).
+
+[github-app]: ../server/REPOSITORIES.md#the-apps-settings
 
 The five dependency keys come all together or not at all. With them but no
 activation keys, startup checks the database login and grants and discovers
