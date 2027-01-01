@@ -12,8 +12,9 @@ name: Live Mobile Pricing
           - mobile-pricing
           - integration
           - service-offers
+          - service-enquiries
       expected_version:
-        description: Published website version to verify for service-offers
+        description: Published website version for service-offers or service-enquiries
         type: string
         required: false
 
@@ -78,3 +79,8 @@ jobs:
           path: ${{ runner.temp }}/live-service-offers/*.png
           if-no-files-found: error
           retention-days: 7
+      - name: Check published service enquiries and share previews
+        if: ${{ inputs.journey == 'service-enquiries' }}
+        env:
+          EXPECTED_WEBSITE_VERSION: ${{ inputs.expected_version }}
+        run: node web/tests/check-live-service-enquiries.mjs --public-version "$EXPECTED_WEBSITE_VERSION"

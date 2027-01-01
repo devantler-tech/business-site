@@ -158,6 +158,12 @@ public sitemap, canonical URLs and language alternates using public GET requests
 two homepages declare the same site name and root URL, with their own canonical URLs. Each service
 page must have its localized share title, canonical share URL and a same-origin JPEG that loads.
 
+To run the public checks from GitHub Actions, dispatch **Live Mobile Pricing** from `main`
+with `journey=service-enquiries` and `expected_version` from the signed publication, for example
+`v3.185.0`. The runner checks the version on both homepages and all six offers and fetches each
+share JPEG. Confirm the publication's immutable image is serving on every replica before dispatch
+and after the check completes.
+
 For the browser check after a rollout, dispatch **Live Mobile Pricing** from `main` with
 `journey=service-offers` and `expected_version` set to the published version. The check follows each
 web-app offer to Projects and confirms that the workshop demo reopens after a visitor closes it.

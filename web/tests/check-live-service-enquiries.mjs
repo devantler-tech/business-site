@@ -6,11 +6,11 @@ import { promisify } from "node:util";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { parse } from "parse5";
 import company from "../../src/data/company.json" with { type: "json" };
+import { liveReleaseVersion, liveSiteOrigin as origin } from "./live-public-capture.mjs";
 import { all, attr, hasClass } from "./markup.mjs";
 import { blockedOfferPaths } from "./offer-crawl-rules.mjs";
 import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
-const origin = "https://devantler.tech";
 const robotsPath = "/robots.txt";
 const sitemapIndexPath = "/sitemap-index.xml";
 const sitemapPath = "/sitemap-0.xml";
@@ -108,9 +108,21 @@ function documentBaseURL(documentNodes, path) {
   return URL.parse(attr(base, "href") ?? pageURL, pageURL)?.href ?? pageURL;
 }
 
-/** @param {string} html @param {Headers} headers @param {string} path @param {string} locale */
-function checkHomepage(html, headers, path, locale) {
+/** @param {ReturnType<typeof all>} documentNodes @param {string} [expectedVersion] */
+function checkPublishedVersion(documentNodes, expectedVersion) {
+  if (expectedVersion === undefined) return;
+  const versions = documentNodes
+    .filter(node => node.tagName === "footer" && attr(node, "data-business-footer") !== undefined)
+    .flatMap(all)
+    .filter(node => hasClass(node, "release-version"));
+  const version = versions[0] && all(versions[0]).map(node => node.value ?? "").join("").trim();
+  assert.ok(versions.length === 1 && version === expectedVersion, `serves a different release from ${expectedVersion}`);
+}
+
+/** @param {string} html @param {Headers} headers @param {string} path @param {string} locale @param {string} [expectedVersion] */
+function checkHomepage(html, headers, path, locale, expectedVersion) {
   const { nodes, documentNodes } = canonicalHead(html, path, "the homepage");
+  checkPublishedVersion(documentNodes, expectedVersion);
   checkIndexing(nodes, headers, "the homepage");
   const scripts = documentNodes.filter(node => node.tagName === "script" &&
     attr(node, "type")?.toLowerCase() === "application/ld+json");
@@ -205,6 +217,19 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
   assert.match(expectedImage, imageFormat, "Supply the immutable business-site image from the signed publication");
   if (!await servesImage(expectedImage, getDeployment)) return { status: "pending", failures: [] };
 
+  const result = await checkPublicServiceEnquiries(getPage);
+  if (!await servesImage(expectedImage, getDeployment)) return { status: "pending", failures: [] };
+  return result;
+}
+
+/** @param {string} expectedVersion @param {PageReader} [getPage] */
+export async function checkPublishedServiceEnquiries(expectedVersion, getPage = fetch) {
+  assert.match(expectedVersion, liveReleaseVersion, "Supply the version from the signed publication");
+  return checkPublicServiceEnquiries(getPage, expectedVersion);
+}
+
+/** @param {PageReader} getPage @param {string} [expectedVersion] */
+async function checkPublicServiceEnquiries(getPage, expectedVersion) {
   const failures = [];
   /** @param {string} path @param {string} [resource] */
   const getPublic = async (path, resource) => {
@@ -242,7 +267,7 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
     if (sitemap && !sitemap.has(origin + path)) failures.push(`${path} is missing from the sitemap`);
     try {
       const response = await getPublic(path);
-      checkHomepage(await response.text(), response.headers, path, locale);
+      checkHomepage(await response.text(), response.headers, path, locale, expectedVersion);
     } catch (error) {
       failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the homepage"}`);
     }
@@ -253,6 +278,7 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
       const response = await getPublic(path);
       const html = await response.text();
       const { nodes, documentNodes } = checkSearchMetadata(html, response.headers, path, service);
+      checkPublishedVersion(documentNodes, expectedVersion);
       checkServiceEnquiry(html, path, locale, offer);
       checkLanguageSwitch(documentNodes, path, service, locale);
       const share = await getPublic(shareImagePath(nodes, path, offer.title, `${service}-${locale}`), "share image");
@@ -264,17 +290,23 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
     }
   }
 
-  if (!await servesImage(expectedImage, getDeployment)) return { status: "pending", failures: [] };
   return { status: failures.length > 0 ? "failed" : "passed", failures };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [expectedImage, ...extra] = process.argv.slice(2);
-  if (!expectedImage || extra.length > 0 || !imageFormat.test(expectedImage)) {
-    console.error("Usage node web/tests/check-live-service-enquiries.mjs <immutable published business-site image>");
+  const [imageOrOption, ...args] = process.argv.slice(2);
+  const [expectedVersion] = args;
+  const versionMode = imageOrOption === "--public-version";
+  const valid = versionMode
+    ? args.length === 1 && liveReleaseVersion.test(expectedVersion)
+    : args.length === 0 && imageOrOption && imageFormat.test(imageOrOption);
+  if (!valid) {
+    console.error("Usage node web/tests/check-live-service-enquiries.mjs <immutable published business-site image> or --public-version <version>");
     process.exitCode = 1;
   } else {
-    const { status, failures } = await checkLiveServiceEnquiries(expectedImage);
+    const { status, failures } = versionMode
+      ? await checkPublishedServiceEnquiries(expectedVersion)
+      : await checkLiveServiceEnquiries(imageOrOption);
     if (status === "pending") {
       console.error("Live service enquiries pending. The expected image is not verified on all serving replicas.");
       process.exitCode = 2;
@@ -282,7 +314,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       for (const failure of failures) console.error(failure);
       process.exitCode = 1;
     } else {
-      console.log("Site names, service enquiries, offer language switches and localized share previews passed for the expected release image.");
+      const release = versionMode ? expectedVersion : "the expected release image";
+      console.log(`Site names, service enquiries, offer language switches and localized share previews passed for ${release}.`);
     }
   }
 }

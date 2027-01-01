@@ -1,7 +1,7 @@
 // cspell:words bingbot googlebot
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { checkLiveServiceEnquiries } from './check-live-service-enquiries.mjs'
+import { checkLiveServiceEnquiries, checkPublishedServiceEnquiries } from './check-live-service-enquiries.mjs'
 import { serviceEnquiries } from './service-enquiries.mjs'
 
 const expectedImage = `ghcr.io/devantler-tech/business-site@sha256:${'a'.repeat(64)}`
@@ -79,6 +79,42 @@ function publicResponse (url: string): Response {
     default: return imageURLs.has(url) ? imageResponse() : pageResponse(url)
   }
 }
+
+const publishedVersion = 'v3.185.0'
+
+function versionedResponse (url: string, version = publishedVersion): Response {
+  const html = pageIndex.get(url)
+  if (html === undefined) return publicResponse(url)
+  return new Response(html.replace('</body>', `<footer data-business-footer><a class="release-version">${version}</a></footer></body>`))
+}
+
+void test('the hosted probe checks every share image for the published version', async () => {
+  const images: string[] = []
+  const result = await checkPublishedServiceEnquiries(publishedVersion, async (url, options) => {
+    assert.equal(options.redirect, 'manual')
+    if (imageURLs.has(url)) images.push(url)
+    return versionedResponse(url)
+  })
+
+  assert.deepEqual(result, { status: 'passed', failures: [] })
+  assert.deepEqual(new Set(images), imageURLs)
+  assert.equal(images.length, 6)
+})
+
+void test('the hosted probe fails when one offer serves a different release or its share image is missing', async () => {
+  const [offer, otherOffer] = servicePages
+  const result = await checkPublishedServiceEnquiries(publishedVersion, async (url) => {
+    if (url === offer.url) return versionedResponse(url, 'v3.184.5')
+    if (url === otherOffer.image) return new Response(null, { status: 404 })
+    return versionedResponse(url)
+  })
+
+  assert.equal(result.status, 'failed')
+  assert.deepEqual(result.failures, [
+    `${new URL(offer.url).pathname} serves a different release from ${publishedVersion}`,
+    `${new URL(otherOffer.url).pathname} share image HTTP 404`
+  ])
+})
 
 function assertDanishWebsiteFailure (result: Awaited<ReturnType<typeof checkLiveServiceEnquiries>>, error: string): void {
   assert.equal(result.status, 'failed')
