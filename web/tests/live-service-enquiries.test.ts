@@ -122,14 +122,21 @@ void test('checks robots.txt crawl rules with a valid offer sitemap', async t =>
       name: 'wildcard and end-of-path matches',
       rules: 'User-agent: *\nDisallow: /*/integrations/$\nDisallow: /websites$',
       failures: ['/robots.txt blocks /da/integrations/ for *']
+    },
+    {
+      name: 'carriage returns delimit both groups and the sitemap declaration',
+      rules: 'User-agent: *\rDisallow: /websites/',
+      ending: '\r',
+      failures: ['/robots.txt blocks /websites/ for *']
     }
   ]
-  for (const { name, rules, failures } of cases) {
+  for (const { name, rules, failures, ending } of cases) {
     await t.test(name, async () => {
       const visited: string[] = []
+      const content = ending ? robots(rules).replace(/\r?\n/gu, ending) : robots(rules)
       const result = await checkLiveServiceEnquiries(expectedImage, deployment, async url => {
         visited.push(url)
-        return url === robotsURL ? new Response(robots(rules)) : publicResponse(url)
+        return url === robotsURL ? new Response(content) : publicResponse(url)
       })
       assert.equal(result.status, failures.length > 0 ? 'failed' : 'passed')
       assert.deepEqual(result.failures.toSorted(), failures.toSorted())

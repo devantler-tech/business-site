@@ -144,8 +144,8 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
   let sitemap;
   let discoveryPath = robotsPath;
   try {
-    const robots = await (await getPublic(robotsPath)).text();
-    assert.ok(robots.split(/\r?\n/u).some(line => {
+    const robots = (await (await getPublic(robotsPath)).text()).split(/\r\n?|\n/u);
+    assert.ok(robots.some(line => {
       const declaration = /^sitemap\s*:\s*(\S+)$/iu.exec(line.split("#", 1)[0].trim());
       return declaration?.[1] === origin + sitemapIndexPath;
     }), "must advertise the public sitemap index");

@@ -2,13 +2,13 @@
 
 /** @typedef {{ pattern: string, length: number, allow: boolean }} Rule */
 
-/** @param {string} robots */
+/** @param {string[]} robots */
 function readGroups(robots) {
   /** @type {Map<string, Rule[]>} */
   const groups = new Map();
   const agents = new Set();
   let hasRules = false;
-  for (const line of robots.split(/\r?\n/u)) {
+  for (const line of robots) {
     const directive = /^([a-z-]+)\s*:\s*(.*)$/iu.exec(line.split("#", 1)[0].trim());
     if (!directive) continue;
 
@@ -68,7 +68,7 @@ function isBlocked(path, rules) {
   return winner?.allow === false;
 }
 
-/** @param {string} robots @param {string[]} paths */
+/** @param {string[]} robots @param {string[]} paths */
 export function blockedOfferPaths(robots, paths) {
   const groups = readGroups(robots);
   // Check the fallback once, alongside the explicit groups that override it.
