@@ -14,3 +14,10 @@ const followHash = () => {
 }
 followHash()
 window.addEventListener('hashchange', followHash)
+
+// A closed disclosure can be revisited without changing the address.
+window.addEventListener('click', event => {
+  if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const link = event.target?.closest?.('a[href^="#"]')
+  if (link?.hash && link.hash === location.hash) followHash()
+})
