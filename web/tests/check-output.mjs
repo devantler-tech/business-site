@@ -19,6 +19,9 @@ const webAppOffer = enabled && process.env.FEATURE_WEB_APP_OFFER_PAGE === "true"
 const websiteOffer = enabled && process.env.FEATURE_WEBSITE_OFFER_PAGE === "true" && process.env.FEATURE_OFFER_COPY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
 const hostingOffer = websiteOffer && process.env.FEATURE_HOSTING_OFFER_PAGE === "true";
 const enquiries = { ...serviceEnquiries, hosting: hostingEnquiry };
+const githubOrganizationProfile = "https://github.com/devantler-tech";
+const githubHost = new URL(githubOrganizationProfile).hostname;
+const founderLinkedInProfile = "https://www.linkedin.com/in/nikolai-emil-damm-14a786150/";
 /** @type {{ addons: { id: string, price: number }[] }} What the portal sells, and for how much. */
 const { addons: soldAddons } = JSON.parse(await readFile(new URL("../../server/internal/identity/offerings.json", import.meta.url), "utf8"));
 const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
@@ -42,6 +45,7 @@ for (const [path, locale, title] of pages) {
   assert.ok(html.includes(`<html lang="${locale}">`));
   assert.ok(html.includes(`<h1`) && html.includes(title));
   assert.ok(html.includes("Nikolai Emil Damm"));
+  const document = parse(html);
   const isHome = path === "index.html" || path === "da/index.html";
   const suffix = isHome ? "" : "about/";
   assert.ok(html.includes(`rel="canonical" href="https://devantler.tech/${locale === "da" ? "da/" : ""}${suffix}"`));
@@ -113,9 +117,12 @@ for (const [path, locale, title] of pages) {
     assert.ok(html.includes(`href="/${locale === "da" ? "da/" : ""}projects/"`));
     assert.ok(html.includes(`href="/${locale === "da" ? "da/" : ""}about/"`));
     assert.ok(html.includes('href="/" lang="en"') && html.includes('href="/da/" lang="da"'));
-    assert.ok(!/Family project|family member|Familieprojekt|familiemedlem|Wedding App|github\.com/.test(html));
+    assert.doesNotMatch(html, /Family project|family member|Familieprojekt|familiemedlem|Wedding App/);
+    const publicHosts = elementsIn(document, "a").map(link => new URL(attributeOf(link, "href") ?? "", "https://devantler.tech").hostname);
+    assert.ok(!publicHosts.some(host => host === githubHost || host.endsWith(`.${githubHost}`)), "Home has no visible GitHub links");
+    assert.ok(!readerText(html).toLowerCase().includes(githubHost), "Home has no visible GitHub address");
     assert.equal(/mailto:|CVR|46830385/.test(html),process.env.FEATURE_COMPANY_IDENTITY === "true", "company disclosure follows the declared build profile");
-    assert.ok(html.includes('href="https://www.linkedin.com/in/nikolai-emil-damm-14a786150/"'));
+    assert.ok(html.includes(`href="${founderLinkedInProfile}"`));
     assert.ok(html.includes("<picture") && html.includes('type="image/avif"') && html.includes('type="image/webp"'));
   }
   const emitted = outputScripts(html);
@@ -135,7 +142,7 @@ for (const [path, locale, title] of pages) {
     assert.equal(type, src.includes("/copy-address.") ? "module" : undefined, "only the copy controller is a module");
     await readFile(new URL(src.slice(1), root));
   }
-  const film = elementsIn(parse(html), "figure").find(node => attributeOf(node, "data-film") !== undefined);
+  const film = elementsIn(document, "figure").find(node => attributeOf(node, "data-film") !== undefined);
   assert.equal(film !== undefined, isHome, "only the home page shows the film");
   if (film) {
     const [video] = elementsIn(film, "video");
@@ -284,6 +291,7 @@ function checkBusinessIdentity(graph, path) {
   assert.equal(organizations.length, 1, `${path} describes one Organization`);
   const [business] = organizations;
   assert.equal(business["@id"], "https://devantler.tech/#business", `${path} uses the canonical Organization ID`);
+  assert.deepEqual(business.sameAs, [githubOrganizationProfile], `${path} lists exactly one GitHub organization profile`);
   for (const service of graph.filter(item => item["@type"] === "Service")) {
     assert.deepEqual(service.provider, { "@id": business["@id"] }, `${service["@id"]} identifies its provider`);
   }
@@ -581,6 +589,16 @@ function checkHomeStructuredData(html, locale, script) {
     assert.throws(() => checkWebsiteIdentity(mismatchedGraph, siteName, home), /uses the visible brand as the site name/);
     const splitGraph = graph.map(item => item === business ? { ...item, "@id": "https://devantler.tech/da/#business" } : item);
     assert.throws(() => checkBusinessIdentity(splitGraph, home), /uses the canonical Organization ID/, "a separate Danish Organization ID is rejected");
+    const withoutProfile = { ...business };
+    delete withoutProfile.sameAs;
+    for (const [label, invalidBusiness] of [
+      ["a missing organization profile", withoutProfile],
+      ["the founder's personal profile", { ...business, sameAs: [founderLinkedInProfile] }],
+      ["a duplicate organization profile", { ...business, sameAs: [githubOrganizationProfile, githubOrganizationProfile] }],
+    ]) {
+      const invalidGraph = graph.map(item => item === business ? invalidBusiness : item);
+      assert.throws(() => checkBusinessIdentity(invalidGraph, home), /lists exactly one GitHub organization profile/, `${label} is rejected`);
+    }
   }
   assert.equal(business.name, "Devantler Tech");
   assert.equal(business.url, `https://devantler.tech${home}`);
@@ -590,9 +608,8 @@ function checkHomeStructuredData(html, locale, script) {
   assert.ok([...title].length <= 60 && title.endsWith(" | Devantler Tech"), `Home title fits a search result with the brand: ${title}`);
   assert.ok(!("address" in business) && !/streetAddress|postalCode|PostalAddress/.test(JSON.stringify(graph)), "no postal address outside the company page");
   assert.equal("email" in business, process.env.FEATURE_COMPANY_IDENTITY === "true", "the email follows the company identity release");
-  assert.ok(!("sameAs" in business), "the founder's profile describes the founder, not the business");
   assert.equal(business.founder?.["@type"], "Person");
-  assert.ok(Array.isArray(business.founder.sameAs) && business.founder.sameAs.every((/** @type {string} */ url) => url.startsWith("https://")), "the founder links only to https profiles");
+  assert.deepEqual(business.founder.sameAs, [founderLinkedInProfile], "the founder lists the personal LinkedIn profile");
   assert.deepEqual(business.areaServed.map((/** @type {any} */ area) => area["@type"]), ["Country", "Place"]);
   /** @type {any[]} */
   const offers = business.hasOfferCatalog.itemListElement;

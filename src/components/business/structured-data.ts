@@ -18,12 +18,13 @@ export type HomeStructuredInput = {
   email?: string;
   logo: string;
   image: string;
-  /** The founder's own profiles; they describe the person, so the business node has none. */
+  /** Public profiles for the founder's Person node. */
   founderSameAs: readonly string[];
 };
 
 const origin = 'https://devantler.tech';
 const businessId = `${origin}/#business`;
+const businessProfiles = ['https://github.com/devantler-tech'] as const;
 const areas = {
   en: [{ '@type': 'Country', name: 'Denmark' }, { '@type': 'Place', name: 'European Union' }],
   da: [{ '@type': 'Country', name: 'Danmark' }, { '@type': 'Place', name: 'EU' }],
@@ -52,6 +53,7 @@ export function homeStructuredData(input: HomeStructuredInput): string {
     '@id': businessId,
     name: company.name,
     url,
+    sameAs: businessProfiles,
     description: input.description,
     logo: absolute(input.logo),
     image: absolute(input.image),
@@ -123,7 +125,7 @@ export function serviceStructuredData(input: ServiceStructuredInput): string {
   const launch = input.launch;
   const introductoryOffers = launch ? [{ ...offer('introductory-offer', launch.price, launch.name), description: launch.description }] : [];
   return jsonLd([
-    { '@type': 'Organization', ...provider, name: company.name, url: home, location: { '@type': 'Place', name: area.base } },
+    { '@type': 'Organization', ...provider, name: company.name, url: home, sameAs: businessProfiles, location: { '@type': 'Place', name: area.base } },
     {
       '@type': 'Service', '@id': `${url}#service`, url, name: input.title, description: input.intro, provider, areaServed,
       offers: [offer('project-offer', input.project.price, input.project.name), ...introductoryOffers],

@@ -15,7 +15,7 @@ func TestSuggestionLeaseStorageApplicationDeletion(t *testing.T) {
 	// An automatic preview still needs to be published before it is final.
 	// Try archiving the project, then roll back the end of company hosting.
 	const lastMonth = `INSERT INTO portal_order_ends(order_id,last_month,source)
- SELECT id,date_trunc('month',now())::date,'stripe' FROM portal_orders`
+ SELECT o.id,` + currentFixtureBillingMonth + `,'stripe' FROM portal_orders o`
 	trial(t, r.owner, func(tx pgx.Tx) {
 		fixtureExec(t, tx, lastMonth)
 		var reason string

@@ -32,6 +32,7 @@ type fakeRepositories struct {
 	asked      []string // the codes that were sent on
 	during     func()   // runs while GitHub answers
 	naming     func()   // runs while GitHub tells the names
+	confirming func()   // runs while GitHub confirms the choices
 }
 
 func (*fakeRepositories) AppID() int64 { return 5 }
@@ -52,6 +53,9 @@ func (*fakeRepositories) Message(body io.Reader, headers http.Header) (repositor
 }
 
 func (f *fakeRepositories) Choices(_ context.Context, code string, person, installation int64) ([]repository.Choice, error) {
+	if f.confirming != nil {
+		f.confirming()
+	}
 	f.asked = append(f.asked, code)
 	if person != f.account || installation != 17 {
 		return nil, repository.StepPerson
@@ -198,6 +202,29 @@ func TestASilentGitHubDoesNotHoldThePage(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if asked.Load() != 1 {
 		t.Errorf("GitHub was asked %d times, also after the page had stopped waiting", asked.Load())
+	}
+}
+
+func TestASilentGitHubDoesNotHoldThePersonWhoComesBack(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	silent := make(chan struct{})
+	defer close(silent)
+	fake.confirming = func() { <-silent }
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	person, visit := Principal{subject: "ada"}, repositoryVisit{Account: 812}
+	problems := make(chan repositoryProblem, 1)
+	go func() {
+		_, problem := (&browser{foundation: b.svc}).confirmRepositories(ctx, person, visit, url.Values{"code": {"one-time-code"}, "installation_id": {"17"}})
+		problems <- problem
+	}()
+	select {
+	case problem := <-problems:
+		if problem != repositoryNoAnswer {
+			t.Errorf("the page says %q", problem)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the person still waits for GitHub")
 	}
 }
 
