@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { integrationExampleCopy } from "../../src/components/business/integration-example-copy.ts";
 import { consentStorageKey } from "../../src/components/business/visitor-statistics.ts";
 import { checkLiveCaptureView, liveCaptureDirectory, liveReleaseVersion, liveSiteOrigin, newLiveCaptureContext, openLinkedLiveCapturePage, openLiveCapturePage } from "./live-public-capture.mjs";
 import { mobilePricingViewport } from "./mobile-pricing.mjs";
@@ -39,6 +40,33 @@ async function saveView(page, target, directory, label, stage) {
   await page.screenshot({ path: join(directory, `integration-${label}-${stage}.png`) });
 }
 
+/** @param {import("playwright-core").Locator} example @param {keyof typeof journeys} locale @param {string} label */
+async function exerciseOrders(example, locale, label) {
+  const copy = integrationExampleCopy[locale];
+  const shop = example.getByRole("table", { name: copy.shop, exact: true });
+  const invoices = example.getByRole("table", { name: copy.accounts, exact: true }).getByRole("rowheader");
+  const orders = shop.locator("tbody tr");
+  assert.equal(await orders.count(), 0, `${label} starts without orders`);
+  assert.equal(await invoices.count(), 0, `${label} starts without invoices`);
+
+  await example.getByRole("button", { name: copy.order, exact: true }).press("Enter");
+  const ordinary = orders.first();
+  await ordinary.getByText(copy.script.steps.done, { exact: true }).waitFor({ timeout: 5000 }).catch(error => {
+    throw new Error(`${label} completes the ordinary order`, { cause: error });
+  });
+  const first = await ordinary.getByRole("rowheader").innerText();
+  assert.deepEqual(await invoices.allTextContents(), [first], `${label} books the ordinary order once`);
+
+  await example.getByRole("button", { name: copy.orderSilent, exact: true }).press("Enter");
+  const retry = orders.nth(1);
+  await retry.getByText(copy.script.steps.waiting, { exact: true }).waitFor({ timeout: 5000 });
+  assert.deepEqual(await invoices.allTextContents(), [first], `${label} waits before issuing the second invoice`);
+  await retry.getByText(copy.script.again.done, { exact: true }).waitFor({ timeout: 5000 });
+  const second = await retry.getByRole("rowheader").innerText();
+  assert.notEqual(second, first, `${label} creates a different order for the retry example`);
+  assert.deepEqual(await invoices.allTextContents(), [first, second], `${label} books each order once`);
+}
+
 /** @param {import("playwright-core").Page} page @param {string} directory @param {keyof typeof journeys} locale @param {string} screen */
 export async function captureIntegrationJourney(page, directory, locale, screen) {
   const label = `${locale}-${screen}`;
@@ -50,10 +78,12 @@ export async function captureIntegrationJourney(page, directory, locale, screen)
   const price = (await startingPrice.innerText()).trim();
   await saveView(page, startingPrice, directory, label, "offer");
   const exampleVersion = await followIntegrationLink(page, journey.example, locale);
-  const demo = page.locator("main [data-integration-example] [data-example-controls]");
-  await demo.waitFor({ state: "visible" });
+  const demo = page.locator("main [data-integration-example]");
+  const controls = demo.locator("[data-example-controls]");
+  await controls.waitFor({ state: "visible" });
   const example = (await page.locator("main h1").innerText()).trim();
-  await saveView(page, demo, directory, label, "example");
+  await saveView(page, controls, directory, label, "example");
+  await exerciseOrders(demo, locale, label);
   assert.equal(await page.evaluate(key => localStorage.getItem(key), consentStorageKey), null, `${label} keeps the visitor's choice unset`);
   console.log(`${label} ${offerVersion} ${journey.offer} ${journey.example} ${JSON.stringify(page.viewportSize())}`);
   return { label, versions: [homeVersion, offerVersion, exampleVersion], price, example };
