@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width">
     <meta name="robots" content="noindex">
-    <meta name="description" content="This page could not be found. Visit the Devantler Tech homepage in English or Danish.">
+    <meta name="description" content="This page could not be found. Browse Devantler Tech services and prices or email Nikolai.">
     <title>Page not found | Devantler Tech</title>
     <style>
       body {
@@ -17,7 +17,7 @@
       main {
         max-width: 44rem;
         overflow-wrap: anywhere;
-        margin: 15vh auto;
+        margin: clamp(2rem, 12vh, 8rem) auto;
         padding: 2rem;
       }
 
@@ -25,12 +25,21 @@
         font-size: clamp(2rem, 6vw, 4rem);
       }
 
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 1.5rem;
+      }
+
+      nav + nav {
+        margin-top: 0.75rem;
+      }
+
       a {
         color: #d2e5ad;
         display: inline-flex;
         align-items: center;
         min-height: 44px;
-        margin-right: 2rem;
       }
 
       a:focus-visible {
@@ -43,7 +52,14 @@
     <main>
       <p>DEVANTLER TECH</p>
       <h1>Page not found</h1>
-      <p>The address may have changed. Find what you need from the home page.</p>
+      <p>The address may have changed or been mistyped.</p>
+      <nav aria-label="Services and contact">
+        <a href="/websites/">Websites</a>
+        <a href="/web-apps/">Web apps</a>
+        <a href="/integrations/">Integrations</a>
+        <a href="/#services">Compare prices</a>
+        <a href="mailto:ned@devantler.tech">Email Nikolai</a>
+      </nav>
       <nav aria-label="Home">
         <a href="/">English</a>
         <a href="/da/" lang="da">Dansk</a>
