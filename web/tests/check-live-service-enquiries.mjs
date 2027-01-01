@@ -6,11 +6,11 @@ import { promisify } from "node:util";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { parse } from "parse5";
 import company from "../../src/data/company.json" with { type: "json" };
+import { liveReleaseVersion, liveSiteOrigin as origin } from "./live-public-capture.mjs";
 import { all, attr, hasClass } from "./markup.mjs";
 import { blockedOfferPaths } from "./offer-crawl-rules.mjs";
 import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
-const origin = "https://devantler.tech";
 const robotsPath = "/robots.txt";
 const sitemapIndexPath = "/sitemap-index.xml";
 const sitemapPath = "/sitemap-0.xml";
@@ -200,27 +200,61 @@ function shareImagePath(nodes, path, title, card) {
   return url.pathname;
 }
 
+/** @param {PageReader} getPage @param {string} path @param {string} [resource] */
+async function getPublic(getPage, path, resource) {
+  const response = await getPage(origin + path, {
+    method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10_000),
+  });
+  if (response.status !== 200) {
+    await response.body?.cancel();
+    throw new Error(`${resource ? `${resource} ` : ""}HTTP ${response.status}`);
+  }
+  return response;
+}
+
+/** @param {PageReader} getPage @param {ReturnType<typeof all>} nodes @param {typeof offers[number]} page */
+async function checkShareImage(getPage, nodes, { service, locale, offer, path }) {
+  const imagePath = shareImagePath(nodes, path, offer.title, `${service}-${locale}`);
+  const image = await getPublic(getPage, imagePath, "share image");
+  await image.body?.cancel();
+  const mediaType = image.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  assert.ok(mediaType === "image/jpeg", "the offer's share image is served as image/jpeg");
+}
+
+/** @param {string} expectedVersion @param {PageReader} [getPage] */
+export async function checkLiveServiceSharePreviews(expectedVersion, getPage = fetch) {
+  assert.match(expectedVersion, liveReleaseVersion, "Supply the published website version as vX.Y.Z");
+  const checked = [];
+  const failures = [];
+  for (const page of offers) {
+    try {
+      const response = await getPublic(getPage, page.path);
+      const { nodes, documentNodes } = canonicalHead(await response.text(), page.path, "the offer");
+      const footers = documentNodes.filter(node => node.tagName === "footer" && attr(node, "data-business-footer") !== undefined);
+      assert.ok(footers.length === 1, "the offer has one business footer");
+      const versions = all(footers[0]).slice(1).filter(node => hasClass(node, "release-version"));
+      assert.ok(versions.length === 1, "the offer has one release version in its footer");
+      const version = all(versions[0]).filter(node => node.nodeName === "#text").map(node => node.value).join("").trim();
+      assert.ok(version === expectedVersion, `the offer footer must show release ${expectedVersion}`);
+      await checkShareImage(getPage, nodes, page);
+      checked.push(page.path);
+    } catch (error) {
+      failures.push(`${page.path} ${error instanceof Error ? error.message : "Unable to read the offer"}`);
+    }
+  }
+  return { status: failures.length > 0 ? "failed" : "passed", failures, checked };
+}
+
 /** @param {string} expectedImage @param {DeploymentReader} [getDeployment] @param {PageReader} [getPage] */
 export async function checkLiveServiceEnquiries(expectedImage, getDeployment = readDeployment, getPage = fetch) {
   assert.match(expectedImage, imageFormat, "Supply the immutable business-site image from the signed publication");
   if (!await servesImage(expectedImage, getDeployment)) return { status: "pending", failures: [] };
 
   const failures = [];
-  /** @param {string} path @param {string} [resource] */
-  const getPublic = async (path, resource) => {
-    const response = await getPage(origin + path, {
-      method: "GET", redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10_000),
-    });
-    if (response.status !== 200) {
-      await response.body?.cancel();
-      throw new Error(`${resource ? `${resource} ` : ""}HTTP ${response.status}`);
-    }
-    return response;
-  };
   let sitemap;
   let discoveryPath = robotsPath;
   try {
-    const robots = (await (await getPublic(robotsPath)).text()).split(/\r\n?|\n/u);
+    const robots = (await (await getPublic(getPage, robotsPath)).text()).split(/\r\n?|\n/u);
     assert.ok(robots.some(line => {
       const declaration = /^sitemap\s*:\s*(\S+)$/iu.exec(line.split("#", 1)[0].trim());
       return declaration?.[1] === origin + sitemapIndexPath;
@@ -230,35 +264,33 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
     }
 
     discoveryPath = sitemapIndexPath;
-    const index = sitemapLocations(await (await getPublic(sitemapIndexPath)).text(), "sitemapindex", "sitemap");
+    const index = sitemapLocations(await (await getPublic(getPage, sitemapIndexPath)).text(), "sitemapindex", "sitemap");
     assert.ok(index.has(origin + sitemapPath), "must list the public offer sitemap");
 
     discoveryPath = sitemapPath;
-    sitemap = sitemapLocations(await (await getPublic(sitemapPath)).text(), "urlset", "url");
+    sitemap = sitemapLocations(await (await getPublic(getPage, sitemapPath)).text(), "urlset", "url");
   } catch (error) {
     failures.push(`${discoveryPath} ${error instanceof Error ? error.message : "Unable to read sitemap discovery"}`);
   }
   for (const { path, locale } of homepages) {
     if (sitemap && !sitemap.has(origin + path)) failures.push(`${path} is missing from the sitemap`);
     try {
-      const response = await getPublic(path);
+      const response = await getPublic(getPage, path);
       checkHomepage(await response.text(), response.headers, path, locale);
     } catch (error) {
       failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the homepage"}`);
     }
   }
-  for (const { service, locale, offer, path } of offers) {
+  for (const page of offers) {
+    const { service, locale, offer, path } = page;
     if (sitemap && !sitemap.has(origin + path)) failures.push(`${path} is missing from the sitemap`);
     try {
-      const response = await getPublic(path);
+      const response = await getPublic(getPage, path);
       const html = await response.text();
       const { nodes, documentNodes } = checkSearchMetadata(html, response.headers, path, service);
       checkServiceEnquiry(html, path, locale, offer);
       checkLanguageSwitch(documentNodes, path, service, locale);
-      const share = await getPublic(shareImagePath(nodes, path, offer.title, `${service}-${locale}`), "share image");
-      await share.body?.cancel();
-      const mediaType = share.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
-      assert.ok(mediaType === "image/jpeg", "the offer's share image is served as image/jpeg");
+      await checkShareImage(getPage, nodes, page);
     } catch (error) {
       failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the offer"}`);
     }
@@ -270,7 +302,18 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [expectedImage, ...extra] = process.argv.slice(2);
-  if (!expectedImage || extra.length > 0 || !imageFormat.test(expectedImage)) {
+  if (expectedImage === "--share-previews") {
+    const [expectedVersion] = extra;
+    if (extra.length !== 1 || !liveReleaseVersion.test(expectedVersion)) {
+      console.error("Usage node web/tests/check-live-service-enquiries.mjs --share-previews <published website version as vX.Y.Z>");
+      process.exitCode = 1;
+    } else {
+      const { status, failures, checked } = await checkLiveServiceSharePreviews(expectedVersion);
+      for (const path of checked) console.log(`${path} share image passed for ${expectedVersion}`);
+      for (const failure of failures) console.error(failure);
+      if (status === "failed") process.exitCode = 1;
+    }
+  } else if (!expectedImage || extra.length > 0 || !imageFormat.test(expectedImage)) {
     console.error("Usage node web/tests/check-live-service-enquiries.mjs <immutable published business-site image>");
     process.exitCode = 1;
   } else {
