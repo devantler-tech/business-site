@@ -25,12 +25,9 @@ func TestTechnicalHoldRequestTimingMigration(t *testing.T) {
 	order, request := seedOrderForWaitTiming(t, owner, workspace, placed)
 	siblingOrder, siblingRequest := seedOrderForWaitTiming(t, owner, workspace, placed.Add(time.Minute))
 	otherOrder, otherRequest := seedOrderForWaitTiming(t, owner, otherWorkspace, placed)
-	fixtureExec(t, owner, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
- VALUES($1,$2,'devantler-tech','operator'),($1,$3,$4,'client')`, issuer, operator, customer, workspace)
-	incarnation := func(subject string) string {
-		return waitTimingMembershipIncarnation(t, owner, issuer, subject)
-	}
-	operatorIncarnation, customerIncarnation := incarnation(operator), incarnation(customer)
+	seedWaitTimingMembers(t, owner, issuer, operator, customer, workspace)
+	operatorIncarnation := waitTimingMembershipIncarnation(t, owner, issuer, operator)
+	customerIncarnation := waitTimingMembershipIncarnation(t, owner, issuer, customer)
 	type holdEvent struct {
 		kind, reason string
 		offset       time.Duration
@@ -109,10 +106,10 @@ func TestTechnicalHoldRequestTimingMigration(t *testing.T) {
 
 	const changeMembership = `UPDATE portal_memberships SET revoked=$1 WHERE issuer=$2 AND subject=$3`
 	fixtureExec(t, owner, changeMembership, true, issuer, operator)
-	checkTotal(t, order, request, workspace, issuer, operator, incarnation(operator), noTotal)
+	checkTotal(t, order, request, workspace, issuer, operator, waitTimingMembershipIncarnation(t, owner, issuer, operator), noTotal)
 	fixtureExec(t, owner, changeMembership, false, issuer, operator)
 	checkTotal(t, order, request, workspace, issuer, operator, operatorIncarnation, noTotal)
-	checkTotal(t, order, request, workspace, issuer, operator, incarnation(operator), completed)
+	checkTotal(t, order, request, workspace, issuer, operator, waitTimingMembershipIncarnation(t, owner, issuer, operator), completed)
 
 	_, err := runtime.Exec(ctx, `SELECT * FROM public.portal_completed_work_holds($1,$2,$3,$4,'technology')`,
 		request, workspace, placed, placed.Add(time.Hour))

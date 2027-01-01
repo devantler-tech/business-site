@@ -18,12 +18,8 @@ func TestOperatorRequestWaitTimingMigration(t *testing.T) {
 	placed := month.Add(-time.Hour)
 	order, request := seedOrderForWaitTiming(t, owner, workspace, placed)
 	otherOrder, otherRequest := seedOrderForWaitTiming(t, owner, workspace, placed.Add(time.Minute))
-	fixtureExec(t, owner, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
- VALUES($1,$2,'devantler-tech','operator'),($1,$3,$4,'client')`, issuer, operator, customer, workspace)
-	incarnation := func(subject string) string {
-		return waitTimingMembershipIncarnation(t, owner, issuer, subject)
-	}
-	current := incarnation(operator)
+	seedWaitTimingMembers(t, owner, issuer, operator, customer, workspace)
+	current := waitTimingMembershipIncarnation(t, owner, issuer, operator)
 	insertEvent := func(project, kind, reason string, at time.Time) {
 		t.Helper()
 		fixtureExec(t, owner, `INSERT INTO portal_work_events
@@ -88,7 +84,7 @@ func TestOperatorRequestWaitTimingMigration(t *testing.T) {
 		{"request from another order", order, otherRequest, workspace, issuer, operator, current},
 		{"wrong workspace", order, request, "other-fictional-workspace", issuer, operator, current},
 		{"wrong issuer", order, request, workspace, "https://other.example.invalid", operator, current},
-		{"customer", order, request, workspace, issuer, customer, incarnation(customer)},
+		{"customer", order, request, workspace, issuer, customer, waitTimingMembershipIncarnation(t, owner, issuer, customer)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			checkTotal(t, test.order, test.request, test.workspace, test.issuer, test.subject, test.incarnation, nil)
@@ -96,10 +92,10 @@ func TestOperatorRequestWaitTimingMigration(t *testing.T) {
 	}
 	const change = `UPDATE portal_memberships SET revoked=$1 WHERE issuer=$2 AND subject=$3`
 	fixtureExec(t, owner, change, true, issuer, operator)
-	checkTotal(t, order, request, workspace, issuer, operator, incarnation(operator), nil)
+	checkTotal(t, order, request, workspace, issuer, operator, waitTimingMembershipIncarnation(t, owner, issuer, operator), nil)
 	fixtureExec(t, owner, change, false, issuer, operator)
 	checkTotal(t, order, request, workspace, issuer, operator, current, nil)
-	checkTotal(t, order, request, workspace, issuer, operator, incarnation(operator), &want)
+	checkTotal(t, order, request, workspace, issuer, operator, waitTimingMembershipIncarnation(t, owner, issuer, operator), &want)
 
 	_, err := runtime.Exec(ctx, `SELECT * FROM public.portal_completed_operator_waits($1,$2,$3,$4)`, request, workspace, placed, month)
 	refused(t, "42501", "direct wait interval reader", err)
@@ -112,7 +108,13 @@ func TestOperatorRequestWaitTimingMigration(t *testing.T) {
 	if err := CheckRuntimeRole(ctx, runtime); err != nil {
 		t.Fatal("verify repaired runtime grants", err)
 	}
-	checkTotal(t, order, request, workspace, issuer, operator, incarnation(operator), &want)
+	checkTotal(t, order, request, workspace, issuer, operator, waitTimingMembershipIncarnation(t, owner, issuer, operator), &want)
+}
+
+func seedWaitTimingMembers(t *testing.T, owner *pgxpool.Pool, issuer, operator, customer, workspace string) {
+	t.Helper()
+	fixtureExec(t, owner, `INSERT INTO portal_memberships(issuer,subject,client_id,role)
+ VALUES($1,$2,'devantler-tech','operator'),($1,$3,$4,'client')`, issuer, operator, customer, workspace)
 }
 
 func waitTimingMembershipIncarnation(t *testing.T, owner *pgxpool.Pool, issuer, subject string) string {
