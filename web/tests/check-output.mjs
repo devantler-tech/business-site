@@ -8,6 +8,7 @@ import { readerText } from "../../scripts/reader-text.mjs";
 import { coachPageFrom, isVisible, launchOffered, netPricesFrom, serviceAnswersFrom, websiteCheckFrom } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 import { checkServiceEnquiry, hostingEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
+import { checkNotFoundOutput } from "./check-not-found-output.mjs";
 
 /** @param {import("parse5").DefaultTreeAdapterTypes.Element} element @param {string} name */
 const attributeOf = (element, name) => element.attrs.find(value => value.name === name)?.value;
@@ -24,15 +25,7 @@ const githubHost = new URL(githubOrganizationProfile).hostname;
 const founderLinkedInProfile = "https://www.linkedin.com/in/nikolai-emil-damm-14a786150/";
 /** @type {{ addons: { id: string, price: number }[] }} What the portal sells, and for how much. */
 const { addons: soldAddons } = JSON.parse(await readFile(new URL("../../server/internal/identity/offerings.json", import.meta.url), "utf8"));
-const danishNotFound = await readOutputPage("da/404.html", enabled, "missing Danish error document");
-if (danishNotFound !== null) {
-  assert.match(danishNotFound, /<html lang="da">/);
-  assert.match(danishNotFound, /<meta name="robots" content="noindex">/);
-  assert.match(danishNotFound, /<meta name="description" content="[^"]+">/);
-  assert.match(danishNotFound, /<h1>Siden blev ikke fundet<\/h1>/);
-  assert.deepEqual([...danishNotFound.matchAll(/<a href="([^"]+)"/g)].map(([, href]) => href), ["/da/", "/"]);
-  assert.doesNotMatch(danishNotFound, /<script\b|http-equiv="refresh"/i);
-}
+await checkNotFoundOutput(root, enabled, { websites: websiteOffer, "web-apps": webAppOffer, integrations: integrationOffer });
 const pages = [
   ["index.html", "en", "I build websites"],
   ["da/index.html", "da", "Jeg bygger hjemmesider"],

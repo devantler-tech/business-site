@@ -2,7 +2,7 @@ import { defineConfig, loadEnv } from 'vite'
 import { sveltekit } from '@sveltejs/kit/vite'
 import adapter from '@sveltejs/adapter-static'
 import { enhancedImages } from '@sveltejs/enhanced-img'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { capturePublicArtifact } from '../scripts/public-build.mjs'
@@ -12,6 +12,7 @@ import { readingPaths, readReadingReference } from '../src/data/journal-reading.
 import { readJournalFeedReference } from '../src/data/journal-feed-reference.mjs'
 import { readPublicDiscoveryReference } from '../src/data/public-discovery-reference.mjs'
 import { writeDiscovery } from './discovery.mjs'
+import { writeNotFoundPages } from './not-found.ts'
 
 interface JournalAsset { filename: string, source: string }
 
@@ -83,8 +84,7 @@ export default defineConfig(({ mode }) => ({
           }
           await adapter().adapt(builder)
           writeDiscovery('build')
-          writeFileSync('build/404.html', readFileSync(new URL('./not-found.html', import.meta.url)))
-          writeFileSync('build/da/404.html', readFileSync(new URL('./not-found.da.html', import.meta.url)))
+          writeNotFoundPages('build')
           capturePublicArtifact('build', '../.generated/selected-public-artifact.json', process.env.SVELTE_PUBLIC_BUILD_NONCE)
         }
       },

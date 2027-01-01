@@ -8,7 +8,7 @@
     "server/go.sum",
     "src/data/github-stars.json"
   ],
-  "words": ["deepmerge", "releaserc"],
+  "words": ["deepmerge", "releaserc", "vite"],
   "overrides": [
     {
       "filename": ".github/workflows/ci.yaml",
