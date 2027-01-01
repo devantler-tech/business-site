@@ -1,11 +1,14 @@
 // cspell:words speciale
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
+import { parse, serialize } from "parse5";
+import { readerText } from "../../scripts/reader-text.mjs";
+import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 import catalogue from "../../src/data/public-products.json" with { type: "json" };
 import { publicStarSnapshot, selectPublicTools } from "../../src/data/public-products.ts";
 
 const enabled = outputEnabled(process.argv[2]);
+const inquiryAddress = "ned@devantler.tech";
 // KSail is the main product and leads the page. The other tools follow their stars.
 const ranked = selectPublicTools(catalogue, publicStarSnapshot);
 const expected = [...ranked.filter(({ repository }) => repository === "ksail"), ...ranked.filter(({ repository }) => repository !== "ksail")];
@@ -53,11 +56,11 @@ for (const locale of ["en", "da"]) {
     : "Hjemmeside på Fyn";
   const inquirySubject = locale === "da" ? danishCaseInquiry : "Website enquiry (AS - Coaching, vaner og ro)";
   assert.equal(html.includes('id="as-coaching-og-vaner"'), caseStudyPreview, "the case study has a shareable heading destination only in the preview");
-  assert.equal(html.includes(`href="mailto:ned@devantler.tech?subject=${encodeURIComponent(inquirySubject)}"`), caseStudyPreview, "the preview has the localized inquiry link");
+  assert.equal(html.includes(`href="mailto:${inquiryAddress}?subject=${encodeURIComponent(inquirySubject)}"`), caseStudyPreview, "the preview has the localized inquiry link");
   const integrationPreview = process.env.FEATURE_BOOKKEEPER_CASE_STUDY === "true" && process.env.FEATURE_COMPANY_IDENTITY === "true";
   const integration = html.match(/<article\b[^>]*\bid="bookkeeper-integration"[^>]*>([\s\S]*?)<\/article>/)?.[1];
   const integrationSubject = locale === "da" ? "Integrationsprojekt via Bookkeeper" : "Integration enquiry from Bookkeeper";
-  const integrationMail = `mailto:ned@devantler.tech?subject=${encodeURIComponent(integrationSubject)}`;
+  const integrationMail = `mailto:${inquiryAddress}?subject=${encodeURIComponent(integrationSubject)}`;
   assert.equal(Boolean(integration), integrationPreview, "the integration case follows its own release flag");
   assert.equal(html.includes(integrationMail), integrationPreview, "the integration inquiry follows the same flag as the case");
   if (integration) {
@@ -65,7 +68,7 @@ for (const locale of ["en", "da"]) {
     const inquiryLink = integration.match(/href="(mailto:[^"]+)"/)?.[1];
     assert.ok(inquiryLink, "the integration case contains an inquiry link");
     const inquiry = new URL(inquiryLink.replaceAll("&amp;", "&"));
-    assert.equal(inquiry.pathname, "ned@devantler.tech");
+    assert.equal(inquiry.pathname, inquiryAddress);
     assert.equal(inquiry.searchParams.get("subject"), integrationSubject);
     assert.deepEqual(inquiry.searchParams.get("body")?.split("\r\n\r\n"), locale === "da" ? [
       "Hvad vil du gerne automatisere?", "Hvilke systemer drejer det sig om?", "Hvornår skal det være klar? (Valgfrit)",
@@ -85,9 +88,22 @@ for (const locale of ["en", "da"]) {
     const inquiryLink = workshop.match(/href="(mailto:[^"]+)"/)?.[1];
     assert.ok(inquiryLink);
     const inquiry = new URL(inquiryLink.replaceAll("&amp;", "&"));
-    assert.equal(inquiry.pathname, "ned@devantler.tech");
+    assert.equal(inquiry.pathname, inquiryAddress);
     assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Webapp – arrangement" : "Web app project – event app");
     assert.ok(inquiry.searchParams.get("body"));
+  }
+  const document = parse(html);
+  const featuredWork = elementsIn(document, "section").find(section => section.attrs.some(({ name, value }) => name === "aria-labelledby" && value === "family-title"));
+  assert.ok(featuredWork, "Projects has a featured work section");
+  const contacts = elementsIn(document, "p").filter(paragraph => paragraph.attrs.some(({ name }) => name === "data-project-inquiry-contact"));
+  const expectedContacts = caseStudyPreview || integrationPreview || workshopEnabled ? 1 : 0;
+  assert.equal(contacts.length, expectedContacts, "the case inquiries share one email fallback when released");
+  assert.equal(readerText(serialize(featuredWork)).split(inquiryAddress).length - 1, expectedContacts, "featured work shows the shared inquiry address once when it is needed");
+  if (expectedContacts) {
+    const [contact] = contacts;
+    assert.ok(elementsIn(featuredWork, "p").includes(contact), "the email fallback belongs to featured work");
+    assert.ok(contact.childNodes.some(node => "value" in node && node.value.includes(inquiryAddress)), "the fallback address is plain text");
+    assert.ok(!contact.attrs.some(({ name, value }) => name === "hidden" || (name === "aria-hidden" && value === "true")), "the fallback is visible");
   }
   for (const [id, shown] of [["as-coaching-og-vaner", caseStudyPreview], ["bookkeeper-integration", Boolean(integration)], ["workshop-web-app", Boolean(workshop)]]) {
     assert.equal(new RegExp(`<article\\b[^>]*id="${id}"[^>]*data-case`).test(html), shown, `switching language keeps ${id} open`);

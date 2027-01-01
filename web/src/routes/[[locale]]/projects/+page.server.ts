@@ -6,7 +6,7 @@ import { clientProducts } from '../../../../../src/components/business/client-pr
 import { bookkeeperCase, coachingCase, coachingCaseId, professionalWork } from '../../../../../src/components/business/professional-work'
 import { workshopCase } from '../../../../../src/components/business/workshop-case'
 import type { Service } from '../../../../../src/components/business/service-navigation'
-import { portfolioText, ksailStories, legacyAnchors } from '../../../../../src/components/business/portfolio-content'
+import { portfolioText, projectInquiryFallback, ksailStories, legacyAnchors } from '../../../../../src/components/business/portfolio-content'
 import catalogue from '../../../../../src/data/public-products.json'
 import { publicStarSnapshot, publicProducts, selectPublicTools } from '../../../../../src/data/public-products.ts'
 
@@ -55,6 +55,7 @@ export const load = (({ params }) => {
       ? { label: sponsor, url: 'https://github.com/sponsors/devantler-tech' }
       : null,
     contact: s.contact,
+    inquiryFallback: projectInquiryFallback[locale](business.inquiryUrl.replace('mailto:', '')),
     labels: { productVisit: t.productVisit, journal: t.journal },
     work: professionalWork[locale],
     caseStudy: business.coachingCaseEnabled
