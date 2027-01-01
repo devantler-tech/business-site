@@ -254,14 +254,29 @@ func (b *browser) confirmRepositories(ctx context.Context, p Principal, visit re
 	if account != visit.Account {
 		return nil, repositoryUnconfirmed
 	}
-	choices, err := b.foundation.repositories.Choices(ctx, query.Get("code"), account, installation)
-	if err != nil {
-		return nil, repositoryUnconfirmed
+	type answer struct {
+		choices []repository.Choice
+		err     error
 	}
-	if len(choices) == 0 {
-		return nil, repositoryNoneToChoose
+	// An authorization that GitHub has made is always handed back, and that may outlast the
+	// person's wait.
+	answers := make(chan answer, 1)
+	go func() {
+		choices, err := b.foundation.repositories.Choices(ctx, query.Get("code"), account, installation)
+		answers <- answer{choices, err}
+	}()
+	select {
+	case got := <-answers:
+		if got.err != nil {
+			return nil, repositoryUnconfirmed
+		}
+		if len(got.choices) == 0 {
+			return nil, repositoryNoneToChoose
+		}
+		return got.choices, ""
+	case <-ctx.Done():
+		return nil, repositoryNoAnswer
 	}
-	return choices, ""
 }
 
 // stillSignedIn runs after every wait for another service, because the person may have signed out
