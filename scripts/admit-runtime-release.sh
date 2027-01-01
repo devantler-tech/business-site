@@ -53,9 +53,15 @@ schedule)
     fail 'automatic release disabled or paused'
   positive_id "${EXPECTED_CI_RUN_ID:-}" || fail 'scheduled CI identity'
   read_json 'git/ref/heads/main' "$work/main.json"
-  jq -e --arg source "$source" '
-    .ref=="refs/heads/main" and .object.type=="commit" and .object.sha==$source
-  ' "$work/main.json" >/dev/null || fail 'scheduled source is no longer main'
+  tip="$(jq -er 'select(.ref=="refs/heads/main" and .object.type=="commit") | .object.sha |
+    select(test("^[0-9a-f]{40}$"))' "$work/main.json")" || fail 'main reference'
+  # The selector may have waited for this commit's CI while main moved on.
+  if [[ "$tip" != "$source" ]]; then
+    read_json "compare/$source...$tip" "$work/compare.json"
+    jq -e --arg source "$source" '
+      .status=="ahead" and .merge_base_commit.sha==$source
+    ' "$work/compare.json" >/dev/null || fail 'scheduled source is no longer on main'
+  fi
   ;;
 workflow_dispatch)
   [[ "${GITHUB_REF:-}" == refs/heads/main ]] || fail 'manual main context'

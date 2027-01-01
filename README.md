@@ -65,8 +65,8 @@ On a push to `main`, CI can reuse both images checked by the merge queue for the
 same commit and workflow. Missing evidence or a repeated queue run means full testing.
 Main exercises both images again and publishes and signs the production image. With
 `RUNTIME_AUTO_RELEASE_ENABLED=true`, the [automatic release](.github/workflows/auto-release-runtime.yaml)
-looks for a new `feat` or `fix` every ten minutes and needs a successful run of main CI.
-Once admitted, the checked commit can ship even if another change merges.
+looks for a new `feat` or `fix` every ten minutes and waits up to 15 minutes for the commit's main CI.
+It stays with that commit, so it can ship even if another change merges.
 The [publisher](.github/workflows/publish-runtime.yaml)
 verifies the image and hands it to the platform. Server and portal changes get a signed-in
 check against that version.

@@ -21,7 +21,7 @@ jobs:
       vars.RUNTIME_AUTO_RELEASE_ENABLED == 'true' && vars.RUNTIME_PUBLICATION_ENABLED == 'true' &&
       (vars.RUNTIME_RELEASE_PAUSED == '' || vars.RUNTIME_RELEASE_PAUSED == 'false')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20 # up to 15 of them wait for main CI
     permissions:
       contents: read
       actions: read

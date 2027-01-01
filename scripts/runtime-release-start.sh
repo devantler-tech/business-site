@@ -109,6 +109,30 @@ check_production_lane() {
   echo 'Production lane is clear.'
 }
 
+# Main may move on, but it must still contain the commit this run started on.
+require_on_main() {
+  local main
+  main="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)"
+  [[ "$main" != "$GITHUB_SHA" ]] || return 0
+  # Only an already admitted automatic release, or one that waited for its own
+  # CI, may finish across a fast-forward. A queued schedule may be stale.
+  [[ "$1" == may-have-moved && "$GITHUB_EVENT_NAME" == schedule && "$main" =~ ^[0-9a-f]{40}$ ]] ||
+    defer 'main moved'
+  gh api "repos/$repo/compare/$GITHUB_SHA...$main" |
+    jq -e --arg sha "$GITHUB_SHA" '.status=="ahead" and .merge_base_commit.sha==$sha' >/dev/null ||
+    defer 'main no longer contains the admitted commit'
+}
+
+# Releases and the publisher share one queue. A run that only waits for CI must
+# never hold up a version that is ready, or a person who starts a release.
+give_way() {
+  gh api "repos/$repo/actions/runs?status=pending&per_page=100" | jq -se '
+    length==1 and (.[0] | (.workflow_runs|type)=="array" and .total_count==(.workflow_runs|length) and
+      all(.workflow_runs[]; .path!=".github/workflows/publish-runtime.yaml" and
+        .path!=".github/workflows/release-runtime.yaml"))' >/dev/null ||
+    defer 'another release step is waiting for its turn'
+}
+
 case "$GITHUB_EVENT_NAME/$1" in
 schedule/select | schedule/confirm)
   [[ "${RUNTIME_AUTO_RELEASE_ENABLED:-}" == true && "${RUNTIME_RELEASE_PAUSED:-false}" == false &&
@@ -120,16 +144,7 @@ workflow_dispatch/lane | workflow_dispatch/confirm)
 *) exit 1 ;;
 esac
 
-# A queued schedule may already be stale.
-main="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)"
-if [[ "$main" != "$GITHUB_SHA" ]]; then
-  # Only an already admitted automatic release may finish across a fast-forward.
-  [[ "$1" == confirm && "$GITHUB_EVENT_NAME" == schedule && "$main" =~ ^[0-9a-f]{40}$ ]] ||
-    defer 'main moved'
-  gh api "repos/$repo/compare/$GITHUB_SHA...$main" |
-    jq -e --arg sha "$GITHUB_SHA" '.status=="ahead" and .merge_base_commit.sha==$sha' >/dev/null ||
-    defer 'main no longer contains the admitted commit'
-fi
+if [[ "$1" == confirm ]]; then require_on_main may-have-moved; else require_on_main must-be-newest; fi
 
 if [[ "$1" == lane ]]; then
   check_production_lane
@@ -159,9 +174,21 @@ grep -E '^(feat|fix)(\([^)]+\))?!?: .+' <<<"$subjects" >/dev/null || defer 'no n
 # Never filter for success on the server. An older success cannot stand in for
 # a failed or cancelled run. Admission independently checks this numeric hint.
 path="actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1"
-run="$(gh api "repos/$repo/$path" | jq -r '
-  .workflow_runs[0] | select(.status=="completed" and .conclusion=="success") | .id')"
-[[ -n "$run" ]] || defer 'waiting for successful main CI'
+# Every merge starts a new CI run. Starting over with each of them would keep a
+# tested version from visitors, so stay with this commit for up to 15 minutes.
+for ((poll = 0; ; poll++)); do
+  run="$(gh api "repos/$repo/$path" | jq -r '
+    .workflow_runs[0] |
+    if .==null or .status!="completed" then "running"
+    elif .conclusion=="success" then .id
+    else "failed" end')"
+  [[ "$run" == running ]] || break
+  ((poll < 30)) || defer 'main CI takes too long'
+  give_way
+  sleep 30
+done
+[[ "$run" != failed ]] || defer 'main CI did not pass'
 [[ "$run" =~ ^[1-9][0-9]{0,14}$ ]]
+((poll == 0)) || require_on_main may-have-moved
 check_production_lane "$run"
 echo "ci-run-id=$run" >>"$GITHUB_OUTPUT"
