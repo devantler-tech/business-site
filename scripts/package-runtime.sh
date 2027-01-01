@@ -108,7 +108,9 @@ build_later() {
   local picture_caches=(node_modules/.cache/content-images web/node_modules/.cache/imagetools)
   mkdir "$copy"
   mkdir -p "${picture_caches[@]}"
-  tar -cf - --exclude=./.git --exclude="./$output" "${picture_caches[@]/#/--exclude=./}" . | tar -xf - -C "$copy"
+  # Each worker creates fresh output. The first build's files are already in the package.
+  tar -cf - --exclude=./.git --exclude="./$output" --exclude=./dist --exclude=./web/build \
+    "${picture_caches[@]/#/--exclude=./}" . | tar -xf - -C "$copy"
   for picture_cache in "${picture_caches[@]}"; do
     mkdir -p "$copy/$(dirname "$picture_cache")"
     ln -s "$PWD/$picture_cache" "$copy/$picture_cache"
