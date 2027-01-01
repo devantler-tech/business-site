@@ -204,7 +204,7 @@ export function validateTenantPackage(input) {
     schedule: "17 3 * * *", failed: 3, component: "retention-purge", container: "purge", option: "--retention-purge",
   }));
   assert.deepEqual(named("CronJob", "business-site-weekly-numbers"), daily("business-site-weekly-numbers", {
-    schedule: "17 4 * * *", failed: 1, component: "weekly-numbers", container: "report", option: "--weekly-numbers",
+    schedule: "17 4,10,16,22 * * *", failed: 1, component: "weekly-numbers", container: "report", option: "--weekly-numbers",
     pull: { imagePullPolicy: "Always" },
   }));
   // Keep the sign-in check independent of both the serving and purge identities.
