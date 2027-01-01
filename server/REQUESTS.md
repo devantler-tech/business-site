@@ -312,9 +312,10 @@ enable the display for the pilot and return to the previous wording by turning t
 If DNS reports that the domain does not exist or has no A or AAAA records, the check counts as a
 failure. It still takes two failures in a row to alert the operator.
 
-If no website answers in a run, the check asks for `https://devantler.tech/`. Without an answer from
-it either, the fault may be our own connection: every website that failed shows *Not checked*, nobody
-is alerted, and the portal's log warns that the website checks did not finish. One address that we
+When a website fails before any other has answered in the same run, the check asks for
+`https://devantler.tech/`. Without an answer from it either, the fault may be our own connection: the
+website shows *Not checked*, nobody is alerted, and the portal's log warns that the website checks
+did not finish. One address that we
 block ourselves still counts as a website that is down. If a new one fails from the start, look at the
 Platform network policy first.
 

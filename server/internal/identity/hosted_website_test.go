@@ -337,8 +337,8 @@ func TestHostedWebsiteAlertWaitsWhileChecksAreOff(t *testing.T) {
 	assertOperatorSubjects(t, m, websiteDownSubject, websiteUpSubject, websiteDownSubject)
 }
 
-// When nothing answers, not even our own website, the fault may be our connection. Then no
-// customer's website counts as down, and an outage that is already known stays open.
+// When neither the website nor our own answers, the fault may be our connection. Then the website
+// does not count as down, and an outage that is already known stays open.
 func TestHostedWebsiteFaultOfOurOwnConnection(t *testing.T) {
 	b, customer, _ := hostedWebsiteFixture(t)
 	saveWebsite(t, b, fixtureWebsite, http.StatusSeeOther)
@@ -362,7 +362,7 @@ func TestHostedWebsiteFaultOfOurOwnConnection(t *testing.T) {
 	}
 	for _, own := range []websitecheck.Result{websitecheck.Failed, websitecheck.Unchecked, websitecheck.Failed} {
 		if err := run(own); err == nil {
-			t.Error("the log does not say that nothing answers")
+			t.Error("the log does not say that our own website is silent")
 		}
 		if result, down := state(); result != "unchecked" || down {
 			t.Fatalf("our own fault counted against the website: %s, down %v", result, down)
@@ -384,7 +384,7 @@ func TestHostedWebsiteFaultOfOurOwnConnection(t *testing.T) {
 		t.Fatalf("a real outage gave %s, down %v", result, down)
 	}
 	if err := run(websitecheck.Failed); err == nil {
-		t.Error("the log does not say that nothing answers")
+		t.Error("the log does not say that our own website is silent")
 	}
 	if result, down := state(); result != "unchecked" || !down {
 		t.Fatalf("our own fault closed a known outage: %s, down %v", result, down)
@@ -404,6 +404,39 @@ func TestHostedWebsiteRunThatStopsEarlyIsReported(t *testing.T) {
 		return websitecheck.Unchecked
 	}); err == nil {
 		t.Error("an unfinished run looks like a finished one")
+	}
+}
+
+// A run that ends at a slow website keeps the failures it has already seen. The next run then
+// goes on with the websites that it did not reach.
+func TestHostedWebsiteFailureIsKeptWhenTheRunEnds(t *testing.T) {
+	b, _, _ := hostedWebsiteFixture(t)
+	saveWebsite(t, b, fixtureWebsite, http.StatusSeeOther)
+	const second = "BBBBBBBBBBBBBBBBBBBBBBBBBB"
+	q := &queueFixture{browserFixture: b, owner: migrationDB(t), operator: authenticateExistingMember(t, b, "website-operator")}
+	q.project(t, second, "private-client-key", time.Now())
+	fixtureExec(t, q.owner, `INSERT INTO portal_hosted_websites(request_id,client_id,address)
+ SELECT id,client_id,'https://store.example.org/' FROM portal_requests WHERE id=$1`, second)
+	run, stop := context.WithCancel(t.Context())
+	defer stop()
+	asked := 0
+	if err := b.svc.checkHostedWebsites(run, func(_ context.Context, address string) websitecheck.Result {
+		if address == ownWebsite {
+			return websitecheck.Answered
+		}
+		if asked++; asked == 2 {
+			stop()
+		}
+		return websitecheck.Failed
+	}); err == nil || asked != 2 {
+		t.Fatalf("the run did not end at the second website: %v after %d", err, asked)
+	}
+	var kept int
+	if err := b.pool.QueryRow(t.Context(), `SELECT count(*) FROM portal_hosted_websites WHERE result='failed' AND checked_at IS NOT NULL`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if kept != 1 {
+		t.Fatalf("the run kept %d failures, want the one it saw before it ended", kept)
 	}
 }
 
