@@ -435,7 +435,7 @@ falls on another day. A `draft: true` post is never built. The post's text is pu
 repository from the day it is pushed. Leave `visibleFrom` in place afterwards: a
 build made after the time simply includes the post. The front page's availability line follows
 `openForProjectsFrom` in `src/data/schedule.mjs` in the same way, and the introductory offer leaves
-the prices and answers at `launchOfferEnds`. The free website check appears at `websiteCheckFrom`, the page for coaches and therapists at `coachPageFrom`, and the answers about cost on the pages about web apps and integrations at `serviceAnswersFrom`. The terms keep it, because they state its last day and
+the prices and answers at `launchOfferEnds`. The free website check appears at `websiteCheckFrom`, the page for coaches and therapists at `coachPageFrom`, the answers about cost on the pages about web apps and integrations at `serviceAnswersFrom`, and the prices without VAT at `netPricesFrom`. The terms keep it, because they state its last day and
 orders placed before then still count. To see a later version locally, build with `PUBLIC_SITE_AT` set to a time.
 
 Before CI accepts the package, it checks every post that is still hidden. No page, file name, feed or

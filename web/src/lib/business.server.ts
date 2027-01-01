@@ -4,13 +4,15 @@ import { companyFacts } from '../../../src/components/business/company-copy'
 import {
   createBusinessCopy,
   guideOffers,
+  launchSetupOf,
   linkedInUrl,
+  netPrice,
   vatPriceMarker // betterleaks:allow -- a price label, read as a LinkedIn ID beside linkedInUrl
 } from '../../../src/components/business/business-copy'
 import { createClientCopy } from '../../../src/components/business/client-copy'
 import type { Service } from '../../../src/components/business/service-navigation'
 import { createSupportingCopy } from '../../../src/components/business/supporting-copy'
-import { launchOffered } from '../../../src/data/schedule.mjs'
+import { isVisible, launchOffered, netPricesFrom } from '../../../src/data/schedule.mjs'
 
 const company = companyFacts()
 const copy = createBusinessCopy(FEATURE_COMPANY_IDENTITY, FEATURE_OFFER_COPY)
@@ -34,6 +36,12 @@ export const business = {
   supporting: createSupportingCopy(FEATURE_OFFER_COPY),
   offers: guideOffers(),
   vatMarker: (locale: 'en' | 'da') => vatPriceMarker(locale),
+  /** What an offer's prices are without VAT, or nothing before their time. */
+  netPrices: (locale: 'en' | 'da', { setup, monthly }: { setup: number, monthly: number }) => !isVisible(netPricesFrom) ? null : {
+    setup: netPrice(locale, setup),
+    launch: netPrice(locale, launchSetupOf(setup)),
+    monthly: netPrice(locale, monthly, copy[locale].perMonth)
+  },
   launchOffered: launchOffered(),
   normalPriceLabel: (locale: 'en' | 'da') => !launchOffered() ? copy[locale].fixedPriceLabel : FEATURE_PROJECT_PRICE_CLARITY ? copy[locale].regularPriceLabel : copy[locale].normalLabel,
   launchNote: (locale: 'en' | 'da') => FEATURE_PROJECT_PRICE_CLARITY ? `${copy[locale].noHostingPriceNote} ${copy[locale].launchNote}` : copy[locale].launchNote

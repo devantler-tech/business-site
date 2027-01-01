@@ -21,13 +21,16 @@ export interface PublishedPrice {
   hostingExcluded: string
   hostingBasis?: string
   launchNote: string
+  /** The same prices without VAT, once they are shown. */
+  net: ReturnType<typeof business.netPrices>
 }
 
 /** Everything an offer page says about price and scope, read from the same offer as its homepage card. */
 export function publishedOfferOf (locale: 'en' | 'da', id: 'website' | 'app' | 'service', page?: ServicePage) {
   const t = business.copy[locale]
   const index = business.offers.findIndex(offer => offer.id === id)
-  const { setup, monthly } = business.offers[index]
+  const offer = business.offers[index]
+  const { setup, monthly } = offer
   const { includes, boundary } = t.offerCopy[index]
   const launch = launchSetupOf(setup)
   const price: PublishedPrice = {
@@ -42,7 +45,8 @@ export function publishedOfferOf (locale: 'en' | 'da', id: 'website' | 'app' | '
     hosting: `${formatDkk(locale, monthly)} ${t.perMonth}`,
     hostingExcluded: t.hostingExcluded,
     ...(FEATURE_OFFER_COPY && { hostingBasis: paceHostingCopy[locale].basis }),
-    launchNote: business.launchNote(locale)
+    launchNote: business.launchNote(locale),
+    net: business.netPrices(locale, offer)
   }
   return {
     includes,
