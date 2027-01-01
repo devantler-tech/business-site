@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words cifre nummer postnummer otte virksomhedens momsnummeret
+// cspell:words almindelig cifre feltets formularen Genindlæs grænse momsnummeret nummer otte postnummer virksomhedens
 
 import (
 	"html"
@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	xhtml "golang.org/x/net/html"
 )
 
 // TestContactNamesTheFieldToCorrect: a refused form says which field is wrong and what
@@ -69,4 +71,77 @@ func TestContactNamesTheFieldToCorrect(t *testing.T) {
 			t.Error("not every missing field is named")
 		}
 	})
+}
+
+func TestContactBasicCorrectionsOnRejectedPost(t *testing.T) {
+	const (
+		path          = "/portal/contact"
+		storedName    = "Stored Name"
+		storedEmail   = "stored@example.invalid"
+		storedCompany = "Stored Company"
+		draftStreet   = "Draft <Street> 1"
+	)
+	b := browserFixtureWithContact(t, storedName, storedEmail, storedCompany)
+	draft := func(lang string) url.Values {
+		form := contactForm(b.csrf(path), "1", "", "bad", strings.Repeat("C", 161))
+		for key, value := range map[string]string{"lang": lang, "country": "DK", "cvr": "", "street": draftStreet, "zip": "1000", "city": "Testby"} {
+			form.Set(key, value)
+		}
+		return form
+	}
+	want := []contactFieldError{
+		{"contact-name", "Enter your name.", "Skriv dit navn."},
+		{"contact-email", "Enter a valid email address, for example name@example.com.", "Skriv en gyldig e-mailadresse, for eksempel navn@example.com."},
+		{"contact-company", "Use plain text within the field's limit.", "Brug almindelig tekst inden for feltets grænse."},
+	}
+	for _, trial := range []struct{ lang, conflict string }{
+		{"en", "Your profile has changed since this form was opened. Reload your contact details before saving again."},
+		{"da", "Din profil er ændret, siden formularen blev åbnet. Genindlæs dine kontaktoplysninger, før du gemmer igen."},
+	} {
+		t.Run(trial.lang, func(t *testing.T) {
+			status, body, _ := b.request(http.MethodPost, path, draft(trial.lang), b.site.URL)
+			if status != http.StatusBadRequest {
+				t.Fatalf("rejected edit returned %d, want %d", status, http.StatusBadRequest)
+			}
+			doc, err := xhtml.Parse(strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids := checkContactCorrections(t, doc, trial.lang, "contact-name", want)
+			for id, value := range map[string]string{"contact-name": "", "contact-email": "bad", "contact-company": storedCompany, "contact-street": draftStreet} {
+				if field := ids[id]; field == nil || linkAttribute(field, "value") != value {
+					t.Errorf("rejected edit did not render the expected value for %s", id)
+				}
+			}
+			stale := draft(trial.lang)
+			stale.Set("revision", "0")
+			status, body, _ = b.request(http.MethodPost, path, stale, b.site.URL)
+			if status != http.StatusConflict || !strings.Contains(body, trial.conflict) ||
+				!strings.Contains(body, `name="revision" value="1"`) || strings.Contains(body, `id="contact-errors"`) {
+				t.Fatalf("stale edit returned %d without the expected conflict recovery", status)
+			}
+			for _, value := range []string{storedName, storedEmail, storedCompany} {
+				if !strings.Contains(body, `value="`+value+`"`) {
+					t.Errorf("conflict did not reload %q", value)
+				}
+			}
+		})
+	}
+	var unchanged bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT revision=1 AND name=$1 AND email=$2 AND company=$3 AND street='' FROM portal_contacts WHERE client_id='client-a'`,
+		storedName, storedEmail, storedCompany).Scan(&unchanged); err != nil || !unchanged {
+		t.Fatal("rejected edit changed stored contact details", err)
+	}
+	form := draft("en")
+	form.Set("name", "Corrected Name")
+	form.Set("email", "corrected@example.invalid")
+	form.Set("company", "")
+	if status, _, _ := b.request(http.MethodPost, path, form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("corrected edit returned %d, want %d", status, http.StatusSeeOther)
+	}
+	var saved bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT revision=2 AND name=$1 AND email=$2 AND company='' AND street=$3 FROM portal_contacts WHERE client_id='client-a'`,
+		form.Get("name"), form.Get("email"), draftStreet).Scan(&saved); err != nil || !saved {
+		t.Fatal("corrected edit did not save the contact details", err)
+	}
 }

@@ -16,7 +16,15 @@ import (
 	"github.com/justinas/nosurf"
 )
 
-var errContactConflict = errors.New("contact changed")
+var (
+	errContactConflict = errors.New("contact changed")
+	errContactDetails  = errors.New("invalid contact details")
+)
+
+const (
+	contactNameLimit    = 120
+	contactCompanyLimit = 160
+)
 
 // contactData is private display data, never identity or execution authority.
 type contactData struct {
@@ -62,9 +70,9 @@ func parseContact(r *http.Request) (contactData, error) {
 			return contactData{}, ErrDenied
 		}
 	}
-	d := contactData{Name: r.PostForm.Get("name"), Email: submittedEmail(r.PostForm), Company: r.PostForm.Get("company")}
-	if !contactText(d.Name, 120, true) || !contactText(d.Company, 160, false) || !contactEmail(d.Email) {
-		return contactData{}, ErrDenied
+	d := contactInput(r.PostForm)
+	if len(contactDetailsErrors(d)) > 0 {
+		return contactData{}, errContactDetails
 	}
 	d.Name = strings.TrimSpace(d.Name)
 	d.Company = strings.TrimSpace(d.Company)
@@ -240,7 +248,7 @@ func recoverContact(r *http.Request, current contactData) (contactData, bool) {
 		key string
 		max int
 		to  *string
-	}{{"name", 120, &current.Name}, {"email", 254, &current.Email}, {"company", 160, &current.Company},
+	}{{"name", contactNameLimit, &current.Name}, {"email", 254, &current.Email}, {"company", contactCompanyLimit, &current.Company},
 		{"country", 5, &current.Billing.Country}, {"cvr", 16, &current.Billing.CVR}, {"vat_number", 20, &current.Billing.VATNumber}, {"street", 160, &current.Billing.Street},
 		{"zip", 16, &current.Billing.Zip}, {"city", 80, &current.Billing.City}, {"invoice_email", 254, &current.InvoiceEmail}} {
 		if values := r.PostForm[field.key]; len(values) == 1 && contactText(values[0], field.max, false) {
@@ -300,7 +308,7 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case conflict:
 			b.renderContact(w, r, 409, recovered, "conflict", false, authority)
-		case errors.Is(err, errBillingDetails) || !contactEmail(submittedEmail(r.PostForm)):
+		case errors.Is(err, errContactDetails) || errors.Is(err, errBillingDetails):
 			b.renderContact(w, r, 400, recovered, "billing", false, authority)
 		default:
 			b.renderContact(w, r, 400, recovered, "invalid", false, authority)
@@ -333,6 +341,7 @@ type contactPageData struct {
 	Contact                                                                  contactData
 	NameLabel, EmailLabel, CompanyLabel, Save, Pending, FormError, Workspace string
 	FieldErrors                                                              []contactFieldError
+	FocusErrors                                                              bool
 	VerificationEnabled                                                      bool
 	Verify, VerificationHelp                                                 string
 	CheckoutContactURL, CheckoutReturnURL                                    string
@@ -364,6 +373,7 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 	if problem == "billing" {
 		page.FormError = "Your contact details were not saved. Correct this and save again:"
 		page.FieldErrors = contactFieldErrors(r.PostForm)
+		page.FocusErrors = true
 	}
 	if problem == "" && d.Revision > 0 {
 		// The address was saved before the form refused it.
