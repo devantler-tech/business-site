@@ -143,7 +143,8 @@ func TestInvoiceMailRefusesAnInvalidChoice(t *testing.T) {
 func TestInvoicePublicFailure(t *testing.T) {
 	for stage, categories := range map[string][]string{
 		"invoice retrieval": {
-			"call not allowed", "call refused", "file missing", "file moved", "file unreachable", "file refused", "file invalid", "unknown",
+			"call not allowed", "call refused", "file missing", "file moved", "file unreachable",
+			"file redirect limit reached", "file redirect destination refused", "file refused", "file invalid", "unknown",
 		},
 		"mail transport": {
 			"invalid message", "server unreachable", "server refused the session", "server refused the greeting",
@@ -160,7 +161,9 @@ func TestInvoicePublicFailure(t *testing.T) {
 	}
 	for _, fault := range []string{
 		"", "other stage: unknown", "mail transport: file invalid", "invoice retrieval: recipient refused",
-		"invoice retrieval: file invalid\nfictional detail", "mail transport: recipient refused: fictional@example.invalid", "mail transport: unknown ",
+		"invoice retrieval: file invalid\nfictional detail",
+		"invoice retrieval: file redirect destination refused: https://fictional.example.invalid",
+		"mail transport: recipient refused: fictional@example.invalid", "mail transport: unknown ",
 	} {
 		if got := invoicePublicFailure(fault); got != "" {
 			t.Errorf("unrecognized failure %q returned %q", fault, got)
@@ -186,11 +189,13 @@ func wantInvoiceMailFailure(t *testing.T, b *browserFixture, period string, want
 func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
 	// The status page shows the reason in fixed words.
 	for want, err := range map[string]error{
-		"call not allowed":  &stripe.Error{Status: http.StatusForbidden, Code: "fictional_detail"},
-		"call refused":      &stripe.Error{Status: http.StatusNotFound, Code: "fictional_detail"},
-		"file moved":        stripe.FileError("moved"),
-		"recipient refused": mail.Failure("recipient refused"),
-		"unknown":           errors.New("fictional detail"),
+		"call not allowed":                  &stripe.Error{Status: http.StatusForbidden, Code: "fictional_detail"},
+		"call refused":                      &stripe.Error{Status: http.StatusNotFound, Code: "fictional_detail"},
+		"file moved":                        stripe.FileError("moved"),
+		"file redirect limit reached":       stripe.FileError("redirect limit reached"),
+		"file redirect destination refused": stripe.FileError("redirect destination refused"),
+		"recipient refused":                 mail.Failure("recipient refused"),
+		"unknown":                           errors.New("fictional detail"),
 	} {
 		if got := invoiceFault(err); got != want {
 			t.Errorf("%v: %q, want %q", err, got, want)
