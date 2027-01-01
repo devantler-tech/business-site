@@ -7,6 +7,7 @@ import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { parse } from "parse5";
 import company from "../../src/data/company.json" with { type: "json" };
 import { all, attr } from "./markup.mjs";
+import { blockedOfferPaths } from "./offer-crawl-rules.mjs";
 import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
 const origin = "https://devantler.tech";
@@ -15,6 +16,14 @@ const sitemapIndexPath = "/sitemap-index.xml";
 const sitemapPath = "/sitemap-0.xml";
 const imageFormat = /^ghcr\.io\/devantler-tech\/business-site@sha256:[a-f0-9]{64}$/u;
 const runFile = promisify(execFile);
+const offers = Object.entries(serviceEnquiries).flatMap(([service, languages]) =>
+  Object.entries(languages).map(([locale, offer]) => ({
+    path: `/${locale === "da" ? "da/" : ""}${service}/`,
+    service,
+    locale,
+    offer,
+  })),
+);
 
 /** @typedef {{
  *   metadata?: { generation?: number, deletionTimestamp?: string },
@@ -135,11 +144,14 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
   let sitemap;
   let discoveryPath = robotsPath;
   try {
-    const robots = await (await getPublic(robotsPath)).text();
-    assert.ok(robots.split(/\r?\n/u).some(line => {
+    const robots = (await (await getPublic(robotsPath)).text()).split(/\r\n?|\n/u);
+    assert.ok(robots.some(line => {
       const declaration = /^sitemap\s*:\s*(\S+)$/iu.exec(line.split("#", 1)[0].trim());
       return declaration?.[1] === origin + sitemapIndexPath;
     }), "must advertise the public sitemap index");
+    for (const { agent, path } of blockedOfferPaths(robots, offers.map(offer => offer.path))) {
+      failures.push(`${robotsPath} blocks ${path} for ${agent}`);
+    }
 
     discoveryPath = sitemapIndexPath;
     const index = sitemapLocations(await (await getPublic(sitemapIndexPath)).text(), "sitemapindex", "sitemap");
@@ -157,18 +169,15 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
       failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the homepage"}`);
     }
   }
-  for (const [service, languages] of Object.entries(serviceEnquiries)) {
-    for (const [locale, offer] of Object.entries(languages)) {
-      const path = `/${locale === "da" ? "da/" : ""}${service}/`;
-      if (sitemap && !sitemap.has(origin + path)) failures.push(`${path} is missing from the sitemap`);
-      try {
-        const response = await getPublic(path);
-        const html = await response.text();
-        checkSearchMetadata(html, response.headers, path, service);
-        checkServiceEnquiry(html, path, locale, offer);
-      } catch (error) {
-        failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the offer"}`);
-      }
+  for (const { service, locale, offer, path } of offers) {
+    if (sitemap && !sitemap.has(origin + path)) failures.push(`${path} is missing from the sitemap`);
+    try {
+      const response = await getPublic(path);
+      const html = await response.text();
+      checkSearchMetadata(html, response.headers, path, service);
+      checkServiceEnquiry(html, path, locale, offer);
+    } catch (error) {
+      failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the offer"}`);
     }
   }
 

@@ -49,6 +49,8 @@ const pageIndex = new Map<string, string>([
 const robotsURL = `${englishHome}robots.txt`
 const sitemapIndexURL = `${englishHome}sitemap-index.xml`
 const sitemapURL = `${englishHome}sitemap-0.xml`
+const robots = (rules = 'User-agent: *\r\nAllow: /'): string =>
+  `${rules}\r\nSitemap: ${sitemapIndexURL} # public site\r\n`
 const sitemapIndex = (url = sitemapURL): string =>
   `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${url}</loc></sitemap></sitemapindex>`
 const sitemap = (urls = [...pageIndex.keys()]): string =>
@@ -56,7 +58,7 @@ const sitemap = (urls = [...pageIndex.keys()]): string =>
 const pageResponse = (url: string): Response => new Response(pageIndex.get(url))
 function publicResponse (url: string): Response {
   switch (url) {
-    case robotsURL: return new Response(`User-agent: *\r\nSitemap: ${sitemapIndexURL} # public site\r\n`)
+    case robotsURL: return new Response(robots())
     case sitemapIndexURL: return new Response(sitemapIndex())
     case sitemapURL: return new Response(sitemap())
     default: return pageResponse(url)
@@ -76,6 +78,71 @@ void test('checks the public sitemap, both homepages and six service routes for 
   })
   assert.deepEqual(result, { status: 'passed', failures: [] })
   assert.deepEqual(visited, [robotsURL, sitemapIndexURL, sitemapURL, ...pageIndex.keys()])
+})
+
+void test('checks robots.txt crawl rules with a valid offer sitemap', async t => {
+  const cases = [
+    {
+      name: 'blocked offer',
+      rules: 'User-agent: *\nAllow: /\nDisallow: /websites/',
+      failures: ['/robots.txt blocks /websites/ for *']
+    },
+    {
+      name: 'unrelated disallow',
+      rules: 'User-agent: *\nDisallow: /private/',
+      failures: []
+    },
+    {
+      name: 'more specific allow',
+      rules: 'User-agent: *\nAllow: /da/websites/\nDisallow: /da/websites',
+      failures: []
+    },
+    {
+      name: 'encoded unreserved characters and equivalent allow rules',
+      rules: 'User-agent: *\nDisallow: /website%73/\nDisallow: /web-app%73/\nAllow: /web-apps/',
+      failures: ['/robots.txt blocks /websites/ for *']
+    },
+    {
+      name: 'case-insensitive bot groups with wildcard fallback',
+      rules: 'User-agent: *\nDisallow: /websites/\n' +
+        'User-agent: GOOGLEBOT\nDisallow: /da/websites/\n' +
+        'User-agent: BiNgBoT\nDisallow: /web-apps/',
+      failures: [
+        '/robots.txt blocks /websites/ for *',
+        '/robots.txt blocks /da/websites/ for googlebot',
+        '/robots.txt blocks /web-apps/ for bingbot'
+      ]
+    },
+    {
+      name: 'repeated groups combine their rules',
+      rules: 'User-agent: Googlebot\nDisallow: /da/integrations/\n\nUser-agent: googlebot\nDisallow: /web-apps/',
+      failures: ['/robots.txt blocks /da/integrations/ for googlebot', '/robots.txt blocks /web-apps/ for googlebot']
+    },
+    {
+      name: 'wildcard and end-of-path matches',
+      rules: 'User-agent: *\nDisallow: /*/integrations/$\nDisallow: /websites$',
+      failures: ['/robots.txt blocks /da/integrations/ for *']
+    },
+    {
+      name: 'carriage returns delimit both groups and the sitemap declaration',
+      rules: 'User-agent: *\rDisallow: /websites/',
+      ending: '\r',
+      failures: ['/robots.txt blocks /websites/ for *']
+    }
+  ]
+  for (const { name, rules, failures, ending } of cases) {
+    await t.test(name, async () => {
+      const visited: string[] = []
+      const content = ending ? robots(rules).replace(/\r?\n/gu, ending) : robots(rules)
+      const result = await checkLiveServiceEnquiries(expectedImage, deployment, async url => {
+        visited.push(url)
+        return url === robotsURL ? new Response(content) : publicResponse(url)
+      })
+      assert.equal(result.status, failures.length > 0 ? 'failed' : 'passed')
+      assert.deepEqual(result.failures.toSorted(), failures.toSorted())
+      assert.deepEqual(visited, [robotsURL, sitemapIndexURL, sitemapURL, ...pageIndex.keys()])
+    })
+  }
 })
 
 void test('rejects broken sitemap discovery without fetching an unlisted or off-site sitemap', async t => {
