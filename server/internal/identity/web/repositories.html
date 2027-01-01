@@ -116,7 +116,7 @@
   {{if .Starter.File}}
   <p role="status" id="application-file-help">{{.Words "Copy this text into a new file on GitHub at" "Kopiér teksten til en ny fil på GitHub med stien"}} <code>{{.Settings}}</code>.</p>
   <label for="application-file-text">{{.Words "Settings file text" "Indstillingsfilens tekst"}}</label>
-  <textarea id="application-file-text" rows="8" spellcheck="false" readonly aria-describedby="application-file-help">{{.Starter.File}}</textarea>
+  <textarea id="application-file-text" rows="8" spellcheck="false" readonly autofocus aria-describedby="application-file-help">{{.Starter.File}}</textarea>
   {{end}}
 </section>
 {{end}}

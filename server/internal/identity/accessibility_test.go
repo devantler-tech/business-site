@@ -63,7 +63,7 @@ func TestPortalAccessibilityPages(t *testing.T) {
 			}
 			documents = append(documents, document{name + "-" + lang, lang, html.String()})
 		}
-		accessibilityFrames(lang, render)
+		accessibilityFrames(t, lang, render)
 		accessibilityRequests(t, lang, render)
 	}
 	out, err := os.OpenFile(filepath.Join(dir, "portal.json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -78,7 +78,7 @@ func TestPortalAccessibilityPages(t *testing.T) {
 
 type renderDocument func(name, file string, view any)
 
-func accessibilityFrames(lang string, render renderDocument) {
+func accessibilityFrames(t *testing.T, lang string, render renderDocument) {
 	b := new(browser)
 	r := httptest.NewRequest("GET", "/portal/?lang="+lang, nil)
 	r.SetPathValue("id", proposalRequestID)
@@ -118,6 +118,18 @@ func accessibilityFrames(lang string, render renderDocument) {
 		repositories.Problem = problem
 		render("repository-choices"+string(problem), "repositories", repositories)
 	}
+	starterPage := b.repositoriesFrame(r, "fixture")
+	starterPage.Connected = []connectedRepository{{ID: 31, Name: "example/shop"}}
+	starterPage.CanWriteFile = true
+	starterPage.Starter = repositoryStarterForm{
+		Repository: "31", Title: "Example shop", Product: "website", Address: "https://shop.example.test/",
+	}
+	file, err := repositoryStarterFile("example/shop", starterPage.Starter.Title, starterPage.Starter.Product, starterPage.Starter.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	starterPage.Starter.File = file
+	render("repository-application-file", "repositories", starterPage)
 	picker := frame("workspace-picker")
 	picker.Workspaces = []customerWorkspaceChoice{{ID: "first", Name: "Example", Current: true}, {ID: "second", Name: "Example 2", Invited: true}}
 	render("picker", "portal", picker)
