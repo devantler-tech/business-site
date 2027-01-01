@@ -341,7 +341,7 @@ type contactPageData struct {
 	Contact                                                                  contactData
 	NameLabel, EmailLabel, CompanyLabel, Save, Pending, FormError, Workspace string
 	FieldErrors                                                              []contactFieldError
-	FirstInvalidField                                                        string
+	FocusErrors                                                              bool
 	VerificationEnabled                                                      bool
 	Verify, VerificationHelp                                                 string
 	CheckoutContactURL, CheckoutReturnURL                                    string
@@ -373,7 +373,7 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 	if problem == "billing" {
 		page.FormError = "Your contact details were not saved. Correct this and save again:"
 		page.FieldErrors = contactFieldErrors(r.PostForm)
-		page.FirstInvalidField = page.FieldErrors[0].Input
+		page.FocusErrors = true
 	}
 	if problem == "" && d.Revision > 0 {
 		// The address was saved before the form refused it.

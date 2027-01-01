@@ -31,6 +31,11 @@ func (p contactPageData) Correction(input string) string {
 	return ""
 }
 
+// FocusCorrection moves focus only when a submission was refused.
+func (p contactPageData) FocusCorrection(input string) bool {
+	return p.FocusErrors && len(p.FieldErrors) > 0 && p.FieldErrors[0].Input == input
+}
+
 // billingErrors lists what is wrong in the billing part of a contact form, in the order
 // of its fields. The same rules decide whether the form is saved.
 func billingErrors(b billingDetails, company string) []contactFieldError {

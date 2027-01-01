@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words almindelig feltets grænse
+
 import (
 	"net/http"
 	"net/http/httptest"
