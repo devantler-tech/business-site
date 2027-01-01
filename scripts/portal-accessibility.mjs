@@ -5,15 +5,15 @@ export async function checkAccountDeletionKeyboard(page, language) {
     ? ["Slet kundens konto", "Annuller", 320]
     : ["Delete customer account", "Cancel", 1280];
   await page.setViewportSize({ width, height: 800 });
-  const opener = page.locator("[data-customer-account-delete]");
+  const opener = page.locator('[data-customer-account-delete][aria-haspopup="dialog"]');
   const dialog = page.getByRole("dialog", { name: title, exact: true });
+  const closed = page.locator("#customer-account-delete-dialog[hidden]");
   const cancel = dialog.getByRole("button", { name: cancelLabel, exact: true });
   const submit = dialog.getByRole("button", { name: title, exact: true });
   const confirmation = dialog.locator('[name="confirm"]');
   const url = page.url();
-  await opener.focus();
   for (const dismissal of [() => cancel.click(), () => page.keyboard.press("Escape")]) {
-    await page.keyboard.press("Enter");
+    await opener.press("Enter");
     await dialog.waitFor({ state: "visible", timeout: 5000 });
     assert.equal(await cancel.evaluate(button => button === document.activeElement), true, "Cancel receives initial focus");
     assert.equal(await confirmation.inputValue(), "", "each confirmation starts blank");
@@ -21,7 +21,7 @@ export async function checkAccountDeletionKeyboard(page, language) {
     await confirmation.fill("DELETE");
     assert.equal(await submit.isEnabled(), true, "typing DELETE enables the existing action");
     await dismissal();
-    await dialog.waitFor({ state: "hidden", timeout: 5000 });
+    await closed.waitFor({ state: "attached", timeout: 5000 });
     assert.equal(await opener.evaluate(link => link === document.activeElement), true, "closing returns focus to the deletion link");
     assert.equal(page.url(), url, "closing keeps the operator on the account page");
   }

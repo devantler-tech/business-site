@@ -394,6 +394,8 @@ if (accountDeleteLink && typeof accountDeleteDialog?.showModal === 'function') {
   })
   cancel.addEventListener('click', () => accountDeleteDialog.close())
   accountDeleteDialog.addEventListener('close', () => {
+    // The browser may deliver this after the user has reopened the dialog.
+    if (accountDeleteDialog.open) return
     accountDeleteDialog.hidden = true
     resetConfirmation()
     accountDeleteLink.focus()
