@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -245,7 +246,11 @@ func TestASilentGitHubDoesNotHoldThePersonWhoComesBack(t *testing.T) {
 	b, fake := repositoriesFixture(t)
 	silent := make(chan struct{})
 	defer close(silent)
-	fake.confirming = func() { <-silent }
+	// The held calls end with the test, and never both write to the fixture.
+	fake.confirming = func() {
+		<-silent
+		runtime.Goexit()
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	person, visit := Principal{subject: "ada"}, repositoryVisit{Account: 812}
