@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/mail"
+	"github.com/devantler-tech/business-site/server/internal/stripe"
 )
 
 const fixturePDF = "%PDF-1.4 fictional invoice"
@@ -140,6 +141,19 @@ func TestInvoiceMailRefusesAnInvalidChoice(t *testing.T) {
 }
 
 func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
+	// The status page shows the reason in fixed words.
+	for want, err := range map[string]error{
+		"call not allowed":  &stripe.Error{Status: http.StatusForbidden, Code: "fictional_detail"},
+		"call refused":      &stripe.Error{Status: http.StatusNotFound, Code: "fictional_detail"},
+		"file moved":        stripe.FileError("moved"),
+		"recipient refused": mail.Failure("recipient refused"),
+		"unknown":           errors.New("fictional detail"),
+	} {
+		if got := invoiceFault(err); got != want {
+			t.Errorf("%v: %q, want %q", err, got, want)
+		}
+	}
+
 	b, fake := subscribedCardOrder(t)
 	m := mailFixture(t, b)
 	period := renewal(t, b, fake, "in_retry", nextMonth())
@@ -147,7 +161,7 @@ func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
 	fake.files["in_retry"] = "<html>not ready</html>"
 	fake.mu.Unlock()
 	err := b.svc.SendQueuedMail(t.Context())
-	if !errors.Is(err, errInvoiceMailRetry) || !strings.Contains(err.Error(), "invoice retrieval") ||
+	if !errors.Is(err, errInvoiceMailRetry) || !strings.Contains(err.Error(), "invoice retrieval: file invalid") ||
 		len(invoiceMessages(m)) != 0 || invoiceMailState(t, b, period) != "queued" {
 		t.Fatalf("a missing PDF was not kept for later: %v", err)
 	}
@@ -172,7 +186,7 @@ func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
 	}
 	retryInvoicesNow(t)
 	err = b.svc.SendQueuedMail(t.Context())
-	if !errors.Is(err, errInvoiceMailRetry) || !strings.Contains(err.Error(), "mail transport") ||
+	if !errors.Is(err, errInvoiceMailRetry) || !strings.Contains(err.Error(), "mail transport: unknown") ||
 		strings.Contains(err.Error(), transportFailure.Error()) || invoiceMailState(t, b, period) != "queued" {
 		t.Fatalf("a definite transport failure was not safely retried: %v", err)
 	}

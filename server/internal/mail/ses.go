@@ -51,7 +51,7 @@ func (s *sesSender) send(ctx context.Context, from, to string, data []byte) erro
 	// An STS failure happens before submission and is safe for the outbox to retry.
 	credentials, err := s.credentials.Retrieve(ctx)
 	if err != nil {
-		return errors.New("mail: workload credentials unavailable")
+		return Failure("workload credentials unavailable")
 	}
 	receipt, err := s.client.SendEmail(ctx, &sesv2.SendEmailInput{
 		FromEmailAddress: aws.String(from),
@@ -66,13 +66,13 @@ func (s *sesSender) send(ctx context.Context, from, to string, data []byte) erro
 		// Without a connection nothing was submitted, so a retry is safe.
 		var network *net.OpError
 		if errors.As(err, &network) && network.Op == "dial" {
-			return errors.New("mail: service unreachable")
+			return Failure("service unreachable")
 		}
 		var response *smithyhttp.ResponseError
 		if errors.As(err, &response) {
 			status := response.HTTPStatusCode()
 			if status >= 400 && status < 500 && status != http.StatusRequestTimeout {
-				return errors.New("mail: message refused")
+				return Failure("message refused")
 			}
 		}
 		return ErrDeliveryUnconfirmed

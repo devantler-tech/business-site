@@ -32,6 +32,12 @@ const replyTo = "ned@devantler.tech"
 // Callers that need to avoid duplicates should reconcile before resending.
 var ErrDeliveryUnconfirmed = errors.New("mail: delivery unconfirmed")
 
+// Failure is an email that was certainly not accepted. Its fixed words name the
+// step that failed and nothing about the message.
+type Failure string
+
+func (f Failure) Error() string { return "mail: " + string(f) }
+
 // Sender submits messages from a fixed address using the configured transport.
 type Sender struct {
 	addr, host, username, password string
@@ -75,7 +81,7 @@ func (s *Sender) submit(ctx context.Context, m Message, content []byte) error {
 		return err
 	}
 	if err != nil || m.ID == "" || strings.ContainsAny(m.ID+m.Subject, "\r\n<>") || m.Subject == "" || m.Body == "" {
-		return errors.New("mail: invalid message")
+		return Failure("invalid message")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -85,46 +91,46 @@ func (s *Sender) submit(ctx context.Context, m Message, content []byte) error {
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", s.addr)
 	if err != nil {
-		return errors.New("mail: server unreachable")
+		return Failure("server unreachable")
 	}
 	deadline, _ := ctx.Deadline()
 	_ = conn.SetDeadline(deadline)
 	c, err := smtp.NewClient(conn, s.host)
 	if err != nil {
 		_ = conn.Close()
-		return errors.New("mail: server refused the session")
+		return Failure("server refused the session")
 	}
 	defer func() { _ = c.Close() }()
 	if err = c.Hello("devantler.tech"); err != nil {
-		return errors.New("mail: server refused the greeting")
+		return Failure("server refused the greeting")
 	}
 	if ok, _ := c.Extension("STARTTLS"); !ok {
-		return errors.New("mail: server offers no STARTTLS")
+		return Failure("server offers no STARTTLS")
 	}
 	if err = c.StartTLS(&tls.Config{ServerName: s.host, MinVersion: tls.VersionTLS12, RootCAs: s.roots}); err != nil {
-		return errors.New("mail: TLS failed")
+		return Failure("TLS failed")
 	}
 	if err = c.Auth(smtp.PlainAuth("", s.username, s.password, s.host)); err != nil {
-		return errors.New("mail: authentication refused")
+		return Failure("authentication refused")
 	}
 	if err = c.Mail(s.from.Address); err != nil {
-		return errors.New("mail: sender refused")
+		return Failure("sender refused")
 	}
 	if err = c.Rcpt(to); err != nil {
-		return errors.New("mail: recipient refused")
+		return Failure("recipient refused")
 	}
 	w, err := c.Data()
 	if err != nil {
-		return errors.New("mail: message refused")
+		return Failure("message refused")
 	}
 	if _, err = w.Write(s.format(to, m, content)); err != nil {
-		return errors.New("mail: message not sent")
+		return Failure("message not sent")
 	}
 	if err = w.Close(); err != nil {
 		// Finishing DATA sends the terminator before reading the server's reply.
 		var reply *textproto.Error
 		if errors.As(err, &reply) && reply.Code >= 400 && reply.Code < 600 {
-			return errors.New("mail: message refused")
+			return Failure("message refused")
 		}
 		return ErrDeliveryUnconfirmed
 	}
