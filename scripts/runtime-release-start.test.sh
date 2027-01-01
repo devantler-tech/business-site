@@ -56,7 +56,7 @@ git config commit.gpgsign false
 export GITHUB_SHA GITHUB_REPOSITORY=devantler-tech/business-site GITHUB_REF=refs/heads/main
 export GITHUB_EVENT_NAME=schedule GITHUB_RUN_ATTEMPT=3 GITHUB_OUTPUT="$work/output" RUNTIME_PUBLICATION_ENABLED=true
 export RUNTIME_AUTO_RELEASE_ENABLED=true RUNTIME_RELEASE_PAUSED=false
-unset RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED
+unset RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED GITHUB_STEP_SUMMARY
 export ORIGINAL_CI_RUN_ID=47 ORIGINAL_CI_RUN_ATTEMPT=2
 export RESERVATION_BODY='{"number":9008,"state":"closed"}' RESERVATION_REQUEST_FAIL=false
 export QUEUE_BODY='{"data":{"repository":{"mergeQueue":{"entries":{"totalCount":0}}}}}'
@@ -72,6 +72,10 @@ CLOCK
 cat >./sleep <<'WAIT'
 #!/usr/bin/env bash
 if [[ "${CI_MAY_WAIT:-false}" == true && "$*" == 30 ]]; then
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" && "$(cat "$GITHUB_STEP_SUMMARY")" != "${CI_INITIAL_SUMMARY:-}" ]]; then
+    echo 'A CI summary was written before polling ended.' >&2
+    exit 1
+  fi
   echo slept >>calls
   exit 0
 fi
@@ -111,11 +115,24 @@ git/ref/heads/main)
   printf '%s\n' "${PENDING_BODY:-{\"total_count\":0,\"workflow_runs\":[]\}}" ;;
 "actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1")
   if [[ -n "${CI_DONE_AFTER:-}" && "$(grep -Fxc slept calls)" -lt "$CI_DONE_AFTER" ]]; then
-    printf '%s\n' "${UNFINISHED_CI:-{\"workflow_runs\":[{\"id\":47,\"status\":\"in_progress\",\"conclusion\":null\}]\}}"
+    if [[ ${UNFINISHED_CI+x} ]]; then
+      printf '%s\n' "$UNFINISHED_CI"
+    else
+      printf '{"workflow_runs":[{"id":46,"head_sha":"%s","head_branch":"main","event":"push",\n' "$GITHUB_SHA"
+      printf '"path":".github/workflows/ci.yaml","status":"in_progress","conclusion":null}]}\n'
+    fi
     exit 0
   fi
-  jq -n --arg status "${STATUS:-completed}" --arg result "${RESULT-success}" --argjson id "${ID:-47}" \
-    '{workflow_runs:[{id:$id,status:$status,conclusion:($result | select(.!="") // null)}]}' ;;
+  if [[ ${CI_LIST_FILE+x} ]]; then
+    cat "$CI_LIST_FILE"
+  elif [[ ${CI_LIST_BODY+x} ]]; then
+    printf '%s\n' "$CI_LIST_BODY"
+  else
+    jq -n --arg sha "$GITHUB_SHA" --arg status "${STATUS:-completed}" --arg result "${RESULT-success}" \
+      --argjson id "${ID:-47}" '{workflow_runs:[{id:$id,head_sha:$sha,head_branch:"main",event:"push",
+        path:".github/workflows/ci.yaml",status:$status,conclusion:($result | select(.!="") // null)}]}'
+  fi
+  [[ "${CI_LIST_REQUEST_FAIL:-false}" == false ]] || exit 22 ;;
 "actions/runs/${ID:-47}")
   [[ "${CI_RUN_REQUEST_FAIL:-false}" == false ]] || exit 1
   if [[ ${CI_RUN_BODY+x} ]]; then
@@ -399,25 +416,76 @@ unrelated_platform_work_does_not_defer_releases() {
 }
 unrelated_platform_work_does_not_defer_releases
 
+expect_ci_summary() {
+  local status="$1" run="$2" waits="$3" exit_status="${4:-0}" expected actual=0
+  local ci_query="api repos/$GITHUB_REPOSITORY/actions/workflows/ci.yaml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1"
+  printf '%s\n\n' "$CI_INITIAL_SUMMARY" >summary
+  : >calls
+  : >output
+  bash "$root/scripts/runtime-release-start.sh" select || actual=$?
+  if [[ "$exit_status" == failure ]]; then
+    [[ "$actual" != 0 ]]
+  else
+    [[ "$actual" == "$exit_status" ]]
+  fi
+  [[ ! -s output ]]
+  expected="$(
+    printf '%s\n\n## Release deferred on main CI\n\n' "$CI_INITIAL_SUMMARY"
+    printf -- '- Source commit %s\n- Main CI status **%s**\n' "$GITHUB_SHA" "$status"
+    if [[ -n "$run" ]]; then
+      printf -- '- [View CI run %s](https://github.com/devantler-tech/business-site/actions/runs/%s)\n' "$run" "$run"
+    fi
+  )"
+  if [[ "$(cat summary)" != "$expected" ]]; then
+    printf 'Expected summary:\n%s\nActual summary:\n' "$expected" >&2
+    cat summary >&2
+    return 1
+  fi
+  [[ "$(grep -Fxc slept calls || :)" == "$waits" ]]
+  [[ "$(grep -Fxc "$ci_query" calls || :)" == "$((waits + 1))" ]]
+  [[ "$(grep -Fc '/actions/runs?status=pending' calls || :)" == "$waits" ]]
+  if grep -Eq "$lane_reads" calls; then return 1; fi
+}
+
 # Check both the initial poll and a changed result at the last read.
 only_successful_ci_releases() {
   local clear_queue="$QUEUE_BODY"
   local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true QUEUE_BODY="$occupied_queue"
-  local result
+  local -x GITHUB_STEP_SUMMARY="$work/summary" CI_INITIAL_SUMMARY='Existing summary' CI_MAY_WAIT=true
+  local success=success runs
   : >calls
-  for result in failure cancelled; do
-    RESULT="$result" expect select ''
-    RESULT="$result" reject
-  done
-  CI_MAY_WAIT=true STATUS=in_progress RESULT='' expect select ''
-  [[ "$(grep -Fxc slept calls)" == 30 ]]
+  RESULT=failure reject
+  RESULT=cancelled reject
   STATUS=in_progress RESULT='' reject
-  # A stale success cannot make a running attempt eligible either.
-  CI_MAY_WAIT=true STATUS=in_progress expect select ''
   STATUS=in_progress reject
   CURRENT=3 reject
   if grep -Eq "$lane_reads" calls; then exit 1; fi
   QUEUE_BODY="$clear_queue" expect confirm confirmed-attempt=3
+
+  # A stale success cannot make a running attempt eligible either.
+  CI_DONE_AFTER=30 STATUS=in_progress expect_ci_summary Running 47 30
+  CI_DONE_AFTER=30 STATUS=queued RESULT='' expect_ci_summary Pending 47 30
+  CI_LIST_BODY='{"workflow_runs":[]}' expect_ci_summary Missing '' 30
+  CI_DONE_AFTER=2 RESULT=cancelled expect_ci_summary Cancelled 47 2
+  CI_LIST_REQUEST_FAIL=true expect_ci_summary Unreadable '' 0 22
+  CI_DONE_AFTER=2 CI_LIST_BODY='not JSON' expect_ci_summary Unreadable '' 2 failure
+  printf '{"workflow_runs":[{"status":"completed","conclusion":"%s\000%s","id":47}]}\n' \
+    "${success:0:4}" "${success:4}" >ci-with-nul
+  CI_LIST_FILE=ci-with-nul expect_ci_summary Unreadable '' 0 failure
+  CI_LIST_BODY='{"workflow_runs":[{"status":"completed","conclusion":"success","id":0}]}' \
+    expect_ci_summary Unreadable '' 0 1
+
+  # Earlier successes, with either SHA, cannot replace the latest exact-source result.
+  runs="$(jq -cn --arg sha "$GITHUB_SHA" --arg older "$(git rev-parse HEAD^)" '
+    {id:49,head_sha:$sha,head_branch:"main",event:"push",path:".github/workflows/ci.yaml",
+      status:"completed",conclusion:"failure",html_url:"https://example.invalid"} as $latest
+    | {workflow_runs:[$latest,($latest|.id=48|.conclusion="success"),
+        ($latest|.id=47|.head_sha=$older|.conclusion="success")]}')"
+  CI_LIST_BODY="$runs" expect_ci_summary Failed 49 0
+  CI_LIST_BODY="$(jq -c '.workflow_runs=[.workflow_runs[2]|.conclusion="failure"]' <<<"$runs")" \
+    expect_ci_summary Unreadable '' 0
+  CI_LIST_BODY="$(jq -c '.workflow_runs[0].id="49](https://example.invalid)"' <<<"$runs")" \
+    expect_ci_summary Failed '' 0
 }
 only_successful_ci_releases
 
@@ -425,12 +493,17 @@ only_successful_ci_releases
 # the publisher or a person in the same queue.
 waits_for_its_own_ci() {
   local -x CI_MAY_WAIT=true CI_DONE_AFTER=2
+  local -x GITHUB_STEP_SUMMARY="$work/summary" CI_INITIAL_SUMMARY=''
   local next=3434343434343434343434343434343434343434 workflow
+  : >summary
   : >calls
   expect select ci-run-id=47
   [[ "$(grep -Fxc slept calls)" == 2 && "$(grep -Fc '/actions/runs?status=pending' calls)" == 2 ]]
   : >calls
   UNFINISHED_CI='{"workflow_runs":[]}' expect select ci-run-id=47
+  : >calls
+  CI_LIST_BODY='{"workflow_runs":[{"status":"completed","conclusion":"success","id":47}]}' \
+    expect select ci-run-id=47
 
   # The next commit landed during the wait.
   : >calls
@@ -445,11 +518,6 @@ waits_for_its_own_ci() {
   TIP="$next" RELATION=ahead expect select ''
   if grep -Fxq slept calls; then exit 1; fi
 
-  : >calls
-  RESULT=failure expect select ''
-  : >calls
-  RESULT=cancelled expect select ''
-
   for workflow in publish-runtime release-runtime; do
     : >calls
     PENDING_BODY="$(run_page pending "$workflow.yaml" release)" expect select ''
@@ -460,6 +528,7 @@ waits_for_its_own_ci() {
   PENDING_BODY='not JSON' expect select ''
   : >calls
   PENDING_BODY="$(run_page pending auto-release-runtime.yaml schedule)" expect select ci-run-id=47
+  [[ ! -s summary ]]
 }
 waits_for_its_own_ci
 
