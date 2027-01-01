@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { parse } from "parse5";
 import company from "../../src/data/company.json" with { type: "json" };
-import { all, attr } from "./markup.mjs";
+import { all, attr, hasClass } from "./markup.mjs";
 import { blockedOfferPaths } from "./offer-crawl-rules.mjs";
 import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
@@ -16,6 +16,7 @@ const sitemapIndexPath = "/sitemap-index.xml";
 const sitemapPath = "/sitemap-0.xml";
 const imageFormat = /^ghcr\.io\/devantler-tech\/business-site@sha256:[a-f0-9]{64}$/u;
 const runFile = promisify(execFile);
+const offerLocales = [["en", ""], ["da", "/da"]];
 const offers = Object.entries(serviceEnquiries).flatMap(([service, languages]) =>
   Object.entries(languages).map(([locale, offer]) => ({
     path: `/${locale === "da" ? "da/" : ""}${service}/`,
@@ -114,9 +115,9 @@ function checkHomepageSiteName(html, path) {
 
 /** @param {string} html @param {Headers} headers @param {string} path @param {string} service */
 function checkSearchMetadata(html, headers, path, service) {
-  const { nodes } = canonicalHead(html, path, "the offer");
+  const { nodes, documentNodes } = canonicalHead(html, path, "the offer");
   const alternates = nodes.filter(node => node.tagName === "link" && attr(node, "rel") === "alternate");
-  for (const [locale, prefix] of [["en", ""], ["da", "/da"]]) {
+  for (const [locale, prefix] of offerLocales) {
     const links = alternates.filter(node => attr(node, "hreflang")?.toLowerCase() === locale);
     assert.ok(links.length === 1 && attr(links[0], "href") === `${origin}${prefix}/${service}/`,
       `the offer links to the ${locale} language version`);
@@ -125,7 +126,29 @@ function checkSearchMetadata(html, headers, path, service) {
     /^(?:robots|googlebot(?:-news)?|bingbot)$/iu.test(attr(node, "name") ?? ""));
   assert.ok(!robots.some(node => blocksIndexing(attr(node, "content") ?? "")), "the offer's robots metadata allows indexing");
   assert.ok(!blocksIndexing(headers.get("x-robots-tag") ?? ""), "the offer's X-Robots-Tag allows indexing");
-  return nodes;
+  return { nodes, documentNodes };
+}
+
+/** @param {ReturnType<typeof all>} documentNodes @param {string} path @param {string} service @param {string} locale */
+function checkLanguageSwitch(documentNodes, path, service, locale) {
+  const controls = documentNodes.filter(node => node.tagName === "header" && node.parentNode?.tagName === "body")
+    .flatMap(all).filter(node => hasClass(node, "languages") && attr(node, "role") === "group");
+  assert.ok(controls.length === 1, "the offer has one header language control");
+  const links = all(controls[0]).filter(node => node.tagName === "a");
+  assert.ok(links.length === offerLocales.length, "the offer's header language control has two language links");
+
+  const pageURL = origin + path;
+  const base = documentNodes.find(node => node.tagName === "base" && attr(node, "href") !== undefined);
+  const baseURL = URL.parse(attr(base, "href") ?? pageURL, pageURL)?.href ?? pageURL;
+  for (const [language, prefix] of offerLocales) {
+    const localized = links.filter(node => attr(node, "lang")?.toLowerCase() === language);
+    const href = attr(localized[0], "href");
+    assert.ok(localized.length === 1 && href?.trim() && URL.parse(href, baseURL)?.href === `${origin}${prefix}/${service}/`,
+      `the offer's ${language} language link points to its matching offer`);
+    const current = attr(localized[0], "aria-current");
+    assert.ok(language === locale ? current === "page" : !current || current === "false",
+      "the offer marks only the current language in the header language control");
+  }
 }
 
 /**
@@ -202,8 +225,9 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
     try {
       const response = await getPublic(path);
       const html = await response.text();
-      const nodes = checkSearchMetadata(html, response.headers, path, service);
+      const { nodes, documentNodes } = checkSearchMetadata(html, response.headers, path, service);
       checkServiceEnquiry(html, path, locale, offer);
+      checkLanguageSwitch(documentNodes, path, service, locale);
       const share = await getPublic(shareImagePath(nodes, path, offer.title, `${service}-${locale}`), "share image");
       await share.body?.cancel();
       const mediaType = share.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
@@ -231,7 +255,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       for (const failure of failures) console.error(failure);
       process.exitCode = 1;
     } else {
-      console.log("Site names, service enquiries and localized share previews passed for the expected release image.");
+      console.log("Site names, service enquiries, offer language switches and localized share previews passed for the expected release image.");
     }
   }
 }

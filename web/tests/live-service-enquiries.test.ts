@@ -35,13 +35,17 @@ const servicePages = Object.entries(serviceEnquiries).flatMap(([service, languag
   Object.entries(languages).map(([locale, offer]) => {
     const url = `https://devantler.tech/${locale === 'da' ? 'da/' : ''}${service}/`
     const image = `${englishHome}_app/immutable/assets/share-${service}-${locale}.D2e-x_Gy.jpeg`
+    const languageSwitch = `<div class="languages" role="group" aria-label="${locale === 'da' ? 'Vælg sprog' : 'Choose language'}">` +
+      `<a href="/${service}/" lang="en"${locale === 'en' ? ' aria-current="page"' : ''}>EN</a>` +
+      '<span aria-hidden="true">/</span>' +
+      `<a href="/da/${service}/" lang="da"${locale === 'da' ? ' aria-current="page"' : ''}>DA</a></div>`
     const markup = `<html lang="${locale}"><head><link rel="canonical" href="${url}">` +
       `<link rel="alternate" hreflang="en" href="https://devantler.tech/${service}/">` +
       `<link rel="alternate" hreflang="da" href="https://devantler.tech/da/${service}/">` +
       meta('og:title', `${offer.title} | Devantler Tech`) + meta('og:url', url) + meta('og:image', image) +
-      `</head><body><h1>${offer.title}</h1>` +
+      `</head><body><header>${languageSwitch}</header><h1>${offer.title}</h1>` +
       `<a href="mailto:ned@devantler.tech?subject=${encodeURIComponent(offer.subject)}">Ask</a></body></html>`
-    return { url, image, markup }
+    return { url, image, languageSwitch, markup }
   })
 )
 const pageIndex = new Map<string, string>([
@@ -180,6 +184,37 @@ void test('rejects broken sitemap discovery without fetching an unlisted or off-
       const expectedDiscovery = url === robotsURL ? [robotsURL] : [robotsURL, sitemapIndexURL]
       assert.deepEqual(visited.filter(page => !imageURLs.has(page)), [...expectedDiscovery, ...pageIndex.keys()])
       assert.deepEqual(visited.filter(page => imageURLs.has(page)).sort(), [...imageURLs].sort())
+    })
+  }
+})
+
+void test('reports broken offer language controls even when alternate metadata is valid', async t => {
+  const page = servicePages.find(page => page.url === `${danishHome}websites/`)
+  assert.ok(page)
+  const { languageSwitch } = page
+  const englishLink = '<a href="/websites/" lang="en">EN</a>'
+  const homepageLink = languageSwitch.replace('href="/websites/"', 'href="/"')
+  const cases = [
+    { name: 'missing control', replacement: '', error: 'header language control' },
+    { name: 'other language homepage', replacement: homepageLink, error: 'en language link' },
+    { name: 'off-site counterpart', replacement: languageSwitch.replace('href="/websites/"', 'href="https://example.org/websites/"'), error: 'en language link' },
+    { name: 'invalid current marker', replacement: languageSwitch.replace('aria-current="page"', 'aria-current="false"'), error: 'current language' },
+    { name: 'both languages marked current', replacement: languageSwitch.replace('lang="en"', 'lang="en" aria-current="page"'), error: 'current language' },
+    { name: 'correct link outside the control', replacement: `${homepageLink}${englishLink}`, error: 'en language link' }
+  ]
+  for (const { name, replacement, error } of cases) {
+    await t.test(name, async () => {
+      const visited: string[] = []
+      const markup = page.markup.replace(languageSwitch, replacement)
+      const result = await checkLiveServiceEnquiries(expectedImage, deployment, async url => {
+        visited.push(url)
+        return url === page.url ? new Response(markup) : publicResponse(url)
+      })
+      assert.equal(result.status, 'failed')
+      assert.equal(result.failures.length, 1)
+      const [failure] = result.failures
+      assert.ok(failure.startsWith('/da/websites/ ') && failure.includes(error), failure)
+      assert.deepEqual(visited.filter(url => !imageURLs.has(url)), [...discoveryURLs, ...pageIndex.keys()])
     })
   }
 })
