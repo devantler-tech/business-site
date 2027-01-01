@@ -898,6 +898,7 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + paceReleaseFunctions,
 	"EXECUTE ON FUNCTION " + orderWorkStartFunction,
 	"EXECUTE ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction + "," + technicalHoldTimingFunction,
+	"EXECUTE ON FUNCTION " + technicalHoldRequestMinutesFunction,
 	"EXECUTE ON FUNCTION " + projectFeedbackFunction,
 	"EXECUTE ON FUNCTION " + projectCodeFunction,
 	"EXECUTE ON FUNCTION " + projectCollectionFunction,
@@ -948,6 +949,7 @@ const operatorRequestWaitMinutesFunction = "public.portal_operator_request_wait_
 const completedOperatorWaitsFunction = "public.portal_completed_operator_waits(text,text,timestamptz,timestamptz)"
 const completedWorkHoldsFunction = "public.portal_completed_work_holds(text,text,timestamptz,timestamptz,text)"
 const technicalHoldTimingFunction = "public.portal_technical_hold_timing(text,timestamptz,timestamptz,text,text,uuid)"
+const technicalHoldRequestMinutesFunction = "public.portal_technical_hold_request_minutes(text,text,text,text,text,uuid)"
 const projectHandoffReadyAtFunction = "public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)"
 const projectFeedbackFunction = "public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)"
 const projectCodeFunction = "public.portal_project_code(text,text,text,text,uuid)"
@@ -1104,7 +1106,7 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 func orderedMigrations() []string {
 	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration(),
 		technicalHoldTimingMigration(), customerIntroductionsSchema, projectDeclineEmailsSchema, customerRepositoriesSchema, proposalDeclineReasonsSchema, accountExpirySchema, approvedDeliveryRecordSchema, repositoryCheckDaysSchema,
-		invoiceMailFailureSchema)
+		invoiceMailFailureSchema, technicalHoldRequestTimingMigration())
 }
 
 // SuggestionVersionsReady checks that suggestions follow the version that shows customers their stored content.
@@ -1236,6 +1238,7 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION " + paceReleaseFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + orderWorkStartFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction + "," + technicalHoldTimingFunction + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + technicalHoldRequestMinutesFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectFeedbackFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectCodeFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectCollectionFunction + " FROM " + grantee,

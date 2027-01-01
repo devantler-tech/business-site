@@ -155,6 +155,7 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
 	if strings.Contains(other, "Wait for operator action") || strings.Contains(other, technicalLabel) {
 		t.Fatal("the report showed a hold from another workspace")
 	}
+	assertOperatorProjectTechnicalHold(t, b, requestPath)
 
 	b.signOut()
 	b.as("consent-client")
@@ -164,13 +165,33 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
 		t.Fatalf("the customer could read the operator report: %d", status)
 	}
 	if status, html, _ := b.request(http.MethodGet, requestPath, nil, ""); status != http.StatusForbidden ||
-		strings.Contains(html, `id="operator-action-wait"`) {
+		strings.Contains(html, `id="operator-action-wait"`) || strings.Contains(html, `id="technical-hold-wait"`) {
 		t.Fatalf("the customer could read the operator request timing: %d", status)
 	}
-	if body := mustPage(t, b, "/portal/requests/"+proposalRequestID); strings.Contains(body, `id="operator-action-wait"`) {
-		t.Fatal("the customer receipt included the operator wait")
+	if body := mustPage(t, b, "/portal/requests/"+proposalRequestID); strings.Contains(body, `id="operator-action-wait"`) || strings.Contains(body, `id="technical-hold-wait"`) {
+		t.Fatal("the customer receipt included private work timing")
 	}
 	testDeliveryHoldTimingAuthority(t, b, owner, april)
+}
+
+func assertOperatorProjectTechnicalHold(t *testing.T, b *browserFixture, path string) {
+	t.Helper()
+	const rowID = `id="technical-hold-wait"`
+	if page := mustPage(t, b, path+"?lang=en"); strings.Contains(page, rowID) {
+		t.Fatal("project technical wait appeared without its release flag")
+	}
+	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-invoice-billing", "portal-project-progress", "portal-project-technical-holds"),
+		[]any{true, true, true, true, true, true, true, true, true})
+	for _, localized := range []struct{ lang, label, total string }{
+		{"en", "Total recorded wait on technical holds", "1 h 00 min"},
+		{"da", "Samlet registreret ventetid ved teknisk stop", "1 t 00 min"},
+	} {
+		page := strings.Join(strings.Fields(mustPage(t, b, path+"?lang="+localized.lang)), " ")
+		row := rowID + "> <dt>" + localized.label + "</dt> <dd>" + localized.total + "</dd>"
+		if !strings.Contains(page, row) {
+			t.Errorf("the %s request view did not show only this order's completed technical wait", localized.lang)
+		}
+	}
 }
 
 func testDeliveryHoldTimingAuthority(t *testing.T, b *browserFixture, owner *pgxpool.Pool, april time.Time) {

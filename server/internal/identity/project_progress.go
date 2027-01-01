@@ -94,6 +94,7 @@ type projectProgressPage struct {
 	Status              projectQueueStatus
 	customerWaitMinutes *int64
 	operatorWaitMinutes *int64
+	techHoldMinutes     *int64
 	Repository          string // where the project is built
 	ContentStatus       string // what a hosted project stores besides the code, empty when unavailable
 	ContentRevision     int64
@@ -192,6 +193,11 @@ func (s *Foundation) projectProgressReady(ctx context.Context) bool {
 
 func (s *Foundation) operatorProjectProgressReady(ctx context.Context) bool {
 	return s.projectProgressReady(ctx) && s.triageReady(ctx)
+}
+
+func (s *Foundation) operatorTechnicalHoldsEnabled(ctx context.Context) bool {
+	enabled, err := s.flags.BooleanValue(ctx, "portal-project-technical-holds", false, openfeature.NewEvaluationContext("", nil))
+	return err == nil && enabled && ctx.Err() == nil
 }
 
 type projectProgressReader interface {
@@ -342,6 +348,12 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 	if err != nil {
 		return projectProgressPage{}, errTriageStorage
 	}
+	if p.viewer == nil && s.operatorTechnicalHoldsEnabled(review.ctx) {
+		if err := review.tx.QueryRow(review.ctx, `SELECT public.portal_technical_hold_request_minutes($1,$2,$3,$4,$5,$6::uuid)`,
+			orderID, id, review.client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&page.techHoldMinutes); err != nil {
+			return projectProgressPage{}, errTriageStorage
+		}
+	}
 	if page.Repository, err = readProjectRepository(review.ctx, review.tx, id, review.client); err != nil {
 		return projectProgressPage{}, err
 	}
@@ -393,6 +405,12 @@ func (s *Foundation) operatorProjectProgress(ctx context.Context, p Principal, i
 		page.ContentStatus, page.ContentRevision = content.Status, content.Revision
 		if page.ContentStatus != "" {
 			ready = s.operatorContentInventoryReady
+		}
+	}
+	if page.techHoldMinutes != nil {
+		projectReady := ready
+		ready = func(ctx context.Context) bool {
+			return projectReady(ctx) && s.operatorTechnicalHoldsEnabled(ctx)
 		}
 	}
 	if err := s.finishWorkResponse(review.ctx, p, review.tx, ready, time.Time{}, review.viewer.Client, check); err != nil {

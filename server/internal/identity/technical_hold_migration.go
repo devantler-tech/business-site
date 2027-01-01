@@ -25,3 +25,13 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,pg_temp AS $$
 $$;
 ` + report + "REVOKE ALL ON FUNCTION " + technicalHoldTimingFunction + " FROM PUBLIC;\n"
 }
+
+// Reuse v167's order and operator checks for the technical hold intervals.
+func technicalHoldRequestTimingMigration() string {
+	timing := paceLeaseRoutine(operatorRequestWaitTimingSchema, "portal_operator_request_wait_minutes",
+		"public.portal_completed_operator_waits(o.request_id,o.client_id,o.placed_at,statement_timestamp())",
+		"public.portal_completed_work_holds(o.request_id,o.client_id,o.placed_at,statement_timestamp(),'technology')")
+	timing = strings.Replace(timing, "FUNCTION public.portal_operator_request_wait_minutes(",
+		"FUNCTION public.portal_technical_hold_request_minutes(", 1)
+	return timing + "REVOKE ALL ON FUNCTION " + technicalHoldRequestMinutesFunction + " FROM PUBLIC;\n"
+}
