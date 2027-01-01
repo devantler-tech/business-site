@@ -145,7 +145,7 @@ reset_fixture() {
 # Run the real final verifier with only external registry/API operations replaced at PATH.
 verify() {
   (cd "$scratch/source" && env PATH="$scratch/bin:$PATH" FIXTURE="$scratch" RUNNER_TEMP="$scratch/runner" \
-    GITHUB_REPOSITORY=devantler-tech/business-site GITHUB_SHA="$source" GITHUB_REF=refs/tags/v1.2.3 \
+    GITHUB_REPOSITORY=devantler-tech/business-site GITHUB_SHA="$source" GITHUB_REF=refs/tags/v1.2.3 GITHUB_STEP_SUMMARY= \
     GITHUB_RUN_ID=999 GITHUB_RUN_ATTEMPT=1 PUBLISHER_RUN_ATTEMPT=1 SOURCE_SHA="$source" VERSION=1.2.3 IMAGE_DIGEST="$image" \
     MANIFESTS_DIGEST="$manifests" PUBLIC_DIGEST="$public" ORIGINAL_CI_RUN_ID=123 ORIGINAL_CI_RUN_ATTEMPT=2 \
     EXPECTED_WORKFLOW="$workflow" "$@" bash "$root/scripts/verify-runtime-publication.sh") >"$scratch/stdout" 2>"$scratch/stderr"
@@ -162,14 +162,23 @@ origin || fail 'original-image verification did not complete'
 cmp "$scratch/original.yaml" "$scratch/source/deploy/base/webapp.yaml" || fail 'original verifier mutated the source deployment'
 if origin ORIGIN_FAIL=true; then fail 'original cryptographic verifier failure was suppressed'; fi
 if origin PREBUILT_CI_READ_TOKEN=; then fail 'missing verifier CI credential was accepted'; fi
+readonly summary="$scratch/step-summary.md"
+touch "$summary"
 reset_fixture
-verify || fail 'the independently signed matching immutable subjects and version aliases must verify'
+verify GITHUB_STEP_SUMMARY="$summary" || fail 'the independently signed matching immutable subjects and version aliases must verify'
 [[ "$(wc -l <"$scratch/calls" | tr -d ' ')" == 4 ]] || fail 'both immutable subjects and both version aliases must be read'
 [[ "$(wc -l <"$scratch/release-reads" | tr -d ' ')" == 2 && "$(wc -l <"$scratch/tag-reads" | tr -d ' ')" == 2 ]] || fail 'current release and tag must be checked before and after registry reads'
 jq -e --arg source "$source" --arg image "ghcr.io/devantler-tech/business-site@$image" --arg manifests "ghcr.io/devantler-tech/business-site/manifests@$manifests" '
   .sourceRevision==$source and .image==$image and .manifests==$manifests and .version=="1.2.3" and
   .publicationRunId=="999" and .publicationRunAttempt=="1" and .ciRunId=="123" and .ciRunAttempt=="2"
 ' "$scratch/runner/runtime-publication.json" >/dev/null || fail 'verified receipt does not identify the pair'
+jq -r '"## Verified runtime publication\n\n- Version `v\(.version)`\n- Source revision `\(.sourceRevision)`\n- Immutable image `\(.image)`"' \
+  "$scratch/runner/runtime-publication.json" >"$scratch/expected-summary.md"
+diff -u "$scratch/expected-summary.md" "$summary" || fail 'step summary does not match the verified receipt'
+cp "$scratch/runner/runtime-publication.json" "$scratch/expected-receipt.json"
+reset_fixture
+verify GITHUB_STEP_SUMMARY="$scratch/runner" || fail 'an invalid step summary path prevented successful verification'
+cmp "$scratch/expected-receipt.json" "$scratch/runner/runtime-publication.json" || fail 'an invalid step summary path changed the verified receipt'
 for overlay in dev practice practice-job; do
   reset_fixture
   if verify "REINTRODUCE_OVERLAY=$overlay"; then fail "the retired $overlay overlay was accepted"; fi
@@ -196,6 +205,7 @@ if verify TAG_SOURCE=1123456789abcdef0123456789abcdef01234567; then fail 'a move
 [[ ! -e "$scratch/runner/runtime-publication.json" ]] || fail 'moved Git tag left a receipt'
 reset_fixture
 verify TAG_KIND=tag || fail 'a matching annotated release tag must verify'
+: >"$summary"
 for context in VERIFY_FAIL=true PULL_FAIL=true CI_ATTEMPT=3 PUBLISH_ATTEMPT=2 ALTER_MANIFEST=true EXTRA_MEMBER=true \
   EXTRA_NESTED_MEMBER=true EXTRA_DIRECTORY=true \
   MISSING_STORE=true ALTER_STORE=true REINTRODUCE_DISCLOSURE=true \
@@ -206,8 +216,9 @@ for context in VERIFY_FAIL=true PULL_FAIL=true CI_ATTEMPT=3 PUBLISH_ATTEMPT=2 AL
   RELEASE_DRAFT=true RELEASE_PRERELEASE=true PUBLISHED_AT= \
   WITHDRAW_AFTER_VERIFY=true MOVE_AFTER_VERIFY=true; do
   reset_fixture
-  if verify "$context"; then fail 'failed signature/pull, stale attempt or substituted manifests were accepted'; fi
+  if verify GITHUB_STEP_SUMMARY="$summary" "$context"; then fail 'failed signature/pull, stale attempt or substituted manifests were accepted'; fi
   [[ ! -e "$scratch/runner/runtime-publication.json" ]] || fail 'refusal left a successful publication receipt'
+  [[ ! -s "$summary" ]] || fail "refusal left a successful publication summary ($context)"
 done
 reset_fixture
 if verify TAG_KIND=tag TAG_TARGET_KIND=tag; then fail 'an unbounded annotated-tag chain was accepted'; fi
