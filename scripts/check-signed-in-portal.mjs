@@ -1073,6 +1073,10 @@ async function orderByInvoice(page, customer, request, before = async () => {}) 
   assert.equal(new URL(page.url()).pathname, `/requests/${request}`, "saving the address leaves the order");
 
   assert.match(await page.locator(".checkout-decision").innerText(), /Invoice \(bank transfer\)/);
+  const reviewedTerms = await page
+    .locator(".checkout-project .project-resources > details.order-terms > p.request-brief")
+    .allTextContents();
+  assert.equal(reviewedTerms.length, 3, "checkout must show both language copies and the processing agreement");
   for (const box of await page.locator("form.project-order-form input[type=checkbox][required]").all()) {
     assert.equal(await order.isDisabled(), true, "the customer can order before every box is ticked");
     await box.check();
@@ -1090,6 +1094,17 @@ async function orderByInvoice(page, customer, request, before = async () => {}) 
 
   const mail = await emailed(customer.email, "Order confirmation");
   assert.ok(mail.Text.includes(number), "the order confirmation does not name the order");
+
+  await page.locator('.project-tabs [href="#project-details"]').click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Download your order confirmation", exact: true }).click(),
+  ]);
+  const saved = readFileSync(await download.path(), "utf8").replaceAll("\r\n", "\n").trimEnd();
+  assert.ok(saved === mail.Text.replaceAll("\r\n", "\n").trimEnd(), "the downloaded receipt differs from the email");
+  for (const terms of reviewedTerms) {
+    assert.ok(terms.trim().length > 0 && saved.includes(terms), "the receipt does not preserve all the reviewed terms");
+  }
 }
 
 async function placesOrder(page, customer, request) {
@@ -1098,7 +1113,7 @@ async function placesOrder(page, customer, request) {
   assert.ok(offer.Text.includes(shown), "the email about the new offer does not lead to it");
   await acceptOffer(page, request);
   await orderByInvoice(page, customer, request);
-  step("The customer adds an address and orders by invoice. The confirmation arrives by email with the order number.");
+  step("The customer orders by invoice. The download and email agree and preserve the complete checkout terms.");
 
   const operator = runtime["portal-settings"].match(/^PORTAL_OPERATOR_MAIL=(\S+)$/m)[1];
   for (const subject of ["Ny forespørgsel i portalen", "Et tilbud er accepteret", "Ny bestilling i portalen"]) {
