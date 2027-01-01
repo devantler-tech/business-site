@@ -5,7 +5,7 @@ import { readingPaths } from "../../src/data/journal-reading.mjs";
 import assert from "node:assert/strict";
 import { parse } from "parse5";
 import { readerText } from "../../scripts/reader-text.mjs";
-import { coachPageFrom, isVisible, launchOffered, serviceAnswersFrom, websiteCheckFrom } from "../../src/data/schedule.mjs";
+import { coachPageFrom, isVisible, launchOffered, netPricesFrom, serviceAnswersFrom, websiteCheckFrom } from "../../src/data/schedule.mjs";
 import { elementsIn, outputEnabled, outputRoot as root, outputScripts, readOutputPage } from "./site-output-fixture.mjs";
 import { checkServiceEnquiry, hostingEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
@@ -87,7 +87,7 @@ for (const [path, locale, title] of pages) {
     assert.equal(services.split(new RegExp(`>${!offered ? fixedPriceLabel : priceClarityPreview ? regularPriceLabel : currentPriceLabel}\\b`)).length - 1, 3,
       "each price card uses the regular-price label for the selected build");
     assert.doesNotMatch(services, /<(?:del|s)\b/, "no price is struck through: nobody has paid the normal price yet");
-    assert.equal(services.match(/data-launch-setup="\d+"[^>]*>\s*<span\b[\s\S]*?<strong\b[^>]*>[^<]+<\/strong>\s*<span class="launch-after/g)?.length ?? 0, offered ? 3 : 0,
+    assert.equal(services.match(/data-launch-setup="\d+"[^>]*>\s*<span\b[\s\S]*?<strong\b[^>]*>[^<]+<\/strong>(?:<!--[^>]*-->|\s|<span class="net-price[^>]*>[^<]*<\/span>)*<span class="launch-after/g)?.length ?? 0, offered ? 3 : 0,
       "a screen reader hears the introductory amount right after its label, before the price afterwards");
     assert.equal(services.split(locale === "da" ? "dog senest til og med 31. marts 2027" : "until 31 March 2027 at the latest").length - 1, offered ? 3 : 0,
       "each price card names the last day of the introductory price");
@@ -193,6 +193,24 @@ async function readOfferPage(released, locale, route, priceCard) {
 }
 
 /**
+ * From their moment on, each price has the same price without VAT right after it, and never before (#2441).
+ * @param {string} prices @param {number[]} amounts @param {string} locale
+ */
+function checkNetPrices(prices, amounts, locale) {
+  const expected = amounts.map((amount, i) => {
+    const net = new Intl.NumberFormat(locale === "da" ? "da-DK" : "en-GB").format(amount / 1.25);
+    const month = i === amounts.length - 1;
+    return locale === "da" ? `${net} kr.${month ? " / måned" : ""} ekskl. moms` : `DKK ${net}${month ? " / month" : ""} excl. VAT`;
+  });
+  const shown = [...prices.matchAll(/class="net-price[^"]*"[^>]*>([^<]*)</g)];
+  assert.deepEqual(shown.map(([, text]) => text.trim()), isVisible(netPricesFrom) ? expected : [], "each price shows what it is without VAT, from its moment on");
+  for (const [i, { index }] of shown.entries()) {
+    const gross = new Intl.NumberFormat(locale === "da" ? "da-DK" : "en-GB").format(amounts[i]);
+    assert.ok(prices.slice(shown[i - 1]?.index ?? 0, index).includes(gross), `the price with VAT, ${gross}, is read first`);
+  }
+}
+
+/**
  * The amounts must be the ones on the homepage card a buyer compares them with. Returns that card.
  * @param {string} pricing @param {string} locale @param {string} id
  */
@@ -208,6 +226,8 @@ async function assertHomepagePrice(pricing, locale, id) {
   }
   assert.equal((locale === "da" ? /de første 50 kunder, der vælger hosting/ : /first 50 customers who choose hosting/).test(pricing), offered, "launch eligibility sits with the price while the offer runs");
   assert.equal(pricing.split(locale === "da" ? "inkl. moms" : "incl. VAT").length - 1, amounts.length, "every amount carries its VAT marker");
+  checkNetPrices(card, amounts, locale);
+  checkNetPrices(pricing, amounts, locale);
   return card;
 }
 
@@ -370,7 +390,7 @@ function checkServiceStructuredData(document, locale, path) {
   const pricingSection = pricingHeading?.parentNode;
   assert.ok(pricingSection, `${path} shows the prices`);
   const pricing = pricingSection.childNodes.find(node => "tagName" in node && attributeOf(node, "data-website-price") !== undefined) ?? pricingSection;
-  const amounts = elementsIn(pricing, "dd").map(node => textOf(node).trim());
+  const amounts = elementsIn(pricing, "dd").filter(node => attributeOf(node, "class")?.split(/\s+/).includes("net-price") !== true).map(node => textOf(node).trim());
   const labels = elementsIn(pricing, "dt").map(textOf);
   const vat = locale === "da" ? ", inkl. moms" : ", incl. VAT";
   const offered = launchOffered();

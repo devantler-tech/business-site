@@ -82,10 +82,10 @@
       <div class="offers">{#each t.offers as offer}<article class="offer" id={offer.id === "service" && t.integrationOffer ? "offer-service" : offer.id === "app" && t.webAppOffer ? "offer-web-app" : undefined} data-offer={offer.id} data-setup={offer.setup} data-monthly={offer.monthly}>
         <h3>{offer.title}</h3><p class="offer-description">{offer.description}</p>
         <div class="price"><span class="price-label">{t.starting}</span>
-          <!-- Each label comes first, then its amount, then what it costs afterwards: the order a screen reader reads. CSS shows the amount on top. -->
-          <div class="price-pair"><p class="normal-price"><span>{t.normalLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><b>{money(offer.setup)}</b></p>
-            {#if t.launchOffered}<p class="launch-price" data-launch-setup={offer.launchSetup}><span>{t.launchLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><strong>{money(offer.launchSetup)}</strong><span class="launch-after">{t.launchAfter} {money(offer.setup)}{" "}{#if t.vatMarker}(<span class="vat-marker">{t.vatMarker}</span>){/if}</span></p>{/if}</div></div>
-        <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}</p>
+          <!-- Each label comes first, then its amount, then the amount without VAT, then what it costs afterwards: the order a screen reader reads. CSS shows the amount on top. -->
+          <div class="price-pair"><p class="normal-price"><span>{t.normalLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><b>{money(offer.setup)}</b>{#if offer.net}<span class="net-price">{offer.net.setup}</span>{/if}</p>
+            {#if t.launchOffered}<p class="launch-price" data-launch-setup={offer.launchSetup}><span>{t.launchLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><strong>{money(offer.launchSetup)}</strong>{#if offer.net}<span class="net-price">{offer.net.launch}</span>{/if}<span class="launch-after">{t.launchAfter} {money(offer.setup)}{" "}{#if t.vatMarker}(<span class="vat-marker">{t.vatMarker}</span>){/if}</span></p>{/if}</div></div>
+        <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}{#if offer.net}<span class="net-price">{offer.net.monthly}</span>{/if}</p>
         <ul>{#each offer.includes as item}<li>{item}</li>{/each}</ul>
         <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contactAbout} {lowerFirst(offer.title)}<span aria-hidden="true">↗</span></a>
         {#if offer.id === "website" && t.websiteOffer}
@@ -218,11 +218,13 @@
   .assessment { margin-top: 1.5rem; padding-bottom: 1.3rem; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 1.2rem; font-weight: 600; }
   .price { display: flex; flex-direction: column; margin-top: 1.5rem; }
   .price > span { font-size: .8rem; color: var(--muted); }
-  /* Normal and launch prices side by side at the same size; each label sits under its amount. */
+  /* Normal and launch prices side by side at the same size; each label sits under its amount and the amount without VAT. */
   .price-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1.25rem; max-width: 32rem; margin-top: .35rem; }
   .normal-price, .launch-price { display: flex; flex-direction: column-reverse; justify-content: flex-end; margin: 0; }
-  .launch-price strong { order: 1; }
+  .price-pair b, .price-pair strong { order: 2; }
+  .price-pair .net-price { order: 1; }
   .launch-price .launch-after { order: -1; }
+  .hosting-price .net-price { display: block; }
   .price-pair b, .price-pair strong { font-size: clamp(1.3rem, 5.6vw, 2rem); font-weight: 600; letter-spacing: -.05em; line-height: 1.2; white-space: nowrap; }
   .price-pair b { color: var(--price-normal); }
   .price-pair strong { color: var(--accent); }

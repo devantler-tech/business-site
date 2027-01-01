@@ -66,6 +66,11 @@ export function formatDkk (locale: Locale, value: number): string {
   return locale === 'da' ? `${amount} kr.` : `DKK ${amount}`
 }
 
+/** A VAT-inclusive price without its VAT, for companies: "DKK 4,800 excl. VAT", or "240 kr. / måned ekskl. moms". */
+export function netPrice (locale: Locale, total: number, period = ''): string {
+  return `${formatDkk(locale, netOf(total))}${period && ` ${period}`} ${locale === 'da' ? 'ekskl. moms' : 'excl. VAT'}`
+}
+
 /** Lower-cases only the first letter, so "A web API" reads "a web API" mid-sentence. */
 export const lowerFirst = (text: string): string => text.charAt(0).toLocaleLowerCase() + text.slice(1)
 

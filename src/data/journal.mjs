@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { parseFrontmatter } from "./frontmatter.mjs";
 import { markdownToHtml } from "satteri";
 import { slug } from "github-slugger";
-import { coachPageFrom, launchOfferEnds, openForProjectsFrom, parseMoment, serviceAnswersFrom, siteMoment, websiteCheckFrom } from "./schedule.mjs";
+import { coachPageFrom, launchOfferEnds, netPricesFrom, openForProjectsFrom, parseMoment, serviceAnswersFrom, siteMoment, websiteCheckFrom } from "./schedule.mjs";
 import { journalConfig } from "../components/business/journal-config.js";
 import { listedTagPosts } from "../components/business/journal-pages.js";
 
@@ -97,7 +97,7 @@ export function scheduledPosts(directory = defaultDirectory) {
 
 /** Every moment after this one at which the public site changes by itself, oldest first and each only once. */
 export function scheduledMoments(directory = defaultDirectory, at = siteMoment()) {
-  const moments = [openForProjectsFrom, websiteCheckFrom, coachPageFrom, serviceAnswersFrom, launchOfferEnds, ...authoredPosts(directory).flatMap(({ from }) => from ?? [])];
+  const moments = [openForProjectsFrom, websiteCheckFrom, coachPageFrom, serviceAnswersFrom, netPricesFrom, launchOfferEnds, ...authoredPosts(directory).flatMap(({ from }) => from ?? [])];
   return [...new Set(moments.map(value => Date.parse(value)).filter(value => value > at))].sort((a, b) => a - b).map(value => new Date(value).toISOString().replace(".000Z", "Z"));
 }
 

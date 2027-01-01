@@ -43,7 +43,7 @@ export const load = (({ params }) => {
       monthly: t.monthly,
       perMonth: t.perMonth,
       currency: t.currency,
-      offers: business.offers.map((offer, i) => ({ ...offer, launchSetup: launchSetupOf(offer.setup), ...t.offerCopy[i] })),
+      offers: business.offers.map((offer, i) => ({ ...offer, launchSetup: launchSetupOf(offer.setup), net: business.netPrices(locale, offer), ...t.offerCopy[i] })),
       integrationOffer: business.integrationOfferEnabled ? integrationCopy[locale].homeLink : null,
       webAppOffer: business.webAppOfferEnabled ? webAppCopy[locale].homeLink : null,
       websiteOffer: business.websiteOfferEnabled ? websiteCopy[locale].homeLink : null,

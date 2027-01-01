@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { companyCopyFor, companyFacts } from '../src/components/business/company-copy.ts';
 import {
-  createBusinessCopy, guideOffers, launchDiscount, launchSetupOf, netOf, vatInclusiveOffers, vatPriceMarker, vatRatePercent,
+  createBusinessCopy, guideOffers, launchDiscount, launchSetupOf, netOf, netPrice, vatInclusiveOffers, vatPriceMarker, vatRatePercent,
 } from '../src/components/business/business-copy.ts';
 
 // Historical net floors are regression expectations, never a visitor price state.
@@ -63,6 +63,15 @@ test('all six gross totals contain the exact approved net amount and VAT', () =>
 test('net amounts must be exact whole kroner', () => {
   assert.equal(netOf(3750), 3000);
   assert.throws(() => netOf(3749), /no whole-krone net amount/);
+});
+
+test('each price can be shown without VAT in both languages', () => {
+  const net = vatInclusiveOffers.map(({ setup, monthly }) => [netPrice('da', setup), netPrice('da', launchSetupOf(setup)), netPrice('en', monthly, '/ month')]);
+  assert.deepEqual(net, [
+    ['4.800 kr. ekskl. moms', '3.600 kr. ekskl. moms', 'DKK 240 / month excl. VAT'],
+    ['12.000 kr. ekskl. moms', '9.000 kr. ekskl. moms', 'DKK 640 / month excl. VAT'],
+    ['7.600 kr. ekskl. moms', '5.700 kr. ekskl. moms', 'DKK 400 / month excl. VAT'],
+  ]);
 });
 
 test('ordinary builds always select the approved VAT-inclusive totals', () => {
