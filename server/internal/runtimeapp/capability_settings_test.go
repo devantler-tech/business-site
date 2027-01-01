@@ -24,6 +24,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 		"PORTAL_HOSTED_APPLICATION_REACHABILITY_FLAG",
 		"PORTAL_HOSTED_DOMAIN_FLAG",
 		"PORTAL_ISSUE_REPORTS_FLAG", "PORTAL_HOSTING_NOTICES_FLAG", "PORTAL_SIGN_UP_FLAG",
+		"PORTAL_ACCOUNT_EXPIRY_FLAG", "PORTAL_ACCOUNT_EXPIRY_WARNING_FLAG", "PORTAL_ACCOUNT_EXPIRY_RECEIPT_FLAG",
 		"PORTAL_PROPOSALS_FLAG", "PORTAL_PROPOSAL_SHARING_FLAG", "PORTAL_PROPOSAL_ACCEPTANCE_FLAG",
 		"PORTAL_PROPOSAL_DECLINE_FEEDBACK_FLAG",
 		"PORTAL_INVOICE_BILLING_FLAG", "PORTAL_CARD_BILLING_FLAG", "PORTAL_EU_SALES_FLAG", "PORTAL_ORDER_INTAKE_PAUSED_FLAG", "PORTAL_DELIVERY_WINDOW_FLAG", "PORTAL_UPDATE_TERMS_FLAG",
@@ -62,6 +63,7 @@ func TestProjectedProductionCapabilitySettings(t *testing.T) {
 		"portal-hosted-application-reachability",
 		"portal-hosted-domain",
 		"portal-issue-reports", "portal-hosting-notices", "portal-sign-up",
+		"portal-account-expiry", "portal-account-expiry-warning", "portal-account-expiry-receipt",
 	} {
 		result := provider.BooleanEvaluation(t.Context(), capability, false, openfeature.FlattenedContext{})
 		if !result.Value || result.ResolutionDetail().ErrorCode != "" {
