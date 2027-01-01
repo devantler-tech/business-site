@@ -80,15 +80,37 @@ func billingErrors(b billingDetails, company string) []contactFieldError {
 	return found
 }
 
-// contactFieldErrors explains a contact form refused for an email address or its billing
-// part. A form without a wrong field was refused for its country, which is offered only
-// while EU sales are on.
-func contactFieldErrors(form url.Values) []contactFieldError {
+func contactInput(form url.Values) contactData {
+	return contactData{Name: form.Get("name"), Email: submittedEmail(form), Company: form.Get("company")}
+}
+
+// contactDetailsErrors checks the first three fields in their display order.
+func contactDetailsErrors(d contactData) []contactFieldError {
 	var found []contactFieldError
-	if correction, wrong := emailCorrection("contact-email", submittedEmail(form)); wrong {
+	const plainEN = "Use plain text within the field's limit."
+	const plainDA = "Brug almindelig tekst inden for feltets grænse."
+	switch {
+	case contactText(d.Name, contactNameLimit, true):
+	case strings.TrimSpace(d.Name) == "":
+		found = append(found, contactFieldError{"contact-name", "Enter your name.", "Skriv dit navn."})
+	default:
+		found = append(found, contactFieldError{"contact-name", plainEN, plainDA})
+	}
+	if correction, wrong := emailCorrection("contact-email", d.Email); wrong {
 		found = append(found, correction)
 	}
-	found = append(found, billingErrors(billingInput(form), strings.TrimSpace(form.Get("company")))...)
+	if !contactText(d.Company, contactCompanyLimit, false) {
+		found = append(found, contactFieldError{"contact-company", plainEN, plainDA})
+	}
+	return found
+}
+
+// contactFieldErrors explains a form refused for its contact details or billing.
+// With no field errors, the selected country is unavailable.
+func contactFieldErrors(form url.Values) []contactFieldError {
+	details := contactInput(form)
+	found := contactDetailsErrors(details)
+	found = append(found, billingErrors(billingInput(form), strings.TrimSpace(details.Company))...)
 	found = append(found, optionalEmailErrors("contact-invoice-email", strings.TrimSpace(form.Get("invoice_email")))...)
 	if len(found) == 0 {
 		found = append(found, contactFieldError{"contact-country", "Choose a country from the list.", "Vælg et land på listen."})
