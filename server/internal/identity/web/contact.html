@@ -19,7 +19,8 @@
 <input type="hidden" name="csrf_token" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}"><input type="hidden" name="revision" value="{{.Contact.Revision}}">
 <p id="contact-verification-help">{{.VerificationHelp}}</p><button type="submit" aria-describedby="contact-verification-help">{{.Verify}}</button></form>{{end}}
 {{if or (not .CheckoutContactURL) .FormError}}<a class="back" href="{{if .CheckoutContactURL}}{{.CheckoutContactURL}}{{else}}{{root}}/contact?lang={{.Lang}}{{end}}">{{if eq .Lang `da`}}Genindlæs kontaktoplysninger{{else}}Reload contact details{{end}}</a>{{end}}
-</section>{{template "email-preferences-link" .}}
+</section>{{template "email-preferences-link" .}}{{if .RepositoriesAvailable}}
+<p><a href="{{root}}/repositories?lang={{.Lang}}">{{.Words "Connect a GitHub repository" "Forbind et GitHub-repository"}}</a></p>{{end}}
 {{if not .CheckoutReturnURL}}<a class="back" href="{{root}}/?lang={{.Lang}}">{{.Workspace}}</a>{{end}}</main>{{template "portal-footer" .}}
 {{define "contact-billing" -}}
 {{$bad_country := $.Correction `contact-country`}}{{$bad_street := $.Correction `contact-street`}}{{$bad_zip := $.Correction `contact-zip`}}{{$bad_city := $.Correction `contact-city`}}{{$bad_cvr := $.Correction `contact-cvr`}}{{$bad_vat := $.Correction `contact-vat`}}{{$bad_invoice_email := $.Correction `contact-invoice-email`}}
