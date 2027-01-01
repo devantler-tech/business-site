@@ -11,7 +11,7 @@
 // cspell:words forespørgsel portalen tilbud accepteret bestilling mailpit numi MASTERKEY passwordconfirm PLAINAUTH ROOTCERT SMTPCONFIGURATION urlquery ændringsønske materialet
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Agent, request } from "node:https";
 import { tmpdir } from "node:os";
@@ -410,10 +410,30 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
 // --- The sign-in service, set up like production ------------------------------
 
-async function startZitadel(password) {
+function auditSystem() {
+  const username = "portal-audit-check";
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const users = {
+    [username]: { KeyData: Buffer.from(publicKey.export({ type: "spki", format: "pem" })).toString("base64") },
+  };
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+  const api = (method, route, body) => {
+    const now = Math.floor(Date.now() / 1000);
+    const header = encode({ alg: "RS256", typ: "JWT" });
+    const claims = encode({ iss: username, sub: username, aud: [accounts], iat: now, exp: now + 60 });
+    const data = `${header}.${claims}`;
+    const signature = sign("RSA-SHA256", Buffer.from(data), privateKey).toString("base64url");
+    return call(method, `${accounts}/system/v1${route}`, { token: `${data}.${signature}`, body });
+  };
+
+  return { users, api };
+}
+
+async function startZitadel(password, auditUsers) {
   const config = structuredClone(zitadel.zitadel.configmapConfig);
-  // The only differences from production: this script's own administrator, and no system user.
   delete config.SystemAPIUsers;
+  if (auditUsers) config.SystemAPIUsers = auditUsers;
   config.FirstInstance.PatPath = "/out/token";
   config.FirstInstance.Org.Machine = {
     Machine: { Username: "check", Name: "check" },
@@ -1264,6 +1284,10 @@ async function closedAccount(browser, { api, customers }, { office, page, custom
   step("Removed from the workspace, the customer is a former customer with 30 days left. The password still works.");
 
   const accountID = await customerAccountID(api, customer.email, customers);
+  const event = await until("the fictional customer's sign-in audit event", async () => {
+    const [first] = await signInEvents(api, accountID, { asc: true });
+    return first;
+  });
   await api("DELETE", `/v2/users/${accountID}`);
   await until(
     "the deletion in the operator's search",
@@ -1272,7 +1296,63 @@ async function closedAccount(browser, { api, customers }, { office, page, custom
   );
   assert.equal(await passwordTaken(browser, customer), false, "the password of a deleted account was accepted");
   step("After the sign-in account is deleted, the portal no longer finds the email and the old password is refused.");
-  return office;
+  return { office, accountID, event };
+}
+
+async function signInEvents(api, accountID, query = {}) {
+  const { events = [] } = await api("POST", "/admin/v1/events/_search", {
+    aggregateId: accountID,
+    eventTypes: ["user.human.password.check.succeeded"],
+    limit: 1,
+    ...query,
+  });
+  return events;
+}
+
+async function checkSignInAudit(browser, { api, operator }, system, { accountID, event }) {
+  assert.ok(
+    event.sequence && Number.isFinite(Date.parse(event.creationDate)),
+    "the recorded event has no identity or time",
+  );
+  const recordedEventVisible = async () => {
+    const [first] = await signInEvents(api, accountID, { asc: true });
+    return first?.sequence === event.sequence;
+  };
+  await until("the same audit event after account removal", recordedEventVisible, 30);
+
+  const { result } = await system("POST", "/instances/_search", { query: { limit: 2 } });
+  assert.ok(result?.length === 1 && /^\d+$/.test(result[0].id), "the disposable service must have one instance");
+  const limits = `/instances/${result[0].id}/limits`;
+  const retentionSeconds = 30;
+  await until("the recorded event to fall outside the short query window", () => {
+    return Date.now() - Date.parse(event.creationDate) > (retentionSeconds + 1) * 1000;
+  }, retentionSeconds + 5);
+
+  try {
+    await system("PUT", limits, { auditLogRetention: `${retentionSeconds}s` });
+    await until("the short query window to hide the original event", async () => !(await recordedEventVisible()), 30);
+
+    const recent = await visit(browser);
+    const started = Date.now();
+    try {
+      await recent.goto(`${portal}/sign-in?lang=en`);
+      await signIn(recent, operator);
+      await until("a recent sign-in event to remain visible", async () => {
+        const [latest] = await signInEvents(api, operator.userId);
+        return latest && Date.parse(latest.creationDate) >= started;
+      }, 20);
+      assert.equal(await recordedEventVisible(), false, "the short query window still returned the original event");
+    } finally {
+      await recent.context().close();
+    }
+  } finally {
+    await system("DELETE", limits);
+  }
+
+  await until("the original event after resetting the query window", recordedEventVisible, 30);
+  step(
+    "The original sign-in event remained after account removal. The short query window hid it and kept a recent sign-in visible. Resetting the window made the original event visible again.",
+  );
 }
 
 // --- Two strangers who sign up by themselves ----------------------------------
@@ -2393,7 +2473,8 @@ async function strangers(browser, office, restart) {
 async function main() {
   const passwords = await startServices();
   const portalSecret = secret();
-  const setup = await provision(await startZitadel(passwords.zitadel));
+  const audit = checkoutOnly ? undefined : auditSystem();
+  const setup = await provision(await startZitadel(passwords.zitadel, audit?.users));
   await startDex(setup.client, passwords.dex, portalSecret);
   migratePortal(passwords);
   const restart = (signUp, requestsEnabled = true) => startPortal(setup, passwords, portalSecret, signUp, requestsEnabled);
@@ -2406,7 +2487,9 @@ async function main() {
   cleanup.unshift(() => browser.close());
   const checkout = await customerCheckout(browser, setup.operator, restart);
   if (!checkoutOnly) {
-    await strangers(browser, await closedAccount(browser, setup, checkout), restart);
+    const closed = await closedAccount(browser, setup, checkout);
+    await checkSignInAudit(browser, setup, audit.api, closed);
+    await strangers(browser, closed.office, restart);
   }
 }
 
