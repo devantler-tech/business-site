@@ -72,11 +72,32 @@ run
 grep -q 'nothing differs' <<<"$output"
 expect spelling notes.txt 'a misspelled word' <<<'This is a mispeled word.'
 expect 'spelling of file names' mispeled/notes.txt 'a misspelled folder' <<<'A good text.'
-block total | expect 'repeated code' second.go 'repeated code'
+expect 'repeated code' second.go 'repeated code' < <(block total)
+grep -qxF 'check-changes: 1 of 2 duplicate locations touch changed files.' <<<"$output" || {
+  printf 'FAIL: the clone report did not identify the changed location\n%s\n' "$output" >&2
+  exit 1
+}
 printf 'package example\n\nfunc total(values []int) int { return len(values) }\n' >"$work/second.go"
 run
 grep -q 'changed files, no fault found' <<<"$output"
 rm "$work/second.go"
+
+# The full scan still fails when both copies are already in the base.
+git switch -q -c duplicates main
+block total >"$work/second.go"
+git add second.go
+git commit -q -m 'existing duplicate'
+echo 'A good text.' >"$work/notes.txt"
+if run duplicates ||
+  ! grep -qxF 'check-changes: found a fault in: repeated code' <<<"$output" ||
+  ! grep -qxF 'check-changes: 0 of 2 duplicate locations touch changed files.' <<<"$output" ||
+  ! grep -qF first.go <<<"$output" || ! grep -qF second.go <<<"$output"; then
+  printf 'FAIL: the already committed duplicate was missed or attributed to the change\n%s\n' "$output" >&2
+  exit 1
+fi
+rm "$work/notes.txt"
+git switch -q change
+
 expect 'Go formatting' third.go 'unformatted Go' <<<$'package example\n\nvar  answer   = 42'
 expect 'HTML rules' pages/hello.html 'an HTML fault' <<<'<p id="one">Hello</p><p id="one">again</p>'
 expect 'line endings' notes.txt 'a space at the end of a line' <<<$'A good text. \nMore of it.'
@@ -135,6 +156,27 @@ grep -q '1 changed files, no fault found' <<<"$output"
 rm "$work/node_modules"
 if run || [[ "$output" != *'Run npm ci first'* ]]; then
   echo 'FAIL: a missing tool looked like a pass' >&2
+  exit 1
+fi
+
+# A clone report with only one location still fails and does not give a count.
+git checkout -q -- first.go
+mkdir -p "$work/node_modules/.bin"
+for tool in cspell htmlhint secretlint; do
+  ln -s "$root/node_modules/.bin/$tool" "$work/node_modules/.bin/$tool"
+done
+cat >"$work/node_modules/.bin/jscpd" <<'SCANNER'
+#!/bin/sh
+printf '%s\n' 'Clone found (go)' ' - first.go [2:1 - 8:1] (6 lines, 60 tokens)' 'Found 1 clones.' \
+  'ERROR: jscpd found too many duplicates (1.0%) over threshold (0.0%)'
+exit 1
+SCANNER
+chmod +x "$work/node_modules/.bin/jscpd"
+if run ||
+  ! grep -qxF 'check-changes: found a fault in: repeated code' <<<"$output" ||
+  ! grep -qxF ' - first.go [2:1 - 8:1] (6 lines, 60 tokens)' <<<"$output" ||
+  grep -qF 'duplicate locations touch changed files.' <<<"$output"; then
+  printf 'FAIL: a partial clone report was accepted, hidden, or counted\n%s\n' "$output" >&2
   exit 1
 fi
 echo 'check-changes: PASS'
