@@ -17,6 +17,9 @@ const (
 	statusLimit = 2 * time.Second
 	// statusKept is how long an answer is reused before the database is asked again.
 	statusKept = 30 * time.Second
+
+	statusOK    = "ok"
+	statusNotOK = "not ok"
 )
 
 // overdueOrderMail reports whether a legally required order email has waited
@@ -52,14 +55,16 @@ const overdueCustomerMail = `SELECT EXISTS (SELECT 1 FROM (
  AND n.last_attempt_at>statement_timestamp()-interval '24 hours')`
 
 // statusPage tells an outside check whether the portal works for customers. It
-// reads nothing from the request and gives no reason to the visitor.
+// reads nothing from the request. Of a fault it names the part alone, in one of
+// customerFault's three fixed words, which say nothing about a customer.
 type statusPage struct {
-	// fault returns "" or the part that fails, as a fixed word for the log.
+	// fault returns "" or the part that fails, as a fixed word for the log and the page.
 	fault func(context.Context) string
 
-	mu             sync.Mutex
-	checking, well bool
-	checked        time.Time
+	mu       sync.Mutex
+	checking bool
+	kept     string
+	checked  time.Time
 }
 
 // StatusPage answers StatusPath and passes every other request to next.
@@ -87,33 +92,37 @@ func (s *Foundation) customerFault(ctx context.Context) string {
 	return ""
 }
 
-// ok asks the database when the kept answer is too old. Only one visitor asks at
-// a time; the others get the kept answer, which is false until the first check
+// answer asks the database when the kept answer is too old. Only one visitor asks at
+// a time; the others get the kept answer, which is statusNotOK until the first check
 // has finished. A visitor who leaves does not cut the check short.
-func (p *statusPage) ok() bool {
+func (p *statusPage) answer() string {
 	p.mu.Lock()
 	if p.checking || !p.checked.IsZero() && time.Since(p.checked) < statusKept {
 		defer p.mu.Unlock()
-		return p.well
+		if p.checked.IsZero() {
+			return statusNotOK
+		}
+		return p.kept
 	}
 	p.checking = true
 	p.mu.Unlock()
 
-	well := false
+	answer := statusNotOK
 	// Deferred, so a check that panics counts as not ok and never as still running.
 	defer func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		p.checking, p.well, p.checked = false, well, time.Now()
+		p.checking, p.kept, p.checked = false, answer, time.Now()
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), statusLimit)
 	defer cancel()
-	fault := p.fault(ctx)
-	if fault != "" {
+	if fault := p.fault(ctx); fault != "" {
 		log.Printf("portal: status: %s", fault)
+		answer += ": " + fault
+	} else {
+		answer = statusOK
 	}
-	well = fault == ""
-	return well
+	return answer
 }
 
 func (p *statusPage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -124,9 +133,9 @@ func (p *statusPage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	status, body := http.StatusServiceUnavailable, "not ok"
-	if p.ok() {
-		status, body = http.StatusOK, "ok"
+	status, body := http.StatusServiceUnavailable, p.answer()
+	if body == statusOK {
+		status = http.StatusOK
 	}
 	w.WriteHeader(status)
 	if r.Method == http.MethodGet {
