@@ -67,11 +67,11 @@ needs an image built from current source, as CI supplies.
 
 The WebApp projects the one Secret the platform composes in this namespace,
 `business-site-runtime`, read-only at `/run/webapp-inputs` with mode 0440 and the
-application's primary group. It admits exactly thirteen items: `company-disclosure` as
+application's primary group. It admits exactly fourteen items: `company-disclosure` as
 `disclosure`, and `portal-settings`, `portal-client-secret`, `portal-database-ca`,
 `smtp-username`, `smtp-password`, `portal-zitadel-token`, `portal-stalwart-booking`,
 `portal-company-stripe-key`, `portal-company-stripe-webhook-secret`, `numina-api-key`,
-`stripe-api-key` and `stripe-webhook-secret` at their own names. While sign-in is off,
+`stripe-api-key`, `stripe-webhook-secret` and `portal-github-app` at their own names. While sign-in is off,
 `portal-settings` holds only a `#` comment line, so the portal reads none of the other
 portal items. Serving needs both the disclosure and the settings file: without that
 Secret or any projected item the Pods do not start, so the Secret must exist before
@@ -84,7 +84,9 @@ own four inputs. Company checkout stays paused until the separate Test mode
 activation configures the projected key, signing secret and tax rate. Platform also
 supplies `numina-api-key`, `stripe-api-key` and `stripe-webhook-secret`, each empty until
 its record is stored, and the production overlay mounts them
-(see [Portal billing inputs](#portal-billing-inputs)).
+(see [Portal billing inputs](#portal-billing-inputs)). `portal-github-app` is the
+[file about our GitHub App](../server/REPOSITORIES.md#the-apps-settings). It is empty until the
+App's record is complete, and only then do the portal settings name it.
 
 The application declares the namespaced `openbao` SecretStore. Platform's runtime
 ExternalSecret uses it to read the company disclosure and company Stripe inputs
