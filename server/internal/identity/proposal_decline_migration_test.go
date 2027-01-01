@@ -8,6 +8,8 @@ import (
 
 func rewindProposalDeclineReasonsFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	fixtureExec(t, owner, `DROP TABLE public.portal_account_expiry_receipts,public.portal_account_expiry_warnings;
+ DELETE FROM portal_schema_version WHERE version=178;`)
 	fixtureExec(t, owner, `ALTER TABLE public.portal_proposal_declines DROP COLUMN reason;
  DELETE FROM portal_schema_version WHERE version=177;`)
 }

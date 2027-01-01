@@ -810,7 +810,11 @@ way. Without the setting nothing is recorded or sent.
   no setting of their own.
 - A closed sign-in whose last day has come gives one email (`operator_sign_in_mail.go`, migration v132), with a link
   to **Customers**. The mail worker looks once an hour, and those found together share one. Somebody who comes back and
-  leaves again gives a new one. The nightly retention job deletes the record with the portal's history of that person.
+  leaves again gives a new one. While automatic expiry is on, a sign-in with an accepted warning
+  only needs attention if it remains after the scheduled deletion date. The two customer emails
+  use the verified sign-in address independently of operator mail and billing contacts
+  ([customer sign-in expiry](CUSTOMER-IDENTITY.md#automatic-expiry-of-former-customers-sign-ins)).
+  The nightly retention job deletes the operator email record with the portal's history of that person.
 
 New complete confirmations retain format-1 producer metadata in the immutable
 outbox (migration v30), bound to the exact order, acceptance and proposal. The
