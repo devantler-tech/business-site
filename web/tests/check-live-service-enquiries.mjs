@@ -10,6 +10,8 @@ import { all, attr } from "./markup.mjs";
 import { checkServiceEnquiry, serviceEnquiries } from "./service-enquiries.mjs";
 
 const origin = "https://devantler.tech";
+const robotsPath = "/robots.txt";
+const sitemapIndexPath = "/sitemap-index.xml";
 const sitemapPath = "/sitemap-0.xml";
 const imageFormat = /^ghcr\.io\/devantler-tech\/business-site@sha256:[a-f0-9]{64}$/u;
 const runFile = promisify(execFile);
@@ -50,15 +52,15 @@ async function servesImage(expectedImage, getDeployment) {
   }
 }
 
-/** @param {string} xml */
-function sitemapLocations(xml) {
+/** @param {string} xml @param {string} root @param {string} element */
+function sitemapLocations(xml, root, element) {
   assert.ok(XMLValidator.validate(xml) === true, "the sitemap must be valid XML");
   const parsed = new XMLParser({
-    isArray: (_name, path) => path === "urlset.url",
+    isArray: (_name, path) => path === `${root}.${element}`,
     parseTagValue: false,
     processEntities: false,
   }).parse(xml);
-  const entries = parsed.urlset?.url;
+  const entries = parsed[root]?.[element];
   assert.ok(Array.isArray(entries), "the sitemap must contain URL entries");
   return new Set(entries.map(entry => entry.loc));
 }
@@ -159,10 +161,22 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
     return response;
   };
   let sitemap;
+  let discoveryPath = robotsPath;
   try {
-    sitemap = sitemapLocations(await (await getPublic(sitemapPath)).text());
+    const robots = await (await getPublic(robotsPath)).text();
+    assert.ok(robots.split(/\r?\n/u).some(line => {
+      const declaration = /^sitemap\s*:\s*(\S+)$/iu.exec(line.split("#", 1)[0].trim());
+      return declaration?.[1] === origin + sitemapIndexPath;
+    }), "must advertise the public sitemap index");
+
+    discoveryPath = sitemapIndexPath;
+    const index = sitemapLocations(await (await getPublic(sitemapIndexPath)).text(), "sitemapindex", "sitemap");
+    assert.ok(index.has(origin + sitemapPath), "must list the public offer sitemap");
+
+    discoveryPath = sitemapPath;
+    sitemap = sitemapLocations(await (await getPublic(sitemapPath)).text(), "urlset", "url");
   } catch (error) {
-    failures.push(`${sitemapPath} ${error instanceof Error ? error.message : "Unable to read the sitemap"}`);
+    failures.push(`${discoveryPath} ${error instanceof Error ? error.message : "Unable to read sitemap discovery"}`);
   }
   for (const path of ["/", "/da/"]) {
     try {

@@ -279,6 +279,32 @@ if (workspaceCreate && typeof workspaceDialog?.showModal === 'function') {
   workspaceDialog.addEventListener('close', () => workspaceCreate.focus())
 }
 
+const workspaceClose = document.querySelector('[data-workspace-close]')
+const workspaceCloseDialog = document.querySelector('#close-workspace-dialog')
+if (workspaceClose && typeof workspaceCloseDialog?.showModal === 'function') {
+  const cancel = workspaceCloseDialog.querySelector('[data-workspace-cancel]')
+  const typed = workspaceCloseDialog.querySelector('[data-match]')
+  const clearConfirmation = () => {
+    typed.value = ''
+    typed.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  workspaceClose.setAttribute('aria-haspopup', 'dialog')
+  workspaceClose.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    event.preventDefault()
+    clearConfirmation()
+    workspaceCloseDialog.showModal()
+    cancel.focus()
+  })
+  cancel.addEventListener('click', () => workspaceCloseDialog.close())
+  workspaceCloseDialog.addEventListener('close', () => {
+    // A previous close event can arrive after the dialog reopens.
+    if (workspaceCloseDialog.open) return
+    clearConfirmation()
+    workspaceClose.focus()
+  })
+}
+
 const memberRemovalDialog = document.querySelector('#remove-member-dialog')
 if (typeof memberRemovalDialog?.showModal === 'function') {
   const memberSubject = memberRemovalDialog.querySelector('[name="subject"]')
@@ -301,6 +327,7 @@ if (typeof memberRemovalDialog?.showModal === 'function') {
   }
   keepMember.addEventListener('click', () => memberRemovalDialog.close())
   memberRemovalDialog.addEventListener('close', () => {
+    if (memberRemovalDialog.open) return
     memberSubject.value = ''
     memberTarget.textContent = ''
     removeMember.disabled = true

@@ -148,6 +148,7 @@ func invoicePublicFailure(fault string) string {
 	switch fault {
 	case "invoice retrieval: call not allowed", "invoice retrieval: call refused",
 		"invoice retrieval: file missing", "invoice retrieval: file moved", "invoice retrieval: file unreachable",
+		"invoice retrieval: file redirect limit reached", "invoice retrieval: file redirect destination refused",
 		"invoice retrieval: file refused", "invoice retrieval: file invalid", "invoice retrieval: unknown",
 		"mail transport: invalid message", "mail transport: server unreachable",
 		"mail transport: server refused the session", "mail transport: server refused the greeting",
