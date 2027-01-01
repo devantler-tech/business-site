@@ -1,7 +1,8 @@
 ---
-# Reports the last two weeks as business totals once a day (server/README.md, "Weekly
+# Reports the last two weeks as business totals every six hours (server/README.md, "Weekly
 # business numbers"), with the release's own image. The totals go into the finished
-# pod's status, where the agents in the cluster can read them, and not into its log.
+# pod's status, where the agents in the cluster can read them, and not into its log. The
+# cluster may remove a finished pod within a day (devantler-tech/platform#9280).
 # Like the retention purge, it uses the migration Job's Secret, and its label opens
 # the platform's only network path to the database. It only reads.
 apiVersion: batch/v1
@@ -10,7 +11,7 @@ metadata:
   name: business-site-weekly-numbers
   namespace: business-site
 spec:
-  schedule: "17 4 * * *"
+  schedule: "17 4,10,16,22 * * *"
   timeZone: Europe/Copenhagen
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600

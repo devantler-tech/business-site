@@ -252,10 +252,10 @@ forward fix is unavailable, use the separately authorized backup and restore pro
 
 ## Weekly business numbers
 
-`cronjob-weekly-numbers.yaml` totals the last two weeks every day at 04:17 Copenhagen time
+`cronjob-weekly-numbers.yaml` totals the last two weeks every six hours from 04:17 Copenhagen time
 ([server/README.md](../server/README.md#weekly-business-numbers)). It uses the release's image and the
-migration Job's Secret like the retention purge below, but only reads. If it fails, the totals of
-that day are missing and nothing else is affected.
+migration Job's Secret like the retention purge below, but only reads. If it fails, those totals
+are missing until the next run and nothing else is affected.
 
 ## Portal retention purge
 
