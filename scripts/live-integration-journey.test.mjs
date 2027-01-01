@@ -66,13 +66,15 @@ test("only a reviewed main dispatch can select a public browser capture", () => 
   const path = new URL("../.github/workflows/check-live-mobile-pricing.yaml", import.meta.url);
   const workflow = load(readFileSync(path, "utf8"));
   assert.deepEqual(Object.keys(workflow.on), ["workflow_dispatch"]);
-  const { journey } = workflow.on.workflow_dispatch.inputs;
+  const { journey, expected_version: expectedVersion } = workflow.on.workflow_dispatch.inputs;
   assert.equal(journey.default, "mobile-pricing");
   assert.deepEqual(journey.options, ["mobile-pricing", "integration", "service-offers"]);
+  assert.equal(expectedVersion.type, "string");
   const job = workflow.jobs.capture;
   assert.match(job.if, /github\.event_name == 'workflow_dispatch'.*github\.ref == 'refs\/heads\/main'/);
   assert.deepEqual(job.permissions, { contents: "read" });
   for (const [id, option] of [["capture", "mobile-pricing"], ["capture-integration", "integration"], ["capture-service-offers", "service-offers"]]) {
     assert.equal(job.steps.find(step => step.id === id).if, `\${{ inputs.journey == '${option}' }}`);
   }
+  assert.equal(job.steps.find(step => step.id === "capture-service-offers").env.EXPECTED_WEBSITE_VERSION, "${{ inputs.expected_version }}");
 });

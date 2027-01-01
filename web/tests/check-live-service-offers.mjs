@@ -16,20 +16,49 @@ const prices = {
   en: /^DKK\s+[1-9]\d{0,2}(?:,\d{3})*$/,
   da: /^[1-9]\d{0,2}(?:\.\d{3})*\s+kr\.$/,
 };
+const workshopFragment = "#workshop-demo";
 
-/** @param {import("playwright-core").Browser} browser @param {string} directory @param {typeof newLiveCaptureContext} createContext */
-export async function captureServiceOffers(browser, directory, createContext = newLiveCaptureContext) {
+/** @param {import("playwright-core").Page} page @param {string} projects @param {string} locale @param {(version: string) => void} checkVersion */
+async function checkWorkshopDemo(page, projects, locale, checkVersion) {
+  const destination = projects + workshopFragment;
+  const link = page.locator(`main .offer-hero a[href="${destination}"]`);
+  await link.click({ trial: true });
+  checkVersion(await openLinkedLiveCapturePage(page, link, destination, locale));
+
+  const demo = page.locator(`main details${workshopFragment}`);
+  const expanded = page.locator(`main details${workshopFragment}[open]`);
+  await expanded.waitFor({ state: "visible", timeout: 5000 });
+  await demo.locator("summary").press("Enter");
+  assert.equal(await demo.getAttribute("open"), null, `${locale} closes the workshop demo`);
+  assert.equal(page.url(), liveSiteOrigin + destination, `${locale} keeps the workshop fragment after closing`);
+  await page.locator(`main a[href="${workshopFragment}"]`).click();
+  await expanded.waitFor({ state: "visible", timeout: 5000 }).catch(error => {
+    throw new Error(`${locale} reopens the workshop demo from the same fragment`, { cause: error });
+  });
+}
+
+/**
+ * @param {import("playwright-core").Browser} browser
+ * @param {string} directory
+ * @param {typeof newLiveCaptureContext} createContext
+ * @param {string} [expectedVersion]
+ */
+export async function captureServiceOffers(browser, directory, createContext = newLiveCaptureContext, expectedVersion) {
+  if (expectedVersion !== undefined) assert.match(expectedVersion, liveReleaseVersion, "Supply the expected published version");
   await mkdir(directory, { recursive: true });
-  let liveVersion;
+  let liveVersion = expectedVersion;
   for (const locale of /** @type {const} */ (["en", "da"])) {
     const homepage = `${liveSiteOrigin}${homes[locale]}`;
+    const projects = `${homes[locale]}projects/`;
     for (const [screen, viewport] of Object.entries(screens)) {
       for (const [offer, { card, price }] of Object.entries(offers)) {
         const label = `${offer}-${locale}-${screen}`;
         const pathname = `${homes[locale]}${offer}/`;
+        const pages = [homepage, liveSiteOrigin + pathname];
+        if (offer === "web-apps") pages.push(liveSiteOrigin + projects);
         /** @type {string[]} */
         const failures = [];
-        const context = await createContext(browser, { viewport, colorScheme: "light" }, [homepage, `${liveSiteOrigin}${pathname}`], failures);
+        const context = await createContext(browser, { viewport, colorScheme: "light" }, pages, failures);
         try {
           const page = await context.newPage();
           const checkResources = () => assert.deepEqual(failures, [], `${label} loaded its public resources successfully`);
@@ -58,9 +87,15 @@ export async function captureServiceOffers(browser, directory, createContext = n
           await startingPrice.waitFor({ state: "visible" });
           assert.match((await startingPrice.innerText()).trim(), prices[locale], `${label} shows a starting price`);
           await checkLiveCaptureView(page, startingPrice, `${label} starting price`);
-          assert.equal(await page.evaluate(key => localStorage.getItem(key), consentStorageKey), null, `${label} keeps the visitor's choice unset`);
+          const checkConsent = async () => assert.equal(
+            await page.evaluate(key => localStorage.getItem(key), consentStorageKey), null, `${label} keeps the visitor's choice unset`);
+          await checkConsent();
           checkResources();
           await page.screenshot({ path: join(directory, `service-offer-${label}.png`) });
+          if (offer === "web-apps") {
+            await checkWorkshopDemo(page, projects, locale, checkVersion);
+            await checkConsent();
+          }
           checkResources();
           console.log(`${label} ${liveVersion} ${pathname} ${JSON.stringify(viewport)}`);
         } finally {
@@ -76,7 +111,7 @@ if (directory) {
   const { launchBrowser } = await import("../../scripts/browser.mjs");
   const browser = await launchBrowser();
   try {
-    await captureServiceOffers(browser, directory);
+    await captureServiceOffers(browser, directory, newLiveCaptureContext, process.env.EXPECTED_WEBSITE_VERSION || undefined);
   } finally {
     await browser.close();
   }
