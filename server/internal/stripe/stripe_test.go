@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -183,7 +184,15 @@ func TestGetTaxRate(t *testing.T) {
 }
 
 func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
+	var requests, refusedRequests atomic.Int32
+	refused := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		refusedRequests.Add(1)
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer refused.Close()
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
 		if r.Header.Get("Authorization") != "" && !strings.HasPrefix(r.URL.Path, "/v1/") {
 			t.Error("the API key was sent with a file request")
 		}
@@ -196,8 +205,14 @@ func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
 			_, _ = w.Write([]byte("%PDF-1.4 fictional"))
 		case "/moved":
 			http.Redirect(w, r, "/file", http.StatusFound)
+		case "/two-hops":
+			http.Redirect(w, r, "/moved", http.StatusFound)
+		case "/three-hops":
+			http.Redirect(w, r, "/two-hops", http.StatusFound)
+		case "/beyond-limit":
+			http.Redirect(w, r, "/three-hops", http.StatusFound)
 		case "/away":
-			http.Redirect(w, r, "https://files.example.invalid/file", http.StatusFound)
+			http.Redirect(w, r, refused.URL+"/file", http.StatusFound)
 		case "/page":
 			_, _ = w.Write([]byte("<html></html>"))
 		case "/large":
@@ -211,10 +226,30 @@ func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for path, want := range map[string]error{"/file": nil, "/moved": nil, "/away": FileError("moved"), "/page": FileError("invalid"), "/large": FileError("invalid"), "/gone": FileError("refused")} {
-		if data, err := c.InvoicePDF(t.Context(), Invoice{PDF: server.URL + path}); err != want || (want == nil && string(data) != "%PDF-1.4 fictional") {
-			t.Errorf("%s: %v, want %v", path, err, want)
+	for path, want := range map[string]struct {
+		err      error
+		requests int32
+	}{
+		"/file":         {nil, 1},
+		"/moved":        {nil, 2},
+		"/three-hops":   {nil, 4},
+		"/beyond-limit": {FileError("redirect limit reached"), 4},
+		"/away":         {FileError("redirect destination refused"), 1},
+		"/page":         {FileError("invalid"), 1},
+		"/large":        {FileError("invalid"), 1},
+		"/gone":         {FileError("refused"), 1},
+	} {
+		before := requests.Load()
+		data, err := c.InvoicePDF(t.Context(), Invoice{PDF: server.URL + path})
+		if err != want.err || (want.err == nil && string(data) != "%PDF-1.4 fictional") || (want.err != nil && len(data) != 0) {
+			t.Errorf("%s: %v, want %v", path, err, want.err)
 		}
+		if got := requests.Load() - before; got != want.requests {
+			t.Errorf("%s: sent %d requests, want %d", path, got, want.requests)
+		}
+	}
+	if got := refusedRequests.Load(); got != 0 {
+		t.Errorf("sent %d requests to the disallowed destination", got)
 	}
 	for _, link := range []string{"", "https://pay.stripe.com.example.invalid/x", "http://pay.stripe.com/x", "https://user@pay.stripe.com/x"} {
 		if _, err := c.InvoicePDF(t.Context(), Invoice{PDF: link}); err == nil || OwnURL(link) {

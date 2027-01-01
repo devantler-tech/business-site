@@ -357,7 +357,7 @@ func OwnURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && strings.HasSuffix(u.Hostname(), ".stripe.com")
 }
 
-// FileError says in a fixed word why an invoice file could not be read.
+// FileError says in fixed words why an invoice file could not be read.
 type FileError string
 
 func (e FileError) Error() string { return "stripe: invoice file " + string(e) }
@@ -376,15 +376,18 @@ func (c *Client) InvoicePDF(ctx context.Context, invoice Invoice) ([]byte, error
 	}
 	files := *c.http
 	files.CheckRedirect = func(next *http.Request, via []*http.Request) error {
-		if len(via) > 3 || !allowed(next.URL) {
-			return FileError("moved")
+		if len(via) > 3 {
+			return FileError("redirect limit reached")
+		}
+		if !allowed(next.URL) {
+			return FileError("redirect destination refused")
 		}
 		return nil
 	}
 	resp, err := files.Do(req)
 	if err != nil {
-		if moved := FileError(""); errors.As(err, &moved) {
-			return nil, moved
+		if redirectFailure := FileError(""); errors.As(err, &redirectFailure) {
+			return nil, redirectFailure
 		}
 		return nil, FileError("unreachable")
 	}
