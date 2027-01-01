@@ -80,7 +80,12 @@ func TestCustomerWhoKnowsAboutTheCodeGetsNoEmail(t *testing.T) {
 			} else {
 				fixtureExec(t, owner, stop)
 			}
-			fixtureExec(t, owner, endHosting)
+			hosting := endHosting
+			if name == "old stop" {
+				// The 1st of this month is a recent stop in the month's first week.
+				hosting = strings.Replace(endHosting, "'1 month'", "'2 months'", 1)
+			}
+			fixtureExec(t, owner, hosting)
 			recordStop(t, b)
 			if snapshots(t) != 1 {
 				t.Fatal("the code was not recorded")
