@@ -131,6 +131,40 @@ func TestApprovedDeliveryRecordFromOperatorToSigner(t *testing.T) {
 	workerHTTPRequest(t, q, http.MethodGet, path, token, "", "", http.StatusConflict)
 }
 
+// TestApprovedDeliveryFormFitsTheLongestRecord sends phrases that fill the
+// saved record and that a browser encodes as three characters for each byte.
+func TestApprovedDeliveryFormFitsTheLongestRecord(t *testing.T) {
+	b := workBrowserFixture(t)
+	fixtureExec(t, fixtureOwnerDB(t), `INSERT INTO portal_work_targets(request_id,client_id,repository,operator_issuer,operator_subject)
+		SELECT id,client_id,$2,'i','s' FROM portal_requests WHERE id=$1`, proposalRequestID, fixtureRepository)
+	setEligibilityFlags(t, b, approvedDeliveryFlags())
+	if err := b.svc.LinkDeliveryProjects(`[{"repository":"` + fixtureRepository + `","origin":"https://bakery.example.com",
+		"workerLogin":"fictional-worker","reviewers":["fictional-reviewer"],"checks":[{"name":"Tests","app":"fixture-ci"}],
+		"rollout":"production","deployer":"fictional-release"}]`); err != nil {
+		t.Fatal(err)
+	}
+	status, body, _ := b.request("GET", workReviewPath+"?review=funding", nil, "")
+	if status != 200 {
+		t.Fatalf("the review is unavailable: %d", status)
+	}
+	if !strings.Contains(body, `name="delivery_shows"`) {
+		t.Fatal("the review has no delivery fields")
+	}
+	form := workNativeForm(t, body, "work-approvals")
+	phrases := strings.TrimSpace(strings.Repeat(strings.Repeat("å", 225)+"\r\n", 16))
+	form.Set("delivery_url", "https://bakery.example.com/hours")
+	form.Set("delivery_shows", phrases)
+	form.Set("delivery_gone", phrases)
+	form.Set("delivery_summary_en", "The opening hours are online.")
+	form.Set("delivery_summary_da", "Åbningstiderne er online.")
+	if size := len(form.Encode()); size < 32*1024 {
+		t.Fatalf("the form is too small to test the limit: %d", size)
+	}
+	if status, _, _ := b.request("POST", strings.TrimSuffix(workReviewPath, "work-review")+"work-approvals", form, b.site.URL); status != http.StatusSeeOther {
+		t.Fatalf("the longest delivery record was refused: %d", status)
+	}
+}
+
 func fixtureDeliveryWorkflow(t *testing.T, key ed25519.PrivateKey) delivery.Signer {
 	t.Helper()
 	const (
