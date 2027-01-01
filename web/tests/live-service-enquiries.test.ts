@@ -46,11 +46,22 @@ const pageIndex = new Map<string, string>([
   [danishHome, homepage(danishHome, siteGraph)],
   ...servicePages
 ])
-const sitemapURL = 'https://devantler.tech/sitemap-0.xml'
+const robotsURL = `${englishHome}robots.txt`
+const sitemapIndexURL = `${englishHome}sitemap-index.xml`
+const sitemapURL = `${englishHome}sitemap-0.xml`
+const sitemapIndex = (url = sitemapURL): string =>
+  `<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>${url}</loc></sitemap></sitemapindex>`
 const sitemap = (urls = [...pageIndex.keys()]): string =>
   `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(url => `<url><loc>${url}</loc></url>`).join('')}</urlset>`
 const pageResponse = (url: string): Response => new Response(pageIndex.get(url))
-const publicResponse = (url: string): Response => url === sitemapURL ? new Response(sitemap()) : pageResponse(url)
+function publicResponse (url: string): Response {
+  switch (url) {
+    case robotsURL: return new Response(`User-agent: *\r\nSitemap: ${sitemapIndexURL} # public site\r\n`)
+    case sitemapIndexURL: return new Response(sitemapIndex())
+    case sitemapURL: return new Response(sitemap())
+    default: return pageResponse(url)
+  }
+}
 
 void test('checks the public sitemap, both homepages and six service routes for a complete rollout', async () => {
   const visited: string[] = []
@@ -64,7 +75,27 @@ void test('checks the public sitemap, both homepages and six service routes for 
     return publicResponse(url)
   })
   assert.deepEqual(result, { status: 'passed', failures: [] })
-  assert.deepEqual(visited, [sitemapURL, ...pageIndex.keys()])
+  assert.deepEqual(visited, [robotsURL, sitemapIndexURL, sitemapURL, ...pageIndex.keys()])
+})
+
+void test('rejects broken sitemap discovery without fetching an unlisted or off-site sitemap', async t => {
+  const cases = [
+    { name: 'missing declaration', url: robotsURL, body: 'User-agent: *', failures: ['/robots.txt must advertise the public sitemap index'] },
+    { name: 'off-site declaration', url: robotsURL, body: 'Sitemap: https://example.com/sitemap-index.xml', failures: ['/robots.txt must advertise the public sitemap index'] },
+    { name: 'missing child', url: sitemapIndexURL, body: sitemapIndex(`${englishHome}other.xml`), failures: ['/sitemap-index.xml must list the public offer sitemap'] },
+    { name: 'off-site child', url: sitemapIndexURL, body: sitemapIndex('https://example.com/sitemap-0.xml'), failures: ['/sitemap-index.xml must list the public offer sitemap'] }
+  ]
+  for (const { name, url, body, failures } of cases) {
+    await t.test(name, async () => {
+      const visited: string[] = []
+      const result = await checkLiveServiceEnquiries(expectedImage, deployment, async page => {
+        visited.push(page)
+        return page === url ? new Response(body) : publicResponse(page)
+      })
+      assert.deepEqual(result, { status: 'failed', failures })
+      assert.deepEqual(visited, [...(url === robotsURL ? [robotsURL] : [robotsURL, sitemapIndexURL]), ...pageIndex.keys()])
+    })
+  }
 })
 
 void test('reports live site-name regressions on their homepage', async t => {
@@ -106,7 +137,7 @@ void test('an older or incomplete rollout leaves the visitor check pending', asy
 
 void test('reports a broken enquiry or failed offer by its public route', async () => {
   const result = await checkLiveServiceEnquiries(expectedImage, deployment, async url => {
-    if (url === sitemapURL) return publicResponse(url)
+    if (!pageIndex.has(url)) return publicResponse(url)
     if (url.endsWith('/da/integrations/')) return new Response(null, { status: 404 })
     const html = pageIndex.get(url) ?? ''
     return new Response(url.endsWith('/da/websites/') ? html.replace(/subject=[^"]+/, 'subject=Wrong') : html)
@@ -134,7 +165,7 @@ void test('reports live search regressions even when all enquiry links work', as
     if (url === 'https://devantler.tech/da/integrations/') {
       return new Response(html, { headers: { 'X-Robots-Tag': 'bingbot: none' } })
     }
-    return pageResponse(url)
+    return publicResponse(url)
   })
   assert.equal(result.status, 'failed')
   assert.equal(result.failures.length, 4)
@@ -146,7 +177,7 @@ void test('reports live search regressions even when all enquiry links work', as
 
 void test('fails when the public sitemap is malformed', async () => {
   const result = await checkLiveServiceEnquiries(expectedImage, deployment, async url =>
-    url === sitemapURL ? new Response('<urlset><url>') : pageResponse(url)
+    url === sitemapURL ? new Response('<urlset><url>') : publicResponse(url)
   )
   assert.deepEqual(result, { status: 'failed', failures: ['/sitemap-0.xml the sitemap must be valid XML'] })
 })
