@@ -23,9 +23,10 @@ It points to the private handbook.
 
 ## Verify the public offers after a release
 
-After rollout, find the signed release's immutable image in the `business-site-runtime-publication`
-receipt. Use it to [check the public offer pages](../web/README.md#verification-and-publication)
-in both languages.
+After rollout, find the signed release's immutable image under **Verified runtime publication** in
+the publication run summary or the `verify` job log. Both show the image from the
+`business-site-runtime-publication` receipt. Use it to
+[check the public offer pages](../web/README.md#verification-and-publication) in both languages.
 
 On the issue tracking the rollout, record the publication run link, the deployed version and whether
 the check passed, failed or stayed pending. If it stayed pending, repeat it when the expected image

@@ -175,6 +175,9 @@ jq -e --arg source "$source" --arg image "ghcr.io/devantler-tech/business-site@$
 jq -r '"## Verified runtime publication\n\n- Version `v\(.version)`\n- Source revision `\(.sourceRevision)`\n- Immutable image `\(.image)`"' \
   "$scratch/runner/runtime-publication.json" >"$scratch/expected-summary.md"
 diff -u "$scratch/expected-summary.md" "$summary" || fail 'step summary does not match the verified receipt'
+grep -A4 -Fx '## Verified runtime publication' "$scratch/stdout" >"$scratch/log-summary.md" ||
+  fail 'verification log does not show the published release'
+diff -u "$scratch/expected-summary.md" "$scratch/log-summary.md" || fail 'verification log does not match the verified receipt'
 cp "$scratch/runner/runtime-publication.json" "$scratch/expected-receipt.json"
 reset_fixture
 verify GITHUB_STEP_SUMMARY="$scratch/runner" || fail 'an invalid step summary path prevented successful verification'
@@ -219,6 +222,7 @@ for context in VERIFY_FAIL=true PULL_FAIL=true CI_ATTEMPT=3 PUBLISH_ATTEMPT=2 AL
   if verify GITHUB_STEP_SUMMARY="$summary" "$context"; then fail 'failed signature/pull, stale attempt or substituted manifests were accepted'; fi
   [[ ! -e "$scratch/runner/runtime-publication.json" ]] || fail 'refusal left a successful publication receipt'
   [[ ! -s "$summary" ]] || fail "refusal left a successful publication summary ($context)"
+  if grep -Fqx '## Verified runtime publication' "$scratch/stdout"; then fail "refusal logged a successful publication ($context)"; fi
 done
 reset_fixture
 if verify TAG_KIND=tag TAG_TARGET_KIND=tag; then fail 'an unbounded annotated-tag chain was accepted'; fi

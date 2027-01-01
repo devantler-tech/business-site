@@ -173,7 +173,7 @@ jq -n --arg source "$SOURCE_SHA" --arg version "$VERSION" --arg image "$image@$I
     image:$image,manifests:$manifests,publicationRunId:$run,publicationRunAttempt:$attempt,publisherRunAttempt:$publisher_attempt,ciRunId:$ci,ciRunAttempt:$ci_attempt,
     publicDigest:$public,publicProfile:"production-template",publisherIdentity:$identity}' >"$work/receipt.json"
 mv "$work/receipt.json" "$receipt"
-if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && ! jq -r '
+summary=$(jq -er '
   [
     "## Verified runtime publication",
     "",
@@ -181,7 +181,9 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && ! jq -r '
     "- Source revision `\(.sourceRevision)`",
     "- Immutable image `\(.image)`"
   ][]
-' "$receipt" >>"$GITHUB_STEP_SUMMARY"; then
+' "$receipt")
+printf '%s\n' "$summary"
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && ! printf '%s\n' "$summary" >>"$GITHUB_STEP_SUMMARY"; then
   printf 'Could not write the verified runtime publication summary.\n' >&2
 fi
 printf 'Signed immutable image/manifest pair, version aliases, source contents and current attempts verified.\n'
