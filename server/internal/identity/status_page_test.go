@@ -121,9 +121,9 @@ func TestStatusPageAsksOnceForManyVisitors(t *testing.T) {
 		time.Sleep(statusKept - time.Second)
 		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 200, "ok")
 		time.Sleep(time.Second)
-		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 503, "not ok")
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 503, "not ok: database")
 		fault = ""
-		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 503, "not ok")
+		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 503, "not ok: database")
 		time.Sleep(statusKept)
 		wantStatus(t, askStatus(page, http.MethodGet, StatusPath), 200, "ok")
 		if asked.Load() != 4 {
@@ -154,7 +154,7 @@ func TestStatusPageReportsADatabaseItCannotReach(t *testing.T) {
 			}
 			defer pool.Close()
 			started := time.Now()
-			wantStatus(t, statusOf(&Foundation{pool: pool}), 503, "not ok")
+			wantStatus(t, statusOf(&Foundation{pool: pool}), 503, "not ok: database")
 			if took := time.Since(started); took > 3*time.Second {
 				t.Fatalf("the answer took %s", took)
 			}
@@ -176,7 +176,7 @@ func TestStatusPageDoesNotWaitForABusyPool(t *testing.T) {
 		defer conn.Release()
 	}
 	started := time.Now()
-	wantStatus(t, statusOf(b.svc), 503, "not ok")
+	wantStatus(t, statusOf(b.svc), 503, "not ok: database")
 	if took := time.Since(started); took > 3*time.Second {
 		t.Fatalf("the answer took %s", took)
 	}
@@ -245,8 +245,8 @@ func TestStatusPageReportsOrderMailThatWaits(t *testing.T) {
 				mail.age(t, waited)
 				logged := keepLog(t)
 				w := statusOf(b.svc)
-				if w.Code != want {
-					t.Fatalf("waiting %s: %d, want %d", waited, w.Code, want)
+				if w.Code != want || want == 503 && w.Body.String() != "not ok: order-mail" {
+					t.Fatalf("waiting %s: %d %q, want %d", waited, w.Code, w.Body, want)
 				}
 				if line := logged.String(); (want == 503) != strings.HasSuffix(line, "portal: status: order-mail\n") || strings.Contains(line, "client@") {
 					t.Fatalf("waiting %s: log %q", waited, line)
@@ -266,18 +266,20 @@ func TestStatusPageReportsOrderMailThatWaits(t *testing.T) {
 	// A withdrawal receipt that was sent does not stand in for the confirmation.
 	keepLog(t)
 	fixtureExec(t, owner, `DELETE FROM portal_pace_mail_deliveries WHERE change_id=$1 AND kind='confirmation'`, change)
-	wantStatus(t, statusOf(b.svc), 503, "not ok")
+	wantStatus(t, statusOf(b.svc), 503, "not ok: order-mail")
 }
 
-// wantMailFault checks the answer and the word in the log for each time an email has waited.
+// wantMailFault checks the answer, which names only the part that fails, and the log for each time an email has waited.
 func wantMailFault(t *testing.T, b *browserFixture, set string, waited map[string]int) {
 	t.Helper()
 	for wait, want := range waited {
 		fixtureExec(t, migrationDB(t), set, wait)
 		logged := keepLog(t)
-		if got := statusOf(b.svc).Code; got != want {
-			t.Fatalf("waiting %s: %d, want %d", wait, got, want)
+		body := "ok"
+		if want == 503 {
+			body = "not ok: customer-mail"
 		}
+		wantStatus(t, statusOf(b.svc), want, body)
 		if line := logged.String(); (want == 503) != strings.HasSuffix(line, "portal: status: customer-mail\n") || strings.Contains(line, "@") {
 			t.Fatalf("waiting %s: log %q", wait, line)
 		}
@@ -332,7 +334,7 @@ func TestStatusPageReportsAnInvitationEmailThatWasGivenUp(t *testing.T) {
 		}
 	}
 	logged := keepLog(t)
-	wantStatus(t, statusOf(b.svc), 503, "not ok")
+	wantStatus(t, statusOf(b.svc), 503, "not ok: customer-mail")
 	if !strings.HasSuffix(logged.String(), "portal: status: customer-mail\n") {
 		t.Fatalf("log %q", logged)
 	}
