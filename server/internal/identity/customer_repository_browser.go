@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/justinas/nosurf"
@@ -131,11 +132,19 @@ type connectedRepository struct {
 	Name string // empty when GitHub doesn't tell it now
 }
 
+type repositoryStarterForm struct {
+	Repository, Title, Product, Address string
+	File                                string
+	Invalid                             bool
+}
+
 type repositoriesPage struct {
 	pageData
-	Settings  string
-	Problem   repositoryProblem
-	Connected []connectedRepository
+	Settings     string
+	Problem      repositoryProblem
+	Connected    []connectedRepository
+	CanWriteFile bool
+	Starter      repositoryStarterForm
 	// Choosing shows the confirmed list instead of what is connected.
 	Choosing bool
 	Choices  []repository.Choice
@@ -454,16 +463,64 @@ func (b *browser) confirmedRepositories(client repositoryClient) ([]repository.C
 }
 
 func (b *browser) renderRepositories(w http.ResponseWriter, r *http.Request, client repositoryClient, status int, problem repositoryProblem) {
+	page, ok := b.connectedRepositoriesFrame(w, r, client)
+	if !ok {
+		return
+	}
+	page.Problem = problem
+	// Anything that isn't a number asks about nothing.
+	page.Disconnecting, _ = strconv.ParseInt(r.URL.Query().Get("disconnect"), 10, 64)
+	b.writeRepositories(w, r, client, status, page)
+}
+
+func (b *browser) connectedRepositoriesFrame(w http.ResponseWriter, r *http.Request, client repositoryClient) (repositoriesPage, bool) {
 	stored, err := b.foundation.connectedRepositories(r.Context(), client.principal, client.workspace)
 	if err != nil {
 		b.render(w, r, http.StatusServiceUnavailable, "unavailable", "", "")
-		return
+		return repositoriesPage{}, false
 	}
 	page := b.repositoriesFrame(r, nosurf.Token(r))
-	page.Problem = problem
 	page.Connected = b.namedRepositories(r.Context(), stored)
-	// Anything that isn't a number asks about nothing.
-	page.Disconnecting, _ = strconv.ParseInt(r.URL.Query().Get("disconnect"), 10, 64)
+	page.CanWriteFile = slices.ContainsFunc(page.Connected, func(repo connectedRepository) bool { return repo.Name != "" })
+	return page, true
+}
+
+func (b *browser) prepareRepositoryApplicationFile(w http.ResponseWriter, r *http.Request) {
+	client, ok := b.repositoryClient(w, r)
+	if !ok {
+		return
+	}
+	if !singleFormFields(r, "csrf_token", "lang", "repository", "title", "product", "address") {
+		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		return
+	}
+	page, ok := b.connectedRepositoriesFrame(w, r, client)
+	if !ok {
+		return
+	}
+	form := repositoryStarterForm{
+		Repository: r.PostForm.Get("repository"), Title: r.PostForm.Get("title"),
+		Product: r.PostForm.Get("product"), Address: r.PostForm.Get("address"),
+	}
+	at := slices.IndexFunc(page.Connected, func(repo connectedRepository) bool {
+		return repo.Name != "" && strconv.FormatInt(repo.ID, 10) == form.Repository
+	})
+	if at < 0 {
+		b.render(w, r, http.StatusBadRequest, "error", "", "")
+		return
+	}
+	name := page.Connected[at].Name
+	if strings.TrimSpace(form.Title) == "" {
+		_, form.Title, _ = strings.Cut(name, "/")
+	}
+	file, err := repositoryStarterFile(name, form.Title, form.Product, form.Address)
+	status := http.StatusOK
+	if err != nil {
+		form.Invalid = true
+		status = http.StatusBadRequest
+	}
+	form.File = file
+	page.Starter = form
 	b.writeRepositories(w, r, client, status, page)
 }
 

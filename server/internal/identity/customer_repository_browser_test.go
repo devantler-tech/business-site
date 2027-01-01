@@ -194,6 +194,48 @@ func TestACustomerConnectsARepository(t *testing.T) {
 	disconnectAfterTheQuestion(t, b)
 }
 
+func TestCustomerPreparesAnApplicationFileForAConnectedRepository(t *testing.T) {
+	b, fake := repositoriesFixture(t)
+	principal := authenticateExistingMember(t, b, "ada")
+	if err := b.svc.connectRepository(t.Context(), principal, "client-ada", exampleRepository); err != nil {
+		t.Fatal(err)
+	}
+	const path = repositoriesPath + "/application-file"
+	for _, lang := range []string{"en", "da"} {
+		page := mustPage(t, b, repositoriesPath+"?lang="+lang)
+		if !strings.Contains(page, `action="`+path+`?lang=`+lang+`"`) || strings.Contains(page, `<option value="32"`) {
+			t.Fatalf("%s settings form does not show the connected repositories", lang)
+		}
+		form := url.Values{
+			"csrf_token": {b.csrf(repositoriesPath + "?lang=" + lang)}, "lang": {lang}, "repository": {"31"},
+			"title": {""}, "product": {"website"}, "address": {"https://shop.example.test/"},
+		}
+		status, body, _ := b.request(http.MethodPost, path+"?lang="+lang, form, b.site.URL)
+		if status != http.StatusOK || !strings.Contains(body, `id="application-file-text"`) || !strings.Contains(body, "title: shop") ||
+			!strings.Contains(body, "https://shop.example.test/") || !strings.Contains(body, repository.SettingsPath) {
+			t.Fatalf("%s did not get copyable YAML prefilled from its repository, status %d", lang, status)
+		}
+		form.Set("address", "http://shop.example.test/")
+		status, body, _ = b.request(http.MethodPost, path+"?lang="+lang, form, b.site.URL)
+		if status != http.StatusBadRequest || !strings.Contains(body, `role="alert"`) || strings.Contains(body, `id="application-file-text"`) {
+			t.Fatalf("%s got a file for an invalid address, status %d", lang, status)
+		}
+		form.Set("repository", "32")
+		form.Set("address", "https://shop.example.test/")
+		status, body, _ = b.request(http.MethodPost, path+"?lang="+lang, form, b.site.URL)
+		if status != http.StatusBadRequest || strings.Contains(body, `id="application-file-text"`) {
+			t.Fatalf("%s got a file for an unconnected repository, status %d", lang, status)
+		}
+	}
+	fake.names = nil
+	if page := mustPage(t, b, repositoriesPath+"?lang=en"); strings.Contains(page, path) {
+		t.Fatal("the page offers a settings file after it failed to confirm a repository name")
+	}
+	if got := fixtureCount(t, "portal_repository_connections"); got != 1 {
+		t.Fatalf("preparing a file changed the connected repositories, count %d", got)
+	}
+}
+
 // disconnectAfterTheQuestion follows the red link, and only the answer in the dialog disconnects.
 func disconnectAfterTheQuestion(t *testing.T, b *browserFixture) {
 	t.Helper()
@@ -590,6 +632,7 @@ func TestRepositoriesAreOffByDefault(t *testing.T) {
 		for _, request := range [][2]string{
 			{http.MethodGet, repositoriesPath}, {http.MethodGet, chooseRepositoryPath}, {http.MethodGet, repositoriesPath + "/return?" + answer.Encode()},
 			{http.MethodPost, repositoriesPath}, {http.MethodPost, repositoriesPath + "/connect"}, {http.MethodPost, repositoriesPath + "/install"}, {http.MethodPost, repositoriesPath + "/disconnect"},
+			{http.MethodPost, repositoriesPath + "/application-file"},
 		} {
 			if status, _, _ := b.request(request[0], request[1], url.Values{"csrf_token": {token}, "lang": {"en"}}, b.site.URL); status != http.StatusNotFound {
 				t.Errorf("%s: %s %s answered %d", when, request[0], request[1], status)

@@ -650,6 +650,7 @@ func (b *browser) routes() (*routeTable, error) {
 	routes.handle(customerAudience, "GET "+repositoriesPath+"/return", b.endRepositoryVisit)
 	routes.handle(customerAudience, "GET "+chooseRepositoryPath, b.chooseRepository)
 	routes.handle(customerAudience, "POST "+repositoriesPath+"/disconnect", b.disconnectChosenRepository)
+	routes.handle(customerAudience, "POST "+repositoriesPath+"/application-file", b.prepareRepositoryApplicationFile)
 	routes.handle(customerAudience, "GET "+hostingIntakePath, b.showHostingIntake)
 	routes.handle(customerAudience, "POST "+hostingIntakePath, b.checkHostingIntake)
 	routes.handle(companyCustomerAudience, "GET /portal/requests/{id}", b.requestReceipt)

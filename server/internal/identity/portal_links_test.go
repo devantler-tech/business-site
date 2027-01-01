@@ -756,6 +756,7 @@ func renderedLinkPagesFor(name string, templates *template.Template, b *browser)
 					switch state {
 					case "connected", "disconnect":
 						page.Connected = []connectedRepository{{ID: 31, Name: "example/shop"}, {ID: 32}}
+						page.CanWriteFile = true
 						if state == "disconnect" {
 							page.Disconnecting = 31
 						}

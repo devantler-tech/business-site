@@ -60,6 +60,7 @@
     </ul>
   </section>
   {{end}}
+  {{if .CanWriteFile}}{{template "repository-application-file" .}}{{end}}
   <section aria-labelledby="repository-access">
     <h2 id="repository-access">{{.Words "What our app may do" "Det må vores app"}}</h2>
     <ul class="repository-access" id="repository-access-list">
@@ -80,6 +81,45 @@
   {{end}}
 </main>
 {{template "portal-footer" .}}
+
+{{define "repository-application-file"}}
+{{/* cspell:words redigér bevarer appens produkt offentlig søgeparametre repositoriets klargør teksten stien indstillingsfilens */}}
+<section aria-labelledby="repository-application-file">
+  <h2 id="repository-application-file">{{.Words "Create an application settings file" "Opret en indstillingsfil til din app"}}</h2>
+  <p>{{.Words "Already have an application settings file? Edit it on GitHub so you keep the settings you already use." "Har du allerede en indstillingsfil? Redigér den på GitHub, så du bevarer dine nuværende indstillinger."}}</p>
+  {{if .Starter.Invalid}}
+  <p role="alert" class="form-error">{{.Words "Check the application name, choose a product and enter a public HTTPS address without a sign-in, query or fragment." "Tjek appens navn, vælg et produkt og skriv en offentlig HTTPS-adresse uden login, søgeparametre eller fragment."}}</p>
+  {{end}}
+  <form class="contact-form request-form" method="post" action="{{root}}/repositories/application-file?lang={{.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <label for="application-repository">{{.Words "Repository" "Repository"}}</label>
+    <select id="application-repository" name="repository" required>
+      {{range .Connected}}{{if .Name}}{{$selected := eq (printf "%d" .ID) $.Starter.Repository}}
+      <option value="{{.ID}}" {{if $selected}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}
+    </select>
+    <label for="application-title">{{.Words "Application name" "Appens navn"}}</label>
+    <input id="application-title" name="title" type="text" maxlength="120" value="{{.Starter.Title}}" aria-describedby="application-title-hint">
+    <p id="application-title-hint">{{.Words "Leave blank to use the repository name." "Lad feltet stå tomt for at bruge repositoriets navn."}}</p>
+    <label for="application-product">{{.Words "Product" "Produkt"}}</label>
+    {{$website := eq .Starter.Product "website"}}{{$app := eq .Starter.Product "app"}}{{$service := eq .Starter.Product "service"}}
+    <select id="application-product" name="product" required>
+      <option value="">{{.Words "Choose a product" "Vælg et produkt"}}</option>
+      <option value="website" {{if $website}}selected{{end}}>{{.Words "Website" "Hjemmeside"}}</option>
+      <option value="app" {{if $app}}selected{{end}}>{{.Words "Web app" "Webapp"}}</option>
+      <option value="service" {{if $service}}selected{{end}}>{{.Words "Service or integration" "Service eller integration"}}</option>
+    </select>
+    <label for="application-address">{{.Words "Public HTTPS address" "Offentlig HTTPS-adresse"}}</label>
+    <input id="application-address" name="address" type="url" maxlength="200" required value="{{.Starter.Address}}">
+    <button type="submit">{{.Words "Prepare settings file" "Klargør indstillingsfil"}}</button>
+  </form>
+  {{if .Starter.File}}
+  <p role="status" id="application-file-help">{{.Words "Copy this text into a new file on GitHub at" "Kopiér teksten til en ny fil på GitHub med stien"}} <code>{{.Settings}}</code>.</p>
+  <label for="application-file-text">{{.Words "Settings file text" "Indstillingsfilens tekst"}}</label>
+  <textarea id="application-file-text" rows="8" spellcheck="false" readonly aria-describedby="application-file-help">{{.Starter.File}}</textarea>
+  {{end}}
+</section>
+{{end}}
 
 {{define "repository-install"}}
 <section aria-labelledby="repository-install">
