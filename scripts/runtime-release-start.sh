@@ -54,6 +54,21 @@ read_platform() {
     "$platform_api/$1"
 }
 
+# Runs the filter on a run list. While GitHub starts a run, its count and its
+# list can differ for a moment, so read an unclear list twice more.
+read_runs() {
+  local status="$1" filter="$2" try answer
+  shift 2
+  for try in 1 2 3; do
+    ((try == 1)) || sleep 3
+    if answer="$("$@" | jq -ser --arg status "$status" "$filter")"; then
+      echo "$answer"
+      return
+    fi
+  done
+  return 1
+}
+
 production_wait() {
   if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "${RELEASE_MODE:-}" == dry-run ]]; then
     echo "Release would wait: $1"
@@ -88,7 +103,7 @@ report_platform_wait() {
 }
 
 check_production_lane() {
-  local state size status busy ci_run_id="${1:-}"
+  local state size status busy filter ci_run_id="${1:-}"
   if ! state="$(read_platform issues/9008 | jq -ser '
     select(length==1) | .[0] | select(.number==9008 and (has("pull_request")|not)) | .state
     | select(.=="open" or .=="closed")')"; then
@@ -117,8 +132,8 @@ check_production_lane() {
 
   # A deploy or heal can outlive the queue entry that started it. The standalone
   # deploy and recovery workflows also take production turns outside the queue.
-  for status in queued in_progress requested waiting pending; do
-    if ! busy="$(read_platform "actions/runs?status=$status&per_page=100" | jq -ser --arg status "$status" '
+  # shellcheck disable=SC2016 # $status belongs to jq
+  filter='
       select(length==1) | .[0]
       | select((.workflow_runs|type)=="array" and .total_count==(.workflow_runs|length)
         and all(.workflow_runs[]; .status==$status and (.path|type)=="string" and (.event|type)=="string"))
@@ -126,7 +141,9 @@ check_production_lane() {
           (.path==".github/workflows/ci.yaml" and .event=="merge_group") or
           (.path==".github/workflows/validate-main.yaml" and .event=="push") or
           (.path|IN(".github/workflows/cd.yaml", ".github/workflows/restore-stranded-prod.yaml", ".github/workflows/dr-rebuild.yaml")))
-      | tostring')"; then
+      | tostring'
+  for status in queued in_progress requested waiting pending; do
+    if ! busy="$(read_runs "$status" "$filter" read_platform "actions/runs?status=$status&per_page=100")"; then
       production_wait 'Platform deployment status is unreadable'
       return
     fi
@@ -156,11 +173,15 @@ require_on_main() {
 # Releases and the publisher share one queue. A run that only waits for CI must
 # never hold up a version that is ready, or a person who starts a release.
 give_way() {
-  gh api "repos/$repo/actions/runs?status=pending&per_page=100" | jq -se '
-    length==1 and (.[0] | (.workflow_runs|type)=="array" and .total_count==(.workflow_runs|length) and
-      all(.workflow_runs[]; .path!=".github/workflows/publish-runtime.yaml" and
-        .path!=".github/workflows/release-runtime.yaml"))' >/dev/null ||
-    defer 'another release step is waiting for its turn'
+  local busy
+  busy="$(read_runs pending '
+      select(length==1) | .[0]
+      | select((.workflow_runs|type)=="array" and .total_count==(.workflow_runs|length))
+      | any(.workflow_runs[];
+          .path|IN(".github/workflows/publish-runtime.yaml", ".github/workflows/release-runtime.yaml"))
+      | tostring' gh api "repos/$repo/actions/runs?status=pending&per_page=100")" ||
+    defer 'the list of waiting release steps is unreadable'
+  [[ "$busy" == false ]] || defer 'another release step is waiting for its turn'
 }
 
 case "$GITHUB_EVENT_NAME/$1" in
