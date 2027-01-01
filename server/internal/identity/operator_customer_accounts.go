@@ -27,8 +27,10 @@ type customerAccountRow struct {
 	Deadline                  *time.Time
 	Delete                    bool       // nobody uses the account, and the portal knows it only as a customer's
 	DeleteBy                  *time.Time // its last day, or nil when the portal has no record of it
-	Unfinished                bool       // the person signed up without an invitation and never signed in
-	EmptyWorkspace            string     // the ID of the workspace that sign-up opened, until it is closed
+	ScheduledOn               *time.Time // the deletion date in the accepted warning
+	WarningUnconfirmed        bool
+	Unfinished                bool   // the person signed up without an invitation and never signed in
+	EmptyWorkspace            string // the ID of the workspace that sign-up opened, until it is closed
 }
 
 type customerAccountWorkspace struct {
@@ -110,6 +112,7 @@ type customerAccountsPage struct {
 	ToDelete              []customerAccountRow // on the first page only
 	ShowToDelete          bool
 	ToDeleteUnavailable   bool // the whole directory could not be read, so no list is shown
+	AutomaticExpiry       bool
 	Account               *customerAccountRow
 	Query, Previous, Next string
 	BackURL, DeleteURL    string
@@ -312,6 +315,7 @@ func (b *browser) loadCustomerAccounts(ctx context.Context, data *customerAccoun
 	} else {
 		if data.Query == "" && data.Page == 1 {
 			data.ShowToDelete = true
+			data.AutomaticExpiry = b.foundation.accountExpiryReady(ctx)
 			data.ToDelete, err = b.foundation.accountsToDelete(ctx, b.foundation.pool, data.Lang)
 			data.ToDeleteUnavailable = err != nil
 		}
@@ -435,6 +439,8 @@ type customerWorkspaceAccess struct {
 	Deadline, WorkspaceCreated        *time.Time
 	Delete                            bool
 	DeleteBy                          *time.Time
+	ScheduledOn                       *time.Time
+	WarningUnconfirmed                bool
 	Unfinished                        bool
 	EmptyWorkspace                    string
 }
@@ -464,10 +470,11 @@ const customerAccountAccessSQL = `WITH facts AS (` + customerRetentionFactsSQL +
   WHERE h.issuer=$1 AND h.subject=person.subject
  ) THEN person.last_day END, w.created_at,
  person.unused AND NOT EXISTS (SELECT 1 FROM portal_customer_deletions d WHERE d.issuer=$1 AND d.subject=person.subject) AND` + retentionCustomerOnlySQL + `,
- person.last_day,
+ person.last_day,CASE WHEN warning.state='sent' THEN warning.delete_on END,coalesce(warning.state='unconfirmed',false),
  person.unused AND NOT person.former AND signed_up.workspace_id IS NOT NULL,
  CASE WHEN person.unused AND NOT person.former AND signed_up.closed_at IS NULL THEN COALESCE(signed_up.workspace_id,'') ELSE '' END
  FROM facts AS person
+ LEFT JOIN portal_account_expiry_warnings warning ON warning.membership_event=person.membership_event
  LEFT JOIN open_access a ON a.subject=person.subject
  LEFT JOIN LATERAL (
   SELECT s.workspace_id,s.closed_at FROM portal_invitations i
@@ -536,6 +543,7 @@ func accountRow(account customeridentity.Account, access []customerWorkspaceAcce
 		}
 	}
 	row := customerAccountRow{Subject: access[0].Subject, Name: name, Email: email, Delete: access[0].Delete, DeleteBy: access[0].DeleteBy,
+		ScheduledOn: access[0].ScheduledOn, WarningUnconfirmed: access[0].WarningUnconfirmed,
 		Unfinished: access[0].Unfinished, EmptyWorkspace: access[0].EmptyWorkspace}
 	var member, invited, revoked bool
 	for _, record := range access {

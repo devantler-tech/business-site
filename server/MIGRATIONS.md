@@ -1517,3 +1517,17 @@ older runtime leave `portal_proposal_declines.reason` empty. The column accepts
 one of five reason codes. Deleting a decline also removes its reason. The
 runtime keeps its existing SELECT and INSERT access. Retain the column and the
 migration ledger when returning to an older runtime.
+
+## v178 records warning and confirmation emails for expiring sign-ins
+
+Apply after v177 and rerun the grant job before deploying the portal. Both tables
+start empty. The runtime can read, insert and update their delivery state. Verify
+that the runtime role check rejects missing access and deletion rights.
+
+`portal_account_expiry_warnings` follows the exact membership closure and goes
+away with it. It binds the scheduled date to a fingerprint of the original
+provider account and verified email. `portal_account_expiry_receipts` follows
+the removal request so that the worker can finish after the account disappears.
+It clears the recipient when the relay accepts the confirmation. The migration
+itself sends no email and removes no account. Keep both tables and the ledger
+on rollback. See [automatic expiry](CUSTOMER-IDENTITY.md#automatic-expiry-of-former-customers-sign-ins).
