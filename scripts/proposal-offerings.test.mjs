@@ -100,8 +100,8 @@ test('the Pace catalogue explains priority and separate payments across projects
 test('proposals for the revised offer agree with both published languages', () => {
   const revised = createBusinessCopy(true, true);
   for (const lang of ['en', 'da']) {
-    const { hosting, pace, priceApproval } = paceHostingCopy[lang];
-    assert.equal(catalogue.paceHosting[lang], [hosting, pace, priceApproval].join(' '), `${lang} Pace hosting`);
+    const { hosting, basis, pace, priceApproval } = paceHostingCopy[lang];
+    assert.equal(catalogue.paceHosting[lang], [hosting, basis, pace, priceApproval].join(' '), `${lang} Pace hosting`);
     assert.deepEqual(catalogue.offerings.map(offering => offering.paceText[lang]),
       revised[lang].offerCopy.map(({ title, description, includes, boundary }) => ({ title, description, includes, boundary })), lang);
   }
@@ -179,17 +179,40 @@ test('the revised offer separates Pace delivery and cancellation from hosting', 
 test('the revised homepage, terms and proposal explain approval of a higher hosting price', () => {
   const revised = createBusinessCopy(true, true);
   for (const [locale, clause] of [
-    ['en', 'If a request would raise your hosting price, I’ll show you the new monthly total. I’ll wait for your approval before starting work on the change or charging the higher price.'],
-    ['da', 'Hvis et ønske øger din hostingpris, får du oplyst den nye samlede månedspris. Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris.'],
+    ['en', 'I’ll wait for your approval before starting work on the change or charging the higher price.'],
+    ['da', 'Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris.'],
   ]) {
     const active = termsText(locale, true);
     const inactive = termsText(locale, false);
-    assert.ok(revised[locale].hostingText.includes(clause), `${locale} revised homepage puts price approval in its own paragraph`);
+    assert.ok(revised[locale].hostingText.includes(paceHostingCopy[locale].priceApproval), `${locale} revised homepage puts price approval in its own paragraph`);
     for (const text of [revised[locale].hostingText.join(' '), catalogue.paceHosting[locale], active]) {
       assert.equal(text.split(clause).length, 2, `${locale} revised offer must explain the approval once`);
     }
     assert.ok(!inactive.includes(clause) && !published[locale].hostingText.some(paragraph => paragraph.includes(clause)) &&
       !catalogue.hosting[locale].includes(clause), `${locale} current offer changed before publication approval`);
+  }
+});
+
+test('only the revised offer explains how a fixed subscription price can change', () => {
+  const revised = createBusinessCopy(true, true);
+  for (const [locale, basis, average, safeguards] of [
+    ['en', 'base price, infrastructure costs and expected traffic', 'three full months’ average use and costs',
+      ['lower or higher', 'last three full calendar months', 'similar services', 'A single spike is never enough',
+        'both monthly totals', 'Unless you explicitly agree, your price stays the same', 'first day of a future month']],
+    ['da', 'Grundpris, driftsudgifter og forventet trafik', 'tre hele måneders forbrug og udgifter i snit',
+      ['lavere eller højere', 'seneste tre hele kalendermåneder', 'tilsvarende ydelser', 'En enkelt spidsbelastning er aldrig nok',
+        'begge månedspriser', 'Prisen er uændret, medmindre du udtrykkeligt siger ja', 'den første i en kommende måned']],
+  ]) {
+    const terms = termsText(locale, true);
+    for (const clause of [basis, average]) {
+      for (const text of [terms, revised[locale].hostingText.join(' '), catalogue.paceHosting[locale]]) {
+        assert.ok(text.includes(clause), `${locale} missing ${clause}`);
+      }
+      for (const text of [termsText(locale, false), published[locale].hostingText.join(' '), catalogue.hosting[locale]]) {
+        assert.ok(!text.includes(clause), `${locale} changed the earlier offer`);
+      }
+    }
+    for (const clause of safeguards) assert.ok(terms.includes(clause), `${locale} terms missing ${clause}`);
   }
 });
 
