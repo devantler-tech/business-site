@@ -20,6 +20,27 @@ func readPublicReceipt(t *testing.T, output string) map[string]string {
 	return receipt
 }
 
+// runServingPublicReceipt runs receipt validation while refusing any attempt to listen.
+func runServingPublicReceipt(t *testing.T, args []string) (string, error) {
+	t.Helper()
+	var output strings.Builder
+	listen := func(string, string) (net.Listener, error) {
+		t.Fatal("public validation opened a listener")
+		return nil, nil
+	}
+	err := runWithListen(context.Background(), args, &output, listen)
+	return output.String(), err
+}
+
+func checkServingPublicReceipt(t *testing.T, args []string) (map[string]string, string) {
+	t.Helper()
+	output, err := runServingPublicReceipt(t, args)
+	if err != nil {
+		t.Fatalf("public receipt validation failed: %v", err)
+	}
+	return readPublicReceipt(t, output), output
+}
+
 // TestPackageReceiptNamesPublicProfile binds the actual executable's receipt,
 // rather than assuming that a successful ordinary build contains company pages.
 func TestPackageReceiptNamesPublicProfile(t *testing.T) {
@@ -68,23 +89,15 @@ func TestProductionDisclosureReceipt(t *testing.T) {
 	if err := os.WriteFile(projection, []byte("Example & Partners Road 1\n1234 Exampletown"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	var output strings.Builder
-	listen := func(string, string) (net.Listener, error) {
-		t.Fatal("public validation opened a listener")
-		return nil, nil
-	}
-	if err := runWithListen(context.Background(), []string{"--public", dir, "--company-disclosure-file", projection, "--check-serving-public"}, &output, listen); err != nil {
-		t.Fatal(err)
-	}
-	receipt := readPublicReceipt(t, output.String())
+	receipt, output := checkServingPublicReceipt(t, []string{"--public", dir, "--company-disclosure-file", projection, "--check-serving-public"})
 	if receipt["PublicProfile"] != "production-template" || receipt["PublicDigest"] != publicDigest || receipt["EffectivePublicDigest"] == publicDigest || len(receipt["EffectivePublicDigest"]) != 64 {
 		t.Fatal("template and served public identities were not distinguished")
 	}
-	if strings.Contains(output.String(), "Example") || strings.Contains(output.String(), projection) {
+	if strings.Contains(output, "Example") || strings.Contains(output, projection) {
 		t.Fatal("validation receipt exposed disclosure input")
 	}
 	for _, args := range [][]string{{"--public", dir, "--check-serving-public"}, {"--public", dir, "--company-disclosure-file", projection + "-missing", "--check-serving-public"}} {
-		if err := runWithListen(context.Background(), args, &output, listen); err == nil || strings.Contains(err.Error(), projection) {
+		if _, err := runServingPublicReceipt(t, args); err == nil || strings.Contains(err.Error(), projection) {
 			t.Fatal("absent input was accepted or disclosed")
 		}
 	}

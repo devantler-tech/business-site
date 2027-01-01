@@ -45,19 +45,11 @@ func TestProductionDisclosureProjection(t *testing.T) {
 	if _, err := runtimeapp.ReadCompanyDisclosure(input); err == nil {
 		t.Fatal("ordinary private-file checks accepted group-readable input")
 	}
-	var output strings.Builder
-	listen := func(string, string) (net.Listener, error) {
-		t.Fatal("projection validation opened a service")
-		return nil, nil
-	}
-	if err := runWithListen(context.Background(), args, &output, listen); err != nil {
-		t.Fatalf("complete explicit projection mode was refused: %v", err)
-	}
-	receipt := readPublicReceipt(t, output.String())
+	receipt, output := checkServingPublicReceipt(t, args)
 	if receipt["PublicProfile"] != "production-template" || receipt["PublicDigest"] != publicDigest || receipt["EffectivePublicDigest"] == publicDigest || len(receipt["EffectivePublicDigest"]) != 64 {
 		t.Fatal("projection did not produce a bound effective serving snapshot")
 	}
-	if strings.Contains(output.String(), "Example") || strings.Contains(output.String(), input) {
+	if strings.Contains(output, "Example") || strings.Contains(output, input) {
 		t.Fatal("projection receipt disclosed private input")
 	}
 	entries, err := os.ReadDir(filepath.Dir(input))
