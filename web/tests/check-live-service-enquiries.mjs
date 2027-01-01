@@ -17,6 +17,7 @@ const sitemapPath = "/sitemap-0.xml";
 const imageFormat = /^ghcr\.io\/devantler-tech\/business-site@sha256:[a-f0-9]{64}$/u;
 const runFile = promisify(execFile);
 const offerLocales = [["en", ""], ["da", "/da"]];
+const homepages = offerLocales.map(([locale, prefix]) => ({ path: `${prefix}/`, locale }));
 const offers = Object.entries(serviceEnquiries).flatMap(([service, languages]) =>
   Object.entries(languages).map(([locale, offer]) => ({
     path: `/${locale === "da" ? "da/" : ""}${service}/`,
@@ -80,6 +81,14 @@ const blocksIndexing = value => value.split(",").some(directive =>
   /^(?:(?:googlebot(?:-news)?|bingbot)\s*:\s*)?(?:noindex|none)$/iu.test(directive.trim()),
 );
 
+/** @param {ReturnType<typeof all>} nodes @param {Headers} headers @param {string} page */
+function checkIndexing(nodes, headers, page) {
+  const robots = nodes.filter(node => node.tagName === "meta" &&
+    /^(?:robots|googlebot(?:-news)?|bingbot)$/iu.test(attr(node, "name") ?? ""));
+  assert.ok(!robots.some(node => blocksIndexing(attr(node, "content") ?? "")), `${page}'s robots metadata allows indexing`);
+  assert.ok(!blocksIndexing(headers.get("x-robots-tag") ?? ""), `${page}'s X-Robots-Tag allows indexing`);
+}
+
 /** @param {string} html @param {string} path @param {string} page */
 function canonicalHead(html, path, page) {
   const documentNodes = all(parse(html));
@@ -92,9 +101,17 @@ function canonicalHead(html, path, page) {
   return { nodes, documentNodes };
 }
 
-/** @param {string} html @param {string} path @param {string} locale */
-function checkHomepage(html, path, locale) {
-  const { documentNodes } = canonicalHead(html, path, "the homepage");
+/** @param {ReturnType<typeof all>} documentNodes @param {string} path */
+function documentBaseURL(documentNodes, path) {
+  const pageURL = origin + path;
+  const base = documentNodes.find(node => node.tagName === "base" && attr(node, "href") !== undefined);
+  return URL.parse(attr(base, "href") ?? pageURL, pageURL)?.href ?? pageURL;
+}
+
+/** @param {string} html @param {Headers} headers @param {string} path @param {string} locale */
+function checkHomepage(html, headers, path, locale) {
+  const { nodes, documentNodes } = canonicalHead(html, path, "the homepage");
+  checkIndexing(nodes, headers, "the homepage");
   const scripts = documentNodes.filter(node => node.tagName === "script" &&
     attr(node, "type")?.toLowerCase() === "application/ld+json");
   const websites = scripts.flatMap(script => {
@@ -114,9 +131,7 @@ function checkHomepage(html, path, locale) {
 
   const main = documentNodes.find(node => node.tagName === "main");
   assert.ok(main, "the homepage has main content");
-  const pageURL = origin + path;
-  const base = documentNodes.find(node => node.tagName === "base" && attr(node, "href") !== undefined);
-  const baseURL = URL.parse(attr(base, "href") ?? pageURL, pageURL)?.href ?? pageURL;
+  const baseURL = documentBaseURL(documentNodes, path);
   const destinations = new Set(all(main)
     .filter(node => node.tagName === "a")
     .map(node => {
@@ -137,10 +152,7 @@ function checkSearchMetadata(html, headers, path, service) {
     assert.ok(links.length === 1 && attr(links[0], "href") === `${origin}${prefix}/${service}/`,
       `the offer links to the ${locale} language version`);
   }
-  const robots = nodes.filter(node => node.tagName === "meta" &&
-    /^(?:robots|googlebot(?:-news)?|bingbot)$/iu.test(attr(node, "name") ?? ""));
-  assert.ok(!robots.some(node => blocksIndexing(attr(node, "content") ?? "")), "the offer's robots metadata allows indexing");
-  assert.ok(!blocksIndexing(headers.get("x-robots-tag") ?? ""), "the offer's X-Robots-Tag allows indexing");
+  checkIndexing(nodes, headers, "the offer");
   return { nodes, documentNodes };
 }
 
@@ -152,9 +164,7 @@ function checkLanguageSwitch(documentNodes, path, service, locale) {
   const links = all(controls[0]).filter(node => node.tagName === "a");
   assert.ok(links.length === offerLocales.length, "the offer's header language control has two language links");
 
-  const pageURL = origin + path;
-  const base = documentNodes.find(node => node.tagName === "base" && attr(node, "href") !== undefined);
-  const baseURL = URL.parse(attr(base, "href") ?? pageURL, pageURL)?.href ?? pageURL;
+  const baseURL = documentBaseURL(documentNodes, path);
   for (const [language, prefix] of offerLocales) {
     const localized = links.filter(node => attr(node, "lang")?.toLowerCase() === language);
     const href = attr(localized[0], "href");
@@ -215,7 +225,7 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
       const declaration = /^sitemap\s*:\s*(\S+)$/iu.exec(line.split("#", 1)[0].trim());
       return declaration?.[1] === origin + sitemapIndexPath;
     }), "must advertise the public sitemap index");
-    for (const { agent, path } of blockedOfferPaths(robots, offers.map(offer => offer.path))) {
+    for (const { agent, path } of blockedOfferPaths(robots, [...homepages, ...offers].map(page => page.path))) {
       failures.push(`${robotsPath} blocks ${path} for ${agent}`);
     }
 
@@ -228,9 +238,11 @@ export async function checkLiveServiceEnquiries(expectedImage, getDeployment = r
   } catch (error) {
     failures.push(`${discoveryPath} ${error instanceof Error ? error.message : "Unable to read sitemap discovery"}`);
   }
-  for (const [path, locale] of [["/", "en"], ["/da/", "da"]]) {
+  for (const { path, locale } of homepages) {
+    if (sitemap && !sitemap.has(origin + path)) failures.push(`${path} is missing from the sitemap`);
     try {
-      checkHomepage(await (await getPublic(path)).text(), path, locale);
+      const response = await getPublic(path);
+      checkHomepage(await response.text(), response.headers, path, locale);
     } catch (error) {
       failures.push(`${path} ${error instanceof Error ? error.message : "Unable to read the homepage"}`);
     }
