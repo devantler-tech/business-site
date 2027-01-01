@@ -25,8 +25,13 @@ const site = { '@type': 'WebSite', name: 'Devantler Tech', url: englishHome }
 const organization = { '@type': 'Organization', name: 'Devantler Tech' }
 const schema = { '@context': 'https://schema.org' }
 const jsonLd = (data: unknown): string => `<script type="application/ld+json">${JSON.stringify(data)}</script>`
-const homepage = (canonical: string, ...scripts: string[]): string =>
-  `<html><head><link rel="canonical" href="${canonical}">${scripts.join('')}</head><body></body></html>`
+const homepage = (url: string, ...scripts: string[]): string => {
+  const links = url === danishHome
+    ? '<a href="/da/websites/">Hjemmesider</a><a href="/da/web-apps/">Webapps</a><a href="/da/integrations/">Integrationer</a>'
+    : '<a href="/websites/">Websites</a><a href="/web-apps/">Web apps</a><a href="/integrations/">Integrations</a>'
+  return `<html><head><link rel="canonical" href="${url}">${scripts.join('')}</head>` +
+    `<body><main><h1>Devantler Tech</h1><section>${links}</section></main></body></html>`
+}
 const directSite = jsonLd({ ...schema, ...site })
 const siteGraph = jsonLd({ ...schema, '@graph': [organization, site] })
 const meta = (property: string, content: string): string => `<meta property="${property}" content="${content}">`
@@ -288,7 +293,7 @@ void test('reports live site-name regressions on their homepage', async t => {
     { name: 'duplicate across scripts', url: englishHome, html: homepage(englishHome, directSite, siteGraph), error: 'one WebSite' },
     { name: 'wrong name', url: danishHome, html: homepage(danishHome, jsonLd({ ...schema, '@graph': [{ ...site, name: 'Another site' }] })), error: 'site name' },
     { name: 'localized site root', url: danishHome, html: homepage(danishHome, jsonLd({ ...schema, ...site, url: danishHome })), error: 'site root URL' },
-    { name: 'wrong canonical', url: danishHome, html: homepage(englishHome, siteGraph), error: 'self-canonical URL' }
+    { name: 'wrong canonical', url: danishHome, html: homepage(danishHome, siteGraph).replace(`href="${danishHome}"`, `href="${englishHome}"`), error: 'self-canonical URL' }
   ]
   for (const { name, url, html, error } of cases) {
     await t.test(name, async () => {
@@ -298,6 +303,43 @@ void test('reports live site-name regressions on their homepage', async t => {
       assert.equal(result.failures.length, 1)
       assert.ok(result.failures[0].startsWith(`${new URL(url).pathname} `), result.failures[0])
       assert.ok(result.failures[0].includes(error), result.failures[0])
+    })
+  }
+})
+
+void test('requires localized offer links in the homepage main content', async t => {
+  const cases = [
+    { name: 'missing link', home: englishHome, path: '/integrations/', replacement: '' },
+    { name: 'wrong language', home: danishHome, path: '/da/websites/', replacement: '<a href="/websites/">Hjemmesider</a>' },
+    {
+      name: 'footer link only',
+      home: englishHome,
+      path: '/web-apps/',
+      replacement: '',
+      footer: '<footer><a href="/web-apps/">Web apps</a></footer>'
+    },
+    {
+      name: 'off-origin link with the same path',
+      home: danishHome,
+      path: '/da/integrations/',
+      replacement: '<a href="https://example.org/da/integrations/">Integrationer</a>'
+    }
+  ]
+  for (const { name, home, path, replacement, footer = '' } of cases) {
+    await t.test(name, async () => {
+      const fixture = pageIndex.get(home)
+      assert.ok(fixture !== undefined)
+      const link = new RegExp(`<a href="${path}">[^<]+</a>`, 'u')
+      assert.match(fixture, link)
+      const html = fixture.replace(link, replacement).replace('</body>', `${footer}</body>`)
+      const result = await checkLiveServiceEnquiries(expectedImage, deployment, async url => {
+        if (url !== home) return publicResponse(url)
+        return new Response(html)
+      })
+      assert.deepEqual(result, {
+        status: 'failed',
+        failures: [`${new URL(home).pathname} the homepage main content links to ${path}`]
+      })
     })
   }
 })
