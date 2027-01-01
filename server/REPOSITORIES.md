@@ -54,6 +54,10 @@ Without both, every address answers 404 and there is no link.
    only a repository from that list can be connected.
 4. The page shows what is connected, with a button to disconnect. That works also when GitHub gives no names.
 
+GitHub's install page lists every right [the App asks for](#before-it-is-turned-on), and the portal uses almost
+none of them yet. The page says so before the button. Change its text together with the rights, or with what we
+use them for.
+
 Still to build: the pull request that adds the file.
 
 GitHub's install page sends nobody back when the App is already installed there. That's why the button goes to the
@@ -104,6 +108,9 @@ made again while the check was running.
 
 - Create the App. It must ask for the person's authorization during installation, with
   `/repositories/return` as its only callback address and `/github/webhook` as its webhook address.
+  Its name is Devantler Tech Engineering. It may read and write code and pull requests, write commit statuses,
+  and read checks and the one settings file.
+- Compare GitHub's install page with the text on ours, in both languages, on a phone and a wide screen.
 - Try all of it with our own repositories, with the flag on for us alone in a staging portal, including linking a GitHub account to an existing sign-in.
 - Update the privacy notice.
 
