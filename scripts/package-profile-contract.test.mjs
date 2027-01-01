@@ -98,6 +98,21 @@ test('only the published package builds the site for later moments too', () => {
 "scripts/scheduled-site.mjs check "*) test -n "$PUBLIC_SITE_AT" && echo "checked" >> "$BUILDS" ;;
 esac`);
     executable('npm', `if [ "$1" = --version ]; then echo 11.19.1; exit; fi
+# The first build writes to the shared log before the workers start.
+if [ ! -s "$BUILDS" ]; then
+  mkdir -p dist web/build
+  echo 'initial root distribution' > dist/initial-dist-output
+  echo 'initial Svelte build' > web/build/initial-web-output
+else
+  copied_output=0
+  for sentinel in dist/initial-dist-output web/build/initial-web-output; do
+    if [ -e "$sentinel" ]; then
+      echo "scheduled worker inherited initial build output: $sentinel" >&2
+      copied_output=1
+    fi
+  done
+  [ "$copied_output" -eq 0 ] || exit 1
+fi
 mkdir -p dist node_modules/.cache/content-images web/node_modules/.cache/imagetools
 (cd -P node_modules/.cache/content-images && pwd -P) > dist/content-images-cache || exit 1
 (cd -P web/node_modules/.cache/imagetools && pwd -P) > dist/imagetools-cache || exit 1
@@ -114,6 +129,7 @@ echo "built $PUBLIC_SITE_AT" >> "$BUILDS"
     /** @param {string} variant */
     const run = variant => {
       const result = pack(variant);
+      assert.doesNotMatch(result.stdout, /scheduled worker inherited initial build output/, 'scheduled workers start without initial build output');
       assert.match(result.stderr, /did not return a digest/, 'the packager reached the end of its builds');
       const [now, ...later] = readFileSync(builds, 'utf8').trim().split('\n');
       assert.match(now, /^built 20\d\d-/);
