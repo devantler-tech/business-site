@@ -255,6 +255,15 @@ func TestChoicesEndsTheAuthorization(t *testing.T) {
 			}
 		})
 	}
+	t.Run("given up while ending the authorization", func(t *testing.T) {
+		v, app, signIn := newVisitor(t)
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		v.during["DELETE /applications/Iv23fixture/token"] = stop
+		if choices, err := app.Choices(ctx, signIn, "made-up-code", 5, 7); !errors.Is(err, context.Canceled) || choices != nil || v.ended != 1 {
+			t.Fatalf("got %+v, %v, %d ended", choices, err, v.ended)
+		}
+	})
 	v, app, signIn := newVisitor(t)
 	v.brokenOff = true
 	v.refused(t, app, signIn, StepPerson, 1)

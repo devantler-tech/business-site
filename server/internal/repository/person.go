@@ -83,8 +83,11 @@ func (a *App) confirmed(ctx context.Context, signIn SignIn, code string, person 
 		return nil, StepPerson
 	}
 	defer func() {
-		if !a.endSignIn(ctx, signIn, token) {
+		switch {
+		case !a.endSignIn(ctx, signIn, token):
 			choices, err = nil, StepRevoke
+		case err == nil && ctx.Err() != nil:
+			choices, err = nil, ctx.Err()
 		}
 	}()
 	if !usable {
