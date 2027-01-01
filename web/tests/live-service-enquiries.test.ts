@@ -43,8 +43,8 @@ const servicePages = Object.entries(serviceEnquiries).flatMap(([service, languag
       `<link rel="alternate" hreflang="en" href="https://devantler.tech/${service}/">` +
       `<link rel="alternate" hreflang="da" href="https://devantler.tech/da/${service}/">` +
       meta('og:title', `${offer.title} | Devantler Tech`) + meta('og:url', url) + meta('og:image', image) +
-      `</head><body><header>${languageSwitch}</header><h1>${offer.title}</h1>` +
-      `<a href="mailto:ned@devantler.tech?subject=${encodeURIComponent(offer.subject)}">Ask</a></body></html>`
+      `</head><body><div><header><div class="business-header container">${languageSwitch}</div></header><h1>${offer.title}</h1>` +
+      `<a href="mailto:ned@devantler.tech?subject=${encodeURIComponent(offer.subject)}">Ask</a></div></body></html>`
     return { url, image, languageSwitch, markup }
   })
 )

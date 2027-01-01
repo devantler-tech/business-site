@@ -131,7 +131,7 @@ function checkSearchMetadata(html, headers, path, service) {
 
 /** @param {ReturnType<typeof all>} documentNodes @param {string} path @param {string} service @param {string} locale */
 function checkLanguageSwitch(documentNodes, path, service, locale) {
-  const controls = documentNodes.filter(node => node.tagName === "header" && node.parentNode?.tagName === "body")
+  const controls = documentNodes.filter(node => hasClass(node, "business-header") && node.parentNode?.tagName === "header")
     .flatMap(all).filter(node => hasClass(node, "languages") && attr(node, "role") === "group");
   assert.ok(controls.length === 1, "the offer has one header language control");
   const links = all(controls[0]).filter(node => node.tagName === "a");
