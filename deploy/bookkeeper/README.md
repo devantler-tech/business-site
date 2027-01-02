@@ -6,9 +6,10 @@ signed container. This tenant pins that image by digest and owns the CronJob and
 its HTTPS egress to Stalwart and Numina. It uses the public Stalwart JMAP route at
 `https://stalwart.platform.devantler.tech` and the Numina API at `https://api.numina.app`.
 
-The production CronJob is scheduled for 06:15 in `Europe/Copenhagen` and ships
-suspended. The released package selects it through `deploy/prod`. Jobs cannot
-overlap, have a 30-minute deadline and log counts only.
+The production CronJob currently makes one trial run that reads one mail, at 06:15 in
+`Europe/Copenhagen` on 3 January 2027. The daily run follows once its result is checked.
+The released package selects it through `deploy/prod`. Jobs cannot overlap, have a
+30-minute deadline and log counts only. The finished pod's status holds the same counts.
 
 ## Private inputs
 
@@ -30,14 +31,23 @@ for Cilium. The production overlay uses the `bookkeeper-prod` role for
 
 ## Activation
 
-1. Confirm the production mailbox cutover, historical-mail import and start date.
-2. Select the production credential overlay through Git while the schedule stays
-   suspended. Confirm the Secret is ready and the collector has DNS visibility.
-3. Use Platform's on-demand check to verify a synthetic voucher reaches the test
-   company's inbox and a repeat run skips the same mail.
-4. Enable production after the sandbox check and mailbox acceptance. Verify the
-   scheduled Job and the intended Numina inbox. Keep credentials and supplier
-   details out of repository artifacts.
+The owner approved one real mail as the trial, instead of waiting for the separate test
+company. The collector can only upload files and set a hidden mail keyword. It can't book.
+
+1. Platform synchronizes the four private inputs into the Secret, and Cilium sees the
+   collector's DNS lookups.
+2. The dated run reads the oldest mail since the first day of the books. Read its counts
+   within about 16 hours, before the cluster removes the finished pod:
+
+   ```sh
+   kubectl -n business-site get pods -l app.kubernetes.io/name=bookkeeper \
+     -o jsonpath='{range .items[*].status.containerStatuses[0].state.terminated}{.finishedAt}{" "}{.exitCode}{" "}{.message}{"\n"}{end}'
+   ```
+
+3. Turn on the daily run when the counts show one mail read and none failed: schedule
+   `15 6 * * *` and `--limit=100`. If that mail was not an invoice, nothing was uploaded,
+   and the first daily run is the first upload. Check its counts too.
+4. Keep credentials and supplier details out of repository artifacts.
 
 [Collector delivery](https://github.com/devantler-tech/platform/issues/6158) ·
 [Production voucher delivery](https://github.com/devantler-tech/platform/issues/6160)

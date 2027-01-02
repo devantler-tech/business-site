@@ -243,14 +243,17 @@ test("admission refuses incomplete, ambiguous, or misdirected workload input", (
   }
 });
 
-test("Bookkeeper keeps credentials outside the suspended production package", () => {
+test("Bookkeeper runs once for one mail and keeps its credentials outside the package", () => {
   const resources = yaml.loadAll(render());
   const cron = resources.find((d) => d.kind === "CronJob" && d.metadata.name === "bookkeeper");
   assert.equal(cron.metadata.namespace, "business-site");
-  assert.equal(cron.spec.schedule, "15 6 * * *");
-  assert.equal(cron.spec.suspend, true);
+  assert.equal(cron.spec.schedule, "15 6 3 1 *", "a date, so the trial runs once");
+  assert.equal(cron.spec.suspend, false);
+  const [collector] = cron.spec.jobTemplate.spec.template.spec.containers;
+  assert.deepEqual(collector.args.filter((arg) => arg.startsWith("--limit")), ["--limit=1"]);
+  assert.ok(collector.args.includes("--summary-file=/dev/termination-log"), "its counts are readable afterwards");
   assert.ok(!resources.some((d) => ["SecretStore", "Secret", "ExternalSecret"].includes(d.kind) &&
-    d.metadata.name === "bookkeeper"), "the suspended package does not require credentials");
+    d.metadata.name === "bookkeeper"), "Platform delivers the credentials, not this package");
 
   const inputs = yaml.loadAll(render(path.join(root, "deploy/bookkeeper/credentials")));
   assert.deepEqual(inputs.map((d) => d.kind).sort(), ["ExternalSecret", "SecretStore", "ServiceAccount"]);
@@ -522,7 +525,7 @@ for (const [name, mutate] of [
   ["a migration pod labelled as the web workload", (d) => { d[6].spec.template.metadata.labels["app.kubernetes.io/name"] = "business-site"; }],
   ["a migration container that does not itself refuse root", (d) => { delete d[6].spec.template.spec.containers[0].securityContext.runAsNonRoot; }],
   ["a retention container that does not itself refuse root", (d) => { delete d[7].spec.jobTemplate.spec.template.spec.containers[0].securityContext.runAsNonRoot; }],
-  ["an enabled Bookkeeper schedule", (d) => { d[9].spec.suspend = false; }],
+  ["a paused Bookkeeper trial", (d) => { d[9].spec.suspend = true; }],
   ["Bookkeeper using the shared web credentials", (d) => {
     d[9].spec.jobTemplate.spec.template.spec.volumes[0].secret.secretName = "business-site-runtime";
   }],
@@ -541,6 +544,14 @@ for (const [name, mutate] of [
   ["a retention pod with a service-account token", (d) => { d[7].spec.jobTemplate.spec.template.spec.automountServiceAccountToken = true; }],
   ["the web runtime Secret in the retention CronJob", (d) => { d[7].spec.jobTemplate.spec.template.spec.volumes[0].secret.secretName = "business-site-runtime"; }],
   ["a retention pod labelled as the web workload", (d) => { d[7].spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/name"] = "business-site"; }],
+  ["a Bookkeeper trial that reads more than one mail", (d) => {
+    const { args } = d.find((doc) => doc?.kind === "CronJob" && doc.metadata.name === "bookkeeper")
+      .spec.jobTemplate.spec.template.spec.containers[0];
+    args[args.indexOf("--limit=1")] = "--limit=100";
+  }],
+  ["a Bookkeeper trial that repeats every day", (d) => {
+    d.find((doc) => doc?.kind === "CronJob" && doc.metadata.name === "bookkeeper").spec.schedule = "15 6 * * *";
+  }],
   ["a missing weekly numbers CronJob", (d) => { d.splice(12, 1); }],
   ["a weekly numbers CronJob on another image", (d) => { d[12].spec.jobTemplate.spec.template.spec.containers[0].image = `ghcr.io/devantler-tech/business-site@sha256:${"a".repeat(64)}`; }],
   ["a weekly numbers CronJob that purges", (d) => { d[12].spec.jobTemplate.spec.template.spec.containers[0].args[0] = "--retention-purge"; }],
