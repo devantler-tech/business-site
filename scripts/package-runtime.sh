@@ -63,6 +63,7 @@ build_env+=("FEATURE_PROJECT_PRICE_CLARITY=false" "FEATURE_PROJECT_INQUIRY=false
 build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=false")
 build_env+=("FEATURE_WORKSHOP_CASE_STUDY=false")
 build_env+=("FEATURE_COMPANY_SPONSORSHIP=false")
+build_env+=("FEATURE_AGENT_PLUGINS_SETUP=false")
 build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=false")
 build_env+=("FEATURE_WEB_APP_OFFER_PAGE=false")
 build_env+=("FEATURE_WEBSITE_OFFER_PAGE=false")

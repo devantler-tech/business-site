@@ -1,4 +1,4 @@
-// cspell:words speciale
+// cspell:words installationsvejledningen speciale
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { parse, serialize } from "parse5";
@@ -9,6 +9,9 @@ import { publicStarSnapshot, selectPublicTools } from "../../src/data/public-pro
 
 const enabled = outputEnabled(process.argv[2]);
 const inquiryAddress = "ned@devantler.tech";
+const agentPluginsSetupEnabled = process.env.FEATURE_AGENT_PLUGINS_SETUP === "true";
+const agentPluginsRepo = "https://github.com/devantler-tech/agent-plugins";
+const agentPluginsSetupUrl = `${agentPluginsRepo}/blob/main/docs/installation.md`;
 // KSail is the main product and leads the page. The other tools follow their stars.
 const ranked = selectPublicTools(catalogue, publicStarSnapshot);
 const expected = [...ranked.filter(({ repository }) => repository === "ksail"), ...ranked.filter(({ repository }) => repository !== "ksail")];
@@ -92,7 +95,33 @@ for (const locale of ["en", "da"]) {
     assert.equal(inquiry.searchParams.get("subject"), locale === "da" ? "Webapp – arrangement" : "Web app project – event app");
     assert.ok(inquiry.searchParams.get("body"));
   }
-  const document = parse(html);
+  const document = parse(html, { sourceCodeLocationInfo: true });
+  const agentPlugins = elementsIn(document, "article").find(article => article.attrs.some(({ name, value }) => name === "data-public-product" && value === "agent-plugins"));
+  assert.equal(Boolean(agentPlugins), expected.some(({ repository }) => repository === "agent-plugins"), "the ranking determines whether the Agent Plugins card is visible");
+  let htmlWithoutSetupHref = html;
+  if (agentPlugins) {
+    const pluginLinks = elementsIn(agentPlugins, "a");
+    /** @param {string} url */
+    const linksTo = url => pluginLinks.filter(link => link.attrs.some(({ name, value }) => name === "href" && value === url));
+    assert.equal(linksTo(agentPluginsRepo).length, 1, "the Agent Plugins card always links to its source");
+    const setupLinks = linksTo(agentPluginsSetupUrl);
+    assert.equal(setupLinks.length, agentPluginsSetupEnabled ? 1 : 0, "the Agent Plugins installation link follows its own release flag");
+    const agentPluginsText = readerText(serialize(agentPlugins));
+    for (const assistant of ["VS Code", "GitHub Copilot CLI", "Claude Code", "Codex"]) {
+      assert.equal(agentPluginsText.includes(assistant), agentPluginsSetupEnabled, `the setup release controls whether the card names ${assistant}`);
+    }
+    if (agentPluginsSetupEnabled) {
+      const [setupLink] = setupLinks;
+      const label = locale === "da" ? "Læs installationsvejledningen" : "Read the installation guide";
+      assert.equal(readerText(serialize(setupLink)).replace(/ ?↗$/, ""), label, "the installation action uses the visitor's language");
+      // Exempt only the verified href. Every other occurrence remains subject to the page guard.
+      const href = setupLink.sourceCodeLocation?.attrs?.href;
+      assert.ok(href, "the installation link has an authored href");
+      htmlWithoutSetupHref = html.slice(0, href.startOffset) + html.slice(href.endOffset);
+    }
+  }
+  assert.doesNotMatch(htmlWithoutSetupHref, /github\.com\/[^"]+\/blob\//, "only the released installation link can point to a GitHub file");
+
   const featuredWork = elementsIn(document, "section").find(section => section.attrs.some(({ name, value }) => name === "aria-labelledby" && value === "family-title"));
   assert.ok(featuredWork, "Projects has a featured work section");
   const contacts = elementsIn(document, "p").filter(paragraph => paragraph.attrs.some(({ name }) => name === "data-project-inquiry-contact"));
@@ -109,7 +138,7 @@ for (const locale of ["en", "da"]) {
     assert.equal(new RegExp(`<article\\b[^>]*id="${id}"[^>]*data-case`).test(html), shown, `switching language keeps ${id} open`);
   }
   assert.doesNotMatch(html, /thesis|master’s research|earlier research|mit speciale|tidligere forskning/i, "the page shows current work, not old studies");
-  assert.ok(!/Family project|family member|Familieprojekt|familieprojekter|Wedding App|github\.com\/[^"]+\/blob\//.test(html));
+  assert.ok(!/Family project|family member|Familieprojekt|familieprojekter|Wedding App/.test(html));
   assert.equal(/mailto:|CVR|46830385/.test(html),process.env.FEATURE_COMPANY_IDENTITY === "true");
   assert.ok(!/sveltekit.start/.test(html));
   const scripts = outputScripts(html);
