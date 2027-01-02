@@ -187,8 +187,8 @@ section is behind `FEATURE_PORTAL_PRIVACY`, off by default and on in the product
 packager. That release goes out together with the platform switching portal sign-in on,
 invite-only (#302, devantler-tech/platform#6389), so the notice and the processing it describes
 start together; `scripts/vat-activation.test.mjs` pins it there. The standard add-ons list on the
-home page stays behind the default-off `FEATURE_ADDONS` until portal ordering is activated, which
-flips its `false` pin in `scripts/package-runtime.sh` and `scripts/vat-activation.test.mjs`.
+home page is behind `FEATURE_ADDONS`, off by default and on in the production-template packager,
+because customers can order the add-ons in the portal (#632).
 They link to the address rather than repeat it. Change them with any change to hosting, providers, retention, prices or terms
 (#19); never call the business compliant.
 

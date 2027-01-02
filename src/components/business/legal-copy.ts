@@ -512,6 +512,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           paceHostingCopy.en.notice,
           'If you ask for a change that would make hosting more expensive, we can agree a new price before the three months are up. I still need your approval before I start the work or charge more.',
           'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts. Ending hosting ends Pace on the same date, and features not yet started are cancelled. Ending and restarting Pace in the same month does not renew its monthly share.',
+          'Other monthly add-ons, such as visitor statistics and email sending, are paid together with hosting and from the same date. You can end one of them on your project request in the client portal and keep your hosting. It then ends after the billing month in which you cancel. If you end hosting, they end too.',
           `Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately. ${misuseException.en}`
               ]
             : [
@@ -681,6 +682,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           paceHostingCopy.da.notice,
           'Hvis du beder om en ændring, der gør hosting dyrere, kan vi aftale en ny pris, før de tre måneder er gået. Jeg skal stadig have din godkendelse, før jeg går i gang eller opkræver mere.',
           'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder. Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres. Opsiger du Pace og bestiller det igen i samme måned, fornyes månedens andel ikke.',
+          'Andre månedlige tilvalg, fx besøgsstatistik og afsendelse af e-mail, betales sammen med hosting og fra samme dato. Du kan opsige et af dem på din projektforespørgsel i kundeportalen og beholde din hosting. Det ophører så efter den faktureringsmåned, hvor du opsiger. Opsiger du hosting, ophører de også.',
           `Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode. ${misuseException.da}`
               ]
             : [
