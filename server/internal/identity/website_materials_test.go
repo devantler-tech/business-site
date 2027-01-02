@@ -334,6 +334,18 @@ func TestWebsiteMaterialsRejectStaleEdits(t *testing.T) {
 		reopened.Get("revision") == stale.Get("revision") {
 		t.Fatal("the conflict page did not preserve the saved text and current revision")
 	}
+	for _, text := range []string{"Fictional bakery", "Baking classes", "Conflicting opening hours", "A fictional note"} {
+		if !strings.Contains(page, "<textarea readonly rows=\"4\" aria-labelledby=\"unsent-title\">\n"+text+"</textarea>") {
+			t.Errorf("the conflict page lost the customer's own text %q", text)
+		}
+	}
+
+	// A form sent after the sign-in ended gives the same text back.
+	stale.Set("csrf_token", "expired")
+	if status, page, _ = b.request(http.MethodPost, websiteMaterialsPath, stale, b.site.URL); status != http.StatusForbidden ||
+		!strings.Contains(page, "Baking classes</textarea>") || !strings.Contains(page, "A fictional note</textarea>") {
+		t.Errorf("an expired form returned %d without the customer's text", status)
+	}
 }
 
 func TestWebsiteMaterialsHideAnotherWorkspace(t *testing.T) {
