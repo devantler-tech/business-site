@@ -252,6 +252,13 @@ func TestInvoiceMailRetriesOnlyWhatWasNotSent(t *testing.T) {
 		t.Fatalf("a definite transport failure was not safely retried: %v", err)
 	}
 	wantInvoiceMailFailure(t, b, period, 2, "mail transport: unknown")
+	var pdfFailures int
+	if err := b.pool.QueryRow(t.Context(), `SELECT pdf_failed_attempts FROM portal_invoice_mails WHERE period=$1`, period).Scan(&pdfFailures); err != nil {
+		t.Fatal(err)
+	}
+	if pdfFailures != 0 {
+		t.Fatalf("a successful PDF download left %d PDF failures after transport refused delivery", pdfFailures)
+	}
 
 	transportErr = mail.Failure("recipient refused: fictional@example.invalid")
 	retryInvoicesNow(t)
@@ -285,12 +292,24 @@ func TestInvoiceMailGoesOutWithoutAFileThatKeepsFailing(t *testing.T) {
 	fake.mu.Lock()
 	fake.files["in_moved"] = "<html>somewhere else</html>"
 	fake.mu.Unlock()
+	// An invoice from before the migration may already have unrelated retries.
+	owner := migrationDB(t)
+	rewindInvoiceMailPDFRetries(t, owner)
+	fixtureExec(t, owner, `UPDATE portal_invoice_mails
+ SET failed_attempts=3,last_failure='mail transport: server unreachable' WHERE period=$1`, period)
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 182)
+	invoiceLink("")
+	retryInvoicesNow(t)
+	if err := b.svc.SendQueuedMail(t.Context()); !errors.Is(err, errInvoiceMailRetry) {
+		t.Fatalf("an invoice without a PDF link must wait: %v", err)
+	}
+	invoiceLink(link)
 	for attempt := 1; attempt <= invoiceFileAttempts; attempt++ {
 		retryInvoicesNow(t)
 		if err := b.svc.SendQueuedMail(t.Context()); !errors.Is(err, errInvoiceMailRetry) || len(invoiceMails(m)) != 0 {
 			t.Fatalf("attempt %d did not wait for the file: %v", attempt, err)
 		}
-		wantInvoiceMailFailure(t, b, period, attempt, "invoice retrieval: file invalid")
+		wantInvoiceMailFailure(t, b, period, 4, "invoice retrieval: file invalid")
 	}
 
 	// Without a link the portal can't open the invoice either, so the email keeps waiting.
@@ -330,7 +349,7 @@ func TestInvoiceMailGoesOutWithoutAFileThatKeepsFailing(t *testing.T) {
 			t.Errorf("%s: the sent invoice email was listed with undelivered mail", lang)
 		}
 	}
-	fixtureExec(t, migrationDB(t), `UPDATE portal_invoice_mails SET updated_at=updated_at-interval '8 days'`)
+	fixtureExec(t, owner, `UPDATE portal_invoice_mails SET updated_at=updated_at-interval '8 days'`)
 	for lang, notice := range notices {
 		if strings.Contains(operatorInbox(t, b, lang), notice) {
 			t.Errorf("%s: the notice remains after a week", lang)

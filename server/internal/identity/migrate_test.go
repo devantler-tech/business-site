@@ -1181,6 +1181,12 @@ func rewindToCompanyStripeFixture(t *testing.T, owner *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version IN (94,95);`)
 }
 
+func rewindInvoiceMailPDFRetries(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, `ALTER TABLE public.portal_invoice_mails DROP COLUMN pdf_failed_attempts`)
+	fixtureExec(t, owner, `DELETE FROM portal_schema_version WHERE version=183 AND checksum=$1`, migrationChecksum(invoiceMailPDFRetriesSchema))
+}
+
 func applyFixtureMigrationsWithRuntimeGrants(t *testing.T, owner, runtime *pgxpool.Pool, priorVersion int) {
 	t.Helper()
 	ctx := t.Context()

@@ -10,6 +10,7 @@ import (
 
 func rewindTechnicalHoldRequestTiming(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindInvoiceMailPDFRetries(t, owner)
 	fixtureExec(t, owner, "DROP FUNCTION "+technicalHoldRequestMinutesFunction)
 	fixtureExec(t, owner, "DELETE FROM portal_schema_version WHERE version=182 AND checksum=$1", migrationChecksum(technicalHoldRequestTimingMigration()))
 }

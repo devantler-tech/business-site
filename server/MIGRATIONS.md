@@ -1564,3 +1564,11 @@ unchanged.
 for the selected order, request and workspace. It uses the interval rules from
 v173 and requires a current operator membership. The interval helper remains
 private to the database routines. An order without a completed hold has no total.
+
+## v183 counts failed invoice PDF downloads separately
+
+Apply before deploying the portal. The `portal_invoice_mails.pdf_failed_attempts`
+column starts at zero for existing invoices because their retry counts combine
+multiple kinds of failure. A successful PDF download clears this counter. The
+existing retry schedule still uses the total failures. Runtime grants are
+unchanged. Keep the column and the ledger on rollback.

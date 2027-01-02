@@ -454,6 +454,9 @@ var repositoryCheckDaysSchema string
 //go:embed invoice-mail-failure.sql
 var invoiceMailFailureSchema string
 
+//go:embed invoice-mail-pdf-retries.sql
+var invoiceMailPDFRetriesSchema string
+
 const replaceOperatorMailConstraint = "ALTER TABLE public.portal_operator_mails"
 
 func priorOperatorMailConstraint() string {
@@ -1106,7 +1109,7 @@ func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
 func orderedMigrations() []string {
 	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration(),
 		technicalHoldTimingMigration(), customerIntroductionsSchema, projectDeclineEmailsSchema, customerRepositoriesSchema, proposalDeclineReasonsSchema, accountExpirySchema, approvedDeliveryRecordSchema, repositoryCheckDaysSchema,
-		invoiceMailFailureSchema, technicalHoldRequestTimingMigration())
+		invoiceMailFailureSchema, technicalHoldRequestTimingMigration(), invoiceMailPDFRetriesSchema)
 }
 
 // SuggestionVersionsReady checks that suggestions follow the version that shows customers their stored content.
