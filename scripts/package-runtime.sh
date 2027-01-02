@@ -83,6 +83,7 @@ if [[ "$profile" == production-template ]]; then
   build_env+=("FEATURE_PROJECT_PRICE_CLARITY=true")
   build_env+=("FEATURE_PROJECT_INQUIRY=true")
   build_env+=("FEATURE_COMPANY_SPONSORSHIP=true")
+  build_env+=("FEATURE_AGENT_PLUGINS_SETUP=true")
   build_env+=("FEATURE_BOOKKEEPER_CASE_STUDY=true")
   build_env+=("FEATURE_WORKSHOP_CASE_STUDY=true")
   build_env+=("FEATURE_VISITOR_STATISTICS=true")
