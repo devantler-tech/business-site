@@ -47,7 +47,7 @@ set -eu
 case "${!#}" in
 https://api.github.com/repos/devantler-tech/platform/issues/9008)
   echo '{"number":9008,"state":"closed"}' ;;
-https://api.github.com/repos/devantler-tech/platform/actions/runs\?status=*\&per_page=100)
+https://api.github.com/repos/devantler-tech/platform/actions/workflows/*/runs\?per_page=100*)
   echo '{"total_count":0,"workflow_runs":[]}' ;;
 *) exit 1 ;;
 esac

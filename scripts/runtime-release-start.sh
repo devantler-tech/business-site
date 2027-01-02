@@ -132,7 +132,8 @@ check_production_lane() {
 
   # A deploy or heal can outlive the queue entry that started it. The standalone
   # deploy and recovery workflows also take production turns outside the queue.
-  # Ask only for the workflows that take a turn, and for their newest runs in any
+  # Ask only for the workflows that take a turn, and for their newest 100 runs (at
+  # least two days of turns, so a run that was started again is seen too) in any
   # state. Active runs of all workflows, listed by state, change while a pull
   # request starts its checks, and then GitHub's count and list disagree.
   # shellcheck disable=SC2016 # $turn, $workflow and $event belong to jq
@@ -140,7 +141,7 @@ check_production_lane() {
       ($turn|split(":")) as [$workflow,$event]
       | select(length==1) | .[0]
       | select((.workflow_runs|type)=="array" and (.total_count|type)=="number"
-        and (.workflow_runs|length)==([.total_count,20]|min)
+        and (.workflow_runs|length)==([.total_count,100]|min)
         and all(.workflow_runs[]; .path==".github/workflows/"+$workflow and (.status|type)=="string"
           and ($event=="" or .event==$event)))
       | any(.workflow_runs[]; .status!="completed")
@@ -148,7 +149,7 @@ check_production_lane() {
   for turn in ci.yaml:merge_group validate-main.yaml:push cd.yaml: restore-stranded-prod.yaml: dr-rebuild.yaml:; do
     event="${turn#*:}"
     if ! busy="$(read_runs "$turn" "$filter" \
-      read_platform "actions/workflows/${turn%%:*}/runs?per_page=20${event:+&event=$event}")"; then
+      read_platform "actions/workflows/${turn%%:*}/runs?per_page=100${event:+&event=$event}")"; then
       production_wait 'Platform deployment status is unreadable'
       return
     fi

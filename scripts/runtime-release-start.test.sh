@@ -174,10 +174,10 @@ case "$url" in
   echo reservation >>calls
   [[ "$RESERVATION_REQUEST_FAIL" == false ]] || exit 22
   printf '%s\n' "$RESERVATION_BODY" ;;
-"$base/actions/workflows/"*"/runs?per_page=20"*)
+"$base/actions/workflows/"*"/runs?per_page=100"*)
   workflow="${url#"$base/actions/workflows/"}"
   workflow="${workflow%%/*}"
-  case "$workflow ${url#*per_page=20}" in
+  case "$workflow ${url#*per_page=100}" in
   'ci.yaml &event=merge_group' | 'validate-main.yaml &event=push') ;;
   'cd.yaml ' | 'restore-stranded-prod.yaml ' | 'dr-rebuild.yaml ') ;;
   *) exit 1 ;;
@@ -457,7 +457,7 @@ finished_platform_work_does_not_defer_releases() {
   local -x RUNTIME_RELEASE_WAIT_SIGNAL_ENABLED=true
   local body
   # A full page of a longer history is complete for this question.
-  body="$(jq -cn '{total_count:2500,workflow_runs:[range(20) |
+  body="$(jq -cn '{total_count:2500,workflow_runs:[range(100) |
     {path:".github/workflows/ci.yaml",event:"merge_group",status:"completed"}]}')"
   RUNS_WORKFLOW=ci.yaml RUNS_BODY="$body" expect select ci-run-id=47
   RUNS_WORKFLOW=ci.yaml RUNS_BODY="$body" expect confirm confirmed-attempt=3
