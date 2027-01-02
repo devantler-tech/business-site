@@ -11,3 +11,14 @@ export const clientProducts: Record<string, Record<'en' | 'da', string>> = {
   'platform-template': { en: 'A reusable starting point for building an application-hosting platform—not a copy of a live installation.', da: 'En genbrugelig startpakke til en platform for applikationshosting, ikke en kopi af en aktiv installation.' },
   'platform-tenant-template': { en: 'A reusable starting point for putting an application on a hosting platform.', da: 'Et genbrugeligt udgangspunkt for at lægge en applikation på en hostingplatform.' }
 }
+
+export const agentPluginsSetup = {
+  en: {
+    description: 'Installable skills, roles and integrations for VS Code, GitHub Copilot CLI, Claude Code and Codex.',
+    label: 'Read the installation guide'
+  },
+  da: {
+    description: 'Pakker med færdigheder, roller og integrationer til VS Code, GitHub Copilot CLI, Claude Code og Codex.',
+    label: 'Læs installationsvejledningen'
+  }
+}
