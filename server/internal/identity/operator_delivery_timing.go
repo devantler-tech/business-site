@@ -76,16 +76,26 @@ func (b *browser) readMonthlyDeliveryTiming(ctx context.Context, page *managemen
 	return rows.Err()
 }
 
-// Count completed periods explicitly marked as awaiting input. Both endpoints
-// come from the progress history of the same order and workspace.
+// An input wait ends when the customer answers that revision or the status
+// changes, whichever comes first.
 const recordedCustomerWaits = `(
- SELECT starts_at,ends_at FROM (
-  SELECT stage,recorded_at AS starts_at,lead(recorded_at) OVER (ORDER BY revision) AS ends_at
+ SELECT history.starts_at,finish.ends_at
+ FROM (
+  SELECT revision,stage,recorded_at AS starts_at,
+         lead(recorded_at) OVER (ORDER BY revision) AS next_status_at
   FROM portal_project_progress
   WHERE (request_id,client_id)=(o.request_id,o.client_id)
  ) history
- WHERE stage='awaiting-input' AND isfinite(starts_at) AND isfinite(ends_at)
-  AND starts_at>=o.placed_at AND ends_at>=starts_at
+ LEFT JOIN portal_project_progress_answers answer
+  ON (answer.request_id,answer.client_id,answer.revision)=(o.request_id,o.client_id,history.revision)
+  AND answer.outcome='answer' AND isfinite(answer.received_at) AND answer.received_at>=history.starts_at
+ CROSS JOIN LATERAL (
+  SELECT least(answer.received_at,CASE
+   WHEN isfinite(history.next_status_at) AND history.next_status_at>=history.starts_at
+   THEN history.next_status_at END) AS ends_at
+ ) finish
+ WHERE history.stage='awaiting-input' AND isfinite(history.starts_at)
+  AND history.starts_at>=o.placed_at AND finish.ends_at IS NOT NULL
 )`
 
 // An interval belongs to the Copenhagen month in which its end was recorded.
