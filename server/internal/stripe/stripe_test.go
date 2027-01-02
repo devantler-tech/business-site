@@ -124,6 +124,7 @@ func TestCheckoutRequestShape(t *testing.T) {
 	for field, want := range map[string]string{
 		"invoice_creation[enabled]": "true", "invoice_creation[invoice_data][rendering_options][amount_tax_display]": "exclude_tax",
 		"line_items[0][tax_rates][0]": "txr_moms25", "line_items[0][price_data][unit_amount]": "375000",
+		"line_items[0][price_data][product_data][name]": "Website", "line_items[0][price_data][product_data][metadata][portal_line]": "order",
 		"billing_address_collection": "required", "tax_id_collection[enabled]": "true",
 	} {
 		if form.Get(field) != want {
@@ -143,6 +144,25 @@ func TestCheckoutRequestShape(t *testing.T) {
 		if _, err := c.CreateCheckout(t.Context(), "k", bad); err == nil {
 			t.Errorf("%s was sent", name)
 		}
+	}
+}
+
+func TestCheckoutRejectsInvalidProductLines(t *testing.T) {
+	for _, test := range []struct {
+		name, mode string
+		line       Line
+	}{
+		{"price ID", "payment", Line{Name: "Website", AmountMinor: 100, ProductID: "price_fixture"}},
+		{"empty suffix", "payment", Line{Name: "Website", AmountMinor: 100, ProductID: "prod_"}},
+		{"add-on", "payment", Line{Name: "Website", AmountMinor: 100, ProductID: "prod_fixture", Addon: "login"}},
+		{"monthly", "subscription", Line{Name: "Website", AmountMinor: 100, ProductID: "prod_fixture", Monthly: true}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			checkout := Checkout{Mode: test.mode, TaxRate: "txr_fixture", Lines: []Line{test.line}, BillingCycleAnchor: time.Now()}
+			if _, err := checkout.form(); err == nil {
+				t.Fatal("accepted an invalid checkout product")
+			}
+		})
 	}
 }
 

@@ -3,6 +3,7 @@ package stripe
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -121,18 +122,27 @@ func (c *Client) readSandboxCheckout(ctx context.Context, id string, page Checko
 		Live                       *bool  `json:"livemode"`
 		Total                      *int64 `json:"amount_total"`
 		Items                      struct {
-			More bool `json:"has_more"`
+			More *bool `json:"has_more"`
 			Data []struct {
 				Quantity int64
 				Price    struct {
 					Amount   int64 `json:"unit_amount"`
 					Currency string
+					Product  json.RawMessage
 				}
 			}
 		} `json:"line_items"`
 	}
+	var due int64
+	var product string
+	for _, line := range page.Lines {
+		due += line.AmountMinor
+		if line.ProductID != "" {
+			product = line.ProductID
+		}
+	}
 	query := url.Values{}
-	if page.Mode == "subscription" {
+	if page.Mode == "subscription" || product != "" {
 		query.Set("expand[]", "line_items")
 	}
 	if err := c.call(ctx, http.MethodGet, "/v1/checkout/sessions/"+id, query, "", &got); err != nil {
@@ -141,10 +151,6 @@ func (c *Client) readSandboxCheckout(ctx context.Context, id string, page Checko
 	if got.ID != id || got.Live == nil || *got.Live || got.Status != "open" ||
 		got.Currency != "dkk" || got.Mode != page.Mode || got.Reference != page.ClientReference {
 		return errors.New("read: unexpected checkout session")
-	}
-	var due int64
-	for _, line := range page.Lines {
-		due += line.AmountMinor
 	}
 	if page.Mode == "subscription" {
 		// No proration: nothing is due yet. Check the future monthly
@@ -156,10 +162,20 @@ func (c *Client) readSandboxCheckout(ctx context.Context, id string, page Checko
 			}
 			monthly += item.Price.Amount
 		}
-		if got.Items.More || len(got.Items.Data) != len(page.Lines) || monthly != due {
+		if got.Items.More != nil && *got.Items.More || len(got.Items.Data) != len(page.Lines) || monthly != due {
 			return errors.New("read: unexpected monthly amount")
 		}
 		due = 0
+	} else if product != "" {
+		if len(page.Lines) != 1 || got.Items.More == nil || *got.Items.More || len(got.Items.Data) != 1 {
+			return errors.New("read: expected one catalogue line")
+		}
+		item := got.Items.Data[0]
+		var priceProduct string
+		if err := json.Unmarshal(item.Price.Product, &priceProduct); err != nil || priceProduct != product ||
+			item.Quantity != 1 || item.Price.Currency != "dkk" || item.Price.Amount != due {
+			return errors.New("read: unexpected catalogue price")
+		}
 	}
 	if got.Total == nil || *got.Total != due {
 		return errors.New("read: unexpected amount due")

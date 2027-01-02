@@ -52,6 +52,13 @@ Checkout Sessions and Customers. A refusal names the step. The check tries the o
 orders and reports all failures, including any page it could not close. It has 90 seconds
 and prints one receipt line on success.
 
+The standalone `--verify-company-stripe-offer-products-projection` takes `apiKey`,
+`taxRate` and a `products` object with the `website`, `app` and `service` keys. Give
+each key a different existing Stripe Test mode product ID. `service` is the integration
+offer. The check opens one unpaid page per offer using a fictional accepted quote and
+the configured tax rate. It reads back the product, DKK price and amount due and closes
+each page. These test products are used only by this check.
+
 The standalone `--verify-company-stripe-pace-projection` takes the same file and proves the
 portal's Pace changes against Stripe itself. It creates a Stripe test clock with one test customer
 and three hosting subscriptions, moves the clock past three renewals, and calls the same code as

@@ -55,6 +55,36 @@ func verifyCompanyStripeCheckout(ctx context.Context, file string, transport htt
 	return nil
 }
 
+// ErrCompanyStripeOfferProductsVerification identifies a failed offer product check.
+var ErrCompanyStripeOfferProductsVerification = errors.New("could not verify one-time offer products in company Stripe Test mode")
+
+// VerifyCompanyStripeOfferProducts opens and closes one unpaid test page per offer.
+func VerifyCompanyStripeOfferProducts(ctx context.Context, file string) error {
+	return verifyCompanyStripeOfferProducts(ctx, file, nil)
+}
+
+func verifyCompanyStripeOfferProducts(ctx context.Context, file string, transport http.RoundTripper) error {
+	var projection struct {
+		companyStripeTestProjection
+		Products map[string]string `json:"products"`
+	}
+	if !readPrivateJSONProjection(file, &projection) {
+		return fmt.Errorf("%w: credential projection unavailable", ErrCompanyStripeOfferProductsVerification)
+	}
+	client, err := projection.client(transport)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCompanyStripeOfferProductsVerification, err)
+	}
+	orders, err := identity.SandboxOfferProductOrders(projection.TaxRate, projection.Products)
+	if err == nil {
+		err = client.CheckSandboxCheckout(ctx, projection.TaxRate, orders)
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCompanyStripeOfferProductsVerification, err)
+	}
+	return nil
+}
+
 // ErrCompanyStripePaceVerification is the sanitized failure for the Pace renewal check.
 var ErrCompanyStripePaceVerification = errors.New("could not verify Pace renewals in company Stripe Test mode")
 
@@ -78,16 +108,23 @@ func verifyCompanyStripePace(ctx context.Context, file string, transport http.Ro
 }
 
 func companyStripeTestClient(file string, transport http.RoundTripper) (*stripe.Client, string, error) {
-	var projection struct {
-		APIKey  string `json:"apiKey"`
-		TaxRate string `json:"taxRate"`
-	}
+	var projection companyStripeTestProjection
 	if !readPrivateJSONProjection(file, &projection) {
 		return nil, "", errors.New("credential projection unavailable")
 	}
-	client, err := stripe.NewSandbox(projection.APIKey, transport)
+	client, err := projection.client(transport)
+	return client, projection.TaxRate, err
+}
+
+type companyStripeTestProjection struct {
+	APIKey  string `json:"apiKey"`
+	TaxRate string `json:"taxRate"`
+}
+
+func (p companyStripeTestProjection) client(transport http.RoundTripper) (*stripe.Client, error) {
+	client, err := stripe.NewSandbox(p.APIKey, transport)
 	if err != nil {
-		return nil, "", errors.New("restricted test key rejected")
+		return nil, errors.New("restricted test key rejected")
 	}
-	return client, projection.TaxRate, nil
+	return client, nil
 }

@@ -88,8 +88,10 @@ func (s *checkoutStripe) RoundTrip(r *http.Request) (*http.Response, error) {
 	case "GET /v1/checkout/sessions/" + s.id():
 		step = "read"
 		body = maps.Clone(s.page)
-		if body["mode"] == "subscription" && r.URL.Query().Get("expand[]") != "line_items" {
-			t.Fatal("missing monthly prices")
+		catalogue := s.forms[len(s.forms)-1].Has("line_items[0][price_data][product]")
+		expanded := r.URL.Query().Get("expand[]") == "line_items"
+		if expanded != (body["mode"] == "subscription" || catalogue) {
+			t.Fatal("unexpected line item expansion")
 		}
 	case "POST /v1/checkout/sessions/" + s.id() + "/expire":
 		step = "close"
@@ -169,7 +171,11 @@ func (s *checkoutStripe) open(f url.Values) map[string]any {
 			(reverse && f.Has(line+"[tax_rates][0]")) || (!reverse && f.Get(line+"[tax_rates][0]") != rate) {
 			s.t.Fatal("wrong price, interval or tax")
 		}
-		items = append(items, map[string]any{"quantity": 1, "price": map[string]any{"currency": "dkk", "unit_amount": amount}})
+		priceData := map[string]any{"currency": "dkk", "unit_amount": amount}
+		if product := f.Get(price + "[product]"); product != "" {
+			priceData["product"] = product
+		}
+		items = append(items, map[string]any{"quantity": 1, "price": priceData})
 		if !monthly {
 			due += amount
 		}
@@ -177,7 +183,7 @@ func (s *checkoutStripe) open(f url.Values) map[string]any {
 	return map[string]any{
 		"id": fmt.Sprintf("cs_test_%d", len(s.forms)), "url": "https://checkout.stripe.com/private",
 		"status": "open", "livemode": false, "mode": f.Get("mode"), "client_reference_id": ref,
-		"currency": "dkk", "amount_total": due, "line_items": map[string]any{"data": items},
+		"currency": "dkk", "amount_total": due, "line_items": map[string]any{"has_more": false, "data": items},
 	}
 }
 
@@ -186,11 +192,15 @@ func fakeCheckout(t *testing.T) *checkoutStripe {
 }
 
 func (s *checkoutStripe) run(ctx context.Context) error {
-	c, err := stripe.NewSandbox("rk_test_fixture", s)
+	orders, err := identity.SandboxCheckoutOrders(rate, ordered)
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	orders, err := identity.SandboxCheckoutOrders(rate, ordered)
+	return s.runOrders(ctx, orders)
+}
+
+func (s *checkoutStripe) runOrders(ctx context.Context, orders []stripe.SandboxOrder) error {
+	c, err := stripe.NewSandbox("rk_test_fixture", s)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -234,6 +244,70 @@ func TestSandboxCheckout(t *testing.T) {
 				t.Errorf("missing %s %s", buyer, mode)
 			}
 		}
+	}
+}
+
+func TestSandboxCheckoutCatalogue(t *testing.T) {
+	const product = "prod_fixture"
+	const amount = 456700
+	page := stripe.Checkout{
+		Mode: "payment", TaxRate: rate, ClientReference: "catalogue", CustomerEmail: "checkout@example.com",
+		SuccessURL: "https://portal.invalid/ok", CancelURL: "https://portal.invalid/back",
+		Metadata: map[string]string{"portal_order": "catalogue"},
+		Lines:    []stripe.Line{{AmountMinor: amount, ProductID: product}},
+	}
+	for _, test := range []struct {
+		name, field string
+		value       any
+	}{
+		{name: "matches"},
+		{"wrong product", "product", "prod_other"},
+		{"wrong currency", "currency", "eur"},
+		{"wrong unit amount", "unit_amount", amount - 1},
+		{"wrong quantity", "quantity", 2},
+		{"truncated lines", "has_more", true},
+		{"missing pagination", "has_more", nil},
+		{"missing items", "data", nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := fakeCheckout(t)
+			s.change = func(step string, body map[string]any) int {
+				if step == "read" && test.field != "" {
+					items := body["line_items"].(map[string]any)
+					item := items["data"].([]any)[0].(map[string]any)
+					switch test.field {
+					case "has_more", "data":
+						items[test.field] = test.value
+					case "quantity":
+						item[test.field] = test.value
+					default:
+						item["price"].(map[string]any)[test.field] = test.value
+					}
+				}
+				return http.StatusOK
+			}
+			err := s.runOrders(t.Context(), []stripe.SandboxOrder{{Name: "catalogue", Pages: []stripe.Checkout{page}}})
+			if test.field == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "read: ") {
+				t.Fatalf("expected a read failure, got %v", err)
+			}
+			if s.calls["create"] != 1 || s.calls["read"] != 1 || s.calls["close"] != 1 {
+				t.Fatal("expected the page to be created, read and closed")
+			}
+			f := s.forms[0]
+			const price = "line_items[0][price_data]"
+			if f.Get(price+"[product]") != product || f.Get(price+"[unit_amount]") != strconv.Itoa(amount) {
+				t.Fatal("wrong catalogue product or order amount")
+			}
+			for field := range f {
+				if strings.HasPrefix(field, price+"[product_data]") {
+					t.Fatal("unexpected inline product data")
+				}
+			}
+		})
 	}
 }
 
