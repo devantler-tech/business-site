@@ -42,7 +42,7 @@ for mode in false published preview hosted independent unset statistics orphan-s
   false) export FEATURE_COMPANY_SPONSORSHIP=false ;;
   esac
   case "$mode" in
-  preview | independent) export FEATURE_AGENT_PLUGINS_SETUP=true ;;
+  preview | independent | template) export FEATURE_AGENT_PLUGINS_SETUP=true ;;
   false | published) export FEATURE_AGENT_PLUGINS_SETUP=false ;;
   esac
   case "$mode" in

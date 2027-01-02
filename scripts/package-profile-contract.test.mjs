@@ -61,12 +61,12 @@ exit 42
       cwd: root, timeout: 10000,
       env: { ...boundaryEnv, FEATURE_COACHING_CASE_STUDY: 'false', FEATURE_PROJECT_PRICE_CLARITY: 'false', FEATURE_PROJECT_INQUIRY: 'false',
         FEATURE_VISITOR_STATISTICS: 'false', FEATURE_STATISTICS_QUESTION: 'false', FEATURE_BOOKKEEPER_CASE_STUDY: 'false', FEATURE_INTEGRATION_OFFER_PAGE: 'false', FEATURE_WEB_APP_OFFER_PAGE: 'false', FEATURE_WEBSITE_OFFER_PAGE: 'false', FEATURE_INDEXNOW: 'false',
-        FEATURE_WORKSHOP_CASE_STUDY: 'false', FEATURE_COMPANY_SPONSORSHIP: 'false', FEATURE_INTEGRATION_EXAMPLE: 'false' },
+        FEATURE_WORKSHOP_CASE_STUDY: 'false', FEATURE_COMPANY_SPONSORSHIP: 'false', FEATURE_AGENT_PLUGINS_SETUP: 'false', FEATURE_INTEGRATION_EXAMPLE: 'false' },
     });
     assert.equal(production.status, 42, 'The production boundary double stops at the real build invocation');
     assert.deepEqual(JSON.parse(readFileSync(capture)), { profile: 'production-template', company: 'true', address: '', preview: 'false',
       offer: 'true', caseStudy: 'true', priceClarity: 'true', projectInquiry: 'true', statistics: 'true', statisticsQuestion: 'true', bookkeeperCase: 'true', integrationOffer: 'true', webAppOffer: 'true', websiteOffer: 'true', indexNow: 'true',
-      workshopCase: 'true', sponsorship: 'true', agentPluginsSetup: 'false', signUp: 'false', hostingOffer: 'false', integrationExample: 'true' }, 'Production pins the approved public presentation settings');
+      workshopCase: 'true', sponsorship: 'true', agentPluginsSetup: 'true', signUp: 'false', hostingOffer: 'false', integrationExample: 'true' }, 'Production pins the approved public presentation settings');
   } finally { rmSync(root, { recursive: true }); }
 });
 
