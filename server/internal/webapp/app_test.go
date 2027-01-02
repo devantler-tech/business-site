@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -123,6 +124,31 @@ func TestPublicRoutesAndClosedPortal(t *testing.T) {
 				t.Fatalf("public miss headers=%v; want an uncached HTML page", w.Header())
 			}
 		})
+	}
+}
+
+// cspell:words llms
+func TestPublicLLMSFile(t *testing.T) {
+	const body = "# Example site\n\n> An example public site.\n"
+	files := publicFixture()
+	files["llms.txt"] = &fstest.MapFile{Data: []byte(body)}
+	a, err := Load(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := a.HostHandler(nil, Hosts{Public: "devantler.tech", Portal: "portal.devantler.tech"})
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://devantler.tech/llms.txt", nil))
+	contentType := w.Header().Get("Content-Type")
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if w.Code != http.StatusOK || err != nil || mediaType != "text/plain" || w.Body.String() != body {
+		t.Fatalf("public llms.txt returned status=%d content type=%q body=%q", w.Code, contentType, w.Body)
+	}
+
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://portal.devantler.tech/llms.txt", nil))
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "https://devantler.tech/llms.txt" || w.Body.Len() != 0 {
+		t.Fatalf("portal llms.txt returned status=%d location=%q body=%q", w.Code, w.Header().Get("Location"), w.Body)
 	}
 }
 
