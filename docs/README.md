@@ -458,7 +458,8 @@ to get past it.
 
 ### Give a post a Danish version
 
-Only posts for buyers get one. Technical posts stay in English, and there is no Danish list or feed.
+Only posts for buyers get one. Technical posts stay in English. A Danish article appears in the
+Danish Journal and its feed at `/da/blog/rss.xml` when the article becomes public.
 
 Put the text in `src/content/docs/da/blog/` under the same file name as the English post, with three fields:
 

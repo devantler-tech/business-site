@@ -22,6 +22,10 @@ declare module 'virtual:journal-feed' {
   const feed: { xml: string, assets: Array<{ filename: string, source: string, digest: string }> } | null
   export default feed
 }
+declare module 'virtual:danish-journal-feed' {
+  const feed: string | null
+  export default feed
+}
 declare module 'virtual:journal-archives' {
   const archives: Array<{ kind: 'tags' | 'authors', path: string, label: string, posts: Array<import('../../src/data/journal.mjs').JournalPost> }>
   export default archives

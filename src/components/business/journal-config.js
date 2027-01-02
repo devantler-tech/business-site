@@ -13,6 +13,7 @@ export const journalConfig = {
     }
   }
 }
+export const journalFeedPath = /** @type {const} */ ({ en: '/blog/rss.xml', da: '/da/blog/rss.xml' })
 /** The words around an article, in the language of the article. */
 export const journalReading = {
   en: {
@@ -28,7 +29,7 @@ export const journalReading = {
     navigation: 'Navigation i journalen',
     articles: 'Alle danske artikler',
     others: 'Flere artikler på engelsk',
-    feed: 'Følg med via RSS (på engelsk)',
+    feed: 'Følg med via RSS',
     contents: 'På denne side',
     updated: 'Sidst opdateret:',
     section: 'Afsnittet',
