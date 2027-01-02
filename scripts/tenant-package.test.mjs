@@ -301,7 +301,7 @@ test("the rendered network policy allows only the billing APIs, Stripe's invoice
   const network = yaml.loadAll(render()).find((d) => d?.kind === "CiliumNetworkPolicy" && d.metadata.name === "business-site");
   // One named-destination rule keeps egress default deny for every other peer.
   assert.deepEqual(network.spec.egress, [{
-    toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }, { matchName: "pay.stripe.com" }, { matchName: "files.stripe.com" }, { matchName: "invoice.stripe.com" }, { matchName: "invoicedata.stripe.com" }, { matchName: "ec.europa.eu" }],
+    toFQDNs: [{ matchName: "api.numina.app" }, { matchName: "api.stripe.com" }, { matchName: "pay.stripe.com" }, { matchName: "files.stripe.com" }, { matchName: "invoice.stripe.com" }, { matchName: "invoicedata.stripe.com" }, { matchName: "stripe-upload-api.s3.us-west-1.amazonaws.com" }, { matchName: "ec.europa.eu" }],
     toPorts: [{ ports: [{ port: "443", protocol: "TCP" }] }],
   }]);
   assert.equal(network.spec.enableDefaultDeny, undefined);

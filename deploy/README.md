@@ -56,7 +56,8 @@ For the emails, look at the connection to the mail service first, and then at th
 These are provisional bounds, not load, availability, actual drain or recovery evidence.
 Only gateway ingress to the application port is opened. The only outbound rule
 allows HTTPS (TCP 443) to exactly `api.numina.app`, `api.stripe.com`, Stripe's invoice file hosts
-`pay.stripe.com`, `files.stripe.com`, `invoice.stripe.com` and `invoicedata.stripe.com`, and
+`pay.stripe.com`, `files.stripe.com`, `invoice.stripe.com` and `invoicedata.stripe.com`, the storage
+they send a finished invoice file from (`stripe-upload-api.s3.us-west-1.amazonaws.com`), and
 `ec.europa.eu`, the EU's VAT number check (VIES), for
 the portal's default-off billing (below); its presence keeps every other egress
 default-denied. Cilium matches these names only after its DNS proxy has seen the
