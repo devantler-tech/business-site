@@ -78,6 +78,97 @@ func TestOperatorMonthlyDeliveryTimingUsesCompletedWorkspaceMilestones(t *testin
 	}
 }
 
+func TestOperatorDeliveryTimingEndsCustomerWaitAtTheAnswer(t *testing.T) {
+	b := newOperatorBrowserFixture(t)
+	setFixtureHandoffProgress(t, b, true)
+	owner := migrationDB(t)
+	starts := copenhagenAt(t, "2025-12-30 12:00:00")
+	statusChange := copenhagenAt(t, "2026-01-02 12:00:00")
+	earlierStart := copenhagenAt(t, "2025-11-30 12:00:00")
+	const workspace, otherWorkspace = "private-client-key", "other-workspace"
+	_, request := seedOrderForWaitTiming(t, owner, workspace, starts.Add(-2*time.Hour))
+	_, unanswered := seedOrderForWaitTiming(t, owner, workspace, earlierStart.Add(-time.Hour))
+	_, other := seedOrderForWaitTiming(t, owner, otherWorkspace, starts.Add(-2*time.Hour))
+	addProgress := func(request string, revision int, stage projectProgressStage, at time.Time) {
+		t.Helper()
+		fixtureExec(t, owner, `INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject,recorded_at)
+ SELECT id,client_id,$2,$3,$4,'fixture','operator',$5 FROM portal_requests WHERE id=$1`,
+			request, revision, secret(), stage, at)
+	}
+	const insertAnswer = `INSERT INTO portal_project_progress_answers(request_id,client_id,revision,note_version,outcome,details,received_at)
+ SELECT id,client_id,$2,0,'answer','Fictional answer',$3 FROM portal_requests WHERE id=$1`
+	addProgress(request, 1, progressAwaitInput, starts)
+	addProgress(unanswered, 1, progressAwaitInput, earlierStart)
+	addProgress(unanswered, 2, progressInProgress, earlierStart.Add(15*time.Minute))
+	addProgress(unanswered, 3, progressAwaitInput, starts)
+	// This receipt belongs to the November wait, which had already ended. Its
+	// timestamp falls in the December wait to exercise the revision binding.
+	fixtureExec(t, owner, insertAnswer, unanswered, 1, starts.Add(30*time.Minute))
+	// This separate workspace's answer lands in January in Copenhagen even
+	// though it is still December in UTC.
+	otherStarts := copenhagenAt(t, "2025-12-31 23:30:00")
+	addProgress(other, 1, progressAwaitInput, otherStarts)
+	fixtureExec(t, owner, insertAnswer, other, 1, otherStarts.Add(time.Hour))
+
+	report := func(workspace, month, lang string) string {
+		t.Helper()
+		path := customerWorkspacePath + "?workspace=" + workspace + "&view=pace-usage&month=" + month + "&lang=" + lang
+		section, ok := monthlyDeliverySection(mustPage(t, b, path))
+		if !ok {
+			t.Fatalf("the %s report has no monthly delivery section for %s", lang, month)
+		}
+		return section
+	}
+	detail := func(request, lang string) string {
+		t.Helper()
+		page := mustPage(t, b, "/portal/operator/requests/"+request+"?lang="+lang)
+		return strings.Join(strings.Fields(page), " ")
+	}
+	checkRow := func(phase, page, label, want string) {
+		t.Helper()
+		if want == "" {
+			if strings.Contains(page, label) {
+				t.Errorf("%s unexpectedly included %q", phase, label)
+			}
+		} else if strings.Count(page, label) != 1 || !strings.Contains(page, want) {
+			t.Errorf("%s should show one row %q", phase, want)
+		}
+	}
+	checkTiming := func(phase string, answered bool) {
+		t.Helper()
+		for _, localized := range []struct{ lang, monthly, detail, duration string }{
+			{"en", "Wait for customer input", "Total recorded wait for customer input", "1 h 00 min"},
+			{"da", "Ventetid på svar fra kunden", "Samlet ventetid på svar fra kunden", "1 t 00 min"},
+		} {
+			stage := phase + " (" + localized.lang + ")"
+			monthlyLabel := `<th scope="row">` + localized.monthly + `</th>`
+			const detailID = `id="customer-input-wait"`
+			var monthlyRow, detailRow string
+			if answered {
+				monthlyRow = monthlyLabel + ` <td>` + localized.duration + `</td> <td>1</td>`
+				detailRow = detailID + `> <dt>` + localized.detail + `</dt> <dd>` + localized.duration + `</dd>`
+			}
+			checkRow(stage+" December report", report(workspace, "2025-12", localized.lang), monthlyLabel, monthlyRow)
+			checkRow(stage+" January report", report(workspace, "2026-01", localized.lang), monthlyLabel, "")
+			checkRow(stage+" selected request", detail(request, localized.lang), detailID, detailRow)
+			earlierRow := detailID + `> <dt>` + localized.detail + `</dt> <dd>15 min</dd>`
+			checkRow(stage+" request still waiting for its latest answer", detail(unanswered, localized.lang), detailID, earlierRow)
+		}
+	}
+
+	checkTiming("before the answer", false)
+	fixtureExec(t, owner, insertAnswer, request, 1, starts.Add(time.Hour))
+	_, err := owner.Exec(t.Context(), insertAnswer, request, 1, starts.Add(2*time.Hour))
+	refused(t, "23505", "a duplicate answer to the same revision", err)
+	checkTiming("after the answer while the status still asks for input", true)
+	addProgress(request, 2, progressInProgress, statusChange)
+	checkTiming("after the January status change", true)
+
+	const otherLabel = `<th scope="row">Wait for customer input</th>`
+	checkRow("other workspace December report", report(otherWorkspace, "2025-12", "en"), otherLabel, "")
+	checkRow("other workspace January report", report(otherWorkspace, "2026-01", "en"), otherLabel, otherLabel+` <td>1 h 00 min</td> <td>1</td>`)
+}
+
 func TestOperatorMonthlyDeliveryTimingUsesCompletedOperatorHolds(t *testing.T) {
 	b := monthlyDeliveryFixture(t)
 	owner := migrationDB(t)
