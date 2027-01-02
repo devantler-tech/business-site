@@ -657,11 +657,16 @@
     {{if eq .Result `unchecked`}}{{$.Words "Not checked." "Ikke tjekket."}}
     {{else}}{{$.Words "The website has not answered since" "Hjemmesiden har ikke svaret siden"}} <time datetime="{{.FailedSince.UTC.Format `2006-01-02T15:04:05Z`}}">{{danishTime .FailedSince.UTC $.Lang}}</time>.{{end}}
   </li>{{end}}</ul>
-</section>{{end}}{{template "payment-attention" .}}{{- /* cspell:words overskredet hvornår håndteret mangler retur markér mailen løst disse forkert frem kopi rette stående */ -}}{{with .FailingMail}}<section class="mail-attention" aria-labelledby="mail-attention-title">
+</section>{{end}}{{template "payment-attention" .}}{{- /* cspell:words overskredet hvornår håndteret mangler retur markér mailen løst disse forkert frem kopi rette stående */ -}}{{with .MailAttention.Undelivered}}<section class="mail-attention" aria-labelledby="mail-attention-title">
   <h2 id="mail-attention-title">{{$.Words "Email that does not arrive" "E-mails, der ikke når frem"}}</h2>
   <p>{{$.Words "We try again every hour. If the customer’s address is wrong, ask them to correct it. Invoices, offers and project news then go to the new address. Send a copy of the other emails yourself; they stay on this list." "Vi prøver igen hver time. Er kundens adresse forkert, så bed kunden om at rette den. Fakturaer, tilbud og nyt om projektet sendes så til den nye adresse. Send selv en kopi af de andre e-mails; de bliver stående på listen."}}</p>
   <ul>
   {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a>: {{if eq .Kind `withdrawal-receipt`}}{{$.Words "withdrawal receipt" "kvittering for fortrydelse"}}{{else if eq .Kind `invoice`}}{{$.Words "invoice" "faktura"}}{{else if eq .Kind `offer`}}{{$.Words "email about the offer" "besked om tilbuddet"}}{{else if eq .Kind `progress`}}{{$.Words "email about the project" "besked om projektet"}}{{else if eq .Kind `code`}}{{$.Words "email about the code" "besked om koden"}}{{else if eq .Kind `pace-confirmation`}}{{$.Words "Pace change confirmation" "bekræftelse af Pace-ændring"}}{{else if eq .Kind `pace-withdrawal`}}{{$.Words "Pace withdrawal receipt" "kvittering for fortrydelse af Pace"}}{{else}}{{$.Words "order confirmation" "ordrebekræftelse"}}{{end}}</li>
+  {{end}}</ul>
+</section>{{end}}{{with .MailAttention.SentWithoutPDF}}<section class="mail-attention" aria-labelledby="invoice-file-notice-title">
+  <h2 id="invoice-file-notice-title">{{$.Words "Invoice emails" "E-mails med fakturaer"}}</h2>
+  <ul>
+  {{range .}}<li><a href="{{root}}/operator/requests/{{.Request}}?lang={{$.Lang}}">{{.Title}}</a> · {{$.MailProblem .Kind}}</li>
   {{end}}</ul>
 </section>{{end}}{{- /* cspell:words Projekterne tiende minut pakkes findes hente koden kunder lager projekter stoppede tjek adgangsoplysninger indeholder repositoryet */ -}}{{with .CodeAttention}}<section class="mail-attention" id="code-attention" aria-labelledby="code-attention-title">
   <h2 id="code-attention-title">{{$.Words "Customers who can’t collect their code" "Kunder, der ikke kan hente deres kode"}}</h2>
