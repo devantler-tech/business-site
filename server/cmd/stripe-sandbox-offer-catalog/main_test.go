@@ -1,5 +1,7 @@
 package main
 
+// cspell:words livemode
+
 import (
 	"bytes"
 	"encoding/json"

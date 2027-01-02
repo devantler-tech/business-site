@@ -1,5 +1,7 @@
 package stripe
 
+// cspell:words livemode
+
 import (
 	"context"
 	"errors"
