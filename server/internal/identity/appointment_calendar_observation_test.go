@@ -133,11 +133,8 @@ func TestCalendarCreationRecoversAfterProviderAccepts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var retained string
-	err = fresh.QueryRow(t.Context(), `SELECT provider_tag FROM portal_appointment_calendar_observations
- WHERE reservation_id=$1 AND outcome='created'`, reservation).Scan(&retained)
-	if err != nil || retained != tag || writes != 1 || reads != 1 {
-		t.Fatalf("recovery did not retain the provider version: writes=%d reads=%d error=%v", writes, reads, err)
+	if retained := createdCalendarProviderTag(t, fresh, reservation); retained != tag || writes != 1 || reads != 1 {
+		t.Fatalf("recovery did not retain the provider version: writes=%d reads=%d tag=%q want=%q", writes, reads, retained, tag)
 	}
 }
 
@@ -182,12 +179,19 @@ func TestCalendarCreationDoesNotRepeatAnUnconfirmedWrite(t *testing.T) {
 	if err := reconcileAppointmentCalendar(t.Context(), fresh, reservation, provider, nil); err != nil {
 		t.Fatal("recover the late provider version", err)
 	}
-	var retained string
-	err = fresh.QueryRow(t.Context(), `SELECT provider_tag FROM portal_appointment_calendar_observations
- WHERE reservation_id=$1 AND outcome='created'`, reservation).Scan(&retained)
-	if err != nil || retained != tag || writes != 1 || reads != 2 {
-		t.Fatalf("recovery must observe the late version by reading: writes=%d reads=%d error=%v", writes, reads, err)
+	if retained := createdCalendarProviderTag(t, fresh, reservation); retained != tag || writes != 1 || reads != 2 {
+		t.Fatalf("recovery must observe the late version by reading: writes=%d reads=%d tag=%q want=%q", writes, reads, retained, tag)
 	}
+}
+
+func createdCalendarProviderTag(t *testing.T, pool *pgxpool.Pool, reservation string) string {
+	t.Helper()
+	var tag string
+	if err := pool.QueryRow(t.Context(), `SELECT provider_tag FROM portal_appointment_calendar_observations
+ WHERE reservation_id=$1 AND outcome='created'`, reservation).Scan(&tag); err != nil {
+		t.Fatalf("read created calendar observation: %v", err)
+	}
+	return tag
 }
 
 func TestCalendarCreationDiscardsObservationAfterCancellation(t *testing.T) {

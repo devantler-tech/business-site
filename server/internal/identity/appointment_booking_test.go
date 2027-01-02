@@ -30,10 +30,7 @@ func TestIntroductionPickerOnlyShowsTimesThatCanBeHeld(t *testing.T) {
 		{Date: near.Format(time.DateOnly), Start: offset, End: end},
 		{Date: later.Format(time.DateOnly), Start: laterOffset, End: laterOffset + time.Hour},
 	}
-	b.svc.introBooking = &policy
-	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-appointment-history", "portal-appointment-booking"}, []any{true, true, true})
-	b.as("booking-client")
-	b.finish(b.startInvited("booking-client", "booking-workspace", "client"))
+	signInIntroductionPickerClient(t, b, &policy)
 	const path = "/portal/appointments/new"
 	status, body, _ := b.request("GET", path+"?lang=en&date="+near.Format(time.DateOnly), nil, "")
 	if status != http.StatusOK || strings.Contains(body, near.UTC().Format(time.RFC3339)) {
@@ -51,12 +48,17 @@ func introductionBrowserFixture(t *testing.T) (*browserFixture, time.Time, appoi
 	b := newBrowserFixture(t)
 	start, policy := appointmentHoldFixture(t)
 	policy.calendarBinding = strings.Repeat("a", 64)
-	b.svc.introBooking = &policy
+	signInIntroductionPickerClient(t, b, &policy)
+	seedAppointmentWorkspaces(t, b.pool, "booking-workspace")
+	return b, start, policy
+}
+
+func signInIntroductionPickerClient(t *testing.T, b *browserFixture, policy *appointmentHoldPolicy) {
+	t.Helper()
+	b.svc.introBooking = policy
 	setFixturePortalFlags(t, b, []string{"portal-identity", "portal-appointment-history", "portal-appointment-booking"}, []any{true, true, true})
 	b.as("booking-client")
 	b.finish(b.startInvited("booking-client", "booking-workspace", "client"))
-	seedAppointmentWorkspaces(t, b.pool, "booking-workspace")
-	return b, start, policy
 }
 
 const introductionPickerPath = "/portal/appointments/new"
