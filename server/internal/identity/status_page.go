@@ -39,10 +39,10 @@ const overdueOrderMail = `SELECT EXISTS (SELECT 1 FROM (
  WHERE NOT EXISTS (SELECT 1 FROM portal_pace_mail_deliveries d WHERE d.change_id=w.change_id AND d.kind='withdrawal')
  ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours')`
 
-// overdueCustomerMail names another email a customer waits for that keeps
-// failing: a paid invoice, an offer or news about a project that was refused and has waited between
-// 5 minutes and 24 hours, or an invitation given up within the last 24 hours. An
-// email that was never tried is left out, because its feature may be switched off.
+// overdueCustomerMail names a failed customer email after its grace period.
+// A paid invoice stays visible while it is queued for retry. Other failed
+// messages age out after 24 hours, as do invitations that gave up. Messages
+// that have never been attempted stay out because their feature may be switched off.
 const overdueCustomerMail = `SELECT kind,last_failure,retry_due FROM (
  SELECT 'invoice' AS kind,c.settled_at AS queued_at,i.last_failure,i.retry_at<=statement_timestamp() AS retry_due
  FROM portal_invoice_mails i JOIN portal_order_charges c ON c.order_id=i.order_id AND c.period=i.period
@@ -53,7 +53,8 @@ const overdueCustomerMail = `SELECT kind,last_failure,retry_due FROM (
  SELECT 'project',q.queued_at,'',false FROM portal_progress_mails q WHERE q.state='queued' AND q.failed_attempts>0
  UNION ALL
  SELECT 'code',q.queued_at,'',false FROM portal_code_mails q WHERE q.state='queued' AND q.failed_attempts>0
- ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes' AND queued_at>statement_timestamp()-interval '24 hours'
+ ) waiting WHERE queued_at<statement_timestamp()-interval '5 minutes'
+ AND (kind='invoice' OR queued_at>statement_timestamp()-interval '24 hours')
  UNION ALL SELECT 'invitation','',false ` + pendingWorkspaceInvitationMail + `
  AND NOT n.submission_unconfirmed AND n.attempt_count>=3 + n.operator_retry::int
  AND n.last_attempt_at>statement_timestamp()-interval '24 hours'
