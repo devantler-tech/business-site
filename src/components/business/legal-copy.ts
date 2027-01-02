@@ -16,7 +16,7 @@ export type LegalBlock = string | { list: readonly string[] } | { links: Readonl
 export interface LegalSection { title: string, blocks: readonly LegalBlock[] }
 export interface LegalPage { title: string, description: string, intro: string, updated: string, sections: readonly LegalSection[], offerProfile?: 'pace', version?: string }
 
-const updated = { en: 'Last updated 17 December 2026.', da: 'Senest opdateret 17. december 2026.' } as const
+const privacyPublished = '2026-12-17'
 
 /**
  * The day the revised offer goes live (#891): the release whose production-template
@@ -32,20 +32,55 @@ const published = /^(\d{4})-(\d{2})-(\d{2})$/.exec(revisedOfferPublished)
 if ((published == null) || new Date(Date.UTC(+published[1], +published[2] - 1, +published[3])).toISOString().slice(0, 10) !== revisedOfferPublished) {
   throw new Error('revisedOfferPublished must be a calendar date written YYYY-MM-DD')
 }
-/** The "last updated" line of the pages the revised offer changes. */
-const revisedUpdated = {
-  en: `Last updated ${+published[3]} ${months.en[+published[2] - 1]} ${published[1]}.`,
-  da: `Senest opdateret ${+published[3]}. ${months.da[+published[2] - 1]} ${published[1]}.`
-} as const
+/** Publication dates use YYYY-MM-DD. A hidden section contributes no date. */
+export function latestPrivacyUpdateLabel (locale: Locale, initial: string, ...visibleChanges: Array<string | false>): string {
+  const latest = visibleChanges.reduce<string>((date, change) => change && change > date ? change : date, initial)
+  const [year, month, day] = latest.split('-').map(Number)
+  const monthName = months[locale][month - 1]
+  return locale === 'da'
+    ? `Senest opdateret ${day}. ${monthName} ${year}.`
+    : `Last updated ${day} ${monthName} ${year}.`
+}
 /** The terms' own date. MERGE STEP: the day the changed terms are published. */
-export const termsUpdated = { en: 'Last updated 29 December 2026.', da: 'Senest opdateret 29. december 2026.' } as const
-const portalUpdated = { en: 'Last updated 27 December 2026.', da: 'Senest opdateret 27. december 2026.' } as const
-const statisticsUpdated = { en: 'Last updated 20 December 2026.', da: 'Senest opdateret 20. december 2026.' } as const
+export const termsUpdated = { en: 'Last updated 1 January 2027.', da: 'Senest opdateret 1. januar 2027.' } as const
+const portalPrivacyPublished = '2027-01-01'
+const statisticsPrivacyPublished = '2026-12-20'
+
+function privacyUpdateLabel (locale: Locale, portal: boolean, hosting: boolean, statistics: boolean): string {
+  return latestPrivacyUpdateLabel(locale, privacyPublished, portal && portalPrivacyPublished,
+    hosting && revisedOfferPublished, statistics && statisticsPrivacyPublished)
+}
 /** The AI services in running text, named as in the processor list. */
 const aiServices = { en: aiServiceNames.join(' and '), da: aiServiceNames.join(' og ') } as const
 const companyPath = { en: '/company/', da: '/da/company/' } as const
 /** The page where anyone can report illegal content on a site I host (#905). */
 const contentReportPage = { en: 'https://portal.devantler.tech/hosting/report?lang=en', da: 'https://portal.devantler.tech/hosting/report?lang=da' } as const
+/** What hosting may not be used for (#2241). The maintainer approved these exact words on 31 December 2026. */
+const hostingMisuse = {
+  en: {
+    title: 'What hosting may not be used for',
+    blocks: [
+      'You may not use hosting to harm others. That includes spreading harmful software, tricking people out of money or information, sending spam, attacking or searching other systems, trying to reach other customers’ data or my platform, using the servers for something other than your project, such as mining cryptocurrency, or hiding what your project does.',
+      'If you do this on purpose, it is a serious breach of our agreement. I can take the project offline and end the agreement at once. I don’t refund what you have paid, neither the one-time price nor the current month. You get the reasons in writing and can reply. You can still collect your own data for at least 30 days, except what is illegal or harmful.',
+      'If somebody else has broken in, or it was a mistake, it isn’t misuse. I can take the project offline to be safe, and then we solve it together.',
+      'If you are a private customer, this doesn’t limit the rights the law gives you.'
+    ]
+  },
+  da: {
+    title: 'Det må hostingen ikke bruges til',
+    blocks: [
+      'Du må ikke bruge hostingen til at skade andre. Det gælder blandt andet at sprede skadelig software, at franarre nogen penge eller oplysninger, at sende spam, at angribe eller afsøge andre systemer, at forsøge at få adgang til andre kunders data eller til min platform, at bruge serverne til andet end dit projekt, fx til at udvinde kryptovaluta, eller at skjule, hvad projektet gør.',
+      'Gør du det med vilje, er det en væsentlig misligholdelse af aftalen. Så kan jeg straks lukke for projektet og ophæve aftalen. Du får ikke det betalte tilbage, hverken engangsprisen eller den løbende måned. Du får begrundelsen på skrift og kan svare på den. Du kan stadig hente dine egne data i mindst 30 dage, undtagen det, der er ulovligt eller skadeligt.',
+      'Er andre brudt ind, eller er der tale om en fejl, er det ikke misbrug. Jeg kan lukke for projektet for en sikkerheds skyld, og så løser vi det sammen.',
+      'Er du privatkunde, begrænser det ikke de rettigheder, loven giver dig.'
+    ]
+  }
+} as const satisfies Record<Locale, LegalSection>
+/** The sentence that pays back a prepaid period points here instead of repeating the rule. */
+const misuseException = {
+  en: `Misuse is an exception: see “${hostingMisuse.en.title}”.`,
+  da: `Misbrug er en undtagelse: Se »${hostingMisuse.da.title}«.`
+} as const
 const agreementPath = { en: '/processing-agreement/', da: '/da/processing-agreement/' } as const
 
 /** The trader line of the terms; the phone number appears once company.json has one. */
@@ -75,7 +110,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
     title: 'Privacy and cookies',
     description: 'How Devantler Tech handles personal data, what this website stores on your device, and your rights.',
     intro: `This page explains which personal data Devantler Tech handles, why, for how long, and what your rights are. It covers this website, email enquiries${portal ? ', customer agreements and the customer portal' : ' and customer agreements'}.`,
-    updated: portal ? portalUpdated.en : statistics ? statisticsUpdated.en : hosting ? revisedUpdated.en : updated.en,
+    updated: privacyUpdateLabel('en', portal, hosting, statistics),
     sections: [
       {
         title: 'Who is responsible',
@@ -161,6 +196,9 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
               ...(signUp ? [signUpNotice.en] : []),
               'For your portal account I keep your name, email address and sign-in details. If you save a contact profile, I keep the name and email address you enter and any company name you add. If you add billing details, I also keep your country, address and CVR or VAT number. If you give a VAT number from another EU country, the portal checks it with the European Commission’s VAT register (VIES), and I keep the answer with your order. I use this information to set up and secure your access and keep your contact details current for our work together. Your password is stored only in hashed form, and password sign-in requires two-step verification. The sign-in service logs each sign-in.',
               'If you send a project request or respond to a proposal, I keep what you send, the proposals I make and your responses. I use these records to discuss and prepare the work you request and record which proposals you accepted or declined.',
+              'Before your first project request, the portal asks who you are: whether you are a private customer or a company, your name, any company name and CVR number, your website if you have one, and what you do. I use the answers to decide whether I can take on the project and to fill in your contact details, so you don’t type them twice. Only I can see them. If you never order, the portal deletes them six months after your latest request. If you order, they are kept with your other customer records, as described below.',
+              `If you save text, a logo or photos for your website in the portal, I use them to build it. The people in your workspace and I can see them. AI services from ${aiServices.en} help me build the website and can read them, so they may be processed in the USA. Those transfers rely on the EU standard contractual clauses. The portal removes hidden photo details, such as where and when a photo was taken. It deletes what you saved 30 days after your website is delivered, or at once if you withdraw from the order. What you approve for the website stays in the website.`,
+              `AI agents help with the work on your project. For a project you ordered, a fix or a new feature, they can read your request, your answers to their questions, the work we agreed on and your project’s code. If you turn suggestions on, they can also read the project’s goals and your earlier requests and answers. Your contact details, prices and payments are not part of what they get for this work. The agents use AI services from ${aiServices.en}, so what they read may be processed in the USA. Those transfers rely on the EU standard contractual clauses. The portal tells you when an AI agent asks you something, and you can ask me instead.`,
               'If you order by invoice in the portal, I use Numina to issue the invoice and track payment. If you order by card, I use Numina to keep your billing contact. Numina receives your contact name and email address, any company name, country, address and CVR or VAT number you provide, and for invoices also details such as the services, charges, due date and order reference. After each card payment, the portal emails you the invoice. In your contact details, you can switch these emails off or choose another address for them.',
               'Sign-in runs on my own services, ZITADEL at accounts.devantler.tech and Dex at login.devantler.tech, on the same EU platform as the portal. Emails from the portal and the sign-in service are sent through Amazon Web Services (Amazon SES) in Frankfurt.',
               'You can sign in with GitHub after linking it to your ' + (signUp ? '' : 'invited ') + 'portal account. To set up the link, choose Link when asked and sign in to your existing portal account to confirm it.',
@@ -173,8 +211,8 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
         ? [{
             title: 'Portal support',
             blocks: [
-              'If you ask me for help with the portal, I record your request. When instructions or demo data are insufficient, I may use a read-only view to check your workspace’s access status, contact setup and request status.',
-              'My legal basis is my legitimate interest in resolving reported portal problems and checking that support access is appropriate (GDPR Article 6(1)(f)). I record who opened the view, when, the case reference and the account involved. The daily cleanup deletes support access logs once they reach 90 days. You can object using the contact details under Your rights below.'
+              'Until 31 December 2026, I could open a read-only view of your workspace’s status when you asked me for help. That view no longer exists.',
+              'A log of earlier views remains for up to 90 days. It shows who opened the view, when, the case reference and the account involved. I keep it because I have a legitimate interest in checking that the access was appropriate (GDPR Article 6(1)(f)). The daily cleanup deletes entries older than 90 days. You can object using the contact details under Your rights below.'
             ]
           }]
         : []),
@@ -211,7 +249,7 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
     title: 'Privatliv og cookies',
     description: 'Sådan behandler Devantler Tech personoplysninger, hvad hjemmesiden gemmer på din enhed, og dine rettigheder.',
     intro: `Her kan du læse, hvilke personoplysninger Devantler Tech behandler, hvorfor, hvor længe, og hvilke rettigheder du har. Det gælder hjemmesiden, henvendelser på e-mail${portal ? ', kundeaftaler og kundeportalen' : ' og kundeaftaler'}.`,
-    updated: portal ? portalUpdated.da : statistics ? statisticsUpdated.da : hosting ? revisedUpdated.da : updated.da,
+    updated: privacyUpdateLabel('da', portal, hosting, statistics),
     sections: [
       {
         title: 'Hvem er ansvarlig',
@@ -297,6 +335,9 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
               ...(signUp ? [signUpNotice.da] : []),
               'Til din portalkonto gemmer jeg dit navn, din e-mailadresse og dine loginoplysninger. Hvis du gemmer en kontaktprofil, gemmer jeg det navn og den e-mailadresse, du indtaster, og det virksomhedsnavn, du eventuelt tilføjer. Hvis du tilføjer fakturaoplysninger, gemmer jeg også dit land, din adresse og dit CVR- eller momsnummer. Hvis du angiver et momsnummer fra et andet EU-land, kontrollerer portalen det i EU-Kommissionens momsregister (VIES), og jeg gemmer svaret sammen med din ordre. Jeg bruger oplysningerne til at oprette og beskytte din adgang og holde dine kontaktoplysninger ajour under vores samarbejde. Din adgangskode gemmes kun i hashet form, og login med adgangskode kræver totrinsbekræftelse. Login-tjenesten registrerer hvert login.',
               'Hvis du sender en projektforespørgsel eller svarer på et tilbud, gemmer jeg det, du sender, de tilbud, jeg giver dig, og dine svar. Jeg bruger oplysningerne til at drøfte og forberede det arbejde, du beder om, og til at dokumentere, hvilke tilbud du har accepteret eller afslået.',
+              'Før din første projektforespørgsel spørger portalen, hvem du er: om du er privatkunde eller en virksomhed, dit navn, eventuelt firmanavn og CVR-nummer, din hjemmeside, hvis du har en, og hvad du laver. Jeg bruger svarene til at afgøre, om jeg kan påtage mig projektet, og til at udfylde dine kontaktoplysninger, så du ikke skal skrive dem to gange. Kun jeg kan se dem. Hvis du aldrig bestiller noget, sletter portalen dem seks måneder efter din seneste forespørgsel. Bestiller du, gemmes de sammen med dine øvrige kundeoplysninger som beskrevet nedenfor.',
+              `Hvis du gemmer tekst, logo eller billeder til din hjemmeside i portalen, bruger jeg det til at bygge den. Personerne i dit arbejdsområde og jeg kan se det. AI-tjenester fra ${aiServices.da} hjælper mig med at bygge hjemmesiden og kan læse det, så det kan blive behandlet i USA. Overførslerne bygger på EU’s standardkontraktbestemmelser. Portalen fjerner skjulte oplysninger i billederne, for eksempel hvor og hvornår et billede er taget. Den sletter det, du har gemt, 30 dage efter at hjemmesiden er leveret, eller med det samme, hvis du fortryder ordren. Det, du godkender til hjemmesiden, bliver på hjemmesiden.`,
+              `AI-agenter hjælper med arbejdet på dit projekt. Når du har bestilt et projekt, en rettelse eller en ny funktion, kan de læse din forespørgsel, dine svar på deres spørgsmål, det aftalte arbejde og projektets kode. Slår du forslag til, kan de også læse projektets mål og dine tidligere forespørgsler og svar. Dine kontaktoplysninger, priser og betalinger er ikke en del af det, de får til arbejdet. Agenterne bruger AI-tjenester fra ${aiServices.da}, så det, de læser, kan blive behandlet i USA. Overførslerne bygger på EU’s standardkontraktbestemmelser. Portalen fortæller dig, når det er en AI-agent, der spørger, og du kan spørge mig i stedet.`,
               'Bestiller du med faktura i portalen, bruger jeg Numina til at udstede fakturaen og følge betalingen. Bestiller du med kort, bruger jeg Numina til at gemme din fakturakontakt. Numina modtager navn og e-mailadresse fra dine kontaktoplysninger og det firmanavn, land, den adresse og det CVR- eller momsnummer, du eventuelt har angivet. Ved faktura modtager Numina også fakturaoplysninger som ydelser, beløb, betalingsfrist og ordrereference. Efter hver kortbetaling sender portalen dig fakturaen på e-mail. Under dine kontaktoplysninger kan du slå disse e-mails fra eller vælge en anden adresse til dem.',
               'Login kører på mine egne tjenester, ZITADEL på accounts.devantler.tech og Dex på login.devantler.tech, på samme EU-platform som portalen. E-mails fra portalen og login-tjenesten sendes gennem Amazon Web Services (Amazon SES) i Frankfurt.',
               'Du kan logge ind med GitHub, når din GitHub-konto er knyttet til ' + (signUp ? 'din portalkonto' : 'den portalkonto, du er inviteret til') + '. Vælg at tilknytte kontoen, når du bliver spurgt, og log ind på din eksisterende portalkonto for at bekræfte tilknytningen.',
@@ -309,8 +350,8 @@ const privacy = (portal: boolean, hosting: boolean, statistics = false, question
         ? [{
             title: 'Support i kundeportalen',
             blocks: [
-              'Når du beder mig om hjælp til portalen, dokumenterer jeg din henvendelse. Hvis en vejledning eller demodata ikke er nok, kan jeg se status for adgang, kontaktoplysninger og forespørgsler i dit arbejdsområde. Visningen giver kun læseadgang.',
-              'Behandlingsgrundlaget er min berettigede interesse i at løse de portalproblemer, du melder, og kontrollere adgangen (artikel 6, stk. 1, litra f). Jeg registrerer, hvem der åbnede visningen, tidspunktet, sagens reference og den konto, sagen gælder. Adgangsloggen slettes ved den daglige oprydning, når den er 90 dage gammel. Du kan gøre indsigelse som beskrevet under Dine rettigheder nedenfor.'
+              'Indtil den 31. december 2026 kunne jeg åbne en visning af status for dit arbejdsområde, når du bad mig om hjælp. Visningen gav kun læseadgang og findes ikke længere.',
+              'En log over tidligere visninger findes i op til 90 dage. Den viser, hvem der åbnede visningen, hvornår, hvilken sag det gjaldt, og hvilken konto det drejede sig om. Jeg gemmer loggen på grund af min berettigede interesse i at kontrollere, om adgangen var berettiget (artikel 6, stk. 1, litra f). Den daglige oprydning sletter oplysningerne, når de er mere end 90 dage gamle. Du kan gøre indsigelse som beskrevet under Dine rettigheder nedenfor.'
             ]
           }]
         : []),
@@ -459,6 +500,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           ...(revisedOffer
             ? [
                 paceHostingCopy.en.hosting,
+                paceHostingCopy.en.basis,
                 paceHostingCopy.en.pace,
                 'Each pace includes a share of work each month in proportion to its price. A higher pace is served first, but a request that has waited seven days for its next turn goes ahead regardless of pace, as long as your pace’s share of work for the month is not used up. Once the share is used, your further requests wait behind all other work until it renews on the 1st.',
           `${pacePriceSummary('en')} ${paceAvailability.en} You can request features for your existing project in the client portal.`,
@@ -466,14 +508,17 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'You can order Pace with your project or later. Pace ordered with your project starts on the 1st of the month after the project is marked complete, and costs nothing until then. I email you the month when the project is complete. After that, you can order Pace or move between Slow, Medium and Fast Pace in the client portal. That starts on the 1st of the month after you order it, and the portal shows the month before you confirm. If you pay by card, Pace starts one month later when you order, or the project is marked complete, just before the 1st, and when the project is complete in the same month you ordered it. No month is charged twice, and nothing is prorated when you change tier.',
           'Before you order or change Pace, you expressly request in a separate checkbox that it starts on that date, even if the 14-day withdrawal period has not ended. If you withdraw after it has started, you pay only for the work done until you withdraw, and I refund the rest of what you have paid for it. To withdraw from Pace alone, choose “Withdraw from the Pace contract” on your project request in the client portal.',
           paceHostingCopy.en.priceApproval,
+          paceHostingCopy.en.review,
+          paceHostingCopy.en.notice,
+          'If you ask for a change that would make hosting more expensive, we can agree a new price before the three months are up. I still need your approval before I start the work or charge more.',
           'Open your project request in the client portal to end Pace or all monthly services. Your hosting continues if you end only Pace. Monthly billing ends after the billing month in which you cancel. The order shows when each billing month starts. Ending hosting ends Pace on the same date, and features not yet started are cancelled. Ending and restarting Pace in the same month does not renew its monthly share.',
           'Other monthly add-ons, such as visitor statistics and email sending, are paid together with hosting and from the same date. You can end one of them on your project request in the client portal and keep your hosting. It then ends after the billing month in which you cancel. If you end hosting, they end too.',
-          'Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately.'
+          `Your proposal states the notice I give if I end hosting. If you have paid for a period after the end date, I refund that amount immediately. ${misuseException.en}`
               ]
             : [
                 'Hosting is optional. Its fixed monthly price covers hosting, monitoring, backups, security updates and minor fixes. Clearly bounded feature requests are included and are picked up in a monthly round, one at a time. A large wish, such as a whole new module or a new integration, gets its own fixed-price quote, which you accept before the work starts.',
                 'Hosting is paid monthly and continues until it is ended. You can end it by email with one month’s notice to the end of a month, unless your proposal states a minimum period. Your proposal also states the notice I give if I end hosting.',
-                'As a private customer you can in any case end hosting with one month’s notice to the end of a month once five months have passed since the agreement. If you have paid for a period after the end date, I refund that amount immediately.'
+                `As a private customer you can in any case end hosting with one month’s notice to the end of a month once five months have passed since the agreement. If you have paid for a period after the end date, I refund that amount immediately. ${misuseException.en}`
               ]),
           'When hosting ends, I hand over your content and code as described in your proposal.'
         ]
@@ -484,6 +529,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'You can move your project to another provider. When your hosting ends, you can collect your content, data and code for at least 30 days. This costs nothing, and I give reasonable help with the move. After that, I delete the project’s content and data from the platform, and the backup copies no later than 30 days after that.'
         ]
       },
+      hostingMisuse.en,
       {
         title: 'Illegal content on sites I host',
         blocks: [
@@ -624,6 +670,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           ...(revisedOffer
             ? [
                 paceHostingCopy.da.hosting,
+                paceHostingCopy.da.basis,
                 paceHostingCopy.da.pace,
                 'Hvert tempo giver hver måned en andel af arbejdet i forhold til sin pris. Ønsker fra et højere tempo behandles først, men et ønske, der har ventet i syv dage på sin næste tur, kommer foran uanset tempo, så længe dit tempos andel af arbejdet for måneden ikke er brugt op. Når andelen er brugt, venter dine øvrige ønsker bag alt andet arbejde, indtil den fornyes den 1.',
           `${pacePriceSummary('da')} ${paceAvailability.da} Du kan sende ønsker til dit eksisterende projekt i kundeportalen.`,
@@ -631,14 +678,17 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'Du kan bestille Pace sammen med dit projekt eller senere. Pace, du bestiller sammen med projektet, begynder den 1. i måneden efter, at projektet er markeret som færdigt, og koster ikke noget indtil da. Jeg sender dig måneden på e-mail, når projektet er færdigt. Derefter kan du bestille Pace eller skifte mellem Slow, Medium og Fast Pace i kundeportalen. Det begynder den 1. i måneden efter din bestilling, og portalen viser måneden, før du bekræfter. Betaler du med kort, begynder Pace en måned senere, hvis du bestiller, eller projektet markeres som færdigt, lige før den 1., og hvis projektet er færdigt i samme måned, som du bestilte det. Ingen måned betales to gange, og intet beregnes forholdsmæssigt, når du skifter tempo.',
           'Før du bestiller eller skifter Pace, skal du i et særskilt afkrydsningsfelt anmode udtrykkeligt om, at det begynder den dato, selv om fortrydelsesfristen på 14 dage ikke er udløbet. Fortryder du, efter at det er begyndt, betaler du kun for det arbejde, der er udført, indtil du fortryder, og jeg tilbagebetaler resten af det, du har betalt for det. Vil du kun fortryde Pace, vælger du »Fortryd aftale om Pace« på din projektforespørgsel i kundeportalen.',
           paceHostingCopy.da.priceApproval,
+          paceHostingCopy.da.review,
+          paceHostingCopy.da.notice,
+          'Hvis du beder om en ændring, der gør hosting dyrere, kan vi aftale en ny pris, før de tre måneder er gået. Jeg skal stadig have din godkendelse, før jeg går i gang eller opkræver mere.',
           'Du kan opsige Pace eller alle månedlige ydelser ved at åbne din projektforespørgsel i kundeportalen. Din hosting fortsætter, hvis du kun opsiger Pace. Den månedlige betaling ophører efter den faktureringsmåned, hvor du opsiger. Din ordre viser, hvornår hver faktureringsmåned begynder. Opsiger du hosting, ophører Pace samme dag, og funktioner, der ikke er påbegyndt, annulleres. Opsiger du Pace og bestiller det igen i samme måned, fornyes månedens andel ikke.',
           'Andre månedlige tilvalg, fx besøgsstatistik og afsendelse af e-mail, betales sammen med hosting og fra samme dato. Du kan opsige et af dem på din projektforespørgsel i kundeportalen og beholde din hosting. Det ophører så efter den faktureringsmåned, hvor du opsiger. Opsiger du hosting, ophører de også.',
-          'Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.'
+          `Dit tilbud oplyser, med hvilket varsel jeg kan opsige hostingen. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode. ${misuseException.da}`
               ]
             : [
                 'Hosting er valgfri. Den faste månedspris dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får sit eget fastpristilbud, som du accepterer, før arbejdet begynder.',
                 'Hosting betales månedligt og fortsætter, indtil den opsiges. Du kan opsige den på e-mail med en måneds varsel til udgangen af en måned, medmindre dit tilbud angiver en bindingsperiode. Dit tilbud oplyser også, med hvilket varsel jeg kan opsige hostingen.',
-                'Som privatkunde kan du under alle omstændigheder opsige hostingen med en måneds varsel til udgangen af en måned, når der er gået fem måneder efter aftalens indgåelse. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode.'
+                `Som privatkunde kan du under alle omstændigheder opsige hostingen med en måneds varsel til udgangen af en måned, når der er gået fem måneder efter aftalens indgåelse. Har du betalt for en periode efter ophøret, tilbagebetaler jeg straks beløbet for den periode. ${misuseException.da}`
               ]),
           'Når hostingen ophører, overdrager jeg dit indhold og din kode som beskrevet i dit tilbud.'
         ]
@@ -649,6 +699,7 @@ const terms = (revisedOffer: boolean): Record<Locale, LegalPage> => ({
           'Du kan flytte dit projekt til en anden leverandør. Når din hosting ophører, kan du i mindst 30 dage få udleveret dit indhold, dine data og din kode. Det koster ikke noget, og jeg hjælper i rimeligt omfang med overgangen. Derefter sletter jeg projektets indhold og data fra platformen og sikkerhedskopierne senest 30 dage efter det.'
         ]
       },
+      hostingMisuse.da,
       {
         title: 'Ulovligt indhold på sider, jeg hoster',
         blocks: [

@@ -79,11 +79,29 @@ func CheckRuntimeRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_agent_offer_drafts','INSERT')
  AND has_table_privilege(current_user,'portal_project_progress','SELECT')
  AND has_table_privilege(current_user,'portal_project_progress','INSERT')
+ AND has_table_privilege(current_user,'portal_hosted_websites','SELECT')
+ AND has_table_privilege(current_user,'portal_hosted_websites','INSERT')
+ AND (SELECT bool_and(has_column_privilege(current_user,'portal_hosted_websites',field,'UPDATE'))
+      FROM unnest(ARRAY['address','revision','checked_at','result','failed_since','down','incident']) fields(field))
+ AND has_table_privilege(current_user,'portal_hosted_domains','SELECT')
+ AND has_table_privilege(current_user,'portal_hosted_domains','INSERT')
+ AND (SELECT bool_and(has_column_privilege(current_user,'portal_hosted_domains',field,'UPDATE'))
+      FROM unnest(ARRAY['domain','revision','checked_at','state','www_state']) fields(field))
+ AND NOT EXISTS (
+   SELECT 1 FROM pg_roles role
+   CROSS JOIN unnest(ARRAY['portal_hosted_websites','portal_hosted_domains']) hosted(table_name)
+   WHERE (role.rolname=current_user OR pg_has_role(current_user,role.oid,'MEMBER')) AND (
+     has_any_column_privilege(role.oid,hosted.table_name,'REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+     OR has_table_privilege(role.oid,hosted.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+     OR has_column_privilege(role.oid,hosted.table_name,'request_id','UPDATE')
+     OR has_column_privilege(role.oid,hosted.table_name,'client_id','UPDATE')))
  AND has_table_privilege(current_user,'portal_project_handoffs','SELECT')
+ AND has_table_privilege(current_user,'portal_application_details','SELECT')
+ AND has_function_privilege(current_user,'public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text)','EXECUTE')
  AND has_table_privilege(current_user,'portal_project_feedback','SELECT')
  AND NOT EXISTS (
    SELECT 1 FROM pg_roles r
-   CROSS JOIN unnest(ARRAY['portal_project_handoffs','portal_project_feedback']) delivery(table_name)
+   CROSS JOIN unnest(ARRAY['portal_project_handoffs','portal_project_feedback','portal_application_details']) delivery(table_name)
    WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
      has_any_column_privilege(r.oid,delivery.table_name,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
      OR has_table_privilege(r.oid,delivery.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
@@ -168,7 +186,78 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
  AND has_table_privilege(current_user,'portal_workspace_settings','INSERT')
  AND has_column_privilege(current_user,'portal_workspace_settings','display_name','UPDATE')
  AND has_column_privilege(current_user,'portal_workspace_settings','closed_at','UPDATE')
- AND (SELECT count(*)=42
+ AND has_table_privilege(current_user,'portal_project_content_inventory','INSERT')
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+   has_any_column_privilege(r.oid,'portal_project_content_inventory','SELECT,UPDATE,REFERENCES,INSERT WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,'portal_project_content_inventory','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
+ AND has_table_privilege(current_user,'portal_customer_introductions','SELECT')
+ AND NOT EXISTS (
+  SELECT 1 FROM unnest(ARRAY['client_id','kind','name','company','cvr','website','about']) col
+  WHERE NOT has_column_privilege(current_user,'portal_customer_introductions',col,'INSERT'))
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+   has_column_privilege(r.oid,'portal_customer_introductions','answered_at','INSERT')
+   OR has_any_column_privilege(r.oid,'portal_customer_introductions','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,'portal_customer_introductions','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
+ AND NOT EXISTS (
+  SELECT 1 FROM unnest(ARRAY['portal_repository_connections','portal_repository_messages']) a(t)
+  WHERE NOT has_table_privilege(current_user,a.t,'SELECT') OR NOT has_table_privilege(current_user,a.t,'DELETE'))
+ AND NOT EXISTS (
+  SELECT 1 FROM unnest(ARRAY['repository_id','owner_id','installation_id','app_id','client_id']) col
+  WHERE NOT has_column_privilege(current_user,'portal_repository_connections',col,'INSERT'))
+ AND has_column_privilege(current_user,'portal_repository_messages','id','INSERT')
+ AND has_table_privilege(current_user,'portal_repository_check_days','SELECT')
+ AND has_column_privilege(current_user,'portal_repository_check_days','app_id','INSERT')
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+   has_column_privilege(r.oid,'portal_repository_check_days','check_day','INSERT')
+   OR has_any_column_privilege(r.oid,'portal_repository_check_days','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,'portal_repository_check_days','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r CROSS JOIN (VALUES ('portal_repository_connections','connected_at'),('portal_repository_messages','handled_at')) a(t,set_by_database)
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+   has_column_privilege(r.oid,a.t,a.set_by_database,'INSERT')
+   OR has_any_column_privilege(r.oid,a.t,'UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,a.t,'DELETE WITH GRANT OPTION,TRUNCATE,TRIGGER,MAINTAIN')))
+ AND has_table_privilege(current_user,'portal_website_materials','SELECT')
+ AND has_table_privilege(current_user,'portal_website_materials','INSERT')
+ AND has_table_privilege(current_user,'portal_website_photos','SELECT')
+ AND has_table_privilege(current_user,'portal_website_photos','DELETE')
+ AND NOT EXISTS (
+  SELECT 1 FROM unnest(ARRAY['id','order_id','photo','description']) col
+  WHERE NOT has_column_privilege(current_user,'portal_website_photos',col,'INSERT'))
+ AND has_column_privilege(current_user,'portal_website_photos','photo','UPDATE')
+ AND has_column_privilege(current_user,'portal_website_photos','description','UPDATE')
+ AND has_table_privilege(current_user,'portal_website_materials_completions','SELECT')
+ AND has_column_privilege(current_user,'portal_website_materials_completions','order_id','INSERT')
+ AND NOT EXISTS (
+  SELECT 1 FROM unnest(ARRAY['revision','business','services','contact','other','logo']) col
+  WHERE NOT has_column_privilege(current_user,'portal_website_materials',col,'UPDATE'))
+ AND NOT EXISTS (
+  SELECT 1 FROM pg_roles r
+  WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+   has_column_privilege(r.oid,'portal_website_materials','order_id','UPDATE')
+   OR has_any_column_privilege(r.oid,'portal_website_materials','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,'portal_website_materials','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_column_privilege(r.oid,'portal_website_photos','id','UPDATE')
+   OR has_column_privilege(r.oid,'portal_website_photos','order_id','UPDATE')
+   OR has_column_privilege(r.oid,'portal_website_photos','added_at','INSERT,UPDATE')
+   OR has_any_column_privilege(r.oid,'portal_website_photos','REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,'portal_website_photos','DELETE WITH GRANT OPTION,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_column_privilege(r.oid,'portal_website_materials_completions','completed_at','INSERT')
+   OR has_any_column_privilege(r.oid,'portal_website_materials_completions','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+   OR has_table_privilege(r.oid,'portal_website_materials_completions','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+   OR has_function_privilege(r.oid,'public.portal_remove_withdrawn_website_materials()','EXECUTE')))
+ AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY['portal_project_archives','portal_workspace_archives','portal_project_titles']) a(t)
+   WHERE NOT has_table_privilege(current_user,a.t,'SELECT') OR EXISTS (
+    SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
+      has_any_column_privilege(r.oid,a.t,'INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
+      OR has_table_privilege(r.oid,a.t,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))
+ AND (SELECT count(*)=86
   FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_workspaces'::regclass
   WHERE p.oid IN ('public.portal_workspace_purge_state(text)'::regprocedure,
                  'public.portal_purge_closed_workspace(text,timestamptz,text,text,text)'::regprocedure,
@@ -181,12 +270,29 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_revoke_maintenance(text,text,text,uuid,text)'::regprocedure,
                  'public.portal_client_hosting_periods(text,text,text,uuid,integer)'::regprocedure,
                  'public.portal_client_maintenance_authorizations(text,text,text,uuid,integer)'::regprocedure,
+                 'public.portal_automatic_consent(text,text)'::regprocedure,
+                 'public.portal_automatic_allowed(text)'::regprocedure,
+                 'public.portal_suggestion_registration(text,text,text,uuid,text,text,text,text,text,text)'::regprocedure,
+                 'public.portal_suggestion_paid(text,text)'::regprocedure,
+                 'public.portal_suggestion_enabled(text,text)'::regprocedure,
+                 'public.portal_suggestion_window(text,timestamptz)'::regprocedure,
+                 'public.portal_suggestion_pause(text,bigint,text)'::regprocedure,
+                 'public.portal_suggestion_notice_current(bigint,boolean)'::regprocedure,
+                 'public.portal_question_history()'::regprocedure,
+                 'public.portal_pending_question(text)'::regprocedure,
+                 'public.portal_review_question(text,bigint,text,text,text,bigint)'::regprocedure,
+                 'public.portal_ask_work(text,bigint,text,bigint,text,text,bigint,text)'::regprocedure,
+                 'public.portal_answer_question(text,text,text,text,uuid,bigint,text,boolean,text)'::regprocedure,
+                 'public.portal_delivery_history(timestamptz)'::regprocedure,
+                 'public.portal_apply_delivery(text,bigint,text,text,text,text,text,text,text,text,text,text,text)'::regprocedure,
+                 'public.portal_answer_delivery(text,text,text,text,uuid,bigint,text,text,text,text,bigint,bigint)'::regprocedure,
                  'public.portal_work_candidates(text[])'::regprocedure,
                  'public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint)'::regprocedure,
                  'public.portal_renew_work(text,bigint,text,bigint,text,bigint)'::regprocedure,
                  'public.portal_release_work(text,bigint,text,bigint,text,text,text)'::regprocedure,
                  'public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint)'::regprocedure,
                  'public.portal_current_work(text)'::regprocedure,
+                 'public.portal_approved_delivery_record(text,bigint)'::regprocedure,
                  'public.portal_work_time(text)'::regprocedure,
                  'public.portal_pace_funded_time(text,text)'::regprocedure,
                  'public.portal_project_handoff_candidate(text,text,text,text,uuid)'::regprocedure,
@@ -200,6 +306,16 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_project_closeout_note(text,text,text,text,uuid)'::regprocedure,
                  'public.portal_record_project_closeout(text,text,text,text,uuid,bigint,text,text,text,boolean)'::regprocedure,
                  'public.portal_project_queue_status(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_next_work_review(text)'::regprocedure,
+                 'public.portal_record_work_review(text,text,text,text,text,text)'::regprocedure,
+                 'public.portal_work_stops(text,text,text,uuid)'::regprocedure,
+                 'public.portal_work_pause_state(text,text,text,uuid)'::regprocedure,
+                 'public.portal_customer_work_paused(text,text,text,uuid)'::regprocedure,
+                 'public.portal_set_work_pause(text,text,text,uuid,text,bigint,text,boolean)'::regprocedure,
+                 'public.portal_agent_history(text,text,text,uuid)'::regprocedure,
+                 'public.portal_agent_notices()'::regprocedure,
+                 'public.portal_answer_work_stop(text,text,text,uuid,text,bigint,text,text)'::regprocedure,
+                 'public.portal_customer_work_reply(text,text,text,uuid)'::regprocedure,
                  'public.portal_pace_review_state(text,text,text,uuid)'::regprocedure,
                  'public.portal_record_pace_review(text,text,text,uuid,bigint,text,text,text)'::regprocedure,
                  'public.portal_pace_release_state(text,text,text,uuid)'::regprocedure,
@@ -208,18 +324,44 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
                  'public.portal_pace_read_revision(text)'::regprocedure,
                  'public.portal_order_work_start(text,text,text,text,text,uuid)'::regprocedure,
                  'public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid)'::regprocedure,
+                 'public.portal_operator_request_wait_minutes(text,text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_technical_hold_timing(text,timestamptz,timestamptz,text,text,uuid)'::regprocedure,
+                 'public.portal_technical_hold_request_minutes(text,text,text,text,text,uuid)'::regprocedure,
                  'public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)'::regprocedure,
                  'public.portal_project_code(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_project_collection(text,text,text,text,uuid,boolean)'::regprocedure,
+                 'public.portal_operator_project_content_inventory(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_customer_project_content(text,text,text,text,uuid)'::regprocedure,
+                 'public.portal_project_delete_preview(text,text,text,uuid)'::regprocedure,
+                 'public.portal_archive_project(text,text,text,uuid,boolean)'::regprocedure,
+                 'public.portal_archive_workspace(text,text,uuid,text,timestamptz)'::regprocedure,
+                 'public.portal_lock_workspace_projects(text[])'::regprocedure,
+                 'public.portal_lock_project_workspace(text,text)'::regprocedure,
+                 'public.portal_confirm_company_end(text,text,timestamptz)'::regprocedure,
+                 'public.portal_project_close_reason(text)'::regprocedure,
+                 'public.portal_edit_project(text,text,text,uuid,integer,integer,integer,text,text,text,text,text[],text)'::regprocedure,
+                 'public.portal_edit_workspace(text,text,uuid,text,text,text,bigint,text,text,text)'::regprocedure,
+                 'public.portal_project_delete_state(text,text,text,uuid)'::regprocedure,
+                 'public.portal_delete_project(text,text,text,uuid,text)'::regprocedure,
                  'public.portal_lock_company_workspace()'::regprocedure,
                  'public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)'::regprocedure)
     AND has_function_privilege(current_user,p.oid,'EXECUTE')
     AND p.proowner=w.relowner AND p.prokind='f' AND p.prosecdef
-    AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp']
+    AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp']||
+        CASE WHEN p.oid='public.portal_project_collection(text,text,text,text,uuid,boolean)'::regprocedure
+             THEN ARRAY['jit=off'] ELSE ARRAY[]::text[] END
     AND NOT EXISTS (SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) acl
                     WHERE acl.grantee=0 AND acl.privilege_type='EXECUTE')
     AND NOT EXISTS (SELECT 1 FROM pg_roles r
      WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER'))
        AND has_function_privilege(r.oid,p.oid,'EXECUTE WITH GRANT OPTION')))
+ AND (SELECT count(*)=2
+  FROM pg_proc p JOIN pg_class w ON w.oid='public.portal_work_events'::regclass
+  WHERE p.oid IN (
+    'public.portal_completed_operator_waits(text,text,timestamptz,timestamptz)'::regprocedure,
+    'public.portal_completed_work_holds(text,text,timestamptz,timestamptz,text)'::regprocedure)
+    AND p.proowner=w.relowner AND p.prokind='f' AND NOT p.prosecdef AND p.provolatile='s'
+    AND p.proconfig=ARRAY['search_path=pg_catalog, pg_temp'])
  AND NOT EXISTS (
   SELECT 1 FROM pg_roles r WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND (
    has_column_privilege(r.oid,'portal_workspace_settings','workspace_id','UPDATE')
@@ -259,26 +401,22 @@ func checkWorkspaceRole(ctx context.Context, pool queryRower) error {
 // and the billing state tables it also updates. None allows deletion or
 // delegation.
 var (
-	billingFixedTables = []string{"portal_orders", "portal_feedback_follow_ups", "portal_project_progress_notes", "portal_project_progress_answers", "portal_code_downloads", "portal_work_targets", "portal_order_pace_choices", "portal_numina_contacts", "portal_stripe_events", "portal_order_ends", "portal_card_cancellations", "portal_charge_reversals", "portal_card_money", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_workspace_invitation_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals", "portal_operator_audit", "portal_workspaces", "portal_service_fulfillments", "portal_service_consumers", "portal_appointment_reservations", "portal_appointment_revisions", "portal_appointment_introductions", "portal_appointment_introduction_cancellations", "portal_appointment_calendar_intents", "portal_appointment_calendar_observations", "portal_customer_account_closures", "portal_appointment_calendar_attempts", "portal_appointment_calendar_removals", "portal_pace_changes", "portal_pace_agreements", "portal_pace_withdrawals", "portal_pace_mail_deliveries", "portal_pace_notice_receipts", "portal_card_pace_intents", "portal_card_pace_applications", "portal_card_pace_reversions", "portal_card_pace_reversion_applications"}
-	billingStateTables = []string{"portal_order_charges", "portal_card_checkouts", "portal_invoice_mails", "portal_offer_mails", "portal_progress_mails", "portal_operator_mails"}
+	billingFixedTables = []string{"portal_orders", "portal_feedback_follow_ups", "portal_project_progress_notes", "portal_project_progress_answers", "portal_code_downloads", "portal_code_snapshots", "portal_work_targets", "portal_order_pace_choices", "portal_numina_contacts", "portal_stripe_events", "portal_order_ends", "portal_card_cancellations", "portal_earlier_order_ends", "portal_earlier_card_cancellations", "portal_charge_reversals", "portal_card_money", "portal_card_refund_observations", "portal_order_withdrawals", "portal_withdrawal_cancellations", "portal_order_completions", "portal_withdrawal_settlements", "portal_mail_outbox", "portal_mail_deliveries", "portal_workspace_invitation_deliveries", "portal_launch_places", "portal_order_addons", "portal_request_closures", "portal_addon_ends", "portal_addon_removals", "portal_operator_audit", "portal_workspaces", "portal_service_fulfillments", "portal_service_consumers", "portal_appointment_reservations", "portal_appointment_revisions", "portal_appointment_introductions", "portal_appointment_introduction_cancellations", "portal_appointment_calendar_intents", "portal_appointment_calendar_observations", "portal_customer_account_closures", "portal_appointment_calendar_attempts", "portal_appointment_calendar_removals", "portal_pace_changes", "portal_pace_agreements", "portal_pace_withdrawals", "portal_pace_mail_deliveries", "portal_pace_notice_receipts", "portal_card_pace_intents", "portal_card_pace_applications", "portal_card_pace_reversions", "portal_card_pace_reversion_applications"}
+	billingStateTables = []string{"portal_account_expiry_warnings", "portal_account_expiry_receipts", "portal_order_charges", "portal_card_checkouts", "portal_card_checkout_preparations", "portal_invoice_mails", "portal_offer_mails", "portal_progress_mails", "portal_code_mails", "portal_operator_mails", "portal_work_notices"}
 )
 
-// CheckPreviewReceiptRole confines append-only receipts to the separately
-// configured preview login and database. It checks assumable roles as well.
-func CheckPreviewReceiptRole(ctx context.Context, pool queryRower, preview bool) error {
+// CheckPreviewReceiptRole denies all access to historical receipts, including
+// access through assumable roles.
+func CheckPreviewReceiptRole(ctx context.Context, pool queryRower) error {
 	var allowed bool
 	err := pool.QueryRow(ctx, `SELECT
- (CASE WHEN $1::boolean THEN current_user='portal_preview_web' AND current_database()='portal_preview'
-    AND has_table_privilege(current_user,'portal_preview_receipts','SELECT')
-    AND has_table_privilege(current_user,'portal_preview_receipts','INSERT')
-  ELSE NOT EXISTS (SELECT 1 FROM pg_roles r
+ NOT EXISTS (SELECT 1 FROM pg_roles r
     WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER'))
       AND has_any_column_privilege(r.oid,'portal_preview_receipts','SELECT,INSERT'))
-  END)
  AND NOT EXISTS (SELECT 1 FROM pg_roles r
     WHERE (r.rolname=current_user OR pg_has_role(current_user,r.oid,'MEMBER')) AND
       (has_any_column_privilege(r.oid,'portal_preview_receipts','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
-       OR has_table_privilege(r.oid,'portal_preview_receipts','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))`, preview).Scan(&allowed)
+       OR has_table_privilege(r.oid,'portal_preview_receipts','DELETE,TRUNCATE,TRIGGER,MAINTAIN')))`).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied
 	}
@@ -324,7 +462,7 @@ func checkBillingRole(ctx context.Context, pool queryRower) error {
    OR EXISTS (SELECT 1 FROM unnest($2::text[]) state(table_name)
     WHERE has_any_column_privilege(role.oid,state.table_name,'REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION'))
    OR EXISTS (SELECT 1 FROM unnest($1::text[]||$2::text[]) billing(table_name)
-    WHERE has_table_privilege(role.oid,billing.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))`, billingFixedTables, billingStateTables).Scan(&allowed)
+    WHERE has_table_privilege(role.oid,billing.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))))`, append(billingFixedTables, "portal_suggestion_events"), append(billingStateTables, "portal_agent_mails")).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied
 	}
@@ -418,7 +556,7 @@ func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
    OR has_table_privilege(role.oid,'portal_work_current','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
    OR has_any_column_privilege(role.oid,'portal_work_queue_revision','INSERT,UPDATE,REFERENCES,SELECT WITH GRANT OPTION')
    OR has_table_privilege(role.oid,'portal_work_queue_revision','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
-   OR EXISTS (SELECT 1 FROM unnest(ARRAY['portal_work_lease_slot','portal_work_leases','portal_pace_releases']) lease(table_name)
+   OR EXISTS (SELECT 1 FROM unnest(ARRAY['portal_work_lease_slot','portal_work_leases','portal_pace_releases','portal_delivery_checks','portal_delivery_answers','portal_question_drafts','portal_question_reviews','portal_work_replies','portal_work_pauses']) lease(table_name)
     WHERE has_any_column_privilege(role.oid,lease.table_name,'SELECT,INSERT,UPDATE,REFERENCES')
        OR has_table_privilege(role.oid,lease.table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
    OR EXISTS (SELECT 1 FROM (VALUES ('portal_work_targets','UPDATE,REFERENCES,SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION'),
@@ -430,7 +568,7 @@ func checkWorkApprovalRole(ctx context.Context, pool queryRower) error {
    OR has_function_privilege(role.oid,'public.portal_lock_work_queue_revision(bigint)','EXECUTE WITH GRANT OPTION')
    OR has_function_privilege(role.oid,'public.portal_pace_funding(text,text,timestamptz)','EXECUTE WITH GRANT OPTION')
    OR has_function_privilege(role.oid,'public.portal_pace_pricing(text,text,timestamptz)','EXECUTE WITH GRANT OPTION')
-   OR has_function_privilege(role.oid,'public.portal_record_work_queue_revision()','EXECUTE')))`, workLeaseFunctions).Scan(&allowed)
+   OR has_function_privilege(role.oid,'public.portal_record_work_queue_revision()','EXECUTE')))`, ownerOnlyFunctions).Scan(&allowed)
 	if err != nil || !allowed {
 		return ErrDenied
 	}

@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=https://devantler.tech/schemas/devantler-tech.schema.json
+applications:
+  - key: example-website
+    title: Example website
+    product: website
+    address: https://example.com/

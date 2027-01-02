@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words dertil ordrenummeret bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
+// cspell:words dertil ordrenummeret ordresiden bestillingen fristen normalt regnes skriftlige aftalegrundlag betingelser betalingsvejledningen fakturaen fortsætte ordren penge testmiljø trin Telefon begyndt
 
 import (
 	"context"
@@ -24,6 +24,8 @@ type Mailer interface {
 
 type mailer struct{ Mailer }
 
+func (s *Foundation) sender() *mailer { return s.mail.Load() }
+
 // mailLock makes one replica send each pass; others skip the tick.
 const mailLock = 1869820521
 
@@ -32,9 +34,9 @@ const mailLock = 1869820521
 // This limit also applies to the immutable confirmation read back from the outbox.
 const orderConfirmationMaxRunes = 256 * 1024
 
-// The original confirmation content keeps its existing bound. The processing
-// agreement occupies the additional space available to hosted confirmations.
-const orderConfirmationBaseMaxRunes = 32000
+// Order details have a separate bound. The accepted terms, including any
+// processing agreement and project schedule, are already bounded at admission.
+const orderConfirmationDetailsMaxRunes = 32000
 
 // EnableMail supplies the site's transactional mail sender.
 func (s *Foundation) EnableMail(m Mailer) error {
@@ -51,6 +53,7 @@ type mailContext struct {
 	VAT                     string // the VAT treatment the customer was shown, from saleVAT.Key
 	TermsAccepted           bool   // the customer accepted the terms TermsHash names
 	PaceEarlyStart          bool   // the customer asked for Pace to start inside its withdrawal period
+	Registration            bool   // the portal registers one of our own applications, so there is no checkout to test
 }
 
 // orderMail is the data of an order confirmation or withdrawal receipt.
@@ -65,6 +68,7 @@ type orderMail struct {
 	VATSuffix                                                            string // follows each amount: " inkl. moms", or nothing when VATNote says it
 	MonthlyAmountTerm, AddonMonthlyTerm, Phone                           string
 	Placed, Withdrawn, WithdrawalName                                    string
+	FeatureEndNotice                                                     string
 	EarlyStart, CompanyTestCheckout                                      bool
 	BaseOneTimeDKK, BaseMonthlyDKK                                       int64
 	Addons                                                               []orderAddon
@@ -73,8 +77,9 @@ type orderMail struct {
 	OneTimeDiscount                                                      *priceDiscount // the agreed discount in the one-time price
 	MonthlyDiscount                                                      *priceDiscount // the agreed discount in the monthly price
 	Portal, Terms                                                        string
+	MaterialsOffered                                                     bool
 	Acceptance, ProposalHash, TermsText, TermsHash                       string
-	ProposalVersion, ProducerFormat, ProcessingSectionRunes              int
+	ProposalVersion, ProducerFormat                                      int
 	DeliveryWindow, UpdateCoverage                                       string
 	AppointmentStart, AppointmentEnd, AppointmentTerms                   string
 }
@@ -95,7 +100,9 @@ Betaling: {{if .CompanyTestCheckout}}Stripe i testmiljø. Der trækkes ingen pen
 {{end}}{{with .Portal}}Se ordren her:
 {{.}}
 {{end}}{{if ne .Collection "internal"}}
-Har projektet brug for logo, tekst eller billeder fra dig, så send det til ned@devantler.tech, og skriv ordrenummeret. Skriv også dertil, hvis du har spørgsmål.
+{{if .MaterialsOffered}}Gem logo, tekst og billeder på ordresiden. Du kan også sende dem til ned@devantler.tech med ordrenummeret.
+{{else}}Har projektet brug for logo, tekst eller billeder fra dig, så send det til ned@devantler.tech, og skriv ordrenummeret. Skriv også dertil, hvis du har spørgsmål.
+{{end -}}
 {{end}}
 
 Priser
@@ -103,13 +110,13 @@ Priser
 {{with .VATNote}}{{.}}
 
 {{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}Engangspris: {{dkk "da" .BaseOneTimeDKK}}{{.VATSuffix}}{{with .OneTimeDiscount}} (normalpris {{dkk "da" .ListDKK}}, rabat −{{dkk "da" .DiscountDKK}}{{with $.Launch}}, introduktionsrabat {{.Percent}} % −{{dkk "da" .DiscountDKK}}{{end}}){{else}}{{with .Launch}} (normalpris {{dkk "da" .ListDKK}}, introduktionsrabat {{.Percent}} % −{{dkk "da" .DiscountDKK}}){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{dkk "da" .BaseMonthlyDKK}}{{.VATSuffix}}{{with .MonthlyDiscount}} (normalpris {{dkk "da" .ListDKK}}, rabat −{{dkk "da" .DiscountDKK}}){{end}}{{if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Månedspris: {{dkk "da" .BaseMonthlyDKK}}{{.VATSuffix}}{{with .MonthlyDiscount}} (normalpris {{dkk "da" .ListDKK}}, rabat −{{dkk "da" .DiscountDKK}}){{end}}{{if eq .Collection "card"}} forud den 1. i hver måned, tidligst fra {{.MonthlyStart}}{{else if ne .Collection "internal"}} forud den 1. i hver måned fra {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
 {{end}}{{end}}{{range .Addons}}Tilvalg: {{.Title "da"}}: {{dkk "da" .TotalDKK}}{{if .Monthly}} om måneden{{else}} engang{{end}}{{$.VATSuffix}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
 {{end}}{{end}}{{end}}{{if .Addons}}I alt: {{dkk "da" .OneTimeDKK}} engang og {{dkk "da" .MonthlyDKK}} om måneden{{.VATSuffix}}
 {{end}}{{with .Pace}}{{.Title "da"}}: {{dkk "da" .TotalDKK}} om måneden{{$.VATSuffix}}, ud over beløbene ovenfor
-  {{paceChoiceTerm "da" true}}
+  {{paceChoiceTerm "da" true (eq $.Collection "card")}}
   Samlet månedspris, når Pace er begyndt: {{dkk "da" $.MonthlyWithPaceDKK}}{{$.VATSuffix}}
   Du bad om, at Pace begynder den dato, selv om fortrydelsesfristen ikke er udløbet. Du er klar over, at du betaler for det udførte arbejde, hvis du fortryder, og at fortrydelsesretten ophører, når ydelsen er helt udført.
 {{end}}{{with .MonthlyBillingNotice}}
@@ -172,7 +179,9 @@ Payment: {{if .CompanyTestCheckout}}Stripe Test mode. No money is charged.
 {{end}}{{with .Portal}}View your order here:
 {{.}}
 {{end}}{{if ne .Collection "internal"}}
-If your project needs a logo, text or images from you, send them to ned@devantler.tech with the order number. Write there too if you have questions.
+{{if .MaterialsOffered}}Add your logo, text and photos on the order page. You can also send them to ned@devantler.tech with the order number.
+{{else}}If your project needs a logo, text or images from you, send them to ned@devantler.tech with the order number. Write there too if you have questions.
+{{end -}}
 {{end}}
 
 Prices
@@ -180,13 +189,13 @@ Prices
 {{with .VATNote}}{{.}}
 
 {{end}}{{if or .BaseOneTimeDKK .OneTimeDiscount}}One-time price: {{dkk "en" .BaseOneTimeDKK}}{{.VATSuffix}}{{with .OneTimeDiscount}} (list price {{dkk "en" .ListDKK}}, discount −{{dkk "en" .DiscountDKK}}{{with $.Launch}}, {{.Percent}}% introductory discount −{{dkk "en" .DiscountDKK}}{{end}}){{else}}{{with .Launch}} (list price {{dkk "en" .ListDKK}}, {{.Percent}}% introductory discount −{{dkk "en" .DiscountDKK}}){{end}}{{end}}{{with .OneTimeTerms}} ({{.}}){{end}}
-{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{dkk "en" .BaseMonthlyDKK}}{{.VATSuffix}}{{with .MonthlyDiscount}} (list price {{dkk "en" .ListDKK}}, discount −{{dkk "en" .DiscountDKK}}){{end}}{{if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
+{{end}}{{if .BaseMonthlyDKK}}Monthly price: {{dkk "en" .BaseMonthlyDKK}}{{.VATSuffix}}{{with .MonthlyDiscount}} (list price {{dkk "en" .ListDKK}}, discount −{{dkk "en" .DiscountDKK}}){{end}}{{if eq .Collection "card"}} in advance on the 1st of each month, starting no earlier than {{.MonthlyStart}}{{else if ne .Collection "internal"}} in advance on the 1st of each month from {{.MonthlyStart}}{{end}}{{with .MonthlyTerms}} ({{.}}){{end}}
 {{with .MonthlyAmountTerm}}  {{.}}
 {{end}}{{end}}{{range .Addons}}Add-on: {{.Title "en"}}: {{dkk "en" .TotalDKK}}{{if .Monthly}} a month{{else}} once{{end}}{{$.VATSuffix}}
 {{if .Monthly}}{{with $.AddonMonthlyTerm}}  {{.}}
 {{end}}{{end}}{{end}}{{if .Addons}}Total: {{dkk "en" .OneTimeDKK}} once and {{dkk "en" .MonthlyDKK}} a month{{.VATSuffix}}
 {{end}}{{with .Pace}}{{.Title "en"}}: {{dkk "en" .TotalDKK}} a month{{$.VATSuffix}}, on top of the amounts above
-  {{paceChoiceTerm "en" true}}
+  {{paceChoiceTerm "en" true (eq $.Collection "card")}}
   Monthly total once Pace has started: {{dkk "en" $.MonthlyWithPaceDKK}}{{$.VATSuffix}}
   You asked for Pace to start on that date even if the withdrawal period has not ended. You understand that you pay for the work done if you withdraw, and that the right to withdraw ends once the service is fully performed.
 {{end}}{{with .MonthlyBillingNotice}}
@@ -236,6 +245,8 @@ Agreement terms and model withdrawal form
 {{end}}
 {{define "withdrawal-receipt-da"}}Vi har modtaget din fortrydelse af ordre {{.OrderID}} den {{.Withdrawn}}.
 {{if .WithdrawalName}}Navn: {{.WithdrawalName}}
+{{end}}{{with .FeatureEndNotice}}
+{{.}}
 {{end}}
 {{if eq .Collection "internal"}}Aftalen er ophørt. 0 DKK at betale.{{else}}Aftalen er ophørt, og der kommer ingen nye betalinger. {{if .EarlyStart}}Du betaler for det arbejde, der er udført, indtil du fortrød, og du får resten af det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{else}}Du får det, du har betalt, tilbage uden unødig forsinkelse og senest 14 dage efter med samme betalingsmiddel.{{end}}{{end}}
 
@@ -244,6 +255,8 @@ Devantler Tech · CVR 46830385 · ned@devantler.tech
 {{end}}
 {{define "withdrawal-receipt-en"}}We have received your withdrawal from order {{.OrderID}} on {{.Withdrawn}}.
 {{if .WithdrawalName}}Name: {{.WithdrawalName}}
+{{end}}{{with .FeatureEndNotice}}
+{{.}}
 {{end}}
 {{if eq .Collection "internal"}}The agreement has ended. 0 DKK to pay.{{else}}The agreement has ended and nothing more is charged. {{if .EarlyStart}}You pay for the work done until you withdrew, and you get back the rest of what you have paid without undue delay and within 14 days, by the same payment method.{{else}}You get back what you have paid without undue delay and within 14 days, by the same payment method.{{end}}{{end}}
 
@@ -258,6 +271,16 @@ var mailSubjects = map[string]string{
 	"withdrawal-receipt-en": "Receipt for your withdrawal",
 }
 
+// Both confirmation templates end with the complete accepted terms and a newline.
+func orderConfirmationBodyFits(body, terms string) bool {
+	if terms == "" || utf8.RuneCountInString(body) > orderConfirmationMaxRunes {
+		return false
+	}
+	content, finalNewline := strings.CutSuffix(body, "\n")
+	details, exactTerms := strings.CutSuffix(content, terms)
+	return finalNewline && exactTerms && utf8.RuneCountInString(details)+1 <= orderConfirmationDetailsMaxRunes
+}
+
 // queueOrderMail renders one email and queues it in tx for the client's
 // contact address, once per order and kind. A new order without a contact or
 // complete confirmation fails atomically. Withdrawal itself is never refused
@@ -270,6 +293,13 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	if strings.HasPrefix(mc.Portal, "https://") {
 		data.Portal = mc.Portal + "/sign-in?lang=" + lang + "&request=" + data.Request
 	}
+	if kind == "order-confirmation" && data.Collection != "internal" && data.Portal != "" && s.websiteMaterialsReady(ctx) {
+		offered, err := websiteMaterialsOffered(ctx, tx, data.Request, client)
+		if err != nil {
+			return err
+		}
+		data.MaterialsOffered = offered
+	}
 	if strings.HasPrefix(s.site, "https://") {
 		data.Terms = s.site + map[string]string{"da": "/da/terms/", "en": "/terms/"}[lang]
 	}
@@ -279,9 +309,7 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	}
 	var format, acceptance, version, proposalHash, termsHash, bodyHash any
 	if kind == "order-confirmation" {
-		length := utf8.RuneCountInString(body.String())
-		if s.sender() == nil || data.TermsText == "" || length > orderConfirmationMaxRunes ||
-			length-data.ProcessingSectionRunes > orderConfirmationBaseMaxRunes {
+		if s.sender() == nil || !orderConfirmationBodyFits(body.String(), data.TermsText) {
 			return errOrderConfirmation
 		}
 		termsDigest := sha256.Sum256([]byte(data.TermsText))
@@ -308,23 +336,46 @@ func (s *Foundation) queueOrderMail(ctx context.Context, tx pgx.Tx, client, kind
 	return nil
 }
 
-// SendQueuedMail processes workspace invitations, order email, hosting notices, card invoices, offer emails, project emails, operator emails and account requests.
+// finishingMailer completes an email that is on its way when the portal stops, for
+// example for a new release. Cutting it off would leave open whether the
+// customer got it. The attempt keeps its deadline, and the portal waits for it.
+type finishingMailer struct{ Mailer }
+
+func (m finishingMailer) Send(ctx context.Context, message mail.Message) error {
+	if err := ctx.Err(); err != nil {
+		return err // Stopped before the email was handed over, so nothing was sent.
+	}
+	attempt := context.WithoutCancel(ctx)
+	if deadline, ok := ctx.Deadline(); ok {
+		var cancel context.CancelFunc
+		attempt, cancel = context.WithDeadline(attempt, deadline)
+		defer cancel()
+	}
+	return m.Mailer.Send(attempt, message)
+}
+
+// SendQueuedMail processes workspace invitations, order email, hosting notices, card invoices, offer emails, project emails, emails about code to collect, operator emails, account requests and former account expiry.
 // Workspace invitations reserve each attempt and hold unconfirmed submissions.
 // Order email schedules its own retry after a failed submission.
-// The portal identity gate and a shared lock control the dispatchers.
+// The portal identity gate controls all dispatchers. Expiry uses the per-account lock.
 func (s *Foundation) SendQueuedMail(ctx context.Context) error {
-	m := s.sender()
-	if m == nil {
+	configured := s.sender()
+	if configured == nil {
 		return errors.New("mail is not configured")
 	}
 	if !s.ready(ctx) {
 		return nil
 	}
-	return s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
+	m := finishingMailer{configured}
+	queuedErr := s.withRunLock(ctx, mailLock, func(conn *pgx.Conn) error {
 		return errors.Join(s.sendWorkspaceInvitationNotices(ctx, conn, m), s.sendOrderMail(ctx, conn, m),
 			s.sendHostingNoticeReceipts(ctx, conn, m), s.sendHostingNoticeOutcomes(ctx, conn, m), s.sendHostingStatements(ctx, conn, m),
-			s.sendInvoiceMail(ctx, conn, m), s.sendOfferMail(ctx, conn, m), s.sendProgressMail(ctx, conn, m), s.sendOperatorMail(ctx, conn, m), s.sendSignUpMail(ctx, conn, m))
+			s.sendInvoiceMail(ctx, conn, m), s.sendOfferMail(ctx, conn, m), s.sendProgressMail(ctx, conn, m), s.sendWorkNotices(ctx, conn, m),
+			s.sendQuestionNotices(ctx, conn, m), s.sendSuggestionNotices(ctx, conn, m), s.sendAutomaticNotices(ctx, conn, m),
+			s.sendCodeMail(ctx, conn, m), s.sendOperatorMail(ctx, conn, m), s.sendSignUpMail(ctx, conn, m))
 	})
+	// Expiry holds the identity lock across commits on its own connection.
+	return errors.Join(queuedErr, s.processAccountExpiries(ctx, m, time.Now()))
 }
 
 func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer) error {
@@ -359,13 +410,10 @@ func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer
 	}
 	var sendErr error
 	for _, item := range queued {
-		if !s.ready(ctx) {
+		if ctx.Err() != nil || !s.ready(ctx) {
 			return sendErr
 		}
 		if err = m.Send(ctx, item.message); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
 			if err = scheduleOrderMailRetry(ctx, conn, item.message.ID, item.kind); err != nil {
 				return errTriageStorage
 			}
@@ -382,7 +430,7 @@ func (s *Foundation) sendOrderMail(ctx context.Context, conn *pgx.Conn, m Mailer
 var errOrderMailRetry = errors.New("mail: an order email submission will be retried")
 
 func scheduleOrderMailRetry(ctx context.Context, conn *pgx.Conn, id, kind string) error {
-	_, err := conn.Exec(ctx, `INSERT INTO portal_order_mail_retries AS existing
+	return recordMailOutcome(ctx, conn, `INSERT INTO portal_order_mail_retries AS existing
  (outbox_id,pace_change_id,pace_withdrawal_id,retry_at) VALUES (
  CASE WHEN $2='order' THEN $1::text END,CASE WHEN $2='confirmation' THEN $1::text END,
  CASE WHEN $2='withdrawal' THEN $1::text END,clock_timestamp()+interval '1 minute')
@@ -391,16 +439,13 @@ func scheduleOrderMailRetry(ctx context.Context, conn *pgx.Conn, id, kind string
    WHEN 1 THEN interval '5 minutes'
    WHEN 2 THEN interval '15 minutes'
    ELSE interval '1 hour' END`, id, kind)
-	return err
 }
 
 func recordOrderMailDelivery(ctx context.Context, conn *pgx.Conn, id, change, kind string) error {
 	if change == "" {
-		_, err := conn.Exec(ctx, `INSERT INTO portal_mail_deliveries(outbox_id) VALUES($1) ON CONFLICT DO NOTHING`, id)
-		return err
+		return recordMailOutcome(ctx, conn, `INSERT INTO portal_mail_deliveries(outbox_id) VALUES($1) ON CONFLICT DO NOTHING`, id)
 	}
-	_, err := conn.Exec(ctx, `INSERT INTO portal_pace_mail_deliveries(change_id,kind) VALUES($1,$2) ON CONFLICT DO NOTHING`, change, kind)
-	return err
+	return recordMailOutcome(ctx, conn, `INSERT INTO portal_pace_mail_deliveries(change_id,kind) VALUES($1,$2) ON CONFLICT DO NOTHING`, change, kind)
 }
 
 // RunMail sends queued email at once and then on every tick until ctx ends.

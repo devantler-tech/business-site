@@ -31,13 +31,14 @@ type CustomerAccountDeletion interface {
 	// DeleteCustomerAccount returns nil only once the original identity is absent.
 	// Check the exact organization and creation time under the provider-side
 	// eligibility guard and call allowed before any irreversible operation.
-	DeleteCustomerAccount(ctx context.Context, target CustomerDeletionTarget, allowed func() bool) error
+	// When warned is supplied, a still-present account must have that verified address.
+	DeleteCustomerAccount(ctx context.Context, target CustomerDeletionTarget, warned string, allowed func() bool) error
 }
 
 // LinkCustomerAccountDeletion installs an independently guarded deletion capability.
 // It must run before serving requests and leaves browser authorization unchanged.
 func (s *Foundation) LinkCustomerAccountDeletion(deletion CustomerAccountDeletion, journal CustomerAccountDeletionJournal) error {
-	if s == nil || deletion == nil || journal == nil || s.customers == nil || s.isCustomerView() {
+	if s == nil || deletion == nil || journal == nil || s.customers == nil {
 		return ErrDenied
 	}
 	s.customerDeletion = deletion
@@ -84,14 +85,16 @@ func (b *browser) stageCustomerAccountDeletion(ctx context.Context, issuer, subj
 	}
 	// Rollback closes the connection after a refusal or a failed attempt.
 	defer func() { _ = tx.Rollback(ctx) }()
-	var previouslyRequested, operator bool
+	var previouslyRequested, operator, waiting bool
 	err = tx.QueryRow(ctx, `SELECT `+customerDeletionExists+`,
- EXISTS (SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='operator')`, issuer, subject).
-		Scan(&previouslyRequested, &operator)
+ EXISTS (SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='operator'),
+ EXISTS (SELECT 1 FROM portal_account_expiry_warnings w JOIN portal_membership_transitions t ON t.incarnation=w.membership_event
+ WHERE t.issuer=$1 AND t.subject=$2 AND w.state='sent' AND w.delete_on>(now() AT TIME ZONE 'Europe/Copenhagen')::date)`,
+		issuer, subject).Scan(&previouslyRequested, &operator, &waiting)
 	if err != nil {
 		return err
 	}
-	if operator || !b.operatorMutationAllowed(ctx, tx) {
+	if operator || waiting || !b.operatorMutationAllowed(ctx, tx) {
 		return ErrDenied
 	}
 	if previouslyRequested {
@@ -127,11 +130,16 @@ func validCustomerDeletionTarget(target CustomerDeletionTarget, id string) bool 
 }
 
 func stageCustomerAccountAccessRemoval(ctx context.Context, tx pgx.Tx, issuer, subject string, target CustomerDeletionTarget) error {
-	if _, err := tx.Exec(ctx, `INSERT INTO portal_customer_deletions(issuer,subject,provider_organization,provider_created_at) VALUES ($1,$2,$3,$4)`,
-		issuer, subject, target.Organization, target.CreatedAt.UTC().Format(time.RFC3339Nano)); err != nil {
+	if err := recordCustomerDeletionRequest(ctx, tx, issuer, subject, target); err != nil {
 		return err
 	}
 	return revokeCustomerAccountAccess(ctx, tx, issuer, subject)
+}
+
+func recordCustomerDeletionRequest(ctx context.Context, tx pgx.Tx, issuer, subject string, target CustomerDeletionTarget) error {
+	_, err := tx.Exec(ctx, `INSERT INTO portal_customer_deletions(issuer,subject,provider_organization,provider_created_at) VALUES ($1,$2,$3,$4)`,
+		issuer, subject, target.Organization, target.CreatedAt.UTC().Format(time.RFC3339Nano))
+	return err
 }
 
 func revokeCustomerAccountAccess(ctx context.Context, tx pgx.Tx, issuer, subject string) error {
@@ -149,38 +157,45 @@ func (b *browser) confirmCustomerAccountDeletion(ctx context.Context, issuer, su
 	}
 	// A retry takes the same lock and returns the recorded confirmation.
 	defer func() { _ = tx.Rollback(ctx) }()
-	var confirmed, operator bool
+	return b.foundation.finishCustomerDeletion(ctx, tx, issuer, subject, id, "", func() bool {
+		return b.operatorMutationAllowed(ctx, tx)
+	})
+}
+
+// Both operator and expiry requests use the original recorded target, journal
+// and absence check. Each caller retains its own authority under the identity lock.
+func (s *Foundation) finishCustomerDeletion(ctx context.Context, tx pgx.Tx, issuer, subject, id, warned string, allowed func() bool) error {
+	var confirmed, operator, automatic bool
 	target := CustomerDeletionTarget{UserID: id}
 	var createdAt string
-	err = tx.QueryRow(ctx, `SELECT confirmed_at IS NOT NULL,provider_organization,provider_created_at,
- EXISTS (SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='operator')
+	err := tx.QueryRow(ctx, `SELECT confirmed_at IS NOT NULL,provider_organization,provider_created_at,
+ EXISTS (SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='operator'),
+ EXISTS (SELECT 1 FROM portal_account_expiry_receipts WHERE issuer=$1 AND subject=$2)
  FROM portal_customer_deletions WHERE issuer=$1 AND subject=$2`, issuer, subject).
-		Scan(&confirmed, &target.Organization, &createdAt, &operator)
+		Scan(&confirmed, &target.Organization, &createdAt, &operator, &automatic)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errOperatorInput
 	}
 	if err != nil || confirmed {
 		return err
 	}
-	if operator || !b.operatorMutationAllowed(ctx, tx) {
+	if operator || automatic != (warned != "") || !allowed() {
 		return ErrDenied
 	}
 	target.CreatedAt, err = time.Parse(time.RFC3339Nano, createdAt)
 	if err != nil || target.CreatedAt.IsZero() {
 		return errTriageStorage
 	}
-	if err := b.foundation.customerDeletionJournal.RecordDeletionIntent(ctx, issuer, target); err != nil {
+	if err := s.customerDeletionJournal.RecordDeletionIntent(ctx, issuer, target); err != nil {
 		return err
 	}
-	if !b.operatorMutationAllowed(ctx, tx) {
+	if !allowed() {
 		return ErrDenied
 	}
-	if err := b.foundation.customerDeletion.DeleteCustomerAccount(ctx, target, func() bool {
-		return b.operatorMutationAllowed(ctx, tx)
-	}); err != nil {
+	if err := s.customerDeletion.DeleteCustomerAccount(ctx, target, warned, allowed); err != nil {
 		return err
 	}
-	if err := b.foundation.customerDeletionJournal.RecordDeletionConfirmation(ctx, issuer, target); err != nil {
+	if err := s.customerDeletionJournal.RecordDeletionConfirmation(ctx, issuer, target); err != nil {
 		return err
 	}
 	if err := recordCustomerRemovalConfirmation(ctx, tx, issuer, subject); err != nil {

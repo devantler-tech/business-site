@@ -320,6 +320,9 @@ func TestWorkspaceStaysOpenUntilTheCodeIsCollected(t *testing.T) {
 		"partly delivered":              {change: `UPDATE portal_project_handoffs SET outcome='partial'`, want: http.StatusOK},
 		"without a repository":          {change: `DELETE FROM portal_work_targets`, want: http.StatusOK},
 		"download switched off":         {off: true, want: http.StatusOK},
+		"paused after workspace close":  {change: archiveWorkspaceForReminder, off: true, want: http.StatusConflict},
+		"paused after project close":    {change: archiveDeliveredProject, off: true, want: http.StatusConflict},
+		"collected before pause":        {change: collect("0 hours") + ";" + archiveDeliveredProject, off: true, want: http.StatusOK},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, _ := projectCodeFixture(t, true)
@@ -388,29 +391,133 @@ func TestWorkspaceDeletionWaitsForADelivery(t *testing.T) {
 	}
 }
 
+func fixtureCodeOwed(t *testing.T, b *browserFixture) bool {
+	t.Helper()
+	tx, err := b.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rollbackProposalWrite(t.Context(), tx)
+	owed, err := b.svc.codeStillOwed(t.Context(), tx, "private-client-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return owed
+}
+
 // The end of the hosting starts the 30 days again.
 func TestTheEndOfHostingGivesTimeToCollectTheCode(t *testing.T) {
 	b, _ := projectCodeFixture(t, true)
 	owner := migrationDB(t)
 	fixtureExec(t, owner, `UPDATE portal_project_handoffs SET verified_at=verified_at-interval '90 days'`)
-	owed := func() bool {
-		t.Helper()
-		tx, err := b.pool.Begin(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rollbackProposalWrite(t.Context(), tx)
-		still, err := b.svc.codeStillOwed(t.Context(), tx, "private-client-key")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return still
-	}
-	if owed() {
+	if fixtureCodeOwed(t, b) {
 		t.Error("the delivery is long ago, and nothing else gives more time")
 	}
 	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,date_trunc('month',now())::date,'stripe' FROM portal_orders`)
-	if !owed() {
+	if !fixtureCodeOwed(t, b) {
 		t.Error("the hosting ends this month, and the code can no longer be collected")
+	}
+}
+
+// Hosting by invoice ends at midnight in Copenhagen, and hosting by card at midnight UTC. A download
+// between the two is after the end of the first and before the end of the second.
+func TestTheLastHourOfHostingFollowsThePaymentMethod(t *testing.T) {
+	b, _ := projectCodeFixture(t, true)
+	owner := migrationDB(t)
+	month := billingMonth("invoice", time.Now())
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source) SELECT id,$1::date,'stripe' FROM portal_orders`, month)
+	fixtureExec(t, owner, `INSERT INTO portal_code_downloads(request_id,client_id,client_issuer,client_subject,repository,revision,downloaded_at)
+ VALUES($1,'private-client-key','fixture','customer','devantler-tech/fictional-project',$2,$3)`,
+		proposalRequestID, codeRevision, month.AddDate(0, 1, 0).Add(-30*time.Minute))
+	for collection, want := range map[string]bool{"invoice": false, "card": true} {
+		fixtureExec(t, owner, `UPDATE portal_orders SET collection=$1`, collection)
+		if owed := fixtureCodeOwed(t, b); owed != want {
+			t.Errorf("%s: the code waits for the customer = %t, want %t", collection, owed, want)
+		}
+	}
+}
+
+// The first order ended long ago, and a new order for the same project hosts it until this month ends.
+func TestTheEndOfMovedHostingGivesTimeToCollectTheCode(t *testing.T) {
+	code := &collectionFixture{}
+	b := browserWithProjectCode(t, true, code)
+	owner := migrationDB(t)
+	order := orderID(t, b)
+	customer := b.client
+	b.client = triageSignIn(t, b, "moved-operator", "operator-workspace", "operator")
+	operator := b.client
+	q := &queueFixture{browserFixture: b, owner: owner, operator: authenticateExistingMember(t, b, "moved-operator")}
+	next := secret()
+	q.project(t, next, "private-client-key", time.Now())
+	q.target(t, next, "devantler-tech/fictional-project")
+	b.client = customer
+	month := billingMonth("invoice", time.Now())
+	fixtureExec(t, owner, `UPDATE portal_project_handoffs SET verified_at=verified_at-interval '180 days'`)
+	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=$1 WHERE id=$2`, month.AddDate(0, -5, 0), order)
+	fixtureExec(t, owner, `UPDATE portal_orders SET placed_at=$1 WHERE request_id=$2`, month.AddDate(0, -4, 1), next)
+	fixtureExec(t, owner, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,CASE WHEN id=$1 THEN $2::date ELSE $3::date END,'operator','i','s' FROM portal_orders`, order, month.AddDate(0, -4, 0), month)
+	for _, handover := range []bool{false, true} {
+		collectionFlags(t, b, handover)
+		for path, session := range map[string]*http.Client{progressOperatorPath: operator, codeCustomerPath: customer} {
+			b.client = session
+			page := mustPage(t, b, path+"?lang=en")
+			if !strings.Contains(page, "Delivered, hosting runs") || !strings.Contains(page, "through "+monthPeriod(month)) ||
+				strings.Contains(page, "Next payment") || strings.Contains(page, "Code handover incomplete") {
+				t.Errorf("%s: wrong final month after hosting moved, handover enabled=%t", path, handover)
+			}
+		}
+		b.client = customer
+		if !fixtureCodeOwed(t, b) {
+			t.Errorf("project handover %t: the hosting ends this month, and the code can no longer be collected", handover)
+		}
+	}
+	// The new order, not the original handoff, sets the full collection period.
+	checkPeriod := func(ends time.Time, running bool) {
+		t.Helper()
+		stages, err := b.svc.readRequestStages(t.Context(), "private-client-key", []projectRequest{{ID: proposalRequestID}})
+		if err != nil || (stages[proposalRequestID] == "order-hosted") != running {
+			t.Fatalf("moved hosting stage is %s, running=%t: %v", stages[proposalRequestID], running, err)
+		}
+		until := time.Date(ends.Year(), ends.Month()+1, 1, 0, 0, 0, 0, copenhagen).Add(30 * 24 * time.Hour)
+		for path, session := range map[string]*http.Client{progressOperatorPath: operator, codeCustomerPath: customer} {
+			b.client = session
+			page := mustPage(t, b, path+"?lang=en")
+			if strings.Contains(page, "Next payment") != ends.After(month) || ends.After(month) && !strings.Contains(page, renewalLabel(ends, "en")) ||
+				strings.Contains(page, until.UTC().Format("2006-01-02T15:04:05Z")) == running ||
+				strings.Contains(page, "no download deadline") != running ||
+				strings.Contains(page, "Delivered, hosting runs") != running {
+				t.Errorf("%s shows the wrong collection period for moved hosting, running=%t", path, running)
+			}
+		}
+		b.client = customer
+	}
+	// Check the precise deadline after the new order ends, then restore its notice.
+	last := month.AddDate(0, -1, 0)
+	const moveEnd = "UPDATE portal_order_ends SET last_month=$1 WHERE order_id IN (SELECT id FROM portal_orders WHERE request_id=$2)"
+	fixtureExec(t, owner, moveEnd, last, next)
+	checkPeriod(last, false)
+	later := month.AddDate(0, 1, 0)
+	fixtureExec(t, owner, moveEnd, later, next)
+	checkPeriod(later, true)
+	fixtureExec(t, owner, moveEnd, month, next)
+	// An earlier download cannot shorten those 30 days.
+	collectDeliveredCode(t, b)
+	checkPeriod(month, true)
+	until := time.Date(month.Year(), month.Month()+1, 1, 0, 0, 0, 0, copenhagen).Add(30 * 24 * time.Hour)
+	if !fixtureCodeOwed(t, b) {
+		t.Error("a download while hosting runs cannot end collection")
+	}
+	// Only a download of the whole collection counts after that.
+	for _, receipt := range []struct {
+		columns string
+		owed    bool
+	}{{"NULL,NULL", true}, {"'{}',false", false}} {
+		fixtureExec(t, owner, `INSERT INTO portal_code_downloads(request_id,client_id,client_issuer,client_subject,repository,revision,downloaded_at,work_revisions,work_omitted)
+ VALUES($1,'private-client-key','fixture','customer','devantler-tech/fictional-project',$2,$3,`+receipt.columns+")",
+			proposalRequestID, codeRevision, until.AddDate(0, 0, -29))
+		if owed := fixtureCodeOwed(t, b); owed != receipt.owed {
+			t.Errorf("after a download with the receipt %s, the code waits = %t", receipt.columns, owed)
+		}
 	}
 }

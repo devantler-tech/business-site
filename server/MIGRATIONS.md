@@ -6,6 +6,10 @@ only on an authorized store through the reviewed deployment job. Agent shell
 access remains read-only against production. The disposable tests described in
 [README.md](README.md#actual-database-tests) require no production access.
 
+Earlier releases used a second store for practice. References to both stores
+below describe those releases. This runtime uses only the portal database.
+Keep the existing migration history, checksums and grants intact.
+
 ## Prerequisites
 
 Use the verified signed immutable application image or its matching runtime
@@ -26,7 +30,7 @@ is the sole membership exception. The effective and session identities must
 match. Existing `portal_` relations in `public` must belong to the current role
 before migration; the same ownership requirement covers `portal_` domains.
 Managed `portal_` functions also belong to the migration role. Completion checks
-the owned membership transition table and the two installed trigger functions,
+the owned membership transition table and the membership and revision author triggers,
 their fixed trusted search paths and complete enabled row-trigger bindings.
 Success additionally requires the complete managed table set
 to exist and belong to that role. A current readable ledger or table grants alone
@@ -1041,3 +1045,530 @@ them for a period. The runtime may only call it. Apply v135 to both stores befor
 The migration adds the picture of a post and a short name for it to the table of posts. Both are empty for the posts that
 are there. The runtime may change both when a customer corrects a post. Apply v136 to both stores before deploying the
 runtime.
+
+## v137 records Stripe refund observations
+
+The operator's payment list uses these observations after a card refund fails. Each observation records the
+current amount returning to the customer and a Stripe failure code for the payment. The runtime can select
+and insert observations. The migration does not backfill events. Apply v137 to both stores before deploying
+the runtime.
+
+## v138 lets a customer end monthly billing before the operator's scheduled date
+
+`portal_earlier_order_ends` records the customer's last month and confirmation alongside the original operator decision.
+The month must be earlier than the one the operator recorded. `portal_earlier_card_cancellations` keeps Stripe's reply
+for that order and subscription. The original decision and Stripe reply stay intact. The runtime may only read and
+append to the two new tables. The outbox can hold a separate confirmation of the earlier end.
+
+Pace funding and work leases use the earlier end, and both records advance the work queue revision. Apply v138 to both
+stores before deploying the runtime. Once a customer chooses an earlier end, use a release that reads it for billing
+and retention, including during recovery.
+
+## v139 records feature requests closed when hosting ends
+
+An automatic closure names the hosting order linked to that feature in the same workspace. It records
+no customer or operator decision. Existing closures and runtime permissions stay the same. Apply v139
+to both stores before deploying the retention job. Its first run also closes requests for features that
+nobody started before hosting ended.
+
+## v140 records the code a customer collects
+
+Apply v140 to both stores before deploying the runtime. It adds the work revisions and an omission
+flag to each new handover receipt. Both stay null for older or default-branch-only downloads made
+through the original setting. No receipt is rewritten. The runtime keeps SELECT and INSERT on
+`portal_code_downloads` and gets EXECUTE on `portal_project_collection`. It gains no direct access
+to work events. The migration turns on no feature.
+
+## v141 follows a customer's news to their website
+
+The migration adds the website's own address and the time of the newest post it shows to the table of websites with news,
+and gives the list from v115 room for the email about a post that waits too long. Both columns are empty for the websites
+that are there. The runtime may change both. Apply v141 to both stores before deploying the runtime.
+
+## v142 tells the operator about an agreed delivery date
+
+The migration gives the list from v115 room for two emails: one when an agreed delivery date is close and one when it has
+passed. Nothing is backfilled, but a date that passed less than two weeks ago is announced once. The runtime's permissions
+don't change. Apply v142 to both stores before deploying the runtime.
+
+## v143 checks a hosted website
+
+`portal_hosted_websites` keeps the public address the operator recorded, the last check and when a run of failures
+began. It keeps no page content. An address correction starts a new check history. The incident number continues so
+`portal_operator_mails` can hold one alert and one recovery email per incident. Both go with the request.
+
+The runtime may read and add rows and update the address, revision, check result, times and incident state. It cannot
+move a row to another project or workspace or delete it. No address is filled in for existing projects. Apply the
+migration to both stores before deploying the runtime.
+
+## v144 stores the weekly opening hours
+
+Two nullable columns on the existing website news record hold the schedule and its
+revision. Existing sites start without a schedule. The runtime can change these two
+columns after a customer saves the form. Apply v144 to both stores before deploying the
+runtime.
+
+## v145 records a hosted project's content inventory
+
+Apply v145 to both stores before deploying the runtime. It records the operator's answer as an
+append-only revision for an existing hosting entitlement. The runtime can insert revisions and call
+the operator-scoped read function. It gets no direct read, update or deletion grant on the inventory
+table. If the entitlement is removed, its inventory is removed with it. The migration turns on no
+feature.
+
+## v146 records the code a customer is owed
+
+`portal_code_snapshots` keeps the revisions a customer can collect after paid work stopped, one row per stop. It
+holds revision numbers, a fixed word for the purpose of each change and what they belong to, but no code, names or
+messages. The rows go with the request. The runtime may read and add rows, but not change or delete them. Nothing
+is filled in by the migration, and it turns on no feature. Apply v146 to both stores before deploying the runtime.
+
+## v147 queues the email about code to collect
+
+`portal_code_mails` holds one row per project and stop: the last day to collect, the state of the email and when to try
+again. It holds no address and no text. The rows go with the request. The runtime may read, add and update rows, but not
+delete them. The migration sends nothing, and no email is queued while `portal-project-snapshot` is off. Apply v147 to
+both stores before deploying the runtime.
+
+## v148 stores a draft of the website text
+
+Apply v148 to both stores before deploying the runtime. An existing order starts
+with no draft. The runtime may read the draft, insert it and replace its text and
+revision. It cannot change which order owns it or delete it. A withdrawal removes
+the draft in the same transaction. The retention job removes drafts 30 days
+after a completed delivery. Removing an order also removes its draft.
+
+## v149 keeps days with other opening hours
+
+`portal_news_sites.other_days` holds the days on which a website's customer has other hours than usual, each with its
+date, its periods and the reason in the website's languages. It is empty until a customer saves the first one. The
+runtime may read and update it. Nothing is filled in by the migration, and `portal-opening-hours` still decides if the
+page is there. Apply v149 to both stores before deploying the runtime.
+
+## v150 records that a customer finished sending materials
+
+`portal_website_materials_completions` starts empty. The runtime can select records
+and insert an order reference. PostgreSQL supplies the confirmation time. The
+existing operator mail queue accepts one confirmation notice per request. The
+customer's confirmation writes both records in the same transaction. The
+migration sends no mail and turns on no feature. Apply v150 to both stores before
+deploying the runtime.
+
+## v151 stores one private logo with the website materials
+
+`portal_website_materials.logo` starts empty. It holds a normalized PNG up to
+512 KiB. The web role can replace it alongside the other materials fields. The
+existing withdrawal, delivery retention and order deletion remove the same
+materials row, including its logo. The migration turns on no feature. Apply
+v151 to both stores before deploying the runtime.
+
+## v152 stores the photos for a website
+
+`portal_website_photos` starts empty. Each row holds one photo as a new JPEG up
+to 1 MiB, and a description of up to 150 characters. It belongs to the order's
+website materials, so a withdrawal, the delivery retention and the removal of
+the order also remove its photos. The runtime may add, replace and delete
+photos. It cannot move one to another order or choose when it was added. The
+migration turns on no feature. Apply v152 to both stores before deploying the
+runtime.
+
+## v153 records the operator's approved domain for a hosted project
+
+`portal_hosted_domains` stores one domain per request and binds it to the request's workspace.
+The application converts international names to their ASCII encoding before storing them.
+The database requires lowercase ASCII hostname syntax and limits the value to 253 bytes. Existing projects
+start without an approved domain. The runtime can read and insert these rows and update
+only the `domain` column. Removing the request also removes the approved domain in the same
+transaction. Apply v153 to both stores before deploying the runtime.
+
+## v154 keeps the latest name and address of a registered application
+
+`portal_application_details` holds the title and description shown next to a company project. The runtime can
+read them. A scoped database function updates them after checking that the same repository originally registered
+the project and no one has changed the request, offer or repository. Existing registrations keep their original
+details until the file changes. Removing the request also removes its details. Apply v154 to both stores before
+deploying the runtime.
+
+## v155 lets the offer cover the whole project
+
+Apply v155 to the live and practice stores before deploying the runtime. An
+optional column on each work approval binds it to the person who shared the
+exact offer. Only a paid order with that binding can use a project approval
+without a deadline. The original 168-hour dates stay in place for older
+readers and all manual decisions. No existing decision changes.
+
+The queue and project status functions keep their signatures, owners and
+grants. There are no new runtime permissions or switches. After the first
+project approval, use a release that understands it for recovery.
+
+## v156 records a review before a fault or feature can start
+
+Apply v156 to both the live and practice stores before deploying the runtime.
+The migration extends the existing event and lease records. Old rows keep
+their class and authority. The new columns record independent reviews, failed
+attempts, customer replies and the exact hosting period of a reported fault.
+Existing queue revision triggers and request deletion cover these records.
+
+The web role gains execution of five owner-controlled functions to read one
+request, record a review, list stops, answer one and read customer replies.
+The four agreement and coverage helpers are owner-only. Use the runtime grant
+job and startup checks together. No direct event or lease grants are needed.
+Recovery after the first review requires a version that understands the new
+events and lease bindings. No setting is enabled by the migration.
+
+## v157 verifies a work delivery
+
+The prefix now includes v153 through v156. The release job checks that this
+step is v157. Keep the original checksums for all earlier steps.
+
+Apply to both live and practice stores before rollout. Existing events have no
+release transaction stamp and cannot be promoted. New checks and customer
+responses follow their work events on deletion. The web role can execute
+`portal_apply_delivery`, `portal_delivery_history` and `portal_answer_delivery`.
+The owner-only overload of `portal_record_work_event` keeps the event
+writer, slot and latest-event check common to all transitions. Only the
+owner functions access the two new ledgers. The runtime can select,
+insert and update the separate work notice queue. It stores no recipient,
+summary or website address. No earlier work queues a message.
+
+A rollback closes the delivery gate. Preserve checks, answers and work events.
+Old readers do not know that a finished Pace feature can free a place. Keep
+the queue off on older runtimes until open features have been reconciled.
+
+## v158 records questions on a lease
+
+Apply to the live and practice stores after v157 and before the runtime.
+The three empty tables for drafts, reviews and replies follow the lease and
+work events on deletion. They contain private text. The runtime has no direct
+table access. It can execute `portal_ask_work`, `portal_pending_question`,
+`portal_review_question`, `portal_question_history` and `portal_answer_question`.
+Only owner routines can invoke the new overload of
+`portal_release_work_checked` to validate a draft or make a checked hold.
+The web signature stays the same. Notices reuse the v157 queue.
+
+Turning questions off hides the conversation and stops new emails. Reconcile
+existing holds from the operator view before rolling back. Keep the records.
+
+## v159 reserves an order while its card payment pages are prepared
+
+Apply v159 to the live and practice stores before deploying the runtime.
+`portal_card_checkout_preparations` starts empty. It stores one temporary
+reservation per order, so a customer request and a recovery worker can share
+the same saved checkout pages. Reservations expire if a process stops. The
+web role can read, insert and update them. No payment is started by the
+migration.
+
+## v160 adds project activity and pauses
+
+Apply v160 to both stores after v159 and before deploying the runtime.
+The web role may execute four functions to read activity, list or change
+pauses as the maintainer and check a customer's own hold. It gets no direct
+access to `portal_work_pauses`. Project and customer records leave with
+the workspace's requests. A global pause belongs to no customer.
+
+A pause releases the matching lease under the queue lock and advances the
+queue revision. It leaves the v158 candidate reader and the seven day
+wait clock unchanged. A worker needs a new lease after a pause. Continuing never
+restores a lease or settles a review, delivery or customer question.
+
+## v161 groups operator email
+
+Apply v161 to both stores after v160. It adds a batch date to
+`portal_operator_mails` and creates `portal_agent_mails`. The runtime gets
+SELECT, INSERT and UPDATE on the new queue and may call the notice reader.
+Neither migration enables a setting or sends an email. Keep the migration
+grants and startup checks together. Use a release that understands active
+pauses and pending batches for recovery.
+
+## v162 records whether a customer's domain reaches us
+
+Apply v162 after v161 and before deploying the runtime. `portal_hosted_domains` gets the time of the
+latest check and one state for each name, with and without `www`. Existing domains start unchecked.
+The runtime may update these three columns beside `domain`. An older release ignores them, so it can
+run again without a change to the store.
+
+## v163 emails the customer when their domain works
+
+Apply v163 after v162 and before deploying the runtime. Each saved domain gets a revision, and
+`portal_progress_mails` accepts one more kind of email, `domain-works`, with a negative event. Existing
+rows keep their event and kind. An older release has no text for that kind, so let its queued rows be
+sent or mark them `declined` before going back to one.
+
+## v164 separates closing from ending service
+
+Apply after v163 on the portal database. Run the normal grant and runtime role
+checks before starting the portal. The project and workspace archives
+start empty. Their dates do not start retention or end access. An operator
+can reopen a project without changing its order or a customer cancellation.
+An unordered project also uses the existing request closure under the same
+lock as a new order.
+
+The invoice check fills `portal_order_charges.void_at` after a credit note
+or an unsent draft on a withdrawn order. A replacement invoice clears it.
+The company checkout records the earliest confirmed subscription end in
+`cancel_at`. An earlier sandbox subscription without a recorded end needs
+confirmation through the existing end or withdrawal retry before deletion.
+Never infer a confirmed cancellation from the last billed month alone.
+
+`portal_confirm_company_end` records a confirmed end without changing
+the web role's writable columns. `portal_lock_workspace_projects` and
+`portal_lock_project_workspace` lock projects before workspace changes.
+The same migration updates hosting, maintenance, purge and lease functions
+in place.
+
+If the job fails, correct the cause and repeat it. To roll the application
+back to v163, drain the new processes and deploy the previous runtime without running its
+migration job. Verify startup and grants before restoring traffic. Older
+readers ignore archives and cannot record new sandbox end confirmations.
+Keep the schema, grants, audit records and ledger intact.
+
+The web role can read both archives. It can execute
+`portal_project_close_reason`, `portal_archive_project` and
+`portal_archive_workspace`. The owner alone calls `portal_cleanup_operator`.
+An upgrade must keep earlier checksums. Before rolling back, reopen any
+projects or customers that still need attention. Retain the audit log.
+
+## v165 deletes a closed project after confirmation
+
+Apply after v164. There is no data rewrite. Verify the migration owner and
+runtime grants on the portal database. The web role calls `portal_project_delete_preview`
+for a read-only review. The write path calls `portal_project_delete_state`
+and `portal_delete_project` under lock. Only the owner can inspect the inventory, snapshot,
+bookkeeping date and service history directly. No new table grant is needed.
+
+Without the protected deletion journal, the portal checks and commits the
+same transaction. After commit it writes one structured server log entry per
+project. The only data field is the opaque request ID. This also applies when
+deleting a customer. Backups keep a copy for up to 21 days. If an older
+backup is ever restored, delete the project again. Use the IDs in the server
+log to find the affected projects before reopening the portal.
+
+With the journal connected, the portal records an intent before commit and
+confirms it afterwards. A failed intent rolls back the transaction. A missing
+confirmation holds recovery. Run the current recovery reader before opening
+a restored store. Older readers cannot read project records. A rollback must
+keep the recovery reader, log and migration history.
+
+The review date is the earliest date to check retention. The operator action
+never deletes real financial records. The test checkout belongs to the
+company workspace. A project can be deleted there, but not the workspace.
+
+## v166 records edits by the operator
+
+Apply after v165. Retain the old revisions. Each revision has one author.
+Only a call through the owner may set the operator on a revision. The web
+role can read project titles and call `portal_edit_project` and
+`portal_edit_workspace`. Both the job and the serving runtime check that
+`portal_revision_author` runs before each insert. Verify the runtime grants
+and removal inventory on the portal database before taking traffic.
+
+Titles after acceptance belong to the display history. They do not update
+agreements. A rollback must keep this history, the new author check and
+the removal inventory. Older readers cannot show every edit. Reconcile
+pending proposals and keep the new recovery reader in use. A failed
+migration or grant rolls back in the same transaction. Correct the failure
+and rerun the job. After commit, roll back only to a compatible application
+that reads both kinds of authors and preserves project titles. Keep the
+ledger and grants intact. Do not remove columns or replay an older schema.
+
+## v167 totals completed operator waits for one order
+
+Apply after v166 on the portal database. The web role can execute
+`portal_operator_request_wait_minutes` with the exact order, request, workspace
+and current operator membership. The owner-only interval reader also feeds
+the existing monthly report, which keeps its signature and grants. There are
+no new table grants or stored values. Run the normal runtime role check
+before taking traffic. An older runtime can still read the monthly report.
+
+## v168 lets a customer read their project's content inventory
+
+Apply after v167 on the portal database. The web role can execute
+`portal_customer_project_content` with the exact request, workspace and
+current client membership. It returns the latest answer from v145 and
+nothing for another workspace. There is no data rewrite, new table grant or
+stored value. Run the normal runtime role check before taking traffic. An
+older runtime does not call it.
+
+## v169 records Pace suggestions
+
+Apply v169 after v168 on the portal database. Keep all earlier
+checksums unchanged. Update the migration command and runtime grants together.
+
+The empty `portal_suggestion_events` history follows the project and feature
+when either is removed. A suggestion needs a project order. An unordered
+project has no suggestion rows. The runtime can select and insert. It can execute
+`portal_suggestion_paid`, `portal_suggestion_enabled`, `portal_suggestion_window`,
+`portal_suggestion_pause` and `portal_suggestion_notice_current`. Only the owner
+runs the funding helper. The runtime has no access to the pause table.
+A pause stops discovery and publication. After a restart, skip notices and
+reminders that were due before work resumed. A later reminder stays on time.
+A preview uses the existing checked release. The worker must still hold the
+same repository, payer, tier and billing month.
+The queue revision now tracks handoffs, delivery checks and answers as well as
+suggestion events and archived projects and customers. The project deletion
+check counts suggestion events as work. A build, a preview and an accepted
+change block closing and deletion until the work or the hosting ends. Closing a project or
+archiving its workspace records a stop. Reopening restores no permission.
+Only the owner calls the new closure helpers. Close a linked repair when
+it is finished. A separate
+maintenance task still leaves its parent project alone.
+The mail queue accepts a suggestion notice. Existing leases, grants for
+review and payment records stay in place. Rerun the grant job. Check that
+startup refuses a missing grant, update access or direct funding access.
+
+Leave the switch off. Before returning to an older runtime, stop the queue
+and reconcile open suggestions. Keep the history. An older reader cannot
+distinguish a suggestion from an ordinary request.
+
+## v170 records advance approval and undo
+
+Apply after v169 on the portal database. Verify the migration owner and
+runtime grants before starting the runtime. Existing suggestions keep asking first.
+The new fields store the wording, language and membership for consent.
+An automatic publication links to that consent. An undo links one published
+work event to one new request. The deletion check includes this request.
+The mail outbox accepts an automatic notice.
+
+Grant the runtime execute on `portal_automatic_consent` and
+`portal_automatic_allowed`. Keep the same read and insert access on events.
+Keep the switch off. Drain live notices and check open undo requests before
+returning to older code. Keep all records and deployed checksums.
+
+## v171 reads the choices for company applications
+
+Apply after v170 on the portal database. The new
+columns on suggestion events are empty for all prior records. An application
+gets a time allowance only through a company order and its registration.
+An operator grant and a client membership must still be current. The new
+calculation leaves all payments and existing orders unchanged.
+
+Give the runtime execute on `portal_suggestion_registration`. Keep
+`portal_application_budget` private to the owner. Rerun the grant job. Check
+both the missing grant and an extra grant before starting the runtime.
+The earlier grants on funding, review and leases stay in place. Only the
+queue and work facts choose company funding for a suggestion. The ordinary
+Pace funding query still runs with the rights of the web login.
+Keep the switch off. Before returning to older code stop taking new work
+and check open company suggestions. Keep all events and checksums.
+
+## v172 lets the operator clear away tests
+
+Apply after v171 on the portal database. It adds two private helpers and
+replaces four routines. No table, column or row changes. A company test
+order no longer needs an end date before closing. Unfinished work holds a
+project only when money was paid for it. A closed project can be deleted
+once nothing was paid, nothing is owed, no website is hosted and no agent
+works on it. Paid projects keep their bookkeeping period.
+
+`portal_project_paid` and `portal_order_owed` stay private to the owner. The
+runtime grants are unchanged. Rerun the grant job and check that startup
+refuses an extra grant. An older runtime can use the new routines. Its page
+then shows a general reason for a project that is shared or paused.
+
+## v173 counts completed technical holds in the delivery report
+
+Apply after v172 on the portal database. The monthly report counts recorded
+technical holds that ended in the selected Copenhagen month. The new reader
+returns totals for the selected workspace and a current operator membership.
+It shares the interval calculation with operator waits. No stored records or
+table grants change.
+
+Run the grant job and the normal runtime role check before taking traffic.
+The runtime can execute `portal_technical_hold_timing`. The interval reader
+`portal_completed_work_holds` stays owner-only. An older runtime can still
+read operator waits through the existing functions.
+
+## v174 keeps a new customer's answer to "Who are you?"
+
+Apply after v173 on the portal database and before deploying the runtime.
+`portal_customer_introductions` starts empty. A row holds what one new customer
+answered with the first request: private or company, name, company, CVR number,
+website and one sentence about what they do. The runtime may read and add rows. It
+cannot change or delete them, and it cannot choose the date. Removing the workspace
+also removes its row, both for an early deletion and at the end of the retention
+time. The migration asks nobody anything: the question follows
+`portal-customer-introduction`, which is off. Rerun the grant job, and check that
+startup refuses a missing grant and an extra one. An older runtime ignores the table.
+
+## v175 allows the email about a declined project
+
+Apply after v174 on the portal database and before deploying the runtime.
+`portal_progress_mails` also accepts the kind `project-declined`, with one fixed event far below
+the revision of any domain, so a project has at most one. No row is changed and no grant is new.
+Nothing queues the email until `portal-customer-introduction` is on. An older runtime never
+reads the new kind.
+
+## v176 stores which repository a customer has connected
+
+Apply after v175 on the portal database and before deploying the runtime.
+`portal_repository_connections` starts empty. A row holds GitHub's numbers for the App, the
+installation, the owner and the repository, with the customer's workspace. A repository belongs to
+one workspace at a time. The runtime may read, add and delete rows. It cannot change one, and it
+cannot choose the date. Removing the workspace also removes its rows.
+
+`portal_repository_messages` holds the number of each handled message from GitHub for 30 days, so
+that a repeated one does nothing. Rerun the grant job, and check that startup refuses a missing grant
+and an extra one. Nothing uses either table yet, and an older runtime ignores them.
+
+## v177 stores an optional reason with a declined offer
+
+Apply after v176 on the portal database. Existing declines and inserts from an
+older runtime leave `portal_proposal_declines.reason` empty. The column accepts
+one of five reason codes. Deleting a decline also removes its reason. The
+runtime keeps its existing SELECT and INSERT access. Retain the column and the
+migration ledger when returning to an older runtime.
+
+## v178 records warning and confirmation emails for expiring sign-ins
+
+Apply after v177 and rerun the grant job before deploying the portal. Both tables
+start empty. The runtime can read, insert and update their delivery state. Verify
+that the runtime role check rejects missing access and deletion rights.
+
+`portal_account_expiry_warnings` follows the exact membership closure and goes
+away with it. It binds the scheduled date to a fingerprint of the original
+provider account and verified email. `portal_account_expiry_receipts` follows
+the removal request so that the worker can finish after the account disappears.
+It clears the recipient when the relay accepts the confirmation. The migration
+itself sends no email and removes no account. Keep both tables and the ledger
+on rollback. See [automatic expiry](CUSTOMER-IDENTITY.md#automatic-expiry-of-former-customers-sign-ins).
+
+## v179 keeps what the operator approved to check at delivery
+
+Apply after v178 and rerun the grant job before deploying the portal.
+`portal_work_approvals.approved_delivery` is empty for every existing approval and stays empty for an
+ordinary one. `portal_approved_delivery_record` returns it only for the worker's current lease, and only
+the runtime may call the function. An older runtime ignores both. Keep the column, the function and the
+ledger on rollback.
+
+## v180 records daily repository checks
+
+Apply after v179 and before deploying the repository worker. The new
+`portal_repository_check_days` table starts empty. Rerun the grant job. The
+runtime may read and add an App ID, and the database assigns the UTC day. The
+runtime cannot change, delete or backdate an attempt. Startup checks that these
+grants are present and that the runtime has no wider access. Older runtimes
+ignore the table.
+
+## v181 keeps the category of a retryable invoice email failure
+
+Apply after v180 and before deploying the portal. The new
+`portal_invoice_mails.last_failure` column starts empty for existing rows
+and for invoices queued by an older runtime. The mail worker saves a fixed
+category when it schedules another attempt. The status check can read it on
+any replica. Keep the column and the ledger on rollback. Runtime grants are
+unchanged.
+
+## v182 totals completed technical holds for one order
+
+`portal_technical_hold_request_minutes` totals completed recorded technical holds
+for the selected order, request and workspace. It uses the interval rules from
+v173 and requires a current operator membership. The interval helper remains
+private to the database routines. An order without a completed hold has no total.
+
+## v183 counts failed invoice PDF downloads separately
+
+Apply before deploying the portal. The `portal_invoice_mails.pdf_failed_attempts`
+column starts at zero for existing invoices because their retry counts combine
+multiple kinds of failure. A successful PDF download clears this counter. The
+existing retry schedule still uses the total failures. Runtime grants are
+unchanged. Keep the column and the ledger on rollback.

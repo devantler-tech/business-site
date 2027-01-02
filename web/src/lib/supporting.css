@@ -1,0 +1,57 @@
+/* Rules every page shares, so that large text, narrow windows and the keyboard lose nothing. */
+body {
+  overflow-wrap: anywhere;
+}
+
+.business-header {
+  reading-flow: flex-visual;
+}
+
+.business-header nav,
+.controls {
+  flex-wrap: wrap;
+}
+
+.languages a {
+  min-width: 24px;
+  justify-content: center;
+}
+
+.business-header nav a {
+  white-space: normal;
+  min-width: 24px;
+}
+
+main.container :is(.wayfinding, .contents, .browse, .sl-blog-tags-list) a {
+  display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.business-header nav [aria-current] {
+  text-decoration: underline;
+}
+
+.controls,
+[data-business-footer] > div {
+  max-width: 100%;
+}
+
+.skip {
+  max-width: calc(100% - 2rem);
+}
+
+/* Keep the question scrollable and leave the other half of the screen for keyboard focus. */
+[data-statistics-consent="banner"] {
+  max-height: 45dvh;
+  overflow-y: auto;
+}
+
+html:has([data-statistics-consent="banner"]:not([hidden])) {
+  scroll-padding-bottom: 50dvh;
+}
+
+/* Add hit area without turning links inside a sentence into separate boxes. */
+:where(main.container p, main.container li) > :where(a:only-child) {
+  padding-block: max(0px, 12px - 0.5em);
+}

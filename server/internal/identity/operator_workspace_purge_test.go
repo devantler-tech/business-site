@@ -61,13 +61,15 @@ func TestOperatorFindsOlderClosedWorkspaces(t *testing.T) {
 
 func TestOperatorPermanentlyDeletesExactClosedWorkspace(t *testing.T) {
 	b := operatorWithWorkspaceCustomer(t)
+	triageFlags(t, b, true, true, true)
 	ctx := t.Context()
 	db := migrationDB(t)
 	if _, err := db.Exec(ctx, `INSERT INTO portal_workspaces(id) VALUES('closed-sibling');
  INSERT INTO portal_workspace_settings(workspace_id,display_name,closed_at)
  VALUES('closed-sibling','North Lab','2026-11-30 10:00:00+01');
  INSERT INTO portal_requests(id,client_id,submission_key,product,title,brief)
- VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace','AAAAAAAAAAAAAAAAAAAAAAAAAA','other','Fictional app','Fictional');
+ VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace','AAAAAAAAAAAAAAAAAAAAAAAAAA','other','Fictional app','Fictional'),
+       ('BBBBBBBBBBBBBBBBBBBBBBBBBB','closed-sibling','BBBBBBBBBBBBBBBBBBBBBBBBBB','other','Fictional sibling app','Fictional');
  INSERT INTO portal_asked_kinds(id,client_id,kind) VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace','phone-app');
  INSERT INTO portal_project_progress(request_id,client_id,revision,submission_key,stage,operator_issuer,operator_subject)
  VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace',1,'AAAAAAAAAAAAAAAAAAAAAAAAAA','ready-for-review','fixture','operator');
@@ -75,6 +77,11 @@ func TestOperatorPermanentlyDeletesExactClosedWorkspace(t *testing.T) {
  VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace',1,0,'change','Fictional answer');
  INSERT INTO portal_news_sites(request_id,client_id,address,languages)
  VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace','AAAAAAAAAAAAAAAAAAAAAAAAAA','da');
+ INSERT INTO portal_hosted_websites(request_id,client_id,address)
+ VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace','https://fictional.example.invalid');
+ INSERT INTO portal_hosted_domains(request_id,client_id,domain)
+ VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace','fictional.example.invalid'),
+       ('BBBBBBBBBBBBBBBBBBBBBBBBBB','closed-sibling','sibling.example.invalid');
  INSERT INTO portal_news_posts(request_id,client_id,post,submission_key,version,day,texts)
  VALUES('AAAAAAAAAAAAAAAAAAAAAAAAAA','fixture-workspace','fictional','AAAAAAAAAAAAAAAAAAAAAAAAAA','AAAAAAAAAAAAAAAAAAAAAAAAAA','2026-01-05','{}')`); err != nil {
 		t.Fatal(err)
@@ -104,6 +111,7 @@ func TestOperatorPermanentlyDeletesExactClosedWorkspace(t *testing.T) {
 	path := "/portal/operator/customers/purge?lang=en"
 	form := url.Values{"workspace": {"fixture-workspace"}, "closed": {closed}, "confirm": {"fixture-workspace"},
 		"reason": {"request"}, "csrf_token": {token}}
+	form.Set("projects", workNativeForm(t, mustPage(t, b, confirmPath), "purge[?]lang=en").Get("projects"))
 	for field, bad := range map[string]string{"closed": "2020-01-01T00:00:00Z", "confirm": "other", "reason": "other"} {
 		valid := form.Get(field)
 		form.Set(field, bad)
@@ -126,8 +134,11 @@ func TestOperatorPermanentlyDeletesExactClosedWorkspace(t *testing.T) {
  AND NOT EXISTS (SELECT 1 FROM portal_invitations WHERE client_id='fixture-workspace')
  AND NOT EXISTS (SELECT 1 FROM portal_asked_kinds)
  AND NOT EXISTS (SELECT 1 FROM portal_project_progress_answers)
+ AND NOT EXISTS (SELECT 1 FROM portal_hosted_websites)
+ AND NOT EXISTS (SELECT 1 FROM portal_hosted_domains WHERE client_id='fixture-workspace')
  AND NOT EXISTS (SELECT 1 FROM portal_news_sites) AND NOT EXISTS (SELECT 1 FROM portal_news_posts),
- EXISTS (SELECT 1 FROM portal_workspaces WHERE id='closed-sibling'),
+ EXISTS (SELECT 1 FROM portal_workspaces WHERE id='closed-sibling')
+ AND EXISTS (SELECT 1 FROM portal_hosted_domains WHERE client_id='closed-sibling'),
  EXISTS (SELECT 1 FROM portal_customer_account_closures c JOIN portal_membership_transitions h
  ON h.incarnation=c.membership_event WHERE h.client_id='fixture-workspace'),
  EXISTS (SELECT 1 FROM portal_operator_audit WHERE action='workspaces.purge-request'

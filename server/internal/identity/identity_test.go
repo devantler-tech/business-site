@@ -117,9 +117,75 @@ func TestBrokerRejectsInvalidProofs(t *testing.T) {
 	}
 }
 
-// migrationDB requires the explicit disposable database and migration role,
+// The serial reset path owns this pool. Tests never receive a connection
+// from it, even when they exercise the migrator or change permissions.
+var resetPool *pgxpool.Pool
+
+func TestMain(m *testing.M) {
+	m.Run()
+	if resetPool != nil {
+		resetPool.Close()
+	}
+}
+
+var fixtureChecksums = sync.OnceValue(func() []string {
+	var checksums []string
+	for _, migration := range orderedMigrations() {
+		checksums = append(checksums, migrationChecksum(migration))
+	}
+	return checksums
+})
+
+// Check the entire ledger under the same lock as Migrate. A newer version
+// is an error here, even though a rolling deployment can serve it.
+func fixtureSchemaCurrent(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
+	var current bool
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT to_regclass('portal_schema_version') IS NOT NULL
+ FROM pg_advisory_xact_lock(1869820517)`).Scan(&exists); err != nil || !exists {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT coalesce(
+ array_agg(version ORDER BY version) = ARRAY(SELECT generate_series(1,cardinality($1::text[])))
+ AND array_agg(checksum ORDER BY version) = $1::text[], false)
+ FROM portal_schema_version`, fixtureChecksums()).Scan(&current)
+	})
+	return current, err
+}
+
+// Always run the real migrations on first use and after a fixture rewind.
+func fixtureMigrator(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	ctx := context.Background()
+	cfg := migrationConfig(t)
+	if resetPool != nil && resetPool.Config().ConnString() == cfg.ConnString() {
+		current, err := fixtureSchemaCurrent(ctx, resetPool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if current {
+			return resetPool
+		}
+	} else {
+		if resetPool != nil {
+			resetPool.Close()
+		}
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resetPool = pool
+	}
+	if err := Migrate(ctx, resetPool); err != nil {
+		t.Fatalf("migrate actual PostgreSQL: %v", err)
+	}
+	return resetPool
+}
+
+// migrationConfig requires the explicit disposable database and migration role,
 // rejecting an absent or differently scoped connection before schema changes.
-func migrationDB(t testing.TB) *pgxpool.Pool {
+func migrationConfig(t testing.TB) *pgxpool.Config {
 	t.Helper()
 	dsn := os.Getenv("PORTAL_TEST_MIGRATION_DATABASE_URL")
 	if dsn == "" {
@@ -129,6 +195,12 @@ func migrationDB(t testing.TB) *pgxpool.Pool {
 	if err != nil || cfg.ConnConfig.Database != "portal_identity_test" || cfg.ConnConfig.User != "portal_migrator" {
 		t.Fatal("refusing to migrate a non-fixture database/role")
 	}
+	return cfg
+}
+
+func migrationDB(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	cfg := migrationConfig(t)
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -149,15 +221,13 @@ func fixtureDB(t testing.TB) *pgxpool.Pool {
 	if err != nil || cfg.ConnConfig.Database != "portal_identity_test" || cfg.ConnConfig.User != "portal_runtime" {
 		t.Fatal("refusing to test against a non-fixture database/role")
 	}
+	cfg.ConnConfig.RuntimeParams["jit"] = "off" // As in the deployed portal.
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	migrator := migrationDB(t)
-	if err = Migrate(context.Background(), migrator); err != nil {
-		t.Fatalf("migrate actual PostgreSQL: %v", err)
-	}
+	migrator := fixtureMigrator(t)
 	// Reset the same grants and rows in one durable transaction. Ordered row
 	// deletion avoids recreating twenty-two table files on every serial fixture;
 	// membership deletion must record its event before history is cleared.
@@ -166,16 +236,30 @@ func fixtureDB(t testing.TB) *pgxpool.Pool {
 GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON portal_login_attempts, portal_invitations, portal_memberships, portal_sessions, portal_contacts TO portal_runtime;
 GRANT SELECT,INSERT,TRUNCATE ON portal_requests,portal_proposals,portal_proposal_visibility,portal_proposal_acceptances,portal_invoices,portal_credit_transfers,portal_credit_revisions TO portal_runtime;
 GRANT SELECT,INSERT ON portal_proposal_declines TO portal_runtime;
+GRANT SELECT,INSERT ON portal_earlier_order_ends,portal_earlier_card_cancellations TO portal_runtime;
 GRANT SELECT,INSERT ON portal_request_revisions,portal_agent_offer_drafts,portal_project_progress,portal_project_progress_notes,portal_project_progress_answers TO portal_runtime;
 GRANT SELECT ON portal_project_handoffs TO portal_runtime;
 GRANT SELECT ON portal_project_feedback TO portal_runtime;
-GRANT SELECT,INSERT ON portal_feedback_follow_ups,portal_code_downloads,portal_work_targets TO portal_runtime;
+GRANT SELECT,INSERT ON portal_feedback_follow_ups,portal_code_downloads,portal_code_snapshots,portal_work_targets TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_code(text,text,text,text,uuid) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_project_collection(text,text,text,text,uuid,boolean) TO portal_runtime;
+GRANT INSERT ON portal_project_content_inventory TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+customerProjectContentFunction+` TO portal_runtime;
 GRANT SELECT,INSERT ON portal_review_invitation_opt_outs TO portal_runtime;
 GRANT SELECT,INSERT ON portal_issue_reports TO portal_runtime;
 GRANT SELECT,INSERT,DELETE ON portal_returned_emails,portal_asked_kinds TO portal_runtime;
 GRANT SELECT,INSERT,DELETE,UPDATE(day,texts,version,saved_at,picture,picture_name) ON portal_news_posts TO portal_runtime;
-GRANT SELECT,INSERT,UPDATE(languages) ON portal_news_sites TO portal_runtime;
+GRANT SELECT,INSERT,UPDATE(languages,website,shown_at,weekly_hours,hours_revision,other_days) ON portal_news_sites TO portal_runtime;
+GRANT SELECT,INSERT,UPDATE(revision,business,services,contact,other,logo) ON portal_website_materials TO portal_runtime;
+GRANT SELECT,DELETE,INSERT(id,order_id,photo,description),UPDATE(photo,description) ON portal_website_photos TO portal_runtime;
+GRANT SELECT,INSERT(order_id) ON portal_website_materials_completions TO portal_runtime;
+REVOKE ALL ON portal_application_details FROM portal_runtime;
+GRANT SELECT ON portal_application_details TO portal_runtime;
+GRANT EXECUTE ON FUNCTION public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text) TO portal_runtime;
+GRANT SELECT,INSERT,UPDATE(address,revision,checked_at,result,failed_since,down,incident) ON portal_hosted_websites TO portal_runtime;
+REVOKE ALL ON portal_hosted_domains FROM portal_runtime;
+GRANT SELECT,INSERT,UPDATE(domain,revision,checked_at,state,www_state) ON portal_hosted_domains TO portal_runtime;
 GRANT SELECT,INSERT,DELETE,UPDATE(code_digest,confirmed_at,state,failed_attempts,retry_at) ON portal_sign_up_requests TO portal_runtime;
 GRANT SELECT,INSERT ON portal_hosting_notice_receipts,portal_hosting_notice_decisions,portal_hosting_notice_outcomes,portal_hosting_notice_statements,portal_hosting_notice_follow_ups TO portal_runtime;
 GRANT UPDATE(attempt_count,last_attempt_at,submission_unconfirmed,sent_at) ON portal_hosting_notice_receipts TO portal_runtime;
@@ -187,9 +271,23 @@ GRANT EXECUTE ON FUNCTION public.portal_review_invitation_candidates(text),publi
 GRANT EXECUTE ON FUNCTION public.portal_project_closeout_candidate(text,text,text,text,uuid),public.portal_project_closeout_note(text,text,text,text,uuid),public.portal_record_project_closeout(text,text,text,text,uuid,bigint,text,text,text,boolean) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_project_queue_status(text,text,text,text,uuid) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION `+paceReviewFunctions+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+requestReviewCalls+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+agentCalls+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+archiveCalls+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+deletionCalls+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+editCalls+` TO portal_runtime;
+GRANT SELECT ON portal_project_titles TO portal_runtime;
+GRANT SELECT ON `+archiveTables+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+suggestionCalls+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+automaticCalls+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+applicationAuthority+` TO portal_runtime;
+GRANT SELECT,INSERT ON portal_suggestion_events TO portal_runtime;
 GRANT EXECUTE ON FUNCTION `+paceReleaseFunctions+` TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_order_work_start(text,text,text,text,text,uuid) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION `+operatorWaitTimingFunction+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+operatorRequestWaitMinutesFunction+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+technicalHoldTimingFunction+` TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+technicalHoldRequestMinutesFunction+` TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text),public.portal_lock_company_workspace() TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE,TRUNCATE ON portal_proposal_reviews TO portal_runtime;
 REVOKE TRUNCATE ON portal_memberships FROM portal_runtime;
@@ -203,8 +301,9 @@ GRANT SELECT,INSERT ON portal_order_mail_retries TO portal_runtime;
 GRANT UPDATE(failed_attempts,retry_at) ON portal_order_mail_retries TO portal_runtime;
 GRANT SELECT,INSERT ON portal_order_pace_choices,portal_card_pace_intents,portal_card_pace_applications,portal_card_pace_reversions,portal_card_pace_reversion_applications TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_pace_pricing(text,text,timestamptz) TO portal_runtime;
-GRANT SELECT,INSERT,UPDATE ON portal_order_charges,portal_card_checkouts,portal_invoice_mails,portal_offer_mails,portal_progress_mails,portal_operator_mails TO portal_runtime;
+GRANT SELECT,INSERT,UPDATE ON portal_order_charges,portal_card_checkouts,portal_card_checkout_preparations,portal_invoice_mails,portal_offer_mails,portal_progress_mails,portal_code_mails,portal_operator_mails,portal_agent_mails TO portal_runtime;
 GRANT SELECT,INSERT ON portal_stripe_events TO portal_runtime;
+GRANT SELECT,INSERT ON portal_card_refund_observations TO portal_runtime;
 GRANT SELECT, INSERT(order_id,purpose,attempt,stripe_key,selection,expected_minor) ON portal_company_stripe_checkout_intents TO portal_runtime;
 GRANT SELECT ON portal_company_stripe_checkouts TO portal_runtime;
 GRANT SELECT ON portal_company_stripe_invoices TO portal_runtime;
@@ -214,10 +313,15 @@ GRANT INSERT(session_id,order_id,purpose,attempt,checkout_url,expires_at,state),
 GRANT SELECT,INSERT ON portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_card_money,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals TO portal_runtime;
 GRANT SELECT,INSERT ON portal_operator_audit,portal_customer_deletions TO portal_runtime;
 GRANT UPDATE(confirmed_at) ON portal_customer_deletions TO portal_runtime;
+GRANT SELECT,INSERT,UPDATE ON portal_account_expiry_warnings,portal_account_expiry_receipts TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspace_invitation_notices,portal_workspace_invitation_deliveries TO portal_runtime;
 GRANT UPDATE(last_attempt_at,attempt_count,submission_unconfirmed,operator_retry) ON portal_workspace_invitation_notices TO portal_runtime;
 GRANT SELECT,INSERT ON portal_workspaces TO portal_runtime;
 GRANT SELECT ON portal_internal_funding_workspaces TO portal_runtime;
+GRANT SELECT,INSERT(client_id,kind,name,company,cvr,website,about) ON portal_customer_introductions TO portal_runtime;
+GRANT SELECT,DELETE,INSERT(repository_id,owner_id,installation_id,app_id,client_id) ON portal_repository_connections TO portal_runtime;
+GRANT SELECT,INSERT(app_id) ON portal_repository_check_days TO portal_runtime;
+GRANT SELECT,DELETE,INSERT(id) ON portal_repository_messages TO portal_runtime;
 GRANT SELECT,INSERT,UPDATE(display_name,closed_at) ON portal_workspace_settings TO portal_runtime;
 GRANT SELECT,INSERT ON portal_service_fulfillments,portal_service_consumers TO portal_runtime;
 GRANT SELECT,INSERT ON portal_appointment_reservations,portal_appointment_revisions,portal_appointment_introductions,portal_appointment_introduction_cancellations,portal_appointment_calendar_intents,portal_appointment_calendar_observations,portal_customer_account_closures,portal_appointment_calendar_attempts,portal_appointment_calendar_removals TO portal_runtime;
@@ -230,6 +334,8 @@ GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_coverage(text,text,text
 GRANT EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_operator_maintenance_authorizations(text,text,text,text,uuid,integer),public.portal_authorize_maintenance(text,text,text,uuid,text,text,integer,text,text),public.portal_revoke_maintenance(text,text,text,uuid,text),public.portal_client_hosting_periods(text,text,text,uuid,integer),public.portal_client_maintenance_authorizations(text,text,text,uuid,integer) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_work_candidates(text[]),public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint),public.portal_renew_work(text,bigint,text,bigint,text,bigint),public.portal_release_work(text,bigint,text,bigint,text,text,text),public.portal_current_work(text),public.portal_work_time(text),public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text) TO portal_runtime;
+GRANT EXECUTE ON FUNCTION `+deliveryCalls+","+questionCalls+","+approvedDeliveryRecordFunction+` TO portal_runtime;
+GRANT SELECT,INSERT,UPDATE ON portal_work_notices TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint) TO portal_runtime;
 GRANT EXECUTE ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) TO portal_runtime;
 REVOKE ALL ON portal_preview_receipts FROM portal_runtime;
@@ -240,6 +346,7 @@ DELETE FROM portal_returned_emails;
 DELETE FROM portal_asked_kinds;
 DELETE FROM portal_news_posts;
 DELETE FROM portal_news_sites;
+DELETE FROM portal_hosted_websites;
 DELETE FROM portal_sign_up_requests;
 DELETE FROM portal_review_invitation_queue;
 DELETE FROM portal_review_invitation_opt_outs;
@@ -254,6 +361,8 @@ DELETE FROM portal_credit_transfers;
 DELETE FROM portal_invoices;
 DELETE FROM portal_card_money;
 DELETE FROM portal_charge_reversals;
+DELETE FROM portal_earlier_card_cancellations;
+DELETE FROM portal_earlier_order_ends;
 DELETE FROM portal_card_cancellations;
 DELETE FROM portal_order_ends;
 DELETE FROM portal_addon_removals;
@@ -267,6 +376,7 @@ DELETE FROM portal_withdrawal_settlements;
 DELETE FROM portal_order_completions;
 DELETE FROM portal_withdrawal_cancellations;
 DELETE FROM portal_order_withdrawals;
+DELETE FROM portal_card_refund_observations;
 DELETE FROM portal_stripe_events;
 DELETE FROM portal_company_stripe_invoices;
 DELETE FROM portal_company_stripe_checkouts;
@@ -275,7 +385,10 @@ DELETE FROM portal_card_checkouts;
 DELETE FROM portal_invoice_mails;
 DELETE FROM portal_offer_mails;
 DELETE FROM portal_progress_mails;
+DELETE FROM portal_code_mails;
 DELETE FROM portal_operator_mails;
+DELETE FROM portal_agent_mails;
+DELETE FROM portal_work_pauses;
 DELETE FROM portal_order_charges;
 DELETE FROM portal_orders;
 DELETE FROM portal_numina_contacts;

@@ -5,7 +5,7 @@ import { parse } from "parse5";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { danishListPaths, listedJournalPaths } from "../../src/data/journal.mjs";
 import { readingPaths } from "../../src/data/journal-reading.mjs";
-import { identityEntries, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased, websiteCheckEntries, websiteCheckReleased, websiteOfferEntries, websiteOfferReleased } from "../src/public-routes.ts";
+import { coachPageEntries, coachPageReleased, hostingOfferEntries, hostingOfferReleased, identityEntries, integrationExampleEntries, integrationExampleReleased, integrationOfferEntries, integrationOfferReleased, processingAgreementEntries, processingAgreementReleased, webAppOfferEntries, webAppOfferReleased, websiteCheckEntries, websiteCheckReleased, websiteOfferEntries, websiteOfferReleased } from "../src/public-routes.ts";
 
 /** Read the complete actual artifact, not a success-shaped subset. @param {string} root @returns {Map<string,Buffer>} */
 export function artifact(root) {
@@ -64,6 +64,23 @@ export function assertDownloads(candidate, baseline) {
   assert.ok(!candidate.has("CNAME") && !candidate.has("publication-source.json"),"Public discovery does not own publisher configuration or receipts");
 }
 
+// cspell:words llms
+/** @param {Map<string,Buffer>} candidate */
+export function assertServiceIndex(candidate) {
+  const text = get(candidate,"llms.txt").toString();
+  assert.match(text,/^# Devantler Tech\n/,"Public discovery service index uses the site name");
+  assert.match(text,/^## English$/m,"Public discovery service index includes the English section");
+  assert.match(text,/^## Dansk$/m,"Public discovery service index includes the Danish section");
+  const included = locations(xml(get(candidate,"sitemap-0.xml")).urlset.url);
+  const expected = [
+    "/", "/websites/", "/web-apps/", "/integrations/",
+    "/da/", "/da/websites/", "/da/web-apps/", "/da/integrations/",
+  ].map(path => origin + path).filter(href => included.includes(href));
+  const actual = [...text.matchAll(/^- \[[^\]\n]+\]\(([^)\n]+)\)$/gm)].map(match => match[1]);
+  assert.deepEqual(actual,expected,"Public discovery service index lists only the admitted home and service pages");
+  for (const href of actual) get(candidate,fileFor(new URL(href).pathname));
+}
+
 /** @param {Map<string,Buffer>} candidate @param {Map<string,Buffer>} baseline */
 export function assertSitemap(candidate, baseline) {
   const index = locations(xml(get(candidate,"sitemap-index.xml")).sitemapindex.sitemap);
@@ -80,13 +97,17 @@ export function assertSitemap(candidate, baseline) {
     ...(process.env.FEATURE_COMPANY_IDENTITY === "true" ? identityEntries : []),
     ...(processingAgreementReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY) ? processingAgreementEntries : []),
     ...(integrationOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_INTEGRATION_OFFER_PAGE) ? integrationOfferEntries : []),
+    ...(integrationExampleReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_INTEGRATION_OFFER_PAGE, process.env.FEATURE_INTEGRATION_EXAMPLE) ? integrationExampleEntries : []),
     ...(webAppOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_WEB_APP_OFFER_PAGE) ? webAppOfferEntries : []),
     ...(websiteOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE) ? websiteOfferEntries : []),
     ...(websiteCheckReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE) ? websiteCheckEntries : []),
+    ...(coachPageReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE, process.env.FEATURE_COACHING_CASE_STUDY) ? coachPageEntries : []),
+    ...(hostingOfferReleased(process.env.FEATURE_COMPANY_IDENTITY, process.env.FEATURE_OFFER_COPY, process.env.FEATURE_WEBSITE_OFFER_PAGE, process.env.FEATURE_HOSTING_OFFER_PAGE) ? hostingOfferEntries : []),
     ...listedJournalPaths(), ...danishListPaths(), ...readingPaths(),
   ].map(path => origin + path);
   assert.ok(expected.length > 10,"Public discovery baseline must contain real route coverage");
-  assert.equal(new Set(actual).size,actual.length,"Public discovery duplicate sitemap entry");
+  const indexed = new Set(actual);
+  assert.equal(indexed.size,actual.length,"Public discovery duplicate sitemap entry");
   assert.deepEqual([...actual].sort(),[...expected].sort(),"Public discovery complete canonical route membership");
   /** @type {Map<string,string>} */
   const described = new Map();
@@ -96,6 +117,11 @@ export function assertSitemap(candidate, baseline) {
     const elements = nodes(get(candidate,fileFor(url.pathname)));
     assert.equal(attr(links(elements,"canonical")[0],"href"),href,"Public discovery destination canonical");
     assert.ok(!meta(elements,"robots").some(value => /\bnoindex\b/i.test(value)),"Public discovery excludes noindex pages");
+    const danish = url.pathname.startsWith("/da/");
+    const translation = danish ? url.pathname.slice("/da".length) : `/da${url.pathname}`;
+    const shareAlternates = elements.filter(node => node.tagName === "meta" && attr(node,"property") === "og:locale:alternate");
+    assert.deepEqual(shareAlternates.map(node => attr(node,"content")), indexed.has(origin+translation) ? [danish ? "en_GB" : "da_DK"] : [],
+      `Public discovery alternate share locale at ${url.pathname}`);
     for (const text of [`title ${titleOf(elements)}`,`description ${meta(elements,"description")[0]}`]) {
       assert.equal(described.get(text),undefined,`Public discovery repeats a ${text} at ${href}`);
       described.set(text,href);
@@ -144,9 +170,47 @@ export function assertSharing(candidate, baseline) {
       assert.ok(cv,"Public discovery CV download stays local");
       assert.ok(cv.attrs.some(item => item.name === "download"),"Public discovery CV retains explicit native download behavior");
     }
-    if (path.includes("projects")) assert.ok(elements.some(node => node.tagName === "a" && attr(node,"href") === "/pdfs/thesis.pdf"),"Public discovery thesis download stays local");
+  }
+}
+
+/** The headings that the pictures show, read from the page they are drawn from. @returns {Record<string,string>} */
+const drawnHeadings = () => {
+  const source = /<script type="application\/json" id="cards">([\s\S]*?)<\/script>/.exec(readFileSync(new URL("../../src/assets/brand/share-card.html",import.meta.url),"utf8"));
+  assert.ok(source,"Public discovery sharing card headings");
+  return JSON.parse(source[1]);
+};
+/** The service whose picture a page shows, for every service page and the pages below one. */
+const servicePages = { "/websites/":"websites", "/websites/coaches-and-therapists/":"websites", "/web-apps/":"web-apps", "/integrations/":"integrations", "/integrations/example/":"integrations" };
+
+/** A shared link to a service shows that service, in words the page itself uses. @param {Map<string,Buffer>} candidate */
+export function assertServiceSharing(candidate) {
+  const headings = drawnHeadings();
+  for (const [path,service] of Object.entries(servicePages)) for (const locale of ["en","da"]) {
+    const localized = locale === "da" ? `/da${path}` : path;
+    const page = candidate.get(fileFor(localized));
+    // The sitemap check decides which pages this build must have.
+    if (!page) continue;
+    const elements = nodes(page);
+    const drawn = headings[`${locale}-${service}`]?.replaceAll("\n"," ");
+    assert.ok(drawn,`Public discovery service picture heading for ${localized}`);
+    if (path === `/${service}/`) {
+      const heading = elements.filter(node => node.tagName === "h1").flatMap(node => node.childNodes).map(node => "value" in node ? node.value : "").join("").trim();
+      assert.equal(drawn,heading,`Public discovery service picture shows the heading of ${localized}`);
+    }
+    const [image,...others] = meta(elements,"og:image");
+    assert.equal(others.length,0,`Public discovery one service picture at ${localized}`);
+    assert.match(image,new RegExp(`^${origin}/_app/immutable/assets/share-${service}-${locale}\\.[A-Za-z0-9_-]+\\.jpeg$`),`Public discovery service picture at ${localized}`);
+    assert.deepEqual(jpegSize(get(candidate,new URL(image).pathname.slice(1))),[1200,630],`Public discovery service picture size at ${localized}`);
+    assert.ok(meta(elements,"og:image:alt")[0]?.includes(`: ${drawn}. `),`Public discovery service picture is described at ${localized}`);
   }
 }
 
 /** Downloads are source-bound; canonical route/locale expectations are independent of adapter output. @param {Map<string,Buffer>} candidate @param {Map<string,Buffer>} baseline */
-export function assertDiscovery(candidate,baseline) { assertDownloads(candidate,baseline); const count=assertSitemap(candidate,baseline); assertSharing(candidate,baseline); return count; }
+export function assertDiscovery(candidate,baseline) {
+  assertDownloads(candidate,baseline);
+  const count = assertSitemap(candidate,baseline);
+  assertServiceIndex(candidate);
+  assertSharing(candidate,baseline);
+  assertServiceSharing(candidate);
+  return count;
+}

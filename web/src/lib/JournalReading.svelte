@@ -5,10 +5,14 @@
   import copyScript from "#lib/journal-copy.js?url";
   import type readings from "virtual:journal-reading";
   import { journalReading } from "../../../src/components/business/journal-config.js";
+  import { hostingCopy, hostingGuides } from "../../../src/components/business/hosting-copy";
   let { data, locale = "en", translated = false }: { data:NonNullable<typeof readings>[number]; locale?:"en"|"da"; translated?:boolean } = $props();
   let t = $derived(journalReading[locale]);
   const frame = getContext<() => BusinessFrame>(businessFrameContext);
   let home = $derived(locale === "da" ? "/da/" : "/");
+  // A post about changing supplier leads to the page about moving what you have, while that page is there.
+  let slug = $derived(data.path.split("/").at(-2));
+  let hosting = $derived(frame().services.includes("hosting") && hostingGuides.some((id) => id === slug) ? hostingCopy[locale] : null);
 </script>
 
 <svelte:head>
@@ -19,12 +23,13 @@
   {#if data.diagramScript}<script type="module" src={data.diagramScript}></script>{/if}
 </svelte:head>
 
-<Shell {locale} {translated} title={data.title} description={data.description} page="journal" journalSlug={data.path.split("/").at(-2)} customSocialMetadata>
+<Shell {locale} {translated} title={data.title} description={data.description} page="journal" journalSlug={slug} customSocialMetadata>
   <main id="main" tabindex="-1" class="reader container">
     <nav class="wayfinding" aria-label={t.navigation}><a href={`${home}blog/`}>{t.articles}</a><a href="/blog/rss.xml">{t.feed}</a></nav>
     <header><h1 id="_top">{data.title}</h1><p>{data.description}</p></header>
     {#if data.headings.length}<details class="contents"><summary>{t.contents}</summary><nav aria-label={t.contents}><ol>{#each data.headings as heading}<li class:subheading={heading.level > 2}><a href={`#${heading.id}`}>{heading.title}</a></li>{/each}</ol></nav></details>{/if}
     <article aria-labelledby="_top"><div class="sl-markdown-content">{@html data.html}</div></article>
+    {#if hosting}<p class="hosting-offer">{hosting.guideText} <a href={`${home}hosting/`}>{hosting.guideLink}</a></p>{/if}
     {#if frame().allOffers}<p class="maker">{t.maker.intro} <a href={`${home}websites/`}>{t.maker.websites}</a>, <a href={`${home}web-apps/`}>{t.maker.webApps}</a> {t.maker.and} <a href={`${home}integrations/`}>{t.maker.integrations}</a> {t.maker.end}</p>{/if}
     <p class="modified">{t.updated} <time datetime={data.modified}>{new Intl.DateTimeFormat(locale, {year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(data.modified))}</time></p>
   </main>
@@ -48,7 +53,8 @@
   article :global(.sl-heading-wrapper) { display:flex; gap:.5rem; align-items:center; margin-top:3rem; }
   article :global(h2) { font-size:clamp(1.7rem,3vw,2.2rem); scroll-margin-top:2rem; }
   article :global(h3) { font-size:1.35rem; scroll-margin-top:2rem; }
-  article :global(.sl-anchor-link) { flex-shrink:0; width:1rem; opacity:.4; }
+  article :global(.sl-anchor-link) { flex-shrink:0; display:grid; place-items:center; min-width:24px; min-height:24px; color:var(--muted); }
+  article :global(.sl-anchor-icon) { display:flex; }
   article :global(.sl-anchor-link svg) { width:1rem; height:1rem; }
   article :global(.sr-only) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
   article :global(.sl-blog-cover) { margin:0 0 1.5rem; }
@@ -68,15 +74,15 @@
   article :global(.diagram-canvas p) { margin:0; line-height:inherit; color:inherit; }
   article :global(.diagram-canvas .mindmap-node .label-container) { fill:var(--paper) !important; stroke:var(--line); }
   article :global(.diagram-canvas .mindmap-node .nodeLabel) { color:var(--ink) !important; }
-  article :global(.reading-diagram pre) { max-width:100%; overflow-x:auto; font-size:.8rem; line-height:1.6; }
+  article :global(.reading-diagram pre) { max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.8rem; line-height:1.6; }
   article :global(.reading-diagram summary) { cursor:pointer; }
-  article :global(.diagram-status:empty) { display:none; }
+  article :global(.diagram-status:empty) { margin:0; }
   article :global(table) { border-collapse:collapse; width:100%; }
   article :global(th),article :global(td) { text-align:left; padding:.65rem; border-bottom:1px solid var(--line); }
   article :global(.expressive-code) { margin-block:1.5rem; min-width:0; }
   article :global(.expressive-code pre) { max-width:100%; overflow-x:auto; }
   article :global(.expressive-code .copy [aria-live]) { position:absolute; right:0; top:100%; padding:.4rem; background:var(--paper); color:var(--ink); font-size:.8rem; width:max-content; max-width:min(18rem,calc(100vw - 3rem)); }
-  article :global(.expressive-code .copy [aria-live]:empty) { display:none; }
+  article :global(.expressive-code .copy [aria-live]:empty) { padding:0; }
   article :global(hr) { margin-block:2rem; border:0; border-top:1px solid var(--line); }
   article :global(blockquote) { margin:1.5rem 0; padding-left:1.25rem; border-left:3px solid var(--line); color:var(--muted); }
   /* Notes: GitHub alerts (> [!NOTE]) and :::note blocks, both compiled by src/data/markdown.mjs. */
@@ -89,6 +95,7 @@
   article :global(.reading-note > :nth-child(2)) { margin-top:0; }
   article :global(.reading-note > :last-child) { margin-bottom:0; }
   article :global(a) { overflow-wrap:anywhere; }
+  .hosting-offer { max-width:76ch; margin:2.5rem auto 0; line-height:1.8; }
   .maker { max-width:76ch; margin:2.5rem auto 0; padding-top:1.5rem; border-top:1px solid var(--line); line-height:1.8; }
   .modified { margin-top:2rem; color:var(--muted); font-size:.85rem; }
   article :global(.sl-blog-tags-list) { display:flex; flex-wrap:wrap; list-style:none; padding:0; gap:.5rem 1rem; }

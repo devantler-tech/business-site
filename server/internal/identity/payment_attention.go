@@ -24,6 +24,7 @@ type paymentAttention struct {
 	Disputed             bool // the customer's bank has a case, which may already return the money
 	Settled              bool // the amount for the work done is recorded, or nothing is owed
 	Withdrawn            *time.Time
+	RefundFailure        string
 }
 
 // Amount is the amount to refund.
@@ -86,11 +87,18 @@ func (a paymentAttention) Overdue() bool {
 	return time.Now().In(copenhagen).Format(time.DateOnly) > a.Deadline()
 }
 
-// returnedCardMoney is what each payment has given back: Stripe reports refunds as a
-// running total, and a lost dispute comes on top.
-const returnedCardMoney = `returned AS (
- SELECT reference,coalesce(max(amount_minor) FILTER (WHERE kind='returned'),0)+coalesce(sum(amount_minor) FILTER (WHERE kind='lost'),0)::bigint AS minor
+// returnedCardMoney prefers the individual refund totals after a reported failure.
+// A lost dispute still comes on top of the refunds.
+const returnedCardMoney = `refunds AS (
+ SELECT DISTINCT ON (reference) reference,amount_minor,failure_reason
+ FROM portal_card_refund_observations ORDER BY reference,seq DESC
+), previous_returns AS (
+ SELECT reference,max(amount_minor) FILTER (WHERE kind='returned') AS refunded,
+  sum(amount_minor) FILTER (WHERE kind='lost')::bigint AS lost
  FROM portal_card_money WHERE kind IN ('returned','lost') GROUP BY reference
+), returned AS (
+ SELECT reference,coalesce(f.amount_minor,p.refunded,0)+coalesce(p.lost,0) AS minor,coalesce(f.failure_reason,'') AS failure_reason
+ FROM previous_returns p FULL JOIN refunds f USING (reference)
 )`
 
 // paymentAttentionRows finds the orders that need the operator. $1 and $2 are the
@@ -103,6 +111,9 @@ const returnedCardMoney = `returned AS (
 //     is returned. A dispute ends neither line before it is lost: an inquiry moves no
 //     money, and a won dispute gives it back.
 //   - subscription: monthly billing has ended here, but Stripe has not confirmed it.
+//   - pace-end: Stripe billed Pace after it ended or after the month of a withdrawal. Only
+//     the excess goes back. The months up to a withdrawal have their own line on the
+//     request, because the customer can owe for work done.
 //
 // The one-row tables are read as subqueries, not joined: they are too small to get
 // statistics, and the planner then expects so many joined rows that PostgreSQL spends
@@ -111,16 +122,17 @@ const paymentAttentionRows = `WITH orders AS (
  SELECT o.id,o.request_id,o.collection,o.early_start_at,o.placed_at,` + requestCurrentTitle + ` AS title,
   (SELECT w.withdrawn_at FROM portal_order_withdrawals w WHERE w.order_id=o.id) AS withdrawn_at,
   (SELECT s.owed_minor FROM portal_withdrawal_settlements s WHERE s.order_id=o.id) AS owed_minor,
-  (SELECT e.last_month FROM portal_order_ends e WHERE e.order_id=o.id) AS last_month,
-  (SELECT e.source FROM portal_order_ends e WHERE e.order_id=o.id) AS source
+  (SELECT e.last_month FROM ` + effectiveOrderEnds + ` e WHERE e.order_id=o.id) AS last_month,
+  (SELECT e.source FROM ` + effectiveOrderEnds + ` e WHERE e.order_id=o.id) AS source
  FROM portal_orders o JOIN portal_requests q ON q.id=o.request_id` + requestLatestRevision + `
  WHERE o.collection IN ('card','invoice') AND NOT o.company_test_checkout AND ($4='' OR o.request_id=$4)
   AND EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=$2 AND m.role='operator' AND NOT m.revoked AND ($3='' OR m.incarnation::text=$3))
 ), ` + returnedCardMoney + `, attention AS (
  SELECT 'refund' AS kind,o.*,''::text AS reference,''::text AS period,p.held-coalesce(o.owed_minor,0) AS minor,'dkk'::text AS currency,p.last>o.withdrawn_at AS after_withdrawal,p.disputed,
-  o.owed_minor IS NOT NULL OR o.early_start_at IS NULL AS settled
+  o.owed_minor IS NOT NULL OR o.early_start_at IS NULL AS settled,coalesce(p.failure_reason,'') AS failure_reason
  FROM orders o CROSS JOIN LATERAL (SELECT sum(c.gross_minor-coalesce(r.minor,0))::bigint AS held,max(c.settled_at) AS last,
-  bool_or(EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period AND v.reason='disputed')) AS disputed
+  bool_or(EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period AND v.reason='disputed')) AS disputed,
+  min(r.failure_reason) FILTER (WHERE r.failure_reason<>'') AS failure_reason
   FROM portal_order_charges c LEFT JOIN returned r ON r.reference=c.provider_ref
   WHERE c.order_id=o.id AND c.state='settled' AND c.gross_minor>coalesce(r.minor,0)
    AND NOT EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period AND v.reason='refunded' AND r.minor IS NULL)) p
@@ -128,17 +140,32 @@ const paymentAttentionRows = `WITH orders AS (
   AND (o.collection='card' OR greatest(p.last,o.withdrawn_at)>now()-interval '60 days')
  UNION ALL
  SELECT 'unfunded',o.*,u.reference,u.period,u.amount_minor-coalesce(r.minor,0),u.currency,false,
-  EXISTS (SELECT 1 FROM portal_card_money d WHERE d.reference=u.reference AND d.dispute<>''),false
+  EXISTS (SELECT 1 FROM portal_card_money d WHERE d.reference=u.reference AND d.dispute<>''),false,coalesce(r.failure_reason,'')
  FROM orders o JOIN portal_card_money u ON u.order_id=o.id AND u.kind='unfunded' LEFT JOIN returned r ON r.reference=u.reference
  WHERE u.amount_minor>coalesce(r.minor,0)
  UNION ALL
- SELECT 'subscription',o.*,c.subscription_id,CASE WHEN o.withdrawn_at IS NULL THEN to_char(o.last_month,'YYYY-MM') ELSE '' END,0,'',false,false,false
+ SELECT 'pace-end',o.*,c.provider_ref,c.period,c.gross_minor-price.gross_minor-coalesce(r.minor,0),'dkk',false,
+  EXISTS (SELECT 1 FROM portal_charge_reversals v WHERE v.order_id=c.order_id AND v.period=c.period AND v.reason='disputed'),
+  false,coalesce(r.failure_reason,'')
+ FROM orders o JOIN portal_order_charges c ON c.order_id=o.id LEFT JOIN returned r ON r.reference=c.provider_ref
+ CROSS JOIN LATERAL public.portal_pace_pricing(c.order_id,c.period,clock_timestamp()) price
+ WHERE o.collection='card' AND o.withdrawn_at IS NULL AND c.period<>'acceptance' AND c.state='settled'
+ AND EXISTS (SELECT 1 FROM portal_pace_agreements p
+  LEFT JOIN portal_pace_withdrawals e ON e.change_id=p.id AND e.withdrawn_at<=clock_timestamp() -- as the price above
+  WHERE p.order_id=o.id AND to_char(p.effective_month,'YYYY-MM')<=c.period
+  AND (p.addon_id='pace-none' AND price.addon_id IS NULL OR to_char(e.withdrawn_at AT TIME ZONE 'UTC','YYYY-MM')<c.period)
+  AND NOT EXISTS (SELECT 1 FROM portal_pace_agreements n JOIN portal_pace_withdrawals w ON w.change_id=n.id
+   WHERE n.order_id=o.id AND to_char(n.effective_month,'YYYY-MM')<=c.period
+    AND to_char(w.withdrawn_at AT TIME ZONE 'UTC','YYYY-MM')>=c.period))
+ AND c.gross_minor>price.gross_minor+coalesce(r.minor,0)
+ UNION ALL
+ SELECT 'subscription',o.*,c.subscription_id,CASE WHEN o.withdrawn_at IS NULL THEN to_char(o.last_month,'YYYY-MM') ELSE '' END,0,'',false,false,false,''
  FROM orders o JOIN portal_card_checkouts c ON c.order_id=o.id AND c.subscription_id IS NOT NULL
  WHERE o.source IS DISTINCT FROM 'stripe' AND (
   o.withdrawn_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations x WHERE x.subscription_id=c.subscription_id)
-  OR o.withdrawn_at IS NULL AND o.last_month IS NOT NULL AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=c.subscription_id))
+  OR o.withdrawn_at IS NULL AND o.last_month IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ` + effectiveCardCancellations + ` x WHERE x.subscription_id=c.subscription_id))
 )
-SELECT kind,request_id,title,reference,period,collection,minor,currency,after_withdrawal,disputed,settled,withdrawn_at
+SELECT kind,request_id,title,reference,period,collection,minor,currency,after_withdrawal,disputed,settled,withdrawn_at,failure_reason
 FROM attention ORDER BY withdrawn_at,placed_at,request_id COLLATE "C",kind,reference`
 
 // readPaymentAttention lists what the operator has to settle, for one request or all.

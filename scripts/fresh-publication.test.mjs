@@ -61,7 +61,7 @@ function packageProduction(refresh) {
     cpSync('.node-version', path.join(root, '.node-version'));
     if (refresh != null) writeFileSync(path.join(root, 'scripts/refresh-public-stars.sh'), refresh);
     writeFileSync(path.join(root, 'bin/git'), `#!/bin/sh\nprintf '%s\\n' ${'a'.repeat(40)}\n`, { mode: 0o700 });
-    writeFileSync(path.join(root, 'bin/node'), `#!/bin/sh\nprintf 'v${node}.0.0\\n'\n`, { mode: 0o700 });
+    writeFileSync(path.join(root, 'bin/node'), `#!/bin/sh\nprintf 'v${node}\\n'\n`, { mode: 0o700 });
     writeFileSync(path.join(root, 'bin/go'), `#!/bin/sh\nprintf 'go version go${go} linux/amd64\\n'\n`, { mode: 0o700 });
     writeFileSync(path.join(root, 'bin/npm'), `#!/bin/bash
 if [[ "$1" == --version ]]; then printf '11.0.0\\n'; exit 0; fi

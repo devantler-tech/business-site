@@ -688,7 +688,7 @@ func TestWorkLeaseClassesPreserveEarlierLeases(t *testing.T) {
 	if _, err := insertFixtureEarlierWorkLease(ctx, db, time.Minute); err != nil {
 		t.Fatal("record a lease under the earlier schema", err)
 	}
-	const rows = `SELECT jsonb_agg(to_jsonb(l)-'class'-'turn'-'authorization_id'-'order_id'-'addon_id'-'charge_period'-'repository' ORDER BY fence)::text FROM portal_work_leases l`
+	const rows = `SELECT jsonb_agg(to_jsonb(l)-'class'-'turn'-'authorization_id'-'order_id'-'addon_id'-'charge_period'-'repository'-'review_event'-'hosting_period'-'hosting_revision' ORDER BY fence)::text FROM portal_work_leases l`
 	var before, after string
 	if err := db.QueryRow(ctx, rows).Scan(&before); err != nil || strings.Contains(before, "class") || strings.Count(before, `"fence"`) != 2 {
 		t.Fatalf("the rewound lease is not the earlier one: %s, %v", before, err)
@@ -705,11 +705,13 @@ func TestWorkLeaseClassesPreserveEarlierLeases(t *testing.T) {
  WHERE c.relname IN ('portal_work_targets','portal_work_events') AND acl.grantee=0`).Scan(&open); err != nil || open != 0 {
 		t.Fatalf("the upgrade left the new tables open to PUBLIC: %d, %v", open, err)
 	}
+	// The other tables that the migration made again are open now. Later tests must not inherit that.
+	fixtureExec(t, db, `REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM PUBLIC`)
 	var historical bool
 	if err := db.QueryRow(ctx, rows).Scan(&after); err != nil || before != after {
 		t.Fatalf("the upgrade changed an earlier lease: %s, %s, %v", before, after, err)
 	}
-	if err := db.QueryRow(ctx, `SELECT bool_and(class='project' AND turn=fence AND num_nonnulls(authorization_id,order_id,addon_id,charge_period)=0) FROM portal_work_leases`).
+	if err := db.QueryRow(ctx, `SELECT bool_and(class='project' AND turn=fence AND num_nonnulls(authorization_id,order_id,addon_id,charge_period,review_event,hosting_period,hosting_revision)=0) FROM portal_work_leases`).
 		Scan(&historical); err != nil || !historical {
 		t.Fatalf("an earlier lease is not a project in its own turn: %v", err)
 	}
@@ -741,7 +743,7 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 	runtime := fixtureDB(t)
 	ctx := t.Context()
 	for _, statement := range []string{
-		`SELECT seq FROM portal_work_events`,
+		`SELECT seq FROM portal_work_events`, `SELECT seq FROM portal_work_pauses`,
 		`UPDATE portal_work_targets SET repository='devantler-tech/a'`, `DELETE FROM portal_work_targets`,
 		`INSERT INTO portal_work_events(request_id,client_id,submission_key,kind,fence) VALUES('r','c',repeat('A',26),'paused',1)`,
 		`SELECT class FROM portal_work_leases`, `SELECT public.portal_work_item_open('project','r','c',NULL)`,
@@ -765,12 +767,13 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 	// Every work function belongs to the queue, its web calls, or order timing.
 	var unlisted []string
 	calls := append(workQueueCallNames(), orderWorkStartFunction, "public.portal_pace_work_facts(text,timestamptz)")
+	ownerOnly := append([]string{completedWorkHoldsFunction}, workLeaseFunctions...)
 	if err := owner.QueryRow(ctx, `SELECT COALESCE(array_agg(p.oid::regprocedure::text),'{}') FROM pg_proc p
  WHERE p.pronamespace='public'::regnamespace AND p.proname ~ '_work_' AND p.proname !~ '_work_queue_revision$'
- AND p.oid<>ALL(SELECT name::regprocedure::oid FROM unnest($1::text[]) name)`, append(calls, workLeaseFunctions...)).Scan(&unlisted); err != nil || len(unlisted) != 0 {
+ AND p.oid<>ALL(SELECT name::regprocedure::oid FROM unnest($1::text[]) name)`, append(calls, ownerOnly...)).Scan(&unlisted); err != nil || len(unlisted) != 0 {
 		t.Fatalf("the lists miss a function of the queue: %v, %v", unlisted, err)
 	}
-	for _, function := range workLeaseFunctions {
+	for _, function := range ownerOnly {
 		var confined bool
 		if err := owner.QueryRow(ctx, `SELECT NOT prosecdef AND proconfig=ARRAY['search_path=pg_catalog, pg_temp'] FROM pg_proc WHERE oid=$1::text::regprocedure`, function).Scan(&confined); err != nil || !confined {
 			t.Errorf("%s runs outside its own search path or as another role: %v", function, err)
@@ -806,8 +809,8 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 	// The migration job takes back whatever it once granted the web login.
 	migrator := migrationDB(t)
 	trial(t, migrator, func(tx pgx.Tx) {
-		fixtureExec(t, tx, `GRANT ALL ON portal_work_targets,portal_work_events,portal_work_leases,portal_work_lease_slot TO portal_runtime`)
-		fixtureExec(t, tx, `GRANT EXECUTE ON FUNCTION `+strings.Join(workLeaseFunctions, ",")+` TO portal_runtime`)
+		fixtureExec(t, tx, `GRANT ALL ON portal_work_targets,portal_work_events,portal_work_leases,portal_work_lease_slot,portal_work_pauses TO portal_runtime`)
+		fixtureExec(t, tx, `GRANT EXECUTE ON FUNCTION `+strings.Join(ownerOnly, ",")+` TO portal_runtime`)
 		if err := grantRuntime(ctx, tx, "portal_runtime"); err != nil {
 			t.Fatal(err)
 		}
@@ -815,7 +818,7 @@ func TestWorkLeaseStorageStaysOwnerOnly(t *testing.T) {
 		if err := tx.QueryRow(ctx, `SELECT bool_or(has_any_column_privilege('portal_runtime',name,'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege('portal_runtime',name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN'))
  OR (SELECT bool_or(has_function_privilege('portal_runtime',signature,'EXECUTE')) FROM unnest($1::text[]) signature)
  OR has_any_column_privilege('portal_runtime','portal_work_targets','UPDATE,REFERENCES') OR has_table_privilege('portal_runtime','portal_work_targets','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
- FROM unnest(ARRAY['portal_work_events','portal_work_leases','portal_work_lease_slot','portal_pace_releases']) name`, workLeaseFunctions).Scan(&kept); err != nil || kept {
+ FROM unnest(ARRAY['portal_work_events','portal_work_leases','portal_work_lease_slot','portal_pace_releases','portal_work_pauses']) name`, ownerOnly).Scan(&kept); err != nil || kept {
 			t.Errorf("the job left the web login a privilege on lease storage: %v", err)
 		}
 	})

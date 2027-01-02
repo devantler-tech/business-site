@@ -170,7 +170,7 @@ func TestOrderWithoutEarlyStartWaits(t *testing.T) {
 		t.Fatal("the receipt does not explain the deferred start and full refund")
 	}
 	_, body, f := operatorOrderForm(t, b, "waiting-operator")
-	if !strings.Contains(body, "No early start: work may begin after the withdrawal period ends") || strings.Contains(body, "Mark the whole project complete") {
+	if !strings.Contains(body, "No early start: work may begin after the withdrawal period ends") || strings.Contains(body, "Mark as delivered") {
 		t.Fatal("the operator page does not show that work waits")
 	}
 	if status, _, _ := b.request("POST", completionPath, f, b.site.URL); status != 409 {
@@ -246,7 +246,7 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	client := b.client
 	f := withdrawalForm(t, b, "en")
 	_, body, g := operatorOrderForm(t, b, "completing-operator")
-	if !strings.Contains(body, "The client asked for work to begin within the withdrawal period") || !strings.Contains(body, "Mark the whole project complete") {
+	if !strings.Contains(body, "The client asked for work to begin within the withdrawal period") || !strings.Contains(body, "Mark as delivered") {
 		t.Fatal("the operator page does not offer to mark the work finished")
 	}
 	if strings.Contains(body, "the client ordered with the project then starts") {
@@ -280,7 +280,7 @@ func TestEarlyStartCompletionEndsTheRight(t *testing.T) {
 	if status, _, _ := b.request("POST", withdrawalPath, f, b.site.URL); status != 303 {
 		t.Fatalf("a withdrawal from hosting after the project was finished returned %d", status)
 	}
-	if body := operatorFixturePage(t, b); !strings.Contains(body, "completely finished on 2027-07-06") {
+	if body := operatorFixturePage(t, b); !strings.Contains(body, "Delivered on 2027-07-06") {
 		t.Error("the operator page names another day for the finished work than the customer page")
 	}
 }

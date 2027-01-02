@@ -203,7 +203,6 @@ func TestCompletedProjectWithPaceSendsOneEmail(t *testing.T) {
 	setFixtureHandoffProgress(t, b, true)
 	m := mailFixture(t, b)
 	recordDelivery(t, b, "complete")
-	completeFixtureOrder(t)
 	if count := startedPaceChoices(t, b); count != 1 {
 		t.Fatalf("%d Pace agreements started", count)
 	}
@@ -229,7 +228,7 @@ func TestOperatorSeesAProjectEmailThatKeepsFailing(t *testing.T) {
 	refuseMailThreeTimes(t, b, "portal_progress_mails")
 	assertProgressMailPage(t, b, "The email to the customer could not be sent. The portal will try again.")
 	mustTellOperator(t, b, map[string]string{"en": "</a>: email about the project</li>", "da": "</a>: besked om projektet</li>"})
-	wantMailFault(t, b, `UPDATE portal_progress_mails SET queued_at=clock_timestamp()-$1::interval`, map[string]int{"4 minutes": 200, "6 minutes": 503, "25 hours": 200})
+	wantMailFault(t, b, "project", `UPDATE portal_progress_mails SET queued_at=clock_timestamp()-$1::interval`, map[string]int{"4 minutes": 200, "6 minutes": 503, "25 hours": 200})
 	fixtureExec(t, owner, `UPDATE portal_progress_mails SET queued_at=clock_timestamp()`)
 	m.fail = false
 	if sent := progressMails(t, b, m); len(sent) != 1 || strings.Contains(operatorInbox(t, b, "en"), "mail-attention") {

@@ -22,7 +22,7 @@ const hardenedContainer = { allowPrivilegeEscalation: false, runAsNonRoot: true,
 export function validateTenantPackage(input) {
   assert.ok(typeof input === "string" && Buffer.byteLength(input) <= 262144, "input size");
   const docs = yaml.loadAll(input);
-  assert.equal(docs.length, 14, "resource count");
+  assert.equal(docs.length, 13, "resource count");
   const named = (kind, name) => docs.find((d) => d?.kind === kind && d?.metadata?.name === name);
   const app = named("WebApp", "business-site");
   const network = named("CiliumNetworkPolicy", "business-site");
@@ -123,15 +123,14 @@ export function validateTenantPackage(input) {
       { key: "numina-api-key", path: "numina-api-key" },
       { key: "stripe-api-key", path: "stripe-api-key" },
       { key: "stripe-webhook-secret", path: "stripe-webhook-secret" },
+      { key: "portal-github-app", path: "portal-github-app" },
     ],
   }]);
-  // Both migration Jobs run this release's image. Each has one database login
-  // projection and a separate runtime role.
-  const migrationJob = (name, secretName, runtimeRole) => ({
+  const job = {
     apiVersion: "batch/v1",
     kind: "Job",
     metadata: {
-      name,
+      name: "business-site-portal-migration",
       namespace: "business-site",
       annotations: { "kustomize.toolkit.fluxcd.io/force": "enabled" },
     },
@@ -139,13 +138,13 @@ export function validateTenantPackage(input) {
       backoffLimit: 2,
       activeDeadlineSeconds: 240,
       template: {
-        metadata: { labels: { "app.kubernetes.io/name": name } },
+        metadata: { labels: { "app.kubernetes.io/name": "business-site-portal-migration" } },
         spec: {
           ...hardenedPod,
           containers: [{
             name: "migrate",
             image: spec.image,
-            args: ["--migrate", "--migration-database-projection", "/run/portal-migration/database-url", "--runtime-role", runtimeRole],
+            args: ["--migrate", "--migration-database-projection", "/run/portal-migration/database-url", "--runtime-role", "portal_web"],
             resources: { requests: { cpu: "10m", memory: "32Mi" }, limits: { cpu: "500m", memory: "128Mi" } },
             securityContext: hardenedContainer,
             volumeMounts: [
@@ -157,7 +156,7 @@ export function validateTenantPackage(input) {
             {
               name: "migration",
               secret: {
-                secretName,
+                secretName: "business-site-portal-db-migration",
                 defaultMode: 0o400,
                 items: [{ key: "database-url", path: "database-url" }, { key: "ca.crt", path: "ca.crt" }],
               },
@@ -167,15 +166,10 @@ export function validateTenantPackage(input) {
         },
       },
     },
-  });
-  const jobs = docs.filter((d) => d?.kind === "Job").sort((a, b) => a.metadata.name.localeCompare(b.metadata.name));
-  assert.deepEqual(jobs, [
-    migrationJob("business-site-portal-migration", "business-site-portal-db-migration", "portal_web"),
-    migrationJob("business-site-practice-migration", "business-site-practice-migration", "portal_preview_web"),
-  ]);
+  };
+  assert.deepEqual(docs.filter((d) => d?.kind === "Job"), [job]);
   // The retention purge and the weekly numbers run this release's image once a day with
   // only their own option and the migration Job's Secret, label and pod hardening.
-  const [job] = jobs;
   const daily = (name, { schedule, failed, component, container, option, pull = {} }) => ({
     apiVersion: "batch/v1",
     kind: "CronJob",
@@ -211,7 +205,7 @@ export function validateTenantPackage(input) {
     schedule: "17 3 * * *", failed: 3, component: "retention-purge", container: "purge", option: "--retention-purge",
   }));
   assert.deepEqual(named("CronJob", "business-site-weekly-numbers"), daily("business-site-weekly-numbers", {
-    schedule: "17 4 * * *", failed: 1, component: "weekly-numbers", container: "report", option: "--weekly-numbers",
+    schedule: "17 4,10,16,22 * * *", failed: 1, component: "weekly-numbers", container: "report", option: "--weekly-numbers",
     pull: { imagePullPolicy: "Always" },
   }));
   // Keep the sign-in check independent of both the serving and purge identities.
@@ -344,7 +338,7 @@ export function validateTenantPackage(input) {
               containers: [{
                 name: "bookkeeper",
                 securityContext: hardenedContainer,
-                image: "ghcr.io/devantler-tech/bookkeeper@sha256:2d5c3282c0859d6c8e2439c4ba41f89af09240436ebc60448e747f7063775cac",
+                image: "ghcr.io/devantler-tech/bookkeeper@sha256:53da8b8034d4e5522636b6858cbf2b9465141938fca21dd48368dde23fe59e98",
                 args: [
                   "collect-vouchers",
                   "--mail-url=https://stalwart.platform.devantler.tech",

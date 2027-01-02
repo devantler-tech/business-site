@@ -89,8 +89,8 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
    When it ships, migrate quotes to Numina, keeping acceptance in the portal.
 5. **Superseded and retired:** the external invoice records (`portal-invoices`,
    #117) and the bank-credit evidence ledger (`portal-credit-reconciliation`,
-   #120). Neither was ever deployed. Numina is the record for invoices and
-   payments.
+   #120). Neither was ever deployed. Numina is the bookkeeping record for
+   both collection paths.
 6. **Work approval keeps its rule and changes its evidence.** Paid work still
    needs an accepted version and settled funding, but the funding now comes from
    the order's one collection path (decision 1), not from the retired ledger. The
@@ -98,8 +98,13 @@ Numina's public API, read on 2026-11-13 from `developers.numina.app/openapi.json
    amounts to one funding record: the Numina invoice for that order and period,
    or the Stripe Checkout Session or subscription invoice. The default-off
    work-approval gate stays off until it reads that evidence, under #268.
-7. **Stripe Invoicing is not used.** Numina issues invoices and Stripe only
-   collects cards. This replaces the Stripe Invoicing preference in #21.
+7. **Each collection path has one issuer.** Numina issues bank-transfer
+   invoices. [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create#create_checkout_session-invoice_creation)
+   issues the invoice for a one-time card or MobilePay payment, and Stripe
+   subscriptions issue the invoice for each monthly card payment. Bookkeeper
+   uses those Stripe invoices and payment references to reconcile sales, fees
+   and refunds in Numina. It matches payouts against the bank feed as transfers
+   from Stripe clearing. See the [billing guide](../../server/BILLING.md#the-card-path-stripe).
 
 ### Amendment: the portal prepares the contact for both paths (2026-12-23, #1651)
 

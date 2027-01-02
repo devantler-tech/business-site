@@ -15,6 +15,9 @@ assert.ok(enabled || process.argv[2] === "disabled");
 const candidate = new URL("../build/", import.meta.url);
 const posts = readJournal();
 const archives = journalArchives(posts);
+// Reading every article again for each page took longer than checking the pages.
+const readings = readingPaths();
+const danishList = danishListPaths().length > 0;
 for (const locale of ["", "da/"]) {
   if (enabled) {
     const html = await readFile(new URL(`${locale}projects/index.html`, candidate), "utf8");
@@ -96,8 +99,8 @@ for (const [index, path] of [...paths, ...archivePaths].entries()) {
   const socialDescriptions = all(page).filter(node => node.tagName === "meta" && attr(node, "property") === "og:description");
   assert.equal(socialDescriptions.length, 1, `exactly one social-sharing description required: ${path}`);
   assert.equal(attr(socialDescriptions[0], "content"), attr(all(page).find(node => node.tagName === "meta" && attr(node, "name") === "description"), "content"));
-  assert.equal(html.includes("/da/blog/"), path === "blog/index.html" && danishListPaths().length > 0, "only the first page of the Journal names the list of Danish posts, and only once it exists");
-  assert.ok(html.includes('href="/projects/"') && html.includes('href="/about/"') && html.includes(`href="${path === "blog/index.html" && danishListPaths().length > 0 ? "/da/blog/" : "/da/"}"`));
+  assert.equal(html.includes("/da/blog/"), path === "blog/index.html" && danishList, "only the first page of the Journal names the list of Danish posts, and only once it exists");
+  assert.ok(html.includes('href="/projects/"') && html.includes('href="/about/"') && html.includes(`href="${path === "blog/index.html" && danishList ? "/da/blog/" : "/da/"}"`));
   assert.ok(html.includes('href="/blog/rss.xml"'));
   assert.ok(html.includes('href="/blog/authors/nikolai-emil-damm/"'));
   for (const tag of all(page).filter(node => hasClass(node, "sl-blog-tag"))) {
@@ -130,7 +133,7 @@ for (const [index, path] of [...paths, ...archivePaths].entries()) {
     const destination = attr(find(card, "sl-blog-preview-link"), "href");
     assert.ok(destination);
     const articlePath = new URL(destination, "https://devantler.tech").pathname;
-    assert.equal(destination, readingPaths().includes(articlePath) ? articlePath : `https://devantler.tech${articlePath}`, "every admitted article stays local and each deferred article keeps its working published destination");
+    assert.equal(destination, readings.includes(articlePath) ? articlePath : `https://devantler.tech${articlePath}`, "every admitted article stays local and each deferred article keeps its working published destination");
     if (mainArchive) {
       assert.ok(!seen.has(destination), "post omitted/duplicated across page boundaries");
       seen.add(destination);
@@ -183,8 +186,8 @@ for (const [index, path] of [...paths, ...archivePaths].entries()) {
 }
 if (enabled) {
   const dirs = await readdir(new URL("blog/", candidate), { withFileTypes: true });
-  assert.deepEqual(dirs.filter(entry => entry.isDirectory()).map(entry => entry.name).sort(), [...paths.slice(1).map(path => path.split("/")[1]), "tags", "authors", ...readingPaths().filter(path => !isDanish(path)).map(path => path.split("/")[2])].sort(), "only reviewed archives and every authored reading route enter the candidate");
-  const danish = readingPaths().filter(isDanish).map(path => path.split("/")[3]);
+  assert.deepEqual(dirs.filter(entry => entry.isDirectory()).map(entry => entry.name).sort(), [...paths.slice(1).map(path => path.split("/")[1]), "tags", "authors", ...readings.filter(path => !isDanish(path)).map(path => path.split("/")[2])].sort(), "only reviewed archives and every authored reading route enter the candidate");
+  const danish = readings.filter(isDanish).map(path => path.split("/")[3]);
   if (danish.length) assert.deepEqual((await readdir(new URL("da/blog/", candidate))).sort(), [...danish, "__data.json", "index.html"].sort(), "every visible Danish version enters the candidate, with their list");
   else await assert.rejects(readdir(new URL("da/blog/", candidate)), { code: "ENOENT" }, "a Danish version stays out until its English post is visible");
   await checkDanishList();

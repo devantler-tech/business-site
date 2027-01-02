@@ -35,7 +35,7 @@ func (p triagePageData) OfferFollowUp() *offerFollowUp {
 		if newerDraft {
 			return p.draftFollowUp()
 		}
-		return &offerFollowUp{Label: p.offerFollowUpLabel("Review the declined offer", "Gennemgå tilbuddet igen")}
+		return &offerFollowUp{Label: p.Words("Review the declined offer", "Gennemgå tilbuddet igen")}
 	}
 	active := slices.IndexFunc(p.Proposals, func(d projectProposal) bool { return d.Version == p.Visibility.Active })
 	if active < 0 {
@@ -43,9 +43,9 @@ func (p triagePageData) OfferFollowUp() *offerFollowUp {
 	}
 	offer := p.Proposals[active]
 	if offer.RequestRevision != p.Requests[0].Revision || p.offerTermsNeedUpdate(offer) {
-		return &offerFollowUp{Label: p.offerFollowUpLabel("Update the offer", "Opdater tilbuddet")}
+		return &offerFollowUp{Label: p.Words("Update the offer", "Opdater tilbuddet")}
 	}
-	return &offerFollowUp{Label: p.offerFollowUpLabel("Waiting for customer decision", "Afventer kundens svar"), Since: p.Visibility.Changed}
+	return &offerFollowUp{Label: p.Words("Waiting for customer decision", "Afventer kundens svar"), Since: p.Visibility.Changed}
 }
 
 func (p triagePageData) draftFollowUp() *offerFollowUp {
@@ -60,21 +60,21 @@ func (p triagePageData) draftFollowUp() *offerFollowUp {
 		latest := p.Proposals[0]
 		if latest.RequestRevision == p.Requests[0].Revision && p.Visibility.Shared[latest.Version] == nil {
 			if latest.Service.DeliveryDays > 0 && !p.DeliveryShareReady {
-				return &offerFollowUp{Label: p.offerFollowUpLabel("Sharing paused", "Deling sat på pause")}
+				return &offerFollowUp{Label: p.Words("Sharing paused", "Deling sat på pause")}
 			}
 			if p.offerTermsNeedUpdate(latest) {
-				return &offerFollowUp{Label: p.offerFollowUpLabel("Update the offer", "Opdater tilbuddet")}
+				return &offerFollowUp{Label: p.Words("Update the offer", "Opdater tilbuddet")}
 			}
 			if latest.Prepared.After(since) {
 				since = latest.Prepared
 			}
-			return &offerFollowUp{Label: p.offerFollowUpLabel("Share the current draft", "Del det aktuelle udkast"), Since: since}
+			return &offerFollowUp{Label: p.Words("Share the current draft", "Del det aktuelle udkast"), Since: since}
 		}
 	}
 	if !p.CanEditOffer() {
 		return nil
 	}
-	return &offerFollowUp{Label: p.offerFollowUpLabel("Prepare and share an offer", "Forbered og del et tilbud"), Since: since}
+	return &offerFollowUp{Label: p.Words("Prepare and share an offer", "Forbered og del et tilbud"), Since: since}
 }
 
 func (p triagePageData) offerTermsNeedUpdate(offer projectProposal) bool {
@@ -145,6 +145,20 @@ func (p triagePageData) CustomerInputWait() string {
 	return formatTurnaroundMinutes(*p.Progress.customerWaitMinutes, p.Lang)
 }
 
+func (p triagePageData) OperatorActionWait() string {
+	if p.Progress.operatorWaitMinutes == nil {
+		return ""
+	}
+	return formatTurnaroundMinutes(*p.Progress.operatorWaitMinutes, p.Lang)
+}
+
+func (p triagePageData) TechnicalHoldWait() string {
+	if p.Progress.techHoldMinutes == nil {
+		return ""
+	}
+	return formatTurnaroundMinutes(*p.Progress.techHoldMinutes, p.Lang)
+}
+
 func (p triagePageData) elapsedBetween(start, end time.Time) string {
 	if start.IsZero() || end.IsZero() || end.Before(start) {
 		return ""
@@ -170,8 +184,8 @@ func formatTurnaroundMinutes(minutes int64, lang string) string {
 	return fmt.Sprintf("%d %s %02d min", hours, hourLabel, minutes%60)
 }
 
-func (p triagePageData) offerFollowUpLabel(en, da string) string {
-	if p.Lang == "da" {
+func (d pageData) Words(en, da string) string {
+	if d.Lang == "da" {
 		return da
 	}
 	return en

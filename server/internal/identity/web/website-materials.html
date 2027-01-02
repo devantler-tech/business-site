@@ -1,0 +1,141 @@
+<!doctype html>{{/* cspell:words tilføjer beskriv beskrivelse billede billeder billederne billedet erstatter fjern fjernet fylder gangen telefonen viser dit erstat kunne logofil logoet mindre vælg åbningstider adresse andet blevet dage efter felter gemme gemmer gemt hjælper hvem hjemmesiden højst komme læs laver leveret materialet mellemtiden ordren priser prøv senere sletter tegn tekster teksterne telefon tjeklisten undervejs valgfrie ændret ydelser */}}
+{{template "portal-head" .}}
+{{template "portal-header" .}}
+<main id="main" tabindex="-1">
+  <div class="intro">
+    <h1>{{.Title}}</h1>
+    {{if .Intro}}<p>{{.Intro}}</p>{{end}}
+  </div>
+  {{if eq .Problem "invalid"}}
+  <p role="alert" class="form-error">{{if eq .Lang "da"}}Teksterne blev ikke gemt. Tjek, at hvert felt højst har 1.000 tegn, og prøv igen.{{else}}Your text was not saved. Check that each field has no more than 1,000 characters, then try again.{{end}}</p>
+  {{else if eq .Problem "changed"}}
+  <p role="alert" class="form-error">{{if eq .Lang "da"}}Teksterne er blevet ændret i mellemtiden. Læs de nyeste tekster nedenfor, før du gemmer igen.{{else}}The text changed while this page was open. Review the current text below before saving again.{{end}}</p>
+  {{template "unsent-texts" .}}
+  {{else if .Saved}}
+  <p role="status" class="form-saved">{{if eq .Lang "da"}}Dine tekster er gemt.{{else}}Your text was saved.{{end}}</p>
+  {{end}}
+  {{if .Completed}}
+  <p id="materials-completion-status" role="status" class="form-saved">{{if eq .Lang "da"}}Du har bekræftet, at materialet til din hjemmeside er klart. Du kan stadig gemme ændringer.{{else}}You’ve confirmed your website materials are ready. You can still save changes.{{end}}</p>
+  {{else if .CompletionProblem}}
+  <p id="materials-completion-error" role="alert" class="form-error">{{if eq .Lang "da"}}Vi kunne ikke gemme din bekræftelse. Prøv igen.{{else}}We couldn’t save your confirmation. Try again.{{end}}</p>
+  {{end}}
+  <p id="materials-help">{{if eq .Lang "da"}}Alle felter er valgfrie. Du kan skrive op til 1.000 tegn i hvert felt, gemme undervejs og komme tilbage senere.{{else}}All fields are optional. You can enter up to 1,000 characters in each field, save what you have, and come back later.{{end}}</p>
+  {{if .GuidePublished}}<p><a href="{{public .Lang}}blog/what-to-have-ready-before-you-order-a-website/" rel="noreferrer">{{if eq .Lang "da"}}Læs tjeklisten til din hjemmeside{{else}}Read the website checklist{{end}}</a></p>{{end}}
+  <p id="materials-retention">{{if eq .Lang "da"}}Vi sletter dine gemte tekster, dit logo og dine billeder fra portalen, hvis ordren annulleres, eller 30 dage efter at hjemmesiden er leveret.{{else}}We delete your saved text, logo and photos from the portal when your order is cancelled or 30 days after your website is delivered.{{end}}</p>
+  <form class="contact-form request-form" method="post" data-unsaved="{{if eq .Problem `invalid`}}true{{end}}" action="{{.Path}}" aria-describedby="materials-help materials-retention">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <input type="hidden" name="revision" value="{{.Revision}}">
+
+    <label for="materials-business">{{if eq .Lang "da"}}Hvad du laver, og hvem du hjælper{{else}}What you do and who you help{{end}}</label>
+    <textarea id="materials-business" name="business" rows="4" maxlength="1000">
+{{.Business}}</textarea>
+
+    <label for="materials-services">{{if eq .Lang "da"}}Ydelser og de priser, du vil vise{{else}}Services and any prices you want to show{{end}}</label>
+    <textarea id="materials-services" name="services" rows="4" maxlength="1000">
+{{.Services}}</textarea>
+
+    <label for="materials-contact">{{if eq .Lang "da"}}Åbningstider, adresse, telefon og e-mail{{else}}Opening hours, address, phone, and email{{end}}</label>
+    <textarea id="materials-contact" name="contact" rows="4" maxlength="1000">
+{{.Contact}}</textarea>
+
+    <label for="materials-other">{{if eq .Lang "da"}}Andet{{else}}Anything else{{end}}</label>
+    <textarea id="materials-other" name="other" rows="4" maxlength="1000">
+{{.Other}}</textarea>
+
+    <button type="submit">{{if eq .Lang "da"}}Gem tekster{{else}}Save text{{end}}</button>
+  </form>
+  <section aria-labelledby="materials-logo-title">
+    <h2 id="materials-logo-title">{{if eq .Lang "da"}}Dit logo{{else}}Your logo{{end}}</h2>
+    {{if .LogoProblem}}
+    <p role="alert" id="materials-logo-error" class="form-error">
+      {{if eq .LogoProblem "large"}}
+        {{if eq .Lang "da"}}Logoet er for stort. Vælg et mindre billede.{{else}}The logo is too large. Choose a smaller image.{{end}}
+      {{else}}
+        {{if eq .Lang "da"}}Vi kunne ikke åbne logoet. Vælg en PNG- eller JPEG-fil.{{else}}We could not open the logo. Choose a PNG or JPEG file.{{end}}
+      {{end}}
+    </p>
+    {{else if .LogoSaved}}
+    <p role="status" class="form-saved">{{if eq .Lang "da"}}Dit logo er gemt.{{else}}Your logo was saved.{{end}}</p>
+    {{end}}
+    {{if .HasLogo}}
+    <img class="materials-logo" src="{{.Path}}/logo" alt="{{if eq .Lang `da`}}Dit gemte logo{{else}}Your saved logo{{end}}">
+    {{end}}
+    <form class="contact-form request-form" method="post" action="{{.Path}}/logo?lang={{.Lang}}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="lang" value="{{.Lang}}">
+      <label for="materials-logo-file">{{if eq .Lang "da"}}Vælg en logofil{{else}}Choose a logo file{{end}}</label>
+      <input id="materials-logo-file" type="file" name="logo" accept="image/png,image/jpeg" required aria-describedby="materials-logo-help{{if .LogoProblem}} materials-logo-error{{end}}">
+      <p class="field-limit" id="materials-logo-help">{{if eq .Lang "da"}}PNG eller JPEG, højst 2 MB og 1.280 pixel på hver led.{{else}}PNG or JPEG, up to 2 MB and 1,280 pixels on each side.{{end}}</p>
+      <button type="submit">{{if .HasLogo}}{{if eq .Lang "da"}}Erstat logo{{else}}Replace logo{{end}}{{else}}{{if eq .Lang "da"}}Gem logo{{else}}Save logo{{end}}{{end}}</button>
+    </form>
+  </section>
+  <section id="materials-photos" aria-labelledby="materials-photos-title">
+    <h2 id="materials-photos-title">{{if eq .Lang "da"}}Dine billeder{{else}}Your photos{{end}}</h2>
+    {{with .Photos}}
+    {{if .Notice}}
+    <p role="status" class="form-saved">{{if eq .Notice "removed"}}{{if eq $.Lang "da"}}Billedet er fjernet.{{else}}The photo was removed.{{end}}{{else}}{{if eq $.Lang "da"}}Dit billede er gemt.{{else}}Your photo was saved.{{end}}{{end}}</p>
+    {{end}}
+    <p id="materials-photos-help">{{if eq $.Lang "da"}}Du kan gemme op til {{.Limit}} billeder, ét ad gangen. Skriv kort, hvad hvert billede viser. Vi gør billederne mindre og fjerner oplysninger om, hvor de er taget.{{else}}You can save up to {{.Limit}} photos, one at a time. Write briefly what each photo shows. We make the photos smaller and remove the details of where they were taken.{{end}}</p>
+    {{if .List}}
+    <ol class="materials-photos">
+      {{range .List}}{{$at := printf "%s/%s" $.Photos.Path .ID}}
+      <li>
+        <img class="materials-photo" loading="lazy" src="{{$at}}" alt="{{if .Problem}}{{if eq $.Lang `da`}}Dit gemte billede{{else}}Your saved photo{{end}}{{else}}{{.Description}}{{end}}">
+        {{with .Problem}}{{template "website-photo-problem" (printf "%s %s" $.Lang .)}}{{end}}
+        <form class="contact-form request-form" method="post" action="{{$at}}?lang={{$.Lang}}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="lang" value="{{$.Lang}}">
+          <label>{{if eq $.Lang `da`}}Hvad viser billedet?{{else}}What does the photo show?{{end}}
+          {{if .Problem}}<input name="description" maxlength="150" required value="{{.Description}}" aria-describedby="materials-photo-error" autofocus>{{else}}<input name="description" maxlength="150" required value="{{.Description}}">{{end}}</label>
+          <label>{{if eq $.Lang `da`}}Et andet billede (valgfrit){{else}}Another photo (optional){{end}}
+          <input type="file" name="photo" accept="image/jpeg,image/png" data-picture-side="{{$.Photos.Side}}"></label>
+          <button type="submit" aria-label="{{if eq $.Lang `da`}}Gem ændringer{{else}}Save changes{{end}}: {{.Description}}">{{if eq $.Lang "da"}}Gem ændringer{{else}}Save changes{{end}}</button>
+        </form>
+        {{if eq $.Photos.ConfirmRemoval .ID}}
+        <dialog open id="confirm-photo" class="operator-panel materials-photo-removal-dialog" aria-labelledby="confirm-photo-title">
+          <h3 id="confirm-photo-title">{{if eq $.Lang "da"}}Vil du fjerne billedet?{{else}}Remove this photo?{{end}}</h3>
+          <p>{{.Description}}</p>
+          <form class="materials-photo-remove" method="post" action="{{$at}}/remove">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <input type="hidden" name="lang" value="{{$.Lang}}">
+            <input type="hidden" name="confirm" value="yes">
+            <a class="operator-secondary" autofocus href="{{$.Path}}?lang={{$.Lang}}#materials-photos">{{if eq $.Lang "da"}}Annuller{{else}}Cancel{{end}}</a>
+            <button type="submit" class="danger-button">{{if eq $.Lang "da"}}Fjern billedet{{else}}Remove the photo{{end}}</button>
+          </form>
+        </dialog>
+        {{else}}
+        <a class="danger-link" href="{{$.Path}}?lang={{$.Lang}}&amp;remove-photo={{.ID}}#confirm-photo" aria-label="{{if eq $.Lang `da`}}Fjern billedet{{else}}Remove the photo{{end}}: {{.Description}}">{{if eq $.Lang "da"}}Fjern billedet{{else}}Remove the photo{{end}}</a>
+        {{end}}
+      </li>
+      {{end}}
+    </ol>
+    {{end}}
+    {{with .New.Problem}}{{template "website-photo-problem" (printf "%s %s" $.Lang .)}}{{end}}
+    {{if .Full}}
+    <p>{{if eq $.Lang "da"}}Du har gemt {{.Limit}} billeder. Fjern et, før du tilføjer et nyt.{{else}}You have saved {{.Limit}} photos. Remove one before you add another.{{end}}</p>
+    {{else}}
+    <form class="contact-form request-form" method="post" action="{{.Path}}?lang={{$.Lang}}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="lang" value="{{$.Lang}}">
+      <label for="materials-photo-file">{{if eq $.Lang "da"}}Vælg et billede{{else}}Choose a photo{{end}}</label>
+      <input id="materials-photo-file" type="file" name="photo" accept="image/jpeg,image/png" required data-picture-side="{{.Side}}" aria-describedby="materials-photo-help{{if .New.Problem}} materials-photo-error{{end}}">
+      <p class="field-limit" id="materials-photo-help">{{if eq $.Lang "da"}}JPEG eller PNG på under 4 MB.{{else}}JPEG or PNG smaller than 4 MB.{{end}}</p>
+      <label>{{if eq $.Lang `da`}}Hvad viser billedet?{{else}}What does the photo show?{{end}}
+      {{if .New.Problem}}<input name="description" maxlength="150" required value="{{.New.Description}}" aria-describedby="materials-photo-error" autofocus>{{else}}<input name="description" maxlength="150" required>{{end}}</label>
+      <button type="submit">{{if eq $.Lang "da"}}Gem billede{{else}}Save photo{{end}}</button>
+    </form>
+    {{end}}
+    {{end}}
+  </section>
+  {{if not .Completed}}
+  <form class="contact-form" method="post" action="{{.Path}}/complete">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="lang" value="{{.Lang}}">
+    <p id="materials-completion-help">{{if eq .Lang "da"}}Gem dine ændringer ovenfor, og sig til, når materialet til din hjemmeside er klart.{{else}}Save your changes above, then let us know when your website materials are ready.{{end}}</p>
+    <button type="submit" aria-describedby="materials-completion-help{{if .CompletionProblem}} materials-completion-error{{end}}">{{if eq .Lang "da"}}Det var det hele{{else}}That's everything{{end}}</button>
+  </form>
+  {{end}}
+  <a class="back" href="{{.Back}}?lang={{.Lang}}">{{if eq .Lang "da"}}Tilbage til projektet{{else}}Back to the project{{end}}</a>
+</main>{{template "portal-footer" .}}
+{{define "website-photo-problem"}}<p role="alert" id="materials-photo-error" class="form-error">{{if eq . "da large"}}Billedet er for stort. Vælg et på højst 2.400 pixel på hver led og under 4 MB.{{else if eq . "en large"}}The photo is too large. Choose one of at most 2,400 pixels on each side and under 4 MB.{{else if eq . "da description"}}Billedet blev ikke gemt. Skriv, hvad det viser, med højst 150 tegn.{{else if eq . "en description"}}The photo was not saved. Write what it shows in up to 150 characters.{{else if eq . "da full"}}Billedet blev ikke gemt, for du har allerede 12. Fjern et, og prøv igen.{{else if eq . "en full"}}The photo was not saved because you already have 12. Remove one and try again.{{else if eq . "da gone"}}Billedet blev fjernet i mellemtiden, så ændringen blev ikke gemt.{{else if eq . "en gone"}}The photo was removed in the meantime, so your change was not saved.{{else if eq . "da invalid"}}Vi kunne ikke åbne billedet. Vælg en JPEG- eller PNG-fil.{{else}}We could not open the photo. Choose a JPEG or PNG file.{{end}}</p>{{end}}

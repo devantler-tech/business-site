@@ -72,7 +72,7 @@ func TestConsentReceiptRechecksAuthorityAfterClosedDisplayEvaluation(t *testing.
 // Optional operator presentation checks must finish before private data reads,
 // even when a disabled or unavailable feature renders no extra controls.
 func TestOperatorDetailRechecksAuthorityAfterClosedDisplayEvaluation(t *testing.T) {
-	for _, key := range []string{"portal-proposals", "portal-proposal-sharing", "portal-proposal-acceptance", "portal-invoice-billing"} {
+	for _, key := range []string{"portal-proposals", "portal-proposal-sharing", "portal-proposal-acceptance", "portal-invoice-billing", "portal-hosting-intake"} {
 		for _, outcome := range []string{"false", "error"} {
 			for _, change := range []string{"unchanged", "revocation", "role", "rebind", "incarnation"} {
 				t.Run(key+"/"+outcome+"/"+change, func(t *testing.T) {

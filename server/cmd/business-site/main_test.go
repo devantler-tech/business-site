@@ -100,6 +100,21 @@ func TestRuntimeAnswersVisitsShortlyAfterTheStopSignal(t *testing.T) {
 	}
 }
 
+func TestRuntimeStartsBeforeAndAfterSettingsCleanup(t *testing.T) {
+	clearPortalEnvironment(t)
+	dir := configuredPublicArtifact(t)
+	for _, value := range []string{"obsolete", ""} {
+		t.Setenv("PORTAL_CLIENT_PREVIEW_DATABASE_URL", value)
+		t.Setenv("PORTAL_CLIENT_PREVIEW_DATABASE_CA", value)
+		_, cancel, done, join := startAnnouncedRuntime(t, []string{"--public", dir})
+		cancel()
+		join()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // Exercise the real startup and cancellation path, including owned cleanup,
 // without a production broker, database, fixed port or sleep-based readiness.
 func TestPackagedPublicRuntimeStartsAndCancels(t *testing.T) {

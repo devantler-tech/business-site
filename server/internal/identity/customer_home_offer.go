@@ -15,13 +15,36 @@ type homeOfferAction struct {
 }
 
 type homeRequestSummary struct {
-	ID, Title, Stage, ProjectTitle string
-	ProjectProgress                bool
+	ID, Title, Stage                    string
+	WorkPaused                          bool
+	ProjectProgress, Ordered, CanChange bool
+	AwaitingDelivery, AwaitingQuestion  bool
+	Website                             *hostedWebsite
+	Payment                             *monthlyAmount
+}
+
+// SingleProject keeps the pending offer prominent when it belongs to another request.
+func (d pageData) SingleProject() *homeRequestSummary {
+	if len(d.RecentRequests) == 1 && (d.NextOffer == nil || d.NextOffer.ID == d.RecentRequests[0].ID) {
+		return &d.RecentRequests[0]
+	}
+	return nil
+}
+
+// OtherRequests leaves the featured offer out of the list without changing
+// the records used for the final access checks.
+func (d pageData) OtherRequests() []homeRequestSummary {
+	if d.NextOffer == nil {
+		return d.RecentRequests
+	}
+	return slices.DeleteFunc(slices.Clone(d.RecentRequests), func(r homeRequestSummary) bool {
+		return r.ID == d.NextOffer.ID
+	})
 }
 
 func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, client, lang string) ([]homeRequestSummary, error) {
 	const overviewLimit = 3
-	recent, err := s.readRequestRows(ctx, p, "", requestSelection{limit: overviewLimit, openOnly: true})
+	recent, err := s.readRequestRows(ctx, p, "", requestSelection{limit: overviewLimit, home: true})
 	if err != nil {
 		return nil, err
 	}
@@ -34,22 +57,54 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 	}
 	var ordered []string
 	for _, request := range recent {
-		if stages[request.ID] == "order-recorded" {
+		switch stages[request.ID] {
+		case "order-recorded", "order-hosted", "order-completed", "delivery-waiting", "question-waiting":
 			ordered = append(ordered, request.ID)
+		}
+	}
+	paused := map[string]bool{}
+	if len(ordered) > 0 {
+		for _, id := range ordered {
+			paused[id], err = s.customerWorkPaused(ctx, p, id)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	var progress map[string]string
 	if len(ordered) > 0 && s.projectProgressReady(ctx) {
-		progress, _ = s.customerHomeProgress(ctx, p, client, lang, ordered)
+		progress, _ = s.customerHomeProgress(ctx, p, client, lang, ordered, paused)
 	}
 	summaries := make([]homeRequestSummary, 0, len(recent))
 	for _, request := range recent {
 		summary := homeRequestSummary{
-			ID: request.ID, Title: request.Title, ProjectTitle: request.ProjectTitle,
-			Stage: stages[request.ID].forRequest(request).Label(lang),
+			ID: request.ID, Title: request.Title, Ordered: slices.Contains(ordered, request.ID),
+			WorkPaused:       paused[request.ID],
+			Stage:            stages[request.ID].forRequest(request).Label(lang),
+			AwaitingDelivery: stages[request.ID] == "delivery-waiting",
+			AwaitingQuestion: stages[request.ID] == "question-waiting",
 		}
 		if stage := progress[request.ID]; stage != "" {
-			summary.Stage, summary.ProjectProgress = stage, true
+			summary.ProjectProgress = true
+			if stages[request.ID] == "order-recorded" {
+				summary.Stage = stage
+			}
+		}
+		if summary.Ordered {
+			order, err := s.readClientOrder(ctx, p, request.ID)
+			if err != nil {
+				return nil, err
+			}
+			if order != nil {
+				summary.Payment = order.NextMonthlyPayment()
+				summary.CanChange = order.HostingRuns() && s.paceWorkEnabled(ctx)
+				if s.projectProgressReady(ctx) && s.websiteReady(ctx) {
+					summary.Website, err = readHostedWebsite(ctx, s.pool, request.ID, client, p, false)
+					if err != nil {
+						return nil, err
+					}
+				}
+			}
 		}
 		summaries = append(summaries, summary)
 	}
@@ -61,18 +116,15 @@ func (s *Foundation) recentCustomerRequests(ctx context.Context, p Principal, cl
 // The latest visibility decision determines which version the customer can review.
 func (s *Foundation) nextCustomerOffer(ctx context.Context, p Principal, client string) (*homeOfferAction, error) {
 	var offer homeOfferAction
-	err := s.pool.QueryRow(ctx, `SELECT q.id,coalesce(revision.title,q.title)
+	err := s.pool.QueryRow(ctx, `SELECT q.id,`+requestCurrentTitle+`
  FROM portal_requests q
  JOIN LATERAL (
   SELECT event,proposal_version,action,recorded_at FROM portal_proposal_visibility
   WHERE (request_id,client_id)=(q.id,q.client_id) ORDER BY event DESC LIMIT 1
  ) visible ON visible.action='share'
  JOIN portal_proposals p ON (p.request_id,p.client_id,p.version)=(q.id,q.client_id,visible.proposal_version)
- LEFT JOIN LATERAL (
-  SELECT revision,title FROM portal_request_revisions
-  WHERE (request_id,client_id)=(q.id,q.client_id) ORDER BY revision DESC LIMIT 1
- ) revision ON true
- WHERE q.client_id=$1 AND p.request_revision=coalesce(revision.revision,0)
+ `+requestLatestRevision+`
+ WHERE q.client_id=$1 AND p.request_revision=coalesce(r.revision,0)
  AND EXISTS(
   SELECT 1 FROM portal_memberships m
   WHERE (m.issuer,m.subject,m.client_id,m.incarnation::text)=($2,$3,q.client_id,$4)
@@ -97,7 +149,8 @@ func (s *Foundation) nextCustomerOffer(ctx context.Context, p Principal, client 
 }
 
 func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page pageData, client string) {
-	if !page.RequestsEnabled && !page.AppointmentsEnabled {
+	chatEnabled := !b.agentView && !page.CompanyClient && validCustomerWorkspace(client) && b.foundation.chatReady(r.Context())
+	if !chatEnabled && !page.RequestsEnabled && !page.AppointmentsEnabled {
 		b.renderPortalPage(w, http.StatusOK, page)
 		return
 	}
@@ -106,6 +159,9 @@ func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page 
 	if !current {
 		b.render(w, r, http.StatusForbidden, "error", "", "")
 		return
+	}
+	if chatEnabled {
+		b.chatNavigation(ctx, &page.ClientTasks)
 	}
 	if page.RequestsEnabled {
 		if b.foundation.acceptanceReady(ctx) {
@@ -124,11 +180,19 @@ func (b *browser) renderClientHome(w http.ResponseWriter, r *http.Request, page 
 			page.NextAppointment = &appointments[0]
 		}
 	}
-	showsProgress := slices.ContainsFunc(page.RecentRequests, func(request homeRequestSummary) bool { return request.ProjectProgress })
+	unavailable := func(project homeRequestSummary) bool {
+		return project.Ordered && !b.foundation.orderReady(ctx) ||
+			project.AwaitingDelivery && !b.foundation.deliveryReady(ctx) ||
+			project.AwaitingQuestion && !b.foundation.questionsReady(ctx) ||
+			project.ProjectProgress && !b.foundation.projectProgressReady(ctx) ||
+			project.Website != nil && !b.foundation.websiteReady(ctx) ||
+			project.CanChange && !b.foundation.paceWorkEnabled(ctx)
+	}
 	var body bytes.Buffer
 	if b.templates().ExecuteTemplate(&body, "portal.html", page) != nil ||
 		(len(page.RecentRequests) > 0 && !b.foundation.requestsReady(ctx)) ||
-		(showsProgress && (!b.foundation.projectProgressReady(ctx) || !b.foundation.orderReady(ctx))) ||
+		slices.ContainsFunc(page.RecentRequests, unavailable) ||
+		(chatEnabled && !b.foundation.chatReady(ctx)) ||
 		(page.NextAppointment != nil && !b.foundation.appointmentHistoryReady(ctx)) ||
 		(page.NextOffer != nil && !b.foundation.acceptanceReady(ctx)) {
 		b.render(w, r, http.StatusForbidden, "error", "", "")

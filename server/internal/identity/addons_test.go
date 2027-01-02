@@ -13,7 +13,11 @@ import (
 
 func TestAddonChoicesAreValidated(t *testing.T) {
 	got, ok := parseAddons([]string{"statistics:1:75", "language:2:1500", "contact-form:1:1500"}, "app", true)
-	want := []orderAddon{{"statistics", "monthly", 1, 7500, nil, nil}, {"language", "one-time", 2, 150000, nil, nil}, {"contact-form", "one-time", 1, 150000, nil, nil}}
+	want := []orderAddon{
+		{ID: "statistics", Kind: "monthly", Quantity: 1, UnitMinor: 7500},
+		{ID: "language", Kind: "one-time", Quantity: 2, UnitMinor: 150000},
+		{ID: "contact-form", Kind: "one-time", Quantity: 1, UnitMinor: 150000},
+	}
 	if !ok || !slices.Equal(got, want) {
 		t.Fatalf("valid add-ons were not read in catalogue order: %v %v", got, ok)
 	}

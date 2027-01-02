@@ -67,7 +67,8 @@ func TestProjectRequestInvalidFormsNeverPersist(t *testing.T) {
 				f.Set("csrf_token", "bad")
 				want = 403
 			case "oversized":
-				f.Set("brief", strings.Repeat("x", 20001))
+				// The first-request form allows 32 KiB for the request and introduction together.
+				f.Set("brief", strings.Repeat("x", 32*1024+1))
 				want = 403
 			}
 			s, _, _ := b.request("POST", "/portal/requests", f, origin)

@@ -186,24 +186,42 @@ func paceStartMail(quote paceChangeReview, lang, portal, request string) (string
 		return "Dit projekt er færdigt, og Pace begynder", fmt.Sprintf(
 			"Dit projekt er markeret som færdigt. Derfor begynder %s, som du bestilte sammen med projektet, den 1. %s. Du betaler ikke for Pace før da.\n\n"+
 				"Pace koster %s om måneden inkl. moms. Med hosting og eventuelle øvrige tilvalg er den samlede månedspris %s inkl. moms.\n\n"+
-				"Da du bestilte, bad du om, at Pace begynder den dato, selv om fortrydelsesfristen ikke er udløbet. Du kan fortryde i portalen. Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da, og får resten af betalingen for Pace tilbage. Bekræft i portalen, at du har modtaget denne e-mail.\n\n%s\n%s\n\nBetingelserne i din ordrebekræftelse gælder.\n\n%s",
-			quote.Selected.Title(lang), quote.StartsLabel(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), paceChangeTerm(lang, true), project, mailContact(lang))
+				"Da du bestilte, bad du om, at Pace begynder den dato, selv om fortrydelsesfristen ikke er udløbet. Du kan fortryde i portalen. Fortryder du, efter at Pace er begyndt, betaler du for det arbejde, der er udført inden da, og får resten af betalingen for Pace tilbage.\n\n%s\n\n%s\n%s\n\nBetingelserne i din ordrebekræftelse gælder.\n\n%s",
+			quote.Selected.Title(lang), quote.StartsLabel(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), paceReceiptNote(lang, true), paceChangeTerm(lang, true), project, mailContact(lang))
 	}
 	return "Your project is complete and Pace is starting", fmt.Sprintf(
 		"Your project is marked complete. The %s you ordered with it therefore starts on 1 %s. You pay nothing for Pace before then.\n\n"+
 			"Pace costs %s a month including VAT. With hosting and any other add-ons, the monthly total is %s including VAT.\n\n"+
-			"When you ordered, you asked for Pace to start on that date even if the withdrawal period has not ended. You can withdraw in the portal. If you withdraw after Pace has started, you pay for the work done before then and get back the rest of what you paid for Pace. Confirm in the portal that you received this email.\n\n%s\n%s\n\nThe terms in your order confirmation apply.\n\n%s",
-		quote.Selected.Title(lang), quote.StartsLabel(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), paceChangeTerm(lang, true), project, mailContact(lang))
+			"When you ordered, you asked for Pace to start on that date even if the withdrawal period has not ended. You can withdraw in the portal. If you withdraw after Pace has started, you pay for the work done before then and get back the rest of what you paid for Pace.\n\n%s\n\n%s\n%s\n\nThe terms in your order confirmation apply.\n\n%s",
+		quote.Selected.Title(lang), quote.StartsLabel(lang), dkk(lang, quote.Selected.Price), dkk(lang, quote.NewDKK()), paceReceiptNote(lang, true), paceChangeTerm(lang, true), project, mailContact(lang))
 }
 
 // paceChoiceTerm states, beside the price of a Pace chosen at checkout, when it
 // starts, how long it runs and how it ends.
-func paceChoiceTerm(lang string, inMail bool) string {
+func paceChoiceTerm(lang string, inMail, card bool) string {
+	return paceChoiceStart(lang, card) + " " + paceChangeTerm(lang, inMail)
+}
+
+func paceChoiceStart(lang string, card bool) string {
 	starts := "It starts, and is paid for, from the 1st of the month after the project is marked complete. Until then it costs nothing."
 	if lang == "da" {
 		starts = "Pace begynder og betales fra den 1. i måneden efter, at projektet er markeret som færdigt. Indtil da koster det ikke noget."
 	}
-	return starts + " " + paceChangeTerm(lang, inMail)
+	if card {
+		if lang == "da" {
+			return starts + " Betaler du med kort, begynder Pace en måned senere, hvis projektet bliver markeret som færdigt i den måned, du bestiller det, eller lige før den 1."
+		}
+		return starts + " If you pay by card, Pace starts one month later if the project is marked complete in the month you order it or just before the 1st."
+	}
+	return starts
+}
+
+func (p requestPageData) PaceChoiceStart() string {
+	card := p.CardOption
+	if p.Order != nil {
+		card = p.Order.Collection == "card"
+	}
+	return paceChoiceStart(p.Lang, card)
 }
 
 // MonthlyWithPaceDKK is the monthly total once the chosen Pace runs.

@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
+	"github.com/devantler-tech/business-site/server/internal/delivery"
 	"github.com/jackc/pgx/v5"
 	"github.com/justinas/nosurf"
 )
@@ -19,6 +21,8 @@ type workPageData struct {
 	Path, Base, Next string
 	RevocationKey    string
 	ReviewFunding    bool
+	HistoryPage      bool
+	DeliveryApproval bool
 }
 
 // workReviewQuery accepts at most one language, the funding review selector
@@ -62,6 +66,7 @@ func (b *browser) workPage(r *http.Request, work workReviewData, review bool) wo
 		page.Title, page.Intro, other = "Arbejdsbeslutninger", "Gennemgå den præcise aftale og dokumenteret finansiering, før du registrerer en udtrykkelig beslutning.", "en"
 	}
 	q := r.URL.Query()
+	page.HistoryPage = q.Get("cursor") != ""
 	q.Set("lang", other)
 	page.LanguageURL = page.Path + "?" + q.Encode()
 	if work.Next.ID != "" {
@@ -76,11 +81,7 @@ func (b *browser) workPage(r *http.Request, work workReviewData, review bool) wo
 // a review or decision acquires transaction locks and its pool connection.
 func (b *browser) captureWorkResponse(r *http.Request) (context.Context, context.CancelFunc, durableResponseSnapshot, bool) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-	client := ""
-	if b.foundation.previewAuthority != nil {
-		client = previewWorkspace
-	}
-	snapshot, ok := b.captureDurableResponse(ctx, b.contactAuthority(r.Context(), client))
+	snapshot, ok := b.captureDurableResponse(ctx, b.contactAuthority(r.Context(), ""))
 	return ctx, cancel, snapshot, ok
 }
 
@@ -102,6 +103,14 @@ func (b *browser) showWorkReview(w http.ResponseWriter, r *http.Request) {
 	_, err := b.foundation.readWorkReviewChecked(ctx, b.principal(r.Context()), r.PathValue("id"), review, cursor, func(ctx context.Context, tx pgx.Tx, work workReviewData) error {
 		page := b.workPage(r, work, review)
 		page.TriageEnabled = true
+		page.OperatorMenu = true
+		if candidate := work.Candidate; candidate != nil && !b.agentView && b.foundation.deliveryRecordReady(ctx) {
+			repository, err := readProjectRepository(ctx, tx, work.Request, candidate.Evidence.Client)
+			if err != nil {
+				return err
+			}
+			_, page.DeliveryApproval = b.foundation.deliveryProjects[repository]
+		}
 		if b.templates().ExecuteTemplate(&buffer, "work-review.html", page) != nil {
 			return errTriageStorage
 		}
@@ -130,6 +139,11 @@ func parseWorkForm(r *http.Request, approval bool) (workApprovalInput, workRevoc
 		for _, field := range []string{"acceptance", "order", "evidence_hash"} {
 			allowed[field] = true
 		}
+		if r.PostForm.Has("delivery_url") {
+			for _, field := range []string{"delivery_url", "delivery_shows", "delivery_gone", "delivery_summary_en", "delivery_summary_da"} {
+				allowed[field] = true
+			}
+		}
 	} else {
 		allowed["approval"] = true
 	}
@@ -151,7 +165,25 @@ func parseWorkForm(r *http.Request, approval bool) (workApprovalInput, workRevoc
 		return workApprovalInput{}, d, opaqueRequestID.MatchString(d.Approval)
 	}
 	d := workApprovalInput{Key: r.PostForm.Get("work_key"), Expected: expected, Order: r.PostForm.Get("order"), Acceptance: r.PostForm.Get("acceptance"), EvidenceHash: r.PostForm.Get("evidence_hash")}
+	if r.PostForm.Has("delivery_url") {
+		d.delivery = &delivery.Approval{
+			URL:   strings.TrimSpace(r.PostForm.Get("delivery_url")),
+			Shows: approvalLines(r.PostForm.Get("delivery_shows")), Gone: approvalLines(r.PostForm.Get("delivery_gone")),
+			SummaryEN: strings.TrimSpace(r.PostForm.Get("delivery_summary_en")),
+			SummaryDA: strings.TrimSpace(r.PostForm.Get("delivery_summary_da")),
+		}
+	}
 	return d, workRevocationInput{}, opaqueRequestID.MatchString(d.Order) && opaqueRequestID.MatchString(d.Acceptance) && len(d.EvidenceHash) == 64
+}
+
+func approvalLines(raw string) []string {
+	var lines []string
+	for _, line := range strings.Split(raw, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return lines
 }
 
 // approveWork selects explicit approval under the shared secured POST boundary.

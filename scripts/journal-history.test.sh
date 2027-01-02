@@ -56,7 +56,8 @@ import fs from 'node:fs';
 import { load } from 'js-yaml';
 const root = process.argv[2];
 for (const [file, job] of [
-  ['ci.yaml', 'build-docs'], ['ci.yaml', 'test-combined-runtime'], ['ci.yaml', 'test-production-runtime'],
+  ['ci.yaml', 'build-docs'], ['ci.yaml', 'test-svelte-company'],
+  ['ci.yaml', 'test-combined-runtime'], ['ci.yaml', 'test-production-runtime'],
 ]) {
   const workflow = load(fs.readFileSync(`${root}/.github/workflows/${file}`, 'utf8'));
   const steps = workflow.jobs[job].steps.filter(step => step.uses?.startsWith('actions/checkout@'));
@@ -83,7 +84,7 @@ while IFS=$'\t' read -r label depth; do
   bash "$guard" "$clone" || fail "$label has incomplete source history"
   assert_date "$clone" 2020-03-01T12:00:00.000Z || fail "$label rewrites the unchanged article date"
 done <"$scratch/checkouts"
-[[ "$count" == 3 ]] || fail 'not every maintained builder was examined'
+[[ "$count" == 4 ]] || fail 'not every maintained builder was examined'
 
 bash "$guard" "$fixture" || fail 'complete source history rejected'
 # Require the supplied source directory to fail specifically inside the history guard.

@@ -81,6 +81,7 @@ func TestCombinedPublicAndPrivateFlagBoundary(t *testing.T) {
 // wantPresentationAssets is the exact public asset set and each file's type,
 // written out independently of presentationAssets.
 var wantPresentationAssets = []struct{ name, contentType string }{
+	{"chat.css", "text/css; charset=utf-8"},
 	{"icon.png", "image/png"},
 	{"logo-dark.svg", "image/svg+xml"},
 	{"logo-light.svg", "image/svg+xml"},

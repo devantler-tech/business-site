@@ -1,3 +1,4 @@
+// cspell:words fortrydelser sqlerrm
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -105,8 +106,11 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/web/portal.css',
     words: ['tabular-nums'],
   }, {
+    filename: 'server/internal/identity/{offerings.json,web/requests.html,pace_text_test.go,payment_attention_test.go}',
+    words: ['andel', 'foran', 'højeste', 'leveringsdato', 'mislykkedes', 'månedens', 'niveau', 'normalt', 'projekter', 'rækkefølgen', 'tilbagebetalingen'],
+  }, {
     filename: 'server/internal/identity/offerings.json',
-    words: ['aftalen', 'almindelig', 'applikation', 'arbejdsgange', 'beregning', 'beskriver', 'betydning', 'bryder', 'databehandling', 'derefter', 'engangspriser', 'enkelte', 'fejlrettelser', 'groft', 'hostet', 'hostingpris', 'højere', 'kortere', 'leveringsdato', 'loven', 'mindst', 'måneds', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'siger', 'skriftligt', 'står', 'større', 'størrelser', 'udgangen', 'udgifter', 'udvikling', 'varsel', 'varslet'],
+    words: ['aftalen', 'almindelig', 'applikation', 'arbejdsgange', 'beregning', 'beskriver', 'betydning', 'bryder', 'dages', 'databehandling', 'derefter', 'driftsudgifter', 'engangspriser', 'enkelte', 'fejlrettelser', 'forbrug', 'foreslå', 'forpligtelse', 'forventet', 'groft', 'grundpris', 'hostet', 'hostingpris', 'højere', 'koden', 'kortere', 'leveringsdato', 'loven', 'mindst', 'måneders', 'måneds', 'omfanget', 'opkræver', 'oplyser', 'oplyst', 'prioriteringen', 'prioriteten', 'påvirker', 'siger', 'skriftligt', 'stoppe', 'står', 'større', 'størrelser', 'tempoet', 'udgangen', 'udgifter', 'udvikling', 'varsel', 'varslet', 'åbningstider'],
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['Betalingsmåder', 'derefter', 'færre', 'hente', 'midlertidigt', 'modtage', 'omfanget', 'Opgavetype', 'rette', 'Tjek', 'utilgængelig', 'bestille', 'fristen', 'kalenderdag', 'kalenderdage', 'Leveringsfrist', 'Leveringsfristen', 'regnes'],
@@ -205,13 +209,13 @@ test('the glossary retains default checking and only three exact adversarial URL
     words: ['Databehandleraftale', 'databehandleraftalen'],
   }, {
     filename: 'server/internal/identity/{operator_audit_labels.go,operator_api_test.go}',
-    words: ['aktivitet', 'beskrivelse', 'Gendan', 'invitationsformular', 'kundekonti', 'kundekonto', 'Omdøb', 'revisionshændelser', 'supportanmodning', 'tilgængeligt'],
+    words: ['aktivitet', 'beskrivelse', 'Gendan', 'invitationsformular', 'kundekonti', 'kundekonto', 'Omdøb', 'revisionshændelser', 'tilgængeligt'],
   }, {
     filename: 'server/internal/identity/operator_audit_search_test.go',
     words: ['Omdøb'],
   }, {
     filename: 'server/internal/identity/{operator_audit_labels.go,operator_audit_search_test.go}',
-    words: ['grundlag'],
+    words: ['grundlag', 'supportanmodning'],
   }, {
     filename: 'server/internal/identity/{request_revision.go,request_revision_test.go,web/requests.html}',
     words: ['ændringerne', 'Rediger'],
@@ -231,7 +235,7 @@ test('the glossary retains default checking and only three exact adversarial URL
     filename: 'server/internal/identity/web/portal.html',
     words: ['almindelige', 'ordrer', 'projektkø', 'tilgængeligt'],
   }, {
-    filename: 'server/internal/{identity/company_stripe_browser_test.go,stripe/sandbox_test.go,stripe/stripe.go}',
+    filename: 'server/internal/{identity/company_stripe_browser_test.go,stripe/sandbox_test.go,stripe/stripe.go,stripe/customer.go,stripe/checkout_sandbox.go,stripe/checkout_sandbox_test.go}',
     words: ['livemode'],
   }, {
     filename: 'server/internal/identity/runtime_role.go',
@@ -242,6 +246,9 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/internal/identity/web/requests.html',
     words: ['foregår', 'testmiljø'],
+  }, {
+    filename: 'server/internal/identity/{company_workspace_entry_test.go,web/operator.html}',
+    words: ['testbetalinger'],
   }, {
     filename: 'server/internal/identity/company_stripe_browser_test.go',
     words: ['testbetaling'],
@@ -271,6 +278,99 @@ test('the glossary retains default checking and only three exact adversarial URL
   }, {
     filename: 'server/processing-schedules/*.txt',
     words: ['EMEA', 'SARL'],
+  }, {
+    filename: 'server/internal/identity/project_ending_test.go',
+    words: ['Koden', 'hentes'],
+  }, {
+    filename: 'server/internal/identity/web/requests.html',
+    words: ['lukker', 'vist'],
+  }, {
+    filename: 'server/internal/identity/web/triage.html',
+    words: ['opsigelsen', 'lukker', 'overtagelsen'],
+  }, {
+    filename: 'server/internal/identity/{project_content_inventory_template_test,hosted_domain_test,work_review_render_test}.go',
+    words: ['tabindex'],
+  }, {
+    filename: 'server/internal/identity/operator_project.go',
+    words: ['overtagelsen', 'svaret', 'rediger'],
+  }, {
+    filename: 'server/internal/identity/project_closeout_test.go',
+    words: ['delvis'],
+  }, {
+    filename: 'server/internal/identity/portal_menu_test.go',
+    words: ['hjem', 'projekter', 'møder'],
+  }, {
+    filename: 'server/internal/identity/web/operator.html',
+    words: ['møder', 'projekter'],
+  }, {
+    filename: 'server/internal/identity/web/portal.html',
+    words: ['hjem', 'møder', 'projekter'],
+  }, {
+    filename: 'server/internal/identity/operator_overview.go',
+    words: ['leveringsfrist', 'overskredet', 'leveres', 'snart', 'leveringen', 'mailen', 'adressen', 'frem', 'fakturaen', 'forbered', 'leveringsdato', 'svarer', 'tjekket', 'koden', 'hente', 'registreres', 'applikation', 'tilføj', 'mangler', 'udkast', 'nede', 'nylig', 'tjekkes', 'tilbagebetalingen', 'fristen', 'tilbagebetaling', 'leveringsfristen', 'applikationer', 'virksomhedens', 'problemer', 'besked', 'projekter'],
+  }, {
+    filename: 'server/internal/identity/operator_overview_tasks_test.go',
+    words: ['fakturaen', 'mailen', 'kom', 'frem', 'forbered', 'besked'],
+  }, {
+    filename: 'server/CONTACT-MAINTENANCE.md',
+    words: ['projekter'],
+  }, {
+    filename: 'server/internal/identity/client_home_test.go',
+    words: ['projekter'],
+  }, {
+    filename: 'server/internal/identity/customer_home_actions_test.go',
+    words: ['projekter'],
+  }, {
+    filename: 'server/internal/identity/customer_projects_test.go',
+    words: ['hjemmeside', 'ændring', 'projekter', 'tabindex'],
+  }, {
+    filename: 'server/internal/identity/pace_request_test.go',
+    words: ['ændring'],
+  }, {
+    filename: 'server/internal/identity/agent_activity.go',
+    words: ['agenten', 'beskeden', 'bestillingen', 'datoen', 'detaljerne', 'ellers', 'flytter', 'forkert', 'fortsætte', 'genoptage', 'hentes', 'koden', 'kopi', 'levér', 'lukke', 'lykkes', 'nede', 'penge', 'spørge', 'spørgsmålet', 'stoppe', 'tjekket', 'vente', 'åbent'],
+  }, {
+    filename: 'server/internal/identity/agent_activity_test.go',
+    words: ['agenten', 'agenterne', 'arbejder', 'foreslår', 'forløb', 'lovgivning'],
+  }, {
+    filename: 'server/internal/identity/agent_history.go',
+    words: ['agenten', 'begyndte', 'fulgte', 'holdt', 'meldte', 'mislykkedes', 'ophævede', 'sagde', 'satte', 'spurgte', 'spørgsmålet', 'stoppede', 'svarede', 'tjekket', 'udgivet', 'ændrede'],
+  }, {
+    filename: 'server/internal/identity/agent_history_regression_test.go',
+    words: ['projekter'],
+  }, {
+    filename: 'server/internal/identity/agent_history_test.go',
+    words: ['lovgivning'],
+  }, {
+    filename: 'server/internal/identity/agent_integration_test.go',
+    words: ['beskeden', 'hvem', 'lykkes', 'menuen', 'tjekket', 'unreviewed'],
+  }, {
+    filename: 'server/internal/identity/agent_mail.go',
+    words: ['fortsætte', 'gange', 'svaret'],
+  }, {
+    filename: 'server/internal/identity/agent_mail_daily.go',
+    words: ['adgange', 'fortrydelser', 'frister', 'hjemmesider', 'materiale', 'meldte', 'opsigelser', 'overblik', 'problemer', 'projekter'],
+  }, {
+    filename: 'server/internal/identity/agent_mail_test.go',
+    words: ['adgange', 'fortrydelser', 'opsigelser', 'overblik'],
+  }, {
+    filename: 'server/internal/identity/web/agent-activity.html',
+    words: ['agenten', 'agenterne', 'arbejder', 'derefter', 'foreslår', 'forløb', 'forsinket', 'forslag', 'fortsætte', 'orden', 'projekter', 'siger', 'trin', 'vurdering'],
+  }, {
+    filename: 'server/internal/identity/web/requests.html',
+    words: ['hvem', 'står'],
+  }, {
+    filename: 'server/internal/identity/web/triage.html',
+    words: ['forløb'],
+  }, {
+    filename: 'server/internal/identity/work-pauses.sql',
+    words: ['sqlerrm'],
+  }, {
+    filename: 'server/internal/identity/workspace_request_test.go',
+    words: ['projekter'],
+  }, {
+    filename: 'server/internal/identity/testdata/managed-dns-route53-policy.json',
+    words: ['hostedzone'],
   }]);
 });
 

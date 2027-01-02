@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
+import { latestPrivacyUpdateLabel, legalPage, type LegalPage } from '../../src/components/business/legal-copy.ts'
 import { hostedProcessorLines } from '../../src/components/business/processors.ts'
 import { launchEnds } from '../../src/components/business/business-copy.ts'
 import { websiteFaq } from '../../src/components/business/faq-copy.ts'
@@ -11,6 +11,14 @@ import { homePortalCopy } from '../../src/components/business/portal-copy.ts'
 
 const flat = (page: LegalPage): string => [page.intro, ...page.sections.flatMap(section => [section.title, ...section.blocks.flatMap(block =>
   typeof block === 'string' ? [block] : 'list' in block ? [...block.list] : block.links.map(link => link.label))])].join('\n')
+
+void test('the privacy notice uses the newest visible revision', () => {
+  const portal = '2026-12-27'
+  const hosting = '2027-01-03'
+  assert.equal(latestPrivacyUpdateLabel('en', '2026-12-17', portal, hosting), 'Last updated 3 January 2027.')
+  assert.equal(latestPrivacyUpdateLabel('da', '2026-12-17', portal, false), 'Senest opdateret 27. december 2026.')
+  assert.equal(latestPrivacyUpdateLabel('en', '2027-01-04', portal, hosting), 'Last updated 4 January 2027.')
+})
 
 void test("the portal's privacy text appears only when FEATURE_PORTAL_PRIVACY is on", () => {
   for (const locale of ['en', 'da'] as const) {
@@ -162,7 +170,7 @@ void test('the revised offer changes the privacy notice only where hosting needs
       locale: 'en',
       customers: 'Customers',
       updated: 'Last updated 17 December 2026.',
-      portalUpdated: 'Last updated 27 December 2026.',
+      portalUpdated: 'Last updated 1 January 2027.',
       before: 'When I host a project that holds personal data about other people, I process that data on your behalf under a data processing agreement (GDPR Article 28) that is part of our agreement.',
       after: 'When I host a project that holds personal data about other people, I process that data on your behalf under my data processing agreement for hosting (GDPR Article 28), which is part of our agreement.',
       link: { href: '/processing-agreement/', label: 'Data processing agreement for hosting' },
@@ -180,7 +188,7 @@ void test('the revised offer changes the privacy notice only where hosting needs
       locale: 'da',
       customers: 'Kunder',
       updated: 'Senest opdateret 17. december 2026.',
-      portalUpdated: 'Senest opdateret 27. december 2026.',
+      portalUpdated: 'Senest opdateret 1. januar 2027.',
       before: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter en databehandleraftale (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       after: 'Når jeg hoster et projekt med personoplysninger om andre, behandler jeg dem på dine vegne efter min databehandleraftale for hosting (databeskyttelsesforordningens artikel 28), som er en del af vores aftale.',
       link: { href: '/da/processing-agreement/', label: 'Databehandleraftale for hosting' },
@@ -203,7 +211,7 @@ void test('the revised offer changes the privacy notice only where hosting needs
       const customerBlocks = current.sections[index].blocks
       assert.equal(customerBlocks.at(-1), before, `${locale} current notice ends the customer section with the general agreement`)
       // The whole page, field by field: only the date, the customer paragraph and link, and the hosted section may differ.
-      // The portal section changed later (#1651), so a notice with it carries that date.
+      // The portal section changed later (#2460), so a notice with it carries that date.
       // proposal-offerings.test.mjs checks the other date: the day the revised offer went live.
       assert.deepEqual(revised, {
         ...current,
@@ -221,10 +229,34 @@ void test('the revised offer changes the privacy notice only where hosting needs
   }
 })
 
+void test('the portal notice says what AI agents read for the work, what they do not get, and how to reach a person', () => {
+  const cases = [
+    {
+      locale: 'en',
+      title: 'The customer portal',
+      lead: 'AI agents help with the work on your project.',
+      text: [/can read your request, your answers to their questions, the work we agreed on and your project’s code/, /If you turn suggestions on/, /contact details, prices and payments are not part/, /Anthropic Ireland, Limited and OpenAI Ireland Limited/, /processed in the USA/, /you can ask me instead/]
+    },
+    {
+      locale: 'da',
+      title: 'Kundeportalen',
+      lead: 'AI-agenter hjælper med arbejdet på dit projekt.',
+      text: [/kan de læse din forespørgsel, dine svar på deres spørgsmål, det aftalte arbejde og projektets kode/, /Slår du forslag til/, /kontaktoplysninger, priser og betalinger er ikke en del/, /Anthropic Ireland, Limited og OpenAI Ireland Limited/, /behandlet i USA/, /kan spørge mig i stedet/]
+    }
+  ] as const
+  for (const { locale, title, lead, text } of cases) {
+    const notice = legalPage('privacy', locale, true).sections.find(section => section.title === title)?.blocks.find(block => typeof block === 'string' && block.startsWith(lead))
+    assert.ok(typeof notice === 'string', `${locale} notice must say what the agents read`)
+    for (const phrase of text) assert.match(notice, phrase)
+    // Without the portal there are no agents to describe.
+    assert.doesNotMatch(JSON.stringify(legalPage('privacy', locale, false)), /AI agents|AI-agenter/)
+  }
+})
+
 void test('the portal support notice states the purpose, basis, retention and right to object in both languages', () => {
   const cases = [
-    { locale: 'en', title: 'Portal support', text: [/record your request/, /read-only/, /legitimate interest/, /90 days/, /can object/] },
-    { locale: 'da', title: 'Support i kundeportalen', text: [/dokumenterer jeg din henvendelse/, /læseadgang/, /berettigede interesse/, /90 dage/, /gøre indsigelse/] }
+    { locale: 'en', title: 'Portal support', text: [/Until 31 December 2026/, /read-only view/, /no longer exists/, /case reference/, /legitimate interest in checking/, /older than 90 days/, /can object/] },
+    { locale: 'da', title: 'Support i kundeportalen', text: [/Indtil den 31. december 2026/, /kun læseadgang/, /findes ikke længere/, /hvilken sag/, /berettigede interesse i at kontrollere/, /mere end 90 dage/, /gøre indsigelse/] }
   ] as const
   for (const { locale, title, text } of cases) {
     assert.ok(!legalPage('privacy', locale, false).sections.some(section => section.title === title))
@@ -279,6 +311,46 @@ void test('the terms and the privacy notice say how to report illegal content on
     assert.ok(notice)
     assert.match(String(notice.blocks[0]), basis)
     assert.match(String(notice.blocks[1]), retention)
+  }
+})
+
+void test('the terms say what hosting may not be used for, in the approved words', () => {
+  const cases = [
+    {
+      locale: 'en',
+      title: 'What hosting may not be used for',
+      words: [
+        'You may not use hosting to harm others. That includes spreading harmful software, tricking people out of money or information, sending spam, attacking or searching other systems, trying to reach other customers’ data or my platform, using the servers for something other than your project, such as mining cryptocurrency, or hiding what your project does.',
+        'If you do this on purpose, it is a serious breach of our agreement. I can take the project offline and end the agreement at once. I don’t refund what you have paid, neither the one-time price nor the current month. You get the reasons in writing and can reply. You can still collect your own data for at least 30 days, except what is illegal or harmful.',
+        'If somebody else has broken in, or it was a mistake, it isn’t misuse. I can take the project offline to be safe, and then we solve it together.',
+        'If you are a private customer, this doesn’t limit the rights the law gives you.'
+      ],
+      refund: 'I refund that amount immediately. Misuse is an exception: see “What hosting may not be used for”.',
+      unlimited: /I refund that amount immediately\.(?! Misuse is an exception)/
+    },
+    {
+      locale: 'da',
+      title: 'Det må hostingen ikke bruges til',
+      words: [
+        'Du må ikke bruge hostingen til at skade andre. Det gælder blandt andet at sprede skadelig software, at franarre nogen penge eller oplysninger, at sende spam, at angribe eller afsøge andre systemer, at forsøge at få adgang til andre kunders data eller til min platform, at bruge serverne til andet end dit projekt, fx til at udvinde kryptovaluta, eller at skjule, hvad projektet gør.',
+        'Gør du det med vilje, er det en væsentlig misligholdelse af aftalen. Så kan jeg straks lukke for projektet og ophæve aftalen. Du får ikke det betalte tilbage, hverken engangsprisen eller den løbende måned. Du får begrundelsen på skrift og kan svare på den. Du kan stadig hente dine egne data i mindst 30 dage, undtagen det, der er ulovligt eller skadeligt.',
+        'Er andre brudt ind, eller er der tale om en fejl, er det ikke misbrug. Jeg kan lukke for projektet for en sikkerheds skyld, og så løser vi det sammen.',
+        'Er du privatkunde, begrænser det ikke de rettigheder, loven giver dig.'
+      ],
+      refund: 'tilbagebetaler jeg straks beløbet for den periode. Misbrug er en undtagelse: Se »Det må hostingen ikke bruges til«.',
+      unlimited: /tilbagebetaler jeg straks beløbet for den periode\.(?! Misbrug er en undtagelse)/
+    }
+  ] as const
+  for (const { locale, title, words, refund, unlimited } of cases) {
+    for (const revisedOffer of [false, true]) {
+      const { sections } = legalPage('terms', locale, true, revisedOffer)
+      const rules = sections.filter(section => section.title === title)
+      assert.equal(rules.length, 1)
+      assert.deepEqual(rules[0].blocks, words)
+      const everything = sections.flatMap(section => section.blocks).filter(block => typeof block === 'string').join('\n')
+      assert.ok(everything.includes(refund), `${locale} the refund after the end date must name the exception`)
+      assert.doesNotMatch(everything, unlimited)
+    }
   }
 })
 

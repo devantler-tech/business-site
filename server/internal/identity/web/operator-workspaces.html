@@ -1,4 +1,7 @@
 <!doctype html>
+{{/* cspell:words projekter arbejdshistorik ordrer ansvarlige tilslutte loggen gendannelse */}}
+{{/* cspell:words kontaktpersonen kontaktoplysningerne kontaktperson kontaktmailen */}}
+{{/* cspell:words genåbn genåbne blive arbejder hente */}}
 {{/* cspell:words oprettede løst rette mailen ligge retur beskeden indbakken hvilken hvem notér ordrebekræftelse fået logintjenesten vælge adgangskode oprettes derefter teksten afklaret administreret skift hverken loginkontoen */}}
 {{define "operator-invite-form"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="invite-title">
@@ -50,7 +53,6 @@
   {{else if eq .View "cleanup"}}{{template "operator-stale-workspaces" .}}
   {{else if eq .View "cleanup-confirm"}}{{template "operator-cleanup-confirm" .}}
   {{else if eq .View "new"}}{{template "operator-workspace-create" .}}
-  {{else if eq .View "support"}}{{template "operator-workspace-support" .}}
   {{else}}{{template "operator-workspace-list" .}}{{end}}
 {{end}}
 
@@ -176,7 +178,7 @@
   <div class="operator-panel-heading">
     <h2 id="operator-workspaces">{{if eq .Lang "da"}}Aktive arbejdsområder{{else}}Active workspaces{{end}}</h2>
     <div class="operator-actions">
-      <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang "da"}}Lukkede arbejdsområder{{else}}Closed workspaces{{end}}</a>
+      {{template "operator-workspace-tabs" .}}
       <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=cleanup">{{if eq .Lang "da"}}Ryd op i invitationer{{else}}Clean up invitations{{end}}</a>
     </div>
   </div>
@@ -215,13 +217,19 @@
     </li>
     {{end}}
   </ul>
-  {{else if or .Query .Origin}}<p>{{if eq .Lang "da"}}Ingen arbejdsområder matcher din søgning.{{else}}No workspaces match your search.{{end}}</p>
+  {{else if or .Query .Origin}}<p>{{if eq .Lang "da"}}Ingen aktive arbejdsområder matcher din søgning.{{else}}No active workspaces match your search.{{end}}</p>
   {{else}}<p>{{if eq .Lang "da"}}Opret dit første arbejdsområde for at invitere en kunde.{{else}}Create your first workspace to invite a customer.{{end}}</p>{{end}}
 </section>
+{{if and .Query (not .Origin)}}{{template "operator-closed-workspaces" .}}{{end}}
 <dialog id="create-workspace-dialog" class="operator-panel operator-workspace-dialog" aria-labelledby="create-workspace-heading">
   <h2 id="create-workspace-heading">{{template "operator-new-workspace-label" .}}</h2>
   {{template "operator-workspace-create-form" .}}
 </dialog>
+{{end}}
+
+{{define "operator-workspace-tabs"}}
+<a href="{{root}}/operator/customers?lang={{.Lang}}" aria-current="{{if and (not .View) (not .Query)}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Aktive{{else}}Active{{end}}</a>
+<a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed" aria-current="{{if eq .View `closed`}}page{{else}}false{{end}}">{{if eq .Lang "da"}}Lukkede{{else}}Closed{{end}}</a>
 {{end}}
 
 {{define "operator-workspace-create"}}
@@ -248,11 +256,11 @@
 <div class="operator-detail-bar">
   {{template "operator-back-to-workspaces" .}}
   <div class="operator-actions">
-    {{if and .SupportAvailable .SupportMembers}}<a class="operator-secondary" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=support">{{if eq .Lang "da"}}Se som kunde{{else}}View as customer{{end}}</a>{{end}}
     {{if .Detail.Manageable}}
     <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=pace-usage">{{if eq .Lang "da"}}Pace-forbrug{{else}}Pace usage{{end}}</a>
     {{if .ProjectsEnabled}}<a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=start-project">{{if eq .Lang "da"}}Start projekt{{else}}Start project{{end}}</a>{{end}}
-    <a class="button" href="{{root}}/operator/invitations/new?lang={{.Lang}}&amp;workspace={{$workspace}}">{{if eq .Lang "da"}}Inviter kunde{{else}}Invite customer{{end}}</a>
+    <a class="button" href="#workspace-settings">{{.Words "Edit customer" "Ret kunde"}}</a>
+    {{if .InviteWorkspace}}<a href="#invite-title">{{.Words "Invite customer" "Inviter kunde"}}</a>{{end}}
     {{end}}
   </div>
 </div>
@@ -263,7 +271,7 @@
 {{end}}
 <section class="operator-panel operator-workspace-directory" aria-labelledby="manage-members">
   <div class="operator-panel-heading">
-    <h2 id="manage-members">{{if .Detail.Manageable}}{{if eq .Lang "da"}}Kunder{{else}}Customers{{end}}{{else}}{{if eq .Lang "da"}}Medlemmer{{else}}Members{{end}}{{end}}</h2>
+    <h2 id="manage-members">{{if .Detail.Manageable}}{{.Words "Who has access" "Hvem har adgang"}}{{else}}{{.Words "Members" "Medlemmer"}}{{end}}</h2>
   </div>
   {{if .Detail.Members}}
   <ul class="operator-members">
@@ -277,15 +285,23 @@
       <span class="operator-status">{{if eq .Role "operator"}}{{$.Operator}}{{else if .Revoked}}{{if eq $.Lang "da"}}Ingen adgang{{else}}No access{{end}}{{else}}{{if eq $.Lang "da"}}Aktiv{{else}}Active{{end}}{{end}}</span>
       {{if eq .Role "client"}}
       <div class="operator-actions">
-        <a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{$workspace}}&amp;view=remove&amp;member={{.Subject}}"
+        <a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{$workspace}}&amp;view=remove&amp;member={{.Subject}}" class="operator-danger-link"
+          data-member-removal="{{.Subject}}" data-member-name="{{.RemovalTarget}}"
           aria-label="{{template `customer-remove-label` $.Lang}} – {{.RemovalTarget}}">{{template "customer-remove-label" $.Lang}}</a>
       </div>
       {{end}}
     </li>
     {{end}}
   </ul>
+  <dialog id="remove-member-dialog" class="operator-panel operator-workspace-dialog operator-workspace-form" aria-labelledby="remove-member-heading">
+    <h2 id="remove-member-heading">{{template "customer-remove-label" .Lang}}</h2>
+    <p>{{if eq .Lang "da"}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Detail.Name}}</strong></p>
+    <p class="operator-person" data-member-removal-target></p>
+    {{template "operator-member-removal-form" .}}
+  </dialog>
   {{else}}<p>{{if eq .Lang "da"}}Der er endnu ingen medlemmer.{{else}}This workspace has no members yet.{{end}}</p>{{end}}
 </section>
+{{if .InviteWorkspace}}{{template "operator-invite-form" .}}{{end}}
 <section class="operator-panel operator-workspace-directory" aria-labelledby="operator-pending">
   <div class="operator-panel-heading">
     <h2 id="operator-pending" tabindex="-1">{{if eq .Lang "da"}}Afventende invitationer{{else}}Pending invitations{{end}}</h2>
@@ -313,11 +329,13 @@
           <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Prøv at sende igen{{else}}Retry email{{end}}</button>
         </form>
         {{end}}
+        <details class="ask-first"><summary>{{if eq $.Lang "da"}}Tilbagekald{{else}}Revoke{{end}}</summary>
+        <p>{{if eq $.Lang "da"}}Den kan så ikke længere bruges til at få adgang. Det kan ikke fortrydes, men du kan sende en ny invitation.{{else}}The person can then no longer join with it. This can’t be undone, but you can send a new invitation.{{end}}</p>
         <form method="post" action="{{root}}/operator/api/invitations/revoke?lang={{$.Lang}}&amp;focus=workspace">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           {{template "operator-invitation-fields" .}}
-          <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Tilbagekald{{else}}Revoke{{end}}</button>
-        </form>
+          <button type="submit" class="danger-button">{{if eq $.Lang "da"}}Ja, tilbagekald den{{else}}Yes, revoke it{{end}}</button>
+        </form></details>
       </div>
     </li>
     {{end}}
@@ -362,13 +380,24 @@
 {{end}}
 {{if .Detail.Manageable}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="workspace-settings">
-  <h2 id="workspace-settings">{{if eq .Lang "da"}}Indstillinger{{else}}Workspace settings{{end}}</h2>
+  <h2 id="workspace-settings" tabindex="-1">{{.Words "Edit customer" "Ret kunde"}}</h2>
   <form class="operator-form" method="post" action="{{root}}/operator/api/workspaces/rename?lang={{.Lang}}&amp;focus=workspace">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{$workspace}}">
+    <input type="hidden" name="expected_name" value="{{.Detail.Name}}">
+    <input type="hidden" name="revision" value="{{.ContactRevision}}">
     <div><label for="detail-name">{{if eq .Lang "da"}}Arbejdsområdets navn{{else}}Workspace name{{end}}</label>
-      <input id="detail-name" name="name" maxlength="100" value="{{.Detail.Name}}" required></div>
-    <button class="operator-secondary" type="submit">{{if eq .Lang "da"}}Gem navn{{else}}Save name{{end}}</button>
+      <input id="detail-name" name="name" value="{{.Detail.Name}}" maxlength="100" required></div>
+    <p id="contact-help" class="operator-help">{{.Words "Enter both a name and an email for the contact. Changing contact details clears email confirmation. It does not change sign-in." "Udfyld både navn og mail for kontaktpersonen. Retter du kontaktoplysningerne, skal kunden bekræfte sin mail igen. Login ændres ikke."}}</p>
+    <div><label for="detail-contact">{{.Words "Contact person" "Kontaktperson"}}</label>
+      <input id="detail-contact" name="contact_name" value="{{.ContactName}}" maxlength="120" autocomplete="off" aria-describedby="contact-help"></div>
+    <div><label for="detail-email">{{.Words "Contact email" "Kontaktmail"}}</label>
+      <input id="detail-email" name="email" value="{{.ContactEmail}}" type="email" maxlength="254" autocomplete="off" aria-describedby="contact-help"></div>
+    <div><label for="detail-invoice">{{.Words "Invoice email" "Mail til fakturaer"}}</label>
+      <input id="detail-invoice" name="invoice_email" value="{{.InvoiceEmail}}" type="email" maxlength="254" autocomplete="off" aria-describedby="invoice-help">
+      <p class="operator-help" id="invoice-help">{{.Words "Leave this blank to use the contact email. This does not change whether the customer receives invoices by email." "Lad feltet stå tomt for at bruge kontaktmailen. Det ændrer ikke, om kunden får fakturaer på mail."}}</p></div>
+    <button class="operator-secondary" type="submit">{{.Words "Save changes" "Gem ændringer"}}</button>
+    <a href="#manage-members">{{.Words "Manage access" "Administrer adgang"}}</a>
   </form>
   {{if .BillingContactsAvailable}}
   <h3>{{if eq .Lang "da"}}Fakturakontakt{{else}}Billing contact{{end}}</h3>
@@ -386,35 +415,13 @@
   <p>{{if eq .Lang "da"}}Kunden skal først gemme sin kontaktmail.{{else}}The customer needs to save their contact email first.{{end}}</p>
   {{end}}
   {{end}}
-  <div class="operator-directory-links">
-    <a class="operator-danger-link" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{$workspace}}&amp;view=close">{{if eq .Lang "da"}}Luk arbejdsområde{{else}}Close workspace{{end}}</a>
-  </div>
+  <h3>{{.Words "Close or delete" "Luk eller slet"}}</h3>
+  {{template "operator-workspace-archive" .}}
+  <p class="operator-help">{{.Words "To delete a customer for good, first end all access. Then open Closed to check what you can delete." "Fjern først al adgang, hvis du vil slette kunden permanent. Se under Lukkede, hvad du kan slette."}}
+    <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{.Words "Closed customers" "Lukkede kunder"}}</a>
+  </p>
 </section>
 {{end}}
-{{end}}
-
-{{define "operator-workspace-support"}}
-<section class="operator-panel operator-workspace-form" aria-labelledby="workspace-support">
-  <div class="operator-panel-heading">
-    <h2 id="workspace-support">{{if eq .Lang "da"}}Supportvisning{{else}}Support view{{end}}</h2>
-    {{template "operator-back-to-workspace" .}}
-  </div>
-  <form data-consent class="operator-form" method="post" action="{{root}}/operator/support?lang={{.Lang}}">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <input type="hidden" name="workspace" value="{{.Detail.ID}}">
-    <div><label for="support-member">{{if eq .Lang "da"}}Kunde{{else}}Customer{{end}}</label>
-      <select id="support-member" name="subject" required>
-        <option value="">{{if eq .Lang "da"}}Vælg en kunde{{else}}Choose a customer{{end}}</option>
-        {{range .Detail.Members}}{{if and (eq .Role "client") (not .Revoked)}}<option value="{{.Subject}}">{{.Person.Name}}{{if .Person.Email}} ({{.Person.Email}}){{end}}</option>{{end}}{{end}}
-      </select></div>
-    <div><label for="support-case">{{if eq .Lang "da"}}Reference til sag{{else}}Support case reference{{end}}</label>
-      <input id="support-case" name="case" type="text" maxlength="15" pattern="CASE-[0-9]{4,10}" placeholder="CASE-1234" required></div>
-    <label><input name="confirmed" type="checkbox" value="yes" required>
-      {{if eq .Lang "da"}}Jeg har dokumenteret kundens ønske om hjælp.{{else}}I have documented the client’s request for support.{{end}}</label>
-    {{template "consent-hint" .Lang}}
-    <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Vis kundeportal{{else}}View client portal status{{end}}</button>
-  </form>
-</section>
 {{end}}
 
 {{define "operator-back-to-workspaces"}}
@@ -425,61 +432,141 @@
 <a href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{.Detail.ID}}">{{if eq .Lang "da"}}Tilbage til arbejdsområdet{{else}}Back to workspace{{end}}</a>
 {{end}}
 
+{{define "operator-workspace-archive"}}
+  {{$da := eq .Lang "da"}}
+  {{if .ArchivedAt}}
+  <form method="post" action="{{root}}/operator/customers/reopen?lang={{.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="workspace" value="{{.Detail.ID}}">
+    <input type="hidden" name="closed" value="{{.ArchiveTime}}">
+    <button class="operator-secondary" type="submit">{{if $da}}Genåbn arbejdsområde{{else}}Reopen workspace{{end}}</button>
+  </form>
+  {{else if not .OpenProject}}
+  <form method="post" action="{{root}}/operator/customers/archive?lang={{.Lang}}">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="workspace" value="{{.Detail.ID}}">
+    <p>{{if $da}}Du kan genåbne arbejdsområdet under Lukkede. Vi sender ingen mail.{{else}}You can reopen the workspace under Closed. No email is sent.{{end}}</p>
+    <button class="operator-secondary" type="submit">{{if $da}}Luk arbejdsområde{{else}}Close workspace{{end}}</button>
+  </form>
+  {{end}}
+  {{if or .OpenProject .BillingActive .CodeOwed}}
+  {{template "operator-workspace-access" .}}
+  {{else}}
+  <a class="operator-danger-link" href="{{root}}/operator/customers?lang={{.Lang}}&amp;workspace={{.Detail.ID}}&amp;view=close" data-workspace-close>{{template "operator-workspace-close-label" .Lang}}</a>
+  <dialog id="close-workspace-dialog" class="operator-panel operator-workspace-dialog operator-workspace-form" aria-labelledby="close-workspace-heading" aria-describedby="close-workspace-target">
+    <h2 id="close-workspace-heading">{{template "operator-workspace-close-label" .Lang}}</h2>
+    {{template "operator-workspace-close-form" .}}
+  </dialog>
+  {{end}}
+{{end}}
+
+{{define "operator-workspace-access"}}
+<p class="operator-help">
+  {{$da := eq .Lang "da"}}
+  {{if .OpenProject}}
+    {{if eq .CloseReason "hosting"}}{{if $da}}Vælg først den sidste måned med hosting.{{else}}Choose the last month of hosting first.{{end}}
+    {{else if eq .CloseReason "payment"}}{{if $da}}En betaling mangler at blive afklaret.{{else}}A payment is still open.{{end}}
+    {{else if eq .CloseReason "agent"}}{{if $da}}En agent arbejder stadig på projektet.{{else}}An agent is still working on the project.{{end}}
+    {{else}}{{if $da}}Der er stadig arbejde på projektet.{{else}}There is still work to finish on the project.{{end}}{{end}}
+    <a href="{{root}}/operator/requests/{{.OpenProject}}?lang={{.Lang}}">{{if $da}}Åbn projekt{{else}}Open project{{end}}</a>
+  {{else if .BillingActive}}
+    {{if $da}}Kunden beholder adgangen under hosting og kan stadig hente sin kode.{{else}}The customer keeps access during hosting and can still collect their code.{{end}}
+  {{else if .CodeOwed}}
+    {{if $da}}Kunden har stadig tid til at hente sin kode. Adgangen forbliver åben.{{else}}The customer still has time to collect their code. Access stays open.{{end}}
+  {{end}}
+</p>
+{{end}}
+
 {{define "operator-workspace-close"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="close-workspace">
-  <h2 id="close-workspace">{{if eq .Lang "da"}}Luk arbejdsområde{{else}}Close workspace{{end}}</h2>
+  <h2 id="close-workspace">{{template "operator-workspace-close-label" .Lang}}</h2>
+  {{if or .OpenProject .BillingActive .CodeOwed}}
+  {{template "operator-workspace-access" .}}
+  {{template "operator-back-to-workspace" .}}
+  {{else}}
+  {{template "operator-workspace-close-form" .}}
+  {{end}}
+</section>
+{{end}}
+
+{{define "operator-workspace-close-label"}}{{if eq . "da"}}Fjern al adgang{{else}}End all access{{end}}{{end}}
+
+{{define "operator-workspace-close-form"}}
+  {{$standalone := eq .View "close"}}
+  <p id="close-workspace-target">{{if eq .Lang "da"}}Arbejdsområde{{else}}Workspace{{end}} <strong>{{.Detail.Name}}</strong></p>
   <p>{{if eq .Lang "da"}}Adgangen fjernes for alle medlemmer, og afventende invitationer tilbagekaldes. Slet loginkontoen inden for 30 dage for dem, der hverken er tilknyttet eller inviteret til andre arbejdsområder. Kundens øvrige oplysninger følger opbevaringspolitikken.{{else}}This ends access for every member and revokes pending invitations. Delete the sign-in account within 30 days for anyone who has no other workspace or open invitation. Existing customer records follow the retention policy.{{end}}</p>
   <form class="operator-form" method="post" action="{{root}}/operator/api/workspaces/delete?lang={{.Lang}}&amp;focus=workspace">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{.Detail.ID}}">
     <div><label for="confirm-workspace">{{if eq .Lang "da"}}Skriv arbejdsområdets navn for at bekræfte{{else}}Enter the workspace name to confirm{{end}}</label>
-      <input id="confirm-workspace" name="confirm" maxlength="100" spellcheck="false" autocomplete="off" required></div>
-    <div class="operator-actions"><button class="operator-danger-button" type="submit">{{if eq .Lang "da"}}Luk arbejdsområde{{else}}Close workspace{{end}}</button>{{template "operator-back-to-workspace" .}}</div>
+      <input id="confirm-workspace" name="confirm" maxlength="100" spellcheck="false" autocomplete="off" required data-match="{{.Detail.Name}}"></div>
+    <div class="operator-actions">
+      <button class="operator-danger-button" type="submit" {{if not $standalone}}disabled{{end}}>{{template "operator-workspace-close-label" .Lang}}</button>
+      {{if $standalone}}
+      {{template "operator-back-to-workspace" .}}
+      {{else}}
+      <button type="button" class="operator-secondary" data-workspace-cancel>{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</button>
+      {{end}}
+    </div>
   </form>
-</section>
 {{end}}
 
 {{define "operator-member-remove"}}
 <section class="operator-panel operator-workspace-form" aria-labelledby="remove-member">
   <h2 id="remove-member">{{template "customer-remove-label" .Lang}}</h2>
   {{template "operator-person" .SelectedMember.Person}}
+  {{template "operator-member-removal-form" .}}
+</section>
+{{end}}
+
+{{define "operator-member-removal-form"}}
+  {{$standalone := eq .View "remove"}}
   <p>{{if eq .Lang "da"}}Medlemmet mister adgangen med det samme.{{else}}This ends the member’s access immediately.{{end}} {{template "customer-remove-explanation" .Lang}}</p>
   <form class="operator-form" method="post" action="{{root}}/operator/api/members/remove?lang={{.Lang}}&amp;focus=workspace">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{.Detail.ID}}">
-    <input type="hidden" name="subject" value="{{.SelectedMember.Subject}}">
-    <div class="operator-actions"><button class="operator-danger-button" type="submit">{{template "customer-remove-label" .Lang}}</button>{{template "operator-back-to-workspace" .}}</div>
+    <input type="hidden" name="subject" value="{{if $standalone}}{{.SelectedMember.Subject}}{{end}}">
+    <div class="operator-actions">
+      {{if $standalone}}
+      <button class="operator-danger-button" type="submit">{{template "customer-remove-label" .Lang}}</button>
+      {{template "operator-back-to-workspace" .}}
+      {{else}}
+      <button class="operator-danger-button" type="submit" disabled>{{template "customer-remove-label" .Lang}}</button>
+      <button type="button" class="operator-secondary" data-member-removal-cancel>{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</button>
+      {{end}}
+    </div>
   </form>
-</section>
 {{end}}
 
 {{define "operator-closed-workspaces"}}
 <section class="operator-panel operator-workspace-directory" aria-labelledby="closed-workspaces">
   <div class="operator-panel-heading">
     <h2 id="closed-workspaces">{{if eq .Lang "da"}}Lukkede arbejdsområder{{else}}Closed workspaces{{end}}</h2>
-    {{template "operator-back-to-workspaces" .}}
+    {{if eq .View "closed"}}<div class="operator-actions">{{template "operator-workspace-tabs" .}}</div>{{end}}
   </div>
+  {{if eq .View "closed"}}
   <p>{{if eq .Lang "da"}}Den planlagte oprydning kan slette oplysningerne efter opbevaringsdatoen, når adgang og fakturering er afsluttet.{{else}}Scheduled cleanup can remove records after the retention date once access and billing have ended.{{end}}</p>
   <form class="operator-workspace-search" role="search" method="get" action="{{root}}/operator/customers">
     <input type="hidden" name="lang" value="{{.Lang}}">
-    <input type="hidden" name="view" value="closed">
-    <label for="closed-workspace-query">{{if eq .Lang "da"}}Søg efter lukkede arbejdsområder{{else}}Find a closed workspace{{end}}</label>
+    <label for="closed-workspace-query">{{if eq .Lang "da"}}Søg i aktive og lukkede arbejdsområder{{else}}Search active and closed workspaces{{end}}</label>
     <input id="closed-workspace-query" name="q" type="search" value="{{.Query}}" maxlength="100">
     <div class="operator-actions">
       <button type="submit" class="operator-secondary">{{if eq .Lang "da"}}Søg{{else}}Search{{end}}</button>
       {{if .Query}}<a href="{{root}}/operator/customers?lang={{.Lang}}&amp;view=closed">{{if eq .Lang "da"}}Ryd søgning{{else}}Clear search{{end}}</a>{{end}}
     </div>
   </form>
+  {{end}}
   <ul class="operator-members">
     {{range .Closed}}
     <li class="operator-access-row operator-closed-workspace-row">
-      <strong>{{.Name}}</strong>
+      {{if eq .PurgeState "archived"}}<a href="{{root}}/operator/customers?lang={{$.Lang}}&amp;workspace={{.ID}}"><strong>{{.Name}}</strong></a>
+      {{else}}<strong>{{.Name}}</strong>{{end}}
       <dl class="operator-workspace-dates">
         <div><dt>{{if eq $.Lang "da"}}Lukket{{else}}Closed{{end}}</dt><dd><time datetime="{{.ClosedDate}}">{{.ClosedDate}}</time></dd></div>
-        <div><dt>{{if eq $.Lang "da"}}Opbevaring udløber{{else}}Retention ends{{end}}</dt><dd><time datetime="{{.RetentionDate}}">{{.RetentionDate}}</time></dd></div>
+        {{if ne .PurgeState "archived"}}<div><dt>{{if eq $.Lang "da"}}Opbevaring udløber{{else}}Retention ends{{end}}</dt><dd><time datetime="{{.RetentionDate}}">{{.RetentionDate}}</time></dd></div>{{end}}
       </dl>
       {{if eq .PurgeState "eligible"}}
-      <a class="operator-secondary" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;view=purge-confirm&amp;workspace={{.ID}}{{if $.Query}}&amp;q={{$.Query}}{{end}}{{if gt $.ClosedPage 1}}&amp;page={{$.ClosedPage}}{{end}}" aria-label="{{if eq $.Lang `da`}}Slet permanent – {{.Name}}{{else}}Delete permanently – {{.Name}}{{end}}">{{if eq $.Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</a>
+      <a class="button operator-danger-button" href="{{root}}/operator/customers?lang={{$.Lang}}&amp;view=purge-confirm&amp;workspace={{.ID}}{{if $.Query}}&amp;q={{$.Query}}{{end}}{{if gt $.ClosedPage 1}}&amp;page={{$.ClosedPage}}{{end}}" aria-label="{{if eq $.Lang `da`}}Slet permanent – {{.Name}}{{else}}Delete permanently – {{.Name}}{{end}}">{{if eq $.Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</a>
       {{else if eq .PurgeState "access"}}
       <span class="operator-help">{{if eq $.Lang "da"}}Adgang er stadig åben{{else}}Access is still open{{end}}</span>
       {{else if eq .PurgeState "records"}}
@@ -506,10 +593,19 @@
   <h2 id="purge-workspace">{{if eq .Lang "da"}}Slet arbejdsområdet permanent{{else}}Delete workspace permanently{{end}}</h2>
   {{if eq .Purge.PurgeState "eligible"}}
   <p>{{if eq .Lang "da"}}Dette sletter arbejdsområdet, kontaktoplysninger, invitationer, forespørgsler og tilbud uden aftale. Handlingen kan ikke fortrydes. Loginkonti og revisionslog følger deres egne opbevaringsfrister.{{else}}This removes the workspace, contact details, invitations, requests and proposals without an agreement. Deletion is permanent. Sign-in accounts and audit records follow their own retention schedules.{{end}}</p>
+  {{if .Purge.Projects}}
+  <h3>{{if eq .Lang "da"}}Disse projekter slettes permanent{{else}}These projects will be deleted permanently{{end}}</h3>
+  <ul>{{range .Purge.Projects}}
+    <li><strong>{{.Name}}</strong>
+    {{.Summary $.Lang}}</li>
+  {{end}}</ul>
+  {{end}}
+  {{if .Purge.ManualRecovery}}{{template "project-backup-warning" .}}{{end}}
   <form class="operator-form" method="post" action="{{root}}/operator/customers/purge?lang={{.Lang}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="workspace" value="{{.Purge.ID}}">
     <input type="hidden" name="closed" value="{{.Purge.Closure}}">
+    {{if .Purge.ProjectToken}}<input type="hidden" name="projects" value="{{.Purge.ProjectToken}}">{{end}}
     <div>
       <label for="purge-reason">{{if eq .Lang "da"}}Årsag til sletning{{else}}Reason for deletion{{end}}</label>
       <select id="purge-reason" name="reason" required>
@@ -520,7 +616,7 @@
     </div>
     <div>
       <label for="confirm-purge">{{if eq .Lang "da"}}Skriv arbejdsområdets navn for at bekræfte{{else}}Enter the workspace name to confirm{{end}}</label>
-      <input id="confirm-purge" name="confirm" maxlength="100" spellcheck="false" autocomplete="off" required>
+      <input id="confirm-purge" name="confirm" maxlength="100" spellcheck="false" autocomplete="off" required data-match="{{.Purge.Name}}">
     </div>
     <div class="operator-actions">
       <button class="operator-danger-button" type="submit">{{if eq .Lang "da"}}Slet permanent{{else}}Delete permanently{{end}}</button>

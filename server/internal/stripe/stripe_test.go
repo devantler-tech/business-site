@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -40,6 +41,33 @@ func TestSignatureVerification(t *testing.T) {
 		if err := VerifySignature(tc.payload, tc.header, tc.secret, tc.at); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
+	}
+}
+
+func TestListChargeRefundsReadsEachPage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/refunds" || query.Get("charge") != "ch_fixture" || query.Get("limit") != "100" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		switch query.Get("starting_after") {
+		case "":
+			_, _ = w.Write([]byte(`{"data":[{"id":"re_failed","charge":"ch_fixture","amount":100,"status":"failed"}],"has_more":true}`))
+		case "re_failed":
+			_, _ = w.Write([]byte(`{"data":[{"id":"re_paid","charge":"ch_fixture","amount":200,"status":"succeeded"}],"has_more":false}`))
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(server.Close)
+	c, err := New(server.URL, "rk_test_fixture", server.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refunds, err := c.ListChargeRefunds(t.Context(), "ch_fixture")
+	if err != nil || len(refunds) != 2 || refunds[0].Status != "failed" || refunds[1].Status != "succeeded" {
+		t.Fatalf("refunds = %+v, error = %v", refunds, err)
 	}
 }
 
@@ -156,7 +184,15 @@ func TestGetTaxRate(t *testing.T) {
 }
 
 func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
+	var requests, refusedRequests atomic.Int32
+	refused := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		refusedRequests.Add(1)
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer refused.Close()
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
 		if r.Header.Get("Authorization") != "" && !strings.HasPrefix(r.URL.Path, "/v1/") {
 			t.Error("the API key was sent with a file request")
 		}
@@ -169,8 +205,14 @@ func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
 			_, _ = w.Write([]byte("%PDF-1.4 fictional"))
 		case "/moved":
 			http.Redirect(w, r, "/file", http.StatusFound)
+		case "/two-hops":
+			http.Redirect(w, r, "/moved", http.StatusFound)
+		case "/three-hops":
+			http.Redirect(w, r, "/two-hops", http.StatusFound)
+		case "/beyond-limit":
+			http.Redirect(w, r, "/three-hops", http.StatusFound)
 		case "/away":
-			http.Redirect(w, r, "https://files.example.invalid/file", http.StatusFound)
+			http.Redirect(w, r, refused.URL+"/file", http.StatusFound)
 		case "/page":
 			_, _ = w.Write([]byte("<html></html>"))
 		case "/large":
@@ -184,10 +226,30 @@ func TestInvoicePDFComesOnlyFromStripeWithoutTheKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for path, ok := range map[string]bool{"/file": true, "/moved": true, "/away": false, "/page": false, "/large": false, "/gone": false} {
-		if data, err := c.InvoicePDF(t.Context(), Invoice{PDF: server.URL + path}); (err == nil) != ok || (ok && string(data) != "%PDF-1.4 fictional") {
-			t.Errorf("%s: %v", path, err)
+	for path, want := range map[string]struct {
+		err      error
+		requests int32
+	}{
+		"/file":         {nil, 1},
+		"/moved":        {nil, 2},
+		"/three-hops":   {nil, 4},
+		"/beyond-limit": {FileError("redirect limit reached"), 4},
+		"/away":         {FileError("redirect destination refused"), 1},
+		"/page":         {FileError("invalid"), 1},
+		"/large":        {FileError("invalid"), 1},
+		"/gone":         {FileError("refused"), 1},
+	} {
+		before := requests.Load()
+		data, err := c.InvoicePDF(t.Context(), Invoice{PDF: server.URL + path})
+		if err != want.err || (want.err == nil && string(data) != "%PDF-1.4 fictional") || (want.err != nil && len(data) != 0) {
+			t.Errorf("%s: %v, want %v", path, err, want.err)
 		}
+		if got := requests.Load() - before; got != want.requests {
+			t.Errorf("%s: sent %d requests, want %d", path, got, want.requests)
+		}
+	}
+	if got := refusedRequests.Load(); got != 0 {
+		t.Errorf("sent %d requests to the disallowed destination", got)
 	}
 	for _, link := range []string{"", "https://pay.stripe.com.example.invalid/x", "http://pay.stripe.com/x", "https://user@pay.stripe.com/x"} {
 		if _, err := c.InvoicePDF(t.Context(), Invoice{PDF: link}); err == nil || OwnURL(link) {

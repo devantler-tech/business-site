@@ -18,6 +18,7 @@ fi
 admission_valid() {
   jq -e '
     .jobs.admit.steps as $s |
+    (.on.workflow_dispatch!=null) as $manual |
     .permissions=={} and .jobs.admit["runs-on"]=="ubuntu-latest" and
     .jobs.admit.permissions=={"contents":"read","actions":"read","packages":"read"} and
     $s[0].with.ref=="\u0024{{ github.sha }}" and $s[0].with["persist-credentials"]==false and
@@ -26,7 +27,8 @@ admission_valid() {
     all($s[]|select(.run=="bash scripts/admit-runtime-release.sh");
       (.env|keys)==["GH_TOKEN","RELEASE_MODE","RUNTIME_PUBLICATION_ENABLED"] and .env.GH_TOKEN=="\u0024{{ github.token }}" and
       .env.RUNTIME_PUBLICATION_ENABLED=="\u0024{{ vars.RUNTIME_PUBLICATION_ENABLED }}") and
-    all($s[]; .if==null and (.["continue-on-error"]==null or .["continue-on-error"]==false)) and
+    all($s[]; (.if==null or ($manual and .id=="lane" and .if=="inputs.mode == \u0027release\u0027")) and
+      (.["continue-on-error"]==null or .["continue-on-error"]==false)) and
     all($s[]|select(.uses//""|startswith("actions/setup-go@")); .with.cache==false) and
     all($s[]|select(.uses!=null); .uses|test("@[0-9a-f]{40}$")) and
     $s[-1].run=="bash scripts/verify-runtime-origin.sh" and
@@ -44,12 +46,18 @@ admission_valid() {
 # release workflow gets its token from the GitHub token broker with this job's OIDC identity.
 release_valid() {
   jq -e '
+    .jobs.admit.steps as $s |
     (.on|keys)==["workflow_dispatch"] and
     .on.workflow_dispatch.inputs.mode.default=="dry-run" and .on.workflow_dispatch.inputs.mode.options==["dry-run","release"] and
     .on.workflow_dispatch.inputs.expected_source.type=="string" and .on.workflow_dispatch.inputs.expected_source.required==false and
     .jobs.admit.if=="\u0024{{ github.repository == \u0027devantler-tech/business-site\u0027 && github.event_name == \u0027workflow_dispatch\u0027 && github.ref == \u0027refs/heads/main\u0027 && (inputs.mode == \u0027dry-run\u0027 || (inputs.mode == \u0027release\u0027 && vars.RUNTIME_PUBLICATION_ENABLED == \u0027true\u0027)) }}" and
+    ([$s[]|select(.id=="lane")]|length)==1 and $s[1].id=="lane" and
+    $s[1].if=="inputs.mode == \u0027release\u0027" and $s[1].run=="bash scripts/runtime-release-start.sh lane" and
+    $s[1].env=={"GH_TOKEN":"\u0024{{ github.token }}","RELEASE_MODE":"\u0024{{ inputs.mode }}"} and
     all(.jobs.admit.steps[]|select(.run=="bash scripts/admit-runtime-release.sh"); .env.RELEASE_MODE=="\u0024{{ inputs.mode }}") and
-    .jobs.release.needs=="admit" and .jobs.release.if==null and
+    $s[-1].id=="verify" and .jobs.admit.outputs["confirmed-attempt"]=="\u0024{{ steps.verify.outputs.confirmed-attempt }}" and
+    .jobs.release.needs=="admit" and
+    .jobs.release.if=="\u0024{{ inputs.mode == \u0027dry-run\u0027 || needs.admit.outputs.confirmed-attempt == github.run_attempt }}" and
     (.jobs.release.uses|test("^devantler-tech/\\.github/\\.github/workflows/create-release\\.yaml@[0-9a-f]{40}$")) and
     .jobs.release.permissions=={"contents":"read","id-token":"write"} and
     .jobs.release.secrets==null and
@@ -106,6 +114,8 @@ done
 release_valid <<<"$release" || fail 'unsafe release trigger, default or credential boundary'
 for mutation in '.jobs.admit.if="always()"' '.on.workflow_dispatch.inputs.mode.default="release"' '.on.push={branches:["main"]}' \
   '.jobs.admit.if|=sub("vars.RUNTIME_PUBLICATION_ENABLED";"vars.UNRELATED_VARIABLE")' \
+  'del(.jobs.admit.steps[1])' '.jobs.admit.steps[1].if=null' '.jobs.admit.steps[1].env.GH_TOKEN=null' \
+  'del(.jobs.admit.outputs["confirmed-attempt"])' '.jobs.release.if=null' \
   'del(.on.workflow_dispatch.inputs.expected_source)' \
   '.jobs.release.with["dry-run"]=false' '.jobs.release.secrets="inherit"' '.jobs.release.needs=null' \
   '.jobs.release.secrets={"APP_PRIVATE_KEY":"\u0024{{ secrets.APP_PRIVATE_KEY }}"}' \
@@ -156,7 +166,7 @@ ci_valid() {
   jq -e '
     . as $workflow | .jobs["test-repository-contracts"] as $job |
     $job.steps as $steps |
-    $job.if==null and
+    $job.needs=="queue" and $job.if=="${{ !cancelled() && needs.queue.outputs.evidence == \u0027\u0027 }}" and
     all(["bash scripts/runtime-release.test.sh","bash scripts/runtime-verification.test.sh","bash scripts/runtime-publisher-contract.test.sh"][];
       . as $command | [$steps[]|select(.run==$command)] as $matches |
       ($matches|length)==1 and $matches[0].if==null and
@@ -167,10 +177,11 @@ ci_valid() {
       (.steps[0].with["job-results"]|contains("${{ needs.test-repository-contracts.result }}"))) and
     ($workflow.jobs["publish-container"] |
       (.needs|index("test-repository-contracts"))!=null and
-      (.if|contains("contains(fromJSON(\u0027[\u0022success\u0022,\u0022skipped\u0022]\u0027), needs.test-repository-contracts.result)")))
+      (.if|contains("needs.test-repository-contracts.result == \u0027success\u0027")) and
+      (.if|contains("needs.test-repository-contracts.result == \u0027skipped\u0027")))
   ' >/dev/null
 }
-ci_valid <<<"$ci" || fail 'real receipt, verifier and workflow controls must run unconditionally in source CI'
+ci_valid <<<"$ci" || fail 'receipt, verifier and workflow controls must run whenever queue evidence is absent'
 for mutation in '.jobs["test-repository-contracts"].steps |= map(select(.run!="bash scripts/runtime-verification.test.sh"))' \
   '.jobs["test-repository-contracts"].steps |= map(if .run=="bash scripts/runtime-release.test.sh" then .if="false" else . end)' \
   '.jobs["test-repository-contracts"].steps |= map(if .run=="bash scripts/runtime-release.test.sh" then .["continue-on-error"]=true else . end)' \

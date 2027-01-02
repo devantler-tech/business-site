@@ -72,6 +72,7 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 		for kind := range progressMailTexts {
 			messages["progress-"+kind] = progressMail{Request: reference, Lang: lang, Kind: kind}.message("https://portal.devantler.tech", "x@example.invalid")
 		}
+		messages["code"] = codeMail{Request: reference, Lang: lang, Event: 1, Until: time.Date(2027, 1, 29, 12, 0, 0, 0, time.UTC)}.message("https://portal.devantler.tech", "x@example.invalid")
 		if lang == "da" { // The operator's emails are only in Danish.
 			for kind := range operatorMailTexts {
 				messages["operator-"+kind] = operatorMail{Kind: kind, Request: reference}.message("https://portal.devantler.tech", "x@example.invalid")
@@ -86,6 +87,7 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 		messages["sign-up-known"] = signUpMail{ID: reference, Lang: lang, Email: "x@example.invalid"}.message("https://portal.devantler.tech")
 		invoice := invoiceMail{Order: reference, Period: "2027-02", Request: reference, GrossMinor: 30000, Danish: lang == "da", Treatment: vatDanish}
 		messages["invoice"] = invoiceMessage(invoice, "DT-0001", "x@example.invalid", "https://portal.devantler.tech", []byte("%PDF-1.4"))
+		messages["invoice-without-file"] = invoiceMessage(invoice, "DT-0001", "x@example.invalid", "https://portal.devantler.tech", nil)
 		slow, _ := findAddon("pace-slow")
 		pace := paceChangeReview{Selected: &addonChoice{addonOffer: slow, Selected: true, Quantity: 1}, EffectiveMonth: time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC), NewMinor: 80000, Terms: &orderTermsCopy{Primary: "Fictional terms."}}
 		ending := pace
@@ -158,8 +160,8 @@ func TestEveryPortalMailIsDesignedInItsLanguage(t *testing.T) {
 func TestDesignedOrderConfirmationShowsTheAgreedDiscount(t *testing.T) {
 	send := designedMail(t)
 	for lang, rows := range map[string][]string{
-		"da": {"Engangspris:|%s inkl. moms (normalpris 6.000 DKK, rabat −%s)", "Månedspris:|200 DKK inkl. moms (normalpris 300 DKK, rabat −100 DKK) forud den 1. i hver måned fra 2027-01-01"},
-		"en": {"One-time price:|%s including VAT (list price 6,000 DKK, discount −%s)", "Monthly price:|200 DKK including VAT (list price 300 DKK, discount −100 DKK) in advance on the 1st of each month from 2027-01-01"},
+		"da": {"Engangspris:|%s inkl. moms (normalpris 6.000 DKK, rabat −%s)", "Månedspris:|200 DKK inkl. moms (normalpris 300 DKK, rabat −100 DKK) forud den 1. i hver måned, tidligst fra 2027-01-01"},
+		"en": {"One-time price:|%s including VAT (list price 6,000 DKK, discount −%s)", "Monthly price:|200 DKK including VAT (list price 300 DKK, discount −100 DKK) in advance on the 1st of each month, starting no earlier than 2027-01-01"},
 	} {
 		for _, oneTime := range []int64{0, 4500} {
 			var body strings.Builder

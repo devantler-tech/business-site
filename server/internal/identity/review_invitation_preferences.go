@@ -34,18 +34,9 @@ func recordReviewInvitationOptOut(ctx context.Context, tx pgx.Tx, p Principal) e
 }
 
 // reviewPreferenceAuthority authorizes the sign-in account even when a client
-// has no open workspace. Practice uses its own fictional account and store.
+// has no open workspace.
 func (b *browser) reviewPreferenceAuthority(r *http.Request) (Principal, func(queryRower, bool) bool) {
 	ctx := r.Context()
-	if b.foundation.isCustomerView() {
-		snapshot, ok := b.captureDurableResponse(ctx, b.contactAuthority(ctx, previewWorkspace))
-		if !ok {
-			return Principal{}, nil
-		}
-		return snapshot.original.principal, func(query queryRower, _ bool) bool {
-			return b.durableSnapshotAllowed(ctx, snapshot, previewWorkspace, "client", query)
-		}
-	}
 	account, ok := b.loadCustomerAccount(ctx)
 	if !ok {
 		return Principal{}, nil
@@ -79,6 +70,10 @@ func (b *browser) reviewInvitationPreferences(w http.ResponseWriter, r *http.Req
 		return
 	}
 	page := b.data(r, "email-preferences", "", nosurf.Token(r))
+	if b.principal(ctx).membershipIncarnation != "" {
+		page.ClientTasks = b.clientTasks(ctx, "contact")
+		page.ClientTasks.Current = "location"
+	}
 	page.ReviewInvitationsOptedOut = optedOut
 	page.Title, page.Intro = "Email preferences", ""
 	if page.Lang == "da" {

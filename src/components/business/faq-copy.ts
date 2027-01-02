@@ -65,29 +65,71 @@ export function publishedFaq(locale: Locale, launchOffered = true): { title: str
   return { title: headings[locale].title, entries };
 }
 
-/** What a website buyer asks before writing, answered from the revised offer and its terms (#1717).
- * Every amount is calculated from the offer data; tests pin the terms each answer restates.
- * The introductory price is left out once it is no longer offered. */
-export function websiteFaq(locale: Locale, launchOffered = true): { title: string; cardLink: string; entries: FaqEntry[] } {
-  const { setup, monthly } = vatInclusiveOffers[0];
+/** What each service is called in the answers about its cost, and what a buyer without hosting gets. */
+const costWords = {
+  en: {
+    website: { title: 'Questions about websites', a: 'a website', the: 'the website', what: 'the website',
+      handover: 'You get the finished website as files, with its content and code, and a short guide to putting it online with a provider you choose.' },
+    app: { title: 'Questions about web apps', a: 'a web app', the: 'the web app', what: 'the first version of the web app',
+      handover: 'You get the finished web app with its code and a practical handover. It needs a provider that can run a web app, and you choose which one.' },
+    service: { title: 'Questions about integrations', a: 'an integration', the: 'the integration', what: 'the integration',
+      handover: 'You get the finished integration with its code and basic operating documentation. It needs somewhere to run, such as a server or a cloud provider that you choose.' },
+  },
+  da: {
+    website: { title: 'Spørgsmål om hjemmesider', a: 'en hjemmeside', the: 'hjemmesiden', what: 'hjemmesiden',
+      handover: 'Du får den færdige hjemmeside som filer, med indhold og kode, og en kort vejledning til at lægge den op hos en udbyder, du selv vælger.' },
+    app: { title: 'Spørgsmål om webapps', a: 'en webapp', the: 'webappen', what: 'den første version af webappen',
+      handover: 'Du får den færdige webapp med kode og en praktisk overdragelse. Den skal køre hos en udbyder, der kan drive en webapp, og du vælger selv hvilken.' },
+    service: { title: 'Spørgsmål om integrationer', a: 'en integration', the: 'integrationen', what: 'integrationen',
+      handover: 'Du får den færdige integration med kode og grundlæggende driftsdokumentation. Den skal have et sted at køre, for eksempel på en server eller hos en udbyder, du selv vælger.' },
+  },
+} as const;
+
+/** What a buyer of any of the three services asks about the cost, in the order an offer page shows it (#2309).
+ * The home page's website answers and the pages about web apps and integrations share these texts. */
+export function costFaq(locale: Locale, id: (typeof vatInclusiveOffers)[number]['id'], launchOffered = true): { title: string; entries: [FaqEntry, FaqEntry, FaqEntry] } {
+  const offer = vatInclusiveOffers.find(item => item.id === id);
+  if (!offer) throw new Error(`The price list has no offer ${id}`);
+  const { setup, monthly } = offer;
   const vat = vatPriceMarker(locale);
   const price = (value: number) => formatDkk(locale, value);
   const launch = launchSetupOf(setup);
   const year = 12 * monthly;
+  const { title, a, the, what, handover } = costWords[locale][id];
+  const What = what.charAt(0).toUpperCase() + what.slice(1);
+  return { title, entries: locale === 'da' ? [
+    { id: 'first-year', question: `Hvad koster ${a} det første år?`,
+      answer: `${What} koster ${price(setup)} én gang, og hosting koster ${price(monthly)} om måneden. Med 12 måneders hosting til den viste pris bliver det ${price(setup + year)}${launchOffered ? ` De første ${launchDiscount.limit} kunder, der bestiller sammen med hosting, betaler introduktionsprisen på ${price(launch)} for ${the}, og så bliver det ${price(launch + year)} ${launchAvailability(locale)}` : ''} Alle beløb er ${vat}. Domæner, eksterne tjenester og forbrugsafhængige gebyrer er ikke med.` },
+    { id: 'without-hosting', question: `Kan jeg få ${a} uden hosting?`,
+      answer: `Ja. ${handover} Så står du selv for drift og backup, og løbende vedligeholdelse er ikke med. Er du privatkunde, gælder dine lovbestemte rettigheder til opdateringer stadig. ${launchOffered ? 'Introduktionsprisen gælder kun sammen med hosting, så uden hosting' : 'Uden hosting'} koster ${the} ${price(setup)} ${vat}.` },
+    { id: 'hosting-end', question: 'Er jeg bundet til hosting?',
+      answer: 'Nej. Du kan opsige hosting i kundeportalen, når du vil. Betalingen ophører efter den faktureringsmåned, hvor du opsiger. Når hostingen ophører, overdrager jeg dit indhold og din kode som beskrevet i dit tilbud.' },
+  ] : [
+    { id: 'first-year', question: `What does ${a} cost in the first year?`,
+      answer: `${What} costs ${price(setup)} once, and hosting costs ${price(monthly)} a month. With 12 months of hosting at the listed price, that is ${price(setup + year)}.${launchOffered ? ` The first ${launchDiscount.limit} customers who order together with hosting pay the introductory price of ${price(launch)} for ${the}, which makes it ${price(launch + year)}. ${launchAvailability(locale)}` : ''} All amounts are ${vat}. Domains, external services and usage-based charges are not included.` },
+    { id: 'without-hosting', question: `Can I get ${a} without hosting?`,
+      answer: `Yes. ${handover} Running it and backing it up are then up to you, and ongoing maintenance is not included. If you are a private customer, your statutory rights to updates still apply. ${launchOffered ? 'The introductory price only applies together with hosting, so without hosting' : 'Without hosting,'} ${the} costs ${price(setup)} ${vat}.` },
+    { id: 'hosting-end', question: 'Am I tied to hosting?',
+      answer: 'No. You can end hosting in the client portal whenever you like. Payment ends after the billing month in which you cancel. When hosting ends, I hand over your content and code as described in your proposal.' },
+  ] };
+}
+
+/** What a website buyer asks before writing, answered from the revised offer and its terms (#1717).
+ * Every amount is calculated from the offer data; tests pin the terms each answer restates.
+ * The introductory price is left out once it is no longer offered. */
+export function websiteFaq(locale: Locale, launchOffered = true): { title: string; cardLink: string; entries: FaqEntry[] } {
+  const [firstYear, withoutHosting, hostingEnd] = costFaq(locale, 'website', launchOffered).entries;
   return locale === 'da' ? {
-    title: 'Spørgsmål om hjemmesider',
+    title: costWords.da.website.title,
     cardLink: 'Læs svar om hjemmesider',
     entries: [
-      { id: 'first-year', question: 'Hvad koster en hjemmeside det første år?',
-        answer: `Hjemmesiden koster ${price(setup)} én gang, og hosting koster ${price(monthly)} om måneden. Med 12 måneders hosting bliver det ${price(setup + year)}${launchOffered ? ` De første ${launchDiscount.limit} kunder, der bestiller sammen med hosting, betaler introduktionsprisen på ${price(launch)} for hjemmesiden, og så bliver det ${price(launch + year)} ${launchAvailability(locale)}` : ''} Alle beløb er ${vat}. Domæner, eksterne tjenester og forbrugsafhængige gebyrer er ikke med.` },
+      firstYear,
       { id: 'project-payment', question: 'Hvornår betaler jeg for selve hjemmesiden?',
         answer: 'Når du bestiller. Kunder i Danmark kan få en faktura på hele projektets pris med 14 dages betalingsfrist. Du kan betale online, hvis dit tilbud giver mulighed for det. Arbejdet kan begynde, når en eventuel påkrævet betaling er bekræftet.' },
       { id: 'hosting-start', question: 'Hvornår begynder jeg at betale for hosting?',
         answer: 'Du betaler for hosting fra den 1. i måneden efter din bestilling, også hvis hjemmesiden ikke er færdig endnu. Indtil da er hosting gratis. Du betaler forud for hver kalendermåned og aldrig for en del af en måned.' },
-      { id: 'hosting-end', question: 'Er jeg bundet til hosting?',
-        answer: 'Nej. Du kan opsige hosting i kundeportalen, når du vil. Betalingen ophører efter den faktureringsmåned, hvor du opsiger. Når hostingen ophører, overdrager jeg dit indhold og din kode som beskrevet i dit tilbud.' },
-      { id: 'without-hosting', question: 'Kan jeg få en hjemmeside uden hosting?',
-        answer: `Ja. Du får den færdige hjemmeside som filer, med indhold og kode, og en kort vejledning til at lægge den op hos en udbyder, du selv vælger. Så står du selv for drift og backup, og løbende vedligeholdelse er ikke med. Er du privatkunde, gælder dine lovbestemte rettigheder til opdateringer stadig. ${launchOffered ? 'Introduktionsprisen gælder kun sammen med hosting, så uden hosting' : 'Uden hosting'} koster hjemmesiden ${price(setup)} ${vat}.` },
+      hostingEnd,
+      withoutHosting,
       { id: 'domain', question: 'Hvem køber domænet, og hvem ejer det?',
         answer: 'Det gør du. Du køber domænet i dit eget navn, og det er dit, også hvis du skifter leverandør. Domænet er ikke med i den faste pris. Dit tilbud oplyser udgiften, eller hvordan den beregnes, før du accepterer. Har du allerede et domæne, bruger vi det. Jeg hjælper dig med at koble det til hjemmesiden.' },
       { id: 'hosting-stops', question: 'Hvad sker der, hvis du holder op med at tilbyde hosting?',
@@ -96,19 +138,16 @@ export function websiteFaq(locale: Locale, launchOffered = true): { title: strin
         answer: 'Dit logo, dine tekster og dine billeder. Tekstforfatning, ekstra sprog, kontaktformular, booking og onlinebetaling er ikke med i den faste pris. Skriv det i din første besked, hvis du har brug for det, så står prisen i dit tilbud.' },
     ],
   } : {
-    title: 'Questions about websites',
+    title: costWords.en.website.title,
     cardLink: 'Read answers about websites',
     entries: [
-      { id: 'first-year', question: 'What does a website cost in the first year?',
-        answer: `The website costs ${price(setup)} once, and hosting costs ${price(monthly)} a month. With 12 months of hosting, that is ${price(setup + year)}.${launchOffered ? ` The first ${launchDiscount.limit} customers who order together with hosting pay the introductory price of ${price(launch)} for the website, which makes it ${price(launch + year)}. ${launchAvailability(locale)}` : ''} All amounts are ${vat}. Domains, external services and usage-based charges are not included.` },
+      firstYear,
       { id: 'project-payment', question: 'When do I pay for the website itself?',
         answer: 'When you order. Customers in Denmark can get an invoice for the full project price with 14 days to pay. You can pay online if your proposal offers it. Work can begin once any required payment is confirmed.' },
       { id: 'hosting-start', question: 'When do I start paying for hosting?',
         answer: 'You pay for hosting from the 1st of the month after you order, even if the website isn’t finished yet. Hosting is free until then. You pay in advance for each calendar month, and never for part of a month.' },
-      { id: 'hosting-end', question: 'Am I tied to hosting?',
-        answer: 'No. You can end hosting in the client portal whenever you like. Payment ends after the billing month in which you cancel. When hosting ends, I hand over your content and code as described in your proposal.' },
-      { id: 'without-hosting', question: 'Can I get a website without hosting?',
-        answer: `Yes. You get the finished website as files, with its content and code, and a short guide to putting it online with a provider you choose. Running it and backing it up are then up to you, and ongoing maintenance is not included. If you are a private customer, your statutory rights to updates still apply. ${launchOffered ? 'The introductory price only applies together with hosting, so without hosting' : 'Without hosting,'} the website costs ${price(setup)} ${vat}.` },
+      hostingEnd,
+      withoutHosting,
       { id: 'domain', question: 'Who buys the domain, and who owns it?',
         answer: 'You do. You buy the domain in your own name, and it stays yours, even if you change supplier. The domain is not part of the fixed price. Your proposal states the cost, or how it is calculated, before you accept. If you already have a domain, we use that one. I help you connect it to the website.' },
       { id: 'hosting-stops', question: 'What happens if you stop offering hosting?',

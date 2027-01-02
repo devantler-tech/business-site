@@ -7,10 +7,13 @@ import { coachingCase, coachingCaseId, professionalWork } from '../../../../src/
 import { addonsCopy, standardAddons } from '../../../../src/components/business/addons'
 import { companyFacts } from '../../../../src/components/business/company-copy'
 import { publishedFaq, websiteFaq } from '../../../../src/components/business/faq-copy'
+import { filmCopy } from '../../../../src/components/business/film-copy'
 import { homePortalCopy } from '../../../../src/components/business/portal-copy'
+import { hostingCopy } from '../../../../src/components/business/hosting-copy'
 import { integrationCopy } from '../../../../src/components/business/integration-copy'
 import { isVisible, openForProjectsFrom } from '../../../../src/data/schedule.mjs'
 import { webAppCopy } from '../../../../src/components/business/web-app-copy'
+import { websiteCopy } from '../../../../src/components/business/website-copy'
 
 export const load = (({ params }) => {
   if ((params.locale !== undefined && params.locale !== 'da')) error(404)
@@ -40,9 +43,11 @@ export const load = (({ params }) => {
       monthly: t.monthly,
       perMonth: t.perMonth,
       currency: t.currency,
-      offers: business.offers.map((offer, i) => ({ ...offer, launchSetup: launchSetupOf(offer.setup), ...t.offerCopy[i] })),
+      offers: business.offers.map((offer, i) => ({ ...offer, launchSetup: launchSetupOf(offer.setup), net: business.netPrices(locale, offer), ...t.offerCopy[i] })),
       integrationOffer: business.integrationOfferEnabled ? integrationCopy[locale].homeLink : null,
       webAppOffer: business.webAppOfferEnabled ? webAppCopy[locale].homeLink : null,
+      websiteOffer: business.websiteOfferEnabled ? websiteCopy[locale].homeLink : null,
+      hostingOffer: business.hostingOfferEnabled ? { text: hostingCopy[locale].blockText, link: hostingCopy[locale].blockLink } : null,
       normalLabel: business.normalPriceLabel(locale),
       launchOffered: business.launchOffered,
       launchLabel: t.launchLabel,
@@ -71,7 +76,7 @@ export const load = (({ params }) => {
       workVisitAction: t.workVisitAction,
       portfolioBridge: c.portfolioBridge,
       portfolioLink: t.portfolioLink,
-      processTitle: t.processTitle,
+      film: filmCopy[locale],
       steps: t.steps,
       contact: t.contact,
       contactAbout: t.contactAbout,

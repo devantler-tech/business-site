@@ -3,10 +3,32 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-// Run the actual served asset. Unrelated DOM/theme setup is inert here;
-// assertions exercise the production character counter, not mock callbacks.
-const context = vm.createContext({ document: { querySelector: () => null, querySelectorAll: () => [] } });
-vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), context);
+// Run the actual served asset with separate browser state for each fixture.
+const portalScript = new vm.Script(
+  readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'),
+);
+
+function portalContext (globals) {
+  const context = vm.createContext(globals);
+  portalScript.runInContext(context);
+  return context;
+}
+
+const context = portalContext({ document: { querySelector: () => null, querySelectorAll: () => [] } });
+test('a banner targets only its announcement and moves keyboard focus to it', () => {
+  const focused = [];
+  const posts = ['first', 'second'].map(id => ({
+    dataset: { anchor: 'post-' + id },
+    focus () { focused.push(this.id); },
+  }));
+  portalContext({ document: {
+    location: { hash: '#post-second' },
+    querySelector: () => null,
+    querySelectorAll: selector => selector === '#announcements [data-anchor]' ? posts : [],
+  } });
+  assert.deepEqual(posts.map(post => post.id), ['post-first', 'post-second']);
+  assert.deepEqual(focused, ['post-second']);
+});
 for (const [name, value, limit, lang, want] of [
   ['title ASCII at boundary', 'a'.repeat(120), 120, 'en', ''],
   ['title supplementary characters at boundary', '🚀'.repeat(120), 120, 'en', ''],
@@ -37,7 +59,7 @@ test('changing projects suggests their work type and preserves subsequent edits'
     querySelector: () => ({}),
   };
   const options = { closest: () => form, querySelector: () => ({ querySelectorAll: () => [] }) };
-  const page = vm.createContext({
+  portalContext({
     document: {
       querySelector: selector => selector === '[data-request-options]' ? options : null,
       querySelectorAll: () => [],
@@ -45,7 +67,6 @@ test('changing projects suggests their work type and preserves subsequent edits'
     },
     window: { addEventListener: (type, listener) => { listeners[type] = listener; } },
   });
-  vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
   for (const type of ['app', 'website']) {
     project.value = 'fictional-' + type;
     project.selectedOptions = [{ dataset: { projectProduct: type } }];
@@ -75,11 +96,10 @@ test('a button stays disabled until every required consent is checked', () => {
     querySelectorAll: (selector) => selector === 'input[type="checkbox"][required]' ? consents : [],
     addEventListener: (type, listener) => { listeners[type] = listener; },
   };
-  const page = vm.createContext({
+  portalContext({
     document: { querySelector: () => null, querySelectorAll: (selector) => selector === '[data-consent]' ? [form] : [] },
     window: { addEventListener: (type, listener) => { listeners[type] = listener; } },
   });
-  vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
   assert.equal(button.disabled, true, 'the button starts disabled');
   assert.equal(hint.hidden, false, 'the page says why the button is disabled');
   consents[0].checked = true;
@@ -102,11 +122,10 @@ for (const [path, want] of [
 ]) {
   test(`the back button ${want ? 'opens the request instead of' : 'is left alone on'} ${path}`, () => {
     let address;
-    const page = vm.createContext({
+    portalContext({
       document: { documentElement: { lang: 'da' }, location: { pathname: path }, querySelector: () => null, querySelectorAll: () => [] },
       window: { history: { replaceState: (state, title, url) => { address = url; } } },
     });
-    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
     assert.equal(address, want);
   });
 }
@@ -128,7 +147,7 @@ for (const [lang, want] of [['en', /^We can’t send email .* Use another addres
     let typed;
     const field = { value: '', message: null, setCustomValidity (text) { this.message = text; }, addEventListener: (type, listener) => { if (type === 'input') typed = listener; } };
     const document = emailDocument(lang, field);
-    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), vm.createContext({ document }));
+    portalContext({ document });
     assert.equal(field.message, '');
     for (const value of ['ned@example.com', 'kontakt@blåbærgård.example', 'ø', 'ned']) {
       field.value = value;
@@ -148,7 +167,7 @@ for (const [lang, question] of [['en', 'Did you mean'], ['da', 'Mente du']]) {
   test(`a common misspelling gets a suggestion that does not block saving (${lang})`, () => {
     let typed;
     const field = { value: 'anna@gmial.com', message: null, setCustomValidity (text) { this.message = text; }, addEventListener: (type, listener) => { if (type === 'input') typed = listener; } };
-    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), vm.createContext({ document: emailDocument(lang, field) }));
+    portalContext({ document: emailDocument(lang, field) });
     assert.equal(field.hint.textContent, `${question} anna@gmail.com?`, 'a saved address is checked too');
     assert.equal(field.hint.attributes.role, 'status', 'screen readers hear the suggestion');
     for (const [value, meant] of [['Anna.B@Hotmial.com', 'Anna.B@hotmail.com'], [' anna@iclould.com ', 'anna@icloud.com']]) {
@@ -185,13 +204,12 @@ test('a photo is drawn again, small enough for the website and the right way up'
     [640, 480, [640, 480]],
     [9000, 1, [1280, 1]],
   ]) {
-    const page = vm.createContext({
+    const page = portalContext({
       createImageBitmap: async () => ({ width, height, close: () => {} }),
       DataTransfer,
       document: { createElement: () => canvas, querySelector: () => null, querySelectorAll: () => [] },
       File,
     });
-    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
     const [sent] = await page.smallerPicture(photo, 1280);
     assert.deepEqual([canvas.width, canvas.height], want);
     assert.deepEqual(drawn.at(-1), [0, 0, ...want]);
@@ -210,7 +228,7 @@ test('a chosen file is sent only when it became a picture', async () => {
       files: [new File(['chosen'], 'chosen.png')],
       setCustomValidity: said => { field.said = said; },
     };
-    const page = vm.createContext({
+    portalContext({
       createImageBitmap: async () => { if (broken) throw new Error('not a picture'); return { width: 10, height: 10, close: () => {} }; },
       DataTransfer: class { files = []; items = { add: file => this.files.push(file) }; },
       document: {
@@ -221,11 +239,134 @@ test('a chosen file is sent only when it became a picture', async () => {
       },
       File,
     });
-    vm.runInContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), page);
     const ready = change();
     assert.equal(field.said, 'Wait a moment while the picture is made smaller.');
     await ready;
     assert.equal(field.said, message);
     assert.equal(await field.files[0].text(), broken ? 'chosen' : 'drawn');
   }
+});
+
+test('the error summary receives focus after a form submission', () => {
+  let focused = false;
+  const summary = { focus() { focused = this.tabIndex === -1; } };
+  const document = {
+    querySelector: selector => selector.includes('[role="alert"]') ? summary : null,
+    querySelectorAll: () => [],
+  };
+  vm.runInNewContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), { document });
+  assert.equal(focused, true);
+});
+
+test('a private person is not stopped by the company fields they cannot see', () => {
+  const events = {};
+  const kind = { value: 'company', addEventListener(type, fn) { events[type] = fn; } };
+  const company = [{ disabled: false }, { disabled: false }];
+  const introduction = { querySelector: () => kind, querySelectorAll: selector => selector === '.introduction-company input' ? company : [] };
+  const document = { querySelector: () => null, querySelectorAll: selector => selector === '.request-introduction' ? [introduction] : [] };
+  const window = { addEventListener(type, fn) { events[type] = fn; } };
+  vm.runInNewContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), { document, window });
+  const disabled = () => company.map(field => field.disabled);
+  assert.deepEqual(disabled(), [false, false]);
+  kind.value = 'private';
+  events.change();
+  assert.deepEqual(disabled(), [true, true]);
+  kind.value = 'company';
+  events.pageshow();
+  assert.deepEqual(disabled(), [false, false]);
+});
+
+test('delivery feedback and project reviews require details only for corrections and questions', () => {
+  const events = {};
+  const outcome = { value: 'works', addEventListener(type, fn) { events[type] = fn; } };
+  const details = {
+    value: '',
+    dataset: { characterLimit: '1000' },
+    maxLength: 2000,
+    addEventListener(type, fn) { events[type] = fn; },
+    setCustomValidity(text) { this.error = text; },
+    setAttribute(name, value) { this[name] = value; },
+    removeAttribute(name) { delete this[name]; },
+  };
+  const form = {
+    elements: { outcome, details },
+    querySelector: () => ({ textContent: 'Explain what should change.' }),
+  };
+  const document = {
+    querySelector: () => null,
+    querySelectorAll: selector => selector === '.project-feedback-form' ? [form] : [],
+    documentElement: { lang: 'en' },
+  };
+  const window = { addEventListener(type, fn) { events[type] = fn; } };
+  vm.runInNewContext(readFileSync(new URL('../server/internal/identity/web/portal.js', import.meta.url), 'utf8'), { document, window });
+  assert.equal(details.required, false);
+  for (const choice of ['problem', 'question', 'change']) {
+    outcome.value = choice;
+    details.value = '   ';
+    events.change();
+    assert.equal(details.required, true);
+    assert.equal(details.error, 'Explain what should change.');
+    events.invalid();
+    assert.equal(details['aria-invalid'], 'true');
+    details.value = 'a'.repeat(1001);
+    events.input();
+    assert.equal(details.error, 'Use up to 1000 characters.');
+    assert.equal(details['aria-invalid'], 'true');
+    details.value = 'A correction';
+    events.input();
+    assert.equal(details.error, '');
+    assert.equal(details['aria-invalid'], undefined);
+  }
+  outcome.value = 'looks-right';
+  details.value = '';
+  events.pageshow();
+  assert.equal(details.required, false);
+  assert.equal(details.error, '');
+});
+
+test('leaving a page asks first when a longer text on it is not saved', () => {
+  const page = ({ text = '', saved = text, refused = false } = {}) => {
+    const field = { value: text, defaultValue: saved };
+    const listeners = {};
+    const shown = {};
+    const form = {
+      elements: [{ value: 'a choice has no first value' }, field],
+      matches: () => refused,
+      querySelectorAll: () => [field],
+      addEventListener: (type, listener) => { listeners[type] = listener; },
+    };
+    portalContext({
+      document: { querySelector: () => null, querySelectorAll: selector => selector === 'form[method="post"]' ? [form] : [] },
+      window: { addEventListener: (type, listener) => { shown[type] = listener; } },
+    });
+    return {
+      type (value) { field.value = value; listeners.input(); },
+      submit: (stopped = false) => listeners.submit({ defaultPrevented: stopped }),
+      asks () {
+        let asked = false;
+        shown.beforeunload?.({ preventDefault: () => { asked = true; } });
+        return asked;
+      },
+    };
+  };
+
+  const fresh = page({ text: 'Saved' });
+  assert.equal(fresh.asks(), false, 'saved text is safe');
+  fresh.type('Saved and more');
+  assert.equal(fresh.asks(), true, 'typed text would be lost');
+  fresh.submit(true);
+  assert.equal(fresh.asks(), true, 'a stopped form was not sent');
+  fresh.submit();
+  assert.equal(fresh.asks(), false, 'sending the form saves the text');
+  assert.equal(fresh.asks(), true, 'a question from another form kept the page open, so the text was not sent');
+  fresh.type('Saved again');
+  assert.equal(fresh.asks(), true, 'text typed after sending would be lost');
+  fresh.type('Saved');
+  assert.equal(fresh.asks(), false, 'the saved text is back');
+
+  const refused = page({ text: 'Refused', refused: true });
+  assert.equal(refused.asks(), true, 'a refused text is not saved');
+  refused.submit();
+  assert.equal(refused.asks(), false, 'the correction is on its way');
+  assert.equal(page({ refused: true }).asks(), false, 'an empty form has nothing to lose');
 });

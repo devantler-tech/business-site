@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { danishPosts, readJournal, scheduledMoments } from '../../src/data/journal.mjs'
-import { isVisible, launchOffered, launchOfferEnds, openForProjectsFrom, parseMoment, siteMoment, websiteCheckFrom } from '../../src/data/schedule.mjs'
+import { coachPageFrom, isVisible, launchOffered, launchOfferEnds, netPricesFrom, openForProjectsFrom, parseMoment, siteMoment, websiteCheckFrom } from '../../src/data/schedule.mjs'
 
 const post = (title: string, date: string, extra = ''): string => `---\ntitle: ${title}\ndate: ${date}\nexcerpt: A summary.\ndescription: A description.\nauthors: [devantler]\ntags: [Kubernetes]\ncover:\n  image: ../../../assets/editorial/journal-welcome.webp\n  alt: Illustration of a workshop\n${extra}---\n\nBody.\n`
 const moment = '"2100-01-01T09:00:00+01:00"'
@@ -29,10 +29,11 @@ test('a scheduled post is left out until its exact moment', () => {
     assert.deepEqual(readJournal(folder, from).map(item => item.date), ['2100-01-01T08:00:00.000Z', '2026-01-01T00:00:00.000Z'], 'the feed and search data give the moment the post appears')
     const open = Date.parse(openForProjectsFrom)
     const check = Date.parse(websiteCheckFrom)
+    const coaches = Date.parse(coachPageFrom)
     const ended = Date.parse(launchOfferEnds)
     const moments = (...times: number[]): string[] => times.map(time => new Date(time).toISOString().replace('.000Z', 'Z'))
-    assert.deepEqual(scheduledMoments(folder, open - 1), moments(open, check, ended, from))
-    assert.deepEqual(scheduledMoments(folder, open), moments(check, ended, from), 'a moment that has come is part of the ordinary site')
+    assert.deepEqual(scheduledMoments(folder, open - 1), moments(open, check, coaches, ended, from))
+    assert.deepEqual(scheduledMoments(folder, open), moments(check, coaches, ended, from), 'a moment that has come is part of the ordinary site')
     assert.deepEqual(scheduledMoments(folder, from), [])
   })
 })
@@ -101,8 +102,10 @@ test('a moment must be a real date with its own offset', () => {
   assert.equal(parseMoment('2028-02-29T00:00:00Z', 'x'), Date.UTC(2028, 1, 29))
   for (const value of ['2027-02-29T09:00:00Z', '2027-13-01T09:00:00Z', '2027-00-01T09:00:00Z', '2027-01-00T09:00:00Z', '2027-01-01T24:00:00Z', '2027-01-01T09:00:00+0100', undefined, 5]) assert.throws(() => parseMoment(value, 'x'), /x must be/)
   assert.throws(() => siteMoment('soon'), /PUBLIC_SITE_AT/)
-  assert.equal(isVisible(openForProjectsFrom, Date.parse('2027-01-01T07:59:59Z')), false)
-  assert.equal(isVisible(openForProjectsFrom, Date.parse('2027-01-01T08:00:00Z')), true)
+  assert.equal(isVisible(openForProjectsFrom, Date.parse('2027-01-14T15:59:59Z')), false)
+  assert.equal(isVisible(openForProjectsFrom, Date.parse('2027-01-14T16:00:00Z')), true)
+  assert.equal(isVisible(netPricesFrom, Date.parse('2027-01-26T05:59:59Z')), false, 'the prices without VAT wait for the readings of 20 and 22 January')
+  assert.equal(isVisible(netPricesFrom, Date.parse('2027-01-26T06:00:00Z')), true)
   assert.equal(launchOffered(Date.parse('2027-03-31T21:59:59Z')), true, 'the last second of 31 March in Denmark')
   assert.equal(launchOffered(Date.parse('2027-03-31T22:00:00Z')), false)
 })

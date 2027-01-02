@@ -29,6 +29,7 @@ required for a changed baseline, bind the change too. This file does not repeat 
 | Customer identity: `cmd/customer-identity-*`, sign-in, sessions, operators, `portal-identity` | [CUSTOMER-IDENTITY.md](CUSTOMER-IDENTITY.md#agent-rules)       |
 | Contact confirmation, `portal-contact-verification`                                           | [CONTACTS.md](CONTACTS.md#agent-rules)                         |
 | Project requests and operator triage, `portal-requests` and `portal-triage`                   | [REQUESTS.md](REQUESTS.md#agent-rules)                         |
+| Connected customer repositories, `internal/repository` and `internal/customerapp`             | [REPOSITORIES.md](REPOSITORIES.md#agent-rules)                 |
 | Draft proposals, sharing and client acceptance                                                | [PROPOSALS.md](PROPOSALS.md#agent-rules)                       |
 | Work approvals, and the retired invoice and credit evidence                                   | [WORK-APPROVALS.md](WORK-APPROVALS.md#agent-rules)             |
 | Orders, billing, card payments, withdrawal, order emails and the retention purge              | [BILLING.md](BILLING.md#agent-rules)                           |
@@ -52,7 +53,8 @@ Use the exact Go version in `go.mod` with `GOTOOLCHAIN=local`; run `gofmt`,
 `go mod verify`, `go vet ./...`, all ordinary race/coverage cohorts
 and the pinned `govulncheck` command in CI. Follow README.md's exact inventory,
 `-skip`/`-run` commands and complete result check; preserve `-p=1` on every command that
-runs tests (listing the inventory runs none, so it compiles in parallel), `-count=1`,
+runs tests in `internal/identity` or `internal/runtimeapp`, which share one database (the
+other packages have none, so they run side by side), `-count=1`,
 every test and each existing 90-second package/cohort bound. Database tests require BOTH fixture URLs
 documented in README.md and fail rather than skip if absent. Never point them at
 a real customer database; they refuse non-fixture database/role names and truncate
@@ -67,10 +69,10 @@ before copying upstream notices. A new version passes while its license files ar
 unchanged. Missing/extra modules, changed license files and incomplete reads fail;
 test-only dependencies are not linked runtime modules. License links use verified
 immutable raw files, not HTML presentation pages. This is not legal clearance.
-Run the actual browser-script controls separately from the repository root with
-Node 24: `node --test scripts/portal-request-limits.test.mjs`. The required source CI
-job runs that exact command unconditionally after explicitly setting up Node 24;
-do not make it optional or couple the Go database suite to an ambient Node version.
+Run `node --test scripts/portal-request-limits.test.mjs` separately from the repository
+root with the Node 26 version in [`.node-version`](../.node-version). The required source
+CI job installs that version and runs the command unconditionally. Keep the Go database
+suite independent of Node.
 Linters, scanners and the optional full quality check are in [QUALITY.md](QUALITY.md); read it
 before changing one.
 
@@ -99,6 +101,9 @@ Retain the closed receipt/member schema, bounded same-descriptor snapshot, compl
 CRC checks and caller-bound original source/run/attempt. Its ordinary tests include
 the compiled command. Admission is not signature, current-CI, release or deployment
 proof; #276 owns the separate publisher caller and independent signed-pair proof.
+`cmd/delivery-signer` signs that a customer's change is live, and only from
+results it reads itself. Never give it a result as input, and never run it where
+code from the change runs. Read `WORK-PROOF.md`.
 `Browser` and the executable use Go presentation. Buffer the complete frame before
 headers and revalidate the original durable session, expiry and query client after
 SDK waits, including optional confirmation evaluation. Use the maintained context store and

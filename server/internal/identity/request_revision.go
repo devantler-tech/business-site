@@ -12,7 +12,7 @@ import (
 
 // Evaluate the commercial state independently of display flags. An earlier
 // acceptance is still binding history after withdrawal or a gate change.
-const requestRevisionOpen = `NOT EXISTS (
+const requestRevisionOpen = `NOT ` + suggestionFeature + ` AND NOT EXISTS (
  SELECT 1 FROM portal_request_closures WHERE (request_id,client_id)=(q.id,q.client_id)
 ) AND NOT EXISTS (
  SELECT 1 FROM portal_orders WHERE (request_id,client_id)=(q.id,q.client_id)
@@ -49,7 +49,7 @@ func (s *Foundation) persistRequestRevision(ctx context.Context, p Principal, d 
 	}
 	var saved projectRequest
 	var by string
-	err = tx.QueryRow(ctx, `SELECT revision,client_incarnation::text,product,title,brief,request_hosting,request_pace,request_addons
+	err = tx.QueryRow(ctx, `SELECT revision,coalesce(client_incarnation::text,''),product,title,brief,request_hosting,request_pace,request_addons
  FROM portal_request_revisions WHERE request_id=$1 AND client_id=$2 AND submission_key=$3`, d.ID, client, d.Key).
 		Scan(&saved.Revision, &by, &saved.Product, &saved.Title, &saved.Brief,
 			&saved.Preferences.Hosting, &saved.Preferences.Pace, &saved.Preferences.Addons)
@@ -61,6 +61,9 @@ func (s *Foundation) persistRequestRevision(ctx context.Context, p Principal, d 
 	} else {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return errTriageStorage
+		}
+		if err = s.checkFeatureWrite(ctx, tx, d.ID, client, false); err != nil {
+			return err
 		}
 		if err = appendRequestRevision(ctx, tx, client, viewer.Incarnation, d); err != nil {
 			return err

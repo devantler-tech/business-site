@@ -105,7 +105,7 @@ func TestRequestCancellationShowsWhatItMeans(t *testing.T) {
 			"da": {stage.da, "intet at betale og intet at få tilbage", "kan ikke fortrydes", "forsvinder fra listen", "Jeg forstår dette og vil annullere forespørgslen", "Behold forespørgslen", "Annuller forespørgslen?"},
 		} {
 			body := cancellationPage(t, b, lang)
-			for _, text := range append(want, "Fictional proposal request", `type="checkbox" name="confirm" value="yes" required aria-describedby="cancellation-notice"`, `<button class="danger-button" type="submit">`) {
+			for _, text := range append(want, "Fictional proposal request", `type="checkbox" name="confirm" value="yes" required aria-describedby="cancellation-notice"`, `<button class="end-service" type="submit">`) {
 				if !strings.Contains(body, text) {
 					t.Fatalf("the %s page does not say %q", lang, text)
 				}
@@ -776,9 +776,14 @@ func wantOnlyCancelled(t *testing.T, b *browserFixture, p, operator Principal, i
 	if err != nil {
 		t.Fatal(err)
 	}
-	inbox, err := b.svc.readTriage(t.Context(), operator, "", triageCursor{}, triageListQuery{})
-	if err != nil {
-		t.Fatal(err)
+	// The operator reads the cancelled ones under Closed.
+	var inbox []projectRequest
+	for _, closed := range []bool{false, true} {
+		rows, err := b.svc.readTriage(t.Context(), operator, "", triageCursor{}, triageListQuery{ClosedOnly: closed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		inbox = append(inbox, rows...)
 	}
 	for list, rows := range map[string][]projectRequest{"customer's": own, "operator's": inbox} {
 		seen := map[string]bool{}

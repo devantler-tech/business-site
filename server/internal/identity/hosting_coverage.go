@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -50,53 +49,62 @@ func (s *Foundation) readHostingCoverage(ctx context.Context, p Principal, proje
 	return &coverage, nil
 }
 
-func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, project string, page triagePageData) {
-	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
-	defer cancel()
-	if !current {
-		b.triageError(w, r, ErrDenied)
-		return
-	}
+func (b *browser) showHostingReview(w http.ResponseWriter, r *http.Request, project string, page triagePageData, periods, domain bool, snapshot durableResponseSnapshot, workspace string) {
+	ctx := r.Context()
 	operator := snapshot.original.principal
-	client, role, err := b.foundation.membership(ctx, operator)
-	if err != nil || role != "operator" {
-		b.triageError(w, r, ErrDenied)
-		return
+	var err error
+	if domain {
+		page.HostedDomain, err = b.foundation.readHostedDomain(ctx, operator, project, page.Order.ID)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
 	}
-	page.Hosting, err = b.foundation.readHostingCoverage(ctx, operator, project)
-	if err != nil {
-		b.triageError(w, r, err)
-		return
-	}
-	page.HostingPeriods, page.MoreHosting, err = b.foundation.readHostingPeriods(ctx, operator, project)
-	if err != nil {
-		b.triageError(w, r, err)
-		return
-	}
-	// showTriage evaluates display readiness before reading the private detail.
-	if page.AcceptanceEnabled {
-		for _, acceptance := range page.Acceptances {
-			if acceptance.Proposal.ContentFormat == 2 && acceptance.Proposal.Service.Kind == proposalServiceSoftware {
-				page.HostingAgreements = append(page.HostingAgreements, acceptance)
+	if periods {
+		page.Hosting, err = b.foundation.readHostingCoverage(ctx, operator, project)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		page.HostingPeriods, page.MoreHosting, err = b.foundation.readHostingPeriods(ctx, operator, project)
+		if err != nil {
+			b.triageError(w, r, err)
+			return
+		}
+		// showTriage evaluates display readiness before reading the private detail.
+		if page.AcceptanceEnabled {
+			for _, acceptance := range page.Acceptances {
+				if acceptance.Proposal.ContentFormat == 2 && acceptance.Proposal.Service.Kind == proposalServiceSoftware {
+					page.HostingAgreements = append(page.HostingAgreements, acceptance)
+				}
+			}
+			if len(page.HostingAgreements) > 0 {
+				page.HostingPeriodID = secret()
 			}
 		}
-		if len(page.HostingAgreements) > 0 {
-			page.HostingPeriodID = secret()
-		}
 	}
-	var html bytes.Buffer
-	if err := b.templates().ExecuteTemplate(&html, "triage.html", page); err != nil {
+	if err := b.foundation.loadWorkStops(ctx, operator, &page); err != nil {
 		b.triageError(w, r, err)
 		return
 	}
-	if (page.AcceptanceEnabled && !b.foundation.acceptanceReady(ctx)) ||
-		!b.foundation.hostingCoverageReady(ctx) ||
+	if err := b.foundation.loadAgentProject(ctx, operator, &page); err != nil {
+		b.triageError(w, r, err)
+		return
+	}
+	if (len(page.Deliveries) > 0 && (!b.foundation.deliveryReady(ctx) || !b.foundation.triageReady(ctx))) ||
+		(len(page.Questions.Rows) > 0 && (!b.foundation.questionsReady(ctx) || !b.foundation.triageReady(ctx))) ||
+		(page.Suggestions.Visible() && (!b.foundation.suggestionsReady(ctx) || !b.foundation.triageReady(ctx))) ||
+		(page.Suggestions.AutoAvailable && !b.foundation.automaticReady(ctx)) ||
+		((page.Suggestions.SourceRepository != "" || page.Applications.Choices) && !b.foundation.applicationChoices(ctx)) ||
+		(periods && !b.foundation.hostingCoverageReady(ctx)) ||
+		(page.HostedDomain != nil && !b.foundation.hostedDomainReady(ctx)) ||
+		((page.Progress.Website != nil || len(page.WebsiteAlerts) > 0) && !b.foundation.websiteReady(ctx)) ||
 		((page.Progress.Key != "" || len(page.Progress.Updates) > 0) && !b.foundation.projectProgressReady(ctx)) ||
-		!b.durableSnapshotAllowed(ctx, snapshot, client, "operator", b.foundation.pool) {
+		page.Agents != nil && !b.foundation.agentActivityCurrent(ctx, operator, page.Agents) ||
+		!b.foundation.workStopsCurrent(ctx, &page) ||
+		!b.foundation.inboxStopsCurrent(ctx, operator, page.InboxStops) {
 		b.triageError(w, r, ErrDenied)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(page.responseStatus())
-	_, _ = w.Write(html.Bytes())
+	b.writeTriagePage(w, r, page, snapshot, workspace)
 }

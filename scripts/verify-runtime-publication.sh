@@ -22,7 +22,8 @@ readonly workflow="$repo/.github/workflows/publish-runtime.yaml@refs/tags/v$VERS
 # GitHub retains successful job outputs on a verification-only retry. Bind signatures to
 # the publish job's attempt and keep checking that this verifier is on the current attempt.
 [[ "${PUBLISHER_RUN_ATTEMPT:-}" =~ ^[1-9][0-9]{0,5}$ && "$PUBLISHER_RUN_ATTEMPT" -le "$GITHUB_RUN_ATTEMPT" ]] || fail 'publisher attempt'
-[[ ! -e "$RUNNER_TEMP/runtime-publication.json" && ! -L "$RUNNER_TEMP/runtime-publication.json" ]] || fail 'receipt path already exists'
+readonly receipt="$RUNNER_TEMP/runtime-publication.json"
+[[ ! -e "$receipt" && ! -L "$receipt" ]] || fail 'receipt path already exists'
 work="$(mktemp -d "$RUNNER_TEMP/runtime-pair.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 # Read one bounded public API object into a caller-owned file; reject JSON streams.
@@ -125,8 +126,6 @@ readonly manifest_members=(
   prod/job-portal-migration.yaml prod/cronjob-portal-retention.yaml
   prod/cronjob-weekly-numbers.yaml prod/cronjob-customer-retention.yaml
   prod/cronjob-project-code-check.yaml
-  practice/kustomization.yaml
-  practice-job/kustomization.yaml practice-job/job-preview-migration.yaml
 )
 is_manifest_member() {
   local expected
@@ -139,7 +138,7 @@ entries="$(find "$work/manifests" -mindepth 1 -print)" || fail 'manifest invento
 while IFS= read -r entry; do
   member=${entry#"$work/manifests/"}
   case "$member" in
-  base | prod | practice | practice-job | bookkeeper | bookkeeper/base | bookkeeper/credentials)
+  base | prod | bookkeeper | bookkeeper/base | bookkeeper/credentials)
     [[ -d "$entry" && ! -L "$entry" ]] || fail 'manifest overlay directory'
     continue
     ;;
@@ -173,5 +172,18 @@ jq -n --arg source "$SOURCE_SHA" --arg version "$VERSION" --arg image "$image@$I
   --arg public "$PUBLIC_DIGEST" --arg identity "https://github.com/$workflow" '{repository:"devantler-tech/business-site",sourceRevision:$source,version:$version,
     image:$image,manifests:$manifests,publicationRunId:$run,publicationRunAttempt:$attempt,publisherRunAttempt:$publisher_attempt,ciRunId:$ci,ciRunAttempt:$ci_attempt,
     publicDigest:$public,publicProfile:"production-template",publisherIdentity:$identity}' >"$work/receipt.json"
-mv "$work/receipt.json" "$RUNNER_TEMP/runtime-publication.json"
+mv "$work/receipt.json" "$receipt"
+summary=$(jq -er '
+  [
+    "## Verified runtime publication",
+    "",
+    "- Version `v\(.version)`",
+    "- Source revision `\(.sourceRevision)`",
+    "- Immutable image `\(.image)`"
+  ][]
+' "$receipt")
+printf '%s\n' "$summary"
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && ! printf '%s\n' "$summary" >>"$GITHUB_STEP_SUMMARY"; then
+  printf 'Could not write the verified runtime publication summary.\n' >&2
+fi
 printf 'Signed immutable image/manifest pair, version aliases, source contents and current attempts verified.\n'

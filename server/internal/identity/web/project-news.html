@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words meget filen formatet billede billedet billeder vælger gemmer taget oplysninger mindre fylder egen gammel herfra hjemmesidens højeste kopiere lidt ligge linje skrevet står ændring nyhed nyheder nyheden nyhederne hjemmeside hjemmesiden titlen teksten fjerner rettelsen mellemtiden tomme linjer afsnit feltet ændrede vist kladde vises udfyld rettes langt fremtiden slettes tekster dagens skrive højst passer henter */}}
+<!doctype html>{{/* cspell:words meget filen formatet billede billedet billeder vælger gemmer taget oplysninger mindre fylder egen gammel herfra hjemmesidens højeste kopiere lidt ligge linje skrevet står ændring nyhed nyheder nyheden nyhederne hjemmeside hjemmesiden titlen teksten fjerner rettelsen mellemtiden tomme linjer afsnit feltet ændrede vist kladde vises udfyld rettes langt fremtiden slettes tekster dagens skrive højst passer henter besked fået timer normalt længere */}}
 {{template "portal-head" .}}
 {{template "portal-header" .}}
 <main id="main" tabindex="-1"><div class="intro">
@@ -12,7 +12,7 @@
   {{else if eq .Problem `changed`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Nyheden blev ikke gemt, fordi den er ændret eller fjernet i mellemtiden. Åbn den igen fra listen. Din egen tekst står stadig i felterne, så du kan kopiere den.{{else}}The post was not saved, because it was changed or removed meanwhile. Open it again from the list. Your own text is still in the fields, so you can copy it.{{end}}</p>
   {{else if eq .Problem `full`}}<p role="alert" class="form-error">{{if eq .Lang `da`}}Du har 200 nyheder, og det er det højeste antal. Fjern en gammel nyhed først.{{else}}You have 200 posts, which is the most you can have. Remove an old post first.{{end}}</p>{{end}}
   {{if .PictureLost}}<p>{{if eq .Lang `da`}}Vælg billedet igen, før du gemmer.{{else}}Choose the picture again before you save.{{end}}</p>{{end}}
-  <form class="contact-form request-form" method="post" enctype="multipart/form-data" action="{{.Path}}">
+  <form class="contact-form request-form" method="post" enctype="multipart/form-data" data-unsaved="{{if .Problem}}true{{end}}" action="{{.Path}}">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="lang" value="{{.Lang}}">
     <input type="hidden" name="submission_key" value="{{.Form.Key}}">
@@ -47,22 +47,25 @@
 </section>
 <section aria-labelledby="posts">
   <h2 id="posts">{{if eq .Lang `da`}}Dine nyheder{{else}}Your posts{{end}}</h2>
-  {{if .Posts}}<p>{{if eq .Lang `da`}}Din hjemmeside henter selv nyhederne herfra. Det tager lidt tid, før en ændring kan ses på hjemmesiden.{{else}}Your website fetches the posts from here by itself. It takes a while before a change shows on the website.{{end}}</p>{{end}}
+  {{if .Posts}}<p>{{if eq .Lang `da`}}Din hjemmeside henter selv nyhederne herfra. Det tager normalt et par timer, før en ændring kan ses på hjemmesiden.{{else}}Your website fetches the posts from here by itself. It usually takes a couple of hours before a change shows on the website.{{end}}</p>{{end}}
   {{range .Posts}}
   <article class="work-history-item">
     <h3>{{.Title $.Lang}}</h3>
-    <p><time datetime="{{.Day}}">{{.Day}}</time>{{if not .Complete}} <strong>{{if eq $.Lang `da`}}Vises ikke på hjemmesiden, før den har tekst på alle hjemmesidens sprog.{{else}}Not shown on the website until it has a text in every language of the website.{{end}}</strong>{{end}}</p>
+    <p><time datetime="{{.Day}}">{{.Day}}</time>{{if not .Complete}} <strong>{{if eq $.Lang `da`}}Vises ikke på hjemmesiden, før den har tekst på alle hjemmesidens sprog.{{else}}Not shown on the website until it has a text in every language of the website.{{end}}</strong>
+      {{- else if .Website}}{{if .Shown}} <a href="{{.Link $.Lang}}">{{if eq $.Lang `da`}}På hjemmesiden{{else}}On the website{{end}}</a>
+      {{- else}} <strong>{{if .Told}}{{if eq $.Lang `da`}}Ikke på hjemmesiden endnu. Det tager længere tid end normalt, og vi har fået besked.{{else}}Not on the website yet. It takes longer than usual, and we have been told.{{end}}
+      {{- else}}{{if eq $.Lang `da`}}På vej til hjemmesiden{{else}}On its way to the website{{end}}{{end}}</strong>{{end}}{{end}}</p>
     {{if .Picture}}<img class="news-picture" loading="lazy" src="{{$.Pictures}}{{.Picture}}" alt="{{.Words $.Lang}}">{{end}}
     <p><a href="{{$.Path}}?post={{.ID}}&amp;lang={{$.Lang}}" aria-label="{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Ret{{else}}Correct{{end}}</a></p>
     <details>
-      <summary aria-label="{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}</summary>
+      <summary class="danger-link" aria-label="{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}: {{.Title $.Lang}}">{{if eq $.Lang `da`}}Fjern{{else}}Remove{{end}}</summary>
       <p>{{if eq $.Lang `da`}}Nyheden slettes her og forsvinder fra hjemmesiden. Du kan ikke få den tilbage.{{else}}The post is deleted here and disappears from the website. You can’t get it back.{{end}}</p>
       <form method="post" action="{{$.Path}}/removal">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
         <input type="hidden" name="lang" value="{{$.Lang}}">
         <input type="hidden" name="post" value="{{.ID}}">
         <input type="hidden" name="version" value="{{.Version}}">
-        <button type="submit">{{if eq $.Lang `da`}}Fjern nyheden{{else}}Remove the post{{end}}</button>
+        <button type="submit" class="danger-button">{{if eq $.Lang `da`}}Fjern nyheden{{else}}Remove the post{{end}}</button>
       </form>
     </details>
   </article>

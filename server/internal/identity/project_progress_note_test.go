@@ -10,7 +10,7 @@ import (
 // progressChoiceForm is the form the operator fills in to publish or correct one status.
 func progressChoiceForm(t *testing.T, b *browserFixture, stage projectProgressStage) url.Values {
 	t.Helper()
-	for _, choice := range strings.Split(mustPage(t, b, progressOperatorPath+"?lang=en"), `<details class="project-progress-choice">`)[1:] {
+	for _, choice := range strings.Split(mustPage(t, b, progressOperatorPath+"?lang=en"), `<details class="project-progress-choice" name="project-action">`)[1:] {
 		if strings.Contains(choice, `name="stage" value="`+string(stage)+`"`) {
 			return workNativeForm(t, choice, "progress")
 		}

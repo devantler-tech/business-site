@@ -100,8 +100,8 @@ func TestNewCustomerReadsWhyARequestWasRefused(t *testing.T) {
 		form := requestForm(t, b)
 		form.Set("lang", lang)
 		status, page, _ := b.request(http.MethodPost, "/portal/requests", form, b.site.URL)
-		if status != http.StatusConflict || !strings.Contains(page, want) || !strings.Contains(page, form.Get("brief")) {
-			t.Errorf("%s: %d, and the page doesn't explain it or lost the text", lang, status)
+		if status != http.StatusConflict || !strings.Contains(page, want) || !strings.Contains(page, form.Get("brief")) || !strings.Contains(page, `data-unsaved="true"`) {
+			t.Errorf("%s: %d, and the page doesn't explain it, lost the text or doesn't say it is unsaved", lang, status)
 		}
 	}
 }
@@ -143,6 +143,10 @@ func TestOperatorFindsRequestsFromNewCustomers(t *testing.T) {
 	page = mustPage(t, b, inbox+"&offer=new-customer")
 	if !strings.Contains(page, "From a new customer") || strings.Contains(page, "From an invited customer") {
 		t.Error("the filter doesn't show exactly the new customer's request")
+	}
+	fixtureExec(t, migrationDB(t), archiveListedProject, thirdFixtureRequest)
+	if strings.Contains(mustPage(t, b, inbox+"&offer=new-customer"), "From a new customer") {
+		t.Error("a closed project still counts as a new customer's request")
 	}
 	// Nobody needs the choice before sign-up opens.
 	flags(false)

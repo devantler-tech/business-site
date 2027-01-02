@@ -13,7 +13,7 @@ func (b *browser) readWorkspacePurge(ctx context.Context, page *managementPage, 
 	if !validCustomerWorkspace(workspace) {
 		return errOperatorInput
 	}
-	closed, err := b.closedWorkspaces(ctx, workspace, "", 1, 0)
+	closed, err := b.closedWorkspaces(ctx, workspace, "", nil, 1, 0)
 	if err != nil {
 		return err
 	}
@@ -24,6 +24,17 @@ func (b *browser) readWorkspacePurge(ctx context.Context, page *managementPage, 
 	page.View, page.Intro = "purge-confirm", ""
 	page.Title = closed[0].Name
 	page.Purge = &closed[0]
+	if page.Purge.PurgeState == "eligible" {
+		projects, token, err := b.workspaceDeletionProjects(ctx, b.foundation.pool, workspace)
+		if err != nil {
+			return err
+		}
+		page.Purge.ManualRecovery = len(projects) > 0 && b.foundation.customerDeletionJournal == nil
+		if len(projects) > 0 && (token == "" || !b.foundation.triageReady(ctx)) {
+			page.Purge.PurgeState = "records"
+		}
+		page.Purge.Projects, page.Purge.ProjectToken = projects, token
+	}
 	return nil
 }
 
@@ -32,8 +43,8 @@ func (b *browser) purgeClosedWorkspace(ctx context.Context, r *http.Request) (an
 	if authority == nil {
 		return nil, ErrDenied
 	}
-	var workspace, confirmation, closed, reason string
-	fields := map[string]*string{"workspace": &workspace, "confirm": &confirmation, "closed": &closed, "reason": &reason}
+	var workspace, confirmation, closed, reason, projects string
+	fields := map[string]*string{"workspace": &workspace, "confirm": &confirmation, "closed": &closed, "reason": &reason, "projects": &projects}
 	if err := decodeOperatorInput(r, nil, fields); err != nil || !validCustomerWorkspace(workspace) ||
 		confirmation == "" || (reason != "test" && reason != "request") {
 		return nil, errOperatorInput
@@ -42,15 +53,26 @@ func (b *browser) purgeClosedWorkspace(ctx context.Context, r *http.Request) (an
 	if err != nil {
 		return nil, errOperatorInput
 	}
-	tx, err := b.beginWorkspaceChange(ctx, workspace)
+	setOperatorTarget(ctx, workspace)
+	tx, err := b.foundation.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockDeletion(ctx, tx, nil, workspace); err != nil {
+		return nil, err
+	}
+	selection, token, err := b.workspaceDeletionProjects(ctx, tx, workspace)
+	if err != nil {
+		return nil, err
+	}
+	if token != projects || len(selection) > 0 && (token == "" || !b.foundation.triageReady(ctx)) {
+		return nil, errOperatorInput
+	}
 	var name string
 	err = tx.QueryRow(ctx, `SELECT COALESCE(display_name,workspace_id) FROM portal_workspace_settings
  WHERE workspace_id=$1 AND closed_at=$2`, workspace, expected).Scan(&name)
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && name != confirmation {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !sameName(confirmation, name) {
 		return nil, errOperatorInput
 	}
 	if err != nil {
@@ -58,6 +80,13 @@ func (b *browser) purgeClosedWorkspace(ctx context.Context, r *http.Request) (an
 	}
 	if !b.operatorMutationAllowed(ctx, tx) {
 		return nil, ErrDenied
+	}
+	var records []ProjectRemoval
+	if len(selection) > 0 {
+		records, err = b.prepareProjectDeletion(ctx, tx, projectTokens(selection))
+		if err != nil {
+			return nil, err
+		}
 	}
 	var deleted bool
 	if err = tx.QueryRow(ctx, `SELECT public.portal_purge_closed_workspace($1,$2,$3,$4,$5)`,
@@ -69,6 +98,9 @@ func (b *browser) purgeClosedWorkspace(ctx context.Context, r *http.Request) (an
 	}
 	if !b.operatorMutationAllowed(ctx, tx) {
 		return nil, ErrDenied
+	}
+	if len(records) > 0 {
+		return map[string]bool{"deleted": true}, b.commitProjectDeletion(ctx, tx, records)
 	}
 	return map[string]bool{"deleted": true}, tx.Commit(ctx)
 }

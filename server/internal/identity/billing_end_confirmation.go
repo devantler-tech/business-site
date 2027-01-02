@@ -47,14 +47,13 @@ func reviewBillingEnd(o projectOrder, addon *orderAddon, last time.Time, lang st
 		Timing:         fmt.Sprintf("Hosting and monthly add-ons run through %s.", month),
 		Effect:         "The site's hosting ends. You keep delivered work, and existing invoices and payments still apply.",
 		Acknowledgment: "I agree to end hosting and monthly billing as shown above.",
-		Button:         "End monthly billing",
+		Button:         endHostingLabel(last, lang),
 	}
 	if lang == "da" {
 		r.Summary = "Gennemgå opsigelse af hosting"
 		r.Timing = fmt.Sprintf("Hosting og månedlige tilvalg fortsætter til og med %s.", month)
 		r.Effect = "Hjemmesidens hosting ophører. Du beholder leveret arbejde, og eksisterende fakturaer og betalinger gælder fortsat."
 		r.Acknowledgment = "Jeg accepterer at opsige hosting og månedlig betaling som beskrevet ovenfor."
-		r.Button = "Opsig månedlig betaling"
 	}
 	if addon != nil {
 		amount = addon.TotalDKK()
@@ -108,7 +107,7 @@ func reviewBillingEnd(o projectOrder, addon *orderAddon, last time.Time, lang st
 
 func (p *requestPageData) reviewBillingEnds(last time.Time) {
 	o := p.Order
-	if o.MonthlyMinor == 0 || o.End != nil || o.Withdrawn != nil {
+	if o.MonthlyMinor == 0 || !o.canEndEarlier(last) || o.Withdrawn != nil {
 		return
 	}
 	allowed := o.Collection == "internal" && p.InternalOption ||

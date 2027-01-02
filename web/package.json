@@ -7,7 +7,7 @@
     "#lib/*": "./src/lib/*"
   },
   "engines": {
-    "node": "^24"
+    "node": "^26.15.1"
   },
   "devEngines": {
     "packageManager": {
@@ -20,23 +20,23 @@
     "dev": "vite dev --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --tsgo",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "node --test tests/*.test.ts"
   },
   "devDependencies": {
     "@expo-google-fonts/inter": "0.4.3",
-    "@sveltejs/adapter-static": "4.0.1",
-    "@sveltejs/enhanced-img": "1.0.1",
-    "@sveltejs/kit": "3.5.3",
+    "@sveltejs/adapter-static": "4.0.2",
+    "@sveltejs/enhanced-img": "1.0.2",
+    "@sveltejs/kit": "3.7.0",
+    "@sveltejs/ts-content-mapper": "0.2.2",
     "@sveltejs/vite-plugin-svelte": "7.4.0",
-    "@types/node": "24.19.5",
-    "@typescript/native": "npm:typescript@7.0.2",
+    "@types/node": "26.6.12",
     "deepmerge": "file:vendor/deepmerge",
     "subset-font": "2.10.0",
     "svelte": "5.63.0",
-    "svelte-check": "4.8.1",
-    "typescript": "6.0.3",
-    "vite": "8.4.5"
+    "svelte-check": "4.8.2",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
   },
   "overrides": {
     "deepmerge": "$deepmerge"

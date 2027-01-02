@@ -1,5 +1,7 @@
 package identity
 
+// cspell:words følge
+
 import (
 	"net/http"
 	"strings"
@@ -28,6 +30,7 @@ func ordinaryClientHomeExpectation(lang string, requests bool) string {
 		"@PUBLIC_HOME@", "/", "@BACK@", "Back to the website", "@LOGOUT@", "Sign out",
 	}
 	requestTitle := "New request"
+	guidance := "Tell us about your project. You can follow it under Projects."
 	if lang == "da" {
 		words = []string{
 			"@TITLE@", "Din kundeportal", "@WORKSPACE@", "Arbejdsområde",
@@ -35,10 +38,12 @@ func ordinaryClientHomeExpectation(lang string, requests bool) string {
 			"@PUBLIC_HOME@", "/da/", "@BACK@", "Tilbage til hjemmesiden", "@LOGOUT@", "Log ud",
 		}
 		requestTitle = "Ny forespørgsel"
+		guidance = "Fortæl os om dit projekt. Du kan følge det under Projekter."
 	}
 	request := ""
 	if requests {
-		request = `<p><a class="button" href="/portal/requests/new?lang=` + lang + `">` + requestTitle + `</a></p>
+		request = `<p>` + guidance + `</p>
+  <p><a class="button" href="/portal/requests/new?lang=` + lang + `">` + requestTitle + `</a></p>
   `
 	}
 	return strings.NewReplacer(append(words, "@LANG@", lang, "@REQUESTS@", request)...).Replace(clientHomeMainExpectation)

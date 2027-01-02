@@ -8,7 +8,7 @@ unshared versions remain private to the operator.
 ## Generated drafts
 
 Following [ADR 0030](../docs/adr/0030-numina-first-billing.md), a request for a website,
-web app or web service opens **Prepare offer** with a draft in the page language.
+web app or integration opens **Prepare offer** with a draft in the page language.
 The form fills in the scope, deliverables, terms and VAT-inclusive starting prices from
 the published catalogue. It shows reference prices for eligible requested add-ons
 and the one-time and monthly catalogue totals if the customer selects them all.
@@ -31,8 +31,7 @@ full discount; a monthly price of 0 DKK means a quote without hosting, so it sho
 discount. A consultation shows none either. A price at or above the catalogue price shows
 no comparison. An offer without a catalogue
 reference never claims a discount. The editor cannot remove the reference once a request for a
-catalogue product has it. If the work is smaller than the product, start from an agent draft,
-which has no reference, so a smaller scope is not called a discount.
+catalogue product has it.
 
 The server copy of the offerings is `internal/identity/offerings.json`.
 `scripts/proposal-offerings.test.mjs` checks it against the public site's offer copy
@@ -208,6 +207,18 @@ Privacy/retention and real consumer/legal review remain launch conditions under
 issues #19/#21 and monorepo#3936/#3939. Included hosting maintenance cannot be forced into
 a new feature purchase. Synthetic database/browser proof is not customer activation.
 
+### Optional decline feedback
+
+The independently default-off `portal-proposal-decline-feedback` gate uses
+`PORTAL_PROPOSAL_DECLINE_FEEDBACK_FLAG`. It enables the optional question in the
+customer's decline form and lets human operators see saved reasons on request
+details and counts from the last 12 months in the inbox.
+
+Customers can decline without an answer. While feedback is off, a listed answer
+sent from an older form is discarded and the decline still takes effect.
+The original customer can still download their saved reason in the private
+decline receipt. Deleting a decline also deletes its reason.
+
 ### Operator acceptance view
 
 The same acceptance gate additionally exposes bounded receipts on the existing
@@ -243,7 +254,7 @@ A definite failure is tried again after one minute, later up to one hour. An unc
 never repeated. An email that no longer helps is not sent: the offer was withdrawn, replaced or
 answered, the request or workspace was closed, nobody has access, or three days have passed.
 The operator's page says whether the customer was emailed, and asks the operator to write when not.
-A failed email never blocks sharing. A portal without a mail sender, and practice requests, queue nothing.
+A failed email never blocks sharing. A portal without a mail sender queues nothing.
 
 ## Agent rules
 
@@ -259,7 +270,9 @@ not a dispatched offer, agreement, payment or work authorization. Keep credited
 funds, worker claims and API/MCP execution separate from draft preparation.
 Generated drafts (#552) come from `internal/identity/offerings.json` and post the
 ordinary proposal form; keep that file equal to the public offer copy and prices
-(`scripts/proposal-offerings.test.mjs`). Requests outside the offerings are priced by hand.
+(`scripts/proposal-offerings.test.mjs`).
+Every generated offer for a new project ends with `projectStop`: what the customer gets, and pays, if we
+have to stop early. An application that already runs has no project to stop, so its offer leaves it out.
 Before sharing, the operator page points out an offer with hosting that lacks the `hostingEnd`
 text in that file. It is a reminder, never a hold.
 

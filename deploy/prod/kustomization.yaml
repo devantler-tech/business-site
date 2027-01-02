@@ -4,7 +4,6 @@ kind: Kustomization
 resources:
   - ../base
   - ../bookkeeper/base
-  - ../practice-job
   - http-route-public.yaml
   - http-route-portal.yaml
   - network-policy.yaml
@@ -16,27 +15,6 @@ resources:
   - cronjob-customer-retention.yaml
   - cronjob-project-code-check.yaml
 patches:
-  - target:
-      group: batch
-      version: v1
-      kind: Job
-      name: business-site-dev-migration
-    patch: |-
-      - op: replace
-        path: /metadata/name
-        value: business-site-practice-migration
-      - op: add
-        path: /metadata/namespace
-        value: business-site
-      - op: replace
-        path: /spec/template/metadata/labels/app.kubernetes.io~1name
-        value: business-site-practice-migration
-      - op: test
-        path: /spec/template/spec/volumes/0/name
-        value: migration
-      - op: replace
-        path: /spec/template/spec/volumes/0/secret/secretName
-        value: business-site-practice-migration
   - target:
       group: kro.run
       version: v1alpha1
@@ -73,8 +51,10 @@ patches:
       - op: add
         path: /spec/secretProjections/0/items/-
         value: {key: stripe-webhook-secret, path: stripe-webhook-secret}
-# Both migrations and every daily CronJob of the site run the image the publisher pins
-# for the WebApp.
+      - op: add
+        path: /spec/secretProjections/0/items/-
+        value: {key: portal-github-app, path: portal-github-app}
+# The portal migration and daily site jobs run the image the publisher pins for the WebApp.
 replacements:
   - source:
       kind: WebApp
@@ -84,13 +64,6 @@ replacements:
       - select:
           kind: Job
           name: business-site-portal-migration
-        fieldPaths:
-          - spec.template.spec.containers.[name=migrate].image
-        options:
-          create: true
-      - select:
-          kind: Job
-          name: business-site-practice-migration
         fieldPaths:
           - spec.template.spec.containers.[name=migrate].image
         options:

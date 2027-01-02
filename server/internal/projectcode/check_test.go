@@ -1,13 +1,15 @@
 package projectcode
 
-// cspell:words serviceaccount
+// cspell:words npmjs rediss serviceaccount
 
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -77,6 +79,23 @@ func TestCheckDownloadsEveryListedProject(t *testing.T) {
 	}
 }
 
+func TestDailyCheckUsesTheHandoverRulesForNPMSettings(t *testing.T) {
+	for _, trial := range []struct {
+		name, settings string
+		want           error
+	}{
+		{"registry only", "registry=https://registry.npmjs.org/\n", nil},
+		{"registry login", "//registry.npmjs.org/:_authToken=fictional\n", StepCredentials},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			archive := fixtureArchive(t, fixtureFile{"top/.npmrc", trial.settings})
+			if err := checked(t, archive, fixturePolicy, fixtureReached).Check(t.Context(), "fictional-policy"); !errors.Is(err, trial.want) {
+				t.Fatalf("the daily check returned %v, want %v", err, trial.want)
+			}
+		})
+	}
+}
+
 func TestCheckNeedsTheLogin(t *testing.T) {
 	client := checked(t, fixtureArchive(t, fixtureFile{"top/README.md", "x"}), fixturePolicy, fixtureReached)
 	client.token = func(context.Context) (string, error) { return "", ErrUnavailable }
@@ -87,5 +106,52 @@ func TestCheckNeedsTheLogin(t *testing.T) {
 	client.token = func(context.Context) (string, error) { return "refused-token", nil }
 	if err := client.Check(t.Context(), "fictional-policy"); !errors.Is(err, StepList) {
 		t.Errorf("a token GitHub refuses gave %v", err)
+	}
+}
+
+func TestCheckScansTheDeliveredArchive(t *testing.T) {
+	privateKey := "-----BEGIN " + "OPENSSH PRIVATE KEY-----"
+	for _, trial := range []struct {
+		name, material string
+	}{
+		{"private key", privateKey},
+		{"GitHub token", "ghp_" + strings.Repeat("x", 36)},
+		{"Stripe secret", "sk_live_" + strings.Repeat("x", 24)},
+		{"database password", "postgresql://" + "fictional:fixture-only@db.example.invalid/project"},
+		{"Redis password without username", "redis://" + ":fixture-only@cache.example.invalid:6379/0"},
+		{"TLS Redis password without username", "rediss://" + ":fixture-only@cache.example.invalid:6379/0"},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			archive := fixtureArchive(t,
+				fixtureFile{"top/README.md", "Fictional project\n"},
+				fixtureFile{"top/src/config.txt", strings.Repeat("x", 4090) + "\n" + trial.material},
+			)
+			err := checked(t, archive, fixturePolicy, fixtureReached).Check(t.Context(), "fictional-policy")
+			if err == nil || err.Error() != "credentials" {
+				t.Fatal("the check must return only the credential step")
+			}
+		})
+	}
+
+	archive := fixtureArchive(t,
+		fixtureFile{"top/deploy/ignored.txt", privateKey},
+		fixtureFile{"top/README.md", "-----BEGIN CERTIFICATE-----\nA public certificate\n"},
+		fixtureFile{"top/src/config.txt", "redis://cache.example.invalid:6379/0\n"},
+	)
+	if err := checked(t, archive, fixturePolicy, fixtureReached).Check(t.Context(), "fictional-policy"); err != nil {
+		t.Fatal("the check refused a clean customer archive")
+	}
+}
+
+func TestCheckRejectsAnUnreadableMember(t *testing.T) {
+	archive := fixtureArchive(t, fixtureFile{"top/README.md", "Fictional project\n"})
+	directory := bytes.Index(archive, []byte("PK\x01\x02"))
+	if directory < 0 {
+		t.Fatal("fixture has no central directory")
+	}
+	checksum := archive[directory+16 : directory+20]
+	binary.LittleEndian.PutUint32(checksum, binary.LittleEndian.Uint32(checksum)^1)
+	if err := checked(t, archive, fixturePolicy, fixtureReached).Check(t.Context(), "fictional-policy"); !errors.Is(err, StepCode) {
+		t.Fatal("the check accepted an incomplete read")
 	}
 }

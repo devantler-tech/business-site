@@ -378,6 +378,7 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	const subscriptionID = "sub_company_monthly"
 	const total int64 = 62500
 	var cancelledAt time.Time
+	var duringNotice func()
 	enableCompanyMonthlyCheckoutFixture(t, b, func() time.Time { return now }, func(r *http.Request) (*http.Response, error) {
 		if r.Header.Get("Authorization") != "Bearer rk_test_fixture" {
 			t.Error("company subscription used another Stripe key")
@@ -410,6 +411,10 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 			at, err := strconv.ParseInt(r.PostForm.Get("cancel_at"), 10, 64)
 			if err != nil {
 				t.Error(err)
+			}
+			if duringNotice != nil {
+				duringNotice()
+				duringNotice = nil
 			}
 			cancelledAt = time.Unix(at, 0)
 			response, err := json.Marshal(map[string]any{"id": subscriptionID, "livemode": false, "cancel_at": at})
@@ -497,10 +502,11 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	lateMonth := firstMonth.AddDate(0, 1, 0)
 	next := lateMonth.AddDate(0, 1, 0)
 	now = next.Add(-30 * time.Minute)
-	page := mustPage(t, b, receipt+"?lang=en")
+	page := mustPage(t, b, receipt+"?lang=en&end=hosting")
+	addonReview := mustPage(t, b, receipt+"?lang=en&end=pace-slow")
 	originalLastMonth := monthPeriod(lateMonth)
 	if !strings.Contains(page, "Hosting and monthly add-ons run through "+originalLastMonth) ||
-		!strings.Contains(page, "End this add-on after "+originalLastMonth) {
+		!strings.Contains(addonReview, "End this add-on after "+originalLastMonth) {
 		t.Fatal("the company cancellation review did not use Stripe's UTC renewal month")
 	}
 	now = next.Add(time.Hour)
@@ -530,19 +536,34 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 	}
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "medium", monthPeriod(next))
 	now = next.AddDate(0, 1, 0).Add(-30 * time.Minute)
-	page = mustPage(t, b, receipt+"?lang=en")
+	page = mustPage(t, b, receipt+"?lang=en&end=hosting")
 	lastMonth := monthPeriod(next)
 	if !strings.Contains(page, "Hosting and monthly add-ons run through "+lastMonth) {
 		t.Fatal("the company cancellation review after the Pace change did not use Stripe's UTC renewal month")
 	}
 	action("/portal/company/leave?lang=en", url.Values{"csrf_token": {b.csrf(receipt)}})
 	detail := "/portal/operator/requests/" + request
-	end := workNativeForm(t, mustPage(t, b, detail+"?lang=en"), "order-end")
-	end.Set("last_month", monthPeriod(next))
+	end := workNativeForm(t, mustPage(t, b, detail+"?lang=en&end=hosting&last_month="+monthPeriod(next.AddDate(0, 1, 0))), "order-end")
+	// The customer ends earlier while Stripe is accepting the operator's notice.
+	end.Set("last_month", monthPeriod(next.AddDate(0, 1, 0)))
+	duringNotice = func() {
+		fixtureExec(t, migrationDB(t), `INSERT INTO portal_earlier_order_ends
+ (order_id,original_last_month,last_month,client_issuer,client_subject,client_confirmation)
+ SELECT id,$2,$3,client_issuer,client_subject,'End monthly services' FROM portal_orders WHERE id=$1`, order, next.AddDate(0, 1, 0), next)
+	}
 	action(detail+"/order-end", end)
 	after := next.AddDate(0, 1, 0)
 	if !cancelledAt.Equal(after) {
 		t.Fatal("the test subscription did not end at the last month's renewal")
+	}
+	var confirmed time.Time
+	var mayRewrite bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT has_column_privilege(current_user,
+ 'portal_company_stripe_checkouts','cancel_at','UPDATE')`).Scan(&mayRewrite); err != nil || mayRewrite {
+		t.Fatalf("the old runtime refuses extra checkout grants: %v", err)
+	}
+	if err := b.pool.QueryRow(t.Context(), "SELECT cancel_at FROM portal_company_stripe_checkouts WHERE subscription_id=$1", subscriptionID).Scan(&confirmed); err != nil || !confirmed.Equal(after) {
+		t.Fatalf("missing the last confirmed renewal: %v, %v", confirmed, err)
 	}
 	assertPaceFunding(t, b, feature, operatorWorkspace, now, "medium", lastMonth)
 	assertProjectRenewal(t, b, operatorWorkspace, order, after)
@@ -557,6 +578,12 @@ func TestCompanyMonthlyCheckoutRecordsOnlyPaidSandboxCycles(t *testing.T) {
 }
 
 func TestCompanyOperatorRetriesPendingAddonRemovalInSandbox(t *testing.T) {
+	t.Run("with notice", func(t *testing.T) { companyAddonRemovalRetry(t, true) })
+	t.Run("without notice", func(t *testing.T) { companyAddonRemovalRetry(t, false) })
+}
+
+func companyAddonRemovalRetry(t *testing.T, notice bool) {
+	t.Helper()
 	b := newCompanyMonthlyCheckoutFixture(t)
 	now := time.Now().UTC()
 	const session = "cs_test_company_addon_retry"
@@ -601,7 +628,7 @@ func TestCompanyOperatorRetriesPendingAddonRemovalInSandbox(t *testing.T) {
 	})
 	request, action := placeCompanyFixtureOrder(t, b, "Company add-on retry", "0", "125", "pace-slow:1:500")
 	receipt := "/portal/requests/" + request
-	end := workNativeForm(t, mustPage(t, b, receipt+"?lang=en"), "addon-end")
+	end := workNativeForm(t, mustPage(t, b, receipt+"?lang=en&end=pace-slow"), "addon-end")
 	end.Set("confirmation", "yes")
 	event := `{"id":"evt_company_addon_retry","type":"checkout.session.completed","livemode":false,"data":{"object":{
 "id":"` + session + `","mode":"subscription","livemode":false,"currency":"dkk","client_reference_id":"` + end.Get("order") + `",
@@ -611,6 +638,11 @@ func TestCompanyOperatorRetriesPendingAddonRemovalInSandbox(t *testing.T) {
 	}
 	if status, _, _ := b.request(http.MethodPost, receipt+"/addon-end", end, b.site.URL); status != http.StatusServiceUnavailable || removals.Load() != 1 {
 		t.Fatalf("expected one unconfirmed removal, got HTTP %d and %d attempts", status, removals.Load())
+	}
+	if notice {
+		fixtureExec(t, migrationDB(t), `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ SELECT id,$1,'operator','https://fixture.invalid','notice-operator' FROM portal_orders WHERE request_id=$2`,
+			billingMonth("card", now).AddDate(0, 1, 0), request)
 	}
 	action("/portal/company/leave?lang=en", url.Values{"csrf_token": {b.csrf(receipt)}})
 	setFixturePortalFlags(t, b, append(acceptanceFlagNames(), "portal-internal-ordering", "portal-invoice-billing", "portal-company-stripe-test"),

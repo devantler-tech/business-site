@@ -391,6 +391,7 @@ func TestMachineViewRefusesAllButReadOnlyListedPages(t *testing.T) {
 		{"customer search", http.MethodGet, "/portal/operator/requests?q=bakery", agentClient(b), http.StatusForbidden},
 		{"audit actor search", http.MethodGet, "/portal/operator/audit?actor=x", agentClient(b), http.StatusForbidden},
 		{"agreement download", http.MethodGet, "/portal/requests/" + agentViewCompanyRequest + "/agreement", agentClient(b), http.StatusForbidden},
+		{"decline receipt download", http.MethodGet, "/portal/requests/" + agentViewCompanyRequest + "/proposal-decline/1/receipt", agentClient(b), http.StatusForbidden},
 		{"sign-in page", http.MethodGet, "/portal/sign-in", agentClient(b), http.StatusForbidden},
 		{"unknown page", http.MethodGet, "/portal/no-such-page", agentClient(b), http.StatusNotFound},
 	}

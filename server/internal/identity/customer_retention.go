@@ -189,24 +189,26 @@ func retentionLastDay(deadline time.Time) string {
 // a former member's deadline. Withdrawal has no timestamp, so use the earliest
 // possible day, seven days before expiration, for attention only. Select the
 // latest removal first. On a tie a missing closure wins over a dated one.
-const customerRetentionFactsSQL = `WITH ended AS (
+const customerRetentionFactsSQL = `WITH people AS (SELECT unnest($2::text[]) AS subject)` + retentionFactsForPeople
+
+const retentionFactsForPeople = `, ended AS (
  SELECT i.subject,max(CASE WHEN i.revoked THEN i.expires_at-interval '168 hours' ELSE i.expires_at END)+interval '720 hours' AS remove_by
  FROM portal_invitations i
- WHERE i.issuer=$1 AND i.subject=ANY($2::text[]) AND (i.revoked OR i.expires_at<=now())
+ WHERE i.issuer=$1 AND i.subject IN (SELECT subject FROM people) AND (i.revoked OR i.expires_at<=now())
  GROUP BY i.subject
 )
- SELECT person.subject, h.recorded_at IS NOT NULL AS former, h.remove_by AS deadline,
+ SELECT person.subject, h.recorded_at IS NOT NULL AS former, h.remove_by AS deadline,h.incarnation AS membership_event,h.recorded_at AS removed_at,
  NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.issuer=$1 AND m.subject=person.subject)
  AND NOT EXISTS (SELECT 1 FROM portal_invitations o WHERE o.issuer=$1 AND o.subject=person.subject AND NOT o.revoked AND o.expires_at>now()) AS unused,
  COALESCE(h.remove_by,h.recorded_at+interval '720 hours',e.remove_by) AS last_day
- FROM unnest($2::text[]) AS person(subject)
+ FROM people AS person
  LEFT JOIN LATERAL (
-  SELECT t.recorded_at,c.remove_by
+  SELECT t.incarnation,t.recorded_at,c.remove_by
   FROM portal_membership_transitions t
   LEFT JOIN portal_customer_account_closures c ON c.membership_event=t.incarnation
   WHERE t.issuer=$1 AND t.subject=person.subject AND t.role='client'
    AND t.kind='delete' AND t.client_id NOT IN ($3,$4)
-  ORDER BY t.recorded_at DESC,c.remove_by NULLS FIRST LIMIT 1
+  ORDER BY t.recorded_at DESC,c.remove_by NULLS FIRST,t.incarnation LIMIT 1
  ) h ON true
  LEFT JOIN ended e ON e.subject=person.subject`
 
@@ -226,11 +228,11 @@ const retentionCandidatesSQL = `WITH inventory AS (` + customerRetentionFactsSQL
  WHERE d.confirmed_at IS NOT NULL OR (person.unused AND d.subject IS NULL AND` + retentionCustomerOnlySQL + `)
  ORDER BY person.subject`
 
-func (f *Foundation) checkRetentionPage(ctx context.Context, tx pgx.Tx, reader CustomerRetentionReader, page []customeridentity.Account, today string, result *CustomerRetention) error {
+func (s *Foundation) checkRetentionPage(ctx context.Context, tx pgx.Tx, reader CustomerRetentionReader, page []customeridentity.Account, today string, result *CustomerRetention) error {
 	subjects := make([]string, 0, len(page))
 	for _, account := range page {
 		subject := customeridentity.DexSubject(account.ID, customeridentity.ZitadelConnectorID)
-		if f.isCustomerSignIn(subject) {
+		if s.isCustomerSignIn(subject) {
 			subjects = append(subjects, subject)
 		}
 	}
@@ -238,7 +240,7 @@ func (f *Foundation) checkRetentionPage(ctx context.Context, tx pgx.Tx, reader C
 	if len(subjects) == 0 {
 		return nil
 	}
-	rows, err := tx.Query(ctx, retentionCandidatesSQL, f.broker.issuer, subjects, operatorWorkspace, previewWorkspace)
+	rows, err := tx.Query(ctx, retentionCandidatesSQL, s.broker.issuer, subjects, operatorWorkspace, previewWorkspace)
 	if err != nil {
 		return ErrDenied
 	}

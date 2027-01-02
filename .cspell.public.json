@@ -8,7 +8,16 @@
     "server/go.sum",
     "src/data/github-stars.json"
   ],
+  "words": ["deepmerge", "releaserc", "vite"],
   "overrides": [
+    {
+      "filename": ".github/workflows/ci.yaml",
+      "words": ["zizmor"]
+    },
+    {
+      "filename": ".jscpd.json",
+      "words": ["hardis", "venv"]
+    },
     {
       "filename": [
         "scripts/portal-spelling-quality.test.mjs",
@@ -298,7 +307,6 @@
         "påkrævet",
         "påtage",
         "rdate",
-        "releaserc",
         "retag",
         "rrule",
         "rtrimstr",
@@ -474,7 +482,7 @@
     },
     {
       "filename": "src/assets/brand/share-card.html",
-      "words": ["bygger", "damm", "funen", "hjemmesider"]
+      "words": ["bygger", "damm", "funen", "hjemmesider", "systemintegration"]
     },
     {
       "filename": "src/assets/editorial/JOURNAL-PROMPTS.md",
@@ -547,6 +555,10 @@
       "words": ["eoverride"]
     },
     {
+      "filename": "scripts/identity-test-durations.json",
+      "words": ["rebooking"]
+    },
+    {
       "filename": "scripts/portal-spelling-quality.test.mjs",
       "words": [
         "authentciation",
@@ -578,6 +590,7 @@
     },
     {
       "filename": "scripts/proposal-offerings.test.mjs",
+      "language": "en,en-GB,da-DK",
       "words": ["zæøå"]
     },
     {
@@ -602,19 +615,7 @@
     },
     {
       "filename": "*-megalinter_file_names_cspell.txt",
-      "words": [
-        "ascoaching",
-        "caldav",
-        "deepmerge",
-        "djlint",
-        "frontmatter",
-        "ksail",
-        "kustomization",
-        "pdfs",
-        "polyform",
-        "releaserc",
-        "vite"
-      ]
+      "words": ["ascoaching", "caldav", "djlint", "frontmatter", "ksail", "kustomization", "pdfs", "polyform", "vite"]
     }
   ]
 }

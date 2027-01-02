@@ -39,9 +39,13 @@ func TestEndFormRemindsOfTheNoticePeriod(t *testing.T) {
 		"da": "Sendes varslet i dag, er den tidligste sidste måned ",
 	} {
 		before := time.Now()
-		page := html.UnescapeString(mustPage(t, b, path+"?lang="+lang))
+		page := html.UnescapeString(mustPage(t, b, path+"?lang="+lang+"&end=hosting"))
 		if !strings.Contains(page, want+noticeEndLabel(before, lang)+".") && !strings.Contains(page, want+noticeEndLabel(time.Now(), lang)+".") {
 			t.Errorf("the %s form does not say which month the notice allows", lang)
+		}
+		if !strings.Contains(page, `value="`+monthPeriod(firstOfNextMonth(before))+`"`) &&
+			!strings.Contains(page, `value="`+monthPeriod(firstOfNextMonth(time.Now()))+`"`) {
+			t.Errorf("the %s form should suggest the notice month", lang)
 		}
 		if current := monthPeriod(currentMonth(before)); !strings.Contains(page, `min="`+current+`"`) && !strings.Contains(page, `min="`+monthPeriod(currentMonth(time.Now()))+`"`) {
 			t.Errorf("the %s form no longer accepts the current month", lang)

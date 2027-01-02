@@ -27,7 +27,7 @@ func TestCheckoutDisclosesAvailableMethodsBeforeProposalReview(t *testing.T) {
 		{name: "card only", card: true, show: true},
 		{name: "both with hosting", invoice: true, card: true, monthly: true, show: true},
 		{name: "monthly card only", card: true, monthly: true, show: true, change: func(p *requestPageData) { p.SharedProposal.OneTimeMinor = 0 }},
-		{name: "practice card with hosting", card: true, monthly: true, show: true, change: func(p *requestPageData) { p.ClientPreview = true }},
+		{name: "card with hosting", card: true, monthly: true, show: true},
 		{name: "no collection method"},
 		{name: "billing disabled", invoice: true, change: func(p *requestPageData) { p.BillingEnabled = false }},
 		{name: "agreement unavailable", invoice: true, change: func(p *requestPageData) { p.OrderTerms = nil }},
@@ -211,7 +211,7 @@ func TestCustomerSeesPaymentGuidanceWhenOrderingIsAvailable(t *testing.T) {
 		status, body, _ := b.request(http.MethodGet, path+"?lang="+lang, nil, "")
 		if status != http.StatusOK || strings.Contains(body, `id="before-order"`) || strings.Contains(body, `class="order-payment-methods"`) ||
 			strings.Count(body, `id="ean-invoice-guidance"`) != 1 || !strings.Contains(body, `#contact"`) ||
-			!strings.Contains(body, `type="hidden" name="collection" value="invoice"`) || !strings.Contains(body, `href="/portal/contact?lang=`+lang+`"`) {
+			!strings.Contains(body, `type="hidden" name="collection" value="invoice"`) || !strings.Contains(body, `href="/portal/contact?checkout=`+proposalRequestID+`&amp;lang=`+lang+`"`) {
 			t.Fatalf("%s order did not show the same payment method and contact correction", lang)
 		}
 	}

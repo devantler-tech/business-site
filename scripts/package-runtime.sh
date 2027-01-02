@@ -21,9 +21,19 @@ if [[ "$mode" == --release && -n "$(git status --porcelain --untracked-files=nor
   printf '%s\n' 'Release packages require a clean checkout; commit the source or use --development.' >&2
   exit 1
 fi
-node_line="$(cat .node-version)"
-[[ "$node_line" =~ ^[1-9][0-9]*$ && "$(node --version)" == "v${node_line}."* && "$(npm --version)" == 11.* ]] || {
-  printf 'Use Node %s and npm 11 before packaging.\n' "$node_line" >&2
+node_minimum="$(cat .node-version)"
+node_version_pattern='([1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+[[ "$node_minimum" =~ ^${node_version_pattern}$ ]] || {
+  printf 'Set .node-version to an exact Node version before packaging.\n' >&2
+  exit 1
+}
+node_minimum_parts=("${BASH_REMATCH[@]}")
+[[ "$(node --version)" =~ ^v${node_version_pattern}$ &&
+"${BASH_REMATCH[1]}" == "${node_minimum_parts[1]}" ]] &&
+  ((BASH_REMATCH[2] > node_minimum_parts[2] || (\
+  BASH_REMATCH[2] == node_minimum_parts[2] && BASH_REMATCH[3] >= node_minimum_parts[3]))) &&
+  [[ "$(npm --version)" == 11.* ]] || {
+  printf 'Use Node %s or newer within major %s and npm 11 before packaging.\n' "$node_minimum" "${node_minimum_parts[1]}" >&2
   exit 1
 }
 [[ "$(go version)" == "go version go1.27.5 "* ]] || {
@@ -56,6 +66,8 @@ build_env+=("FEATURE_COMPANY_SPONSORSHIP=false")
 build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=false")
 build_env+=("FEATURE_WEB_APP_OFFER_PAGE=false")
 build_env+=("FEATURE_WEBSITE_OFFER_PAGE=false")
+build_env+=("FEATURE_HOSTING_OFFER_PAGE=false")
+build_env+=("FEATURE_INTEGRATION_EXAMPLE=false")
 build_env+=("FEATURE_INDEXNOW=false")
 build_env+=("FEATURE_PORTAL_SIGN_UP=false")
 if [[ "$profile" == production-template ]]; then
@@ -63,6 +75,7 @@ if [[ "$profile" == production-template ]]; then
   bash scripts/refresh-public-stars.sh "$inputs/stars.json"
   build_env+=("PUBLIC_CONTENT_PROFILE=production-template" "FEATURE_COMPANY_IDENTITY=true" "FEATURE_OFFER_COPY=true" "FEATURE_PORTAL_PRIVACY=true" "FEATURE_ADDONS=true" "FEATURE_COACHING_CASE_STUDY=true" "PUBLIC_STARS_SNAPSHOT=$PWD/$inputs/stars.json")
   build_env+=("FEATURE_INTEGRATION_OFFER_PAGE=true")
+  build_env+=("FEATURE_INTEGRATION_EXAMPLE=true")
   build_env+=("FEATURE_WEB_APP_OFFER_PAGE=true")
   build_env+=("FEATURE_WEBSITE_OFFER_PAGE=true")
   build_env+=("FEATURE_INDEXNOW=true")
@@ -74,6 +87,7 @@ if [[ "$profile" == production-template ]]; then
   build_env+=("FEATURE_VISITOR_STATISTICS=true")
   build_env+=("FEATURE_STATISTICS_QUESTION=true")
 fi
+public_build_started=$SECONDS
 "${build_env[@]}" npm run build
 bash scripts/check-portal-artifacts.sh dist
 package="$(mktemp -d "$output/package.XXXXXX")"
@@ -83,15 +97,26 @@ cp -R dist/. "$package/public/"
 # The server shows that version from then on, without a new release. Only the production
 # profile is ever published, so the default one stays as it is now and saves the builds.
 moments=""
+later_versions=0
 if [[ "$profile" == production-template ]]; then
   moments="$(PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs moments)"
 fi
-# Most steps of a build use one processor core, so up to four run side by side. Each has a copy
-# of the checkout, because a build writes its files next to the source. Only the history is shared.
+# Most steps of a build use one processor core, so up to four run side by side. Each worker
+# writes its own build files. Workers share Git history and both caches of resized pictures, the
+# site's own and the framework's for covers. A picture appears there only when it is complete, under a
+# name made from its source and settings, so the moment of a build never changes it.
 build_later() {
-  local number=0 moment copy="$later/copy-$1"
+  local number=0 moment copy="$later/copy-$1" picture_cache
+  local picture_caches=(node_modules/.cache/content-images web/node_modules/.cache/imagetools)
   mkdir "$copy"
-  tar -cf - --exclude=./.git --exclude="./$output" . | tar -xf - -C "$copy"
+  mkdir -p "${picture_caches[@]}"
+  # Each worker creates fresh output. The first build's files are already in the package.
+  tar -cf - --exclude=./.git --exclude="./$output" --exclude=./dist --exclude=./web/build \
+    "${picture_caches[@]/#/--exclude=./}" . | tar -xf - -C "$copy"
+  for picture_cache in "${picture_caches[@]}"; do
+    mkdir -p "$copy/$(dirname "$picture_cache")"
+    ln -s "$PWD/$picture_cache" "$copy/$picture_cache"
+  done
   ln -s "$PWD/.git" "$copy/.git"
   cd "$copy"
   export GIT_OPTIONAL_LOCKS=0
@@ -105,7 +130,8 @@ build_later() {
 }
 if [[ -n "$moments" ]]; then
   later="$(mktemp -d)"
-  builders="$(grep -c . <<<"$moments")"
+  later_versions="$(grep -c . <<<"$moments")"
+  builders="$later_versions"
   [[ "$builders" -le 4 ]] || builders=4
   running=()
   for ((builder = 0; builder < builders; builder++)); do
@@ -127,6 +153,11 @@ if [[ -n "$moments" ]]; then
 fi
 if [[ "$profile" == production-template ]]; then
   PUBLIC_SITE_AT="$site_at" node scripts/scheduled-site.mjs check "$package/public"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf 'Built and checked 1 initial version and %d later versions in %d seconds.\n' \
+      "$later_versions" "$((SECONDS - public_build_started))" >>"$GITHUB_STEP_SUMMARY" ||
+      printf '%s\n' 'Could not write the production build summary.' >&2
+  fi
 fi
 if [[ "$mode" == --release && -n "$(git status --porcelain --untracked-files=normal)" ]]; then
   printf '%s\n' 'The public build changed release source; investigate before packaging.' >&2

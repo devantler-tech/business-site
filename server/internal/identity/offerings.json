@@ -12,9 +12,10 @@
             "Up to 5 straightforward pages",
             "Mobile-friendly design",
             "Your content, services and contact details",
-            "Basic search and sharing metadata"
+            "Basic search and sharing metadata",
+            "Two rounds of corrections before delivery"
           ],
-          "boundary": "You supply your logo, text and images. Copywriting, extra languages, a contact form, booking and online payments are not included in the price. If you need any of them, your proposal states the price before you accept."
+          "boundary": "You supply your logo, text and images. Copywriting, extra languages, a contact form, booking and online payments are not included in the price. If you need any of them, your proposal states the price before you accept. After the two rounds, you agree to a price before I change more."
         },
         "da": {
           "title": "En hjemmeside",
@@ -23,9 +24,10 @@
             "Op til 5 enkle sider",
             "Mobilvenligt design",
             "Dit indhold, dine ydelser og kontaktoplysninger",
-            "Grundlæggende metadata til søgning og deling"
+            "Grundlæggende metadata til søgning og deling",
+            "To runder med rettelser før levering"
           ],
-          "boundary": "Du leverer logo, tekst og billeder. Tekstforfatning, ekstra sprog, kontaktformular, booking og onlinebetaling er ikke med i prisen. Har du brug for noget af det, står prisen i dit tilbud, før du siger ja."
+          "boundary": "Du leverer logo, tekst og billeder. Tekstforfatning, ekstra sprog, kontaktformular, booking og onlinebetaling er ikke med i prisen. Har du brug for noget af det, står prisen i dit tilbud, før du siger ja. Efter de to runder aftaler vi en pris, før jeg ændrer mere."
         }
       },
       "text": {
@@ -36,9 +38,10 @@
             "Up to 5 straightforward pages",
             "Mobile-friendly design",
             "Your content, services and contact details",
-            "Basic search and sharing metadata"
+            "Basic search and sharing metadata",
+            "Two rounds of corrections before delivery"
           ],
-          "boundary": "You supply your logo, text and images. Copywriting, extra languages, booking and online payments are quoted separately."
+          "boundary": "You supply your logo, text and images. Copywriting, extra languages, booking and online payments are quoted separately. After the two rounds, you agree to a price before I change more."
         },
         "da": {
           "title": "En hjemmeside",
@@ -47,9 +50,10 @@
             "Op til 5 enkle sider",
             "Mobilvenligt design",
             "Dit indhold, dine ydelser og kontaktoplysninger",
-            "Grundlæggende metadata til søgning og deling"
+            "Grundlæggende metadata til søgning og deling",
+            "To runder med rettelser før levering"
           ],
-          "boundary": "Du leverer logo, tekst og billeder. Tekstforfatning, ekstra sprog, booking og onlinebetaling aftales og prissættes særskilt."
+          "boundary": "Du leverer logo, tekst og billeder. Tekstforfatning, ekstra sprog, booking og onlinebetaling aftales og prissættes særskilt. Efter de to runder aftaler vi en pris, før jeg ændrer mere."
         }
       }
     },
@@ -112,7 +116,7 @@
       "monthly": 500,
       "paceText": {
         "en": {
-          "title": "A web service",
+          "title": "An integration",
           "description": "Connect a process or let two systems exchange useful information.",
           "includes": [
             "One bounded automation or connection",
@@ -123,7 +127,7 @@
           "boundary": "The proposal sets the scope of integrations and processing and describes charges for external subscriptions and APIs."
         },
         "da": {
-          "title": "En webservice",
+          "title": "En integration",
           "description": "Forbind en proces, eller lad to systemer udveksle nyttig information.",
           "includes": [
             "Én afgrænset automatisering eller forbindelse",
@@ -136,7 +140,7 @@
       },
       "text": {
         "en": {
-          "title": "A web service",
+          "title": "An integration",
           "description": "Connect a process or let two systems exchange useful information.",
           "includes": [
             "One bounded automation or connection",
@@ -147,7 +151,7 @@
           "boundary": "External subscriptions, API charges, extra integrations and high-volume processing are not included in the fixed price."
         },
         "da": {
-          "title": "En webservice",
+          "title": "En integration",
           "description": "Forbind en proces, eller lad to systemer udveksle nyttig information.",
           "includes": [
             "Én afgrænset automatisering eller forbindelse",
@@ -165,12 +169,16 @@
     "da": "Med valgfri hosting kører dit projekt på Devantler Tech-platformen til en fast månedspris. Den dækker hosting, overvågning, backup, sikkerhedsopdateringer og mindre rettelser. Klart afgrænsede ønsker om nye funktioner er inkluderet og tages op i en månedlig runde, ét ad gangen. Et stort ønske, fx et helt nyt modul eller en ny integration, får et fastpristilbud, før arbejdet begynder."
   },
   "paceHosting": {
-    "en": "Optional hosting covers operation, monitoring, backups, bug fixes, security updates and routine maintenance at a fixed monthly price. Pace is a separate monthly add-on for developing new features of any size for a hosted project. Your tier helps determine priority. Individual features have no fixed delivery date. If a request would raise your hosting price, I’ll show you the new monthly total. I’ll wait for your approval before starting work on the change or charging the higher price.",
-    "da": "Valgfri hosting dækker drift, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse til en fast månedspris. Pace er et særskilt månedligt tilvalg til udvikling af nye funktioner i alle størrelser til et hostet projekt. Dit tempo har betydning for prioriteringen. Der er ingen fast leveringsdato for den enkelte funktion. Hvis et ønske øger din hostingpris, får du oplyst den nye samlede månedspris. Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris."
+    "en": "Optional hosting covers operation, monitoring, backups, bug fixes, security updates and routine maintenance. Your fixed monthly price reflects the base price, infrastructure costs and expected traffic. Pace is a separate monthly add-on for features of any size on hosted projects. Your tier affects priority. Individual features have no fixed delivery date. I may propose a new price based on three full months’ average use and costs. I’ll show you the new monthly total. I’ll wait for your approval before starting work on the change or charging the higher price.",
+    "da": "Valgfri hosting dækker drift, overvågning, backup, fejlrettelser, sikkerhedsopdateringer og almindelig vedligeholdelse. Grundpris, driftsudgifter og forventet trafik afgør din faste pris. Pace er et særskilt månedligt tilvalg til funktioner i alle størrelser med hosting. Tempoet påvirker prioriteten. Der er ingen fast leveringsdato for den enkelte funktion. Jeg kan foreslå en ny pris ud fra tre hele måneders forbrug og udgifter i snit. Du får den nye samlede månedspris. Jeg venter på din godkendelse, før jeg går i gang med ændringen eller opkræver den højere pris."
+  },
+  "projectStop": {
+    "en": "If I have to stop before the project is finished, because the law or another obligation of mine requires it: I tell you at once, and you get what has been made, including the code. You pay only for the part you can use, and I refund the rest.",
+    "da": "Hvis jeg må stoppe, før projektet er færdigt, fordi loven eller en anden forpligtelse, jeg har, kræver det: Jeg siger til med det samme, og du får det, der er lavet, også koden. Du betaler kun for den del, du kan bruge, og får resten tilbage."
   },
   "hostingEnd": {
-    "en": "If hosting ends: your content and code as a zip file, at no cost. If I end it, you get at least one month’s written notice, to the end of a month. The notice can be shorter if the law requires it or if you seriously breach the agreement.",
-    "da": "Hvis hostingen ophører: dit indhold og din kode som en zip-fil uden beregning. Opsiger jeg den, får du mindst én måneds skriftligt varsel til udgangen af en måned. Varslet kan være kortere, hvis loven kræver det, eller hvis du groft bryder aftalen."
+    "en": "If hosting ends: your content and code as a zip file, at no cost. If I end it, you get at least one month’s written notice, to the end of a month. The notice can be shorter if the law or another obligation of mine requires it, or if you seriously breach the agreement. I then give at least seven days’ notice whenever I can. If you misuse the hosting, “What hosting may not be used for” in the terms applies instead.",
+    "da": "Hvis hostingen ophører: dit indhold og din kode som en zip-fil uden beregning. Opsiger jeg den, får du mindst én måneds skriftligt varsel til udgangen af en måned. Varslet kan være kortere, hvis loven eller en anden forpligtelse, jeg har, kræver det, eller hvis du groft bryder aftalen. Så giver jeg mindst syv dages varsel, når jeg kan. Misbruger du hostingen, gælder »Det må hostingen ikke bruges til« i vilkårene i stedet."
   },
   "vat": {
     "en": "Prices include 25% Danish VAT.",
@@ -201,11 +209,11 @@
       "text": {
         "en": {
           "title": "Slow Pace",
-          "description": "New features of any size, worked on one at a time. Medium and Fast Pace are served first. No delivery time is promised."
+          "description": "New features of any size, one at a time. Medium and Fast Pace usually come first. After seven days without a turn, your request takes priority if you have some of your monthly share left. No fixed delivery date."
         },
         "da": {
           "title": "Slow Pace",
-          "description": "Nye funktioner af enhver størrelse, én ad gangen. Medium Pace og Fast Pace kommer før. Der loves ingen leveringstid."
+          "description": "Nye funktioner af enhver størrelse, én ad gangen. Medium Pace og Fast Pace kommer normalt først. Har dit ønske ventet syv dage på sin næste tur, kommer det foran, hvis du har noget af månedens andel tilbage. Ingen fast leveringsdato."
         }
       }
     },
@@ -218,11 +226,11 @@
       "text": {
         "en": {
           "title": "Medium Pace",
-          "description": "New features of any size, worked on one at a time. Served before Slow Pace and after Fast Pace. No delivery time is promised."
+          "description": "New features of any size, one at a time. Medium Pace usually comes before Slow Pace and after Fast Pace. After seven days without a turn, your request takes priority if you have some of your monthly share left. No fixed delivery date."
         },
         "da": {
           "title": "Medium Pace",
-          "description": "Nye funktioner af enhver størrelse, én ad gangen. Kommer før Slow Pace og efter Fast Pace. Der loves ingen leveringstid."
+          "description": "Nye funktioner af enhver størrelse, én ad gangen. Medium Pace kommer normalt før Slow Pace og efter Fast Pace. Har dit ønske ventet syv dage på sin næste tur, kommer det foran, hvis du har noget af månedens andel tilbage. Ingen fast leveringsdato."
         }
       }
     },
@@ -235,11 +243,11 @@
       "text": {
         "en": {
           "title": "Fast Pace",
-          "description": "New features of any size, worked on one at a time. Served before Medium and Slow Pace. No delivery time is promised."
+          "description": "New features of any size, one at a time. Fast Pace usually comes first. After seven days without a turn, your request takes priority if you have some of your monthly share left. No fixed delivery date."
         },
         "da": {
           "title": "Fast Pace",
-          "description": "Nye funktioner af enhver størrelse, én ad gangen. Kommer før Medium Pace og Slow Pace. Der loves ingen leveringstid."
+          "description": "Nye funktioner af enhver størrelse, én ad gangen. Fast Pace kommer normalt først. Har dit ønske ventet syv dage på sin næste tur, kommer det foran, hvis du har noget af månedens andel tilbage. Ingen fast leveringsdato."
         }
       }
     },
@@ -332,11 +340,11 @@
       "text": {
         "en": {
           "title": "News section",
-          "description": "A news section you can update yourself."
+          "description": "A news section and opening hours you can update yourself."
         },
         "da": {
           "title": "Nyhedssektion",
-          "description": "En nyhedssektion, du selv kan opdatere."
+          "description": "En nyhedssektion og åbningstider, du selv kan opdatere."
         }
       }
     },

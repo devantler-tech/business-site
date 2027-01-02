@@ -15,3 +15,9 @@ cp -R deploy "$work/deploy"
     GITHUB_OUTPUT="$work/verified" bash "$helper"
 )
 printf 'Original source-CI image signature and complete provenance verified; source files unchanged.\n'
+
+# Manual dispatches read the production lane again after verification. A dry
+# run reports the result while the publisher of an existing tag stays separate.
+if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch ]]; then
+  GH_TOKEN="$PREBUILT_CI_READ_TOKEN" bash scripts/runtime-release-start.sh confirm
+fi

@@ -23,7 +23,7 @@ type offerMail struct {
 }
 
 // queueOfferMail queues the email in the transaction that shares the offer. A
-// portal without a sender, such as the practice workspace, queues nothing.
+// portal without a sender queues nothing.
 func (s *Foundation) queueOfferMail(ctx context.Context, tx pgx.Tx, request string, event int) error {
 	if s.sender() == nil {
 		return nil

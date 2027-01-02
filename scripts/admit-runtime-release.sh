@@ -47,6 +47,22 @@ release_id=''
 release_publisher=''
 release_publisher_id=''
 case "$event" in
+schedule)
+  [[ "$mode" == release && "${GITHUB_REF:-}" == refs/heads/main ]] || fail 'scheduled main context'
+  [[ "${RUNTIME_AUTO_RELEASE_ENABLED:-}" == true && "${RUNTIME_RELEASE_PAUSED:-false}" == false ]] ||
+    fail 'automatic release disabled or paused'
+  positive_id "${EXPECTED_CI_RUN_ID:-}" || fail 'scheduled CI identity'
+  read_json 'git/ref/heads/main' "$work/main.json"
+  tip="$(jq -er 'select(.ref=="refs/heads/main" and .object.type=="commit") | .object.sha |
+    select(test("^[0-9a-f]{40}$"))' "$work/main.json")" || fail 'main reference'
+  # The selector may have waited for this commit's CI while main moved on.
+  if [[ "$tip" != "$source" ]]; then
+    read_json "compare/$source...$tip" "$work/compare.json"
+    jq -e --arg source "$source" '
+      .status=="ahead" and .merge_base_commit.sha==$source
+    ' "$work/compare.json" >/dev/null || fail 'scheduled source is no longer on main'
+  fi
+  ;;
 workflow_dispatch)
   [[ "${GITHUB_REF:-}" == refs/heads/main ]] || fail 'manual main context'
   if [[ "$mode" == release ]]; then
@@ -111,6 +127,9 @@ jq -e '(.workflow_runs|type)=="array" and (.workflow_runs|length)>0 and (.workfl
     ([.workflow_runs[].id]==([.workflow_runs[].id]|sort|reverse))' "$work/runs.json" >/dev/null || fail 'bounded CI inventory'
 run="$(jq -er --arg source "$source" '[.workflow_runs[]|select(.head_sha==$source and .head_branch=="main" and .event=="push" and .path==".github/workflows/ci.yaml")]|max_by(.id)|.id|select(.!=null)|tostring' "$work/runs.json")" || fail 'no original main CI in window'
 positive_id "$run" || fail 'original CI identity'
+if [[ "$event" == schedule ]]; then
+  [[ "$run" == "$EXPECTED_CI_RUN_ID" ]] || fail 'scheduled CI differs from original main CI'
+fi
 read_json "actions/runs/$run" "$work/run-before.json"
 attempt="$(jq -er '.run_attempt|tostring' "$work/run-before.json")"
 [[ "$attempt" =~ ^[1-9][0-9]{0,5}$ ]] || fail 'current CI attempt'

@@ -19,17 +19,29 @@ type requestMail struct {
 
 // requestMailQueue is a table with one row per email about a request and its event.
 type requestMailQueue struct {
-	table    string // a fixed name
-	outdated string // is true for an email that would no longer help; q is the row and r its request
-	ready    func(context.Context) bool
+	table        string // a fixed name
+	recordSentAt bool   // the next reminder starts at successful submission
+	outdated     string // is true for an email that would no longer help; q is the row and r its request
+	hold         string // temporary reason to defer without declining the message
+	ready        func(context.Context) bool
 }
 
-// requestMailClosed is true when the request or its workspace was closed, nobody has
-// access, or the email has waited for three days.
-const requestMailClosed = `q.queued_at<clock_timestamp()-interval '3 days'
- OR EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=q.request_id)
+func (queue requestMailQueue) available() string {
+	if queue.hold == "" {
+		return ""
+	}
+	return " AND NOT (" + queue.hold + ")"
+}
+
+// requestMailUnreachable is true when the workspace was closed, nobody has access, or the
+// email has waited for three days.
+const requestMailUnreachable = `q.queued_at<clock_timestamp()-interval '3 days'
  OR EXISTS (SELECT 1 FROM portal_workspace_settings w WHERE w.workspace_id=r.client_id AND w.closed_at IS NOT NULL)
  OR NOT EXISTS (SELECT 1 FROM portal_memberships m WHERE m.client_id=r.client_id AND m.role='client' AND NOT m.revoked)`
+
+// requestMailClosed is also true when the request itself was closed.
+const requestMailClosed = requestMailUnreachable + `
+ OR EXISTS (SELECT 1 FROM portal_request_closures c WHERE c.request_id=q.request_id)`
 
 // requestMailState is the state of row q for the operator's page.
 const requestMailState = `CASE WHEN q.state='queued' AND q.failed_attempts>0 THEN 'retrying' ELSE q.state END`
@@ -59,7 +71,7 @@ func sendRequestMails[T queuedRequestMail](ctx context.Context, s *Foundation, c
 		return err
 	}
 	rows, err := conn.Query(ctx, query+`
- WHERE q.state='queued' AND q.retry_at<=statement_timestamp()
+ WHERE q.state='queued' AND q.retry_at<=statement_timestamp()`+queue.available()+`
  ORDER BY q.retry_at,q.request_id,q.event LIMIT $1`, batch)
 	if err != nil {
 		return errTriageStorage
@@ -91,7 +103,7 @@ func (s *Foundation) sendRequestMail(ctx context.Context, conn *pgx.Conn, m Mail
 		return queue.update(ctx, conn, item, `state='declined'`)
 	}
 	claimed, err := conn.Exec(ctx, `UPDATE `+queue.table+` q SET state='unconfirmed' FROM portal_requests r
- WHERE r.id=q.request_id AND q.request_id=$1 AND q.event=$2 AND q.state='queued' AND NOT `+queue.outdated, item.Request, item.Event)
+ WHERE r.id=q.request_id AND q.request_id=$1 AND q.event=$2 AND q.state='queued' AND NOT `+queue.outdated+queue.available(), item.Request, item.Event)
 	if err != nil {
 		return errTriageStorage
 	}
@@ -105,7 +117,11 @@ func (s *Foundation) sendRequestMail(ctx context.Context, conn *pgx.Conn, m Mail
 	if err != nil {
 		return queue.retry(ctx, conn, item)
 	}
-	return queue.update(ctx, conn, item, `state='sent'`)
+	set := `state='sent'`
+	if queue.recordSentAt {
+		set += `,sent_at=clock_timestamp()`
+	}
+	return queue.update(ctx, conn, item, set)
 }
 
 // requestRecipient is the workspace's contact address. A customer who has not saved

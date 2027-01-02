@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-// paceHourDKK is the net DKK one agent hour must earn. A pace's monthly allowance
-// is its net monthly price divided by it. Zero means the hours are measured and no
-// allowance is enforced: the customer's terms must describe it first (#890).
+// paceHourDKK converts the net monthly price into a time allowance. Zero means
+// the hours are measured and no allowance is enforced. The customer's terms
+// must describe it first (#890). Check ADR 0032 before changing it.
 const paceHourDKK = 0
 
 // workWait is how long an item may go without a turn before it precedes every
@@ -35,16 +35,17 @@ const (
 // workItem holds what decides one item's place, read at one queue revision. It
 // carries no authority: whether the item may be worked on is judged elsewhere.
 type workItem struct {
-	Class    workClass
-	Request  string
-	Task     string    // the decision that admitted a fix; empty for the other classes
-	Client   string    // the customer's workspace
-	Open     bool      // not held, ready, finished, closed or waiting to be read
-	Sent     time.Time // when the request was sent, or when a fix was decided
-	Approved time.Time // a project's first approval; approving it again changes nothing
-	Resumed  time.Time // when the operator last resumed it; zero if never
-	LastTurn time.Time // when its last turn ended; zero if it never had one
-	Pace     workPace  // a feature's funding
+	Suggestion bool
+	Class      workClass
+	Request    string
+	Task       string    // the decision that admitted a fix; empty for the other classes
+	Client     string    // the customer's workspace
+	Open       bool      // not held, ready, finished, closed or waiting to be read
+	Sent       time.Time // when the request was sent, or when a fix was decided
+	Approved   time.Time // a project's first approval; approving it again changes nothing
+	Resumed    time.Time // when the operator last resumed it; zero if never
+	LastTurn   time.Time // when its last turn ended; zero if it never had one
+	Pace       workPace  // a feature's funding
 }
 
 // workPace is the pace a customer pays for and what its features used this month.
@@ -77,6 +78,8 @@ const (
 	rankFeature
 	rankProject
 	rankPastAllowance
+	rankSuggestion
+	rankOwnApplication
 )
 
 // workPlace is an item's position: its rank, then its tier within the rank, then
@@ -142,6 +145,12 @@ func workCandidates(items []workItem, now time.Time) ([]workItem, error) {
 
 // earlierFeature puts a customer's started feature first, then the oldest.
 func earlierFeature(a, b workItem) int {
+	if a.Suggestion != b.Suggestion {
+		if a.Suggestion {
+			return 1
+		}
+		return -1
+	}
 	return cmp.Or(cmp.Compare(a.notStarted(), b.notStarted()), a.Sent.Compare(b.Sent), strings.Compare(a.Request, b.Request))
 }
 
@@ -180,6 +189,10 @@ func placeWork(item workItem, now time.Time, settings workSettings) workPlace {
 	waiting := item.waitingSince()
 	pace := slices.Index(workPaces, item.Pace.Name)
 	switch {
+	case item.Suggestion && item.Client == operatorWorkspace:
+		return workPlace{item: item, rank: rankOwnApplication, since: waiting}
+	case item.Suggestion:
+		return workPlace{item: item, rank: rankSuggestion, since: waiting}
 	case item.Class == workFix:
 		return workPlace{item: item, rank: rankFix, since: item.Sent}
 	case item.Class == workFeature && !settings.within(item.Pace):

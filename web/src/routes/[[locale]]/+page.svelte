@@ -1,5 +1,6 @@
 <script lang="ts">
   import CustomerScope from "#lib/CustomerScope.svelte";
+  import FilmStage from "#lib/FilmStage.svelte";
   import Shell from "#lib/Shell.svelte";
   import { statisticsEvent, statisticsEvents, type StatisticsEvent } from "../../../../src/components/business/visitor-statistics";
   import { withdrawalCopy, linkedInUrl } from "../../../../src/components/business/business-copy";
@@ -30,6 +31,8 @@
 </script>
 
 <svelte:head>
+  <link rel="alternate" type="application/rss+xml" href="/blog/rss.xml"
+    title={data.locale === "da" ? "Devantler Tech Journal (engelsk)" : "Devantler Tech Journal"} />
   {@html `<script type="application/ld+json">${structuredData}</script>`}
   {#if data.contactEmail}<script type="module" src={copyScript}></script>{/if}
 </svelte:head>
@@ -38,7 +41,7 @@
   <main id="main" tabindex="-1">
     <section class="hero-scene" aria-labelledby="hero-title">
       <div class="hero-art" aria-hidden="true">
-        <enhanced:img src="../../../../src/assets/matrix.png?w=640;1280;1920" alt="" sizes="100vw" fetchpriority="high" />
+        <enhanced:img src="../../../../src/assets/matrix.png?w=640;1280;1920" alt="" sizes="100vw" />
       </div>
       <div class="hero container">
         <div class="hero-copy">
@@ -48,15 +51,25 @@
           <div class="actions"><a class="button" href="#contact" {...track(statisticsEvents.contact, { location: "hero" })}>{t.primary}<span aria-hidden="true">↗</span></a><a class="text-link" href="#services">{t.secondary}<span aria-hidden="true">↓</span></a></div>
           <p class="availability"><span aria-hidden="true"></span>{t.availability}</p>
         </div>
-        <aside class="developer" aria-labelledby="developer-name">
-          <figure>
-            <enhanced:img src="../../../../src/assets/profile.jpg?w=224;320;600" alt="Nikolai Emil Damm" sizes="(max-width: 760px) 112px, 320px" />
-            <figcaption><h2 id="developer-name">Nikolai Emil Damm</h2><p>{t.developerRole}</p></figcaption>
-          </figure>
-          <p class="developer-note">{t.developerNote}</p>
-          <a class="text-link" href={`${home}about/`}>{t.profile}</a>
-        </aside>
+        <!-- The portrait lies over a corner of the film and makes room while it plays. -->
+        <div class="stage">
+          <FilmStage locale={data.locale} />
+          <aside class="developer" aria-labelledby="developer-name">
+            <enhanced:img src="../../../../src/assets/profile.jpg?w=132;264;396" alt="Nikolai Emil Damm" sizes="132px" />
+            <div>
+              <h2 id="developer-name">Nikolai Emil Damm</h2><p>{t.developerRole}</p>
+              <p class="developer-note">{t.developerNote}</p>
+              <a class="text-link" href={`${home}about/`}>{t.profile}</a>
+            </div>
+          </aside>
+        </div>
       </div>
+    </section>
+    <!-- The film and the three steps tell the same story, so it can be watched or read. -->
+    <section id="process" class="section container process" aria-labelledby="process-title">
+      <div class="section-heading"><h2 id="process-title">{t.film.title}</h2><p>{t.film.text}</p></div>
+      <ol>{#each t.steps as step}<li><h3>{step.title}</h3><p>{step.text}</p></li>{/each}</ol>
+      <p class="film-note">{t.film.note}</p>
     </section>
     <div class="promise container"><ul>{#each t.promise as item}<li>{item}</li>{/each}</ul></div>
     <section id="quality" data-client-quality data-engineering-quality class="quality container" aria-labelledby="quality-title">
@@ -69,13 +82,15 @@
       <div class="offers">{#each t.offers as offer}<article class="offer" id={offer.id === "service" && t.integrationOffer ? "offer-service" : offer.id === "app" && t.webAppOffer ? "offer-web-app" : undefined} data-offer={offer.id} data-setup={offer.setup} data-monthly={offer.monthly}>
         <h3>{offer.title}</h3><p class="offer-description">{offer.description}</p>
         <div class="price"><span class="price-label">{t.starting}</span>
-          <!-- Each label comes first, then its amount, then what it costs afterwards: the order a screen reader reads. CSS shows the amount on top. -->
-          <div class="price-pair"><p class="normal-price"><span>{t.normalLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><b>{money(offer.setup)}</b></p>
-            {#if t.launchOffered}<p class="launch-price" data-launch-setup={offer.launchSetup}><span>{t.launchLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><strong>{money(offer.launchSetup)}</strong><span class="launch-after">{t.launchAfter} {money(offer.setup)}{" "}{#if t.vatMarker}(<span class="vat-marker">{t.vatMarker}</span>){/if}</span></p>{/if}</div></div>
-        <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}</p>
+          <!-- Each label comes first, then its amount, then the amount without VAT, then what it costs afterwards: the order a screen reader reads. CSS shows the amount on top. -->
+          <div class="price-pair"><p class="normal-price"><span>{t.normalLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><b>{money(offer.setup)}</b>{#if offer.net}<span class="net-price">{offer.net.setup}</span>{/if}</p>
+            {#if t.launchOffered}<p class="launch-price" data-launch-setup={offer.launchSetup}><span>{t.launchLabel}{#if t.vatMarker}, <span class="vat-marker">{t.vatMarker}</span>{/if}</span><strong>{money(offer.launchSetup)}</strong>{#if offer.net}<span class="net-price">{offer.net.launch}</span>{/if}<span class="launch-after">{t.launchAfter} {money(offer.setup)}{" "}{#if t.vatMarker}(<span class="vat-marker">{t.vatMarker}</span>){/if}</span></p>{/if}</div></div>
+        <p class="hosting-price">{t.monthly} <b>{money(offer.monthly)}</b> {t.perMonth}{" "}{#if t.vatMarker}<span class="vat-marker"> {t.vatMarker}</span>{/if}{t.hostingExcluded}{#if offer.net}<span class="net-price">{offer.net.monthly}</span>{/if}</p>
         <ul>{#each offer.includes as item}<li>{item}</li>{/each}</ul>
         <p class="boundary">{offer.boundary}</p><a class="text-link" href="#contact" {...track(statisticsEvents.offer, { offer: offer.id })}>{t.contactAbout} {lowerFirst(offer.title)}<span aria-hidden="true">↗</span></a>
-        {#if offer.id === "website" && data.websiteQuestions}
+        {#if offer.id === "website" && t.websiteOffer}
+          <a class="text-link" href={`${home}websites/`}>{t.websiteOffer}</a>
+        {:else if offer.id === "website" && data.websiteQuestions}
           <a class="text-link" href="#faq">{data.websiteQuestions}<span aria-hidden="true">↓</span></a>
         {/if}
         {#if offer.id === "service" && t.integrationOffer}
@@ -103,6 +118,7 @@
             <p>{paragraph}</p>
           {/each}
           <p class="hosting-location" data-hosting-location>{t.hostingLocation}</p>
+          {#if t.hostingOffer}<p data-hosting-offer>{t.hostingOffer.text} <a href={`${home}hosting/`}>{t.hostingOffer.link}</a></p>{/if}
         </div>
         <div><h3>{t.fitTitle}</h3><p>{t.fitText}</p></div>
       </div>
@@ -112,7 +128,7 @@
         <div class="section-heading"><h2 id="work-title">{t.work.heading}</h2><p>{t.work.intro}</p></div>
         <article class="work-example" data-work-example="coaching" data-compact-work>
           <div>
-            <p class="eyebrow">{t.work.kind}</p><h3>AS Coaching og Vaner</h3><p class="description">{t.work.text}</p>
+            <p class="eyebrow">{t.work.kind}</p><h3>AS - Coaching, vaner og ro</h3><p class="description">{t.work.text}</p>
             {#if t.workCase}
               <a class="text-link" href={`${home}projects/#${t.workCase.anchor}`}>{t.workCase.label}<span aria-hidden="true">→</span></a>
             {/if}
@@ -125,10 +141,6 @@
         </article>
         <div id="products" class="portfolio-bridge"><p>{t.portfolioBridge}</p><a class="text-link" href={`${home}projects/`}>{t.portfolioLink}<span aria-hidden="true">↗</span></a></div>
       </div>
-    </section>
-    <section id="process" class="section container process" aria-labelledby="process-title">
-      <div class="section-heading"><h2 id="process-title">{t.processTitle}</h2></div>
-      <ol>{#each t.steps as step}<li><h3>{step.title}</h3><p>{step.text}</p></li>{/each}</ol>
     </section>
     {#if data.faq}
       <section id="faq" class="section container faq" aria-labelledby="faq-title">
@@ -167,10 +179,11 @@
   .hero-art { position: absolute; inset: 0; z-index: -2; opacity: var(--art-opacity); }
   .hero-art :global(img) { width: 100%; height: 100%; object-fit: cover; }
   .hero-scene::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, var(--hero-shield) 10%, transparent 90%), linear-gradient(0deg, var(--canvas), transparent 30%); }
-  .hero { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 5rem; padding-block: 4.5rem 3.5rem; align-items: center; }
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 3.5rem; padding-block: 4rem 3rem; align-items: center; }
   .eyebrow { font-size: .8rem; font-weight: 600; color: var(--accent); margin-bottom: 1.2rem; }
-  h1 { font-size: clamp(2.7rem, 4.5vw, 4.15rem); line-height: 1.09; }
+  h1 { font-size: clamp(2.3rem, 3.2vw, 2.85rem); line-height: 1.1; }
   h1 span { display: block; }
+  .hero > * { min-width: 0; }
   .hero-intro { max-width: 550px; font-size: 1.1rem; margin-top: 1.6rem; }
   .actions { display: flex; align-items: center; gap: 1.7rem; flex-wrap: wrap; margin-top: 2rem; }
   .button { display: inline-flex; align-items: center; justify-content: center; gap: 1.5rem; min-height: 48px; padding: .85rem 1.25rem; background: var(--accent); border: 1px solid var(--accent); border-radius: 6px; color: var(--accent-ink); font-size: .92rem; font-weight: 600; text-decoration: none; }
@@ -179,37 +192,39 @@
   .text-link:hover { text-decoration: underline; }
   .availability { display: flex; align-items: center; gap: .6rem; font-size: .8rem; margin-top: 1.25rem; }
   .availability span { width: 6px; height: 6px; background: var(--accent); border-radius: 50%; }
-  .developer { max-width: 320px; justify-self: center; }
-  .developer figure { margin: 0; }
-  .developer :global(img) { display: block; width: 100%; height: auto; aspect-ratio: 5 / 6; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; }
-  .developer figcaption { margin-top: 1rem; }
-  .developer h2 { font-size: 1.15rem; }
-  .developer figcaption p { font-size: .75rem; margin-top: .35rem; }
-  .developer-note { font-size: .85rem; margin-top: 1rem; }
+  /* On a wide window the film reaches past the text column, up to the edge of the window. */
+  .stage { --overlap: 5.5rem; margin-inline-end: calc(-1 * clamp(0rem, 50vw - 580px - 2.5rem, 8rem)); }
+  .developer { position: relative; display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 1.1rem; align-items: start; margin: calc(-1 * var(--overlap)) 0 0 -2.2rem; pointer-events: none; }
+  .developer :global(img) { display: block; box-sizing: content-box; width: 132px; height: auto; aspect-ratio: 5 / 6; object-fit: cover; border: 5px solid var(--canvas); border-radius: 18px; transform-origin: 100% 100%; transition: transform .5s cubic-bezier(.3, .7, .2, 1); }
+  .stage :global(.film.playing + .developer img) { transform: scale(.46); }
+  .developer > div { margin: calc(var(--overlap) + .9rem) 0 0 10px; pointer-events: auto; }
+  .developer h2 { font-size: 1.1rem; }
   /* This small text lies on the background picture, where the muted colour is too faint. */
-  .developer figcaption p, .developer-note { color: var(--ink); }
-  .promise { padding-block: 1.4rem; border-block: 1px solid var(--line); }
-  .promise ul { display: flex; justify-content: space-between; gap: 1rem; padding: 0; margin: 0; list-style: none; font-size: .85rem; color: var(--muted); }
+  .developer p { font-size: .8rem; margin-top: .25rem; color: var(--ink); }
+  .developer .text-link { font-size: .85rem; }
+  .promise ul { display: flex; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.5rem; margin: 0; border-radius: 16px; background: var(--paper); list-style: none; font-size: .85rem; color: var(--muted); }
   .section { padding-block: 5rem; }
   .section-heading { max-width: 730px; margin-bottom: 2.5rem; }
   .section-heading p { margin-top: 1rem; }
   .quality { padding-block: 4rem; }
-  .quality-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem; }
-  .quality-columns article { padding-top: 1.2rem; border-top: 1px solid var(--line); }
+  .quality-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
+  .quality-columns article, .scope-notes > div { padding: 1.65rem; border-radius: 16px; background: var(--paper); }
   .quality-columns h3 { font-size: 1.2rem; }
   .quality-columns p { margin-top: .8rem; font-size: .95rem; }
   .quality-scope { max-width: 860px; font-size: .8rem; margin-top: 2rem; }
   .offers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
-  .offer { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; padding: 1.65rem; background: var(--card); }
+  .offer { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; padding: 1.65rem; background: var(--card); }
   .offer-description { font-size: .9rem; margin-top: .8rem; min-height: 4.5em; }
   .assessment { margin-top: 1.5rem; padding-bottom: 1.3rem; border-bottom: 1px solid var(--line); color: var(--ink); font-size: 1.2rem; font-weight: 600; }
   .price { display: flex; flex-direction: column; margin-top: 1.5rem; }
   .price > span { font-size: .8rem; color: var(--muted); }
-  /* Normal and launch prices side by side at the same size; each label sits under its amount. */
+  /* Normal and launch prices side by side at the same size; each label sits under its amount and the amount without VAT. */
   .price-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 1.25rem; max-width: 32rem; margin-top: .35rem; }
   .normal-price, .launch-price { display: flex; flex-direction: column-reverse; justify-content: flex-end; margin: 0; }
-  .launch-price strong { order: 1; }
+  .price-pair b, .price-pair strong { order: 2; }
+  .price-pair .net-price { order: 1; }
   .launch-price .launch-after { order: -1; }
+  .hosting-price .net-price { display: block; }
   .price-pair b, .price-pair strong { font-size: clamp(1.3rem, 5.6vw, 2rem); font-weight: 600; letter-spacing: -.05em; line-height: 1.2; white-space: nowrap; }
   .price-pair b { color: var(--price-normal); }
   .price-pair strong { color: var(--accent); }
@@ -229,11 +244,11 @@
   .addons ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem 2.5rem; margin-top: 1.2rem; padding: 0; list-style: none; }
   .addons li { font-size: .9rem; }
   .addons li span { font-size: .85rem; }
-  .scope-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 4rem; margin-top: 3rem; padding-top: 3rem; border-top: 1px solid var(--line); }
+  .scope-notes { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; margin-top: 3rem; }
   .scope-notes h3 { font-size: 1.2rem; }
   .scope-notes p { font-size: .9rem; margin-top: .9rem; }
-  .work-band { background: var(--paper); border-block: 1px solid var(--line); }
-  .work-example { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 0 2rem; margin-top: 1.5rem; padding-block: 1.5rem; border-block: 1px solid var(--line); }
+  .work-band { background: var(--paper); }
+  .work-example { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 0 2rem; margin-top: 1.5rem; padding: 1.65rem; border-radius: 16px; background: var(--card); }
   .work-example .eyebrow { margin-bottom: .6rem; }
   .description { font-size: .9rem; margin-top: 1rem; max-width: 640px; }
   .work-preview { grid-column: 2; grid-row: 1 / span 2; color: var(--muted); font-size: .8rem; text-decoration: none; cursor: zoom-in; }
@@ -245,15 +260,15 @@
   .portfolio-bridge p { max-width: 650px; font-size: .9rem; }
   .portfolio-bridge a { flex-shrink: 0; }
   .process ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3rem; list-style: none; counter-reset: steps; margin: 0; padding: 0; }
-  .process li { border-top: 1px solid var(--line); padding-top: 1.3rem; counter-increment: steps; }
-  .process li::before { content: counter(steps); display: block; color: var(--accent); font-size: .9rem; margin-bottom: 1rem; }
-  .process h3 { font-size: 1.15rem; }
-  .process p { font-size: .9rem; margin-top: .9rem; }
+  .film-note { margin-top: 2rem; font-size: .8rem; }
+  .process li { counter-increment: steps; }
+  .process li::before { content: counter(steps); display: block; color: var(--accent); font-weight: 600; margin-bottom: .5rem; }
+  .process li h3 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+  .process li p { font-size: .9rem; margin-top: .5rem; }
   .faq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem 3rem; }
-  .faq article { border-top: 1px solid var(--line); padding-top: 1.2rem; }
   .faq h3 { font-size: 1.1rem; }
   .faq p { font-size: .9rem; margin-top: .8rem; }
-  .contact-band { background: var(--contact); border-top: 1px solid var(--line); padding-block: 4.5rem; }
+  .contact-band { background: var(--contact); padding-block: 4.5rem; }
   .contact-band h2 { max-width: 700px; }
   .contact-band p { max-width: 650px; margin-top: 1.3rem; }
   .contact-band .contact-address { margin-top: .75rem; overflow-wrap: anywhere; }
@@ -261,16 +276,25 @@
   .copy-address[hidden] { display: none; }
   .copy-address button { padding: 0; background: none; border: 0; font-family: inherit; cursor: pointer; }
   .contact-band .contact-note { font-size: .75rem; max-width: 700px; }
-  .client-access { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 2rem; max-width: 700px; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+  .client-access { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 2rem; max-width: 700px; margin-top: 2rem; padding: 1.25rem 1.5rem; border-radius: 16px; background: var(--card); }
   .client-access h3 { font-size: 1.1rem; }
   .client-access p { margin-top: .4rem; font-size: .9rem; }
-  @media (max-width: 1050px) { .hero { gap: 2rem; } .offers { gap: .75rem; } .offer { padding: 1.2rem; } }
+  @media (prefers-reduced-motion: reduce) { .developer :global(img) { transition: none; } }
+  @media (max-width: 1050px) { .hero { gap: 2.5rem; } .developer { margin-left: -1rem; } .offers { gap: .75rem; } .offer { padding: 1.2rem; } }
+  /* Too narrow for two columns: the film stands between the headline and the description, and all of it fits
+     the first screen of a phone. The name beside the portrait takes over from the greeting. */
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 1.25rem 2rem; reading-flow: grid-order; }
+    .hero-copy { display: contents; }
+    .stage { order: 1; margin-block-start: 1rem; }
+    .hero-intro, .actions, .availability { order: 2; }
+    .hero .eyebrow, .developer-note, .developer .text-link { display: none; }
+  }
   @media (max-width: 760px) {
-    .hero { grid-template-columns: 1fr; gap: 2rem; padding-block: 2rem; }
     .hero-scene::before { background: linear-gradient(90deg, var(--hero-shield), transparent 170%), linear-gradient(0deg, var(--canvas), transparent 35%); }
-    .developer { width: 100%; max-width: 540px; }
-    .developer figure { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 1rem; align-items: center; }
-    .developer figcaption { margin-top: 0; }
+    .stage { --overlap: 4rem; }
+    .developer { grid-template-columns: 104px minmax(0, 1fr); }
+    .developer :global(img) { width: 104px; }
     h1 { font-size: clamp(2.2rem, 8vw, 3.4rem); }
     .promise ul { flex-direction: column; gap: .5rem; }
     .section { padding-block: 3rem; }
@@ -279,8 +303,10 @@
     .quality { padding-block: 2.5rem; }
     .offer { padding: 1.5rem; }
     .offer-description { min-height: 0; }
-    .scope-notes { margin-top: 2rem; padding-top: 2rem; }
+    .scope-notes { margin-top: 2rem; }
     .contact-band { padding-block: 3rem; }
   }
+  /* On the smallest phones the portrait stays below the film's button. */
+  @media (max-width: 380px) { .stage { --overlap: .75rem; } .stage :global(.film.playing + .developer img) { transform: none; } }
   @media (max-width: 520px) { .work-example { grid-template-columns: minmax(0, 1fr) 96px; gap: 0 1rem; } .work-example h3 { font-size: 1.1rem; } .work-preview > span { font-size: .7rem; } }
 </style>

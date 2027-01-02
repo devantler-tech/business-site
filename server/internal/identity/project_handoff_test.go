@@ -121,7 +121,12 @@ func TestOperatorVerifiedDeliveryReleasesTheNextProjectRequest(t *testing.T) {
 
 			b.client = operator
 			page = mustPage(t, b, path+"?lang=en")
-			if !strings.Contains(page, "this request was closed on") || strings.Contains(page, "Close this request") {
+			label := "Part of the work was delivered"
+			if delivery.outcome == "complete" {
+				label = "Delivered, hosting runs"
+			}
+			if !strings.Contains(page, label) || strings.Contains(page, "this request was closed on") ||
+				strings.Contains(mustPage(t, b, path+"?lang=en&end=choose"), "end=request") {
 				t.Fatal("verified delivery did not replace the operator's manual finish action")
 			}
 		})
@@ -281,11 +286,11 @@ func TestOperatorInboxReportsUnavailableMembershipAfterLoadingRequests(t *testin
 func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 	b := projectHandoffFixture(t)
 
-	const reviewLink = `href="#review-delivery"`
+	const reviewLink = `class="button" href="#review-delivery"`
 	operatorPath := "/portal/operator/requests/" + proposalRequestID
 	clientPath := "/portal/requests/" + proposalRequestID
 	status, body, _ := b.request(http.MethodGet, operatorPath, nil, "")
-	if status != http.StatusOK || strings.Contains(body, "Confirm customer handoff") || strings.Contains(body, reviewLink) {
+	if status != http.StatusOK || strings.Contains(body, `/handoff"`) || strings.Contains(body, reviewLink) {
 		t.Fatal("an operator could confirm a handoff without a reviewed candidate", status)
 	}
 
@@ -299,13 +304,13 @@ func TestOperatorConfirmsCustomerHandoffFromTheCurrentReadyEvent(t *testing.T) {
 		t.Fatal("the runtime could bypass verification or read a private reference for a forged operator", err)
 	}
 	status, body, _ = b.request(http.MethodGet, operatorPath, nil, "")
-	if status != http.StatusOK || !strings.Contains(body, "Confirm customer handoff") || !strings.Contains(body, handoffReference) {
+	if status != http.StatusOK || !strings.Contains(body, "Mark as delivered") || !strings.Contains(body, handoffReference) {
 		t.Fatal("operator could not review the current handoff candidate", status)
 	}
 	for _, language := range []struct{ code, label string }{{"en", "Review delivery"}, {"da", "Gennemgå leveringen"}} {
 		page := mustPage(t, b, operatorPath+"?lang="+language.code)
 		action := strings.Index(page, reviewLink+">"+language.label+"</a>")
-		brief := strings.Index(page, `class="request-detail-brief"`)
+		brief := strings.Index(page, `class="project-views"`)
 		if action == -1 || brief == -1 || action >= brief || !strings.Contains(page, `<h3 id="review-delivery"`) {
 			t.Fatalf("%s operator could not jump from the request summary to the pending review", language.code)
 		}
@@ -373,6 +378,17 @@ func TestOperatorCanConfirmOnlyPartialDeliveryAfterWithdrawal(t *testing.T) {
 	b.as("handoff-operator")
 	b.finish(b.start())
 	operatorPath := "/portal/operator/requests/" + proposalRequestID
+	// Closing after withdrawal cannot clear a pending handover.
+	expectText(t, changeArchive(t, b, b.csrf(operatorPath), "close", proposalRequestID), "Project closed.")
+	reviewPending := func(want bool) {
+		t.Helper()
+		for _, path := range []string{operatorRequestInbox, operatorRequestInbox + "?offer=delivery-review", overviewPath + "en"} {
+			if page := mustPage(t, b, path); strings.Contains(page, "#review-delivery") != want {
+				t.Errorf("pending delivery review on %s, want %t", path, want)
+			}
+		}
+	}
+	reviewPending(true)
 	status, body, _ := b.request(http.MethodGet, operatorPath, nil, "")
 	if status != http.StatusOK || !strings.Contains(body, `value="partial"`) || strings.Contains(body, `value="complete"`) {
 		t.Fatal("a withdrawn order did not present only the partial delivery option", status)
@@ -385,6 +401,7 @@ func TestOperatorCanConfirmOnlyPartialDeliveryAfterWithdrawal(t *testing.T) {
 	if status, _, _ := b.request(http.MethodPost, operatorPath+"/handoff", form, b.site.URL); status != http.StatusSeeOther {
 		t.Fatal("a verified partial handoff was refused", status)
 	}
+	reviewPending(false)
 
 	b.signOut()
 	b.as("consent-client")

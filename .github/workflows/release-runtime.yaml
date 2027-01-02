@@ -16,6 +16,12 @@ name: Release - Public Runtime
 
 permissions: {}
 
+# Keep the manual caller and the schedule in one queue, including admission.
+concurrency:
+  group: runtime-release-main
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   admit:
     if: ${{ github.repository == 'devantler-tech/business-site' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.mode == 'dry-run' || (inputs.mode == 'release' && vars.RUNTIME_PUBLICATION_ENABLED == 'true')) }}
@@ -30,12 +36,20 @@ jobs:
       public-digest: ${{ steps.admit.outputs.public-digest }}
       ci-run-id: ${{ steps.admit.outputs.ci-run-id }}
       ci-run-attempt: ${{ steps.admit.outputs.ci-run-attempt }}
+      confirmed-attempt: ${{ steps.verify.outputs.confirmed-attempt }}
     steps:
       - name: Checkout the frozen caller source, not an event-supplied ref
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Check that production can admit the confirmed release
+        id: lane
+        if: inputs.mode == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_MODE: ${{ inputs.mode }}
+        run: bash scripts/runtime-release-start.sh lane
       - name: Setup the exact receipt-reader toolchain
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -70,7 +84,9 @@ jobs:
           path: .runtime-publisher
           persist-credentials: false
       - name: Verify the original image signature and complete provenance
+        id: verify
         env:
+          RELEASE_MODE: ${{ inputs.mode }}
           PREBUILT_CI_AUTH_MODE: job-token
           PREBUILT_CI_READ_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.sha }}
@@ -82,10 +98,11 @@ jobs:
 
   release:
     needs: admit
+    if: ${{ inputs.mode == 'dry-run' || needs.admit.outputs.confirmed-attempt == github.run_attempt }}
     permissions:
       contents: read
       id-token: write # lets the shared release workflow prove its identity to the GitHub token broker (ADR 0020)
-    uses: devantler-tech/.github/.github/workflows/create-release.yaml@d31bec4382d369830bd2531fe39b058fe8407953
+    uses: devantler-tech/.github/.github/workflows/create-release.yaml@2f1d8b8af5a6b96fdc640cd04321dc7c09e9d4f7
     with:
       disable-issue-side-effects: true
       warn-missing-breaking-bang: true

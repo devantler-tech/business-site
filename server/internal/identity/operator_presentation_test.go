@@ -4,12 +4,14 @@ package identity
 
 import (
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
+	"golang.org/x/net/html"
 )
 
 func TestOperatorWorkspaceNavigation(t *testing.T) {
@@ -18,7 +20,7 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 	for _, page := range []struct {
 		path, active, current, heading, detail string
 	}{
-		{"/", "/operator", "page", "Operator workspace", "Workspaces"},
+		{"/", "/operator", "page", "Overview", "Workspaces"},
 		{"/operator/customers", "/operator/customers", "page", "Arbejdsområder", "Aktive arbejdsområder"},
 		{"/operator/invitations/new", "/operator/customers", "location", "Invite a customer", `aria-describedby="invite-workspace-help"`},
 		{"/operator/audit", "/operator/audit", "page", "Revisionslog", "Vis alle hændelser"},
@@ -33,8 +35,8 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 		}
 		for _, fragment := range []string{
 			`class="operator-navigation"`,
-			`aria-controls="operator-menu-links" aria-expanded="false" hidden`,
-			`id="operator-menu-links">`,
+			`aria-controls="workspace-menu">Menu</summary>`,
+			`id="workspace-menu">`,
 			`href="/portal` + page.active + "?lang=" + lang + `" aria-current="` + page.current + `"`,
 			`action="/portal/logout?lang=` + lang + `"`,
 			page.detail,
@@ -43,6 +45,7 @@ func TestOperatorWorkspaceNavigation(t *testing.T) {
 				t.Errorf("%s missing %q", page.path, fragment)
 			}
 		}
+		checkWorkspaceMenu(t, body, lang, true)
 		if page.path == "/operator/audit" {
 			all := auditPageLink(t, body, "Vis alle hændelser")
 			status, activity, _ := b.request("GET", all, nil, "")
@@ -92,6 +95,7 @@ func TestOperatorCustomersShowPeopleAndCurrentOperators(t *testing.T) {
 ($1,$2,$3,'operator'),($1,$4,'client-a','client')`, b.f.issuer, operatorSubject, operatorWorkspace, customerSubject); err != nil {
 		t.Fatal(err)
 	}
+	fixtureExec(t, b.pool, `INSERT INTO portal_workspaces (id) VALUES ('client-a') ON CONFLICT DO NOTHING`)
 	pending := customeridentity.DexSubject("pending-account", customeridentity.ZitadelConnectorID)
 	b.invite(pending, "client-b", "client")
 	var calls atomic.Int32
@@ -131,10 +135,14 @@ func TestOperatorCustomersShowPeopleAndCurrentOperators(t *testing.T) {
 				t.Errorf("%s directory missing %q", lang, fragment)
 			}
 		}
-		_, removalPage, _ := b.request("GET", "/portal/operator/customers?lang="+lang+"&workspace=client-a&view=remove&member="+customerSubject, nil, "")
-		if !strings.Contains(removalPage, `name="subject" value="`+customerSubject+`"`) {
-			t.Errorf("%s confirmation did not bind the selected customer", lang)
+		workspacePath := customerWorkspacePath + "?lang=" + lang + "&workspace=client-a"
+		fallbackPath := workspacePath + "&view=remove&member=" + url.QueryEscape(customerSubject)
+		checkWorkspaceMemberRemoval(t, body, lang, fallbackPath)
+		fallback := mustPage(t, b, fallbackPath)
+		if !strings.Contains(fallback, "<strong>Ada &lt;Example&gt;</strong>") {
+			t.Errorf("%s standalone confirmation did not name the selected customer", lang)
 		}
+		workspaceMemberRemovalForm(t, parseWorkspaceRemovalPage(t, fallback), lang, customerSubject)
 		_, pendingPage, _ := b.request("GET", "/portal/operator/customers?lang="+lang+"&workspace=client-b", nil, "")
 		_, operatorPage, _ := b.request("GET", "/portal/operator/customers?lang="+lang+"&workspace="+operatorWorkspace, nil, "")
 		if !strings.Contains(pendingPage, "<strong>pending@example.test</strong>") || !strings.Contains(operatorPage, "<strong>"+label+"</strong>") || strings.Contains(operatorPage, operatorSubject) {
@@ -151,4 +159,118 @@ func TestOperatorCustomersShowPeopleAndCurrentOperators(t *testing.T) {
 	if status != http.StatusForbidden || calls.Load() != callsBeforeDenied || strings.Contains(body, "pending@example.test") {
 		t.Fatalf("a customer could read profiles from the operator directory: status=%d calls=%d", status, calls.Load())
 	}
+	const action = operatorAPIRoot + "/members/remove?lang=da&focus=workspace"
+	if status, _ := managementNativeRequest(b, action, operatorMembershipForm(b, customerSubject, "client-a")); status != http.StatusForbidden || b.memberships(customerSubject, "client") != 1 {
+		t.Fatalf("a customer could remove a membership through the operator form: status=%d", status)
+	}
+	b.signOut()
+	b.as(shared)
+	b.finish(b.start())
+	const workspacePath = customerWorkspacePath + "?lang=da&workspace=client-a"
+	form := checkWorkspaceMemberRemoval(t, mustPage(t, b, workspacePath), "da", workspacePath+"&view=remove&member="+url.QueryEscape(customerSubject))
+	form.Set("subject", customerSubject)
+	status, headers := managementNativeRequest(b, action, form)
+	if status != http.StatusSeeOther || headers.Get("Location") != workspacePath {
+		t.Fatalf("removing a member did not return to the same localized workspace: status=%d", status)
+	}
+	if page := mustPage(t, b, workspacePath); strings.Contains(page, `data-member-removal="`+customerSubject+`"`) || strings.Contains(page, "ada@example.test") || b.memberships(customerSubject, "client") != 0 {
+		t.Fatal("the workspace still showed the removed member")
+	}
+}
+
+func parseWorkspaceRemovalPage(t *testing.T, body string) *html.Node {
+	t.Helper()
+	doc, err := html.Parse(strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func checkWorkspaceMemberRemoval(t *testing.T, body, lang, fallback string) url.Values {
+	t.Helper()
+	var trigger, dialog *html.Node
+	for node := range parseWorkspaceRemovalPage(t, body).Descendants() {
+		if linkAttribute(node, "data-member-removal") != "" {
+			if trigger != nil || node.Data != "a" {
+				t.Fatalf("%s workspace has an unexpected member-removal link", lang)
+			}
+			trigger = node
+		}
+		if linkAttribute(node, "id") == "remove-member-dialog" {
+			if dialog != nil || node.Data != "dialog" {
+				t.Fatalf("%s workspace needs exactly one member-removal dialog", lang)
+			}
+			dialog = node
+		}
+	}
+	if trigger == nil || linkAttribute(trigger, "href") != fallback || linkAttribute(trigger, "data-member-removal") != customerSubject ||
+		linkAttribute(trigger, "data-member-name") != "Ada <Example>, ada@example.test" {
+		t.Fatalf("%s workspace did not bind the removal link to the member and fallback route", lang)
+	}
+	if dialog == nil || workspaceRemovalHasAttribute(dialog, "open") || !strings.Contains(maintenanceText(dialog), "client-a") {
+		t.Fatalf("%s workspace did not show its name inside an initially closed removal dialog", lang)
+	}
+	cancel := "Cancel"
+	if lang == "da" {
+		cancel = "Annuller"
+	}
+	var targets, cancels int
+	for node := range dialog.Descendants() {
+		if workspaceRemovalHasAttribute(node, "data-member-removal-target") {
+			targets++
+		}
+		if node.Data == "button" && workspaceRemovalHasAttribute(node, "data-member-removal-cancel") &&
+			linkAttribute(node, "type") == "button" && maintenanceText(node) == cancel {
+			cancels++
+		}
+	}
+	if targets != 1 || cancels != 1 {
+		t.Fatalf("%s removal dialog is missing its target or cancel button", lang)
+	}
+	return workspaceMemberRemovalForm(t, dialog, lang, "")
+}
+
+func workspaceRemovalHasAttribute(node *html.Node, key string) bool {
+	return slices.ContainsFunc(node.Attr, func(attribute html.Attribute) bool { return attribute.Key == key })
+}
+
+func workspaceMemberRemovalForm(t *testing.T, container *html.Node, lang, subject string) url.Values {
+	t.Helper()
+	action := operatorAPIRoot + "/members/remove?lang=" + lang + "&focus=workspace"
+	var form *html.Node
+	for node := range container.Descendants() {
+		if node.Data == "form" && linkAttribute(node, "action") == action {
+			if form != nil || linkAttribute(node, "method") != "post" {
+				t.Fatalf("%s removal confirmation needs a single POST form", lang)
+			}
+			form = node
+		}
+	}
+	if form == nil {
+		t.Fatalf("%s removal form is missing", lang)
+	}
+	label := "Remove from workspace"
+	if lang == "da" {
+		label = "Fjern fra arbejdsområdet"
+	}
+	fields := url.Values{}
+	submits := 0
+	for node := range form.Descendants() {
+		if node.Data == "input" && linkAttribute(node, "type") == "hidden" {
+			fields.Add(linkAttribute(node, "name"), linkAttribute(node, "value"))
+		}
+		if node.Data == "button" && linkAttribute(node, "type") == "submit" {
+			if workspaceRemovalHasAttribute(node, "disabled") != (subject == "") ||
+				!slices.Contains(strings.Fields(linkAttribute(node, "class")), "operator-danger-button") || maintenanceText(node) != label {
+				t.Fatalf("%s removal form has the wrong confirmation button", lang)
+			}
+			submits++
+		}
+	}
+	if submits != 1 || len(fields["csrf_token"]) != 1 || fields.Get("csrf_token") == "" ||
+		!slices.Equal(fields["workspace"], []string{"client-a"}) || !slices.Equal(fields["subject"], []string{subject}) {
+		t.Fatalf("%s removal form has the wrong button, CSRF, workspace or member fields", lang)
+	}
+	return fields
 }

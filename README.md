@@ -20,7 +20,8 @@ See the [Svelte-only decision](docs/adr/0027-svelte-only-public-build.md).
 
 ## Run the site locally
 
-Install Git, Bash, Node 24, npm 11 and `jq` (the build runs JSON-based fixture checks).
+Install Git, Bash, Node 26 (26.15.1 or later), npm 11 and `jq` for the build's JSON-based
+fixture checks. CI uses the Node version pinned in [`.node-version`](.node-version).
 From the directory where you want your checkout:
 
 ```sh
@@ -58,14 +59,24 @@ standards, bilingual content, the project catalogue, CV and build-time previews.
 canonical repository contract. Backend contributors must also follow the
 [portal runtime guide](server/README.md) and its own instructions.
 
-## Publication is separate from a source change
+## How a change goes live
 
-The devantler-tech platform serves devantler.tech from this repository's signed runtime image;
-GitHub Pages is retired. CI builds, tests and signs that image on every main push. A runtime
-release, started with [`release-runtime.yaml`](.github/workflows/release-runtime.yaml) and
-published by [`publish-runtime.yaml`](.github/workflows/publish-runtime.yaml), verifies it and
-hands it to the platform; releasing requires `RUNTIME_PUBLICATION_ENABLED=true`. The
-[runtime package guide](deploy/README.md) covers the release checks.
+On a push to `main`, CI can reuse both images checked by the merge queue for the exact
+same commit and workflow. Missing evidence or a repeated queue run means full testing.
+Main exercises both images again and publishes and signs the production image. With
+`RUNTIME_AUTO_RELEASE_ENABLED=true`, the [automatic release](.github/workflows/auto-release-runtime.yaml)
+looks for a new `feat` or `fix` every ten minutes and waits up to 15 minutes for the commit's main CI.
+It stays with that commit, so it can ship even if another change merges.
+The [publisher](.github/workflows/publish-runtime.yaml)
+verifies the image and hands it to the platform. Server and portal changes get a signed-in
+check against that version.
+
+Automatic starts are off by default. Set `RUNTIME_RELEASE_PAUSED=true` to pause them and
+`false` to resume. The next check catches up after a pause.
+[Manual releases](.github/workflows/release-runtime.yaml) remain available either way.
+Both paths require `RUNTIME_PUBLICATION_ENABLED=true`. See the
+[release guide](docs/README.md#when-a-release-gets-stuck) and
+[runtime package guide](deploy/README.md).
 
 A source merge or preview artifact is not publication evidence. Operators check the
 [runtime release](https://github.com/devantler-tech/business-site/releases) and the

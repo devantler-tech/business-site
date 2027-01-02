@@ -10,8 +10,6 @@ import (
 
 type companyCheckoutEnd struct {
 	Session, Subscription string
-	Withdrawn             bool
-	LastMonth             *time.Time
 }
 
 // endCompanyCheckouts applies an already recorded order end or withdrawal.
@@ -29,7 +27,7 @@ func (s *Foundation) endCompanyCheckouts(ctx context.Context, order string) erro
 		if err := lockCompanyCheckouts(ctx, tx, order); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT c.session_id,coalesce(c.subscription_id,''),w.order_id IS NOT NULL,e.last_month
+		rows, err := tx.Query(ctx, `SELECT c.session_id,coalesce(c.subscription_id,'')
  FROM portal_company_stripe_checkouts c JOIN portal_orders o ON o.id=c.order_id AND o.company_test_checkout
  LEFT JOIN portal_order_withdrawals w ON w.order_id=o.id
  LEFT JOIN portal_order_ends e ON e.order_id=o.id
@@ -62,22 +60,52 @@ func (s *Foundation) endCompanyCheckouts(ctx context.Context, order string) erro
 		if checkout.Subscription == "" {
 			continue
 		}
-		var cancelAt time.Time
-		if !checkout.Withdrawn && checkout.LastMonth != nil {
-			cancelAt = checkout.LastMonth.AddDate(0, 1, 0)
-		}
-		if !cancelAt.After(cfg.Now()) {
-			if _, err := cfg.Client.CancelSubscriptionNow(ctx, checkout.Subscription); err != nil {
-				return err
-			}
-		} else {
-			confirmed, err := cfg.Client.CancelSubscriptionAt(ctx, checkout.Subscription, cancelAt)
-			if err != nil || !confirmed.Equal(cancelAt) {
-				return errTriageStorage
-			}
+		if err := s.endCompanySubscription(ctx, cfg, order, checkout.Subscription); err != nil {
+			return err
 		}
 	}
 	return pendingErr
+}
+
+// A checkout may have finished, or the customer shortened the notice, while
+// the sandbox was replying. Recheck after each scheduled end.
+func (s *Foundation) endCompanySubscription(ctx context.Context, cfg *CompanyStripeCheckout, order, subscription string) error {
+	var scheduled time.Time
+	for {
+		var last *time.Time
+		if err := s.pool.QueryRow(ctx, `SELECT (SELECT e.last_month FROM `+effectiveOrderEnds+` e
+ WHERE e.order_id=$1 AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=$1))`, order).Scan(&last); err != nil {
+			return errTriageStorage
+		}
+		if last == nil || !last.AddDate(0, 1, 0).After(cfg.Now()) {
+			confirmed, err := cfg.Client.CancelSubscriptionNow(ctx, subscription)
+			if err != nil {
+				return err
+			}
+			return s.recordCompanyEnd(ctx, order, subscription, confirmed)
+		}
+		at := last.AddDate(0, 1, 0)
+		if scheduled.Equal(at) {
+			return s.recordCompanyEnd(ctx, order, subscription, scheduled)
+		}
+		confirmed, err := cfg.Client.CancelSubscriptionAt(ctx, subscription, at)
+		if err != nil || !confirmed.Equal(at) {
+			return errTriageStorage
+		}
+		scheduled = at
+	}
+}
+
+// A subscription can end before the first paid cycle, leaving the Checkout
+// in processing. A late reply must not move an earlier confirmed end back.
+func (s *Foundation) recordCompanyEnd(ctx context.Context, order, subscription string, at time.Time) error {
+	if !s.companyStripeEnabled(ctx) || at.IsZero() {
+		return ErrDenied
+	}
+	if _, err := s.pool.Exec(ctx, "SELECT public.portal_confirm_company_end($1,$2,$3)", order, subscription, at); err != nil {
+		return errTriageStorage
+	}
+	return nil
 }
 
 func (s *Foundation) finishClosingCompanyCheckouts(ctx context.Context, cfg *CompanyStripeCheckout, order string) error {
@@ -108,7 +136,7 @@ func (s *Foundation) finishClosingCompanyCheckouts(ctx context.Context, cfg *Com
 const companyAddonRemovalsQuery = `SELECT c.subscription_id,e.addon_id FROM portal_addon_ends e
  JOIN portal_company_stripe_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
  WHERE e.order_id=$1 AND c.state<>'closed'
-   AND NOT EXISTS (SELECT 1 FROM portal_order_ends x WHERE x.order_id=e.order_id)
+   AND NOT EXISTS (SELECT 1 FROM ` + effectiveOrderEnds + ` x WHERE x.order_id=e.order_id AND x.last_month<=e.last_month)
    AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id)
    AND NOT EXISTS (SELECT 1 FROM portal_addon_removals r WHERE r.order_id=e.order_id AND r.addon_id=e.addon_id)`
 

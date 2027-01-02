@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="da">
   <head>
+    <!-- cspell:words Hjemmesider -->
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width">
     <meta name="robots" content="noindex">
-    <meta name="description" content="Siden blev ikke fundet. Gå til Devantler Techs forside på dansk eller engelsk.">
+    <meta name="description" content="Siden blev ikke fundet. Se Devantler Techs ydelser og priser, eller skriv til Nikolai.">
     <title>Siden blev ikke fundet | Devantler Tech</title>
     <style>
       body {
@@ -16,7 +17,8 @@
 
       main {
         max-width: 44rem;
-        margin: 15vh auto;
+        overflow-wrap: anywhere;
+        margin: clamp(2rem, 12vh, 8rem) auto;
         padding: 2rem;
       }
 
@@ -28,6 +30,10 @@
         display: flex;
         flex-wrap: wrap;
         gap: 0 1.5rem;
+      }
+
+      nav + nav {
+        margin-top: 0.75rem;
       }
 
       a {
@@ -48,6 +54,13 @@
       <p>Devantler Tech</p>
       <h1>Siden blev ikke fundet</h1>
       <p>Adressen kan være ændret eller skrevet forkert.</p>
+      <nav aria-label="Ydelser og kontakt">
+        <a href="/da/websites/">Hjemmesider</a>
+        <a href="/da/web-apps/">Webapps</a>
+        <a href="/da/integrations/">Integrationer</a>
+        <a href="/da/#services">Sammenlign priser</a>
+        <a href="mailto:ned@devantler.tech">Skriv til Nikolai</a>
+      </nav>
       <nav aria-label="Forsider">
         <a href="/da/">Gå til forsiden</a>
         <a href="/" lang="en">English homepage</a>

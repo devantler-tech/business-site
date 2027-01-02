@@ -13,7 +13,7 @@ import (
 // addonEndForm reads the receipt's form that ends one add-on.
 func addonEndForm(t *testing.T, b *browserFixture, addon string) (url.Values, string) {
 	t.Helper()
-	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, "")
+	status, body, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en&end="+addon, nil, "")
 	csrf := csrfInput.FindStringSubmatch(body)
 	order := regexp.MustCompile(`name="order" value="([A-Z2-7]{26})"><input type="hidden" name="addon" value="` + regexp.QuoteMeta(addon) + `">\s*<input type="hidden" name="billing_review" value="([0-9a-f]{64})"`).FindStringSubmatch(body)
 	if status != 200 || len(csrf) != 2 || len(order) != 3 {
@@ -21,6 +21,44 @@ func addonEndForm(t *testing.T, b *browserFixture, addon string) (url.Values, st
 	}
 	return url.Values{"csrf_token": {html.UnescapeString(csrf[1])}, "lang": {"en"}, "order": {order[1]}, "addon": {addon},
 		"billing_review": {order[2]}, "confirmation": {"yes"}}, body
+}
+
+func giveHostingNotice(t *testing.T, b *browserFixture, last time.Time) {
+	t.Helper()
+	client := b.client
+	form, _ := operatorEndForm(t, b, "notice-operator")
+	if status, _, _ := b.request("POST", orderEndPath, endForm(form, last), b.site.URL); status != 303 {
+		t.Fatal("operator notice refused", status)
+	}
+	b.client = client
+}
+
+func TestAddonEndDuringHostingNotice(t *testing.T) {
+	b := billingFixtureWithStatistics(t)
+	now := currentMonth(time.Now())
+	last := now.AddDate(0, 1, 0)
+	giveHostingNotice(t, b, last)
+	form, page := addonEndForm(t, b, "statistics")
+	if !strings.Contains(mustPage(t, b, invoicePacePath+"?lang=en&end=hosting"), ">"+endHostingLabel(now, "en")+"</button>") || !strings.Contains(page, "remaining monthly amount is 99 DKK") {
+		t.Fatal("the customer cannot review both choices during notice")
+	}
+	for range 2 {
+		if status, _, h := b.request("POST", invoicePacePath+"/addon-end", form, b.site.URL); status != 303 || strings.Contains(h.Get("Location"), "changed") {
+			t.Fatalf("add-on end returned %d, %s", status, h.Get("Location"))
+		}
+	}
+	var saved bool
+	if err := b.pool.QueryRow(t.Context(), `SELECT e.last_month=$1 AND e.source='operator' AND a.last_month=$2
+ AND a.client_subject=o.client_subject AND a.client_confirmation LIKE '%remaining monthly amount is 99 DKK%'
+ FROM portal_order_ends e JOIN portal_addon_ends a USING (order_id) JOIN portal_orders o ON o.id=e.order_id`, last, now).Scan(&saved); err != nil || !saved {
+		t.Fatal("the add-on end or original hosting notice was lost", err)
+	}
+	if gross := monthCharge(t, b, last); gross != 9900 {
+		t.Fatalf("last hosting month costs %d, want 9900", gross)
+	}
+	if da := receipt(t, b, "da"); !strings.Contains(da, "Månedsbeløb fra "+monthPeriod(last)+"</dt><dd>99 DKK") || strings.Contains(da, `end=statistics"`) {
+		t.Fatal("the receipt does not reflect the add-on end during notice")
+	}
 }
 
 // TestAddonEndOnTheInvoicePath ends one monthly add-on where the client
@@ -49,7 +87,7 @@ func TestAddonEndOnTheInvoicePath(t *testing.T) {
 		t.Fatalf("an add-on the order does not bill monthly was ended: %d", status)
 	}
 	_, receipt, _ := b.request("GET", "/portal/requests/"+proposalRequestID+"?lang=en", nil, "")
-	if !strings.Contains(receipt, "Visitor statistics: 75 DKK a month, included above, ended after "+this) || strings.Contains(receipt, `name="addon" value="statistics"`) {
+	if !strings.Contains(receipt, "Visitor statistics: 75 DKK a month, included above, ended after "+this) || strings.Contains(receipt, `end=statistics"`) {
 		t.Fatal("the receipt does not show the ended add-on, or still offers to end it")
 	}
 	var order string

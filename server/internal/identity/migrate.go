@@ -8,12 +8,28 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+//go:embed work-pauses.sql
+var workPausesSchema string
+
+//go:embed agent_history.sql
+var agentHistorySchema string
+
+//go:embed agent-notices.sql
+var agentNoticesSchema string
+
+const workPauseCalls = "public.portal_work_pause_state(text,text,text,uuid),public.portal_customer_work_paused(text,text,text,uuid)," +
+	"public.portal_set_work_pause(text,text,text,uuid,text,bigint,text,boolean)"
+const agentHistoryCall = "public.portal_agent_history(text,text,text,uuid)"
+const agentNoticeCall = "public.portal_agent_notices()"
+const agentCalls = workPauseCalls + "," + agentHistoryCall + "," + agentNoticeCall
 
 //go:embed schema.sql
 var schema string
@@ -92,6 +108,9 @@ var orderAddonsSchema string
 
 //go:embed request-closures.sql
 var requestClosuresSchema string
+
+//go:embed hosting-end-features.sql
+var hostingEndFeaturesSchema string
 
 //go:embed addon-ends.sql
 var addonEndsSchema string
@@ -357,11 +376,130 @@ var projectNewsSchema string
 //go:embed project-news-pictures.sql
 var projectNewsPicturesSchema string
 
+//go:embed card-refund-observations.sql
+var cardRefundObservationsSchema string
+
+//go:embed earlier-order-ends.sql
+var earlierOrderEndTables string
+
+// v138 keeps the v109 funding and v92 lease rules, using the effective dates
+// for both the linked project and its sponsor. Both queries are migration bytes.
+var earlierOrderEndsSchema = earlierOrderEndTables +
+	paceLeaseRoutine(buildPaceEarlyStartFunding(), "portal_pace_funding",
+		"public.portal_order_ends", effectiveOrderEnds,
+		"public.portal_card_cancellations", effectiveCardCancellations) +
+	paceLeaseRoutine(paceLeaseAuthoritySchema, "portal_pace_work_authority",
+		"public.portal_card_cancellations", effectiveCardCancellations)
+
+//go:embed project-collection.sql
+var projectCollectionSchema string
+
+//go:embed project-news-shown.sql
+var projectNewsShownSchema string
+
+//go:embed delivery-date-emails.sql
+var deliveryDateEmailsSchema string
+
+//go:embed v143-hosted-websites.sql
+var hostedWebsitesSchema string
+
+//go:embed project-opening-hours.sql
+var projectOpeningHoursSchema string
+
+//go:embed project-content-inventory.sql
+var projectContentInventorySchema string
+
+//go:embed project-code-snapshots.sql
+var projectCodeSnapshotsSchema string
+
+//go:embed project-code-emails.sql
+var projectCodeEmailsSchema string
+
+//go:embed website-materials.sql
+var websiteMaterialsSchema string
+
+//go:embed project-other-hours.sql
+var projectOtherHoursSchema string
+
+//go:embed website-materials-completion.sql
+var websiteMaterialsCompletionSchema string
+
+//go:embed website-materials-logo.sql
+var websiteMaterialsLogoSchema string
+
+//go:embed website-materials-photos.sql
+var websiteMaterialsPhotosSchema string
+
+//go:embed customer-introductions.sql
+var customerIntroductionsSchema string
+
+//go:embed project-decline-emails.sql
+var projectDeclineEmailsSchema string
+
+//go:embed customer-repositories.sql
+var customerRepositoriesSchema string
+
+//go:embed proposal-decline-reasons.sql
+var proposalDeclineReasonsSchema string
+
+//go:embed account-expiry.sql
+var accountExpirySchema string
+
+//go:embed approved-delivery-record.sql
+var approvedDeliveryRecordSchema string
+
+//go:embed repository-check-days.sql
+var repositoryCheckDaysSchema string
+
+//go:embed invoice-mail-failure.sql
+var invoiceMailFailureSchema string
+
+//go:embed invoice-mail-pdf-retries.sql
+var invoiceMailPDFRetriesSchema string
+
+const replaceOperatorMailConstraint = "ALTER TABLE public.portal_operator_mails"
+
+func priorOperatorMailConstraint() string {
+	_, tail, ok := strings.Cut(hostedWebsitesSchema, replaceOperatorMailConstraint)
+	if !ok {
+		panic("hosted websites migration no longer defines the operator mail constraint")
+	}
+	return replaceOperatorMailConstraint + tail
+}
+
+func buildWebsiteMaterialsCompletionSchema() string {
+	const oldKind = "(kind IN ('website-down','website-up')"
+	const newKind = "(kind='website-materials' AND version=0 AND last_month IS NULL) OR\n      "
+	start, end, ok := strings.Cut(priorOperatorMailConstraint(), oldKind)
+	if !ok {
+		panic("website operator mail kinds changed")
+	}
+	return websiteMaterialsCompletionSchema + "\n" + start + newKind + oldKind + end
+}
+
+//go:embed hosted-domains.sql
+var hostedDomainsSchema string
+
+//go:embed hosted-domain-states.sql
+var hostedDomainStatesSchema string
+
+//go:embed hosted-domain-emails.sql
+var hostedDomainEmailsSchema string
+
+//go:embed application-details.sql
+var applicationDetailsSchema string
+
 //go:embed order-work-start.sql
 var orderWorkStartSchema string
 
 //go:embed operator-wait-timing.sql
 var operatorWaitTimingSchema string
+
+//go:embed customer-project-content.sql
+var customerProjectContentSchema string
+
+//go:embed operator-request-wait-timing.sql
+var operatorRequestWaitTimingSchema string
 
 //go:embed pace-queue-candidates.sql
 var paceQueueCandidateFactsSchema string
@@ -606,6 +744,55 @@ var hostingNoticeStatementsSchema string
 //go:embed review-invitation-freshness.sql
 var reviewInvitationFreshnessSchema string
 
+//go:embed card-checkout-preparations.sql
+var cardCheckoutPreparationsSchema string
+
+//go:embed work-delivery.sql
+var workDeliverySchema string
+
+//go:embed delivery-answer.sql
+var deliveryAnswerSchema string
+
+//go:embed work-notices.sql
+var workNoticesSchema string
+
+const deliveryCalls = "public.portal_delivery_history(timestamptz)," +
+	"public.portal_apply_delivery(text,bigint,text,text,text,text,text,text,text,text,text,text,text)," +
+	"public.portal_answer_delivery(text,text,text,text,uuid,bigint,text,text,text,text,bigint,bigint)"
+
+const deliveryTables = "portal_delivery_checks,portal_delivery_answers,portal_work_notices"
+
+//go:embed work-questions.sql
+var workQuestionsSchema string
+
+const questionCalls = "public.portal_pending_question(text),public.portal_review_question(text,bigint,text,text,text,bigint)," +
+	"public.portal_question_history()," +
+	"public.portal_ask_work(text,bigint,text,bigint,text,text,bigint,text)," +
+	"public.portal_answer_question(text,text,text,text,uuid,bigint,text,boolean,text)"
+
+const questionRelease = "public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint,boolean)"
+
+// A draft only validates a window. A pass or stop uses the same checked
+// release. The web signature always selects the ordinary release path.
+func questionMigration() string {
+	const write = "  BEGIN\n    UPDATE public.portal_work_leases l SET released_at=at"
+	release := paceLeaseRoutine(buildRequestReviewSchema(), "portal_release_work_checked",
+		"SECURITY DEFINER", "SECURITY INVOKER",
+		"observed_revision bigint", "observed_revision bigint, validate_only boolean",
+		write, "  IF validate_only THEN RETURN 'recorded'; END IF;\n"+write,
+		"IF event_kind='ready' THEN", "IF event_kind='ready' OR validate_only IS NOT NULL THEN")
+	return release + "REVOKE ALL ON FUNCTION " + questionRelease + ` FROM PUBLIC;
+CREATE OR REPLACE FUNCTION public.portal_release_work_checked(
+  worker text, held_fence bigint, release_key text, seen bigint, outcome text,
+  release_note text, pull_request text, observed_revision bigint
+) RETURNS text LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+  SELECT public.portal_release_work_checked(worker,held_fence,release_key,seen,outcome,
+    release_note,pull_request,observed_revision,NULL::boolean)
+$$;
+` + workQuestionsSchema + paceLeaseRoutine(workStops, "portal_work_stops",
+		"WHERE s.kind='held'", "WHERE s.kind='held' AND NOT EXISTS (SELECT 1 FROM public.portal_question_reviews v WHERE v.event=s.seq)")
+}
+
 // runtimeGrants is the web role's complete object privilege set after the
 // migrations above, as MIGRATIONS.md documents. A migration that adds
 // or changes runtime access updates this list in the same change; web startup's
@@ -615,16 +802,28 @@ var runtimeGrants = []string{
 	"SELECT,INSERT ON portal_requests,portal_proposals,portal_proposal_visibility,portal_proposal_acceptances,portal_proposal_declines,portal_invoices,portal_credit_transfers,portal_credit_revisions",
 	"SELECT,INSERT ON portal_request_revisions,portal_agent_offer_drafts,portal_project_progress,portal_project_progress_notes,portal_project_progress_answers",
 	"SELECT ON portal_project_handoffs",
+	"SELECT ON portal_application_details",
+	"EXECUTE ON FUNCTION " + refreshApplicationDetailsFunction,
 	"SELECT ON portal_project_feedback",
 	"SELECT,INSERT ON portal_feedback_follow_ups",
-	"SELECT,INSERT ON portal_code_downloads,portal_work_targets",
+	"SELECT,INSERT ON portal_code_downloads,portal_code_snapshots,portal_work_targets",
+	"INSERT ON portal_project_content_inventory",
+	"EXECUTE ON FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid)",
 	"SELECT,INSERT ON portal_review_invitation_opt_outs",
 	"SELECT,INSERT ON portal_issue_reports",
 	"SELECT,INSERT,DELETE ON portal_returned_emails,portal_asked_kinds",
 	"SELECT,INSERT,DELETE ON portal_news_posts",
 	"UPDATE(day,texts,version,saved_at,picture,picture_name) ON portal_news_posts",
+	"SELECT,INSERT ON portal_hosted_websites",
+	"UPDATE(address,revision,checked_at,result,failed_since,down,incident) ON portal_hosted_websites",
+	"SELECT,INSERT ON portal_hosted_domains",
+	"UPDATE(domain,revision,checked_at,state,www_state) ON portal_hosted_domains",
 	"SELECT,INSERT ON portal_news_sites",
-	"UPDATE(languages) ON portal_news_sites",
+	"UPDATE(languages,website,shown_at,weekly_hours,hours_revision,other_days) ON portal_news_sites",
+	"SELECT,INSERT ON portal_website_materials",
+	"SELECT,INSERT(order_id) ON portal_website_materials_completions",
+	"UPDATE(revision,business,services,contact,other,logo) ON portal_website_materials",
+	"SELECT,DELETE,INSERT(id,order_id,photo,description),UPDATE(photo,description) ON portal_website_photos",
 	"SELECT,INSERT,DELETE ON portal_sign_up_requests",
 	"UPDATE(code_digest,confirmed_at,state,failed_attempts,retry_at) ON portal_sign_up_requests",
 	"SELECT,INSERT ON portal_hosting_notice_receipts,portal_hosting_notice_decisions,portal_hosting_notice_outcomes,portal_hosting_notice_statements,portal_hosting_notice_follow_ups",
@@ -639,9 +838,10 @@ var runtimeGrants = []string{
 	"SELECT,INSERT ON portal_work_approvals,portal_work_revocations,portal_work_current",
 	"UPDATE(approval_id,generation) ON portal_work_current",
 	"SELECT,INSERT ON portal_orders,portal_numina_contacts",
-	"SELECT,INSERT,UPDATE ON portal_order_charges,portal_invoice_mails,portal_offer_mails,portal_progress_mails,portal_operator_mails",
-	"SELECT,INSERT,UPDATE ON portal_card_checkouts",
+	"SELECT,INSERT,UPDATE ON portal_order_charges,portal_invoice_mails,portal_offer_mails,portal_progress_mails,portal_code_mails,portal_operator_mails,portal_agent_mails",
+	"SELECT,INSERT,UPDATE ON portal_card_checkouts,portal_card_checkout_preparations",
 	"SELECT,INSERT ON portal_stripe_events",
+	"SELECT,INSERT ON portal_card_refund_observations",
 	"SELECT ON portal_company_stripe_checkout_intents",
 	"INSERT(order_id,purpose,attempt,stripe_key,selection,expected_minor) ON portal_company_stripe_checkout_intents",
 	"SELECT ON portal_company_stripe_checkouts",
@@ -650,12 +850,18 @@ var runtimeGrants = []string{
 	"INSERT(session_id,order_id,purpose,attempt,checkout_url,expires_at,state) ON portal_company_stripe_checkouts",
 	"UPDATE(state,paid_at,subscription_id) ON portal_company_stripe_checkouts",
 	"SELECT,INSERT ON portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_card_money,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals",
+	"SELECT,INSERT ON portal_earlier_order_ends,portal_earlier_card_cancellations",
 	"SELECT,INSERT ON portal_operator_audit,portal_customer_deletions",
 	"UPDATE(confirmed_at) ON portal_customer_deletions",
+	"SELECT,INSERT,UPDATE ON portal_account_expiry_warnings,portal_account_expiry_receipts",
 	"SELECT,INSERT ON portal_workspace_invitation_notices,portal_workspace_invitation_deliveries",
 	"UPDATE(last_attempt_at,attempt_count,submission_unconfirmed) ON portal_workspace_invitation_notices",
 	"UPDATE(operator_retry) ON portal_workspace_invitation_notices",
 	"SELECT,INSERT ON portal_workspaces",
+	"SELECT,INSERT(client_id,kind,name,company,cvr,website,about) ON portal_customer_introductions",
+	"SELECT,DELETE,INSERT(repository_id,owner_id,installation_id,app_id,client_id) ON portal_repository_connections",
+	"SELECT,INSERT(app_id) ON portal_repository_check_days",
+	"SELECT,DELETE,INSERT(id) ON portal_repository_messages",
 	"SELECT ON portal_internal_funding_workspaces",
 	"SELECT,INSERT ON portal_workspace_settings",
 	"UPDATE(display_name,closed_at) ON portal_workspace_settings",
@@ -668,6 +874,10 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION public.portal_record_hosting_period(text,text,text,uuid,text,text,timestamptz,timestamptz)",
 	"EXECUTE ON FUNCTION " + maintenanceCalls,
 	"EXECUTE ON FUNCTION " + workQueueCalls,
+	"EXECUTE ON FUNCTION " + approvedDeliveryRecordFunction,
+	"EXECUTE ON FUNCTION " + deliveryCalls,
+	"EXECUTE ON FUNCTION " + questionCalls,
+	"SELECT,INSERT,UPDATE ON portal_work_notices",
 	"EXECUTE ON FUNCTION " + paceFundedTimeFunction,
 	"EXECUTE ON FUNCTION " + workReadyReleaseFunction,
 	"EXECUTE ON FUNCTION " + projectHandoffFunctions,
@@ -677,11 +887,25 @@ var runtimeGrants = []string{
 	"EXECUTE ON FUNCTION " + projectCloseoutFunctions,
 	"EXECUTE ON FUNCTION " + projectQueueStatusFunction,
 	"EXECUTE ON FUNCTION " + paceReviewFunctions,
+	"EXECUTE ON FUNCTION " + requestReviewCalls,
+	"EXECUTE ON FUNCTION " + agentCalls,
+	"EXECUTE ON FUNCTION " + archiveCalls,
+	"EXECUTE ON FUNCTION " + deletionCalls,
+	"EXECUTE ON FUNCTION " + editCalls,
+	"SELECT ON portal_project_titles",
+	"SELECT ON " + archiveTables,
+	"EXECUTE ON FUNCTION " + suggestionCalls,
+	"EXECUTE ON FUNCTION " + automaticCalls,
+	"EXECUTE ON FUNCTION " + applicationAuthority,
+	"SELECT,INSERT ON portal_suggestion_events",
 	"EXECUTE ON FUNCTION " + paceReleaseFunctions,
 	"EXECUTE ON FUNCTION " + orderWorkStartFunction,
-	"EXECUTE ON FUNCTION " + operatorWaitTimingFunction,
+	"EXECUTE ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction + "," + technicalHoldTimingFunction,
+	"EXECUTE ON FUNCTION " + technicalHoldRequestMinutesFunction,
 	"EXECUTE ON FUNCTION " + projectFeedbackFunction,
 	"EXECUTE ON FUNCTION " + projectCodeFunction,
+	"EXECUTE ON FUNCTION " + projectCollectionFunction,
+	"EXECUTE ON FUNCTION " + customerProjectContentFunction,
 	"EXECUTE ON FUNCTION " + companyWorkspaceLockFunction,
 	"EXECUTE ON FUNCTION " + paceFundingFunction,
 	"EXECUTE ON FUNCTION " + pacePricingFunction,
@@ -690,7 +914,7 @@ var runtimeGrants = []string{
 
 // managedTables are every relation the migrations own. Granting first revokes
 // the migration role's earlier grants on all of them, so re-runs converge.
-const managedTables = "portal_schema_version,portal_news_posts,portal_news_sites,portal_asked_kinds,portal_project_progress_notes,portal_project_progress_answers,portal_code_downloads,portal_progress_mails,portal_feedback_follow_ups,portal_hosting_notice_follow_ups,portal_returned_emails,portal_sign_up_requests,portal_offer_mails,portal_operator_mails,portal_pace_releases,portal_login_attempts,portal_invitations,portal_memberships,portal_membership_transitions,portal_sessions,portal_contacts,portal_requests,portal_request_revisions,portal_agent_offer_drafts,portal_project_progress,portal_proposals,portal_proposal_visibility,portal_proposal_reviews,portal_proposal_acceptances,portal_proposal_declines,portal_invoices,portal_credit_transfers,portal_credit_revisions,portal_work_approvals,portal_work_revocations,portal_work_current,portal_orders,portal_order_charges,portal_numina_contacts,portal_card_checkouts,portal_stripe_events,portal_order_ends,portal_card_cancellations,portal_charge_reversals,portal_card_money,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_order_mail_retries,portal_invoice_mails,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals,portal_operator_audit,portal_workspaces,portal_internal_funding_workspaces,portal_preview_receipts,portal_workspace_settings,portal_service_fulfillments,portal_service_consumers,portal_appointment_reservations,portal_appointment_revisions,portal_appointment_introductions,portal_appointment_introduction_cancellations,portal_appointment_calendar_intents,portal_work_queue_revision,portal_appointment_calendar_observations,portal_customer_account_closures,portal_work_lease_slot,portal_work_leases,portal_work_targets,portal_work_events,portal_appointment_calendar_attempts,portal_appointment_calendar_removals,portal_hosting_entitlements,portal_hosting_period_revisions,portal_hosting_period_heads,portal_maintenance_authorizations,portal_maintenance_revocations,portal_workspace_invitation_notices,portal_workspace_invitation_deliveries,portal_customer_deletions,portal_project_handoffs,portal_project_feedback,portal_review_invitation_opt_outs,portal_review_invitation_queue,portal_issue_reports,portal_company_stripe_checkout_intents,portal_company_stripe_checkouts,portal_company_stripe_invoices,portal_pace_changes,portal_pace_agreements,portal_pace_withdrawals,portal_pace_mail_deliveries,portal_pace_notice_receipts,portal_card_pace_intents,portal_card_pace_applications,portal_order_pace_choices,portal_card_pace_reversions,portal_card_pace_reversion_applications,portal_hosting_notice_receipts,portal_hosting_notice_decisions,portal_hosting_notice_outcomes,portal_hosting_notice_statements"
+const managedTables = "portal_schema_version,portal_repository_check_days,portal_account_expiry_warnings,portal_account_expiry_receipts,portal_repository_connections,portal_repository_messages,portal_customer_introductions,portal_application_details,portal_website_photos,portal_website_materials,portal_website_materials_completions,portal_hosted_websites,portal_hosted_domains,portal_news_posts,portal_news_sites,portal_asked_kinds,portal_project_progress_notes,portal_project_progress_answers,portal_code_downloads,portal_code_snapshots,portal_code_mails,portal_project_content_inventory,portal_progress_mails,portal_feedback_follow_ups,portal_hosting_notice_follow_ups,portal_returned_emails,portal_sign_up_requests,portal_offer_mails,portal_operator_mails,portal_pace_releases,portal_login_attempts,portal_invitations,portal_memberships,portal_membership_transitions,portal_sessions,portal_contacts,portal_requests,portal_request_revisions,portal_agent_offer_drafts,portal_project_progress,portal_proposals,portal_proposal_visibility,portal_proposal_reviews,portal_proposal_acceptances,portal_proposal_declines,portal_invoices,portal_credit_transfers,portal_credit_revisions,portal_work_approvals,portal_work_revocations,portal_work_current,portal_orders,portal_order_charges,portal_numina_contacts,portal_card_checkouts,portal_card_checkout_preparations,portal_stripe_events,portal_order_ends,portal_card_cancellations,portal_earlier_order_ends,portal_earlier_card_cancellations,portal_charge_reversals,portal_card_money,portal_card_refund_observations,portal_order_withdrawals,portal_withdrawal_cancellations,portal_order_completions,portal_withdrawal_settlements,portal_mail_outbox,portal_mail_deliveries,portal_order_mail_retries,portal_invoice_mails,portal_launch_places,portal_order_addons,portal_request_closures,portal_addon_ends,portal_addon_removals,portal_operator_audit,portal_workspaces,portal_internal_funding_workspaces,portal_preview_receipts,portal_workspace_settings,portal_service_fulfillments,portal_service_consumers,portal_appointment_reservations,portal_appointment_revisions,portal_appointment_introductions,portal_appointment_introduction_cancellations,portal_appointment_calendar_intents,portal_work_queue_revision,portal_appointment_calendar_observations,portal_customer_account_closures,portal_work_lease_slot,portal_work_leases,portal_work_targets,portal_work_events,portal_appointment_calendar_attempts,portal_appointment_calendar_removals,portal_hosting_entitlements,portal_hosting_period_revisions,portal_hosting_period_heads,portal_maintenance_authorizations,portal_maintenance_revocations,portal_workspace_invitation_notices,portal_workspace_invitation_deliveries,portal_customer_deletions,portal_project_handoffs,portal_project_feedback,portal_review_invitation_opt_outs,portal_review_invitation_queue,portal_issue_reports,portal_company_stripe_checkout_intents,portal_company_stripe_checkouts,portal_company_stripe_invoices,portal_pace_changes,portal_pace_agreements,portal_pace_withdrawals,portal_pace_mail_deliveries,portal_pace_notice_receipts,portal_card_pace_intents,portal_card_pace_applications,portal_order_pace_choices,portal_card_pace_reversions,portal_card_pace_reversion_applications,portal_hosting_notice_receipts,portal_hosting_notice_decisions,portal_hosting_notice_outcomes,portal_hosting_notice_statements"
 
 // maintenanceCalls are the included-task and customer hosting functions the web
 // role executes. Each one checks the caller's own membership itself.
@@ -706,6 +930,8 @@ var maintenanceFunctions = []string{
 // are the only writers of a lease or a work event.
 const workQueueCalls = "public.portal_work_candidates(text[]),public.portal_claim_work(text,text,text,text,text,text,bigint,bigint,bigint),public.portal_renew_work(text,bigint,text,bigint,text,bigint),public.portal_release_work(text,bigint,text,bigint,text,text,text),public.portal_current_work(text),public.portal_work_time(text),public.portal_record_work_event(text,text,text,text,uuid,bigint,text,text,text,text)"
 
+const approvedDeliveryRecordFunction = "public.portal_approved_delivery_record(text,bigint)"
+
 const workReadyReleaseFunction = "public.portal_release_work_checked(text,bigint,text,bigint,text,text,text,bigint)"
 
 const projectHandoffFunctions = "public.portal_project_handoff_candidate(text,text,text,text,uuid),public.portal_confirm_project_handoff(text,text,text,text,uuid,bigint,bigint,text,text)"
@@ -715,21 +941,41 @@ const reviewInvitationQueueFunction = "public.portal_confirm_handoff_and_queue_r
 const reviewInvitationDispatchFunctions = "public.portal_review_invitation_candidates(text),public.portal_prepare_review_invitation(uuid,text,text,boolean),public.portal_finish_review_invitation(uuid,integer,boolean)"
 
 const projectCloseoutFunctions = "public.portal_project_closeout_candidate(text,text,text,text,uuid),public.portal_project_closeout_note(text,text,text,text,uuid),public.portal_record_project_closeout(text,text,text,text,uuid,bigint,text,text,text,boolean)"
+const refreshApplicationDetailsFunction = "public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text)"
 
 const projectQueueStatusFunction = "public.portal_project_queue_status(text,text,text,text,uuid)"
 const paceReviewFunctions = "public.portal_pace_review_state(text,text,text,uuid),public.portal_record_pace_review(text,text,text,uuid,bigint,text,text,text)"
 const paceReleaseFunctions = "public.portal_pace_release_state(text,text,text,uuid),public.portal_release_pace_feature(text,text,text,uuid,bigint,integer,text,text),public.portal_pace_work_facts(text,timestamptz),public.portal_pace_read_revision(text)"
 const orderWorkStartFunction = "public.portal_order_work_start(text,text,text,text,text,uuid)"
 const operatorWaitTimingFunction = "public.portal_operator_wait_timing(text,timestamptz,timestamptz,text,text,uuid)"
+const operatorRequestWaitMinutesFunction = "public.portal_operator_request_wait_minutes(text,text,text,text,text,uuid)"
+const completedOperatorWaitsFunction = "public.portal_completed_operator_waits(text,text,timestamptz,timestamptz)"
+const completedWorkHoldsFunction = "public.portal_completed_work_holds(text,text,timestamptz,timestamptz,text)"
+const technicalHoldTimingFunction = "public.portal_technical_hold_timing(text,timestamptz,timestamptz,text,text,uuid)"
+const technicalHoldRequestMinutesFunction = "public.portal_technical_hold_request_minutes(text,text,text,text,text,uuid)"
 const projectHandoffReadyAtFunction = "public.portal_project_handoff_ready_at(text,text,bigint,text,text,uuid)"
 const projectFeedbackFunction = "public.portal_record_project_feedback(text,text,text,text,uuid,bigint,text,text)"
 const projectCodeFunction = "public.portal_project_code(text,text,text,text,uuid)"
+const projectCollectionFunction = "public.portal_project_collection(text,text,text,text,uuid,boolean)"
+const customerProjectContentFunction = "public.portal_customer_project_content(text,text,text,text,uuid)"
+const projectContentInventoryFunction = "public.portal_operator_project_content_inventory(text,text,text,text,uuid)"
 const companyWorkspaceLockFunction = "public.portal_lock_company_workspace()"
 
 const paceFundedTimeFunction = "public.portal_pace_funded_time(text,text)"
 
 // workLeaseFunctions stay owner-only: the lease triggers and the queue's calls use them.
 var workLeaseFunctions = []string{
+	"public.portal_work_paused(text,text)",
+	"public.portal_work_pause_scopes(text,text)",
+	"public.portal_review_agreement(text,text)",
+	"public.portal_reviewed_work(text,text,text)",
+	"public.portal_reported_fix(text,text,timestamptz)",
+	"public.portal_reported_fix_current(public.portal_work_leases,timestamptz)",
+	deliveryEventWriter,
+	questionRelease,
+	cleanupOperator,
+	suggestionFunding,
+	applicationBudget,
 	"public.portal_assign_work_lease_fence()",
 	"public.portal_require_active_work_lease()",
 	"public.portal_validate_work_lease_selection()",
@@ -750,15 +996,26 @@ var workLeaseFunctions = []string{
 	"public.portal_lock_work_slot(text,text,text,text)",
 }
 
+// Other helpers have the same privilege rules but do not participate
+// in lease eligibility. The queue checks only its actual read set.
+var ownerOnlyFunctions = slices.Concat(workLeaseFunctions, deletionInternals, closingInternals, []string{
+	"public.portal_project_inventory_v165()",
+	"public.portal_require_revision_author()",
+	"public.portal_suggestion_pending(text)",
+	"public.portal_suggestions_closed()",
+	completedOperatorWaitsFunction,
+	completedWorkHoldsFunction,
+})
+
 // errRuntimeRole hides which eligibility condition a named web role failed.
 var errRuntimeRole = errors.New("runtime role is not eligible")
 
 var runtimeRoleName = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
 // ValidRuntimeRoleName accepts one lowercase unquoted SQL identifier that cannot
-// name PUBLIC or a predefined role. Eligibility is checked again in SQL.
+// name PUBLIC, the retired web login or a predefined role. Eligibility is checked again in SQL.
 func ValidRuntimeRoleName(name string) bool {
-	return runtimeRoleName.MatchString(name) && name != "public" && !strings.HasPrefix(name, "pg_")
+	return runtimeRoleName.MatchString(name) && name != "public" && name != "portal_preview_web" && !strings.HasPrefix(name, "pg_")
 }
 
 // Migrate serializes ordered schema migrations across processes and records each
@@ -843,9 +1100,44 @@ func migrate(ctx context.Context, pool *pgxpool.Pool, runtimeRole string) error 
 	return nil
 }
 
+// DeliveryVersionsReady lets the release preflight detect a conflict with the
+// four preceding versions when this series is reviewed on an older tree.
+// Keep the full immutable prefix in beforeDelivery through v156.
+func DeliveryVersionsReady() bool { return len(beforeDelivery())+1 == 157 }
+
 // orderedMigrations lists the embedded migrations; version N is element N-1.
 func orderedMigrations() []string {
-	return []string{schema, sessionsSchema, contactsSchema, requestsSchema, triageIndexSchema, proposalsSchema, proposalVisibilitySchema, contactVerificationSchema, proposalAcceptanceSchema, invoicesSchema, creditsSchema, invoiceTaxSchema, membershipHistorySchema, workApprovalsSchema, otherRequestsSchema, ordersSchema, cardsSchema, orderEndsSchema, workFundingSchema, clientOrderEndsSchema, orderWithdrawalsSchema, earlyStartSchema, mailSchema, launchPlacesSchema, orderAddonsSchema, requestClosuresSchema, addonEndsSchema, operatorAuditSchema, workspacesSchema, originalConfirmationSchema, previewReceiptsSchema, workspaceManagementSchema, serviceContractsSchema, appointmentReservationsSchema, appointmentCalendarIntentsSchema, workQueueRevisionSchema, appointmentCalendarObservationsSchema, customerAccountClosuresSchema, workQueueRevisionLockSchema, workLeasesSchema, memberAccountClosuresSchema, workLeaseSelectionSchema, appointmentCalendarAttemptsSchema, appointmentCalendarRemovalsSchema, workLeaseReleaseSchema, workLeaseOpenSchema, workLeaseApprovalWindowSchema, hostingPeriodsSchema, workspaceEarlyDeletionSchema, workspaceInvitationMailSchema, hostingCoverageSchema, customerWorkspaceMembershipSchema, hostingPeriodRecordSchema, customerAccountDeletionSchema, hostingPeriodReviseSchema, maintenanceAuthorizationsSchema, clientMaintenanceSchema, workLeaseClassesSchema, workQueueCallsSchema, requestCancellationsSchema, paceProjectRequestsSchema, paceFundingSchema, orderConfirmationSizeSchema, proposalDeliverySchema, quoteMonthlyTermsSchema, proposalUpdateTermsSchema, paceFundingCutoffSchema, requestPreferencesSchema, proposalDeclinesSchema, requestRevisionsSchema, proposalPriceFeedbackSchema, agentOfferDraftsSchema, agentOfferReviewSchema, projectProgressSchema, internalFundingWorkspacesSchema, paceFundedTimeSchema, workReadyReleaseSchema, projectHandoffsSchema, projectQueueStatusSchema, projectFeedbackSchema, hostedOrderConfirmationSizeSchema, companyWorkspaceLockSchema, billingEndConfirmationSchema, reviewInvitationPreferencesSchema, reviewInvitationQueueSchema, reviewInvitationDispatchSchema, projectCloseoutSchema, issueReportsSchema, workspaceInvitationDeliverySchema, orderWorkStartSchema, paceQueueCandidatesSchema, paceLeaseSchema, companyStripeSchema, paceReviewSchema, projectHandoffTimingSchema, paceChangesSchema, cardPaceSchema, hostingNoticeReceiptsSchema, hostingNoticeDecisionsSchema, hostingNoticeOutcomesSchema, hostedProcessingSchedulesSchema, hostingNoticeStatementsSchema, reviewInvitationFreshnessSchema, workspaceInvitationEmailRetrySchema, orderMailRetriesSchema, paceNoticeReceiptsSchema, contactBillingSchema, invoiceMailSchema, paceEarlyStartSchema, euSalesSchema, cardMoneySchema, offerEmailsSchema, paceReleasesSchema, endingEmailsSchema, operatorEmailsSchema, operatorReportEmailsSchema, signUpRequestsSchema, cardSubscriptionEndedSchema, signUpWorkspacesSchema, operatorStartedProjectsSchema, newCustomerEmailsSchema, returnedEmailsSchema, hostingNoticeFollowUpsSchema, progressEmailsSchema, feedbackFollowUpsSchema, projectCodeSchema, projectProgressNotesSchema, askedKindsSchema, operatorLeavingEmailsSchema, operatorWaitingEmailsSchema, projectProgressAnswersSchema, operatorSignInEmailsSchema, projectRepositorySchema, projectNewsSchema, operatorWaitTimingSchema, projectNewsPicturesSchema}
+	return append(beforeSuggestions(), suggestionMigration(), automaticMigration(), registrationMigration(), projectClosingMigration(),
+		technicalHoldTimingMigration(), customerIntroductionsSchema, projectDeclineEmailsSchema, customerRepositoriesSchema, proposalDeclineReasonsSchema, accountExpirySchema, approvedDeliveryRecordSchema, repositoryCheckDaysSchema,
+		invoiceMailFailureSchema, technicalHoldRequestTimingMigration(), invoiceMailPDFRetriesSchema)
+}
+
+// SuggestionVersionsReady checks that suggestions follow the version that shows customers their stored content.
+func SuggestionVersionsReady() bool { return len(beforeSuggestions()) == 168 }
+
+func beforeSuggestions() []string {
+	return append(beforeArchives(), archiveMigration(), projectDeletionSchema, editMigration(), operatorRequestWaitTimingSchema, customerProjectContentSchema)
+}
+
+func beforeArchives() []string {
+	return append(beforeDelivery(), deliveryMigration(), questionMigration(), cardCheckoutPreparationsSchema,
+		activityMigration(), agentNoticesSchema, hostedDomainStatesSchema, hostedDomainEmailsSchema)
+}
+
+func beforeDelivery() []string {
+	return append(migrationsThrough154(), projectApprovalSchema, buildRequestReviewSchema())
+}
+
+// The v158 question path and v157 delivery path both check the same
+// window and active-work predicate as claims and renewals.
+func activityMigration() string {
+	// Pauses control eligibility only. The v158 candidates keep their original wait clocks.
+	return workPausesSchema + paceLeaseRoutine(workStops, "portal_work_item_open",
+		"SELECT NOT EXISTS", "SELECT NOT public.portal_work_paused(project,workspace) AND NOT EXISTS") + agentHistorySchema
+}
+
+func migrationsThrough154() []string {
+	return []string{schema, sessionsSchema, contactsSchema, requestsSchema, triageIndexSchema, proposalsSchema, proposalVisibilitySchema, contactVerificationSchema, proposalAcceptanceSchema, invoicesSchema, creditsSchema, invoiceTaxSchema, membershipHistorySchema, workApprovalsSchema, otherRequestsSchema, ordersSchema, cardsSchema, orderEndsSchema, workFundingSchema, clientOrderEndsSchema, orderWithdrawalsSchema, earlyStartSchema, mailSchema, launchPlacesSchema, orderAddonsSchema, requestClosuresSchema, addonEndsSchema, operatorAuditSchema, workspacesSchema, originalConfirmationSchema, previewReceiptsSchema, workspaceManagementSchema, serviceContractsSchema, appointmentReservationsSchema, appointmentCalendarIntentsSchema, workQueueRevisionSchema, appointmentCalendarObservationsSchema, customerAccountClosuresSchema, workQueueRevisionLockSchema, workLeasesSchema, memberAccountClosuresSchema, workLeaseSelectionSchema, appointmentCalendarAttemptsSchema, appointmentCalendarRemovalsSchema, workLeaseReleaseSchema, workLeaseOpenSchema, workLeaseApprovalWindowSchema, hostingPeriodsSchema, workspaceEarlyDeletionSchema, workspaceInvitationMailSchema, hostingCoverageSchema, customerWorkspaceMembershipSchema, hostingPeriodRecordSchema, customerAccountDeletionSchema, hostingPeriodReviseSchema, maintenanceAuthorizationsSchema, clientMaintenanceSchema, workLeaseClassesSchema, workQueueCallsSchema, requestCancellationsSchema, paceProjectRequestsSchema, paceFundingSchema, orderConfirmationSizeSchema, proposalDeliverySchema, quoteMonthlyTermsSchema, proposalUpdateTermsSchema, paceFundingCutoffSchema, requestPreferencesSchema, proposalDeclinesSchema, requestRevisionsSchema, proposalPriceFeedbackSchema, agentOfferDraftsSchema, agentOfferReviewSchema, projectProgressSchema, internalFundingWorkspacesSchema, paceFundedTimeSchema, workReadyReleaseSchema, projectHandoffsSchema, projectQueueStatusSchema, projectFeedbackSchema, hostedOrderConfirmationSizeSchema, companyWorkspaceLockSchema, billingEndConfirmationSchema, reviewInvitationPreferencesSchema, reviewInvitationQueueSchema, reviewInvitationDispatchSchema, projectCloseoutSchema, issueReportsSchema, workspaceInvitationDeliverySchema, orderWorkStartSchema, paceQueueCandidatesSchema, paceLeaseSchema, companyStripeSchema, paceReviewSchema, projectHandoffTimingSchema, paceChangesSchema, cardPaceSchema, hostingNoticeReceiptsSchema, hostingNoticeDecisionsSchema, hostingNoticeOutcomesSchema, hostedProcessingSchedulesSchema, hostingNoticeStatementsSchema, reviewInvitationFreshnessSchema, workspaceInvitationEmailRetrySchema, orderMailRetriesSchema, paceNoticeReceiptsSchema, contactBillingSchema, invoiceMailSchema, paceEarlyStartSchema, euSalesSchema, cardMoneySchema, offerEmailsSchema, paceReleasesSchema, endingEmailsSchema, operatorEmailsSchema, operatorReportEmailsSchema, signUpRequestsSchema, cardSubscriptionEndedSchema, signUpWorkspacesSchema, operatorStartedProjectsSchema, newCustomerEmailsSchema, returnedEmailsSchema, hostingNoticeFollowUpsSchema, progressEmailsSchema, feedbackFollowUpsSchema, projectCodeSchema, projectProgressNotesSchema, askedKindsSchema, operatorLeavingEmailsSchema, operatorWaitingEmailsSchema, projectProgressAnswersSchema, operatorSignInEmailsSchema, projectRepositorySchema, projectNewsSchema, operatorWaitTimingSchema, projectNewsPicturesSchema, cardRefundObservationsSchema, earlierOrderEndsSchema, hostingEndFeaturesSchema, projectCollectionSchema, projectNewsShownSchema, deliveryDateEmailsSchema, hostedWebsitesSchema, projectOpeningHoursSchema, projectContentInventorySchema, projectCodeSnapshotsSchema, projectCodeEmailsSchema, websiteMaterialsSchema, projectOtherHoursSchema, buildWebsiteMaterialsCompletionSchema(), websiteMaterialsLogoSchema, websiteMaterialsPhotosSchema, hostedDomainsSchema, applicationDetailsSchema}
 }
 
 // migrationChecksum is the ledger's record of one migration's exact bytes.
@@ -916,7 +1208,10 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 	}
 	grantee := pgx.Identifier{role}.Sanitize()
 	statements := []string{
-		"REVOKE ALL ON " + managedTables + " FROM " + grantee,
+		"REVOKE ALL ON " + managedTables + "," + deliveryTables + ",portal_work_pauses,portal_agent_mails FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + deliveryCalls + " FROM " + grantee,
+		"REVOKE ALL ON portal_question_drafts,portal_question_reviews,portal_work_replies FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + questionCalls + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_lock_work_queue_revision(bigint) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_workspace_purge_state(text),public.portal_purge_closed_workspace(text,timestamptz,text,text,text) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_operator_hosting_coverage(text,text,text,text,uuid) FROM " + grantee,
@@ -924,18 +1219,33 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 		"REVOKE ALL ON FUNCTION public.portal_operator_hosting_periods(text,text,text,text,uuid,integer),public.portal_revise_hosting_period(text,text,text,uuid,text,integer,text,timestamptz,timestamptz) FROM " + grantee,
 		"REVOKE ALL ON FUNCTION public.portal_guard_hosting_period_operator() FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + maintenanceCalls + "," + strings.Join(maintenanceFunctions, ",") + " FROM " + grantee,
-		"REVOKE ALL ON FUNCTION " + workQueueCalls + "," + strings.Join(workLeaseFunctions, ",") + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + workQueueCalls + "," + approvedDeliveryRecordFunction + "," + strings.Join(ownerOnlyFunctions, ",") + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceFundedTimeFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + workReadyReleaseFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectHandoffFunctions + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + refreshApplicationDetailsFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectHandoffReadyAtFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectQueueStatusFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReviewFunctions + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + requestReviewCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + agentCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + archiveCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + deletionCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + editCalls + " FROM " + grantee,
+		"REVOKE ALL ON portal_project_titles FROM " + grantee,
+		"REVOKE ALL ON " + archiveTables + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + suggestionCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + automaticCalls + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + applicationAuthority + " FROM " + grantee,
+		"REVOKE ALL ON portal_suggestion_events FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceReleaseFunctions + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + orderWorkStartFunction + " FROM " + grantee,
-		"REVOKE ALL ON FUNCTION " + operatorWaitTimingFunction + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + operatorWaitTimingFunction + "," + operatorRequestWaitMinutesFunction + "," + technicalHoldTimingFunction + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + technicalHoldRequestMinutesFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectFeedbackFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + projectCodeFunction + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + projectCollectionFunction + " FROM " + grantee,
+		"REVOKE ALL ON FUNCTION " + projectContentInventoryFunction + "," + customerProjectContentFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + companyWorkspaceLockFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + paceFundingFunction + " FROM " + grantee,
 		"REVOKE ALL ON FUNCTION " + pacePricingFunction + " FROM " + grantee,
@@ -943,13 +1253,6 @@ func grantRuntime(ctx context.Context, tx pgx.Tx, role string) error {
 	}
 	for _, grant := range runtimeGrants {
 		statements = append(statements, "GRANT "+grant+" TO "+grantee)
-	}
-	if role == "portal_preview_web" {
-		var previewDatabase bool
-		if err = tx.QueryRow(ctx, "SELECT current_database()='portal_preview'").Scan(&previewDatabase); err != nil || !previewDatabase {
-			return errRuntimeRole
-		}
-		statements = append(statements, "GRANT SELECT,INSERT ON portal_preview_receipts TO "+grantee)
 	}
 	for _, statement := range statements {
 		if _, err = tx.Exec(ctx, statement); err != nil {

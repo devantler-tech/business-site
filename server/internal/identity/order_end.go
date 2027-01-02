@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words Betales hvilken løber niveau også
+// cspell:words Betales hashtextextended hvilken løber niveau også
 
 import (
 	"context"
@@ -14,6 +14,18 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// Both queries are also part of migration v138's checksum.
+// The original notice and its Stripe reply stay on file. Once the customer
+// shortens that notice, only the new month and its own confirmation apply.
+const effectiveOrderEnds = `(SELECT e.order_id,coalesce(x.last_month,e.last_month) AS last_month,
+ CASE WHEN x.order_id IS NULL THEN e.source ELSE 'client' END AS source,
+ coalesce(x.recorded_at,e.recorded_at) AS recorded_at,x.order_id IS NOT NULL AS earlier
+ FROM public.portal_order_ends e LEFT JOIN public.portal_earlier_order_ends x ON x.order_id=e.order_id)`
+
+const effectiveCardCancellations = `(SELECT c.subscription_id,c.order_id,c.cancel_at FROM public.portal_card_cancellations c
+ WHERE NOT EXISTS (SELECT 1 FROM public.portal_earlier_order_ends x WHERE x.order_id=c.order_id)
+ UNION ALL SELECT subscription_id,order_id,cancel_at FROM public.portal_earlier_card_cancellations)`
+
 // orderEnd is an order's last billed month (#591) and, for a card order, the
 // subscription end Stripe has confirmed. EndedAt is when Stripe really ended it.
 type orderEnd struct {
@@ -25,6 +37,10 @@ type orderEnd struct {
 
 // Last is the last billed month, as YYYY-MM.
 func (e orderEnd) Last() string { return e.LastMonth.Format("2006-01") }
+
+func (o projectOrder) canEndEarlier(last time.Time) bool {
+	return o.End == nil || o.End.Source == "operator" && last.Before(o.End.LastMonth)
+}
 
 // currentMonth is the first of the current Copenhagen month, as a UTC date.
 func currentMonth(now time.Time) time.Time {
@@ -198,7 +214,7 @@ func parseOrderEndForm(r *http.Request, now time.Time) (string, time.Time, bool)
 			return "", time.Time{}, false
 		}
 		switch name {
-		case "csrf_token", "lang", "order", "last_month":
+		case "csrf_token", "lang", "order", "last_month", "confirmation":
 		default:
 			return "", time.Time{}, false
 		}
@@ -219,7 +235,7 @@ func (b *browser) endOrder(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 400, "error", "", "")
 		return
 	}
-	err := b.foundation.endMonthlyBilling(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, last)
+	err := b.foundation.endMonthlyBilling(r.Context(), b.principal(r.Context()), r.PathValue("id"), order, last, r.PostForm.Get("confirmation") == monthPeriod(last))
 	b.proposalMutationResult(w, r, err, "error")
 }
 
@@ -259,9 +275,8 @@ func (b *browser) withdrawClientOrder(w http.ResponseWriter, r *http.Request) {
 
 // clientEndMonthlyBilling ends the order's monthly billing after the current
 // month: the notice is at most the rest of that month, and nothing already
-// billed changes. An end already recorded, by anyone, stands, so a retry
-// succeeds. A card order's subscription is then asked to end when it would
-// next renew.
+// billed changes. Only a later operator notice can be shortened. A retry
+// can still finish scheduling the subscription end.
 func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, id, orderID string, confirmation billingEndConfirmation) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -270,14 +285,19 @@ func (s *Foundation) clientEndMonthlyBilling(ctx context.Context, p Principal, i
 		return err
 	}
 	defer rollbackProposalWrite(ctx, tx)
-	if o.End == nil {
-		last := s.clientLastBilledMonth(o)
+	last := s.clientLastBilledMonth(o)
+	if o.canEndEarlier(last) {
 		review := reviewBillingEnd(o, nil, last, confirmation.lang)
 		if !confirmation.matches(o.ID, review) {
 			return errBillingEndChanged
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject,client_confirmation)
-VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`, o.ID, last, p.issuer, p.subject, review.statement())
+		insert := `INSERT INTO portal_order_ends(order_id,last_month,source,client_issuer,client_subject,client_confirmation)
+ VALUES($1,$2,'client',$3,$4,$5) ON CONFLICT(order_id) DO NOTHING`
+		if o.End != nil {
+			insert = `INSERT INTO portal_earlier_order_ends(order_id,last_month,client_issuer,client_subject,client_confirmation,original_last_month)
+ SELECT order_id,$2,$3,$4,$5,last_month FROM portal_order_ends WHERE order_id=$1 ON CONFLICT(order_id) DO NOTHING`
+		}
+		tag, err := tx.Exec(ctx, insert, o.ID, last, p.issuer, p.subject, review.statement())
 		if err != nil {
 			return errTriageStorage
 		}
@@ -336,7 +356,7 @@ func (s *Foundation) orderWriteGuarded(ctx context.Context, p Principal, id, ord
 // endMonthlyBilling records the order's last billed month once; the same month
 // again is a retry and a different one a conflict. A card order's subscription
 // is then asked to end when it would next renew.
-func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, orderID string, last time.Time) error {
+func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, orderID string, last time.Time, confirmed bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	tx, o, err := s.orderWrite(ctx, p, id, orderID, s.beginOperatorWrite, true)
@@ -345,7 +365,7 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 	}
 	defer rollbackProposalWrite(ctx, tx)
 	ready := s.pathReady(o.Collection)
-	if o.End == nil && last.Before(s.clientLastBilledMonth(o)) {
+	if o.End == nil && (!confirmed || last.Before(s.clientLastBilledMonth(o))) {
 		// Earlier months may already be invoiced or charged.
 		return errProposalConflict
 	}
@@ -357,7 +377,9 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 	if err = tx.QueryRow(ctx, `SELECT last_month FROM portal_order_ends WHERE order_id=$1`, o.ID).Scan(&recorded); err != nil {
 		return errTriageStorage
 	}
-	if !recorded.Equal(last) {
+	// Both the original notice and the retry form for the customer's earlier
+	// month are safe to replay. Scheduling always reads the effective month.
+	if !recorded.Equal(last) && (o.End == nil || !o.End.LastMonth.Equal(last)) {
 		return errProposalConflict
 	}
 	if tag.RowsAffected() == 1 {
@@ -372,49 +394,106 @@ func (s *Foundation) endMonthlyBilling(ctx context.Context, p Principal, id, ord
 		return s.endCompanyCheckouts(ctx, o.ID)
 	}
 	if o.Collection == "card" {
-		return s.scheduleCardEnd(ctx, o.ID)
+		// The notice was saved. Show the retry form on a provider refusal.
+		if err := s.scheduleCardEnd(ctx, o.ID); !errors.Is(err, errCardEndUnconfirmed) {
+			return err
+		}
 	}
 	return nil
 }
 
-// scheduleCardEnd asks Stripe to end the order's subscription at 00:00 UTC on
-// the 1st after the last billed month, exactly when it would renew, and records
-// Stripe's confirmation. It is safe to repeat, and does nothing for an order
-// that is not ended, has no subscription yet or was withdrawn: a withdrawal
-// keeps its own, earlier end (endWithdrawnSubscription).
+var errCardEndUnconfirmed = errors.New("card billing: subscription end not confirmed")
+
+// A caller that finds the lock busy has already committed its checkout, end
+// or withdrawal. Recheck after releasing the lock so the holder also sees
+// work committed between its last read and the release.
 func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
-	if !s.cardBillingReady(ctx) {
-		return ErrDenied
+	for {
+		if !s.cardBillingReady(ctx) {
+			return ErrDenied
+		}
+		var locked bool
+		var attempted *monthlyCardEnd
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1,1869820539))`, order).Scan(&locked); err != nil {
+				return errTriageStorage
+			}
+			if !locked {
+				return nil
+			}
+			var err error
+			attempted, err = pendingMonthlyEnd(ctx, tx, order)
+			if err != nil || attempted == nil {
+				return err
+			}
+			return s.scheduleMonthlyEnd(ctx, tx, order, *attempted)
+		})
+		if !locked {
+			return err
+		}
+		// Never retry a refused date in this loop. A shorter notice that
+		// arrived during the refused call still needs its own request.
+		if err == nil || errors.Is(err, errCardEndUnconfirmed) {
+			next, readErr := pendingMonthlyEnd(ctx, s.pool, order)
+			err = errors.Join(err, readErr)
+			if next != nil && (err == nil || next.last.Before(attempted.last)) {
+				continue
+			}
+		}
+		return errors.Join(err, s.endWithdrawnSubscription(ctx, order))
 	}
-	var subscription string
-	var last time.Time
-	err := s.pool.QueryRow(ctx, `SELECT c.subscription_id,e.last_month FROM portal_order_ends e JOIN portal_card_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
- WHERE e.order_id=$1 AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations x WHERE x.subscription_id=c.subscription_id) AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id) ORDER BY c.attempt DESC LIMIT 1`, order).Scan(&subscription, &last)
+}
+
+type monthlyCardEnd struct {
+	subscription string
+	last         time.Time
+	earlier      bool
+}
+
+func pendingMonthlyEnd(ctx context.Context, db queryRower, order string) (*monthlyCardEnd, error) {
+	var end monthlyCardEnd
+	err := db.QueryRow(ctx, `SELECT c.subscription_id,e.last_month,e.earlier FROM `+effectiveOrderEnds+` e
+ JOIN portal_card_checkouts c ON c.order_id=e.order_id AND c.purpose='monthly' AND c.subscription_id IS NOT NULL
+ WHERE e.order_id=$1 AND NOT EXISTS (SELECT 1 FROM `+effectiveCardCancellations+` x WHERE x.subscription_id=c.subscription_id)
+ AND NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=e.order_id)
+ ORDER BY c.attempt DESC LIMIT 1`, order).Scan(&end.subscription, &end.last, &end.earlier)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return errTriageStorage
+		return nil, errTriageStorage
 	}
+	return &end, nil
+}
+
+// End at the first renewal after the agreed last month, without proration.
+func (s *Foundation) scheduleMonthlyEnd(ctx context.Context, tx pgx.Tx, order string, end monthlyCardEnd) error {
 	// The renewal is on Stripe's clock, 00:00 UTC, an hour or two after
 	// Copenhagen's month begins. An end whose last month has just ended in
 	// Copenhagen still ends at that renewal, which then charges nothing.
 	cfg := s.cardBilling()
-	at := last.AddDate(0, 1, 0)
+	at := end.last.AddDate(0, 1, 0)
 	var confirmed time.Time
-	if at.After(cfg.Now()) {
-		confirmed, err = cfg.Stripe.CancelSubscriptionAt(ctx, subscription, at)
+	var err error
+	scheduled := at.After(cfg.Now())
+	if scheduled {
+		confirmed, err = cfg.Stripe.CancelSubscriptionAt(ctx, end.subscription, at)
 	} else {
 		// The renewal after the last month has passed unconfirmed: end now.
 		// A month it charged never funds the order and is refunded by hand.
-		confirmed, err = cfg.Stripe.CancelSubscriptionNow(ctx, subscription)
+		confirmed, err = cfg.Stripe.CancelSubscriptionNow(ctx, end.subscription)
 	}
-	if err != nil {
+	if err != nil || scheduled && confirmed.After(at) {
 		// The operator page keeps offering to ask again.
 		log.Print("portal: card subscription end not confirmed")
-		return nil
+		return errCardEndUnconfirmed
 	}
-	if _, err = s.pool.Exec(ctx, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, subscription, order, confirmed); err != nil {
+	// Match the reply to the request we made, even if a shorter end now exists.
+	insert := `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`
+	if end.earlier {
+		insert = `INSERT INTO portal_earlier_card_cancellations(subscription_id,order_id,cancel_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`
+	}
+	if _, err = tx.Exec(ctx, insert, end.subscription, order, confirmed); err != nil {
 		return errTriageStorage
 	}
 	return nil
@@ -423,8 +502,8 @@ func (s *Foundation) scheduleCardEnd(ctx context.Context, order string) error {
 // readOrderEnd adds the order's end, if any, to an order read in tx.
 func readOrderEnd(ctx context.Context, tx pgx.Tx, o *projectOrder) error {
 	var e orderEnd
-	err := tx.QueryRow(ctx, `SELECT e.last_month,e.source,(SELECT max(x.cancel_at) FROM portal_card_cancellations x WHERE x.order_id=e.order_id),
- (SELECT max(c.subscription_ended_at) FROM portal_card_checkouts c WHERE c.order_id=e.order_id) FROM portal_order_ends e WHERE e.order_id=$1`, o.ID).Scan(&e.LastMonth, &e.Source, &e.CancelAt, &e.EndedAt)
+	err := tx.QueryRow(ctx, `SELECT e.last_month,e.source,(SELECT max(x.cancel_at) FROM `+effectiveCardCancellations+` x WHERE x.order_id=e.order_id),
+ (SELECT max(c.subscription_ended_at) FROM portal_card_checkouts c WHERE c.order_id=e.order_id) FROM `+effectiveOrderEnds+` e WHERE e.order_id=$1`, o.ID).Scan(&e.LastMonth, &e.Source, &e.CancelAt, &e.EndedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}

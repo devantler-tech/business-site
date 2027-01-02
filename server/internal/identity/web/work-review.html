@@ -4,44 +4,95 @@
 <main class="operator-page">
   {{if .TriageEnabled}}{{template "operator-navigation" .}}{{end}}
   <div class="operator-content" id="main" tabindex="-1">
-    <div class="operator-heading"><div><h1>{{.Title}}</h1>
-    {{if .Intro}}<p>{{.Intro}}</p>{{end}}</div></div>
-<p>{{if eq .Lang `da`}}En beslutning starter ikke en opgave, indkræver ikke betaling og opretter ikke et abonnement. Nye funktioner kræver en særskilt aftale; inkluderet vedligeholdelse ændres ikke.{{else}}Recording a decision does not start a job, collect payment or create a subscription. New features need a separate agreement; included maintenance is unchanged.{{end}}</p>
-<section aria-labelledby="work-current"><h2 id="work-current">{{if eq .Lang `da`}}Valgt beslutning{{else}}Selected decision{{end}}</h2>
-
-<p class="work-state" data-work-state="{{.Work.State}}">{{if eq .Work.State `current`}}{{if eq .Lang `da`}}Aktuel godkendelse{{else}}Current approval{{end}}{{else if eq .Work.State `expired`}}{{if eq .Lang `da`}}Udløbet godkendelse{{else}}Expired approval{{end}}{{else if eq .Work.State `paused`}}{{if eq .Lang `da`}}Godkendelsen er sat på pause. Finansiering, adgang, aftale eller frigivelse skal gennemgås igen.{{else}}Approval paused. Funding, access, agreement or release eligibility needs a fresh review.{{end}}{{else if eq .Work.State `selected`}}{{if eq .Lang `da`}}Tidligere beslutning er valgt. Dens gyldighed vurderes ikke i denne nye gennemgang af finansieringen.{{else}}An earlier decision is selected. Its validity is not reassessed in this new funding review.{{end}}{{else}}{{if eq .Lang `da`}}Ingen valgt godkendelse. Historikken nedenfor bevares.{{else}}No selected approval. Earlier decisions remain in the history below.{{end}}{{end}}</p>
-{{with .Work.Current}}{{if .ID}}<dl class="request-receipt"><dt>{{if eq $.Lang `da`}}Beslutning{{else}}Decision{{end}}</dt><dd><code>{{.ID}}</code></dd><dt>{{if eq $.Lang `da`}}Oprindelig beslutning (UTC){{else}}Original decision (UTC){{end}}</dt><dd><time datetime="{{.Decided.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Decided.UTC.Format `2006-01-02 15:04:05`}} UTC</time></dd><dt>{{if eq $.Lang `da`}}Eksklusiv frist (UTC){{else}}Exclusive deadline (UTC){{end}}</dt><dd><time datetime="{{.Expires.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Expires.UTC.Format `2006-01-02 15:04:05`}} UTC</time></dd></dl>
-<form method="post" action="{{$.Base}}/work-revocations"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="work_key" value="{{$.RevocationKey}}"><input type="hidden" name="work_expected" value="{{$.Work.Pointer.Generation}}"><input type="hidden" name="approval" value="{{.ID}}"><button type="submit">{{if eq $.Lang `da`}}Tilbagekald valgt godkendelse{{else}}Revoke selected approval{{end}}</button></form>{{end}}{{end}}
+<h1>{{.Title}}</h1>
+{{$start := and .Work.CanReview (or .Work.Candidate (and (not .ReviewFunding) (ne .Work.State "current")))}}
+<div class="project-next">
+<div><p class="work-state" data-work-state="{{.Work.State}}"><strong>
+{{- if eq .Work.State "current"}}{{.Words "Current approval" "Aktuel godkendelse"}}
+{{- else if eq .Work.State "expired"}}{{.Words "Expired approval" "Udløbet godkendelse"}}
+{{- else if eq .Work.State "paused"}}{{.Words "Approval paused." "Godkendelsen er sat på pause."}}
+{{- else if eq .Work.State "selected"}}{{.Words "An earlier decision is selected." "Tidligere beslutning er valgt."}}
+{{- else}}{{.Words "No selected approval." "Ingen valgt godkendelse."}}{{end}}</strong></p></div>
+{{if $start}}{{template "open-funding" .}}{{else}}<a class="button" href="{{.Base}}?lang={{.Lang}}">{{.Words "Back to request" "Tilbage til forespørgslen"}}</a>{{end}}
+</div>
+{{if eq .Work.State "selected"}}<p>{{.Words "Its validity is not reassessed in this new funding review." "Dens gyldighed vurderes ikke i denne nye gennemgang af finansieringen."}}</p>{{end}}
+<nav class="project-tabs" aria-label="{{.Title}}">
+  <a href="#work-current">{{.Words "Selected decision" "Valgt beslutning"}}</a>
+  <a href="#work-review">{{.Words "Funding" "Finansiering"}}</a>
+  <a href="#work-history">{{.Words "Decision history" "Beslutningshistorik"}}</a>
+</nav>
+<p>{{$.Words "Recording a decision does not start a job, collect payment or create a subscription. New features need a separate agreement; included maintenance is unchanged." "En beslutning starter ikke en opgave, indkræver ikke betaling og opretter ikke et abonnement. Nye funktioner kræver en særskilt aftale; inkluderet vedligeholdelse ændres ikke."}}</p>
+<div class="project-views">
+<section class="project-pane" aria-labelledby="work-current" data-first="{{if not (or .HistoryPage .ReviewFunding)}}yes{{end}}">
+<h2 id="work-current" tabindex="-1">{{.Words "Selected decision" "Valgt beslutning"}}</h2>
+{{if eq .Work.State "paused"}}<p>{{.Words "Funding, access, agreement or release eligibility needs a fresh review." "Finansiering, adgang, aftale eller frigivelse skal gennemgås igen."}}</p>
+{{else if not .Work.Current.ID}}<p>{{.Words "Earlier decisions remain in the history below." "Historikken nedenfor bevares."}}</p>{{end}}
+{{with .Work.Current}}{{if .ID}}<dl class="request-receipt"><dt>{{$.Words "Decision" "Beslutning"}}</dt><dd><code>{{.ID}}</code></dd>
+<dt>{{$.Words "Original decision (UTC)" "Oprindelig beslutning (UTC)"}}</dt><dd>{{template "work-time" .Decided}}</dd>{{if .ByShare}}<dt>{{$.Words "Approval" "Godkendelse"}}</dt><dd>{{$.Words "The shared proposal has no approval deadline." "Det delte tilbud gælder uden frist."}}</dd>{{else}}<dt>{{$.Words "Exclusive deadline (UTC)" "Eksklusiv frist (UTC)"}}</dt><dd>{{template "work-time" .Expires}}</dd>{{end}}</dl>
+<details><summary>{{$.Words "Revoke approval" "Tilbagekald godkendelse"}}</summary>
+<form method="post" action="{{$.Base}}/work-revocations"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="work_key" value="{{$.RevocationKey}}"><input type="hidden" name="work_expected" value="{{$.Work.Pointer.Generation}}"><input type="hidden" name="approval" value="{{.ID}}"><button class="end-service" type="submit">{{$.Words "Revoke selected approval" "Tilbagekald valgt godkendelse"}}</button></form></details>{{end}}{{end}}
 </section>
-<section aria-labelledby="work-review"><h2 id="work-review">{{if eq .Lang `da`}}Gennemgå ordrens finansiering{{else}}Review the order's funding{{end}}</h2>
-
+<section class="project-pane" aria-labelledby="work-review" data-first="{{if and .ReviewFunding (not .HistoryPage)}}yes{{end}}">
+<h2 id="work-review" tabindex="-1">{{$.Words "Review the order's funding" "Gennemgå ordrens finansiering"}}</h2>
 {{if .Work.CanReview}}
-<p><a href="{{$.Path}}?review=funding&amp;lang={{$.Lang}}">{{if eq .Lang `da`}}Gennemgå aftalen og dens betaling{{else}}Review the agreement and its payment{{end}}</a></p>
-{{if .ReviewFunding}}{{if .Work.Candidate}}
+<p>{{.Intro}}</p>
+{{if not .ReviewFunding}}{{template "open-funding" .}}{{else if .Work.Candidate}}
 {{with .Work.Candidate}}
-<h3>{{if eq $.Lang `da`}}Præcis accepteret aftale{{else}}Exact accepted agreement{{end}}</h3>
+<h3>{{$.Words "Exact accepted agreement" "Præcis accepteret aftale"}}</h3>
 
-<dl class="request-receipt"><dt>{{if eq $.Lang `da`}}Omfang{{else}}Scope{{end}}</dt><dd class="request-brief">{{.Evidence.Proposal.Scope}}</dd><dt>{{if eq $.Lang `da`}}Leverancer{{else}}Deliverables{{end}}</dt><dd class="request-brief">{{.Evidence.Proposal.Deliverables}}</dd><dt>{{if eq $.Lang `da`}}Vilkår for iterationen{{else}}Iteration terms{{end}}</dt><dd class="request-brief">{{.Evidence.Proposal.OneTimeTerms}}</dd><dt>{{if eq $.Lang `da`}}Vilkår for hosting og vedligeholdelse{{else}}Hosting and maintenance terms{{end}}</dt><dd class="request-brief">{{.Evidence.Proposal.MonthlyTerms}}</dd><dt>{{if eq $.Lang `da`}}Kundeaccept{{else}}Client acceptance{{end}}</dt><dd><code>{{.Evidence.Acceptance}}</code> — version {{.Evidence.Proposal.Version}}</dd></dl>
-<dl class="request-receipt"><dt>{{if eq $.Lang `da`}}Aftalt engangspris{{else}}Agreed one-time price{{end}}</dt><dd data-work-price="one-time">{{dkk $.Lang .Evidence.Proposal.OneTimeDKK}}</dd><dt>{{if eq $.Lang `da`}}Aftalt månedspris{{else}}Agreed monthly price{{end}}</dt><dd data-work-price="monthly">{{dkk $.Lang .Evidence.Proposal.MonthlyDKK}}</dd></dl>
-<h3>{{if eq $.Lang `da`}}Finansiering{{else}}Funding{{end}}</h3>
+<dl class="request-receipt"><dt>{{$.Words "Scope" "Omfang"}}</dt><dd class="request-brief">{{.Evidence.Proposal.Scope}}</dd>
+<dt>{{$.Words "Deliverables" "Leverancer"}}</dt><dd class="request-brief">{{.Evidence.Proposal.Deliverables}}</dd>
+<dt>{{$.Words "Iteration terms" "Vilkår for iterationen"}}</dt><dd class="request-brief">{{.Evidence.Proposal.OneTimeTerms}}</dd>
+<dt>{{$.Words "Hosting and maintenance terms" "Vilkår for hosting og vedligeholdelse"}}</dt><dd class="request-brief">{{.Evidence.Proposal.MonthlyTerms}}</dd>
+<dt>{{$.Words "Client acceptance" "Kundeaccept"}}</dt><dd><code>{{.Evidence.Acceptance}}</code> — version {{.Evidence.Proposal.Version}}</dd></dl>
+<dl class="request-receipt"><dt>{{$.Words "Agreed one-time price" "Aftalt engangspris"}}</dt><dd data-work-price="one-time">{{dkk $.Lang .Evidence.Proposal.OneTimeDKK}}</dd>
+<dt>{{$.Words "Agreed monthly price" "Aftalt månedspris"}}</dt><dd data-work-price="monthly">{{dkk $.Lang .Evidence.Proposal.MonthlyDKK}}</dd></dl>
+<h3>{{$.Words "Funding" "Finansiering"}}</h3>
 
 {{if .Evidence.Funding.InternalWorkspace}}
 <dl class="request-receipt" data-work-funding="internal">
-  <dt>{{if eq $.Lang `da`}}Finansieret af{{else}}Funded by{{end}}</dt>
+  <dt>{{$.Words "Funded by" "Finansieret af"}}</dt>
   <dd>Devantler Tech</dd>
-  <dt>{{if eq $.Lang `da`}}Kunden skal betale{{else}}Amount due from the customer{{end}}</dt>
+  <dt>{{$.Words "Amount due from the customer" "Kunden skal betale"}}</dt>
   <dd>0 DKK</dd>
 </dl>
 {{else}}
-<dl class="request-receipt"><dt>{{if eq $.Lang `da`}}Ordre{{else}}Order{{end}}</dt><dd><code>{{.Evidence.Order.ID}}</code> — {{if eq .Evidence.Order.Collection `card`}}{{cardPaymentMethods $.Lang .Evidence.Order.OneTimeMinor .Evidence.Order.MonthlyMinor}}{{else}}{{if eq $.Lang `da`}}faktura via Numina{{else}}invoice through Numina{{end}}{{end}}</dd><dt>{{if eq $.Lang `da`}}Betalt beløb{{else}}Paid charge{{end}}</dt><dd data-work-funding="{{.Evidence.Funding.Period}}">{{if eq .Evidence.Funding.Period `acceptance`}}{{if eq $.Lang `da`}}Accepteret tilbud{{else}}Accepted proposal{{end}}{{else}}{{.Evidence.Funding.Period}}{{end}}: {{dkk $.Lang .Evidence.Funding.GrossDKK}}</dd><dt>{{if eq $.Lang `da`}}Betalingsreference{{else}}Payment reference{{end}}</dt><dd><code>{{.Evidence.Funding.Reference}}</code></dd><dt>{{if eq $.Lang `da`}}Betalt (UTC){{else}}Paid (UTC){{end}}</dt><dd><time datetime="{{.Evidence.Funding.Settled.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Evidence.Funding.Settled.UTC.Format `2006-01-02 15:04:05`}} UTC</time></dd></dl>
+<dl class="request-receipt"><dt>{{$.Words "Order" "Ordre"}}</dt><dd><code>{{.Evidence.Order.ID}}</code> — {{if eq .Evidence.Order.Collection `card`}}{{cardPaymentMethods $.Lang .Evidence.Order.OneTimeMinor .Evidence.Order.MonthlyMinor}}{{else}}{{$.Words "invoice through Numina" "faktura via Numina"}}{{end}}</dd>
+<dt>{{$.Words "Paid charge" "Betalt beløb"}}</dt><dd data-work-funding="{{.Evidence.Funding.Period}}">{{if eq .Evidence.Funding.Period `acceptance`}}{{$.Words "Accepted proposal" "Accepteret tilbud"}}{{else}}{{.Evidence.Funding.Period}}{{end}}: {{dkk $.Lang .Evidence.Funding.GrossDKK}}</dd>
+<dt>{{$.Words "Payment reference" "Betalingsreference"}}</dt><dd><code>{{.Evidence.Funding.Reference}}</code></dd>
+<dt>{{$.Words "Paid (UTC)" "Betalt (UTC)"}}</dt><dd>{{template "work-time" .Evidence.Funding.Settled}}</dd></dl>
 {{end}}
 <form class="request-form" method="post" action="{{$.Base}}/work-approvals"><input type="hidden" name="csrf_token" value="{{$.CSRF}}"><input type="hidden" name="lang" value="{{$.Lang}}"><input type="hidden" name="work_key" value="{{.Input.Key}}"><input type="hidden" name="work_expected" value="{{.Input.Expected}}"><input type="hidden" name="acceptance" value="{{.Input.Acceptance}}"><input type="hidden" name="order" value="{{.Input.Order}}"><input type="hidden" name="evidence_hash" value="{{.Input.EvidenceHash}}">
-<p>{{if eq $.Lang `da`}}Registrer kun efter gennemgang af aftalen og alle observationer ovenfor. Beslutningen udløber efter præcis 168 timer og erstatter en eventuel tidligere valgt beslutning. Ændret dokumentation kræver en ny gennemgang.{{else}}Record only after reviewing the agreement and every observation above. The decision expires after exactly 168 hours and replaces any earlier selection. Changed evidence requires a fresh review.{{end}}</p><button type="submit">{{if eq $.Lang `da`}}Registrer udtrykkelig godkendelse{{else}}Record explicit approval{{end}}</button></form>
-{{end}}{{else}}<p class="work-review-paused">{{if eq .Lang `da`}}Ordrens finansiering kan ikke godkendes på den aktuelle dokumentation. Kunden skal have bestilt den accepterede version, og dens første betaling skal være gennemført og ikke refunderet eller bestridt. Ingen beslutning er registreret.{{else}}The order's funding cannot be approved against the current evidence. The client must have ordered the accepted version, and its first charge must be paid and not refunded or disputed. No decision has been recorded.{{end}}</p>{{end}}{{end}}
-{{else}}<p>{{if eq .Lang `da`}}Nye godkendelser er ikke tilgængelige. Eksisterende beslutninger kan stadig tilbagekaldes.{{else}}New approvals are unavailable. Existing decisions can still be revoked.{{end}}</p>{{end}}</section>
-<section aria-labelledby="work-history"><h2 id="work-history">{{if eq .Lang `da`}}Beslutningshistorik{{else}}Decision history{{end}}</h2>
-
-{{range .Work.History}}<article class="work-history-item"><h3><code>{{.ID}}</code></h3>
-<p>{{if eq .Terminal `revoked`}}{{if eq $.Lang `da`}}Tilbagekaldt{{else}}Revoked{{end}}{{else if eq .Terminal `superseded`}}{{if eq $.Lang `da`}}Erstattet{{else}}Superseded{{end}}{{else}}{{if eq $.Lang `da`}}Registreret beslutning — ikke en ny gyldighedsvurdering{{else}}Recorded decision — not a fresh validity assessment{{end}}{{end}}</p><p>Version {{.Version}} — {{if .Invoice}}{{if eq $.Lang `da`}}faktura{{else}}invoice{{end}} {{.Invoice}}{{else if .Internal}}{{if eq $.Lang `da`}}intern finansiering{{else}}internal funding{{end}}{{else}}{{if eq $.Lang `da`}}finansiering{{else}}funding{{end}} {{.Period}}{{end}}</p><p><time datetime="{{.Decided.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Decided.UTC.Format `2006-01-02 15:04:05`}} UTC</time> — <time datetime="{{.Expires.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Expires.UTC.Format `2006-01-02 15:04:05`}} UTC</time></p>{{if .Ended}}<p>{{if eq $.Lang `da`}}Afsluttet (UTC){{else}}Ended (UTC){{end}}: <time datetime="{{.Ended.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.Ended.UTC.Format `2006-01-02 15:04:05`}} UTC</time></p>{{end}}</article>{{else}}<p>{{if eq .Lang `da`}}Ingen registrerede beslutninger.{{else}}No recorded decisions.{{end}}</p>{{end}}
-{{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{if eq .Lang `da`}}Ældre beslutninger{{else}}Older decisions{{end}}</a>{{end}}
-</section><a class="back" href="{{.Base}}?lang={{.Lang}}">{{if eq .Lang `da`}}Tilbage til forespørgslen{{else}}Back to request{{end}}</a><br><a class="back" href="{{.Path}}?lang={{.Lang}}">{{if eq .Lang `da`}}Aktuel beslutning{{else}}Current decision{{end}}</a></div></main>{{template "portal-footer" .}}
+{{if $.DeliveryApproval}}
+{{/* cspell:words leveringskontrol gennemgå kravene godkende godkender arbejdet felterne sædvanligt kontrol findes udtryk fjernet resumé */}}
+<fieldset><legend>{{$.Words "Delivery checks" "Leveringskontrol"}}</legend>
+<p>{{$.Words "Review the acceptance criteria before approving the work. Leave these fields empty for the usual approval." "Gennemgå kravene, før du godkender arbejdet. Lad felterne stå tomme, hvis du vil godkende arbejdet som sædvanligt."}}</p>
+<label>{{$.Words "Page to check" "Side til kontrol"}} <input type="url" name="delivery_url" maxlength="2048"></label>
+<label>{{$.Words "Text to find, one phrase per line" "Tekst, der skal findes, ét udtryk pr. linje"}} <textarea name="delivery_shows" rows="3" maxlength="8016"></textarea></label>
+<label>{{$.Words "Text that must be gone, one phrase per line" "Tekst, der skal være fjernet, ét udtryk pr. linje"}} <textarea name="delivery_gone" rows="3" maxlength="8016"></textarea></label>
+<label>{{$.Words "English summary" "Resumé på engelsk"}} <input name="delivery_summary_en" maxlength="180"></label>
+<label>{{$.Words "Danish summary" "Resumé på dansk"}} <input name="delivery_summary_da" maxlength="180"></label>
+</fieldset>
+{{end}}
+<p>{{$.Words "Record only after reviewing the agreement and every observation above. The decision expires after exactly 168 hours and replaces any earlier selection. Changed evidence requires a fresh review." "Registrer kun efter gennemgang af aftalen og alle observationer ovenfor. Beslutningen udløber efter præcis 168 timer og erstatter en eventuel tidligere valgt beslutning. Ændret dokumentation kræver en ny gennemgang."}}</p><button type="submit">{{$.Words "Record explicit approval" "Registrer udtrykkelig godkendelse"}}</button></form>
+{{end}}{{else}}<p class="work-review-paused">{{$.Words "The order's funding cannot be approved against the current evidence. The client must have ordered the accepted version, and its first charge must be paid and not refunded or disputed. No decision has been recorded." "Ordrens finansiering kan ikke godkendes på den aktuelle dokumentation. Kunden skal have bestilt den accepterede version, og dens første betaling skal være gennemført og ikke refunderet eller bestridt. Ingen beslutning er registreret."}}</p>{{end}}
+{{else}}<p>{{$.Words "New approvals are unavailable. Existing decisions can still be revoked." "Nye godkendelser er ikke tilgængelige. Eksisterende beslutninger kan stadig tilbagekaldes."}}</p>{{end}}</section>
+<section class="project-pane" aria-labelledby="work-history" data-first="{{if .HistoryPage}}yes{{end}}">
+<h2 id="work-history" tabindex="-1">{{.Words "Decision history" "Beslutningshistorik"}}</h2>
+{{range .Work.History}}{{if .ByShare}}<article class="work-history-item"><h3><code>{{.ID}}</code></h3>
+<p>{{$.Words "Shared proposal with no approval deadline" "Delt tilbud uden frist"}} · Version {{.Version}}</p>
+<p>{{.Decided.UTC.Format `2006-01-02 15:04:05`}} UTC{{if .Ended}} — {{.Ended.UTC.Format `2006-01-02 15:04:05`}} UTC
+{{if eq .Terminal `revoked`}}{{$.Words "Revoked" "Tilbagekaldt"}}{{else}}{{$.Words "Superseded" "Erstattet"}}{{end}}{{end}}</p>
+</article>{{continue}}{{end}}
+<article class="work-history-item"><h3><code>{{.ID}}</code></h3>
+<p>{{if eq .Terminal `revoked`}}{{$.Words "Revoked" "Tilbagekaldt"}}{{else if eq .Terminal `superseded`}}{{$.Words "Superseded" "Erstattet"}}{{else}}{{$.Words "Recorded decision — not a fresh validity assessment" "Registreret beslutning — ikke en ny gyldighedsvurdering"}}{{end}}</p>
+<p>Version {{.Version}} — {{if .Invoice}}{{$.Words "invoice" "faktura"}} {{.Invoice}}{{else if .Internal}}{{$.Words "internal funding" "intern finansiering"}}{{else}}{{$.Words "funding" "finansiering"}} {{.Period}}{{end}}</p>
+<p>{{template "work-time" .Decided}} — {{template "work-time" .Expires}}</p>{{if .Ended}}<p>{{$.Words "Ended (UTC)" "Afsluttet (UTC)"}}: {{template "work-time" .Ended}}</p>{{end}}</article>{{else}}<p>{{$.Words "No recorded decisions." "Ingen registrerede beslutninger."}}</p>{{end}}
+{{if .Next}}<a class="button" href="{{.Next}}" rel="next">{{$.Words "Older decisions" "Ældre beslutninger"}}</a>{{end}}
+</section>
+</div>
+{{if $start}}<a class="back" href="{{.Base}}?lang={{.Lang}}">{{.Words "Back to request" "Tilbage til forespørgslen"}}</a>{{end}}
+{{if or .HistoryPage .ReviewFunding}}<a class="back" href="{{.Path}}?lang={{.Lang}}">{{.Words "Current decision" "Aktuel beslutning"}}</a>{{end}}
+</div></main>{{template "portal-footer" .}}
+{{define "open-funding"}}<a class="button" href="{{if .Work.Candidate}}#work-review{{else}}{{.Path}}?review=funding&amp;lang={{.Lang}}{{end}}">{{.Words "Review the agreement and its payment" "Gennemgå aftalen og dens betaling"}}</a>{{end}}
+{{define "work-time"}}<time datetime="{{.UTC.Format `2006-01-02T15:04:05.999999Z`}}">{{.UTC.Format `2006-01-02 15:04:05`}} UTC</time>{{end}}

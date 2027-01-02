@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/devantler-tech/business-site/server/internal/delivery"
 )
 
 // agentViewTextFields lists every field an agent view's page models can render
@@ -160,6 +162,18 @@ func TestMachineViewFailsClosedOnUnknownText(t *testing.T) {
 	}
 	if _, err := redactAgentModel(nil); err == nil {
 		t.Fatal("a missing page model rendered for an agent")
+	}
+}
+
+func TestMachineViewRefusesSubmittedDeliveryApproval(t *testing.T) {
+	candidate := &workCandidate{Input: workApprovalInput{Key: "fixture-approval"}}
+	page := workPageData{Work: workReviewData{Candidate: candidate}}
+	if _, err := redactAgentModel(page); err != nil {
+		t.Fatalf("a read-only work approval candidate was refused: %v", err)
+	}
+	candidate.Input.delivery = &delivery.Approval{SummaryEN: agentFixtureText}
+	if view, err := redactAgentModel(page); view != nil || err != errAgentRedaction {
+		t.Fatal("a submitted delivery approval passed redaction")
 	}
 }
 

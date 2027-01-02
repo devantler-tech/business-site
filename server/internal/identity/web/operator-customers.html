@@ -1,4 +1,4 @@
-<!doctype html>{{/* cspell:words hverken loginkontoen */}}
+<!doctype html>{{/* cspell:words hverken loginkontoen ellers automatisk */}}
 {{define "operator-customer-accounts"}}
   {{if .DirectoryUnavailable}}
   <section class="operator-panel">
@@ -49,14 +49,18 @@
   {{end}}
 {{end}}
 
-{{/* cspell:words hentes logintjenesten slettet overskredet medarbejder kundes tjek rolle blive */}}
+{{/* cspell:words hentes logintjenesten slettet overskredet medarbejder kundes tjek rolle blive kunders advarsel planlagt fristen nået advarslen */}}
 {{define "accounts-to-delete"}}
   <section class="operator-panel" aria-labelledby="accounts-to-delete">
     <h2 id="accounts-to-delete">{{if eq .Lang "da"}}Loginkonti, der skal slettes{{else}}Sign-in accounts to delete{{end}}</h2>
     {{if .ToDeleteUnavailable}}
     <p role="status">{{if eq .Lang "da"}}Listen kunne ikke hentes. Genindlæs siden.{{else}}The list could not be loaded. Reload the page.{{end}}</p>
     {{else if .ToDelete}}
-    <p>{{if eq .Lang "da"}}Ingen bruger disse konti længere. Slet hver konto i logintjenesten senest på dens sidste dag. Den forsvinder fra listen, når den er slettet. Portalen kan ikke se roller i logintjenesten: Har en konto en rolle dér, tilhører den en medarbejder og skal blive.{{else}}Nobody uses these accounts any more. Delete each one in the sign-in service by its last day. It leaves the list once it is deleted. The portal cannot see roles in the sign-in service: an account with a role there belongs to staff and has to stay.{{end}}</p>
+    {{if .AutomaticExpiry}}
+    <p>{{if eq .Lang "da"}}Portalen sletter tidligere kunders konti efter en advarsel på mail. Tjek konti uden en planlagt dato, når fristen er nået. Lad konti med roller i logintjenesten blive.{{else}}The portal deletes former customers’ accounts after an email warning. Check accounts without a scheduled date when they reach their last day. Keep accounts with roles in the sign-in service.{{end}}</p>
+    {{else}}
+    <p>{{if eq .Lang "da"}}Ingen bruger disse konti længere. Vent til den planlagte dato, hvis der er en. Slet ellers kontoen i logintjenesten senest på dens sidste dag. Den forsvinder fra listen, når den er slettet. Portalen kan ikke se roller i logintjenesten: Har en konto en rolle dér, tilhører den en medarbejder og skal blive.{{else}}Nobody uses these accounts any more. Wait until the scheduled deletion date if shown. Otherwise delete the account in the sign-in service by its last day. It leaves the list once it is deleted. The portal cannot see roles in the sign-in service: an account with a role there belongs to staff and has to stay.{{end}}</p>
+    {{end}}
     <ul class="operator-workspace-index" role="list">
       {{range .ToDelete}}
       <li>
@@ -64,9 +68,14 @@
           {{template "operator-person" .}}
           <span class="operator-workspace-counts">
             {{if .Unfinished}}<span>{{if eq $.Lang "da"}}Bad selv om kontoen, men blev aldrig færdig{{else}}Signed up, but never finished{{end}}</span>{{end}}
+            {{if .ScheduledOn}}
+            <span>{{if eq $.Lang "da"}}Planlagt sletning{{else}}Scheduled deletion{{end}} <time datetime="{{.ScheduledOn.Format `2006-01-02`}}">{{.ScheduledOn.Format `2006-01-02`}}</time></span>
+            {{else}}
+            {{if .WarningUnconfirmed}}<span class="operator-status">{{if eq $.Lang "da"}}Tjek om advarslen er sendt{{else}}Check warning delivery{{end}}</span>{{end}}
             {{if .Overdue}}<span class="operator-status">{{if eq $.Lang "da"}}Overskredet{{else}}Overdue{{end}}</span>{{end}}
             {{if .DeleteBy}}<span>{{if eq $.Lang "da"}}Sidste dag{{else}}Last day{{end}} <time datetime="{{.DeletionDate}}">{{.DeletionDate}}</time></span>
             {{else}}<span>{{if eq $.Lang "da"}}Ingen dato. Tjek først, at kontoen er en kundes.{{else}}No date. First check that it is a customer's.{{end}}</span>{{end}}
+            {{end}}
           </span>
           <span class="operator-workspace-chevron" aria-hidden="true">›</span>
         </a>
@@ -90,12 +99,16 @@
       {{range .PendingDeletions}}
       <li class="operator-access-row">
         <div>{{if eq $.Lang "da"}}Anmodet{{else}}Requested{{end}} <time datetime="{{.RequestedAt.Format `2006-01-02T15:04:05Z07:00`}}">{{.RequestedAt.Format `2006-01-02 15:04:05`}}</time></div>
+        {{if .Automatic}}
+        <span>{{if eq $.Lang "da"}}Automatisk sletning. Tjek den bekræftede mailadresse.{{else}}Automatic deletion. Check the verified email address.{{end}}</span>
+        {{else}}
         <form method="post" action="{{root}}/operator/api/customers/delete-account?lang={{$.Lang}}">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           <input type="hidden" name="subject" value="{{.Subject}}">
           <input type="hidden" name="confirm" value="RETRY">
           <button type="submit" class="operator-secondary">{{if eq $.Lang "da"}}Prøv sletningen igen{{else}}Retry deletion{{end}}</button>
         </form>
+        {{end}}
       </li>
       {{end}}
     </ul>
@@ -151,8 +164,15 @@
     {{end}}
     <div class="operator-actions">
       <a href="{{root}}/operator/invitations/new?lang={{.Lang}}">{{if eq .Lang "da"}}Inviter til et arbejdsområde{{else}}Invite to a workspace{{end}}</a>
-      {{if .DeleteURL}}<a href="{{.DeleteURL}}" class="operator-danger-link">{{template "customer-delete-label" .Lang}}</a>{{end}}
+      {{if .DeleteURL}}<a href="{{.DeleteURL}}" class="operator-danger-link" data-customer-account-delete>{{template "customer-delete-label" .Lang}}</a>{{end}}
     </div>
+    {{if .DeleteURL}}
+    <dialog hidden id="customer-account-delete-dialog" class="operator-panel operator-workspace-dialog" aria-labelledby="customer-account-delete-title">
+      <h2 id="customer-account-delete-title">{{template "customer-delete-label" .Lang}}</h2>
+      {{template "operator-person" .Account}}
+      {{template "customer-delete-confirmation" .}}
+    </dialog>
+    {{end}}
     {{end}}
   </section>
   {{if .ReviewPreferencesAvailable}}
@@ -185,11 +205,15 @@
     <input type="hidden" name="subject" value="{{.Account.Subject}}">
     <div class="operator-field">
       <label for="confirm-account-deletion">{{if eq .Lang "da"}}Skriv DELETE for at bekræfte{{else}}Type DELETE to confirm{{end}}</label>
-      <input id="confirm-account-deletion" name="confirm" type="text" autocomplete="off" required maxlength="6">
+      <input id="confirm-account-deletion" name="confirm" type="text" autocomplete="off" required maxlength="6" data-match="DELETE">
     </div>
     <div class="operator-actions">
       <button type="submit" class="operator-danger-button">{{template "customer-delete-label" .Lang}}</button>
-      <a href="{{.BackURL}}">{{if eq .Lang "da"}}Annuller{{else}}Cancel{{end}}</a>
+      {{if .ConfirmDeletion}}
+      <a href="{{.BackURL}}">{{.Words "Cancel" "Annuller"}}</a>
+      {{else}}
+      <button type="button" class="operator-secondary" data-customer-account-delete-cancel>{{.Words "Cancel" "Annuller"}}</button>
+      {{end}}
     </div>
   </form>
 {{end}}

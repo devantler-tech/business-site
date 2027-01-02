@@ -316,15 +316,26 @@ func (c *Client) ListContacts(ctx context.Context) ([]Contact, error) {
 	var all []Contact
 	for offset := 0; offset < 100000; {
 		var page struct {
-			Contacts   []Contact `json:"contacts"`
-			HasMore    bool      `json:"has_more"`
-			NextOffset int       `json:"next_offset"`
+			Contacts   json.RawMessage `json:"contacts"`
+			HasMore    *bool           `json:"has_more"`
+			NextOffset int             `json:"next_offset"`
 		}
 		if err := c.do(ctx, http.MethodGet, "/v1/contacts", url.Values{"limit": {"500"}, "offset": {strconv.Itoa(offset)}}, "", nil, &page); err != nil {
 			return nil, err
 		}
-		all = append(all, page.Contacts...)
-		if !page.HasMore || page.NextOffset <= offset {
+		// A missing collection must not look like a complete, empty one.
+		// The provider can explicitly return null for an empty list.
+		var contacts []Contact
+		if page.HasMore == nil || *page.HasMore && page.NextOffset <= offset || json.Unmarshal(page.Contacts, &contacts) != nil {
+			return nil, errors.New("numina: incomplete contact list")
+		}
+		for _, contact := range contacts {
+			if contact.ID == "" {
+				return nil, errors.New("numina: missing contact ID")
+			}
+		}
+		all = append(all, contacts...)
+		if !*page.HasMore {
 			return all, nil
 		}
 		offset = page.NextOffset
@@ -363,16 +374,25 @@ func (c *Client) ListInvoices(ctx context.Context, contactID, from, to string) (
 	var all []Invoice
 	for offset := 0; offset < 10000; {
 		var page struct {
-			Invoices   []Invoice `json:"invoices"`
-			HasMore    bool      `json:"has_more"`
-			NextOffset int       `json:"next_offset"`
+			Invoices   json.RawMessage `json:"invoices"`
+			HasMore    *bool           `json:"has_more"`
+			NextOffset int             `json:"next_offset"`
 		}
 		q := url.Values{"contact_id": {contactID}, "from_date": {from}, "to_date": {to}, "limit": {"500"}, "offset": {strconv.Itoa(offset)}}
 		if err := c.do(ctx, http.MethodGet, "/v1/invoices", q, "", nil, &page); err != nil {
 			return nil, err
 		}
-		all = append(all, page.Invoices...)
-		if !page.HasMore || page.NextOffset <= offset {
+		var invoices []Invoice
+		if page.HasMore == nil || *page.HasMore && page.NextOffset <= offset || json.Unmarshal(page.Invoices, &invoices) != nil {
+			return nil, errors.New("numina: incomplete invoice list")
+		}
+		for _, invoice := range invoices {
+			if invoice.ID == "" {
+				return nil, errors.New("numina: missing invoice ID")
+			}
+		}
+		all = append(all, invoices...)
+		if !*page.HasMore {
 			return all, nil
 		}
 		offset = page.NextOffset

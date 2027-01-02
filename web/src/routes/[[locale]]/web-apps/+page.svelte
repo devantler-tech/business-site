@@ -1,6 +1,8 @@
 <script lang="ts">
   import OfferInquiry from "#lib/OfferInquiry.svelte";
-  import OfferPrice from "#lib/OfferPrice.svelte";
+  import OfferIntro from "#lib/OfferIntro.svelte";
+  import OfferLinks from "#lib/OfferLinks.svelte";
+  import OfferPricing from "#lib/OfferPricing.svelte";
   import Shell from "#lib/Shell.svelte";
   import "#lib/offer-page.css";
   import type { PageProps } from "./$types";
@@ -10,29 +12,19 @@
 
 <Shell locale={data.locale} title={data.offer.title} description={data.offer.description} page="web-apps">
   <main id="main" tabindex="-1" class="container offer-page">
-    <h1>{data.offer.title}</h1>
-    <p>{data.offer.intro}</p>
-    <p class="actions">
-      <a class="inquiry" href={data.inquiry.href}>{data.offer.inquiryLabel}</a>
-      {#if data.demoHref}<a href={data.demoHref}>{data.offer.demoLabel}</a>{/if}
-    </p>
-    <section aria-labelledby="pricing-title" data-web-app-price>
-      <h2 id="pricing-title">{data.offer.priceTitle}</h2>
-      <p>{data.offer.priceIntro}</p>
-      <OfferPrice price={data.price} />
-      <h3>{data.offer.scopeTitle}</h3>
-      <ul>{#each data.includes as item}<li>{item}</li>{/each}</ul>
-      <p>{data.boundary}</p>
-      <p><a href={data.pricingHref}>{data.offer.priceLink}</a></p>
-    </section>
+    <OfferIntro offer={data.offer} inquiryHref={data.inquiry.href} locale={data.locale} service="web-apps" structuredData={data.structuredData} more={data.demoHref ? { href: data.demoHref, label: data.offer.demoLabel } : null} />
+    <OfferPricing
+      title={data.offer.priceTitle} intro={data.offer.priceIntro} price={data.price}
+      includesTitle={data.offer.scopeTitle} includes={data.includes} boundary={data.boundary}
+      compare={{ href: data.pricingHref, label: data.offer.priceLink }} answers={data.answers}
+    />
     <section aria-labelledby="examples-title">
       <h2 id="examples-title">{data.offer.examplesTitle}</h2>
       <ul>{#each data.offer.examples as example}<li><b>{example.title}.</b> {example.text}</li>{/each}</ul>
-      {#if data.demoHref}
-        <p>{data.offer.demoText}</p>
-        <p><a href={data.demoHref}>{data.offer.demoLabel}</a></p>
-      {/if}
-      {#if data.guide}<p><a href={data.guide.href}>{data.guide.title}</a></p>{/if}
+      <OfferLinks
+        guides={data.guides}
+        example={data.demoHref ? { href: data.demoHref, title: data.offer.demoLabel, text: data.offer.demoText } : null}
+      />
     </section>
     <OfferInquiry inquiry={data.inquiry} />
   </main>

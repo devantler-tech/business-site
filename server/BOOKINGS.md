@@ -233,16 +233,14 @@ and refusal when either share is revoked. Confirm a slot stays closed after
 a new conflict appears and an unaffected check can write and cancel a
 test booking in Stalwart. Keep self-booking disabled until the checks pass.
 
-The operator's client preview uses the same slot picker. Its fictional calendar confirms
-the appointment in the same transaction as the reservation, in the separate preview store.
-
 The internal paid appointment order binds the original client, accepted fixed quote and exact held
 revision. Its English or Danish agreement email includes the requested interval and the quoted
 appointment terms. Confirmation requires the current acceptance, full settled funding, sender
 acceptance of that agreement and a fresh calendar check. A committed appointment still counts
 toward capacity after the provisional hold expires. A refund or dispute blocks another confirmation
-attempt. The paid appointment flag defaults off. The customer journey, provider reconciliation and
-recovery for an expired hold with a payment remain part of the activation work.
+attempt. The paid appointment flag defaults off. While it is on, the calendar worker also reconciles
+confirmed consultations. The customer journey and recovery for an expired hold with a payment remain
+part of the activation work.
 
 ## Customer appointment history
 

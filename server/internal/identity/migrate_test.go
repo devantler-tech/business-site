@@ -805,17 +805,244 @@ func rewindInvoiceMailFixture(t *testing.T, owner *pgxpool.Pool) {
  DELETE FROM portal_schema_version WHERE version=108;`)
 }
 
+func rewindContentInventoryFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindHostedDomainsFixture(t, owner)
+	fixtureExec(t, owner, `ALTER TABLE public.portal_news_sites DROP COLUMN other_days;
+ DROP TABLE public.portal_website_photos;
+ DROP TABLE public.portal_website_materials_completions;
+ DROP TRIGGER portal_remove_withdrawn_website_materials ON public.portal_order_withdrawals;
+ DROP FUNCTION public.portal_remove_withdrawn_website_materials();
+ DROP TABLE public.portal_website_materials;
+ DROP TABLE public.portal_code_mails;
+ DROP TABLE public.portal_code_snapshots;
+ DROP FUNCTION public.portal_operator_project_content_inventory(text,text,text,text,uuid);
+ DROP TABLE public.portal_project_content_inventory;
+ DELETE FROM portal_schema_version WHERE version IN (145,146,147,148,149,150,151,152);`+priorOperatorMailConstraint())
+}
+
+func rewindHostedDomainStatesFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, `ALTER TABLE public.portal_progress_mails DROP CONSTRAINT portal_progress_mails_kind_check;
+ ALTER TABLE public.portal_progress_mails ADD CONSTRAINT portal_progress_mails_event_check CHECK (event>=0),
+  ADD CONSTRAINT portal_progress_mails_kind_check CHECK (kind IN ('awaiting-input','ready-for-review','complete','partial')),
+  ADD CONSTRAINT portal_progress_mails_check CHECK ((event=0)=(kind IN ('complete','partial')));
+ ALTER TABLE public.portal_hosted_domains DROP COLUMN revision;
+ DELETE FROM portal_schema_version WHERE version=163;
+ ALTER TABLE public.portal_hosted_domains DROP COLUMN checked_at,DROP COLUMN state,DROP COLUMN www_state;
+ DELETE FROM portal_schema_version WHERE version=162;`)
+}
+
+func rewindAgentActivityFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindSuggestionsFixture(t, owner)
+	rewindArchives(t, owner)
+	rewindHostedDomainStatesFixture(t, owner)
+	fixtureExec(t, owner, paceLeaseRoutine(workStops, "portal_work_item_open")+
+		`DROP FUNCTION `+agentCalls+`,public.portal_work_paused(text,text),public.portal_work_pause_scopes(text,text);
+ DROP TABLE public.portal_work_pauses,public.portal_agent_mails;
+ ALTER TABLE public.portal_operator_mails DROP COLUMN batch_day;
+ DELETE FROM portal_schema_version WHERE version IN (160,161);`)
+}
+
+func rewindHostedDomainsFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindAgentActivityFixture(t, owner)
+	fixtureExec(t, owner, `DROP TABLE public.portal_card_checkout_preparations;
+ DELETE FROM portal_schema_version WHERE version=159;`)
+	fixtureExec(t, owner, paceLeaseRoutine(workStops, "portal_work_stops")+
+		paceLeaseRoutine(buildRequestReviewSchema(), "portal_release_work_checked")+`DROP FUNCTION `+questionCalls+","+questionRelease+`;
+ DROP TABLE public.portal_work_replies,public.portal_question_reviews,public.portal_question_drafts;
+ DELETE FROM portal_schema_version WHERE version=158;`)
+	fixtureExec(t, owner, reviewAnswerSchema()+`DROP FUNCTION `+deliveryCalls+","+deliveryEventWriter+`;
+ ALTER TABLE public.portal_work_events DROP COLUMN release_transaction;
+ DROP TABLE public.portal_delivery_answers,public.portal_delivery_checks,public.portal_work_notices;
+ DELETE FROM portal_schema_version WHERE version=157;`)
+	rewindRequestReviewFixture(t, owner)
+	rewindProjectApprovalFixture(t, owner)
+	fixtureExec(t, owner, `DROP FUNCTION public.portal_refresh_application_details(text,text,text,uuid,text,text,text,text,text,text,text,text);
+ DROP TABLE public.portal_application_details;
+ DROP TABLE public.portal_hosted_domains;
+ DELETE FROM portal_schema_version WHERE version IN (153,154);`)
+}
+
+func rewindNewsShownFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindContentInventoryFixture(t, owner)
+	fixtureExec(t, owner, `DROP TABLE public.portal_hosted_websites;
+ ALTER TABLE public.portal_news_sites DROP COLUMN website,DROP COLUMN shown_at,DROP COLUMN weekly_hours,DROP COLUMN hours_revision;
+ DELETE FROM portal_schema_version WHERE version IN (141,142,143,144);`)
+}
+
+func rewindProjectCollectionFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindNewsShownFixture(t, owner)
+	fixtureExec(t, owner, `DROP FUNCTION public.portal_project_collection(text,text,text,text,uuid,boolean);
+ ALTER TABLE public.portal_code_downloads DROP COLUMN work_revisions,DROP COLUMN work_omitted;
+ DELETE FROM portal_schema_version WHERE version=140;`)
+}
+
+func rewindEarlierOrderEndsFixture(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	rewindProjectCollectionFixture(t, owner)
+	_, actor, found := strings.Cut(requestCancellationsSchema, "ADD CONSTRAINT portal_request_closure_actor")
+	actor, _, ended := strings.Cut(actor, ";")
+	if !found || !ended {
+		t.Fatal("could not find the v60 closure check")
+	}
+	fixtureExec(t, owner, `DELETE FROM portal_request_closures WHERE ended_project_order IS NOT NULL;
+ ALTER TABLE portal_request_closures DROP COLUMN ended_project_order;
+ ALTER TABLE portal_requests DROP CONSTRAINT portal_feature_order;
+ DELETE FROM portal_schema_version WHERE version=139;
+ ALTER TABLE portal_request_closures ADD CONSTRAINT portal_request_closure_actor`+actor)
+	fixtureExec(t, owner, buildPaceEarlyStartFunding()+paceLeaseRoutine(paceLeaseAuthoritySchema, "portal_pace_work_authority"))
+	fixtureExec(t, owner, endingEmailsSchema+`
+ DROP TABLE public.portal_earlier_card_cancellations,public.portal_earlier_order_ends;
+ ALTER TABLE public.portal_order_ends DROP CONSTRAINT portal_order_end_original;
+ DELETE FROM portal_schema_version WHERE version=138;`)
+}
+
 func rewindPaceReleasesFixture(t *testing.T, owner *pgxpool.Pool) {
 	t.Helper()
+	rewindEarlierOrderEndsFixture(t, owner)
 	restoreFixtureFunction(t, owner, paceQueueCandidateFactsSchema, "public.portal_pace_work_candidate")
 	fixtureExec(t, owner, "ALTER FUNCTION "+pacePricingFunction+" ROWS 1000")
 	fixtureExec(t, owner, "DROP FUNCTION "+operatorWaitTimingFunction+"; DROP FUNCTION "+paceReleaseFunctions+`,public.portal_pace_released_at(text,text),public.portal_pace_hosting_clear(text,text),public.portal_request_text_revision(text,text);
- DROP TABLE public.portal_news_posts; DROP TABLE public.portal_news_sites; DROP TABLE public.portal_project_progress_answers; DROP TABLE public.portal_asked_kinds; DROP TABLE public.portal_project_progress_notes; DROP FUNCTION public.portal_project_code(text,text,text,text,uuid); DROP TABLE public.portal_code_downloads; DROP TABLE public.portal_feedback_follow_ups; DROP TABLE public.portal_progress_mails; DROP TABLE public.portal_hosting_notice_follow_ups; DROP TABLE public.portal_returned_emails;
+ DROP TABLE public.portal_card_refund_observations; DROP TABLE public.portal_news_posts; DROP TABLE public.portal_news_sites; DROP TABLE public.portal_project_progress_answers; DROP TABLE public.portal_asked_kinds; DROP TABLE public.portal_project_progress_notes; DROP FUNCTION public.portal_project_code(text,text,text,text,uuid); DROP TABLE public.portal_code_downloads; DROP TABLE public.portal_feedback_follow_ups; DROP TABLE public.portal_progress_mails; DROP TABLE public.portal_hosting_notice_follow_ups; DROP TABLE public.portal_returned_emails;
  DROP TABLE public.portal_pace_releases; DROP TABLE public.portal_operator_mails; DROP TABLE public.portal_sign_up_requests;
  ALTER TABLE public.portal_card_checkouts DROP COLUMN subscription_ended_at;
  ALTER TABLE public.portal_requests DROP COLUMN started_by_operator;
  ALTER TABLE public.portal_workspace_settings DROP COLUMN signed_up_at;
- DELETE FROM portal_schema_version WHERE version IN (113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136);`)
+ DELETE FROM portal_schema_version WHERE version IN (113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137);`)
+}
+
+func TestHostedWebsiteSchemaBindsTheProjectAndCheck(t *testing.T) {
+	b := newBrowserFixture(t)
+	seedTriageRequest(t, b, proposalRequestID, "Fictional website", time.Now())
+	const insert = `INSERT INTO portal_hosted_websites(request_id,client_id,address) VALUES($1,$2,$3)`
+	const address = "https://fictional.example.invalid"
+	_, err := b.pool.Exec(t.Context(), insert, proposalRequestID, "another-client", address)
+	refused(t, "23503", "another workspace's website", err)
+	_, err = b.pool.Exec(t.Context(), insert, proposalRequestID, "private-client-key", "http://fictional.example.invalid")
+	refused(t, "23514", "plain HTTP", err)
+	fixtureExec(t, b.pool, insert, proposalRequestID, "private-client-key", address)
+	for _, invalid := range []string{
+		`UPDATE portal_hosted_websites SET result='answered'`,
+		`UPDATE portal_hosted_websites SET result='failed',checked_at=now()`,
+		`UPDATE portal_hosted_websites SET down=true,incident=1`,
+		`INSERT INTO portal_operator_mails(kind,request_id) SELECT 'website-down',request_id FROM portal_hosted_websites`,
+	} {
+		_, err = b.pool.Exec(t.Context(), invalid)
+		refused(t, "23514", invalid, err)
+	}
+}
+
+// cspell:words bcher bücher
+func TestHostedDomainMigrationBindsOneCanonicalDomainToTheProject(t *testing.T) {
+	b := newBrowserFixture(t)
+	ctx, owner := t.Context(), migrationDB(t)
+	rewindHostedDomainsFixture(t, owner)
+	seedTriageRequest(t, b, proposalRequestID, "Fictional website", time.Now())
+	const client = "private-client-key"
+	fixtureExec(t, b.pool, `INSERT INTO portal_hosted_websites(request_id,client_id,address)
+ VALUES($1,$2,'https://fictional.example.invalid')`, proposalRequestID, client)
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 152)
+	var untouched bool
+	if err := b.pool.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM portal_hosted_domains)
+ AND EXISTS(SELECT 1 FROM portal_hosted_websites WHERE request_id=$1 AND client_id=$2
+   AND address='https://fictional.example.invalid')`, proposalRequestID, client).Scan(&untouched); err != nil || !untouched {
+		t.Fatal("the migration changed the existing website record or filled in a domain", err)
+	}
+
+	const insert = `INSERT INTO portal_hosted_domains(request_id,client_id,domain) VALUES($1,$2,$3)`
+	const domain = "xn--bcher-kva.example.invalid"
+	_, err := b.pool.Exec(ctx, insert, proposalRequestID, "another-client", domain)
+	refused(t, "23503", "another workspace's domain", err)
+	maxDomain := strings.Repeat(strings.Repeat("a", 63)+".", 3) + strings.Repeat("b", 61)
+	for _, invalid := range []string{
+		"", "invalid", "Example.invalid", "bücher.invalid", "example.invalid.", "example..invalid",
+		"-example.invalid", "example-.invalid", "example_site.invalid", "https://example.invalid", "www.example.invalid", "127.0.0.1",
+		"example.invalid:443", "example.invalid/path", "example.invalid\n", strings.Repeat("a", 64) + ".invalid",
+		maxDomain + "b",
+	} {
+		_, err := b.pool.Exec(ctx, insert, proposalRequestID, client, invalid)
+		refused(t, "23514", invalid, err)
+	}
+	fixtureExec(t, b.pool, insert, proposalRequestID, client, domain)
+	_, err = b.pool.Exec(ctx, insert, proposalRequestID, client, "replacement.example.invalid")
+	refused(t, "23505", "a second domain on the project", err)
+	fixtureExec(t, b.pool, `UPDATE portal_hosted_domains SET domain=$1 WHERE request_id=$2`, maxDomain, proposalRequestID)
+	var saved string
+	if err := b.pool.QueryRow(ctx, `SELECT domain FROM portal_hosted_domains WHERE request_id=$1`, proposalRequestID).Scan(&saved); err != nil || saved != maxDomain {
+		t.Fatal("the runtime did not save a domain at the hostname length limit", err)
+	}
+}
+
+func TestEarlierOrderEndMigrationKeepsTheOriginalAndBindsTheSubscription(t *testing.T) {
+	b, _ := subscribedCardOrderWith(t, 0)
+	ctx, owner, order := t.Context(), migrationDB(t), orderID(t, b)
+	rewindEarlierOrderEndsFixture(t, owner)
+	fixtureExec(t, b.pool, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ VALUES($1,'2027-12-01','operator','https://fixture.invalid','operator')`, order)
+	fixtureExec(t, b.pool, `INSERT INTO portal_card_cancellations(subscription_id,order_id,cancel_at)
+ VALUES('sub_1',$1,'2028-01-01T00:00:00Z')`, order)
+	applyFixtureMigrationsWithRuntimeGrants(t, owner, b.pool, 137)
+	if err := CheckRuntimeRole(ctx, b.pool); err != nil {
+		t.Fatal(err)
+	}
+	const earlier = `INSERT INTO portal_earlier_order_ends
+ (order_id,original_source,original_last_month,last_month,client_issuer,client_subject,client_confirmation)
+ VALUES($1,$2,$3::text::date,$4::text::date,'https://fixture.invalid','client',$5)`
+	const receipt = `INSERT INTO portal_earlier_card_cancellations(subscription_id,order_id,cancel_at)
+ VALUES($2,$1,'2027-03-01T00:00:00Z')`
+	refuse := func(code, query string, args ...any) {
+		t.Helper()
+		_, err := b.pool.Exec(ctx, query, args...)
+		var failure *pgconn.PgError
+		if !errors.As(err, &failure) || failure.Code != code {
+			t.Fatalf("wanted PostgreSQL error %s, got %v", code, err)
+		}
+	}
+	refuse("23503", receipt, order, "sub_1")
+	refuse("23514", earlier, order, "client", "2027-12-01", "2027-02-01", "Agreed")
+	refuse("23503", earlier, order, "operator", "2027-11-01", "2027-02-01", "Agreed")
+	for _, invalid := range []string{"2027-12-01", "2028-01-01", "2027-02-02"} {
+		refuse("23514", earlier, order, "operator", "2027-12-01", invalid, "Agreed")
+	}
+	refuse("23514", earlier, order, "operator", "2027-12-01", "2027-02-01", "")
+	fixtureExec(t, b.pool, earlier, order, "operator", "2027-12-01", "2027-02-01", "Agreed")
+	refuse("23505", earlier, order, "operator", "2027-12-01", "2027-01-01", "Agreed")
+	refuse("23503", receipt, order, "sub_unknown")
+	fixtureExec(t, b.pool, receipt, order, "sub_1")
+	refuse("23505", receipt, order, "sub_1")
+	var intact bool
+	if err := b.pool.QueryRow(ctx, `SELECT e.source='operator' AND e.last_month='2027-12-01'
+ AND x.cancel_at='2028-01-01T00:00:00Z' AND c.last_month='2027-02-01' AND r.cancel_at='2027-03-01T00:00:00Z'
+ FROM portal_order_ends e JOIN portal_card_cancellations x USING(order_id)
+ JOIN portal_earlier_order_ends c USING(order_id)
+ JOIN portal_earlier_card_cancellations r USING(order_id,subscription_id)
+ WHERE e.order_id=$1`, order).Scan(&intact); err != nil || !intact {
+		t.Fatal("the customer end did not preserve the operator end and both Stripe confirmations", err)
+	}
+}
+
+func TestEarlierOrderEndStopsPaceFundingAfterTheCustomersLastMonth(t *testing.T) {
+	q := newPaceQueueFixture(t)
+	const workspace = "earlier-end-workspace"
+	order := q.paceCustomer(t, workspace, "slow", 50_000)
+	now := time.Now()
+	feature := q.feature(t, order, now.Add(-time.Hour))
+	last := currentMonth(now)
+	next := last.AddDate(0, 1, 0)
+	fixtureExec(t, q.pool, `INSERT INTO portal_order_ends(order_id,last_month,source,operator_issuer,operator_subject)
+ VALUES($1,$2,'operator','https://fixture.invalid','operator')`, order, next)
+	// With the original end, this month's settlement also covers the renewal grace period.
+	assertPaceFunding(t, q.browserFixture, feature, workspace, next, "slow", monthPeriod(last))
+	fixtureExec(t, q.pool, `INSERT INTO portal_earlier_order_ends
+ (order_id,original_last_month,last_month,client_issuer,client_subject,client_confirmation)
+ VALUES($1,$2,$3,'https://fixture.invalid','client','Agreed')`, order, next, last)
+	assertPaceFunding(t, q.browserFixture, feature, workspace, now, "slow", monthPeriod(last))
+	assertPaceFunding(t, q.browserFixture, feature, workspace, next, "", "")
 }
 
 func TestMigrationKeepsExistingFeaturesWaitingForReview(t *testing.T) {
@@ -952,6 +1179,12 @@ func rewindToCompanyStripeFixture(t *testing.T, owner *pgxpool.Pool) {
 	rewindPaceAgreementsFixture(t, owner)
 	fixtureExec(t, owner, `DROP FUNCTION `+paceReviewFunctions+`,`+projectHandoffReadyAtFunction+`;
  DELETE FROM portal_schema_version WHERE version IN (94,95);`)
+}
+
+func rewindInvoiceMailPDFRetries(t *testing.T, owner *pgxpool.Pool) {
+	t.Helper()
+	fixtureExec(t, owner, `ALTER TABLE public.portal_invoice_mails DROP COLUMN pdf_failed_attempts`)
+	fixtureExec(t, owner, `DELETE FROM portal_schema_version WHERE version=183 AND checksum=$1`, migrationChecksum(invoiceMailPDFRetriesSchema))
 }
 
 func applyFixtureMigrationsWithRuntimeGrants(t *testing.T, owner, runtime *pgxpool.Pool, priorVersion int) {
@@ -1327,11 +1560,10 @@ func TestRequestPreferencesMigrationPreservesExistingRequests(t *testing.T) {
 	if err := CheckSchemaCurrent(t.Context(), b.pool); err == nil {
 		t.Fatal("the current runtime admitted a store without request preferences")
 	}
-	if err := Migrate(t.Context(), owner); err != nil {
+	// As in production, the migration also gives the web role its grants on the new tables.
+	if err := MigrateWithRuntimeRole(t.Context(), owner, "portal_runtime"); err != nil {
 		t.Fatal(err)
 	}
-	// Production's migration gives the web role its grants on the new tables as well.
-	fixtureExec(t, owner, `GRANT SELECT,INSERT ON portal_request_revisions TO portal_runtime`)
 	status, _, rerun := b.request("POST", "/portal/requests", form, b.site.URL)
 	if status != 303 || rerun.Get("Location") != headers.Get("Location") {
 		t.Fatalf("existing request lost after migration: %d", status)

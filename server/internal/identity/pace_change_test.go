@@ -13,7 +13,7 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	f["addon"] = []string{"statistics:1:75"}
 	orderPace(t, b, f, "pace-slow")
 	completeFixtureOrder(t)
-	addonEnd := func(id string) string { return `name="addon" value="` + id + `"` }
+	addonEnd := func(id string) string { return `&amp;end=` + id + `"` }
 	if _, body, _ := b.request("GET", path+"?lang=en", nil, ""); !strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
 		t.Fatal("the receipt does not offer to end each add-on before Pace can be changed")
 	}
@@ -30,16 +30,16 @@ func TestHostedPaceChangeReview(t *testing.T) {
 	for _, purchases := range []bool{false, true} {
 		setPacePurchaseFixture(t, b, false, purchases)
 		endPace := `pace=pace-none#pace-review"`
-		if purchases {
-			endPace = `<option value="pace-none">`
-		}
 		_, body, _ := b.request("GET", path+"?lang=en", nil, "")
-		if !strings.Contains(body, endPace) || strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
+		if strings.Count(body, endPace) != 1 || strings.Contains(body, `<option value="pace-none">`) || strings.Contains(body, addonEnd("pace-slow")) || !strings.Contains(body, addonEnd("statistics")) {
 			t.Fatalf("with Pace purchases %v, the receipt must offer exactly one way to end Pace", purchases)
 		}
 	}
 	for _, lang := range []string{"en", "da"} {
 		review := receiptPaceReview(t, b, path, lang)
+		if !strings.Contains(review, `<details name="pace" id="change-plan">`) || !strings.Contains(review, `<details name="pace" open>`) {
+			t.Fatal("choosing a plan and confirming it must be separate steps")
+		}
 		for _, want := range []string{`name="pace"`, `value="pace-medium" selected>Medium Pace · ` + dkk(lang, 1500), "674 DKK", dkk(lang, 1674), `<time datetime="`, fixtureTermsDA} {
 			if !strings.Contains(review, want) {
 				t.Errorf("the %s Pace review is missing %q", lang, want)
@@ -132,7 +132,7 @@ func TestPaceChangeQuotePreservesRecordedMonthsAndOtherAddons(t *testing.T) {
 	}
 }
 
-func TestCardPaceQuoteAllowsTimeToApplyTheAgreedEnding(t *testing.T) {
+func TestCardPaceEndingKeepsTheNextRenewal(t *testing.T) {
 	renewal := time.Date(2027, 5, 1, 0, 0, 0, 0, time.UTC)
 	o := projectOrder{
 		Collection: "card", MonthlyMinor: 59900,
@@ -143,7 +143,8 @@ func TestCardPaceQuoteAllowsTimeToApplyTheAgreedEnding(t *testing.T) {
 		wantMonth         string
 	}{
 		{15 * time.Minute, "2027-05"},
-		{4 * time.Minute, "2027-06"},
+		{cardPaceConfirmationLeadTime, "2027-05"},
+		{4 * time.Minute, "2027-05"},
 	} {
 		quote := quotePaceChange(o, "website", renewal.Add(-tc.timeBeforeRenewal), []string{endPaceID}, false, true)
 		if !quote.Ending() || quote.Starts() != tc.wantMonth || quote.NewMinor != 9900 {
@@ -187,7 +188,7 @@ func TestPaceChangeTermStatesTheQuotedRule(t *testing.T) {
 		}
 		other := quote
 		other.EffectiveMonth = quote.EffectiveMonth.AddDate(0, 1, 0)
-		if quote.Fingerprint("o1", lang) == other.Fingerprint("o1", lang) {
+		if quote.Fingerprint("o1", lang, o.VAT) == other.Fingerprint("o1", lang, o.VAT) {
 			t.Errorf("%s: the review fingerprint ignores the start month", lang)
 		}
 	}

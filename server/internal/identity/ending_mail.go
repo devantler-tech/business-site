@@ -1,6 +1,6 @@
 package identity
 
-// cspell:words opsagt opsigelsen eventuelle findes stoppet Kortabonnementet beholde hurtigst muligt ydelser ydelserne månedlige beløb derefter tilvalget kortabonnement afsluttet trukket beholder leveret gælder
+// cspell:words ændringsønsker gået opsagt opsigelsen eventuelle findes stoppet Kortabonnementet beholde hurtigst muligt ydelser ydelserne månedlige beløb derefter tilvalget kortabonnement afsluttet trukket beholder leveret gælder
 
 import (
 	"context"
@@ -22,6 +22,9 @@ type endingMail struct {
 func (m endingMail) kind() string {
 	if m.addon != nil {
 		return "addon-end:" + m.addon.ID
+	}
+	if m.byClient && m.order.End != nil {
+		return "earlier-billing-end"
 	}
 	return "billing-end"
 }
@@ -52,6 +55,19 @@ func (m endingMail) lastPayment(now time.Time) string {
 	return "unknown"
 }
 
+func endingSubject(lang string, addon bool) string {
+	switch {
+	case addon && lang == "da":
+		return "Dit månedlige tilvalg stopper"
+	case addon:
+		return "Your monthly add-on is ending"
+	case lang == "da":
+		return "Dine månedlige ydelser stopper"
+	default:
+		return "Your monthly services are ending"
+	}
+}
+
 func (m endingMail) text(lang string, now time.Time) (subject, body string) {
 	o, danish := m.order, lang == "da"
 	gross, items := o.monthlyPricing(m.last.AddDate(0, 1, 0).Format("2006-01"))
@@ -70,20 +86,15 @@ func (m endingMail) text(lang string, now time.Time) (subject, body string) {
 		what, amount = m.addon.Title(lang), m.addon.TotalDKK()
 	}
 
-	subject, body = "Your monthly services are ending", fmt.Sprintf("We have recorded the end of %s on order %s.", what, o.ID)
+	subject = endingSubject(lang, m.addon != nil)
+	body = fmt.Sprintf("We have recorded the end of %s on order %s.", what, o.ID)
 	if m.byClient {
 		body = fmt.Sprintf("You have ended %s on order %s.", what, o.ID)
 	}
 	if danish {
-		subject, body = "Dine månedlige ydelser stopper", fmt.Sprintf("Vi har registreret opsigelsen af %s på ordre %s.", what, o.ID)
+		body = fmt.Sprintf("Vi har registreret opsigelsen af %s på ordre %s.", what, o.ID)
 		if m.byClient {
 			body = fmt.Sprintf("Du har opsagt %s på ordre %s.", what, o.ID)
-		}
-	}
-	if m.addon != nil {
-		subject = "Your monthly add-on is ending"
-		if danish {
-			subject = "Dit månedlige tilvalg stopper"
 		}
 	}
 	payment := m.lastPayment(now)
@@ -106,6 +117,8 @@ func (m endingMail) text(lang string, now time.Time) (subject, body string) {
 		body += fmt.Sprintf("\n\nThe last month you pay for is %s. After that, you no longer pay %s%s a month for it.", month, dkk(lang, amount), vat)
 	}
 	switch {
+	case m.addon == nil:
+		body += "\n\n" + featureEndNotice(lang)
 	case m.addon != nil && o.Collection == "internal" && danish:
 		body += "\n\nHosting og eventuelle øvrige tilvalg fortsætter."
 	case m.addon != nil && o.Collection == "internal":
@@ -116,20 +129,39 @@ func (m endingMail) text(lang string, now time.Time) (subject, body string) {
 		body += fmt.Sprintf("\n\nHosting and any other add-ons continue at %s%s a month.", dkk(lang, gross/100-amount), vat)
 	}
 	if danish {
-		body += "\n\nDu beholder leveret arbejde. Fakturaer og betalinger, der allerede findes, gælder fortsat."
+		body += "\n\nDu beholder det arbejde, du har betalt for. Fakturaer og betalinger, der allerede findes, gælder fortsat."
+		if m.addon == nil {
+			body += "\n\nNår din hosting ophører, har du mindst 30 dage til at skrive til os og få dit indhold, dine data og din kode udleveret gratis."
+			if o.Collection != "internal" {
+				body += "\n\nMå vi spørge om én ting? Hvad kunne vi have gjort bedre? Skriv gerne en linje til adressen herunder. Du behøver ikke svare."
+			}
+		}
 	} else {
-		body += "\n\nYou keep delivered work. Existing invoices and payments still apply."
+		body += "\n\nYou keep the work you have paid for. Existing invoices and payments still apply."
+		if m.addon == nil {
+			body += "\n\nWhen hosting ends, you have at least 30 days to write to us for a free copy of your content, data and code."
+			if o.Collection != "internal" {
+				body += "\n\nMay we ask one thing? What could we have done better? Please write a line to the address below. You don't have to answer."
+			}
+		}
 	}
 	return subject, body
+}
+
+func featureEndNotice(lang string) string {
+	if lang == "da" {
+		return "Når hostingen ophører, annullerer vi de ændringsønsker til projektet, som vi ikke er gået i gang med."
+	}
+	return "When hosting ends, we cancel feature requests for this project that we have not started."
 }
 
 // stripeEndText is for a subscription that Stripe ended, for example after failed
 // payments. It names no paid month, because the last one may be unpaid.
 func stripeEndText(order, lang string) (subject, body string) {
 	if lang == "da" {
-		return "Din månedlige kortbetaling er stoppet", fmt.Sprintf("Kortabonnementet på ordre %s er afsluttet. Der bliver ikke trukket flere månedlige beløb på dit kort.\n\nVil du beholde hosting og eventuelle månedlige tilvalg, eller er det en fejl, så skriv til os hurtigst muligt.", order)
+		return "Din månedlige kortbetaling er stoppet", fmt.Sprintf("Kortabonnementet på ordre %s er afsluttet. Der bliver ikke trukket flere månedlige beløb på dit kort.\n\nVil du beholde hosting og eventuelle månedlige tilvalg, eller er det en fejl, så skriv til os hurtigst muligt.", order) + "\n\n" + featureEndNotice(lang)
 	}
-	return "Your monthly card payment has stopped", fmt.Sprintf("The card subscription on order %s has ended. No more monthly amounts will be charged to your card.\n\nIf you want to keep hosting and any monthly add-ons, or if this is a mistake, please write to us as soon as you can.", order)
+	return "Your monthly card payment has stopped", fmt.Sprintf("The card subscription on order %s has ended. No more monthly amounts will be charged to your card.\n\nIf you want to keep hosting and any monthly add-ons, or if this is a mistake, please write to us as soon as you can.", order) + "\n\n" + featureEndNotice(lang)
 }
 
 // orderLanguage is the language the customer ordered in.

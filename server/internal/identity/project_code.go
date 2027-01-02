@@ -39,7 +39,7 @@ func (s *Foundation) LinkProjectCode(code ProjectCode) error {
 }
 
 func (s *Foundation) projectCodeReady(ctx context.Context) bool {
-	if s.projectCode() == nil || !s.projectProgressReady(ctx) {
+	if s.code == nil || !s.projectProgressReady(ctx) {
 		return false
 	}
 	on, err := s.flags.BooleanValue(ctx, "portal-project-code", false, openfeature.NewEvaluationContext("", nil))
@@ -63,66 +63,23 @@ func (s *Foundation) projectCodeOffered(ctx context.Context, p Principal, client
 
 // codeStillOwed reports that closing the workspace would take away code that one of its
 // members can collect and nobody has. The terms give at least 30 days for that: from the
-// delivery, or from the end of the hosting when that is later.
-func (s *Foundation) codeStillOwed(ctx context.Context, tx pgx.Tx, workspace string) (bool, error) {
-	if !s.projectCodeReady(ctx) {
-		return false, nil
+// delivery, or from the end of the hosting when that is later. Hosting that moved to a
+// new order for the same project ends with that order.
+func (s *Foundation) codeStillOwed(ctx context.Context, db queryRower, workspace string) (bool, error) {
+	downloads := s.projectCodeReady(ctx)
+	extended := downloads && s.collectionEnabled(ctx)
+	owed, err := collectionOwed(ctx, db, workspace, extended)
+	if err != nil || owed || !downloads || extended {
+		return owed, err
 	}
-	var owed bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM portal_project_handoffs h
- CROSS JOIN LATERAL (SELECT greatest(h.verified_at,(SELECT max((e.last_month+interval '1 month') AT TIME ZONE 'Europe/Copenhagen')
-   FROM portal_order_ends e JOIN portal_orders o ON o.id=e.order_id WHERE (o.request_id,o.client_id)=(h.request_id,h.client_id))) AS at) since
+	err = db.QueryRow(ctx, `WITH `+projectHosting+` SELECT EXISTS (SELECT 1 FROM portal_project_handoffs h
+ CROSS JOIN LATERAL (SELECT greatest(h.verified_at,(SELECT max(o.ends_at) FROM hosting o
+   WHERE (o.request_id,o.client_id)=(h.request_id,h.client_id))) AS at) since
  JOIN portal_memberships m ON m.client_id=h.client_id AND m.role='client' AND NOT m.revoked
  WHERE h.client_id=$1 AND since.at>now()-interval '30 days'
  AND public.portal_project_code(h.request_id,h.client_id,m.issuer,m.subject,m.incarnation) IS NOT NULL
  AND NOT EXISTS (SELECT 1 FROM portal_code_downloads d WHERE (d.request_id,d.client_id)=(h.request_id,h.client_id) AND d.downloaded_at>=since.at))`, workspace).Scan(&owed)
 	return owed, err
-}
-
-// projectCodeAuthority returns the repository when the customer may download it now.
-func (s *Foundation) projectCodeAuthority(ctx context.Context, p Principal, id string, check workResponseCheck) (string, error) {
-	return s.projectCodeStep(ctx, p, id, check, func(context.Context, pgx.Tx, string, string) error { return nil })
-}
-
-// recordCodeDownload checks the customer's access again after the export and records
-// the download, before anything is sent.
-func (s *Foundation) recordCodeDownload(ctx context.Context, p Principal, id, exported, revision string, check workResponseCheck) error {
-	_, err := s.projectCodeStep(ctx, p, id, check, func(ctx context.Context, tx pgx.Tx, client, repository string) error {
-		if repository != exported {
-			return pgx.ErrNoRows
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO portal_code_downloads(request_id,client_id,client_issuer,client_subject,repository,revision)
- VALUES($1,$2,$3,$4,$5,$6)`, id, client, p.issuer, p.subject, repository, revision); err != nil {
-			return errTriageStorage
-		}
-		return nil
-	})
-	return err
-}
-
-func (s *Foundation) projectCodeStep(ctx context.Context, p Principal, id string, check workResponseCheck, step func(context.Context, pgx.Tx, string, string) error) (string, error) {
-	tx, client, actor, err := s.beginClientServiceRequest(ctx, p, id, s.projectCodeReady)
-	if err != nil {
-		return "", err
-	}
-	defer rollbackProposalWrite(ctx, tx)
-	var repository string
-	var downloads int
-	if err := tx.QueryRow(ctx, `SELECT `+projectCodeRepository+`,
- (SELECT count(*) FROM portal_code_downloads WHERE request_id=$1 AND downloaded_at>clock_timestamp()-interval '24 hours')`,
-		id, client, actor.Issuer, actor.Subject, actor.Incarnation).Scan(&repository, &downloads); err != nil {
-		return "", errTriageStorage
-	}
-	if repository == "" {
-		return "", pgx.ErrNoRows
-	}
-	if downloads >= codeDownloadLimit {
-		return "", errCodeDownloadLimit
-	}
-	if err := step(ctx, tx, client, repository); err != nil {
-		return "", err
-	}
-	return repository, s.finishWorkResponse(ctx, p, tx, s.projectCodeReady, time.Time{}, client, check)
 }
 
 // downloadProjectCode sends the zip as the answer to the customer's own form, so there is
@@ -150,27 +107,28 @@ func (b *browser) downloadProjectCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var repository string
+	var selection codeSelection
 	if err := b.projectCodeAccess(r, session, func(ctx context.Context, p Principal, check workResponseCheck) (err error) {
-		repository, err = b.foundation.projectCodeAuthority(ctx, p, id, check)
+		selection, err = b.foundation.projectCodeStep(ctx, p, id, nil, check)
 		return err
 	}); err != nil {
 		b.projectCodeError(w, r, id, err)
 		return
 	}
-	archive, revision, err := b.foundation.projectCode().Export(r.Context(), repository)
+	archive, receipt, err := selection.pack(r.Context(), b.foundation.code)
 	if err != nil {
 		b.projectCodeProblem(w, r, id, http.StatusServiceUnavailable, "project-code-unavailable")
 		return
 	}
 	if err := b.projectCodeAccess(r, session, func(ctx context.Context, p Principal, check workResponseCheck) error {
-		return b.foundation.recordCodeDownload(ctx, p, id, repository, revision, check)
+		_, err := b.foundation.projectCodeStep(ctx, p, id, &receipt, check)
+		return err
 	}); err != nil {
 		b.projectCodeError(w, r, id, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+path.Base(repository)+`.zip"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+path.Base(selection.repository)+`.zip"`)
 	w.Header().Set("Content-Length", strconv.Itoa(len(archive)))
 	_, _ = w.Write(archive)
 }

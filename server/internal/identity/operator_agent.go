@@ -62,10 +62,9 @@ type agentSubject struct {
 // UnmarshalJSON refuses duplicate properties as well as unknown ones: a policy
 // must have one meaning before it is installed, regardless of JSON consumer.
 func (a *agentSubject) UnmarshalJSON(raw []byte) error {
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
-	start, err := decoder.Token()
-	if err != nil || start != json.Delim('{') {
-		return ErrDenied
+	decoder, err := newPolicyObjectDecoder(raw)
+	if err != nil {
+		return err
 	}
 	seen := map[string]bool{}
 	for decoder.More() {
@@ -106,6 +105,15 @@ func (a *agentSubject) UnmarshalJSON(raw []byte) error {
 		return ErrDenied
 	}
 	return nil
+}
+
+func newPolicyObjectDecoder(raw []byte) (*json.Decoder, error) {
+	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	start, err := decoder.Token()
+	if err != nil || start != json.Delim('{') {
+		return nil, ErrDenied
+	}
+	return decoder, nil
 }
 
 type agentAccess struct {
@@ -199,7 +207,6 @@ type operatorAuthority struct {
 	kind, action, client, target string
 	current                      func(context.Context, privateResponseQuery) bool
 	mutating                     bool
-	support                      *supportMember
 }
 
 func humanOperatorAuthority(ctx context.Context) *operatorAuthority {

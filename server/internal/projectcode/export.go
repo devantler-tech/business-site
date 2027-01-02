@@ -1,4 +1,4 @@
-// Package projectcode packs the finished code of a customer's project as a zip.
+// Package projectcode packs a customer's project as a zip.
 package projectcode
 
 // cspell:words zipball
@@ -21,6 +21,10 @@ import (
 
 // ErrUnavailable omits the provider's response, the credential and the project.
 var ErrUnavailable = errors.New("project code is unavailable")
+
+// errNotFound stays in this package. It alone can't tell a missing file from a repository
+// that is out of reach.
+var errNotFound = errors.New("not found")
 
 const (
 	// maxArchive bounds the memory that one export uses for the archive and its copy.
@@ -84,28 +88,31 @@ func credential(value string) bool {
 	return value != "" && !strings.ContainsAny(value, " \t\r\n")
 }
 
+func (c *Client) takeTurn(ctx context.Context) bool {
+	select {
+	case c.turn <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (c *Client) releaseTurn() { <-c.turn }
+
 // Export returns the code on the repository's default branch and its revision. The same
 // revision always gives the same files.
 func (c *Client) Export(ctx context.Context, repository string) ([]byte, string, error) {
 	if !repositoryName.MatchString(repository) {
 		return nil, "", ErrUnavailable
 	}
-	select {
-	case c.turn <- struct{}{}:
-		defer func() { <-c.turn }()
-	case <-ctx.Done():
+	if !c.takeTurn(ctx) {
 		return nil, "", ErrUnavailable
 	}
-	// One token serves the whole export.
-	token, err := c.token(ctx)
-	if err != nil || !credential(token) {
+	defer c.releaseTurn()
+	token, revision, err := c.begin(ctx, repository)
+	if err != nil {
 		return nil, "", ErrUnavailable
 	}
-	head, err := c.get(ctx, token, "/repos/"+repository+"/commits/HEAD", "application/vnd.github.sha", 64)
-	if err != nil || !revisionName.Match(head) {
-		return nil, "", ErrUnavailable
-	}
-	revision := string(head)
 	archive, err := c.get(ctx, token, "/repos/"+repository+"/zipball/"+revision, "application/vnd.github+json", maxArchive)
 	if err != nil {
 		return nil, "", ErrUnavailable
@@ -118,40 +125,62 @@ func (c *Client) Export(ctx context.Context, repository string) ([]byte, string,
 	return packed, revision, nil
 }
 
+// begin gives one token for the whole read, and the revision that the default branch is at.
+func (c *Client) begin(ctx context.Context, repository string) (token, revision string, err error) {
+	token, err = c.token(ctx)
+	if err != nil || !credential(token) {
+		return "", "", ErrUnavailable
+	}
+	head, err := c.get(ctx, token, "/repos/"+repository+"/commits/HEAD", "application/vnd.github.sha", 64)
+	if err != nil || !revisionName.Match(head) {
+		return "", "", ErrUnavailable
+	}
+	return token, string(head), nil
+}
+
 func (c *Client) get(ctx context.Context, token, path, accept string, limit int64) ([]byte, error) {
+	body, _, err := c.getCounted(ctx, token, path, accept, limit)
+	return body, err
+}
+
+// getCounted accounts for bytes read before an oversized or broken body was refused.
+func (c *Client) getCounted(ctx context.Context, token, path, accept string, limit int64) ([]byte, int64, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, 0, ErrUnavailable
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", accept)
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, 0, ErrUnavailable
 	}
 	defer func() { _ = res.Body.Close() }() // The bounded body is already read or refused.
+	if res.StatusCode == http.StatusNotFound {
+		return nil, 0, errNotFound
+	}
 	if res.StatusCode != http.StatusOK {
-		return nil, ErrUnavailable
+		return nil, 0, ErrUnavailable
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil || int64(len(body)) > limit {
-		return nil, ErrUnavailable
+	read := int64(len(body))
+	if err != nil || read > limit {
+		return nil, read, ErrUnavailable
 	}
-	return body, nil
+	return body, read, nil
 }
 
-// repack copies the files into one folder named after the project, in a fixed order and
-// without the parts that are ours. The files stay compressed, so an archive never
-// unpacks to more memory than it has.
-func repack(archive []byte, folder string) ([]byte, error) {
+type entry struct {
+	name string
+	file *zip.File
+}
+
+// Both downloads use the same path checks, platform exclusions and file order.
+func productFiles(archive []byte) ([]entry, error) {
 	source, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
 		return nil, ErrUnavailable
-	}
-	type entry struct {
-		name string
-		file *zip.File
 	}
 	var entries []entry
 	for _, file := range source.File {
@@ -174,6 +203,17 @@ func repack(archive []byte, folder string) ([]byte, error) {
 		return nil, ErrUnavailable
 	}
 	slices.SortFunc(entries, func(a, b entry) int { return cmp.Compare(a.name, b.name) })
+	return entries, nil
+}
+
+// repack copies the files into one folder named after the project, in a fixed order and
+// without the parts that are ours. The files stay compressed, so an archive never
+// unpacks to more memory than it has.
+func repack(archive []byte, folder string) ([]byte, error) {
+	entries, err := productFiles(archive)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
 	var packed bytes.Buffer
 	target := zip.NewWriter(&packed)
 	for _, e := range entries {

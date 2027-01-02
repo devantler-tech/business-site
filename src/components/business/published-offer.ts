@@ -2,7 +2,7 @@
 export const publishedOffer = {
   copy: {
     en: {
-      description: 'Websites, web apps and web services for Danish businesses. Clear introductory prices, agreed scope and optional hosting from Devantler Tech.',
+      description: 'Websites, web apps and integrations for Danish businesses. Clear introductory prices, agreed scope and optional hosting from Devantler Tech.',
       intro: 'Devantler Tech is my independent software business on Funen, Denmark. I build websites, web apps and services for businesses—and I’m the person you’ll talk to about your project.',
       promise: [
         'Clearly defined projects',
@@ -18,9 +18,10 @@ export const publishedOffer = {
             'Up to 5 straightforward pages',
             'Mobile-friendly design',
             'Your content, services and contact details',
-            'Basic search and sharing metadata'
+            'Basic search and sharing metadata',
+            'Two rounds of corrections before delivery'
           ],
-          boundary: 'You supply your logo, text and images. Copywriting, extra languages, booking and online payments are quoted separately.'
+          boundary: 'You supply your logo, text and images. Copywriting, extra languages, booking and online payments are quoted separately. After the two rounds, you agree to a price before I change more.'
         },
         {
           title: 'A web app',
@@ -34,7 +35,7 @@ export const publishedOffer = {
           boundary: 'The fixed price covers an agreed first version. Further development gets its own fixed-price quote. Complex permissions, payments, sensitive data and integrations need a separate scope.'
         },
         {
-          title: 'A web service',
+          title: 'An integration',
           description: 'Connect a process or let two systems exchange useful information.',
           includes: [
             'One bounded automation or connection',
@@ -52,7 +53,7 @@ export const publishedOffer = {
       qualityScope: 'Checks fit the project. Hosting includes monitoring, backups, security updates, minor fixes and clearly bounded feature requests; a large wish gets a fixed-price quote.'
     },
     da: {
-      description: 'Hjemmesider, webapps og webservices til danske virksomheder. Klare introduktionspriser, aftalt omfang og valgfri hosting hos Devantler Tech.',
+      description: 'Hjemmesider, webapps og integrationer til danske virksomheder. Klare introduktionspriser, aftalt omfang og valgfri hosting hos Devantler Tech.',
       intro: 'Devantler Tech er min uafhængige softwarevirksomhed på Fyn. Jeg bygger hjemmesider, webapps og services til virksomheder—og det er mig, du taler med om dit projekt.',
       promise: [
         'Klart afgrænsede projekter',
@@ -68,9 +69,10 @@ export const publishedOffer = {
             'Op til 5 enkle sider',
             'Mobilvenligt design',
             'Dit indhold, dine ydelser og kontaktoplysninger',
-            'Grundlæggende metadata til søgning og deling'
+            'Grundlæggende metadata til søgning og deling',
+            'To runder med rettelser før levering'
           ],
-          boundary: 'Du leverer logo, tekst og billeder. Tekstforfatning, ekstra sprog, booking og onlinebetaling aftales og prissættes særskilt.'
+          boundary: 'Du leverer logo, tekst og billeder. Tekstforfatning, ekstra sprog, booking og onlinebetaling aftales og prissættes særskilt. Efter de to runder aftaler vi en pris, før jeg ændrer mere.'
         },
         {
           title: 'En webapp',
@@ -84,7 +86,7 @@ export const publishedOffer = {
           boundary: 'Den faste pris dækker en aftalt første version. Videreudvikling får sit eget fastpristilbud. Komplekse adgangsrettigheder, betaling, følsomme data og integrationer kræver en særskilt aftale.'
         },
         {
-          title: 'En webservice',
+          title: 'En integration',
           description: 'Forbind en proces, eller lad to systemer udveksle nyttig information.',
           includes: [
             'Én afgrænset automatisering eller forbindelse',
@@ -106,12 +108,10 @@ export const publishedOffer = {
     en: {
       qualityScope: 'Checks are chosen for each project; they are not a certification or a promise of flawless software. Hosting includes monitoring, backups, security updates, minor fixes and clearly bounded feature requests; a large wish gets a fixed-price quote.',
       portfolioBridge: 'Websites, web apps and practical tools. Explore selected work by Devantler Tech.',
-      catalogueIntro: 'Alongside websites and web apps, I build tools for developing, checking and running software. Here is the complete public collection, including work still in development.'
     },
     da: {
       qualityScope: 'Kontrollen vælges til hvert projekt; den er ikke en certificering eller et løfte om fejlfri software. Hosting omfatter overvågning, backup, sikkerhedsopdateringer, mindre rettelser og klart afgrænsede ønsker om nye funktioner; et stort ønske får et fastpristilbud.',
       portfolioBridge: 'Hjemmesider, webapps og nyttige værktøjer. Se udvalgte projekter fra Devantler Tech.',
-      catalogueIntro: 'Ud over hjemmesider og webapps bygger jeg værktøjer til at udvikle, kontrollere og drive software. Her er hele den offentlige samling, også projekter under udvikling.'
     }
   },
   supporting: {

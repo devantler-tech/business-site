@@ -12,7 +12,8 @@ const (
 	orderRefused      = "order-refused"
 	paceChangeRefused = "pace-change-refused"
 	// orderUnconfirmed answers an order whose outcome the portal cannot know.
-	orderUnconfirmed = "order-unconfirmed"
+	orderUnconfirmed   = "order-unconfirmed"
+	invoiceUnavailable = "invoice-unavailable"
 	// formRefused answers any other form that was refused, such as an expired one.
 	formRefused = "form-refused"
 	// pageRefused answers a signed-in person whose page was not opened, because of
@@ -84,6 +85,8 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 		title, danish = "Page not found", "Siden blev ikke fundet"
 	case paceChangeRefused:
 		title, danish = "Your Pace change was not saved", "Din ændring af Pace blev ikke gemt"
+	case invoiceUnavailable:
+		title, danish = "We could not open your invoice", "Vi kunne ikke åbne din faktura"
 	default:
 		return
 	}
@@ -102,7 +105,7 @@ func (b *browser) refusalPage(d *pageData, r *http.Request, kind string) {
 }
 
 // customerTextFields are the customer form fields that take time to write.
-var customerTextFields = []string{"title", "brief", "reason", "details", "title-da", "text-da", "title-en", "text-en"}
+var customerTextFields = []string{"title", "brief", "current", "keep", "reason", "details", "title-da", "text-da", "title-en", "text-en", "business", "services", "contact", "other"}
 
 // unsentTexts returns what a customer wrote in a refused form. A sign-in lasts 30
 // minutes, and a form sent after that would otherwise lose the text. Only the

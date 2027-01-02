@@ -81,7 +81,7 @@ func (b *browser) writeHostingForm(r *http.Request, ready func(context.Context) 
 	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
 	defer cancel()
 	p := b.principal(r.Context())
-	if !current || p.membershipIncarnation == "" || p.isClientPreview() {
+	if !current || p.membershipIncarnation == "" {
 		return ErrDenied
 	}
 	client, role, err := b.foundation.membership(ctx, p)

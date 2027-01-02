@@ -3,10 +3,15 @@ package identity
 // cspell:words Beispiel derefter fortrudt fradrag gjort modtog navnet ophøret sagen tilbagebetaler
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/devantler-tech/business-site/server/internal/stripe"
 )
 
 // operatorInbox returns the operator's request list, where money that needs a
@@ -77,8 +82,8 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 	}
 	deadline := withdrawn.In(copenhagen).AddDate(0, 0, 14).Format(time.DateOnly)
 	for lang, want := range map[string][]string{
-		"en": {"The customer paid after withdrawing.", "Record the amount for the work done, and refund the rest of the 3,750 DKK not yet refunded in the Stripe Dashboard by " + deadline + "."},
-		"da": {"Kunden betalte efter at have fortrudt.", "Registrér beløbet for det udførte arbejde, og tilbagebetal resten af de 3.750 DKK, der ikke er betalt tilbage, i Stripe Dashboard senest " + deadline + "."},
+		"en": {"The portal recorded a payment after the withdrawal.", "Record the amount for the work done, and refund the rest of the 3,750 DKK not yet refunded in the Stripe Dashboard by " + deadline + "."},
+		"da": {"Portalen registrerede en betaling efter fortrydelsen.", "Registrér beløbet for det udførte arbejde, og tilbagebetal resten af de 3.750 DKK, der ikke er betalt tilbage, i Stripe Dashboard senest " + deadline + "."},
 	} {
 		page := operatorInbox(t, b, lang)
 		_, detail, _ := b.request("GET", "/portal/operator/requests/"+proposalRequestID+"?lang="+lang, nil, "")
@@ -96,6 +101,8 @@ func TestOperatorSeesAPaymentAfterAWithdrawal(t *testing.T) {
 	if !strings.Contains(operatorInbox(t, b, "en"), "Refund 3,750 DKK in the Stripe Dashboard by "+deadline+".") {
 		t.Error("the amount to refund is not named once the work done is recorded")
 	}
+	// Closing the project doesn't end what is owed.
+	fixtureExec(t, migrationDB(t), archiveListedProject, proposalRequestID)
 	fixtureExec(t, migrationDB(t), `UPDATE portal_order_withdrawals SET withdrawn_at=withdrawn_at-interval '20 days'`)
 	if !strings.Contains(operatorInbox(t, b, "en"), "at once. The deadline was ") {
 		t.Error("a missed deadline is not named")
@@ -327,12 +334,23 @@ func TestOperatorSeesAMonthWithTheWrongAmount(t *testing.T) {
 // PostgreSQL can compile, so the estimate is what is checked.
 func TestPaymentAttentionStaysCheapToPlan(t *testing.T) {
 	b, _ := subscribedCardOrder(t)
+	mustStayCheapToPlan(t, b, paymentAttentionRows, "issuer", "subject", "", "")
+}
+
+// TestCollectionStaysCheapToPlan: the project pages read this query on every visit.
+func TestCollectionStaysCheapToPlan(t *testing.T) {
+	b, _ := subscribedCardOrder(t)
+	mustStayCheapToPlan(t, b, collectionQuery, "request", "client", "issuer", "subject", "00000000-0000-0000-0000-000000000000", false)
+}
+
+func mustStayCheapToPlan(t *testing.T, b *browserFixture, query string, args ...any) {
+	t.Helper()
 	var plan []struct {
 		Plan struct {
 			Cost float64 `json:"Total Cost"`
 		}
 	}
-	if err := b.pool.QueryRow(t.Context(), `EXPLAIN (FORMAT JSON) `+paymentAttentionRows, "issuer", "subject", "", "").Scan(&plan); err != nil {
+	if err := b.pool.QueryRow(t.Context(), `EXPLAIN (FORMAT JSON) `+query, args...).Scan(&plan); err != nil {
 		t.Fatal(err)
 	}
 	if len(plan) != 1 || plan[0].Plan.Cost <= 0 || plan[0].Plan.Cost > 10000 {
@@ -381,6 +399,84 @@ func withdrawnPaidOrder(t *testing.T) (*browserFixture, *fakeStripe) {
 	withdraw(t, b)
 	fixtureExec(t, migrationDB(t), `INSERT INTO portal_withdrawal_settlements(order_id,owed_minor,operator_issuer,operator_subject) SELECT id,75000,'https://fixture.invalid','operator' FROM portal_orders`)
 	return b, fake
+}
+
+// TestOperatorSeesALateRefundFailure restores only the refund that failed.
+func TestOperatorSeesALateRefundFailure(t *testing.T) {
+	b, fake := withdrawnPaidOrder(t)
+	triageSignIn(t, b, "failed-refund-operator", "operator-workspace", "operator")
+	mustTellOperator(t, b, map[string]string{
+		"en": "Refund 3,000 DKK in the Stripe Dashboard",
+		"da": "Tilbagebetal 3.000 DKK i Stripe Dashboard",
+	})
+	refundSession(t, b, fake, "evt_first_refund", 375000, 100000)
+	refundSession(t, b, fake, "evt_second_refund", 375000, 300000)
+	if strings.Contains(operatorInbox(t, b, "en"), `class="payment-attention"`) {
+		t.Fatal("the owed line stays after Stripe reports both refunds")
+	}
+
+	const reason = "expired_or_canceled_card"
+	failed := map[string]any{
+		"id": "re_first", "charge": "ch_one", "payment_intent": "pi_one", "amount": 100000,
+		"currency": "dkk", "status": "failed", "failure_reason": reason,
+	}
+	succeeded := map[string]any{
+		"id": "re_second", "charge": "ch_one", "payment_intent": "pi_one", "amount": 200000,
+		"currency": "dkk", "status": "succeeded",
+	}
+	var replaced atomic.Bool
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/refunds" {
+			fake.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != http.MethodGet || r.URL.Query().Get("charge") != "ch_one" || r.URL.Query().Get("limit") != "100" ||
+			r.Header.Get("Authorization") != "Bearer rk_test_fixture" {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		refunds := []map[string]any{succeeded, failed}
+		if replaced.Load() {
+			refunds = append([]map[string]any{{"id": "re_replacement", "charge": "ch_one", "payment_intent": "pi_one", "amount": 100000,
+				"currency": "dkk", "status": "succeeded"}}, refunds...)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": refunds, "has_more": false})
+	}))
+	t.Cleanup(provider.Close)
+	api, err := stripe.New(provider.URL, "rk_test_fixture", provider.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	billing := *b.svc.cardBilling()
+	billing.Stripe = api
+	if err := b.svc.EnableCardBilling(billing); err != nil {
+		t.Fatal(err)
+	}
+
+	assertOwed := func(phase string) {
+		t.Helper()
+		_, section, _ := strings.Cut(operatorInbox(t, b, "en"), `<section class="payment-attention"`)
+		section, _, _ = strings.Cut(section, "</section>")
+		if strings.Count(section, "<li>") != 1 || !strings.Contains(section, "Refund 1,000 DKK in the Stripe Dashboard") ||
+			!strings.Contains(section, "A previous card refund failed") || !strings.Contains(section, reason) {
+			t.Errorf("%s: want one line asking for the failed 1,000 DKK refund and showing reason %q", phase, reason)
+		}
+	}
+	for _, delivery := range []struct{ phase, event string }{
+		{"first delivery", "evt_failed_refund"},
+		{"same event replayed", "evt_failed_refund"},
+		{"same refund in another event", "evt_failed_refund_again"},
+	} {
+		mustSend(t, b, delivery.event, "refund.failed", failed)
+		assertOwed(delivery.phase)
+	}
+	refundSession(t, b, fake, "evt_old_charge_snapshot", 375000, 300000)
+	assertOwed("delayed charge.refunded")
+	replaced.Store(true)
+	refundSession(t, b, fake, "evt_replacement_refund", 375000, 300000)
+	if strings.Contains(operatorInbox(t, b, "en"), `class="payment-attention"`) {
+		t.Fatal("the owed line stays after Stripe confirms the replacement refund")
+	}
 }
 
 // TestADisputeOnAWithdrawnOrderKeepsTheRest covers a payment that funded its order.
@@ -556,5 +652,32 @@ func TestAWithdrawalAfterTheSubscriptionEndedAsksForNothing(t *testing.T) {
 	triageSignIn(t, b, "ended-first-operator", "operator-workspace", "operator")
 	if strings.Contains(operatorInbox(t, b, "en"), "payment-attention") {
 		t.Error("the operator is asked to end a subscription that has already ended")
+	}
+}
+
+func TestCardRefundFailureChangesBothCustomerPaymentRows(t *testing.T) {
+	b, fake := cardOrderFixture(t, 375000, 0)
+	placeCardOrder(t, b)
+	mustSend(t, b, "evt_paid", "checkout.session.completed", paidSession(375000, "dkk"))
+	refundSession(t, b, fake, "evt_all", 375000, 375000)
+	owner := migrationDB(t)
+	for _, tc := range []struct {
+		event  string
+		amount int64
+		en, da string
+	}{
+		{"evt_failed", 0, "refund failed", "tilbagebetalingen mislykkedes"},
+		{"evt_partial", 100000, "1,000 DKK refunded", "1.000 DKK refunderet"},
+		{"evt_replaced", 375000, "refunded", "refunderet"},
+	} {
+		fixtureExec(t, owner, `WITH e AS (INSERT INTO portal_stripe_events(id,type) VALUES($1,'refund.failed') RETURNING id)
+ INSERT INTO portal_card_refund_observations(event_id,order_id,reference,charge,amount_minor,failure_reason)
+ SELECT e.id,c.order_id,c.provider_ref,'ch_one',$2,'declined' FROM e,portal_order_charges c WHERE c.period='acceptance'`, tc.event, tc.amount)
+		for lang, want := range map[string]string{"en": tc.en, "da": tc.da} {
+			page := strings.ToLower(receipt(t, b, lang))
+			if strings.Count(page, strings.ToLower(want)) < 2 {
+				t.Errorf("%s: the charge and checkout should both say %q after %s", lang, want, tc.event)
+			}
+		}
 	}
 }

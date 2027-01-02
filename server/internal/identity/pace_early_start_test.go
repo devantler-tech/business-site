@@ -182,6 +182,8 @@ func TestCardPaceWithdrawnTooLateForTheRenewalRecordsThePaidMonth(t *testing.T) 
 	if !strings.Contains(operatorFixturePage(t, b), "Refund what was paid for Pace beyond the work done") {
 		t.Fatal("the operator is not told to refund the month charged after the withdrawal")
 	}
+	movePaceMonthsBack(t)
+	mustTellOperator(t, b, map[string]string{"en": "Refund 500 DKK for Pace", "da": "Tilbagebetal 500 DKK for Pace"})
 }
 
 func TestPaceUpgradeWithdrawnKeepsThePaidEarlierPace(t *testing.T) {

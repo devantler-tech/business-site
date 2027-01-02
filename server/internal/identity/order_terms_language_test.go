@@ -76,35 +76,69 @@ func TestDanishOrderShowsAndCopiesItsDanishTerms(t *testing.T) {
 }
 
 func TestBilingualOrderConfirmationFitsWithinItsBound(t *testing.T) {
-	for _, trial := range []struct {
-		name string
-		size int
-		want int
-	}{{"fits", 10600, http.StatusSeeOther}, {"oversized", 17000, http.StatusServiceUnavailable}} {
-		t.Run(trial.name, func(t *testing.T) {
-			b := billingFixture(t)
-			english := fixtureTermsEN + "\n\n" + strings.Repeat("English terms. ", trial.size/15)
-			danish := fixtureTermsDA + "\n\n" + strings.Repeat("Danske vilkår. ", trial.size/15)
-			if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(english, danish, false)); err != nil {
+	b := billingFixture(t)
+	path := "/portal/requests/" + proposalRequestID
+	t.Run("oversized confirmation rolls back", func(t *testing.T) {
+		// Bypass document admission to exercise the full-body limit after the tentative order insert.
+		oversized := checkoutFixtureTerms(strings.Repeat("a", orderConfirmationMaxRunes), fixtureTermsDA, false)
+		b.svc.orderTerms.Store(&oversized)
+		form := orderForm(t, b, "en")
+		if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != http.StatusServiceUnavailable {
+			t.Fatalf("invoice order with oversized confirmation returned %d", status)
+		}
+		var count int
+		if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_orders) +
+ (SELECT count(*) FROM portal_mail_outbox)`).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("oversized confirmation left an order or outbox row: count=%d, err=%v", count, err)
+		}
+	})
+
+	english := fixtureTermsEN + "\n\n" + strings.Repeat("English terms.\n", 1130)
+	danish := fixtureTermsDA + "\n\n" + strings.Repeat("Danske vilkår.\n", 1130)
+	if err := b.svc.LinkOrderTerms(checkoutFixtureTerms(english, danish, false)); err != nil {
+		t.Fatal(err)
+	}
+	placeInvoiceOrder(t, b)
+	status, body, _ := b.request(http.MethodGet, path+"/agreement", nil, "")
+	if status != http.StatusOK || utf8.RuneCountInString(body) <= 32000 ||
+		!strings.Contains(body, english) || !strings.Contains(body, danish) ||
+		!strings.Contains(body, fixtureProcessingSchedule.English) {
+		t.Fatalf("the download did not return the full hosted bilingual confirmation: %d", status)
+	}
+}
+
+func TestOrderConfirmationBodyFits(t *testing.T) {
+	const terms = "The accepted terms."
+	const end = "\n"
+	longTerms := strings.Repeat("English terms.\n", 1130) + "\n" + strings.Repeat("Danske vilkår.\n", 1130)
+	for _, lang := range []string{"en", "da"} {
+		t.Run(lang, func(t *testing.T) {
+			var body strings.Builder
+			data := orderMail{Collection: "invoice", TermsText: longTerms}
+			if err := mailTemplates.ExecuteTemplate(&body, "order-confirmation-"+lang, data); err != nil {
 				t.Fatal(err)
 			}
-			path := "/portal/requests/" + proposalRequestID
-			form := orderForm(t, b, "en")
-			if status, _, _ := b.request(http.MethodPost, path+"/orders", form, b.site.URL); status != trial.want {
-				t.Fatalf("order status=%d, want %d", status, trial.want)
+			if !orderConfirmationBodyFits(body.String(), longTerms) {
+				t.Fatal("confirmation refused the complete terms rendered by the mail template")
 			}
-			if trial.want == http.StatusSeeOther {
-				status, body, _ := b.request(http.MethodGet, path+"/agreement", nil, "")
-				if status != http.StatusOK || utf8.RuneCountInString(body) <= 20000 ||
-					!strings.Contains(body, english) || !strings.Contains(body, danish) {
-					t.Fatalf("the download did not return the full bilingual confirmation: %d", status)
-				}
-				return
-			}
-			var total int
-			if err := b.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM portal_orders) +
- (SELECT count(*) FROM portal_mail_outbox)`).Scan(&total); err != nil || total != 0 {
-				t.Fatalf("an oversized confirmation changed the order store: %v", err)
+		})
+	}
+
+	fullSizeTerms := strings.Repeat("å", 262143)
+	for _, trial := range []struct {
+		name, body, acceptedTerms string
+		want                      bool
+	}{
+		{"details at limit", strings.Repeat("å", 31999) + terms + end, terms, true},
+		{"details over limit", strings.Repeat("å", 32000) + terms + end, terms, false},
+		{"complete body at limit", fullSizeTerms + end, fullSizeTerms, true},
+		{"complete body over limit", "a" + fullSizeTerms + end, fullSizeTerms, false},
+		{"missing terms", "Order details\n", "", false},
+		{"changed terms", "Order details\n" + terms + end, "Other terms.", false},
+	} {
+		t.Run(trial.name, func(t *testing.T) {
+			if got := orderConfirmationBodyFits(trial.body, trial.acceptedTerms); got != trial.want {
+				t.Fatalf("confirmation fits = %v, want %v", got, trial.want)
 			}
 		})
 	}

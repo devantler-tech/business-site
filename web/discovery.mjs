@@ -4,6 +4,33 @@ import { join } from "node:path";
 import { parse } from "parse5";
 import { all, attr } from "../src/data/elements.mjs";
 
+// cspell:words Forside Hjemmesider llms
+const serviceIndexPages = [
+  { path: "/", en: "Home", da: "Forside" },
+  { path: "/websites/", en: "Websites", da: "Hjemmesider" },
+  { path: "/web-apps/", en: "Web apps", da: "Webapps" },
+  { path: "/integrations/", en: "Integrations", da: "Integrationer" },
+];
+
+/** @param {Set<string>} published @param {string} heading @param {"en" | "da"} language @param {string} prefix */
+function serviceIndexSection(published, heading, language, prefix) {
+  const links = serviceIndexPages.flatMap(page => {
+    const url = `https://devantler.tech${prefix}${page.path}`;
+    return published.has(url) ? [`- [${page[language]}](${url})`] : [];
+  });
+  return [`## ${heading}`, "", ...links].join("\n");
+}
+
+/** List the service pages admitted by this build in each language. @param {Set<string>} published */
+function serviceIndex(published) {
+  return [
+    "# Devantler Tech",
+    "> Public service pages in English and Danish.",
+    serviceIndexSection(published, "English", "en", ""),
+    serviceIndexSection(published, "Dansk", "da", "/da"),
+  ].join("\n\n") + "\n";
+}
+
 /** Derive membership only after the native static adapter has emitted its admitted HTML. @param {string} directory */
 export function writeDiscovery(directory) {
   /** @type {string[]} */
@@ -30,4 +57,5 @@ export function writeDiscovery(directory) {
   const escape = (/** @type {string} */ value) => value.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll('"',"&quot;");
   writeFileSync(join(directory,"sitemap-0.xml"),`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.sort().map(href => `<url><loc>${escape(href)}</loc></url>`).join("")}</urlset>`);
   writeFileSync(join(directory,"sitemap-index.xml"),'<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://devantler.tech/sitemap-0.xml</loc></sitemap></sitemapindex>');
+  writeFileSync(join(directory,"llms.txt"),serviceIndex(new Set(urls)));
 }

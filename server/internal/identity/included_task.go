@@ -111,7 +111,7 @@ func (b *browser) showIncludedTasks(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel, snapshot, current := b.captureWorkResponse(r)
 	defer cancel()
 	p := b.principal(r.Context())
-	if !current || p.membershipIncarnation == "" || p.isClientPreview() {
+	if !current || p.membershipIncarnation == "" {
 		b.triageError(w, r, ErrDenied)
 		return
 	}
@@ -163,6 +163,7 @@ func (b *browser) includedTasksFrame(r *http.Request, project string) includedTa
 	page := includedTasksPageData{pageData: b.data(r, "included-tasks", "", nosurf.Token(r)),
 		Base: b.visible("/portal/operator/requests/" + project), Kinds: includedTaskKinds}
 	page.Path, page.TriageEnabled = page.Base+"/included-tasks", true
+	page.OperatorMenu = true
 	page.Title, page.Intro = "Included maintenance", "Record that one described task is covered by the agreed hosting period. Recording starts no work."
 	other := "da"
 	if page.Lang == "da" {

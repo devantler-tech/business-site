@@ -74,16 +74,6 @@ func (b *browser) captureDurableResponse(ctx context.Context, original contactAu
 	if original.token == "" || ctx.Err() != nil || !time.Now().Before(original.deadline) {
 		return durableResponseSnapshot{}, false
 	}
-	if b.foundation.previewAuthority != nil {
-		grant, ok := b.foundation.currentPreviewAuthority(ctx, original.principal.previewOwner())
-		if !ok || !original.principal.isClientPreview() || grant.session.original.principal != original.principal ||
-			grant.session.original.token != original.token || !grant.session.original.deadline.Equal(original.deadline) {
-			return durableResponseSnapshot{}, false
-		}
-		snapshot := grant.session
-		snapshot.original = original
-		return snapshot, true
-	}
 	fresh, cancel := context.WithDeadline(ctx, original.deadline)
 	defer cancel()
 	store, ok := b.sessions.Store.(scs.CtxStore)
@@ -100,13 +90,12 @@ func (b *browser) captureDurableResponse(ctx context.Context, original contactAu
 	subject, subjectOK := values["subject"].(string)
 	expires, expiresOK := values["expires"].(int64)
 	incarnation, incarnationOK := values["membership_incarnation"].(string)
-	storedPreview, previewPresent := values[previewSessionKey]
-	previewIncarnation, previewOK := storedPreview.(string)
+	_, previewPresent := values[previewSessionKey]
 	storedCompany, companyPresent := values[companySessionKey]
 	companyOperatorIncarnation, companyOK := storedCompany.(string)
-	principal := b.sessionPrincipal(issuer, subject, incarnation, expires, previewIncarnation, companyOperatorIncarnation)
+	principal := b.sessionPrincipal(issuer, subject, incarnation, expires, companyOperatorIncarnation)
 	if err != nil || !issuerOK || !subjectOK || !expiresOK || !incarnationOK || incarnation == "" ||
-		(previewPresent && !previewOK) || (companyPresent && !companyOK) || principal != original.principal || !deadline.Equal(original.deadline) {
+		previewPresent || (companyPresent && !companyOK) || principal != original.principal || !deadline.Equal(original.deadline) {
 		return durableResponseSnapshot{}, false
 	}
 	return durableResponseSnapshot{original: original, key: key, data: data}, true
@@ -133,44 +122,48 @@ func (b *browser) durableSnapshotAllowed(ctx context.Context, snapshot durableRe
 	if p.viewer != nil {
 		return b.agentView && b.foundation.agentViewResponseAllowed(fresh, p, client, role, query)
 	}
-	if b.foundation.previewAuthority != nil {
-		return b.unifiedPreviewResponseAllowed(fresh, snapshot, client, role, query)
-	}
-	if p.isClientPreview() {
-		return false
-	}
-	sql := `SELECT EXISTS(SELECT 1 FROM portal_memberships m JOIN portal_sessions s ON s.token=$4 AND s.expiry>clock_timestamp() AND s.data=$5
- WHERE m.issuer=$1 AND m.subject=$2 AND m.client_id=$3 AND m.role=$6 AND NOT m.revoked AND m.incarnation::text=$7`
-	args := []any{p.issuer, p.subject, client, snapshot.key, snapshot.data, role, p.membershipIncarnation}
-	if call, _ := ctx.Value(operatorAuthorityKey{}).(*operatorAuthority); call != nil && call.support != nil {
-		if role != "operator" || call.kind != "operator" || call.action != supportViewAction {
-			return false
-		}
-		target := call.support
-		sql += ` AND EXISTS(SELECT 1 FROM portal_memberships target WHERE target.issuer=m.issuer
- AND target.client_id=$8 AND target.subject=$9 AND target.incarnation::text=$10 AND target.role='client' AND NOT target.revoked)`
-		args = append(args, target.workspace, target.subject, target.incarnation)
-	}
 	var allowed bool
-	err := query.QueryRow(fresh, sql+")", args...).Scan(&allowed)
+	err := query.QueryRow(fresh, `SELECT EXISTS(SELECT 1 FROM portal_memberships m JOIN portal_sessions s ON s.token=$4 AND s.expiry>clock_timestamp() AND s.data=$5
+ WHERE m.issuer=$1 AND m.subject=$2 AND m.client_id=$3 AND m.role=$6 AND NOT m.revoked AND m.incarnation::text=$7)`,
+		p.issuer, p.subject, client, snapshot.key, snapshot.data, role, p.membershipIncarnation).Scan(&allowed)
 	return err == nil && allowed && ctx.Err() == nil && fresh.Err() == nil && b.foundation.flags.State() == openfeature.ReadyState && time.Now().Before(original.deadline) && time.Now().Before(original.principal.expires)
 }
 
-func (b *browser) unifiedPreviewResponseAllowed(ctx context.Context, snapshot durableResponseSnapshot, client, role string, query privateResponseQuery) bool {
-	p := snapshot.original.principal
-	grant, ok := b.foundation.currentPreviewAuthority(ctx, p.previewOwner())
-	if !ok || !p.isClientPreview() || client != previewWorkspace || role != "client" || !samePreviewSnapshot(grant.session, snapshot) {
-		return false
+// beginSessionGuard holds row locks until the private handler returns. Cleanup
+// remains bounded even if the request context has already expired.
+func (b *browser) beginSessionGuard(ctx context.Context, deadline time.Time) (context.Context, pgx.Tx, func(), error) {
+	request, cancel := context.WithDeadline(ctx, deadline)
+	tx, err := b.foundation.pool.Begin(request)
+	if err != nil {
+		cancel()
+		return ctx, nil, func() {}, err
 	}
-	var allowed bool
-	err := query.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM portal_memberships WHERE issuer=$1 AND subject=$2
- AND client_id=$3 AND role='client' AND NOT revoked AND incarnation::text=$4)`,
-		p.issuer, p.subject, previewWorkspace, p.membershipIncarnation).Scan(&allowed)
-	if err != nil || !allowed || b.foundation.flags.State() != openfeature.ReadyState {
-		return false
+	release := func() {
+		defer cancel()
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(request), time.Second)
+		defer stop()
+		_ = tx.Rollback(cleanup)
 	}
-	_, ok = b.foundation.currentPreviewAuthority(ctx, p.previewOwner())
-	return ok && b.foundation.flags.State() == openfeature.ReadyState
+	return request, tx, release, nil
+}
+
+func lockBrowserSession(ctx context.Context, tx pgx.Tx, snapshot durableResponseSnapshot) time.Time {
+	var deadline time.Time
+	err := tx.QueryRow(ctx, `SELECT expiry FROM portal_sessions
+ WHERE token=$1 AND data=$2 AND expiry>clock_timestamp() FOR SHARE`, snapshot.key, snapshot.data).Scan(&deadline)
+	if err != nil || ctx.Err() != nil {
+		return time.Time{}
+	}
+	if snapshot.original.deadline.Before(deadline) {
+		deadline = snapshot.original.deadline
+	}
+	if snapshot.original.principal.expires.Before(deadline) {
+		deadline = snapshot.original.principal.expires
+	}
+	if !time.Now().Before(deadline) {
+		return time.Time{}
+	}
+	return deadline
 }
 
 // renderContact buffers the entire private Go frame before committing headers.
@@ -194,6 +187,7 @@ func (b *browser) renderContact(w http.ResponseWriter, r *http.Request, status i
 	}
 	page.ClientTasks = b.clientTasks(r.Context(), "contact")
 	page.ReviewPreferencesAvailable = !inCompanyWorkspace(r.Context()) && b.foundation.reviewInvitationPreferencesReady(r.Context())
+	page.RepositoriesAvailable = !inCompanyWorkspace(r.Context()) && b.foundation.repositoriesReady(r.Context())
 	page.EUSales = b.foundation.euSalesReady(r.Context())
 	page.EUCountries = offeredEUCountries(page.EUSales, page.Contact.Billing.Country)
 	var buffer bytes.Buffer

@@ -1,3 +1,4 @@
+// cspell:words forsiden
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
@@ -56,19 +57,20 @@ for (const path of readdirSync(root, {recursive:true})) if (path.endsWith('.html
   } else assert.ok(!text(footer).includes(company.cvr) && !text(footer).includes(company.email), `${path}: unreleased registration remains absent`);
 }
 
+const danishList = danishListPaths().length > 0;
 function navigation(nodes, locale) {
   const nav = nodes.find(node => node.tagName === 'nav' && attr(node, 'aria-label') === (locale === 'da' ? 'Hovednavigation' : 'Main navigation'));
   assert.ok(nav, 'Every business and supporting page must expose the shared business navigation');
   const prefix = locale === 'da' ? '/da' : '';
-  for (const href of [`${prefix}/about/`, `${prefix}/projects/`, locale === 'da' && danishListPaths().length > 0 ? '/da/blog/' : '/blog/']) assert.ok(all(nav).some(node => node.tagName === 'a' && attr(node, 'href') === href), `Visitors can reach ${href}`);
+  for (const href of [`${prefix}/about/`, `${prefix}/projects/`, locale === 'da' && danishList ? '/da/blog/' : '/blog/']) assert.ok(all(nav).some(node => node.tagName === 'a' && attr(node, 'href') === href), `Visitors can reach ${href}`);
   assert.equal(nodes.filter(node => node.tagName === 'select').length, 1, 'One shared appearance picker');
   assert.ok(nodes.some(node => node.tagName === 'select' && attr(node, 'id') === 'theme-select'));
   assert.ok(nodes.some(node => attr(node, 'data-business-footer') !== undefined));
 }
 
 async function workExample(nodes, locale) {
-  const card = nodes.find(node => node.tagName === 'article' && hasClass(node, 'work-example') && all(node).some(child => child.tagName === 'h3' && text(child) === 'AS Coaching og Vaner'));
-  assert.ok(card, 'Visitors can identify the public AS Coaching example');
+  const card = nodes.find(node => node.tagName === 'article' && hasClass(node, 'work-example') && all(node).some(child => child.tagName === 'h3' && text(child) === 'AS - Coaching, vaner og ro'));
+  assert.ok(card, 'Visitors can identify the public coaching website');
   const preview = all(card).find(node => node.tagName === 'a' && all(node).some(child => child.tagName === 'img'));
   assert.ok(preview, 'The thumbnail opens the full local capture');
   const destination = attr(preview, 'href');
@@ -77,7 +79,7 @@ async function workExample(nodes, locale) {
   assert.ok((attr(preview, 'rel') ?? '').split(/\s+/).includes('noopener'));
   const image = all(preview).find(node => node.tagName === 'img');
   assert.ok(image);
-  assert.equal(attr(image, 'alt'), locale === 'da' ? 'Skærmbillede af AS Coaching og Vaners forside.' : 'Screenshot of AS Coaching og Vaner’s homepage.');
+  assert.equal(attr(image, 'alt'), locale === 'da' ? 'Skærmbillede af forsiden hos AS - Coaching, vaner og ro.' : 'Screenshot of the front page of AS - Coaching, vaner og ro.');
   assert.notEqual(attr(image, 'src'), destination, 'The compact thumbnail remains separate from the full capture');
   assert.ok(Number(attr(image, 'width')) <= 640 && Number(attr(image, 'height')) > 0);
   localAsset(attr(image, 'src'));
@@ -108,7 +110,12 @@ for (const locale of ['en', 'da']) {
       localAsset(attr(portrait, 'src'));
     }
     if (section === 'about') assert.ok(nodes.some(node => node.tagName === 'a' && attr(node, 'href') === '/pdfs/nikolai-emil-damm-cv.pdf' && attr(node, 'download') !== undefined));
-    if (section !== 'about') await workExample(nodes, locale);
+    if (section === '') await workExample(nodes, locale);
+    if (section === 'projects') {
+      const example = nodes.find(node => attr(node, 'data-example') === 'websites');
+      assert.ok(example && all(example).some(node => node.tagName === 'h3' && text(node) === 'AS - Coaching, vaner og ro'), 'Projects opens with the public coaching website');
+      assert.ok(all(example).some(node => node.tagName === 'a' && attr(node, 'href') === 'https://ascoachingogvaner.dk/'), 'Visitors can open the example');
+    }
     if (section) continue;
     for (const id of ['services','work','products','process','contact']) assert.ok(nodes.some(node => attr(node, 'id') === id), `Missing visitor section: ${id}`);
     for (const [service, setup, monthly] of [['website','6000','300'],['app','15000','800'],['service','9500','500']]) {

@@ -18,12 +18,11 @@ const RetentionYears = 3
 
 // Keep a workspace available for account management while it still bills.
 // Card subscriptions must have a confirmed end at the provider.
-const activeWorkspaceBilling = `o.monthly_minor>0 AND (
-  NOT EXISTS (SELECT 1 FROM portal_order_withdrawals w WHERE w.order_id=o.id)
-    AND NOT EXISTS (SELECT 1 FROM portal_order_ends e WHERE e.order_id=o.id AND e.last_month<date_trunc('month',now() AT TIME ZONE 'Europe/Copenhagen')::date)
+const activeWorkspaceBilling = currentlyBilling + `
   OR EXISTS (SELECT 1 FROM portal_card_checkouts k WHERE k.order_id=o.id AND k.subscription_id IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM portal_card_cancellations c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now())
-    AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now())))`
+    AND (k.subscription_ended_at IS NULL OR k.subscription_ended_at>now())
+    AND NOT EXISTS (SELECT 1 FROM ` + effectiveCardCancellations + ` c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now())
+    AND NOT EXISTS (SELECT 1 FROM portal_withdrawal_cancellations c WHERE c.subscription_id=k.subscription_id AND c.cancel_at<=now()))`
 
 // retentionDue lists the clients due for purging; with a nonempty $2, only that
 // client. Every membership event of theirs was a client membership, the last
@@ -64,6 +63,8 @@ var purgeRecords = []string{
 	`DELETE FROM portal_work_approvals WHERE client_id=$1`,
 	`DELETE FROM portal_card_money WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_charge_reversals WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
+	`DELETE FROM portal_earlier_card_cancellations WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
+	`DELETE FROM portal_earlier_order_ends WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_card_cancellations WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_order_ends WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
 	`DELETE FROM portal_card_checkouts WHERE order_id IN (SELECT id FROM portal_orders WHERE client_id=$1)`,
@@ -131,6 +132,11 @@ var retentionHistory = membershipLineages + `
  SELECT l.root::text FROM lineage l JOIN portal_membership_transitions t ON t.incarnation=l.incarnation
  GROUP BY l.root
  HAVING bool_or(t.client_id=$1) AND max(t.recorded_at) FILTER (WHERE NOT (t.kind='delete' AND t.revoked)) < $2
+ AND NOT bool_or(EXISTS (SELECT 1 FROM portal_account_expiry_warnings w
+ LEFT JOIN portal_account_expiry_receipts r USING(membership_event)
+ LEFT JOIN portal_customer_deletions d ON d.issuer=r.issuer AND d.subject=r.subject
+ WHERE w.membership_event=t.incarnation AND w.state='sent' AND d.confirmed_at IS NULL
+ AND (r.membership_event IS NOT NULL OR w.delete_on>=(now() AT TIME ZONE 'Europe/Copenhagen')::date)))
  AND NOT bool_or(t.client_id<>$1 AND (` + clientHasRecords("t.client_id") + `))
  AND NOT bool_or(EXISTS (SELECT 1 FROM portal_work_approvals w WHERE t.incarnation IN (w.client_incarnation,w.operator_incarnation)))
  AND NOT bool_or(EXISTS (SELECT 1 FROM portal_proposal_visibility v WHERE v.operator_incarnation=t.incarnation))
@@ -163,7 +169,7 @@ func clientHasRecords(column string) string {
 // migration role: the web runtime can delete none of this history.
 func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int, error) {
 	cutoff := now.AddDate(-RetentionYears, 0, 0)
-	// Support access is checked more frequently and has a shorter audit window.
+	// Earlier support entries retain their 90-day audit window.
 	if _, err := pool.Exec(ctx, `DELETE FROM portal_operator_audit WHERE at<$1 OR (at<$2 AND action LIKE 'support.%')`,
 		cutoff, now.AddDate(0, 0, -90)); err != nil {
 		return 0, errTriageStorage
@@ -180,9 +186,29 @@ func PurgeExpiredClients(ctx context.Context, pool *pgxpool.Pool, now time.Time)
 	if _, err := pool.Exec(ctx, deleteOldSignUps); err != nil {
 		return 0, errTriageStorage
 	}
+	if _, err := pool.Exec(ctx, deleteOldIntroductions, now.AddDate(0, -introductionMonths, 0)); err != nil {
+		return 0, errTriageStorage
+	}
 	// Before the clients: their history holds the last day of each sign-in.
 	if err := purgeReviewInvitations(ctx, pool); err != nil {
 		return 0, err
+	}
+	// Individual projects can end while their workspace remains active.
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if err := closeWaitingFeatures(ctx, tx, now); err != nil {
+			return err
+		}
+		if err := purgeExpiredNews(ctx, tx, now); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM portal_website_materials
+ WHERE order_id IN (SELECT o.id FROM portal_orders o`+websiteMaterialsDelivery+`
+ WHERE least(c.completed_at,h.verified_at) + interval '30 days' <= $1::timestamptz)`, now); err != nil {
+			return err
+		}
+		return nil
+	}); err != nil {
+		return 0, errTriageStorage
 	}
 	rows, err := pool.Query(ctx, retentionDue, cutoff, "")
 	if err != nil {
@@ -220,10 +246,14 @@ func purgeOne(ctx context.Context, pool *pgxpool.Pool, client string, cutoff tim
 		return false, errTriageStorage
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if err = lockWorkspace(ctx, tx, client); err != nil {
+	locked, err := lockWorkspaceProjects(ctx, tx, client)
+	if err != nil {
 		return false, errors.Join(errTriageStorage, err)
 	}
-	if _, err = tx.Exec(ctx, `LOCK TABLE portal_invitations, portal_memberships IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+	if !locked {
+		return false, nil
+	}
+	if _, err = tx.Exec(ctx, `LOCK TABLE portal_invitations, portal_memberships, portal_account_expiry_receipts IN SHARE ROW EXCLUSIVE MODE`); err != nil {
 		return false, errors.Join(errTriageStorage, err)
 	}
 	var due string
@@ -231,6 +261,14 @@ func purgeOne(ctx context.Context, pool *pgxpool.Pool, client string, cutoff tim
 		return false, nil
 	} else if err != nil {
 		return false, errors.Join(errTriageStorage, err)
+	}
+	// A long-closed membership can predate the end of hosting. Leave the
+	// workspace intact until the project purge has finished its handover.
+	var collecting bool
+	if err = tx.QueryRow(ctx, `WITH `+projectHosting+`
+ SELECT EXISTS(SELECT 1 FROM portal_news_posts p JOIN hosting h USING (request_id,client_id)
+ WHERE p.client_id=$1 AND h.ends_at IS NOT NULL)`, client).Scan(&collecting); err != nil || collecting {
+		return false, err
 	}
 	var deleted int64
 	for _, statement := range purgeRecords {

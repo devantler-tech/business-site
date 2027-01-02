@@ -11,7 +11,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 cd "$root/server"
 go test ./internal/identity -run '^TestPortalLink' -count=1 -timeout=60s
 templates=()
-for template in portal operator operator-workspaces operator-customers contact requests triage work-review issue-report sign-up; do
+for template in portal chat operator operator-workspaces operator-customers contact requests triage work-review issue-report sign-up; do
   templates+=("$root/server/internal/identity/web/$template.html")
   bash "$root/scripts/portal-links-preprocess.sh" "$root/server/internal/identity/web/$template.html" >"$scratch/$template.html"
   [[ -s "$scratch/$template.html" ]]
@@ -23,6 +23,11 @@ for template in portal operator operator-workspaces operator-customers contact r
   fi
 done
 grep -q 'data-route-checked-href="/trustpilot/"' "$scratch/portal.html"
+grep -q 'data-route-checked-action="/portal/chat"' "$scratch/chat.html"
+grep -q 'data-route-checked-action="/portal/announcements/forward"' "$scratch/chat.html"
+grep -q 'id="message"' "$scratch/chat.html"
+grep -q 'data-anchor="post-abcdefghijklmnopqrstuvwxyz"' "$scratch/chat.html"
+grep -q 'data-route-checked-href="/portal/announcements?lang=en#post-abcdefghijklmnopqrstuvwxyz"' "$scratch/chat.html"
 grep -q 'data-route-checked-action="/portal/company/leave?lang=en"' "$scratch/portal.html"
 grep -q 'data-route-checked-action="/portal/company/enter?lang=en"' "$scratch/operator.html"
 grep -q 'data-route-checked-action="/portal/report-a-problem"' "$scratch/issue-report.html"

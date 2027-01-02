@@ -6,16 +6,15 @@
 
 <h3>{price.starting}</h3>
 <dl>
-  <div><dt>{price.normalLabel}, {price.vatMarker}</dt><dd>{price.normal}</dd></div>
-  {#if price.launchOffered}<div><dt>{price.launchLabel}, {price.vatMarker}</dt><dd>{price.launch}</dd></div>{/if}
+  <div><dt>{price.normalLabel}, {price.vatMarker}</dt><dd>{price.normal}</dd>{#if price.net}<dd class="net-price">{price.net.setup}</dd>{/if}</div>
+  {#if price.launchOffered}<div><dt>{price.launchLabel}, {price.vatMarker}</dt><dd>{price.launch}</dd>{#if price.net}<dd class="net-price">{price.net.launch}</dd>{/if}</div>{/if}
 </dl>
-<p>{price.hostingLabel} <b>{price.hosting}</b> {price.vatMarker}{price.hostingExcluded}</p>
+<p>{price.hostingLabel} <b>{price.hosting}</b> {price.vatMarker}{price.hostingExcluded}{#if price.net}<span class="net-price">{price.net.monthly}</span>{/if}</p>
+{#if price.hostingBasis}<p>{price.hostingBasis}</p>{/if}
 {#if price.launchOffered}<p class="note">{price.launchNote}</p>{/if}
 
 <style>
-  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; max-width: 65ch; margin-top: 1rem; }
-  dl > div { display: flex; flex-direction: column; justify-content: space-between; gap: .4rem; border: 1px solid var(--line); border-radius: 6px; padding: 1rem; background: var(--card); }
-  dt { color: var(--muted); font-size: .86rem; }
-  dd { margin: 0; font-size: 1.6rem; font-weight: 650; }
+  dt { margin-bottom: auto; }
+  .net-price { display: block; color: var(--muted); font-size: .86rem; font-weight: 400; }
   .note { color: var(--muted); font-size: .86rem; }
 </style>

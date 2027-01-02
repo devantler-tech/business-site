@@ -165,6 +165,23 @@ func TestEndingTextNamesTheLastPaidMonth(t *testing.T) {
 			order.Collection = tc.collection
 			_, body := endingMail{order: order, addon: tc.addon, last: december, byClient: true}.text(tc.lang, december)
 			expectText(t, body, tc.want...)
+			paidWork := "You keep the work you have paid for."
+			collection := "When hosting ends, you have at least 30 days to write to us for a free copy of your content, data and code."
+			if tc.lang == "da" {
+				paidWork = "Du beholder det arbejde, du har betalt for."
+				collection = "Når din hosting ophører, har du mindst 30 dage til at skrive til os og få dit indhold, dine data og din kode udleveret gratis."
+			}
+			expectText(t, body, paidWork)
+			if strings.Contains(body, collection) != (tc.addon == nil) {
+				t.Error("only the end of hosting should include instructions for collecting content")
+			}
+			question := "What could we have done better?"
+			if tc.lang == "da" {
+				question = "Hvad kunne vi have gjort bedre?"
+			}
+			if strings.Contains(body, question) != (tc.addon == nil && tc.collection != "internal") {
+				t.Error("only a customer whose hosting ends should be asked what to do better")
+			}
 			_, recorded := endingMail{order: order, addon: tc.addon, last: december}.text("da", december)
 			expectText(t, recorded, "Vi har registreret opsigelsen af ")
 		})

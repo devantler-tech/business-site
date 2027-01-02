@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"io"
 	"io/fs"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -126,6 +127,31 @@ func TestPublicRoutesAndClosedPortal(t *testing.T) {
 	}
 }
 
+// cspell:words llms
+func TestPublicLLMSFile(t *testing.T) {
+	const body = "# Example site\n\n> An example public site.\n"
+	files := publicFixture()
+	files["llms.txt"] = &fstest.MapFile{Data: []byte(body)}
+	a, err := Load(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := a.HostHandler(nil, Hosts{Public: "devantler.tech", Portal: "portal.devantler.tech"})
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://devantler.tech/llms.txt", nil))
+	contentType := w.Header().Get("Content-Type")
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if w.Code != http.StatusOK || err != nil || mediaType != "text/plain" || w.Body.String() != body {
+		t.Fatalf("public llms.txt returned status=%d content type=%q body=%q", w.Code, contentType, w.Body)
+	}
+
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://portal.devantler.tech/llms.txt", nil))
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "https://devantler.tech/llms.txt" || w.Body.Len() != 0 {
+		t.Fatalf("portal llms.txt returned status=%d location=%q body=%q", w.Code, w.Header().Get("Location"), w.Body)
+	}
+}
+
 // TestPublicDocumentCompression keeps one document identical for every visitor.
 func TestPublicDocumentCompression(t *testing.T) {
 	files := publicFixture()
@@ -201,6 +227,23 @@ func TestHashedAssetsAreKept(t *testing.T) {
 		if got := w.Header().Get("Cache-Control"); got != want {
 			t.Fatalf("%s: Cache-Control=%q; want %q", route, got, want)
 		}
+	}
+}
+
+// TestFilmsPlayInEveryBrowser keeps the type Safari needs, and the parts of a file it asks for.
+func TestFilmsPlayInEveryBrowser(t *testing.T) {
+	files := publicFixture()
+	files["_app/immutable/assets/film.abc123.mp4"] = &fstest.MapFile{Data: []byte("moving pictures")}
+	a, err := Load(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/_app/immutable/assets/film.abc123.mp4", nil)
+	r.Header.Set("Range", "bytes=0-5")
+	w := httptest.NewRecorder()
+	a.Handler(nil).ServeHTTP(w, r)
+	if w.Code != 206 || w.Body.String() != "moving" || w.Header().Get("Content-Type") != "video/mp4" {
+		t.Fatalf("status %d, body %q, type %q", w.Code, w.Body, w.Header().Get("Content-Type"))
 	}
 }
 

@@ -47,7 +47,8 @@ func (b *browser) loadCustomerAccount(ctx context.Context) (customerAccountSessi
 	expires, _ := values["expires"].(int64)
 	signedIn, _ := values["customer_signed_in"].(bool)
 	incarnation, _ := values["membership_incarnation"].(string)
-	if err != nil || !signedIn || values[previewSessionKey] != nil ||
+	_, previewPresent := values[previewSessionKey]
+	if err != nil || !signedIn || previewPresent ||
 		issuer != b.sessions.GetString(ctx, "issuer") || subject != b.sessions.GetString(ctx, "subject") ||
 		expires != b.sessions.GetInt64(ctx, "expires") || !time.Now().Before(deadline) {
 		return customerAccountSession{}, false
@@ -75,12 +76,12 @@ const customerWorkspaceChoicesSQL = `WITH visible AS (
  FROM visible v LEFT JOIN portal_workspace_settings w ON w.workspace_id=v.client_id
  WHERE w.closed_at IS NULL AND v.client_id NOT IN ($3,$4) ORDER BY v.selected DESC,v.invited,2,1`
 
+func (b *browser) customerWorkspacePicker(ctx context.Context) bool {
+	return !inCompanyWorkspace(ctx) && b.signedInCustomer(ctx)
+}
+
 func (b *browser) customerWorkspaces(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if b.foundation.isCustomerView() {
-		b.renderWorkspaces(w, r, []customerWorkspaceChoice{{ID: previewWorkspace, Name: previewWorkspaceName(language(r)), Current: true}}, ctx.Err)
-		return
-	}
 	account, ok := b.loadCustomerAccount(ctx)
 	if !ok {
 		b.render(w, r, http.StatusForbidden, "error", "", "")
@@ -115,6 +116,10 @@ func (b *browser) renderWorkspaces(w http.ResponseWriter, r *http.Request, choic
 	}
 	if len(choices) == 0 {
 		page.Kind = "no-workspaces"
+	} else if choices[0].Current {
+		// The selected membership sorts first. An account with invitations
+		// alone has no current workspace to return to yet.
+		page.ClientTasks = b.clientTasks(r.Context(), "workspaces")
 	}
 	var result bytes.Buffer
 	if err := b.templates().ExecuteTemplate(&result, "portal.html", page); err != nil || check() != nil {
@@ -126,10 +131,6 @@ func (b *browser) renderWorkspaces(w http.ResponseWriter, r *http.Request, choic
 
 func (b *browser) openCustomerWorkspace(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if b.foundation.isCustomerView() {
-		b.openFictionalWorkspace(w, r)
-		return
-	}
 	account, ok := b.loadCustomerAccount(ctx)
 	if !ok || r.ParseForm() != nil || len(r.PostForm["workspace"]) != 1 || !validCustomerWorkspace(r.PostForm.Get("workspace")) {
 		b.render(w, r, http.StatusForbidden, "error", "", "")

@@ -46,7 +46,7 @@
     {{if and .EmailOnly (not .Receipt)}}
     <p>{{if eq .Lang "da"}}Beskriv, hvad der skete, i en e-mail til{{else}}Tell us what happened by emailing{{end}} <a href="mailto:ned@devantler.tech">ned@devantler.tech</a>.</p>
     {{else if not .Receipt}}
-    <form data-consent class="operator-form issue-report-form" method="post" action="{{root}}{{if .IsProblem}}/report-a-problem{{else}}/hosting/report{{end}}">
+    <form data-consent class="operator-form issue-report-form" method="post" data-unsaved="{{if .Problem}}true{{end}}" action="{{root}}{{if .IsProblem}}/report-a-problem{{else}}/hosting/report{{end}}">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="lang" value="{{.Lang}}">
       <input type="hidden" name="submission_key" value="{{.Form.Key}}">
@@ -104,7 +104,7 @@
       </div>
       <fieldset aria-describedby="hosting-notice-contact-help">
         <legend>{{if eq .Lang "da"}}Dine kontaktoplysninger{{else}}Your contact details{{end}}</legend>
-        <p id="hosting-notice-contact-help">{{if eq .Lang "da"}}Angiv dit navn og din e-mail. Ved indberetning om seksuelle overgreb mod børn er begge felter valgfrie.{{else}}Enter your name and email address. Both fields are optional when reporting child sexual abuse or exploitation.{{end}}</p>
+        <p id="hosting-notice-contact-help">{{if eq .Lang "da"}}Angiv dit navn og din e-mail. Ved indberetning om seksuelle overgreb mod eller seksuel udnyttelse af børn er begge felter valgfrie.{{else}}Enter your name and email address. Both fields are optional when reporting child sexual abuse or exploitation.{{end}}</p>
         <div>
           <label for="hosting-notice-name">{{if eq .Lang "da"}}Navn{{else}}Name{{end}}</label>
           <input id="hosting-notice-name" type="text" name="reporter_name" autocomplete="name" value="{{.Form.Name}}" maxlength="120">
@@ -139,4 +139,4 @@
 </main>
 {{template "portal-footer" .}}
 {{define "hosting-notice-other"}}{{if eq .Lang "da"}}Andet ulovligt indhold{{else}}Other illegal content{{end}}{{end}}
-{{define "hosting-notice-child-safety"}}{{if eq .Lang "da"}}Seksuelle overgreb mod børn{{else}}Child sexual abuse or exploitation{{end}}{{end}}
+{{define "hosting-notice-child-safety"}}{{if eq .Lang "da"}}Seksuelle overgreb mod eller seksuel udnyttelse af børn{{else}}Child sexual abuse or exploitation{{end}}{{end}}

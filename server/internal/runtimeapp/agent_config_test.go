@@ -62,3 +62,18 @@ func TestAgentConfigurationRefusesUnsafeAuthority(t *testing.T) {
 	}
 	requireProjected(t, "PORTAL_AGENT_AUDIENCE", "PORTAL_AGENT_SUBJECTS")
 }
+
+func TestWorkerConfigurationRequiresPortalAndClosedPolicy(t *testing.T) {
+	for _, raw := range []string{`null`, `[{"subject":"worker","grants":["invitations.create"]}]`} {
+		if _, err := ReadConfig(settingsEnv(withPortal(map[string]string{"PORTAL_WORKER_SUBJECTS": raw}))); !errors.Is(err, ErrConfig) {
+			t.Fatal("invalid worker policy was accepted")
+		}
+	}
+	if _, err := ReadConfig(settingsEnv(map[string]string{"PORTAL_WORKER_SUBJECTS": "[]"})); !errors.Is(err, ErrConfig) {
+		t.Fatal("worker policy without a portal was accepted")
+	}
+	if _, err := ReadConfig(settingsEnv(withPortal(map[string]string{"PORTAL_WORKER_SUBJECTS": "[]"}))); err != nil {
+		t.Fatal("explicitly empty worker policy was refused")
+	}
+	requireProjected(t, "PORTAL_WORKER_SUBJECTS")
+}

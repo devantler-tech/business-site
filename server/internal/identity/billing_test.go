@@ -24,13 +24,16 @@ type fakeNumina struct {
 	keys             map[string]string
 	sends            int
 	contactCreates   int
-	failContactReply bool  // store the contact, then answer 500 as if the reply was lost
-	failCreateReply  bool  // store the invoice, then answer 500 as if the reply was lost
-	failBookReply    bool  // book the invoice, then answer 500 as if the reply was lost
+	contactWrites    int
+	failContactReply bool // store the contact, then answer 500 as if the reply was lost
+	failCreateReply  bool // store the invoice, then answer 500 as if the reply was lost
+	failBookReply    bool // book the invoice, then answer 500 as if the reply was lost
+	forbidBook       bool
 	failGetInvoice   bool  // answer one invoice read with 500
 	forbidSend       bool  // a sandbox company cannot send email
 	totalOffset      int64 // added to a created invoice's total, as a wrong VAT code would
 	onCreate         func()
+	onBook           func()
 	onRequest        func()
 	next             int
 }
@@ -77,6 +80,7 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	switch {
 	case r.Method == "POST" && r.URL.Path == "/v1/contacts":
+		f.contactWrites++
 		key := r.Header.Get("Idempotency-Key")
 		if id, ok := f.keys[key]; ok {
 			reply(201, f.contacts[id])
@@ -115,6 +119,7 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.Method == "PUT" {
+			f.contactWrites++
 			// Numina keeps every field the request leaves out.
 			_ = json.NewDecoder(r.Body).Decode(&c)
 			c.ID = parts[2]
@@ -164,6 +169,13 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		switch {
 		case r.Method == "POST" && len(parts) == 4 && parts[3] == "book":
+			if f.forbidBook {
+				reply(403, map[string]string{"error": "forbidden"})
+				return
+			}
+			if f.onBook != nil {
+				f.onBook()
+			}
 			if !inv.Booked {
 				inv.Booked, inv.Status = true, "sent"
 				number := len(f.invoices)
@@ -184,7 +196,10 @@ func (f *fakeNumina) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				reply(403, map[string]string{"error": "forbidden"})
 				return
 			}
-			f.sends++
+			if key := r.Header.Get("Idempotency-Key"); f.keys[key] != inv.ID {
+				f.keys[key] = inv.ID
+				f.sends++
+			}
 			reply(200, inv.Invoice)
 		case r.Method == "GET" && len(parts) == 3:
 			if f.failGetInvoice {
@@ -471,6 +486,137 @@ func TestInvoiceBillingRecoversALostCreateReply(t *testing.T) {
 	}
 }
 
+func TestInvoiceBillingWithdrawalDuringSync(t *testing.T) {
+	for _, step := range []string{"create", "book"} {
+		t.Run(step, func(t *testing.T) {
+			b, fake, cfg := danishOrderFixture(t)
+			form := withdrawalForm(t, b, "en")
+			done := make(chan int, 1)
+			during := func() {
+				status, _, _ := b.request("POST", withdrawalPath, form, b.site.URL)
+				done <- status
+			}
+			if step == "create" {
+				fake.onCreate = during
+			} else {
+				fake.onBook = during
+			}
+			for range 2 {
+				if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil {
+					t.Fatal(err)
+				}
+			}
+			select {
+			case status := <-done:
+				if status != 303 {
+					t.Fatal("withdrawal refused", status)
+				}
+			default:
+				t.Fatal("the provider call did not run")
+			}
+			for _, inv := range fake.invoices {
+				if inv.Booked != (step == "book") || fake.sends != 0 {
+					t.Fatalf("after withdrawal during %s: booked=%t sends=%d", step, inv.Booked, fake.sends)
+				}
+			}
+			if step == "book" && chargeStates(t, b)["acceptance"] != "booked" {
+				t.Fatal("the booked invoice is missing for the credit note")
+			}
+			// An unsent draft doesn't keep the project open. A sent invoice does until it is credited.
+			if step == "create" {
+				assertCloseReason(t, b, "")
+				for _, inv := range fake.invoices {
+					inv.Status, inv.Booked, inv.InvoiceNumber = "sent", true, new(9)
+				}
+				if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil {
+					t.Fatal(err)
+				}
+			}
+			assertCloseReason(t, b, "payment")
+			fake.cancel()
+			if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil {
+				t.Fatal(err)
+			}
+			assertCloseReason(t, b, "")
+		})
+	}
+}
+
+func TestInvoiceBillingSendsAfterLostBookingOfCorrectedDraft(t *testing.T) {
+	b, fake, cfg := danishOrderFixture(t)
+	heldForAWrongTotal(t, b, fake, cfg)
+	for _, inv := range fake.invoices {
+		inv.Total = numina.Amount(299500)
+	}
+	fake.failBookReply = true
+	if b.svc.SyncInvoiceBilling(t.Context(), cfg) == nil {
+		t.Fatal("expected a lost booking reply")
+	}
+	for range 2 {
+		if _, sent := bookedAfterSync(t, b, cfg); !sent || fake.sends != 1 {
+			t.Fatalf("sent=%t, sends=%d", sent, fake.sends)
+		}
+	}
+}
+
+func TestInvoiceBillingLeavesManualBookingAfterRefusalToOwner(t *testing.T) {
+	b, fake, cfg := danishOrderFixture(t)
+	fake.forbidBook = true
+	if b.svc.SyncInvoiceBilling(t.Context(), cfg) == nil {
+		t.Fatal("expected a booking refusal")
+	}
+	for _, inv := range fake.invoices {
+		inv.Status, inv.Booked, inv.InvoiceNumber = "sent", true, new(9)
+	}
+	if _, sent := bookedAfterSync(t, b, cfg); !sent || fake.sends != 0 {
+		t.Fatal("the portal sent a manually booked invoice")
+	}
+}
+
+func TestInvoiceBillingHoldsDifferentBookedAmounts(t *testing.T) {
+	for _, test := range []struct {
+		currency, amount, want string
+	}{
+		{"DKK", "299.00", "299 DKK"},
+		{"EUR", "2995.00", "2995 EUR"},
+	} {
+		t.Run(test.currency, func(t *testing.T) {
+			b, fake, cfg := danishOrderFixture(t)
+			heldForAWrongTotal(t, b, fake, cfg)
+			for _, inv := range fake.invoices {
+				inv.Total, inv.Currency = json.Number(test.amount), test.currency
+				inv.Status, inv.Booked, inv.InvoiceNumber = "sent", true, new(9)
+			}
+			fake.pay("paid", "0")
+			for range 2 {
+				if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if fake.sends != 0 || chargeStates(t, b)["acceptance"] != "held" {
+				t.Error("the operator's invoice was sent or funded the charge")
+			}
+			withdraw(t, b)
+			b.svc.LinkBillingContactReader(cfg.Numina)
+			_, body, form := operatorOrderForm(t, b, "owner")
+			if !strings.Contains(body, "2,995 DKK") || !strings.Contains(body, test.want) {
+				t.Error("missing invoice and charge amounts")
+			}
+			da := mustPage(t, b, "/portal/operator/requests/"+proposalRequestID+"?lang=da")
+			if !strings.Contains(da, "2.995 DKK") || !strings.Contains(da, "Beløbet på fakturaen er "+test.want) {
+				t.Error("missing Danish invoice and charge amounts")
+			}
+			form.Set("owed_dkk", "0")
+			if status, _, _ := b.request("POST", settlementPath, form, b.site.URL); status != 303 {
+				t.Fatal(status)
+			}
+			if strings.Contains(operatorInbox(t, b, "en"), "Refund 2,995 DKK by bank transfer") {
+				t.Error("refund assumes full payment in DKK")
+			}
+		})
+	}
+}
+
 // TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment covers an invoice the
 // operator credited, wrote off or reversed in Numina. Numina then reports it
 // `paid` with nothing outstanding, but no money arrived (#1514).
@@ -492,6 +638,7 @@ func TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment(t *testing.T) {
 			t.Fatalf("an invoice closed without payment was not held: %v %v sends=%d invoices=%d", err, chargeStates(t, b), fake.sends, fake.count())
 		}
 	}
+	assertCloseReason(t, b, "hosting")
 	// The operator books a replacement with the reference: the charge follows
 	// that invoice, and its payment settles the order.
 	var total json.Number
@@ -503,6 +650,7 @@ func TestInvoiceBillingHoldsAnInvoiceClosedWithoutPayment(t *testing.T) {
 	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "booked" || fake.sends != 0 {
 		t.Fatalf("the replacement invoice was not adopted: %v %v", err, chargeStates(t, b))
 	}
+	assertCloseReason(t, b, "payment")
 	paid, zero := "paid", json.Number("0")
 	fake.invoices["replacement"].PaymentState, fake.invoices["replacement"].OutstandingBalance = &paid, &zero
 	fake.invoices["replacement"].Settlement = &numina.Settlement{Paid: total, Credited: "0", WrittenOff: "0"}
@@ -704,10 +852,10 @@ func TestInvoiceBillingAdoptsTheOperatorsInvoiceForAHeldCharge(t *testing.T) {
 	if err := b.svc.SyncInvoiceBilling(t.Context(), cfg); err != nil || chargeStates(t, b)["acceptance"] != "held" || fake.invoices["draft-1"].Booked {
 		t.Fatal("a draft for a customer outside Denmark was booked", err)
 	}
-	reverseCharge := numina.Amount(239600)
+	total := numina.Amount(299500)
 	booked, open := 7, "open"
 	fake.mu.Lock()
-	fake.invoices["manual-1"] = &fakeInvoice{Booked: true, Invoice: numina.Invoice{ID: "manual-1", Type: "invoice", Status: "sent", ContactID: "contact-se", InvoiceNumber: &booked, PaymentState: &open, OutstandingBalance: &reverseCharge, Total: reverseCharge, Memo: "Reverse charge. Portal reference: " + identityOf(t, b, "acceptance")}}
+	fake.invoices["manual-1"] = &fakeInvoice{Booked: true, Invoice: numina.Invoice{ID: "manual-1", Type: "invoice", Status: "sent", ContactID: "contact-se", InvoiceNumber: &booked, PaymentState: &open, OutstandingBalance: &total, Total: total, Currency: "DKK", Memo: "Portal reference: " + identityOf(t, b, "acceptance")}}
 	fake.invoices["credit-1"] = &fakeInvoice{Invoice: numina.Invoice{ID: "credit-1", Type: "creditNote", Status: "sent", ContactID: "contact-se", Memo: "Portal reference: " + identityOf(t, b, "acceptance")}}
 	fake.failGetInvoice = true
 	fake.mu.Unlock()
@@ -759,7 +907,7 @@ func TestInvoiceBillingBooksOnlyExactTotalsWhileTheGateIsOpen(t *testing.T) {
 	fake.onCreate = func() { billingFlags(t, b, false) }
 	month := syncNextMonth(t, b, cfg)
 	for _, inv := range fake.invoices {
-		if strings.HasSuffix(inv.Memo, month) && (inv.Booked || chargeStates(t, b)[month] != "created") {
+		if strings.HasSuffix(inv.Memo, month) && (inv.Booked || chargeStates(t, b)[month] != "pending") {
 			t.Fatal("the closed gate did not stop booking after creation")
 		}
 	}

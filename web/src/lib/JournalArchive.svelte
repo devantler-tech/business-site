@@ -112,6 +112,6 @@
     article:first-child { grid-column:auto; }
     article:first-child .sl-blog-preview-link { display:flex; gap:1.25rem; }
     article:first-child .sl-blog-preview-link :global(picture) { order:-1; }
-    .journal-pagination { gap:.8rem; font-size:.8rem; }
+    .journal-pagination { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.8rem; font-size:.8rem; }
   }
 </style>

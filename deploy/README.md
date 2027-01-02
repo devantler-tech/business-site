@@ -12,19 +12,15 @@ The whole directory is published as one artifact and split into Kustomize overla
   only includes `prod/`.
 - `base/` holds the shared WebApp. The publisher pins its image in `base/webapp.yaml`.
 - `prod/` holds the production routes, network policy, disruption budget, secret
-  synchronization, both database migration Jobs, the portal purge and the
+  synchronization, the portal migration Job, the portal purge and the
   customer sign-in deadline check.
 - [`bookkeeper/`](bookkeeper/README.md) holds the separate voucher collector, with an
   independently published image and a suspended schedule.
-- `practice/` renders only the isolated practice database migration Job. It uses
-  the image pinned in `base/webapp.yaml` and the separate migration inputs. The
-  production overlay reuses the `practice-job/` template.
 
-`kubectl kustomize deploy/practice` must render only that Job.
 `deploy` and `deploy/prod` must render identical output.
 
-From the repository root, with Node 24, installed root dependencies, Kubectl and
-Docker available:
+Run the following from the repository root with the Node 26 version in
+[`.node-version`](../.node-version), installed root dependencies, Kubectl and Docker.
 
 ```sh
 kubectl kustomize deploy | node scripts/check-tenant-package.mjs
@@ -37,7 +33,7 @@ newly tested production image as an explicit argument, retaining the rendered
 arguments and runtime restrictions. Neither mode verifies a registry signature;
 that remains mandatory in the signed publisher's independent receipt check.
 
-CI renders the production overlay and checks its WebApp, migration Jobs,
+CI renders the production overlay and checks its WebApp, migration Job,
 CronJobs, routes, SecretStore and network policies with
 the pinned Platform policies and Kyverno engine. The Tenant graph supplies the
 namespace labels. Each protected resource has an explicit refusal control for
@@ -52,7 +48,11 @@ The package uses two replicas (the validator permits two or three), a
 half-core/256 MiB limit and the real `/healthz` probe, plus an application-owned
 disruption budget allowing one unavailable Pod.
 On the portal host, `/statusz` answers `ok` or `not ok` for a check from outside. No probe
-may use it: the restart it would cause does not help when the database is away.
+may use it: the restart it would cause does not help when the database is away. After `not ok:` comes
+the part that fails: `database` (no answer within two seconds), `order-mail` (a confirmation that the
+law requires has waited five minutes) or `customer-mail` (another email to a customer was refused),
+followed by `code`, `invitation`, `invoice`, `offer` or `project` for the kind of email.
+For the emails, look at the connection to the mail service first, and then at the recipient.
 These are provisional bounds, not load, availability, actual drain or recovery evidence.
 Only gateway ingress to the application port is opened. The only outbound rule
 allows HTTPS (TCP 443) to exactly `api.numina.app`, `api.stripe.com`, Stripe's invoice file hosts
@@ -64,18 +64,18 @@ lookup, which the platform's `business-site-dns-visibility` policy provides
 (devantler-tech/platform#6337); a tenant policy may not name kube-system itself.
 Other platform policies remain additive, so this is not an overriding deny
 of every platform-granted connection. The package itself sets no database, broker or
-activation value. The migration Jobs reference their separate Platform-owned Secrets. The checker accepts only the committed,
+activation value. The migration Job references its Platform-owned Secret. The checker accepts only the committed,
 independently verified baseline image; a same-repository digest alone is insufficient.
 That baseline predates the host and portal-settings arguments, so the smoke test
 needs an image built from current source, as CI supplies.
 
 The WebApp projects the one Secret the platform composes in this namespace,
 `business-site-runtime`, read-only at `/run/webapp-inputs` with mode 0440 and the
-application's primary group. It admits exactly thirteen items: `company-disclosure` as
+application's primary group. It admits exactly fourteen items: `company-disclosure` as
 `disclosure`, and `portal-settings`, `portal-client-secret`, `portal-database-ca`,
 `smtp-username`, `smtp-password`, `portal-zitadel-token`, `portal-stalwart-booking`,
 `portal-company-stripe-key`, `portal-company-stripe-webhook-secret`, `numina-api-key`,
-`stripe-api-key` and `stripe-webhook-secret` at their own names. While sign-in is off,
+`stripe-api-key`, `stripe-webhook-secret` and `portal-github-app` at their own names. While sign-in is off,
 `portal-settings` holds only a `#` comment line, so the portal reads none of the other
 portal items. Serving needs both the disclosure and the settings file: without that
 Secret or any projected item the Pods do not start, so the Secret must exist before
@@ -88,7 +88,9 @@ own four inputs. Company checkout stays paused until the separate Test mode
 activation configures the projected key, signing secret and tax rate. Platform also
 supplies `numina-api-key`, `stripe-api-key` and `stripe-webhook-secret`, each empty until
 its record is stored, and the production overlay mounts them
-(see [Portal billing inputs](#portal-billing-inputs)).
+(see [Portal billing inputs](#portal-billing-inputs)). `portal-github-app` is the
+[file about our GitHub App](../server/REPOSITORIES.md#the-apps-settings). It is empty until the
+App's record is complete, and only then do the portal settings name it.
 
 The application declares the namespaced `openbao` SecretStore. Platform's runtime
 ExternalSecret uses it to read the company disclosure and company Stripe inputs
@@ -124,6 +126,9 @@ and [the staging-hostname decision](../docs/adr/0020-public-staging-hostname.md)
 
 ## Portal settings and invitations
 
+[Workspace chat and announcements](../server/CHAT.md) use the existing protected settings file.
+The optional connection stays in memory. Its four production flags are independent of sign-in.
+
 The WebApp has no environment variables, so the portal reads its settings from
 one projected file selected with `--portal-settings-projection
 /run/webapp-inputs/portal-settings`. The file uses the same confinement as the
@@ -150,6 +155,8 @@ broker connection and sign-in off. The accepted keys keep their existing meaning
 | `PORTAL_UPSTREAM_END_SESSION_URL`         | optional: ZITADEL's `end_session` endpoint              |
 | `PORTAL_UPSTREAM_CLIENT_ID`               | optional: customer Dex's client ID in ZITADEL           |
 | `PORTAL_OPERATOR_SUBJECTS`                | optional: comma-separated operator subjects (below)     |
+| `PORTAL_HOSTED_ADDRESSES`                 | optional: our public IPv4[,IPv6] for customer domains   |
+| `PORTAL_GITHUB_APP_PROJECTION_FILE`       | optional: [App for customer repositories][github-app]   |
 | `PORTAL_AGENT_AUDIENCE`                   | optional: dedicated machine JWT audience, paired below  |
 | `PORTAL_AGENT_SUBJECTS`                   | optional: JSON issuer/subject/grants list, paired below |
 | `PORTAL_STALWART_BOOKING_PROJECTION_FILE` | optional production path to the confined booking JSON   |
@@ -178,6 +185,8 @@ membership. Once a ZITADEL operator subject is configured, the
 only legacy platform operator subjects retain the earlier platform sign-in.
 See [the customer identity guide](../server/CUSTOMER-IDENTITY.md).
 
+[github-app]: ../server/REPOSITORIES.md#the-apps-settings
+
 The five dependency keys come all together or not at all. With them but no
 activation keys, startup checks the database login and grants and discovers
 Dex, but sign-in stays off. The runtime skips well-formed portal settings outside
@@ -195,17 +204,6 @@ and deletion grants are always refused. See [machine callers](../server/CUSTOMER
 for the complete format, token limits and action names. Deploy a runtime with
 forward-compatible projection support before adding keys older versions do not
 recognize. A skipped setting takes effect once a runtime that supports it starts.
-
-The regular production portal can offer operators a fictional client workspace
-in their existing session. Leave `PORTAL_CLIENT_PREVIEW_DATABASE_URL` and
-`PORTAL_CLIENT_PREVIEW_DATABASE_CA` unset until a release that accepts them is
-serving. Supply them together. The URL uses `postgres://`, the isolated
-`portal_preview` database, its `portal_preview_web` login on port 5432 and
-`?sslmode=verify-full`. The CA value is the separate database's PEM trust root
-encoded as a single Base64 line. Use the preview database's restricted runtime
-login and current migration. Restart the runtime after changing the settings.
-The operator can return to their workspace through the regular portal if the
-preview database is unavailable.
 
 With sign-in on, invite customers from a web pod as
 [CUSTOMER-IDENTITY.md](../server/CUSTOMER-IDENTITY.md#invite-a-customer) describes.
@@ -239,14 +237,6 @@ With sign-in on, invite customers from a web pod as
   from the signed release on the next reconcile. Verify that the replacement Job completes
   and the tenant Kustomization becomes Ready.
 
-The production package also includes `business-site-practice-migration`. It
-uses the same release image and Job restrictions with the
-`business-site-practice-migration` projection and `portal_preview_web` grant.
-Platform supplies the practice database credentials and CA independently of the
-ordinary portal. Its network policy grants access to the practice database and
-its DNS record. Deploy these Platform inputs before publishing the shared
-package. See [Platform #6751](https://github.com/devantler-tech/platform/issues/6751).
-
 ### Recovery after an additive migration
 
 An older web pod can keep serving after an additive migration, while its release's migration
@@ -271,10 +261,10 @@ forward fix is unavailable, use the separately authorized backup and restore pro
 
 ## Weekly business numbers
 
-`cronjob-weekly-numbers.yaml` totals the last two weeks every day at 04:17 Copenhagen time
+`cronjob-weekly-numbers.yaml` totals the last two weeks every six hours from 04:17 Copenhagen time
 ([server/README.md](../server/README.md#weekly-business-numbers)). It uses the release's image and the
-migration Job's Secret like the retention purge below, but only reads. If it fails, the totals of
-that day are missing and nothing else is affected.
+migration Job's Secret like the retention purge below, but only reads. If it fails, those totals
+are missing until the next run and nothing else is affected.
 
 ## Portal retention purge
 
@@ -500,19 +490,23 @@ admits its jobs. Overlapping builds stage images under separate run and attempt 
 Superseded pull request and merge-group builds still cancel within their ref. The protected
 stable-release publisher serializes version publication separately.
 
-Release initiation requires a manual dispatch from `main` that confirms the full
-signed source commit. The publisher accepts stable releases created and published
+The [scheduled check](../docs/README.md#when-a-release-gets-stuck) can start a release
+of the signed tip of `main`. A manual start on `main` confirms the full commit instead.
+The publisher accepts stable releases created and published
 by either botantler GitHub App, `botantler-1[bot]` or `botantler-2[bot]`, each pinned to its
 numeric id. The GitHub token broker (devantler-tech/monorepo ADR 0020) mints each release
 token from whichever App has more rate limit left, so either App may author a release. The
 App that authors a release must also publish it; any other account, including a look-alike
 login, is refused.
 
-`release-runtime.yaml` admits a complete successful original main-push CI attempt whose source
-equals its frozen caller commit. It independently reads current API metadata, downloads only the
+`auto-release-runtime.yaml` and `release-runtime.yaml` each require a successful main push CI run
+for the exact caller commit. Each reads current API metadata, downloads only the
 bounded publication ZIP without extraction and executes the source-owned receipt reader. The
 accepted immutable shared verifier then authenticates the original image signature and complete
 provenance against a temporary deployment copy; source manifests are never edited by admission.
+Both callers check the [Platform production lane](https://github.com/devantler-tech/platform/blob/main/docs/production-lane.md)
+before admission and again after verifying the original image. An open reservation, an occupied
+merge queue, an active deploy or recovery, or an incomplete status read postpones the release.
 Only then can the shared release tool obtain its GitHub App token, which it gets from the GitHub
 token broker with the release job's OIDC identity (devantler-tech/monorepo ADR 0020). The caller
 forwards no secret, disables issue side effects and uses the main-only GitHub release
@@ -525,8 +519,9 @@ gh workflow run release-runtime.yaml --ref main -f mode=dry-run
 ```
 
 The dry run exercises the effective App credentials and release decision without
-creating a tag, release or registry publication. Require it to pass for the
-reviewed source before dispatching a release.
+creating a tag, release or registry publication. It reports whether the production
+lane would postpone a release. Require it to pass for the reviewed source before
+dispatching a release.
 
 Pass the full verified commit as `expected_source` to release the same source.
 Both release dispatch and stable-tag publication require the repository setting
@@ -548,8 +543,9 @@ caller follows the actual stable tag and its original CI receipt as `main` advan
 `prebuilt-webapp` mode, directly in this workflow, so the image and the manifests are signed as
 `publish-runtime.yaml` on the release tag: this repository signs its own releases
 (devantler-tech/monorepo ADR 0017). The action stages, signs and verifies both digests before it
-exposes the version, and never rebuilds the image. The release-only tool uses its maintained
-Node 22/npm 11 environment; the application still builds and validates under Node 24/npm 11.
+exposes the version, and never rebuilds the image. The release-only tool uses Node 22 and npm 11.
+The application builds and validates with the Node 26 version in
+[`.node-version`](../.node-version) and npm 11.
 
 The final read-only job verifies both immutable subjects and both version aliases as signed by
 this repository's release workflow on the release tag, the only accepted publisher identity, with

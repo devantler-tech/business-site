@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { extname, normalize } from "node:path";
+import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { launchBrowser } from "../../scripts/browser.mjs";
 import { statisticsReleased } from "../../scripts/visitor-privacy.mjs";
 import { consentStorageKey, statisticsConsentCopy, statisticsRetentionMonths, trackerAttributes } from "../../src/components/business/visitor-statistics.ts";
+import { workshopCase } from "../../src/components/business/workshop-case.ts";
+import { checkMobilePricing, measureMobilePricing, mobilePricingViewport, scrollOneScreen } from "./mobile-pricing.mjs";
 import { outputRoot } from "./site-output-fixture.mjs";
 
 // The consent behaviour of a built statistics page, in a real browser. Every request to the
@@ -13,12 +16,11 @@ import { outputRoot } from "./site-output-fixture.mjs";
 //
 //   FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true FEATURE_STATISTICS_QUESTION=true npm --prefix web run build
 //   FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true FEATURE_STATISTICS_QUESTION=true \
-//     PLAYWRIGHT_MODULE=<playwright package> [PLAYWRIGHT_CHROMIUM=<chromium executable>] \
 //     node web/tests/check-statistics-consent-browser.mjs
+// Enable FEATURE_WEB_APP_OFFER_PAGE and FEATURE_WORKSHOP_CASE_STUDY in both commands to check the workshop demo.
+// Set PLAYWRIGHT_CHROMIUM when Chromium is at a different path, or PLAYWRIGHT_MODULE for a custom Playwright installation.
+// Set STATISTICS_CONSENT_SCREENSHOT_DIR to capture the four mobile pricing views.
 assert.ok(statisticsReleased() && process.env.FEATURE_STATISTICS_QUESTION === "true", "run against a statistics build that asks: FEATURE_COMPANY_IDENTITY=true FEATURE_VISITOR_STATISTICS=true FEATURE_STATISTICS_QUESTION=true");
-// Playwright is not a dependency of the site, so its API is untyped here.
-/** @type {{ chromium: any }} */
-const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 const root = fileURLToPath(outputRoot);
 /** @type {Record<string, string>} */
@@ -37,7 +39,9 @@ const address = server.address();
 assert.ok(address && typeof address === "object");
 const origin = `http://127.0.0.1:${address.port}`;
 const statisticsHost = new URL(trackerAttributes.src).host;
-const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined });
+const browser = process.env.PLAYWRIGHT_MODULE
+  ? await createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE).chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined })
+  : await launchBrowser();
 const today = new Date().toISOString().slice(0, 10);
 
 /** A fresh visitor whose statistics requests are recorded and answered with a stand-in tracker. */
@@ -73,11 +77,78 @@ async function visitor() {
     await banner.getByRole("button", { name }).click();
   };
   /** Scroll one screen and let the page answer the scroll event. */
-  const scrollDown = () => page.evaluate(() => new Promise(resolve => {
-    window.scrollTo({ top: window.innerHeight, behavior: "instant" });
-    requestAnimationFrame(() => requestAnimationFrame(resolve));
-  }));
+  const scrollDown = () => scrollOneScreen(page);
   return { context, page, requests, open, runs, started, stored, banner, answer, scrollDown };
+}
+
+async function checkMobilePriceVisibility() {
+  const screenshotDirectory = process.env.STATISTICS_CONSENT_SCREENSHOT_DIR;
+  if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
+  const views = [];
+
+  for (const locale of ["en", "da"]) {
+    for (const colorScheme of ["light", "dark"]) {
+      const { context, page, requests, open, stored, banner } = await visitor();
+      const label = `${locale}-${colorScheme}`;
+      try {
+        await page.setViewportSize(mobilePricingViewport);
+        await page.emulateMedia({ colorScheme });
+        await open(locale === "da" ? "/da/" : "/");
+        const view = await measureMobilePricing(page, banner);
+        const { screen, prompt, price } = view;
+        console.log(`${label} ${JSON.stringify({ screen, prompt, price })}`);
+        if (screenshotDirectory) await page.screenshot({ path: join(screenshotDirectory, `statistics-pricing-${label}.png`) });
+        views.push({ label, colorScheme, view });
+        assert.deepEqual(requests, [], `${label}: reading prices sends no statistics request`);
+        assert.equal(await stored(), null, `${label}: nobody made a choice`);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+
+  // Capture all four views before checking the geometry, so a baseline can be compared too.
+  for (const { label, colorScheme, view } of views) checkMobilePricing(view, colorScheme, label);
+}
+
+/** @param {"en" | "da"} locale */
+async function checkWorkshopDemo(locale) {
+  const { context, page, open } = await visitor();
+  const home = locale === "da" ? "/da/" : "/";
+  const projects = `${home}projects/`;
+  const fragment = "#workshop-demo";
+  const demoUrl = origin + projects + fragment;
+  const demo = page.locator(`details${fragment}`);
+  const expanded = page.locator(`details${fragment}[open]`);
+  const shortcut = page.locator(`a[href="${fragment}"]`);
+  const copy = workshopCase[locale];
+
+  try {
+    await context.addInitScript(() => Object.defineProperty(navigator, "doNotTrack", { get: () => "1" }));
+    await open(projects);
+    assert.equal(await demo.getAttribute("open"), null, `${locale}: a plain Projects visit leaves the demo closed`);
+
+    await shortcut.click();
+    await page.waitForURL(demoUrl);
+    await expanded.waitFor({ timeout: 5000 });
+    await demo.locator("summary").press("Enter");
+    assert.equal(await demo.getAttribute("open"), null, `${locale}: the native summary closes the demo`);
+    assert.equal(page.url(), demoUrl, `${locale}: the fragment remains after closing the demo`);
+    await shortcut.click();
+    await expanded.waitFor({ timeout: 5000 });
+
+    await open(`${home}web-apps/`);
+    await page.locator(`.offer-hero a[href="${projects}${fragment}"]`).click();
+    await page.waitForURL(demoUrl);
+    await expanded.waitFor({ timeout: 5000 });
+
+    await demo.getByRole("radio", { name: copy.attend, exact: true }).check();
+    await demo.getByRole("checkbox", { name: copy.requestRoom, exact: true }).check();
+    await demo.getByRole("button", { name: copy.save, exact: true }).click();
+    assert.equal(await demo.getByRole("status").innerText(), copy.savedWithRoom, `${locale}: the demo saves the attendee's response`);
+  } finally {
+    await context.close();
+  }
 }
 
 let checks = 0;
@@ -100,6 +171,14 @@ try {
     assert.equal(await page.locator('[data-statistics-status="none"]').isVisible(), true, "the privacy settings show that nothing was answered");
     await context.close();
   });
+
+  await check("mobile prices remain visible with the prompt open in both languages and themes", checkMobilePriceVisibility);
+
+  if (process.env.FEATURE_WEB_APP_OFFER_PAGE === "true" && process.env.FEATURE_WORKSHOP_CASE_STUDY === "true") {
+    for (const locale of /** @type {const} */ (["en", "da"])) {
+      await check(`${locale}: workshop links open the demo and its attendee controls work`, () => checkWorkshopDemo(locale));
+    }
+  }
 
   await check("the banner is reachable by keyboard, with equal answers, and a yes loads the tracker", async () => {
     const { context, page, requests, open, started, stored, banner, scrollDown } = await visitor();

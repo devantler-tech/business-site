@@ -221,25 +221,30 @@ func (c Checkout) form() (url.Values, error) {
 }
 
 // CreateCheckout creates a Checkout Session. The key makes a retry within
-// Stripe's 24-hour idempotency window return the original session.
+// Stripe's 24-hour idempotency window return the original session. On a
+// rejected sandbox reply, keep only a valid test ID for cleanup.
 func (c *Client) CreateCheckout(ctx context.Context, key string, checkout Checkout) (Session, error) {
 	form, err := checkout.form()
 	if err != nil {
 		return Session{}, err
 	}
-	var s Session
-	if err := c.call(ctx, http.MethodPost, "/v1/checkout/sessions", form, key, &s); err != nil {
-		return Session{}, err
+	var s, cleanup Session
+	err = c.call(ctx, http.MethodPost, "/v1/checkout/sessions", form, key, &s)
+	if c.sandbox && sandboxSessionID.MatchString(s.ID) {
+		cleanup.ID = s.ID
+	}
+	if err != nil {
+		return cleanup, err
 	}
 	if s.ID == "" || !strings.HasPrefix(s.URL, "https://") {
-		return Session{}, errors.New("stripe: response malformed")
+		return cleanup, errors.New("stripe: response malformed")
 	}
 	if c.sandbox {
 		destination, err := url.Parse(s.URL)
 		if err != nil || destination.Host != "checkout.stripe.com" || destination.User != nil ||
 			s.LiveMode == nil || *s.LiveMode || !sandboxSessionID.MatchString(s.ID) ||
 			s.Mode != checkout.Mode || s.ClientReferenceID != checkout.ClientReference {
-			return Session{}, errors.New("stripe: sandbox response did not match test checkout")
+			return cleanup, errors.New("stripe: sandbox response did not match test checkout")
 		}
 	}
 	return s, nil
@@ -251,8 +256,12 @@ func (c *Client) ExpireCheckout(ctx context.Context, session string) error {
 	if !checkoutSessionID.MatchString(session) {
 		return errors.New("stripe: invalid session")
 	}
+	key := ""
+	if c.sandbox {
+		key = sandboxCheckoutKey("expire")
+	}
 	var s Session
-	if err := c.call(ctx, http.MethodPost, "/v1/checkout/sessions/"+session+"/expire", nil, "", &s); err != nil {
+	if err := c.call(ctx, http.MethodPost, "/v1/checkout/sessions/"+session+"/expire", nil, key, &s); err != nil {
 		return err
 	}
 	if s.ID != session || s.Status != "expired" || c.sandbox && (s.LiveMode == nil || *s.LiveMode) {
@@ -296,6 +305,8 @@ func (c *Client) CloseSandboxCheckout(ctx context.Context, id, order string) (Se
 
 var (
 	paymentIntentID = regexp.MustCompile(`^pi_[A-Za-z0-9_]{1,250}$`)
+	chargeID        = regexp.MustCompile(`^ch_[A-Za-z0-9_]{1,250}$`)
+	refundID        = regexp.MustCompile(`^re_[A-Za-z0-9_]{1,250}$`)
 	subscriptionID  = regexp.MustCompile(`^sub_[A-Za-z0-9_]{1,250}$`)
 	invoiceID       = regexp.MustCompile(`^in_[A-Za-z0-9_]{1,250}$`)
 	taxRateID       = regexp.MustCompile(`^txr_[A-Za-z0-9_]{1,250}$`)
@@ -346,33 +357,49 @@ func OwnURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && strings.HasSuffix(u.Hostname(), ".stripe.com")
 }
 
+// FileError says in fixed words why an invoice file could not be read.
+type FileError string
+
+func (e FileError) Error() string { return "stripe: invoice file " + string(e) }
+
 // InvoicePDF downloads a finalized invoice. The link carries its own access, so
 // the API key is never sent with it, and only Stripe's own hosts are followed.
 func (c *Client) InvoicePDF(ctx context.Context, invoice Invoice) ([]byte, error) {
 	allowed := func(u *url.URL) bool { return OwnURL(u.String()) || strings.HasPrefix(u.String(), c.baseURL+"/") }
 	u, err := url.Parse(invoice.PDF)
 	if err != nil || !allowed(u) {
-		return nil, errors.New("stripe: invoice has no PDF")
+		return nil, FileError("missing")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, errors.New("stripe: invoice has no PDF")
+		return nil, FileError("missing")
 	}
 	files := *c.http
 	files.CheckRedirect = func(next *http.Request, via []*http.Request) error {
-		if len(via) > 3 || !allowed(next.URL) {
-			return errors.New("stripe: redirect refused")
+		if len(via) > 3 {
+			return FileError("redirect limit reached")
+		}
+		if !allowed(next.URL) {
+			return FileError("redirect destination refused")
 		}
 		return nil
 	}
 	resp, err := files.Do(req)
 	if err != nil {
-		return nil, errors.New("stripe: invoice PDF unavailable")
+		if redirectFailure := FileError(""); errors.As(err, &redirectFailure) {
+			return nil, redirectFailure
+		}
+		return nil, FileError("unreachable")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxInvoicePDF+1))
-	if err != nil || resp.StatusCode != http.StatusOK || len(data) > maxInvoicePDF || !bytes.HasPrefix(data, []byte("%PDF-")) {
-		return nil, errors.New("stripe: invoice PDF unavailable")
+	switch {
+	case err != nil:
+		return nil, FileError("unreachable")
+	case resp.StatusCode != http.StatusOK:
+		return nil, FileError("refused")
+	case len(data) > maxInvoicePDF || !bytes.HasPrefix(data, []byte("%PDF-")):
+		return nil, FileError("invalid")
 	}
 	return data, nil
 }
@@ -667,6 +694,53 @@ type Charge struct {
 	ID             string `json:"id"`
 	PaymentIntent  string `json:"payment_intent"`
 	AmountRefunded int64  `json:"amount_refunded"`
+}
+
+// Refund is the subset shared by refund.failed and the charge's refund list.
+type Refund struct {
+	ID            string `json:"id"`
+	Charge        string `json:"charge"`
+	PaymentIntent string `json:"payment_intent"`
+	Amount        int64  `json:"amount"`
+	Currency      string `json:"currency"`
+	Status        string `json:"status"`
+	FailureReason string `json:"failure_reason"`
+}
+
+// ListChargeRefunds reads the refund objects of one charge, including the
+// amounts that are still in flight and attempts that failed later.
+func (c *Client) ListChargeRefunds(ctx context.Context, charge string) ([]Refund, error) {
+	if !chargeID.MatchString(charge) {
+		return nil, errors.New("stripe: invalid charge")
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.http.Timeout)
+	defer cancel()
+	query := url.Values{"charge": {charge}, "limit": {"100"}}
+	var refunds []Refund
+	seen := make(map[string]bool)
+	for {
+		var page struct {
+			Data    []Refund `json:"data"`
+			HasMore bool     `json:"has_more"`
+		}
+		if err := c.call(ctx, http.MethodGet, "/v1/refunds", query, "", &page); err != nil {
+			return nil, err
+		}
+		if page.Data == nil || page.HasMore && len(page.Data) == 0 {
+			return nil, errors.New("stripe: malformed refund list")
+		}
+		for _, refund := range page.Data {
+			if !refundID.MatchString(refund.ID) || seen[refund.ID] || refund.Charge != charge || refund.Amount <= 0 {
+				return nil, errors.New("stripe: malformed refund list")
+			}
+			seen[refund.ID] = true
+		}
+		refunds = append(refunds, page.Data...)
+		if !page.HasMore {
+			return refunds, nil
+		}
+		query.Set("starting_after", page.Data[len(page.Data)-1].ID)
+	}
 }
 
 // Dispute is the subset of a dispute the portal reads.

@@ -16,7 +16,15 @@ import (
 	"github.com/justinas/nosurf"
 )
 
-var errContactConflict = errors.New("contact changed")
+var (
+	errContactConflict = errors.New("contact changed")
+	errContactDetails  = errors.New("invalid contact details")
+)
+
+const (
+	contactNameLimit    = 120
+	contactCompanyLimit = 160
+)
 
 // contactData is private display data, never identity or execution authority.
 type contactData struct {
@@ -62,9 +70,9 @@ func parseContact(r *http.Request) (contactData, error) {
 			return contactData{}, ErrDenied
 		}
 	}
-	d := contactData{Name: r.PostForm.Get("name"), Email: submittedEmail(r.PostForm), Company: r.PostForm.Get("company")}
-	if !contactText(d.Name, 120, true) || !contactText(d.Company, 160, false) || !contactEmail(d.Email) {
-		return contactData{}, ErrDenied
+	d := contactInput(r.PostForm)
+	if len(contactDetailsErrors(d)) > 0 {
+		return contactData{}, errContactDetails
 	}
 	d.Name = strings.TrimSpace(d.Name)
 	d.Company = strings.TrimSpace(d.Company)
@@ -127,9 +135,6 @@ func (s *Foundation) saveContact(ctx context.Context, p Principal, d contactData
 	if err = tx.QueryRow(ctx, `SELECT client_id FROM portal_memberships WHERE issuer=$1 AND subject=$2 AND role='client' AND NOT revoked AND ($3='' OR incarnation::text=$3) FOR SHARE`, p.issuer, p.subject, p.membershipIncarnation).Scan(&client); err != nil {
 		return ErrDenied
 	}
-	if err = s.checkPreviewWrite(ctx, tx, p, client); err != nil {
-		return err
-	}
 	var revision int64
 	if d.Revision == 0 {
 		err = tx.QueryRow(ctx, `INSERT INTO portal_contacts(client_id,name,email,company,billing_country,cvr,street,zip,city,invoice_emails,invoice_email,vat_number,revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,1) ON CONFLICT(client_id) DO NOTHING RETURNING revision`, client, d.Name, d.Email, d.Company,
@@ -149,9 +154,6 @@ func (s *Foundation) saveContact(ctx context.Context, p Principal, d contactData
 		return errContactConflict
 	}
 	if err != nil {
-		return ErrDenied
-	}
-	if p.isClientPreview() && (!s.ready(ctx) || ctx.Err() != nil || !time.Now().Before(p.expires)) {
 		return ErrDenied
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -185,14 +187,21 @@ func (b *browser) contact(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
 	}
+	if d.Revision == 0 {
+		introduction, err := readIntroduction(r.Context(), b.foundation.pool, client)
+		if err != nil {
+			b.render(w, r, 503, "unavailable", "", "")
+			return
+		}
+		if introduction != nil {
+			introduction.suggestContact(&d)
+		}
+	}
 	b.renderContact(w, r, 200, d, "", verification, authority)
 }
 
 func (s *Foundation) suggestedContactEmail(ctx context.Context, p Principal) string {
 	id := customeridentity.DexUser(p.subject, customeridentity.ZitadelConnectorID)
-	if p.isClientPreview() {
-		return s.previewContactEmail()
-	}
 	if s.customers == nil || id == "" {
 		return ""
 	}
@@ -239,7 +248,7 @@ func recoverContact(r *http.Request, current contactData) (contactData, bool) {
 		key string
 		max int
 		to  *string
-	}{{"name", 120, &current.Name}, {"email", 254, &current.Email}, {"company", 160, &current.Company},
+	}{{"name", contactNameLimit, &current.Name}, {"email", 254, &current.Email}, {"company", contactCompanyLimit, &current.Company},
 		{"country", 5, &current.Billing.Country}, {"cvr", 16, &current.Billing.CVR}, {"vat_number", 20, &current.Billing.VATNumber}, {"street", 160, &current.Billing.Street},
 		{"zip", 16, &current.Billing.Zip}, {"city", 80, &current.Billing.City}, {"invoice_email", 254, &current.InvoiceEmail}} {
 		if values := r.PostForm[field.key]; len(values) == 1 && contactText(values[0], field.max, false) {
@@ -269,16 +278,11 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 	}
 	authority := b.contactAuthority(r.Context(), client)
 	ctx := r.Context()
-	if authority.principal.isClientPreview() {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithDeadline(ctx, authority.deadline)
-		defer cancel()
-	}
 	// The checkout a form names decides which workspace issued it. A form this
 	// workspace cannot read is refused before any submitted field is used, so
 	// neither a save nor the recovery of an invalid draft carries another
 	// workspace's details here.
-	if b.checkoutContactForeign(r.WithContext(ctx), authority.principal) {
+	if b.checkoutContactForeign(r, authority.principal) {
 		current, scopedClient, readErr := b.foundation.readContactScoped(ctx, authority.principal)
 		if readErr != nil || scopedClient != client {
 			b.render(w, r, 503, "unavailable", "", "")
@@ -304,7 +308,7 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case conflict:
 			b.renderContact(w, r, 409, recovered, "conflict", false, authority)
-		case errors.Is(err, errBillingDetails) || !contactEmail(submittedEmail(r.PostForm)):
+		case errors.Is(err, errContactDetails) || errors.Is(err, errBillingDetails):
 			b.renderContact(w, r, 400, recovered, "billing", false, authority)
 		default:
 			b.renderContact(w, r, 400, recovered, "invalid", false, authority)
@@ -320,12 +324,16 @@ func (b *browser) updateContact(w http.ResponseWriter, r *http.Request) {
 		b.render(w, r, 503, "unavailable", "", "")
 		return
 	}
-	if checkout, ok := b.resolveCheckoutContact(r.WithContext(ctx), authority.principal); ok &&
+	if checkout, ok := b.resolveCheckoutContact(r, authority.principal); ok &&
 		b.contactResponseAllowed(ctx, authority, false) {
 		http.Redirect(w, r, checkout.orderURL(language(r)), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/portal/contact?lang="+language(r)+"&saved=1", http.StatusSeeOther)
+	next := "/portal/contact?lang=" + language(r) + "&saved=1"
+	if r.URL.Query().Get("draft") == "1" && b.foundation.workPauseReady(ctx) && b.foundation.requestsReady(ctx) {
+		next += "&draft=1"
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 type contactPageData struct {
@@ -333,11 +341,13 @@ type contactPageData struct {
 	Contact                                                                  contactData
 	NameLabel, EmailLabel, CompanyLabel, Save, Pending, FormError, Workspace string
 	FieldErrors                                                              []contactFieldError
+	FocusErrors                                                              bool
 	VerificationEnabled                                                      bool
 	Verify, VerificationHelp                                                 string
 	CheckoutContactURL, CheckoutReturnURL                                    string
 	EUSales                                                                  bool // customers in other EU countries can order
 	EUCountries                                                              []euCountryName
+	StartRequest, DraftOpen                                                  bool
 	Saved                                                                    bool // the customer has just saved this form
 }
 
@@ -347,6 +357,10 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 	page.Title = "Your contact details"
 	page.Intro = "Keep your details together in your private client profile."
 	page.Saved = problem == "" && d.Revision > 0 && r.URL.Query().Get("saved") == "1"
+	draft := r.URL.Query().Get("draft") == "1"
+	if (page.Saved || draft) && b.foundation.workPauseReady(r.Context()) && b.foundation.requestsReady(r.Context()) {
+		page.StartRequest, page.DraftOpen = page.Saved, draft
+	}
 	page.VerificationEnabled = problem == "" && d.Revision > 0 && !d.EmailVerified && verification
 	page.Verify = "Confirm with your sign-in provider"
 	page.VerificationHelp = "Confirm your saved address if your sign-in provider has verified the same email. A different address stays unverified. This does not authorize an order."
@@ -359,6 +373,7 @@ func (b *browser) contactPage(r *http.Request, d contactData, problem string, ve
 	if problem == "billing" {
 		page.FormError = "Your contact details were not saved. Correct this and save again:"
 		page.FieldErrors = contactFieldErrors(r.PostForm)
+		page.FocusErrors = true
 	}
 	if problem == "" && d.Revision > 0 {
 		// The address was saved before the form refused it.

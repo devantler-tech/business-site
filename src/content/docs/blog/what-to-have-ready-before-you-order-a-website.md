@@ -1,7 +1,7 @@
 ---
 title: "What to Have Ready Before You Order a Website"
-date: 2027-01-05
-visibleFrom: "2027-01-05T07:00:00+01:00"
+date: 2027-01-19
+visibleFrom: "2027-01-19T07:00:00+01:00"
 authors:
   - devantler
 tags:
@@ -38,9 +38,10 @@ A fixed price is only useful when you know what is inside it. For a website from
 - up to five straightforward pages,
 - a design that works on a phone,
 - your content, services and contact details,
-- the basic information search engines and link previews need.
+- the basic information search engines and link previews need,
+- two rounds of corrections before delivery.
 
-You supply the logo, the text and the images.
+You supply the logo, the text and the images. After the two rounds of corrections, you agree to a price before I change more.
 
 The amounts are on the [services and prices section](https://devantler.tech/#services). That section is the single source for them, so this post does not repeat them.
 
@@ -53,7 +54,7 @@ Some things are not part of the standard website, and it is better to know that 
 - **A contact form, booking and online payment.** All three are possible, and all three cost extra. If you need any of them, your proposal states the price before you accept.
 - **Your domain and external tools.** A domain name, an email service or a paid booking system is billed by its provider. These are extra unless your proposal includes them.
 
-None of this is hidden. Your proposal lists the scope, the schedule and one price, in writing, before any work starts.
+Before work starts, you get a written proposal. It lists the scope, the schedule, the project price and any monthly price.
 
 ## Decide about hosting early
 
@@ -66,13 +67,14 @@ Neither choice is wrong. It is worth deciding early, because it changes what the
 ## What happens after you write
 
 1. **A free first conversation.** We go through your five answers by email.
-2. **A written proposal.** You get the scope, the schedule and the fixed price.
-3. **You review and accept it.** The proposal is in the client portal, and nothing starts before you accept it.
-4. **You follow the work.** You see the site take shape and can react early.
+2. **A written proposal.** You see the project price and any monthly price.
+3. **You review the proposal.** If it suits you, accept it in the client portal.
+4. **You place your order.** Review the order in the portal and select “Order with obligation to pay”.
+5. **You follow the work.** You see the site take shape and can react early.
 
 ## Next step
 
-Write down your five answers and send them. The first conversation is free and commits you to nothing.
+On the website offer page, select “Ask about a website by email”. The email opens with different questions. Paste your five answers below them. The first conversation is free and commits you to nothing.
 
 You can also read [everything about a fixed-price website](https://devantler.tech/websites/) first.
 

@@ -1,16 +1,9 @@
 package runtimeapp
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/pem"
 	"errors"
-	"math/big"
+	"os"
 	"testing"
-	"time"
 
 	"github.com/devantler-tech/business-site/server/internal/customeridentity"
 )
@@ -43,80 +36,47 @@ func TestRetiredStandalonePreviewProfileCannotStart(t *testing.T) {
 	}
 }
 
-func TestUnifiedPreviewRequiresIsolatedStorageOnTheProductionPortal(t *testing.T) {
-	const previewKey = "PORTAL_CLIENT_PREVIEW_DATABASE_URL"
-	const caKey = "PORTAL_CLIENT_PREVIEW_DATABASE_CA"
-	const isolatedURL = "postgres://portal_preview_web@preview-fixture.business-site-dev.svc.cluster.local:5432/portal_preview?sslmode=verify-full"
-	production := map[string]string{
-		"PORTAL_IDENTITY_PROFILE":              "production",
-		"PORTAL_DATABASE_URL":                  "postgres://portal_web@portal-db.fixture.invalid:5432/portal?sslmode=verify-full",
-		"PORTAL_OIDC_ISSUER":                   "https://login.devantler.tech",
-		"PORTAL_OIDC_CLIENT_ID":                "business-portal",
-		"PORTAL_CALLBACK_URL":                  "https://portal.devantler.tech/callback",
-		"PORTAL_CLIENT_SECRET_PROJECTION_FILE": "/run/webapp-inputs/portal-client-secret",
-		"PORTAL_OPERATOR_SUBJECTS":             customeridentity.DexSubject("10001234567890", customeridentity.ZitadelConnectorID),
-		previewKey:                             isolatedURL,
-		caKey:                                  unifiedPreviewFixtureCA(t),
+func TestRetiredPortalSettingsAreIgnored(t *testing.T) {
+	unsetPortalEnvironment(t)
+	portal := withPortal(map[string]string{"PORTAL_IDENTITY_PROFILE": "production"})
+	want, err := ReadConfig(settingsEnv(portal))
+	if err != nil || want == (Config{}) {
+		t.Fatal("ordinary configuration without retired settings failed")
 	}
-	settings, err := parsePortalSettings([]byte(previewKey + "=" + isolatedURL + "\n" + caKey + "=" + production[caKey] + "\n"))
-	if err != nil || settings[previewKey] != isolatedURL || settings[caKey] != production[caKey] {
-		t.Error("the bounded private projection did not admit the isolated preview setting")
+	input := settingsText(portal)
+	for _, key := range []string{"PORTAL_CLIENT_PREVIEW_DATABASE_URL", "PORTAL_CLIENT_PREVIEW_DATABASE_CA", "PORTAL_SUPPORT_FLAG"} {
+		t.Setenv(key, "old")
+		input += key + "=ignored\n"
+		portal[key] = "old"
+		if got, err := ReadConfig(settingsEnv(portal)); err != nil || got != want {
+			t.Fatal("a retired setting changed ordinary configuration")
+		}
 	}
-	cfg, err := ReadConfig(func(key string) string { return production[key] })
-	if err != nil || cfg.previewDatabase != isolatedURL || !cfg.FitsPortalHost("portal.devantler.tech") || cfg.FitsPortalHost("dev.devantler.tech") {
-		t.Fatal("unified preview did not retain the regular portal callback")
+	if err := ApplyPortalSettingsProjection(projectedIdentityFixture(t, []byte(input), 0440)); err != nil {
+		t.Fatal("old projected settings blocked startup")
 	}
-	store, err := cfg.unifiedPreviewStoreConfig()
-	if err != nil || store.ConnConfig.TLSConfig.RootCAs == nil {
-		t.Fatal("unified preview did not select its independent trust root")
+	for key, value := range portal {
+		if os.Getenv(key) != value {
+			t.Fatal("the projection changed an ignored setting or lost a current one")
+		}
 	}
-	for _, test := range []struct{ name, key, value string }{
-		{"ordinary database reuse", previewKey, production["PORTAL_DATABASE_URL"]},
-		{"preview database used as main store", "PORTAL_DATABASE_URL", isolatedURL},
-		{"preview database address override", previewKey, isolatedURL + "&host=portal-db.fixture.invalid"},
-		{"preview database cannot select the main CA", previewKey, isolatedURL + "&sslrootcert=/run/webapp-inputs/portal-database-ca"},
-		{"missing preview trust root", caKey, ""},
-		{"missing preview database", previewKey, ""},
-		{"invalid preview trust root", caKey, base64.StdEncoding.EncodeToString([]byte("not a certificate"))},
-		{"preview database without hostname validation", previewKey, "postgres://portal_preview_web@preview-fixture.business-site-dev.svc.cluster.local:5432/portal_preview?sslmode=require"},
-		{"preview database carries another login", previewKey, "postgres://portal_web@preview-fixture.business-site-dev.svc.cluster.local:5432/portal_preview?sslmode=verify-full"},
-		{"wrong callback host", "PORTAL_CALLBACK_URL", "https://other.example.invalid/callback"},
-		{"wrong audience", "PORTAL_OIDC_CLIENT_ID", "different-portal"},
-		{"missing operator allowlist", "PORTAL_OPERATOR_SUBJECTS", ""},
-		{"wrong identity profile", "PORTAL_IDENTITY_PROFILE", "preview"},
-		{"expired staging configuration", "PORTAL_IDENTITY_PROFILE", ""},
-		{"missing ordinary database", "PORTAL_DATABASE_URL", ""},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			cfg, err := ReadConfig(func(key string) string {
-				if key == test.key {
-					return test.value
-				}
-				return production[key]
-			})
-			if !errors.Is(err, ErrConfig) || cfg != (Config{}) {
-				t.Fatal("unsafe unified preview settings were admitted")
-			}
-		})
+	if got, err := ReadConfig(os.Getenv); err != nil || got != want {
+		t.Fatal("old projected settings changed ordinary configuration")
 	}
 }
 
-func unifiedPreviewFixtureCA(t *testing.T) string {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
+func TestPrimaryDatabaseRejectsRetiredPracticeStorage(t *testing.T) {
+	for _, dsn := range []string{
+		retiredPreviewSettings()["PORTAL_DATABASE_URL"],
+		"postgres://portal_web@db.example.invalid/portal_preview?sslmode=verify-full",
+		"postgres://portal_preview_web@db.example.invalid/portal?sslmode=verify-full",
+		"postgres://portal_web@db.business-site-dev.svc.cluster.local/portal?sslmode=verify-full",
+	} {
+		settings := withPortal(map[string]string{"PORTAL_DATABASE_URL": dsn})
+		if cfg, err := ReadConfig(settingsEnv(settings)); !errors.Is(err, ErrConfig) || cfg != (Config{}) {
+			t.Fatal("retired practice storage was accepted as the primary store")
+		}
 	}
-	now := time.Now()
-	certificate := &x509.Certificate{
-		SerialNumber: big.NewInt(1), NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour),
-		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, certificate, certificate, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
 func TestRetiredPreviewHostCannotServe(t *testing.T) {

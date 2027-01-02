@@ -14,15 +14,17 @@ Homepage hero background for the English and Danish Svelte pages.
 
 Closes the acceptance criteria of [#2176](https://github.com/devantler-tech/monorepo/issues/2176).
 
-## `brand/share-en.jpg` and `brand/share-da.jpg`
+## `brand/share-*.jpg`
 
-The link preview for every page without its own, in the page's language (#1676).
+The link previews, in the page's language: one for each service page and the pages below it (#2307),
+and `share-en.jpg` and `share-da.jpg` for every other page without its own (#1676).
 
 - **Origin:** screenshots of [brand/share-card.html](brand/share-card.html) at 1200×630, saved as
   JPEG. It uses the maintained logo, Inter and a crop of `profile.jpg`.
 - **To change them:** edit the HTML page, run `npm ci`, open it at 1200×630 in a browser with
-  `#en` and then `#da` at the end of the address, and save each screenshot as a JPEG. The text
-  repeats the homepage headline, so change both together. Keep prices and dates out of the picture.
+  each name from its list at the end of the address, such as `#da-websites`, and save each screenshot
+  as a JPEG. The text repeats the heading of the page, so change both together, and
+  `src/components/business/share-cards.ts` with them. Keep prices and dates out of the picture.
 
 ## `agentic-engineering-process.png`
 
@@ -107,10 +109,11 @@ this illustration of a laptop, checklist and screwdriver.
 
 ## `ascoaching-homepage.jpg`
 
-Real desktop screenshot of the public [AS Coaching og Vaner homepage](https://ascoachingogvaner.dk/),
-captured in the browser on 2026-10-07. It shows the public opening section and portrait, not an
-invented design or a generated illustration. Astro emits compact responsive WebP thumbnails;
-the original JPEG is linked for visitors who choose the larger view. Family-work examples are
+Real desktop screenshot of the public [AS - Coaching, vaner og ro homepage](https://ascoachingogvaner.dk/),
+captured in the browser on 2026-12-30 at 1440×900. It shows the public opening section and portrait, not an
+invented design or a generated illustration. The build makes small versions for each screen, and
+Home links the original for visitors who choose the larger view. `ascoaching-phone.jpg` is the same
+page on the same day on a phone screen of 390×844. Family-work examples are
 not presented as paid client commissions.
 
 ## `ksail-desktop.png`
@@ -138,6 +141,21 @@ schedule, invitation code or private URL appears in the image. These substitutio
 application changes and are not deployed. The card identifies this as an anonymized demo;
 Astro emits responsive thumbnails and links the original anonymous capture for enlargement.
 
+## `film/`
+
+The silent 30-second film on the front page (#2181), made on 2026-12-30. It comes in English and Danish,
+wide for computers and tall for phones, each as AV1 and H.264. The still picture is the first image of the same film.
+
+- **What is real:** the portal screens are drawn from this repository's own templates, texts and styles at
+  `482763b`. The film leaves out parts of each page so that the rest can be read.
+- **What is made up:** Corner Bakery (its Danish name too), its website, request and acceptance. It is no customer,
+  and the page says so.
+- **Pictures:** the counter, the bread and the buns were generated with OpenAI's image tool. They show no
+  real place, person or product.
+- **To change it:** `film/film-source.zip` holds the source, the storyboard with every word and picture
+  prompt, and a README with the two build commands. The site does not use the archive. Change the film when
+  the portal's request, approval or project page no longer looks like it.
+
 ## `brand/`
 
 The Devantler Tech logo the maintainer approved on 2026-11-15, as vector source files. The
@@ -161,3 +179,11 @@ light, with no logos or lettering.
 `editorial/journal-accounting-connection.webp` was drawn for this repository as an SVG by an AI coding
 agent on 2026-12-28 and encoded to an opaque 1440 × 810 WebP with Sharp. The English and Danish articles
 about connecting a system to e-conomic or Dinero use the same cover. It shows no product, logo or lettering.
+
+`editorial/journal-web-app-cost.webp` was drawn for this repository as an SVG by an AI coding agent on
+2026-12-29 and encoded to an opaque 1440 × 810 WebP with Sharp. The English and Danish articles about
+what a web app costs use the same cover. It shows no product, logo or lettering.
+
+`editorial/journal-digital-grant.webp` was drawn for this repository as an SVG by an AI coding agent on
+2026-12-29 and encoded to an opaque 1440 × 810 WebP with Sharp. The English and Danish articles about
+grants for a digital project use the same cover. It shows no product, logo or lettering.

@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBusinessCopy, formatDkk, launchAvailability, launchDiscount, launchEnds, launchSetupOf, searchCopy, vatInclusiveOffers, withdrawalCopy } from "../../src/components/business/business-copy.ts";
-import { publishedFaq, websiteFaq } from "../../src/components/business/faq-copy.ts";
+import { costFaq, publishedFaq, websiteFaq } from "../../src/components/business/faq-copy.ts";
 import { legalPage } from "../../src/components/business/legal-copy.ts";
 import { publishedOffer } from "../../src/components/business/published-offer.ts";
 import { homeStructuredData } from "../../src/components/business/structured-data.ts";
@@ -55,8 +55,8 @@ test("the contact note mentions only instant support, never booking", () => {
 test("offer copy and prices pair by position in the same order", () => {
   // The price cards and the hosting answer pair offer copy with prices by index.
   assert.deepEqual(vatInclusiveOffers.map(offer => offer.id), ["website", "app", "service"]);
-  assert.deepEqual(publishedOffer.copy.en.offerCopy.map(offer => offer.title), ["A website", "A web app", "A web service"]);
-  assert.deepEqual(publishedOffer.copy.da.offerCopy.map(offer => offer.title), ["En hjemmeside", "En webapp", "En webservice"]);
+  assert.deepEqual(publishedOffer.copy.en.offerCopy.map(offer => offer.title), ["A website", "A web app", "An integration"]);
+  assert.deepEqual(publishedOffer.copy.da.offerCopy.map(offer => offer.title), ["En hjemmeside", "En webapp", "En integration"]);
 });
 
 // The opening words of each terms paragraph an answer quotes, in order. The answers pick
@@ -155,6 +155,27 @@ test("website answers follow the offer data and the revised terms", () => {
   }
 });
 
+test("the web app and integration answers use their own prices and the website's terms", () => {
+  for (const locale of locales) for (const offer of vatInclusiveOffers) {
+    const { entries } = costFaq(locale, offer.id);
+    const site = websiteFaq(locale).entries;
+    assert.deepEqual(entries.map(entry => entry.id), ["first-year", "without-hosting", "hosting-end"]);
+    // The terms are the same for every service, and the test above compares the website's answers with them.
+    assert.deepEqual(entries[2], site.find(entry => entry.id === "hosting-end"));
+    const year = 12 * offer.monthly;
+    const launch = launchSetupOf(offer.setup);
+    for (const amount of [offer.setup, offer.monthly, offer.setup + year, launch, launch + year]) assert.ok(entries[0].answer.includes(formatDkk(locale, amount)), `${locale} ${offer.id}: ${amount}`);
+    assert.ok(entries[1].answer.includes(formatDkk(locale, offer.setup)));
+    assert.ok(entries[0].answer.includes(launchAvailability(locale)), "the introductory price keeps its caveat");
+    // A price names its own service, also in the middle of a sentence.
+    const others = { website: /website|hjemmeside/i, app: /web ?app/i, service: /integration/i };
+    for (const [id, name] of Object.entries(others)) assert.equal(name.test(entries.slice(0, 2).map(entry => entry.question + entry.answer).join(" ")), id === offer.id, `${locale} ${offer.id}: ${id}`);
+    const ended = costFaq(locale, offer.id, false).entries.map(entry => entry.answer).join("\n");
+    assert.doesNotMatch(ended, /introductory|introduktions(?:pris|tilbud)| {2}|\.\.|undefined|false/i, `${locale} ${offer.id}: the offer is gone and the sentences are whole`);
+    for (const amount of [launch, launch + year]) assert.ok(!ended.includes(formatDkk(locale, amount)), `${locale} ${offer.id}: no introductory amount`);
+  }
+});
+
 test("the launch price is never named without its availability caveat", () => {
   for (const locale of locales) {
     const caveat = launchAvailability(locale);
@@ -203,14 +224,14 @@ test("structured data repeats the page's offers without a postal address", () =>
   const faq = publishedFaq("en").entries;
   const base = { locale: "en" as const, description: "D", catalogue: "C", offers, logo: "/favicon.png", image: "https://devantler.tech/_astro/profile.webp", founderSameAs: ["https://example.invalid/"] };
   const data = JSON.parse(homeStructuredData({ ...base, faq, email: "ned@devantler.tech" }));
-  const [business, questions] = data["@graph"];
+  const [business, website, questions] = data["@graph"];
+  assert.deepEqual(website, { "@type": "WebSite", name: company.name, url: "https://devantler.tech/" });
   assert.equal(business["@type"], "Organization");
   assert.equal(business["@id"], "https://devantler.tech/#business");
   assert.equal(business.logo, "https://devantler.tech/favicon.png");
   assert.equal(business.email, "ned@devantler.tech");
   assert.ok(!("address" in business));
-  // The profile is the founder's own, so it describes the Person, not the business.
-  assert.ok(!("sameAs" in business), "the business node has no sameAs");
+  assert.deepEqual(business.sameAs, ["https://github.com/devantler-tech"], "the business lists its public GitHub profile");
   assert.deepEqual(business.founder, { "@type": "Person", name: company.owner, sameAs: ["https://example.invalid/"] });
   const prices = business.hasOfferCatalog.itemListElement.map((item: { price: number; priceSpecification: { valueAddedTaxIncluded: boolean } }) => [item.price, item.priceSpecification.valueAddedTaxIncluded]);
   assert.deepEqual(prices, vatInclusiveOffers.flatMap(offer => [[offer.setup, true], [offer.monthly, true]]));
@@ -232,11 +253,13 @@ test("structured data repeats the page's offers without a postal address", () =>
   assert.deepEqual(questions.mainEntity.map((item: { name: string; acceptedAnswer: { text: string } }) => [item.name, item.acceptedAnswer.text]), faq.map(entry => [entry.question, entry.answer]));
   assert.ok(questions.mainEntity[0].acceptedAnswer.text.includes(launchAvailability("en")), "the structured launch price keeps its caveat");
   const withoutOptional = JSON.parse(homeStructuredData(base));
-  assert.equal(withoutOptional["@graph"].length, 1, "no FAQPage without visible answers");
+  assert.deepEqual(withoutOptional["@graph"].map((item: { "@type": string }) => item["@type"]), ["Organization", "WebSite"], "no FAQPage without visible answers");
   assert.ok(!("email" in withoutOptional["@graph"][0]), "no email unless the page shows it");
   assert.ok(!homeStructuredData({ ...base, description: "</script><script>" }).includes("</script>"), "inline data cannot close its element");
-  const danish = JSON.parse(homeStructuredData({ ...base, locale: "da" }))["@graph"][0];
-  assert.equal(danish["@id"], "https://devantler.tech/da/#business", "each language describes its own page's node");
+  const [danish, danishWebsite] = JSON.parse(homeStructuredData({ ...base, locale: "da" }))["@graph"];
+  assert.deepEqual(danishWebsite, website, "both homepages describe the same site");
+  assert.equal(danish["@id"], business["@id"], "both homepages describe the same business");
+  assert.deepEqual(danish.sameAs, business.sameAs, "both homepages list the same business profile");
   assert.equal(danish.url, "https://devantler.tech/da/");
 });
 
@@ -255,6 +278,7 @@ test("hosting offer names keep acronyms in the project title", () => {
 const thing = ["name", "url", "description", "image", "sameAs"];
 const creativeWork = [...thing, "inLanguage", "mainEntity", "text"];
 const schemaProperties: Record<string, string[]> = {
+  WebSite: creativeWork,
   Organization: [...thing, "logo", "email", "founder", "areaServed", "knowsLanguage", "hasOfferCatalog", "makesOffer"],
   Person: thing,
   Country: thing,

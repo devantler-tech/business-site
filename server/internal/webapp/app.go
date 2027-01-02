@@ -33,6 +33,8 @@ type Artifact struct {
 // ErrArtifact reports validation failure without exposing local source paths.
 var ErrArtifact = errors.New("public artifact is invalid")
 
+// maxArtifactBytes bounds the distinct content of the package. The scheduled versions repeat
+// most of each other's files, and a repeated file is kept and counted once.
 const maxArtifactBytes = 128 << 20
 const trustpilotPath = "/trustpilot/"
 const danishNotFoundPath = "da/404.html"
@@ -67,6 +69,7 @@ func Load(source fs.FS) (*Artifact, error) {
 	a := &Artifact{files: make(map[string][]byte), now: time.Now}
 	later := make(map[string]map[string][]byte)
 	hash := sha256.New()
+	contents := make(map[[sha256.Size]byte][]byte)
 	var total int64
 	err := fs.WalkDir(source, ".", func(name string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -89,12 +92,18 @@ func Load(source fs.FS) (*Artifact, error) {
 		if err != nil {
 			return ErrArtifact
 		}
-		data, readErr := io.ReadAll(io.LimitReader(f, maxArtifactBytes-total+1))
+		data, readErr := io.ReadAll(io.LimitReader(f, maxArtifactBytes+1))
 		closeErr := f.Close()
 		if readErr != nil || closeErr != nil {
 			return ErrArtifact
 		}
-		total += int64(len(data))
+		content := sha256.Sum256(data)
+		if kept, repeated := contents[content]; repeated {
+			data = kept
+		} else {
+			contents[content] = data
+			total += int64(len(data))
+		}
 		if total > maxArtifactBytes {
 			return ErrArtifact
 		}
@@ -394,6 +403,10 @@ func (a *Artifact) Handler(portal http.Handler) http.Handler {
 			data = bytes.Replace(data, []byte(releaseMarker), a.releaseLink, 1)
 		}
 		contentType := mime.TypeByExtension(path.Ext(name))
+		if path.Ext(name) == ".mp4" {
+			// The production image has no list of file types, and Go does not know films by itself.
+			contentType = "video/mp4"
+		}
 		if contentType == "" {
 			contentType = "application/octet-stream"
 		}
